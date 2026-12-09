@@ -1,4 +1,5 @@
 #include "ImageJob.h"
+#include "putgd/strings/core.h"
 #include "HelperFiles.h"
 #include "ImageFormat.h"
 #include "BuildInfo.h"
@@ -28,11 +29,11 @@ namespace {
 constexpr qint64 maximumInput=1099511627776LL;
 constexpr qint64 discoveryBudget=32*1024*1024;
 Error failure(const QString& code){
- if(code=="cancelled")return {code,"Image processing cancelled",{}};
- if(code=="input_excessive")return {code,"The image exceeds the image size limit.",{}};
- if(code=="source_unsupported")return {code,"Image could not be decoded",{}};
- if(code=="image_job_timeout")return {code,"Image processing timed out",{}};
- return {code,"Couldn't process this image.",{}};
+ if(code=="cancelled")return {code,putgd::strings::core::image_job::image_processing_cancelled(),{}};
+ if(code=="input_excessive")return {code,putgd::strings::core::image_job::the_image_exceeds_the_image(),{}};
+ if(code=="source_unsupported")return {code,putgd::strings::core::image_job::image_could_not_be_decoded(),{}};
+ if(code=="image_job_timeout")return {code,putgd::strings::core::image_job::image_processing_timed_out(),{}};
+ return {code,putgd::strings::core::image_job::couldnt_process_image(),{}};
 }
 QJsonObject build(){return QJsonDocument::fromJson(buildManifestJson()).object();}
 QJsonObject envelope(const QString& nonce){return {{"role","image-job"},{"nonce",nonce},{"generation","1"}};}

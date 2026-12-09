@@ -17,6 +17,7 @@
 #include <QPointer>
 #include <QWidget>
 #include <functional>
+#include "putgd/strings/editor.h"
 class QTimer;class QCheckBox;class QThread;class QSplitter;class QVBoxLayout;class QScrollArea;class QLabel;class QPushButton;class QToolButton;class QComboBox;class QSlider;class QButtonGroup;class QFontComboBox;class QSpinBox;class QHBoxLayout;class QGridLayout;class QBoxLayout;class QDialog;
 
 namespace putgd {
@@ -345,7 +346,7 @@ private:
  QString insteadProfile_;
  void refreshUploadRefusal();
  bool splitRefused(const UploadChoice&,qint64 bytes) const;
- Error ruleProblem(const UploadChoice&,qint64 bytes,const QString& subject=QStringLiteral("This file")) const;
+ Error ruleProblem(const UploadChoice&,qint64 bytes,const QString& subject=putgd::strings::editor::editor_window::file()) const;
  void refreshUploadChoice();
  QPushButton *upload_=nullptr,*save_=nullptr,*cancel_=nullptr,*place_=nullptr,*showFolder_=nullptr,*copyPath_=nullptr,*chooseAnother_=nullptr,*remove_=nullptr;
  QSplitter* splitter_=nullptr;int propertiesWidth_=240;

@@ -7,10 +7,11 @@
 #include <unistd.h>
 #include <sys/syscall.h>
 #include <cerrno>
+#include "putgd/strings/platform.h"
 
 namespace putgd {
 namespace {
-Error invalid() { return {"capture_geometry", "The region helper returned invalid geometry", {}}; }
+Error invalid() { return {"capture_geometry", putgd::strings::platform::region_protocol::the_region_helper_returned_invalid(), {}}; }
 bool finite(qreal value) { return std::isfinite(value) && std::abs(value)<=1000000; }
 bool validRect(const QRectF& r) {
  return finite(r.x()) && finite(r.y()) && finite(r.width()) && finite(r.height()) &&
@@ -85,7 +86,7 @@ QRectF waylandRegionRectangle(const QJsonObject& object,const QList<CaptureFrame
  return r;
 }
 namespace {
-Error frozenInvalid() { return {"capture_geometry", "The frozen region frames are invalid", {{"stage","select"},{"check","frozen_frames"}}}; }
+Error frozenInvalid() { return {"capture_geometry", putgd::strings::platform::region_protocol::the_frozen_region_frames_are(), {{"stage","select"},{"check","frozen_frames"}}}; }
 constexpr qint64 frozenBytesLimit=qint64(4)<<30;
 constexpr int frozenSeals=F_SEAL_SEAL|F_SEAL_SHRINK|F_SEAL_GROW|F_SEAL_WRITE;
 }
@@ -105,7 +106,7 @@ WaylandFrozenFrames waylandFrozenFrames(const QList<CaptureFrame>& layout,const 
   images.append(std::move(image));
  }
  const int fd=int(::syscall(SYS_memfd_create,"putgd-region-frames",MFD_CLOEXEC|MFD_ALLOW_SEALING));
- if(fd<0) { error={"capture_unavailable","Cannot share the frozen frames with the region helper",{{"stage","freeze"},{"check","memfd"}}}; return {}; }
+ if(fd<0) { error={"capture_unavailable",putgd::strings::platform::region_protocol::cannot_share_the_frozen_frames(),{{"stage","freeze"},{"check","memfd"}}}; return {}; }
  bool ok=::ftruncate(fd,total)==0;
  for(const auto& image:images) {
   for(int y=0;ok && y<image.height();++y) {
@@ -114,7 +115,7 @@ WaylandFrozenFrames waylandFrozenFrames(const QList<CaptureFrame>& layout,const 
   }
  }
  ok=ok && ::fcntl(fd,F_ADD_SEALS,frozenSeals)==0;
- if(!ok) { ::close(fd); error={"capture_unavailable","Cannot share the frozen frames with the region helper",{{"stage","freeze"},{"check","memfd_write"}}}; return {}; }
+ if(!ok) { ::close(fd); error={"capture_unavailable",putgd::strings::platform::region_protocol::cannot_share_the_frozen_frames(),{{"stage","freeze"},{"check","memfd_write"}}}; return {}; }
  result.fd=fd; return result;
 }
 bool waylandFrozenPixels(int fd,const QJsonArray& frames,QList<CaptureFrame>& layout,Error& error) {

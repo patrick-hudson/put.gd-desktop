@@ -37,6 +37,7 @@
 #include <mutex>
 #include <set>
 #include <thread>
+#include "putgd/strings/storage.h"
 namespace putgd::sftp {
 namespace {
 constexpr int idleExitMs = 60000;  // the resident reuses a worker only within 50 s of its last answer
@@ -94,14 +95,14 @@ public:
         std::unique_lock lock(mutex);
         const auto mine = [&] { return std::find_if(acks.begin(), acks.end(), [&](const QJsonObject& ack) { return qint64(ack["id"].toDouble()) == id; }); };
         if (!changed.wait_for(lock, std::chrono::minutes(5), [&] { return mine() != acks.end() || gone; }))
-            return {"sftp_checkpoint_timeout", "Couldn't save progress for this request in time. Try again.", {}};
+            return {"sftp_checkpoint_timeout", putgd::strings::storage::common::couldnt_save_progress_request_in(), {}};
         const auto found = mine();
-        if (found == acks.end()) return {"cancelled", "Request was cancelled.", {}};
+        if (found == acks.end()) return {"cancelled", putgd::strings::storage::common::request_was_cancelled(), {}};
         const auto ack = *found;
         acks.erase(found);
         if (ack["ack"].toBool()) return {};
         const auto e = ack["error"].toObject();
-        return {e["code"].toString("checkpoint_failed"), e["message"].toString("Couldn't save progress for this request."), {}};
+        return {e["code"].toString("checkpoint_failed"), e["message"].toString(putgd::strings::storage::common::couldnt_save_progress_request()), {}};
     }
 };
 Stdio io;
@@ -121,12 +122,12 @@ bool sameFile(const wire::Attributes& a, const wire::Attributes& b) {
 }
 QString statusName(quint32 code) {
     switch (code) {
-    case wire::Eof: return QStringLiteral("end of file");
-    case wire::NoSuchFile: return QStringLiteral("no such file");
-    case wire::PermissionDenied: return QStringLiteral("permission denied");
-    case wire::BadMessage: return QStringLiteral("bad message");
-    case wire::Unsupported: return QStringLiteral("not supported");
-    default: return QStringLiteral("failure");
+    case wire::Eof: return putgd::strings::storage::sftp_worker_main::end_of_file();
+    case wire::NoSuchFile: return putgd::strings::storage::sftp_worker_main::no_such_file();
+    case wire::PermissionDenied: return putgd::strings::storage::sftp_worker_main::permission_denied();
+    case wire::BadMessage: return putgd::strings::storage::sftp_worker_main::bad_message();
+    case wire::Unsupported: return putgd::strings::storage::sftp_worker_main::not_supported();
+    default: return putgd::strings::storage::sftp_worker_main::failure();
     }
 }
 
@@ -200,7 +201,7 @@ public:
         if (method == QLatin1String("remove")) return remove(error, uncertain);
         if (method == QLatin1String("createFolder")) return createFolder(error);
         if (method == QLatin1String("testDestination")) return testDestination(error);
-        error = {"sftp_protocol", "Unknown worker method", {}};
+        error = {"sftp_protocol", putgd::strings::storage::sftp_worker_main::unknown_worker_method(), {}};
         return {};
     }
     void closeConnection() { connection_.close(); }
@@ -236,7 +237,7 @@ private:
         }
         connection_.close();
         // A request cancelled while it waited starts nothing.
-        if (cancel_->load()) { error = {"cancelled", "Cancelled before the upload started.", {}}; return false; }
+        if (cancel_->load()) { error = {"cancelled", putgd::strings::storage::sftp_worker_main::cancelled_before_the_upload_started(), {}}; return false; }
         auto env = sshEnvironment();
         const auto program = sshProgram(env);
         if (program.isEmpty()) { error = sshMissing(); return false; }
@@ -266,7 +267,7 @@ private:
             QFile file(pinFolder->filePath("known_hosts"));
             if (!pinFolder->isValid() || !file.open(QIODevice::WriteOnly) || !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner) ||
                 file.write((pinned.join('\n') + '\n').toUtf8()) < 0 || !file.flush()) {
-                error = {"sftp_failed", "put.gd couldn't prepare the recorded host key for this check", {}};
+                error = {"sftp_failed", putgd::strings::storage::sftp_worker_main::put_gd_couldnt_prepare_the(), {}};
                 return false;
             }
             knownHosts = "\"" + file.fileName() + "\"";
@@ -279,12 +280,12 @@ private:
         if (!resolved.chosenKey.isEmpty() && !keyFiles.contains(resolved.chosenKey)) keyFiles.prepend(resolved.chosenKey);
         Askpass askpass(password_, passphrase_, resolved.user, hosts, keyFiles);
         // A FIDO key waits for a touch while ssh signs in; the resident shows this while it waits.
-        askpass.onTouch = [id = id_] { io.emitLine({{"id", double(id)}, {"event", "notice"}, {"notice", "touch"}, {"message", "Touch your security key"}}); };
+        askpass.onTouch = [id = id_] { io.emitLine({{"id", double(id)}, {"event", "notice"}, {"notice", "touch"}, {"message", putgd::strings::storage::sftp_worker_main::touch_your_security_key()}}); };
         QString why;
-        if (!askpass.start(env, askpassProgram(), &why)) { error = {"ssh_failed", "put.gd couldn't prepare its password prompt: " + why, {}}; return false; }
+        if (!askpass.start(env, askpassProgram(), &why)) { error = {"ssh_failed", putgd::strings::storage::sftp_worker_main::askpass_failed(why), {}}; return false; }
         auto ssh = std::make_unique<SshProcess>();
         if (!ssh->start(program, connectionArguments(settings_, knownHosts, !pinned.isEmpty()), env, &why)) {
-            error = {"ssh_failed", "put.gd couldn't start ssh: " + why, {}};
+            error = {"ssh_failed", putgd::strings::storage::sftp_worker_main::ssh_start_failed(why), {}};
             return false;
         }
         askpass.setSshPid(ssh->pid());
@@ -310,9 +311,10 @@ private:
                     error.details["host"] = hostOfLine(line);
                     if (settings_["hostKeyFingerprint"].isString()) error.details["previousFingerprint"] = settings_["hostKeyFingerprint"];
                     error.message = error.code == QLatin1String("ssh_host_unknown_key")
-                                        ? "The server's host key is " + fingerprintOfLine(line) + ". Select Trust key only if it matches the key your server's admin gave you."
-                                        : "The server's host key changed since you trusted it in put.gd (was " + settings_["hostKeyFingerprint"].toString("not recorded") + ", now " +
-                                              fingerprintOfLine(line) + "). Select Trust new key only if your server's admin confirms it was replaced.";
+                                        ? putgd::strings::storage::sftp_worker_main::host_key_shown(fingerprintOfLine(line))
+                                        : settings_["hostKeyFingerprint"].isString()
+                                              ? putgd::strings::storage::sftp_worker_main::host_key_changed(settings_["hostKeyFingerprint"].toString(), fingerprintOfLine(line))
+                                              : putgd::strings::storage::sftp_worker_main::host_key_changed_unrecorded(fingerprintOfLine(line));
                 }
             }
             return false;
@@ -325,7 +327,7 @@ private:
             // What ssh accepted this server by: every line for it in the files it checked.
             const auto lookup = lookupHost(checked, resolved.token(), env);
             connection_.knownLines = lookup.lines;
-            connection_.knownError = lookup.error ? lookup.error : lookup.lines.isEmpty() ? Error{"sftp_failed", "Couldn't find the known_hosts entry that verified this server, so the upload didn't start.", {}} : Error{};
+            connection_.knownError = lookup.error ? lookup.error : lookup.lines.isEmpty() ? Error{"sftp_failed", putgd::strings::storage::sftp_worker_main::couldnt_find_the_known_hosts(), {}} : Error{};
         }
         connection_.ssh = std::move(ssh);
         connection_.client = std::move(client);
@@ -361,18 +363,43 @@ private:
     QString user() const { return connection_.resolved.user; }
     // A refused request about `path`, in the words a user can act on; the server's own status
     // text is never repeated.
-    Error refusal(const Client::Status& status, const QString& path, const QString& action, qint64 needed = 0) {
-        if (status.code == wire::NoSuchFile) return {"sftp_folder_missing", "The folder " + path + " doesn't exist on the server.", {{"path", path}}};
+    enum class Action { Open, Check, Create, Write, Save, Delete, CreateFolder };
+    QString denied(Action action, const QString& path) const {
+        switch (action) {
+        case Action::Open: return putgd::strings::storage::sftp_worker_main::denied_open(path, user());
+        case Action::Check: return putgd::strings::storage::sftp_worker_main::denied_check(path, user());
+        case Action::Create: return putgd::strings::storage::sftp_worker_main::denied_create(path, user());
+        case Action::Write: return putgd::strings::storage::sftp_worker_main::denied_write(path, user());
+        case Action::Save: return putgd::strings::storage::sftp_worker_main::denied_save(path, user());
+        case Action::Delete: return putgd::strings::storage::sftp_worker_main::denied_delete(path, user());
+        case Action::CreateFolder: return putgd::strings::storage::sftp_worker_main::denied_create_the_folder(path, user());
+        }
+        return {};
+    }
+    static QString refused(Action action, const QString& path, const QString& status) {
+        switch (action) {
+        case Action::Open: return putgd::strings::storage::sftp_worker_main::refused_open(path, status);
+        case Action::Check: return putgd::strings::storage::sftp_worker_main::refused_check(path, status);
+        case Action::Create: return putgd::strings::storage::sftp_worker_main::refused_create(path, status);
+        case Action::Write: return putgd::strings::storage::sftp_worker_main::refused_write(path, status);
+        case Action::Save: return putgd::strings::storage::sftp_worker_main::refused_save(path, status);
+        case Action::Delete: return putgd::strings::storage::sftp_worker_main::refused_delete(path, status);
+        case Action::CreateFolder: return putgd::strings::storage::sftp_worker_main::refused_create_the_folder(path, status);
+        }
+        return {};
+    }
+    Error refusal(const Client::Status& status, const QString& path, Action action, qint64 needed = 0) {
+        if (status.code == wire::NoSuchFile) return {"sftp_folder_missing", putgd::strings::storage::sftp_worker_main::folder_missing(path), {{"path", path}}};
         if (status.code == wire::PermissionDenied)
-            return {"sftp_permission_denied", "The server denied permission to " + action + " " + path + ". Check that " + user() + " has write access there.", {{"path", path}}};
+            return {"sftp_permission_denied", denied(action, path), {{"path", path}}};
         // SFTP version 3 reports a full disk as a plain failure; the free space says which it was.
         if (status.code == wire::Failure && connection_.client && !connection_.client->broken())
             if (const auto fs = client().statvfs(bytesOf(namedFolder()))) {
                 const auto free = qint64(fs->available * (fs->fragmentSize ? fs->fragmentSize : fs->blockSize));
                 if (free < qMax<qint64>(needed, 64 * 1024))
-                    return {"sftp_disk_full", "The server has no room for this file in " + namedFolder() + " (" + ByteSize::fileSummary(free) + " free).", {{"path", path}}};
+                    return {"sftp_disk_full", putgd::strings::storage::sftp_worker_main::disk_full(namedFolder(), ByteSize::fileSummary(free)), {{"path", path}}};
             }
-        return {"sftp_failed", "The server refused to " + action + " " + path + " (" + statusName(status.code) + ").", {{"path", path}, {"status", double(status.code)}}};
+        return {"sftp_failed", refused(action, path, statusName(status.code)), {{"path", path}, {"status", double(status.code)}}};
     }
     // The destination folder, as the server resolves it (realpath): the canonical path every
     // name check, upload, receipt and deletion uses.
@@ -382,23 +409,23 @@ private:
         Client::Status status;
         if (auto e = client().realpath(bytesOf(folder), resolved, status)) { error = e; return false; }
         if (status.code == wire::NoSuchFile) {
-            error = {"sftp_folder_missing", "The folder " + folder + " doesn't exist on the server. Create it on the server, or select Create folder in Destinations.", {{"path", folder}}};
+            error = {"sftp_folder_missing", putgd::strings::storage::sftp_worker_main::folder_missing_create(folder), {{"path", folder}}};
             return false;
         }
-        if (status.code != wire::Ok) { error = refusal(status, folder, QStringLiteral("open")); return false; }
+        if (status.code != wire::Ok) { error = refusal(status, folder, Action::Open); return false; }
         if (!utf8RoundTrip(resolved)) {
-            error = {"sftp_path_unsupported", "The server's path for " + folder + " isn't valid UTF-8, so put.gd can't use it. Enter a Folder on server with a UTF-8 name.", {{"path", folder}}};
+            error = {"sftp_path_unsupported", putgd::strings::storage::sftp_worker_main::path_not_utf8(folder), {{"path", folder}}};
             return false;
         }
         wire::Attributes attributes;
         if (auto e = client().lstat(resolved, attributes, status, true)) { error = e; return false; }
         if (status.code == wire::NoSuchFile) {
-            error = {"sftp_folder_missing", "The folder " + folder + " doesn't exist on the server. Create it on the server, or select Create folder in Destinations.", {{"path", folder}}};
+            error = {"sftp_folder_missing", putgd::strings::storage::sftp_worker_main::folder_missing_create(folder), {{"path", folder}}};
             return false;
         }
-        if (status.code != wire::Ok) { error = refusal(status, folder, QStringLiteral("open")); return false; }
+        if (status.code != wire::Ok) { error = refusal(status, folder, Action::Open); return false; }
         if (!attributes.directory()) {
-            error = {"sftp_not_folder", folder + " on the server isn't a folder. Enter a different Folder on server.", {{"path", folder}}};
+            error = {"sftp_not_folder", putgd::strings::storage::sftp_worker_main::not_folder(folder), {{"path", folder}}};
             return false;
         }
         canonical = textOf(resolved);
@@ -424,26 +451,26 @@ private:
     QJsonObject trust(Error& error) {
         if (auto e = validate(settings_, true)) { error = e; return {}; }
         const auto expected = request_["fingerprint"].toString();
-        if (!fingerprintValid(expected)) { error = {"sftp_settings_invalid", "Give the fingerprint exactly as put.gd showed it, such as ED25519 SHA256:….", {}}; return {}; }
+        if (!fingerprintValid(expected)) { error = {"sftp_settings_invalid", putgd::strings::storage::sftp_worker_main::give_the_fingerprint_exactly_as(), {}}; return {}; }
         auto env = sshEnvironment();
         const auto program = sshProgram(env);
         if (program.isEmpty()) { error = sshMissing(); return {}; }
         const auto resolved = resolve(program, env, settings_, error);
         if (error) return {};
         if (resolved.userKnownHostsNone) {
-            error = {"ssh_known_hosts_off", "Your SSH settings turn known_hosts files off for this server (UserKnownHostsFile none), so put.gd can't keep a key for it.", {}};
+            error = {"ssh_known_hosts_off", putgd::strings::storage::sftp_worker_main::your_ssh_settings_turn_known(), {}};
             return {};
         }
         const auto token = resolved.token();
         if (!literalHostToken(token)) {
-            error = {"ssh_host_alias_pattern", "This server's HostKeyAlias isn't one literal host name, so put.gd can't trust a key for it.", {}};
+            error = {"ssh_host_alias_pattern", putgd::strings::storage::sftp_worker_main::servers_hostkeyalias_isnt_one_literal(), {}};
             return {};
         }
         const auto user = userKnownLookup(resolved, env);
         if (user.error) { error = user.error; return {}; }
         if (!user.lines.isEmpty()) {
             error = {"ssh_host_key_known",
-                     "Your own known_hosts already has a key for " + token + ", and put.gd uses it. If the server's key changed, remove the old one with ssh-keygen -R " + token + " and test again.",
+                     putgd::strings::storage::sftp_worker_main::host_key_known(token),
                      {}};
             return {};
         }
@@ -451,11 +478,11 @@ private:
         if (error) return {};
         const auto fingerprint = fingerprintOfLine(line);
         if (hostOfLine(line) != token) {
-            error = {"ssh_host_alias_pattern", "ssh recorded the host key under a different name than " + token + ". put.gd only trusts a key for that exact name.", {}};
+            error = {"ssh_host_alias_pattern", putgd::strings::storage::sftp_worker_main::host_key_other_name(token), {}};
             return {};
         }
         if (fingerprint != expected) {
-            error = {"ssh_host_key_mismatch", "The server now shows the host key " + fingerprint + " instead of " + expected + ", so nothing was trusted. Test again and compare the new key.",
+            error = {"ssh_host_key_mismatch", putgd::strings::storage::sftp_worker_main::host_key_not_expected(fingerprint, expected),
                      {{"fingerprint", fingerprint}}};
             return {};
         }
@@ -480,7 +507,7 @@ private:
         if (auto e = client().lstat(bytesOf(path), attributes, status)) { error = e; return {}; }
         if (status.code == wire::NoSuchFile) return {{"status", "absent"}, {"objectReference", reference(path)}};
         if (status.code == wire::Ok) return {{"status", "present"}, {"objectReference", reference(path)}};
-        error = refusal(status, path, QStringLiteral("check"));
+        error = refusal(status, path, Action::Check);
         return {};
     }
     // Removes a file this request created and could not finish. True only when the server
@@ -533,11 +560,11 @@ private:
         const auto artifact = Artifact::fromJson(request_["artifact"].toObject());
         const auto candidate = request_["candidate"].toString();
         if (request_["condition"].toString() != QLatin1String("absent")) {
-            error = {"unsupported_capability", "SFTP uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.", {}};
+            error = {"unsupported_capability", putgd::strings::storage::sftp::sftp_uploads_cant_replace_an(), {}};
             return {};
         }
         QFile source(artifact.path);
-        if (!source.open(QIODevice::ReadOnly) || source.size() != artifact.bytes) { error = {"artifact_invalid", "The temporary upload file is unreadable or has changed, so the upload didn't start. Capture or select the file again.", {}}; return {}; }
+        if (!source.open(QIODevice::ReadOnly) || source.size() != artifact.bytes) { error = {"artifact_invalid", putgd::strings::storage::sftp_worker_main::the_temporary_upload_file_is(), {}}; return {}; }
         io.emitLine({{"id", double(id_)}, {"event", "progress"}, {"phase", "preparing"}, {"bytesTransferred", 0}, {"bytesTotal", double(artifact.bytes)}});
         QString folder;
         if (!connect(error, false) || !folderReady(error, folder)) return {};
@@ -555,7 +582,7 @@ private:
             // which several servers would let replace another file. Once OPEN is sent its reply is
             // awaited whatever a cancel says, so a handle is never lost: for up to 20 seconds, then the
             // cleanup (discard), inside the 45 the resident gives a cancelled request.
-            if (io.cancelled) { error = {"cancelled", "Cancelled before the upload started.", {}}; return {}; }
+            if (io.cancelled) { error = {"cancelled", putgd::strings::storage::sftp_worker_main::cancelled_before_the_upload_started(), {}}; return {}; }
             const std::atomic_bool never{false};
             client().setCancellation(&never);
             const auto failed = client().openExclusive(bytesOf(path), handle, status, 20000);
@@ -572,7 +599,7 @@ private:
             client().setCancellation(&io.cancelled);
             if (failed) { error = failed; error.details["path"] = path; uncertain = true; return {}; }
             if (unanswered) {
-                error = {unanswered.code, "put.gd created " + path + ", but the server stopped responding. Check the file on the server.", {{"path", path}}};
+                error = {unanswered.code, putgd::strings::storage::sftp_worker_main::created_no_answer(path), {{"path", path}}};
                 uncertain = true;
                 return {};
             }
@@ -582,7 +609,7 @@ private:
             Client::Status seen;
             // Somebody else's file: a collision, never reconciled into ownership.
             if (!client().lstat(bytesOf(path), there, seen) && seen.code == wire::Ok) return {{"status", "collision"}};
-            error = refusal(status, path, QStringLiteral("create"), artifact.bytes);
+            error = refusal(status, path, Action::Create, artifact.bytes);
             return {};
         }
         // From here on the file exists and is ours: any failure removes it, and the message says
@@ -594,21 +621,25 @@ private:
             uncertain = !removed && e.code != QLatin1String("artifact_changed");
             if (removed) {
                 // The server's own words: removed now, or already gone when REMOVE came.
-                const auto what = gone == Gone::Removed ? QStringLiteral("The partial file was removed from the server.") : QStringLiteral("The partial file was already gone from the server.");
-                if (e.code == QLatin1String("cancelled")) e.message = "Cancelled. " + what;
-                else if (e.code == QLatin1String("artifact_changed")) e.message = "The file changed while uploading. " + what;
+                const bool now = gone == Gone::Removed;
+                if (e.code == QLatin1String("cancelled"))
+                    e.message = now ? putgd::strings::storage::sftp_worker_main::cancelled_partial_removed()
+                                    : putgd::strings::storage::sftp_worker_main::cancelled_partial_gone();
+                else if (e.code == QLatin1String("artifact_changed"))
+                    e.message = now ? putgd::strings::storage::sftp_worker_main::changed_partial_removed()
+                                    : putgd::strings::storage::sftp_worker_main::changed_partial_gone();
             } else {
                 e.details["path"] = path;
                 // #2179: History counts a page whose cleanup wasn't confirmed as still live.
                 e.details["cleanup"] = QStringLiteral("unconfirmed");
-                if (e.code == QLatin1String("cancelled")) e.message = "Cancelled, and put.gd couldn't confirm whether the partial file " + path + " was removed. Check the server.";
-                else if (e.code == QLatin1String("artifact_changed")) e.message = "The file changed while uploading, and put.gd couldn't confirm whether the partial file " + path + " was removed. Check the server.";
-                else e.message += " Couldn't confirm whether the partial file " + path + " was removed. Check the server.";
+                if (e.code == QLatin1String("cancelled")) e.message = putgd::strings::storage::sftp_worker_main::cancelled_partial_unconfirmed(path);
+                else if (e.code == QLatin1String("artifact_changed")) e.message = putgd::strings::storage::sftp_worker_main::changed_partial_unconfirmed(path);
+                else e.message = putgd::strings::storage::common::two_sentences(e.message, putgd::strings::storage::sftp_worker_main::partial_unconfirmed(path));
             }
             error = e;
             return QJsonObject{};
         };
-        if (io.cancelled) return abandon({"cancelled", "Cancelled", {}});
+        if (io.cancelled) return abandon({"cancelled", putgd::strings::storage::sftp::cancelled(), {}});
         QCryptographicHash hash(QCryptographicHash::Sha256);
         QElapsedTimer last;
         last.start();
@@ -618,9 +649,9 @@ private:
             io.emitLine({{"id", double(id_)}, {"event", "progress"}, {"phase", "uploading"}, {"bytesTransferred", double(done)}, {"bytesTotal", double(artifact.bytes)}});
         };
         if (auto e = client().write(handle, source, artifact.bytes, hash, sent, status)) return abandon(e);
-        if (status.code != wire::Ok) return abandon(refusal(status, path, QStringLiteral("write"), artifact.bytes));
+        if (status.code != wire::Ok) return abandon(refusal(status, path, Action::Write, artifact.bytes));
         const auto sha = QString::fromLatin1(hash.result().toHex());
-        if (!artifact.sha256.isEmpty() && sha != artifact.sha256) return abandon({"artifact_changed", "The file changed while it was uploading", {}});
+        if (!artifact.sha256.isEmpty() && sha != artifact.sha256) return abandon({"artifact_changed", putgd::strings::storage::sftp_worker_main::the_file_changed_it_was(), {}});
         io.emitLine({{"id", double(id_)}, {"event", "progress"}, {"phase", "finalizing"}, {"bytesTransferred", double(artifact.bytes)}, {"bytesTotal", double(artifact.bytes)}});
         // Every byte is on the server: a cancel from here on is too late, and the upload finishes.
         const std::atomic_bool finishing{false};
@@ -629,24 +660,24 @@ private:
         struct Restore { Connection& c; ~Restore() { if (c.client) c.client->setCancellation(&io.cancelled); } } restore{connection_};
         if (client().has("fsync@openssh.com", "1")) {
             if (auto e = client().fsync(handle, status)) { error = e; error.details["path"] = path; uncertain = true; return {}; }
-            if (status.code != wire::Ok) return abandon(refusal(status, path, QStringLiteral("save")));
+            if (status.code != wire::Ok) return abandon(refusal(status, path, Action::Save));
         }
         // What this attempt wrote, from its own handle: the evidence a lost reply is reconciled by.
         wire::Attributes written;
         if (auto e = client().fstat(handle, written, status)) { error = e; error.details["path"] = path; uncertain = true; return {}; }
         if (status.code != wire::Ok || !complete(written) || qint64(written.size) != artifact.bytes)
-            return abandon({"sftp_failed", "The server didn't report the size, timestamp, and owner of " + path + ", which put.gd needs to verify it before deleting later.", {{"path", path}}});
+            return abandon({"sftp_failed", putgd::strings::storage::sftp_worker_main::no_attributes(path), {{"path", path}}});
         const QJsonObject evidence{{"size", double(written.size)}, {"mtime", double(written.mtime)}, {"uid", double(written.uid)}, {"sha256", sha}};
         if (auto e = io.checkpoint(id_, {{"schemaVersion", 1}, {"phase", "written"}, {"path", path}, {"server", connection_.server()}, {"written", evidence}}))
             return abandon(e);
         if (auto e = client().close(handle, status)) { error = e; error.details["path"] = path; uncertain = true; return {}; }
         handle.clear();
-        if (status.code != wire::Ok) return abandon(refusal(status, path, QStringLiteral("save"), artifact.bytes));
+        if (status.code != wire::Ok) return abandon(refusal(status, path, Action::Save, artifact.bytes));
         wire::Attributes stored;
         if (auto e = client().lstat(bytesOf(path), stored, status)) { error = e; error.details["path"] = path; uncertain = true; return {}; }
         // The file under the name is the one this handle wrote, or nothing is recorded.
         if (status.code != wire::Ok || !sameFile(written, stored)) {
-            error = {"sftp_failed", "The file at " + path + " changed while it was being saved, so put.gd couldn't confirm the upload. Check the file on the server.", {{"path", path}}};
+            error = {"sftp_failed", putgd::strings::storage::sftp_worker_main::changed_while_saved(path), {{"path", path}}};
             uncertain = true;
             return {};
         }
@@ -682,14 +713,13 @@ private:
     bool connectAs(const QJsonObject& recorded, Error& error) {
         QStringList lines;
         for (const auto& value : recorded["knownHosts"].toArray()) lines.append(value.toString());
-        if (lines.isEmpty()) { error = {"sftp_delete_unavailable", "This upload's record doesn't name the host key its server was verified by", {}}; return false; }
+        if (lines.isEmpty()) { error = {"sftp_delete_unavailable", putgd::strings::storage::sftp_worker_main::uploads_record_doesnt_name_the(), {}}; return false; }
         const bool current = connection_.alive() && connection_.knownLines == lines && !connection_.knownError;
         if (!current && !connect(error, false, lines)) return false;
         const auto now = connection_.server();
         if (recorded["host"] != now["host"] || recorded["port"] != now["port"] || recorded["user"] != now["user"]) {
             error = {"sftp_server_changed",
-                     "This file was uploaded to " + recorded["host"].toString() + " (port " + QString::number(recorded["port"].toInt()) + ") as " + recorded["user"].toString() +
-                         ", but this destination now connects to a different server or user. put.gd won't check or delete it there.",
+                     putgd::strings::storage::sftp_worker_main::server_changed(recorded["host"].toString(), recorded["port"].toInt(), recorded["user"].toString()),
                      {}};
             return false;
         }
@@ -705,21 +735,21 @@ private:
     // change time and owner, and, up to 32 MB, the same bytes. `seen` is what lstat found.
     QJsonObject identity(const StorageReceipt& receipt, Error& error, wire::Attributes* seen = nullptr) {
         const auto object = receipt.objectReference;
-        if (!recordable(object)) { error = {"sftp_delete_unavailable", "This upload's record is missing the details put.gd needs to verify the file on the server.", {}}; return {}; }
+        if (!recordable(object)) { error = {"sftp_delete_unavailable", putgd::strings::storage::sftp_worker_main::uploads_record_is_missing_the(), {}}; return {}; }
         if (!connectAs(object, error)) return {};
         const auto path = object["path"].toString();
         wire::Attributes a;
         Client::Status status;
         if (auto e = client().lstat(bytesOf(path), a, status)) { error = e; return {}; }
         if (status.code == wire::NoSuchFile) return {{"status", "missing"}, {"receipt", receipt.toJson()}};
-        if (status.code != wire::Ok) { error = refusal(status, path, QStringLiteral("check")); return {}; }
+        if (status.code != wire::Ok) { error = refusal(status, path, Action::Check); return {}; }
         if (seen) *seen = a;
         const bool same = complete(a) && a.regularFile() && qint64(a.size) == qint64(object["size"].toDouble()) && qint64(a.mtime) == qint64(object["mtime"].toDouble()) &&
                           qint64(a.uid) == qint64(object["uid"].toDouble());
         if (!same) return {{"status", "foreign"}, {"receipt", receipt.toJson()}};
         if (qint64(a.size) <= readBackBytes) {
             QString sha;
-            if (!readBack(path, readBackBytes, sha, error)) { if (!error) error = {"sftp_failed", "The server didn't allow reading " + path + " back to verify it.", {{"path", path}}}; return {}; }
+            if (!readBack(path, readBackBytes, sha, error)) { if (!error) error = {"sftp_failed", putgd::strings::storage::sftp_worker_main::read_back_refused(path), {{"path", path}}}; return {}; }
             if (sha != object["sha256"].toString()) return {{"status", "foreign"}, {"receipt", receipt.toJson()}};
         }
         return {{"status", "own"}, {"receipt", receipt.toJson()}};
@@ -733,7 +763,7 @@ private:
         if (path.isEmpty()) {
             // Nothing was journaled before the open: no name of this attempt can be on the server.
             if (journal.isEmpty()) return {{"status", "missing"}};
-            error = {"sftp_reconcile_unknown", "Couldn't determine the server path for this upload. Check the server before retrying.", {}};
+            error = {"sftp_reconcile_unknown", putgd::strings::storage::sftp_worker_main::couldnt_determine_the_server_path(), {}};
             return {{"status", "unknown"}};
         }
         if (!connectAs(journal["server"].toObject(), error)) return {};
@@ -741,10 +771,10 @@ private:
         Client::Status status;
         if (auto e = client().lstat(bytesOf(path), a, status)) { error = e; return {}; }
         if (status.code == wire::NoSuchFile) return {{"status", "missing"}};
-        if (status.code != wire::Ok) { error = refusal(status, path, QStringLiteral("check")); return {}; }
+        if (status.code != wire::Ok) { error = refusal(status, path, Action::Check); return {}; }
         const auto written = journal["written"].toObject();
         const auto unknown = [&] {
-            error = {"sftp_reconcile_unknown", "Couldn't confirm whether " + path + " is this upload. Check the file on the server.", {{"path", path}}};
+            error = {"sftp_reconcile_unknown", putgd::strings::storage::sftp_worker_main::reconcile_unconfirmed(path), {{"path", path}}};
             return QJsonObject{{"status", "unknown"}};
         };
         if (written.isEmpty() || qint64(written["size"].toDouble()) != artifact.bytes || written["sha256"].toString() != artifact.sha256) return unknown();
@@ -787,20 +817,20 @@ private:
         if (auto e = client().remove(bytesOf(path), status)) { error = e; uncertain = true; return {{"status", "unknown"}, {"progress", intent}}; }
         if (status.code == wire::Ok) return {{"status", "removed"}};
         if (status.code == wire::NoSuchFile) return {{"status", "missing"}};
-        error = refusal(status, path, QStringLiteral("delete"));
+        error = refusal(status, path, Action::Delete);
         return {{"status", "failed"}};
     }
     QJsonObject createFolder(Error& error) {
         if (!connect(error, false)) return {};
         // A folder named relative to the login folder needs that folder's path: no "." stands in.
         if (!remoteFolder(settings_["folder"].toString()).startsWith('/') && !connection_.homeValid) {
-            error = {"sftp_path_unsupported", "The server's login folder path isn't valid UTF-8, so put.gd can't resolve a relative path. Enter a full path in Folder on server.", {}};
+            error = {"sftp_path_unsupported", putgd::strings::storage::sftp_worker_main::the_servers_login_folder_path(), {}};
             return {};
         }
         const auto folder = namedFolder();
         // Only the folder a test found missing: the path it reported must be the one made now.
         if (request_["path"].toString() != folder) {
-            error = {"sftp_settings_invalid", "The folder to create doesn't match what the last test checked. Select Test upload or Test upload and link again.", {{"field", "folder"}}};
+            error = {"sftp_settings_invalid", putgd::strings::storage::sftp_worker_main::the_folder_to_create_doesnt(), {{"field", "folder"}}};
             return {};
         }
         // Each missing level, from the top: mkdir -p, with the server's umask deciding modes.
@@ -812,12 +842,12 @@ private:
             Client::Status status;
             if (auto e = client().lstat(bytesOf(path), a, status, true)) { error = e; return {}; }
             if (status.code == wire::Ok) {
-                if (!a.directory()) { error = {"sftp_not_folder", path + " on the server isn't a folder. Enter a different Folder on server.", {{"path", path}}}; return {}; }
+                if (!a.directory()) { error = {"sftp_not_folder", putgd::strings::storage::sftp_worker_main::not_folder(path), {{"path", path}}}; return {}; }
                 continue;
             }
-            if (status.code != wire::NoSuchFile) { error = refusal(status, path, QStringLiteral("open")); return {}; }
+            if (status.code != wire::NoSuchFile) { error = refusal(status, path, Action::Open); return {}; }
             if (auto e = client().mkdir(bytesOf(path), status)) { error = e; return {}; }
-            if (status.code != wire::Ok) { error = refusal(status, path, QStringLiteral("create the folder")); return {}; }
+            if (status.code != wire::Ok) { error = refusal(status, path, Action::CreateFolder); return {}; }
         }
         return {{"path", folder}};
     }
@@ -855,23 +885,23 @@ private:
             const bool key = error.code.startsWith(QLatin1String("ssh_host")) || error.code == QLatin1String("ssh_trusted_key_changed");
             const bool reached = key || error.code == QLatin1String("ssh_auth_failed") || error.code == QLatin1String("ssh_key_permissions") ||
                                  error.code == QLatin1String("ssh_needs_one_time_code") || error.code == QLatin1String("ssh_no_sftp");
-            step("connect", reached ? "passed" : "failed", reached ? QStringLiteral("Reached the server") : error.message);
-            if (reached) step("hostKey", key ? "failed" : "passed", key ? error.message : QStringLiteral("The host key matches"));
-            if (reached && !key) step("signIn", error.code == QLatin1String("ssh_no_sftp") ? "passed" : "failed", error.code == QLatin1String("ssh_no_sftp") ? QStringLiteral("Signed in") : error.message);
+            step("connect", reached ? "passed" : "failed", reached ? putgd::strings::storage::sftp_worker_main::reached_the_server() : error.message);
+            if (reached) step("hostKey", key ? "failed" : "passed", key ? error.message : putgd::strings::storage::sftp_worker_main::the_host_key_matches());
+            if (reached && !key) step("signIn", error.code == QLatin1String("ssh_no_sftp") ? "passed" : "failed", error.code == QLatin1String("ssh_no_sftp") ? putgd::strings::storage::sftp_worker_main::signed_in() : error.message);
             if (error.code == QLatin1String("ssh_no_sftp")) step("sftp", "failed", error.message);
             return out;
         }
         const auto& r = connection_.resolved;
-        step("connect", "passed", "Reached " + (r.host.contains(':') ? "[" + r.host + "]" : r.host) + (r.port != 22 ? ":" + QString::number(r.port) : QString()));
-        step("hostKey", "passed", connection_.fingerprint().isEmpty() ? QStringLiteral("The host key matches a trusted one") : "The host key " + connection_.fingerprint() + " matches a trusted one");
-        step("signIn", "passed", "Signed in as " + r.user);
+        step("connect", "passed", putgd::strings::storage::sftp_worker_main::step_reached((r.host.contains(':') ? "[" + r.host + "]" : r.host) + (r.port != 22 ? ":" + QString::number(r.port) : QString())));
+        step("hostKey", "passed", connection_.fingerprint().isEmpty() ? putgd::strings::storage::sftp_worker_main::the_host_key_matches_a() : putgd::strings::storage::sftp_worker_main::step_host_key(connection_.fingerprint()));
+        step("signIn", "passed", putgd::strings::storage::sftp_worker_main::step_signed_in_as(r.user));
         QString folder;
         if (!folderReady(error, folder)) {
             step("folder", "failed", error.message);
             if (error.code == QLatin1String("sftp_folder_missing")) out["createFolder"] = namedFolder();
             return out;
         }
-        step("folder", "passed", folder + " is a folder");
+        step("folder", "passed", putgd::strings::storage::sftp_worker_main::step_folder(folder));
         // As an upload: without the known_hosts entry that verified this server, nothing is created.
         if (connection_.knownError) { error = connection_.knownError; step("upload", "failed", error.message); return out; }
         // A synthetic file under a name nothing else uses, recorded before it is sent (#1690).
@@ -891,7 +921,7 @@ private:
             step("upload", "failed", e.message);
             return out;
         }
-        if (status.code != wire::Ok) { error = refusal(status, path, QStringLiteral("create"), bytes.size()); step("upload", "failed", error.message); return out; }
+        if (status.code != wire::Ok) { error = refusal(status, path, Action::Create, bytes.size()); step("upload", "failed", error.message); return out; }
         QByteArray copy = bytes;
         QBuffer buffer(&copy);
         buffer.open(QIODevice::ReadOnly);
@@ -914,22 +944,22 @@ private:
             return out;
         };
         if (auto e = client().write(handle, buffer, bytes.size(), hash, {}, status)) return fail(e);
-        if (status.code != wire::Ok) return fail(refusal(status, path, QStringLiteral("write"), bytes.size()));
+        if (status.code != wire::Ok) return fail(refusal(status, path, Action::Write, bytes.size()));
         if (client().has("fsync@openssh.com", "1")) {
             if (auto e = client().fsync(handle, status)) return fail(e);
-            if (status.code != wire::Ok) return fail(refusal(status, path, QStringLiteral("save")));
+            if (status.code != wire::Ok) return fail(refusal(status, path, Action::Save));
         }
         wire::Attributes written;
         if (auto e = client().fstat(handle, written, status)) return fail(e);
         if (status.code != wire::Ok || !complete(written))
-            return fail({"sftp_failed", "The server didn't report the size, timestamp, and owner of the test file, which put.gd needs to verify uploads before deleting them.", {}});
+            return fail({"sftp_failed", putgd::strings::storage::sftp_worker_main::the_server_didnt_report_the_2(), {}});
         if (auto e = client().close(handle, status)) { handle.clear(); return fail(e); }
         handle.clear();
-        if (status.code != wire::Ok) return fail(refusal(status, path, QStringLiteral("save")));
+        if (status.code != wire::Ok) return fail(refusal(status, path, Action::Save));
         wire::Attributes stored;
         if (auto e = client().lstat(bytesOf(path), stored, status)) return fail(e);
         if (status.code != wire::Ok || !sameFile(written, stored))
-            return replaced({"sftp_failed", "The test file at " + path + " changed while it was being saved, so put.gd left it alone. Check the file on the server.", {}});
+            return replaced({"sftp_failed", putgd::strings::storage::sftp_worker_main::test_changed_while_saved(path), {}});
         StorageReceipt receipt;
         receipt.destination = destination_;
         receipt.objectReference = reference(path);
@@ -941,22 +971,23 @@ private:
         receipt.directUrl = linkFor(settings_, name);
         out["receipt"] = receipt.toJson();
         if (auto e = io.checkpoint(id_, {{"schemaVersion", 1}, {"phase", "uploaded"}, {"receipt", receipt.toJson()}})) error = e;
-        step("upload", "passed", "Uploaded a " + ByteSize::fileSummary(bytes.size()) + " test file as " + location(settings_, path));
+        step("upload", "passed", putgd::strings::storage::sftp_worker_main::step_uploaded(ByteSize::fileSummary(bytes.size()), location(settings_, path)));
         Error linkError;
         if (receipt.directUrl.isEmpty()) {
             out["publicReachable"] = false;
-            step("link", "skipped", QStringLiteral("No Link address is set, so uploads give no link"));
+            step("link", "skipped", putgd::strings::storage::sftp_worker_main::no_link_address_is_set());
         } else {
             const auto fetched = fetch(receipt.directUrl, bytes.size());
             const bool same = fetched.status >= 200 && fetched.status < 300 && fetched.body == bytes;
             out["publicReachable"] = same;
             out["linkStatus"] = fetched.status;
-            if (same) step("link", "passed", receipt.directUrl + " returned the same bytes");
+            if (same) step("link", "passed", putgd::strings::storage::sftp_worker_main::step_link_same(receipt.directUrl));
             else {
                 linkError = fetched.status >= 200 && fetched.status < 300
-                                ? Error{"sftp_link_mismatch", "The upload worked, but " + receipt.directUrl + " returned different content. Check that Link address serves Folder on server.", {{"httpStatus", fetched.status}}}
-                                : Error{"public_url_unreachable", "The upload worked, but " + receipt.directUrl + " didn't open (" +
-                                            (fetched.status ? "HTTP " + QString::number(fetched.status) : fetched.problem) + "). Check Link address.", {{"httpStatus", fetched.status}}};
+                                ? Error{"sftp_link_mismatch", putgd::strings::storage::sftp_worker_main::link_mismatch(receipt.directUrl), {{"httpStatus", fetched.status}}}
+                                : Error{"public_url_unreachable", fetched.status
+                                            ? putgd::strings::storage::sftp_worker_main::link_status(receipt.directUrl, fetched.status)
+                                            : putgd::strings::storage::sftp_worker_main::link_failed(receipt.directUrl, fetched.problem), {{"httpStatus", fetched.status}}};
                 step("link", "failed", linkError.message);
             }
         }
@@ -972,15 +1003,15 @@ private:
         const bool cleaned = out["cleanupStatus"] == "removed" || out["cleanupStatus"] == "missing";
         if (!cleaned) out["cleanupPath"] = path;
         step("cleanup", cleaned ? "passed" : "failed",
-             out["cleanupStatus"] == "removed" ? QStringLiteral("Deleted the test file")
-             : out["cleanupStatus"] == "missing" ? QStringLiteral("The test file was already gone when put.gd went to delete it")
-                                                 : "Couldn't confirm that the test file " + path + " was deleted. Check it on the server.");
-        if (!error && !cleaned) error = {"destination_test_incomplete", "The test file " + path + " may still be on the server. Delete it there.", {{"path", path}}};
+             out["cleanupStatus"] == "removed" ? putgd::strings::storage::sftp_worker_main::deleted_the_test_file()
+             : out["cleanupStatus"] == "missing" ? putgd::strings::storage::sftp_worker_main::the_test_file_was_already()
+                                                 : putgd::strings::storage::sftp_worker_main::test_delete_unconfirmed(path));
+        if (!error && !cleaned) error = {"destination_test_incomplete", putgd::strings::storage::sftp_worker_main::test_file_left(path), {{"path", path}}};
         if (!error && linkError) error = linkError;
         // The summary speaks for a test that passed every step only.
         if (!error)
-            out["summary"] = receipt.directUrl.isEmpty() ? QStringLiteral("Test upload passed: connected, signed in, uploaded and deleted a test file. Uploads give no link without a Link address.")
-                                                         : QStringLiteral("Test upload and link passed: connected, signed in, uploaded a test file, opened its link and deleted it.");
+            out["summary"] = receipt.directUrl.isEmpty() ? putgd::strings::storage::sftp_worker_main::test_upload_passed_connected_in()
+                                                         : putgd::strings::storage::sftp_worker_main::test_upload_link_passed_connected();
         return out;
     }
 };
@@ -1017,7 +1048,7 @@ int main(int argc, char** argv) {
         }
         putgd::Error error;
         bool uncertain = false;
-        if (request["schemaVersion"].toInt() != 1) error = {"sftp_protocol", "Invalid worker request", {}};
+        if (request["schemaVersion"].toInt() != 1) error = {"sftp_protocol", putgd::strings::storage::common::invalid_worker_request(), {}};
         // The secrets leave the request at once: only Worker::run holds them, until sign-in.
         auto secrets = request.take("credentials").toObject();
         const auto result = error ? QJsonObject{} : worker.run(request, secrets, error, uncertain);

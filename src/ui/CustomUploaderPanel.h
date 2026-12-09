@@ -15,7 +15,7 @@ class UploaderRows final : public QWidget {
     Q_OBJECT
 public:
     // alwaysSecret: rows have no Secret switch; every value is one (the "secrets" list).
-    UploaderRows(const QString& list, const QString& noun, QWidget* parent = nullptr, bool alwaysSecret = false);
+    UploaderRows(const QString& list, QWidget* parent = nullptr, bool alwaysSecret = false);
     void setRows(const QJsonArray& rows);
     // Rows as the configuration stores them: a secret row has a name only.
     QJsonArray rows() const;
@@ -36,7 +36,7 @@ private:
     void addRow(const QString& name, const QString& value, bool secret, bool focus = false);
     void refreshRow(const Row&);
     void renumber();
-    QString list_, noun_;
+    QString list_;
     QVBoxLayout* column_ = nullptr;
     QPushButton* add_ = nullptr;
     QList<Row> rows_;

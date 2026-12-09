@@ -23,13 +23,14 @@
 #include <QUrl>
 #include <QUuid>
 #include <cstring>
+#include "putgd/strings/storage.h"
 namespace putgd::uguu {
 namespace {
 constexpr qint64 maximumLine = 64 * 1024;
 constexpr qsizetype maximumReplyBytes = 64 * 1024;
 worker::Stdio stdio{maximumLine, "uguu"};
 auto& cancelled = stdio.cancelled;
-Error stoppedError() { return {"cancelled", "Upload cancelled", {}}; }
+Error stoppedError() { return {"cancelled", putgd::strings::storage::common::upload_cancelled(), {}}; }
 
 // The request body: bytes before the file, the file, bytes after it. It can be read exactly
 // once: Qt Network silently sends a request again when the server closes the connection
@@ -94,16 +95,16 @@ struct Exchange {
 };
 QString transportReason(QNetworkReply::NetworkError error) {
     switch (error) {
-    case QNetworkReply::ConnectionRefusedError: return QStringLiteral("connection refused");
-    case QNetworkReply::RemoteHostClosedError: return QStringLiteral("the server closed the connection");
-    case QNetworkReply::HostNotFoundError: return QStringLiteral("host not found");
-    case QNetworkReply::TimeoutError: return QStringLiteral("timed out");
-    case QNetworkReply::SslHandshakeFailedError: return QStringLiteral("the TLS handshake failed (the certificate may not be trusted)");
+    case QNetworkReply::ConnectionRefusedError: return putgd::strings::storage::transport::connection_refused();
+    case QNetworkReply::RemoteHostClosedError: return putgd::strings::storage::transport::the_server_closed_the_connection();
+    case QNetworkReply::HostNotFoundError: return putgd::strings::storage::transport::host_not_found();
+    case QNetworkReply::TimeoutError: return putgd::strings::storage::transport::timed_out();
+    case QNetworkReply::SslHandshakeFailedError: return putgd::strings::storage::transport::the_tls_handshake_failed_the();
     case QNetworkReply::TemporaryNetworkFailureError:
-    case QNetworkReply::NetworkSessionFailedError: return QStringLiteral("the network is unavailable");
-    case QNetworkReply::ContentReSendError: return QStringLiteral("the connection closed before the reply");
-    case QNetworkReply::OperationCanceledError: return QStringLiteral("stopped");
-    default: return QStringLiteral("network error %1").arg(int(error));
+    case QNetworkReply::NetworkSessionFailedError: return putgd::strings::storage::transport::the_network_is_unavailable();
+    case QNetworkReply::ContentReSendError: return putgd::strings::storage::transport::the_connection_closed_before_the();
+    case QNetworkReply::OperationCanceledError: return putgd::strings::storage::transport::stopped();
+    default: return putgd::strings::storage::transport::network_error_error(int(error));
     }
 }
 // A cookie jar that keeps nothing: every request goes out as from a fresh visitor.
@@ -167,13 +168,13 @@ public:
         if (out.status == 0 || out.stopped || out.deadline) {
             if (out.stopped || out.deadline) out.status = 0;
             out.detail = out.stopped ? QStringLiteral("cancelled")
-                       : out.deadline ? (out.connected ? QStringLiteral("no reply within the request timeout") : QStringLiteral("could not connect within the connect timeout"))
+                       : out.deadline ? (out.connected ? putgd::strings::storage::transport::no_reply_within_the_request() : putgd::strings::storage::transport::could_not_connect_within_the())
                                       : transportReason(failure);
         } else if (failure != QNetworkReply::NoError && !(out.status >= 300 && int(failure) > 200 && failure != QNetworkReply::ContentReSendError &&
                                                          failure != QNetworkReply::ProtocolUnknownError && failure != QNetworkReply::ProtocolFailure)) {
             // A status that is not itself an error, ended by a transport error: not a whole reply.
             out.cut = true;
-            out.detail = failure == QNetworkReply::ContentReSendError ? QStringLiteral("the connection closed before the reply was complete") : transportReason(failure);
+            out.detail = failure == QNetworkReply::ContentReSendError ? putgd::strings::storage::transport::the_connection_closed_before_the_2() : transportReason(failure);
         }
         reply->deleteLater();
         return out;
@@ -217,12 +218,12 @@ public:
           client_(destination_.settings.value("connectTimeoutMs").toInt(10000), destination_.settings.value("requestTimeoutMs").toInt(600000)) {}
     QJsonObject run(Error& error, bool& uncertain) {
         const auto method = request_.value("method").toString();
-        if (destination_.providerId != providerId) { error = {"uguu_protocol", "Request is not for an Uguu destination", {}}; return {}; }
+        if (destination_.providerId != providerId) { error = {"uguu_protocol", putgd::strings::storage::uguu_worker_main::request_is_not_an_uguu(), {}}; return {}; }
         if (auto e = validateSettings(destination_.settings)) { error = e; return {}; }
-        if (destination_.settings.value("server").toString().isEmpty()) { error = {"uguu_settings_invalid", "Enter your Uguu server's address first.", {{"field", "server"}}}; return {}; }
+        if (destination_.settings.value("server").toString().isEmpty()) { error = {"uguu_settings_invalid", putgd::strings::storage::uguu_worker_main::enter_your_uguu_servers_address(), {{"field", "server"}}}; return {}; }
         if (method == "upload") return upload(error, uncertain);
         if (method == "testDestination") return testDestination(error);
-        error = {"uguu_protocol", "Unsupported worker method", {}};
+        error = {"uguu_protocol", putgd::strings::storage::common::unsupported_worker_method(), {}};
         return {};
     }
 private:
@@ -231,30 +232,40 @@ private:
     Error refusal(const Exchange& r, const QString& stage) const {
         const auto said = replyDescription(r.body);
         const QJsonObject details{{"requestStage", stage}, {"httpStatus", r.status}};
-        const auto suffix = said.isEmpty() ? QStringLiteral(".") : ": " + said + (said.endsWith('.') ? QString() : QStringLiteral("."));
-        if (r.status == 413) return {"uguu_too_large", QString("Your Uguu server at %1 says the file is too large (HTTP 413)%2 Its owner sets the largest file it takes.").arg(server(), suffix), details};
-        if (r.status == 415) return {"uguu_type_refused", QString("Your Uguu server at %1 doesn't accept this type of file (HTTP 415)%2").arg(server(), suffix), details};
+        // The server's words, quoted when there are any, end with one period whether or not it wrote one.
+        const bool quoted = !said.isEmpty();
+        const auto words = said.endsWith('.') ? said.chopped(1) : said;
+        if (r.status == 413)
+            return {"uguu_too_large", quoted ? putgd::strings::storage::uguu_worker_main::too_large_said(server(), words)
+                                             : putgd::strings::storage::uguu_worker_main::too_large(server()), details};
+        if (r.status == 415)
+            return {"uguu_type_refused", quoted ? putgd::strings::storage::uguu_worker_main::type_refused_said(server(), words)
+                                                : putgd::strings::storage::uguu_worker_main::type_refused(server()), details};
         if (r.status == 429 || said.startsWith(QLatin1String("Rate limit"), Qt::CaseInsensitive))
-            return {"uguu_rate_limited", QString("Your Uguu server at %1 is limiting uploads (HTTP %2)%3 Wait before retrying.").arg(server()).arg(r.status).arg(suffix), details};
-        if (r.status >= 500) return {"uguu_server_error", QString("Your Uguu server at %1 failed to handle the request (HTTP %2)%3").arg(server()).arg(r.status).arg(suffix), details};
-        return {"uguu_request_refused", QString("Your Uguu server at %1 refused the request (HTTP %2)%3").arg(server()).arg(r.status).arg(suffix), details};
+            return {"uguu_rate_limited", quoted ? putgd::strings::storage::uguu_worker_main::rate_limited_said(server(), r.status, words)
+                                                : putgd::strings::storage::uguu_worker_main::rate_limited(server(), r.status), details};
+        if (r.status >= 500)
+            return {"uguu_server_error", quoted ? putgd::strings::storage::uguu_worker_main::server_error_said(server(), r.status, words)
+                                                : putgd::strings::storage::uguu_worker_main::server_error(server(), r.status), details};
+        return {"uguu_request_refused", quoted ? putgd::strings::storage::uguu_worker_main::refused_said(server(), r.status, words)
+                                               : putgd::strings::storage::uguu_worker_main::refused(server(), r.status), details};
     }
     QJsonObject upload(Error& error, bool& uncertain) {
         const auto artifact = Artifact::fromJson(request_.value("artifact").toObject());
         const auto reference = request_.value("objectReference").toObject();
         const auto fileName = request_.value("candidate").toString();
-        if (reference.value("nonce").toString().isEmpty() || fileName.isEmpty()) { error = {"uguu_protocol", "The upload request is incomplete", {}}; return {}; }
+        if (reference.value("nonce").toString().isEmpty() || fileName.isEmpty()) { error = {"uguu_protocol", putgd::strings::storage::common::the_upload_request_is_incomplete(), {}}; return {}; }
         stdio.progress("preparing", 0, artifact.bytes);
         // The saved copy is checked before it goes out: a changed file is never uploaded.
         {
             QFile file(artifact.path);
             QCryptographicHash hash(QCryptographicHash::Sha256);
             if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file)) {
-                error = {"artifact_invalid", "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.", {}};
+                error = {"artifact_invalid", putgd::strings::storage::common::the_temporary_file_upload_is(), {}};
                 return {{"status", "failed"}};
             }
             if (file.size() != artifact.bytes || QString::fromLatin1(hash.result().toHex()) != artifact.sha256) {
-                error = {"artifact_changed", "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.", {}};
+                error = {"artifact_changed", putgd::strings::storage::common::the_temporary_file_changed_before(), {}};
                 return {{"status", "failed"}};
             }
         }
@@ -262,31 +273,32 @@ private:
         Form form;
         form.file("files[]", formFileName(fileName), safeMime(artifact.mime));
         Body body(form.before, artifact.path, artifact.bytes, form.after);
-        if (!body.open(QIODevice::ReadOnly)) { error = {"artifact_invalid", "Couldn't read the temporary upload file. Capture or select the file again.", {}}; return {{"status", "failed"}}; }
+        if (!body.open(QIODevice::ReadOnly)) { error = {"artifact_invalid", putgd::strings::storage::common::couldnt_read_the_temporary_upload(), {}}; return {{"status", "failed"}}; }
         const auto sent = [&](qint64 bytes) { stdio.progress("uploading", qBound<qint64>(0, bytes - body.before(), artifact.bytes), artifact.bytes); };
         const auto r = client_.send("POST", uploadUrl(destination_.settings), form.contentType(), &body, sent);
-        static const QString resend = QStringLiteral(" The file may already be on your Uguu server. put.gd can't check, so Retry upload sends it again and may leave a second copy.");
+        const auto resend = [](const QString& message) {
+            return putgd::strings::storage::common::two_sentences(message, putgd::strings::storage::uguu_worker_main::resend());
+        };
         if (r.status == 0) {
             const QJsonObject details{{"requestStage", "upload"}, {"transport", r.detail}};
             if (!r.reached) {
                 if (r.stopped) { error = stoppedError(); return {{"status", "failed"}}; }
                 error = {r.connected ? "uguu_upload_interrupted" : "uguu_connect_failed",
-                         r.connected ? "The connection ended before the upload finished sending (" + r.detail + "), so nothing was stored. Select Retry upload when your Uguu server at " + server() + " is reachable."
-                                     : "Couldn't reach your Uguu server at " + server() + " (" + r.detail + "), so the upload didn't start. Check the server address and your network.", details};
+                         r.connected ? putgd::strings::storage::uguu_worker_main::upload_interrupted(r.detail, server())
+                                     : putgd::strings::storage::uguu_worker_main::upload_unreachable(server(), r.detail), details};
                 return {{"status", "failed"}};
             }
             uncertain = true;
-            error = {"uguu_outcome_unknown", "The upload was sent, but no reply arrived (" + r.detail + ")." + resend, details};
+            error = {"uguu_outcome_unknown", resend(putgd::strings::storage::uguu_worker_main::no_reply(r.detail)), details};
             return {{"status", "unknown"}};
         }
         if (r.status >= 300 && r.status < 400) {
             // put.gd never follows a redirect. One that came before the whole file was sent
             // stored nothing; one after it says nothing about what the server kept.
-            error = {"uguu_redirected", QString("Your Uguu server at %1 answered the upload with a redirect (HTTP %2). Check the server address in Destinations; it may need https:// or a different path.")
-                         .arg(server()).arg(r.status), {{"requestStage", "upload"}, {"httpStatus", r.status}}};
+            error = {"uguu_redirected", putgd::strings::storage::uguu_worker_main::your_uguu_server_at_server_6(server(), r.status), {{"requestStage", "upload"}, {"httpStatus", r.status}}};
             if (r.reached) {
                 uncertain = true;
-                error.message += resend;
+                error.message = resend(error.message);
                 return {{"status", "unknown"}};
             }
             return {{"status", "failed"}};
@@ -301,14 +313,14 @@ private:
             if (!rateLimited && (r.status == 408 || r.status == 502 || r.status == 504 || (r.status >= 500 && r.reached))) {
                 uncertain = true;
                 error.code = "uguu_outcome_unknown";
-                error.message += resend;
+                error.message = resend(error.message);
                 return {{"status", "unknown"}};
             }
             return {{"status", "failed"}};
         }
         if (r.cut) {
             uncertain = true;
-            error = {"uguu_outcome_unknown", QString("Your Uguu server's reply was cut off (HTTP %1, %2).").arg(r.status).arg(r.detail) + resend,
+            error = {"uguu_outcome_unknown", resend(putgd::strings::storage::uguu_worker_main::reply_cut(r.status, r.detail)),
                      {{"requestStage", "response"}, {"httpStatus", r.status}, {"transport", r.detail}}};
             return {{"status", "unknown"}};
         }
@@ -325,7 +337,7 @@ private:
             // The server answered with something other than a link put.gd trusts: the file may
             // be stored, but nothing from that reply is recorded, copied or shown as a link.
             uncertain = true;
-            error = {"uguu_response_unusable", QString("Your Uguu server at %1 answered the upload (HTTP %2), but not with a link put.gd trusts (%3).").arg(server()).arg(r.status).arg(why) + resend,
+            error = {"uguu_response_unusable", resend(putgd::strings::storage::uguu_worker_main::link_untrusted(server(), r.status, why)),
                      {{"requestStage", "response"}, {"httpStatus", r.status}, {"replyBytes", double(r.body.size())}}};
             return {{"status", "unknown"}};
         }
@@ -346,7 +358,7 @@ private:
         QJsonObject result{{"service", serviceName()}, {"server", server()}, {"uploaded", false}};
         if (r.status == 0) {
             result["reachable"] = false;
-            error = {"uguu_connect_failed", "Couldn't reach your Uguu server at " + server() + " (" + r.detail + "). Check the server address and your network.", {{"transport", r.detail}}};
+            error = {"uguu_connect_failed", putgd::strings::storage::uguu_worker_main::test_unreachable(server(), r.detail), {{"transport", r.detail}}};
             return result;
         }
         result["reachable"] = true;
@@ -356,13 +368,12 @@ private:
         if (uguu) return result;
         if (r.status >= 300 && r.status < 400) {
             const bool https = r.location.scheme() == QLatin1String("https") && url.scheme() == QLatin1String("http");
-            error = {"uguu_redirected", QString("%1 answered with a redirect (HTTP %2)%3. put.gd doesn't follow redirects; enter the address uploads should go to.")
-                         .arg(server()).arg(r.status).arg(https ? QStringLiteral(" to https://") : QString()), {{"httpStatus", r.status}}};
+            error = {"uguu_redirected", https ? putgd::strings::storage::uguu_worker_main::test_redirect_https(server(), r.status)
+                                       : putgd::strings::storage::uguu_worker_main::test_redirect(server(), r.status), {{"httpStatus", r.status}}};
             return result;
         }
-        if (r.status >= 500) { error = {"uguu_server_error", QString("Your Uguu server at %1 answered with a server error (HTTP %2). Try again later.").arg(server()).arg(r.status), {{"httpStatus", r.status}}}; return result; }
-        error = {"uguu_not_detected", QString("%1 answered (HTTP %2), but not as an Uguu server: its upload.php address should answer with Uguu's \"No input file(s)\" reply. Check the server address.")
-                     .arg(server()).arg(r.status), {{"httpStatus", r.status}}};
+        if (r.status >= 500) { error = {"uguu_server_error", putgd::strings::storage::uguu_worker_main::your_uguu_server_at_server_8(server(), r.status), {{"httpStatus", r.status}}}; return result; }
+        error = {"uguu_not_detected", putgd::strings::storage::uguu_worker_main::not_uguu(server(), r.status), {{"httpStatus", r.status}}};
         return result;
     }
     QJsonObject request_;

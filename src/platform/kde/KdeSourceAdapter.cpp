@@ -14,15 +14,16 @@
 #include <QUuid>
 #include <QFile>
 #include <cmath>
+#include "putgd/strings/platform.h"
 namespace putgd {
 namespace {
 QList<CaptureFrame> graphicalLayout(){QList<CaptureFrame> out;for(auto* s:QGuiApplication::screens()){CaptureFrame frame;frame.identity=s->name();frame.logicalRect=s->geometry();frame.density=s->devicePixelRatio();frame.rotation=s->angleBetween(s->nativeOrientation(),s->orientation());frame.nativeRect=QRect(QPoint(qRound(s->geometry().x()*frame.density),qRound(s->geometry().y()*frame.density)),QSize(qRound(s->geometry().width()*frame.density),qRound(s->geometry().height()*frame.density)));out.append(frame);}return out;}
 
-const QString cleanupMessage="The region helper exited without confirming overlay removal. Restart put.gd before capturing again.";
+const QString cleanupMessage=putgd::strings::platform::kde_source_adapter::the_region_helper_exited_without();
 struct WindowSnapshot {QImage image;Error error;bool done=false;std::function<void(PayloadResult)> accepted;ResourceLimits acceptedLimits;};
-PayloadResult imageResult(const QImage& image,const ResourceLimits& limits,Error error={}){if(error)return {{},error};if(image.isNull())return {{},{"capture_failed","KWin provided no image",{}}};if(qint64(image.width())*image.height()>limits.imagePixels||image.sizeInBytes()>limits.imageBytes)return {{},{"input_excessive","Capture exceeds the image size limit.",{}}};ClipboardPayload payload;payload.kind="image";payload.mime="image/png";payload.image=image;return {payload,{}};}
+PayloadResult imageResult(const QImage& image,const ResourceLimits& limits,Error error={}){if(error)return {{},error};if(image.isNull())return {{},{"capture_failed",putgd::strings::platform::kde_source_adapter::kwin_provided_no_image(),{}}};if(qint64(image.width())*image.height()>limits.imagePixels||image.sizeInBytes()>limits.imageBytes)return {{},{"input_excessive",putgd::strings::platform::kde_source_adapter::capture_exceeds_the_image_size(),{}}};ClipboardPayload payload;payload.kind="image";payload.mime="image/png";payload.image=image;return {payload,{}};}
 }
-KdeSourceAdapter::KdeSourceAdapter(QObject* parent):QObject(parent),core_(!qobject_cast<QGuiApplication*>(QCoreApplication::instance())){connect(&outputs_,&WaylandOutputs::changed,this,[this]{if(region_.busy())region_.cancel({"display_changed","Display layout changed during region selection",{}});emit capabilitiesChanged();});connect(&capture_,&KWinCapture::changed,this,&KdeSourceAdapter::capabilitiesChanged);connect(&clipboard_,&DataControlClipboard::changed,this,&KdeSourceAdapter::capabilitiesChanged);connect(&shortcuts_,&KdeShortcuts::changed,this,&KdeSourceAdapter::capabilitiesChanged);connect(&shortcuts_,&KdeShortcuts::activated,this,&KdeSourceAdapter::shortcutActivated);connect(&clipboard_,&DataControlClipboard::keyboardChanged,this,[this]{shortcuts_.setKeyboardMap(clipboard_.keyboardMap());});shortcuts_.setKeyboardMap(clipboard_.keyboardMap());
+KdeSourceAdapter::KdeSourceAdapter(QObject* parent):QObject(parent),core_(!qobject_cast<QGuiApplication*>(QCoreApplication::instance())){connect(&outputs_,&WaylandOutputs::changed,this,[this]{if(region_.busy())region_.cancel({"display_changed",putgd::strings::platform::kde_source_adapter::display_layout_changed_during_region(),{}});emit capabilitiesChanged();});connect(&capture_,&KWinCapture::changed,this,&KdeSourceAdapter::capabilitiesChanged);connect(&clipboard_,&DataControlClipboard::changed,this,&KdeSourceAdapter::capabilitiesChanged);connect(&shortcuts_,&KdeShortcuts::changed,this,&KdeSourceAdapter::capabilitiesChanged);connect(&shortcuts_,&KdeShortcuts::activated,this,&KdeSourceAdapter::shortcutActivated);connect(&clipboard_,&DataControlClipboard::keyboardChanged,this,[this]{shortcuts_.setKeyboardMap(clipboard_.keyboardMap());});shortcuts_.setKeyboardMap(clipboard_.keyboardMap());
 #if defined(PUTGD_HAVE_LAYER_SHELL) && QT_VERSION >= QT_VERSION_CHECK(6,5,0)
  // Its own quiet Wayland connection, ready before the first press.
  if(core_){
@@ -47,7 +48,7 @@ QJsonObject KdeSourceAdapter::capabilities()const{
  const QJsonObject outputs=core_?outputs_.status():QJsonObject{{"available",!layout().isEmpty()},{"protocol","qt-screens"}};
  if(core_&&!outputs["available"].toBool()){const auto error=outputs["error"];for(auto* status:{&region,&desktop}){(*status)["available"]=false;(*status)["error"]=error;status->remove("code");}}
 #if !defined(PUTGD_HAVE_LAYER_SHELL) || QT_VERSION < QT_VERSION_CHECK(6,5,0)
- region["available"]=false;region["error"]="This build has no region selector (requires LayerShellQt and Qt 6.5 or later).";region.remove("code");
+ region["available"]=false;region["error"]=putgd::strings::platform::kde_source_adapter::build_has_no_region_selector();region.remove("code");
 #endif
  if(core_&&region_.cleanupRequired()){for(auto* status:{&region,&window,&desktop}){(*status)["available"]=false;(*status)["error"]=cleanupMessage;(*status)["code"]="capture_cleanup_pending";}}
  const QJsonObject helper=region_.diagnostics();
@@ -65,11 +66,11 @@ SourceAdapter::PreparedAcquisition KdeSourceAdapter::prepareAcquisition(const QS
  // cleanup and fence; only Repeat's memory is left alone.
  const bool text=SourceAdapter::regionOnly(requested);const QString action=text?QStringLiteral("region"):requested;
  QPointer<KdeSourceAdapter> guard(this);
- if(action=="clipboard"){const auto revision=clipboard_.revision();return [guard,revision](const ResourceLimits& limits,std::function<void(PayloadResult)> cb){if(guard)guard->clipboard_.acquire(limits,std::move(cb),revision);else cb({{},{"source_unavailable","Desktop adapter closed",{}}});};}
+ if(action=="clipboard"){const auto revision=clipboard_.revision();return [guard,revision](const ResourceLimits& limits,std::function<void(PayloadResult)> cb){if(guard)guard->clipboard_.acquire(limits,std::move(cb),revision);else cb({{},{"source_unavailable",putgd::strings::platform::kde_source_adapter::desktop_adapter_closed(),{}}});};}
  if(action=="window"){
   if(core_&&region_.cleanupRequired())return [](const ResourceLimits&,std::function<void(PayloadResult)> cb){cb({{},{"capture_cleanup_pending",cleanupMessage,{}}});};
-  if(region_.busy())return [](const ResourceLimits&,std::function<void(PayloadResult)> cb){cb({{},{"busy_selecting","Region selection is already active",{}}});};
-  if(!core_&&QGuiApplication::applicationState()==Qt::ApplicationActive&&QGuiApplication::focusWindow())return [](const ResourceLimits&,std::function<void(PayloadResult)> cb){cb({{},{"target_unavailable","put.gd can't capture its own window. Focus another app's window and capture again.",{}}});};
+  if(region_.busy())return [](const ResourceLimits&,std::function<void(PayloadResult)> cb){cb({{},{"busy_selecting",putgd::strings::platform::kde_source_adapter::region_selection_is_already_active(),{}}});};
+  if(!core_&&QGuiApplication::applicationState()==Qt::ApplicationActive&&QGuiApplication::focusWindow())return [](const ResourceLimits&,std::function<void(PayloadResult)> cb){cb({{},{"target_unavailable",putgd::strings::platform::kde_source_adapter::put_gd_cant_capture_its(),{}}});};
   // ScreenShot2 freezes active focus at method invocation. Starting this bounded
   // request now prevents persistence or GUI focus changes from retargeting it.
   auto snapshot=std::make_shared<WindowSnapshot>();const auto generation=generation_;
@@ -78,7 +79,7 @@ SourceAdapter::PreparedAcquisition KdeSourceAdapter::prepareAcquisition(const QS
   const bool checkUi=uiProcess_!=0;
   auto complete=[guard,snapshot,generation](QImage image,Error error){
    snapshot->done=true;
-   if(!guard||guard->generation_!=generation)snapshot->error={"cancelled","Window capture cancelled.",{}};
+   if(!guard||guard->generation_!=generation)snapshot->error={"cancelled",putgd::strings::platform::kde_source_adapter::window_capture_cancelled(),{}};
    else{snapshot->error=std::move(error);if(!snapshot->error)snapshot->image=std::move(image);}
    if(snapshot->accepted){auto cb=std::move(snapshot->accepted);cb(imageResult(snapshot->image,snapshot->acceptedLimits,snapshot->error));}
   };
@@ -88,7 +89,7 @@ SourceAdapter::PreparedAcquisition KdeSourceAdapter::prepareAcquisition(const QS
    // adapter for persistence/publication until the native identity is checked.
    guard->verifyExternalWindow(metadata.value("windowId").toString(),[complete,image=std::move(image)](Error error)mutable{complete(std::move(image),std::move(error));});
   });
-  return [guard,snapshot,generation](const ResourceLimits& limits,std::function<void(PayloadResult)> cb){if(!guard||guard->generation_!=generation){cb({{},{"cancelled","Window capture cancelled.",{}}});return;}if(snapshot->done)cb(imageResult(snapshot->image,limits,snapshot->error));else{snapshot->acceptedLimits=limits;snapshot->accepted=std::move(cb);}};
+  return [guard,snapshot,generation](const ResourceLimits& limits,std::function<void(PayloadResult)> cb){if(!guard||guard->generation_!=generation){cb({{},{"cancelled",putgd::strings::platform::kde_source_adapter::window_capture_cancelled(),{}}});return;}if(snapshot->done)cb(imageResult(snapshot->image,limits,snapshot->error));else{snapshot->acceptedLimits=limits;snapshot->accepted=std::move(cb);}};
  }
  const auto frozen=layout();const auto revision=core_?outputs_.revision():0;
  if(action=="monitor"){
@@ -97,14 +98,14 @@ SourceAdapter::PreparedAcquisition KdeSourceAdapter::prepareAcquisition(const QS
   auto snapshot=std::make_shared<PointerSnapshot>();const auto generation=generation_;
   windows_.pointer([snapshot,frozen](Error error,QPointF position){
    snapshot->done=true;
-   if(error)snapshot->error={"capture_target","KWin did not report the pointer position",{{"reason",error.message}}};
+   if(error)snapshot->error={"capture_target",putgd::strings::platform::kde_source_adapter::kwin_did_not_report_the(),{{"reason",error.message}}};
    else if(const auto* frame=outputAt(frozen,position))snapshot->selection=frame->logicalRect;
-   else snapshot->error={"capture_target","The pointer is not over a monitor",{}};
+   else snapshot->error={"capture_target",putgd::strings::platform::kde_source_adapter::the_pointer_is_not_over(),{}};
    if(auto ready=std::exchange(snapshot->ready,{}))ready();
   });
   return [guard,snapshot,frozen,revision,generation](const ResourceLimits& limits,std::function<void(PayloadResult)> cb){
    auto proceed=[guard,snapshot,frozen,revision,generation,limits,cb=std::move(cb)]()mutable{
-    if(!guard||guard->generation_!=generation){cb({{},{"cancelled","Monitor capture cancelled",{}}});return;}
+    if(!guard||guard->generation_!=generation){cb({{},{"cancelled",putgd::strings::platform::kde_source_adapter::monitor_capture_cancelled(),{}}});return;}
     if(snapshot->error){cb({{},snapshot->error});return;}
     guard->captureArea(frozen,revision,snapshot->selection,limits,std::move(cb));
    };
@@ -118,16 +119,16 @@ SourceAdapter::PreparedAcquisition KdeSourceAdapter::prepareAcquisition(const QS
   else selection=lastRegion_->rectangle;
   return [guard,frozen,revision,error,selection](const ResourceLimits& limits,std::function<void(PayloadResult)> cb){
    if(error){cb({{},error});return;}
-   if(!guard){cb({{},{"source_unavailable","Desktop adapter closed",{}}});return;}
+   if(!guard){cb({{},{"source_unavailable",putgd::strings::platform::kde_source_adapter::desktop_adapter_closed(),{}}});return;}
    guard->captureArea(frozen,revision,selection,limits,std::move(cb));
   };
  }
- return [guard,action,frozen,revision,text,outcome=captureOutcome_,screenshot=action=="region"&&regionScreenshotFirst_,delay=action=="region"&&!regionScreenshotFirst_?captureDelay_:0](const ResourceLimits& limits,std::function<void(PayloadResult)> cb){if(!guard){cb({{},{"source_unavailable","Desktop adapter closed",{}}});return;}guard->capture(action,frozen,revision,limits,std::move(cb),outcome,screenshot,delay,!text);};
+ return [guard,action,frozen,revision,text,outcome=captureOutcome_,screenshot=action=="region"&&regionScreenshotFirst_,delay=action=="region"&&!regionScreenshotFirst_?captureDelay_:0](const ResourceLimits& limits,std::function<void(PayloadResult)> cb){if(!guard){cb({{},{"source_unavailable",putgd::strings::platform::kde_source_adapter::desktop_adapter_closed(),{}}});return;}guard->capture(action,frozen,revision,limits,std::move(cb),outcome,screenshot,delay,!text);};
 }
 void KdeSourceAdapter::captureArea(QList<CaptureFrame> frozen,quint64 revision,QRectF selection,ResourceLimits limits,std::function<void(PayloadResult)> cb){
  if(core_&&region_.cleanupRequired()){cb({{},{"capture_cleanup_pending",cleanupMessage,{}}});return;}
- if(overlay_||region_.busy()){cb({{},{"busy_selecting","Region selection is already active",{}}});return;}
- if(frozen.isEmpty()||!unchanged(frozen,revision)){cb({{},{"display_changed","Display layout changed before capture started.",{}}});return;}
+ if(overlay_||region_.busy()){cb({{},{"busy_selecting",putgd::strings::platform::kde_source_adapter::region_selection_is_already_active(),{}}});return;}
+ if(frozen.isEmpty()||!unchanged(frozen,revision)){cb({{},{"display_changed",putgd::strings::platform::kde_source_adapter::display_layout_changed_before_capture(),{}}});return;}
  captureScreens(std::move(frozen),revision,selection,limits,std::move(cb));
 }
 std::function<void(PayloadResult)> KdeSourceAdapter::remembering(QRectF selection,QList<CaptureFrame> layout,std::function<void(PayloadResult)> cb,bool remember){
@@ -143,7 +144,7 @@ void KdeSourceAdapter::lockGate(int delay,std::function<void(Error)> next){
  sessionLocked([next=std::move(next)](bool locked){next(locked?lockedError():Error{});});
 }
 void KdeSourceAdapter::countdown(int seconds,std::function<void(Error)> reply){
- if(overlay_||region_.busy()){reply({"busy_selecting","Region selection is already active",{}});return;}
+ if(overlay_||region_.busy()){reply({"busy_selecting",putgd::strings::platform::kde_source_adapter::region_selection_is_already_active(),{}});return;}
  countdown_.start(seconds,captureAppearance_,std::move(reply));
 }
 void KdeSourceAdapter::sessionLocked(std::function<void(bool)> reply){querySessionLocked(this,std::move(reply));}
@@ -177,8 +178,8 @@ SourceAdapter::PreparedAcquisition KdeSourceAdapter::prepareAcquisition(const QS
   region_.setDelaySeconds(delay);
   auto ticket=region_.prepare(frozen,captureOutcome_,captureAppearance_,std::move(terminal),std::move(released));
   return [guard,ticket,frozen,revision,acceptedLimits,generation,delay,text](const ResourceLimits& limits,std::function<void(PayloadResult)> cb){
-   if(!guard){cb({{},{"source_unavailable","Desktop adapter closed",{}}});return;}
-   if(limits.imagePixels!=acceptedLimits.imagePixels||limits.imageBytes!=acceptedLimits.imageBytes||limits.maxFileBytes!=acceptedLimits.maxFileBytes){guard->region_.discard(ticket);cb({{},{"input_excessive","Prepared capture limits changed",{}}});return;}
+   if(!guard){cb({{},{"source_unavailable",putgd::strings::platform::kde_source_adapter::desktop_adapter_closed(),{}}});return;}
+   if(limits.imagePixels!=acceptedLimits.imagePixels||limits.imageBytes!=acceptedLimits.imageBytes||limits.maxFileBytes!=acceptedLimits.maxFileBytes){guard->region_.discard(ticket);cb({{},{"input_excessive",putgd::strings::platform::kde_source_adapter::prepared_capture_limits_changed(),{}}});return;}
    guard->region_.begin(ticket,CaptureSequence::afterSelection(guard,frozen,revision,limits,generation,delay,!text,std::move(cb)));
   };
  }
@@ -190,17 +191,17 @@ SourceAdapter::PreparedAcquisition KdeSourceAdapter::prepareAcquisition(const QS
 }
 void KdeSourceAdapter::verifyExternalWindow(const QString& windowId,std::function<void(Error)> reply){
  const QUuid frozenId(windowId);
- if(frozenId.isNull()){reply({"target_unavailable","KWin did not identify the captured window",{}});return;}
+ if(frozenId.isNull()){reply({"target_unavailable",putgd::strings::platform::kde_source_adapter::kwin_did_not_identify_the(),{}});return;}
  auto message=QDBusMessage::createMethodCall("org.kde.KWin","/KWin","org.kde.KWin","getWindowInfo");message.setArguments({windowId});message.setAutoStartService(false);
  auto* call=new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message,1000),this);
  connect(call,&QDBusPendingCallWatcher::finished,this,[call,frozenId,reply=std::move(reply)]()mutable{
   const QDBusPendingReply<QVariantMap> result=*call;call->deleteLater();
   const auto info=result.isError()?QVariantMap{}:result.value();
   const auto text=[](const QVariant& value){return value.metaType().id()==QMetaType::QString||value.metaType().id()==QMetaType::QByteArray;};
-  if(result.isError()||!text(info.value("uuid"))||QUuid(info.value("uuid").toString())!=frozenId||!text(info.value("resourceClass"))||!text(info.value("desktopFile"))){reply({"target_unavailable","KWin could not verify the captured window identity",{}});return;}
+  if(result.isError()||!text(info.value("uuid"))||QUuid(info.value("uuid").toString())!=frozenId||!text(info.value("resourceClass"))||!text(info.value("desktopFile"))){reply({"target_unavailable",putgd::strings::platform::kde_source_adapter::kwin_could_not_verify_the(),{}});return;}
   // Plasma 6.3/6.6 exposes the native xdg app ID here, not a verified PID.
   // The supervised helper sets this dedicated ID before creating any surface.
-  if(info.value("resourceClass").toString()=="putgd-ui"||info.value("desktopFile").toString()=="putgd-ui"){reply({"target_unavailable","put.gd can't capture its own window. Focus another app's window and capture again.",{}});return;}
+  if(info.value("resourceClass").toString()=="putgd-ui"||info.value("desktopFile").toString()=="putgd-ui"){reply({"target_unavailable",putgd::strings::platform::kde_source_adapter::put_gd_cant_capture_its(),{}});return;}
   reply({});
  });
 }
@@ -218,13 +219,13 @@ void KdeSourceAdapter::listWindows(RecordingWindows::Reply reply){
 }
 void KdeSourceAdapter::acquire(const QString& action,const ResourceLimits& limits,std::function<void(PayloadResult)> cb){prepareAcquisition(action)(limits,std::move(cb));}
 void KdeSourceAdapter::capture(QString action,QList<CaptureFrame> frozen,quint64 revision,ResourceLimits limits,std::function<void(PayloadResult)> cb,const QString& outcome,bool screenshotFirst,int delay,bool remember){
- if(action!="region"&&action!="desktop"){cb({{},{"source_unsupported","Unknown capture action",{}}});return;}
+ if(action!="region"&&action!="desktop"){cb({{},{"source_unsupported",putgd::strings::platform::kde_source_adapter::unknown_capture_action(),{}}});return;}
  if(core_&&region_.cleanupRequired()){cb({{},{"capture_cleanup_pending",cleanupMessage,{}}});return;}
 #if !defined(PUTGD_HAVE_LAYER_SHELL) || QT_VERSION < QT_VERSION_CHECK(6,5,0)
- if(action=="region"){cb({{},{"region_unavailable","This build has no region selector (requires LayerShellQt and Qt 6.5 or later).",{}}});return;}
+ if(action=="region"){cb({{},{"region_unavailable",putgd::strings::platform::kde_source_adapter::build_has_no_region_selector(),{}}});return;}
 #endif
- if(overlay_||region_.busy()){cb({{},{"busy_selecting","Region selection is already active",{}}});return;}
- if(frozen.isEmpty()||!unchanged(frozen,revision)){cb({{},{"display_changed","Display layout changed before capture started.",{}}});return;}
+ if(overlay_||region_.busy()){cb({{},{"busy_selecting",putgd::strings::platform::kde_source_adapter::region_selection_is_already_active(),{}}});return;}
+ if(frozen.isEmpty()||!unchanged(frozen,revision)){cb({{},{"display_changed",putgd::strings::platform::kde_source_adapter::display_layout_changed_before_capture(),{}}});return;}
  if(action=="region"&&screenshotFirst){selectFrozen(std::move(frozen),revision,limits,std::move(cb),outcome,remember);return;}
  if(action=="region"){
   if(core_){
@@ -236,9 +237,9 @@ void KdeSourceAdapter::capture(QString action,QList<CaptureFrame> frozen,quint64
   connect(selector,&LayerShellRegionOverlay::selected,this,[this,selector,frozen,revision,limits,reply,generation,delay,remember](QRectF selection){
    overlay_=nullptr;
    connect(selector,&QObject::destroyed,this,[this,frozen,revision,selection,limits,reply,generation,delay,remember]{
-    if(generation!=generation_){(*reply)({{},{"cancelled","Desktop capture cancelled",{}}});return;}
+    if(generation!=generation_){(*reply)({{},{"cancelled",putgd::strings::platform::kde_source_adapter::desktop_capture_cancelled(),{}}});return;}
     const auto read=[this,frozen,revision,selection,limits,reply,generation,remember](Error error){
-     if(generation!=generation_){(*reply)({{},{"cancelled","Desktop capture cancelled",{}}});return;}
+     if(generation!=generation_){(*reply)({{},{"cancelled",putgd::strings::platform::kde_source_adapter::desktop_capture_cancelled(),{}}});return;}
      if(error){(*reply)({{},std::move(error)});return;}
      captureScreens(frozen,revision,selection,limits,remembering(selection,frozen,std::move(*reply),remember));
     };
@@ -255,10 +256,10 @@ void KdeSourceAdapter::captureScreens(QList<CaptureFrame> frozen,quint64 revisio
  QPointer<KdeSourceAdapter> guard(this);auto layout=frozen;
  // Only the outputs the selection touches are read; a desktop capture's selection is all of them.
  QList<CaptureFrame> needed;for(const auto& frame:std::as_const(frozen))if(frame.logicalRect.intersects(selection))needed.append(frame);
- if(needed.isEmpty()){cb({{},{"capture_geometry","The selection lies outside every output",{}}});return;}
+ if(needed.isEmpty()){cb({{},{"capture_geometry",putgd::strings::platform::kde_source_adapter::the_selection_lies_outside_every(),{}}});return;}
  captureFrames(std::move(needed),layout,revision,limits,[guard,layout,revision,selection,limits,cb=std::move(cb)](QList<CaptureFrame> frames,Error error)mutable{
   if(error){cb({{},error});return;}
-  if(!guard){cb({{},{"cancelled","Desktop capture cancelled",{}}});return;}
+  if(!guard){cb({{},{"cancelled",putgd::strings::platform::kde_source_adapter::desktop_capture_cancelled(),{}}});return;}
   guard->compose(std::move(frames),std::move(layout),revision,selection,limits,std::move(cb));
  });
 }
@@ -267,13 +268,13 @@ void KdeSourceAdapter::selectFrozen(QList<CaptureFrame> frozen,quint64 revision,
  // Read every output before any selector surface maps; open menus stay in frame.
  captureFrames(std::move(frozen),layout,revision,limits,[guard,layout,revision,limits,generation,outcome,remember,cb=std::move(cb)](QList<CaptureFrame> frames,Error error)mutable{
   if(error){if(!error.details.contains("stage"))error.details["stage"]="freeze";cb({{},error});return;}
-  if(!guard||guard->generation_!=generation){cb({{},{"cancelled","Desktop capture cancelled",{}}});return;}
+  if(!guard||guard->generation_!=generation){cb({{},{"cancelled",putgd::strings::platform::kde_source_adapter::desktop_capture_cancelled(),{}}});return;}
   auto pixels=std::make_shared<QList<CaptureFrame>>(std::move(frames));auto reply=std::make_shared<std::function<void(PayloadResult)>>(std::move(cb));
   // The result is cut from the same frames; nothing is read again.
   auto selected=[guard,layout,revision,limits,generation,pixels,reply,remember](QRectF selection,Error error){
-   if(!guard||guard->generation_!=generation){(*reply)({{},{"cancelled","Desktop capture cancelled",{}}});return;}
+   if(!guard||guard->generation_!=generation){(*reply)({{},{"cancelled",putgd::strings::platform::kde_source_adapter::desktop_capture_cancelled(),{}}});return;}
    if(error){(*reply)({{},std::move(error)});return;}
-   if(!guard->unchanged(layout,revision)){(*reply)({{},{"display_changed","Display layout changed during region selection",{}}});return;}
+   if(!guard->unchanged(layout,revision)){(*reply)({{},{"display_changed",putgd::strings::platform::kde_source_adapter::display_layout_changed_during_region(),{}}});return;}
    guard->compose(std::move(*pixels),layout,revision,selection,limits,guard->remembering(selection,layout,std::move(*reply),remember));
   };
   if(guard->core_){guard->region_.start(layout,std::move(selected),outcome,*pixels,guard->captureAppearance_);return;}
@@ -295,12 +296,12 @@ void KdeSourceAdapter::captureFrames(QList<CaptureFrame> frames,QList<CaptureFra
    guard->capture_.request("CaptureScreen",{frame.identity},remaining,[reply=std::move(reply)](QImage image,QVariantMap metadata,Error error){reply(std::move(image),std::move(metadata),std::move(error));});
   },
   [](CaptureFrame& frame,QImage image,const QVariantMap& metadata,const ResourceLimits& remaining)->Error{
-   if(metadata.value("screen").toString()!=frame.identity)return {"capture_metadata","KWin returned a different capture output",{}};
+   if(metadata.value("screen").toString()!=frame.identity)return {"capture_metadata",putgd::strings::platform::kde_source_adapter::kwin_returned_a_different_capture(),{}};
    const auto scale=metadata.value("scale").toDouble();
-   if(std::abs(image.width()/scale-frame.logicalRect.width())>1.0||std::abs(image.height()/scale-frame.logicalRect.height())>1.0)return {"display_changed","Captured monitor size doesn't match the current display layout.",{}};
+   if(std::abs(image.width()/scale-frame.logicalRect.width())>1.0||std::abs(image.height()/scale-frame.logicalRect.height())>1.0)return {"display_changed",putgd::strings::platform::kde_source_adapter::captured_monitor_size_doesnt_match(),{}};
    const auto pixels=qint64(image.width())*image.height();
-   if(pixels>remaining.imagePixels)return {"input_excessive","Captured desktop exceeds the image pixel limit.",{}};
-   if(image.sizeInBytes()>remaining.imageBytes)return {"input_excessive","Captured desktop exceeds the image size limit.",{}};
+   if(pixels>remaining.imagePixels)return {"input_excessive",putgd::strings::platform::kde_source_adapter::captured_desktop_exceeds_the_image(),{}};
+   if(image.sizeInBytes()>remaining.imageBytes)return {"input_excessive",putgd::strings::platform::kde_source_adapter::captured_desktop_exceeds_the_image_2(),{}};
    frame.pixels=std::move(image);frame.density=scale;
    frame.nativeRect=QRect(QPoint(qRound(frame.logicalRect.x()*scale),qRound(frame.logicalRect.y()*scale)),frame.pixels.size());
    return {};
@@ -308,7 +309,7 @@ void KdeSourceAdapter::captureFrames(QList<CaptureFrame> frames,QList<CaptureFra
 }
 void KdeSourceAdapter::compose(QList<CaptureFrame> frames,QList<CaptureFrame> frozen,quint64 revision,QRectF selection,const ResourceLimits& limits,std::function<void(PayloadResult)> cb){
  const auto generation=generation_;auto result=std::make_shared<PayloadResult>();auto* worker=QThread::create([frames=std::move(frames),selection,limits,result]{result->payload.image=composeOutputFrames(frames,selection,std::min(limits.imagePixels,limits.imageBytes/4),result->error);result->payload.kind="image";result->payload.mime="image/png";});workers_.append(worker);
- connect(worker,&QThread::finished,this,[this,worker,generation,frozen=std::move(frozen),revision,result,cb=std::move(cb)]()mutable{workers_.removeOne(worker);worker->deleteLater();if(generation!=generation_)cb({{},{"cancelled","Capture cancelled.",{}}});else if(!unchanged(frozen,revision))cb({{},{"display_changed","Display layout changed during capture.",{}}});else cb(std::move(*result));});worker->start();
+ connect(worker,&QThread::finished,this,[this,worker,generation,frozen=std::move(frozen),revision,result,cb=std::move(cb)]()mutable{workers_.removeOne(worker);worker->deleteLater();if(generation!=generation_)cb({{},{"cancelled",putgd::strings::platform::kde_source_adapter::capture_cancelled(),{}}});else if(!unchanged(frozen,revision))cb({{},{"display_changed",putgd::strings::platform::kde_source_adapter::display_layout_changed_during_capture(),{}}});else cb(std::move(*result));});worker->start();
 }
 void KdeSourceAdapter::cancelAcquisition(){countdown_.cancel();++generation_;capture_.cancel();clipboard_.cancel();region_.cancel();if(overlay_)overlay_->cancel();}
 void KdeSourceAdapter::copy(const CopyPayload& payload,std::function<void(Error)> cb){clipboard_.copy(payload,std::move(cb));}

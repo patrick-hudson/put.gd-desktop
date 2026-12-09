@@ -19,6 +19,7 @@ extern "C" {
 #include <libavutil/imgutils.h>
 #include <libswscale/swscale.h>
 }
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
@@ -61,21 +62,21 @@ struct Source {
         QString unused;QString& why = reason ? *reason : unused;why.clear();
         path = clip;
         format = avformat_alloc_context();
-        if (!format) return why = QStringLiteral("unreadable"), QStringLiteral("Cannot open the working clip");
+        if (!format) return why = QStringLiteral("unreadable"), putgd::strings::record::filmstrip::cannot_open_the_working_clip();
         // A closing review window must not wait for a slow open or read.
         format->interrupt_callback = {&Source::interrupted, const_cast<std::atomic_bool*>(stop_)};
         int rc = avformat_open_input(&format, QFile::encodeName(clip).constData(), nullptr, nullptr);
-        if (rc < 0) return why = QStringLiteral("unreadable"), QStringLiteral("Cannot open the working clip: ") + avText(rc);
-        if ((rc = avformat_find_stream_info(format, nullptr)) < 0) return why = QStringLiteral("unreadable"), QStringLiteral("Cannot read the working clip: ") + avText(rc);
+        if (rc < 0) return why = QStringLiteral("unreadable"), putgd::strings::record::filmstrip::cannot_open_the_working_clip_reason(avText(rc));
+        if ((rc = avformat_find_stream_info(format, nullptr)) < 0) return why = QStringLiteral("unreadable"), putgd::strings::record::filmstrip::cannot_read_the_working_clip_reason(avText(rc));
         const AVCodec* decoder = nullptr;
         stream = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
-        if (stream < 0 || !decoder) return why = QStringLiteral("no_video"), QStringLiteral("The working clip has no video");
+        if (stream < 0 || !decoder) return why = QStringLiteral("no_video"), putgd::strings::record::filmstrip::the_working_clip_has_no();
         codec = avcodec_alloc_context3(decoder);
         const AVStream* track = format->streams[stream];
-        if (!codec || avcodec_parameters_to_context(codec, track->codecpar) < 0) return QStringLiteral("Cannot decode the working clip");
+        if (!codec || avcodec_parameters_to_context(codec, track->codecpar) < 0) return putgd::strings::record::filmstrip::cannot_decode_the_working_clip();
         codec->thread_count = 0;
         codec->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
-        if (avcodec_open2(codec, decoder, nullptr) < 0) return QStringLiteral("Cannot decode the working clip");
+        if (avcodec_open2(codec, decoder, nullptr) < 0) return putgd::strings::record::filmstrip::cannot_decode_the_working_clip();
         timeBase = track->time_base;
         origin = track->start_time == AV_NOPTS_VALUE ? 0 : track->start_time;
         return {};
@@ -454,14 +455,14 @@ struct FrameSkimmer::Private final : QThread {
                 qint64 pts = 0;
                 if (!forward && !source.seekKey(target)) {
                     haveKept = decoderFollowsKept = false;
-                    if (!abort()) fail(time, generation, QStringLiteral("Reading the working clip failed"), QStringLiteral("unreadable"));
+                    if (!abort()) fail(time, generation, putgd::strings::record::filmstrip::reading_the_working_clip_failed(), QStringLiteral("unreadable"));
                     continue;
                 }
                 const bool decoded = source.decodeTo(target, frame.get(), pts, abort, yield, partial);
                 if (abort()) { decoderFollowsKept = false; continue; }
                 if (!decoded) {
                     haveKept = decoderFollowsKept = false;
-                    fail(time, generation, QStringLiteral("No frame could be decoded at this time"), QStringLiteral("no_frame"));
+                    fail(time, generation, putgd::strings::record::filmstrip::no_frame_could_be_decoded(), QStringLiteral("no_frame"));
                     continue;
                 }
                 av_frame_unref(kept.get());
@@ -475,7 +476,7 @@ struct FrameSkimmer::Private final : QThread {
             const qint64 frameUs = source.clipTime(keptPts);
             QImage image;
             if (!renderScaled(scaler, scaled, kept.get(), edit, frameUs, time, canvasSize, edge, image)) {
-                if (!abort()) fail(time, generation, QStringLiteral("Cannot convert the frame"));
+                if (!abort()) fail(time, generation, putgd::strings::record::filmstrip::cannot_convert_the_frame());
                 continue;
             }
             if (abort()) continue;

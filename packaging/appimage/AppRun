@@ -2,6 +2,14 @@
 # AppImage supplies APPDIR and APPIMAGE. Do not replace the user's settings paths.
 set -eu
 appdir=${APPDIR:-$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)}
+# put.gd's English for the lookups below (an id, then name=value params), generated from
+# src/strings/en/ at build time. The image always carries it (portable_appimage.py
+# audits that); a broken image without it still starts and shows the ids.
+if [ -r "$appdir/usr/share/putgd/strings/strings.sh" ]; then
+    . "$appdir/usr/share/putgd/strings/strings.sh"
+else
+    putgd_str() { printf '%s' "$1"; }
+fi
 host_library_path=${LD_LIBRARY_PATH-}
 host_plugin_path=${QT_PLUGIN_PATH-}
 # Host programs put.gd starts (gio for a link or folder, a software updater)
@@ -31,7 +39,7 @@ host_refusal() {
         export LD_LIBRARY_PATH QT_PLUGIN_PATH
         busctl --user --timeout=5 call org.freedesktop.Notifications /org/freedesktop/Notifications \
             org.freedesktop.Notifications Notify 'susssasa{sv}i' put.gd 0 dialog-error "$1" "$2" \
-            2 default Dismiss 1 urgency y 2 0 >/dev/null 2>&1 ||
+            2 default "$(putgd_str packaging.app_run.dismiss)" 1 urgency y 2 0 >/dev/null 2>&1 ||
             kdialog --title put.gd --error "$1: $2" >/dev/null 2>&1 ||
             xmessage -center "$(printf '%s: %s\n' "$1" "$2" | fold -s -w 72)" >/dev/null 2>&1 || :
     )
@@ -185,29 +193,29 @@ if [ -n "$kde$graphical" ]; then
 fi
 if [ -n "$graphical" ] && [ -n "$owner" ]; then
     ui_icon_entry=$(icon_entry putgd-ui put.gd)
-    record_icon_entry=$(icon_entry putgd-record 'put.gd screen recorder')
+    record_icon_entry=$(icon_entry putgd-record "$(putgd_str packaging.app_run.screen_recorder)")
 fi
 # KWin authorizes the *resident executable*, not the outer AppImage launcher.
 # Register only the current mount; never overwrite an existing desktop entry.
 if [ -n "$kde" ]; then
     if ! command -v kbuildsycoca6 >/dev/null 2>&1; then
-        host_refusal "put.gd can't start" 'The put.gd AppImage needs Plasma 6: native KDE capture uses kbuildsycoca6, which this desktop lacks. Use Plasma 6, or install the put.gd DEB package.'
+        host_refusal "$(putgd_str packaging.appimage.start_refused)" "$(putgd_str packaging.app_run.needs_plasma_6)"
         exit 1
     fi
     permission_entry=$(umask 077; mktemp "$applications/putgd-appimage-XXXXXXXX.desktop")
-    printf '[Desktop Entry]\nType=Application\nName=put.gd AppImage capture\nExec="%s"\nIcon=putgd\nNoDisplay=true\nX-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2\nX-PutGD-AppImage-Owner=%s\n' \
-        "$(desktop_escape "$appdir/usr/bin/putgd")" "$owner" >"$permission_entry"
+    printf '[Desktop Entry]\nType=Application\nName=%s\nExec="%s"\nIcon=putgd\nNoDisplay=true\nX-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2\nX-PutGD-AppImage-Owner=%s\n' \
+        "$(putgd_str packaging.app_run.capture_entry)" "$(desktop_escape "$appdir/usr/bin/putgd")" "$owner" >"$permission_entry"
     # KWin offers its screencast protocol, and through Plasma 6.7 its fake
     # input protocol (the scrolling capture's wheel, #1376), only to an
     # executable whose own entry lists them, so the mounted recorder gets a
     # second entry.
     if [ -x "$appdir/usr/bin/putgd-record" ]; then
         record_entry=$(umask 077; mktemp "$applications/putgd-record-appimage-XXXXXXXX.desktop")
-        printf '[Desktop Entry]\nType=Application\nName=put.gd AppImage screen recorder\nExec="%s"\nIcon=putgd\nNoDisplay=true\nX-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1,org_kde_kwin_fake_input\nX-PutGD-AppImage-Owner=%s\n' \
-            "$(desktop_escape "$appdir/usr/bin/putgd-record")" "$owner" >"$record_entry"
+        printf '[Desktop Entry]\nType=Application\nName=%s\nExec="%s"\nIcon=putgd\nNoDisplay=true\nX-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1,org_kde_kwin_fake_input\nX-PutGD-AppImage-Owner=%s\n' \
+            "$(putgd_str packaging.app_run.recorder_entry)" "$(desktop_escape "$appdir/usr/bin/putgd-record")" "$owner" >"$record_entry"
     fi
     if ! host_cache; then
-        printf '%s\n' 'put.gd could not register native KDE capture permission.' >&2
+        printf '%s\n' "$(putgd_str packaging.app_run.kde_permission_failed)" >&2
         exit 1
     fi
 fi

@@ -27,15 +27,16 @@ void frameDialog(QDialog*, DialogTone = DialogTone::Neutral, const QString& head
 // The panel's background: shared with the prompts that are panels of their own.
 void paintDialogCard(QPainter&, const QRectF&, const QColor& edge);
 
-// A confirmation that names its action: the title, the consequence and its
+// A confirmation that names its action: the topic, the consequence and its
 // concrete target in text, Cancel (initially focused, Escape) and the named
-// action. The action is QMessageBox::Yes underneath and window titles stay as
+// action. The topic is the window's (core.window.title makes the window title
+// from it) and the heading of a one-line question. The action is QMessageBox::Yes underneath and window titles stay as
 // they were, so agents and tests that find a dialog and press Yes keep working.
 // The window is named confirmAction and its action button confirmDiscard.
 // True when the action was chosen.
-bool confirm(QWidget* parent, const QString& title, const QString& text, const QString& action, bool destructive = false);
+bool confirm(QWidget* parent, const QString& topic, const QString& text, const QString& action, bool destructive = false);
 // The same component for asynchronous session control; caller opens and owns it.
-QMessageBox* confirm(QWidget* parent, const QString& title, const QString& text, const QString& action, const QString& safe, bool destructive);
+QMessageBox* confirm(QWidget* parent, const QString& topic, const QString& text, const QString& action, const QString& safe, bool destructive);
 
 // A message with one Close button (Enter and Escape): an error, a warning or
 // help. The first line of text is its heading, the rest its explanation. Not
@@ -44,12 +45,15 @@ QMessageBox* notice(QWidget* parent, const QString& title, const QString& text, 
 // The explanation of a setting, from its help button.
 void showHelp(const QString& title, const QString& description, QWidget* parent);
 
-// A short name asked for one action: Cancel (Escape) and the named action
+// A short name asked for one action, under the topic (its heading, and the
+// window title through core.window.title): Cancel (Escape) and the named action
 // (Enter). The trimmed text, or empty when cancelled; accepted says which.
-QString askText(QWidget* parent, const QString& title, const QString& label, const QString& initial, const QString& action, bool* accepted = nullptr);
+// edited, when given, says whether the person changed the text from initial in any way (typing it back counts).
+QString askText(QWidget* parent, const QString& topic, const QString& label, const QString& initial, const QString& action, bool* accepted = nullptr, bool* edited = nullptr);
 
-// put.gd's colour picker; an invalid colour when cancelled. Its custom-colour
+// put.gd's colour picker under the topic (its heading, and the window title
+// through core.window.title); an invalid colour when cancelled. Its custom-colour
 // grid shows recent (colour names, most recent first), white past them, so no
 // earlier picker's colours stay in it.
-QColor chooseColor(const QColor& initial, QWidget* parent, const QString& title, const QStringList& recent = {});
+QColor chooseColor(const QColor& initial, QWidget* parent, const QString& topic, const QStringList& recent = {});
 }

@@ -12,11 +12,13 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QVBoxLayout>
+#include "putgd/strings/core.h"
+#include "putgd/strings/settings.h"
 namespace putgd {
 using Ui::space;
 using Ui::Space;
 namespace {
-const QString storedPlaceholder = QString::fromUtf8("•••••••• stored");
+const QString storedPlaceholder = putgd::strings::settings::sftp_panel::stored();
 }
 QString SftpPanel::provider() { return sftp::providerId; }
 QJsonObject SftpPanel::defaultSettings() { return sftp::defaults(); }
@@ -27,7 +29,7 @@ void SftpPanel::build(const RowBuilder& row, const RowBuilder& signInRow) {
     auto* page = new QVBoxLayout(this);
     page->setContentsMargins(0, 0, 0, 0);
     page->setSpacing(space(Space::xxl));
-    auto* server = PreferenceRows::card(page, "Server", "put.gd connects with your own OpenSSH client, so your ~/.ssh/config, keys and agent work as they do in a terminal.");
+    auto* server = PreferenceRows::card(page, putgd::strings::settings::sftp_panel::server(), putgd::strings::settings::sftp_panel::put_gd_connects_with_your());
     server->parentWidget()->setObjectName("sftpServerSection");
     const auto line = [this](const char* name, const QString& placeholder) {
         auto* field = new QLineEdit(this);
@@ -36,9 +38,9 @@ void SftpPanel::build(const RowBuilder& row, const RowBuilder& signInRow) {
         connect(field, &QLineEdit::editingFinished, this, [this, field] { finished(field); });
         return field;
     };
-    server_ = line("sftpServer", "files.example.com or files.example.com:2222");
+    server_ = line("sftpServer", putgd::strings::settings::sftp_panel::files_example_com_files_example());
     Ui::setMono(server_);
-    row(server, "Server", server_, "A host name, host:port or a Host alias from ~/.ssh/config. Pasting sftp://user@host:port/path or user@host:/path fills User and Folder too.");
+    row(server, putgd::strings::settings::sftp_panel::server(), server_, putgd::strings::settings::sftp_panel::a_host_name_host_port());
     // A paste (or anything typed at once) is read as an address now; typing waits for the field to be left.
     connect(server_, &QLineEdit::textEdited, this, [this](const QString& text) {
         const bool pasted = text.size() - typedServer_.size() > 1;
@@ -48,12 +50,12 @@ void SftpPanel::build(const RowBuilder& row, const RowBuilder& signInRow) {
         if (pinnedField_ == QLatin1String("server")) { pinnedField_.clear(); pinnedProblem_.clear(); }
         refreshProblems();
     });
-    user_ = line("sftpUser", "From your SSH settings");
-    row(server, "User", user_, "Leave empty to use the user from ~/.ssh/config, or your local username.");
+    user_ = line("sftpUser", putgd::strings::settings::sftp_panel::from_your_ssh_settings());
+    row(server, putgd::strings::settings::sftp_panel::user(), user_, putgd::strings::settings::sftp_panel::leave_empty_to_use_the());
     connect(user_, &QLineEdit::textEdited, this, [this] { refreshProblems(); });
-    folder_ = line("sftpFolder", "~/shots or /srv/www/shots");
+    folder_ = line("sftpFolder", putgd::strings::settings::sftp_panel::shots_srv_www_shots());
     Ui::setMono(folder_);
-    row(server, "Folder on server", folder_, "Where uploads go. A path that doesn't start with / starts in the login folder.");
+    row(server, putgd::strings::settings::sftp_panel::folder_on_server(), folder_, putgd::strings::settings::sftp_panel::where_uploads_go_a_path());
     connect(folder_, &QLineEdit::textEdited, this, [this] { refreshProblems(); });
     // Any change to Folder or Server, typed, pasted or set by an agent, is another folder than the
     // one a test found missing.
@@ -61,7 +63,7 @@ void SftpPanel::build(const RowBuilder& row, const RowBuilder& signInRow) {
     connect(server_, &QLineEdit::textChanged, this, [this](const QString& text) { if (text != offeredServerSetting_) hideCreateFolder(); });
     resolved_ = new QLabel(this);
     resolved_->setObjectName("sftpResolved");
-    resolved_->setAccessibleName("Resolved connection");
+    resolved_->setAccessibleName(putgd::strings::settings::sftp_panel::resolved_connection());
     resolved_->setWordWrap(true);
     resolved_->setTextFormat(Qt::PlainText);
     resolved_->setProperty("uiStatus", true);
@@ -70,14 +72,14 @@ void SftpPanel::build(const RowBuilder& row, const RowBuilder& signInRow) {
     resolved_->hide();
     hostKey_ = new Ui::Banner(Ui::Banner::Tone::Warning, {}, this);
     hostKey_->setObjectName("sftpHostKeyBanner");
-    hostKey_->setAction("Trust key");
+    hostKey_->setAction(putgd::strings::settings::sftp_panel::trust_key());
     hostKey_->actionButton()->setObjectName("sftpTrustKey");
     server->addRow(hostKey_);
     hostKey_->hide();
     connect(hostKey_->actionButton(), &QPushButton::clicked, this, [this] { if (!offeredFingerprint_.isEmpty()) emit trustRequested(offeredFingerprint_); });
     createFolder_ = new Ui::Banner(Ui::Banner::Tone::Info, {}, this);
     createFolder_->setObjectName("sftpCreateFolderBanner");
-    createFolder_->setAction("Create folder");
+    createFolder_->setAction(putgd::strings::settings::sftp_panel::create_folder());
     createFolder_->actionButton()->setObjectName("sftpCreateFolder");
     server->addRow(createFolder_);
     createFolder_->hide();
@@ -87,11 +89,11 @@ void SftpPanel::build(const RowBuilder& row, const RowBuilder& signInRow) {
         else clearOffers();
     });
 
-    auto* links = PreferenceRows::card(page, "Links");
+    auto* links = PreferenceRows::card(page, putgd::strings::settings::sftp_panel::links());
     links->parentWidget()->setObjectName("sftpLinksSection");
     link_ = line("sftpPublicUrlBase", "https://files.example.com/shots/");
     Ui::setMono(link_);
-    row(links, "Link address", link_, "Optional public HTTPS address for Folder on server. Without one, uploads still work without copying a link, and History offers Copy path.");
+    row(links, putgd::strings::settings::sftp_panel::link_address(), link_, putgd::strings::settings::sftp_panel::optional_https_address_folder_on());
     // A user name or password in the address is left out as it arrives, typed or pasted.
     connect(link_, &QLineEdit::textEdited, this, [this](const QString& text) {
         bool hadUser = false;
@@ -100,7 +102,7 @@ void SftpPanel::build(const RowBuilder& row, const RowBuilder& signInRow) {
             const QSignalBlocker block(link_);
             link_->setText(clean);
             pinnedField_ = QStringLiteral("publicUrlBase");
-            pinnedProblem_ = QStringLiteral("A Link address doesn't take a user name or password, so it was left out.");
+            pinnedProblem_ = putgd::strings::settings::sftp_panel::a_link_address_doesnt_take();
         }
         refreshProblems();
     });
@@ -119,45 +121,45 @@ void SftpPanel::build(const RowBuilder& row, const RowBuilder& signInRow) {
         auto* layout = new QHBoxLayout(box);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(space(Space::s));
-        keyFile_ = line("sftpKeyFile", "Optional");
-        keyFile_->setAccessibleName("SSH key");
+        keyFile_ = line("sftpKeyFile", putgd::strings::settings::sftp_panel::optional());
+        keyFile_->setAccessibleName(putgd::strings::settings::sftp_panel::ssh_key());
         Ui::setMono(keyFile_);
         layout->addWidget(keyFile_, 1);
-        chooseKey_ = new QPushButton("Choose…", box);
+        chooseKey_ = new QPushButton(putgd::strings::settings::sftp_panel::choose(), box);
         chooseKey_->setObjectName("sftpChooseKey");
-        chooseKey_->setAccessibleName("Choose the SSH key file");
+        chooseKey_->setAccessibleName(putgd::strings::settings::sftp_panel::choose_the_ssh_key_file());
         layout->addWidget(chooseKey_);
         connect(chooseKey_, &QPushButton::clicked, this, [this] { chooseKey(); });
-        auto* made = addSignIn(QStringLiteral("SSH key"), box, QStringLiteral("A private key file for ssh to use, when it isn't in your agent or ~/.ssh/config."));
+        auto* made = addSignIn(putgd::strings::settings::sftp_panel::ssh_key(), box, putgd::strings::settings::sftp_panel::a_key_file_ssh_to());
         keyError_ = made->findChild<QLabel*>("sftpKeyFileBoxError");
         connect(keyFile_, &QLineEdit::textEdited, this, [this] { keyFileProblem_.clear(); showKeyProblem(); });
         keyChooser_ = new FileDialog(this);
     }
     // Each secret field with a Clear beside it, shown while that secret is stored.
-    const auto secret = [&](const char* name, const QString& label, const QString& key, QPushButton*& clear) {
+    const auto secret = [&](const char* name, const QString& label, const QString& clearName, const QString& clearTip, const QString& key, QPushButton*& clear) {
         auto* box = new QWidget(this);
         box->setObjectName(QString::fromLatin1(name) + "Box");
         auto* layout = new QHBoxLayout(box);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(space(Space::s));
-        auto* field = line(name, "Optional");
+        auto* field = line(name, putgd::strings::settings::sftp_panel::optional());
         field->setEchoMode(QLineEdit::Password);
         field->setAccessibleName(label);
         layout->addWidget(field, 1);
-        clear = new QPushButton("Clear", box);
+        clear = new QPushButton(putgd::strings::settings::sftp_panel::clear(), box);
         clear->setObjectName(QString::fromLatin1(name) + "Clear");
-        clear->setAccessibleName("Clear the stored " + label.toLower());
-        clear->setToolTip("Remove the stored " + label.toLower() + ", keeping the other secret");
+        clear->setAccessibleName(clearName);
+        clear->setToolTip(clearTip);
         clear->hide();
         layout->addWidget(clear);
         connect(clear, &QPushButton::clicked, this, [this, key] { emit clearRequested(key); });
         addSignIn(label, box, {});
         return field;
     };
-    password_ = secret("sftpPassword", QStringLiteral("Password"), sftp::passwordKey(), clearPassword_);
-    passphrase_ = secret("sftpPassphrase", QStringLiteral("Key passphrase"), sftp::passphraseKey(), clearPassphrase_);
+    password_ = secret("sftpPassword", putgd::strings::settings::sftp_panel::password(), putgd::strings::settings::sftp_panel::clear_password(), putgd::strings::settings::sftp_panel::clear_password_tip(), sftp::passwordKey(), clearPassword_);
+    passphrase_ = secret("sftpPassphrase", putgd::strings::settings::sftp_panel::key_passphrase(), putgd::strings::settings::sftp_panel::clear_passphrase(), putgd::strings::settings::sftp_panel::clear_passphrase_tip(), sftp::passphraseKey(), clearPassphrase_);
     // The passphrase only ever answers a key's own passphrase prompt, never a password prompt.
-    passphrase_->setToolTip(QStringLiteral("Used only for a key's passphrase prompt, never a password prompt"));
+    passphrase_->setToolTip(putgd::strings::settings::sftp_panel::used_only_a_keys_passphrase());
     for (auto* field : {password_, passphrase_}) connect(field, &QLineEdit::textChanged, this, [this] { if (!loading_) emit secretsEdited(); });
 }
 bool SftpPanel::chooseKey() {
@@ -165,7 +167,7 @@ bool SftpPanel::chooseKey() {
     // Where the key is now, else ~/.ssh, else home.
     auto folder = keyFile_->text().isEmpty() ? QString() : QFileInfo(keyFile_->text()).absolutePath();
     if (folder.isEmpty() || !QFileInfo(folder).isDir()) folder = QFileInfo(QDir::home().filePath(".ssh")).isDir() ? QDir::home().filePath(".ssh") : QDir::homePath();
-    return keyChooser_->open({FileDialog::Mode::Open, "Choose the SSH key file — put.gd", folder, {}, {}}, [this](const FileDialog::Result& result) {
+    return keyChooser_->open({FileDialog::Mode::Open, putgd::strings::core::window::title(putgd::strings::settings::sftp_panel::choose_the_ssh_key_file_2()), folder, {}, {}}, [this](const FileDialog::Result& result) {
         if (result.failed()) { keyFileProblem_ = result.error; showKeyProblem(); }
         if (!result.chosen()) return;
         keyFile_->setText(result.path);
@@ -212,7 +214,7 @@ bool SftpPanel::applyAddress(const QString& text, const QString* previous) {
     const auto trimmed = sftp::withoutPassword(text, &hadPassword);
     const bool address = hadPassword || trimmed.contains('@') || trimmed.contains(QLatin1String("://")) || trimmed.contains(QLatin1String(":/")) || trimmed.contains(QLatin1String(":~"));
     if (!address) return false;
-    const QString passwordProblem = QStringLiteral("put.gd doesn't take a password in the address, so it was left out. Enter it in Password instead.");
+    const QString passwordProblem = putgd::strings::settings::sftp_panel::put_gd_doesnt_take_a();
     QString why;
     auto parsed = sftp::parseServer(trimmed, &why);
     // The whole address must be valid before any field takes a part of it.
@@ -258,7 +260,7 @@ void SftpPanel::finished(QLineEdit* field) {
         if (hadUser) {
             link_->setText(clean);
             pinnedField_ = QStringLiteral("publicUrlBase");
-            pinnedProblem_ = QStringLiteral("A Link address doesn't take a user name or password, so it was left out.");
+            pinnedProblem_ = putgd::strings::settings::sftp_panel::a_link_address_doesnt_take();
         }
     }
     if (field != server_ && field != link_) { pinnedField_.clear(); pinnedProblem_.clear(); }
@@ -338,8 +340,8 @@ void SftpPanel::setStored(const QStringList& stored, bool known) {
     stored_ = stored;
     storedKnown_ = known;
     if (!built_) return;
-    password_->setPlaceholderText(known && stored.contains(sftp::passwordKey()) ? storedPlaceholder : QStringLiteral("Optional"));
-    passphrase_->setPlaceholderText(known && stored.contains(sftp::passphraseKey()) ? storedPlaceholder : QStringLiteral("Optional"));
+    password_->setPlaceholderText(known && stored.contains(sftp::passwordKey()) ? storedPlaceholder : putgd::strings::settings::sftp_panel::optional());
+    passphrase_->setPlaceholderText(known && stored.contains(sftp::passphraseKey()) ? storedPlaceholder : putgd::strings::settings::sftp_panel::optional());
     clearPassword_->setVisible(known && stored.contains(sftp::passwordKey()));
     clearPassphrase_->setVisible(known && stored.contains(sftp::passphraseKey()));
 }
@@ -365,13 +367,12 @@ void SftpPanel::showTestError(const QString& code, const QString& message, const
         hostKey_->setTone(changed ? Ui::Banner::Tone::Error : Ui::Banner::Tone::Warning);
         // The fingerprint on a line of its own, so it reads whole and compares at a glance.
         const auto previous = details["previousFingerprint"].toString();
-        hostKey_->setText(changed ? "This server's host key changed since you trusted it.\n" + (previous.isEmpty() ? QString() : "Was: " + previous + "\n") + "Now: " + fingerprint +
-                                        "\nTrust the new key only if your server's admin confirms it was replaced."
-                                  : "put.gd doesn't know this server's host key yet:\n" + fingerprint + "\nTrust it only if it matches the key your server's admin gave you.");
+        hostKey_->setText(changed ? (previous.isEmpty() ? putgd::strings::settings::sftp_panel::host_key_changed_now(fingerprint) : putgd::strings::settings::sftp_panel::host_key_changed(previous, fingerprint))
+                                  : putgd::strings::settings::sftp_panel::host_key_unknown(fingerprint));
         hostKey_->setToolTip(message);
-        hostKey_->setAction(changed ? "Trust new key" : "Trust key");
+        hostKey_->setAction(changed ? putgd::strings::settings::sftp_panel::trust_key_2() : putgd::strings::settings::sftp_panel::trust_key());
         hostKey_->actionButton()->setObjectName("sftpTrustKey");
-        hostKey_->actionButton()->setAccessibleName((changed ? "Trust the new host key " : "Trust the host key ") + fingerprint);
+        hostKey_->actionButton()->setAccessibleName(changed ? putgd::strings::settings::sftp_panel::trust_new_host_key(fingerprint) : putgd::strings::settings::sftp_panel::trust_host_key(fingerprint));
         hostKey_->show();
         hostKey_->announce();
     } else if (code == QLatin1String("sftp_folder_missing")) {
@@ -409,7 +410,7 @@ void SftpPanel::refreshProblems() {
     showKeyProblem();
 }
 QString SftpPanel::testLabel() const {
-    return built_ && !link_->text().trimmed().isEmpty() ? QStringLiteral("Test upload and link") : QStringLiteral("Test upload");
+    return built_ && !link_->text().trimmed().isEmpty() ? putgd::strings::settings::sftp_panel::test_upload_link() : putgd::strings::settings::sftp_panel::test_upload();
 }
 QJsonObject SftpPanel::state() const {
     if (!built_) return {};

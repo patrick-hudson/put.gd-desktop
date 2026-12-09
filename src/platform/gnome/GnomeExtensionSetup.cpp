@@ -25,6 +25,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <utility>
+#include "putgd/strings/platform.h"
 
 namespace putgd::gnome {
 namespace {
@@ -35,7 +36,7 @@ constexpr auto propertiesInterface="org.freedesktop.DBus.Properties";
 constexpr char settingsSchema[]="org.gnome.shell";
 // Shell's ExtensionState values (js/misc/extensionUtils.js, GNOME 50).
 constexpr int extensionActive=1,extensionError=3,extensionOutOfDate=4,extensionActivating=8;
-const QString loginMessage=QStringLiteral("Log out and back in once to finish setting up put.gd.");
+const QString loginMessage=putgd::strings::platform::gnome_extension_setup::log_out_back_in_once();
 
 SetupStatus status(const QString& state,const QString& code,const QString& message,QJsonObject details={}){
  return {state,code,message,std::move(details)};
@@ -53,6 +54,14 @@ QString fileSha256(const QString& path){
  QFile file(path);if(!file.open(QIODevice::ReadOnly))return {};
  QCryptographicHash hash(QCryptographicHash::Sha256);if(!hash.addData(&file))return {};
  return QString::fromLatin1(hash.result().toHex());
+}
+// Whether the bundled extension differs from a managed user copy in any file, or in which files it has: a catalog
+// change can touch the generated strings.js alone, and metadata.json can change without a new version.
+bool bundleDiffers(const QString& bundledDir,const QString& userDir){
+ const QDir bundled(bundledDir),user(userDir);
+ auto names=bundled.entryList(QDir::Files,QDir::Name),held=user.entryList(QDir::Files,QDir::Name);
+ if(names!=held)return true;
+ return std::any_of(names.cbegin(),names.cend(),[&](const QString& name){return fileSha256(bundled.filePath(name))!=fileSha256(user.filePath(name));});
 }
 int metadataVersion(const QString& directory){
  QFile file(QDir(directory).filePath("metadata.json"));if(!file.open(QIODevice::ReadOnly))return 0;
@@ -144,17 +153,17 @@ void removeStaleStaging(const QString& parent,QStringList bundled){
 std::optional<QString> installCopy(const QString& bundledDir,const QString& userDir,int version,const UserCopy& replaced){
  const QDir source(bundledDir);
  const auto names=source.entryList(QDir::Files);
- if(names.isEmpty())return QStringLiteral("the AppImage's extension files are missing");
+ if(names.isEmpty())return putgd::strings::platform::gnome_extension_setup::the_appimages_extension_files_are();
  const QFileInfo target(userDir);
  const auto base=target.path();
- if(!QDir().mkpath(base))return QStringLiteral("cannot create %1").arg(base);
+ if(!QDir().mkpath(base))return putgd::strings::platform::gnome_extension_setup::cannot_create_base(base);
  const auto id=QUuid::createUuid().toString(QUuid::Id128);
  const auto parentOfExtensions=QFileInfo(base).path();
  removeStaleStaging(parentOfExtensions,names);
  const bool replacing=replaced.managed;
  const auto staging=QDir(parentOfExtensions).filePath(".putgd-extension-new-"+id);
  const auto retired=QDir(parentOfExtensions).filePath(".putgd-extension-old-"+id);
- if(!QDir().mkpath(staging))return QStringLiteral("cannot create %1").arg(staging);
+ if(!QDir().mkpath(staging))return putgd::strings::platform::gnome_extension_setup::cannot_create_staging(staging);
  QJsonObject files;
  const auto abandon=[&](const QString& reason){
   for(const auto& name:names)QFile::remove(QDir(staging).filePath(name));
@@ -164,32 +173,32 @@ std::optional<QString> installCopy(const QString& bundledDir,const QString& user
  };
  for(const auto& name:names){
   const auto copied=QDir(staging).filePath(name);
-  if(!QFile::copy(source.filePath(name),copied))return abandon(QStringLiteral("cannot copy %1").arg(name));
+  if(!QFile::copy(source.filePath(name),copied))return abandon(putgd::strings::platform::gnome_extension_setup::cannot_copy_name(name));
   QFile::setPermissions(copied,QFile::ReadOwner|QFile::WriteOwner|QFile::ReadGroup|QFile::ReadOther);
   files[name]=fileSha256(copied);
  }
  const QJsonObject marker{{"managedBy","put.gd"},{"schemaVersion",1},{"extensionVersion",version},{"files",files}};
- if(!writeFile(QDir(staging).filePath(copyMarkerName),QJsonDocument(marker).toJson()))return abandon(QStringLiteral("cannot write %1").arg(copyMarkerName));
- if(replacing&&!QDir().rename(userDir,retired))return abandon(QStringLiteral("cannot replace %1").arg(userDir));
+ if(!writeFile(QDir(staging).filePath(copyMarkerName),QJsonDocument(marker).toJson()))return abandon(putgd::strings::platform::gnome_extension_setup::cannot_write_copy_marker_name(copyMarkerName));
+ if(replacing&&!QDir().rename(userDir,retired))return abandon(putgd::strings::platform::gnome_extension_setup::cannot_replace_user_dir(userDir));
  if(!QDir().rename(staging,userDir)){
   if(replacing)QDir().rename(retired,userDir);
-  return abandon(QStringLiteral("cannot write %1").arg(userDir));
+  return abandon(putgd::strings::platform::gnome_extension_setup::cannot_write_user_dir(userDir));
  }
  // The files inspectUserCopy verified, and nothing else that may have appeared since.
  if(replacing)removeCopyFiles(retired,replaced.files);
  return std::nullopt;
 }
 QString settingsReason(const ProcessResult& result){
- if(!result.started)return QStringLiteral("gsettings is not installed");
+ if(!result.started)return putgd::strings::platform::gnome_extension_setup::gsettings_is_not_installed();
  const auto error=result.standardError.trimmed();
- return error.isEmpty()?QStringLiteral("gsettings exited with %1").arg(result.exitCode):error;
+ return error.isEmpty()?putgd::strings::platform::gnome_extension_setup::gsettings_exited_with_exit_code(result.exitCode):error;
 }
 SetupStatus settingsUnavailable(const ProcessResult& result){
  return status("settings_unavailable","gnome_settings_unavailable",
-  QStringLiteral("put.gd could not change GNOME's extension list (%1).").arg(settingsReason(result)));
+  putgd::strings::platform::gnome_extension_setup::extension_list_unchanged(settingsReason(result)));
 }
 SetupStatus installFailed(const QString& reason){
- return status("install_failed","gnome_extension_install_failed",QStringLiteral("put.gd could not install its GNOME extension: %1.").arg(reason));
+ return status("install_failed","gnome_extension_install_failed",putgd::strings::platform::gnome_extension_setup::install_failed(reason));
 }
 ProcessResult runGet(const SetupInputs& in,const QString& key){return in.gsettings(in.settingsEnvironment,{"get",settingsSchema,key});}
 // dconf reads its user database itself (from HOME or XDG_CONFIG_HOME, or through
@@ -201,7 +210,7 @@ ProcessResult runGet(const SetupInputs& in,const QString& key){return in.gsettin
 std::optional<SetupStatus> unconfirmedSettings(const SetupInputs& in){
  if(in.settingsConfirmed)return std::nullopt;
  return status("settings_unavailable","gnome_settings_unavailable",
-  QStringLiteral("put.gd didn't change GNOME's extension list because it couldn't check which settings database GNOME uses. Start put.gd from your GNOME session."));
+  putgd::strings::platform::gnome_extension_setup::put_gd_didnt_change_gnomes());
 }
 int shellMajor(const QString& version){return version.split('.').value(0).toInt();}
 constexpr const char* settingsVariables[]={"HOME","XDG_CONFIG_HOME","XDG_DATA_HOME","XDG_RUNTIME_DIR","XDG_DATA_DIRS","XDG_CONFIG_DIRS","DCONF_PROFILE"};
@@ -277,7 +286,7 @@ ProcessResult runGsettings(const QProcessEnvironment& environment,const QStringL
  process.start();
  if(!process.waitForStarted(5000))return result;
  result.started=true;
- if(!process.waitForFinished(10000)){process.kill();process.waitForFinished(1000);result.exitCode=-1;result.standardError=QStringLiteral("gsettings timed out");return result;}
+ if(!process.waitForFinished(10000)){process.kill();process.waitForFinished(1000);result.exitCode=-1;result.standardError=putgd::strings::platform::gnome_extension_setup::gsettings_timed_out();return result;}
  result.exitCode=process.exitStatus()==QProcess::NormalExit?process.exitCode():-1;
  result.standardOutput=QString::fromUtf8(process.readAllStandardOutput());
  result.standardError=QString::fromUtf8(process.readAllStandardError());
@@ -345,11 +354,11 @@ std::optional<QString> appendToStringList(const QString& raw,const QString& valu
 
 SetupStatus runExtensionSetup(const SetupInputs& in){
  auto shell=in.shell();
- if(shell.version.isEmpty())return status("checking",{},QStringLiteral("Waiting for GNOME Shell."));
+ if(shell.version.isEmpty())return status("checking",{},putgd::strings::platform::gnome_extension_setup::waiting_gnome_shell());
  const auto major=shellMajor(shell.version);
  QJsonObject details{{"shellVersion",shell.version}};
  if(major!=50)return status("unsupported_shell","gnome_shell_unsupported",
-  QStringLiteral("put.gd's GNOME extension requires GNOME 50. This session runs GNOME %1.").arg(shell.version),details);
+  putgd::strings::platform::gnome_extension_setup::put_gds_gnome_extension_gnome(shell.version),details);
 
  const auto userDir=QDir(in.dataHome).filePath(QStringLiteral("gnome-shell/extensions/")+extensionUuid);
  auto userCopy=inspectUserCopy(userDir);
@@ -360,29 +369,28 @@ SetupStatus runExtensionSetup(const SetupInputs& in){
 
  // A copy we installed earlier would shadow a system package, including a newer one.
  if(userCopy.managed&&systemCopy){
-  if(!removeCopyFiles(userDir,userCopy.files))return installFailed(QStringLiteral("cannot remove the old copy at %1").arg(userDir));
+  if(!removeCopyFiles(userDir,userCopy.files))return installFailed(putgd::strings::platform::gnome_extension_setup::cannot_remove_the_old_copy(userDir));
   loginNeededForFiles=loadedPath==userDir;
   userCopy={};
  }
  if(userCopy.exists&&!userCopy.managed){
   details["path"]=userDir;
   return status("foreign_user_copy","gnome_foreign_extension",
-   QStringLiteral("A copy of the put.gd extension that put.gd did not install is in %1. Remove it and start put.gd again, or turn that copy on yourself in the Extensions app.").arg(userDir),details);
+   putgd::strings::platform::gnome_extension_setup::a_copy_of_the_put(userDir),details);
  }
  if(systemCopy)details["installedVersion"]=systemVersion;
 
  if(!systemCopy){
-  if(in.bundledDir.isEmpty())return status("not_installed","gnome_extension_missing",QStringLiteral("put.gd's GNOME extension is not installed. Reinstall the put.gd package."),details);
+  if(in.bundledDir.isEmpty())return status("not_installed","gnome_extension_missing",putgd::strings::platform::gnome_extension_setup::put_gds_gnome_extension_is_not(),details);
   // Before anything is written: a blocked system must not gain a copy or a setting.
   const auto allowReply=runGet(in,"allow-extension-installation");
   if(allowReply.started&&allowReply.exitCode==0&&allowReply.standardOutput.trimmed()=="false")
-   return status("extension_blocked","gnome_extension_blocked",QStringLiteral("This system does not allow per-user GNOME extensions, so an AppImage can't add put.gd's. Ask your administrator to install the put.gd package."),details);
+   return status("extension_blocked","gnome_extension_blocked",putgd::strings::platform::gnome_extension_setup::system_does_not_allow_per(),details);
   const auto bundledVersion=metadataVersion(in.bundledDir);
   const bool replacing=userCopy.managed;
   // Keep a copy in step with this AppImage; an older image never downgrades a newer copy.
   const bool newer=!replacing||bundledVersion>userCopy.version;
-  const bool changed=!newer&&bundledVersion==userCopy.version&&
-   (fileSha256(QDir(in.bundledDir).filePath("extension.js"))!=fileSha256(QDir(userDir).filePath("extension.js")));
+  const bool changed=!newer&&bundledVersion==userCopy.version&&bundleDiffers(in.bundledDir,userDir);
   if(newer||changed){
    if(auto error=installCopy(in.bundledDir,userDir,bundledVersion,userCopy))return installFailed(*error);
    // A replaced copy still loaded from memory; the next login picks up the new one.
@@ -394,7 +402,7 @@ SetupStatus runExtensionSetup(const SetupInputs& in){
   details["path"]=userDir;
   details["packagedVersion"]=in.packagedVersion;
   return status("system_copy_outdated","gnome_system_extension_outdated",
-   QStringLiteral("The put.gd extension installed on this system (version %1) is older than this AppImage's (version %2). Update the put.gd package to match.").arg(systemVersion).arg(in.packagedVersion),details);
+   putgd::strings::platform::gnome_extension_setup::the_put_gd_extension_installed(systemVersion, in.packagedVersion),details);
  }
 
  // The settings: a user copy needs the Shell to allow per-user extensions; a
@@ -403,7 +411,7 @@ SetupStatus runExtensionSetup(const SetupInputs& in){
  if(!disabledReply.started||disabledReply.exitCode!=0)return settingsUnavailable(disabledReply);
  const auto disabled=parseStringList(disabledReply.standardOutput);
  if(disabled&&disabled->contains(extensionUuid))
-  return status("disabled_by_user","gnome_extension_disabled",QStringLiteral("The put.gd extension is turned off. Turn it back on in the Extensions app to use capture."),details);
+  return status("disabled_by_user","gnome_extension_disabled",putgd::strings::platform::gnome_extension_setup::the_put_gd_extension_is(),details);
 
  const auto disableUserReply=runGet(in,"disable-user-extensions");
  const bool userExtensionsOff=disableUserReply.started&&disableUserReply.exitCode==0&&disableUserReply.standardOutput.trimmed()=="true";
@@ -411,14 +419,14 @@ SetupStatus runExtensionSetup(const SetupInputs& in){
  const auto enabledReply=runGet(in,"enabled-extensions");
  if(!enabledReply.started||enabledReply.exitCode!=0)return settingsUnavailable(enabledReply);
  const auto enabled=parseStringList(enabledReply.standardOutput);
- if(!enabled)return settingsUnavailable({true,enabledReply.exitCode,{},QStringLiteral("unexpected reply: %1").arg(enabledReply.standardOutput.trimmed())});
+ if(!enabled)return settingsUnavailable({true,enabledReply.exitCode,{},putgd::strings::platform::gnome_extension_setup::unexpected_reply_with(enabledReply.standardOutput.trimmed())});
  bool enabledChanged=false;
  if(!enabled->contains(extensionUuid)){
   const auto appended=appendToStringList(enabledReply.standardOutput,extensionUuid);
-  if(!appended)return settingsUnavailable({true,0,{},QStringLiteral("unexpected reply")});
+  if(!appended)return settingsUnavailable({true,0,{},putgd::strings::platform::gnome_extension_setup::unexpected_reply()});
   const auto writable=in.gsettings(in.settingsEnvironment,{"writable",settingsSchema,"enabled-extensions"});
   if(writable.started&&writable.exitCode==0&&writable.standardOutput.trimmed()=="false")
-   return status("settings_locked","gnome_settings_locked",QStringLiteral("GNOME's extension list is locked on this system, so put.gd can't turn its extension on."),details);
+   return status("settings_locked","gnome_settings_locked",putgd::strings::platform::gnome_extension_setup::gnomes_extension_list_is_locked(),details);
   if(auto refused=unconfirmedSettings(in)){refused->details=details;return *refused;}
   const auto write=in.gsettings(in.settingsEnvironment,{"set",settingsSchema,"enabled-extensions",*appended});
   if(!write.started||write.exitCode!=0)return settingsUnavailable(write);
@@ -426,7 +434,7 @@ SetupStatus runExtensionSetup(const SetupInputs& in){
  }
 
  if(userExtensionsOff)
-  return status("user_extensions_disabled","gnome_user_extensions_off",QStringLiteral("GNOME extensions are turned off for this account. Turn on Extensions in the Extensions app, and put.gd's extension will start too."),details);
+  return status("user_extensions_disabled","gnome_user_extensions_off",putgd::strings::platform::gnome_extension_setup::gnome_extensions_are_turned_off(),details);
  shell=in.shell();
  for(int waited=0;enabledChanged&&waited<30;++waited){
   const auto current=shell.extension.value("state").toInt();
@@ -443,18 +451,18 @@ SetupStatus runExtensionSetup(const SetupInputs& in){
  const auto error=extension["error"].toString();
  if(current==extensionError||current==extensionOutOfDate)
   return status("extension_error","gnome_extension_error",
-   QStringLiteral("GNOME Shell could not start the put.gd extension%1").arg(error.isEmpty()?QStringLiteral("."):QStringLiteral(": %1").arg(error)),details);
+   error.isEmpty()?putgd::strings::platform::gnome_extension_setup::extension_failed():putgd::strings::platform::gnome_extension_setup::extension_failed_with(error),details);
  if(loginNeededForFiles)return loginRequired(details);
  if(current==extensionActive||current==extensionActivating)return extension["version"].toInt()<in.packagedVersion?loginRequired(details):ready(details);
  // The Shell knows the extension but hasn't activated it (screen locked, or still starting).
- return status("checking",{},QStringLiteral("Waiting for GNOME Shell to start the put.gd extension."),details);
+ return status("checking",{},putgd::strings::platform::gnome_extension_setup::waiting_gnome_shell_to_start(),details);
 }
 
 SetupStatus removeOwnedUserCopy(const SetupInputs& in){
  const auto userDir=QDir(in.dataHome).filePath(QStringLiteral("gnome-shell/extensions/")+extensionUuid);
  const auto copy=inspectUserCopy(userDir);
  if(copy.exists&&!copy.managed)return status("foreign_user_copy","gnome_foreign_extension",
-  QStringLiteral("The copy in %1 was not installed by put.gd, so it was left alone.").arg(userDir));
+  putgd::strings::platform::gnome_extension_setup::the_copy_in_user_dir(userDir));
  // With a system package installed the entry is the package's now; keep it.
  // Without one, a stale entry is cleared even if the copy is already gone.
  int systemVersion=0;
@@ -465,7 +473,7 @@ SetupStatus removeOwnedUserCopy(const SetupInputs& in){
   const auto enabledReply=runGet(in,"enabled-extensions");
   if(!enabledReply.started||enabledReply.exitCode!=0)return settingsUnavailable(enabledReply);
   const auto enabled=parseStringList(enabledReply.standardOutput);
-  if(!enabled)return settingsUnavailable({true,enabledReply.exitCode,{},QStringLiteral("unexpected reply: %1").arg(enabledReply.standardOutput.trimmed())});
+  if(!enabled)return settingsUnavailable({true,enabledReply.exitCode,{},putgd::strings::platform::gnome_extension_setup::unexpected_reply_with(enabledReply.standardOutput.trimmed())});
   if(enabled->contains(extensionUuid)){
    QStringList quoted;
    for(const auto& entry:*enabled)if(entry!=extensionUuid)quoted.append(QStringLiteral("'%1'").arg(QString(entry).replace('\\',QStringLiteral("\\\\")).replace('\'',QStringLiteral("\\'"))));
@@ -473,7 +481,7 @@ SetupStatus removeOwnedUserCopy(const SetupInputs& in){
    if(!write.started||write.exitCode!=0)return settingsUnavailable(write);
   }
  }
- if(copy.managed&&!removeCopyFiles(userDir,copy.files))return status("install_failed","gnome_extension_install_failed",QStringLiteral("put.gd couldn't remove its GNOME extension files from %1.").arg(userDir));
+ if(copy.managed&&!removeCopyFiles(userDir,copy.files))return status("install_failed","gnome_extension_install_failed",putgd::strings::platform::gnome_extension_setup::put_gd_couldnt_remove_its(userDir));
  return ready({{"removed",copy.managed}});
 }
 
@@ -487,7 +495,7 @@ SetupStatus reportedSetup(const SetupStatus& last,bool helperReady,int loadedVer
  // A failed gsettings read is the exception: the files are in place and the loaded
  // extension proves it is already enabled.
  if(last.needsUser()&&last.state!="login_required"&&last.state!="settings_unavailable")return last;
- return {"login_required","gnome_extension_updated",QStringLiteral("The put.gd GNOME Shell extension was updated. Log out and back in once to load the new version."),
+ return {"login_required","gnome_extension_updated",putgd::strings::platform::gnome_extension_setup::the_put_gd_gnome_shell(),
   {{"loaded",loadedVersion},{"packaged",packagedVersion}}};
 }
 

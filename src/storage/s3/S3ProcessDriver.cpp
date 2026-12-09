@@ -13,38 +13,39 @@
 #include <QProcessEnvironment>
 #include <QUuid>
 #include <mutex>
+#include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
 QJsonObject build(){return QJsonDocument::fromJson(buildManifestJson()).object();}
-Error unavailable(){return {"s3_module_unavailable","S3 support is missing or doesn't match this build. Restart put.gd after an update, or reinstall put.gd if it stays unavailable.",{}};}
+Error unavailable(){return {"s3_module_unavailable",putgd::strings::storage::s3::s3_support_is_missing_doesnt(),{}};}
 bool noEffects(const Error& error){return error && error.code != "s3_transport_unknown";}
 Error invalidRequest(const QString& method,const QJsonObject& request){
- if(method=="stat"||method=="remove")return {"receipt_invalid","Recorded storage receipt is invalid",{}};
+ if(method=="stat"||method=="remove")return {"receipt_invalid",putgd::strings::storage::s3_process_driver::recorded_storage_receipt_is_invalid(),{}};
  if(method=="checkName"){
   Destination destination;
   if(request["destination"].isObject()&&s3wire::decode(request["destination"].toObject(),destination)){
    auto prefix=destination.settings["objectPrefix"].toString();
    if(!prefix.isEmpty()&&!prefix.endsWith('/'))prefix+='/';
    const auto key=prefix+request["candidate"].toString();
-   if(key.toUtf8().size()>1024||key.contains(QChar(0)))return {"s3_key_invalid","The object key exceeds S3's 1 KB limit or contains a null character. Use a shorter file name or Folder in bucket.",{}};
+   if(key.toUtf8().size()>1024||key.contains(QChar(0)))return {"s3_key_invalid",putgd::strings::storage::s3::the_object_key_exceeds_s3s(),{}};
   }
  }
  if(method=="upload"){
   Artifact artifact;
-  if(!request["artifact"].isObject()||!s3wire::decode(request["artifact"].toObject(),artifact))return {"artifact_invalid","Retained artifact metadata is invalid",{}};
+  if(!request["artifact"].isObject()||!s3wire::decode(request["artifact"].toObject(),artifact))return {"artifact_invalid",putgd::strings::storage::s3_process_driver::retained_artifact_metadata_is_invalid(),{}};
   const auto candidate=request["candidate"].toString();
-  if(candidate.toUtf8().size()>1024||candidate.contains(QChar(0)))return {"s3_key_invalid","The object key exceeds S3's 1 KB limit or contains a null character. Use a shorter file name or Folder in bucket.",{}};
-  return {"s3_precondition_invalid","Persist an exact object key and write precondition before upload",{}};
+  if(candidate.toUtf8().size()>1024||candidate.contains(QChar(0)))return {"s3_key_invalid",putgd::strings::storage::s3::the_object_key_exceeds_s3s(),{}};
+  return {"s3_precondition_invalid",putgd::strings::storage::s3::persist_an_exact_object_key(),{}};
  }
- return {"s3_request_invalid","Storage request does not match its supported schema",{}};
+ return {"s3_request_invalid",putgd::strings::storage::s3_process_driver::storage_request_does_not_match(),{}};
 }
 // What the helper may have done before it ended (#2028): an upload may have stored the file,
 // a deletion may have deleted it, and requests that change nothing are simply tried again.
 Error uncertain(const QString& method={}){
- if(method=="upload")return {"s3_transport_unknown","The S3 helper exited unexpectedly, so the file may already be in S3. Select Retry upload to check before sending again.",{}};
- if(method=="remove")return {"s3_transport_unknown","The S3 helper exited unexpectedly, so the file may already be deleted. Check the bucket before you retry the deletion.",{}};
- if(QStringList{"checkName","stat","refreshLink","reconcile"}.contains(method))return {"s3_transport_unknown","The S3 helper exited unexpectedly. Try again.",{}};
- return {"s3_transport_unknown","The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again.",{}};
+ if(method=="upload")return {"s3_transport_unknown",putgd::strings::storage::s3_process_driver::the_s3_helper_exited_unexpectedly(),{}};
+ if(method=="remove")return {"s3_transport_unknown",putgd::strings::storage::s3_process_driver::the_s3_helper_exited_unexpectedly_2(),{}};
+ if(QStringList{"checkName","stat","refreshLink","reconcile"}.contains(method))return {"s3_transport_unknown",putgd::strings::storage::s3_process_driver::the_s3_helper_exited_unexpectedly_3(),{}};
+ return {"s3_transport_unknown",putgd::strings::storage::s3::the_s3_helper_exited_unexpectedly_4(),{}};
 }
 QString helperPath(){
  if(QDir::cleanPath(QCoreApplication::applicationDirPath())==QString::fromUtf8(PUTGD_S3_BUILD_APP_DIR))return QString::fromUtf8(PUTGD_S3_WORKER_PATH);
@@ -88,7 +89,7 @@ public:
    // missing or incompatible one: the message says whether trying again helps, as for the custom
    // uploader's helper (#1598). Qt's text can name the wrong cause, so it stays in the details.
    const auto reason=process_->errorString();output_.failedToStart(reason);
-   startError_={"s3_module_unavailable",worker::startFailureMessage(worker::classifyStartFailure(helperPath(),reason),unavailable().message,QStringLiteral("Couldn't start S3 support")),{{"reason",reason}}};
+   startError_={"s3_module_unavailable",worker::startFailureMessage(worker::classifyStartFailure(helperPath(),reason),unavailable().message,worker::StartSubject::S3Support),{{"reason",reason}}};
    failed_=true;resetProcess();return false;
   }
   output_.started(process_->processId(),{{"generation",qint64(generation_)}});
@@ -97,7 +98,7 @@ public:
   QElapsedTimer clock;clock.start();
   const auto stop=[&]{return (kill&&kill->load())||(cancellation&&cancellation->load());};
   while(!ready_&&!failed_&&process_->state()!=QProcess::NotRunning&&clock.elapsed()<10000){
-   if(stop()){process_->kill();process_->waitForFinished(5000);startError_={"cancelled","Cancelled before S3 support started, so nothing was sent.",{}};failed_=true;break;}
+   if(stop()){process_->kill();process_->waitForFinished(5000);startError_={"cancelled",putgd::strings::storage::s3_process_driver::cancelled_before_s3_support_started(),{}};failed_=true;break;}
    process_->waitForReadyRead(20);
   }
   if(!ready_||failed_){failed_=true;resetProcess();return false;}

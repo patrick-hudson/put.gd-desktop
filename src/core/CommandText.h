@@ -26,6 +26,10 @@ struct OutputSummary {
  // exceptions with the same outcome. Each is "<names>: <outcome>"; names in
  // one row are joined with " · ".
  QStringList rows;
+ // rows as their pieces, for a layout that wraps them: the names before ": " and the outcome's segments, which
+ // rows join with " · ". Built from the same state as rows, never by splitting them.
+ struct Row { QString names; QStringList segments; };
+ QList<Row> parts;
  // How many of rows are exceptions: the last ones.
  int exceptions = 0;
  // Per routed action: its own output words, its full detail line

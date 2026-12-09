@@ -133,7 +133,7 @@ QJsonObject describe(const Settings&,const ProviderRegistry&,const Candidate&,co
 // "PNG, JPEG and GIF"; "images" when every image type put.gd knows is taken (destinationrules::imageTypes, an
 // uploader set to take Images only). Empty when it takes every type. Forwards to destinationrules::typePhrase
 // (core/ImageTypes.h), which Settings uses too.
-QString typePhrase(const QStringList& acceptedTypes);
+QString typePhrase(const QStringList& acceptedTypes, bool start = false);
 // R, the recovery sentence: "Choose where other uploads go in Destinations → Imgur, then upload again."
 QString recovery(const QString& label);
 // A file's type as a refusal says it: ".txt files", or "files without an extension".

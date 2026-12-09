@@ -28,6 +28,8 @@
 #include <QWindow>
 #include <algorithm>
 #include <memory>
+#include "putgd/strings/core.h"
+#include "putgd/strings/ui.h"
 
 namespace putgd::Ui {
 namespace {
@@ -116,7 +118,7 @@ public:
         if (!name.isEmpty()) {
             glyph_ = new QLabel(this);
             glyph_->setObjectName(QStringLiteral("dialogGlyph"));
-            glyph_->setAccessibleName(tone == DialogTone::Help ? QStringLiteral("Help") : tone == DialogTone::Error ? QStringLiteral("Error") : QStringLiteral("Warning"));
+            glyph_->setAccessibleName(tone == DialogTone::Help ? putgd::strings::ui::dialog::help() : tone == DialogTone::Error ? putgd::strings::ui::dialog::error() : putgd::strings::ui::dialog::warning());
         }
     }
     void setVisible(bool visible) override {
@@ -303,16 +305,12 @@ Message* message(QWidget* parent, DialogTone tone, const QString& title, const Q
     return box;
 }
 
-// The window title without " — put.gd": the heading of a panel that has no title bar.
-QString topic(QString title) {
-    if (const int at = title.lastIndexOf(QStringLiteral(" — put.gd")); at > 0) title.truncate(at);
-    return title;
-}
-
 // QInputDialog's field under the window's topic, with put.gd's spacing and a named action.
 class TextQuestion final : public QInputDialog {
 public:
     using QInputDialog::QInputDialog;
+    // The heading over the field: the window's topic, which the window title holds with the product name.
+    QString topic;
 protected:
     void showEvent(QShowEvent* event) override {
         QInputDialog::showEvent(event);
@@ -320,7 +318,7 @@ protected:
         if (!column) return;
         // QInputDialog builds its layout when first shown, so the heading joins it here.
         if (!findChild<QLabel*>(QStringLiteral("dialogHeading"))) {
-            auto* heading = label(topic(windowTitle()), "sectionTitle", this);
+            auto* heading = label(topic, "sectionTitle", this);
             heading->setObjectName(QStringLiteral("dialogHeading"));
             heading->setTextFormat(Qt::PlainText);
             column->insertWidget(0, heading);
@@ -373,10 +371,10 @@ void frameDialog(QDialog* dialog, DialogTone tone, const QString& heading) {
         }
 }
 
-QMessageBox* confirm(QWidget* parent, const QString& title, const QString& text, const QString& action, const QString& safe, bool destructive) {
+QMessageBox* confirm(QWidget* parent, const QString& topic, const QString& text, const QString& action, const QString& safe, bool destructive) {
     // A one-line question is the explanation under the window's topic, never a heading of two sentences.
-    const auto shown = text.contains(QLatin1Char('\n')) ? text : topic(title) + QLatin1Char('\n') + text;
-    auto* box = message(parent, DialogTone::Neutral, title, shown, QMessageBox::Yes | QMessageBox::Cancel);
+    const auto shown = text.contains(QLatin1Char('\n')) ? text : topic + QLatin1Char('\n') + text;
+    auto* box = message(parent, DialogTone::Neutral, putgd::strings::core::window::title(topic), shown, QMessageBox::Yes | QMessageBox::Cancel);
     box->setProperty("confirmationText", text);
     box->setObjectName(QStringLiteral("confirmAction"));
     auto* yes = box->button(QMessageBox::Yes);
@@ -394,8 +392,8 @@ QMessageBox* confirm(QWidget* parent, const QString& title, const QString& text,
     return box;
 }
 
-bool confirm(QWidget* parent, const QString& title, const QString& text, const QString& action, bool destructive) {
-    std::unique_ptr<QMessageBox> box(confirm(parent, title, text, action, QStringLiteral("Cancel"), destructive));
+bool confirm(QWidget* parent, const QString& topic, const QString& text, const QString& action, bool destructive) {
+    std::unique_ptr<QMessageBox> box(confirm(parent, topic, text, action, putgd::strings::ui::dialog::cancel(), destructive));
     return box->exec() == QMessageBox::Yes;
 }
 
@@ -411,20 +409,21 @@ QMessageBox* notice(QWidget* parent, const QString& title, const QString& text, 
 }
 
 void showHelp(const QString& title, const QString& description, QWidget* parent) {
-    auto* dialog = notice(parent, QStringLiteral("Help — put.gd"), title + QLatin1Char('\n') + description, DialogTone::Help);
+    auto* dialog = notice(parent, putgd::strings::core::window::title(putgd::strings::ui::dialog::help_topic()), title + QLatin1Char('\n') + description, DialogTone::Help);
     dialog->setObjectName("settingHelpDialog");
     dialog->open();
 }
 
-QString askText(QWidget* parent, const QString& title, const QString& label, const QString& initial, const QString& action, bool* accepted) {
+QString askText(QWidget* parent, const QString& topic, const QString& label, const QString& initial, const QString& action, bool* accepted, bool* edited) {
     TextQuestion dialog(parent);
     dialog.setObjectName(QStringLiteral("askText"));
-    dialog.setWindowTitle(title);
+    dialog.topic = topic;
+    dialog.setWindowTitle(putgd::strings::core::window::title(topic));
     dialog.setInputMode(QInputDialog::TextInput);
     dialog.setLabelText(label);
     dialog.setTextValue(initial);
     dialog.setOkButtonText(action);
-    dialog.setCancelButtonText(QStringLiteral("Cancel"));
+    dialog.setCancelButtonText(putgd::strings::ui::dialog::cancel());
     frameDialog(&dialog);
     if (auto* buttons = dialog.findChild<QDialogButtonBox*>()) {
         QEvent change(QEvent::StyleChange);
@@ -437,12 +436,15 @@ QString askText(QWidget* parent, const QString& title, const QString& label, con
             named(initial);
         }
     }
+    bool changed = false;
+    QObject::connect(&dialog, &QInputDialog::textValueChanged, &dialog, [&changed] { changed = true; });
     const bool ok = dialog.exec() == QDialog::Accepted;
     if (accepted) *accepted = ok;
+    if (edited) *edited = changed;
     return ok ? dialog.textValue().trimmed() : QString();
 }
 
-QColor chooseColor(const QColor& initial, QWidget* parent, const QString& title, const QStringList& recent) {
+QColor chooseColor(const QColor& initial, QWidget* parent, const QString& topic, const QStringList& recent) {
     for (int i = 0; i < QColorDialog::customCount(); ++i) QColorDialog::setCustomColor(i, i < recent.size() ? QColor(recent[i]) : QColor(Qt::white));
     QColorDialog dialog(initial, parent);
     dialog.setObjectName(QStringLiteral("chooseColor"));
@@ -450,16 +452,16 @@ QColor chooseColor(const QColor& initial, QWidget* parent, const QString& title,
     dialog.setOption(QColorDialog::DontUseNativeDialog);
     // The native picker took the colour in the constructor; the widgets made now start from it too.
     dialog.setCurrentColor(initial);
-    dialog.setWindowTitle(title);
+    dialog.setWindowTitle(putgd::strings::core::window::title(topic));
     if (auto* column = qobject_cast<QBoxLayout*>(dialog.layout())) {
         column->setContentsMargins(space(Space::xl), space(Space::l) + space(Space::xs), space(Space::xl), space(Space::l));
         column->setSpacing(space(Space::m));
     }
-    frameDialog(&dialog, DialogTone::Neutral, topic(title));
+    frameDialog(&dialog, DialogTone::Neutral, topic);
     // Sentence case, as everywhere else in put.gd; the wheel scrolls past a number, never changes it.
     for (auto* button : dialog.findChildren<QPushButton*>()) {
-        if (button->text() == QStringLiteral("&Pick Screen Color")) button->setText(QStringLiteral("&Pick screen color"));
-        else if (button->text() == QStringLiteral("&Add to Custom Colors")) button->setText(QStringLiteral("&Add to custom colors"));
+        if (button->text() == QStringLiteral("&Pick Screen Color")) button->setText(putgd::strings::ui::dialog::pick_screen_color_2());
+        else if (button->text() == QStringLiteral("&Add to Custom Colors")) button->setText(putgd::strings::ui::dialog::add_to_custom_colors_2());
     }
     for (auto* number : dialog.findChildren<QSpinBox*>()) leaveWheelToPane(number);
     // Qt's picker fills some of its parts with the window colour: here that is the card.
@@ -471,7 +473,7 @@ QColor chooseColor(const QColor& initial, QWidget* parent, const QString& title,
     if (auto* buttons = dialog.findChild<QDialogButtonBox*>()) {
         QEvent change(QEvent::StyleChange);
         QCoreApplication::sendEvent(buttons, &change);
-        if (auto* ok = buttons->button(QDialogButtonBox::Ok)) { ok->setText(QStringLiteral("Use color")); ok->setProperty("visualRole", "primary"); }
+        if (auto* ok = buttons->button(QDialogButtonBox::Ok)) { ok->setText(putgd::strings::ui::dialog::use_color()); ok->setProperty("visualRole", "primary"); }
     }
     return dialog.exec() == QDialog::Accepted ? dialog.selectedColor() : QColor();
 }

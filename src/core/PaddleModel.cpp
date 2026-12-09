@@ -1,4 +1,5 @@
 #include "PaddleModel.h"
+#include "putgd/strings/core.h"
 #include "PaddleModelManifest.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -424,12 +425,12 @@ int ensureSafeDirectoryImpl(const QString& directory, QString& canonicalPath, bo
  QStringList walkParts;
  Home home;
  if (!normalizeWalkPath(directory, normPath, walkPath, walkParts, home)) {
-  error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model folder path is not valid."), {}};
+  error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::the_paddleocr_model_folder_path(), {}};
   return -1;
  }
  ScopedFd dirFd(::open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC));
  if (dirFd.fd < 0) {
-  error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't open the filesystem root."), {}};
+  error = {QStringLiteral("ocr_model_io"), putgd::strings::core::paddle_model::couldnt_open_the_filesystem_root(), {}};
   return -1;
  }
  for (qsizetype i = 0; i < walkParts.size(); ++i) {
@@ -437,16 +438,16 @@ int ensureSafeDirectoryImpl(const QString& directory, QString& canonicalPath, bo
   int next = ::openat(dirFd.fd, encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
   if (next < 0 && errno == ENOENT) {
    if (::mkdirat(dirFd.fd, encoded.constData(), 0700) != 0 && errno != EEXIST) {
-    error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't create the PaddleOCR model folder."), {}};
+    error = {QStringLiteral("ocr_model_io"), putgd::strings::core::paddle_model::couldnt_create_the_paddleocr_model(), {}};
     return -1;
    }
    next = ::openat(dirFd.fd, encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
   }
   if (next < 0) {
    if (errno == ELOOP || errno == ENOTDIR) {
-    error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model folder path contains a symbolic link or non-directory."), {}};
+    error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::the_paddleocr_model_folder_path_2(), {}};
    } else {
-    error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't open the PaddleOCR model folder."), {}};
+    error = {QStringLiteral("ocr_model_io"), putgd::strings::core::paddle_model::couldnt_open_the_paddleocr_model(), {}};
    }
    return -1;
   }
@@ -454,13 +455,13 @@ int ensureSafeDirectoryImpl(const QString& directory, QString& canonicalPath, bo
   if (checkParentOwnership && walkParts.size() >= 2 && i == walkParts.size() - 2) {
    struct stat pst{};
    if (::fstat(dirFd.fd, &pst) != 0 || !S_ISDIR(pst.st_mode) || !ownedAndPrivate(pst)) {
-    error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model parent folder failed safety and ownership checks."), {}};
+    error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::the_paddleocr_model_parent_folder(), {}};
     return -1;
    }
   }
  }
  if (!verifyFdPath(dirFd.fd, walkPath, normPath, home, canonicalPath, checkOwnership)) {
-  error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model folder failed safety and ownership checks."), {}};
+  error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::the_paddleocr_model_folder_failed(), {}};
   return -1;
  }
  return dirFd.release();
@@ -547,7 +548,7 @@ QString defaultDirectory() {
 }
 
 QString displayDirectory(const QString& directory) {
- if (QDir::cleanPath(directory) != defaultDirectory()) return QStringLiteral("the PaddleOCR model folder");
+ if (QDir::cleanPath(directory) != defaultDirectory()) return putgd::strings::core::paddle_model::the_paddleocr_model_folder();
  const QString xdg = qEnvironmentVariable("XDG_DATA_HOME").trimmed();
  return !xdg.isEmpty() && QDir::isAbsolutePath(xdg) ? QStringLiteral("$XDG_DATA_HOME/putgd/models/paddleocr")
                                                     : QStringLiteral("~/.local/share/putgd/models/paddleocr");
@@ -666,11 +667,11 @@ bool ModelLock::acquireReaderFence(Error& error,
  Q_UNUSED(timeoutMs);
  Q_UNUSED(isCancelled);
  Q_UNUSED(onContended);
- error = {QStringLiteral("ocr_model_unsupported"), QStringLiteral("PaddleOCR model management is only available on Linux."), {}};
+ error = {QStringLiteral("ocr_model_unsupported"), putgd::strings::core::paddle_model::paddleocr_model_management_is_only(), {}};
  return false;
 #else
  if (!locked() || parentFd_ < 0 || leafName_.isEmpty()) {
-  error = {QStringLiteral("ocr_model_io"), QStringLiteral("Model lock must be held before acquiring the reader fence."), {}};
+  error = {QStringLiteral("ocr_model_io"), putgd::strings::core::paddle_model::model_lock_must_be_held(), {}};
   return false;
  }
  if (readLockFd_ >= 0) return true;
@@ -679,28 +680,28 @@ bool ModelLock::acquireReaderFence(Error& error,
  ScopedFd rfd(::openat(parentFd_, lockEncoded.constData(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600));
  if (rfd.fd < 0) {
   if (errno == ELOOP) {
-   error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("Refused to follow a symbolic link at the model reader lock file."), {}};
+   error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::refused_to_follow_a_symbolic(), {}};
   } else {
-   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't open the PaddleOCR model reader lock file."), {}};
+   error = {QStringLiteral("ocr_model_io"), putgd::strings::core::paddle_model::couldnt_open_the_paddleocr_model_2(), {}};
   }
   return false;
  }
  struct stat lst{};
  if (::fstat(rfd.fd, &lst) != 0 || !S_ISREG(lst.st_mode) || !ownedAndPrivate(lst)) {
-  error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model reader lock file failed ownership checks."), {}};
+  error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::the_paddleocr_model_reader_lock(), {}};
   return false;
  }
  const QDeadlineTimer deadline(qMax(0, timeoutMs));
  bool notifiedContended = false;
  while (true) {
   if (isCancelled && isCancelled()) {
-   error = {QStringLiteral("cancelled"), QStringLiteral("Model operation cancelled."), {}};
+   error = {QStringLiteral("cancelled"), putgd::strings::core::paddle_model::model_operation_cancelled(), {}};
    return false;
   }
   if (::flock(rfd.fd, LOCK_EX | LOCK_NB) == 0) break;
   if (errno == EINTR) continue;
   if (errno != EWOULDBLOCK && errno != EAGAIN) {
-   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't acquire the PaddleOCR model reader fence."), {}};
+   error = {QStringLiteral("ocr_model_io"), putgd::strings::core::paddle_model::couldnt_acquire_the_paddleocr_model(), {}};
    return false;
   }
   if (onContended && !notifiedContended) {
@@ -708,7 +709,7 @@ bool ModelLock::acquireReaderFence(Error& error,
    onContended();
   }
   if (deadline.hasExpired()) {
-   error = {QStringLiteral("ocr_model_busy"), QStringLiteral("PaddleOCR text recognition is currently reading the model pack; try again in a moment."), {}};
+   error = {QStringLiteral("ocr_model_busy"), putgd::strings::core::paddle_model::paddleocr_text_recognition_is_currently(), {}};
    return false;
   }
   QThread::msleep(10);
@@ -717,7 +718,7 @@ bool ModelLock::acquireReaderFence(Error& error,
  if (::fstatat(parentFd_, lockEncoded.constData(), &cur, AT_SYMLINK_NOFOLLOW) != 0 ||
      cur.st_dev != lst.st_dev || cur.st_ino != lst.st_ino) {
   ::flock(rfd.fd, LOCK_UN);
-  error = {QStringLiteral("ocr_model_busy"), QStringLiteral("The PaddleOCR model reader lock changed while acquiring it."), {}};
+  error = {QStringLiteral("ocr_model_busy"), putgd::strings::core::paddle_model::the_paddleocr_model_reader_lock_2(), {}};
   return false;
  }
  readLockFd_ = rfd.release();
@@ -732,13 +733,13 @@ bool ModelLock::acquire(const QString& directory, bool createParent, Error& erro
 #ifndef Q_OS_LINUX
  Q_UNUSED(directory);
  Q_UNUSED(createParent);
- error = {QStringLiteral("ocr_model_unsupported"), QStringLiteral("PaddleOCR model management is only available on Linux."), {}};
+ error = {QStringLiteral("ocr_model_unsupported"), putgd::strings::core::paddle_model::paddleocr_model_management_is_only(), {}};
  return false;
 #else
  QString parentDir, leaf;
  QString reason;
  if (!splitParentAndLeaf(directory, parentDir, leaf, &reason)) {
-  error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model folder path is not valid."), {{QStringLiteral("reason"), reason}}};
+  error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::the_paddleocr_model_folder_path(), {{QStringLiteral("reason"), reason}}};
   return false;
  }
  ScopedFd pfd;
@@ -757,7 +758,7 @@ bool ModelLock::acquire(const QString& directory, bool createParent, Error& erro
     if (missingParent) *missingParent = true;
     return false;
    }
-   error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model parent folder failed safety checks."), {{QStringLiteral("reason"), openReason}}};
+   error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::the_paddleocr_model_parent_folder_2(), {{QStringLiteral("reason"), openReason}}};
    return false;
   }
  }
@@ -767,29 +768,29 @@ bool ModelLock::acquire(const QString& directory, bool createParent, Error& erro
  ScopedFd lfd(::openat(pfd.fd, lockEncoded.constData(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600));
  if (lfd.fd < 0) {
   if (errno == ELOOP) {
-   error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("Refused to follow a symbolic link at the model lock file."), {}};
+   error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::refused_to_follow_a_symbolic_2(), {}};
   } else {
-   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't open the PaddleOCR model lock file."), {}};
+   error = {QStringLiteral("ocr_model_io"), putgd::strings::core::paddle_model::couldnt_open_the_paddleocr_model_3(), {}};
   }
   return false;
  }
  struct stat lst{};
  if (::fstat(lfd.fd, &lst) != 0 || !S_ISREG(lst.st_mode) || !ownedAndPrivate(lst)) {
-  error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model lock file failed ownership checks."), {}};
+  error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::the_paddleocr_model_lock_file(), {}};
   return false;
  }
  if (::flock(lfd.fd, LOCK_EX | LOCK_NB) != 0) {
   if (errno == EWOULDBLOCK || errno == EAGAIN) {
-   error = {QStringLiteral("ocr_model_busy"), QStringLiteral("Another PaddleOCR model operation is already running."), {}};
+   error = {QStringLiteral("ocr_model_busy"), putgd::strings::core::paddle_model::another_paddleocr_model_operation_is(), {}};
   } else {
-   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't lock the PaddleOCR model folder."), {}};
+   error = {QStringLiteral("ocr_model_io"), putgd::strings::core::paddle_model::couldnt_lock_the_paddleocr_model(), {}};
   }
   return false;
  }
  struct stat cur{};
  if (::fstatat(pfd.fd, lockEncoded.constData(), &cur, AT_SYMLINK_NOFOLLOW) != 0 ||
      cur.st_dev != lst.st_dev || cur.st_ino != lst.st_ino) {
-  error = {QStringLiteral("ocr_model_busy"), QStringLiteral("The PaddleOCR model lock changed while acquiring it."), {}};
+  error = {QStringLiteral("ocr_model_busy"), putgd::strings::core::paddle_model::the_paddleocr_model_lock_changed(), {}};
   return false;
  }
 
@@ -817,7 +818,7 @@ int ensureSafeDirectory(const QString& directory, QString& canonicalPath, Error&
 #ifndef Q_OS_LINUX
  Q_UNUSED(directory);
  canonicalPath.clear();
- error = {QStringLiteral("ocr_model_unsupported"), QStringLiteral("PaddleOCR model management is only available on Linux."), {}};
+ error = {QStringLiteral("ocr_model_unsupported"), putgd::strings::core::paddle_model::paddleocr_model_management_is_only(), {}};
  return -1;
 #else
  return ensureSafeDirectoryImpl(directory, canonicalPath, true, true, error);
@@ -1196,7 +1197,7 @@ bool remove(const QString& directory, Error& error, bool* existed, const Pack& p
 #ifndef Q_OS_LINUX
  Q_UNUSED(directory);
  Q_UNUSED(pack);
- error = {QStringLiteral("ocr_model_unsupported"), QStringLiteral("PaddleOCR model removal is only available on Linux."), {}};
+ error = {QStringLiteral("ocr_model_unsupported"), putgd::strings::core::paddle_model::paddleocr_model_removal_is_only(), {}};
  return false;
 #else
  ModelLock lock;
@@ -1215,15 +1216,15 @@ bool remove(const QString& directory, Error& error, bool* existed, const Pack& p
  struct stat lst{};
  if (::fstatat(lock.parentFd(), leafEncoded.constData(), &lst, AT_SYMLINK_NOFOLLOW) != 0) {
   if (errno == ENOENT) return true;
-  error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't inspect the PaddleOCR model folder."), {}};
+  error = {QStringLiteral("ocr_model_io"), putgd::strings::core::paddle_model::couldnt_inspect_the_paddleocr_model(), {}};
   return false;
  }
  if (S_ISLNK(lst.st_mode) || !S_ISDIR(lst.st_mode)) {
-  error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("Refused to delete a symbolic link or non-directory at the model path."), {}};
+  error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::refused_to_a_symbolic_link(), {}};
   return false;
  }
  if (!ownedAndPrivate(lst)) {
-  error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("Refused to delete a model folder with unsafe ownership or permissions."), {}};
+  error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::refused_to_a_model_folder(), {}};
   return false;
  }
  // Sol S2: wait briefly for any active OCR reader to release its shared lock
@@ -1233,10 +1234,10 @@ bool remove(const QString& directory, Error& error, bool* existed, const Pack& p
  if (!removeOwnedPackDirAt(lock.parentFd(), lock.leafName(), pack, false, false, &unexpected)) {
   if (!unexpected.isEmpty()) {
    error = {QStringLiteral("ocr_model_unsafe"),
-            QStringLiteral("Refused to delete the PaddleOCR model folder because it contains unexpected files (%1).").arg(unexpected),
+            putgd::strings::core::paddle_model::refused_to_the_paddleocr_model(unexpected),
             {{QStringLiteral("entry"), unexpected}}};
   } else {
-   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't delete all files in the PaddleOCR model folder."), {}};
+   error = {QStringLiteral("ocr_model_io"), putgd::strings::core::paddle_model::couldnt_all_files_in_the(), {}};
   }
   return false;
  }
@@ -1289,7 +1290,7 @@ bool ortLibraryPresent(const QString& applicationDir) {
 }
 
 QString ortInstallHint() {
- return QStringLiteral("Install libonnxruntime1.21 (Debian), libonnxruntime1.23 (Ubuntu), onnxruntime (Fedora, Arch), or use the put.gd AppImage.");
+ return putgd::strings::core::paddle_model::install_libonnxruntime1_21_debian_libonnxruntime1();
 }
 
 } // namespace putgd::paddleModel

@@ -14,6 +14,10 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver import Context, Image
 from mcp.types import CallToolResult, InputRequiredResult, TextContent, Tool, ToolAnnotations
 
+# The failure text this helper builds itself, from the catalog (src/strings/en/mcp.toml).
+# Tool descriptions and instructions stay English here.
+from . import strings
+
 
 Json = dict[str, Any]
 
@@ -24,7 +28,7 @@ def failure(code: str, message: str, request_id: str = '') -> Json:
 
 
 def invalid() -> Json:
-    return failure('invalid_request', 'Invalid tool argument fields or values')
+    return failure('invalid_request', strings.text('mcp.server.invalid_request'))
 
 
 class _Omitted(str):
@@ -347,14 +351,14 @@ class CliAdapter:
             process = await asyncio.create_subprocess_exec(
                 *args, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
         except OSError:
-            return failure('cli_unavailable', 'Cannot launch the configured production CLI', request_id)
+            return failure('cli_unavailable', strings.text('mcp.cli.unavailable'), request_id)
         try:
             stdout, _ = await asyncio.wait_for(process.communicate(encoded), timeout)
         except TimeoutError:
             if process.returncode is None:
                 process.kill()
             await process.communicate()
-            return failure('cli_timeout', 'CLI deadline expired; a sent resident action may still run', request_id)
+            return failure('cli_timeout', strings.text('mcp.cli.timeout'), request_id)
         except asyncio.CancelledError:
             if process.returncode is None:
                 process.kill()
@@ -374,7 +378,7 @@ class CliAdapter:
                 process.returncode != (0 if reply['ok'] else 1)):
                 raise ValueError()
         except (ValueError, KeyError, UnicodeDecodeError):
-            return failure('invalid_response', 'CLI output does not match the versioned response contract', request_id)
+            return failure('invalid_response', strings.text('mcp.cli.invalid_response'), request_id)
         return reply
 
 
@@ -495,9 +499,9 @@ def create_server(adapter: CliAdapter) -> MCPServer:
         try:
             data = base64.b64decode(result.pop('png'), validate=True)
         except (KeyError, TypeError, binascii.Error):
-            return [failure('invalid_response', 'Editor preview is not a PNG', reply['requestId'])]
+            return [failure('invalid_response', strings.text('mcp.preview.editor_not_png'), reply['requestId'])]
         if not data.startswith(b'\x89PNG\r\n\x1a\n'):
-            return [failure('invalid_response', 'Editor preview is not a PNG', reply['requestId'])]
+            return [failure('invalid_response', strings.text('mcp.preview.editor_not_png'), reply['requestId'])]
         return [Image(data=data, format='png'), {**reply, 'result': result}]
 
     @server.tool(annotations=effect)
@@ -960,9 +964,9 @@ def create_server(adapter: CliAdapter) -> MCPServer:
         try:
             data = base64.b64decode(result.pop('png'), validate=True)
         except (KeyError, TypeError, binascii.Error):
-            return [failure('invalid_response', 'Recording preview is not a PNG', reply['requestId'])]
+            return [failure('invalid_response', strings.text('mcp.preview.recording_not_png'), reply['requestId'])]
         if not data.startswith(b'\x89PNG\r\n\x1a\n'):
-            return [failure('invalid_response', 'Recording preview is not a PNG', reply['requestId'])]
+            return [failure('invalid_response', strings.text('mcp.preview.recording_not_png'), reply['requestId'])]
         return [Image(data=data, format='png'), {**reply, 'result': result}]
 
     @server.tool(annotations=effect)

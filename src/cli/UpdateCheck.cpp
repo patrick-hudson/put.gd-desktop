@@ -13,6 +13,7 @@
 #include <QRegularExpression>
 #include <cstdio>
 #include <cstring>
+#include "putgd/strings/cli.h"
 namespace putgd {
 namespace {
 // The feed is a few KiB; anything near this is not the feed.
@@ -30,9 +31,9 @@ int openUpdater(int argc,char** argv) {
  QCoreApplication app(argc,argv);
  const auto build=update::build(manifest());
  const auto action=update::systemAction(build.target);
- if(action["kind"]!="software-updates")return finish({"software_updates_unavailable","This installation does not update from put.gd's repository",{{"repository",action["repository"]}}});
- if(action["updater"].isNull())return finish({"software_updates_unavailable","No software updater is installed",{{"command",action["command"]}}});
- if(!update::openSoftwareUpdates(action))return finish({"software_updates_failed","Cannot start the software updater",{{"updater",action["updater"].toObject()["id"]}}});
+ if(action["kind"]!="software-updates")return finish({"software_updates_unavailable",putgd::strings::cli::update_check::installation_does_not_update_from(),{{"repository",action["repository"]}}});
+ if(action["updater"].isNull())return finish({"software_updates_unavailable",putgd::strings::cli::update_check::no_software_updater_is_installed(),{{"command",action["command"]}}});
+ if(!update::openSoftwareUpdates(action))return finish({"software_updates_failed",putgd::strings::cli::update_check::cannot_start_the_software_updater(),{{"updater",action["updater"].toObject()["id"]}}});
  return finish({},{{"opened",action["updater"].toObject()["id"]},{"action",action}});
 }
 }
@@ -45,7 +46,7 @@ int runUpdateMode(int argc,char** argv) {
  if(argc==2)return openUpdater(argc,argv);
  QCoreApplication app(argc,argv);QCoreApplication::setOrganizationName("putgd");QCoreApplication::setApplicationName("putgd-cli");
  const auto build=update::build(manifest());
- if(!build.supported)return finish({"update_check_unavailable","This build does not check for updates",{{"reason",build.reason}}});
+ if(!build.supported)return finish({"update_check_unavailable",putgd::strings::cli::update_check::build_does_not_check_updates(),{{"reason",build.reason}}});
  useHostCaBundle();
  Error error;const auto result=fetchUpdate(build,QString::fromLocal8Bit(argv[2]),error);
  return finish(error,result);
@@ -86,9 +87,9 @@ QJsonObject fetchUpdate(const update::Build& build,const QString& requested,Erro
  if(!reply->isFinished())loop.exec();
  if(reply->isOpen())body+=reply->readAll();reply->deleteLater();
  const auto status=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
- if(tooLarge){error={"update_feed_invalid","The update feed is larger than 256 KB.",{}};return {};}
+ if(tooLarge){error={"update_feed_invalid",putgd::strings::cli::update_check::the_update_feed_is_larger(),{}};return {};}
  if(reply->error()!=QNetworkReply::NoError||status!=200){
-  error={"update_feed_unavailable","Cannot read the update feed",{{"httpStatus",status?QJsonValue(status):QJsonValue()},{"network",reply->error()==QNetworkReply::NoError?QString():networkErrorText(*reply)}}};
+  error={"update_feed_unavailable",putgd::strings::cli::update_check::cannot_read_the_update_feed(),{{"httpStatus",status?QJsonValue(status):QJsonValue()},{"network",reply->error()==QNetworkReply::NoError?QString():networkErrorText(*reply)}}};
   return {};
  }
  auto result=update::evaluate(body,build,channel,error);if(error)return {};

@@ -15,6 +15,7 @@
 #include <QJsonArray>
 #include <functional>
 #include <memory>
+#include "putgd/strings/tray.h"
 
 class QAction;
 class QMenu;
@@ -46,8 +47,8 @@ public:
  // A destination rule's refusal (isRuleRefusal): "Upload didn't start", normal urgency, no diagnostics
  // and no failure badge; "Choose what happens" when Other uploads can fix it (image-only council 2026-12-08).
  void notifyRefusal(const Error&);
- static QString refusalTitle() { return QStringLiteral("Upload didn't start"); }
- static QString chooseOtherUploadsLabel() { return QStringLiteral("Choose what happens"); }
+ static QString refusalTitle() { return putgd::strings::tray::tray_controller::upload_didnt_start(); }
+ static QString chooseOtherUploadsLabel() { return putgd::strings::tray::tray_controller::choose_what_happens(); }
  static constexpr const char* refusalCode = "upload_refused";
  static constexpr const char* chooseOtherUploadsKey = "choose-other-uploads";
  // Opens Destinations → that destination with its Other uploads "Go to" box focused, or Destinations
@@ -204,6 +205,8 @@ private:
  // What waits to be looked at, as code reads it; attentionLabel() gives its words.
  enum class Attention { Action, FailedUploads, LocalSave, Destination, Capture };
  Attention attention_=Attention::Action;QString attentionLabel()const;
+ // The tooltip's sentence for the same failure ("Action failed. Open the tray menu to review.").
+ QString attentionStatus()const;
  QString attentionView_="history",attentionOperation_;
  // errorPending_ keeps the menu's attention row until it is reviewed; the icon's
  // failure badge is failureShown_, which clears after failureMs or with new work.

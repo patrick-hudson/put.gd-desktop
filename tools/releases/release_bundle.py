@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import sys
 import zipfile
 
 from release_identity import parse_version
@@ -153,11 +154,21 @@ def _write_zip(entries, output_file, timestamp):
             'scope': 'byte-verified archive; no installation or desktop acceptance claim'}
 
 
+def gnome_strings(root):
+    """strings.js, which extension.js imports: generated from the checkout's catalog
+    (src/strings/en/) exactly as the build generates the copy packages install."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'strings'))
+    import generate  # noqa: E402  (tools/strings/generate.py, standard library only)
+    return generate.js_module(generate.load(Path(root) / 'src/strings/en')).encode()
+
+
 def create_gnome_zip(root, output_file, timestamp):
-    """Only the three integration files from the caller's verified clean checkout."""
+    """The three integration files from the caller's verified clean checkout, and the
+    strings.js its catalog generates."""
     root = Path(root)
     return _write_zip({'extension.js': (root / 'integrations/gnome/extension.js', 0o644),
         'metadata.json': (root / 'integrations/gnome/metadata.json', 0o644),
+        'strings.js': (gnome_strings(root), 0o644),
         'LICENSE': (root / 'LICENSE', 0o644)}, output_file, timestamp)
 
 

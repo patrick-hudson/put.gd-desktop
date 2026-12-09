@@ -12,6 +12,7 @@
 #include <QSaveFile>
 #include <climits>
 #include <utility>
+#include "putgd/strings/resident.h"
 namespace putgd {
 namespace {
 constexpr qint64 maximumOutput=64*1024;
@@ -168,30 +169,30 @@ QJsonObject UpdateService::installStatus() const {
  return status;
 }
 void UpdateService::install(const QJsonObject& params,JsonReply reply) {
- for(auto it=params.begin();it!=params.end();++it)if(!QStringList{"confirm","method","channel","allowOlder"}.contains(it.key())){reply({"invalid_request","update.install takes confirm, method, channel and allowOlder",{}},{});return;}
+ for(auto it=params.begin();it!=params.end();++it)if(!QStringList{"confirm","method","channel","allowOlder"}.contains(it.key())){reply({"invalid_request",putgd::strings::resident::update_service::update_install_takes_confirm_method(),{}},{});return;}
  // Nothing installs without an explicit yes.
- if(params["confirm"]!=true){reply({"update_confirm_required","Installing an update needs confirm: true",{}},{});return;}
+ if(params["confirm"]!=true){reply({"update_confirm_required",putgd::strings::resident::update_service::installing_an_update_needs_confirm(),{}},{});return;}
  const auto method=params["method"].toString("auto");
- if(!QStringList{"auto","zsync","download"}.contains(method)||(params.contains("method")&&!params["method"].isString())){reply({"invalid_request","method is auto, zsync or download",{}},{});return;}
- if((params.contains("channel")&&!params["channel"].isString())||(params.contains("allowOlder")&&!params["allowOlder"].isBool())){reply({"invalid_request","channel is stable or nightly and allowOlder true or false",{}},{});return;}
+ if(!QStringList{"auto","zsync","download"}.contains(method)||(params.contains("method")&&!params["method"].isString())){reply({"invalid_request",putgd::strings::resident::update_service::method_is_zsync_download(),{}},{});return;}
+ if((params.contains("channel")&&!params["channel"].isString())||(params.contains("allowOlder")&&!params["allowOlder"].isBool())){reply({"invalid_request",putgd::strings::resident::update_service::channel_is_stable_nightly_allowolder(),{}},{});return;}
  if(const auto reason=installUnavailable();!reason.isEmpty()){
-  const auto message=reason=="no_release"?"There's no "+channel()+" release yet, so there is nothing to switch to":
-   reason=="not_checked"?"Check the "+channel()+" channel first. Select Check now before switching":QString("Only an AppImage installs updates itself");
+  const auto message=reason=="no_release"?putgd::strings::resident::update_service::no_release_yet(channel()):
+   reason=="not_checked"?putgd::strings::resident::update_service::check_channel_first(channel()):putgd::strings::resident::update_service::only_an_appimage_installs_updates();
   reply({"update_install_unavailable",message,{{"reason",reason}}},{});return;
  }
- if(installer_){reply({"update_install_busy","An update is already being installed",{}},{});return;}
- if(restartRequired()){reply({"update_restart_required","An update is already installed. Restart put.gd to finish updating",{{"installed",installState_["installed"].toObject()["version"]}}},{});return;}
+ if(installer_){reply({"update_install_busy",putgd::strings::resident::update_service::an_update_is_already_being(),{}},{});return;}
+ if(restartRequired()){reply({"update_restart_required",putgd::strings::resident::update_service::an_update_is_already_installed(),{{"installed",installState_["installed"].toObject()["version"]}}},{});return;}
  // A switch names where it goes, so a stale confirmation can't land elsewhere,
  // and an older version is installed only when asked for (#344).
  const auto offer=switchOffer();
  if(params.contains("channel")&&params["channel"]!=channel()){
-  reply({"update_switch_confirm_required","channel must be the channel put.gd watches, "+channel(),{{"channel",channel()}}},{});return;
+  reply({"update_switch_confirm_required",putgd::strings::resident::update_service::channel_must_be_watched(channel()),{{"channel",channel()}}},{});return;
  }
  if(!offer.isEmpty()&&!params.contains("channel")){
-  reply({"update_switch_confirm_required","This is a switch to "+channel()+" "+offer["version"].toString()+"; confirm it with channel: \""+channel()+"\"",{{"switch",offer}}},{});return;
+  reply({"update_switch_confirm_required",putgd::strings::resident::update_service::confirm_switch(channel(),offer["version"].toString()),{{"switch",offer}}},{});return;
  }
  if(offer["older"].toBool()&&params["allowOlder"]!=true){
-  reply({"update_switch_older",channel()+" "+offer["version"].toString()+" is older than this build ("+build_.version+"); switching to it needs allowOlder: true",{{"switch",offer}}},{});return;
+  reply({"update_switch_older",putgd::strings::resident::update_service::switch_older(channel(),offer["version"].toString(),build_.version),{{"switch",offer}}},{});return;
  }
  if(busy_)if(const auto reason=busy_();!reason.isEmpty()){reply({"update_install_busy",reason,{}},{});return;}
  auto* process=new QProcess(this);installer_=process;process->setProcessChannelMode(QProcess::SeparateChannels);
@@ -208,14 +209,14 @@ void UpdateService::install(const QJsonObject& params,JsonReply reply) {
  });
  connect(process,&QProcess::errorOccurred,this,[this,process](QProcess::ProcessError error){
   if(error!=QProcess::FailedToStart||installer_!=process)return;
-  installDeadline_.stop();installer_=nullptr;process->deleteLater();installFinished({},{"update_install_failed","Cannot start the update install",{{"program",program_}}});
+  installDeadline_.stop();installer_=nullptr;process->deleteLater();installFinished({},{"update_install_failed",putgd::strings::resident::update_service::cannot_start_the_update_install(),{{"program",program_}}});
  });
  connect(process,&QProcess::finished,this,[this,process,buffer,last](int code,QProcess::ExitStatus status){
   if(installer_!=process)return;
   installDeadline_.stop();*buffer+=process->readAllStandardOutput();
   if(const auto line=buffer->trimmed();QJsonDocument::fromJson(line).object().contains("schemaVersion"))*last=line;
   installer_=nullptr;process->deleteLater();
-  installFinished(status==QProcess::NormalExit&&(code==0||code==1)?*last:QByteArray(),{"update_install_failed","The update installer stopped unexpectedly",{}});
+  installFinished(status==QProcess::NormalExit&&(code==0||code==1)?*last:QByteArray(),{"update_install_failed",putgd::strings::resident::update_service::the_update_installer_stopped_unexpectedly(),{}});
  });
  QStringList arguments{"--install-update",channel(),"--method",method,"--state",stateRoot_};
  if(!offer.isEmpty())arguments<<"--switch";
@@ -264,31 +265,31 @@ void UpdateService::installFinished(const QByteArray& last,const Error& failure)
  if(!error)emit imageReplaced();
 }
 void UpdateService::restart(const QJsonObject& params,JsonReply reply) {
- if(params.size()!=1||params["confirm"]!=true){reply({"update_confirm_required","Restarting needs confirm: true",{}},{});return;}
- if(!restartRequired()){reply({"update_restart_unavailable","No installed update is waiting for a restart",{}},{});return;}
- if(installer_){reply({"update_install_busy","An update is being installed",{}},{});return;}
+ if(params.size()!=1||params["confirm"]!=true){reply({"update_confirm_required",putgd::strings::resident::update_service::restarting_needs_confirm(),{}},{});return;}
+ if(!restartRequired()){reply({"update_restart_unavailable",putgd::strings::resident::update_service::no_installed_update_is_waiting(),{}},{});return;}
+ if(installer_){reply({"update_install_busy",putgd::strings::resident::update_service::an_update_is_being_installed(),{}},{});return;}
  if(busy_)if(const auto reason=busy_();!reason.isEmpty()){reply({"update_install_busy",reason,{}},{});return;}
- if(!quit_||!restarter_||!restarter_(QCoreApplication::applicationPid(),image_)){reply({"update_restart_failed","Couldn't restart put.gd. Start it manually from your applications menu",{}},{});return;}
+ if(!quit_||!restarter_||!restarter_(QCoreApplication::applicationPid(),image_)){reply({"update_restart_failed",putgd::strings::resident::update_service::couldnt_restart_put_gd_start(),{}},{});return;}
  const auto version=installState_["installed"].toObject()["version"].toString();
  logging::info(logApp(),"Restarting into the installed update",{{"version",version}});
  reply({},{{"restarting",true},{"version",version}});
  QTimer::singleShot(0,this,[quit=quit_]{quit();});
 }
 void UpdateService::check(JsonReply reply) {
- if(!build_.supported){reply({"update_check_unavailable","This build does not check for updates",{{"reason",build_.reason}}},{});return;}
+ if(!build_.supported){reply({"update_check_unavailable",putgd::strings::resident::update_service::build_does_not_check_updates(),{{"reason",build_.reason}}},{});return;}
  waiting_.append(std::move(reply));
  if(process_){manualRunning_=true;return;}
  run(true);
 }
 void UpdateService::openSoftwareUpdates(JsonReply reply) {
- if(!build_.supported){reply({"update_check_unavailable","This build does not check for updates",{{"reason",build_.reason}}},{});return;}
+ if(!build_.supported){reply({"update_check_unavailable",putgd::strings::resident::update_service::build_does_not_check_updates(),{{"reason",build_.reason}}},{});return;}
  // A short-lived child checks the repository file again and starts the updater.
  auto* process=new QProcess(this);process->setProcessChannelMode(QProcess::SeparateChannels);
  auto output=std::make_shared<QByteArray>();auto done=std::make_shared<JsonReply>(std::move(reply));
  connect(process,&QProcess::readyReadStandardOutput,process,[process,output]{*output+=process->readAllStandardOutput();if(output->size()>maximumOutput)process->kill();});
  connect(process,&QProcess::errorOccurred,this,[process,done](QProcess::ProcessError error){
   if(error!=QProcess::FailedToStart||!*done)return;
-  std::exchange(*done,{})({"software_updates_failed","Couldn't start the software updater",{}},{});process->deleteLater();
+  std::exchange(*done,{})({"software_updates_failed",putgd::strings::resident::update_service::couldnt_start_the_software_updater(),{}},{});process->deleteLater();
  });
  connect(process,&QProcess::finished,this,[process,output,done]{
   *output+=process->readAllStandardOutput();process->deleteLater();if(!*done)return;
@@ -296,7 +297,7 @@ void UpdateService::openSoftwareUpdates(JsonReply reply) {
   if(answer["schemaVersion"]==1&&answer["ok"]==true){
    logging::info(logApp(),"Opened the software updater",{{"updater",answer["result"].toObject()["opened"]}});
    std::exchange(*done,{})({},answer["result"].toObject());
-  } else std::exchange(*done,{})({e["code"].toString("software_updates_failed"),e["message"].toString("The software updater could not be started"),e["details"].toObject()},{});
+  } else std::exchange(*done,{})({e["code"].toString("software_updates_failed"),e["message"].toString(putgd::strings::resident::update_service::the_software_updater_could_not()),e["details"].toObject()},{});
  });
  process->start(program_,prefix_+QStringList{"--open-software-updates"},QIODevice::ReadOnly);
 }
@@ -310,13 +311,13 @@ void UpdateService::run(bool manual) {
  connect(process,&QProcess::readyReadStandardOutput,process,[process,output]{*output+=process->readAllStandardOutput();if(output->size()>maximumOutput)process->kill();});
  connect(process,&QProcess::errorOccurred,this,[this,process,output](QProcess::ProcessError error){
   if(error!=QProcess::FailedToStart||process_!=process)return;
-  deadline_.stop();process_=nullptr;process->deleteLater();finished(manualRunning_,{},{"update_check_failed","Cannot start the update check",{{"program",program_}}});
+  deadline_.stop();process_=nullptr;process->deleteLater();finished(manualRunning_,{},{"update_check_failed",putgd::strings::resident::update_service::cannot_start_the_update_check(),{{"program",program_}}});
  });
  connect(process,&QProcess::finished,this,[this,process,output](int code,QProcess::ExitStatus status){
   if(process_!=process)return;
   deadline_.stop();*output+=process->readAllStandardOutput();process_=nullptr;process->deleteLater();
   // The child exits 1 for a reported failure; anything else without a reply line is a crash or timeout.
-  finished(manualRunning_,status==QProcess::NormalExit&&(code==0||code==1)?*output:QByteArray(),{"update_check_failed","The update check stopped unexpectedly",{}});
+  finished(manualRunning_,status==QProcess::NormalExit&&(code==0||code==1)?*output:QByteArray(),{"update_check_failed",putgd::strings::resident::update_service::the_update_check_stopped_unexpectedly(),{}});
  });
  logging::info(logApp(),"Checking for updates",{{"channel",channel()},{"manual",manual}});
  deadline_.start();process->start(program_,prefix_+QStringList{"--check-update",channel()},QIODevice::ReadOnly);

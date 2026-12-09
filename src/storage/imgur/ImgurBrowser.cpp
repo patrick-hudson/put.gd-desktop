@@ -25,6 +25,7 @@
 #include <unistd.h>
 #include <thread>
 #include <vector>
+#include "putgd/strings/storage.h"
 
 namespace putgd::imgur {
 namespace {
@@ -106,20 +107,20 @@ public:
     bool navigate(const QString& url, Error& error) override {
         const auto r = command("Page.navigate", {{"url", url}}, page_, 30000, error);
         if (!error && !r.value("errorText").toString().isEmpty())
-            error = {"imgur_unreachable", "The browser couldn't open Imgur. Check your network and try again.", {}};
+            error = {"imgur_unreachable", putgd::strings::storage::imgur_browser::the_browser_couldnt_open_imgur(), {}};
         return !error;
     }
     QString evaluate(const QString& expression, int timeoutMs, Error& error) override {
         const auto r = command("Runtime.evaluate", {{"expression", expression}, {"returnByValue", true}, {"awaitPromise", true}}, page_, timeoutMs, error);
         if (error) return {};
-        if (r.contains("exceptionDetails")) { error = {"imgur_layout_changed", "Imgur's page didn't run put.gd's check. It may have changed.", {}}; return {}; }
+        if (r.contains("exceptionDetails")) { error = {"imgur_layout_changed", putgd::strings::storage::imgur_browser::imgurs_page_didnt_run_put(), {}}; return {}; }
         return r.value("result").toObject().value("value").toString();
     }
     bool setFile(const QString& selector, const QString& path, Error& error) override {
         const auto r = command("Runtime.evaluate", {{"expression", QString("document.querySelector(%1)").arg(QString::fromUtf8(QJsonDocument(QJsonArray{selector}).toJson(QJsonDocument::Compact)).mid(1).chopped(1))}}, page_, 15000, error);
         if (error) return false;
         const auto object = r.value("result").toObject().value("objectId").toString();
-        if (object.isEmpty()) { error = {"imgur_layout_changed", "Imgur's upload page has no file input put.gd can use. It may have changed.", {}}; return false; }
+        if (object.isEmpty()) { error = {"imgur_layout_changed", putgd::strings::storage::imgur_browser::imgurs_upload_page_has_no(), {}}; return false; }
         command("DOM.setFileInputFiles", {{"files", QJsonArray{path}}, {"objectId", object}}, page_, 15000, error);
         return !error;
     }
@@ -208,21 +209,21 @@ private:
             QJsonObject message;
             if (!next(message, timeoutMs - timer.elapsed())) {
                 if (gone_) break;
-                if (cancelled()) { error = {"cancelled", "Upload cancelled", {}}; return {}; }
+                if (cancelled()) { error = {"cancelled", putgd::strings::storage::common::upload_cancelled(), {}}; return {}; }
                 continue;
             }
             if (message.value("id").toInt() == id) {
                 if (message.contains("error")) {
                     // The browser's own words may repeat what a step was given; only the step's name goes out.
-                    error = {"imgur_browser_failed", "The browser refused a step of the Imgur upload.", {{"step", method}}};
+                    error = {"imgur_browser_failed", putgd::strings::storage::imgur_browser::the_browser_refused_a_step(), {{"step", method}}};
                     return {};
                 }
                 return message.value("result").toObject();
             }
             dispatch(message);
         }
-        error = gone_ ? Error{"imgur_browser_closed", "The browser closed before the step finished.", {{"step", method}}}
-                      : Error{"imgur_browser_timeout", "The browser didn't answer in time.", {{"step", method}}};
+        error = gone_ ? Error{"imgur_browser_closed", putgd::strings::storage::imgur_browser::the_browser_closed_before_the(), {{"step", method}}}
+                      : Error{"imgur_browser_timeout", putgd::strings::storage::imgur_browser::the_browser_didnt_answer_in(), {{"step", method}}};
         return {};
     }
 };
@@ -232,7 +233,7 @@ class WebSocket {
 public:
     bool open(const QUrl& url, Error& error) {
         socket_.connectToHost(QHostAddress::LocalHost, quint16(url.port()));
-        if (!socket_.waitForConnected(10000)) { error = {"imgur_browser_failed", "Couldn't connect to Firefox's automation port.", {}}; return false; }
+        if (!socket_.waitForConnected(10000)) { error = {"imgur_browser_failed", putgd::strings::storage::imgur_browser::couldnt_connect_to_firefoxs_automation(), {}}; return false; }
         QByteArray nonce(16, Qt::Uninitialized);
         for (auto& b : nonce) b = char(QRandomGenerator::system()->bounded(256));
         const auto key = nonce.toBase64();
@@ -249,7 +250,7 @@ public:
         const auto head = buffer_.left(end);
         const auto accept = QCryptographicHash::hash(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11", QCryptographicHash::Sha1).toBase64();
         if (end < 0 || !head.startsWith("HTTP/1.1 101") || !head.toLower().contains("sec-websocket-accept: " + accept.toLower())) {
-            error = {"imgur_browser_failed", "Firefox's automation port didn't accept the connection.", {}};
+            error = {"imgur_browser_failed", putgd::strings::storage::imgur_browser::firefoxs_automation_port_didnt_accept(), {}};
             return false;
         }
         buffer_.remove(0, end + 4);
@@ -348,7 +349,7 @@ public:
         static const QRegularExpression listening(QStringLiteral("WebDriver BiDi listening on (ws://127\\.0\\.0\\.1:\\d+)"));
         QString address;
         while (timer.elapsed() < 45000 && address.isEmpty()) {
-            if (cancelled()) { error = {"cancelled", "Upload cancelled", {}}; return false; }
+            if (cancelled()) { error = {"cancelled", putgd::strings::storage::common::upload_cancelled(), {}}; return false; }
             pollfd p{errorPipe, POLLIN, 0};
             if (::poll(&p, 1, 250) <= 0) continue;
             char chunk[4096];
@@ -360,8 +361,8 @@ public:
         }
         if (address.isEmpty()) {
             error = err.contains("already running")
-                ? Error{"imgur_browser_profile_busy", "Firefox is already using put.gd's Imgur profile. Wait for the other upload or close that window, then try again.", {}}
-                : Error{"imgur_browser_failed", "Firefox didn't start its automation channel.", {}};
+                ? Error{"imgur_browser_profile_busy", putgd::strings::storage::imgur_browser::firefox_is_already_put_gds(), {}}
+                : Error{"imgur_browser_failed", putgd::strings::storage::imgur_browser::firefox_didnt_start_its_automation(), {}};
             return false;
         }
         // From here on Firefox's stderr is read and dropped, so its output can never fill the pipe and block it.
@@ -374,7 +375,7 @@ public:
         if (error) return false;
         const auto contexts = tree.value("contexts").toArray();
         context_ = contexts.isEmpty() ? QString() : contexts.first().toObject().value("context").toString();
-        if (context_.isEmpty()) { error = {"imgur_browser_failed", "Firefox opened no window put.gd can drive.", {}}; return false; }
+        if (context_.isEmpty()) { error = {"imgur_browser_failed", putgd::strings::storage::imgur_browser::firefox_opened_no_window_put(), {}}; return false; }
         command("session.subscribe", {{"events", QJsonArray{"script.message", "network.beforeRequestSent", "browsingContext.contextDestroyed"}}}, 15000, error);
         if (error) return false;
         command("script.addPreloadScript", {{"functionDeclaration", QString::fromUtf8(hookSource)}, {"arguments", QJsonArray{QJsonObject{{"type", "channel"}, {"value", QJsonObject{{"channel", "putgd"}}}}}}}, 15000, error);
@@ -384,13 +385,13 @@ public:
     }
     bool navigate(const QString& url, Error& error) override {
         command("browsingContext.navigate", {{"context", context_}, {"url", url}, {"wait", "none"}}, 30000, error);
-        if (error && error.details.value("bidi").toString() == "unknown error") error = {"imgur_unreachable", "The browser couldn't open Imgur. Check your network and try again.", {}};
+        if (error && error.details.value("bidi").toString() == "unknown error") error = {"imgur_unreachable", putgd::strings::storage::imgur_browser::the_browser_couldnt_open_imgur(), {}};
         return !error;
     }
     QString evaluate(const QString& expression, int timeoutMs, Error& error) override {
         const auto r = command("script.evaluate", {{"expression", expression}, {"target", QJsonObject{{"context", context_}}}, {"awaitPromise", true}, {"resultOwnership", "none"}}, timeoutMs, error);
         if (error) return {};
-        if (r.value("type").toString() != "success") { error = {"imgur_layout_changed", "Imgur's page didn't run put.gd's check. It may have changed.", {}}; return {}; }
+        if (r.value("type").toString() != "success") { error = {"imgur_layout_changed", putgd::strings::storage::imgur_browser::imgurs_page_didnt_run_put(), {}}; return {}; }
         return r.value("result").toObject().value("value").toString();
     }
     bool setFile(const QString& selector, const QString& path, Error& error) override {
@@ -398,7 +399,7 @@ public:
                                                     {"target", QJsonObject{{"context", context_}}}, {"awaitPromise", false}, {"resultOwnership", "root"}}, 15000, error);
         if (error) return false;
         const auto shared = r.value("result").toObject().value("sharedId").toString();
-        if (shared.isEmpty()) { error = {"imgur_layout_changed", "Imgur's upload page has no file input put.gd can use. It may have changed.", {}}; return false; }
+        if (shared.isEmpty()) { error = {"imgur_layout_changed", putgd::strings::storage::imgur_browser::imgurs_upload_page_has_no(), {}}; return false; }
         command("input.setFiles", {{"context", context_}, {"element", QJsonObject{{"sharedId", shared}}}, {"files", QJsonArray{path}}}, 15000, error);
         return !error;
     }
@@ -450,7 +451,7 @@ private:
             QByteArray raw;
             if (!socket_.next(raw, timeoutMs - timer.elapsed(), [this] { return cancelled(); })) {
                 if (socket_.closed()) { gone_ = true; break; }
-                if (cancelled()) { error = {"cancelled", "Upload cancelled", {}}; return {}; }
+                if (cancelled()) { error = {"cancelled", putgd::strings::storage::common::upload_cancelled(), {}}; return {}; }
                 continue;
             }
             const auto message = QJsonDocument::fromJson(raw).object();
@@ -459,15 +460,15 @@ private:
                     // The browser's own words may repeat what a step was given; only the step and the error kind go out.
                     static const QStringList kinds{"invalid argument", "no such element", "no such frame", "unknown command", "unknown error", "unsupported operation", "invalid session id", "no such node", "no such script", "no such intercept", "no such request", "unable to set file input"};
                     const auto kind = message.value("error").toString();
-                    error = {"imgur_browser_failed", "The browser refused a step of the Imgur upload.", {{"step", method}, {"bidi", kinds.contains(kind) ? kind : QStringLiteral("other")}}};
+                    error = {"imgur_browser_failed", putgd::strings::storage::imgur_browser::the_browser_refused_a_step(), {{"step", method}, {"bidi", kinds.contains(kind) ? kind : QStringLiteral("other")}}};
                     return {};
                 }
                 return message.value("result").toObject();
             }
             dispatch(message);
         }
-        error = gone_ ? Error{"imgur_browser_closed", "The browser closed before the step finished.", {{"step", method}}}
-                      : Error{"imgur_browser_timeout", "The browser didn't answer in time.", {{"step", method}}};
+        error = gone_ ? Error{"imgur_browser_closed", putgd::strings::storage::imgur_browser::the_browser_closed_before_the(), {{"step", method}}}
+                      : Error{"imgur_browser_timeout", putgd::strings::storage::imgur_browser::the_browser_didnt_answer_in(), {{"step", method}}};
         return {};
     }
 };
@@ -717,25 +718,25 @@ Browser choose(const QJsonObject& settings, const QProcessEnvironment& env, Erro
         const auto wrapped = snapBehindWrapper(explicitPath);
         const QString chosen = wrapped.isEmpty() ? explicitPath : wrapped;
         const QFileInfo info(chosen);
-        if (!info.isFile() || !info.isExecutable()) { error = {"imgur_browser_missing", "The browser set for Imgur uploads isn't there any more. Choose another in Destinations → Imgur.", {}}; return {}; }
+        if (!info.isFile() || !info.isExecutable()) { error = {"imgur_browser_missing", putgd::strings::storage::imgur_browser::the_browser_set_imgur_uploads(), {}}; return {}; }
         // A Flatpak's exported launcher (<installation>/exports/bin/<id>): one put.gd drives, with network
         // access, started the way detect() starts it, so flatpak itself says which installation runs.
         if (info.absolutePath().endsWith(QLatin1String("/exports/bin"))) {
             for (const auto& b : flatpakBrowsers(host::findProgram(QStringLiteral("flatpak"), env), env))
                 if (b.flatpak == info.fileName()) return b;
-            error = {"imgur_browser_missing", "put.gd can use Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed with Flatpak, with network access, but not this Flatpak browser. Choose another in Destinations → Imgur.", {}};
+            error = {"imgur_browser_missing", putgd::strings::storage::imgur_browser::put_gd_can_use_flatpak_browser(), {}};
             return {};
         }
         Browser b{info.fileName(), chosen, snapName(chosen), kindOf(chosen)};
         if (b.kind == Kind::None && wanted != "auto") b.kind = wanted == "firefox" ? Kind::Firefox : Kind::Chromium;
-        if (b.kind == Kind::None) { error = {"imgur_browser_missing", "put.gd can't tell which kind of browser the program set for Imgur uploads is. Choose Chromium or Firefox in Destinations → Imgur.", {}}; return {}; }
+        if (b.kind == Kind::None) { error = {"imgur_browser_missing", putgd::strings::storage::imgur_browser::put_gd_cant_tell_which(), {}}; return {}; }
         return b;
     }
     for (const auto& b : detect(env))
         if (wanted == "auto" || kindName(b.kind) == wanted) return b;
     error = {"imgur_browser_missing", wanted == "auto"
-        ? QStringLiteral("Imgur uploads need Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed from your distribution or as a Snap, or with Flatpak. Install one, or choose another destination.")
-        : QStringLiteral("The browser chosen for Imgur uploads isn't installed. Choose another in Destinations → Imgur."), {}};
+        ? putgd::strings::storage::imgur_browser::imgur_uploads_need_chromium_chrome()
+        : putgd::strings::storage::imgur_browser::the_browser_chosen_imgur_uploads(), {}};
     return {};
 }
 QString sandboxFolder(const Browser& browser, const QProcessEnvironment& env) {
@@ -811,7 +812,7 @@ struct Launch {
         const auto cleanup = [&] { for (int fd : {toChild[0], toChild[1], fromChild[0], fromChild[1], errors[0], errors[1]}) if (fd >= 0) ::close(fd); };
         if ((chromium && (::pipe2(toChild, O_CLOEXEC) != 0 || ::pipe2(fromChild, O_CLOEXEC) != 0)) || (!chromium && ::pipe2(errors, O_CLOEXEC) != 0)) {
             cleanup();
-            error = {"imgur_browser_failed", "Couldn't prepare the browser's automation channel.", {}};
+            error = {"imgur_browser_failed", putgd::strings::storage::imgur_browser::couldnt_prepare_the_browsers_automation(), {}};
             return {};
         }
         // Everything the child needs is made before fork: after it, only async-signal-safe calls.
@@ -858,7 +859,7 @@ struct Launch {
         if (guardian < 0) {
             if (watch[1] >= 0) ::close(watch[1]);
             cleanup();
-            error = {"imgur_browser_failed", "Couldn't start the browser safely.", {}};
+            error = {"imgur_browser_failed", putgd::strings::storage::imgur_browser::couldnt_start_the_browser_safely(), {}};
             return {};
         }
         ::setpgid(guardian, guardian);
@@ -903,7 +904,7 @@ struct Launch {
             if (pid > 0) { ::kill(pid, SIGKILL); int status = 0; while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {} }
             dismiss();
             cleanup();
-            error = {"imgur_browser_failed", "Couldn't start the browser.", {}};
+            error = {"imgur_browser_failed", putgd::strings::storage::imgur_browser::couldnt_start_the_browser(), {}};
             return {};
         }
         std::unique_ptr<Session> session;
@@ -928,7 +929,7 @@ struct Launch {
         if (!ok) {
             // A Chromium whose profile is in use waits silently; say so rather than "timed out".
             if (chromium && error.code == "imgur_browser_timeout")
-                error = {"imgur_browser_profile_busy", "The browser didn't answer. Another window may be using put.gd's Imgur profile: close it, or wait for the other upload, then try again.", {}};
+                error = {"imgur_browser_profile_busy", putgd::strings::storage::imgur_browser::the_browser_didnt_answer_another(), {}};
             session->close();
             return {};
         }
@@ -936,7 +937,7 @@ struct Launch {
     }
 };
 std::unique_ptr<Session> Session::start(const Options& options, Error& error) {
-    if (options.browser.kind == Kind::None) { error = {"imgur_browser_missing", "No browser was chosen for Imgur uploads.", {}}; return {}; }
+    if (options.browser.kind == Kind::None) { error = {"imgur_browser_missing", putgd::strings::storage::imgur_browser::no_browser_was_chosen_imgur(), {}}; return {}; }
     return Launch::run(options, error);
 }
 // Each driver closes in its own destructor, while it can still ask the browser to close; this only

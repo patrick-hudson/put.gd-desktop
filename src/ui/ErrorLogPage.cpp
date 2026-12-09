@@ -26,6 +26,7 @@
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+#include "putgd/strings/settings.h"
 namespace putgd {
 using Ui::Space;
 using Ui::space;
@@ -40,36 +41,36 @@ struct Fact {QString id,label,value;bool mono=false;};
 struct DetailField {QString key,id,label;bool mono=false;};
 const QList<DetailField>& detailFields() {
  static const QList<DetailField> fields{
-  {"httpStatus","HTTPstatus","HTTP status"},{"serviceCode","Servicecode","Service code"},{"requestStage","Stage","Stage"},{"stage","Stage","Stage"},{"check","Check","Check"},
-  {"requestId","S3requestID","S3 request ID",true},{"extendedRequestId","S3extendedrequestID","S3 extended request ID",true},{"curlCode","Networkcode","Network code"},{"elapsedMs","Timetaken","Time taken"},
-  {"deletionStatus","Deletionoutcome","Deletion outcome"},{"shareStatus","Linkstatus","Link status"},{"copyStatus","Copystatus","Copy status"},{"method","Sessionmethod","Session method"}};
+  {"httpStatus","HTTPstatus",putgd::strings::settings::error_log_page::http_status()},{"serviceCode","Servicecode",putgd::strings::settings::error_log_page::service_code()},{"requestStage","Stage",putgd::strings::settings::error_log_page::stage()},{"stage","Stage",putgd::strings::settings::error_log_page::stage()},{"check","Check",putgd::strings::settings::error_log_page::check()},
+  {"requestId","S3requestID",putgd::strings::settings::error_log_page::s3_request_id(),true},{"extendedRequestId","S3extendedrequestID",putgd::strings::settings::error_log_page::s3_extended_request_id(),true},{"curlCode","Networkcode",putgd::strings::settings::error_log_page::network_code()},{"elapsedMs","Timetaken",putgd::strings::settings::error_log_page::time_taken()},
+  {"deletionStatus","Deletionoutcome",putgd::strings::settings::error_log_page::deletion_outcome()},{"shareStatus","Linkstatus",putgd::strings::settings::error_log_page::link_status()},{"copyStatus","Copystatus",putgd::strings::settings::error_log_page::copy_status()},{"method","Sessionmethod",putgd::strings::settings::error_log_page::session_method()}};
  return fields;
 }
 QString detailValue(const QString& key,const QJsonValue& value) {
- if(key=="elapsedMs"&&value.isDouble())return QString::number(value.toDouble()/1000.0,'f',1)+" s";
+ if(key=="elapsedMs"&&value.isDouble())return putgd::strings::settings::error_log_page::seconds_taken(QString::number(value.toDouble()/1000.0,'f',1));
  if(value.isString())return value.toString();
  if(value.isDouble())return QString::number(value.toDouble());
- if(value.isBool())return value.toBool()?QStringLiteral("Yes"):QStringLiteral("No");
+ if(value.isBool())return value.toBool()?putgd::strings::settings::error_log_page::yes():putgd::strings::settings::error_log_page::no();
  return {};
 }
 }
 QString ErrorLogPage::kindLabel(const QString& kind) {
- static const QHash<QString,QString> labels{{"upload","Upload"},{"capture","Capture"},{"recording","Recording"},{"local_save","Local copy"},{"copy","Copy"},{"deletion","Deletion"},
-  {"share_link","Share link"},{"destination_test","Destination test"},{"destination_setup","Destination setup"},{"credentials","Credentials"},{"settings_save","Settings save"},
-  {"text_recognition","Copy text"},{"diagnostics","Diagnostics"},{"history","History"},{"desktop_setup","Desktop setup"},{"other","Other"}};
+ static const QHash<QString,QString> labels{{"upload",putgd::strings::settings::error_log_page::upload()},{"capture",putgd::strings::settings::error_log_page::capture()},{"recording",putgd::strings::settings::error_log_page::recording()},{"local_save",putgd::strings::settings::error_log_page::local_copy()},{"copy",putgd::strings::settings::error_log_page::copy()},{"deletion",putgd::strings::settings::error_log_page::deletion_2()},
+  {"share_link",putgd::strings::settings::error_log_page::share_link()},{"destination_test",putgd::strings::settings::error_log_page::destination_test()},{"destination_setup",putgd::strings::settings::error_log_page::destination_setup()},{"credentials",putgd::strings::settings::error_log_page::credentials()},{"settings_save",putgd::strings::settings::error_log_page::settings_save()},
+  {"text_recognition",putgd::strings::settings::error_log_page::copy_text()},{"diagnostics",putgd::strings::settings::error_log_page::diagnostics()},{"history",putgd::strings::settings::error_log_page::history()},{"desktop_setup",putgd::strings::settings::error_log_page::desktop_setup()},{"other",putgd::strings::settings::error_log_page::other_label()}};
  return labels.value(kind,kind);
 }
 QString ErrorLogPage::stepLabel(const QString& step,const QString& kind) {
- if(step=="unlock_credentials")return "Unlock saved credentials";
- if(step=="open_destination")return "Open destination settings";
- if(step=="remove_from_history")return "Remove from History only";
- if(step=="show_in_history")return "Show in History";
- if(step=="save_diagnostics")return "Save diagnostics for this error";
- if(kind=="deletion")return "Retry deletion";
- if(kind=="destination_test")return "Test connection again";
- if(kind=="copy")return "Copy again";
- if(kind=="local_save")return "Retry local copy";
- return "Retry upload";
+ if(step=="unlock_credentials")return putgd::strings::settings::error_log_page::unlock_saved_credentials();
+ if(step=="open_destination")return putgd::strings::settings::error_log_page::open_destination_settings();
+ if(step=="remove_from_history")return putgd::strings::settings::error_log_page::remove_from_history_only();
+ if(step=="show_in_history")return putgd::strings::settings::error_log_page::show_in_history();
+ if(step=="save_diagnostics")return putgd::strings::settings::error_log_page::save_diagnostics_error();
+ if(kind=="deletion")return putgd::strings::settings::error_log_page::retry_deletion();
+ if(kind=="destination_test")return putgd::strings::settings::error_log_page::test_connection_again();
+ if(kind=="copy")return putgd::strings::settings::error_log_page::copy_again();
+ if(kind=="local_save")return putgd::strings::settings::error_log_page::retry_local_copy();
+ return putgd::strings::settings::error_log_page::retry_upload();
 }
 ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),session_(session) {
  setObjectName("errorLogPage");
@@ -88,21 +89,21 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  new Bound(body);
  auto* box=new QVBoxLayout(body);box->setContentsMargins(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));box->setSpacing(space(Space::l));
  // The same header as the other Settings pages: title and one line of what it is for.
- auto* heading=new QLabel("Error log",body);heading->setObjectName("settingsPageHeadingErrors");Ui::role(heading,"title");heading->setMinimumHeight(Ui::scaled(Ui::Metric::control));heading->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);
+ auto* heading=new QLabel(putgd::strings::settings::error_log_page::error_log(),body);heading->setObjectName("settingsPageHeadingErrors");Ui::role(heading,"title");heading->setMinimumHeight(Ui::scaled(Ui::Metric::control));heading->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);
  auto* titleRow=new QHBoxLayout;titleRow->setContentsMargins(0,0,0,0);titleRow->setSpacing(space(Space::l));titleRow->addWidget(heading,1);
- clear_=new QPushButton("Clear…",body);clear_->setObjectName("errorLogClear");clear_->setAccessibleName("Clear the error log");
+ clear_=new QPushButton(putgd::strings::settings::error_log_page::clear(),body);clear_->setObjectName("errorLogClear");clear_->setAccessibleName(putgd::strings::settings::error_log_page::clear_the_error_log());
  auto* clearMenu=new QMenu(clear_);clearMenu->setObjectName("errorLogClearMenu");
- clearMenu->addAction("Clear resolved entries…",this,[this]{openClear(true);})->setObjectName("errorLogClearResolved");
- clearMenu->addAction("Clear all entries…",this,[this]{openClear(false);})->setObjectName("errorLogClearAll");
+ clearMenu->addAction(putgd::strings::settings::error_log_page::clear_resolved_entries(),this,[this]{openClear(true);})->setObjectName("errorLogClearResolved");
+ clearMenu->addAction(putgd::strings::settings::error_log_page::clear_all_entries(),this,[this]{openClear(false);})->setObjectName("errorLogClearAll");
  clear_->setMenu(clearMenu);titleRow->addWidget(clear_,0,Qt::AlignVCenter);box->addLayout(titleRow);
- auto* intro=new QLabel("Problems put.gd ran into, newest first. Select one to see what happened and what to do next. Entries are kept for 90 days, up to 500.",body);intro->setObjectName("settingsPageDescriptionErrors");intro->setWordWrap(true);Ui::role(intro,"muted");box->addWidget(intro);
+ auto* intro=new QLabel(putgd::strings::settings::error_log_page::problems_put_gd_ran_into(),body);intro->setObjectName("settingsPageDescriptionErrors");intro->setWordWrap(true);Ui::role(intro,"muted");box->addWidget(intro);
  // Filters: kind of action, search and open problems only.
  auto* filters=new QHBoxLayout;filters->setSpacing(space(Space::s));
- kind_=Ui::choiceBox(body);kind_->setObjectName("errorLogKind");kind_->setAccessibleName("Kind of action");kind_->addItem("All actions",QString{});
+ kind_=Ui::choiceBox(body);kind_->setObjectName("errorLogKind");kind_->setAccessibleName(putgd::strings::settings::error_log_page::kind_of_action());kind_->addItem(putgd::strings::settings::error_log_page::all_actions(),QString{});
  for(const auto& kind:QStringList{"upload","capture","recording","local_save","copy","deletion","share_link","destination_test","destination_setup","credentials","settings_save","text_recognition","diagnostics","history","desktop_setup","other"})kind_->addItem(kindLabel(kind),kind);
  kind_->setMinimumHeight(Ui::scaled(Ui::Metric::control));kind_->setSizeAdjustPolicy(QComboBox::AdjustToContents);kind_->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);filters->addWidget(kind_);
- search_=new QLineEdit(body);search_->setObjectName("errorLogSearch");search_->setPlaceholderText("Search messages, files, and destinations");search_->setAccessibleName("Search the error log");search_->setClearButtonEnabled(true);search_->setProperty("uiFullWidth",true);search_->setMinimumHeight(Ui::scaled(Ui::Metric::control));filters->addWidget(search_,1);
- openOnly_=new QCheckBox("Open problems only",body);openOnly_->setObjectName("errorLogOpenOnly");filters->addWidget(openOnly_);
+ search_=new QLineEdit(body);search_->setObjectName("errorLogSearch");search_->setPlaceholderText(putgd::strings::settings::error_log_page::search_messages_files_destinations());search_->setAccessibleName(putgd::strings::settings::error_log_page::search_the_error_log());search_->setClearButtonEnabled(true);search_->setProperty("uiFullWidth",true);search_->setMinimumHeight(Ui::scaled(Ui::Metric::control));filters->addWidget(search_,1);
+ openOnly_=new QCheckBox(putgd::strings::settings::error_log_page::open_problems_only(),body);openOnly_->setObjectName("errorLogOpenOnly");filters->addWidget(openOnly_);
  box->addLayout(filters);
  searchDelay_=new QTimer(this);searchDelay_->setSingleShot(true);searchDelay_->setInterval(250);
  connect(searchDelay_,&QTimer::timeout,this,[this]{offset_=0;load();});
@@ -112,8 +113,8 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  // The table and, below it, the selected entry.
  auto* split=new QSplitter(Qt::Vertical,body);split->setObjectName("errorLogSplit");split->setChildrenCollapsible(false);box->addWidget(split,1);
  auto* listPane=new QWidget(split);auto* listBox=new QVBoxLayout(listPane);listBox->setContentsMargins(0,0,0,0);listBox->setSpacing(space(Space::s));
- table_=new QTreeWidget(listPane);table_->setObjectName("errorLogTable");table_->setAccessibleName("Error log entries, newest first");
- table_->setColumnCount(6);table_->setHeaderLabels({"Time","Action","Item","Destination","Message","Status"});table_->setRootIsDecorated(false);table_->setUniformRowHeights(true);
+ table_=new QTreeWidget(listPane);table_->setObjectName("errorLogTable");table_->setAccessibleName(putgd::strings::settings::error_log_page::error_log_entries_newest_first());
+ table_->setColumnCount(6);table_->setHeaderLabels({putgd::strings::settings::error_log_page::time(),putgd::strings::settings::error_log_page::action(),putgd::strings::settings::error_log_page::item(),putgd::strings::settings::error_log_page::destination(),putgd::strings::settings::error_log_page::message(),putgd::strings::settings::error_log_page::status()});table_->setRootIsDecorated(false);table_->setUniformRowHeights(true);
  table_->setSelectionMode(QAbstractItemView::SingleSelection);table_->setSelectionBehavior(QAbstractItemView::SelectRows);table_->setAllColumnsShowFocus(true);table_->setIconSize(QSize(Ui::scaled(32),Ui::scaled(32)));
  table_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);table_->setTextElideMode(Qt::ElideRight);table_->header()->setStretchLastSection(false);
  // Fixed widths that fit their usual text ("Yesterday 23:59", "Destination test"); the message takes the rest.
@@ -136,9 +137,9 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
   QTreeWidget* table_;QHash<int,int> known_;bool fitting_=false;};
  new ColumnFit(table_);
  listBox->addWidget(table_,1);
- empty_=new QLabel("No errors.",listPane);empty_->setObjectName("errorLogEmpty");empty_->setWordWrap(true);empty_->setAlignment(Qt::AlignCenter);Ui::role(empty_,"muted");empty_->hide();listBox->addWidget(empty_);
+ empty_=new QLabel(putgd::strings::settings::error_log_page::no_errors(),listPane);empty_->setObjectName("errorLogEmpty");empty_->setWordWrap(true);empty_->setAlignment(Qt::AlignCenter);Ui::role(empty_,"muted");empty_->hide();listBox->addWidget(empty_);
  auto* pager=new QHBoxLayout;pager->setSpacing(space(Space::s));pageText_=new QLabel(listPane);pageText_->setObjectName("errorLogPageText");Ui::role(pageText_,"meta");pager->addWidget(pageText_,1);
- newer_=new QPushButton("Newer",listPane);newer_->setObjectName("errorLogNewer");older_=new QPushButton("Older",listPane);older_->setObjectName("errorLogOlder");pager->addWidget(newer_);pager->addWidget(older_);listBox->addLayout(pager);
+ newer_=new QPushButton(putgd::strings::settings::error_log_page::newer(),listPane);newer_->setObjectName("errorLogNewer");older_=new QPushButton(putgd::strings::settings::error_log_page::older(),listPane);older_->setObjectName("errorLogOlder");pager->addWidget(newer_);pager->addWidget(older_);listBox->addLayout(pager);
  connect(newer_,&QPushButton::clicked,this,[this]{offset_=qMax(0,offset_-pageSize);load();});
  connect(older_,&QPushButton::clicked,this,[this]{if(offset_+pageSize<total_){offset_+=pageSize;load();}});
  // The selected entry: what happened, the recorded details and the next steps.
@@ -163,13 +164,13 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  new StepFit(details_,steps_);
  auto* feedbackRow=new QHBoxLayout;feedbackRow->setSpacing(space(Space::s));
  feedback_=new QLabel(details_);feedback_->setObjectName("errorLogFeedback");feedback_->setWordWrap(true);feedback_->setTextFormat(Qt::PlainText);feedback_->hide();feedbackRow->addWidget(feedback_,1);
- revealPackage_=new QPushButton("Show in folder",details_);revealPackage_->setObjectName("errorLogShowPackage");Ui::role(revealPackage_,"textAction");revealPackage_->hide();feedbackRow->addWidget(revealPackage_);detailBox->addLayout(feedbackRow);
+ revealPackage_=new QPushButton(putgd::strings::settings::error_log_page::show_in_folder(),details_);revealPackage_->setObjectName("errorLogShowPackage");Ui::role(revealPackage_,"textAction");revealPackage_->hide();feedbackRow->addWidget(revealPackage_);detailBox->addLayout(feedbackRow);
  connect(revealPackage_,&QPushButton::clicked,this,[this]{if(packagePath_.isEmpty())return;session_.request("diagnostics.reveal",{{"path",packagePath_}},this,[g=QPointer<ErrorLogPage>(this)](Error e,QJsonObject){if(g&&e)g->feedback(e.message,true);});});
- technicalToggle_=new QToolButton(details_);technicalToggle_->setObjectName("errorLogTechnicalToggle");technicalToggle_->setText("Technical details");Ui::disclosure(technicalToggle_);technicalToggle_->setProperty("uiFlush",true);detailBox->addWidget(technicalToggle_,0,Qt::AlignLeft);
- technical_=new QPlainTextEdit(details_);technical_->setObjectName("errorLogTechnical");technical_->setReadOnly(true);technical_->setLineWrapMode(QPlainTextEdit::NoWrap);Ui::role(technical_,"diagnostics");technical_->setAccessibleName("Error log entry, as recorded");technical_->setMinimumHeight(Ui::scaled(140));technical_->hide();detailBox->addWidget(technical_);
- auto* copyEntry=new QPushButton("Copy details",details_);copyEntry->setObjectName("errorLogCopyDetails");copyEntry->hide();detailBox->addWidget(copyEntry,0,Qt::AlignLeft);
+ technicalToggle_=new QToolButton(details_);technicalToggle_->setObjectName("errorLogTechnicalToggle");technicalToggle_->setText(putgd::strings::settings::error_log_page::technical_details());Ui::disclosure(technicalToggle_);technicalToggle_->setProperty("uiFlush",true);detailBox->addWidget(technicalToggle_,0,Qt::AlignLeft);
+ technical_=new QPlainTextEdit(details_);technical_->setObjectName("errorLogTechnical");technical_->setReadOnly(true);technical_->setLineWrapMode(QPlainTextEdit::NoWrap);Ui::role(technical_,"diagnostics");technical_->setAccessibleName(putgd::strings::settings::error_log_page::error_log_entry_as_recorded());technical_->setMinimumHeight(Ui::scaled(140));technical_->hide();detailBox->addWidget(technical_);
+ auto* copyEntry=new QPushButton(putgd::strings::settings::error_log_page::copy_details(),details_);copyEntry->setObjectName("errorLogCopyDetails");copyEntry->hide();detailBox->addWidget(copyEntry,0,Qt::AlignLeft);
  connect(technicalToggle_,&QToolButton::toggled,this,[this,copyEntry](bool on){technical_->setVisible(on);copyEntry->setVisible(on);});
- connect(copyEntry,&QPushButton::clicked,this,[this]{QApplication::clipboard()->setText(technical_->toPlainText());feedback("Details copied.",false);});
+ connect(copyEntry,&QPushButton::clicked,this,[this]{QApplication::clipboard()->setText(technical_->toPlainText());feedback(putgd::strings::settings::error_log_page::details_copied(),false);});
  detailBox->addStretch(1);details_->hide();
  // The details pane takes its share of the height only while it shows an entry; until then the
  // table has the page (#responsive).
@@ -182,11 +183,11 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
   if(unlockPending_)return;unlockPending_=true;
   session_.request("setup.inspect",{{"id",unlockSetupId_}},this,[g=QPointer<ErrorLogPage>(this),setupId=unlockSetupId_](Error e,QJsonObject job){
    if(!g)return;g->unlockPending_=false;if(setupId!=g->unlockSetupId_)return;
-   if(!e&&job["state"]=="running"){g->feedback(QStringLiteral("Waiting for the keyring…"),false);return;}
+   if(!e&&job["state"]=="running"){g->feedback(putgd::strings::settings::error_log_page::waiting_the_keyring(),false);return;}
    g->unlockPoll_->stop();g->stepRunning_=false;if(!g->selected_.isEmpty())g->showDetails(g->selected_);
    const auto error=e?e:Error{job["error"].toObject()["code"].toString(),job["error"].toObject()["message"].toString(),{}};
    if(error)g->feedback(error.message,true);
-   else g->feedback(QStringLiteral("Credentials loaded. Choose %1 to try again.").arg(ErrorLogPage::stepLabel("retry",g->unlockKind_)),false);
+   else g->feedback(putgd::strings::settings::error_log_page::credentials_loaded(ErrorLogPage::stepLabel("retry",g->unlockKind_)),false);
   });
  });
  // The selected entry gets the larger share: its buttons are what the page is for.
@@ -204,8 +205,8 @@ void ErrorLogPage::refresh() {load();}
 QString ErrorLogPage::timeText(const QString& iso) const {
  const auto time=QDateTime::fromString(iso,Qt::ISODateWithMs).toLocalTime();if(!time.isValid())return iso;
  const QLocale locale;
- if(time.date()==QDate::currentDate())return "Today "+locale.toString(time.time(),QLocale::ShortFormat);
- if(time.date()==QDate::currentDate().addDays(-1))return "Yesterday "+locale.toString(time.time(),QLocale::ShortFormat);
+ if(time.date()==QDate::currentDate())return putgd::strings::settings::error_log_page::today_at(locale.toString(time.time(),QLocale::ShortFormat));
+ if(time.date()==QDate::currentDate().addDays(-1))return putgd::strings::settings::error_log_page::yesterday_at(locale.toString(time.time(),QLocale::ShortFormat));
  return locale.toString(time,QLocale::ShortFormat);
 }
 void ErrorLogPage::load(std::function<void(Error)> done) {
@@ -216,7 +217,7 @@ void ErrorLogPage::load(std::function<void(Error)> done) {
  loading_=true;
  session_.request("errors.list",params,this,[g=QPointer<ErrorLogPage>(this),done](Error e,QJsonObject page){
   if(!g)return;g->loading_=false;
-  if(e){g->empty_->setText("Couldn't read the error log: "+e.message);g->empty_->show();g->table_->hide();if(done)done(e);return;}
+  if(e){g->empty_->setText(putgd::strings::settings::error_log_page::read_failed(e.message));g->empty_->show();g->table_->hide();if(done)done(e);return;}
   g->entries_=page["entries"].toArray();g->total_=page["total"].toInt();g->lastRevision_=page["revision"].toString();
   g->populate();if(done)done({});
  });
@@ -234,15 +235,15 @@ void ErrorLogPage::populate() {
   else if(!name.isEmpty())item->setIcon(ItemColumn,Ui::icon(entry["kind"]=="recording"?"video":"image"));
   item->setText(DestinationColumn,entry["destination"].toString());item->setToolTip(DestinationColumn,entry["destination"].toString());
   const int times=entry["occurrences"].toInt(1);
-  item->setText(MessageColumn,entry["title"].toString()+(times>1?QStringLiteral(" (%1 times)").arg(times):QString{}));item->setToolTip(MessageColumn,entry["message"].toString());
-  const bool resolved=entry["resolved"].toBool();item->setText(StatusColumn,resolved?QStringLiteral("Resolved"):QStringLiteral("Open"));
-  item->setToolTip(StatusColumn,resolved?entry["resolution"].toString():QStringLiteral("Not resolved"));
-  item->setData(StatusColumn,Qt::AccessibleTextRole,resolved?QStringLiteral("Resolved: ")+entry["resolution"].toString():QStringLiteral("Open"));
+  item->setText(MessageColumn,times>1?putgd::strings::settings::error_log_page::title_times(entry["title"].toString(),times):entry["title"].toString());item->setToolTip(MessageColumn,entry["message"].toString());
+  const bool resolved=entry["resolved"].toBool();item->setText(StatusColumn,resolved?putgd::strings::settings::error_log_page::resolved():putgd::strings::settings::error_log_page::open());
+  item->setToolTip(StatusColumn,resolved?entry["resolution"].toString():putgd::strings::settings::error_log_page::not_resolved());
+  item->setData(StatusColumn,Qt::AccessibleTextRole,resolved?putgd::strings::settings::error_log_page::resolved_as(entry["resolution"].toString()):putgd::strings::settings::error_log_page::open());
   item->setSizeHint(0,QSize(0,Ui::scaled(44)));
  }
- empty_->setText(search_->text().isEmpty()&&kind_->currentIndex()==0&&!openOnly_->isChecked()?QStringLiteral("No errors."):QStringLiteral("No entries match these filters."));
+ empty_->setText(search_->text().isEmpty()&&kind_->currentIndex()==0&&!openOnly_->isChecked()?putgd::strings::settings::error_log_page::no_errors():putgd::strings::settings::error_log_page::no_entries_match_these_filters());
  empty_->setVisible(entries_.isEmpty());table_->setVisible(!entries_.isEmpty());
- pageText_->setText(total_==0?QString{}:QStringLiteral("%1–%2 of %3 · %4 open").arg(offset_+1).arg(offset_+entries_.size()).arg(total_).arg(session_.errorLog()["unresolved"].toInt()));
+ pageText_->setText(total_==0?QString{}:putgd::strings::settings::error_log_page::page_range(offset_+1,offset_+entries_.size(),total_,session_.errorLog()["unresolved"].toInt()));
  newer_->setEnabled(offset_>0);older_->setEnabled(offset_+pageSize<total_);newer_->setVisible(total_>pageSize);older_->setVisible(total_>pageSize);
  clear_->setEnabled(total_>0||session_.errorLog()["total"].toInt()>0);
  // A pending link is shown as the link; otherwise the page keeps its row after a reload.
@@ -270,21 +271,21 @@ void ErrorLogPage::showDetails(const QJsonObject& entry) {
  const bool changed=selected_.value("id")!=entry["id"];selected_=entry;
  if(changed){feedback({},false);revealPackage_->hide();packagePath_.clear();}
  const auto kind=entry["kind"].toString(),name=entry["itemName"].toString();
- detailTitle_->setText(kindLabel(kind)+(name.isEmpty()?QString{}:QStringLiteral(": ")+name));
+ detailTitle_->setText(name.isEmpty()?kindLabel(kind):putgd::strings::settings::error_log_page::detail_title(kindLabel(kind),name));
  detailMessage_->setText(entry["message"].toString());
  const bool resolved=entry["resolved"].toBool();
- resolution_->setText(resolved?QStringLiteral("Resolved %1: %2").arg(timeText(entry["resolvedAt"].toString()),entry["resolution"].toString()):QString{});resolution_->setVisible(resolved);
+ resolution_->setText(resolved?putgd::strings::settings::error_log_page::resolved_at(timeText(entry["resolvedAt"].toString()),entry["resolution"].toString()):QString{});resolution_->setVisible(resolved);
  while(auto* item=facts_->takeAt(0)){delete item->widget();delete item;}
  QList<Fact> facts;
  const int times=entry["occurrences"].toInt(1);
- facts.append({"When","When",timeText(entry["time"].toString())+(times>1?QStringLiteral(" (%1 times since %2)").arg(times).arg(timeText(entry["firstTime"].toString())):QString{})});
- facts.append({"Action","Action",kindLabel(kind)});
- if(!name.isEmpty())facts.append({"Item","Item",name+(entry.contains("itemPresent")&&!entry["itemPresent"].toBool()?QStringLiteral(" (no longer in History)"):QString{})});
- if(!entry["destination"].toString().isEmpty())facts.append({"Destination","Destination",entry["destination"].toString()});
- facts.append({"Errorcode","Error code",entry["code"].toString(),true});
+ facts.append({"When",putgd::strings::settings::error_log_page::when(),times>1?putgd::strings::settings::error_log_page::time_times_since(timeText(entry["time"].toString()),times,timeText(entry["firstTime"].toString())):timeText(entry["time"].toString())});
+ facts.append({"Action",putgd::strings::settings::error_log_page::action(),kindLabel(kind)});
+ if(!name.isEmpty())facts.append({"Item",putgd::strings::settings::error_log_page::item(),entry.contains("itemPresent")&&!entry["itemPresent"].toBool()?putgd::strings::settings::error_log_page::item_gone(name):name});
+ if(!entry["destination"].toString().isEmpty())facts.append({"Destination",putgd::strings::settings::error_log_page::destination(),entry["destination"].toString()});
+ facts.append({"Errorcode",putgd::strings::settings::error_log_page::error_code(),entry["code"].toString(),true});
  const auto details=entry["details"].toObject();QSet<QString> shown;
  for(const auto& field:detailFields()){if(!details.contains(field.key)||shown.contains(field.id))continue;const auto text=detailValue(field.key,details[field.key]);if(text.isEmpty())continue;shown.insert(field.id);facts.append({field.id,field.label,text,field.mono});}
- for(const auto& field:QList<DetailField>{{"operationId","OperationID","Operation ID",true},{"historyId","ItemID","Item ID",true},{"deletionId","DeletionID","Deletion ID",true},{"sharingId","LinkchangeID","Link change ID",true},{"setupId","SetupID","Setup ID",true}})
+ for(const auto& field:QList<DetailField>{{"operationId","OperationID",putgd::strings::settings::error_log_page::operation_id(),true},{"historyId","ItemID",putgd::strings::settings::error_log_page::item_id(),true},{"deletionId","DeletionID",putgd::strings::settings::error_log_page::deletion_id(),true},{"sharingId","LinkchangeID",putgd::strings::settings::error_log_page::link_change_id(),true},{"setupId","SetupID",putgd::strings::settings::error_log_page::setup_id(),true}})
   if(!entry[field.key].toString().isEmpty())facts.append({field.id,field.label,entry[field.key].toString(),field.mono});
  int row=0;for(const auto& [id,label,value,mono]:facts){
   auto* caption=new QLabel(label,details_);Ui::role(caption,"meta");caption->setAlignment(Qt::AlignLeft|Qt::AlignTop);
@@ -301,7 +302,7 @@ void ErrorLogPage::showDetails(const QJsonObject& entry) {
   const auto step=button->property("step").toString();
   button->setText(stepLabel(step,kind));button->setAccessibleName(stepLabel(step,kind));button->setVisible(offered(step));
   const bool absent=(step=="show_in_history"||step=="remove_from_history")&&entry.contains("itemPresent")&&!entry["itemPresent"].toBool();
-  button->setEnabled(!stepRunning_&&!absent);button->setToolTip(absent?QStringLiteral("Item is no longer in History"):QString{});
+  button->setEnabled(!stepRunning_&&!absent);button->setToolTip(absent?putgd::strings::settings::error_log_page::item_is_no_longer_in():QString{});
   Ui::role(button,step==first?"primary":"secondary");
  }
  technical_->setPlainText(QString::fromUtf8(QJsonDocument(entry).toJson(QJsonDocument::Indented)));
@@ -311,12 +312,12 @@ void ErrorLogPage::feedback(const QString& text,bool error) {Ui::feedback(feedba
 void ErrorLogPage::runStep(const QString& step,std::function<void(Error,QJsonObject)> done) {
  const auto entry=selected_;const auto id=entry["id"].toString();
  const auto finish=[done](Error e,QJsonObject r){if(done)done(e,r);};
- if(id.isEmpty()||!entry["nextSteps"].toArray().contains(QJsonValue(step))){finish({"error_action_unavailable","The selected entry doesn't offer that step.",{}},{});return;}
+ if(id.isEmpty()||!entry["nextSteps"].toArray().contains(QJsonValue(step))){finish({"error_action_unavailable",putgd::strings::settings::error_log_page::the_selected_entry_doesnt_offer(),{}},{});return;}
  if(step=="open_destination"){emit destinationRequested(entry["profileId"].toString());finish({},{{"step",step},{"profileId",entry["profileId"]}});return;}
  if(step=="show_in_history"){emit historyRequested(entry["historyId"].toString());finish({},{{"step",step},{"historyId",entry["historyId"]}});return;}
  if(step=="remove_from_history"){openRemove(entry,finish);return;}
  stepRunning_=true;showDetails(entry);
- feedback(step=="unlock_credentials"?QStringLiteral("Unlocking saved credentials…"):step=="save_diagnostics"?QStringLiteral("Saving diagnostics for this error…"):QStringLiteral("Starting…"),false);
+ feedback(step=="unlock_credentials"?putgd::strings::settings::error_log_page::unlocking_saved_credentials():step=="save_diagnostics"?putgd::strings::settings::error_log_page::saving_diagnostics_error():putgd::strings::settings::error_log_page::starting(),false);
  session_.request("errors.act",{{"id",id},{"action",step}},this,[g=QPointer<ErrorLogPage>(this),step,id,finish,kind=entry["kind"].toString()](Error e,QJsonObject answer){
   if(!g){finish(e,answer);return;}
   g->stepRunning_=false;const auto result=answer["result"].toObject();
@@ -325,22 +326,22 @@ void ErrorLogPage::runStep(const QString& step,std::function<void(Error,QJsonObj
   if(step=="unlock_credentials"){
    // A destination's credentials come back as a setup job; an item's at once.
    const auto setupId=result["setupId"].toString();
-   if(setupId.isEmpty()){g->feedback(QStringLiteral("Credentials loaded. Choose %1 to try again.").arg(ErrorLogPage::stepLabel("retry",kind)),false);finish({},answer);return;}
+   if(setupId.isEmpty()){g->feedback(putgd::strings::settings::error_log_page::credentials_loaded(ErrorLogPage::stepLabel("retry",kind)),false);finish({},answer);return;}
    // Followed by the page's own timer until the job ends; the keyring may take its time.
    g->unlockSetupId_=setupId;g->unlockKind_=kind;g->stepRunning_=true;if(g->selected_.value("id")==id)g->showDetails(g->selected_);g->unlockPoll_->start();finish({},answer);return;
   }
   if(step=="save_diagnostics"){
    g->packagePath_=result["path"].toString();g->revealPackage_->setVisible(!g->packagePath_.isEmpty());
-   g->feedback("Diagnostics saved to "+QDir::toNativeSeparators(g->packagePath_)+". Nothing was uploaded.",false);finish({},answer);return;
+   g->feedback(putgd::strings::settings::error_log_page::diagnostics_saved(QDir::toNativeSeparators(g->packagePath_)),false);finish({},answer);return;
   }
-  g->feedback(kind=="deletion"?QStringLiteral("Deletion retried. This entry shows Resolved once the file is deleted."):kind=="destination_test"?QStringLiteral("Test connection started."):QStringLiteral("Retry started. This entry shows Resolved once it works."),false);
+  g->feedback(kind=="deletion"?putgd::strings::settings::error_log_page::deletion_retried_entry_shows_resolved():kind=="destination_test"?putgd::strings::settings::error_log_page::test_connection_started():putgd::strings::settings::error_log_page::retry_started_entry_shows_resolved(),false);
   finish({},answer);
  });
 }
 // Remove from History only (#1759): History's own deletion dialog for the file, from a fresh
 // delete.prepare, so the wording, the button and its refusal are the ones History shows.
 void ErrorLogPage::openRemove(const QJsonObject& entry,std::function<void(Error,QJsonObject)> done) {
- if(removeConfirm_){done({"ui_confirmation_open","A Remove from History only confirmation is already open. Confirm or cancel it first.",{}},{});return;}
+ if(removeConfirm_){done({"ui_confirmation_open",putgd::strings::settings::error_log_page::a_remove_from_history_only(),{}},{});return;}
  const auto historyId=entry["historyId"].toString();
  stepRunning_=true;showDetails(entry);feedback({},false);
  session_.request("delete.prepare",{{"ids",QJsonArray{historyId}}},this,[g=QPointer<ErrorLogPage>(this),entry,historyId,done](Error e,QJsonObject preview){
@@ -349,7 +350,7 @@ void ErrorLogPage::openRemove(const QJsonObject& entry,std::function<void(Error,
   if(e){g->feedback(e.message,true);done(e,{});return;}
   // Added back for the same place, the file can be deleted there: History offers Delete, not this.
   if(!preview["targets"].toArray().first().toObject()["destinationRemoved"].toBool()){
-   const Error back{"destination_not_removed","This file's destination is back in Destinations. Select Delete from destination… in History.",{{"historyId",historyId}}};
+   const Error back{"destination_not_removed",putgd::strings::settings::error_log_page::files_destination_is_back_in(),{{"historyId",historyId}}};
    g->feedback(back.message,true);done(back,{});return;
   }
   auto* dialog=HistoryWindow::deletionConfirmation(g,preview,{{historyId,entry["itemName"].toString()}},g->session_.document()["profiles"].toArray());
@@ -370,11 +371,11 @@ void ErrorLogPage::finishRemove(bool accepted,const QJsonObject& entry,std::func
  const auto finish=[done](Error e,QJsonObject r){if(done)done(e,r);};
  if(!accepted){finish({},{});return;}
  const auto id=entry["id"].toString();
- stepRunning_=true;if(selected_.value("id")==id)showDetails(selected_);feedback(QStringLiteral("Removing from History…"),false);
+ stepRunning_=true;if(selected_.value("id")==id)showDetails(selected_);feedback(putgd::strings::settings::error_log_page::removing_from_history(),false);
  session_.request("errors.act",{{"id",id},{"action","remove_from_history"}},this,[g=QPointer<ErrorLogPage>(this),id,finish](Error e,QJsonObject answer){
   if(!g){finish(e,answer);return;}
   g->stepRunning_=false;if(g->selected_.value("id")==id)g->showDetails(g->selected_);
-  g->feedback(e?e.message:QStringLiteral("Removed from History. The file stays where it was uploaded."),bool(e));
+  g->feedback(e?e.message:putgd::strings::settings::error_log_page::removed_from_history_the_file(),bool(e));
   finish(e,answer);
  });
 }
@@ -382,9 +383,8 @@ void ErrorLogPage::openClear(bool resolvedOnly) {
  if(confirm_)return;
  clearResolvedOnly_=resolvedOnly;
  const int count=resolvedOnly?qMax(0,session_.errorLog()["total"].toInt()-session_.errorLog()["unresolved"].toInt()):session_.errorLog()["total"].toInt();
- const auto text=resolvedOnly?QStringLiteral("Clear %1 resolved %2 from the error log?\nOpen errors stay.").arg(count).arg(count==1?"entry":"entries")
-                             :QStringLiteral("Clear all %1 %2 from the error log?").arg(count).arg(count==1?"entry":"entries");
- confirm_=Ui::confirm(this,"Clear error log — put.gd",text,resolvedOnly?"Clear resolved":"Clear all","Cancel",true);confirm_->setObjectName("errorLogClearConfirm");
+ const auto text=resolvedOnly?putgd::strings::settings::error_log_page::clear_resolved_confirm(count):putgd::strings::settings::error_log_page::clear_all_confirm(count);
+ confirm_=Ui::confirm(this,putgd::strings::settings::error_log_page::clear_error_log_topic(),text,resolvedOnly?putgd::strings::settings::error_log_page::clear_resolved():putgd::strings::settings::error_log_page::clear_all(),putgd::strings::settings::error_log_page::cancel(),true);confirm_->setObjectName("errorLogClearConfirm");
  connect(confirm_,&QMessageBox::finished,this,[this](int result){finishClear(result==QMessageBox::Yes);});
  confirm_->open();
 }
@@ -451,7 +451,7 @@ QJsonObject ErrorLogPage::state() const {
 }
 void ErrorLogPage::command(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply) {
  const auto action=params["action"].toString();
- const auto answer=[g=QPointer<ErrorLogPage>(this),reply](Error e,QJsonObject){if(!g){reply({"ui_view_closed","Open Settings before driving it.",{}},{});return;}reply(e,g->state());};
+ const auto answer=[g=QPointer<ErrorLogPage>(this),reply](Error e,QJsonObject){if(!g){reply({"ui_view_closed",putgd::strings::settings::error_log_page::open_settings_before_driving_it(),{}},{});return;}reply(e,g->state());};
  if(action=="inspect"){reply({},state());return;}
  if(action=="refresh"){load([answer](Error e){answer(e,{});});return;}
  if(action=="select"){
@@ -465,8 +465,8 @@ void ErrorLogPage::command(const QJsonObject& params,std::function<void(Error,QJ
  // A step answers once it has started; its outcome shows in feedback (inspect), as on screen.
  if(action=="step"){
   const auto step=params["step"].toString();
-  if(stepRunning_){reply({"error_step_running","A step for this entry is still running; inspect until it ends.",{}},state());return;}
-  if(selected_.isEmpty()||!selected_["nextSteps"].toArray().contains(QJsonValue(step))){reply({"error_action_unavailable","The selected entry doesn't offer that step.",{}},state());return;}
+  if(stepRunning_){reply({"error_step_running",putgd::strings::settings::error_log_page::a_step_entry_is_still(),{}},state());return;}
+  if(selected_.isEmpty()||!selected_["nextSteps"].toArray().contains(QJsonValue(step))){reply({"error_action_unavailable",putgd::strings::settings::error_log_page::the_selected_entry_doesnt_offer(),{}},state());return;}
   // Remove from History only answers once its confirmation is open (or refused).
   if(step=="remove_from_history"){runStep(step,[answer](Error e,QJsonObject r){answer(e,r);});return;}
   runStep(step);reply({},state());return;
@@ -481,9 +481,9 @@ void ErrorLogPage::command(const QJsonObject& params,std::function<void(Error,QJ
   if(action=="nextPage"&&offset_+pageSize<total_)offset_+=pageSize;else if(action=="previousPage")offset_=qMax(0,offset_-pageSize);
   load([answer](Error e){answer(e,{});});return;
  }
- if(action=="clear"){if(confirm_){reply({"ui_confirmation_open","A Clear confirmation is already open; confirm or cancel it first.",{}},state());return;}openClear(params["resolvedOnly"].toBool());reply({},state());return;}
+ if(action=="clear"){if(confirm_){reply({"ui_confirmation_open",putgd::strings::settings::error_log_page::a_clear_confirmation_is_already(),{}},state());return;}openClear(params["resolvedOnly"].toBool());reply({},state());return;}
  if(action=="confirmRemove"||action=="cancelRemove"){
-  if(!removeConfirm_){reply({"ui_no_confirmation","No Remove from History only confirmation is open.",{}},{});return;}
+  if(!removeConfirm_){reply({"ui_no_confirmation",putgd::strings::settings::error_log_page::no_remove_from_history_only(),{}},{});return;}
   auto* forget=removeConfirm_->findChild<QPushButton*>("forgetHistoryRecords");
   // Without the button the record stays, and the dialog says why, as on screen.
   if(action=="confirmRemove"&&!forget){QJsonObject details{{"historyId",removeConfirm_->property("historyId").toString()}};if(const auto by=removeConfirm_->property("retainedBy").toString();!by.isEmpty())details["retainedBy"]=by;reply({"history_record_retained",removeConfirmation()["text"].toString(),details},state());return;}
@@ -492,9 +492,9 @@ void ErrorLogPage::command(const QJsonObject& params,std::function<void(Error,QJ
   return;
  }
  if(action=="confirmClear"||action=="cancelClear"){
-  if(!confirm_){reply({"ui_no_confirmation","No Clear confirmation is open.",{}},{});return;}
+  if(!confirm_){reply({"ui_no_confirmation",putgd::strings::settings::error_log_page::no_clear_confirmation_is_open(),{}},{});return;}
   finishClear(action=="confirmClear",[answer](Error e,QJsonObject){answer(e,{});});return;
  }
- reply({"ui_command_unknown","The error log does not support that command.",{}},{});
+ reply({"ui_command_unknown",putgd::strings::settings::error_log_page::the_error_log_does_not(),{}},{});
 }
 }

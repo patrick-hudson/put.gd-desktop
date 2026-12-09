@@ -1,4 +1,5 @@
 #include "Minisign.h"
+#include "putgd/strings/cli.h"
 #include <QList>
 #ifdef PUTGD_MINISIGN_OPENSSL
 #include <openssl/evp.h>
@@ -55,25 +56,25 @@ bool available() {
 Error verify(const QByteArray& message,const QByteArray& signatureFile,const QByteArray& publicKeyText,QString* trustedComment) {
  // Public key: "Ed" + key id (8) + Ed25519 key (32).
  const auto publicKey=decodedLine(publicKeyText,42,{"Ed"});
- if(publicKey.isEmpty())return invalid("This build has no usable release key","key");
+ if(publicKey.isEmpty())return invalid(putgd::strings::cli::minisign::build_has_no_usable_release(),"key");
  // Signature: algorithm ("ED" prehashed, "Ed" legacy) + key id (8) + signature (64),
  // then the trusted comment and its global signature (64).
  const auto lines=signatureFile.split('\n');
- if(lines.size()<4||!lines[0].startsWith("untrusted comment:")||!lines[2].startsWith("trusted comment: "))return invalid("The signature file is malformed","format");
+ if(lines.size()<4||!lines[0].startsWith("untrusted comment:")||!lines[2].startsWith("trusted comment: "))return invalid(putgd::strings::cli::minisign::the_signature_file_is_malformed(),"format");
  const auto signature=base64(lines[1]),global=base64(lines[3]);
- if(signature.size()!=74||global.size()!=64)return invalid("The signature file is malformed","format");
+ if(signature.size()!=74||global.size()!=64)return invalid(putgd::strings::cli::minisign::the_signature_file_is_malformed(),"format");
  const auto algorithm=signature.left(2);
- if(algorithm!="ED"&&algorithm!="Ed")return invalid("The signature uses an unknown algorithm","algorithm");
- if(signature.mid(2,8)!=publicKey.mid(2,8))return invalid("The signature was made with another key","keyId");
- if(!available())return invalid("This build can't check signatures","unavailable");
+ if(algorithm!="ED"&&algorithm!="Ed")return invalid(putgd::strings::cli::minisign::the_signature_uses_an_unknown(),"algorithm");
+ if(signature.mid(2,8)!=publicKey.mid(2,8))return invalid(putgd::strings::cli::minisign::the_signature_was_made_with(),"keyId");
+ if(!available())return invalid(putgd::strings::cli::minisign::build_cant_check_signatures(),"unavailable");
 #ifdef PUTGD_MINISIGN_OPENSSL
  const auto signed_=algorithm=="ED"?blake2b512(message):message;
  // The prehash is never empty; a legacy signature over an empty message is a valid one.
- if((algorithm=="ED"&&signed_.isEmpty())||!ed25519(publicKey.mid(10),signature.mid(10),signed_))return invalid("The signature doesn't match","signature");
+ if((algorithm=="ED"&&signed_.isEmpty())||!ed25519(publicKey.mid(10),signature.mid(10),signed_))return invalid(putgd::strings::cli::minisign::the_signature_doesnt_match(),"signature");
  // minisign's reader ends each line at \n and drops a trailing \r, so a CRLF file (one passed through a text-mode tool) is as valid as an LF one.
  auto comment=lines[2].mid(int(qstrlen("trusted comment: ")));
  while(comment.endsWith('\r'))comment.chop(1);
- if(!ed25519(publicKey.mid(10),global,signature.mid(10)+comment))return invalid("The signature's trusted comment doesn't match","trustedComment");
+ if(!ed25519(publicKey.mid(10),global,signature.mid(10)+comment))return invalid(putgd::strings::cli::minisign::the_signatures_trusted_comment_doesnt(),"trustedComment");
  if(trustedComment)*trustedComment=QString::fromUtf8(comment);
 #endif
  return {};

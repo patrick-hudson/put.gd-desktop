@@ -1,0 +1,330 @@
+#!/bin/sh
+#@ The template of packaging/install.sh, which put.gd-site serves as https://app.put.gd/install.
+#@ Edit this file, not install.sh: its text comes from src/strings/en/packaging.toml through
+#@ tools/strings/substitute.py, and tests/ci/test_strings.py checks install.sh is current.
+# Published by put.gd-site at https://app.put.gd/install.
+set -eu
+
+main() {
+    die() { printf 'put.gd: %s\n' "$*" >&2; exit 1; }
+    note() { printf 'put.gd: %s\n' "$*"; }
+    fetch() {
+        curl --proto '=https' --proto-redir '=https' --connect-timeout 30 \
+            --speed-limit 1024 --speed-time 60 --retry 2 --fail --silent --show-error --location "$@"
+    }
+    usage() {
+        cat <<'HELP'
+@=packaging.install.usage@
+HELP
+    }
+
+    channel=stable
+    package=
+    # The OpenSSL soname the Arch package links (tools/releases/arch.py fails the build when it changes).
+    arch_libcrypto='libcrypto.so=4-64'
+    dry_run=false
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --channel)
+                [ "$#" -ge 2 ] || die @'packaging.install.channel_needs_value'@
+                channel=$2; shift
+                case "$channel" in stable|nightly) ;; *) die @'packaging.install.channel_needs_value'@ ;; esac
+                ;;
+            --appimage) package=appimage ;;
+            --dry-run) dry_run=true ;;
+            --help|-h) usage; return ;;
+            *) die @"packaging.install.unknown_option option=$1"@ ;;
+        esac
+        shift
+    done
+    requested_channel=$channel
+    [ "$(uname -m)" = x86_64 ] || die @'packaging.install.unsupported_architecture'@
+    command -v curl >/dev/null 2>&1 || die @'packaging.install.missing_curl'@
+    command -v sha256sum >/dev/null 2>&1 || die @'packaging.install.missing_sha256sum'@
+
+    if [ -z "$package" ]; then
+        ID='' VERSION_ID='' ID_LIKE='' UBUNTU_CODENAME=''
+        if [ -r /etc/os-release ]; then
+            # Local, distro-owned configuration, never downloaded shell code.
+            # shellcheck source=/dev/null
+            . /etc/os-release
+        fi
+        if [ -e /run/ostree-booted ]; then
+            note @'packaging.install.ostree_uses_appimage'@
+        else
+            case "$ID:$VERSION_ID" in
+                ubuntu:24.04|kubuntu:24.04|linuxmint:22|linuxmint:22.*) package=ubuntu24.04 ;;
+                ubuntu:26.04|kubuntu:26.04) package=ubuntu26.04 ;;
+                debian:13|debian:13.*) package=debian13 ;;
+                fedora:44) package=fedora44 ;;
+                fedora:45) package=fedora45 ;;
+                arch:*) package=archlinux ;;
+                *)
+                    case " $ID_LIKE " in *' arch '*) package=archlinux ;; esac
+                    case " $ID_LIKE :$UBUNTU_CODENAME" in
+                        *' ubuntu '*:noble) package=ubuntu24.04 ;;
+                    esac
+                    ;;
+            esac
+            [ -n "$package" ] || note @'packaging.install.no_distro_package'@
+        fi
+        package=${package:-appimage}
+    fi
+    check_appimage_host() {
+        libc=$(getconf GNU_LIBC_VERSION 2>/dev/null) \
+            || die @'packaging.install.needs_glibc_no_version'@
+        case "$libc" in 'glibc '*) ;; *) die @'packaging.install.needs_glibc'@ ;; esac
+        awk -v version="${libc#glibc }" 'BEGIN {
+            split(version, p, "."); exit !(p[1] > 2 || (p[1] == 2 && p[2] >= 39))
+        }' || die @"packaging.install.needs_newer_glibc found=$libc"@
+    }
+    base=https://app.put.gd/dl
+    # Check the exact download before fetching anything or asking for privilege.
+    check_download() {
+        status=$(curl --proto '=https' --connect-timeout 30 --max-time 60 --silent \
+            --show-error --output /dev/null --write-out '%{http_code}' "$base/$channel/$package") \
+            || die @'packaging.install.check_failed'@
+        if [ "$status" = 404 ] && [ "$channel" = stable ]; then
+            note @"packaging.install.no_stable_download package=$package"@
+            channel=nightly
+            status=$(curl --proto '=https' --connect-timeout 30 --max-time 60 --silent \
+                --show-error --output /dev/null --write-out '%{http_code}' "$base/$channel/$package") \
+                || die @'packaging.install.nightly_check_failed'@
+        fi
+        [ "$status" = 302 ] || die @"packaging.install.no_usable_download channel=$channel package=$package status=$status"@
+        case "$package" in
+            appimage) suffix=-x86_64.AppImage ;;
+            archlinux) suffix=-archlinux-x86_64.pkg.tar.zst ;;
+            fedora44|fedora45) suffix=-$package-x86_64.rpm ;;
+            *) suffix=-$package-x86_64.deb ;;
+        esac
+    }
+    announce_package() {
+        if [ "$package" = archlinux ]; then
+            note @"packaging.install.installing_pacman channel=$channel package=$package"@
+        else
+            note @"packaging.install.installing_verified channel=$channel package=$package"@
+        fi
+    }
+    # Arch Linux itself takes the pacman package. Any other Arch-family system (Omarchy, Manjaro, EndeavourOS)
+    # first decides between it and the AppImage, so the package's asset is checked only if the package is chosen:
+    # a missing Arch asset must not stop an AppImage install.
+    arch_probe_needed=false
+    if [ "$package" = archlinux ] && { [ "${ID:-}" != arch ] || command -v omarchy-update >/dev/null 2>&1; }; then
+        arch_probe_needed=true
+    fi
+    [ "$package" != appimage ] || check_appimage_host
+    if ! "$arch_probe_needed"; then
+        check_download
+        announce_package
+    fi
+
+    if "$dry_run"; then
+        if [ "$package" != archlinux ]; then
+            note @"packaging.install.plan_download checksums=$base/$channel/checksums download=$base/$channel/$package"@
+        fi
+        case "$package" in
+            appimage) note @'packaging.install.plan_appimage'@ ;;
+            archlinux)
+                if command -v omarchy-update >/dev/null 2>&1; then
+                    note @"packaging.install.plan_omarchy"@
+                else
+                    note @'packaging.install.plan_pacman'@
+                fi
+                note @'packaging.install.plan_arch_openssl'@
+                note @'packaging.install.plan_arch_fallback'@
+                ;;
+            fedora44|fedora45)
+                note @"packaging.install.plan_dnf suffix=$suffix"@
+                note @'packaging.install.plan_openh264'@
+                note @'packaging.install.plan_openh264_disabled'@
+                ;;
+            *) note @"packaging.install.plan_apt suffix=$suffix"@ ;;
+        esac
+        # Keep the native command legible without relying on a known release version.
+        return
+    fi
+
+    umask 077
+    work=$(mktemp -d "${TMPDIR:-/tmp}/putgd-install.XXXXXX") || die @'packaging.install.no_download_directory'@
+    staged=
+    cleanup() {
+        find "$work" -maxdepth 1 -type f -delete
+        rmdir "$work"
+        [ -z "$staged" ] || rm -f "$staged"
+    }
+    trap cleanup 0
+    trap 'exit 1' 1 2 3 15
+    fetch_package() {
+        fetch --output "$work/SHA256SUMS" "$base/$channel/checksums" || die @'packaging.install.checksums_download_failed'@
+        # Select exactly one safe basename and digest; never execute release metadata.
+        entry=$(awk -v suffix="$suffix" '
+            NF == 2 && length($1) == 64 && $1 !~ /[^0-9a-fA-F]/ &&
+            $2 ~ /^putgd-[A-Za-z0-9._+-]+$/ &&
+            substr($2, length($2) - length(suffix) + 1) == suffix { line = $1 "  " $2; count++ }
+            END { if (count != 1) exit 1; print line }
+        ' "$work/SHA256SUMS") || die @"packaging.install.checksums_ambiguous package=$package"@
+        filename=${entry#*  }
+        printf '%s\n' "$entry" > "$work/selected.sha256"
+        fetch --output "$work/$filename" "$base/$channel/$package" || die @'packaging.install.download_failed'@
+        (cd "$work" && sha256sum --check selected.sha256) \
+            || die @'packaging.install.verification_failed'@
+    }
+    install_appimage() {
+        mkdir -p "$HOME/.local/bin"
+        [ ! -d "$HOME/.local/bin/putgd.AppImage" ] || die @"packaging.install.appimage_path_is_directory path=$HOME/.local/bin/putgd.AppImage"@
+        staged=$(mktemp "$HOME/.local/bin/.putgd-install.XXXXXX")
+        cp "$work/$filename" "$staged"
+        chmod 755 "$staged"
+        mv -f "$staged" "$HOME/.local/bin/putgd.AppImage"
+        staged=
+        # AppRun manages its temporary desktop entries at launch; no install flag exists.
+        note @'packaging.install.installed_appimage'@
+    }
+    # The AppImage for the channel the user asked for, whatever channel or package was checked before.
+    use_appimage() {
+        note "$1"
+        package=appimage
+        channel=$requested_channel
+        check_appimage_host
+        check_download
+        fetch_package
+        install_appimage
+    }
+    # Pacman fetches and authenticates both the index and payload itself. Avoid
+    # a second, redundant GitHub download before using the signed repository.
+    if [ "$package" != archlinux ]; then
+        fetch_package
+    fi
+
+    case "$package" in
+        appimage) install_appimage ;;
+        archlinux)
+            arch_updated=false
+            if command -v omarchy-update >/dev/null 2>&1; then
+                if ! ( : < /dev/tty ) 2>/dev/null; then
+                    die @'packaging.install.omarchy_needs_terminal'@
+                fi
+                note @"packaging.install.omarchy_detected"@
+                printf '%s ' @'packaging.install.omarchy_update_prompt'@ > /dev/tty
+                IFS= read -r answer < /dev/tty || die @'packaging.install.omarchy_update_cancelled'@
+                case "$answer" in y|Y|yes|YES) ;; *) die @'packaging.install.omarchy_update_declined'@ ;; esac
+                # Our explicit confirmation precedes -y so a declined native prompt
+                # (which some updater versions report as success) cannot install put.gd.
+                if ! omarchy-update -y < /dev/tty; then
+                    if [ -f /etc/pacman.d/putgd.conf ] && [ ! -r /etc/pacman.d/putgd.conf ]; then
+                        note @'packaging.install.pacman_conf_unreadable'@
+                    fi
+                    die @'packaging.install.omarchy_update_failed'@
+                fi
+                arch_updated=true
+            fi
+            # Arch Linux itself builds the package against its own current OpenSSL, and pacman -Syu putgd brings
+            # the system to it. Any other Arch-family system can still have an older one, where the putgd-cli and
+            # the S3 libraries of the package would not load: ask pacman about the installed system only, after
+            # Omarchy's own update, and change nothing of put.gd's (no key, no repository file, no chmod) unless
+            # the package is chosen. A wrong AppImage is harmless; a wrong native install is not.
+            arch_native=true
+            if "$arch_probe_needed"; then
+                command -v pacman >/dev/null 2>&1 || die @'packaging.install.missing_pacman'@
+                # A configuration of its own: an unreadable /etc/pacman.d/putgd.conf must not stop an unprivileged query.
+                printf '[options]\nArchitecture = auto\n' > "$work/probe.conf"
+                arch_probe=0
+                pacman --config "$work/probe.conf" -T "$arch_libcrypto" > /dev/null || arch_probe=$?
+                case "$arch_probe" in
+                    0) ;;
+                    127)
+                        arch_native=false
+                        use_appimage @"packaging.install.openssl_mismatch soname=$arch_libcrypto"@
+                        # An installed native package keeps its files but cannot run putgd-cli or upload to S3 or R2 here.
+                        if pacman -Q putgd >/dev/null 2>&1; then
+                            note @'packaging.install.pacman_package_stranded'@
+                        fi
+                        ;;
+                    *) die @"packaging.install.pacman_probe_failed soname=$arch_libcrypto status=$arch_probe"@ ;;
+                esac
+            fi
+            if "$arch_native"; then
+                if "$arch_probe_needed"; then
+                    check_download
+                    announce_package
+                fi
+                fetch --output "$work/putgd.asc" "https://pkg.put.gd/keys/putgd-$channel.asc"
+                # Pinned channel fingerprint comes from the public key shipped in source.
+                case "$channel" in
+                    nightly) fingerprint=4032E28D893BAF66F4AC23D9A11D38D55536B371 ;;
+                    stable) fingerprint=C0962EFA929F5A5477A4509C0CC9E5A0F0B6FC1C ;;
+                esac
+                command -v sudo >/dev/null 2>&1 || die @'packaging.install.missing_sudo'@
+                sudo sh -c '
+                    set -eu
+                    # Repository configuration contains public URLs and must be readable by pacman users.
+                    umask 022
+                    actual=$(gpg --show-keys --with-colons "$1" | awk -F: '\''$1 == "fpr" { print $10; exit }'\'')
+                    [ "$actual" = "$2" ] || exit 1
+                    pacman-key --add "$1"
+                    pacman-key --lsign-key "$2"
+                    if [ ! -e /etc/pacman.d/putgd.conf ]; then
+                        printf "[putgd-%s]\nSigLevel = PackageRequired DatabaseRequired\nServer = https://pkg.put.gd/pacman/x86_64/%s\n" "$3" "$3" > /etc/pacman.d/putgd.conf
+                    fi
+                    chmod 0644 /etc/pacman.d/putgd.conf
+                    if ! grep -qxF "Include = /etc/pacman.d/putgd.conf" /etc/pacman.conf; then
+                        printf "\nInclude = /etc/pacman.d/putgd.conf\n" >> /etc/pacman.conf
+                    fi
+                    if [ "$4" = true ]; then
+                        # Omarchy refreshed the system repositories before this file existed.
+                        # Sync only the newly configured repository, then install normally.
+                        pacman --config /etc/pacman.d/putgd.conf -Sy
+                        pacman -S putgd
+                    else
+                        pacman -Syu putgd
+                    fi
+                ' sh "$work/putgd.asc" "$fingerprint" "$channel" "$arch_updated" < /dev/tty
+                # The proof that counts: pacman -T cannot predict what this transaction replaced (an OpenSSL with
+                # another soname, say), so run the putgd-cli the package installed, by its absolute path (the
+                # package ships /usr/bin/putgd-cli; a copy earlier on PATH could pass for it). If it does not
+                # start, take the package back out and use the AppImage.
+                if ! /usr/bin/putgd-cli --version > /dev/null 2>&1; then
+                    note @'packaging.install.pacman_package_broken'@
+                    sudo pacman -R --noconfirm putgd < /dev/tty \
+                        || die @'packaging.install.pacman_package_not_removed'@
+                    use_appimage @'packaging.install.installing_appimage_instead'@
+                fi
+            fi
+            ;;
+        *)
+            command -v sudo >/dev/null 2>&1 || die @'packaging.install.missing_sudo_native'@
+            case "$package" in fedora*) manager=dnf ;; *) manager=apt ;; esac
+            command -v "$manager" >/dev/null 2>&1 || die @"packaging.install.missing_manager manager=$manager"@
+            note @"packaging.install.using_sudo manager=$manager"@
+            if [ "$manager" = dnf ]; then
+                # Fixed local commands only; the verified basename and the two catalog lines are
+                # positional arguments, so the lines' words never sit inside this single-quoted script.
+                (cd "$work" && sudo sh -c '
+                    set -eu
+                    dnf install "$1"
+                    if rpm -q noopenh264 >/dev/null 2>&1 || ! rpm -q openh264 gstreamer1-plugin-openh264 >/dev/null 2>&1; then
+                        if LC_ALL=C dnf -q repolist --enabled | awk '\''$1 == "fedora-cisco-openh264" { found=1 } END { exit !found }'\''; then
+                            printf "%s\n" "$2"
+                            dnf install -y openh264 gstreamer1-plugin-openh264
+                        else
+                            printf "%s\n" "$3"
+                            printf "%s\n" "sudo dnf config-manager setopt fedora-cisco-openh264.enabled=1" "sudo dnf install -y openh264 gstreamer1-plugin-openh264"
+                        fi
+                    fi
+                ' sh "./$filename" @'packaging.install.installing_openh264'@ @'packaging.install.openh264_unavailable'@) < /dev/tty
+            else
+                (cd "$work" && sudo "$manager" install "./$filename") < /dev/tty
+            fi \
+                || die @'packaging.install.install_failed'@
+            note @'packaging.install.installed_package'@
+            ;;
+    esac
+    if command -v gnome-shell >/dev/null 2>&1; then
+        case "$(gnome-shell --version 2>/dev/null || true)" in
+            'GNOME Shell 50'*) note @'packaging.install.gnome_relogin'@ ;;
+        esac
+    fi
+}
+
+main "$@"

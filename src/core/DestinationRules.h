@@ -1,5 +1,6 @@
 #pragma once
 #include "ByteSize.h"
+#include "putgd/strings/core.h"
 #include "StorageProvider.h"
 #include "EncryptedForms.h"
 #include "ImageTypes.h"
@@ -49,17 +50,20 @@ inline ProviderCapabilities fromJson(const QJsonObject& rules) {
 }
 // How a window says a file won't fit before it exists, or Error{} when it fits. `estimated`
 // sizes are said as "may be about": a refused type needs no size, and the exact size is
-// checked again after the export. `file` names the file ("This clip").
-inline Error warning(const ProviderCapabilities& caps, const QString& fileName, qint64 bytes, bool estimated, const QString& label, const QString& file = QStringLiteral("This file")) {
+// checked again after the export. `file` names the file ("This clip"), whole as a sentence's
+// subject; empty says "This file".
+inline Error warning(const ProviderCapabilities& caps, const QString& fileName, qint64 bytes, bool estimated, const QString& label, const QString& file = {}) {
     const auto typeProblem = caps.fileProblem(fileName, 0, label);
     if (typeProblem) return typeProblem;
     const auto limit = caps.maximumBytesFor(fileName);
     if (limit <= 0 || bytes <= limit) return {};
-    const auto who = label.isEmpty() ? QStringLiteral("This destination") : label;
     const auto base = fileName.section('/', -1);
     const auto dot = base.lastIndexOf('.');
-    const auto kind = limit != caps.maximumObjectBytes && dot > 0 ? "." + base.mid(dot + 1).toLower() + " files" : QStringLiteral("files");
-    return {"destination_object_too_large", QStringLiteral("%1 %2 %3. %4 accepts %5 up to %6.").arg(file, estimated ? QStringLiteral("may be about") : QStringLiteral("is"), ByteSize::fileSummary(bytes), who, kind, ByteSize::fileSummary(limit)),
+    const auto size = ByteSize::fileSummary(bytes);
+    const auto sized = file.isEmpty() ? (estimated ? strings::core::destination_rules::file_may_be(size) : strings::core::destination_rules::file_is(size))
+                                      : (estimated ? strings::core::destination_rules::subject_may_be(file, size) : strings::core::destination_rules::subject_is(file, size));
+    const auto accepts = acceptsUpTo(label, limit != caps.maximumObjectBytes && dot > 0 ? base.mid(dot + 1).toLower() : QString(), limit);
+    return {"destination_object_too_large", strings::core::destination_rules::sentences(sized, accepts),
             {{"bytes", double(bytes)}, {"maximumObjectBytes", double(limit)}, {"estimated", estimated}}};
 }
 // Whether a destination's links can serve a split upload: a page and the data file beside it.
@@ -72,18 +76,16 @@ inline Error encryptedPartProblem(const ProviderCapabilities& caps, EncryptedPar
     const auto extension = data ? QStringLiteral("bin") : QStringLiteral("html");
     auto problem = caps.fileProblem(QStringLiteral("encrypted.") + extension, bytes, label);
     if (!problem) return problem;
-    const auto who = label.isEmpty() ? QStringLiteral("This destination") : label;
     if (problem.code == "destination_type_unsupported")
-        problem.message = data ? QStringLiteral("%1 doesn't accept .bin files, and encrypted, a file over 64 MB uploads its data as a .bin file beside its page.").arg(who)
-                               : QStringLiteral("%1 doesn't accept .html files, and encrypted, this file uploads as a .html page.").arg(who);
+        problem.message = data ? (label.isEmpty() ? strings::core::destination_rules::unnamed_refuses_bin() : strings::core::destination_rules::refuses_bin(label))
+                               : (label.isEmpty() ? strings::core::destination_rules::unnamed_refuses_html() : strings::core::destination_rules::refuses_html(label));
     else if (problem.code == "destination_object_too_large") {
         const auto limit = qint64(problem.details.value("maximumObjectBytes").toDouble());
-        const auto kind = limit != caps.maximumObjectBytes ? "." + extension + " files " : QStringLiteral("files ");
         const auto amount = ByteSize::fileSummary(bytes);
-        const auto sent = data ? (upTo ? QStringLiteral("Encrypted, this file's data uploads beside its page as a file of up to %1.").arg(amount) : QStringLiteral("Encrypted, this file's data uploads beside its page as a %1 file.").arg(amount))
-                        : part == EncryptedPart::SplitPage ? QStringLiteral("Encrypted, this file uploads as a %1 page, with its data in a file beside it.").arg(amount)
-                        : (upTo ? QStringLiteral("Encrypted, this file uploads as a page of up to %1.").arg(amount) : QStringLiteral("Encrypted, this file uploads as a %1 page.").arg(amount));
-        problem.message = QStringLiteral("%1 %2 accepts %3up to %4.").arg(sent, who, kind, ByteSize::fileSummary(limit));
+        const auto sent = data ? (upTo ? strings::core::destination_rules::data_up_to(amount) : strings::core::destination_rules::data_sized(amount))
+                        : part == EncryptedPart::SplitPage ? strings::core::destination_rules::split_page_sized(amount)
+                        : (upTo ? strings::core::destination_rules::page_up_to(amount) : strings::core::destination_rules::page_sized(amount));
+        problem.message = strings::core::destination_rules::sentences(sent, acceptsUpTo(label, limit != caps.maximumObjectBytes ? extension : QString(), limit));
     }
     problem.details.insert("encrypted", true);
     return problem;

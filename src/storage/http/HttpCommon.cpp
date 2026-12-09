@@ -11,16 +11,13 @@
 #include <QUrl>
 #include <QUrlQuery>
 #include <algorithm>
+#include "core/StringsList.h"
+#include "putgd/strings/storage.h"
 namespace putgd::http {
 namespace {
-Error bad(const QString& what, const QString& field = {}) {
-    return {"http_settings_invalid", "Invalid custom uploader settings: " + what, field.isEmpty() ? QJsonObject{} : QJsonObject{{"field", field}}};
-}
-// A problem with one named setting: "Invalid custom uploader settings (Request URL): …".
-Error badIn(const QString& where, const QString& what, const QString& field) {
-    auto error = bad(what, field);
-    error.message = "Invalid custom uploader settings (" + where + "): " + what;
-    return error;
+// `message` is the whole "Invalid custom uploader settings…" sentence.
+Error bad(const QString& message, const QString& field = {}) {
+    return {"http_settings_invalid", message, field.isEmpty() ? QJsonObject{} : QJsonObject{{"field", field}}};
 }
 bool integer(const QJsonValue& value, double low, double high) {
     const auto number = value.toDouble(-1);
@@ -40,9 +37,6 @@ bool managedHeader(const QString& name) {
     static const QStringList managed{"host", "content-length", "transfer-encoding", "connection", "upgrade", "expect", "te", "trailer", "keep-alive", "proxy-connection"};
     return managed.contains(name.toLower());
 }
-QString singular(const QString& list) {
-    return list == "headers" ? QStringLiteral("header") : list == "parameters" ? QStringLiteral("parameter") : list == "secrets" ? QStringLiteral("secret value") : QStringLiteral("argument");
-}
 // The request URL with its placeholders filled by a sample, as the transport rule sees it.
 QUrl sampleUrl(const QString& text) {
     RequestValues sample;
@@ -55,19 +49,19 @@ QUrl sampleUrl(const QString& text) {
 }
 Error urlProblem(const QString& text, bool allowInsecure) {
     if (text.isEmpty()) return {};
-    if (text.size() > 2048 || !controlFree(text)) return bad("Request URL is too long or has control characters.", "requestUrl");
-    if (const auto problem = templateProblem(text, TemplateUse::Request); !problem.isEmpty()) return badIn("Request URL", problem, "requestUrl");
+    if (text.size() > 2048 || !controlFree(text)) return bad(putgd::strings::storage::http_common::settings_url_too_long(), "requestUrl");
+    if (const auto problem = templateProblem(text, TemplateUse::Request); !problem.isEmpty()) return bad(putgd::strings::storage::http_common::settings_url_problem(problem), "requestUrl");
     // Scheme and host are fixed text: a placeholder may only fill the path.
     const auto authority = text.indexOf("://");
     const auto path = authority < 0 ? -1 : text.indexOf('/', authority + 3);
     const auto brace = text.indexOf('{');
-    if (authority < 0 || (brace >= 0 && (path < 0 || brace < path))) return bad("Request URL must start with https:// and a hostname.", "requestUrl");
+    if (authority < 0 || (brace >= 0 && (path < 0 || brace < path))) return bad(putgd::strings::storage::http_common::settings_url_start(), "requestUrl");
     const auto url = sampleUrl(text);
     if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty() || url.hasFragment() || !QStringList{"http", "https"}.contains(url.scheme()))
-        return bad("Request URL must be an http:// or https:// address without a username, password, or fragment.", "requestUrl");
-    if (url.hasQuery()) return bad("move query values to URL parameters instead of Request URL.", "requestUrl");
+        return bad(putgd::strings::storage::http_common::settings_url_shape(), "requestUrl");
+    if (url.hasQuery()) return bad(putgd::strings::storage::http_common::settings_url_query(), "requestUrl");
     if (!transportAllowed(url, allowInsecure))
-        return {"http_insecure_url", "Plain HTTP sends files and credentials unencrypted. Use https://, or turn on Allow plain HTTP for this destination.",
+        return {"http_insecure_url", putgd::strings::storage::http_common::plain_http_sends_files_credentials(),
                 {{"field", "requestUrl"}}};
     return {};
 }
@@ -108,10 +102,21 @@ QStringList secretKeys(const QJsonObject& settings) {
     for (const auto& value : settings[extraSecretsList()].toArray()) keys.append(secretKey(extraSecretsList(), value.toObject()["name"].toString()));
     return keys;
 }
+SecretKind secretKind(const QString& key) {
+    if (key == dataSecretKey()) return SecretKind::Body;
+    const auto list = key.left(key.indexOf('/'));
+    return list == "headers" ? SecretKind::Header : list == "parameters" ? SecretKind::Parameter : list == "secrets" ? SecretKind::Other : SecretKind::Argument;
+}
+QString secretName(const QString& key) { return key == dataSecretKey() ? QString() : key.mid(key.indexOf('/') + 1); }
 QString secretLabel(const QString& key) {
-    if (key == dataSecretKey()) return QStringLiteral("request body");
-    const auto slash = key.indexOf('/');
-    return singular(key.left(slash)) + " " + key.mid(slash + 1);
+    switch (secretKind(key)) {
+    case SecretKind::Header: return putgd::strings::storage::http_common::label_header(secretName(key));
+    case SecretKind::Parameter: return putgd::strings::storage::http_common::label_parameter(secretName(key));
+    case SecretKind::Argument: return putgd::strings::storage::http_common::label_argument(secretName(key));
+    case SecretKind::Other: return putgd::strings::storage::http_common::label_other(secretName(key));
+    case SecretKind::Body: break;
+    }
+    return putgd::strings::storage::http_common::label_body();
 }
 QString artifactKind(const QString& mime, const QString& category) {
     if (mime.startsWith("image/") || category == "images") return QStringLiteral("image");
@@ -329,8 +334,8 @@ QString scrubStoredValues(const QString& input, const QHash<QString, QString>& v
     // base64, or with a character inside it that does not show.
     const auto texts = readings(text);
     for (const auto& needle : all) {
-        for (const auto& reading : texts) if (reading.contains(needle)) return QStringLiteral("<withheld: the server's text repeats a stored value>");
-        if (holdsBase64(texts, needle)) return QStringLiteral("<withheld: the server's text repeats a stored value>");
+        for (const auto& reading : texts) if (reading.contains(needle)) return putgd::strings::storage::http_common::withheld_the_servers_text_repeats();
+        if (holdsBase64(texts, needle)) return putgd::strings::storage::http_common::withheld_the_servers_text_repeats();
     }
     return text;
 }
@@ -400,7 +405,7 @@ QString incompleteReply(int status, const QByteArray& verb, const QList<QPair<QB
         }
     }
     if (declared < 0 || received >= declared) return {};
-    return QStringLiteral("it ended after %1 KB of %2 KB").arg(ByteSize::exact(received, 1024), ByteSize::exact(declared, 1024));
+    return putgd::strings::storage::http_common::it_ended_after_received_kb(ByteSize::exact(received, 1024), ByteSize::exact(declared, 1024));
 }
 QUrl requestOrigin(const QJsonObject& settings) {
     const auto text = settings["requestUrl"].toString();
@@ -511,29 +516,29 @@ bool leadsToThisMachine(const QString& host, const QStringList& resolved, const 
     return false;
 }
 QString returnedAddressProblem(const QUrl& address, const QUrl& origin) {
-    if (!address.userInfo().isEmpty()) return QStringLiteral("it includes a username, which can disguise the real host");
-    if (loopbackAddress(address.host()) && !loopbackAddress(origin.host())) return QStringLiteral("it points at this computer");
+    if (!address.userInfo().isEmpty()) return putgd::strings::storage::http_common::it_includes_a_username_which();
+    if (loopbackAddress(address.host()) && !loopbackAddress(origin.host())) return putgd::strings::storage::http::it_points_at_computer();
     return {};
 }
 
 Error validateSettings(const QJsonObject& s) {
-    if (QStringList(s.keys()) != QStringList(defaults().keys())) return bad("missing or unsupported fields");
-    if (!s["allowInsecureHttp"].isBool() || !s["dataSecret"].isBool()) return bad("switches must be true or false");
+    if (QStringList(s.keys()) != QStringList(defaults().keys())) return bad(putgd::strings::storage::http_common::settings_fields());
+    if (!s["allowInsecureHttp"].isBool() || !s["dataSecret"].isBool()) return bad(putgd::strings::storage::http_common::settings_switches());
     const auto method = s["requestMethod"].toString();
-    if (!QStringList{"GET", "POST", "PUT", "PATCH"}.contains(method)) return bad("Method must be GET, POST, PUT, or PATCH.", "requestMethod");
+    if (!QStringList{"GET", "POST", "PUT", "PATCH"}.contains(method)) return bad(putgd::strings::storage::http_common::settings_method(), "requestMethod");
     const auto body = s["body"].toString();
-    if (!QStringList{"none", "multipart", "form", "json", "xml", "binary"}.contains(body)) return bad("Body must be Form data (multipart), Binary (the file itself), Form URL encoded, JSON, XML, or No body.", "body");
-    if (method == "GET" && body != "none") return bad("a GET request can't have a body. Change Method to POST, PUT, or PATCH, or change Body to No body.", "body");
-    if (!s["requestUrl"].isString()) return bad("the request URL must be text", "requestUrl");
+    if (!QStringList{"none", "multipart", "form", "json", "xml", "binary"}.contains(body)) return bad(putgd::strings::storage::http_common::settings_body(), "body");
+    if (method == "GET" && body != "none") return bad(putgd::strings::storage::http_common::settings_get_body(), "body");
+    if (!s["requestUrl"].isString()) return bad(putgd::strings::storage::http_common::settings_url_text(), "requestUrl");
     if (auto error = urlProblem(s["requestUrl"].toString(), s["allowInsecureHttp"].toBool())) return error;
     const auto accepts = s["accepts"].toArray();
     QSet<QString> kinds;
     for (const auto& value : accepts) if (QStringList{"image", "text", "file"}.contains(value.toString())) kinds.insert(value.toString());
-    if (!s["accepts"].isArray() || accepts.isEmpty() || kinds.size() != accepts.size()) return bad("select at least one type under Uploads (Images, Text, or Files).", "accepts");
+    if (!s["accepts"].isArray() || accepts.isEmpty() || kinds.size() != accepts.size()) return bad(putgd::strings::storage::http_common::settings_accepts(), "accepts");
     const auto form = s["fileFormName"].toString();
-    if (!s["fileFormName"].isString() || form.size() > maximumNameChars || !controlFree(form)) return bad("File form name is too long or has control characters.", "fileFormName");
+    if (!s["fileFormName"].isString() || form.size() > maximumNameChars || !controlFree(form)) return bad(putgd::strings::storage::http_common::settings_form_name(), "fileFormName");
     for (const auto& list : rowLists()) {
-        if (!s[list].isArray() || s[list].toArray().size() > maximumRows) return bad(QString("at most %1 %2").arg(maximumRows).arg(list), list);
+        if (!s[list].isArray() || s[list].toArray().size() > maximumRows) return bad((list == "headers" ? putgd::strings::storage::http_common::settings_headers_max(maximumRows) : list == "parameters" ? putgd::strings::storage::http_common::settings_parameters_max(maximumRows) : putgd::strings::storage::http_common::settings_arguments_max(maximumRows)), list);
         QSet<QString> names;
         for (const auto& value : s[list].toArray()) {
             const auto row = value.toObject();
@@ -541,32 +546,33 @@ Error validateSettings(const QJsonObject& s) {
             const bool secret = row["secret"].toBool();
             if (!value.isObject() || !row["name"].isString() || !row["secret"].isBool() || QStringList(row.keys()) != (secret ? QStringList{"name", "secret"} : QStringList{"name", "secret", "value"}))
                 // A secret row has a name only: its value is a credential, kept in the credential store.
-                return bad("each " + singular(list) + " has a name, a secret flag and, unless secret, a value", list);
-            if (name.isEmpty() || name.size() > maximumNameChars || !controlFree(name)) return bad("a " + singular(list) + " name is empty, too long or has control characters", list);
-            if (list == "headers" && (!headerName(name) || managedHeader(name))) return bad("the header name " + name.left(64) + " cannot be set", list);
+                return bad((list == "headers" ? putgd::strings::storage::http_common::settings_header_shape() : list == "parameters" ? putgd::strings::storage::http_common::settings_parameter_shape() : putgd::strings::storage::http_common::settings_argument_shape()), list);
+            if (name.isEmpty() || name.size() > maximumNameChars || !controlFree(name)) return bad((list == "headers" ? putgd::strings::storage::http_common::settings_header_name() : list == "parameters" ? putgd::strings::storage::http_common::settings_parameter_name() : putgd::strings::storage::http_common::settings_argument_name()), list);
+            if (list == "headers" && (!headerName(name) || managedHeader(name))) return bad(putgd::strings::storage::http_common::settings_header_managed(name.left(64)), list);
             if (list == "headers" && name.compare("content-type", Qt::CaseInsensitive) == 0 && body != "binary")
-                return bad("Content-Type is set automatically from Body. You can only set it manually when Body is Binary (the file itself).", list);
+                return bad(putgd::strings::storage::http_common::settings_content_type(), list);
             const auto unique = list == "headers" ? name.toLower() : name;
-            if (names.contains(unique)) return bad("the " + singular(list) + " " + name.left(64) + " appears twice", list);
+            if (names.contains(unique)) return bad((list == "headers" ? putgd::strings::storage::http_common::settings_header_twice(name.left(64)) : list == "parameters" ? putgd::strings::storage::http_common::settings_parameter_twice(name.left(64)) : putgd::strings::storage::http_common::settings_argument_twice(name.left(64))), list);
             names.insert(unique);
             if (secret) continue;
             const auto content = row["value"].toString();
             if (!row["value"].isString() || content.size() > maximumValueChars || (list == "headers" && !controlFree(content)))
-                return bad("the value of " + singular(list) + " " + name.left(64) + " is too long or has control characters", list);
-            if (const auto problem = templateProblem(content, TemplateUse::Request); !problem.isEmpty()) return badIn(singular(list) + " " + name.left(64), problem, list);
+                return bad((list == "headers" ? putgd::strings::storage::http_common::settings_header_value(name.left(64)) : list == "parameters" ? putgd::strings::storage::http_common::settings_parameter_value(name.left(64)) : putgd::strings::storage::http_common::settings_argument_value(name.left(64))), list);
+            if (const auto problem = templateProblem(content, TemplateUse::Request); !problem.isEmpty())
+                return bad((list == "headers" ? putgd::strings::storage::http_common::settings_header_problem(name.left(64), problem) : list == "parameters" ? putgd::strings::storage::http_common::settings_parameter_problem(name.left(64), problem) : putgd::strings::storage::http_common::settings_argument_problem(name.left(64), problem)), list);
         }
     }
     {
         // Named values with no row of their own: a name each, never a value.
         const auto extra = s[extraSecretsList()].toArray();
-        if (!s[extraSecretsList()].isArray() || extra.size() > maximumRows) return bad(QString("at most %1 rows under Other secret values.").arg(maximumRows), "secrets");
+        if (!s[extraSecretsList()].isArray() || extra.size() > maximumRows) return bad(putgd::strings::storage::http_common::settings_secrets_max(maximumRows), "secrets");
         static const QRegularExpression plainName("^[A-Za-z0-9._-]{1,64}$");
         QSet<QString> names;
         for (const auto& value : extra) {
             const auto row = value.toObject();
             const auto name = row["name"].toString();
             if (!value.isObject() || QStringList(row.keys()) != QStringList{"name", "secret"} || row["secret"] != true || !plainName.match(name).hasMatch() || names.contains(name))
-                return bad("each other secret value has a unique name of letters, digits, dots, hyphens or underscores, and no value in settings", "secrets");
+                return bad(putgd::strings::storage::http_common::settings_secrets_shape(), "secrets");
             names.insert(name);
         }
     }
@@ -577,21 +583,22 @@ Error validateSettings(const QJsonObject& s) {
         for (const auto& list : rowLists()) for (const auto& value : s[list].toArray()) texts.append(value.toObject()["value"].toString());
         for (const auto& text : texts)
             for (const auto& key : secretReferences(text))
-                if (!known.contains(key)) return bad("{secret:" + boundedMessage(key, 64) + "} isn't stored by this destination. Add a row marked Secret for it.", "secrets");
+                if (!known.contains(key)) return bad(putgd::strings::storage::http_common::settings_secret_unknown(boundedMessage(key, 64)), "secrets");
     }
-    if (!s["data"].isString() || s["data"].toString().size() > maximumDataChars) return bad("Body text is too long.", "data");
-    if (s["dataSecret"].toBool() && !s["data"].toString().isEmpty()) return bad("a secret request body is kept in the credential store, not in settings", "data");
+    if (!s["data"].isString() || s["data"].toString().size() > maximumDataChars) return bad(putgd::strings::storage::http_common::settings_data_long(), "data");
+    if (s["dataSecret"].toBool() && !s["data"].toString().isEmpty()) return bad(putgd::strings::storage::http_common::settings_data_secret(), "data");
     for (const auto* key : {"responseUrl", "thumbnailUrl", "deletionUrl", "errorMessage"}) {
         const auto content = s[key].toString();
-        if (!s[key].isString() || content.size() > maximumTemplateChars || !controlFree(content)) return bad("a Response field is too long or has control characters.", key);
-        if (const auto problem = templateProblem(content, TemplateUse::Response); !problem.isEmpty()) return badIn(QString(key), problem, key);
+        if (!s[key].isString() || content.size() > maximumTemplateChars || !controlFree(content)) return bad(putgd::strings::storage::http_common::settings_response_long(), key);
+        if (const auto problem = templateProblem(content, TemplateUse::Response); !problem.isEmpty())
+            return bad(putgd::strings::storage::http_common::settings_field_problem(QString::fromLatin1(key), problem), key);
         // The link is recorded and shared, its thumbnail recorded, an error message shown
         // and logged. Only the deletion URL is kept with its stored values still named.
         if (QLatin1String(key) != QLatin1String("deletionUrl") && !secretReferences(content).isEmpty())
-            return badIn(QString(key), "{secret:…} can't be used here. This value is shown and saved in History, so it must not contain a stored secret.", key);
+            return bad(putgd::strings::storage::http_common::settings_field_secret(QString::fromLatin1(key)), key);
     }
     if (!integer(s["connectTimeoutMs"], 1000, 120000) || !integer(s["requestTimeoutMs"], 1000, 3600000))
-        return bad("timeouts must be within their limits, with millisecond precision.", "requestTimeoutMs");
+        return bad(putgd::strings::storage::http_common::settings_timeouts(), "requestTimeoutMs");
     return {};
 }
 
@@ -607,8 +614,8 @@ bool holdsRecognised(const QString& text, const QStringList& recognised) {
 QString sxcuFieldName(const QString& key) {
     static const QHash<QString, QString> fields{{"requestUrl", "RequestURL"}, {"responseUrl", "URL"}, {"thumbnailUrl", "ThumbnailURL"}, {"deletionUrl", "DeletionURL"},
                                                 {"errorMessage", "ErrorMessage"}, {"fileFormName", "FileFormName"}, {"parameters", "Parameters"}, {"headers", "Headers"},
-                                                {"arguments", "Arguments"}, {"secrets", "Other secret values"}, {"data", "Data"}, {"body", "Body"}, {"requestMethod", "RequestMethod"}};
-    return fields.value(key, QStringLiteral("its settings"));
+                                                {"arguments", "Arguments"}, {"secrets", putgd::strings::storage::http_common::sxcu_field_secrets()}, {"data", "Data"}, {"body", "Body"}, {"requestMethod", "RequestMethod"}};
+    return fields.value(key, putgd::strings::storage::http_common::sxcu_field_settings());
 }
 }
 QString uploaderSlug(const QString& name) {
@@ -621,7 +628,7 @@ QString uploaderSlug(const QString& name) {
     return out.left(40).isEmpty() ? QStringLiteral("uploader") : out.left(40);
 }
 QString plainHttpNote() {
-    return QStringLiteral("Plain HTTP sends files and credentials unencrypted. Turn on Allow plain HTTP for this destination to use it.");
+    return putgd::strings::storage::http_common::plain_http_note();
 }
 bool repeatsCredential(const QString& text, const QStringList& recognised) {
     if (holdsRecognised(text, recognised)) return true;
@@ -640,28 +647,36 @@ SxcuImport importSxcu(const QByteArray& json) {
     // is read by itself, never a field's JSON with its property names. A refusal names
     // the field only.
     if (out.error) {
-        if (holdsRecognised(out.error.message + QJsonDocument(out.error.details).toJson(), recognised)) out.error.message = QStringLiteral("This file cannot be used.");
+        if (holdsRecognised(out.error.message + QJsonDocument(out.error.details).toJson(), recognised)) out.error.message = putgd::strings::storage::http_common::file_cannot_be_used();
     } else {
         // field → text; asId marks the one place matched as an ID would write a credential.
-        struct Place {QString field, text;bool asId = false;};
+        // Where a credential would be stored: a field of the file (by its ShareX name), the
+        // names of its values, its Name, the destination ID made from it, or the import notes.
+        enum class Where { Field, ValueNames, Name, DestinationId, Notes };
+        struct Place {Where where; QString field, text;bool asId = false;};
         QList<Place> places;
         for (auto it = out.settings.begin(); it != out.settings.end(); ++it) {
             const auto field = sxcuFieldName(it.key());
-            if (it.value().isString()) places.append({field, it.value().toString()});
+            if (it.value().isString()) places.append({Where::Field, field, it.value().toString()});
             for (const auto& item : it.value().toArray()) {
-                if (item.isString()) places.append({field, item.toString()});
-                for (const auto* part : {"name", "value"}) if (item.toObject()[part].isString()) places.append({field, item.toObject()[part].toString()});
+                if (item.isString()) places.append({Where::Field, field, item.toString()});
+                for (const auto* part : {"name", "value"}) if (item.toObject()[part].isString()) places.append({Where::Field, field, item.toObject()[part].toString()});
             }
         }
-        for (auto it = out.secrets.cbegin(); it != out.secrets.cend(); ++it) places.append({QStringLiteral("the names of its values"), secretLabel(it.key())});
-        places.append({QStringLiteral("Name"), out.name});
-        places.append({QStringLiteral("the destination ID"), uploaderSlug(out.name), true});
-        for (const auto& note : std::as_const(out.notes)) places.append({QStringLiteral("the import notes"), note});
+        for (auto it = out.secrets.cbegin(); it != out.secrets.cend(); ++it) places.append({Where::ValueNames, {}, secretLabel(it.key())});
+        places.append({Where::Name, {}, out.name});
+        places.append({Where::DestinationId, {}, uploaderSlug(out.name), true});
+        for (const auto& note : std::as_const(out.notes)) places.append({Where::Notes, {}, note});
         // Values are matched as written; only the ID is also matched as an ID would write a
         // credential.
         for (const auto& place : std::as_const(places))
             if (place.asId ? repeatsCredential(place.text, recognised) : holdsRecognised(place.text, recognised)) {
-                out.error = sxcuError("sxcu_unsupported", "Can't import this file because it would store a credential in " + place.field + ".");
+                const auto message = place.where == Where::ValueNames ? putgd::strings::storage::http_common::credential_in_value_names()
+                                  : place.where == Where::Name ? putgd::strings::storage::http_common::credential_in_name()
+                                  : place.where == Where::DestinationId ? putgd::strings::storage::http_common::credential_in_destination_id()
+                                  : place.where == Where::Notes ? putgd::strings::storage::http_common::credential_in_notes()
+                                  : putgd::strings::storage::http_common::credential_in_field(place.field);
+                out.error = sxcuError("sxcu_unsupported", message);
                 break;
             }
     }
@@ -673,11 +688,11 @@ SxcuImport importSxcu(const QByteArray& json) {
 namespace {
 SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
     SxcuImport out;
-    if (json.size() > maximumSxcuBytes) { out.error = sxcuError("sxcu_invalid", "This file is too large to be a ShareX custom uploader (.sxcu)."); return out; }
+    if (json.size() > maximumSxcuBytes) { out.error = sxcuError("sxcu_invalid", putgd::strings::storage::http_common::file_is_too_large_to()); return out; }
     QJsonParseError parse;
     const auto document = QJsonDocument::fromJson(json, &parse);
     if (parse.error != QJsonParseError::NoError || !document.isObject()) {
-        out.error = sxcuError("sxcu_invalid", "This isn't a valid ShareX custom uploader (.sxcu). The file must contain a single JSON object.");
+        out.error = sxcuError("sxcu_invalid", putgd::strings::storage::http_common::isnt_a_valid_sharex_custom());
         return out;
     }
     // ShareX reads property names without regard to case.
@@ -695,7 +710,7 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
     const auto destination = field("DestinationType");
     if (destination.isDouble()) {
         const int flags = destination.toInt(-1);
-        if (flags < 0 || flags > 31) { out.error = sxcuError("sxcu_invalid", "This file names an unknown destination type."); return out; }
+        if (flags < 0 || flags > 31) { out.error = sxcuError("sxcu_invalid", putgd::strings::storage::http_common::file_names_an_unknown_destination()); return out; }
         const QStringList order{"imageuploader", "textuploader", "fileuploader", "urlshortener", "urlsharingservice"};
         for (int bit = 0; bit < order.size(); ++bit) if (flags & (1 << bit)) types.append(order[bit]);
     } else for (const auto& part : destination.toString().split(',', Qt::SkipEmptyParts)) types.append(part.trimmed().toLower());
@@ -705,25 +720,26 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
         if (types.contains(type)) accepts.append(kind);
     const bool shortener = types.contains("urlshortener"), sharing = types.contains("urlsharingservice");
     if (accepts.isEmpty() && (shortener || sharing)) {
-        out.error = sxcuError("sxcu_unsupported_type", QString("This file describes a %1, not an uploader. put.gd imports image, text and file uploaders only.")
-                                                          .arg(shortener && sharing ? "URL shortener and URL sharing service" : shortener ? "URL shortener" : "URL sharing service"));
+        out.error = sxcuError("sxcu_unsupported_type", shortener && sharing ? putgd::strings::storage::http_common::sxcu_shortener_and_sharing()
+                                                          : shortener ? putgd::strings::storage::http_common::sxcu_shortener()
+                                                                      : putgd::strings::storage::http_common::sxcu_sharing());
         return out;
     }
     for (const auto& type : types)
         if (!QStringList{"imageuploader", "textuploader", "fileuploader", "urlshortener", "urlsharingservice"}.contains(type)) {
-            out.error = sxcuError("sxcu_invalid", "This file names an unknown destination type.");
+            out.error = sxcuError("sxcu_invalid", putgd::strings::storage::http_common::file_names_an_unknown_destination());
             return out;
         }
     if (accepts.isEmpty()) {
         accepts = QJsonArray{"image", "text", "file"};
-        out.notes.append("The file doesn't specify a destination type, so it was imported for images, text, and files.");
-    } else if (shortener || sharing) out.notes.append("This file also defines a URL shortener or sharing service. put.gd imported only its uploader settings.");
+        out.notes.append(putgd::strings::storage::http_common::sxcu_no_type());
+    } else if (shortener || sharing) out.notes.append(putgd::strings::storage::http_common::sxcu_also_shortener());
 
     auto method = fieldText("RequestMethod").trimmed().toUpper();
     if (method.isEmpty()) method = fieldText("RequestType").trimmed().toUpper(); // before 12.4
     if (method.isEmpty()) method = "POST";
     if (!QStringList{"GET", "POST", "PUT", "PATCH"}.contains(method)) {
-        out.error = sxcuError("sxcu_unsupported", "This uploader's RequestMethod is not one put.gd supports. Use GET, POST, PUT or PATCH.");
+        out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::uploaders_requestmethod_is_not_one());
         return out;
     }
 
@@ -736,10 +752,10 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
         static const QHash<QString, QString> names{{"none", "none"}, {"multipartformdata", "multipart"}, {"formurlencoded", "form"}, {"json", "json"}, {"xml", "xml"}, {"binary", "binary"}};
         if (name.isEmpty()) body = legacy && method == "POST" ? "multipart" : "none"; // before 12.4 a POST was always a form
         else if (names.contains(name)) body = names.value(name);
-        else { out.error = sxcuError("sxcu_invalid", "This file names an unknown request body type."); return out; }
+        else { out.error = sxcuError("sxcu_invalid", putgd::strings::storage::http_common::file_names_an_unknown_request()); return out; }
     }
     if (method == "GET" && body != "none") {
-        out.notes.append("The file pairs a GET request with a body, so put.gd will send the GET without one.");
+        out.notes.append(putgd::strings::storage::http_common::sxcu_get_body());
         body = "none";
     }
 
@@ -747,17 +763,17 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
     for (const auto& value : field("RegexList").toArray()) regexList.append(value.toString());
 
     auto requestUrl = fieldText("RequestURL").trimmed();
-    if (requestUrl.isEmpty()) { out.error = sxcuError("sxcu_invalid", "This file has no RequestURL, the address uploads are sent to."); return out; }
+    if (requestUrl.isEmpty()) { out.error = sxcuError("sxcu_invalid", putgd::strings::storage::http_common::file_has_no_requesturl_the()); return out; }
     // Template text of every field, to tell the two placeholder generations apart.
     QStringList templates{requestUrl, fieldText("URL"), fieldText("ThumbnailURL"), fieldText("DeletionURL"), fieldText("ErrorMessage")};
     for (const auto* list : {"Parameters", "Headers", "Arguments"}) for (const auto& value : field(list).toObject()) templates.append(text(value));
     bool old = !version.isEmpty() && compareVersions(version, "13.7.1") <= 0;
     if (version.isEmpty()) for (const auto& value : templates) if (usesOldSyntax(value)) old = true;
     const auto migrate = [&](const QString& value) { return old ? migrateOldSyntax(value, regexList) : value; };
-    if (old) out.notes.append("Converted older $…$ placeholders to the newer syntax.");
+    if (old) out.notes.append(putgd::strings::storage::http_common::sxcu_converted());
 
     requestUrl = migrate(requestUrl);
-    if (!requestUrl.contains("://")) { requestUrl = "https://" + requestUrl; out.notes.append("Added https:// to the request URL because it had no scheme."); }
+    if (!requestUrl.contains("://")) { requestUrl = "https://" + requestUrl; out.notes.append(putgd::strings::storage::http_common::sxcu_added_https()); }
     // A query in the URL becomes parameters, as ShareX does on load. The address as
     // written is kept to look for a credential that runs across the split.
     const auto writtenRequestUrl = requestUrl;
@@ -789,10 +805,10 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
     // there ("argument 3"), a field by its ShareX name. Any text of the file could be a
     // credential, a name included.
     QHash<QString, QString> labels; // stored or unsent key → what notes call it
-    const auto placeLabel = [](const QString& list, int position) { return singular(list) + " " + QString::number(position); };
+    const auto placeLabel = [](const QString& list, int position) { return (list == "headers" ? putgd::strings::storage::http_common::label_header_at(position) : list == "parameters" ? putgd::strings::storage::http_common::label_parameter_at(position) : putgd::strings::storage::http_common::label_argument_at(position)); };
     for (const auto& [sxcuName, list] : QList<QPair<const char*, QString>>{{"Parameters", "parameters"}, {"Headers", "headers"}, {"Arguments", "arguments"}}) {
         if (!field(sxcuName).isUndefined() && !field(sxcuName).isNull() && !field(sxcuName).isObject()) {
-            out.error = sxcuError("sxcu_invalid", QString("%1 must be an object of names and values.").arg(sxcuName));
+            out.error = sxcuError("sxcu_invalid", putgd::strings::storage::http_common::sxcu_not_object(QString::fromLatin1(sxcuName)));
             return out;
         }
         QList<QPair<QString, QString>> entries;
@@ -802,8 +818,9 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
             bool replaced = false;
             for (auto& entry : entries)
                 if (entry.first == it.key()) {
-                    const auto label = placeLabel(list, int(&entry - entries.data()) + 1);
-                    if (entry.second.size() > maximumValueChars) { out.error = sxcuError("sxcu_unsupported", "The value of " + label + " is too long or has control characters."); return out; }
+                    const auto at = int(&entry - entries.data()) + 1;
+                    const auto label = placeLabel(list, at);
+                    if (entry.second.size() > maximumValueChars) { out.error = sxcuError("sxcu_unsupported", (list == "headers" ? putgd::strings::storage::http_common::sxcu_header_value_long(at) : list == "parameters" ? putgd::strings::storage::http_common::sxcu_parameter_value_long(at) : putgd::strings::storage::http_common::sxcu_argument_value_long(at))); return out; }
                     unsent.append({secretKey(list, entry.first), entry.second});
                     labels.insert(secretKey(list, entry.first), label);
                     entry.second = text(it.value());
@@ -812,31 +829,32 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
             if (!replaced) entries.append({it.key(), text(it.value())});
         }
         // Counted before anything is left out, so that rows that are not sent are bounded too.
-        if (entries.size() > maximumRows) { out.error = sxcuError("sxcu_unsupported", QString("This file has more than %1 %2.").arg(maximumRows).arg(list)); return out; }
+        if (entries.size() > maximumRows) { out.error = sxcuError("sxcu_unsupported", (list == "headers" ? putgd::strings::storage::http_common::sxcu_headers_max(maximumRows) : list == "parameters" ? putgd::strings::storage::http_common::sxcu_parameters_max(maximumRows) : putgd::strings::storage::http_common::sxcu_arguments_max(maximumRows))); return out; }
         // Arguments are form fields: other bodies have none.
         const bool sent = list != "arguments" || body == "multipart" || body == "form";
-        if (!sent && !entries.isEmpty()) out.notes.append("The file's Arguments are not sent with this request body.");
+        if (!sent && !entries.isEmpty()) out.notes.append(putgd::strings::storage::http_common::sxcu_arguments_unsent());
         QJsonArray rows;
         QSet<QString> seen;
         int position = 0;
         for (const auto& [name, raw] : std::as_const(entries)) {
             const auto label = placeLabel(list, ++position);
+            const auto valueTooLong = [&] { return (list == "headers" ? putgd::strings::storage::http_common::sxcu_header_value_long(position) : list == "parameters" ? putgd::strings::storage::http_common::sxcu_parameter_value_long(position) : putgd::strings::storage::http_common::sxcu_argument_value_long(position)); };
             labels.insert(secretKey(list, name), label);
             if (!sent || (list == "headers" && (managedHeader(name) || (name.compare("content-type", Qt::CaseInsensitive) == 0 && body != "binary")))) {
-                if (sent) out.notes.append("Left out " + label + " because put.gd sets that header automatically.");
+                if (sent) out.notes.append(putgd::strings::storage::http_common::sxcu_header_left_out(position));
                 const auto value = migrate(raw);
-                if (value.size() > maximumValueChars) { out.error = sxcuError("sxcu_unsupported", "The value of " + label + " is too long or has control characters."); return out; }
+                if (value.size() > maximumValueChars) { out.error = sxcuError("sxcu_unsupported", valueTooLong()); return out; }
                 unsent.append({secretKey(list, name), value});
                 continue;
             }
-            if (name.isEmpty() || name.size() > maximumNameChars || !controlFree(name)) { out.error = sxcuError("sxcu_invalid", "A " + singular(list) + " has an empty or unusable name."); return out; }
-            if (list == "headers" && !headerName(name)) { out.error = sxcuError("sxcu_invalid", "The " + label + " is not a valid header name."); return out; }
+            if (name.isEmpty() || name.size() > maximumNameChars || !controlFree(name)) { out.error = sxcuError("sxcu_invalid", (list == "headers" ? putgd::strings::storage::http_common::sxcu_header_name_unusable() : list == "parameters" ? putgd::strings::storage::http_common::sxcu_parameter_name_unusable() : putgd::strings::storage::http_common::sxcu_argument_name_unusable())); return out; }
+            if (list == "headers" && !headerName(name)) { out.error = sxcuError("sxcu_invalid", putgd::strings::storage::http_common::sxcu_header_name_invalid(position)); return out; }
             const auto unique = list == "headers" ? name.toLower() : name;
-            if (seen.contains(unique)) { out.error = sxcuError("sxcu_invalid", "The " + label + " appears twice."); return out; }
+            if (seen.contains(unique)) { out.error = sxcuError("sxcu_invalid", (list == "headers" ? putgd::strings::storage::http_common::sxcu_header_twice(position) : list == "parameters" ? putgd::strings::storage::http_common::sxcu_parameter_twice(position) : putgd::strings::storage::http_common::sxcu_argument_twice(position))); return out; }
             seen.insert(unique);
             const auto value = migrate(raw);
-            if (value.size() > maximumValueChars || (list == "headers" && !controlFree(value))) { out.error = sxcuError("sxcu_unsupported", "The value of " + label + " is too long or has control characters."); return out; }
-            if (!templateProblem(value, TemplateUse::Request).isEmpty()) { out.error = sxcuError("sxcu_unsupported", "The value of " + label + " uses a placeholder put.gd cannot send or has invalid placeholder syntax."); return out; }
+            if (value.size() > maximumValueChars || (list == "headers" && !controlFree(value))) { out.error = sxcuError("sxcu_unsupported", valueTooLong()); return out; }
+            if (!templateProblem(value, TemplateUse::Request).isEmpty()) { out.error = sxcuError("sxcu_unsupported", (list == "headers" ? putgd::strings::storage::http_common::sxcu_header_placeholder(position) : list == "parameters" ? putgd::strings::storage::http_common::sxcu_parameter_placeholder(position) : putgd::strings::storage::http_common::sxcu_argument_placeholder(position))); return out; }
             if (namePattern.match(value).hasMatch()) patterns = true;
             const auto plain = value.trimmed().toLower();
             // A value that is only the file name or the text placeholder holds no credential.
@@ -849,24 +867,24 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
         }
         settings[list] = rows;
     }
-    if (patterns) out.notes.append("A value uses a ShareX name pattern such as %y or %ra. put.gd will send it literally as written.");
+    if (patterns) out.notes.append(putgd::strings::storage::http_common::sxcu_name_patterns());
 
     if (body != "json" && body != "xml") {
         // A body text that is not sent is still looked for, as a row that is not sent is.
         const auto data = fieldText("Data");
-        if (data.size() > maximumDataChars) { out.error = sxcuError("sxcu_unsupported", "The file's request body text is too long."); return out; }
+        if (data.size() > maximumDataChars) { out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::the_files_request_body_text()); return out; }
         if (!data.isEmpty()) unsent.append({dataSecretKey(), data});
     } else {
         auto data = fieldText("Data");
         if (old) data.replace("$input$", "{input}", Qt::CaseInsensitive).replace("$filename$", "{filename}", Qt::CaseInsensitive);
-        if (data.size() > maximumDataChars) { out.error = sxcuError("sxcu_unsupported", "The file's request body text is too long."); return out; }
+        if (data.size() > maximumDataChars) { out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::the_files_request_body_text()); return out; }
         if (!data.isEmpty()) {
             settings["dataSecret"] = true;
             out.secrets.insert(dataSecretKey(), data);
             secretBytes += data.toUtf8().size();
         }
     }
-    if (secretBytes > maximumSecretBytes) { out.error = sxcuError("sxcu_unsupported", "The file's header, parameter and argument values are too large to store."); return out; }
+    if (secretBytes > maximumSecretBytes) { out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::the_files_header_parameter_argument()); return out; }
 
     // A credential written out again elsewhere in the file is named there, not repeated:
     // XBackBone, for one, ends its deletion URL with the upload token. Only literal text
@@ -1013,7 +1031,7 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
         deletion = opaque(deletion, "deletion-key", afterHost(deletion));
         settings["deletionUrl"] = deletion;
     }
-    if (tooManyKeys) { out.error = sxcuError("sxcu_unsupported", "The file's addresses hold more key-like values than a destination can store."); return out; }
+    if (tooManyKeys) { out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::the_files_addresses_hold_more()); return out; }
     // A key taken out of an address is a credential like any other from here on: the
     // link, its thumbnail and an error message may not repeat it.
     for (const auto& row : std::as_const(moved)) learn(secretKey(extraSecretsList(), row), out.secrets.value(secretKey(extraSecretsList(), row)), true);
@@ -1031,12 +1049,11 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
         auto held = repeated(requestUrl);
         for (const auto& label : std::as_const(across)) if (!held.contains(label)) held.append(label);
         if (!held.isEmpty()) {
-            out.error = sxcuError("sxcu_unsupported", QString("RequestURL repeats the value of %1 where put.gd cannot name it as a stored value (inside a placeholder, before the path, or across the query). "
-                                                              "Remove it from the file's RequestURL and send it as a header, parameter or argument.").arg(held.join(", ")));
+            out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::sxcu_request_url_repeats(putgd::strings::list(held, putgd::strings::Conjunction::None)));
             return out;
         }
         if (const auto deletion = repeated(settings["deletionUrl"].toString()); !deletion.isEmpty()) {
-            out.notes.append(QString("DeletionURL repeated the value of %1 where put.gd cannot name it as a stored value, and was left out.").arg(deletion.join(", ")));
+            out.notes.append(putgd::strings::storage::http_common::sxcu_deletion_url_repeats(putgd::strings::list(deletion, putgd::strings::Conjunction::None)));
             settings["deletionUrl"] = QString();
         }
         // A key taken out of a deletion URL that was then left out stays stored, unused:
@@ -1044,8 +1061,7 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
     }
     auto responseUrl = migrate(fieldText("URL"));
     if (const auto found = repeated(responseUrl); !found.isEmpty()) {
-        out.error = sxcuError("sxcu_unsupported", QString("URL repeats the value of %1. put.gd saves and shares the link, so it can't contain a credential. Remove that value from URL, "
-                                                          "or set up the destination manually with Secret turned off if it isn't a credential (such as an album or user ID).").arg(found.join(", ")));
+        out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::sxcu_url_repeats(putgd::strings::list(found, putgd::strings::Conjunction::None)));
         return out;
     }
     // Before 12.4 a ResponseType said where the link was when URL was empty.
@@ -1058,7 +1074,7 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
     for (const auto& [key, sxcuName] : QList<QPair<const char*, const char*>>{{"thumbnailUrl", "ThumbnailURL"}, {"errorMessage", "ErrorMessage"}}) {
         auto value = migrate(fieldText(sxcuName));
         if (const auto found = repeated(value); !found.isEmpty()) {
-            out.notes.append(QString("%1 repeated the value of %2 and was left out because it would be shown and saved in History.").arg(sxcuName, found.join(", ")));
+            out.notes.append(putgd::strings::storage::http_common::sxcu_field_repeats(QString::fromLatin1(sxcuName), putgd::strings::list(found, putgd::strings::Conjunction::None)));
             value.clear();
         }
         settings[key] = value;
@@ -1066,8 +1082,7 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
     // Said because no rule can tell a key from an album or a user ID of the same shape,
     // and a link that repeats a stored key is not recorded.
     if (!moved.isEmpty())
-        out.notes.append(QString("Part of an address was taken for a key and is now stored as %1. If it is an album or a user ID that the server's links repeat, "
-                                 "write it back into the address and remove it from Other secret values.").arg(moved.join(", ")));
+        out.notes.append(putgd::strings::storage::http_common::sxcu_key_moved(putgd::strings::list(moved, putgd::strings::Conjunction::None)));
     // No rule finds every key. A shorter part that mixes letters and digits stays as
     // written, and the note says where it is, never what it is.
     const auto keptParts = [&](const QString& address) {
@@ -1087,27 +1102,28 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
         }
         return positions;
     };
-    for (const auto& [key, what] : QList<QPair<const char*, QString>>{{"requestUrl", "request URL"}, {"deletionUrl", "deletion URL"}})
-        if (const auto positions = keptParts(settings[key].toString()); !positions.isEmpty())
-            out.notes.append(QString("The %1 keeps part %2 after its host as written. If that is a key, move it to Other secret values and write {secret:secrets/name} in its place.").arg(what, positions.join(" and ")));
+    if (const auto positions = keptParts(settings["requestUrl"].toString()); !positions.isEmpty())
+        out.notes.append(putgd::strings::storage::http_common::sxcu_request_url_kept_part(putgd::strings::chained(positions, putgd::strings::Conjunction::And), QStringLiteral("{secret:secrets/name}")));
+    if (const auto positions = keptParts(settings["deletionUrl"].toString()); !positions.isEmpty())
+        out.notes.append(putgd::strings::storage::http_common::sxcu_deletion_url_kept_part(putgd::strings::chained(positions, putgd::strings::Conjunction::And), QStringLiteral("{secret:secrets/name}")));
     settings[extraSecretsList()] = extra;
     // Names are kept in the configuration as written: none may repeat a credential.
     if (const auto found = holds(settings["fileFormName"].toString()); !found.isEmpty()) {
-        out.error = sxcuError("sxcu_unsupported", QString("FileFormName repeats the value of %1. It is kept in the configuration, so it cannot contain a credential.").arg(found.join(", ")));
+        out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::sxcu_form_name_repeats(putgd::strings::list(found, putgd::strings::Conjunction::None)));
         return out;
     }
     for (const auto* list : {"parameters", "headers", "arguments"})
         for (const auto& row : settings[list].toArray()) {
             const auto name = row.toObject()["name"].toString();
             if (const auto found = holds(name); !found.isEmpty()) {
-                out.error = sxcuError("sxcu_unsupported", QString("The name of the %1 repeats the value of %2. Names are kept in the configuration, so they cannot contain a credential.").arg(labelOf(secretKey(list, name)), found.join(", ")));
+                out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::sxcu_row_name_repeats(labelOf(secretKey(list, name)), putgd::strings::list(found, putgd::strings::Conjunction::None)));
                 return out;
             }
         }
     for (const auto& [key, sxcuName] : QList<QPair<const char*, const char*>>{{"responseUrl", "URL"}, {"thumbnailUrl", "ThumbnailURL"}, {"deletionUrl", "DeletionURL"}, {"errorMessage", "ErrorMessage"}}) {
         const auto value = settings[key].toString();
-        if (value.size() > maximumTemplateChars || !controlFree(value)) { out.error = sxcuError("sxcu_unsupported", QString("%1 is too long or has control characters.").arg(sxcuName)); return out; }
-        if (!templateProblem(value, TemplateUse::Response).isEmpty()) { out.error = sxcuError("sxcu_unsupported", QString("%1 uses an unsupported response placeholder or has invalid placeholder syntax.").arg(sxcuName)); return out; }
+        if (value.size() > maximumTemplateChars || !controlFree(value)) { out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::sxcu_name_is_too_has(sxcuName)); return out; }
+        if (!templateProblem(value, TemplateUse::Response).isEmpty()) { out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::sxcu_name_uses_an_unsupported(sxcuName)); return out; }
     }
 
     // Every rule but the transport one: a plain-HTTP address imports, and the destination
@@ -1117,7 +1133,7 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
     if (auto error = validateSettings(relaxed)) {
         // The rules' message can quote a name or a placeholder of the file; only the field is said.
         const auto where = sxcuFieldName(error.details["field"].toString());
-        out.error = sxcuError("sxcu_unsupported", QString("Can't import this file because its %1 value isn't supported.").arg(where));
+        out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::cant_import_file_because_its(where));
         return out;
     }
     const auto url = sampleUrl(requestUrl);
@@ -1128,8 +1144,8 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
     // fallback, as it is written in lower case and a credential may be too. The Name is
     // looked at whole, before it is shortened.
     if (!holds(out.name).isEmpty() || !holds(fieldText("Name")).isEmpty()) {
-        out.notes.append("The file's Name repeated a credential, so this destination was named Imported uploader instead.");
-        out.name = QStringLiteral("Imported uploader");
+        out.notes.append(putgd::strings::storage::http_common::sxcu_name_replaced());
+        out.name = putgd::strings::storage::http::imported_uploader();
     }
     out.settings = settings;
     return out;

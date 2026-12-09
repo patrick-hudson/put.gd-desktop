@@ -264,13 +264,18 @@ public:
     void setSavedCopy(const QString& path, quint64 revision, const RecordingConfig& config);
     QSize minimumSizeHint() const override;
     // An operational error above the viewer, kept until dismissed or a new edit.
-    void showError(const QString& message, bool retryExport = true);
+    // code and namesStep as reopen takes them.
+    void showError(const QString& message, bool retryExport = true, const QString& code = {}, bool namesStep = false);
+    // An export failure: the status says "Export failed: reason"; the details dialog, headed Export failed, says the reason alone.
+    void showExportError(const QString& reason);
     // A standing banner above the viewer (why the recording stopped); empty hides it.
     void setNotice(const QString& text);
     // Upload closes the window; a refused export brings it back with the reason. `exported`
     // {bytes, revision, format, codec}: an export its destination refused for its size; the
     // window then says that exact size and keeps Upload to that destination off.
-    void reopen(const QString& error, bool retry = true, const QJsonObject& exported = {});
+    // code is the export error's code and namesStep whether its message already says what failed (the resident's
+    // "raise"); a retryable export failure whose message doesn't is shown as "Couldn't export the recording: …".
+    void reopen(const QString& error, bool retry = true, const QJsonObject& exported = {}, const QString& code = {}, bool namesStep = false);
     // The resident's animation limits, for a warning before an export is refused.
     void setLimits(qint64 animationMaxUs, int animationMaxEdge);
     // #283: the review session method (recording.review) drives the window as a
@@ -573,6 +578,11 @@ private:
     QWidget* toolMessages_ = nullptr;
     QList<StatusEntry> shownStatus_;
     StatusEntry message_;
+    // The error without its heading, for the details dialog (showExportError); empty for other errors.
+    QString messageDetail_;
+    // The shown error's code and whether its message names the failed step (reopen); empty and false otherwise.
+    QString messageCode_;
+    bool messageNamesStep_ = false;
     QPointer<QMessageBox> discard_;
     QToolButton *select_ = nullptr, *cut_ = nullptr, *redact_ = nullptr, *blur_ = nullptr, *undo_ = nullptr, *redo_ = nullptr, *pictureZoom_ = nullptr, *editsToggle_ = nullptr;
     QToolButton *play_ = nullptr, *previousFrame_ = nullptr, *nextFrame_ = nullptr, *timelineZoom_ = nullptr, *skimToggle_ = nullptr, *snapToggle_ = nullptr, *playSpeed_ = nullptr;

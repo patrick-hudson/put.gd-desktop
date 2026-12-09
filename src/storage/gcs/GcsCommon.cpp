@@ -2,6 +2,7 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QUrl>
+#include "putgd/strings/storage.h"
 
 namespace putgd::gcs {
 namespace {
@@ -120,32 +121,32 @@ bool validBucketName(const QString& name) {
 }
 
 Error validateSettings(const QJsonObject& s) {
-    const auto bad = [](const QString& what, const QString& field = {}) {
+    const auto bad = [](const QString& message, const QString& field = {}) {
         QJsonObject details;
         if (!field.isEmpty()) details["field"] = field;
-        return Error{QStringLiteral("gcs_settings_invalid"), QStringLiteral("Invalid Google Cloud Storage settings: ") + what, details};
+        return Error{QStringLiteral("gcs_settings_invalid"), message, details};
     };
-    if (QStringList(s.keys()) != QStringList(defaults().keys())) return bad(QStringLiteral("missing or unsupported fields."));
+    if (QStringList(s.keys()) != QStringList(defaults().keys())) return bad(putgd::strings::storage::gcs_common::settings_fields());
     if (!s["bucket"].isString() || !validBucketName(s["bucket"].toString()))
-        return bad(QStringLiteral("enter a valid bucket name (3–63 lowercase letters, digits, hyphens, or underscores; dotted domain names up to 222 characters)."), QStringLiteral("bucket"));
+        return bad(putgd::strings::storage::gcs_common::settings_bucket(), QStringLiteral("bucket"));
     const auto prefix = s["objectPrefix"].toString();
     static const QRegularExpression control(QStringLiteral("[\\x00-\\x1f\\x7f\\\\]"));
     if (!s["objectPrefix"].isString() || prefix.toUtf8().size() > 900 || prefix.startsWith(QLatin1Char('/')) ||
         prefix.contains(control) || prefix.contains(QLatin1String("//")) ||
         hasDotSegment(prefix) || prefix.startsWith(QLatin1String(".well-known/acme-challenge/")))
-        return bad(QStringLiteral("Folder in bucket is too long or has unsupported characters."), QStringLiteral("objectPrefix"));
-    if (!allowedApiUrl(s["apiUrl"])) return bad(QStringLiteral("the API address must be https://storage.googleapis.com."), QStringLiteral("apiUrl"));
+        return bad(putgd::strings::storage::gcs_common::settings_folder(), QStringLiteral("objectPrefix"));
+    if (!allowedApiUrl(s["apiUrl"])) return bad(putgd::strings::storage::gcs_common::settings_api_url(), QStringLiteral("apiUrl"));
     const auto mode = s["linkMode"].toString();
     if (mode != QLatin1String("public") && mode != QLatin1String("signed"))
-        return bad(QStringLiteral("links are public or signed."), QStringLiteral("linkMode"));
+        return bad(putgd::strings::storage::gcs_common::settings_link_mode(), QStringLiteral("linkMode"));
     if (!integer(s["linkValidityDays"], 1, maximumLinkDays))
-        return bad(QStringLiteral("Links must last 1 to 7 days."), QStringLiteral("linkValidityDays"));
+        return bad(putgd::strings::storage::gcs_common::settings_link_days(), QStringLiteral("linkValidityDays"));
     if (!s["publicUrlBase"].isNull() && !serviceUrl(s["publicUrlBase"]))
-        return bad(QStringLiteral("Link domain must be an HTTPS URL."), QStringLiteral("publicUrlBase"));
+        return bad(putgd::strings::storage::gcs_common::settings_link_domain(), QStringLiteral("publicUrlBase"));
     if (!s["storageClass"].isString() || !storageClasses().contains(s["storageClass"].toString()))
-        return bad(QStringLiteral("Storage class must be Bucket default, Standard, Nearline, Coldline, or Archive."), QStringLiteral("storageClass"));
+        return bad(putgd::strings::storage::gcs_common::settings_storage_class(), QStringLiteral("storageClass"));
     if (!integer(s["connectTimeoutMs"], 1000, 120000) || !integer(s["requestTimeoutMs"], 1000, 3600000))
-        return bad(QStringLiteral("Timeouts must be within their limits, with millisecond precision."));
+        return bad(putgd::strings::storage::gcs_common::settings_timeouts());
     return {};
 }
 
@@ -221,22 +222,22 @@ std::optional<ServiceAccount> parseServiceAccountJson(const QString& jsonText, b
         return std::nullopt;
     };
     const QByteArray bytes = jsonText.toUtf8();
-    if (bytes.trimmed().isEmpty()) return fail(QStringLiteral("Provide a Google Cloud Service Account JSON key."));
+    if (bytes.trimmed().isEmpty()) return fail(putgd::strings::storage::gcs_common::provide_a_google_cloud_service());
     if (bytes.size() > maximumServiceAccountJsonBytes)
-        return fail(QStringLiteral("The Service Account JSON key is too large (maximum 32 KB)."));
+        return fail(putgd::strings::storage::gcs_common::the_service_account_json_key());
     QJsonParseError parse;
     const auto doc = QJsonDocument::fromJson(bytes, &parse);
     if (parse.error != QJsonParseError::NoError || !doc.isObject())
-        return fail(QStringLiteral("The Service Account key must be valid JSON."));
+        return fail(putgd::strings::storage::gcs_common::the_service_account_key_must());
     const auto obj = doc.object();
     if (obj["type"].toString() != QLatin1String("service_account"))
-        return fail(QStringLiteral("The JSON key must have \"type\": \"service_account\"."));
+        return fail(putgd::strings::storage::gcs_common::the_json_key_must_have());
     const auto email = obj["client_email"].toString().trimmed();
     if (email.isEmpty() || email.size() > 320 || !email.contains(QLatin1Char('@')))
-        return fail(QStringLiteral("The Service Account JSON key is missing a valid client_email."));
+        return fail(putgd::strings::storage::gcs_common::the_service_account_json_key_2());
     for (const QChar c : email) {
         if (c.isSpace() || c.unicode() < 0x21 || c.unicode() == 0x7f)
-            return fail(QStringLiteral("The Service Account JSON key has an invalid client_email."));
+            return fail(putgd::strings::storage::gcs_common::the_service_account_json_key_3());
     }
     const auto key = obj["private_key"].toString();
     const QString dash = QStringLiteral("-----");
@@ -247,24 +248,24 @@ std::optional<ServiceAccount> parseServiceAccountJson(const QString& jsonText, b
     const bool pkcs8 = hasPemEnvelope(QLatin1String("PRIVATE KEY"));
     const bool pkcs1 = hasPemEnvelope(QLatin1String("RSA PRIVATE KEY"));
     if (!pkcs8 && !pkcs1)
-        return fail(QStringLiteral("The Service Account JSON key is missing a valid PEM private_key."));
+        return fail(putgd::strings::storage::gcs_common::the_service_account_json_key_4());
     const auto tokenUri = obj.contains(QLatin1String("token_uri")) && !obj["token_uri"].toString().isEmpty()
                               ? obj["token_uri"].toString()
                               : QStringLiteral("https://oauth2.googleapis.com/token");
     if (!allowedTokenUri(tokenUri, allowLoopbackTokenUri))
-        return fail(QStringLiteral("The Service Account JSON key has an unsupported token_uri."));
+        return fail(putgd::strings::storage::gcs_common::the_service_account_json_key_5());
     return ServiceAccount{email, key, tokenUri};
 }
 
 Error namedCredentials(const QJsonObject& profile, const QMap<QString, QString>& values, QStringList* names) {
     if (profile["provider"].toString() != providerId)
-        return {QStringLiteral("credential_invalid"), QStringLiteral("Not a Google Cloud Storage destination."), {}};
+        return {QStringLiteral("credential_invalid"), putgd::strings::storage::gcs_common::not_a_google_cloud_storage(), {}};
     if (names) *names = {serviceAccountKey()};
     if (values.isEmpty()) return {};
     const bool allowLoopback = isLoopbackUrl(profile["settings"].toObject()["apiUrl"].toString());
     for (auto it = values.cbegin(); it != values.cend(); ++it) {
         if (it.key() != serviceAccountKey())
-            return {QStringLiteral("credential_invalid"), QStringLiteral("Unknown credential field for Google Cloud Storage."), {}};
+            return {QStringLiteral("credential_invalid"), putgd::strings::storage::gcs_common::unknown_credential_field_google_cloud(), {}};
         Error e;
         if (!parseServiceAccountJson(it.value(), allowLoopback, &e)) return e;
     }

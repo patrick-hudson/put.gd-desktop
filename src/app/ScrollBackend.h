@@ -3,6 +3,7 @@
 #include <QJsonObject>
 #include <QString>
 #include <functional>
+#include "putgd/strings/resident.h"
 
 namespace putgd {
 namespace scroll {
@@ -124,7 +125,7 @@ public:
     void control(const QString&, const QString&, const QJsonObject&, Reply reply) override { reply(unavailable(), {}); }
     void discard(const QString&) override {}
 private:
-    Error unavailable() const { return {"scroll_unavailable", "Scrolling capture is not available on this installation", {{"reason", reason_}}}; }
+    Error unavailable() const { return {"scroll_unavailable", putgd::strings::resident::scroll_backend::scrolling_capture_is_not_available(), {{"reason", reason_}}}; }
     QString reason_;
 };
 }

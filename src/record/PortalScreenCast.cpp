@@ -12,6 +12,7 @@
 #include <QDBusUnixFileDescriptor>
 #include <QPointer>
 #include <unistd.h>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
@@ -77,7 +78,7 @@ void PortalScreenCast::request(const QString& method, const QList<QVariant>& arg
         const QDBusPendingReply<QDBusObjectPath> reply = *watcher;
         if (reply.isError()) {
             sink->deleteLater();
-            guard->fail({"recording_portal_failed", QStringLiteral("%1 failed: %2").arg(method, reply.error().message()), {{"method", method}}});
+            guard->fail({"recording_portal_failed", putgd::strings::record::portal_screen_cast::method_failed_message(method, reply.error().message()), {{"method", method}}});
         }
     });
 }
@@ -88,16 +89,16 @@ void PortalScreenCast::fail(const Error& error) {
 }
 
 void PortalScreenCast::start(quint32 sourceTypes, const QString& restoreToken, Done done) {
-    if (done_ || !session_.isEmpty()) { done({"recording_state", "A portal session is already open", {}}, {}); return; }
+    if (done_ || !session_.isEmpty()) { done({"recording_state", putgd::strings::record::portal_screen_cast::a_portal_session_is_already(), {}}, {}); return; }
     done_ = std::move(done);
     sessionToken_ = token();
     QPointer<PortalScreenCast> guard(this);
     debugLog(QStringLiteral("portal: CreateSession types=%1").arg(sourceTypes));
     request("CreateSession", {}, {{"session_handle_token", sessionToken_}}, [guard, sourceTypes, restoreToken](quint32 code, QVariantMap results) {
         if (!guard) return;
-        if (code != 0) { guard->fail({"recording_portal_failed", "The portal refused to create a screen cast session", {{"code", int(code)}}}); return; }
+        if (code != 0) { guard->fail({"recording_portal_failed", putgd::strings::record::portal_screen_cast::the_portal_refused_to_create(), {{"code", int(code)}}}); return; }
         guard->session_ = results.value("session_handle").toString();
-        if (guard->session_.isEmpty()) { guard->fail({"recording_portal_failed", "The portal returned no session handle", {}}); return; }
+        if (guard->session_.isEmpty()) { guard->fail({"recording_portal_failed", putgd::strings::record::portal_screen_cast::the_portal_returned_no_session(), {}}); return; }
         QJsonObject facts;
         available(facts);
         const quint32 cursorModes = quint32(facts["cursorModes"].toInt());
@@ -108,21 +109,21 @@ void PortalScreenCast::start(quint32 sourceTypes, const QString& restoreToken, D
         debugLog("portal: SelectSources");
         guard->request("SelectSources", {QVariant::fromValue(QDBusObjectPath(guard->session_))}, options, [guard](quint32 code, QVariantMap) {
             if (!guard) return;
-            if (code == 1) { guard->fail({"cancelled", "Screen sharing was cancelled before recording started.", {}}); return; }
-            if (code != 0) { guard->fail({"recording_portal_failed", "The portal refused the requested sources", {{"code", int(code)}}}); return; }
+            if (code == 1) { guard->fail({"cancelled", putgd::strings::record::portal_screen_cast::screen_sharing_was_cancelled_before(), {}}); return; }
+            if (code != 0) { guard->fail({"recording_portal_failed", putgd::strings::record::portal_screen_cast::the_portal_refused_the_requested(), {{"code", int(code)}}}); return; }
             debugLog("portal: Start (the compositor shows its picker)");
             guard->request("Start", {QVariant::fromValue(QDBusObjectPath(guard->session_)), QString()}, {}, [guard](quint32 code, QVariantMap results) {
                 if (!guard) return;
-                if (code == 1) { guard->fail({"cancelled", "Screen sharing was cancelled before recording started.", {}}); return; }
-                if (code != 0) { guard->fail({"recording_portal_failed", "Screen sharing did not start", {{"code", int(code)}}}); return; }
+                if (code == 1) { guard->fail({"cancelled", putgd::strings::record::portal_screen_cast::screen_sharing_was_cancelled_before(), {}}); return; }
+                if (code != 0) { guard->fail({"recording_portal_failed", putgd::strings::record::portal_screen_cast::screen_sharing_did_not_start(), {{"code", int(code)}}}); return; }
                 Result result;
                 result.streams = parseStreams(results.value("streams"));
                 result.restoreToken = results.value("restore_token").toString();
-                if (result.streams.isEmpty()) { guard->fail({"recording_portal_failed", "The portal shared no stream", {}}); return; }
+                if (result.streams.isEmpty()) { guard->fail({"recording_portal_failed", putgd::strings::record::portal_screen_cast::the_portal_shared_no_stream(), {}}); return; }
                 QDBusMessage call = QDBusMessage::createMethodCall(portalService, portalPath, screenCastInterface, "OpenPipeWireRemote");
                 call.setArguments({QVariant::fromValue(QDBusObjectPath(guard->session_)), QVariantMap{}});
                 const QDBusReply<QDBusUnixFileDescriptor> remote = QDBusConnection::sessionBus().call(call, QDBus::Block, 15000);
-                if (!remote.isValid() || !remote.value().isValid()) { guard->fail({"recording_portal_failed", "The portal gave no PipeWire connection: " + remote.error().message(), {}}); return; }
+                if (!remote.isValid() || !remote.value().isValid()) { guard->fail({"recording_portal_failed", putgd::strings::record::portal_screen_cast::the_portal_gave_no_pipewire_connection(remote.error().message()), {}}); return; }
                 result.fd = ::dup(remote.value().fileDescriptor());
                 debugLog(QStringLiteral("portal: stream node=%1 size=%2x%3 at %4,%5 type=%6").arg(result.streams[0].node).arg(result.streams[0].size.width()).arg(result.streams[0].size.height()).arg(result.streams[0].position.x()).arg(result.streams[0].position.y()).arg(result.streams[0].sourceType));
                 if (auto done = std::exchange(guard->done_, {})) done({}, result);
@@ -137,7 +138,7 @@ void PortalScreenCast::close() {
     QDBusConnection::sessionBus().asyncCall(call, 5000);
     debugLog("portal: session closed");
     session_.clear();
-    if (auto done = std::exchange(done_, {})) done({"cancelled", "Screen sharing was cancelled before recording started.", {}}, {});
+    if (auto done = std::exchange(done_, {})) done({"cancelled", putgd::strings::record::portal_screen_cast::screen_sharing_was_cancelled_before(), {}}, {});
 }
 
 QList<PortalScreenCast::Stream> PortalScreenCast::parseStreams(const QVariant& value) {

@@ -17,6 +17,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 APP_RUN = ROOT / "packaging/appimage/AppRun"
 sys.path.insert(0, str(ROOT / "tools/releases"))
+sys.path.insert(0, str(ROOT / "tools/strings"))
+import generate  # noqa: E402  (the catalog's generator, as the build runs it)
 spec = importlib.util.spec_from_file_location("portable_appimage", ROOT / "tools/releases/portable_appimage.py")
 portable = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(portable)
@@ -40,6 +42,10 @@ class AppRunTest(unittest.TestCase):
         for name in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE", "APPIMAGE"):
             self.env.pop(name, None)
         self.write(self.root / "bin/kbuildsycoca6", "#!/bin/sh\nexit 0\n")
+        # AppRun's English, where the image carries it.
+        strings = self.app / "usr/share/putgd/strings/strings.sh"
+        strings.parent.mkdir(parents=True)
+        strings.write_text(generate.sh_module(generate.load(ROOT / "src/strings/en")))
 
     def write(self, path, data):
         path.write_text(data)
@@ -405,6 +411,24 @@ class WindowIconAuditTest(unittest.TestCase):
 
     def test_apprun_names_the_audited_icon(self):
         self.assertIn("$appdir/" + portable.WINDOW_ICON, APP_RUN.read_text())
+
+
+class ShellStringsAuditTest(unittest.TestCase):
+    """AppRun's English must be inside the image, where AppRun sources it."""
+
+    def test_generated_strings_are_accepted_and_missing_ones_rejected(self):
+        with tempfile.TemporaryDirectory(prefix="pgstr-") as directory:
+            appdir = Path(directory)
+            with self.assertRaisesRegex(ValueError, "strings.sh"):
+                portable.audit_shell_strings(appdir)
+            strings = appdir / "usr/share/putgd/strings/strings.sh"
+            strings.parent.mkdir(parents=True)
+            strings.write_text("# not the generated file\n")
+            with self.assertRaisesRegex(ValueError, "strings.sh"):
+                portable.audit_shell_strings(appdir)
+            strings.write_text(generate.sh_module(generate.load(ROOT / "src/strings/en")))
+            self.assertEqual(portable.audit_shell_strings(appdir), "usr/share/putgd/strings/strings.sh")
+            self.assertIn('"$appdir/usr/share/putgd/strings/strings.sh"', APP_RUN.read_text())
 
 
 class DeploymentRejectionTest(unittest.TestCase):

@@ -1,6 +1,7 @@
 #include "SessionProtocol.h"
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include "putgd/strings/cli.h"
 
 namespace putgd::SessionProtocol {
 namespace {
@@ -49,7 +50,7 @@ bool decodeReply(const QByteArray& frame, const QString& wireId, Error& error, Q
 }
 
 Error invalidResponse(bool submitted) {
-    return {"invalid_response", "Received an invalid response from put.gd.",
+    return {"invalid_response", putgd::strings::cli::session_protocol::received_an_invalid_response_from(),
             submitted ? QJsonObject{{"outcomeUnknown", true}} : QJsonObject{}};
 }
 }
