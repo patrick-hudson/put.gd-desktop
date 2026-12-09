@@ -11,13 +11,14 @@ Branch `strings/integration-fixes` from `origin/strings/integration` (269c9c86d)
 | 4 | Remove `ByteSize::labels` | done: no caller left after the storage merge |
 | 5 | Recording bar title `translate=false` | done: core.recording_model.control_bar_title |
 | 6 | Export errors keyed on `error.code` | done |
-| 7 | Two Settings comparisons | |
+| 7 | Two Settings comparisons | done |
 | 8 | Sentence surgery | |
 | 9 | `migrate.py` include placement and ids | |
 | a | `Ui::railWidth()` from catalog entries | |
 | b | `CommandText` output rows as fields | |
 | c | SettingsWindow chooser failure uses `FileDialog::Result::clause` | |
 | d | PageComposer destination check full stop (with 8) | |
+| e | GNOME extension copy refreshed on any bundled file change | |
 
 ## 1. Thousands separators
 - generate.py: param type `number` (C++ only), filled by `detail::localNumber` = `QLocale().toString`;
@@ -71,3 +72,13 @@ covers platform and ui too: no nightly site there grouped a count with `QLocale(
   say "upload" or "export") never get it.
 - libc/FFmpeg phrases ("No space left", "Permission denied") are still parsed: external text.
 - test_review_window_actions `exportErrorsAreHeadedByTheirCode`.
+
+## 7. Settings comparisons
+- History retention's Forever choice: the field's `forever` property, set when the choice puts its words in the field
+  (or the combo lands on it), cleared by any other text; `showsForever` reads it. The reset button reruns when the
+  combo changes on its own. Typing the words "Keep forever" by hand no longer counts as the choice.
+- Custom uploader import: renames the destination only while it still has the name Add destination gave it
+  (`defaultNamed_`, cleared by any change of the name). A saved destination that happens to be called "Custom
+  uploader", or one whose name was typed back to it, keeps its name.
+- Tests: test_settings_advanced `retentionForeverFollowsTheChoiceNotItsWords`, test_settings_destination_drafts
+  `customUploaderImportNamesOnlyAFreshDestination`.

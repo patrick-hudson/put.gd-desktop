@@ -293,6 +293,8 @@ private:
  // "Other uploads go to" for the shown destination when it takes only some types; the destination an
  // Add another destination… started from, and the new one to link to it once the file has both.
  OtherUploadsCard* otherUploads_=nullptr;QString otherUploadsAddFor_,linkHost_,linkNew_;
+ // The destination Add destination just created and named with its type's defaultName, until its name changes.
+ QString defaultNamed_;
  void refreshOtherUploads();
  void finishOtherUploadsLink();
  class EncryptedLinksPanel* encryptPanel_=nullptr;QWidget* encryptSection_=nullptr;void loadEncryptPanel(bool edited);QString revealEncryptFor_,revealEncryptFocus_;void revealEncryptedLinks();QString revealOtherUploadsFor_;void revealOtherUploads();std::function<void(Error,QJsonObject)> encryptTestReply_;QString encryptTestFor_;QHash<QString,QJsonObject> testOutcomes_;QString sftpInspected_;void inspectSftp();QString sftpInspectKey()const;

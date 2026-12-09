@@ -4,6 +4,20 @@ class SettingsGui:public SettingsGuiFixture {
 private slots:
  // #158: a diagnostics package (logs and history) is uploaded only when Upload is
  // ticked for that save; the box never starts ticked, so a plain Save stays local.
+ // History retention's Forever choice is known by the state the choice leaves, never by the words in the field.
+ void retentionForeverFollowsTheChoiceNotItsWords(){
+  QTemporaryDir dir;ProviderRegistry providers;auto provider=std::make_shared<test::OpaqueProvider>();providers.add("opaque",provider);
+  SettingsService service(dir.filePath("config.json"),[&](auto id,auto value){return providers.validate(id,value);});QVERIFY(service.save(test::configuration(dir.path()),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
+  auto* combo=window.findChild<QComboBox*>("historyRetentionChoice");auto* edit=window.findChild<QLineEdit*>("historyRetentionDays");QVERIFY(combo&&edit);
+  const auto stored=[&]{return service.document()["retention"].toObject().value("historyRetentionDays");};
+  const auto pick=[&](int index){combo->setCurrentIndex(index);emit combo->activated(index);QVERIFY(window.settings()->flushAutosave());};
+  pick(combo->findData("30"));PUTGD_TRY_COMPARE(stored().toInteger(),qint64(30));QVERIFY(!edit->property("forever").toBool());
+  pick(0);PUTGD_TRY_VERIFY(stored().isNull()||stored().isUndefined());QVERIFY(edit->property("forever").toBool());QCOMPARE(edit->text(),combo->itemText(0));
+  edit->setText("90");QVERIFY(!edit->property("forever").toBool());
+  // An emptied field is Forever again, as the choice shows it.
+  edit->setText({});QVERIFY(edit->property("forever").toBool());QCOMPARE(combo->currentIndex(),0);
+ }
  void diagnosticsPackageOffersAWorkingUpload(){
   QTemporaryDir dir;logging::open(dir.filePath("state/logs"),{},"putgd-test");auto closeLog=qScopeGuard([]{logging::close();});
   logging::info(logApp(),"Synthetic diagnostics record");logging::flush();
