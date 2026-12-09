@@ -233,11 +233,13 @@ runs the user's own `ssh` and keeps that connection for a destination's requests
 privately packaged `putgd-proton-runtime`, with account operations serialized by
 the provider. One runtime process serves an operation's name check, upload and
 link (`StorageProvider::openSession`, held with the destination lease on the
-operation's thread); other Proton requests start one each. That process starts
+operation's thread); other Proton requests start one each, or take a kept one
+(History). That process starts
 when the action is invoked (`StorageProvider::anticipate`) and is handed to the
 operation's thread, which is why it is not a QProcess. An operation invoked
 while another's session has the account takes over that session's process when
-it ends. The runtime sends its API requests on one HTTP/2 connection it chose
+it ends; with none waiting, the process is kept for the next action for 90
+seconds and then ends ([memory strategy](memory-strategy.md)). The runtime sends its API requests on one HTTP/2 connection it chose
 as the fastest of several, and falls back to its ordinary client whenever that
 connection is unavailable or fails; an upload request tells it whether a link
 follows (`UploadRequest::linkFollows`) and which storage host the account last

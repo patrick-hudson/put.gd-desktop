@@ -33,7 +33,7 @@ The resident keeps these costs in temporary helpers:
 | Recording, review, GStreamer and FFmpeg | `putgd-record` |
 | Text and QR code recognition: Tesseract, Leptonica and ZXing-cpp | `putgd-ocr`, one job then exit ([text recognition](text-recognition.md#bounds-and-budgets)) |
 | AWS SDK/module and TLS | `putgd-s3-worker`, per Linux driver call; while any upload operation runs, kept per lane, and released as each lane goes idle after the last one ends |
-| Native B2 HTTP; Google Cloud Storage JSON API and OpenSSL signing; Dropbox API v2 and OAuth2 PKCE; Google Drive API v3 and OAuth2 PKCE; Catbox and Litterbox HTTP; Imgur through the user's browser; custom uploader HTTP; Nextcloud and WebDAV HTTP; SFTP over the user's ssh; Proton SDK/account work | `putgd-b2-worker`; `putgd-gcs-worker`; `putgd-dropbox-worker`; `putgd-gdrive-worker`; `putgd-catbox-worker`; `putgd-imgur-worker` (with the browser's process group as its child, about 0.45–0.8 GB PSS for 4–8 s per upload, ended with the request); `putgd-http-worker`; `putgd-webdav-worker`; `putgd-sftp-worker` (with `ssh` as its child); `putgd-proton-runtime` |
+| Native B2 HTTP; Google Cloud Storage JSON API and OpenSSL signing; Dropbox API v2 and OAuth2 PKCE; Google Drive API v3 and OAuth2 PKCE; Catbox and Litterbox HTTP; Imgur through the user's browser; custom uploader HTTP; Nextcloud and WebDAV HTTP; SFTP over the user's ssh; Proton SDK/account work | `putgd-b2-worker`; `putgd-gcs-worker`; `putgd-dropbox-worker`; `putgd-gdrive-worker`; `putgd-catbox-worker`; `putgd-imgur-worker` (with the browser's process group as its child, about 0.45–0.8 GB PSS for 4–8 s per upload, ended with the request); `putgd-http-worker`; `putgd-webdav-worker`; `putgd-sftp-worker` (with `ssh` as its child); `putgd-proton-runtime` (kept 90 s after an upload, below) |
 | Update network checks and AppImage installation | short-lived `putgd-cli` |
 
 GNOME retains its authenticated Shell bridge. Native tray menus are rendered by
@@ -54,6 +54,19 @@ Finished rasters, previews and helper processes drain with their work. Clipboard
 ownership is an intentional exception: local-only image bytes remain available
 for independent paste, and bounded incremental transfers can retain earlier
 versions until completion or deadline. Those bytes count in the measured workload.
+
+A Proton Drive helper is the other exception. After an upload, the
+`putgd-proton-runtime` process that served it stays signed in for 90 seconds
+(`ProtonProvider::KeptHelperMs`) and then ends by itself; quitting ends it at
+once. It is about 83 MiB PSS (Debian 13), kept because the next capture or
+upload skips a start of about 1.2 seconds: on live Proton Drive a second
+64 KiB upload linked in 2.36 s instead of 3.48 s (medians), with no gain shown
+for 3 to 5 MB files. So Proton work has drained only when that helper has
+ended, and an idle or settled window that follows Proton work starts after
+[`wait_proton_helpers.py`](../../tests/performance/wait_proton_helpers.py)
+passes (the P6 recipe in the
+[relink replay](../../tools/proton/native_relink/README.md)). The rules are in
+the [Proton runtime README](../../tools/proton/README.md).
 
 On glibc, `applyResidentAllocatorPolicy` fixes `M_MMAP_THRESHOLD` at 128 KiB and
 `M_ARENA_MAX` at one before application construction. The editor helper uses the
