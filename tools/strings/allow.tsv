@@ -27,3 +27,4 @@ integrations/gnome/extension.js	b6692e29c0835a1a838248a76a843139444be133	frame i
 integrations/gnome/extension.js	69a99f9e0471ecc44a9c1231c9a913f5432bfd87	file path
 integrations/gnome/extension.js	79cbc5eb672a54c2b82572afd52f2a6a4f85e598	D-Bus method, property or signal name
 integrations/gnome/extension.js	bc5de071a8adc9ea913c6f9e5f0005a2d40cc14d	D-Bus method, property or signal name
+src/filemanager/peony-menu.cpp	b55c4dfb0f2d203cde6e18caecdd1072b51c85ea	the Peony plugin's name: Peony keys plugins by it and matches putgd-peony.json's name, an identity

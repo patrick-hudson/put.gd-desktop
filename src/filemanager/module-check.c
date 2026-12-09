@@ -72,7 +72,7 @@ int main(int argc, char **argv) {
   GList *items = fm_menu_provider_get_file_items(provider, files);
   CHECK(g_list_length(items) == 2, "expected two menu items, got %u", g_list_length(items));
   // Upload with put.gd, then Upload encrypted with put.gd, each with the same icon.
-  const char *labels[] = {PUTGD_FM_LABEL, PUTGD_FM_ENCRYPTED_LABEL}, *names[] = {"PutgdMenu::Upload", "PutgdMenu::UploadEncrypted"};
+  const char *labels[] = {PUTGD_STR_FILEMANAGER_MENU_UPLOAD, PUTGD_STR_FILEMANAGER_MENU_UPLOAD_ENCRYPTED}, *names[] = {"PutgdMenu::Upload", "PutgdMenu::UploadEncrypted"};
   GString *json = g_string_new(NULL);
   int index = 0;
   for(GList *entry = items; entry; entry = entry->next, ++index) {
