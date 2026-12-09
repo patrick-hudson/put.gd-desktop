@@ -731,7 +731,7 @@ void EditorWindow::refresh(){
  {
   // Pixelation is the same visual effect as blur, with the same warning.
   auto* radius=static_cast<BlurRadius*>(blurRow_);const auto name=pixelate?putgd::strings::editor::editor_window::block_size():putgd::strings::editor::editor_window::blur_radius();
-  if(radius->label()->text()!=name){radius->label()->setText(name);strengthValue_->setAccessibleName(name);strength_->setAccessibleName(name);
+  if(const auto shown=radius->property("pixelateLabel");!shown.isValid()||shown.toBool()!=pixelate){radius->setProperty("pixelateLabel",pixelate);radius->label()->setText(name);strengthValue_->setAccessibleName(name);strength_->setAccessibleName(name);
    const auto description=putgd::strings::editor::editor_window::name_in_image_pixels_minimum(name, editor::EditDocument::minimumBlur, editor::EditDocument::maximumBlur);strengthValue_->setAccessibleDescription(description);strengthValue_->setToolTip(description);strength_->setAccessibleDescription(description);}
   blurWarning_->findChild<QLabel*>("editorToolWarning")->setText(pixelate?putgd::strings::editor::editor_window::pixelated_text_can_sometimes_be():Ui::blurWarningText());
  }
