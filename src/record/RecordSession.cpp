@@ -266,7 +266,7 @@ void RecordSession::command(const QString& command, const QJsonObject& params, R
     if (command == "raise") {
         barHidden_ = false;
         if (bar_) { if (reviewing()) bar_->hide(); else { bar_->show(); bar_->raise(); } }
-        if (review_) review_->reopen(params["error"].toString(), params["retry"].toBool(true), params["export"].toObject());
+        if (review_) review_->reopen(params["error"].toString(), params["retry"].toBool(true), params["export"].toObject(), params["code"].toString(), params["namesStep"].toBool());
         reply({}, {});
         return;
     }
@@ -1046,7 +1046,7 @@ void RecordSession::exportClip(const QJsonObject& params, Reply reply) {
     request.canvas = resolved_.canvas;
     auto configJson = params["config"].toObject();
     for (const auto* key : {"mime", "budgetBytes"}) configJson.remove(key);
-    if (!parseEdit(params["edit"].toObject(), request.edit) || request.output.isEmpty() || recording::parseConfig(configJson, request.config)) { reply({"invalid_request", putgd::strings::record::record_session::invalid_request(), {}}, {}); return; }
+    if (!parseEdit(params["edit"].toObject(), request.edit) || request.output.isEmpty() || recording::parseConfig(configJson, request.config)) { reply({"invalid_request", putgd::strings::record::record_session::invalid_request(), {{"namesStep", true}}}, {}); return; }
     // The clip's one track holds whatever was captured; an export keeps it or drops it whole.
     const bool keep = effectiveAudio(request.config, audioCaptured_, request.config.audio.any());
     request.config.audio.system = keep && capturedSystem_;

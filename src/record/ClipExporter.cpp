@@ -1156,7 +1156,8 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
     result.durationUs = av_rescale_q(lastPts + 1, video.context->time_base, microseconds);
     result.videoEncoder = video.name;
     result.size = outputSize;
-    if (result.bytes < 1) return {"recording_export_failed", putgd::strings::record::clip_exporter::the_produced_no_file(), {}};
+    // namesStep: the message already says the export failed, so the review shows it as it is (ReviewWindow::refreshStatus).
+    if (result.bytes < 1) return {"recording_export_failed", putgd::strings::record::clip_exporter::the_produced_no_file(), {{"namesStep", true}}};
     return {};
 }
 

@@ -10,7 +10,7 @@ Branch `strings/integration-fixes` from `origin/strings/integration` (269c9c86d)
 | 3 | One list helper | done |
 | 4 | Remove `ByteSize::labels` | done: no caller left after the storage merge |
 | 5 | Recording bar title `translate=false` | done: core.recording_model.control_bar_title |
-| 6 | Export errors keyed on `error.code` | |
+| 6 | Export errors keyed on `error.code` | done |
 | 7 | Two Settings comparisons | |
 | 8 | Sentence surgery | |
 | 9 | `migrate.py` include placement and ids | |
@@ -57,3 +57,17 @@ covers platform and ui too: no nightly site there grouped a count with `QLocale(
   most), ReviewWindow zoom levels, EditorWindow redactText categories, PageComposer names and changed parts
   (`ui.page_composer.list.last` removed; `list.more`, "and N more", stays its own entry).
 - The tray's three-action "A, B or C" change (was "A or B or C") is now justified on core.list.or_end.
+
+## 6. Export errors
+- RecordingService's "raise" sends `code`, and `namesStep` when the error's details carry it. ReviewWindow adds
+  "Couldn't export the recording: " to a retryable error whose code is an export-step failure
+  (recording_export_failed, recording_unsupported, invalid_request, local_save_failed, file_exists, recording_io,
+  recording_incompatible, recording_helper_timeout/unresponsive/closed/protocol/start_failed/start_timeout) and whose
+  message doesn't name the step.
+- Messages that name the step but share a code with ones that don't carry `details.namesStep`: "The export produced
+  no file" (resident and ClipExporter) and "Invalid export request" (RecordSession). Every catalog message of those
+  codes was checked: the clause lands exactly where the old word check put it. Codes not in the list (upload and
+  destination refusals, cancelled, recording_busy, input_excessive, recording_helper_exited/crashed, whose messages
+  say "upload" or "export") never get it.
+- libc/FFmpeg phrases ("No space left", "Permission denied") are still parsed: external text.
+- test_review_window_actions `exportErrorsAreHeadedByTheirCode`.

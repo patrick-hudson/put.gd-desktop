@@ -513,7 +513,10 @@ void RecordingService::handleEvent(const QJsonObject& event) {
             // An Encrypt refusal comes before any export, so there is nothing to try again: Upload is.
             // A destination that refused the file refuses it again: Upload, to another one, is.
             const bool retry = error.code != "recording_stale" && error.code != "recording_state" && error.code != "recording_config" && !error.code.startsWith(QLatin1String("encrypt_")) && !error.code.startsWith(QLatin1String("destination_")) && error.code != "profile_not_found";
-            QJsonObject raise{{"error", error.message}, {"retry", retry}};
+            // The code and whether the message already names the failed step, so the review decides how to show it
+            // from them, never from the message's words.
+            QJsonObject raise{{"error", error.message}, {"code", error.code}, {"retry", retry}};
+            if (error.details.value("namesStep").toBool()) raise["namesStep"] = true;
             // The exact size the refused export had, so the review says it and keeps Upload to that destination off.
             if (error.details.value("export").isObject()) raise["export"] = error.details.value("export");
             if (error.details.value("alternatives").isArray()) raise["alternatives"] = error.details.value("alternatives");
@@ -1168,7 +1171,7 @@ void RecordingService::exportTo(const QString& command, const QJsonObject& param
             transition(s, RecordingState::Reviewing);
             if (done) done(cause, {});
         };
-        if (!error && (!file.isFile() || file.size() < 1)) error = {"recording_export_failed", putgd::strings::resident::recording_service::the_produced_no_file(), {}};
+        if (!error && (!file.isFile() || file.size() < 1)) error = {"recording_export_failed", putgd::strings::resident::recording_service::the_produced_no_file(), {{"namesStep", true}}};
         if (!error && file.size() > maximum) error = {"input_excessive", putgd::strings::resident::recording_service::the_exported_clip_exceeds_the(), {{"bytes", double(file.size())}, {"limit", double(maximum)}}};
         if (error) { failed(error); return; }
         if (command == "saveCopy") {

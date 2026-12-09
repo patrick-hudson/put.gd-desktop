@@ -2511,8 +2511,10 @@ void ReviewWindow::showExportError(const QString& reason) {
     showError(putgd::strings::record::record_session::failed_message(reason));
     messageDetail_ = reason;
 }
-void ReviewWindow::showError(const QString& message, bool retryExport) {
+void ReviewWindow::showError(const QString& message, bool retryExport, const QString& code, bool namesStep) {
     messageDetail_.clear();
+    messageCode_ = code;
+    messageNamesStep_ = namesStep;
     message_ = message.isEmpty() ? StatusEntry{} : StatusEntry{message, QStringLiteral("error"), {{putgd::strings::record::review_window::dismiss(), QJsonObject{{"action", "dismissStatus"}}}}};
     if (!message.isEmpty() && retryExport) message_.actions.prepend({putgd::strings::record::review_window::again(), QJsonObject{{"action", "retryExport"}}});
     refreshAll();
@@ -2522,7 +2524,7 @@ void ReviewWindow::setNotice(const QString& text) {
     noticeBand_->setVisible(!text.isEmpty());
     refreshBanners();
 }
-void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& exported) {
+void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& exported, const QString& code, bool namesStep) {
     closing_ = false;
     show();
     raise();
@@ -2540,13 +2542,13 @@ void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& e
         if (encrypt_ && exported.value("encrypt").isBool() && exported.value("encrypt").toBool() != encrypt_->isChecked()) {
             exportedSize_ = {};
             refreshAll();
-            if (!error.isEmpty()) showError(error, retry);
+            if (!error.isEmpty()) showError(error, retry, code, namesStep);
             return;
         }
         refreshAll();
         if (const auto* active = activeChoice(); active && uploadProblem(*active)) { uploadWarning_->announce(); return; }
     }
-    if (!error.isEmpty()) showError(error, retry);
+    if (!error.isEmpty()) showError(error, retry, code, namesStep);
 }
 void ReviewWindow::setLimits(qint64 animationMaxUs, int animationMaxEdge) {
     animationMaxUs_ = animationMaxUs;
@@ -2975,9 +2977,13 @@ void ReviewWindow::refreshStatus() {
             entry.text = putgd::strings::record::review_window::couldnt_save_the_copy_because();
         else {
             entry.text = raw.section('\n', 0, 0);
-            // Legacy word check until the resident's "raise" carries the error code (strings
-            // migration, lead): a retryable export error that doesn't say what failed gets the clause.
-            if (std::any_of(entry.actions.cbegin(), entry.actions.cend(), [](const auto& action) { return action.second["action"] == "retryExport"; }) && !entry.text.contains("save", Qt::CaseInsensitive) && !entry.text.contains("export", Qt::CaseInsensitive) && !entry.text.contains("upload", Qt::CaseInsensitive))
+            // A retryable failure of the export step itself (its code says so) gets the clause, unless its message
+            // already names the step (namesStep). Upload and save refusals, a cancelled or busy export and a clip over
+            // the size limit say what happened on their own.
+            static const QStringList exportFailures{"recording_export_failed", "recording_unsupported", "invalid_request", "local_save_failed", "file_exists",
+                "recording_io", "recording_incompatible", "recording_helper_timeout", "recording_helper_unresponsive", "recording_helper_closed",
+                "recording_helper_protocol", "recording_helper_start_failed", "recording_helper_start_timeout"};
+            if (std::any_of(entry.actions.cbegin(), entry.actions.cend(), [](const auto& action) { return action.second["action"] == "retryExport"; }) && exportFailures.contains(messageCode_) && !messageNamesStep_)
                 entry.text = putgd::strings::record::review_window::couldnt_export_the_recording(entry.text);
         }
     }
