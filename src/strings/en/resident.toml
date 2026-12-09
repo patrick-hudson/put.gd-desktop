@@ -3654,7 +3654,8 @@ context = "Why an upload went to another destination, after that destination's n
 
 [resident.file_manager_script.no_local_path]
 text = "These items have no local path"
-context = "Notification from put.gd's Nautilus script when the file manager passed items with no local path (network or virtual locations)."
+translate = false
+context = "Notification from put.gd's Nautilus script when the file manager passed items with no local path (network or virtual locations). An identity on disk: it is part of the script's bytes, which put.gd recognizes byte for byte, so it is never translated."
 
 [resident.helper_supervisor.unexpected_ready_frame]
 text = "Unexpected ready frame"

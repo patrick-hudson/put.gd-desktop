@@ -2157,7 +2157,8 @@ context = "Message text from src/storage/http/HttpTemplate.cpp."
 
 [storage.transport.stopped]
 text = "stopped"
-context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
+translate = false
+context = "A state word a storage worker records as Error.details transport (History, the error log, putgd-cli and MCP agents read it back), also shown inside a message such as \"Couldn't reach the server (%{reason})\". An identity: never translated."
 
 [storage.uguu_worker_main.too_large_said]
 text = "Your Uguu server at %{server} says the file is too large (HTTP 413): %{said}. Its owner sets the largest file it takes."
@@ -2479,11 +2480,13 @@ context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
 
 [storage.transport.cancelled]
 text = "cancelled"
-context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
+translate = false
+context = "A state word a storage worker records as Error.details transport (History, the error log, putgd-cli and MCP agents read it back), also shown inside a message such as \"Couldn't reach the server (%{reason})\". An identity: never translated."
 
 [storage.transport.deadline]
 text = "deadline"
-context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
+translate = false
+context = "A state word a storage worker records as Error.details transport (History, the error log, putgd-cli and MCP agents read it back), also shown inside a message such as \"Couldn't reach the server (%{reason})\". An identity: never translated."
 
 [storage.b2_worker_main.key_restricted]
 text = "This application key is restricted to another bucket. Create a key for bucket %{bucket}."
