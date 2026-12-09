@@ -8,7 +8,7 @@ target_link_libraries(putgd_ui_supervisor PUBLIC putgd_ui_control putgd_build_id
 # resident's own --upload client never brings QtNetwork into the resident.
 add_library(putgd_session_protocol STATIC src/client/SessionProtocol.cpp)
 target_include_directories(putgd_session_protocol PUBLIC src)
-target_link_libraries(putgd_session_protocol PUBLIC Qt6::Core putgd_build_options)
+target_link_libraries(putgd_session_protocol PUBLIC Qt6::Core putgd_build_options putgd_strings)
 add_library(putgd_client STATIC src/client/SessionClient.cpp)
 target_include_directories(putgd_client PUBLIC src)
 target_link_libraries(putgd_client PUBLIC putgd_session_protocol Qt6::Core putgd_build_options)

@@ -16,6 +16,7 @@
 #include <cstring>
 #else
 #include <QLocalSocket>
+#include "putgd/strings/cli.h"
 #endif
 
 namespace putgd {
@@ -113,14 +114,14 @@ SessionClient::RequestId SessionClient::request(const QString& method, const QJs
     pending_.insert(id, pending);
     connect(receiver, &QObject::destroyed, pending, [this, id] { abandon(id); });
     if (busy) {
-        finish(id, {"client_busy", "Too many requests are waiting for put.gd to answer.", {}});
+        finish(id, {"client_busy", putgd::strings::cli::session_client::too_many_requests_are_waiting(), {}});
         return id;
     }
 
     pending->wireId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     pending->outgoing = SessionProtocol::encodeRequest(pending->wireId, socketPath_, method, params);
     if (pending->outgoing.size() > maximumRequest) {
-        finish(id, {"request_too_large", ByteSize::labels("Request exceeds 1 MiB"), {}});
+        finish(id, {"request_too_large", putgd::strings::cli::session_client::request_too_large(), {}});
         return id;
     }
 
@@ -310,9 +311,9 @@ void SessionClient::transportFailed(RequestId id, bool timedOut) {
     const auto* pending = pending_.value(id);
     if (!pending || pending->complete) return;
     Error error = timedOut
-        ? Error{"client_timeout", "put.gd didn't respond in time.", {}}
+        ? Error{"client_timeout", putgd::strings::cli::session_client::put_gd_didnt_respond_in(), {}}
         // Also a socket that was never there or refused the connection, not only one that dropped.
-        : Error{"client_unavailable", "Couldn't reach put.gd, or the connection to it closed.", {}};
+        : Error{"client_unavailable", putgd::strings::cli::session_client::couldnt_reach_put_gd_the(), {}};
     if (pending->submitted) error.details["outcomeUnknown"] = true;
     finish(id, std::move(error));
 }

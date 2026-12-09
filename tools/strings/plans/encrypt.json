@@ -1,0 +1,61 @@
+{
+ "version": 2,
+ "entries": [
+  {
+   "id": "encrypt.encrypt_crypto.couldnt_encrypt_the_file",
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 21,
+   "text": "Couldn't encrypt the file: ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Couldn't encrypt the file: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "encrypt.encrypt_crypto.no_random_bytes",
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 136,
+   "text": "no random bytes",
+   "occurrence": 1,
+   "category": "message",
+   "english": "no random bytes",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "encrypt.encrypt_crypto.no_random_bytes",
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 137,
+   "text": "no random bytes",
+   "occurrence": 2,
+   "category": "message",
+   "english": "no random bytes",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "encrypt.encrypt_job_main.the_page_request_is_invalid",
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 126,
+   "text": "The page request is invalid: ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "The page request is invalid: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  }
+ ]
+}

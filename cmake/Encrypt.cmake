@@ -42,7 +42,7 @@ ${putgd_encrypt_earlier_table} {nullptr,nullptr,0}};
 # Qt Core only: page assembly and checking and the page bundle format, no crypto.
 add_library(putgd_encrypt_page STATIC src/encrypt/EncryptPage.cpp src/encrypt/PageBundle.cpp "${CMAKE_BINARY_DIR}/generated/encrypt/EncryptViewerBytes.cpp")
 target_include_directories(putgd_encrypt_page PUBLIC src)
-target_link_libraries(putgd_encrypt_page PUBLIC Qt6::Core putgd_build_options)
+target_link_libraries(putgd_encrypt_page PUBLIC Qt6::Core putgd_build_options putgd_strings)
 add_library(putgd_encrypt STATIC src/encrypt/EncryptCrypto.cpp src/encrypt/EncryptJobMain.cpp)
 target_include_directories(putgd_encrypt PUBLIC src)
 target_link_libraries(putgd_encrypt PUBLIC putgd_encrypt_page Qt6::Core putgd_build_options PRIVATE OpenSSL::Crypto)

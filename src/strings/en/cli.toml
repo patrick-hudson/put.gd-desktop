@@ -1,2 +1,665 @@
 # cli: putgd-cli's output (src/cli, src/client).
 # Every id here starts with cli. The entry format is in tools/strings/generate.py.
+
+[cli.encrypt_commands.a_file_holding_the_links]
+text = "A file holding the link's passphrase"
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.a_file_with_that_name]
+text = "A file with that name is already there. Choose another with -o."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.album_is_damaged]
+text = "This album is damaged."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.correlation_id]
+text = "Correlation ID"
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.couldnt_create_a_temporary_file]
+text = "Couldn't create a temporary file."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.couldnt_create_the_folder_the]
+text = "Couldn't create the folder for the page."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.couldnt_download_the_encrypted_file]
+text = "Couldn't download the encrypted file beside the page."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.couldnt_download_the_link]
+text = "Couldn't download the link."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.couldnt_read_the_address]
+text = "Couldn't read the address."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.couldnt_read_the_link]
+text = "Couldn't read the link."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.couldnt_read_the_temporary_file]
+text = "Couldn't read the temporary file."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.couldnt_save_an_item_of]
+text = "Couldn't save an item of the page."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.couldnt_save_page_json]
+text = "Couldn't save page.json."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.couldnt_save_the_opened_file]
+text = "Couldn't save the opened file."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.couldnt_write_the_opened_file]
+text = "Couldn't write the opened file."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.encrypt_these_uploads]
+text = "Encrypt these uploads"
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.files_to_upload]
+text = "Files to upload"
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.link_is_incomplete_damaged]
+text = "This link is incomplete or damaged."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.link_is_missing_its_key]
+text = "This link is missing its key. Use the full link, including everything after #."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.page_came_over_plain_http]
+text = "This page came over plain http, where anyone on the network path could replace it. Ask for an https link."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.page_is_larger_than_any]
+text = "This page is larger than any encrypted-link page."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.passphrase_file_needs_encrypt]
+text = "--passphrase-file needs --encrypt"
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.session_socket_path]
+text = "Session socket path"
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.something_with_that_name_is]
+text = "Something with that name is already there. Choose a new folder with -o."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.the_address_must_be_http]
+text = "The address must be http or https."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.the_destination_the_capture_destination]
+text = "The destination (default: the capture destination)"
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.the_link_including_everything_after]
+text = "The link, including everything after #, or - to read it from standard input"
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.the_link_must_be_an]
+text = "The link must be an http or https address."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.usage_putgd_cli_encrypt_probe]
+text = "Usage: putgd-cli --encrypt-probe URL (or - to read it from standard input)"
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.usage_putgd_cli_open_url]
+text = "Usage: putgd-cli open URL|- [-o PATH] [--passphrase-file FILE] (a page opens into the new folder PATH: one file per item and page.json)"
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.usage_putgd_cli_upload_encrypt]
+text = "Usage: putgd-cli upload [--encrypt] [--passphrase-file FILE] [--profile ID] PATH..."
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.where_to_write_the_opened]
+text = "Where to write the opened file, or the new folder for a page"
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.encrypt_commands.with_encrypt_a_file_holding]
+text = "With --encrypt: a file holding the passphrase"
+context = "Cli text from src/cli/EncryptCommands.cpp."
+
+[cli.main.cannot_read_json_parameters_from]
+text = "Cannot read JSON parameters from standard input"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.combine_params_with_positional_parameters]
+text = "Do not combine --params-stdin with positional parameters"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.command]
+text = "This command"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.correlation_id]
+text = "Correlation ID"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.diagnostics_bundle_a_zip_path]
+text = "diagnostics.bundle: a .zip path or an existing folder (default: <archive>/diagnostics)"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.diagnostics_bundle_also_include_the]
+text = "diagnostics.bundle: also include the false-alarm reports, which hold unredacted pictures of the screen and the text read from them"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.diagnostics_bundle_also_upload_the]
+text = "diagnostics.bundle: also upload the saved package to a working destination and return its link"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.diagnostics_bundle_failures_logs_from]
+text = "diagnostics.bundle: failures and logs from this long ago (1m to 365d, default 7d)"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.diagnostics_bundle_keep_file_names]
+text = "diagnostics.bundle: keep file names, object keys and URLs instead of hashes"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.diagnostics_bundle_package_one_operation]
+text = "diagnostics.bundle: package one operation"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.diagnostics_bundle_upload_also_copy]
+text = "diagnostics.bundle --upload: also copy the link to the clipboard"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.diagnostics_bundle_upload_the_destination]
+text = "diagnostics.bundle --upload: the destination (default: the capture destination)"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.each_item_is_a_history]
+text = "Each item is a History ID, optionally followed by :CAPTION"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.enter_credentials_in_destinations]
+text = "Enter credentials in Destinations."
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.errors_record_is_put_gds]
+text = "errors.record is for put.gd's own windows; read the log with errors.list."
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.json_client_the_resident_put]
+text = "JSON client for the resident put.gd session"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.json_parameter_object]
+text = "JSON parameter object (default {})"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.operation_since_include_names_output]
+text = "--operation, --since, --include-names, --output, --upload, --profile, --copy-link and --false-alarm-reports belong to diagnostics.bundle without a JSON parameter object"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.page_share_encrypt_a_file]
+text = "page share --encrypt: a file holding the passphrase"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.page_share_encrypt_the_album]
+text = "page share: encrypt the album"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.page_share_the_albums_title]
+text = "page share: the album's title (one line, at most 120 characters)"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.page_share_the_destination_the]
+text = "page share: the destination (default: the capture destination)"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.parameters_must_be_a_json]
+text = "Parameters must be a JSON object"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.passphrase_file_needs_encrypt]
+text = "--passphrase-file needs --encrypt"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.profile_copy_link_need_upload]
+text = "--profile and --copy-link need --upload"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.read_the_json_parameter_object]
+text = "Read the JSON parameter object from standard input"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.request_exceeds_1_mb]
+text = "Request exceeds 1 MB."
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.session_socket_path]
+text = "Session socket path"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.share_history_ids_in_album]
+text = "share: History IDs in album order, each with an optional :CAPTION (split at the first ':'); inspect: one album's History ID"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.share_history_items_as_one]
+text = "Share History items as one album, or read a shared album"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.share_inspect]
+text = "share or inspect"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.supply_a_method_optional_json]
+text = "Supply a method and optional JSON parameter object"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.versioned_session_method]
+text = "Versioned session method"
+context = "Cli text from src/cli/main.cpp."
+
+[cli.main.view_credentials_in_destinations]
+text = "View credentials in Destinations."
+context = "Cli text from src/cli/main.cpp."
+
+[cli.minisign.build_cant_check_signatures]
+text = "This build can't check signatures"
+context = "Cli text from src/cli/Minisign.cpp."
+
+[cli.minisign.build_has_no_usable_release]
+text = "This build has no usable release key"
+context = "Cli text from src/cli/Minisign.cpp."
+
+[cli.minisign.the_signature_doesnt_match]
+text = "The signature doesn't match"
+context = "Cli text from src/cli/Minisign.cpp."
+
+[cli.minisign.the_signature_file_is_malformed]
+text = "The signature file is malformed"
+context = "Cli text from src/cli/Minisign.cpp."
+
+[cli.minisign.the_signature_uses_an_unknown]
+text = "The signature uses an unknown algorithm"
+context = "Cli text from src/cli/Minisign.cpp."
+
+[cli.minisign.the_signature_was_made_with]
+text = "The signature was made with another key"
+context = "Cli text from src/cli/Minisign.cpp."
+
+[cli.minisign.the_signatures_trusted_comment_doesnt]
+text = "The signature's trusted comment doesn't match"
+context = "Cli text from src/cli/Minisign.cpp."
+
+[cli.ocr_model_download.atomic_pack_replacement_isnt_supported]
+text = "Atomic pack replacement isn't supported on this filesystem; delete the existing model before re-downloading."
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.atomic_pack_replacement_isnt_supported_2]
+text = "Atomic pack replacement isn't supported on this platform; delete the existing model before re-downloading."
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.couldnt_atomically_replace_the_paddleocr]
+text = "Couldn't atomically replace the PaddleOCR model pack."
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.couldnt_create_pack_ownership_marker]
+text = "Couldn't create pack ownership marker in staging."
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.couldnt_create_temporary_file_file]
+text = "Couldn't create temporary file for %{file_name}."
+params = {file_name = "string"}
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.couldnt_create_temporary_staging_folder]
+text = "Couldn't create temporary staging folder for the PaddleOCR model."
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.couldnt_finalize_verified_file_name]
+text = "Couldn't finalize verified %{file_name} in staging."
+params = {file_name = "string"}
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.couldnt_inspect_the_paddleocr_model]
+text = "Couldn't inspect the PaddleOCR model folder."
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.couldnt_inspect_the_paddleocr_model_2]
+text = "Couldn't inspect the PaddleOCR model folder before publication."
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.couldnt_open_temporary_staging_folder]
+text = "Couldn't open temporary staging folder for the PaddleOCR model."
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.couldnt_publish_the_verified_paddleocr]
+text = "Couldn't publish the verified PaddleOCR model pack."
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.couldnt_write_file_name_to]
+text = "Couldn't write %{file_name} to disk. Check free disk space and try again."
+params = {file_name = "string"}
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.couldnt_write_pack_ownership_marker]
+text = "Couldn't write pack ownership marker in staging."
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.downloaded_file_name_exceeded_its]
+text = "Downloaded %{file_name} exceeded its expected size. Nothing was installed."
+params = {file_name = "string"}
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.downloaded_file_name_was_truncated]
+text = "Downloaded %{file_name} was truncated (%{bytes} of %{bytes_2} bytes). Nothing was installed."
+params = {file_name = "string", bytes = "string", bytes_2 = "string"}
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.downloading_file_name_timed_out]
+text = "Downloading %{file_name} timed out. Check your network connection and try again."
+params = {file_name = "string"}
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.installed_paddleocr_model_files_failed]
+text = "Installed PaddleOCR model files failed post-install verification."
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.model_dir_takes_a_path]
+text = "--model-dir takes a path"
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.model_download_cancelled]
+text = "Model download cancelled."
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.model_pack_has_no_files]
+text = "Model pack has no files to download."
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.model_pack_specification_is_invalid]
+text = "Model pack specification is invalid."
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.paddleocr_models_are_only_supported]
+text = "PaddleOCR models are only supported on Linux."
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.refused_to_overwrite_unexpected_file]
+text = "Refused to overwrite unexpected file (%{unexpected}) in the PaddleOCR model folder."
+params = {unexpected = "string"}
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.refused_to_replace_an_unsafe]
+text = "Refused to replace an unsafe path at the PaddleOCR model folder."
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.sha_256_verification_failed_file]
+text = "SHA-256 verification failed for %{file_name}. Nothing was installed."
+params = {file_name = "string"}
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.the_paddleocr_model_folder_failed]
+text = "The PaddleOCR model folder failed safety and ownership checks."
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.ocr_model_download.the_paddleocr_model_folder_failed_2]
+text = "The PaddleOCR model folder failed safety checks."
+context = "Cli text from src/cli/OcrModelDownload.cpp."
+
+[cli.session_client.couldnt_reach_put_gd_the]
+text = "Couldn't reach put.gd, or the connection to it closed."
+context = "Message text from src/client/SessionClient.cpp."
+
+[cli.session_client.put_gd_didnt_respond_in]
+text = "put.gd didn't respond in time."
+context = "Message text from src/client/SessionClient.cpp."
+
+[cli.session_client.request_too_large]
+text = "Request exceeds 1 MB"
+context = "Message text from src/client/SessionClient.cpp."
+
+[cli.session_client.too_many_requests_are_waiting]
+text = "Too many requests are waiting for put.gd to answer."
+context = "Message text from src/client/SessionClient.cpp."
+
+[cli.session_protocol.received_an_invalid_response_from]
+text = "Received an invalid response from put.gd."
+context = "Message text from src/client/SessionProtocol.cpp."
+
+[cli.session_request.couldnt_read_the_passphrase_file]
+text = "Couldn't read the passphrase file."
+context = "Cli text from src/cli/SessionRequest.cpp."
+
+[cli.session_request.couldnt_send_the_request_to]
+text = "Couldn't send the request to put.gd."
+context = "Cli text from src/cli/SessionRequest.cpp."
+
+[cli.session_request.put_gd_didnt_a_complete]
+text = "put.gd didn't return a complete response."
+context = "Cli text from src/cli/SessionRequest.cpp."
+
+[cli.session_request.put_gd_isnt_running_start]
+text = "put.gd isn't running. Start put.gd in this user session first."
+context = "Cli text from src/cli/SessionRequest.cpp."
+
+[cli.session_request.response_from_put_gd_exceeds]
+text = "Response from put.gd exceeds 16 MB."
+context = "Cli text from src/cli/SessionRequest.cpp."
+
+[cli.session_request.response_from_put_gd_was]
+text = "Response from put.gd was invalid or didn't match the request."
+context = "Cli text from src/cli/SessionRequest.cpp."
+
+[cli.session_request.the_passphrase_file_isnt_utf]
+text = "The passphrase file isn't UTF-8 text."
+context = "Cli text from src/cli/SessionRequest.cpp."
+
+[cli.session_request.the_passphrase_file_must_hold]
+text = "The passphrase file must hold one line of at most 1 KB."
+context = "Cli text from src/cli/SessionRequest.cpp."
+
+[cli.update_check.build_does_check_updates]
+text = "This build does not check for updates"
+context = "Cli text from src/cli/UpdateCheck.cpp."
+
+[cli.update_check.cannot_read_the_update_feed]
+text = "Cannot read the update feed"
+context = "Cli text from src/cli/UpdateCheck.cpp."
+
+[cli.update_check.cannot_start_the_software_updater]
+text = "Cannot start the software updater"
+context = "Cli text from src/cli/UpdateCheck.cpp."
+
+[cli.update_check.installation_does_update_from_put]
+text = "This installation does not update from put.gd's repository"
+context = "Cli text from src/cli/UpdateCheck.cpp."
+
+[cli.update_check.no_software_updater_is_installed]
+text = "No software updater is installed"
+context = "Cli text from src/cli/UpdateCheck.cpp."
+
+[cli.update_check.the_update_feed_is_larger]
+text = "The update feed is larger than 256 KB."
+context = "Cli text from src/cli/UpdateCheck.cpp."
+
+[cli.update_install.an_update_is_already_installed]
+text = "An update is already installed. Restart put.gd to finish updating."
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.build_cant_check_signatures]
+text = "this build can't check signatures"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.build_has_no_usable_release]
+text = "this build has no usable release key"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.cannot_prepare_the_download_beside]
+text = "Cannot prepare the download beside the AppImage"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.cannot_read_the_releases_sha256sums]
+text = "Cannot read the release's SHA256SUMS"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.cannot_save_the_updates_state]
+text = "Cannot save the update's state"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.cannot_write_the_download]
+text = "Cannot write the download"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.cannot_write_the_download_beside]
+text = "Cannot write the download beside the AppImage"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.couldnt_create_a_temporary_folder]
+text = "Couldn't create a temporary folder beside the AppImage."
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.couldnt_remove_an_earlier_updates]
+text = "Couldn't remove an earlier update's temporary folder."
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.installing_another_channels_version_is]
+text = "Installing another channel's version is a channel switch, which must be asked for"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.is_the_newest_version_on]
+text = "This is the newest version on the channel"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.method_is_zsync_download]
+text = "method is auto, zsync or download"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.method_state_take_a_value]
+text = "--method and --state take a value"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.only_appimage_builds_install_updates]
+text = "Only AppImage builds install updates themselves"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.release_doesnt_include_an_appimage]
+text = "This release doesn't include an AppImage to install."
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.the_download_doesnt_match_the]
+text = "The download doesn't match the release's SHA256SUMS. Your current AppImage wasn't changed."
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.the_pkg_put_gd_copy]
+text = "the pkg.put.gd copy doesn't match SHA256SUMS"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.the_releases_appimage_size_is]
+text = "The release's AppImage size is invalid."
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.the_releases_sha256sums_doesnt_list]
+text = "The release's SHA256SUMS doesn't list the AppImage"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.the_releases_sha256sums_has_no]
+text = "The release's SHA256SUMS has no signature. Your current AppImage wasn't changed."
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.the_sha256sums_signature_is_a]
+text = "The SHA256SUMS signature is for a different release. Your current AppImage wasn't changed."
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.the_signature_doesnt_match]
+text = "the signature doesn't match"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.the_signature_file_is_malformed]
+text = "the signature file is malformed"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.the_signature_uses_an_unknown]
+text = "the signature uses an unknown algorithm"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.the_signature_was_made_with]
+text = "the signature was made with another key"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.the_signatures_trusted_comment_doesnt]
+text = "the signature's trusted comment doesn't match"
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.the_update_feed_the_releases]
+text = "The update feed and the release's SHA256SUMS don't match. Your current AppImage wasn't changed."
+context = "Cli text from src/cli/UpdateInstall.cpp."
+
+[cli.update_install.switch_older]
+text = "%{channel} %{latest} is older than this build (%{current}). Confirm before switching to an older version."
+params = {channel = "code", latest = "code", current = "code"}
+context = "putgd-cli update install refusal: channel is the update channel (stable or nightly), latest its newest version, current this build's version."
+
+[cli.update_install.no_channel_permalink]
+text = "This AppImage doesn't follow put.gd's %{channel} update permalink, so it can't switch channels"
+params = {channel = "code"}
+context = "putgd-cli update install refusal: channel is this build's update channel (stable or nightly)."
+
+[cli.update_install.signature_invalid]
+text = "The release's SHA256SUMS signature isn't valid (%{reason}). Your current AppImage wasn't changed."
+params = {reason = "string"}
+context = "putgd-cli update install refusal: reason is a lower-case clause from cli.update_install (\"the signature doesn't match\")."
+
+[cli.update_install.zsync_failed]
+text = "The zsync update didn't work: %{reason}"
+params = {reason = "code"}
+context = "putgd-cli update install failure: reason is a code for what went wrong (control_unlisted, mirror_unavailable). zsync is a program's name."
+
+[cli.update_install.larger_than_release]
+text = "larger than the release says"
+context = "Why a download of the new AppImage failed, as a clause inside cli.update_install.download_failed."
+
+[cli.update_install.http_status]
+text = "HTTP %{status}"
+params = {status = "int"}
+context = "Why a download of the new AppImage failed: the server's HTTP status code, inside cli.update_install.download_failed."
+
+[cli.update_install.download_failed]
+text = "Cannot download the new version: %{reason}"
+params = {reason = "string"}
+context = "putgd-cli update install failure: reason is a clause (cli.update_install.larger_than_release, http_status, mirror's mismatch) or the network's own error text."
+
+[cli.update_install.unknown_option]
+text = "Unknown option %{option}"
+params = {option = "code"}
+context = "putgd-cli update install: an option it doesn't take, as typed."
+
+[cli.ocr_model_download.download_failed]
+text = "Couldn't download %{file}: %{error}."
+params = {file = "path", error = "string"}
+context = "Model download failure: file is the model file's name, error the network's own error text."
+
+[cli.ocr_model_download.download_failed_http]
+text = "Couldn't download %{file}: HTTP %{status}."
+params = {file = "path", status = "int"}
+context = "Model download failure: file is the model file's name, status the server's HTTP status code."
+
+[cli.ocr_model_download.download_failed_network]
+text = "Couldn't download %{file}: network error."
+params = {file = "path"}
+context = "Model download failure with no status or error text: file is the model file's name."
+
+[cli.ocr_model_download.unknown_option]
+text = "Unknown option %{option}"
+params = {option = "code"}
+context = "putgd-cli's model download command: an option it doesn't take, as typed."
+
+[cli.main.page_usage]
+text = "Usage: putgd-cli page share ID[:CAPTION]... [--title T] [--profile ID] [--encrypt [--passphrase-file FILE]], or putgd-cli page inspect ID"
+context = "putgd-cli page's usage line. Commands, options and the upper-case value names are typed as is."

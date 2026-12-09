@@ -1,0 +1,290 @@
+{
+ "version": 2,
+ "entries": [
+  {
+   "id": "cli.ocr_model_download.http_status",
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 388,
+   "text": "HTTP %1",
+   "occurrence": 1,
+   "category": "cli",
+   "english": "HTTP %{status}",
+   "params": [
+    {
+     "name": "status",
+     "type": "string",
+     "expr": "transfer.status",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "cli.ocr_model_download.network_error",
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 389,
+   "text": "network error",
+   "occurrence": 1,
+   "category": "cli",
+   "english": "network error",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "cli.ocr_model_download.couldnt_download_file_name_value",
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 391,
+   "text": "Couldn't download %1: %2.",
+   "occurrence": 1,
+   "category": "cli",
+   "english": "Couldn't download %{file_name}: %{value}.",
+   "params": [
+    {
+     "name": "file_name",
+     "type": "string",
+     "expr": "spec.fileName",
+     "qt": "%1"
+    },
+    {
+     "name": "value",
+     "type": "string",
+     "expr": "detail",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "cli.ocr_model_download.unknown_option",
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 584,
+   "text": "Unknown option ",
+   "occurrence": 1,
+   "category": "cli",
+   "english": "Unknown option ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "cli.update_check.networkerror_code",
+   "file": "src/cli/UpdateCheck.cpp",
+   "line": 58,
+   "text": "NetworkError %1",
+   "occurrence": 1,
+   "category": "cli",
+   "english": "NetworkError %{code}",
+   "params": [
+    {
+     "name": "code",
+     "type": "string",
+     "expr": "int(code)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: Qt network error enum name, an identifier"
+  },
+  {
+   "id": "cli.update_install.is_older_than_build",
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 106,
+   "text": " is older than this build (",
+   "occurrence": 1,
+   "category": "cli",
+   "english": " is older than this build (",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "cli.update_install.confirm_before_switching_to_an",
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 106,
+   "text": "). Confirm before switching to an older version.",
+   "occurrence": 1,
+   "category": "cli",
+   "english": "). Confirm before switching to an older version.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "cli.update_install.update_permalink_so_it_cant",
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 116,
+   "text": " update permalink, so it can't switch channels",
+   "occurrence": 1,
+   "category": "cli",
+   "english": " update permalink, so it can't switch channels",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "cli.update_install.appimage_doesnt_follow_put_gds",
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 116,
+   "text": "This AppImage doesn't follow put.gd's ",
+   "occurrence": 1,
+   "category": "cli",
+   "english": "This AppImage doesn't follow put.gd's ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "cli.update_install.your_current_appimage_wasnt_changed",
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 146,
+   "text": "). Your current AppImage wasn't changed.",
+   "occurrence": 1,
+   "category": "cli",
+   "english": "). Your current AppImage wasn't changed.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "cli.update_install.the_releases_sha256sums_signature_isnt",
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 146,
+   "text": "The release's SHA256SUMS signature isn't valid (",
+   "occurrence": 1,
+   "category": "cli",
+   "english": "The release's SHA256SUMS signature isn't valid (",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "cli.update_install.the_zsync_update_didnt_work",
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 233,
+   "text": "The zsync update didn't work: ",
+   "occurrence": 1,
+   "category": "cli",
+   "english": "The zsync update didn't work: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "cli.update_install.http_status",
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 251,
+   "text": "HTTP %1",
+   "occurrence": 1,
+   "category": "cli",
+   "english": "HTTP %{status}",
+   "params": [
+    {
+     "name": "status",
+     "type": "string",
+     "expr": "transfer.status",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "cli.update_install.larger_than_the_release_says",
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 251,
+   "text": "larger than the release says",
+   "occurrence": 1,
+   "category": "cli",
+   "english": "larger than the release says",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "cli.update_install.cannot_download_the_version",
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 265,
+   "text": "Cannot download the new version: ",
+   "occurrence": 1,
+   "category": "cli",
+   "english": "Cannot download the new version: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "cli.update_install.unknown_option",
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 292,
+   "text": "Unknown option ",
+   "occurrence": 1,
+   "category": "cli",
+   "english": "Unknown option ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "cli.main.usage_putgd_cli_page_share",
+   "file": "src/cli/main.cpp",
+   "line": 27,
+   "text": "Usage: putgd-cli page share ID[:CAPTION]... [--title T] [--profile ID] [--encrypt [--passphrase-file FILE]], or putgd-cli page inspect ID",
+   "occurrence": 1,
+   "category": "cli",
+   "english": "Usage: putgd-cli page share ID[:CAPTION]... [--title T] [--profile ID] [--encrypt [--passphrase-file FILE]], or putgd-cli page inspect ID",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  }
+ ]
+}

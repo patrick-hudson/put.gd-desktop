@@ -11,14 +11,16 @@
 #include <openssl/kdf.h>
 #include <openssl/rand.h>
 #include <openssl/crypto.h>
+#include "putgd/strings/encrypt.h"
 namespace putgd::encrypt {
 namespace {
 // v1 format identifiers; they keep the feature's original name so existing vectors and links stay valid.
 constexpr char magic[]="PGDSEAL1";
 const QByteArray checkInfo="put.gd sealed v1 check";
 const QByteArray payloadInfo="put.gd sealed v1 payload";
-Error damaged() {return {"encrypt_damaged","This link is incomplete or damaged.",{}};}
-Error failed(const QString& what) {return {"encrypt_failed","Couldn't encrypt the file: "+what+".",{}};}
+Error damaged() {return {"encrypt_damaged",putgd::strings::encrypt::encrypt_crypto::link_is_incomplete_damaged(),{}};}
+// what is a reason clause from the catalog ("the key is invalid").
+Error failed(const QString& what) {return {"encrypt_failed",putgd::strings::encrypt::encrypt_crypto::failed(what),{}};}
 const unsigned char* bytes(const QByteArray& value) {return reinterpret_cast<const unsigned char*>(value.constData());}
 // HKDF-SHA-256 through EVP_PKEY, available from OpenSSL 1.1.1 on.
 QByteArray hkdf(const QByteArray& ikm,const QByteArray& salt,const QByteArray& info) {
@@ -127,23 +129,23 @@ QByteArray encodeMeta(const Meta& meta) {
  QByteArray out(4,'\0');qToBigEndian(quint32(json.size()),out.data());return out+json;
 }
 Error encrypt(QIODevice& input,const Meta& meta,const QByteArray& key,const QString& passphrase,const Sink& sink,int iterations,const Fixed& fixed) {
- if(key.size()!=keyBytes)return failed("the key is invalid");
- if(meta.size<0||meta.size>encryptLimit)return failed("the file is too large");
- if(!passphrase.isEmpty()&&!usablePassphrase(passphrase))return failed("the passphrase must be one line of at most 1024 bytes");
- const auto encodedMeta=encodeMeta(meta);if(encodedMeta.size()>maximumMetaBytes+4)return failed("the file name is too long");
+ if(key.size()!=keyBytes)return failed(putgd::strings::encrypt::encrypt_crypto::the_key_is_invalid());
+ if(meta.size<0||meta.size>encryptLimit)return failed(putgd::strings::encrypt::encrypt_crypto::the_file_is_too_large());
+ if(!passphrase.isEmpty()&&!usablePassphrase(passphrase))return failed(putgd::strings::encrypt::encrypt_crypto::the_passphrase_must_be_one());
+ const auto encodedMeta=encodeMeta(meta);if(encodedMeta.size()>maximumMetaBytes+4)return failed(putgd::strings::encrypt::encrypt_crypto::the_file_name_is_too());
  Header header;header.passphrase=!passphrase.isEmpty();header.chunkSize=quint32(chunkBytes);header.iterations=header.passphrase?quint32(passphraseIterations):0;Q_UNUSED(iterations);
  header.salt=fixed.salt.size()==32?fixed.salt:QByteArray(32,'\0');header.noncePrefix=fixed.noncePrefix.size()==7?fixed.noncePrefix:QByteArray(7,'\0');
- if(fixed.salt.size()!=32&&RAND_bytes(reinterpret_cast<unsigned char*>(header.salt.data()),32)!=1)return failed("no random bytes");
- if(fixed.noncePrefix.size()!=7&&RAND_bytes(reinterpret_cast<unsigned char*>(header.noncePrefix.data()),7)!=1)return failed("no random bytes");
+ if(fixed.salt.size()!=32&&RAND_bytes(reinterpret_cast<unsigned char*>(header.salt.data()),32)!=1)return failed(putgd::strings::encrypt::encrypt_crypto::no_random_bytes());
+ if(fixed.noncePrefix.size()!=7&&RAND_bytes(reinterpret_cast<unsigned char*>(header.noncePrefix.data()),7)!=1)return failed(putgd::strings::encrypt::encrypt_crypto::no_random_bytes());
  QByteArray head(magic,8);head.append(char(1));head.append(char(header.passphrase?1:0));head.append(2,'\0');
  {char word[4];qToBigEndian(header.chunkSize,word);head.append(word,4);qToBigEndian(header.iterations,word);head.append(word,4);}
  head+=header.salt;head+=header.noncePrefix;head.append(5,'\0');
- const auto check=keyCheck(key,header.salt,head);if(check.isEmpty())return failed("key derivation failed");
+ const auto check=keyCheck(key,header.salt,head);if(check.isEmpty())return failed(putgd::strings::encrypt::encrypt_crypto::key_derivation_failed());
  header.bytes=head+check;
  Cipher cipher;cipher.key=fileKey(key,header,passphrase);cipher.header=header.bytes;cipher.prefix=header.noncePrefix;
- if(cipher.key.isEmpty())return failed("key derivation failed");
+ if(cipher.key.isEmpty())return failed(putgd::strings::encrypt::encrypt_crypto::key_derivation_failed());
  const auto clean=qScopeGuard([&cipher]{OPENSSL_cleanse(cipher.key.data(),size_t(cipher.key.size()));});
- if(!sink(header.bytes.constData(),header.bytes.size()))return failed("couldn't write the encrypted file");
+ if(!sink(header.bytes.constData(),header.bytes.size()))return failed(putgd::strings::encrypt::encrypt_crypto::couldnt_write_the_encrypted_file());
  const qint64 total=encodedMeta.size()+meta.size;
  QByteArray plain;plain.reserve(int(chunkBytes));QByteArray out;
  const auto wipe=qScopeGuard([&plain]{plain.resize(plain.capacity());OPENSSL_cleanse(plain.data(),size_t(plain.size()));});
@@ -153,18 +155,18 @@ Error encrypt(QIODevice& input,const Meta& meta,const QByteArray& key,const QStr
   const qint64 want=qMin<qint64>(chunkBytes,total-consumed);
   if(consumed<encodedMeta.size()){const auto take=qMin<qint64>(want,encodedMeta.size()-consumed);plain.append(encodedMeta.constData()+consumed,take);}
   const qint64 fromFile=want-plain.size();
-  if(fromFile>0){const auto at=plain.size();plain.resize(at+fromFile);if(!readExactly(input,plain.data()+at,fromFile))return failed("couldn't read the file");}
+  if(fromFile>0){const auto at=plain.size();plain.resize(at+fromFile);if(!readExactly(input,plain.data()+at,fromFile))return failed(putgd::strings::encrypt::encrypt_crypto::couldnt_read_the_file());}
   consumed+=want;const bool last=consumed==total;
-  if(!cipher.run(true,index,last,plain.constData(),plain.size(),out))return failed("encryption failed");
-  if(!sink(out.constData(),out.size()))return failed("couldn't write the encrypted file");
-  if(index==0xffffffffu&&!last)return failed("the file is too large");
+  if(!cipher.run(true,index,last,plain.constData(),plain.size(),out))return failed(putgd::strings::encrypt::encrypt_crypto::encryption_failed());
+  if(!sink(out.constData(),out.size()))return failed(putgd::strings::encrypt::encrypt_crypto::couldnt_write_the_encrypted_file());
+  if(index==0xffffffffu&&!last)return failed(putgd::strings::encrypt::encrypt_crypto::the_file_is_too_large());
   ++index;
  }
  return {};
 }
 Error parseHeader(const QByteArray& value,Header& header) {
  if(value.size()!=headerBytes||!value.startsWith(QByteArray(magic,8)))return damaged();
- if(value[8]!=1)return {"encrypt_version","This encrypted link needs a newer put.gd.",{}};
+ if(value[8]!=1)return {"encrypt_version",putgd::strings::encrypt::encrypt_crypto::encrypted_link_needs_a_newer(),{}};
  const auto flags=quint8(value[9]);if(flags>1||value[10]!=0||value[11]!=0)return damaged();
  header.passphrase=flags&1;header.chunkSize=qFromBigEndian<quint32>(value.constData()+12);header.iterations=qFromBigEndian<quint32>(value.constData()+16);
  // Version 1 fixes the chunk size and the passphrase cost: anything else is not ours.
@@ -185,8 +187,8 @@ Error open(QIODevice& input,qint64 total,const QByteArray& key,const QString& pa
  QByteArray head(headerBytes,'\0');if(!readExactly(input,head.data(),headerBytes))return damaged();
  Header header;if(auto e=parseHeader(head,header))return e;
  if(!keyMatches(header,key))return damaged();
- if(header.passphrase&&passphrase.isEmpty())return {"encrypt_passphrase_required","This link needs its passphrase.",{}};
- if(!usablePassphrase(passphrase))return {"encrypt_passphrase","That passphrase doesn't open this link.",{}};
+ if(header.passphrase&&passphrase.isEmpty())return {"encrypt_passphrase_required",putgd::strings::encrypt::encrypt_crypto::link_needs_its_passphrase(),{}};
+ if(!usablePassphrase(passphrase))return {"encrypt_passphrase",putgd::strings::encrypt::encrypt_crypto::that_passphrase_doesnt_open_link(),{}};
  Cipher cipher;cipher.key=fileKey(key,header,header.passphrase?passphrase:QString());cipher.header=header.bytes;cipher.prefix=header.noncePrefix;
  if(cipher.key.isEmpty())return damaged();
  const auto clean=qScopeGuard([&cipher]{OPENSSL_cleanse(cipher.key.data(),size_t(cipher.key.size()));});
@@ -201,7 +203,7 @@ Error open(QIODevice& input,qint64 total,const QByteArray& key,const QString& pa
   const bool last=index==chunks-1;const auto size=last?lastSize:full;
   in.resize(size);if(!readExactly(input,in.data(),size))return damaged();
   if(!cipher.run(false,quint32(index),last,in.constData(),size,out))
-   return index==0&&header.passphrase?Error{"encrypt_passphrase","That passphrase doesn't open this link.",{}}:damaged();
+   return index==0&&header.passphrase?Error{"encrypt_passphrase",putgd::strings::encrypt::encrypt_crypto::that_passphrase_doesnt_open_link(),{}}:damaged();
   qint64 offset=0;
   if(metaLength<0||metaBuffer.size()<4+metaLength) {
    // The meta record comes first and may, in principle, cross a chunk boundary.
@@ -214,7 +216,7 @@ Error open(QIODevice& input,qint64 total,const QByteArray& key,const QString& pa
     if(meta)*meta=parsed;
    }
   }
-  if(offset<out.size()){fileBytes+=out.size()-offset;if(!sink(out.constData()+offset,out.size()-offset))return {"encrypt_write_failed","Couldn't write the opened file.",{}};}
+  if(offset<out.size()){fileBytes+=out.size()-offset;if(!sink(out.constData()+offset,out.size()-offset))return {"encrypt_write_failed",putgd::strings::encrypt::encrypt_crypto::couldnt_write_the_opened_file(),{}};}
  }
  if(metaLength<0||metaBuffer.size()!=4+metaLength)return damaged();
  Meta parsed;if(!parseMeta(metaBuffer.mid(4),parsed)||parsed.size!=fileBytes)return damaged();
