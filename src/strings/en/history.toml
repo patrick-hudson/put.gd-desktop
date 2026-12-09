@@ -1198,7 +1198,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Create share link"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.created_upload_failed]
+[history.window.not_created_upload_failed]
 text = "Not created (upload failed)"
 context = "User text from src/ui/HistoryWindow.cpp."
 
@@ -1226,13 +1226,10 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Deleting from destination"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.deletion_requested]
+[history.window.deletion_not_requested]
 text = "Deletion not requested"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.destination_id]
-text = "Destination ID"
-context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.destinations]
 text = "Destinations"
@@ -1270,7 +1267,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Edit…"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.edit_as_album]
+[history.window.edit_as_new_album]
 text = "Edit as new album"
 context = "User text from src/ui/HistoryWindow.cpp."
 
@@ -1366,7 +1363,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "From date"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.from_destination]
+[history.window.delete_from_destination]
 text = "Delete from destination…"
 context = "User text from src/ui/HistoryWindow.cpp."
 
@@ -1374,7 +1371,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Gallery view"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.given_out_plain_http]
+[history.window.not_given_out_plain_http]
 text = "Not given out (plain http)"
 context = "User text from src/ui/HistoryWindow.cpp."
 
@@ -1700,7 +1697,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Reading text…"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.recorded]
+[history.window.not_recorded]
 text = "Not recorded"
 context = "User text from src/ui/HistoryWindow.cpp."
 
@@ -1716,7 +1713,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Refresh and copy link"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.remote_deletion_requested]
+[history.window.remote_deletion_not_requested]
 text = "Remote deletion not requested"
 context = "User text from src/ui/HistoryWindow.cpp."
 
@@ -1752,7 +1749,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Replaced by newer upload"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.requested]
+[history.window.not_requested]
 text = "Not requested"
 context = "User text from src/ui/HistoryWindow.cpp."
 
@@ -1760,7 +1757,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Revoke link…"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.safe_unavailable]
+[history.window.safe_delete_unavailable]
 text = "Safe delete unavailable"
 context = "User text from src/ui/HistoryWindow.cpp."
 
@@ -1848,7 +1845,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Share link changed"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.share_link_finished]
+[history.window.share_link_not_finished]
 text = "Share link not finished"
 context = "User text from src/ui/HistoryWindow.cpp."
 
@@ -1909,7 +1906,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Size"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.size_from_destination]
+[history.window.delete_count_from_destination]
 text = "Delete %{size} from destination…"
 params = {size = "int"}
 context = "User text from src/ui/HistoryWindow.cpp."
@@ -1956,7 +1953,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Text"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.text_copied_because_your_clipboard]
+[history.window.text_not_copied_clipboard_changed]
 text = "Text not copied because your clipboard changed"
 context = "User text from src/ui/HistoryWindow.cpp."
 
@@ -1972,7 +1969,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Text recognition was cancelled."
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.that_file_is_on_the]
+[history.window.that_file_not_on_page]
 text = "That file is not on the History page shown; search or page to it first."
 context = "User text from src/ui/HistoryWindow.cpp."
 
@@ -1980,7 +1977,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "That upload had already finished."
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.the_link_was_copied]
+[history.window.the_link_was_not_copied]
 text = "The link was not copied."
 context = "User text from src/ui/HistoryWindow.cpp."
 
@@ -2000,7 +1997,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "To date"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.total_of_to_integer]
+[history.window.count_of_total]
 text = "%{total} of %{to_integer}"
 params = {total = "string", to_integer = "string"}
 context = "User text from src/ui/HistoryWindow.cpp."
@@ -2025,7 +2022,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Unlocking saved credentials…"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.upload]
+[history.window.private_upload]
 text = "Private upload"
 context = "User text from src/ui/HistoryWindow.cpp."
 
@@ -2249,10 +2246,6 @@ count = "count"
 params = {count = "int"}
 context = "Category count while a search or filter narrows it and the total isn't known."
 
-[history.window.of_total]
-text = "%{count} of %{total}"
-params = {count = "string", total = "string"}
-context = "Category count while a search or filter narrows it: matching, then the total (a history.window.items phrase)."
 
 [history.window.page_range]
 text = "Items %{first}–%{last} of %{total}"
@@ -3396,7 +3389,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Cancel"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.cancel_deletion_requests_yet_sent]
+[history.window.cancel_deletion_requests_not_sent]
 text = "Cancel deletion requests not yet sent"
 context = "User text from src/ui/HistoryWindow.cpp."
 
@@ -3583,7 +3576,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Start an album with this item"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.that_album_is_on_the]
+[history.window.that_album_not_on_page]
 text = "That album is not on the History page shown; search or page to it first."
 context = "User text from src/ui/HistoryWindow.cpp."
 
@@ -3591,7 +3584,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "That item isn't an album."
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.that_upload_is_on_the]
+[history.window.that_upload_not_on_page]
 text = "That upload is not on the History page shown; search or page to it first."
 context = "User text from src/ui/HistoryWindow.cpp."
 

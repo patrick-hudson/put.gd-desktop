@@ -964,9 +964,6 @@ text = "%{count} share links couldn't be created or confirmed"
 params = {count = "int"}
 context = "Clause: several share links, some not created and some not confirmed; count is 2 or more."
 
-[tray.history_action.finish_link]
-text = "Finish share link"
-context = "History's action name, in a notification sentence: Finish share link."
 
 [tray.history_action.finish_links]
 text = "Finish share links"

@@ -147,15 +147,15 @@ QString leftOutNotice(const Payload& p){
  if(!p.leftOut)return {};
  // Short sentences (docs/design/voice.md): how many and from which drag, then each reason. No advice:
  // a file inside a grouped row comes back with the same row, so "drag it on its own" may not be true.
- namespace said=strings::history::drag;
+ 
  const int reasons=(p.leftOutLocalCopy>0)+(p.leftOutLinkOnly>0)+(p.leftOutNothing>0);const bool one=p.leftOut==1;
  // One reason: "It has"/"They have" for every file left out; several: each with its count.
  using Plain=QString(*)();using Counted=QString(*)(qint64);
  const auto reason=[&](int n,Plain it,Plain they,Counted counted){return reasons==1?(one?it():they()):counted(n);};
- QStringList sentences{p.kind==Payload::Kind::Links?said::left_out_links(p.leftOut):said::left_out_files(p.leftOut)};
- if(p.leftOutLocalCopy)sentences.append(reason(p.leftOutLocalCopy,&said::it_local_copy,&said::they_local_copy,&said::count_local_copy));
- if(p.leftOutLinkOnly)sentences.append(reason(p.leftOutLinkOnly,&said::it_link_only,&said::they_link_only,&said::count_link_only));
- if(p.leftOutNothing)sentences.append(reason(p.leftOutNothing,&said::it_nothing,&said::they_nothing,&said::count_nothing));
+ QStringList sentences{p.kind==Payload::Kind::Links?strings::history::drag::left_out_links(p.leftOut):said::left_out_files(p.leftOut)};
+ if(p.leftOutLocalCopy)sentences.append(reason(p.leftOutLocalCopy,[](){return strings::history::drag::it_local_copy();},[](){return strings::history::drag::they_local_copy();},[](qint64 count){return strings::history::drag::count_local_copy(count);}));
+ if(p.leftOutLinkOnly)sentences.append(reason(p.leftOutLinkOnly,[](){return strings::history::drag::it_link_only();},[](){return strings::history::drag::they_link_only();},[](qint64 count){return strings::history::drag::count_link_only(count);}));
+ if(p.leftOutNothing)sentences.append(reason(p.leftOutNothing,[](){return strings::history::drag::it_nothing();},[](){return strings::history::drag::they_nothing();},[](qint64 count){return strings::history::drag::count_nothing(count);}));
  return sentences.join(' ');
 }
 QPixmap pixmap(const Payload& payload,const QImage& thumbnail,qreal dpr){

@@ -7,7 +7,7 @@
 namespace putgd::traymenu {
 namespace {
 constexpr int retired = -1;
-namespace menu = strings::tray::menu;
+
 // label is the row's fixed catalog text, or nullptr when shown() names it from State or the action table.
 using Label = QString (*)();
 struct Row { Kind kind; const char* action; Label label; int parent; const char* name; };
@@ -20,22 +20,22 @@ constexpr Row rows[] {
  /* 5*/ {Kind::Command, "edit", nullptr, 0, "edit"},
  // 6 was traySeparatorScreenshots; retired by the consolidated layout (#2342).
  /* 6*/ {Kind::Separator, "", nullptr, retired, ""},
- /* 7*/ {Kind::Command, "settings", &menu::settings, 0, "preferences"},
+ /* 7*/ {Kind::Command, "settings", [](){return strings::tray::menu::settings();}, 0, "preferences"},
  // 8 was "History": the same action, the main window on History, under the name that says what it opens.
- /* 8*/ {Kind::Command, "history", &menu::open_putgd, 0, "history"},
+ /* 8*/ {Kind::Command, "history", [](){return strings::tray::menu::open_putgd();}, 0, "history"},
  // 9 was "Recent activity", which opened the same History page.
  /* 9*/ {Kind::Command, "", nullptr, retired, ""},
  // 10 was traySeparatorEditing; retired by the consolidated layout (#2342).
  /*10*/ {Kind::Separator, "", nullptr, retired, ""},
  // 11 was "About put.gd"; About stays in the window's menu and ui.show.
  /*11*/ {Kind::Command, "", nullptr, retired, ""},
- /*12*/ {Kind::Command, "quit", &menu::quit, 0, "trayQuit"},
- /*13*/ {Kind::Submenu, "", &menu::edit_image, 0, "edit-sources"},
- /*14*/ {Kind::Command, "edit-clipboard", &menu::edit_clipboard, 13, "trayEditClipboard"},
- /*15*/ {Kind::Command, "edit-file", &menu::edit_file, 13, "trayEditFile"},
+ /*12*/ {Kind::Command, "quit", [](){return strings::tray::menu::quit();}, 0, "trayQuit"},
+ /*13*/ {Kind::Submenu, "", [](){return strings::tray::menu::edit_image();}, 0, "edit-sources"},
+ /*14*/ {Kind::Command, "edit-clipboard", [](){return strings::tray::menu::edit_clipboard();}, 13, "trayEditClipboard"},
+ /*15*/ {Kind::Command, "edit-file", [](){return strings::tray::menu::edit_file();}, 13, "trayEditFile"},
  /*16*/ {Kind::Command, "record", nullptr, 0, "record"},
  // Hidden until a stable update is available; its label names the version (#293, #2342).
- /*17*/ {Kind::Command, "update", &menu::update, 0, "update"},
+ /*17*/ {Kind::Command, "update", [](){return strings::tray::menu::update();}, 0, "update"},
  // 18 was "Destinations", a tab of the window "Open put.gd" opens.
  /*18*/ {Kind::Command, "", nullptr, retired, ""},
  /*19*/ {Kind::Info, "", nullptr, 0, "trayUploadStatus"},
@@ -49,7 +49,7 @@ constexpr Row rows[] {
  /*27*/ {Kind::Info, "", nullptr, 23, "trayOutputRow3"},
  /*28*/ {Kind::Info, "", nullptr, 23, "trayOutputRow4"},
  /*29*/ {Kind::Info, "", nullptr, 23, "trayOutputRow5"},
- /*30*/ {Kind::Command, "capture-settings", &menu::change_output, 23, "trayChangeOutput"},
+ /*30*/ {Kind::Command, "capture-settings", [](){return strings::tray::menu::change_output();}, 23, "trayChangeOutput"},
  // #1363, from 31.
  /*31*/ {Kind::Command, "monitor", nullptr, 58, "monitor"},
  /*32*/ {Kind::Command, "repeat", nullptr, 58, "repeat"},
@@ -65,7 +65,7 @@ constexpr Row rows[] {
  /*41*/ {Kind::Command, "text", nullptr, 59, "text"},
  // 42 was trayRecordingStatus; retired (#2342) as 43 carries the phase in-place over 16.
  /*42*/ {Kind::Info, "", nullptr, retired, ""},
- /*43*/ {Kind::Command, "show-recording", &menu::show_recording, 0, "trayShowRecording"},
+ /*43*/ {Kind::Command, "show-recording", [](){return strings::tray::menu::show_recording();}, 0, "trayShowRecording"},
  /*44*/ {Kind::Info, "", nullptr, 33, "trayDelayHotkeys"},
  /*45*/ {Kind::Info, "", nullptr, 23, "trayOutputRow8"},
  /*46*/ {Kind::Separator, "", nullptr, 23, "trayOutputSeparator"},
@@ -74,7 +74,7 @@ constexpr Row rows[] {
  // 49 was traySeparatorQuit; retired by the consolidated layout (#2342).
  /*49*/ {Kind::Separator, "", nullptr, retired, ""},
  // #2079: Capture region with Encrypt on for this upload, inside Other captures when its destination can encrypt.
- /*50*/ {Kind::Command, "region-encrypted", &menu::region_encrypted, 58, "trayRegionEncrypted"},
+ /*50*/ {Kind::Command, "region-encrypted", [](){return strings::tray::menu::region_encrypted();}, 58, "trayRegionEncrypted"},
  // 51, Copy image from region (#2178): inside Copy from region.
  /*51*/ {Kind::Command, "copyimage", nullptr, 59, "copyimage"},
  // 52, Scroll capture & edit (#2183, #2342): inside Edit image.
@@ -83,18 +83,18 @@ constexpr Row rows[] {
  /*53*/ {Kind::Separator, "", nullptr, 0, "traySeparatorUpload"},
  /*54*/ {Kind::Command, "upload-files", nullptr, 60, "trayUploadFiles"},
  // Shown where the file manager's encrypted entry is (OperationService::encryptedEntryState).
- /*55*/ {Kind::Command, "upload-files-encrypted", &menu::upload_encrypted_files, 60, "trayUploadEncryptedFiles"},
+ /*55*/ {Kind::Command, "upload-files-encrypted", [](){return strings::tray::menu::upload_encrypted_files();}, 60, "trayUploadEncryptedFiles"},
  // Reads "Continue album (N)" while the album draft has items or typed text.
  /*56*/ {Kind::Command, "album", nullptr, 60, "trayAlbum"},
  /*57*/ {Kind::Command, "album-images", nullptr, 60, "trayAlbumImages"},
  // From 58, the consolidated depth-1 submenus and submenu separators (council 2026-12-06, #2342).
- /*58*/ {Kind::Submenu, "", &menu::other_captures, 0, "other-captures"},
- /*59*/ {Kind::Submenu, "", &menu::copy_from_region, 0, "copy-sources"},
- /*60*/ {Kind::Submenu, "", &menu::files_and_albums, 0, "files-and-albums"},
+ /*58*/ {Kind::Submenu, "", [](){return strings::tray::menu::other_captures();}, 0, "other-captures"},
+ /*59*/ {Kind::Submenu, "", [](){return strings::tray::menu::copy_from_region();}, 0, "copy-sources"},
+ /*60*/ {Kind::Submenu, "", [](){return strings::tray::menu::files_and_albums();}, 0, "files-and-albums"},
  /*61*/ {Kind::Separator, "", nullptr, 13, "traySeparatorEditScroll"},
  /*62*/ {Kind::Separator, "", nullptr, 60, "traySeparatorFilesAlbums"},
  // 63: under the album rows while no destination can show an album; opens Destinations (council 2026-12-08).
- /*63*/ {Kind::Command, "album-host", &menu::album_host, 60, "trayAlbumHost"},
+ /*63*/ {Kind::Command, "album-host", [](){return strings::tray::menu::album_host();}, 60, "trayAlbumHost"},
 };
 constexpr int total = sizeof(rows) / sizeof(rows[0]);
 // Output detail rows in order: the first six, then 38, 40 and 45.
@@ -104,11 +104,11 @@ const Row& row(int id) { return rows[id - 1]; }
 // phase id (commandtext::recordingPhase's input), never by the phase's words; any other phase reads as live, as
 // commandtext::recordingPhase calls it Recording.
 QString recordingRowLabel(const State& state) {
- if (state.recording.isEmpty()) return menu::show_recording();
- static const QHash<QString, Label> shortPhases{{"preparing", &menu::recording_setup}, {"ready", &menu::recording_ready},
-  {"recording", &menu::recording_live}, {"paused", &menu::recording_paused}, {"stopping", &menu::recording_ending},
-  {"reviewing", &menu::recording_review}, {"exporting", &menu::recording_saving}, {"encoding", &menu::recording_encode}};
- return shortPhases.value(state.recordingPhase, &menu::recording_live)();
+ if (state.recording.isEmpty()) return strings::tray::menu::show_recording();
+ static const QHash<QString, Label> shortPhases{{"preparing", [](){return strings::tray::menu::recording_setup();}}, {"ready", [](){return strings::tray::menu::recording_ready();}},
+  {"recording", [](){return strings::tray::menu::recording_live();}}, {"paused", [](){return strings::tray::menu::recording_paused();}}, {"stopping", [](){return strings::tray::menu::recording_ending();}},
+  {"reviewing", [](){return strings::tray::menu::recording_review();}}, {"exporting", [](){return strings::tray::menu::recording_saving();}}, {"encoding", [](){return strings::tray::menu::recording_encode();}}};
+ return shortPhases.value(state.recordingPhase, [](){return strings::tray::menu::recording_live();})();
 }
 }
 
@@ -152,7 +152,7 @@ Shown shown(int id, const State& state) {
  case 16: s.conditional = true; s.visible = state.recording.isEmpty(); break;
  case 43: s.label = recordingRowLabel(state); s.conditional = true; s.visible = !state.recording.isEmpty(); break;
  case 19: s.label = state.upload; s.conditional = true; s.visible = !state.upload.isEmpty(); break;
- case 20: s.label = state.uploads > 1 ? menu::cancel_all_uploads() : menu::cancel_upload(); s.conditional = true; s.visible = s.enabled = !state.upload.isEmpty(); break;
+ case 20: s.label = state.uploads > 1 ? strings::tray::menu::cancel_all_uploads() : strings::tray::menu::cancel_upload(); s.conditional = true; s.visible = s.enabled = !state.upload.isEmpty(); break;
  case 22: s.label = state.attentionLabel; s.conditional = true; s.visible = state.attention; break;
  case 21: s.conditional = true; s.visible = block; break;
  case 17: if (!state.update.isEmpty()) s.label = state.update; s.conditional = true; s.visible = !state.update.isEmpty(); break;
@@ -160,12 +160,12 @@ Shown shown(int id, const State& state) {
  case 33: s.label = commandtext::trayDelayTitle(state.delay); break;
  case 44: s.label = commandtext::hotkeysImmediate(); s.conditional = true; s.visible = state.delay > 0 && !state.hotkeysDelay; break;
  case 50: s.conditional = true; s.visible = state.encryptedRegion; break;
- case 52: s.label = menu::scroll_capture_edit(); break;
+ case 52: s.label = strings::tray::menu::scroll_capture_edit(); break;
  case 55: s.conditional = true; s.visible = state.encryptedUpload; break;
  // No destination can show an album: a new one can't start, but an unfinished one still opens.
  case 56: if (const auto shown = unfinishedAlbum(state); !shown.isEmpty()) s.label = shown; else s.enabled = state.albumsAvailable; break;
- case 57: s.label = menu::album_from_images(); s.enabled = state.albumsAvailable || !unfinishedAlbum(state).isEmpty(); break;
- case 60: if (!unfinishedAlbum(state).isEmpty()) s.label = menu::album_drafts(); break;
+ case 57: s.label = strings::tray::menu::album_from_images(); s.enabled = state.albumsAvailable || !unfinishedAlbum(state).isEmpty(); break;
+ case 60: if (!unfinishedAlbum(state).isEmpty()) s.label = strings::tray::menu::album_drafts(); break;
  case 63: s.conditional = true; s.visible = !state.albumsAvailable && unfinishedAlbum(state).isEmpty(); break;
  default: break;
  }
@@ -176,8 +176,8 @@ Shown shown(int id, const State& state) {
 
 QString unfinishedAlbum(const State& state) {
  // The count alone: Omarchy's tray card shows about 20 characters of a row, and the count must survive it
- if (state.albumItems > 0) return menu::continue_album_count(state.albumItems);
- return state.albumTyped ? menu::continue_album() : QString{};
+ if (state.albumItems > 0) return strings::tray::menu::continue_album_count(state.albumItems);
+ return state.albumTyped ? strings::tray::menu::continue_album() : QString{};
 }
 
 bool dispatches(int id, const State& state) {

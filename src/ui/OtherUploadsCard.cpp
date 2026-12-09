@@ -13,7 +13,7 @@
 
 namespace putgd {
 namespace {
-namespace said = strings::history::other_uploads;
+
 const QString addChoice = QStringLiteral("\x01add");
 }
 OtherUploadsCard::OtherUploadsCard(QWidget* parent) : QWidget(parent) {
@@ -89,25 +89,25 @@ bool OtherUploadsCard::choose(const QString& id) {
 QString OtherUploadsCard::takes() const {
     const auto known = destinationrules::imageTypes();
     const bool everyImage = std::all_of(known.cbegin(), known.cend(), [&](const QString& type) { return accepted_.contains(type, Qt::CaseInsensitive); });
-    return everyImage ? said::takes_images(hostLabel_) : said::takes_types(hostLabel_, destinationrules::typePhrase(accepted_));
+    return everyImage ? strings::history::other_uploads::takes_images(hostLabel_) : strings::history::other_uploads::takes_types(hostLabel_, destinationrules::typePhrase(accepted_));
 }
 
 QString OtherUploadsCard::line() const {
     const Choice* linked = nullptr;
     for (const auto& c : choices_) if (!current_.isEmpty() && c.id == current_) linked = &c;
     if (!linked)
-        return takes() + ' ' + said::unlinked();
+        return takes() + ' ' + strings::history::other_uploads::unlinked();
     // The recording formats the host refuses, named in the "such as" clause.
     QStringList examples;
-    if (!accepted_.contains(QStringLiteral("webp"), Qt::CaseInsensitive)) examples.append(said::example_webp());
-    if (!accepted_.contains(QStringLiteral("mp4"), Qt::CaseInsensitive) && !accepted_.contains(QStringLiteral("webm"), Qt::CaseInsensitive)) examples.append(said::example_video());
-    const auto goesTo = examples.isEmpty() ? said::goes_to(hostLabel_, linked->label)
-                      : said::goes_to_such_as(hostLabel_, examples.size() > 1 ? strings::history::list::or_pair(examples[0], examples[1]) : examples[0], linked->label);
-    const auto also = linked->encryptedLinks && linked->albums ? said::also_both()
-                    : !linked->encryptedLinks && !linked->albums ? said::also_neither()
-                    : linked->encryptedLinks ? said::also_encrypted()
-                    : said::also_albums();
-    return QStringList{goesTo, also, said::limits(linked->label, hostLabel_)}.join(' ');
+    if (!accepted_.contains(QStringLiteral("webp"), Qt::CaseInsensitive)) examples.append(strings::history::other_uploads::example_webp());
+    if (!accepted_.contains(QStringLiteral("mp4"), Qt::CaseInsensitive) && !accepted_.contains(QStringLiteral("webm"), Qt::CaseInsensitive)) examples.append(strings::history::other_uploads::example_video());
+    const auto goesTo = examples.isEmpty() ? strings::history::other_uploads::goes_to(hostLabel_, linked->label)
+                      : strings::history::other_uploads::goes_to_such_as(hostLabel_, examples.size() > 1 ? strings::history::list::or_pair(examples[0], examples[1]) : examples[0], linked->label);
+    const auto also = linked->encryptedLinks && linked->albums ? strings::history::other_uploads::also_both()
+                    : !linked->encryptedLinks && !linked->albums ? strings::history::other_uploads::also_neither()
+                    : linked->encryptedLinks ? strings::history::other_uploads::also_encrypted()
+                    : strings::history::other_uploads::also_albums();
+    return QStringList{goesTo, also, strings::history::other_uploads::limits(linked->label, hostLabel_)}.join(' ');
 }
 
 void OtherUploadsCard::sync() {

@@ -81,7 +81,7 @@
   "history.window.cancel_count_active_uploads_stops": "Cancel %{count} active uploads?\nStops uploads that were running when this dialog opened. Newer uploads keep running.",
   "history.window.cancel_count_uploads": "Cancel %{count} uploads",
   "history.window.cancel_deletion": "Cancel deletion",
-  "history.window.cancel_deletion_requests_yet_sent": "Cancel deletion requests not yet sent",
+  "history.window.cancel_deletion_requests_not_sent": "Cancel deletion requests not yet sent",
   "history.window.cancel_upload": "Cancel this upload",
   "history.window.cancellation_requested": "Cancellation requested.",
   "history.window.cancelled": "Cancelled",
@@ -133,7 +133,7 @@
   "history.window.counting_items": "Counting items",
   "history.window.covered_copy": "Covered copy",
   "history.window.create_share_link": "Create share link",
-  "history.window.created_upload_failed": "Not created (upload failed)",
+  "history.window.not_created_upload_failed": "Not created (upload failed)",
   "history.window.creating_share_link": "Creating share link",
   "history.window.credentials_unlocked_select_copy_as": "Credentials unlocked. Select Copy as Markdown again.",
   "history.window.credentials_unlocked_select_refresh_copy": "Credentials unlocked. Select Refresh and copy link.",
@@ -142,10 +142,9 @@
   "history.window.deletes_cached_previews_temporary_upload": "Deletes cached previews and temporary upload files. Failed uploads that still need them can't be retried.",
   "history.window.deleting_from_destination": "Deleting from destination",
   "history.window.deletion_has_stopped_requests_already": "Deletion has stopped. Requests already sent can't be cancelled.",
-  "history.window.deletion_requested": "Deletion not requested",
+  "history.window.deletion_not_requested": "Deletion not requested",
   "history.window.deletion_started_results_will_update": "Deletion started. Results will update as each file finishes.",
   "history.window.deletion_updated_requests_already_sent": "Deletion updated. Requests already sent can't be undone.",
-  "history.window.destination_id": "Destination ID",
   "history.window.destinations": "Destinations",
   "history.window.details": "Details",
   "history.window.details_open_when_you_select": "Details open when you select an item",
@@ -155,7 +154,7 @@
   "history.window.dismiss_error": "Dismiss this error",
   "history.window.dismiss_saved_copy": "Dismiss saved copy",
   "history.window.edit": "Edit…",
-  "history.window.edit_as_album": "Edit as new album",
+  "history.window.edit_as_new_album": "Edit as new album",
   "history.window.edit_image": "Edit image…",
   "history.window.edit_the_saved_copy_earlier": "Edit the saved copy. Earlier marks are already flattened.",
   "history.window.editing_needs_a_saved_local": "Editing needs a saved local PNG or JPEG copy.",
@@ -184,9 +183,9 @@
   "history.window.forget_key_put_gd": "Forget key — put.gd",
   "history.window.from": "From",
   "history.window.from_date": "From date",
-  "history.window.from_destination": "Delete from destination…",
+  "history.window.delete_from_destination": "Delete from destination…",
   "history.window.gallery_view": "Gallery view",
-  "history.window.given_out_plain_http": "Not given out (plain http)",
+  "history.window.not_given_out_plain_http": "Not given out (plain http)",
   "history.window.hidden_old_version_still_stored": "Hidden (old version still stored)",
   "history.window.hidden_old_version_stored": "Hidden (old version stored)",
   "history.window.hide_details": "Hide details",
@@ -279,11 +278,11 @@
   "history.window.put_the_selected_items_in": "Put the selected items in one album with one link",
   "history.window.qr_code": "QR code",
   "history.window.reading_text": "Reading text…",
-  "history.window.recorded": "Not recorded",
+  "history.window.not_recorded": "Not recorded",
   "history.window.recordings": "Recordings",
   "history.window.refresh_copy_as_markdown": "Refresh and copy as Markdown",
   "history.window.refresh_copy_link": "Refresh and copy link",
-  "history.window.remote_deletion_requested": "Remote deletion not requested",
+  "history.window.remote_deletion_not_requested": "Remote deletion not requested",
   "history.window.remote_deletion_state": "Remote-deletion state",
   "history.window.remote_file": "Remote file",
   "history.window.remote_file_changed": "Remote file changed",
@@ -295,12 +294,12 @@
   "history.window.removed_from_history_put_gd": "Removed from History. put.gd no longer tracks this file at its destination.",
   "history.window.removed_from_history_the_files": "Removed from History. The files stay where they were uploaded.",
   "history.window.replaced_by_newer_upload": "Replaced by newer upload",
-  "history.window.requested": "Not requested",
+  "history.window.not_requested": "Not requested",
   "history.window.revoke_link": "Revoke link…",
   "history.window.revoke_share_link_put_gd": "Revoke share link — put.gd",
   "history.window.row_has_no_operation_to": "This row has no operation to package.",
   "history.window.rows_selected": "%{rows} selected",
-  "history.window.safe_unavailable": "Safe delete unavailable",
+  "history.window.safe_delete_unavailable": "Safe delete unavailable",
   "history.window.save_a_copy": "Save a copy…",
   "history.window.save_a_copy_before_its": "Save a copy before using its path.",
   "history.window.save_a_copy_of_the": "Save a copy of the local original",
@@ -337,7 +336,7 @@
   "history.window.selection_actions": "Selection actions",
   "history.window.selection_count_total_size_destinations": "Selection count, total size, destinations and upload states",
   "history.window.share_link_changed": "Share link changed",
-  "history.window.share_link_finished": "Share link not finished",
+  "history.window.share_link_not_finished": "Share link not finished",
   "history.window.share_link_status_unknown": "Share link status unknown",
   "history.window.show_advanced_receipt_details": "Show advanced receipt details",
   "history.window.show_all_active_uploads_in": "Show all active uploads in History",
@@ -353,7 +352,7 @@
   "history.window.show_the_link_as_a": "Show the link as a QR code",
   "history.window.shown_more": "+%{shown} more",
   "history.window.size": "Size",
-  "history.window.size_from_destination": "Delete %{size} from destination…",
+  "history.window.delete_count_from_destination": "Delete %{size} from destination…",
   "history.window.size_more_active": "%{size} more active",
   "history.window.size_selected": "%{size} selected",
   "history.window.skipped": "Skipped",
@@ -365,30 +364,30 @@
   "history.window.technical_filters": "Technical filters",
   "history.window.temporary_files_cleared": "Temporary files cleared.",
   "history.window.text_3": "Text",
-  "history.window.text_copied_because_your_clipboard": "Text not copied because your clipboard changed",
+  "history.window.text_not_copied_clipboard_changed": "Text not copied because your clipboard changed",
   "history.window.text_recognition_failed": "Text recognition failed",
   "history.window.text_recognition_is_still_running": "Text recognition is still running",
   "history.window.text_recognition_was_cancelled": "Text recognition was cancelled.",
-  "history.window.that_album_is_on_the": "That album is not on the History page shown; search or page to it first.",
-  "history.window.that_file_is_on_the": "That file is not on the History page shown; search or page to it first.",
+  "history.window.that_album_not_on_page": "That album is not on the History page shown; search or page to it first.",
+  "history.window.that_file_not_on_page": "That file is not on the History page shown; search or page to it first.",
   "history.window.that_item_isnt_an_album": "That item isn't an album.",
   "history.window.that_upload_had_already_finished": "That upload had already finished.",
-  "history.window.that_upload_is_on_the": "That upload is not on the History page shown; search or page to it first.",
-  "history.window.the_link_was_copied": "The link was not copied.",
+  "history.window.that_upload_not_on_page": "That upload is not on the History page shown; search or page to it first.",
+  "history.window.the_link_was_not_copied": "The link was not copied.",
   "history.window.the_pressed_row_must_be": "The pressed row must be one of the selected rows.",
   "history.window.the_stored_preview_couldnt_be": "The stored preview couldn't be read.",
   "history.window.those_uploads_had_already_finished": "Those uploads had already finished.",
   "history.window.through": "Through",
   "history.window.through_date": "Through date",
   "history.window.to_date": "To date",
-  "history.window.total_of_to_integer": "%{total} of %{to_integer}",
+  "history.window.count_of_total": "%{total} of %{to_integer}",
   "history.window.total_size": "Total size",
   "history.window.type": "Type",
   "history.window.unavailable_destination": "Unavailable destination",
   "history.window.unknown_history_action": "Unknown History action",
   "history.window.unlock_saved_credentials": "Unlock saved credentials",
   "history.window.unlocking_saved_credentials": "Unlocking saved credentials…",
-  "history.window.upload": "Private upload",
+  "history.window.private_upload": "Private upload",
   "history.window.upload_2": "Upload",
   "history.window.upload_retry_requested": "Upload retry requested",
   "history.window.upload_state": "Upload state",
@@ -799,7 +798,7 @@
    "text": "%1 of %2",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.total_of_to_integer",
+   "id": "history.window.count_of_total",
    "qt": {
     "total": "%1",
     "to_integer": "%2"
@@ -1193,7 +1192,7 @@
    "text": "Cancel deletion requests not yet sent",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.cancel_deletion_requests_yet_sent",
+   "id": "history.window.cancel_deletion_requests_not_sent",
    "qt": {}
   },
   {
@@ -1753,7 +1752,7 @@
    "text": "Delete %1 from destination…",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.size_from_destination",
+   "id": "history.window.delete_count_from_destination",
    "qt": {
     "size": "%1"
    }
@@ -1763,7 +1762,7 @@
    "text": "Delete from destination…",
    "occurrence": 1,
    "count": 6,
-   "id": "history.window.from_destination",
+   "id": "history.window.delete_from_destination",
    "qt": {}
   },
   {
@@ -1771,7 +1770,7 @@
    "text": "Delete from destination…",
    "occurrence": 2,
    "count": 6,
-   "id": "history.window.from_destination",
+   "id": "history.window.delete_from_destination",
    "qt": {}
   },
   {
@@ -1779,7 +1778,7 @@
    "text": "Delete from destination…",
    "occurrence": 3,
    "count": 6,
-   "id": "history.window.from_destination",
+   "id": "history.window.delete_from_destination",
    "qt": {}
   },
   {
@@ -1787,7 +1786,7 @@
    "text": "Delete from destination…",
    "occurrence": 4,
    "count": 6,
-   "id": "history.window.from_destination",
+   "id": "history.window.delete_from_destination",
    "qt": {}
   },
   {
@@ -1795,7 +1794,7 @@
    "text": "Delete from destination…",
    "occurrence": 5,
    "count": 6,
-   "id": "history.window.from_destination",
+   "id": "history.window.delete_from_destination",
    "qt": {}
   },
   {
@@ -1803,7 +1802,7 @@
    "text": "Delete from destination…",
    "occurrence": 6,
    "count": 6,
-   "id": "history.window.from_destination",
+   "id": "history.window.delete_from_destination",
    "qt": {}
   },
   {
@@ -1843,7 +1842,7 @@
    "text": "Deletion not requested",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.deletion_requested",
+   "id": "history.window.deletion_not_requested",
    "qt": {}
   },
   {
@@ -1860,14 +1859,6 @@
    "occurrence": 1,
    "count": 1,
    "id": "history.window.deletion_updated_requests_already_sent",
-   "qt": {}
-  },
-  {
-   "file": "src/ui/HistoryWindow.cpp",
-   "text": "Destination ID",
-   "occurrence": 1,
-   "count": 3,
-   "id": "history.window.destination_id",
    "qt": {}
   },
   {
@@ -1947,7 +1938,7 @@
    "text": "Edit as new album",
    "occurrence": 1,
    "count": 2,
-   "id": "history.window.edit_as_album",
+   "id": "history.window.edit_as_new_album",
    "qt": {}
   },
   {
@@ -1955,7 +1946,7 @@
    "text": "Edit as new album",
    "occurrence": 2,
    "count": 2,
-   "id": "history.window.edit_as_album",
+   "id": "history.window.edit_as_new_album",
    "qt": {}
   },
   {
@@ -2873,7 +2864,7 @@
    "text": "Not created (upload failed)",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.created_upload_failed",
+   "id": "history.window.not_created_upload_failed",
    "qt": {}
   },
   {
@@ -2881,7 +2872,7 @@
    "text": "Not given out (plain http)",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.given_out_plain_http",
+   "id": "history.window.not_given_out_plain_http",
    "qt": {}
   },
   {
@@ -2889,7 +2880,7 @@
    "text": "Not recorded",
    "occurrence": 1,
    "count": 6,
-   "id": "history.window.recorded",
+   "id": "history.window.not_recorded",
    "qt": {}
   },
   {
@@ -2897,7 +2888,7 @@
    "text": "Not recorded",
    "occurrence": 2,
    "count": 6,
-   "id": "history.window.recorded",
+   "id": "history.window.not_recorded",
    "qt": {}
   },
   {
@@ -2905,7 +2896,7 @@
    "text": "Not recorded",
    "occurrence": 3,
    "count": 6,
-   "id": "history.window.recorded",
+   "id": "history.window.not_recorded",
    "qt": {}
   },
   {
@@ -2913,7 +2904,7 @@
    "text": "Not recorded",
    "occurrence": 4,
    "count": 6,
-   "id": "history.window.recorded",
+   "id": "history.window.not_recorded",
    "qt": {}
   },
   {
@@ -2921,7 +2912,7 @@
    "text": "Not recorded",
    "occurrence": 5,
    "count": 6,
-   "id": "history.window.recorded",
+   "id": "history.window.not_recorded",
    "qt": {}
   },
   {
@@ -2929,7 +2920,7 @@
    "text": "Not recorded",
    "occurrence": 6,
    "count": 6,
-   "id": "history.window.recorded",
+   "id": "history.window.not_recorded",
    "qt": {}
   },
   {
@@ -2937,7 +2928,7 @@
    "text": "Not requested",
    "occurrence": 1,
    "count": 2,
-   "id": "history.window.requested",
+   "id": "history.window.not_requested",
    "qt": {}
   },
   {
@@ -2945,7 +2936,7 @@
    "text": "Not requested",
    "occurrence": 2,
    "count": 2,
-   "id": "history.window.requested",
+   "id": "history.window.not_requested",
    "qt": {}
   },
   {
@@ -3217,7 +3208,7 @@
    "text": "Private upload",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.upload",
+   "id": "history.window.private_upload",
    "qt": {}
   },
   {
@@ -3273,7 +3264,7 @@
    "text": "Remote deletion not requested",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.remote_deletion_requested",
+   "id": "history.window.remote_deletion_not_requested",
    "qt": {}
   },
   {
@@ -3433,7 +3424,7 @@
    "text": "Safe delete unavailable",
    "occurrence": 1,
    "count": 2,
-   "id": "history.window.safe_unavailable",
+   "id": "history.window.safe_delete_unavailable",
    "qt": {}
   },
   {
@@ -3441,7 +3432,7 @@
    "text": "Safe delete unavailable",
    "occurrence": 2,
    "count": 2,
-   "id": "history.window.safe_unavailable",
+   "id": "history.window.safe_delete_unavailable",
    "qt": {}
   },
   {
@@ -3777,7 +3768,7 @@
    "text": "Share link not finished",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.share_link_finished",
+   "id": "history.window.share_link_not_finished",
    "qt": {}
   },
   {
@@ -4027,7 +4018,7 @@
    "text": "Text not copied because your clipboard changed",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.text_copied_because_your_clipboard",
+   "id": "history.window.text_not_copied_clipboard_changed",
    "qt": {}
   },
   {
@@ -4067,7 +4058,7 @@
    "text": "That album is not on the History page shown; search or page to it first.",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.that_album_is_on_the",
+   "id": "history.window.that_album_not_on_page",
    "qt": {}
   },
   {
@@ -4075,7 +4066,7 @@
    "text": "That file is not on the History page shown; search or page to it first.",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.that_file_is_on_the",
+   "id": "history.window.that_file_not_on_page",
    "qt": {}
   },
   {
@@ -4099,7 +4090,7 @@
    "text": "That upload is not on the History page shown; search or page to it first.",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.that_upload_is_on_the",
+   "id": "history.window.that_upload_not_on_page",
    "qt": {}
   },
   {
@@ -4107,7 +4098,7 @@
    "text": "The link was not copied.",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.the_link_was_copied",
+   "id": "history.window.the_link_was_not_copied",
    "qt": {}
   },
   {

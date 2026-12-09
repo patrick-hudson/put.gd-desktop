@@ -16,14 +16,14 @@
 #include <tuple>
 namespace putgd {
 namespace {
-namespace said=strings::history::model;
-namespace st=strings::history::status;
+
+
 QDateTime created(const QJsonObject& r){auto d=QDateTime::fromString(r["created"].toString(),Qt::ISODateWithMs);if(!d.isValid())d=QDateTime::fromString(r["created"].toString(),Qt::ISODate);return d.toLocalTime();}
 // A day section's heading, in sentence case: the year only when it is not this one.
-QString day(const QDateTime& created){const auto date=created.date();const auto today=QDate::currentDate();if(date==today)return said::today();if(date==today.addDays(-1))return said::yesterday();return date.isValid()?QLocale().toString(date,date.year()==today.year()?QStringLiteral("dddd, MMMM d"):QStringLiteral("dddd, MMMM d, yyyy")):said::earlier();}
+QString day(const QDateTime& created){const auto date=created.date();const auto today=QDate::currentDate();if(date==today)return strings::history::model::today();if(date==today.addDays(-1))return strings::history::model::yesterday();return date.isValid()?QLocale().toString(date,date.year()==today.year()?QStringLiteral("dddd, MMMM d"):QStringLiteral("dddd, MMMM d, yyyy")):said::earlier();}
 // The page keeps "failed" as its Failed uploads state; the store lists that view as failed and unknown-outcome uploads, as the tray counts them.
 QString storeUploadStatus(const QString& status){return status=="failed"?QStringLiteral("failed+unknown"):status;}
-QString itemCount(qint64 count){return said::items(count);}
+QString itemCount(qint64 count){return strings::history::model::items(count);}
 struct AggregateProgress {
  qint64 sent=0,total=0;bool known=false;
  int percent()const{return total>0?qBound(0,int(100.0*sent/total),100):-1;}
@@ -99,25 +99,25 @@ bool rowActive(const QJsonObject& r){return Operation::activeState(shownOperatio
 // The name of a row for work that stored no file ("Region capture", "File manager upload"), from its action as
 // friendlyAction reads it.
 QString operationName(const QString& action){
- if(action=="page")return said::name_album();if(action=="region")return said::name_region();if(action=="window")return said::name_window();
- if(action=="desktop")return said::name_desktop();if(action=="monitor")return said::name_monitor();if(action=="clipboard")return said::name_clipboard();
- if(action=="files")return said::name_files();if(action=="edit")return said::name_edit();if(action=="scroll")return said::name_scroll();
- if(action=="record")return said::name_record();if(action=="images"||action=="image")return said::name_image();if(action=="text")return said::name_text();
- if(action=="videos"||action=="video")return said::name_video();return said::name_file();
+ if(action=="page")return strings::history::model::name_album();if(action=="region")return strings::history::model::name_region();if(action=="window")return strings::history::model::name_window();
+ if(action=="desktop")return strings::history::model::name_desktop();if(action=="monitor")return strings::history::model::name_monitor();if(action=="clipboard")return strings::history::model::name_clipboard();
+ if(action=="files")return strings::history::model::name_files();if(action=="edit")return strings::history::model::name_edit();if(action=="scroll")return strings::history::model::name_scroll();
+ if(action=="record")return strings::history::model::name_record();if(action=="images"||action=="image")return strings::history::model::name_image();if(action=="text")return strings::history::model::name_text();
+ if(action=="videos"||action=="video")return strings::history::model::name_video();return strings::history::model::name_file();
 }
 bool settlingRow(const QJsonObject& r){if(r["settling"].toBool()||r["operation"].toObject()["settling"].toBool())return true;for(const auto& v:r["records"].toArray())if(v.toObject()["settling"].toBool())return true;return false;}
 }
 // The locale's short time of day, never with seconds (the C locale's short form has them).
 static QString shortTime(const QTime& time){auto format=QLocale().timeFormat(QLocale::ShortFormat);format.remove(QStringLiteral(":ss"));format.remove(QStringLiteral(".ss"));return QLocale().toString(time,format);}
-QString HistoryModel::longTimestamp(const QDateTime& when){if(!when.isValid())return {};const auto local=when.toLocalTime();return said::date_time(QLocale().toString(local.date(),QStringLiteral("MMMM d, yyyy")),shortTime(local.time()));}
+QString HistoryModel::longTimestamp(const QDateTime& when){if(!when.isValid())return {};const auto local=when.toLocalTime();return strings::history::model::date_time(QLocale().toString(local.date(),QStringLiteral("MMMM d, yyyy")),shortTime(local.time()));}
 // The time column: relative within the last hour, else the locale's short
 // time; with the date (and a year that is not this one) where there are no
 // day headings to carry it.
 QString HistoryModel::timeColumn(const QDateTime& when,bool withDate){
  if(!when.isValid())return {};const auto local=when.toLocalTime();const auto seconds=local.secsTo(QDateTime::currentDateTime());
- if(seconds<60)return said::just_now();if(seconds<3600)return said::minutes_ago(seconds/60);
+ if(seconds<60)return strings::history::model::just_now();if(seconds<3600)return strings::history::model::minutes_ago(seconds/60);
  const auto time=shortTime(local.time());if(!withDate)return time;
- return said::date_time(QLocale().toString(local.date(),local.date().year()==QDate::currentDate().year()?QStringLiteral("MMM d"):QStringLiteral("MMM d, yyyy")),time);
+ return strings::history::model::date_time(QLocale().toString(local.date(),local.date().year()==QDate::currentDate().year()?QStringLiteral("MMM d"):QStringLiteral("MMM d, yyyy")),time);
 }
 QString HistoryModel::dayLabel(int row)const{
  // Today and Yesterday move at midnight; the labels follow the date.
@@ -128,8 +128,8 @@ QString HistoryModel::dayLabel(int row)const{
 // Work in progress sorts first under its own heading; a page that starts in
 // the middle of a day says so.
 QString HistoryModel::section(int row)const{
- if(facts_.at(row).active)return said::in_progress();
- const auto label=dayLabel(row);return continued_.isValid()&&createdAt_.at(row).date()==continued_?said::continued(label):label;
+ if(facts_.at(row).active)return strings::history::model::in_progress();
+ const auto label=dayLabel(row);return continued_.isValid()&&createdAt_.at(row).date()==continued_?strings::history::model::continued(label):label;
 }
 QString HistoryModel::sectionKey(int row)const{return facts_.at(row).active?QStringLiteral("active"):createdAt_.at(row).date().toString(Qt::ISODate);}
 QJsonArray HistoryModel::dayCounts()const{
@@ -143,13 +143,13 @@ QJsonArray HistoryModel::dayCounts()const{
 // destination was since removed.
 QString HistoryModel::destination(int row,bool* onDevice)const{
  const auto r=record(row);const auto op=r["operation"].toObject();if(onDevice)*onDevice=false;
- if(r["uploadStatus"]=="local_only"){if(onDevice)*onDevice=true;return said::this_device();}
+ if(r["uploadStatus"]=="local_only"){if(onDevice)*onDevice=true;return strings::history::model::this_device();}
  const auto profileId=r["profileId"].toString(op["destination"].toObject()["profileId"].toString());
  for(const auto& value:history_.document()["profiles"].toArray())if(value.toObject()["id"]==profileId&&!profileId.isEmpty())return value.toObject()["label"].toString();
  auto provider=r["receipt"].toObject()["destination"].toObject()["providerId"].toString();if(provider.isEmpty())provider=op["destination"].toObject()["providerId"].toString();
- if(provider=="proton-drive")return QStringLiteral("Proton Drive");if(provider=="backblaze-b2")return QStringLiteral("Backblaze B2");if(provider=="cloudflare-r2")return QStringLiteral("Cloudflare R2");if(provider=="custom-http")return said::custom_uploader();if(provider=="nextcloud")return QStringLiteral("Nextcloud");if(provider=="webdav")return QStringLiteral("WebDAV");if(provider=="sftp")return QStringLiteral("SFTP");if(provider=="gcs")return QStringLiteral("Google Cloud Storage");if(provider=="google-drive")return QStringLiteral("Google Drive");if(provider=="dropbox")return QStringLiteral("Dropbox");if(provider=="uguu")return QStringLiteral("Uguu");if(provider=="catbox")return QStringLiteral("Catbox");if(provider=="litterbox")return QStringLiteral("Litterbox");if(provider=="imgur")return QStringLiteral("Imgur");if(provider=="s3")return said::s3_destination();
+ if(provider=="proton-drive")return QStringLiteral("Proton Drive");if(provider=="backblaze-b2")return QStringLiteral("Backblaze B2");if(provider=="cloudflare-r2")return QStringLiteral("Cloudflare R2");if(provider=="custom-http")return strings::history::model::custom_uploader();if(provider=="nextcloud")return QStringLiteral("Nextcloud");if(provider=="webdav")return QStringLiteral("WebDAV");if(provider=="sftp")return QStringLiteral("SFTP");if(provider=="gcs")return QStringLiteral("Google Cloud Storage");if(provider=="google-drive")return QStringLiteral("Google Drive");if(provider=="dropbox")return QStringLiteral("Dropbox");if(provider=="uguu")return QStringLiteral("Uguu");if(provider=="catbox")return QStringLiteral("Catbox");if(provider=="litterbox")return QStringLiteral("Litterbox");if(provider=="imgur")return QStringLiteral("Imgur");if(provider=="s3")return strings::history::model::s3_destination();
  if(r["local"].toObject()["status"]!="saved")return {};
- if(onDevice)*onDevice=true;return said::this_device();
+ if(onDevice)*onDevice=true;return strings::history::model::this_device();
 }
 HistoryModel::RowFacts HistoryModel::rowFacts(const QJsonObject& r){
  RowFacts facts;facts.active=rowActive(r);facts.failed=failed(r);facts.draggable=historydrag::draggable(r);
@@ -170,18 +170,18 @@ QJsonArray HistoryModel::pageItems(const QJsonObject& r){
  QJsonArray items;for(const auto& value:data.value("items").toArray()){const auto item=value.toObject();items.append(QJsonObject{{"name",item.value("name")},{"type",item.value("type")},{"size",item.value("bytes")},{"caption",item.value("caption")}});}return items;
 }
 int HistoryModel::pageItemCount(const QJsonObject& r){const auto items=pageItems(r);if(!items.isEmpty())return int(items.size());return page(r).value("itemCount").toInt();}
-QString HistoryModel::pageRecovery(const QJsonObject& r){const auto action=pageRecoveryAction(r);return action==RowAction::RetryUpload?said::retry_upload():actionLabel(action,r);}
+QString HistoryModel::pageRecovery(const QJsonObject& r){const auto action=pageRecoveryAction(r);return action==RowAction::RetryUpload?strings::history::model::retry_upload():actionLabel(action,r);}
 QString HistoryModel::actionLabel(RowAction action,const QJsonObject& r){
  switch(action){
   case RowAction::None:return {};
-  case RowAction::RetryDeletion:return said::retry_deletion();
-  case RowAction::EditAlbum:return said::edit_album();
+  case RowAction::RetryDeletion:return strings::history::model::retry_deletion();
+  case RowAction::EditAlbum:return strings::history::model::edit_album();
   // A page's own Retry upload sends that one page.
-  case RowAction::RetryUpload:return pageRecoveryAction(r)==RowAction::RetryUpload?said::retry_upload():retryUploadLabel(r);
+  case RowAction::RetryUpload:return pageRecoveryAction(r)==RowAction::RetryUpload?strings::history::model::retry_upload():retryUploadLabel(r);
   case RowAction::CopyResult:return copyResultLabel(r);
   case RowAction::FinishShareLink:return finishShareLabel(r);
-  case RowAction::RetryLocalSave:return said::retry_local_save();
-  case RowAction::CopyLink:return said::copy_link();
+  case RowAction::RetryLocalSave:return strings::history::model::retry_local_save();
+  case RowAction::CopyLink:return strings::history::model::copy_link();
  }
  return {};
 }
@@ -203,15 +203,15 @@ QString HistoryModel::shownName(const QJsonObject& r){auto name=r.value("name").
 // An album is named for its item count exactly when its title is empty (OperationService::sharePage), so the title decides.
 bool HistoryModel::untitledPage(const QJsonObject& r){return isPage(r)&&page(r).value("manifest").toObject().value("title").toString().isEmpty();}
 QString HistoryModel::pageUnaddable(const QJsonObject& file){
- if(file.value("pageAddable").isObject()){const auto addable=file.value("pageAddable").toObject();if(addable.value("ok").toBool())return {};const auto reason=addable.value("reason").toString();return reason.isEmpty()?said::item_not_addable():reason;}
+ if(file.value("pageAddable").isObject()){const auto addable=file.value("pageAddable").toObject();if(addable.value("ok").toBool())return {};const auto reason=addable.value("reason").toString();return reason.isEmpty()?strings::history::model::item_not_addable():reason;}
  // A resident that doesn't say: pages and work still running are never addable; the resident decides the rest.
- if(isPage(file))return said::album_not_addable();
- if(file.value("uploadStatus")=="uploading"||file.value("uploadStatus")=="pending")return said::upload_running();
+ if(isPage(file))return strings::history::model::album_not_addable();
+ if(file.value("uploadStatus")=="uploading"||file.value("uploadStatus")=="pending")return strings::history::model::upload_running();
  return {};
 }
 QString HistoryModel::pageRowUnaddable(const QJsonObject& row){
- const auto files=row.value("records").toArray();if(files.isEmpty())return said::entry_no_file();
- if(Operation::activeState(row.value("operation").toObject().value("state").toString()))return said::upload_running();
+ const auto files=row.value("records").toArray();if(files.isEmpty())return strings::history::model::entry_no_file();
+ if(Operation::activeState(row.value("operation").toObject().value("state").toString()))return strings::history::model::upload_running();
  QString first;for(const auto& value:files){const auto reason=pageUnaddable(value.toObject());if(reason.isEmpty())return {};if(first.isEmpty())first=reason;}
  return first;
 }
@@ -228,7 +228,7 @@ bool HistoryModel::scanDestinations()const{
  for(const auto& row:rows_){auto files=row["records"].toArray();if(files.isEmpty())files.append(row);for(const auto& value:std::as_const(files)){const auto file=value.toObject(),destination=file["receipt"].toObject()["destination"].toObject();auto id=file["profileId"].toString();if(id.isEmpty())id=destination["profileId"].toString();if(id.isEmpty())id=row["operation"].toObject()["destination"].toObject()["profileId"].toString();id=file["uploadStatus"]=="local_only"?QString("local:"):!id.isEmpty()?"profile:"+id:"receipt:"+QString::fromUtf8(QJsonDocument(destination).toJson(QJsonDocument::Compact));destinations.insert(id);if(destinations.size()>1)return true;}}
  return false;
 }
-QString HistoryModel::friendlyAction(const QString& action){if(action=="page")return said::kind_album();if(action=="region")return said::kind_region();if(action=="window")return said::kind_window();if(action=="desktop")return said::kind_full_desktop();if(action=="monitor")return said::kind_monitor();if(action=="clipboard")return said::kind_clipboard();if(action=="files")return said::kind_file_manager();if(action=="edit")return said::kind_region_edit();if(action=="scroll")return said::kind_scrolling_region();if(action=="record")return said::kind_recording();if(action=="images"||action=="image")return said::kind_image();if(action=="text")return said::kind_text();if(action=="videos"||action=="video")return said::kind_video();return said::kind_file();}
+QString HistoryModel::friendlyAction(const QString& action){if(action=="page")return strings::history::model::kind_album();if(action=="region")return strings::history::model::kind_region();if(action=="window")return strings::history::model::kind_window();if(action=="desktop")return strings::history::model::kind_full_desktop();if(action=="monitor")return strings::history::model::kind_monitor();if(action=="clipboard")return strings::history::model::kind_clipboard();if(action=="files")return strings::history::model::kind_file_manager();if(action=="edit")return strings::history::model::kind_region_edit();if(action=="scroll")return strings::history::model::kind_scrolling_region();if(action=="record")return strings::history::model::kind_recording();if(action=="images"||action=="image")return strings::history::model::kind_image();if(action=="text")return strings::history::model::kind_text();if(action=="videos"||action=="video")return strings::history::model::kind_video();return strings::history::model::kind_file();}
 bool HistoryModel::storedNothing(const QJsonObject& r){return r["records"].toArray().isEmpty()&&r["operation"].toObject()["items"].toArray().isEmpty();}
 bool HistoryModel::refusedByRule(const QJsonObject& r){return storedNothing(r)&&putgd::refusedByRule(r["operation"].toObject());}
 QString HistoryModel::refusalCause(const QJsonObject& r){
@@ -243,7 +243,7 @@ QString HistoryModel::refusalProfile(const QJsonObject& r){
 }
 QString HistoryModel::encryptedLabel(const QJsonObject& r){
  if(!r["encrypted"].toBool())return {};
- return r["encrypt"].toObject()["keyForgotten"].toBool()?said::encrypted_key_forgotten():said::encrypted();
+ return r["encrypt"].toObject()["keyForgotten"].toBool()?strings::history::model::encrypted_key_forgotten():said::encrypted();
 }
 HistoryModel::Failure HistoryModel::failure(const QJsonObject& r){
  if(localSaveFailed(r)&&r["uploadStatus"]!="failed")return Failure::LocalSave;
@@ -255,12 +255,12 @@ HistoryModel::Failure HistoryModel::failure(const QJsonObject& r){
 }
 QString HistoryModel::failureLabel(const QJsonObject& r){
  switch(failure(r)){
-  case Failure::LocalSave:return said::local_save_failed();
-  case Failure::AlbumNotShared:return said::album_not_shared();
-  case Failure::Upload:return said::upload_failed();
-  case Failure::Edit:return said::edit_failed();
-  case Failure::TextRecognition:return said::text_recognition_failed();
-  case Failure::Capture:return said::capture_failed();
+  case Failure::LocalSave:return strings::history::model::local_save_failed();
+  case Failure::AlbumNotShared:return strings::history::model::album_not_shared();
+  case Failure::Upload:return strings::history::model::upload_failed();
+  case Failure::Edit:return strings::history::model::edit_failed();
+  case Failure::TextRecognition:return strings::history::model::text_recognition_failed();
+  case Failure::Capture:return strings::history::model::capture_failed();
  }
  return {};
 }
@@ -295,7 +295,7 @@ QString HistoryModel::finishShareLabel(const QJsonObject& r){
  int links=0;for(const auto& v:operationFiles(r)){const auto f=v.toObject();const auto share=f["shareStatus"].toString();
   if(f["uploadStatus"]=="uploaded"&&f["receipt"].toObject()["directUrl"].toString().isEmpty()&&(f["linkFinishable"].toBool()||(f["shareIntent"]=="create"&&QStringList{"unknown","private","failed"}.contains(share))||share=="not_requested"))++links;}
  if(r["operation"].toObject()["items"].toArray().isEmpty()&&r["batch"].isObject())links=r["batch"].toObject()["links"].toInt();
- return links>1?said::finish_share_links():said::finish_share_link();
+ return links>1?strings::history::model::finish_share_links():said::finish_share_link();
 }
 namespace {
 QString itemName(const QJsonObject& f){const auto artifact=f.value("artifact").toObject();return artifact.isEmpty()?f.value("name").toString():artifact.value("name").toString();}
@@ -311,27 +311,27 @@ Retried retriedFiles(const QJsonObject& r){
 }
 }
 QString HistoryModel::retryUploadLabel(const QJsonObject& r){
- const auto files=retriedFiles(r).count;return files>1?said::retry_uploads(files):said::retry_upload();
+ const auto files=retriedFiles(r).count;return files>1?strings::history::model::retry_uploads(files):said::retry_upload();
 }
 QString HistoryModel::retryScope(const QJsonObject& r){
  if(!retryUpload(r))return {};
  const auto files=retriedFiles(r);const auto id=r.value("id").toString();
  if(files.count==0||(files.count==1&&files.ids.value(0)==id))return {};
- auto names=files.names.mid(0,10);if(files.count>names.size())names.append(said::retry_more(files.count-names.size()));
- if(files.count==1)return said::retry_scope_one(names.value(0));
- auto listed=names.value(0);for(qsizetype i=1;i<names.size();++i)listed=said::comma_list(listed,names[i]);
- return said::retry_scope(files.count,listed);
+ auto names=files.names.mid(0,10);if(files.count>names.size())names.append(strings::history::model::retry_more(files.count-names.size()));
+ if(files.count==1)return strings::history::model::retry_scope_one(names.value(0));
+ auto listed=names.value(0);for(qsizetype i=1;i<names.size();++i)listed=strings::history::model::comma_list(listed,names[i]);
+ return strings::history::model::retry_scope(files.count,listed);
 }
 // #2287: Copy result copies every saved local result of the operation (OperationService::performCopy).
 QString HistoryModel::copyResultLabel(const QJsonObject& r){
  int results=0;const auto items=r["operation"].toObject()["items"].toArray();
  if(items.isEmpty())results=r["batch"].toObject()["localResults"].toInt();
  else for(const auto& v:items){const auto f=v.toObject();if(f["uploadStatus"]=="local_only"&&f["local"].toObject()["status"]=="saved")++results;}
- return results>1?said::copy_results(results):said::copy_result();
+ return results>1?strings::history::model::copy_results(results):said::copy_result();
 }
 bool HistoryModel::cancellable(const QJsonObject& r){return rowActive(r);}
-QString HistoryModel::cancelLabel(const QJsonObject& r,bool menu){return r.value("item").isObject()?said::cancel_file():menu?said::cancel_operation():said::cancel_upload();}
-QString HistoryModel::cancelFeedback(bool oneFile){return oneFile?said::cancelling_file():said::cancellation_requested();}
+QString HistoryModel::cancelLabel(const QJsonObject& r,bool menu){return r.value("item").isObject()?strings::history::model::cancel_file():menu?strings::history::model::cancel_operation():said::cancel_upload();}
+QString HistoryModel::cancelFeedback(bool oneFile){return oneFile?strings::history::model::cancelling_file():said::cancellation_requested();}
 // Any failed local copy can be saved again from the retained artifact,
 // including one whose upload succeeded.
 bool HistoryModel::retryLocalSave(const QJsonObject& r){return !settlingRow(r)&&localSaveFailed(r)&&!active(r)&&!r["operationId"].toString().isEmpty();}
@@ -344,20 +344,20 @@ namespace {
 // The states that outrank an upload's own outcome, first match first: the field, its value, the state's key and words.
 struct RemoteOutcome {const char* field;const char* value;const char* key;QString (*words)();};
 const RemoteOutcome remoteOutcomes[]{
- {"remoteStatus","failed","deletion_failed",&strings::history::remote::deletion_failed},{"remoteStatus","unknown","remote_unknown",&strings::history::remote::unknown},
- {"remoteStatus","changed","remote_changed",&strings::history::remote::changed},{"remoteStatus","deleting","deleting",&strings::history::remote::deleting},
- {"remoteStatus","pending","deletion_pending",&strings::history::remote::pending},{"remoteStatus","removed","deleted",&strings::history::remote::deleted},
- {"remoteStatus","already_missing","deleted",&strings::history::remote::deleted},{"shareStatus","failed","sharing_failed",&strings::history::remote::sharing_failed},
- {"shareStatus","unfinished","link_unfinished",&strings::history::remote::link_unfinished},{"shareStatus","unknown","link_unknown",&strings::history::remote::link_unknown},
- {"shareStatus","changed","link_changed",&strings::history::remote::link_changed},{"shareStatus","pending","link_pending",&strings::history::remote::link_pending},
- {"shareStatus","revoked","link_revoked",&strings::history::remote::link_revoked},{"remoteStatus","hidden_version_retained","hidden_version",&strings::history::remote::hidden_version},
- {"remoteStatus","version_retained","version_retained",&strings::history::remote::version_retained},{"remoteStatus","unsupported_safe_removal","no_safe_delete",&strings::history::remote::no_safe_delete},
- {"remoteStatus","superseded","superseded",&strings::history::remote::superseded}};
+ {"remoteStatus","failed","deletion_failed",[](){return strings::history::remote::deletion_failed();}},{"remoteStatus","unknown","remote_unknown",[](){return strings::history::remote::unknown();}},
+ {"remoteStatus","changed","remote_changed",[](){return strings::history::remote::changed();}},{"remoteStatus","deleting","deleting",[](){return strings::history::remote::deleting();}},
+ {"remoteStatus","pending","deletion_pending",[](){return strings::history::remote::pending();}},{"remoteStatus","removed","deleted",[](){return strings::history::remote::deleted();}},
+ {"remoteStatus","already_missing","deleted",[](){return strings::history::remote::deleted();}},{"shareStatus","failed","sharing_failed",[](){return strings::history::remote::sharing_failed();}},
+ {"shareStatus","unfinished","link_unfinished",[](){return strings::history::remote::link_unfinished();}},{"shareStatus","unknown","link_unknown",[](){return strings::history::remote::link_unknown();}},
+ {"shareStatus","changed","link_changed",[](){return strings::history::remote::link_changed();}},{"shareStatus","pending","link_pending",[](){return strings::history::remote::link_pending();}},
+ {"shareStatus","revoked","link_revoked",[](){return strings::history::remote::link_revoked();}},{"remoteStatus","hidden_version_retained","hidden_version",[](){return strings::history::remote::hidden_version();}},
+ {"remoteStatus","version_retained","version_retained",[](){return strings::history::remote::version_retained();}},{"remoteStatus","unsupported_safe_removal","no_safe_delete",[](){return strings::history::remote::no_safe_delete();}},
+ {"remoteStatus","superseded","superseded",[](){return strings::history::remote::superseded();}}};
 const RemoteOutcome* remoteOutcome(const QJsonObject& r){
  // Current outcomes outrank an earlier clipboard success, including in a batch.
  auto files=r["records"].toArray();files.prepend(r);
  // #1759: its destination is gone from Settings; that, not a deletion needing attention, is its state.
- static const RemoteOutcome removed{"","","destination_removed",&strings::history::remote::destination_removed};
+ static const RemoteOutcome removed{"","","destination_removed",[](){return strings::history::remote::destination_removed();}};
  for(const auto& value:std::as_const(files))if(value.toObject()["destinationRemoved"].toBool())return &removed;
  QList<std::pair<QString,QString>> states;for(const auto& value:std::as_const(files)){const auto file=value.toObject();
   // A wanted link not confirmed or not yet made reads the same before and after Inspect link (#1496).
@@ -386,7 +386,7 @@ QList<HistoryModel::Fact> HistoryModel::statusFactsOf(const QJsonObject& r,const
  using F=Fact;const auto state_=[](const QString& text,const char* key){return F{text,FactRole::State,Tone::Neutral,QString::fromLatin1(key)};};
  const auto op=shownOperation(r);
  // A request a destination rule stopped before anything was stored (image-only council 2026-12-08): muted, not failed.
- if(refusedByRule(r))return {state_(st::didnt_start(),"didnt_start"),state_(refusalCause(r),"cause")};
+ if(refusedByRule(r))return {state_(strings::history::status::didnt_start(),"didnt_start"),state_(refusalCause(r),"cause")};
  // A note says why, after the state words, never in their place: the row's own state says whether the upload succeeded.
  if(!op["note"].toString().isEmpty()){
   auto plain=r;auto operation=op;operation.remove("note");plain["operation"]=operation;
@@ -394,23 +394,23 @@ QList<HistoryModel::Fact> HistoryModel::statusFactsOf(const QJsonObject& r,const
  }const auto state=op["state"].toString();const auto phase=op["phase"].toString();
  if(rowActive(r)){
   if(op["action"]=="record"){
-   if(phase=="preparing")return {state_(st::record_setting_up(),"recording")};
-   if(phase=="ready")return {state_(st::record_ready(),"recording")};
-   if(phase=="recording")return {state_(st::record_recording(),"recording")};
-   if(phase=="paused")return {state_(st::record_paused(),"recording")};
-   if(phase=="stopping")return {state_(st::record_stopping(),"recording")};
-   if(phase=="reviewing")return {state_(st::record_reviewing(),"recording")};
-   if(phase=="exporting")return {state_(st::record_exporting(),"recording")};
-   if(phase=="encoding")return {state_(st::record_encoding(),"recording")};
+   if(phase=="preparing")return {state_(strings::history::status::record_setting_up(),"recording")};
+   if(phase=="ready")return {state_(strings::history::status::record_ready(),"recording")};
+   if(phase=="recording")return {state_(strings::history::status::record_recording(),"recording")};
+   if(phase=="paused")return {state_(strings::history::status::record_paused(),"recording")};
+   if(phase=="stopping")return {state_(strings::history::status::record_stopping(),"recording")};
+   if(phase=="reviewing")return {state_(strings::history::status::record_reviewing(),"recording")};
+   if(phase=="exporting")return {state_(strings::history::status::record_exporting(),"recording")};
+   if(phase=="encoding")return {state_(strings::history::status::record_encoding(),"recording")};
   }
   // A retry with every upload done only finishes links (#1496).
   {const auto items=op["items"].toArray();bool linksOnly=!items.isEmpty();for(const auto& v:items)linksOnly&=terminalUpload(v.toObject()["uploadStatus"].toString());
-   if(linksOnly&&QStringList{"queued","preflight","sharing"}.contains(phase))return {state_(st::creating_link(),"working")};}
-  if(phase=="queued")return {state_(st::waiting(),"working")};
-  if(state=="editing"||phase=="editing")return {state_(st::editing(),"working"),state_(st::editing_hint(),"hint")};
-  if(op["action"]=="edit"&&(state=="acquiring"||phase=="acquiring"))return {state_(st::choose_edit(),"working"),state_(st::esc_hint(),"hint")};
-  if(state=="acquiring"||phase=="acquiring")return op["action"]=="region"?QList<F>{state_(st::selecting_region(),"working"),state_(st::esc_hint(),"hint")}
-   :QList<F>{state_(op["action"]=="clipboard"?st::reading_clipboard():op["action"]=="files"?st::copying_files():st::capturing(),"working")};
+   if(linksOnly&&QStringList{"queued","preflight","sharing"}.contains(phase))return {state_(strings::history::status::creating_link(),"working")};}
+  if(phase=="queued")return {state_(strings::history::status::waiting(),"working")};
+  if(state=="editing"||phase=="editing")return {state_(strings::history::status::editing(),"working"),state_(strings::history::status::editing_hint(),"hint")};
+  if(op["action"]=="edit"&&(state=="acquiring"||phase=="acquiring"))return {state_(strings::history::status::choose_edit(),"working"),state_(strings::history::status::esc_hint(),"hint")};
+  if(state=="acquiring"||phase=="acquiring")return op["action"]=="region"?QList<F>{state_(strings::history::status::selecting_region(),"working"),state_(strings::history::status::esc_hint(),"hint")}
+   :QList<F>{state_(op["action"]=="clipboard"?strings::history::status::reading_clipboard():op["action"]=="files"?strings::history::status::copying_files():st::capturing(),"working")};
   if(phase=="uploading"){
    // Batch files upload side by side (#28): say how many run, wait, finished or stopped.
    QString files;const auto items=op["items"].toArray();
@@ -418,58 +418,58 @@ QList<HistoryModel::Fact> HistoryModel::statusFactsOf(const QJsonObject& r,const
     for(const auto& value:items){const auto item=value.toObject();const auto status=item["uploadStatus"].toString(),itemPhase=item["phase"].toString();
      if(status=="cancelled")++cancelled;else if(status=="failed"||status=="unknown")++failed;else if(QStringList{"uploaded","skipped","conflict"}.contains(status))++done;else if(itemPhase=="queued")++waiting;else if(status=="uploading")++running;}
     const auto add=[&files](const QString& count){files=files.isEmpty()?count:st::counts_next(files,count);};
-    if(running)add(st::uploading_count(running));if(waiting)add(st::waiting_count(waiting));if(done)add(st::done_count(done));if(failed)add(st::failed_count(failed));if(cancelled)add(st::cancelled_count(cancelled));}
+    if(running)add(strings::history::status::uploading_count(running));if(waiting)add(strings::history::status::waiting_count(waiting));if(done)add(strings::history::status::done_count(done));if(failed)add(strings::history::status::failed_count(failed));if(cancelled)add(strings::history::status::cancelled_count(cancelled));}
    QList<F> facts;const auto progress=aggregateProgress(op);
-   if(progress.total>0)facts={state_(st::uploading(),"working"),state_(st::percent(progress.percent()),"percent")};
-   else if(progress.known)facts={state_(st::uploading(),"working"),state_(st::transferred(ByteSize::summary(progress.sent)),"transferred")};
-   else facts={state_(st::uploading_ellipsis(),"working")};
+   if(progress.total>0)facts={state_(strings::history::status::uploading(),"working"),state_(strings::history::status::percent(progress.percent()),"percent")};
+   else if(progress.known)facts={state_(strings::history::status::uploading(),"working"),state_(strings::history::status::transferred(ByteSize::summary(progress.sent)),"transferred")};
+   else facts={state_(strings::history::status::uploading_ellipsis(),"working")};
    if(!files.isEmpty())facts.append(state_(files,"counts"));
    return facts;}
-  if(phase=="preflight")return {state_(st::checking_destination(),"working")};
-  if(phase=="saving_local")return {state_(st::saving_locally(),"working")};
+  if(phase=="preflight")return {state_(strings::history::status::checking_destination(),"working")};
+  if(phase=="saving_local")return {state_(strings::history::status::saving_locally(),"working")};
   // #2179: a page builds (and encrypts) before its upload.
-  if(phase=="building_page")return {state_(st::building_album(),"working")};
-  if(phase=="encrypting_page")return {state_(st::encrypting_album(),"working")};
-  if(phase=="checking")return {state_(st::checking_text(),"working")};
-  if(phase=="sensitive_text_found")return {state_(st::review(),"working")};
-  return {state_(st::preparing(),"working")};
+  if(phase=="building_page")return {state_(strings::history::status::building_album(),"working")};
+  if(phase=="encrypting_page")return {state_(strings::history::status::encrypting_album(),"working")};
+  if(phase=="checking")return {state_(strings::history::status::checking_text(),"working")};
+  if(phase=="sensitive_text_found")return {state_(strings::history::status::review(),"working")};
+  return {state_(strings::history::status::preparing(),"working")};
  }
  const auto label=[&r](){return F{failureLabel(r),FactRole::Label,Tone::Danger,QStringLiteral("failure")};};
- const auto savedLocally=[&](){return state_(st::saved_locally(),"saved_locally");};
- const auto copied=[&](){return F{st::copied_to_clipboard(),FactRole::State,Tone::Success,QStringLiteral("copied_to_clipboard")};};
+ const auto savedLocally=[&](){return state_(strings::history::status::saved_locally(),"saved_locally");};
+ const auto copied=[&](){return F{strings::history::status::copied_to_clipboard(),FactRole::State,Tone::Success,QStringLiteral("copied_to_clipboard")};};
  auto message=r["error"].toObject()["message"].toString();if(message.isEmpty())message=op["error"].toObject()["message"].toString();
  if(const auto remote=remoteState(r);!remote.isEmpty())
   return {F{remoteStateText(r),FactRole::State,remote=="deletion_failed"||remote=="sharing_failed"?Tone::Danger:Tone::Neutral,"remote:"+remote}};
- const QList<F> unavailable{state_(st::saved_previously(),"saved_previously"),state_(st::file_unavailable(),"file_unavailable")};
+ const QList<F> unavailable{state_(strings::history::status::saved_previously(),"saved_previously"),state_(strings::history::status::file_unavailable(),"file_unavailable")};
  if(r["uploadStatus"]=="local_only"&&localCopyUnavailable(r)&&!localSaveFailed(r))return unavailable;
  if(r["uploadStatus"]=="local_only")return localSaveFailed(r)?QList<F>{label()}:op["copyStatus"]=="copied"?QList<F>{savedLocally(),copied()}
-  :op["copyStatus"]=="suppressed"?QList<F>{savedLocally(),state_(st::not_copied_changed(),"not_copied_changed")}:QList<F>{savedLocally()};
+  :op["copyStatus"]=="suppressed"?QList<F>{savedLocally(),state_(strings::history::status::not_copied_changed(),"not_copied_changed")}:QList<F>{savedLocally()};
  if(localSaveFailed(r)&&r["uploadStatus"]!="failed")return {label()};
  if(r["uploadStatus"]=="failed"||r["uploadStatus"]=="unknown"||state=="failed"||state=="partial"){
   // Legacy: a stored error message may end with the old "Try again." advice, which a row never shows. A page's
   // error names its item and the next step in full sentences, so it keeps its final period.
   message.replace(" Try again.","").replace(" Try again","");message=message.trimmed();if(!isPage(r))while(!message.isEmpty()&&QStringLiteral(".!?…").contains(message.back()))message.chop(1);
   // #2179: a failed page whose draft was shared again says so in place of its old error.
-  if(isPage(r)&&page(r).value("sharedAgain").toBool())message=st::shared_again();
+  if(isPage(r)&&page(r).value("sharedAgain").toBool())message=strings::history::status::shared_again();
   auto lead=label();lead.key=QStringLiteral("failure_lead");
-  if(failure(r)==Failure::Upload&&!failedTarget.isEmpty())lead.text=said::upload_to_failed(failedTarget);
+  if(failure(r)==Failure::Upload&&!failedTarget.isEmpty())lead.text=strings::history::model::upload_to_failed(failedTarget);
   QList<F> facts{lead};
   // The stored message, unless it only repeats the label.
   if(!message.isEmpty()&&message!=failureLabel(r))facts.append(state_(message,"error"));
   if(r["local"].toObject()["status"]=="saved")facts+=localCopyUnavailable(r)?unavailable:QList<F>{savedLocally()};
   return facts;
  }
- if(state=="cancelled"||op["cancelled"].toBool()||r["uploadStatus"]=="cancelled")return {state_(st::cancelled(),"cancelled")};
- const auto uploaded=state_(st::uploaded(),"uploaded");
+ if(state=="cancelled"||op["cancelled"].toBool()||r["uploadStatus"]=="cancelled")return {state_(strings::history::status::cancelled(),"cancelled")};
+ const auto uploaded=state_(strings::history::status::uploaded(),"uploaded");
  // #2436: a page whose link wasn't given out (the destination answered with plain http) says so, with the reason.
- if(r["uploadStatus"]=="uploaded"&&r["error"].toObject()["code"]=="page_link_insecure")return {uploaded,state_(st::link_not_given_out(),"link_not_given_out")};
- if(r["uploadStatus"]=="uploaded"&&op["copyStatus"]=="failed")return {uploaded,F{st::couldnt_copy_link(),FactRole::State,Tone::Danger,QStringLiteral("couldnt_copy_link")}};
+ if(r["uploadStatus"]=="uploaded"&&r["error"].toObject()["code"]=="page_link_insecure")return {uploaded,state_(strings::history::status::link_not_given_out(),"link_not_given_out")};
+ if(r["uploadStatus"]=="uploaded"&&op["copyStatus"]=="failed")return {uploaded,F{strings::history::status::couldnt_copy_link(),FactRole::State,Tone::Danger,QStringLiteral("couldnt_copy_link")}};
  // The automatic copy was refused because the clipboard moved on (#473); Copy link is the way back.
- if(r["uploadStatus"]=="uploaded"&&op["copyStatus"]=="suppressed")return {uploaded,state_(st::link_not_copied_changed(),"link_not_copied")};
- if(r["uploadStatus"]=="uploaded")return op["copyStatus"]=="copied"?QList<F>{uploaded,F{st::shared_link(),FactRole::State,Tone::Success,QStringLiteral("shared_link")}}:QList<F>{uploaded};
+ if(r["uploadStatus"]=="uploaded"&&op["copyStatus"]=="suppressed")return {uploaded,state_(strings::history::status::link_not_copied_changed(),"link_not_copied")};
+ if(r["uploadStatus"]=="uploaded")return op["copyStatus"]=="copied"?QList<F>{uploaded,F{strings::history::status::shared_link(),FactRole::State,Tone::Success,QStringLiteral("shared_link")}}:QList<F>{uploaded};
  if(r["local"].toObject()["status"]=="saved"||r["uploadStatus"]=="local_only")return op["copyStatus"]=="copied"?QList<F>{savedLocally(),copied()}
-  :op["copyStatus"]=="suppressed"?QList<F>{savedLocally(),state_(st::not_copied_changed(),"not_copied_changed")}:QList<F>{savedLocally()};
- return {state_(st::capture_complete(),"capture_complete")};
+  :op["copyStatus"]=="suppressed"?QList<F>{savedLocally(),state_(strings::history::status::not_copied_changed(),"not_copied_changed")}:QList<F>{savedLocally()};
+ return {state_(strings::history::status::capture_complete(),"capture_complete")};
 }
 QList<HistoryModel::Fact> HistoryModel::subtitleFacts(int row)const{
  using F=Fact;const auto r=record(row);const auto op=shownOperation(r);
@@ -478,7 +478,7 @@ QList<HistoryModel::Fact> HistoryModel::subtitleFacts(int row)const{
  if(facts_.at(row).failed)return outcomes(statusFacts(r,failure(r)==Failure::Upload&&!where.isEmpty()&&!onDevice?where:QString()));
  if(files.isEmpty())return outcomes(statusFacts(r));
  QList<F> facts{F{friendlyAction(isPage(r)?QStringLiteral("page"):op["action"].toString(r["category"].toString())),FactRole::Kind},F{fileSize(r["bytes"].toInteger()),FactRole::Size}};
- if(files.size()>1)facts.append(F{said::files_chip(files.size()),FactRole::Count});
+ if(files.size()>1)facts.append(F{strings::history::model::files_chip(files.size()),FactRole::Count});
  // #2179: a page counts its items before its size, as everywhere else; an untitled page's name already says
  // "Album · N items", so its line starts at the size.
  if(isPage(r)){const int items=pageItemCount(r);
@@ -491,10 +491,10 @@ QList<HistoryModel::Fact> HistoryModel::subtitleFacts(int row)const{
  const auto success=r["uploadStatus"]=="local_only"||op["copyStatus"]!="copied"?Tone::Neutral:Tone::Success;
  if(const auto remote=remoteState(r);!remote.isEmpty())facts.append(state(remoteStateText(r),"remote:"+remote,remote=="deletion_failed"||remote=="sharing_failed"?Tone::Danger:Tone::Neutral));
  // #2436: this item's link wasn't given out, whatever a sibling's copy did.
- else if(r["uploadStatus"]=="uploaded"&&r["error"].toObject()["code"]=="page_link_insecure")facts.append(state(st::link_not_given_out(),QStringLiteral("link_not_given_out")));
- else if(op["copyStatus"]=="copied")facts.append(r["uploadStatus"]=="local_only"?state(st::copied_to_clipboard(),QStringLiteral("copied_to_clipboard"),Tone::Success):state(st::shared_link(),QStringLiteral("shared_link"),success));
- else if(op["copyStatus"]=="failed")facts.append(r["uploadStatus"]=="local_only"?state(st::couldnt_copy_result(),QStringLiteral("couldnt_copy_result"),Tone::Danger):state(st::couldnt_copy_link(),QStringLiteral("couldnt_copy_link"),Tone::Danger));
- else if(op["copyStatus"]=="suppressed")facts.append(r["uploadStatus"]=="local_only"?state(st::result_not_copied(),QStringLiteral("result_not_copied")):state(st::link_not_copied(),QStringLiteral("link_not_copied")));
+ else if(r["uploadStatus"]=="uploaded"&&r["error"].toObject()["code"]=="page_link_insecure")facts.append(state(strings::history::status::link_not_given_out(),QStringLiteral("link_not_given_out")));
+ else if(op["copyStatus"]=="copied")facts.append(r["uploadStatus"]=="local_only"?state(strings::history::status::copied_to_clipboard(),QStringLiteral("copied_to_clipboard"),Tone::Success):state(strings::history::status::shared_link(),QStringLiteral("shared_link"),success));
+ else if(op["copyStatus"]=="failed")facts.append(r["uploadStatus"]=="local_only"?state(strings::history::status::couldnt_copy_result(),QStringLiteral("couldnt_copy_result"),Tone::Danger):state(strings::history::status::couldnt_copy_link(),QStringLiteral("couldnt_copy_link"),Tone::Danger));
+ else if(op["copyStatus"]=="suppressed")facts.append(r["uploadStatus"]=="local_only"?state(strings::history::status::result_not_copied(),QStringLiteral("result_not_copied")):state(strings::history::status::link_not_copied(),QStringLiteral("link_not_copied")));
  return facts;
 }
 QVariant HistoryModel::data(const QModelIndex& i,int role)const{
@@ -503,9 +503,9 @@ QVariant HistoryModel::data(const QModelIndex& i,int role)const{
  if(role==RecordRole)return r;
  if(role==Qt::DisplayRole){const auto name=r["name"].toString();return r["mime"].toString().startsWith("image/")?QFileInfo(name).completeBaseName():name;}
  // #2079: an encrypted link says so, as its lock glyph shows. Whole sentences, said in order.
- const QString encrypted=!r["encrypted"].toBool()?QString():r["encrypt"].toObject()["keyForgotten"].toBool()?said::key_forgotten_sentence():said::encrypted_sentence();
+ const QString encrypted=!r["encrypted"].toBool()?QString():r["encrypt"].toObject()["keyForgotten"].toBool()?strings::history::model::key_forgotten_sentence():said::encrypted_sentence();
  const auto sentences=[](const QStringList& said){QStringList shown;for(const auto& sentence:said)if(!sentence.isEmpty())shown.append(sentence);return shown.join(' ');};
- if(role==Qt::AccessibleTextRole)return sentences({said::a11y_name(r["name"].toString()),isPage(r)?said::a11y_album(pageItemCount(r)):QString(),encrypted,statusText(r)});
+ if(role==Qt::AccessibleTextRole)return sentences({strings::history::model::a11y_name(r["name"].toString()),isPage(r)?strings::history::model::a11y_album(pageItemCount(r)):QString(),encrypted,statusText(r)});
  if(role==Qt::ToolTipRole){const auto scope=retryScope(r);return Ui::tooltipText(r["name"].toString()+"\n"+sentences({encrypted,statusText(r)})+(scope.isEmpty()?QString():"\n"+scope));}
  // A section starts where the row's section differs from the row above's, decided by state, never by the heading.
  if(role==DayRole){if(!daySections())return QString{};return i.row()==0||sectionKey(i.row())!=sectionKey(i.row()-1)?section(i.row()):QString{};}
@@ -541,7 +541,7 @@ void HistoryModel::refresh(){
   g->history_.request("history.list",{{"limit",query.limit},{"offset",query.offset},{"search",query.search},{"category",query.category},{"mime",query.mime},{"profileId",query.profileId},{"uploadStatus",storeUploadStatus(query.uploadStatus)},{"localStatus",query.localStatus},{"remoteStatus",query.remoteStatus},{"from",query.from},{"to",query.to}},g,[g,seq,operationError](Error e,QJsonObject data){
    if(!g)return;
    g->loadInFlight_=false;const bool again=std::exchange(g->loadPending_,false);
-   if(g->request_==seq){if(g->queryBusy_){g->queryBusy_=false;emit g->busyChanged(false);}if(e)emit g->error(e.message);else{g->records_=data["records"].toArray();g->total_=data["total"].toInteger();g->rebuild();if(operationError)emit g->error(said::recent_unavailable(operationError.message));}}
+   if(g->request_==seq){if(g->queryBusy_){g->queryBusy_=false;emit g->busyChanged(false);}if(e)emit g->error(e.message);else{g->records_=data["records"].toArray();g->total_=data["total"].toInteger();g->rebuild();if(operationError)emit g->error(strings::history::model::recent_unavailable(operationError.message));}}
    if(again)g->refresh();
   });
  });
@@ -576,8 +576,8 @@ void HistoryModel::rebuild(){
   // A refused clipboard request names what was copied: "Copied text", "Copied file" or "Copied files".
   // A refused file selection (#2430): "Selected file" or "Selected files".
   if(putgd::refusedByRule(op)){const auto details=op["error"].toObject().value("details").toObject();const auto copied=details["copied"].toObject();const auto kind=copied["kind"].toString();
-   if(kind=="files")name=copied["count"].toInt()==1?said::name_copied_file():said::name_copied_files();else if(kind=="image")name=said::name_copied_image();else if(!kind.isEmpty())name=said::name_copied_text();
-   else if(details.contains("selected"))name=details["selected"].toObject().value("count").toInt()==1?said::name_selected_file():said::name_selected_files();}
+   if(kind=="files")name=copied["count"].toInt()==1?strings::history::model::name_copied_file():said::name_copied_files();else if(kind=="image")name=strings::history::model::name_copied_image();else if(!kind.isEmpty())name=strings::history::model::name_copied_text();
+   else if(details.contains("selected"))name=details["selected"].toObject().value("count").toInt()==1?strings::history::model::name_selected_file():said::name_selected_files();}
   QJsonObject group{{"id","operation:"+id},{"operationId",id},{"created",op["created"]},{"operation",op},{"name",name},{"records",QJsonArray{}}};
   if(!query_.search.isEmpty()&&!group["name"].toString().contains(query_.search,Qt::CaseInsensitive))continue;
   groups.append(group);
