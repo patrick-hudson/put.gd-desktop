@@ -55,6 +55,14 @@ QString fileSha256(const QString& path){
  QCryptographicHash hash(QCryptographicHash::Sha256);if(!hash.addData(&file))return {};
  return QString::fromLatin1(hash.result().toHex());
 }
+// Whether the bundled extension differs from a managed user copy in any file, or in which files it has: a catalog
+// change can touch the generated strings.js alone, and metadata.json can change without a new version.
+bool bundleDiffers(const QString& bundledDir,const QString& userDir){
+ const QDir bundled(bundledDir),user(userDir);
+ auto names=bundled.entryList(QDir::Files,QDir::Name),held=user.entryList(QDir::Files,QDir::Name);
+ if(names!=held)return true;
+ return std::any_of(names.cbegin(),names.cend(),[&](const QString& name){return fileSha256(bundled.filePath(name))!=fileSha256(user.filePath(name));});
+}
 int metadataVersion(const QString& directory){
  QFile file(QDir(directory).filePath("metadata.json"));if(!file.open(QIODevice::ReadOnly))return 0;
  return QJsonDocument::fromJson(file.readAll()).object()["version"].toInt();
@@ -382,8 +390,7 @@ SetupStatus runExtensionSetup(const SetupInputs& in){
   const bool replacing=userCopy.managed;
   // Keep a copy in step with this AppImage; an older image never downgrades a newer copy.
   const bool newer=!replacing||bundledVersion>userCopy.version;
-  const bool changed=!newer&&bundledVersion==userCopy.version&&
-   (fileSha256(QDir(in.bundledDir).filePath("extension.js"))!=fileSha256(QDir(userDir).filePath("extension.js")));
+  const bool changed=!newer&&bundledVersion==userCopy.version&&bundleDiffers(in.bundledDir,userDir);
   if(newer||changed){
    if(auto error=installCopy(in.bundledDir,userDir,bundledVersion,userCopy))return installFailed(*error);
    // A replaced copy still loaded from memory; the next login picks up the new one.

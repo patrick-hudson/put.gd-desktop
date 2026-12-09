@@ -18,7 +18,7 @@ Branch `strings/integration-fixes` from `origin/strings/integration` (269c9c86d)
 | b | `CommandText` output rows as fields | |
 | c | SettingsWindow chooser failure uses `FileDialog::Result::clause` | |
 | d | PageComposer destination check full stop (with 8) | |
-| e | GNOME extension copy refreshed on any bundled file change | |
+| e | GNOME extension copy refreshed on any bundled file change | done |
 
 ## 1. Thousands separators
 - generate.py: param type `number` (C++ only), filled by `detail::localNumber` = `QLocale().toString`;
@@ -82,3 +82,9 @@ covers platform and ui too: no nightly site there grouped a count with `QLocale(
   uploader", or one whose name was typed back to it, keeps its name.
 - Tests: test_settings_advanced `retentionForeverFollowsTheChoiceNotItsWords`, test_settings_destination_drafts
   `customUploaderImportNamesOnlyAFreshDestination`.
+
+## e. GNOME extension copy
+- GnomeExtensionSetup refreshed a same-version managed user copy only when extension.js's hash changed. It now
+  compares every bundled file and the file list (`bundleDiffers`): strings.js, metadata.json, a file added.
+- test_gnome_extension_setup `changedBundleFileRefreshesTheCopy` (strings.js alone, metadata.json alone, a new file,
+  and nothing copied when nothing changed).
