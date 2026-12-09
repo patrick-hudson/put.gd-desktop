@@ -4,6 +4,7 @@
 // filled once. Each layout runs a copy of this executable with --child, which never
 // creates a QCoreApplication.
 #include "core/Strings.h"
+#include "core/StringsList.h"
 #include "putgd/strings/core.h"
 #include "putgd/strings/settings.h"
 #include "putgd/strings/tray.h"
@@ -166,6 +167,28 @@ private slots:
         QCOMPARE(strings::settings::error_log::clear_resolved(1234), QStringLiteral("Clear 1234 resolved entries from the error log?"));
     }
 
+    void joinsLists_data() {
+        QTest::addColumn<QStringList>("items");
+        QTest::addColumn<QString>("both");
+        QTest::addColumn<QString>("either");
+        QTest::newRow("none") << QStringList{} << QString() << QString();
+        QTest::newRow("one") << QStringList{"a card number"} << QStringLiteral("a card number") << QStringLiteral("a card number");
+        QTest::newRow("two") << QStringList{"an email address", "a phone number"}
+                             << QStringLiteral("an email address and a phone number") << QStringLiteral("an email address or a phone number");
+        QTest::newRow("three") << QStringList{"Imgur", "Files", "S3"} << QStringLiteral("Imgur, Files and S3")
+                               << QStringLiteral("Imgur, Files or S3");
+        QTest::newRow("four") << QStringList{"1", "2", "3", "4"} << QStringLiteral("1, 2, 3 and 4") << QStringLiteral("1, 2, 3 or 4");
+        // An item is copied in as is, never scanned for placeholders or separators.
+        QTest::newRow("verbatim") << QStringList{"%{start}", "a, b"} << QStringLiteral("%{start} and a, b")
+                                  << QStringLiteral("%{start} or a, b");
+    }
+    void joinsLists() {
+        QFETCH(QStringList, items);
+        QFETCH(QString, both);
+        QFETCH(QString, either);
+        QCOMPARE(strings::list(items, strings::Conjunction::And), both);
+        QCOMPARE(strings::list(items, strings::Conjunction::Or), either);
+    }
     void findsTheCatalogOfEachLayout_data() {
         QTest::addColumn<QString>("bin");
         QTest::addColumn<QString>("share");

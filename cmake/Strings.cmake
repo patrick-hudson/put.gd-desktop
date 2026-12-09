@@ -34,7 +34,7 @@ add_custom_command(OUTPUT ${putgd_strings_outputs} ${putgd_strings_headers}
   DEPENDS ${putgd_strings_files} "${putgd_strings_generator}"
   COMMENT "Generating the English string catalog"
   VERBATIM)
-add_library(putgd_strings STATIC src/core/Strings.cpp "${putgd_strings_dir}/catalog.cpp" ${putgd_strings_headers}
+add_library(putgd_strings STATIC src/core/Strings.cpp src/core/StringsList.cpp "${putgd_strings_dir}/catalog.cpp" ${putgd_strings_headers}
   "${putgd_strings_cat}")
 set_target_properties(putgd_strings PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(putgd_strings PUBLIC src "${putgd_strings_dir}")

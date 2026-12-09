@@ -15,3 +15,28 @@ context = "Error line when put.gd can't write a file. reason is an already-built
 text = "`%{code}` %{message}"
 params = {code = "code", message = "string"}
 context = "An error shown with its failure code first, as docs/user/errors.md lists it."
+
+[core.list.and_pair]
+text = "%{first} and %{second}"
+params = {first = "string", second = "string"}
+context = "A list of exactly two items joined with \"and\" (putgd::strings::list). Each item is a phrase from another entry."
+
+[core.list.and_end]
+text = "%{start} and %{last}"
+params = {start = "string", last = "string"}
+context = "The end of a list of three or more items joined with \"and\": start is the earlier items already joined by core.list.middle. English puts no comma before \"and\"."
+
+[core.list.or_pair]
+text = "%{first} or %{second}"
+params = {first = "string", second = "string"}
+context = "A list of exactly two items joined with \"or\" (putgd::strings::list). Each item is a phrase from another entry."
+
+[core.list.or_end]
+text = "%{start} or %{last}"
+params = {start = "string", last = "string"}
+context = "The end of a list of three or more items joined with \"or\": start is the earlier items already joined by core.list.middle. English puts no comma before \"or\"."
+
+[core.list.middle]
+text = "%{start}, %{next}"
+params = {start = "string", next = "string"}
+context = "Joins the earlier items of a list of three or more: start is the items so far, next the one after them."
