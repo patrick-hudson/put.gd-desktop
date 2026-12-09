@@ -399,3 +399,65 @@ src/ui/SftpPanel.cpp	12dea96fec20593566ab75692c9949596833adc9	JSON key or data v
 src/ui/SftpPanel.cpp	afffdd08d81dd168981d9a0dcceb2fb24c2ab56a	JSON key or data value: "folder"
 src/ui/SftpPanel.cpp	7f2f6a15cf8da2b27e5a4af47b58e7ad71c0b3d9	part of an object name or a fact id, not shown: "Error"
 src/ui/ShortcutEditor.cpp	02083f4579e08a612425c0c1a17ee47add783b94	Ui role name passed to Ui::label/Ui::role, not shown: "body"
+# history and tray (strings/history-tray): literals in those areas' files that stay outside the catalog.
+src/ui/HistoryModel.cpp	9fd82dbb6809caa9c24d903303ddd64dafb7b812	QLocale date pattern: the locale supplies the words, not prose
+src/ui/HistoryModel.cpp	40ebfb640bede4e11dc0a3e1541f48062d7e78bb	QLocale date pattern: the locale supplies the words, not prose
+src/ui/HistoryModel.cpp	d644afb860fcc1f6ea35a8862c4ef6ed1e973101	QLocale date pattern: the locale supplies the words, not prose
+src/ui/HistoryModel.cpp	a72e0f9ee4a93c85cf378414e20c4f993b43df0f	QLocale date pattern: the locale supplies the words, not prose
+src/ui/HistoryModel.cpp	8b05b23e62ed60bd909979e86aaa18a0cdff85d9	QLocale date pattern: the locale supplies the words, not prose
+src/ui/HistoryModel.cpp	eb9df2d051d9d6b5204be355d5c29f2013840fe3	brand name: a provider shown by its own name
+src/ui/HistoryModel.cpp	c7fb109d8883e288c313330fc610183aecd3e199	legacy: rewrites the stored English name of an album saved before albums were called that (HistoryModel::shownName)
+src/ui/HistoryModel.cpp	4acd368e9c538fe1b19814eb138b3b125a2d726c	legacy: strips the old advice from error messages stored in older History rows
+src/ui/HistoryModel.cpp	152cf12af5f7f6ed35684ce6e7006aa470a04d7f	legacy: strips the old advice from error messages stored in older History rows
+src/ui/HistoryModel.cpp	6ae999552a0d2dca14d62e2bc8b764d377b1dd6c	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	35ab37ca6c013e37233552c78410b85ad74c2c42	rich-text markup around catalog text
+src/ui/HistoryWindow.cpp	06a3e4e422580617c2e7c71932b151dd191e2028	legacy: finds the next step in a stored page error written before albums were called that
+src/ui/HistoryWindow.cpp	58bdb05d89f53f180c996b8f36a0691909770cca	style role or icon name, not prose
+src/ui/HistoryWindow.cpp	2776eaf44a5ef278171fc959b4a4cacf6bbec77f	rich-text markup around catalog text
+src/ui/HistoryWindow.cpp	490f29fa167abf679048525b092745e1f75b9319	rich-text markup around catalog text
+src/ui/HistoryWindow.cpp	57f5f5efbc5990f5230aa95359042338b856707b	QAccessible key binding name, not prose
+src/ui/HistoryWindow.cpp	6d8c9b124d521027647b4f270cb2872798f9264e	QAccessible key binding name, not prose
+src/ui/HistoryWindow.cpp	2b9eceb7a86a9f577ef80586c5c1d7fde9ff493d	QAccessible key binding name, not prose
+src/ui/HistoryWindow.cpp	e059fc6904f0a3146139802d09bc08d1c34f0e25	style role or icon name, not prose
+src/ui/HistoryWindow.cpp	f4451814b704c4d3c1c08450f5f593dc0c436235	legacy: cuts a stored page error (OperationService's English) at its first clause for a narrow gallery tile
+src/ui/HistoryWindow.cpp	4bb4ca75941b7bbc5bc6a12be44b22fc9c8d234e	style role or icon name, not prose
+src/ui/HistoryWindow.cpp	a8e7d6a83b978608b85632c7dcc269293265de3b	style role or icon name, not prose
+src/ui/HistoryWindow.cpp	0b1e95cfd9775191a7224d0a218ae79187e80c1d	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	64c65374dbab6fe3762748196d9d3a9610e2e5a9	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	87ea5dfc8b8e384d848979496e706390b497e547	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	03072b1ef5f8e5d28350ae4da1918d2851d8fff6	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	5f5f8758f5f22d523e531f58123b6db9161683a4	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	90320b91e55bc2ec44b699d76f6fd9743cac0c81	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	d644afb860fcc1f6ea35a8862c4ef6ed1e973101	QLocale date pattern: the locale supplies the words, not prose
+src/ui/HistoryWindow.cpp	6ae999552a0d2dca14d62e2bc8b764d377b1dd6c	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	4f0aa52d656a3d75867f784b7e9c5d23bf1321c0	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	14e60ace3d83eeb2b4ced4ff5ffbf534fa4ab779	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	c6d51ab09f96b7569326130e860517b7d87e866d	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	3b3488380c9f9d375d64c00829ebfca68fb613e3	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	c8d9277c9f41f151c88d02acfc1aea4e6c4a02e1	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	eb9df2d051d9d6b5204be355d5c29f2013840fe3	brand name: a provider shown by its own name
+src/ui/HistoryWindow.cpp	7316c8b2e74870d9d7e9d30bbc28ecf4cdf945ee	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	3559d7accf00360971961ca18989adc0614089c0	JSON key or state code the scanner reads as prose
+src/ui/NativeTray.cpp	ea1d3df298ca84104dbf8b2f6f916c02f6f77c6e	dbusmenu shortcut key name (protocol identifier)
+src/ui/NativeTray.cpp	e30eff925100b7c3e119ed678e39009e962455b0	dbusmenu shortcut key name (protocol identifier)
+src/ui/NativeTray.cpp	469d5b183fdc0d59e41a51e61529cdd95274ba7c	dbusmenu shortcut key name (protocol identifier)
+src/ui/NativeTray.cpp	f6889fc97e14b42dec11a8c183ea791c5465b658	dbusmenu shortcut key name (protocol identifier)
+src/ui/NativeTray.cpp	7f861bdb5a1bb0acb76b1fcd449d8f845c63bdab	PNG signature bytes
+src/ui/NativeTray.cpp	2da600bf9404843107a9531694f654e5662959e0	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	bae7d5be70820ed56467bd9a63744e23b47bd711	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	a3c686e711e4720f99b4562bb3dbaae7ab658cf2	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	474ae52625b87d7628ae7b20a499329a99e07119	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	768e0c1c69573fb588f61f1308a015c11468e05f	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	a733b809d2f1233496ab516eed0f3ef75cf3791a	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	57f5f5efbc5990f5230aa95359042338b856707b	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	e718bb32babfa7ec58a775577e0832434f06e647	D-Bus introspection XML
+src/ui/NativeTray.cpp	f17d782c3d4d37f71e799e08f61d9df199f99637	D-Bus introspection XML
+src/ui/NativeTray.cpp	dbc00a2a37a5cb76227ab92c81fe71998aa591c9	D-Bus introspection XML
+src/ui/NativeTray.cpp	260428972ca0b0fefbcbcb247a91ad74cce443f0	D-Bus introspection XML
+src/ui/NativeTray.cpp	666af4384c51d903299c77db9098f6ed66a468eb	D-Bus introspection XML
+src/ui/NativeTray.cpp	bfffd736cddd08a4eee689949c3399cb61da773b	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	448ab73ba1c21e671e218fb91f2644c834f0c16f	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	92ef08325a4813563a3110359906076374683282	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	090a3c807816bef76a7b19c9a37c7de92b0eaa5e	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	ad8919ace091b14011c6439cfd5e1707b58f5abd	D-Bus member or StatusNotifierItem property name
+src/ui/TrayController.cpp	6f9b9af3cd6e8b8a73c2cdced37fe9f59226e27d	JSON key or state code the scanner reads as prose

@@ -1,0 +1,1449 @@
+{
+ "version": 1,
+ "ids": {
+  "tray.activity.done_count": "%{count} done",
+  "tray.activity.failed_count": "%{count} failed",
+  "tray.activity.more_in_progress": "%{count} more in progress",
+  "tray.activity.title_capturing": "Capturing",
+  "tray.activity.title_failed": "Last action failed",
+  "tray.activity.title_processing": "Processing",
+  "tray.activity.title_saved": "Saved",
+  "tray.activity.title_uploaded": "Upload complete",
+  "tray.activity.title_uploading": "Uploading",
+  "tray.activity.uploading_count": "%{count} uploading",
+  "tray.activity.waiting_count": "%{count} waiting",
+  "tray.activity.with_counts": "%{line} · %{counts}",
+  "tray.completion.album_link_copied": "Album link copied",
+  "tray.completion.album_link_copied_encrypted": "Encrypted album link copied",
+  "tray.completion.album_uploaded": "Album uploaded.",
+  "tray.completion.click_to_open": "Click to open in browser.",
+  "tray.completion.encrypted_link_copied": "Encrypted link copied",
+  "tray.completion.encrypted_links_copied": "Encrypted links copied",
+  "tray.completion.files_uploaded": "%{count} files uploaded.",
+  "tray.completion.finished_with_errors": "Finished with errors",
+  "tray.completion.local_save_failed": "Local save failed",
+  "tray.completion.original_not_saved": "Couldn't save the unredacted original locally.",
+  "tray.completion.routed_album": "Album uploaded to %{to} because %{from} %{because}.",
+  "tray.completion.routed_files": "%{count} files uploaded to %{to} because %{from} %{because}.",
+  "tray.completion.routed_one": "Uploaded to %{to} because %{from} %{because}.",
+  "tray.completion.saved_locally_title": "Saved locally",
+  "tray.completion.some_files_uploaded": "%{uploaded} of %{selected} files uploaded",
+  "tray.completion.upload_complete": "Upload complete",
+  "tray.completion.uploaded": "Uploaded.",
+  "tray.copy.link_failed": "Couldn't copy the link.",
+  "tray.copy.link_markdown": "Link copied as Markdown.",
+  "tray.copy.links_failed": "Couldn't copy the links.",
+  "tray.copy.rest": "Copy the rest from History.",
+  "tray.copy.rest_html": "Copy the rest from History as plain links.",
+  "tray.copy.rest_markdown": "Use Copy as Markdown in History for the rest.",
+  "tray.copy.result": "Result copied to clipboard.",
+  "tray.copy.result_failed": "Couldn't copy the result.",
+  "tray.copy.result_suppressed": "Result not copied because your clipboard changed. Copy it from History.",
+  "tray.diagnostics.not_saved": "Diagnostics not saved",
+  "tray.diagnostics.package_missing": "Couldn't find the diagnostics package.",
+  "tray.diagnostics.reveal_invalid": "Show in folder takes the absolute path of a saved put.gd diagnostics package",
+  "tray.diagnostics.reveal_unsupported": "Show in folder is not supported on this platform",
+  "tray.diagnostics.saved": "Diagnostics saved",
+  "tray.diagnostics.show_failed": "Show in folder failed",
+  "tray.history_action.create_link": "Create share link",
+  "tray.history_action.finish_link": "Finish share link",
+  "tray.history_action.finish_links": "Finish share links",
+  "tray.history_action.inspect_link": "Inspect link",
+  "tray.history_action.retry_upload": "Retry upload",
+  "tray.menu.album_drafts": "Album draft & files",
+  "tray.menu.album_from_images": "Album from images…",
+  "tray.menu.album_host": "Add host for albums…",
+  "tray.menu.cancel_all_uploads": "Cancel all uploads…",
+  "tray.menu.cancel_upload": "Cancel upload",
+  "tray.menu.change_output": "Change output…",
+  "tray.menu.continue_album": "Continue album",
+  "tray.menu.continue_album_count": "Continue album (%{count})",
+  "tray.menu.copy_from_region": "Copy from region",
+  "tray.menu.edit_clipboard": "Edit clipboard image",
+  "tray.menu.edit_file": "Edit an image file…",
+  "tray.menu.edit_image": "Edit image",
+  "tray.menu.failed_uploads": "Failed uploads",
+  "tray.menu.failed_uploads_count": "Failed uploads (%{count})",
+  "tray.menu.files_and_albums": "Files & albums",
+  "tray.menu.open_putgd": "Open put.gd",
+  "tray.menu.other_captures": "Other captures",
+  "tray.menu.other_uploads": "Other uploads: %{other}",
+  "tray.menu.other_uploads_named": "%{name} · other uploads: %{other}",
+  "tray.menu.output": "Output",
+  "tray.menu.preparing_upload": "Preparing upload…",
+  "tray.menu.quit": "Quit put.gd",
+  "tray.menu.region_encrypted": "Capture region (encrypted)",
+  "tray.menu.scroll_capture_edit": "Scroll capture & edit",
+  "tray.menu.settings": "Settings",
+  "tray.menu.show_recording": "Show recording",
+  "tray.menu.types_only": "%{types} only",
+  "tray.menu.types_only_named": "%{name}: %{types} only",
+  "tray.menu.upload_encrypted_files": "Upload encrypted files…",
+  "tray.native_tray.invalid_request": "Invalid or unsupported tray request",
+  "tray.native_tray.last_action_failed": "Last action failed",
+  "tray.native_tray.open_in_browser": "Open in browser",
+  "tray.native_tray.uploading": "Uploading",
+  "tray.notice.desktop_setup": "Desktop setup",
+  "tray.notice.file_manager_added": "Added \"Upload with put.gd\" and \"Upload encrypted with put.gd\" to your file manager's right-click menu.",
+  "tray.notice.file_manager_menu": "File manager menu",
+  "tray.notice.file_manager_restart": "Added put.gd's upload entries to your right-click menu. Restart %{name} if they're missing (closes its open windows).",
+  "tray.notice.image_copied": "Image copied to the clipboard (%{width} × %{height} px)",
+  "tray.notice.review_message": "A capture needs review before it uploads.",
+  "tray.notice.show": "Show",
+  "tray.phase.checking": "Checking for sensitive text",
+  "tray.phase.preflight": "Checking destination",
+  "tray.phase.preparing": "Preparing",
+  "tray.phase.reconciling": "Checking previous upload",
+  "tray.phase.review": "Review before uploading",
+  "tray.phase.saving_local": "Saving local copy",
+  "tray.phase.sharing": "Creating share link",
+  "tray.phase.uploading": "Uploading",
+  "tray.reason.access_denied": "access denied by the destination",
+  "tray.reason.acl_incompatible": "the bucket doesn't accept the destination's access setting",
+  "tray.reason.bucket_missing": "the bucket doesn't exist",
+  "tray.reason.connection_test_failed": "the destination's connection test failed",
+  "tray.reason.credentials_rejected": "the destination rejected the saved credentials",
+  "tray.reason.destination_failing": "the last upload to the destination failed with a credential or configuration error",
+  "tray.reason.folder_unavailable": "the destination folder isn't available",
+  "tray.reason.keyring_unreadable": "couldn't read the saved credentials from the keyring",
+  "tray.reason.mfa_required": "the destination requires multi-factor authentication",
+  "tray.reason.no_destination": "no upload destination is set up",
+  "tray.reason.region_mismatch": "the bucket is in a different region than configured",
+  "tray.reason.setup_again": "the destination needs to be set up again in Destinations",
+  "tray.reason.too_large": "the file is larger than the destination accepts",
+  "tray.reason.unreachable": "couldn't reach the destination",
+  "tray.request.interrupted": "The upload to %{label} was interrupted.",
+  "tray.request.named_unknown": "Upload status unknown for %{name} on %{label}. Check History before retrying.",
+  "tray.request.next_failed_to": "%{count} couldn't upload to %{label}",
+  "tray.request.next_uploaded_to": "%{count} to %{label}",
+  "tray.request.some_uploaded": "%{uploaded} of %{total} uploaded",
+  "tray.tooltip.seasonal": "put.gd - Happy Holidays!",
+  "tray.tray_controller.action_failed": "Action failed",
+  "tray.tray_controller.capture_failed": "Capture failed",
+  "tray.tray_controller.choose_what_happens": "Choose what happens",
+  "tray.tray_controller.copy_image": "Copy image",
+  "tray.tray_controller.copy_image_failed": "Copy image failed",
+  "tray.tray_controller.copy_text": "Copy text",
+  "tray.tray_controller.destination_error": "Destination error",
+  "tray.tray_controller.history_not_saved": "History not saved",
+  "tray.tray_controller.history_results_unsaved": "Couldn't save recent items to History. Restart put.gd to finish saving them.",
+  "tray.tray_controller.image_not_copied_clipboard_changed": "Image not copied because your clipboard changed. Select Copy image from region again.",
+  "tray.tray_controller.incomplete_uploads_left": "Incomplete uploads left",
+  "tray.tray_controller.it_worked_when_tried_again": "It worked when tried again",
+  "tray.tray_controller.local_copy_failed": "Couldn't save a local copy. Check the local-copy folder.",
+  "tray.tray_controller.local_save_failed": "Local save failed",
+  "tray.tray_controller.notification_close_failed": "Couldn't close a put.gd notification. Dismiss it and try capturing again.",
+  "tray.tray_controller.recording_stopped": "Recording stopped",
+  "tray.tray_controller.save_diagnostics": "Save diagnostics",
+  "tray.tray_controller.save_diagnostics_album": "Save diagnostics for this album",
+  "tray.tray_controller.save_diagnostics_capture": "Save diagnostics for this capture",
+  "tray.tray_controller.save_diagnostics_image_copy": "Save diagnostics for this image copy",
+  "tray.tray_controller.save_diagnostics_recording": "Save diagnostics for this recording",
+  "tray.tray_controller.save_diagnostics_text_recognition": "Save diagnostics for this text recognition",
+  "tray.tray_controller.save_diagnostics_upload": "Save diagnostics for this upload",
+  "tray.tray_controller.scrolling_capture_incomplete": "Scrolling capture incomplete",
+  "tray.tray_controller.scrolling_capture_may_have_gaps": "Scrolling capture may have gaps",
+  "tray.tray_controller.scrolling_capture_stopped": "Scrolling capture stopped",
+  "tray.tray_controller.show_in_folder": "Show in folder",
+  "tray.tray_controller.text_recognition_failed": "Text recognition failed",
+  "tray.tray_controller.upload_didnt_start": "Upload didn't start"
+ },
+ "sources": [
+  {
+   "file": "src/ui/HistoryModel.cpp",
+   "text": "%1 done",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.activity.done_count",
+   "qt": {
+    "count": "%1"
+   }
+  },
+  {
+   "file": "src/ui/HistoryModel.cpp",
+   "text": "%1 failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.activity.failed_count",
+   "qt": {
+    "count": "%1"
+   }
+  },
+  {
+   "file": "src/ui/HistoryModel.cpp",
+   "text": "%1 uploading",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.activity.uploading_count",
+   "qt": {
+    "count": "%1"
+   }
+  },
+  {
+   "file": "src/ui/HistoryModel.cpp",
+   "text": "%1 waiting",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.activity.waiting_count",
+   "qt": {
+    "count": "%1"
+   }
+  },
+  {
+   "file": "src/ui/HistoryModel.cpp",
+   "text": "Finish share link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.history_action.finish_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryModel.cpp",
+   "text": "Finish share links",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.history_action.finish_links",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryModel.cpp",
+   "text": "Review before uploading",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.phase.review",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "%1 · %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.activity.with_counts",
+   "qt": {
+    "line": "%1",
+    "counts": "%2"
+   }
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Create share link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.history_action.create_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Creating share link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.phase.sharing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Failed uploads",
+   "occurrence": 1,
+   "count": 2,
+   "id": "tray.menu.failed_uploads",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Inspect link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.history_action.inspect_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Link copied as Markdown.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "tray.copy.link_markdown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Local save failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.completion.local_save_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Retry upload",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.history_action.retry_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Saved",
+   "occurrence": 1,
+   "count": 2,
+   "id": "tray.activity.title_saved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Saved locally",
+   "occurrence": 1,
+   "count": 2,
+   "id": "tray.completion.saved_locally_title",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Uploading",
+   "occurrence": 1,
+   "count": 2,
+   "id": "tray.activity.title_uploading",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Uploading",
+   "occurrence": 1,
+   "count": 2,
+   "id": "tray.phase.uploading",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "text": "Invalid or unsupported tray request",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.native_tray.invalid_request",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "text": "Last action failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.native_tray.last_action_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "text": "Open in browser",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.native_tray.open_in_browser",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "text": "Uploading",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.native_tray.uploading",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "%1 couldn't upload to %2",
+   "occurrence": 1,
+   "count": 4,
+   "id": "tray.request.next_failed_to",
+   "qt": {
+    "count": "%1",
+    "label": "%2"
+   }
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "%1 files uploaded to %2 because %3 %4.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.completion.routed_files",
+   "qt": {
+    "count": "%1",
+    "to": "%2",
+    "from": "%3",
+    "because": "%4"
+   }
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "%1 files uploaded.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.completion.files_uploaded",
+   "qt": {
+    "count": "%1"
+   }
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "%1 more in progress",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.activity.more_in_progress",
+   "qt": {
+    "count": "%1"
+   }
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "%1 of %2 files uploaded",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.completion.some_files_uploaded",
+   "qt": {
+    "uploaded": "%1",
+    "selected": "%2"
+   }
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "%1 of %2 uploaded",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.request.some_uploaded",
+   "qt": {
+    "uploaded": "%1",
+    "total": "%2"
+   }
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "%1 only",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.types_only",
+   "qt": {
+    "types": "%1"
+   }
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "%1 to %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.request.next_uploaded_to",
+   "qt": {
+    "count": "%1",
+    "label": "%2"
+   }
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "%1 · other uploads: %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.other_uploads_named",
+   "qt": {
+    "name": "%1",
+    "other": "%2"
+   }
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "%1: %2 only",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.types_only_named",
+   "qt": {
+    "name": "%1",
+    "types": "%2"
+   }
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "A capture needs review before it uploads.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.notice.review_message",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Action failed",
+   "occurrence": 1,
+   "count": 2,
+   "id": "tray.tray_controller.action_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Added \"Upload with put.gd\" and \"Upload encrypted with put.gd\" to your file manager's right-click menu.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.notice.file_manager_added",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Added put.gd's upload entries to your right-click menu. Restart %1 if they're missing (closes its open windows).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.notice.file_manager_restart",
+   "qt": {
+    "name": "%1"
+   }
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Album link copied",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.completion.album_link_copied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Album uploaded to %1 because %2 %3.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.completion.routed_album",
+   "qt": {
+    "to": "%1",
+    "from": "%2",
+    "because": "%3"
+   }
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Album uploaded.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.completion.album_uploaded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Capture failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.capture_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Capturing",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.activity.title_capturing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Checking destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.phase.preflight",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Checking for sensitive text",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.phase.checking",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Checking previous upload",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.phase.reconciling",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Click to open in browser.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.completion.click_to_open",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Copy image",
+   "occurrence": 1,
+   "count": 3,
+   "id": "tray.tray_controller.copy_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Copy image",
+   "occurrence": 2,
+   "count": 3,
+   "id": "tray.tray_controller.copy_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Copy image",
+   "occurrence": 3,
+   "count": 3,
+   "id": "tray.tray_controller.copy_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Copy image failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.copy_image_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Copy text",
+   "occurrence": 1,
+   "count": 2,
+   "id": "tray.tray_controller.copy_text",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Copy text",
+   "occurrence": 2,
+   "count": 2,
+   "id": "tray.tray_controller.copy_text",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Copy the rest from History as plain links.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.copy.rest_html",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Copy the rest from History.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.copy.rest",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Couldn't close a put.gd notification. Dismiss it and try capturing again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.notification_close_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Couldn't copy the link.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.copy.link_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Couldn't copy the links.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.copy.links_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Couldn't copy the result.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.copy.result_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Couldn't find the diagnostics package.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.diagnostics.package_missing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Couldn't save a local copy. Check the local-copy folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.local_copy_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Couldn't save recent items to History. Restart put.gd to finish saving them.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "tray.tray_controller.history_results_unsaved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Couldn't save recent items to History. Restart put.gd to finish saving them.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "tray.tray_controller.history_results_unsaved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Couldn't save the unredacted original locally.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.completion.original_not_saved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Desktop setup",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.notice.desktop_setup",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Destination error",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.destination_error",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Diagnostics not saved",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.diagnostics.not_saved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Diagnostics saved",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.diagnostics.saved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Encrypted album link copied",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.completion.album_link_copied_encrypted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Encrypted link copied",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.completion.encrypted_link_copied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Encrypted links copied",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.completion.encrypted_links_copied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Failed uploads (%1)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.failed_uploads_count",
+   "qt": {
+    "count": "%1"
+   }
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "File manager menu",
+   "occurrence": 1,
+   "count": 5,
+   "id": "tray.notice.file_manager_menu",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Finished with errors",
+   "occurrence": 1,
+   "count": 2,
+   "id": "tray.completion.finished_with_errors",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "History not saved",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.history_not_saved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Image copied to the clipboard (%1 × %2 px)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.notice.image_copied",
+   "qt": {
+    "width": "%1",
+    "height": "%2"
+   }
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Image not copied because your clipboard changed. Select Copy image from region again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.image_not_copied_clipboard_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Incomplete uploads left",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.incomplete_uploads_left",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "It worked when tried again",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.it_worked_when_tried_again",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Last action failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.activity.title_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Local save failed",
+   "occurrence": 1,
+   "count": 4,
+   "id": "tray.tray_controller.local_save_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Local save failed",
+   "occurrence": 4,
+   "count": 4,
+   "id": "tray.tray_controller.local_save_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Other uploads: %1",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.other_uploads",
+   "qt": {
+    "other": "%1"
+   }
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Preparing",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.phase.preparing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Preparing upload…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.preparing_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Processing",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.activity.title_processing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Recording stopped",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.recording_stopped",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Result copied to clipboard.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.copy.result",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Result not copied because your clipboard changed. Copy it from History.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.copy.result_suppressed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Save diagnostics",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.save_diagnostics",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Save diagnostics for this album",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.save_diagnostics_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Save diagnostics for this capture",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.save_diagnostics_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Save diagnostics for this image copy",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.save_diagnostics_image_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Save diagnostics for this recording",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.save_diagnostics_recording",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Save diagnostics for this text recognition",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.save_diagnostics_text_recognition",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Save diagnostics for this upload",
+   "occurrence": 1,
+   "count": 3,
+   "id": "tray.tray_controller.save_diagnostics_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Save diagnostics for this upload",
+   "occurrence": 2,
+   "count": 3,
+   "id": "tray.tray_controller.save_diagnostics_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Saving local copy",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.phase.saving_local",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Scrolling capture incomplete",
+   "occurrence": 1,
+   "count": 2,
+   "id": "tray.tray_controller.scrolling_capture_incomplete",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Scrolling capture incomplete",
+   "occurrence": 2,
+   "count": 2,
+   "id": "tray.tray_controller.scrolling_capture_incomplete",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Scrolling capture may have gaps",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.scrolling_capture_may_have_gaps",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Scrolling capture stopped",
+   "occurrence": 1,
+   "count": 2,
+   "id": "tray.tray_controller.scrolling_capture_stopped",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Scrolling capture stopped",
+   "occurrence": 2,
+   "count": 2,
+   "id": "tray.tray_controller.scrolling_capture_stopped",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Show",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.notice.show",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Show in folder",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.show_in_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Show in folder failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.diagnostics.show_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Show in folder is not supported on this platform",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.diagnostics.reveal_unsupported",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Show in folder takes the absolute path of a saved put.gd diagnostics package",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.diagnostics.reveal_invalid",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Text recognition failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.text_recognition_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "The upload to %1 was interrupted.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.request.interrupted",
+   "qt": {
+    "label": "%1"
+   }
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Upload complete",
+   "occurrence": 1,
+   "count": 3,
+   "id": "tray.activity.title_uploaded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Upload complete",
+   "occurrence": 1,
+   "count": 3,
+   "id": "tray.completion.upload_complete",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Upload status unknown for %1 on %2. Check History before retrying.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.request.named_unknown",
+   "qt": {
+    "name": "%1",
+    "label": "%2"
+   }
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Uploaded to %1 because %2 %3.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.completion.routed_one",
+   "qt": {
+    "to": "%1",
+    "from": "%2",
+    "because": "%3"
+   }
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Uploaded.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.completion.uploaded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "Use Copy as Markdown in History for the rest.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.copy.rest_markdown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "access denied by the destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.reason.access_denied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "couldn't reach the destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.reason.unreachable",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "couldn't read the saved credentials from the keyring",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.reason.keyring_unreadable",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "no upload destination is set up",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.reason.no_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "put.gd - Happy Holidays!",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tooltip.seasonal",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "the bucket doesn't accept the destination's access setting",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.reason.acl_incompatible",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "the bucket doesn't exist",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.reason.bucket_missing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "the bucket is in a different region than configured",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.reason.region_mismatch",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "the destination folder isn't available",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.reason.folder_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "the destination needs to be set up again in Destinations",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.reason.setup_again",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "the destination rejected the saved credentials",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.reason.credentials_rejected",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "the destination requires multi-factor authentication",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.reason.mfa_required",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "the destination's connection test failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.reason.connection_test_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "the file is larger than the destination accepts",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.reason.too_large",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "text": "the last upload to the destination failed with a credential or configuration error",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.reason.destination_failing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.h",
+   "text": "Choose what happens",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.choose_what_happens",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayController.h",
+   "text": "Upload didn't start",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.tray_controller.upload_didnt_start",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Add host for albums…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.album_host",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Album draft & files",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.album_drafts",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Album from images…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.album_from_images",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Cancel all uploads…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.cancel_all_uploads",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Cancel upload",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.cancel_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Capture region (encrypted)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.region_encrypted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Change output…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.change_output",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Continue album",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.continue_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Continue album (%1)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.continue_album_count",
+   "qt": {
+    "count": "%1"
+   }
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Copy from region",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.copy_from_region",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Edit an image file…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.edit_file",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Edit clipboard image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.edit_clipboard",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Edit image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.edit_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Files & albums",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.files_and_albums",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Open put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.open_putgd",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Other captures",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.other_captures",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Quit put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.quit",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Scroll capture & edit",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.scroll_capture_edit",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Settings",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.settings",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Show recording",
+   "occurrence": 1,
+   "count": 2,
+   "id": "tray.menu.show_recording",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "text": "Upload encrypted files…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.upload_encrypted_files",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TrayMenu.h",
+   "text": "Output",
+   "occurrence": 1,
+   "count": 1,
+   "id": "tray.menu.output",
+   "qt": {}
+  }
+ ]
+}
