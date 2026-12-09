@@ -135,3 +135,11 @@ Left for the lead (each needs every producer of Error.message to give a clause o
 - New pieces: core.command_text.default_label, all_actions_label, no_local_copy, destination_with_local_copy.
 - test_settings `outputRowsSayTimingOnlyWhereItIsTrue` checks the pieces, a destination named "Team: A · B", and that
   every row is its names + ": " + its segments joined with " · ".
+
+## Verified (d69 ~/work/strings-integration, full dev build, nice -j4)
+- Build rc=0; ctest 191/191 passed (-j4).
+- contracts.py release, proton, lab, observer, evidence: pass (git copy ~/work/strings-integration-git);
+  surface pytest 570 passed.
+- check_identical.py --baseline ac785af31: 8056 identical, 0 differ, 0 missing, 0 unsourced.
+- tests/ci/test_strings.py passes; with ENFORCE on, every check passes but the widget-text one (44 reads, most are
+  set-if-changed; it has no allowlist).
