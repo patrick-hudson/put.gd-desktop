@@ -707,8 +707,8 @@ private slots:
   QCOMPARE(r2::s3Settings(moved()["settings"].toObject())["endpoint"],settings["endpoint"]);
   QVERIFY(!move->isVisibleTo(&window));
  }
- // An import names a destination Add destination just created (it still has the name Add destination gave it); a name
- // set since stays. Decided by that state, never by comparing the field with the catalog's default name.
+ // An import names a destination whose saved name is still the one Add destination offers a Custom uploader; a name
+ // set since stays. Decided by the saved profile, never by reading the name field.
  void customUploaderImportNamesOnlyAFreshDestination(){
   QTemporaryDir dir;CredentialStore secrets;ProviderRegistry registry;
   registry.add("s3",std::make_shared<S3Provider>(secrets));registry.add("custom-http",std::make_shared<HttpUploaderProvider>(secrets));
@@ -729,17 +729,78 @@ private slots:
   const auto file=[](const char* name){return QByteArray("{\"Version\":\"16.1.0\",\"Name\":\"")+name+"\",\"DestinationType\":\"FileUploader\",\"RequestMethod\":\"POST\",\"RequestURL\":\"https://media.example.test/upload\",\"Body\":\"MultipartFormData\",\"FileFormName\":\"file\",\"URL\":\"{json:url}\"}";};
   QVERIFY(!panel->importBytes(file("Lab media")));
   QCOMPARE(label->text(),QString("Lab media"));
-  // Named now: a second import keeps it, and so does one after the person types the default name back.
+  // Named now: a second import keeps it. Named back to the offered name, it is a default destination again,
+  // as before #2482.
   QVERIFY(!panel->importBytes(file("Other media")));
   QCOMPARE(label->text(),QString("Lab media"));
   label->setText(offered);
   QVERIFY(!panel->importBytes(file("Third media")));
-  QCOMPARE(label->text(),offered);
+  QCOMPARE(label->text(),QString("Third media"));
   // A name typed in the Add destination dialog stays too.
   answer(QStringLiteral("My uploader"));custom->trigger();
   PUTGD_TRY_COMPARE(label->text(),QString("My uploader"));
   QVERIFY(!panel->importBytes(file("Fourth media")));
   QCOMPARE(label->text(),QString("My uploader"));
+ }
+ // #2483: an import names a destination whose saved name is still the one Add destination offers, after the person
+ // looks at another destination and comes back, after Settings reopens, and in a file saved by an older put.gd;
+ // one renamed stays.
+ void customUploaderImportNamesADefaultDestinationAfterSwitchingAway(){
+  QTemporaryDir dir;CredentialStore secrets;ProviderRegistry registry;
+  registry.add("s3",std::make_shared<S3Provider>(secrets));registry.add("custom-http",std::make_shared<HttpUploaderProvider>(secrets));
+  SettingsService service(dir.filePath("config.json"),[&](auto id,auto values){return registry.validate(id,values);},nullptr,[&](auto id,auto reference){return registry.validateCredentials(id,reference);});
+  const auto offered=std::find_if(SettingsWindow::destinationTypes().cbegin(),SettingsWindow::destinationTypes().cend(),[](const auto& type){return type.id=="custom-http";})->defaultName;
+  // A file from an older put.gd: a Custom uploader with the offered name and nothing else to say so.
+  auto document=Settings::developmentTemplate();auto profiles=document["profiles"].toArray();
+  profiles.append(QJsonObject{{"id","old-uploader"},{"label",offered},{"provider","custom-http"},{"settings",http::defaults()},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}});
+  document["profiles"]=profiles;QVERIFY(service.save(document,{}));
+  UiSessionFixture fixture(service,secrets);fixture.setup.setNamedCredentials(http::namedCredentials);
+  const auto file=[](const char* name){return QByteArray("{\"Version\":\"16.1.0\",\"Name\":\"")+name+"\",\"DestinationType\":\"FileUploader\",\"RequestMethod\":\"POST\",\"RequestURL\":\"https://media.example.test/upload\",\"Body\":\"MultipartFormData\",\"FileFormName\":\"file\",\"URL\":\"{json:url}\"}";};
+  const auto saved=[&](const QString& id){for(const auto& value:service.document()["profiles"].toArray())if(value.toObject().value("id")==id)return value.toObject();return QJsonObject{};};
+  QString first,kept,renamed;
+  {
+   MainWindow window(fixture.session);window.navigate("destinations");window.show();
+   auto* addMenu=window.findChild<QMenu*>("destinationAddMenu");QVERIFY(addMenu);
+   QAction* custom=nullptr;for(auto* action:addMenu->findChildren<QAction*>())if(action->data().toString()=="custom-http")custom=action;
+   QVERIFY(custom);
+   auto* shown=window.settings()->findChild<QComboBox*>("destinationProfile");auto* label=window.findChild<QLineEdit*>("destinationLabel");QVERIFY(shown&&label);
+   const auto keepOffered=[]{QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QInputDialog*>(widget);dialog&&dialog->isVisible())dialog->accept();});};
+   // Two added with the name offered; the second is renamed afterwards.
+   keepOffered();custom->trigger();PUTGD_TRY_COMPARE(label->text(),offered);first=shown->currentData().toString();
+   keepOffered();custom->trigger();PUTGD_TRY_COMPARE(label->text(),offered);renamed=shown->currentData().toString();QVERIFY(renamed!=first);
+   label->setText("Team uploads");
+   // Away to the starting destination and back to the first: the import still names it.
+   shown->setCurrentIndex(shown->findData("development-s3"));PUTGD_TRY_COMPARE(label->text(),saved("development-s3").value("label").toString());
+   shown->setCurrentIndex(shown->findData(first));PUTGD_TRY_COMPARE(label->text(),offered);
+   auto* panel=window.findChild<CustomUploaderPanel*>("customUploaderEditor");PUTGD_TRY_VERIFY(panel&&panel->isVisible());
+   QVERIFY(!panel->importBytes(file("Lab media")));
+   QCOMPARE(label->text(),QString("Lab media"));
+   // The renamed one keeps its name across the same trip.
+   shown->setCurrentIndex(shown->findData(renamed));PUTGD_TRY_COMPARE(label->text(),QString("Team uploads"));
+   QVERIFY(!panel->importBytes(file("Other media")));
+   QCOMPARE(label->text(),QString("Team uploads"));
+   // A third, still named as offered, is left for a reopened Settings.
+   keepOffered();custom->trigger();PUTGD_TRY_COMPARE(label->text(),offered);kept=shown->currentData().toString();
+   PUTGD_TRY_VERIFY(window.settings()->flushAutosave()&&saved(kept).value("label").toString()==offered&&saved(renamed).value("label").toString()=="Team uploads"&&saved(first).value("label").toString()=="Lab media");
+   // A default-named destination adds nothing the window's own checkpoint refuses (no stateError, which would block
+   // closing the window and screen actions).
+   const auto checkpoint=window.settings()->saveViewState();
+   QVERIFY2(!checkpoint.contains("stateError"),qPrintable(checkpoint.value("stateError").toString()));
+  }
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* shown=window.settings()->findChild<QComboBox*>("destinationProfile");auto* label=window.findChild<QLineEdit*>("destinationLabel");QVERIFY(shown&&label);
+  shown->setCurrentIndex(shown->findData(kept));PUTGD_TRY_COMPARE(label->text(),offered);
+  auto* panel=window.findChild<CustomUploaderPanel*>("customUploaderEditor");PUTGD_TRY_VERIFY(panel&&panel->isVisible());
+  QVERIFY(!panel->importBytes(file("Third media")));
+  QCOMPARE(label->text(),QString("Third media"));
+  shown->setCurrentIndex(shown->findData(renamed));PUTGD_TRY_COMPARE(label->text(),QString("Team uploads"));
+  QVERIFY(!panel->importBytes(file("Fourth media")));
+  QCOMPARE(label->text(),QString("Team uploads"));
+  // The older file's destination is named too.
+  shown->setCurrentIndex(shown->findData("old-uploader"));PUTGD_TRY_COMPARE(label->text(),offered);
+  QVERIFY(!panel->importBytes(file("Old media")));
+  QCOMPARE(label->text(),QString("Old media"));
+  PUTGD_TRY_VERIFY(window.settings()->flushAutosave()&&saved(kept).value("label").toString()=="Third media"&&saved("old-uploader").value("label").toString()=="Old media"&&saved(renamed).value("label").toString()=="Team uploads");
  }
  void customUploaderImportKeepsItsTokenOutOfSettingsAndCheckpoints(){
   const QByteArray token="PUTGD-SYNTHETIC-GUI-TOKEN-0123456789abcdef";

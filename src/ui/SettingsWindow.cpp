@@ -1591,7 +1591,7 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  auto* dev=new QPushButton(putgd::strings::settings::settings_window::import_development_s3(),this);dev->setObjectName("importDevelopmentS3");dev->hide();auto* addMenu=new QMenu(add);addMenu->setObjectName("destinationAddMenu");add->setMenu(addMenu);
  populateDestinationMenu(addMenu,[this](QMenu* menu,const DestinationType& type){
   auto* item=menu->addAction(type.label);item->setObjectName(type.addActionName);item->setData(type.id);
-  connect(item,&QAction::triggered,this,[this,type]{const auto count=profile_->count();const auto linkFor=std::exchange(otherUploadsAddFor_,{});addS3Profile(type.defaultName,{},type.id);if(profile_->count()==count)return;if(!addNameEdited_)defaultNamed_=profileId_->text();if(!linkFor.isEmpty()){linkHost_=linkFor;linkNew_=profileId_->text();}if(type.id!="s3")queueEdit(profileLabel_);});
+  connect(item,&QAction::triggered,this,[this,type]{const auto count=profile_->count();const auto linkFor=std::exchange(otherUploadsAddFor_,{});addS3Profile(type.defaultName,{},type.id);if(profile_->count()==count)return;if(!linkFor.isEmpty()){linkHost_=linkFor;linkNew_=profileId_->text();}if(type.id!="s3")queueEdit(profileLabel_);});
  });
 #ifndef NDEBUG
  addMenu->addSeparator();
@@ -1856,10 +1856,9 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  // it is linked once the file holds it (finishOtherUploadsLink), never before and never silently.
  connect(otherUploads_,&OtherUploadsCard::addRequested,this,[this]{if(!addDestination_||profileIndex_<0)return;otherUploadsAddFor_=profileId_->text();addDestination_->showMenu();otherUploadsAddFor_.clear();});
  connect(&settings_,&UiSession::accepted,this,[this]{finishOtherUploadsLink();});
- // An import names a destination still called by the name Add destination gave it (defaultNamed_, cleared once
- // its name changes); a name the person or an agent set stays.
- connect(profileLabel_,&QLineEdit::textChanged,this,[this]{defaultNamed_.clear();});
- connect(uploader_,&CustomUploaderPanel::imported,this,[this](const QString& name){const auto offered=std::find_if(destinationTypes().cbegin(),destinationTypes().cend(),[](const DestinationType& type){return type.id==CustomUploaderPanel::provider();});if(!name.isEmpty()&&offered!=destinationTypes().cend()&&!defaultNamed_.isEmpty()&&defaultNamed_==profileId_->text()){profileLabel_->setText(name.left(128));queueEdit(profileLabel_);}});
+ // An import names a destination still called by the name Add destination offers a Custom uploader, read from its
+ // saved profile (#2483), so it holds after switching destinations, after reopening Settings and for older files.
+ connect(uploader_,&CustomUploaderPanel::imported,this,[this](const QString& name){if(name.isEmpty())return;flushTyping();storeProfile();const auto profiles=draft_["profiles"].toArray();if(profileIndex_<0||profileIndex_>=profiles.size())return;const auto offered=putgd::strings::settings::settings_window::custom_uploader_default();if(offered==profiles[profileIndex_].toObject().value("label").toString()){profileLabel_->setText(name.left(128));queueEdit(profileLabel_);}});
  protonPanel_=new QWidget;protonPanel_->setObjectName("protonDestinationEditor");auto* protonLayout=new QVBoxLayout(protonPanel_);protonLayout->setContentsMargins(0,0,0,0);protonLayout->setSpacing(space(Space::xxl));pageLayout->addWidget(protonPanel_);// #2149: the loading strip opens above Account and owns the gap under it, so nothing jumps.
  auto* protonTop=new QVBoxLayout;protonTop->setContentsMargins(0,0,0,0);protonTop->setSpacing(0);protonLayout->addLayout(protonTop);protonLoading_=new Ui::ActivityStrip;protonLoading_->setObjectName("protonLoading");protonTop->addWidget(protonLoading_);auto* protonForm=PreferenceRows::card(protonTop,putgd::strings::settings::settings_window::account());auto* folderPrerequisite=new QLabel(putgd::strings::settings::settings_window::proton_folder_prerequisite());folderPrerequisite->setObjectName("protonFolderPrerequisite");folderPrerequisite->setWordWrap(true);Ui::role(folderPrerequisite,"muted");protonLayout->addWidget(folderPrerequisite);auto* folderForm=PreferenceRows::card(protonLayout,putgd::strings::settings::settings_window::where_files_go());folderForm->parentWidget()->setObjectName("protonFolderSection");auto* publicationForm=PreferenceRows::card(protonLayout,putgd::strings::settings::settings_window::links());auto* protonAdvancedPanel=new QWidget;auto* protonAdvancedBox=new QVBoxLayout(protonAdvancedPanel);protonAdvancedBox->setContentsMargins(0,0,0,0);auto* protonAdvancedForm=new QFormLayout;Ui::styleForm(protonAdvancedForm);protonAdvancedBox->addLayout(protonAdvancedForm);protonLayout->addWidget(protonAdvancedPanel);protonAdvancedForm->parentWidget()->setObjectName("protonAdvancedSettings");// The account and its Reconnect action share the field column.
  auto* accountField=new QWidget;auto* accountLayout=new QVBoxLayout(accountField);accountLayout->setContentsMargins(0,0,0,0);accountLayout->setSpacing(space(Space::s));
@@ -2641,8 +2640,8 @@ void SettingsWindow::updateLimitHints(){
 }
 void SettingsWindow::addS3Profile(const QString& defaultLabel,const QString& name,const QString& provider){
  flushTyping();storeProfile();draft_=candidate();auto profiles=draft_["profiles"].toArray();if(profiles.size()>=32){status({"profile_limit",putgd::strings::settings::settings_window::profile_limit(),{}});return;}
- addNameEdited_=!name.isEmpty();bool accepted=false;// An agent names the destination itself (ui.r2Destination add); a person types it in the dialog.
- const auto destinationName=name.isEmpty()?Ui::askText(this,putgd::strings::settings::settings_window::add_destination_title(),putgd::strings::settings::settings_window::destination_name(),defaultLabel,putgd::strings::settings::settings_window::add_destination(),&accepted,&addNameEdited_):(accepted=true,name.trimmed());if(!accepted||destinationName.isEmpty())return;
+ bool accepted=false;// An agent names the destination itself (ui.r2Destination add); a person types it in the dialog.
+ const auto destinationName=name.isEmpty()?Ui::askText(this,putgd::strings::settings::settings_window::add_destination_title(),putgd::strings::settings::settings_window::destination_name(),defaultLabel,putgd::strings::settings::settings_window::add_destination(),&accepted):(accepted=true,name.trimmed());if(!accepted||destinationName.isEmpty())return;
  QJsonObject restored=provisionalProfile_.value("profile").toObject();
  QString id=restored.value("id").toString();int number=1;
  // #1704: a new ID is one neither this window nor the file has, so a destination being removed
