@@ -49,6 +49,10 @@ class ReleaseCollection(unittest.TestCase):
         extension.mkdir(parents=True)
         (extension / 'extension.js').write_text('// synthetic extension fixture\n')
         (extension / 'metadata.json').write_text('{}\n')
+        # The GNOME ZIP carries the strings.js this catalog generates.
+        catalog = self.root / 'src/strings/en'
+        catalog.mkdir(parents=True)
+        (catalog / 'gnome.toml').write_text('[gnome.demo.label]\ntext = "Synthetic"\nused_by = ["gnome"]\ncontext = "Fixture."\n')
         bundle = self.root / 'build/source-transport.tar.gz'
         bundle.parent.mkdir()
         source_data = b'preferred source byte fixture'
