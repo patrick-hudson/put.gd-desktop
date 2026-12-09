@@ -155,7 +155,7 @@ QString activityLine(const QJsonObject& operation) {
     if(progress->bytesTotal) {
      const auto total=ByteSize::summary(*progress->bytesTotal);
      text=*progress->bytesTotal>0?strings::tray::activity::sent_of_total(text,sent,total,int(100.0 * *progress->bytesTransferred / *progress->bytesTotal))
-                                 :act::sent_of_unknown_total(text,sent,total);
+                                 :strings::tray::activity::sent_of_unknown_total(text,sent,total);
     } else {
      text=strings::tray::activity::sent_source_size(text,sent,source);
      const auto estimate=transferPercent(item);if(estimate>=0)text=strings::tray::activity::estimated(text,estimate);
@@ -197,7 +197,7 @@ QString activityName(Activity activity) {
  return "idle";
 }
 // uploaded: the work that completed sent something to its destination, not only a local copy.
-QString completeText(bool uploaded){return uploaded?strings::tray::activity::title_uploaded():act::title_saved();}
+QString completeText(bool uploaded){return uploaded?strings::tray::activity::title_uploaded():strings::tray::activity::title_saved();}
 QString activityTitle(Activity activity,const QString& identity,bool uploaded) {
  switch(activity) {
  case Activity::Failed: return strings::tray::activity::title_failed();
@@ -542,13 +542,13 @@ QString TrayController::completionTitle(const QJsonObject& operation) {
  const int copiedLinks=copyInfo.contains("copied")?copyInfo["copied"].toInt():int(items.size());
  // #2179: a page says "page" where an upload says "link"; not copied, it keeps the upload's wording.
  
- if(!problem&&operation["action"]=="page")return operation["copyStatus"]=="copied"?(copiedEncrypted?strings::tray::completion::album_link_copied_encrypted():done::album_link_copied()):done::upload_complete();
+ if(!problem&&operation["action"]=="page")return operation["copyStatus"]=="copied"?(copiedEncrypted?strings::tray::completion::album_link_copied_encrypted():strings::tray::completion::album_link_copied()):strings::tray::completion::upload_complete();
  // #2428: files left out for their size: "4 of 5 files uploaded".
  if(const auto request=operation["request"].toObject();!problem&&!localOnly&&request.contains("skipped")&&!items.isEmpty()){
   int uploaded=0;for(const auto& value:items)uploaded+=value.toObject()["uploadStatus"]=="uploaded";
   return strings::tray::completion::some_files_uploaded(uploaded,request["selected"].toInt());
  }
- if(!problem)return localOnly?strings::tray::completion::saved_locally_title():copiedEncrypted&&operation["copyStatus"]=="copied"?(copiedLinks>1?strings::tray::completion::encrypted_links_copied():done::encrypted_link_copied()):done::upload_complete();
+ if(!problem)return localOnly?strings::tray::completion::saved_locally_title():copiedEncrypted&&operation["copyStatus"]=="copied"?(copiedLinks>1?strings::tray::completion::encrypted_links_copied():strings::tray::completion::encrypted_link_copied()):strings::tray::completion::upload_complete();
  if((localFailed&&localOnly)||operation["error"].toObject()["code"]=="archive_failed")return strings::tray::completion::local_save_failed();
  return strings::tray::completion::finished_with_errors();
 }
@@ -590,9 +590,9 @@ QString TrayController::copySentence(const QJsonObject& operation) {
   // Sr Manager 2026-12-08: said as its own sentence after the count, not as "one at a time".
   if(oneAtATime)said<<strings::tray::copy::holds_last();
   if(copiedEncrypted&&passphrase)said<<strings::tray::copy::send_passphrase();
- } else if(copy=="failed")said<<(localOnly?strings::tray::copy::result_failed():wanted>1?strings::tray::copy::links_failed():cp::link_failed());
- else if(copy=="suppressed")said<<(localOnly?strings::tray::copy::result_suppressed():wanted>1?(suppressedMarkdown?strings::tray::copy::links_suppressed_markdown():cp::links_suppressed())
-                                                                  :(suppressedMarkdown?strings::tray::copy::link_suppressed_markdown():cp::link_suppressed()));
+ } else if(copy=="failed")said<<(localOnly?strings::tray::copy::result_failed():wanted>1?strings::tray::copy::links_failed():strings::tray::copy::link_failed());
+ else if(copy=="suppressed")said<<(localOnly?strings::tray::copy::result_suppressed():wanted>1?(suppressedMarkdown?strings::tray::copy::links_suppressed_markdown():strings::tray::copy::links_suppressed())
+                                                                  :(suppressedMarkdown?strings::tray::copy::link_suppressed_markdown():strings::tray::copy::link_suppressed()));
  // #2289: each_link copied some of several links, then a clipboard change or a failed copy stopped the rest.
  else if(copy=="partial"&&!localOnly&&!page&&links>0&&wanted>links){
   if(copiedEncrypted)said<<(oneAtATime?pick(strings::tray::copy::partial_encrypted_separately(links,wanted),strings::tray::copy::partial_encrypted_html_separately(links,wanted),strings::tray::copy::partial_encrypted_markdown_separately(links,wanted))
@@ -714,13 +714,13 @@ TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObj
  QStringList body;
  if(!real&&!anyRefusedOrCancelled){
   // "3 files uploaded to Imgur and 1 to Files."
-  QStringList each;for(int i=0;i<said.size();++i)each.append(i==0?strings::tray::request::first_uploaded_to(said[i].uploaded,said[i].label):rq::next_uploaded_to(said[i].uploaded,said[i].label));
+  QStringList each;for(int i=0;i<said.size();++i)each.append(i==0?strings::tray::request::first_uploaded_to(said[i].uploaded,said[i].label):strings::tray::request::next_uploaded_to(said[i].uploaded,said[i].label));
   body.append(strings::tray::request::uploaded(andList(each)));
   if(!leftOut.isEmpty())body.append(leftOut["leftOut"].toString());
   notice.title=completionTitle(merged);
  } else {
   // #2428: what the request named, files left out for their size included.
-  notice.title=real?strings::tray::completion::finished_with_errors():rq::some_uploaded(uploaded,qMax(leftOut.contains("selected")?leftOut["selected"].toInt():requested,uploaded));
+  notice.title=real?strings::tray::completion::finished_with_errors():strings::tray::request::some_uploaded(uploaded,qMax(leftOut.contains("selected")?leftOut["selected"].toInt():requested,uploaded));
   notice.warning=real;if(!real)notice.diagnosticsOperation.clear();
   // What uploaded, each with what went wrong after it (Sol A15, A22: every problem, not only the first).
   QStringList later;
@@ -739,15 +739,15 @@ TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObj
   QList<Part> failing;for(const auto& part:std::as_const(said))if(part.failed)failing.append(part);
   bool sameReason=failing.size()>1;for(const auto& part:std::as_const(failing))sameReason&=part.reason==failing.first().reason;
   if(sameReason){
-   QStringList each;for(int i=0;i<failing.size();++i)each.append(i==0?strings::tray::request::first_failed_to(failing[i].failed,failing[i].label):rq::next_failed_to(failing[i].failed,failing[i].label));
+   QStringList each;for(int i=0;i<failing.size();++i)each.append(i==0?strings::tray::request::first_failed_to(failing[i].failed,failing[i].label):strings::tray::request::next_failed_to(failing[i].failed,failing[i].label));
    const auto& reason=failing.first().reason;
-   body.append(reason.isEmpty()?strings::tray::request::failed(andList(each)):rq::failed_because(andList(each),reason));
+   body.append(reason.isEmpty()?strings::tray::request::failed(andList(each)):strings::tray::request::failed_because(andList(each),reason));
   } else for(const auto& part:std::as_const(failing)){
-   if(part.failed==1&&!part.failedName.isEmpty())body.append(part.reason.isEmpty()?strings::tray::request::named_failed(part.failedName,part.label):rq::named_failed_because(part.failedName,part.label,part.reason));
-   else body.append(part.reason.isEmpty()?strings::tray::request::files_failed(part.failed,part.label):rq::files_failed_because(part.failed,part.label,part.reason));
+   if(part.failed==1&&!part.failedName.isEmpty())body.append(part.reason.isEmpty()?strings::tray::request::named_failed(part.failedName,part.label):strings::tray::request::named_failed_because(part.failedName,part.label,part.reason));
+   else body.append(part.reason.isEmpty()?strings::tray::request::files_failed(part.failed,part.label):strings::tray::request::files_failed_because(part.failed,part.label,part.reason));
   }
   for(const auto& part:std::as_const(said)){
-   if(part.unknown)body.append(part.unknown==1&&!part.unknownName.isEmpty()?strings::tray::request::named_unknown(part.unknownName,part.label):rq::files_unknown(part.unknown,part.label));
+   if(part.unknown)body.append(part.unknown==1&&!part.unknownName.isEmpty()?strings::tray::request::named_unknown(part.unknownName,part.label):strings::tray::request::files_unknown(part.unknown,part.label));
    if(part.interrupted)body.append(strings::tray::request::interrupted(part.label));
    // Cancelled is neither failed nor unknown (Sol A20).
    if(part.cancelled)body.append(strings::tray::request::cancelled(part.cancelled,part.label));
@@ -774,15 +774,15 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
  
  const QString originalNote=operation["sensitive"].toObject()["original"].toObject()["status"]=="failed"?strings::tray::completion::original_not_saved():QString();
  if(!QStringList{"failed","partial","interrupted"}.contains(state)) {
-  if(localOnly)return copy=="copied"?strings::tray::completion::saved_locally_copied():copy=="failed"?strings::tray::completion::saved_locally_copy_failed():copy=="suppressed"?strings::tray::completion::saved_locally_copy_suppressed():done::saved_locally();
+  if(localOnly)return copy=="copied"?strings::tray::completion::saved_locally_copied():copy=="failed"?strings::tray::completion::saved_locally_copy_failed():copy=="suppressed"?strings::tray::completion::saved_locally_copy_suppressed():strings::tray::completion::saved_locally();
   // Whole sentences, said in order.
-  QStringList parts{page?strings::tray::completion::album_uploaded():items.size()>1?strings::tray::completion::files_uploaded(items.size()):done::uploaded()};
+  QStringList parts{page?strings::tray::completion::album_uploaded():items.size()>1?strings::tray::completion::files_uploaded(items.size()):strings::tray::completion::uploaded()};
   // Image-only council 2026-12-08: an upload its own destination sent to the linked one says where and why.
   if(const auto request=operation["request"].toObject();request.contains("routedFrom")){
    const auto to=request["label"].toString(),from=request["routedFrom"].toObject()["label"].toString();const auto because=request["because"].toString();
    // because is the route's own clause, said after the destination it names ("takes only images").
    if(page)parts.first()=strings::tray::completion::routed_album(to,from,because);
-   else if(items.size()>1)parts.first()=request["reason"].toString("type")==QLatin1String("type")?strings::tray::completion::routed_files_type(items.size(),to,from):done::routed_files(items.size(),to,from,because);
+   else if(items.size()>1)parts.first()=request["reason"].toString("type")==QLatin1String("type")?strings::tray::completion::routed_files_type(items.size(),to,from):strings::tray::completion::routed_files(items.size(),to,from,because);
    else parts.first()=strings::tray::completion::routed_one(to,from,because);
   }
   // #2428: what was left out for its size takes the place of the count the title already gives.
@@ -815,9 +815,9 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
  const auto cause=failureReason(!itemError.isEmpty()?itemError:meaningfulError(error)?error:QJsonObject{});
  // What failed, with its cause when known.
  const auto what=[&]{
-  if(localFailed&&!uploaded&&failed==1)return cause.isEmpty()?strings::tray::completion::local_failed():done::local_failed_because(cause);
-  if(state=="interrupted")return cause.isEmpty()?strings::tray::completion::upload_interrupted():done::upload_interrupted_because(cause);
-  return cause.isEmpty()?strings::tray::completion::upload_failed():done::upload_failed_because(cause);
+  if(localFailed&&!uploaded&&failed==1)return cause.isEmpty()?strings::tray::completion::local_failed():strings::tray::completion::local_failed_because(cause);
+  if(state=="interrupted")return cause.isEmpty()?strings::tray::completion::upload_interrupted():strings::tray::completion::upload_interrupted_because(cause);
+  return cause.isEmpty()?strings::tray::completion::upload_failed():strings::tray::completion::upload_failed_because(cause);
  };
  // An uploaded file whose link step did not finish is on the storage: say that,
  // and name the History action its link state offers (#1399).
@@ -834,22 +834,22 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
   
   // The cause is named for one link that couldn't be made (unconfirmed is then 0).
   const bool because=links==1&&unmade&&!linkCause.isEmpty();
-  if(items.size()<=1)problem=unconfirmed?strings::tray::share_problem::the_confirmed():because?strings::tray::share_problem::the_created_because(linkCause):sp::the_created();
-  else if(links==1)problem=unconfirmed?strings::tray::share_problem::one_confirmed():because?strings::tray::share_problem::one_created_because(linkCause):sp::one_created();
-  else problem=unconfirmed&&unmade?strings::tray::share_problem::many_created_or_confirmed(links):unconfirmed?strings::tray::share_problem::many_confirmed(links):sp::many_created(links);
+  if(items.size()<=1)problem=unconfirmed?strings::tray::share_problem::the_confirmed():because?strings::tray::share_problem::the_created_because(linkCause):strings::tray::share_problem::the_created();
+  else if(links==1)problem=unconfirmed?strings::tray::share_problem::one_confirmed():because?strings::tray::share_problem::one_created_because(linkCause):strings::tray::share_problem::one_created();
+  else problem=unconfirmed&&unmade?strings::tray::share_problem::many_created_or_confirmed(links):unconfirmed?strings::tray::share_problem::many_confirmed(links):strings::tray::share_problem::many_created(links);
   
   QStringList actions;if(finishable){bool stored=true;for(const auto& value:items)if(!QStringList{"uploaded","skipped","conflict","local_only"}.contains(value.toObject()["uploadStatus"].toString()))stored=false;// The label History shows: HistoryModel::finishShareLabel counts every link the retry may make.
    int made=0;for(const auto& value:items){const auto item=value.toObject();const auto share=item["shareStatus"].toString();
     if(item["uploadStatus"]=="uploaded"&&item["receipt"].toObject()["directUrl"].toString().isEmpty()&&((item["shareIntent"]=="create"&&QStringList{"unknown","private","failed"}.contains(share))||share=="not_requested"))++made;}
-   actions<<(stored?(qMax(made,finishable)>1?strings::tray::history_action::finish_links():act::finish_link()):act::retry_upload());}if(inspect)actions<<strings::tray::history_action::inspect_link();if(create)actions<<strings::tray::history_action::create_link();
+   actions<<(stored?(qMax(made,finishable)>1?strings::tray::history_action::finish_links():strings::tray::history_action::finish_link()):strings::tray::history_action::retry_upload());}if(inspect)actions<<strings::tray::history_action::inspect_link();if(create)actions<<strings::tray::history_action::create_link();
   actionList=orList(actions);
  }
  // Whole sentences, said in order.
  QStringList text;
- if(!problem.isEmpty()&&uploaded==items.size())text<<(items.size()>1?strings::tray::completion::files_uploaded_link_problem(uploaded,problem,actionList):done::uploaded_link_problem(problem,actionList));
+ if(!problem.isEmpty()&&uploaded==items.size())text<<(items.size()>1?strings::tray::completion::files_uploaded_link_problem(uploaded,problem,actionList):strings::tray::completion::uploaded_link_problem(problem,actionList));
  else if(items.size()>1){
   const int total=int(items.size());
-  text<<(cause.isEmpty()?strings::tray::completion::some_failed(uploaded,total,total-uploaded):done::some_failed_because(uploaded,total,total-uploaded,cause));
+  text<<(cause.isEmpty()?strings::tray::completion::some_failed(uploaded,total,total-uploaded):strings::tray::completion::some_failed_because(uploaded,total,total-uploaded,cause));
   if(!problem.isEmpty())text<<strings::tray::completion::link_problem(problem,actionList);
  }
  else text<<what();
@@ -943,8 +943,8 @@ void TrayController::refreshMenu() {
    auto phrase=FileUploads::typePhrase(types);phrase=phrase.left(1).toUpper()+phrase.mid(1);
    const auto link=FileUploads::otherUploads(settings,id);
    
-   const auto row=output.mixed?(link.isEmpty()?strings::tray::menu::types_only_named(name(id),phrase):menu::other_uploads_named(name(id),name(link)))
-                              :(link.isEmpty()?strings::tray::menu::types_only(phrase):menu::other_uploads(name(link)));
+   const auto row=output.mixed?(link.isEmpty()?strings::tray::menu::types_only_named(name(id),phrase):strings::tray::menu::other_uploads_named(name(id),name(link)))
+                              :(link.isEmpty()?strings::tray::menu::types_only(phrase):strings::tray::menu::other_uploads(name(link)));
    if(output.mixed)state.outputRows.append(row);else state.outputRows.insert(qMin(at++,int(state.outputRows.size())),row);
   }}
  state.delay=settings.captureDelaySeconds;state.hotkeysDelay=settings.captureDelayShortcuts;state.update=updateLabel_;
@@ -1530,9 +1530,9 @@ void TrayController::notifyDiagnosticsSaved(const QJsonObject& result) {
  
  auto uploaded=strings::tray::diagnostics::nothing_uploaded();
  const auto uploadError=result["uploadError"].toObject();const auto label=result["upload"].toObject()["label"].toString();
- if(result.contains("link"))uploaded=result["linkCopied"].toBool()?strings::tray::diagnostics::uploaded_link_copied(label):said::uploaded(label);
+ if(result.contains("link"))uploaded=result["linkCopied"].toBool()?strings::tray::diagnostics::uploaded_link_copied(label):strings::tray::diagnostics::uploaded(label);
  else if(uploadError["code"]=="diagnostics_link_unavailable")uploaded=strings::tray::diagnostics::uploaded_no_link(label);
- else if(!uploadError.isEmpty()){const auto reason=failureReason(uploadError);uploaded=reason.isEmpty()?strings::tray::diagnostics::not_uploaded():said::not_uploaded_because(reason);}
+ else if(!uploadError.isEmpty()){const auto reason=failureReason(uploadError);uploaded=reason.isEmpty()?strings::tray::diagnostics::not_uploaded():strings::tray::diagnostics::not_uploaded_because(reason);}
  const auto where=strings::tray::diagnostics::saved_in(file.fileName(),ByteSize::summary(result["bytes"].toInteger()),QDir::toNativeSeparators(file.absolutePath()));
  notifyMessage("diagnostics_saved",strings::tray::diagnostics::saved(),where+' '+uploaded,false,{},{},file.absoluteFilePath());
 }

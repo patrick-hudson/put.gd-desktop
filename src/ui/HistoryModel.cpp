@@ -20,7 +20,7 @@ namespace {
 
 QDateTime created(const QJsonObject& r){auto d=QDateTime::fromString(r["created"].toString(),Qt::ISODateWithMs);if(!d.isValid())d=QDateTime::fromString(r["created"].toString(),Qt::ISODate);return d.toLocalTime();}
 // A day section's heading, in sentence case: the year only when it is not this one.
-QString day(const QDateTime& created){const auto date=created.date();const auto today=QDate::currentDate();if(date==today)return strings::history::model::today();if(date==today.addDays(-1))return strings::history::model::yesterday();return date.isValid()?QLocale().toString(date,date.year()==today.year()?QStringLiteral("dddd, MMMM d"):QStringLiteral("dddd, MMMM d, yyyy")):said::earlier();}
+QString day(const QDateTime& created){const auto date=created.date();const auto today=QDate::currentDate();if(date==today)return strings::history::model::today();if(date==today.addDays(-1))return strings::history::model::yesterday();return date.isValid()?QLocale().toString(date,date.year()==today.year()?QStringLiteral("dddd, MMMM d"):QStringLiteral("dddd, MMMM d, yyyy")):strings::history::model::earlier();}
 // The page keeps "failed" as its Failed uploads state; the store lists that view as failed and unknown-outcome uploads, as the tray counts them.
 QString storeUploadStatus(const QString& status){return status=="failed"?QStringLiteral("failed+unknown"):status;}
 QString itemCount(qint64 count){return strings::history::model::items(count);}
@@ -243,7 +243,7 @@ QString HistoryModel::refusalProfile(const QJsonObject& r){
 }
 QString HistoryModel::encryptedLabel(const QJsonObject& r){
  if(!r["encrypted"].toBool())return {};
- return r["encrypt"].toObject()["keyForgotten"].toBool()?strings::history::model::encrypted_key_forgotten():said::encrypted();
+ return r["encrypt"].toObject()["keyForgotten"].toBool()?strings::history::model::encrypted_key_forgotten():strings::history::model::encrypted();
 }
 HistoryModel::Failure HistoryModel::failure(const QJsonObject& r){
  if(localSaveFailed(r)&&r["uploadStatus"]!="failed")return Failure::LocalSave;
@@ -295,7 +295,7 @@ QString HistoryModel::finishShareLabel(const QJsonObject& r){
  int links=0;for(const auto& v:operationFiles(r)){const auto f=v.toObject();const auto share=f["shareStatus"].toString();
   if(f["uploadStatus"]=="uploaded"&&f["receipt"].toObject()["directUrl"].toString().isEmpty()&&(f["linkFinishable"].toBool()||(f["shareIntent"]=="create"&&QStringList{"unknown","private","failed"}.contains(share))||share=="not_requested"))++links;}
  if(r["operation"].toObject()["items"].toArray().isEmpty()&&r["batch"].isObject())links=r["batch"].toObject()["links"].toInt();
- return links>1?strings::history::model::finish_share_links():said::finish_share_link();
+ return links>1?strings::history::model::finish_share_links():strings::history::model::finish_share_link();
 }
 namespace {
 QString itemName(const QJsonObject& f){const auto artifact=f.value("artifact").toObject();return artifact.isEmpty()?f.value("name").toString():artifact.value("name").toString();}
@@ -311,7 +311,7 @@ Retried retriedFiles(const QJsonObject& r){
 }
 }
 QString HistoryModel::retryUploadLabel(const QJsonObject& r){
- const auto files=retriedFiles(r).count;return files>1?strings::history::model::retry_uploads(files):said::retry_upload();
+ const auto files=retriedFiles(r).count;return files>1?strings::history::model::retry_uploads(files):strings::history::model::retry_upload();
 }
 QString HistoryModel::retryScope(const QJsonObject& r){
  if(!retryUpload(r))return {};
@@ -327,11 +327,11 @@ QString HistoryModel::copyResultLabel(const QJsonObject& r){
  int results=0;const auto items=r["operation"].toObject()["items"].toArray();
  if(items.isEmpty())results=r["batch"].toObject()["localResults"].toInt();
  else for(const auto& v:items){const auto f=v.toObject();if(f["uploadStatus"]=="local_only"&&f["local"].toObject()["status"]=="saved")++results;}
- return results>1?strings::history::model::copy_results(results):said::copy_result();
+ return results>1?strings::history::model::copy_results(results):strings::history::model::copy_result();
 }
 bool HistoryModel::cancellable(const QJsonObject& r){return rowActive(r);}
-QString HistoryModel::cancelLabel(const QJsonObject& r,bool menu){return r.value("item").isObject()?strings::history::model::cancel_file():menu?strings::history::model::cancel_operation():said::cancel_upload();}
-QString HistoryModel::cancelFeedback(bool oneFile){return oneFile?strings::history::model::cancelling_file():said::cancellation_requested();}
+QString HistoryModel::cancelLabel(const QJsonObject& r,bool menu){return r.value("item").isObject()?strings::history::model::cancel_file():menu?strings::history::model::cancel_operation():strings::history::model::cancel_upload();}
+QString HistoryModel::cancelFeedback(bool oneFile){return oneFile?strings::history::model::cancelling_file():strings::history::model::cancellation_requested();}
 // Any failed local copy can be saved again from the retained artifact,
 // including one whose upload succeeded.
 bool HistoryModel::retryLocalSave(const QJsonObject& r){return !settlingRow(r)&&localSaveFailed(r)&&!active(r)&&!r["operationId"].toString().isEmpty();}
@@ -410,14 +410,14 @@ QList<HistoryModel::Fact> HistoryModel::statusFactsOf(const QJsonObject& r,const
   if(state=="editing"||phase=="editing")return {state_(strings::history::status::editing(),"working"),state_(strings::history::status::editing_hint(),"hint")};
   if(op["action"]=="edit"&&(state=="acquiring"||phase=="acquiring"))return {state_(strings::history::status::choose_edit(),"working"),state_(strings::history::status::esc_hint(),"hint")};
   if(state=="acquiring"||phase=="acquiring")return op["action"]=="region"?QList<F>{state_(strings::history::status::selecting_region(),"working"),state_(strings::history::status::esc_hint(),"hint")}
-   :QList<F>{state_(op["action"]=="clipboard"?strings::history::status::reading_clipboard():op["action"]=="files"?strings::history::status::copying_files():st::capturing(),"working")};
+   :QList<F>{state_(op["action"]=="clipboard"?strings::history::status::reading_clipboard():op["action"]=="files"?strings::history::status::copying_files():strings::history::status::capturing(),"working")};
   if(phase=="uploading"){
    // Batch files upload side by side (#28): say how many run, wait, finished or stopped.
    QString files;const auto items=op["items"].toArray();
    if(items.size()>1){int running=0,waiting=0,done=0,failed=0,cancelled=0;
     for(const auto& value:items){const auto item=value.toObject();const auto status=item["uploadStatus"].toString(),itemPhase=item["phase"].toString();
      if(status=="cancelled")++cancelled;else if(status=="failed"||status=="unknown")++failed;else if(QStringList{"uploaded","skipped","conflict"}.contains(status))++done;else if(itemPhase=="queued")++waiting;else if(status=="uploading")++running;}
-    const auto add=[&files](const QString& count){files=files.isEmpty()?count:st::counts_next(files,count);};
+    const auto add=[&files](const QString& count){files=files.isEmpty()?count:strings::history::status::counts_next(files,count);};
     if(running)add(strings::history::status::uploading_count(running));if(waiting)add(strings::history::status::waiting_count(waiting));if(done)add(strings::history::status::done_count(done));if(failed)add(strings::history::status::failed_count(failed));if(cancelled)add(strings::history::status::cancelled_count(cancelled));}
    QList<F> facts;const auto progress=aggregateProgress(op);
    if(progress.total>0)facts={state_(strings::history::status::uploading(),"working"),state_(strings::history::status::percent(progress.percent()),"percent")};
@@ -503,7 +503,7 @@ QVariant HistoryModel::data(const QModelIndex& i,int role)const{
  if(role==RecordRole)return r;
  if(role==Qt::DisplayRole){const auto name=r["name"].toString();return r["mime"].toString().startsWith("image/")?QFileInfo(name).completeBaseName():name;}
  // #2079: an encrypted link says so, as its lock glyph shows. Whole sentences, said in order.
- const QString encrypted=!r["encrypted"].toBool()?QString():r["encrypt"].toObject()["keyForgotten"].toBool()?strings::history::model::key_forgotten_sentence():said::encrypted_sentence();
+ const QString encrypted=!r["encrypted"].toBool()?QString():r["encrypt"].toObject()["keyForgotten"].toBool()?strings::history::model::key_forgotten_sentence():strings::history::model::encrypted_sentence();
  const auto sentences=[](const QStringList& said){QStringList shown;for(const auto& sentence:said)if(!sentence.isEmpty())shown.append(sentence);return shown.join(' ');};
  if(role==Qt::AccessibleTextRole)return sentences({strings::history::model::a11y_name(r["name"].toString()),isPage(r)?strings::history::model::a11y_album(pageItemCount(r)):QString(),encrypted,statusText(r)});
  if(role==Qt::ToolTipRole){const auto scope=retryScope(r);return Ui::tooltipText(r["name"].toString()+"\n"+sentences({encrypted,statusText(r)})+(scope.isEmpty()?QString():"\n"+scope));}
@@ -576,8 +576,8 @@ void HistoryModel::rebuild(){
   // A refused clipboard request names what was copied: "Copied text", "Copied file" or "Copied files".
   // A refused file selection (#2430): "Selected file" or "Selected files".
   if(putgd::refusedByRule(op)){const auto details=op["error"].toObject().value("details").toObject();const auto copied=details["copied"].toObject();const auto kind=copied["kind"].toString();
-   if(kind=="files")name=copied["count"].toInt()==1?strings::history::model::name_copied_file():said::name_copied_files();else if(kind=="image")name=strings::history::model::name_copied_image();else if(!kind.isEmpty())name=strings::history::model::name_copied_text();
-   else if(details.contains("selected"))name=details["selected"].toObject().value("count").toInt()==1?strings::history::model::name_selected_file():said::name_selected_files();}
+   if(kind=="files")name=copied["count"].toInt()==1?strings::history::model::name_copied_file():strings::history::model::name_copied_files();else if(kind=="image")name=strings::history::model::name_copied_image();else if(!kind.isEmpty())name=strings::history::model::name_copied_text();
+   else if(details.contains("selected"))name=details["selected"].toObject().value("count").toInt()==1?strings::history::model::name_selected_file():strings::history::model::name_selected_files();}
   QJsonObject group{{"id","operation:"+id},{"operationId",id},{"created",op["created"]},{"operation",op},{"name",name},{"records",QJsonArray{}}};
   if(!query_.search.isEmpty()&&!group["name"].toString().contains(query_.search,Qt::CaseInsensitive))continue;
   groups.append(group);
