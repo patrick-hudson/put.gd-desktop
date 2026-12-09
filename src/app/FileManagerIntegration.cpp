@@ -33,8 +33,8 @@ constexpr auto dataMode=QFile::ReadOwner|QFile::WriteOwner|QFile::ReadGroup|QFil
 constexpr auto modeBits=QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner|QFile::ReadGroup|QFile::WriteGroup|QFile::ExeGroup|
  QFile::ReadOther|QFile::WriteOther|QFile::ExeOther;
 constexpr qint64 textLimit=4*1024*1024;
-const QString scriptName=QStringLiteral("Upload with put.gd");
-const QString encryptedScriptName=QStringLiteral("Upload encrypted with put.gd"); // #2119
+const QString scriptName=putgd::strings::resident::file_manager_integration::script_name();
+const QString encryptedScriptName=putgd::strings::resident::file_manager_integration::encrypted_script_name(); // #2119
 const QString folioDir=QStringLiteral("folio/plugins/putgd");
 const QString folioManifestRel=QStringLiteral("folio/plugins/putgd/manifest.json");
 const QString folioUploadRel=QStringLiteral("folio/plugins/putgd/upload");
@@ -494,7 +494,8 @@ QString substitute(const QString& source,const QHash<QString,QString>& values) {
 }
 QByteArray scriptText(const QString& launcher,const QString& self,const QString& kind,const QString& icon,bool encrypt) {
  return substitute(QString::fromUtf8(putgdFileManagerScript),{{"LAUNCHER",shellQuoted(launcher)},{"SELF",shellQuoted(self)},
-  {"KIND",shellQuoted(kind)},{"ICON",shellQuoted(icon)},{"ENCRYPT",encrypt?QStringLiteral("true"):QStringLiteral("false")}}).toUtf8();
+  {"KIND",shellQuoted(kind)},{"ICON",shellQuoted(icon)},{"ENCRYPT",encrypt?QStringLiteral("true"):QStringLiteral("false")},
+  {"NO_LOCAL_PATH",shellQuoted(putgd::strings::resident::file_manager_script::no_local_path())}}).toUtf8();
 }
 // Folio refuses absolute commands under any group- or world-writable ancestor (such as /tmp or
 // /dev/shm), so the AppImage's manifest runs a relative ./upload helper inside the plugin folder.
@@ -882,7 +883,7 @@ void moveAsideAppImageCopies(const FileManagerContext& c,FileManagerResult& resu
    candidates.append({c.dataHome,QStringLiteral("data"),"nautilus/scripts/"+name,nullptr,QStringLiteral("nautilus")});
   if(systemPlugin(c,"caja/extensions-2.0",encrypted))candidates.append({c.configHome,QStringLiteral("config"),"caja/scripts/"+name,nullptr,QStringLiteral("caja")});
  }
- Mover mover(c,putgd::strings::resident::file_manager_integration::moved_aside_an_appimage_file());
+ Mover mover(c,"Moved aside an AppImage file manager entry that the installed package replaces");
  QStringList moved;
  for(const auto& place:std::as_const(candidates)) {
   const auto path=QDir(place.root).filePath(place.relative);
@@ -1046,8 +1047,8 @@ Error FileManagerIntegration::setImagesOnly(const QString& dataRoot,const QStrin
  }
  return ioError(putgd::strings::resident::file_manager_integration::cannot_write_the_file_managers_2(),path);
 }
-QString FileManagerIntegration::label() {return QStringLiteral("Upload with put.gd");}
-QString FileManagerIntegration::encryptedLabel() {return QStringLiteral("Upload encrypted with put.gd");}
+QString FileManagerIntegration::label() {return putgd::strings::resident::file_manager_integration::menu_label();}
+QString FileManagerIntegration::encryptedLabel() {return putgd::strings::resident::file_manager_integration::encrypted_menu_label();}
 QByteArray FileManagerIntegration::earlierLauncherForTesting(const FileManagerContext& c) {
  const auto text=QString::fromUtf8(readSmall(launcherPath(c)));QHash<QString,QString> values;
  const QList<std::pair<QString,QString>> names{{"configured","CONFIGURED"},{"update_information","UPDATE_INFORMATION"},{"script","SCRIPT"},{"record","RECORD"},
@@ -1131,7 +1132,7 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
  const auto systemRecord=appImage&&QFileInfo(c.systemLauncher).isExecutable()?readRecord(recordPath(c,"system")):Record{};
  Record next;
  const auto fail=[&](const Error& error){if(!result.error)result.error=error;};
- Mover edited(c,putgd::strings::resident::file_manager_integration::moved_aside_a_changed_file());
+ Mover edited(c,"Moved aside a changed file manager entry before put.gd rewrote it");
  // The spellings put.gd has used for these paths: either record's, and this pass's own.
  const auto otherRecord=readRecord(recordPath(c,appImage?QStringLiteral("system"):QStringLiteral("appimage"))).files;
  const auto keep=[&](const QString& path,const QByteArray& bytes,QFile::Permissions mode) {
@@ -1179,7 +1180,7 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
   // replaces it (#2132 S1); the AppImage's record stops naming the scripts the package now
   // keeps, so its removal never takes them (S2, L2).
   if(ding) {
-   Mover mover(c,putgd::strings::resident::file_manager_integration::moved_aside_a_changed_file_2());
+   Mover mover(c,"Moved aside a changed file manager script before the package replaced it");
    QStringList taken;
    for(const auto& script:dingScriptPaths(c)) {
     const auto wanted=scriptText(c.systemLauncher,script,"nautilus","putgd",encryptedScript(script));
@@ -1328,7 +1329,7 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
  // (#2132 N3). One changed since put.gd wrote it is moved aside rather than deleted (N1).
  {
   QStringList kept,shared;for(const auto& path:next.files)kept<<canonicalPath(path);for(const auto& path:systemRecord.files)shared<<canonicalPath(path);
-  Mover mover(c,putgd::strings::resident::file_manager_integration::moved_aside_a_changed_file_3());
+  Mover mover(c,"Moved aside a changed file manager entry put.gd no longer uses");
   for(const auto& path:previous.files) {
    const auto canonical=canonicalPath(path);
    if(next.files.contains(path)||kept.contains(canonical)||shared.contains(canonical))continue;

@@ -117,7 +117,7 @@ void LocalServer::accept() {
    if(socket->property("handled").toBool())return;
    auto bytes=socket->property("bytes").toByteArray();bytes+=socket->readAll();
    auto send=[socket](QString id,Error e,QJsonObject result) {logRejection({},e);socket->sendAndClose(QJsonDocument(response(id,e,result)).toJson(QJsonDocument::Compact)+'\n');};
-   if(bytes.size()>maximumRequest) {socket->setProperty("bytes",QByteArray{});socket->setProperty("handled",true);socket->stopReading();deadline->stop();send({}, {"request_too_large",ByteSize::labels("Request exceeds 1 MiB"),{}},{});return;}
+   if(bytes.size()>maximumRequest) {socket->setProperty("bytes",QByteArray{});socket->setProperty("handled",true);socket->stopReading();deadline->stop();send({}, {"request_too_large",putgd::strings::resident::local_server::request_too_large(),{}},{});return;}
    if(!bytes.contains('\n')) {socket->setProperty("bytes",bytes);return;}
    socket->setProperty("bytes",QByteArray{});
    socket->setProperty("handled",true);socket->stopReading();deadline->stop();
@@ -998,14 +998,14 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(removed.reports)logging::info(logApp(),"False alarm reports cleared",{{"reports",removed.reports},{"bytes",double(removed.bytes)}});
   if(logsError){
    auto details=logsError.details;details["removedReports"]=removed.reports;details["removedReportBytes"]=double(removed.bytes);if(removed.left)details["reportsLeft"]=removed.left;
-   const auto reportsLine=removed.left?QStringLiteral(" The false-alarm reports weren't all deleted either."):removed.reports==1?QStringLiteral(" 1 false-alarm report was deleted."):removed.reports>1?QStringLiteral(" %1 false-alarm reports were deleted.").arg(removed.reports):QString();
-   error={logsError.code,logsError.message+reportsLine,details};
+   const auto message=removed.left?putgd::strings::resident::local_server::reports_not_all_deleted_either(logsError.message):removed.reports>0?putgd::strings::resident::local_server::reports_deleted(removed.reports,logsError.message):logsError.message;
+   error={logsError.code,message,details};
    return QJsonObject{};
   }
   // A report still there afterwards is said, never passed over: the logs are cleared, the reports are not all gone.
   if(removed.left){
    auto details=result;details["reportsLeft"]=removed.left;
-   error={"false_alarm_clear_incomplete",removed.left<0?putgd::strings::resident::local_server::logs_cleared_but_the_alarm():QStringLiteral("Logs cleared, but %1 false-alarm report folder(s) couldn't be deleted.").arg(removed.left),details};
+   error={"false_alarm_clear_incomplete",removed.left<0?putgd::strings::resident::local_server::logs_cleared_but_the_alarm():putgd::strings::resident::local_server::report_folders_left(removed.left),details};
    logging::warning(logApp(),"False alarm reports not all cleared",{{"left",removed.left}});
    return QJsonObject{};
   }

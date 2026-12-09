@@ -353,14 +353,20 @@ namespace {
 // deletion that ended unsupported_safe_removal or version_retained can also be removed from History only
 // after a warning (#1763); any other may still be reaching the file.
 QString readdedMessage(const QString& status,const QString& found,bool credentials,const Error& checkError) {
+ namespace text=strings::resident::history_service;
  const bool wayOut=status=="unsupported_safe_removal"||status=="version_retained";
- const QString why=credentials?QStringLiteral("This deletion started with different credentials, so it won't continue with the current ones. "):QStringLiteral("This deletion started before its destination was removed, so it won't continue through the re-added destination. ");
- const QString restore=credentials?QStringLiteral(" Restore the original credentials in Destinations to finish it."):QString();
- const QString forget=wayOut?QStringLiteral(" You can also select Remove from History only."):QString();
- if(found=="own")return why+QStringLiteral("The file is still at the destination. Open Advanced file details for its exact name and version, delete it there yourself, then select Retry deletion to confirm it is gone.")+restore+forget;
- if(found=="unknown"){auto reason=checkError.message.trimmed();while(reason.endsWith('.'))reason.chop(1);
-  return why+QStringLiteral("Couldn't check whether the file is still there")+(reason.isEmpty()?QString():QStringLiteral(" (")+reason+QStringLiteral(")"))+QStringLiteral(". Select Retry deletion to check again.")+restore+forget;}
- return why+QStringLiteral("Check the file at the destination")+(wayOut?putgd::strings::resident::history_service::select_remove_from_history_only():putgd::strings::resident::history_service::remove_from_history_only_isnt())+restore;
+ // Whole sentences, one after another.
+ QStringList sentences{credentials?text::started_other_credentials():text::started_before_removal()};
+ if(found=="own")sentences<<text::file_still_there();
+ else if(found=="unknown"){
+  // Legacy: the check's own message, inside parentheses without its full stop, until it has a clause form.
+  auto reason=checkError.message.trimmed();while(reason.endsWith('.'))reason.chop(1);
+  sentences<<(reason.isEmpty()?text::not_checked():text::not_checked_because(reason));
+ }else sentences<<(wayOut?text::check_or_remove():text::check_file());
+ if(credentials)sentences<<text::restore_credentials();
+ if(wayOut&&(found=="own"||found=="unknown"))sentences<<text::also_remove_from_history();
+ auto out=sentences.value(0);for(qsizetype i=1;i<sentences.size();++i)out=text::sentences(out,sentences[i]);
+ return out;
 }
 Error destinationRemovedError(const QString& historyId) {
  return {"destination_removed",putgd::strings::resident::history_service::files_destination_was_removed_so(),{{"historyId",historyId}}};
@@ -504,7 +510,7 @@ QJsonObject HistoryService::prepare(const QStringList& ids,const QJsonArray& pro
    const auto partCaps=provider->receiptCapabilities(StorageReceipt::fromJson(part["receipt"].toObject()));
    if(!partCaps.safeRemoval()) {
     target["encryptDataKept"]=true;
-    target["effect"]=caps.deletionEffect+" The encrypted link's data file beside it stays at the destination, because put.gd can't delete it safely there."+(partCaps.removeUnavailable.isEmpty()?QString():" "+partCaps.removeUnavailable)+" It holds only encrypted data. Someone who saved the page and has the full link (and its passphrase, if it has one) can still open it until you delete the file there yourself.";
+    target["effect"]=partCaps.removeUnavailable.isEmpty()?putgd::strings::resident::history_service::effect_data_kept(caps.deletionEffect):putgd::strings::resident::history_service::effect_data_kept_because(caps.deletionEffect,partCaps.removeUnavailable);
    }
   }
   target["onPages"]=onPages(pages,id);

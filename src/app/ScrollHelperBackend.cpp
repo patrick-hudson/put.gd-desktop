@@ -30,7 +30,7 @@ HelperPolicy policy() {
     p.prefix = "scroll";
     p.process = "putgd-record (scroll)";
     p.session = "scroll";
-    p.lost = "captured";
+    p.kind = HelperKind::Scroll;
     p.discarded = putgd::strings::resident::scroll_helper_backend::the_scrolling_capture_was_cancelled();
     p.active = {"scroll_active", putgd::strings::resident::scroll_helper_backend::a_scrolling_capture_is_already(), {}};
     // A helper that stopped answering may still be turning the wheel: end it.

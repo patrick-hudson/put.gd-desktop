@@ -54,7 +54,7 @@ QJsonObject request(const QString& socketPath,const QString& method,const QJsonO
  error={};
  const auto wireId=QUuid::createUuid().toString(QUuid::WithoutBraces);
  const auto frame=SessionProtocol::encodeRequest(wireId,socketPath,method,params);
- if(frame.size()>SessionProtocol::maximumRequest){error={"request_too_large","Request exceeds 1 MiB",{}};return {};}
+ if(frame.size()>SessionProtocol::maximumRequest){error={"request_too_large",putgd::strings::resident::upload_client::request_too_large(),{}};return {};}
  const auto exchange=exchangeLocalSession(socketPath,frame,SessionProtocol::deadlineMs(method),SessionProtocol::maximumResponse);
  const auto unknown=[&](Error e){if(exchange.sent)e.details["outcomeUnknown"]=true;return e;};
  if(!exchange.connected||exchange.errorCode=="transport_failed"){error=unknown({"client_unavailable",putgd::strings::resident::upload_client::cannot_exchange_a_complete_response(),{}});return {};}
@@ -535,7 +535,7 @@ int run(int argc,char** argv){
  // #2119: --encrypt, from an "Upload encrypted with put.gd" entry. A build before it
  // has no such option and refuses the whole command line, so it never uploads them plainly.
  bool encrypt=false;const int first=firstPath(argc,argv,encrypt);
- if(first<0){std::fputs("Usage: putgd --upload [--encrypt] -- <absolute paths or URIs>\n",stderr);return 2;}
+ if(first<0){std::fputs(qUtf8Printable(putgd::strings::resident::upload_client::usage()+'\n'),stderr);return 2;}
  reportScoped();
  // Both are read before the host environment is built, which drops them.
  const auto installation=host::installationClass();const bool appImage=installation=="appimage";
@@ -554,12 +554,13 @@ int run(int argc,char** argv){
  if(!resolution.unresolved.isEmpty()){
   const auto listed=[](const QStringList& items){
    QStringList names;for(const auto& item:items.mid(0,8))names.append(noticeName(item));
-   return names.join(", ")+(items.size()>8?QStringLiteral(" and %1 more").arg(items.size()-8):QString());
+   auto shown=names.value(0);for(qsizetype i=1;i<names.size();++i)shown=putgd::strings::core::list::middle(shown,names[i]);
+   return items.size()>8?putgd::strings::resident::upload_client::names_and_more(shown,items.size()-8):shown;
   };
   auto others=resolution.unresolved;for(const auto& item:resolution.needingGio)others.removeOne(item);
   const auto noPath=putgd::strings::resident::upload_client::couldnt_read_these_items_because(listed(others));
   if(resolution.needingGio.isEmpty())refuse(noPath);
-  else refuse(QStringLiteral("Couldn't resolve these locations because gio isn't available: %1. Install gio, or upload from the file's own folder.%2").arg(listed(resolution.needingGio),others.isEmpty()?QString():"\n"+noPath));
+  else{const auto gio=putgd::strings::resident::upload_client::no_gio(listed(resolution.needingGio));refuse(others.isEmpty()?gio:putgd::strings::resident::upload_client::lines(gio,noPath));}
   return 1;
  }
  QJsonObject params{{"paths",QJsonArray::fromStringList(resolution.paths)},{"installation",installation}};
@@ -589,7 +590,9 @@ int run(int argc,char** argv){
   else if(!fuseGone.isEmpty()){
    // The resident's own list still reports whatever else this selection had wrong.
    const bool others=error.details["files"].toArray().size()>fuseGone.size();
-   refuse(QStringLiteral("Couldn't reach these network items (%1). The share may be disconnected, or gvfsd-fuse stopped. Reconnect it, or log out and back in, then try again.%2").arg(fuseGone.mid(0,8).join(", "),others?"\n"+error.message:QString()));
+   auto names=fuseGone.value(0);for(qsizetype i=1;i<qMin<qsizetype>(8,fuseGone.size());++i)names=putgd::strings::core::list::middle(names,fuseGone[i]);
+   const auto unreachable=putgd::strings::resident::upload_client::network_items_unreachable(names);
+   refuse(others?putgd::strings::resident::upload_client::lines(unreachable,error.message):unreachable);
   }
   else if(error.details["outcomeUnknown"].toBool())notify(putgd::strings::resident::upload_client::upload_status_unknown(),putgd::strings::resident::upload_client::put_gd_didnt_confirm_the(),true);
   else if(error.code=="client_unavailable"||error.code=="client_timeout")refuse(putgd::strings::resident::upload_client::put_gd_isnt_responding_again());
@@ -622,4 +625,5 @@ int run(int argc,char** argv){
 }
 }
 #include "UploadClient.moc"
+#include "putgd/strings/core.h"
 #include "putgd/strings/resident.h"

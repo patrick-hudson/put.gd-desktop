@@ -72,8 +72,8 @@ QJsonObject runEncryptCheck(StorageProvider& provider,const Destination& destina
  const auto got=answer["result"].toObject();
  QString reason;
  if(!answer["ok"].toBool())reason=putgd::strings::resident::encrypt_check::couldnt_open_the_test_pages();
- else if(!got["network"].toString().isEmpty()||got["httpStatus"].toInt()!=200)reason=got["httpStatus"].toInt()?QStringLiteral("The test page's link answered HTTP %1.").arg(got["httpStatus"].toInt()):putgd::strings::resident::encrypt_check::couldnt_open_the_test_pages();
- else if(got["contentType"].toString()!="text/html")reason=QStringLiteral("The destination serves .html files as %1, so browsers won't open put.gd's encrypted links or albums.").arg(got["contentType"].toString().isEmpty()?QStringLiteral("no type"):got["contentType"].toString());
+ else if(!got["network"].toString().isEmpty()||got["httpStatus"].toInt()!=200)reason=got["httpStatus"].toInt()?putgd::strings::resident::encrypt_check::test_page_http_status(got["httpStatus"].toInt()):putgd::strings::resident::encrypt_check::couldnt_open_the_test_pages();
+ else if(got["contentType"].toString()!="text/html")reason=got["contentType"].toString().isEmpty()?putgd::strings::resident::encrypt_check::html_served_without_type():putgd::strings::resident::encrypt_check::html_served_as(got["contentType"].toString());
  else if(got["attachment"].toBool())reason=putgd::strings::resident::encrypt_check::the_destination_makes_browsers_download();
  else if(!OperationItem::safePageLink(got["finalScheme"].toString()+QStringLiteral("://")+(got["finalHost"].toString().contains(':')?"["+got["finalHost"].toString()+"]":got["finalHost"].toString())+QStringLiteral("/")))reason=putgd::strings::resident::encrypt_check::the_link_ends_on_a();
  else if(got["tooLarge"].toBool()||qint64(got["bytes"].toDouble(-1))!=artifact.bytes||got["sha256"].toString()!=artifact.sha256)reason=putgd::strings::resident::encrypt_check::the_destination_changed_the_test();

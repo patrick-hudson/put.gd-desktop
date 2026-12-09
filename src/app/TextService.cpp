@@ -97,7 +97,7 @@ QJsonObject TextService::capabilities(const QHash<QString,Error>& sourceErrors,c
   Error paddleError;
   if(!ortOk){
    paddleError={QStringLiteral("engine_unavailable"),
-    QStringLiteral("PaddleOCR needs ONNX Runtime. ")+paddleModel::ortInstallHint()+QStringLiteral(" Or switch to Tesseract."),
+    putgd::strings::resident::text_service::paddleocr_needs_onnx_runtime(paddleModel::ortInstallHint()),
     {{QStringLiteral("engine"),QStringLiteral("paddle")},{QStringLiteral("reason"),QStringLiteral("ort_missing")}}};
   }else if(modelState==QLatin1String("unsafe")){
    paddleError={QStringLiteral("engine_unavailable"),

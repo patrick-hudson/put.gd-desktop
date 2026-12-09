@@ -23,7 +23,6 @@
   "resident.diagnostics_bundle.anyone_with_the_catbox_link": "Anyone with the Catbox link can download this package until you delete it in History.",
   "resident.diagnostics_bundle.anyone_with_the_dropbox_link": "Anyone with the Dropbox link can download this package until you revoke the link or delete the file in History.",
   "resident.diagnostics_bundle.anyone_with_the_google_drive": "Anyone with the Google Drive link can download this package until you revoke the link or delete the file in History.",
-  "resident.diagnostics_bundle.anyone_with_the_link_can": "Anyone with the link can download this package until the link expires in %{diagnostics_share_days} days.",
   "resident.diagnostics_bundle.anyone_with_the_link_can_2": "Anyone with the link can download this package until your Uguu server removes it. put.gd can't delete it; delete it on the server when it is no longer needed.",
   "resident.diagnostics_bundle.cannot_create_the_diagnostics_folder": "Cannot create the diagnostics folder",
   "resident.diagnostics_bundle.cannot_write_the_diagnostics_package": "Cannot write the diagnostics package",
@@ -34,6 +33,7 @@
   "resident.diagnostics_bundle.no_upload_destination_is_set": "No upload destination is set up",
   "resident.diagnostics_bundle.no_upload_destination_is_set_2": "No upload destination is set up, so the upload didn't start. The package was saved locally.",
   "resident.diagnostics_bundle.on_a_read_bucket_anyone": "On a public-read bucket, anyone with the link can download this package. Delete it from History when it is no longer needed.",
+  "resident.diagnostics_bundle.proton_link_expires": "Anyone with the link can download this package until the link expires in %{days} days.",
   "resident.diagnostics_bundle.resident_cannot_test_destinations": "This resident cannot test destinations",
   "resident.diagnostics_bundle.the_diagnostics_package_uploaded_but": "The diagnostics package uploaded, but this destination doesn't create links.",
   "resident.diagnostics_bundle.the_last_upload_to_destination": "The last upload to this destination failed due to a credential or configuration error, so the upload didn't start. Fix the destination in Destinations, then try again.",
@@ -96,10 +96,6 @@
   "resident.file_manager_integration.couldnt_watch_appimage_being_deleted": "Couldn't watch for this AppImage being deleted, so its file manager menu entries may stay behind if you remove it. Selecting one later cleans them up.",
   "resident.file_manager_integration.file_manager_integration_needs_absolute": "File manager integration needs absolute XDG directories",
   "resident.file_manager_integration.file_manager_integration_needs_an": "File manager integration needs an accessible AppImage file",
-  "resident.file_manager_integration.moved_aside_a_changed_file": "Moved aside a changed file manager entry before put.gd rewrote it",
-  "resident.file_manager_integration.moved_aside_a_changed_file_2": "Moved aside a changed file manager script before the package replaced it",
-  "resident.file_manager_integration.moved_aside_a_changed_file_3": "Moved aside a changed file manager entry put.gd no longer uses",
-  "resident.file_manager_integration.moved_aside_an_appimage_file": "Moved aside an AppImage file manager entry that the installed package replaces",
   "resident.file_manager_integration.the_appimage_discovery_script_is": "The AppImage discovery script is missing",
   "resident.file_manager_integration.the_file_manager_launcher_is": "The file manager launcher is missing",
   "resident.file_manager_integration.the_file_manager_launcher_is_2": "The file manager launcher is not managed by put.gd",
@@ -169,11 +165,9 @@
   "resident.history_service.put_gd_quit_before_confirming": "put.gd quit before confirming whether the file was deleted. Select Retry deletion to check again.",
   "resident.history_service.put_gd_quit_before_confirming_2": "put.gd quit before confirming whether the data file was deleted. Select Retry deletion to check again.",
   "resident.history_service.put_gds_copy_was_cleaned": "put.gd's copy was cleaned up, so this can't go in an album. Turn on Keep a local copy to keep future uploads.",
-  "resident.history_service.remove_from_history_only_isnt": ". Remove from History only isn't available while the file may still be there.",
   "resident.history_service.resident_has_no_graphical_interface": "This resident has no graphical interface",
   "resident.history_service.save_a_qr_code_to": "Save a QR code to an absolute .png path",
   "resident.history_service.select_between_1_1000_confirmed": "Select between 1 and 1000 confirmed uploads",
-  "resident.history_service.select_remove_from_history_only": ", or select Remove from History only.",
   "resident.history_service.sharing_options_contain_unsupported_fields": "Sharing options contain unsupported fields",
   "resident.history_service.the_encrypted_page_was_deleted": "The encrypted page was deleted, but put.gd quit before confirming whether its data file was deleted. Select Retry deletion to check again.",
   "resident.history_service.the_encrypted_page_was_deleted_2": "The encrypted page was deleted, but put.gd quit before it could delete its data file. Select Retry deletion.",
@@ -381,9 +375,9 @@
   "resident.operation_service.encrypted_links_arent_available_upload": "Encrypted links aren't available for this upload.",
   "resident.operation_service.encrypted_links_need_an_upload": "Encrypted links need an upload destination.",
   "resident.operation_service.every_generated_file_name_was": "Every generated file name was already taken at the destination.",
-  "resident.operation_service.file_index_of_size_file": "File %{index} of %{size}: %{file_name}",
   "resident.operation_service.file_is_already_being_saved": "This file is already being saved or uploaded.",
   "resident.operation_service.file_is_too_large_to": "This file is too large to encrypt (2 GB limit). Turn off Encrypt to upload it as an ordinary link.",
+  "resident.operation_service.file_of_files": "File %{index} of %{count}: %{file_name}",
   "resident.operation_service.files_over_64_mb_are": "Files over 64 MB are encrypted as a page and a data file beside it, which this destination's links can't serve. Turn off Encrypt to upload it as an ordinary link.",
   "resident.operation_service.from_takes_some_of_these": "%{from} takes some of these files, and the others go to %{profile_id}. Upload them with Upload files… to send each where it goes.",
   "resident.operation_service.give_put_gds_b2_application": "Give put.gd's B2 application key writeFiles, or cancel the unfinished large file in the Backblaze web console.",
@@ -397,7 +391,6 @@
   "resident.operation_service.invalid_scroll_action_parameters": "Invalid scroll action parameters",
   "resident.operation_service.item_has_no_available_link": "This item has no available link.",
   "resident.operation_service.link_wasnt_copied_because_another": "Link wasn't copied because another copy or action started.",
-  "resident.operation_service.load_of_load_2": "%{load} of %{load_2}",
   "resident.operation_service.memory_queued_images_is_full": "Memory for queued images is full. Wait for current images to finish, or raise Memory for queued images in Settings → Advanced → Resource limits.",
   "resident.operation_service.multiple_files_in_batch_map": "Multiple files in this batch map to the same name at the destination. Rename them and try again.",
   "resident.operation_service.name_changed_after_its_encrypted": "%{name} changed after its encrypted-page check. Select Test upload and link in %{label} again.",
@@ -418,6 +411,7 @@
   "resident.operation_service.other_previews_are_still_loading": "Other previews are still loading. Select the item again in a moment.",
   "resident.operation_service.own_doesnt_support_uploads": "%{own} doesn't support private uploads.",
   "resident.operation_service.own_encrypts_with_a_passphrase": "%{own} encrypts with a passphrase, and %{link}, where its encrypted uploads go, doesn't. Turn on a passphrase for Encrypted links in Destinations → %{link}, or upload without encryption.",
+  "resident.operation_service.place_of_places": "%{place} of %{count}",
   "resident.operation_service.preview_cancelled": "Preview cancelled",
   "resident.operation_service.previews_are_made_images_videos": "Previews are made for images and videos only",
   "resident.operation_service.previous_attempt_is_still_finishing": "Previous attempt is still finishing. Wait a moment and try again.",
@@ -589,7 +583,6 @@
   "resident.scroll_capture_service.finished_by_itself_after_10": "Finished by itself after 10 minutes without scrolling.",
   "resident.scroll_capture_service.invalid_scrolling_capture_parameters": "Invalid scrolling capture parameters",
   "resident.scroll_capture_service.lost_track_of_the_page": "Lost track of the page before finishing. The image ends where it last matched.",
-  "resident.scroll_capture_service.lost_track_of_the_page_3": "Lost track of the page %{found_again} times while scrolling. Check the image for missing sections.",
   "resident.scroll_capture_service.no_output_is_enabled_choose": "No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Save & share.",
   "resident.scroll_capture_service.no_scrolling_capture_has_id": "No scrolling capture has this ID",
   "resident.scroll_capture_service.nothing_was_scrolled_10_minutes": "Nothing was scrolled for 10 minutes, so the capture ended without an image.",
@@ -884,9 +877,9 @@
    "text": "Anyone with the link can download this package until the link expires in %1 days.",
    "occurrence": 1,
    "count": 1,
-   "id": "resident.diagnostics_bundle.anyone_with_the_link_can",
+   "id": "resident.diagnostics_bundle.proton_link_expires",
    "qt": {
-    "diagnostics_share_days": "%1"
+    "days": "%1"
    }
   },
   {
@@ -1571,38 +1564,6 @@
   },
   {
    "file": "src/app/FileManagerIntegration.cpp",
-   "text": "Moved aside a changed file manager entry before put.gd rewrote it",
-   "occurrence": 1,
-   "count": 1,
-   "id": "resident.file_manager_integration.moved_aside_a_changed_file",
-   "qt": {}
-  },
-  {
-   "file": "src/app/FileManagerIntegration.cpp",
-   "text": "Moved aside a changed file manager entry put.gd no longer uses",
-   "occurrence": 1,
-   "count": 1,
-   "id": "resident.file_manager_integration.moved_aside_a_changed_file_3",
-   "qt": {}
-  },
-  {
-   "file": "src/app/FileManagerIntegration.cpp",
-   "text": "Moved aside a changed file manager script before the package replaced it",
-   "occurrence": 1,
-   "count": 1,
-   "id": "resident.file_manager_integration.moved_aside_a_changed_file_2",
-   "qt": {}
-  },
-  {
-   "file": "src/app/FileManagerIntegration.cpp",
-   "text": "Moved aside an AppImage file manager entry that the installed package replaces",
-   "occurrence": 1,
-   "count": 1,
-   "id": "resident.file_manager_integration.moved_aside_an_appimage_file",
-   "qt": {}
-  },
-  {
-   "file": "src/app/FileManagerIntegration.cpp",
    "text": "The AppImage discovery script is missing",
    "occurrence": 1,
    "count": 1,
@@ -1945,22 +1906,6 @@
    "occurrence": 1,
    "count": 1,
    "id": "resident.helper_supervisor.put_gd_is_shutting_down",
-   "qt": {}
-  },
-  {
-   "file": "src/app/HistoryService.cpp",
-   "text": ", or select Remove from History only.",
-   "occurrence": 1,
-   "count": 1,
-   "id": "resident.history_service.select_remove_from_history_only",
-   "qt": {}
-  },
-  {
-   "file": "src/app/HistoryService.cpp",
-   "text": ". Remove from History only isn't available while the file may still be there.",
-   "occurrence": 1,
-   "count": 1,
-   "id": "resident.history_service.remove_from_history_only_isnt",
    "qt": {}
   },
   {
@@ -3550,10 +3495,10 @@
    "text": "%1 of %2",
    "occurrence": 1,
    "count": 1,
-   "id": "resident.operation_service.load_of_load_2",
+   "id": "resident.operation_service.place_of_places",
    "qt": {
-    "load": "%1",
-    "load_2": "%2"
+    "place": "%1",
+    "count": "%2"
    }
   },
   {
@@ -4234,10 +4179,10 @@
    "text": "File %1 of %2: %3",
    "occurrence": 1,
    "count": 1,
-   "id": "resident.operation_service.file_index_of_size_file",
+   "id": "resident.operation_service.file_of_files",
    "qt": {
     "index": "%1",
-    "size": "%2",
+    "count": "%2",
     "file_name": "%3"
    }
   },
@@ -6442,16 +6387,6 @@
    "count": 1,
    "id": "resident.scroll_capture_service.invalid_scrolling_capture_parameters",
    "qt": {}
-  },
-  {
-   "file": "src/app/ScrollCaptureService.cpp",
-   "text": "Lost track of the page %1 times while scrolling. Check the image for missing sections.",
-   "occurrence": 1,
-   "count": 1,
-   "id": "resident.scroll_capture_service.lost_track_of_the_page_3",
-   "qt": {
-    "found_again": "%1"
-   }
   },
   {
    "file": "src/app/ScrollCaptureService.cpp",

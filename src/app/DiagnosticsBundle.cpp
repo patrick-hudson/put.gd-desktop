@@ -260,12 +260,12 @@ void DiagnosticsBundles::check(const QString& profileId,std::function<void(Error
  const auto settings=profile["settings"].toObject();const bool authorizedB2=(provider=="backblaze-b2"&&settings["linkMode"]=="authorized")||((provider=="s3"||provider=="cloudflare-r2")&&settings["linkMode"]=="presigned")||(provider=="gcs"&&settings["linkMode"]=="signed");
  QJsonObject target{{"profileId",profileId},{"label",profile["label"].toString()},{"provider",provider},{"publicLink",true},
   {"warning",provider=="catbox"?putgd::strings::resident::diagnostics_bundle::anyone_with_the_catbox_link()
-   :provider=="litterbox"?QStringLiteral("Anyone with the Litterbox link can download this package until Litterbox deletes it, %1 after the upload. It can't be deleted sooner.").arg(settings["expiry"].toString("24h")=="1h"?QStringLiteral("1 hour"):settings["expiry"].toString("24h")=="12h"?QStringLiteral("12 hours"):settings["expiry"].toString("24h")=="72h"?QStringLiteral("72 hours"):QStringLiteral("24 hours"))
-   :proton?putgd::strings::resident::diagnostics_bundle::anyone_with_the_link_can(OperationService::diagnosticsShareDays)
+   :provider=="litterbox"?(settings["expiry"].toString("24h")=="1h"?putgd::strings::resident::diagnostics_bundle::litterbox_1h():settings["expiry"].toString("24h")=="12h"?putgd::strings::resident::diagnostics_bundle::litterbox_12h():settings["expiry"].toString("24h")=="72h"?putgd::strings::resident::diagnostics_bundle::litterbox_72h():putgd::strings::resident::diagnostics_bundle::litterbox_24h())
+   :proton?putgd::strings::resident::diagnostics_bundle::proton_link_expires(OperationService::diagnosticsShareDays)
    :gdrive?putgd::strings::resident::diagnostics_bundle::anyone_with_the_google_drive()
    :dropbox?putgd::strings::resident::diagnostics_bundle::anyone_with_the_dropbox_link()
    :uguu?putgd::strings::resident::diagnostics_bundle::anyone_with_the_link_can_2()
-   :authorizedB2?QStringLiteral("Anyone with the link can download this package until the link expires in %1 days. Delete it from History when it is no longer needed.").arg(settings["linkValidityDays"].toInt(7))
+   :authorizedB2?putgd::strings::resident::diagnostics_bundle::link_expires_in(settings["linkValidityDays"].toInt(7))
    :putgd::strings::resident::diagnostics_bundle::on_a_read_bucket_anyone()}};
  if(proton)target["shareExpirationDays"]=OperationService::diagnosticsShareDays;
  // A package on a public host has to be deletable or expire: an anonymous Catbox upload is neither.

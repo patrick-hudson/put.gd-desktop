@@ -89,9 +89,9 @@ context = "Message text from src/app/DiagnosticsBundle.cpp."
 text = "Anyone with the Google Drive link can download this package until you revoke the link or delete the file in History."
 context = "Message text from src/app/DiagnosticsBundle.cpp."
 
-[resident.diagnostics_bundle.anyone_with_the_link_can]
-text = "Anyone with the link can download this package until the link expires in %{diagnostics_share_days} days."
-params = {diagnostics_share_days = "string"}
+[resident.diagnostics_bundle.proton_link_expires]
+text = "Anyone with the link can download this package until the link expires in %{days} days."
+params = {days = "int"}
 context = "Message text from src/app/DiagnosticsBundle.cpp."
 
 [resident.diagnostics_bundle.anyone_with_the_link_can_2]
@@ -382,22 +382,6 @@ context = "Message text from src/app/FileManagerIntegration.cpp."
 text = "File manager integration needs an accessible AppImage file"
 context = "Message text from src/app/FileManagerIntegration.cpp."
 
-[resident.file_manager_integration.moved_aside_a_changed_file]
-text = "Moved aside a changed file manager entry before put.gd rewrote it"
-context = "Message text from src/app/FileManagerIntegration.cpp."
-
-[resident.file_manager_integration.moved_aside_a_changed_file_2]
-text = "Moved aside a changed file manager script before the package replaced it"
-context = "Message text from src/app/FileManagerIntegration.cpp."
-
-[resident.file_manager_integration.moved_aside_a_changed_file_3]
-text = "Moved aside a changed file manager entry put.gd no longer uses"
-context = "Message text from src/app/FileManagerIntegration.cpp."
-
-[resident.file_manager_integration.moved_aside_an_appimage_file]
-text = "Moved aside an AppImage file manager entry that the installed package replaces"
-context = "Message text from src/app/FileManagerIntegration.cpp."
-
 [resident.file_manager_integration.the_appimage_discovery_script_is]
 text = "The AppImage discovery script is missing"
 context = "Message text from src/app/FileManagerIntegration.cpp."
@@ -630,10 +614,6 @@ context = "Message text from src/app/HistoryService.cpp."
 text = "put.gd's copy was cleaned up, so this can't go in an album. Turn on Keep a local copy to keep future uploads."
 context = "Message text from src/app/HistoryService.cpp."
 
-[resident.history_service.remove_from_history_only_isnt]
-text = ". Remove from History only isn't available while the file may still be there."
-context = "Message text from src/app/HistoryService.cpp."
-
 [resident.history_service.resident_has_no_graphical_interface]
 text = "This resident has no graphical interface"
 context = "Message text from src/app/HistoryService.cpp."
@@ -644,10 +624,6 @@ context = "Message text from src/app/HistoryService.cpp."
 
 [resident.history_service.select_between_1_1000_confirmed]
 text = "Select between 1 and 1000 confirmed uploads"
-context = "Message text from src/app/HistoryService.cpp."
-
-[resident.history_service.select_remove_from_history_only]
-text = ", or select Remove from History only."
 context = "Message text from src/app/HistoryService.cpp."
 
 [resident.history_service.sharing_options_contain_unsupported_fields]
@@ -1481,9 +1457,9 @@ context = "Message text from src/app/OperationService.cpp."
 text = "Every generated file name was already taken at the destination."
 context = "Message text from src/app/OperationService.cpp."
 
-[resident.operation_service.file_index_of_size_file]
-text = "File %{index} of %{size}: %{file_name}"
-params = {index = "string", size = "int", file_name = "string"}
+[resident.operation_service.file_of_files]
+text = "File %{index} of %{count}: %{file_name}"
+params = {index = "int", count = "int", file_name = "string"}
 context = "Message text from src/app/OperationService.cpp."
 
 [resident.operation_service.file_is_already_being_saved]
@@ -1547,9 +1523,9 @@ context = "Message text from src/app/OperationService.cpp."
 text = "Link wasn't copied because another copy or action started."
 context = "Message text from src/app/OperationService.cpp."
 
-[resident.operation_service.load_of_load_2]
-text = "%{load} of %{load_2}"
-params = {load = "string", load_2 = "string"}
+[resident.operation_service.place_of_places]
+text = "%{place} of %{count}"
+params = {place = "int", count = "int"}
 context = "Message text from src/app/OperationService.cpp."
 
 [resident.operation_service.memory_queued_images_is_full]
@@ -2335,11 +2311,6 @@ context = "Message text from src/app/ScrollCaptureService.cpp."
 text = "Lost track of the page before finishing. The image ends where it last matched."
 context = "Message text from src/app/ScrollCaptureService.cpp."
 
-[resident.scroll_capture_service.lost_track_of_the_page_3]
-text = "Lost track of the page %{found_again} times while scrolling. Check the image for missing sections."
-params = {found_again = "string"}
-context = "Message text from src/app/ScrollCaptureService.cpp."
-
 [resident.scroll_capture_service.no_output_is_enabled_choose]
 text = "No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Save & share."
 context = "Message text from src/app/ScrollCaptureService.cpp."
@@ -2766,7 +2737,7 @@ context = "Message text from src/app/FileUploads.cpp."
 
 [resident.file_uploads.exceeds_the_files_in_a]
 text = "exceeds the Files in a batch limit of %{max_files}"
-params = {max_files = "string"}
+params = {max_files = "int"}
 context = "Message text from src/app/FileUploads.cpp."
 
 [resident.file_uploads.folder_could_zip_to_bound]
@@ -2780,8 +2751,10 @@ params = {bound = "string", max_file_bytes = "string"}
 context = "Message text from src/app/FileUploads.cpp."
 
 [resident.file_uploads.folder_has_more_than_max]
-text = "folder has more than %{max_files} files (the Files in a batch limit). Upload it as a .zip, or raise the limit in Settings → Advanced → Resource limits."
-params = {max_files = "string"}
+one = "folder has more than %{max_files} file (the Files in a batch limit). Upload it as a .zip, or raise the limit in Settings → Advanced → Resource limits."
+other = "folder has more than %{max_files} files (the Files in a batch limit). Upload it as a .zip, or raise the limit in Settings → Advanced → Resource limits."
+count = "max_files"
+params = {max_files = "int"}
 context = "Message text from src/app/FileUploads.cpp."
 
 [resident.file_uploads.is_a_regular_file_folder]
@@ -2798,12 +2771,12 @@ context = "Message text from src/app/FileUploads.cpp."
 
 [resident.file_uploads.is_size_destinations_limit_is]
 text = "is %{size} (this destination's limit is %{object_limit})"
-params = {size = "int", object_limit = "string"}
+params = {size = "string", object_limit = "string"}
 context = "Message text from src/app/FileUploads.cpp."
 
 [resident.file_uploads.is_size_exceeds_the_largest]
 text = "is %{size} (exceeds the Largest file limit of %{max_file_bytes})"
-params = {size = "int", max_file_bytes = "string"}
+params = {size = "string", max_file_bytes = "string"}
 context = "Message text from src/app/FileUploads.cpp."
 
 [resident.file_uploads.name_contains_a_control_character]
@@ -3244,3 +3217,450 @@ context = "Notice after automatic cleanup left incomplete uploads at a destinati
 text = "Cleanup could not cancel %{uploads}. %{advice} put.gd tries again at each cleanup."
 params = {uploads = "string", advice = "string"}
 context = "Notice after a cleanup you started left incomplete uploads at a destination."
+
+[resident.helper_supervisor.recording_no_answer]
+text = "The recording helper did not answer in time"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_flooded]
+text = "The recording helper flooded its diagnostics"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_broke_protocol]
+text = "The recording helper broke its control protocol"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_cannot_bootstrap]
+text = "Cannot bootstrap the recording helper"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_not_started]
+text = "The recording helper could not be started"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_cannot_send_appearance]
+text = "Cannot send the appearance to the recording helper"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_no_session]
+text = "No recording helper owns this session"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_not_running]
+text = "The recording helper is not running"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_cannot_send_command]
+text = "Cannot send a command to the recording helper"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_command_no_answer]
+text = "The recording helper did not answer %{command} in time"
+params = {command = "code"}
+context = "Error from put.gd's recording helper (putgd-record). command is the command it was sent."
+
+[resident.helper_supervisor.recording_foreign_envelope]
+text = "The recording helper answered with a foreign envelope"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_build_mismatch]
+text = "The recording helper doesn't match this build of put.gd. Reinstall put.gd and restart it."
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_spoke_before_ready]
+text = "The recording helper spoke before ready"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_unknown_request]
+text = "The recording helper answered an unknown request"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_unexpected_frame]
+text = "Unexpected recording helper frame"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_stopped]
+text = "The recording helper stopped unexpectedly. Nothing was uploaded."
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.scroll_no_answer]
+text = "The scroll capture helper did not answer in time"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_flooded]
+text = "The scroll capture helper flooded its diagnostics"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_broke_protocol]
+text = "The scroll capture helper broke its control protocol"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_cannot_bootstrap]
+text = "Cannot bootstrap the scroll capture helper"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_not_started]
+text = "The scroll capture helper could not be started"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_cannot_send_appearance]
+text = "Cannot send the appearance to the scroll capture helper"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_no_session]
+text = "No scroll capture helper owns this session"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_not_running]
+text = "The scroll capture helper is not running"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_cannot_send_command]
+text = "Cannot send a command to the scroll capture helper"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_command_no_answer]
+text = "The scroll capture helper did not answer %{command} in time"
+params = {command = "code"}
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture). command is the command it was sent."
+
+[resident.helper_supervisor.scroll_foreign_envelope]
+text = "The scroll capture helper answered with a foreign envelope"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_build_mismatch]
+text = "The scroll capture helper doesn't match this build of put.gd. Reinstall put.gd and restart it."
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_spoke_before_ready]
+text = "The scroll capture helper spoke before ready"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_unknown_request]
+text = "The scroll capture helper answered an unknown request"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_unexpected_frame]
+text = "Unexpected scroll capture helper frame"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_stopped]
+text = "The scroll capture helper stopped unexpectedly. Nothing was captured."
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.history_service.sentences]
+text = "%{first} %{second}"
+params = {first = "string", second = "string"}
+context = "Two or more whole sentences of one message, side by side."
+
+[resident.history_service.started_other_credentials]
+text = "This deletion started with different credentials, so it won't continue with the current ones."
+context = "Why a deletion stopped after its destination's credentials changed."
+
+[resident.history_service.started_before_removal]
+text = "This deletion started before its destination was removed, so it won't continue through the re-added destination."
+context = "Why a deletion stopped after its destination was removed and added again."
+
+[resident.history_service.file_still_there]
+text = "The file is still at the destination. Open Advanced file details for its exact name and version, delete it there yourself, then select Retry deletion to confirm it is gone."
+context = "A stopped deletion whose file is still at the destination."
+
+[resident.history_service.not_checked]
+text = "Couldn't check whether the file is still there. Select Retry deletion to check again."
+context = "A stopped deletion whose file couldn't be looked for."
+
+[resident.history_service.not_checked_because]
+text = "Couldn't check whether the file is still there (%{reason}). Select Retry deletion to check again."
+params = {reason = "string"}
+context = "A stopped deletion whose file couldn't be looked for: reason is the destination's own message."
+
+[resident.history_service.check_or_remove]
+text = "Check the file at the destination, or select Remove from History only."
+context = "A stopped deletion that History can forget."
+
+[resident.history_service.check_file]
+text = "Check the file at the destination. Remove from History only isn't available while the file may still be there."
+context = "A stopped deletion whose file may still be there."
+
+[resident.history_service.restore_credentials]
+text = "Restore the original credentials in Destinations to finish it."
+context = "After a deletion stopped by changed credentials."
+
+[resident.history_service.also_remove_from_history]
+text = "You can also select Remove from History only."
+context = "After a stopped deletion that History can forget."
+
+[resident.history_service.effect_data_kept]
+text = "%{effect} The encrypted link's data file beside it stays at the destination, because put.gd can't delete it safely there. It holds only encrypted data. Someone who saved the page and has the full link (and its passphrase, if it has one) can still open it until you delete the file there yourself."
+params = {effect = "string"}
+context = "Delete confirmation for an encrypted link whose data file stays: effect is the destination's own sentence about deleting."
+
+[resident.history_service.effect_data_kept_because]
+text = "%{effect} The encrypted link's data file beside it stays at the destination, because put.gd can't delete it safely there. %{reason} It holds only encrypted data. Someone who saved the page and has the full link (and its passphrase, if it has one) can still open it until you delete the file there yourself."
+params = {effect = "string", reason = "string"}
+context = "Delete confirmation for an encrypted link whose data file stays: effect is the destination's own sentence about deleting, reason why it can't remove the data file."
+
+[resident.page_service.item_copy_gone]
+text = "Item %{index} (%{name}) has no copy left: put.gd's copy of this image is gone. Add the image again."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.item_cleaned_up]
+text = "Item %{index} (%{name}) has no copy left on this computer. put.gd keeps uploaded files for a limited time unless Keep a local copy is on, and can't download them back."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.item_local_moved]
+text = "Item %{index} (%{name}) has no copy left: its local copy moved."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.item_local_changed]
+text = "Item %{index} (%{name}) has no copy left: its local copy changed."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.item_covered_gone]
+text = "Item %{index} (%{name}) has no copy left: the redacted copy the album held is gone."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.item_covered_lost]
+text = "Item %{index} (%{name}) has no copy left: its covered copy couldn't be saved, so it can't go in an album. Remove it, or add the item again to cover it again."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.item_not_in_history]
+text = "Item %{index} (%{name}) is no longer in History."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.item_is_album]
+text = "Item %{index} (%{name}) is an album. Albums can't go in an album."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.item_uploading]
+text = "Item %{index} (%{name}) is still uploading. Wait for it to finish."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.item_no_file]
+text = "Item %{index} (%{name}) has no file."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.cant_show_album]
+text = "%{destination} can't show an album: %{reason}"
+params = {destination = "string", reason = "string"}
+context = "Album refused: reason is the destination's encrypted-page check's own sentence."
+
+[resident.page_service.turn_off_encrypt_to_share]
+text = "%{reason} Turn off Encrypt to share the album."
+params = {reason = "string"}
+context = "An encrypted album refused: reason is why the destination can't encrypt."
+
+[resident.local_server.request_too_large]
+text = "Request exceeds 1 MB"
+context = "Error when a session request is larger than put.gd reads."
+
+[resident.local_server.reports_not_all_deleted_either]
+text = "%{message} The false-alarm reports weren't all deleted either."
+params = {message = "string"}
+context = "Clearing logs failed, and some false-alarm reports were left: message is the logs' own error."
+
+[resident.local_server.reports_deleted]
+one = "%{message} %{count} false-alarm report was deleted."
+other = "%{message} %{count} false-alarm reports were deleted."
+count = "count"
+params = {count = "int", message = "string"}
+context = "Clearing logs failed, but false-alarm reports were deleted: message is the logs' own error, count how many reports."
+
+[resident.local_server.report_folders_left]
+text = "Logs cleared, but %{count} false-alarm report folder(s) couldn't be deleted."
+params = {count = "int"}
+context = "Logs cleared while some false-alarm report folders stayed."
+
+[resident.upload_client.request_too_large]
+text = "Request exceeds 1 MiB"
+context = "Error from the file manager client when a request is larger than put.gd reads."
+
+[resident.upload_client.names_and_more]
+text = "%{names} and %{count} more"
+params = {names = "string", count = "int"}
+context = "A list of selected items cut short: names are the first eight, count how many more."
+
+[resident.upload_client.no_gio]
+text = "Couldn't resolve these locations because gio isn't available: %{items}. Install gio, or upload from the file's own folder."
+params = {items = "string"}
+context = "File manager upload refused: items lists the locations only gio could read."
+
+[resident.upload_client.lines]
+text = "%{first}\n%{second}"
+params = {first = "string", second = "string"}
+context = "Two whole refusals of one file manager upload, on separate lines."
+
+[resident.upload_client.network_items_unreachable]
+text = "Couldn't reach these network items (%{items}). The share may be disconnected, or gvfsd-fuse stopped. Reconnect it, or log out and back in, then try again."
+params = {items = "string"}
+context = "File manager upload refused: items lists up to eight network items whose share is gone. gvfsd-fuse is a program's name."
+
+[resident.upload_client.usage]
+text = "Usage: putgd --upload [--encrypt] -- <absolute paths or URIs>"
+context = "putgd --upload's usage line. The command and options are typed as is."
+
+[resident.update_service.no_release_yet]
+text = "There's no %{channel} release yet, so there is nothing to switch to"
+params = {channel = "code"}
+context = "Update install refusal: channel is the update channel (stable or nightly)."
+
+[resident.update_service.check_channel_first]
+text = "Check the %{channel} channel first. Select Check now before switching"
+params = {channel = "code"}
+context = "Update install refusal before a channel switch was checked: channel is stable or nightly."
+
+[resident.update_service.channel_must_be_watched]
+text = "channel must be the channel put.gd watches, %{channel}"
+params = {channel = "code"}
+context = "update.install refusal for agents: the channel parameter names another channel than the watched one."
+
+[resident.update_service.confirm_switch]
+text = "This is a switch to %{channel} %{version}; confirm it with channel: \"%{channel}\""
+params = {channel = "code", version = "code"}
+context = "update.install refusal for agents: a channel switch needs the channel named. channel: \"…\" is the parameter as typed."
+
+[resident.update_service.switch_older]
+text = "%{channel} %{version} is older than this build (%{current}); switching to it needs allowOlder: true"
+params = {channel = "code", version = "code", current = "code"}
+context = "update.install refusal for agents. allowOlder: true is the parameter as typed."
+
+[resident.storage_locations.data_folder_locked]
+text = "Couldn't lock put.gd's data folder. If no other put.gd is running, quit put.gd, remove %{path} and start put.gd again."
+params = {path = "path"}
+context = "Startup error when another put.gd holds the data folder's lock: path is the lock file."
+
+[resident.text_service.paddleocr_needs_onnx_runtime]
+text = "PaddleOCR needs ONNX Runtime. %{hint} Or switch to Tesseract."
+params = {hint = "string"}
+context = "Text recognition error: hint is core.paddle_model's list of packages to install."
+
+[resident.recording_service.stopped_disk_low]
+text = "Recording stopped at %{at} because free disk space ran low. Free up disk space before exporting or recording again (%{free} free, %{reserved} reserved, %{needed} needed to finish and copy the clip). The clip so far is kept for private review."
+params = {at = "string", free = "string", reserved = "string", needed = "string"}
+context = "Recording stopped for low disk space: at is the clip time it stopped at, the rest are sizes."
+
+[resident.scroll_capture_service.lost_track]
+one = "Lost track of the page once while scrolling. Check the image for missing sections."
+other = "Lost track of the page %{count} times while scrolling. Check the image for missing sections."
+count = "count"
+params = {count = "int"}
+context = "Note on a scrolling capture that lost its place and found it again: count is how many times."
+
+[resident.scroll_capture_service.notes]
+text = "%{first} %{second}"
+params = {first = "string", second = "string"}
+context = "Two whole notes on one scrolling capture, side by side."
+
+[resident.encrypt_check.test_page_http_status]
+text = "The test page's link answered HTTP %{status}."
+params = {status = "int"}
+context = "Encrypted-page check failure: status is the HTTP status code."
+
+[resident.encrypt_check.html_served_as]
+text = "The destination serves .html files as %{type}, so browsers won't open put.gd's encrypted links or albums."
+params = {type = "code"}
+context = "Encrypted-page check failure: type is the content type the server sent (text/plain)."
+
+[resident.encrypt_check.html_served_without_type]
+text = "The destination serves .html files as no type, so browsers won't open put.gd's encrypted links or albums."
+context = "Encrypted-page check failure when the server sent no content type."
+
+[resident.diagnostics_bundle.litterbox_1h]
+text = "Anyone with the Litterbox link can download this package until Litterbox deletes it, 1 hour after the upload. It can't be deleted sooner."
+context = "Warning before a diagnostics package is uploaded to Litterbox set to keep files 1 hour."
+
+[resident.diagnostics_bundle.litterbox_12h]
+text = "Anyone with the Litterbox link can download this package until Litterbox deletes it, 12 hours after the upload. It can't be deleted sooner."
+context = "Warning before a diagnostics package is uploaded to Litterbox set to keep files 12 hours."
+
+[resident.diagnostics_bundle.litterbox_24h]
+text = "Anyone with the Litterbox link can download this package until Litterbox deletes it, 24 hours after the upload. It can't be deleted sooner."
+context = "Warning before a diagnostics package is uploaded to Litterbox set to keep files 24 hours."
+
+[resident.diagnostics_bundle.litterbox_72h]
+text = "Anyone with the Litterbox link can download this package until Litterbox deletes it, 72 hours after the upload. It can't be deleted sooner."
+context = "Warning before a diagnostics package is uploaded to Litterbox set to keep files 72 hours."
+
+[resident.diagnostics_bundle.link_expires_in]
+one = "Anyone with the link can download this package until the link expires in %{count} day. Delete it from History when it is no longer needed."
+other = "Anyone with the link can download this package until the link expires in %{count} days. Delete it from History when it is no longer needed."
+count = "count"
+params = {count = "int"}
+context = "Warning before a diagnostics package is uploaded with a link that expires: count is the link's lifetime in days."
+
+[resident.login_startup.entry_not_saved]
+text = "Couldn't save the login startup entry."
+context = "Error when put.gd can't write its login startup entry."
+
+[resident.login_startup.script_not_saved]
+text = "Couldn't save the login startup script."
+context = "Error when the AppImage can't write its login startup script."
+
+[resident.main.launcher_error]
+text = "%{code}: %{message}"
+params = {code = "code", message = "string"}
+context = "A launcher failure on standard error: code is the failure code, message the sentence."
+
+[resident.main.stale_resident]
+text = "An earlier put.gd process from an ended login session didn't stop. Close it and start put.gd again."
+context = "Launcher failure, after the code stale_resident."
+
+[resident.main.ui_incompatible]
+text = "The installed UI version does not match the running app. Restart put.gd after pending uploads finish."
+context = "Launcher failure, after the code ui_incompatible."
+
+[resident.main.window_not_confirmed]
+text = "Couldn't confirm that the window opened. Try opening it again. If this continues, restart put.gd."
+context = "Launcher failure, after its code."
+
+[resident.main.host_key_not_saved]
+text = "The host key was trusted, but couldn't be saved to this destination: %{reason} Test the destination again."
+params = {reason = "string"}
+context = "SFTP host key trust that couldn't be saved: reason is the settings error's own sentence."
+
+[resident.file_manager_integration.script_name]
+text = "Upload with put.gd"
+translate = false
+context = "The file name of put.gd's Nautilus, Caja and desktop-icons script. An identity on disk: put.gd finds its own script by this name."
+
+[resident.file_manager_integration.encrypted_script_name]
+text = "Upload encrypted with put.gd"
+translate = false
+context = "The file name of put.gd's encrypted-upload file manager script. An identity on disk: put.gd finds its own script by this name."
+
+[resident.file_manager_integration.menu_label]
+text = "Upload with put.gd"
+translate = false
+context = "The file manager menu entry put.gd writes into the files it owns; it recognizes those files by their exact text."
+
+[resident.file_manager_integration.encrypted_menu_label]
+text = "Upload encrypted with put.gd"
+translate = false
+context = "The encrypted file manager menu entry put.gd writes into the files it owns; it recognizes those files by their exact text."
+
+[resident.operation_service.because_no_private_uploads]
+text = "doesn't support private uploads"
+context = "Why an upload went to another destination, after that destination's name in resident.file_uploads.destination_changed."
+
+[resident.file_manager_script.no_local_path]
+text = "These items have no local path"
+context = "Notification from put.gd's Nautilus script when the file manager passed items with no local path (network or virtual locations)."
+
+[resident.helper_supervisor.unexpected_ready_frame]
+text = "Unexpected ready frame"
+context = "Error when put.gd's recording or scroll capture helper says it is ready a second time."
+
+[resident.recording_service.save_copy_path]
+text = "saveCopy needs an absolute path ending in .%{extension}"
+params = {extension = "code"}
+context = "recording.saveCopy refusal for agents: extension is the recording format's (mp4, webm). saveCopy is the command as typed."

@@ -23,14 +23,15 @@ QString shellQuoted(QString value) {return "'"+value.replace("'","'\\''")+"'";}
 QString startupId(const QString& entry,const QString& configured) {
  return QString::fromLatin1(QCryptographicHash::hash((entry+'\n'+configured).toUtf8(),QCryptographicHash::Sha256).toHex());
 }
-Error commit(const QString& path,const QByteArray& bytes,QFile::Permissions permissions,const QString& what) {
+// failure: the whole message when the file can't be saved.
+Error commit(const QString& path,const QByteArray& bytes,QFile::Permissions permissions,const QString& failure) {
  constexpr auto shared=QFile::ReadGroup|QFile::WriteGroup|QFile::ExeGroup|QFile::ReadOther|QFile::WriteOther|QFile::ExeOther;
  QFile current(path);
  if(current.open(QIODevice::ReadOnly)&&current.size()<=64*1024&&current.readAll()==bytes&&
     current.permissions().testFlags(permissions)&&!(current.permissions()&shared))return {};
  current.close();
  QSaveFile file(path);file.setDirectWriteFallback(false);
- if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(permissions)||file.write(bytes)!=bytes.size()||!file.commit())return {"autostart_io","Couldn't save the "+what+".",{}};
+ if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(permissions)||file.write(bytes)!=bytes.size()||!file.commit())return {"autostart_io",failure,{}};
  return {};
 }
 // Remove put.gd's own login script; never a file it did not write.
@@ -130,7 +131,7 @@ Error LoginStartup::apply(const QString& root,const QString& dataRoot,const QStr
  if(!QFileInfo(executable).isAbsolute()||executable.contains('\n')||executable.contains('\r'))return {"autostart_io",putgd::strings::resident::login_startup::login_startup_an_absolute_executable(),{}};
  if(!QDir().mkpath(directory))return {"autostart_io",putgd::strings::resident::login_startup::cannot_create_login_startup_directory(),{}};
  const auto bytes=("[Desktop Entry]\nType=Application\nName=put.gd\nExec="+desktopQuoted(executable)+" --background\nTerminal=false\nX-putgd-Managed=true\n").toUtf8();
- return commit(path,bytes,QFile::ReadOwner|QFile::WriteOwner,"login startup entry");
+ return commit(path,bytes,QFile::ReadOwner|QFile::WriteOwner,putgd::strings::resident::login_startup::entry_not_saved());
 #else
  QString configured=executable,information,kind="native";
  // An AppImage mount is temporary, and an update may write the next version
@@ -170,13 +171,13 @@ Error LoginStartup::apply(const QString& root,const QString& dataRoot,const QStr
   return {"autostart_conflict",putgd::strings::resident::login_startup::an_existing_login_startup_script(),{}};
  previous.close();
  if(!QDir().mkpath(QFileInfo(scriptPath).path()))return {"autostart_io",putgd::strings::resident::login_startup::cannot_create_login_startup_script(),{}};
- if(auto error=commit(scriptPath,script.toUtf8(),QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner,"login startup script"))return error;
+ if(auto error=commit(scriptPath,script.toUtf8(),QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner,putgd::strings::resident::login_startup::script_not_saved()))return error;
  if(!QDir().mkpath(directory))return {"autostart_io",putgd::strings::resident::login_startup::cannot_create_login_startup_directory(),{}};
  // No TryExec: an absent installation must still run the user-scoped cleanup
  // at the next login. The shell and this script survive package removal.
  const auto entry="[Desktop Entry]\nType=Application\nName=put.gd\nExec=/bin/sh "+desktopQuoted(scriptPath)+" --background\n";
  const auto bytes=(entry+"Terminal=false\nX-putgd-Managed=true\nX-putgd-StartupId="+id+"\n").toUtf8();
- if(auto error=commit(path,bytes,QFile::ReadOwner|QFile::WriteOwner,"login startup entry"))return error;
+ if(auto error=commit(path,bytes,QFile::ReadOwner|QFile::WriteOwner,putgd::strings::resident::login_startup::entry_not_saved()))return error;
  // A failed entry replacement must leave its legacy login command usable.
  return removeScript(legacyScript);
 #endif

@@ -135,20 +135,20 @@ qint64 draftBundleBytes(const QString& title,const QJsonArray& rows) {
  return OperationService::pageBundleBytes(QJsonObject{{"v",1},{"title",encrypt::pageTitle(title)},{"items",items}});
 }
 QString unavailableMessage(int index,const QString& name,const QString& reason) {
- const auto item=QStringLiteral("Item %1 (%2)").arg(index+1).arg(name);
- if(reason=="copy_gone")return item+QStringLiteral(" has no copy left: put.gd's copy of this image is gone. Add the image again.");
- if(reason=="cleaned_up")return item+QStringLiteral(" has no copy left on this computer. put.gd keeps uploaded files for a limited time unless Keep a local copy is on, and can't download them back.");
- if(reason=="local_moved")return item+QStringLiteral(" has no copy left: its local copy moved.");
- if(reason=="local_changed")return item+QStringLiteral(" has no copy left: its local copy changed.");
- if(reason=="covered_gone")return item+QStringLiteral(" has no copy left: the redacted copy the album held is gone.");
- if(reason=="covered_lost")return item+QStringLiteral(" has no copy left: its covered copy couldn't be saved, so it can't go in an album. Remove it, or add the item again to cover it again.");
- return item+QStringLiteral(" is no longer in History.");
+ const int place=int(index)+1;
+ if(reason=="copy_gone")return putgd::strings::resident::page_service::item_copy_gone(place,name);
+ if(reason=="cleaned_up")return putgd::strings::resident::page_service::item_cleaned_up(place,name);
+ if(reason=="local_moved")return putgd::strings::resident::page_service::item_local_moved(place,name);
+ if(reason=="local_changed")return putgd::strings::resident::page_service::item_local_changed(place,name);
+ if(reason=="covered_gone")return putgd::strings::resident::page_service::item_covered_gone(place,name);
+ if(reason=="covered_lost")return putgd::strings::resident::page_service::item_covered_lost(place,name);
+ return putgd::strings::resident::page_service::item_not_in_history(place,name);
 }
 QString ineligibleMessage(int index,const QString& name,const QString& reason) {
- const auto item=QStringLiteral("Item %1 (%2)").arg(index+1).arg(name);
- if(reason=="page")return item+QStringLiteral(" is an album. Albums can't go in an album.");
- if(reason=="running")return item+QStringLiteral(" is still uploading. Wait for it to finish.");
- return item+QStringLiteral(" has no file.");
+ const int place=int(index)+1;
+ if(reason=="page")return putgd::strings::resident::page_service::item_is_album(place,name);
+ if(reason=="running")return putgd::strings::resident::page_service::item_uploading(place,name);
+ return putgd::strings::resident::page_service::item_no_file(place,name);
 }
 QJsonObject sourceJson(const OperationService::PageSource& s) {
  QJsonObject out{{"historyId",s.historyId},{"operationId",s.operationId},{"path",s.path},{"sha256",s.sha256},{"name",s.name},{"type",s.type},{"caption",s.caption},{"bytes",double(s.bytes)},{"video",s.video},{"covered",s.covered},{"offset",double(s.offset)},{"copy",s.copy}};
@@ -540,7 +540,7 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
   if(destination.contains("pageUnavailable")){reply({"page_unavailable",destination.value("pageUnavailable").toString(),{{"profileId",profileId}}},{});return;}
   const auto label=destination.value("label").toString();const auto check=destination.value("check").toObject();
   if(check.value("state").toString()!="passed"){
-   const auto reason=check.value("state")=="failed"?QStringLiteral("%1 can't show an album: %2").arg(label,check.value("reason").toString()):putgd::strings::resident::page_service::label_needs_a_passed_test(label);
+   const auto reason=check.value("state")=="failed"?putgd::strings::resident::page_service::cant_show_album(label,check.value("reason").toString()):putgd::strings::resident::page_service::label_needs_a_passed_test(label);
    reply({"page_check_required",reason,{{"profileId",profileId},{"state",check.value("state")}}},{});return;
   }
   // The manifest and the 64 MB limit, counted exactly as the bundle will hold them.
@@ -568,7 +568,7 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
   const auto encryptState=destination.value("encrypt").toObject();
   const bool encrypt=choice.isBool()?choice.toBool():encryptState.value("mode").toString()!="off";
   if(encrypt){
-   if(!encryptState.value("available").toBool()){reply({"encrypt_unavailable",encryptState.value("reason").toString()+QStringLiteral(" Turn off Encrypt to share the album."),{{"profileId",profileId}}},{});return;}
+   if(!encryptState.value("available").toBool()){reply({"encrypt_unavailable",putgd::strings::resident::page_service::turn_off_encrypt_to_share(encryptState.value("reason").toString()),{{"profileId",profileId}}},{});return;}
    if(encryptState.value("mode")=="passphrase"&&!encryptState.value("passphraseLoaded").toBool()&&passphrase.isEmpty()){reply({"encrypt_passphrase_locked",putgd::strings::resident::page_service::the_encrypted_links_passphrase_isnt(),{{"profileId",profileId}}},{});return;}
   }
   OperationService::PageAdmission admission;

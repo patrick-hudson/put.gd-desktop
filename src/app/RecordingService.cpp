@@ -188,8 +188,7 @@ void RecordingService::stoppedOnBudget(Session& s, const QJsonObject& observed) 
             for (const auto* key : {"freeBytes", "reserveBytes", "availableBytes", "requiredBytes", "finalizationReserveBytes", "clipBytes"})
                 if (observed.value(key).isDouble()) details[key] = observed.value(key);
             details["hint"] = putgd::strings::resident::recording_service::free_up_space_in_put_3();
-            details["message"] = QStringLiteral("Recording stopped at %1 because free disk space ran low. Free up disk space before exporting or recording again (%2 free, %3 reserved, %4 needed to finish and copy the clip). The clip so far is kept for private review.")
-                .arg(at, ArtifactStore::sizeText(details.value("freeBytes").toInteger()), ArtifactStore::sizeText(details.value("reserveBytes").toInteger()), ArtifactStore::sizeText(details.value("requiredBytes").toInteger()));
+            details["message"] = putgd::strings::resident::recording_service::stopped_disk_low(at, ArtifactStore::sizeText(details.value("freeBytes").toInteger()), ArtifactStore::sizeText(details.value("reserveBytes").toInteger()), ArtifactStore::sizeText(details.value("requiredBytes").toInteger()));
         }
     } else {
         details["hint"] = putgd::strings::resident::recording_service::raise_largest_file_in_settings();
@@ -1101,7 +1100,7 @@ void RecordingService::exportTo(const QString& command, const QJsonObject& param
     if (command == "saveCopy") {
         destination = params["path"].toString();
         overwrite = params["overwrite"].toBool();
-        if (!QDir::isAbsolutePath(destination) || !destination.endsWith("." + s.config.extension(), Qt::CaseInsensitive)) { reply(invalid("saveCopy needs an absolute path ending in ." + s.config.extension()), {}); return; }
+        if (!QDir::isAbsolutePath(destination) || !destination.endsWith("." + s.config.extension(), Qt::CaseInsensitive)) { reply(invalid(putgd::strings::resident::recording_service::save_copy_path(s.config.extension())), {}); return; }
         if (QFileInfo::exists(destination) && !overwrite) { reply({"file_exists", putgd::strings::resident::recording_service::the_file_already_exists_pass(), {}}, {}); return; }
     } else {
         qint64 revision = 0;

@@ -120,7 +120,7 @@ int activateResident(const QString& view,bool background,QJsonObject& replaced) 
   const auto retired=putgd::retireResident(path,peer);
   replaced={{"pid",peer.pid},{"session",session.session.id},{"type",session.session.type},{"state",session.session.state},{"reason",session.reason},{"how",retired.done?retired.how:QStringLiteral("failed")}};
   if(retired.done)return -1;
-  launcherError("stale_resident: An earlier put.gd process from an ended login session didn't stop. Close it and start put.gd again.");
+  launcherError(putgd::strings::resident::main::launcher_error(QStringLiteral("stale_resident"),putgd::strings::resident::main::stale_resident()));
   return 1;
  };
  if(background) {
@@ -153,8 +153,8 @@ int activateResident(const QString& view,bool background,QJsonObject& replaced) 
    code=known.contains(error["code"].toString())?error["code"].toString():QStringLiteral("ui_activation_failed");
   }
  }
- if(code=="ui_incompatible")launcherError("ui_incompatible: The installed UI version does not match the running app. Restart put.gd after pending uploads finish.");
- else launcherError(code+": Couldn't confirm that the window opened. Try opening it again. If this continues, restart put.gd.");
+ if(code=="ui_incompatible")launcherError(putgd::strings::resident::main::launcher_error(code,putgd::strings::resident::main::ui_incompatible()));
+ else launcherError(putgd::strings::resident::main::launcher_error(code,putgd::strings::resident::main::window_not_confirmed()));
  return 1;
 }
 // fsync of a file or folder; false when it can't be opened or synced.
@@ -208,7 +208,7 @@ int main(int argc,char* argv[]) {
   QCoreApplication removal(argc,argv);
   const auto result=putgd::gnome::removeOwnedUserCopy(putgd::gnome::defaultSetupInputs());
   if(result.needsUser()){std::fprintf(stderr,"put.gd: %s\n",qUtf8Printable(result.message));return 1;}
-  std::printf("put.gd: %s\n",result.details["removed"].toBool()?putgd::strings::resident::main::removed_the_gnome_extension_copy():putgd::strings::resident::main::no_put_gd_installed_gnome());
+  std::printf("put.gd: %s\n",qUtf8Printable(result.details["removed"].toBool()?putgd::strings::resident::main::removed_the_gnome_extension_copy():putgd::strings::resident::main::no_put_gd_installed_gnome()));
   return 0;
  }
 #endif
@@ -655,7 +655,7 @@ int main(int argc,char* argv[]) {
       if(!found){reply({"profile_not_found",putgd::strings::resident::main::the_destination_was_removed_its(),{}},result);return;}
       document["profiles"]=profiles;
       settings.saveAsync(document,destination.profileRevision,[reply,result](putgd::Result saved){
-       if(saved.error){auto e=saved.error;e.message="The host key was trusted, but couldn't be saved to this destination: "+e.message+" Test the destination again.";reply(e,result);return;}
+       if(saved.error){auto e=saved.error;e.message=putgd::strings::resident::main::host_key_not_saved(e.message);reply(e,result);return;}
        reply({},result);
       });
      });

@@ -232,7 +232,7 @@ public:
  // The recording review's upload check (RecordingService::Host::uploadCheck): the destination's own rules, Other uploads'
  // reasons, and the passphrase rule an encrypted clip carries when it follows the link.
  Error recordingUploadCheck(const Operation&,const QString& profileId,const QString& name,qint64 bytes,bool encrypt) const;
- static QString privateBecause() { return QStringLiteral("doesn't support private uploads"); }
+ static QString privateBecause() { return strings::resident::operation_service::because_no_private_uploads(); }
  // Image-only council 2026-12-08: the operation now goes to its own destination because `from` refused it; History's
  // note ("Destination changed to Files because Imgur …") and request.routedFrom/because for the notice.
  // `reason` is the stable key the notice decides by (type, encryptedLinks, albums, private); `because` is only words.

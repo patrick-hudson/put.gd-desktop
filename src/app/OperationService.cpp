@@ -1087,7 +1087,7 @@ void OperationService::runCheck(Job job) {
   session->setReportHandler([owner,id,capture,summary,checkPlace,checkPlaces](EditorSession::Report report,std::function<void(Error,QJsonObject)> done){
    auto shown=capture;
    // A selection names the file by its place only, never its name.
-   if(checkPlaces->load()>1)shown["file"]=putgd::strings::resident::operation_service::load_of_load_2(checkPlace->load()+1, checkPlaces->load());
+   if(checkPlaces->load()>1)shown["file"]=putgd::strings::resident::operation_service::place_of_places(checkPlace->load()+1, checkPlaces->load());
    QMetaObject::invokeMethod(QCoreApplication::instance(),[owner,id,report=std::move(report),resident=QJsonObject{{"capture",shown},{"settings",summary}},done=std::move(done)]() mutable {
     if(!owner||owner->stopping_){done({"editor_closed",putgd::strings::resident::operation_service::put_gd_is_closing_so(),{}},{});return;}
     owner->saveFalseAlarm(id,std::move(report),std::move(resident),std::move(done));
@@ -1162,7 +1162,7 @@ void OperationService::runCheck(Job job) {
    EditorJob::Check check{categories,prompt,single,{},cover};
    checkPlace->store(int(index));checkPlaces->store(int(images.size()));
    if(page){check.file=shared->pageLabels.value(places[index]);check.page=shared->pageMode;}
-   else if(!single)check.file=putgd::strings::resident::operation_service::file_index_of_size_file(index+1, images.size(), QFileInfo(images[index]).fileName());
+   else if(!single)check.file=putgd::strings::resident::operation_service::file_of_files(index+1, images.size(), QFileInfo(images[index]).fileName());
    // A file chosen twice that changed between its checks matches neither: its uncovered place fails as changed (#1898).
    const auto identity=fileIdentity(images[index]);
    {const auto known=shared->checkedFiles.constFind(images[index]);

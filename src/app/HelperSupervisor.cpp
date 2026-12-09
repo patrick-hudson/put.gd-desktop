@@ -22,7 +22,7 @@ HelperSupervisor::HelperSupervisor(HelperPolicy policy, QString helperPath)
     connect(&startup_, &QTimer::timeout, this, [this] {
         if (!child_) return;
         // The helper's ready frame after bootstrap did not come (#250).
-        failChild(child_->generation, fault(HelperFault::StartTimeout, the() + " did not answer in time", {{"timeoutMs", startupMs_}}));
+        failChild(child_->generation, fault(HelperFault::StartTimeout, text(HelperText::NoAnswer), {{"timeoutMs", startupMs_}}));
     });
     connect(&stopDeadline_, &QTimer::timeout, this, [this] {
         if (!child_ || !child_->process || child_->process->state() == QProcess::NotRunning) return;
@@ -49,6 +49,30 @@ HelperSupervisor::~HelperSupervisor() {
         for (auto& pending : child_->outstanding) pending(closing, {});
     }
     if (queued_) { auto reply = std::move(queued_->reply); queued_.reset(); reply(closing, {}); }
+}
+// A message naming this helper, whole for each kind of helper (the catalog has no noun to glue in).
+QString HelperSupervisor::text(HelperText message, const QString& command) const {
+    namespace s = strings::resident::helper_supervisor;
+    const bool scroll = policy_.kind == HelperKind::Scroll;
+    switch (message) {
+    case HelperText::NoAnswer: return scroll ? s::scroll_no_answer() : s::recording_no_answer();
+    case HelperText::Flooded: return scroll ? s::scroll_flooded() : s::recording_flooded();
+    case HelperText::BrokeProtocol: return scroll ? s::scroll_broke_protocol() : s::recording_broke_protocol();
+    case HelperText::CannotBootstrap: return scroll ? s::scroll_cannot_bootstrap() : s::recording_cannot_bootstrap();
+    case HelperText::NotStarted: return scroll ? s::scroll_not_started() : s::recording_not_started();
+    case HelperText::CannotSendAppearance: return scroll ? s::scroll_cannot_send_appearance() : s::recording_cannot_send_appearance();
+    case HelperText::NoSession: return scroll ? s::scroll_no_session() : s::recording_no_session();
+    case HelperText::NotRunning: return scroll ? s::scroll_not_running() : s::recording_not_running();
+    case HelperText::CannotSendCommand: return scroll ? s::scroll_cannot_send_command() : s::recording_cannot_send_command();
+    case HelperText::CommandNoAnswer: return scroll ? s::scroll_command_no_answer(command) : s::recording_command_no_answer(command);
+    case HelperText::ForeignEnvelope: return scroll ? s::scroll_foreign_envelope() : s::recording_foreign_envelope();
+    case HelperText::BuildMismatch: return scroll ? s::scroll_build_mismatch() : s::recording_build_mismatch();
+    case HelperText::SpokeBeforeReady: return scroll ? s::scroll_spoke_before_ready() : s::recording_spoke_before_ready();
+    case HelperText::UnknownRequest: return scroll ? s::scroll_unknown_request() : s::recording_unknown_request();
+    case HelperText::UnexpectedFrame: return scroll ? s::scroll_unexpected_frame() : s::recording_unexpected_frame();
+    case HelperText::Stopped: return scroll ? s::scroll_stopped() : s::recording_stopped();
+    }
+    return {};
 }
 Error HelperSupervisor::fault(HelperFault kind, const QString& message, const QJsonObject& details) const { return policy_.error(kind, message, details); }
 bool HelperSupervisor::executable() const { return QFileInfo(helperPath_).isExecutable(); }
@@ -137,10 +161,10 @@ void HelperSupervisor::prepare(const QString& id, const QJsonObject& params, int
         process->setReadChannel(QProcess::StandardError);
         while (process->bytesAvailable() > 0) { const auto bytes = process->read(16384); if (child_ && child_->generation == generation) { child_->stderrBytes += bytes.size(); output_.append(bytes); } }
         process->setReadChannel(QProcess::StandardOutput);
-        if (child_ && child_->generation == generation && child_->stderrBytes > 1024 * 1024) failChild(generation, fault(HelperFault::Protocol, the() + " flooded its diagnostics"));
+        if (child_ && child_->generation == generation && child_->stderrBytes > 1024 * 1024) failChild(generation, fault(HelperFault::Protocol, text(HelperText::Flooded)));
     });
     connect(child->control, &UiControl::frame, this, [this, generation](const QString& type, const QString&, const QJsonObject& payload) { receive(generation, type, payload); });
-    connect(child->control, &UiControl::failed, this, [this, generation](Error) { failChild(generation, fault(HelperFault::Protocol, the() + " broke its control protocol")); });
+    connect(child->control, &UiControl::failed, this, [this, generation](Error) { failChild(generation, fault(HelperFault::Protocol, text(HelperText::BrokeProtocol))); });
     connect(process, &QProcess::started, this, [this, generation] {
         if (!child_ || child_->generation != generation) return;
         output_.started(child_->process->processId(), {{"generation", QString::number(generation)}, {"operationId", child_->id}});
@@ -149,13 +173,13 @@ void HelperSupervisor::prepare(const QString& id, const QJsonObject& params, int
         frame["appearance"] = QJsonObject{{"scheme", scheme_}};
         // The helper's second session kind.
         if (!policy_.session.isEmpty()) frame["session"] = policy_.session;
-        if (child_->control->send("bootstrap", frame).isEmpty()) failChild(generation, fault(HelperFault::Protocol, "Cannot bootstrap the " + policy_.noun));
+        if (child_->control->send("bootstrap", frame).isEmpty()) failChild(generation, fault(HelperFault::Protocol, text(HelperText::CannotBootstrap)));
     });
     connect(process, &QProcess::errorOccurred, this, [this, generation](QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart || !child_ || child_->generation != generation || child_->exited) return;
         child_->exited = true;
         output_.failedToStart(child_->process->errorString());
-        failChild(generation, fault(HelperFault::StartFailed, the() + " could not be started"));
+        failChild(generation, fault(HelperFault::StartFailed, text(HelperText::NotStarted)));
         if (child_ && child_->generation == generation && child_->process) { child_->process->disconnect(this); child_->process->deleteLater(); child_->process = nullptr; child_->control = nullptr; /* parented to the process */ }
         launchQueued();
     });
@@ -173,14 +197,14 @@ void HelperSupervisor::setAppearance(const QString& scheme) {
     if (!child_ || !child_->ready || child_->shuttingDown || child_->exited) return;
     auto frame = envelope();
     frame["scheme"] = scheme_;
-    if (child_->control->send("appearance", frame).isEmpty()) failChild(child_->generation, fault(HelperFault::Protocol, "Cannot send the appearance to the " + policy_.noun));
+    if (child_->control->send("appearance", frame).isEmpty()) failChild(child_->generation, fault(HelperFault::Protocol, text(HelperText::CannotSendAppearance)));
 }
 void HelperSupervisor::command(const QString& id, const QString& command, const QJsonObject& params, int timeoutMs, Reply reply) {
-    if (!child_ || child_->id != id) { reply(fault(HelperFault::Closed, "No " + policy_.noun + " owns this session"), {}); return; }
+    if (!child_ || child_->id != id) { reply(fault(HelperFault::Closed, text(HelperText::NoSession)), {}); return; }
     send(command, params, timeoutMs, std::move(reply));
 }
 void HelperSupervisor::send(const QString& command, const QJsonObject& params, int timeoutMs, Reply reply) {
-    if (!child_ || !child_->ready || child_->shuttingDown || child_->exited) { reply(fault(HelperFault::Closed, the() + " is not running"), {}); return; }
+    if (!child_ || !child_->ready || child_->shuttingDown || child_->exited) { reply(fault(HelperFault::Closed, text(HelperText::NotRunning)), {}); return; }
     const auto requestId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto frame = envelope();
     frame["requestId"] = requestId;
@@ -188,7 +212,7 @@ void HelperSupervisor::send(const QString& command, const QJsonObject& params, i
     frame["params"] = params;
     const auto generation = child_->generation;
     child_->outstanding.insert(requestId, std::move(reply));
-    if (child_->control->send("command", frame).isEmpty()) { failChild(generation, fault(HelperFault::Protocol, "Cannot send a command to the " + policy_.noun)); return; }
+    if (child_->control->send("command", frame).isEmpty()) { failChild(generation, fault(HelperFault::Protocol, text(HelperText::CannotSendCommand))); return; }
     QPointer<HelperSupervisor> guard(this);
     QTimer::singleShot(timeoutMs, this, [guard, generation, requestId, command, timeoutMs] {
         if (!guard || !guard->child_ || guard->child_->generation != generation) return;
@@ -197,7 +221,7 @@ void HelperSupervisor::send(const QString& command, const QJsonObject& params, i
         if (found == child.outstanding.end()) return;
         // The step that timed out, for the log and the operation's error (#250).
         logging::warning(logRecording(), guard->policy_.noun.left(1).toUpper() + guard->policy_.noun.mid(1) + " command timed out", {{"operationId", child.id}, {"command", command}, {"timeoutMs", timeoutMs}});
-        const auto error = guard->fault(HelperFault::CommandTimeout, guard->the() + QStringLiteral(" did not answer %1 in time").arg(command), {{"step", command}, {"timeoutMs", timeoutMs}});
+        const auto error = guard->fault(HelperFault::CommandTimeout, guard->text(HelperText::CommandNoAnswer, command), {{"step", command}, {"timeoutMs", timeoutMs}});
         if (guard->policy_.timeoutEndsHelper) { guard->failChild(generation, error); return; }
         auto reply = std::move(*found);
         child.outstanding.erase(found);
@@ -207,17 +231,17 @@ void HelperSupervisor::send(const QString& command, const QJsonObject& params, i
 }
 void HelperSupervisor::receive(quint64 generation, const QString& type, const QJsonObject& payload) {
     if (!child_ || child_->generation != generation) return;
-    if (payload["role"] != "record" || payload["nonce"] != child_->nonce || payload["generation"] != QString::number(child_->generation)) { failChild(generation, fault(HelperFault::Protocol, the() + " answered with a foreign envelope")); return; }
+    if (payload["role"] != "record" || payload["nonce"] != child_->nonce || payload["generation"] != QString::number(child_->generation)) { failChild(generation, fault(HelperFault::Protocol, text(HelperText::ForeignEnvelope))); return; }
     if (type == "ready") {
-        if (child_->ready || payload.size() != 4) { failChild(generation, fault(HelperFault::Protocol, "Unexpected ready frame")); return; }
-        if (payload["build"].toObject() != build()) { failChild(generation, fault(HelperFault::Build, the() + " doesn't match this build of put.gd. Reinstall put.gd and restart it.")); return; }
+        if (child_->ready || payload.size() != 4) { failChild(generation, fault(HelperFault::Protocol, strings::resident::helper_supervisor::unexpected_ready_frame())); return; }
+        if (payload["build"].toObject() != build()) { failChild(generation, fault(HelperFault::Build, text(HelperText::BuildMismatch))); return; }
         child_->ready = true;
         startup_.stop();
         auto found = child_->outstanding.find("prepare");
         if (found != child_->outstanding.end()) { auto reply = std::move(*found); child_->outstanding.erase(found); reply({}, {}); }
         return;
     }
-    if (!child_->ready) { failChild(generation, fault(HelperFault::Protocol, the() + " spoke before ready")); return; }
+    if (!child_->ready) { failChild(generation, fault(HelperFault::Protocol, text(HelperText::SpokeBeforeReady))); return; }
     if (type == "commandResult") {
         // discard() already settled and cleared these requests. The helper can
         // still answer cancel (or an earlier command) while it tears down.
@@ -234,7 +258,7 @@ void HelperSupervisor::receive(quint64 generation, const QString& type, const QJ
             return;
         }
         auto found = child_->outstanding.find(requestId);
-        if (found == child_->outstanding.end() || !payload["ok"].isBool()) { failChild(generation, fault(HelperFault::Protocol, the() + " answered an unknown request")); return; }
+        if (found == child_->outstanding.end() || !payload["ok"].isBool()) { failChild(generation, fault(HelperFault::Protocol, text(HelperText::UnknownRequest))); return; }
         // Checked while the request is still outstanding, so failChild() answers its caller.
         const bool ok = payload["ok"].toBool();
         if (ok && (payload.size() != 6 || !payload["result"].isObject())) { failChild(generation, fault(HelperFault::Protocol, putgd::strings::resident::helper_supervisor::malformed_helper_result())); return; }
@@ -253,7 +277,7 @@ void HelperSupervisor::receive(quint64 generation, const QString& type, const QJ
         if (sink_) sink_(event);
         return;
     }
-    failChild(generation, fault(HelperFault::Protocol, "Unexpected " + policy_.noun + " frame"));
+    failChild(generation, fault(HelperFault::Protocol, text(HelperText::UnexpectedFrame)));
 }
 void HelperSupervisor::failChild(quint64 generation, const Error& error) {
     if (!child_ || child_->generation != generation) return;
@@ -285,7 +309,7 @@ void HelperSupervisor::exited(quint64 generation, int code, QProcess::ExitStatus
     if (child_->control) child_->control->stop();
     const bool clean = child_->shuttingDown && status == QProcess::NormalExit && code == 0;
     if (!clean) {
-        const auto error = fault(status == QProcess::NormalExit ? HelperFault::Exited : HelperFault::Crashed, the() + " stopped unexpectedly. Nothing was " + policy_.lost + ".");
+        const auto error = fault(status == QProcess::NormalExit ? HelperFault::Exited : HelperFault::Crashed, text(HelperText::Stopped));
         auto outstanding = std::move(child_->outstanding);
         child_->outstanding.clear();
         const bool notify = !child_->shuttingDown;

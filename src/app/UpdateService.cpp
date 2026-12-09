@@ -176,8 +176,8 @@ void UpdateService::install(const QJsonObject& params,JsonReply reply) {
  if(!QStringList{"auto","zsync","download"}.contains(method)||(params.contains("method")&&!params["method"].isString())){reply({"invalid_request",putgd::strings::resident::update_service::method_is_zsync_download(),{}},{});return;}
  if((params.contains("channel")&&!params["channel"].isString())||(params.contains("allowOlder")&&!params["allowOlder"].isBool())){reply({"invalid_request",putgd::strings::resident::update_service::channel_is_stable_nightly_allowolder(),{}},{});return;}
  if(const auto reason=installUnavailable();!reason.isEmpty()){
-  const auto message=reason=="no_release"?"There's no "+channel()+" release yet, so there is nothing to switch to":
-   reason=="not_checked"?"Check the "+channel()+" channel first. Select Check now before switching":putgd::strings::resident::update_service::only_an_appimage_installs_updates();
+  const auto message=reason=="no_release"?putgd::strings::resident::update_service::no_release_yet(channel()):
+   reason=="not_checked"?putgd::strings::resident::update_service::check_channel_first(channel()):putgd::strings::resident::update_service::only_an_appimage_installs_updates();
   reply({"update_install_unavailable",message,{{"reason",reason}}},{});return;
  }
  if(installer_){reply({"update_install_busy",putgd::strings::resident::update_service::an_update_is_already_being(),{}},{});return;}
@@ -186,13 +186,13 @@ void UpdateService::install(const QJsonObject& params,JsonReply reply) {
  // and an older version is installed only when asked for (#344).
  const auto offer=switchOffer();
  if(params.contains("channel")&&params["channel"]!=channel()){
-  reply({"update_switch_confirm_required","channel must be the channel put.gd watches, "+channel(),{{"channel",channel()}}},{});return;
+  reply({"update_switch_confirm_required",putgd::strings::resident::update_service::channel_must_be_watched(channel()),{{"channel",channel()}}},{});return;
  }
  if(!offer.isEmpty()&&!params.contains("channel")){
-  reply({"update_switch_confirm_required","This is a switch to "+channel()+" "+offer["version"].toString()+"; confirm it with channel: \""+channel()+"\"",{{"switch",offer}}},{});return;
+  reply({"update_switch_confirm_required",putgd::strings::resident::update_service::confirm_switch(channel(),offer["version"].toString()),{{"switch",offer}}},{});return;
  }
  if(offer["older"].toBool()&&params["allowOlder"]!=true){
-  reply({"update_switch_older",channel()+" "+offer["version"].toString()+" is older than this build ("+build_.version+"); switching to it needs allowOlder: true",{{"switch",offer}}},{});return;
+  reply({"update_switch_older",putgd::strings::resident::update_service::switch_older(channel(),offer["version"].toString(),build_.version),{{"switch",offer}}},{});return;
  }
  if(busy_)if(const auto reason=busy_();!reason.isEmpty()){reply({"update_install_busy",reason,{}},{});return;}
  auto* process=new QProcess(this);installer_=process;process->setProcessChannelMode(QProcess::SeparateChannels);

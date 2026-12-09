@@ -187,8 +187,8 @@ void ScrollCaptureService::complete(QJsonObject r){
  // The tracker lost the page while the person scrolled and found its place
  // again: a place among look-alike rows can be one repeat off, and the rows
  // between are then missing. Said with any end reason, which stays as it is.
- if(foundAgain>0){const auto again=foundAgain==1?QString("Lost track of the page once while scrolling. Check the image for missing sections."):putgd::strings::resident::scroll_capture_service::lost_track_of_the_page_3(foundAgain);
-  note=note.isEmpty()?again:note+" "+again;if(warn.isEmpty())warn="found_again";}
+ if(foundAgain>0){const auto again=putgd::strings::resident::scroll_capture_service::lost_track(foundAgain);
+  note=note.isEmpty()?again:putgd::strings::resident::scroll_capture_service::notes(note,again);if(warn.isEmpty())warn="found_again";}
  if(!note.isEmpty()){op_.note=note;view_["note"]=note;}
  if(!warn.isEmpty())emit warning(id_,note,warn);
  backend_->discard(id_);
