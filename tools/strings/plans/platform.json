@@ -1,0 +1,1243 @@
+{
+ "version": 2,
+ "entries": [
+  {
+   "id": "platform.main.putgd_capture_s",
+   "file": "src/capture/main.cpp",
+   "line": 105,
+   "text": "putgd-capture %s\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "putgd-capture %s\n",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: --version banner, program name and version",
+   "count": 1
+  },
+  {
+   "id": "platform.budgie_clicks.does_exist_so_put_gd",
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 226,
+   "text": " does not exist, so put.gd cannot add the mouse binds that report clicks.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " does not exist, so put.gd cannot add the mouse binds that report clicks.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.budgie_clicks.labwcs_configuration",
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 226,
+   "text": "labwc's configuration ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "labwc's configuration ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 3
+  },
+  {
+   "id": "platform.budgie_clicks.cannot_be_written_so_put",
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 227,
+   "text": " cannot be written, so put.gd cannot add the mouse binds that report clicks.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " cannot be written, so put.gd cannot add the mouse binds that report clicks.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.budgie_clicks.labwcs_configuration",
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 227,
+   "text": "labwc's configuration ",
+   "occurrence": 2,
+   "category": "message",
+   "english": "labwc's configuration ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 3
+  },
+  {
+   "id": "platform.budgie_clicks.cannot_read_labwcs_configuration",
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 236,
+   "text": "Cannot read labwc's configuration ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Cannot read labwc's configuration ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.budgie_clicks.is_over_4_mb_cant",
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 237,
+   "text": " is over 4 MB and can't be edited.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " is over 4 MB and can't be edited.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.budgie_clicks.labwcs_configuration",
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 237,
+   "text": "labwc's configuration ",
+   "occurrence": 3,
+   "category": "message",
+   "english": "labwc's configuration ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 3
+  },
+  {
+   "id": "platform.budgie_clicks.cannot_write_labwcs_configuration",
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 245,
+   "text": "Cannot write labwc's configuration ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Cannot write labwc's configuration ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.budgie_shortcuts.d_bus_interface",
+   "file": "src/platform/budgie/BudgieShortcuts.cpp",
+   "line": 17,
+   "text": "D-Bus Interface",
+   "occurrence": 1,
+   "category": "user",
+   "english": "D-Bus Interface",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: Qt D-Bus class info key"
+  },
+  {
+   "id": "platform.budgie_shortcuts.on_the_session_bus",
+   "file": "src/platform/budgie/BudgieShortcuts.cpp",
+   "line": 34,
+   "text": " on the session bus",
+   "occurrence": 1,
+   "category": "user",
+   "english": " on the session bus",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.budgie_shortcuts.cannot",
+   "file": "src/platform/budgie/BudgieShortcuts.cpp",
+   "line": 34,
+   "text": "Cannot export ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Cannot export ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.budgie_shortcuts.is_already_owned_on_the",
+   "file": "src/platform/budgie/BudgieShortcuts.cpp",
+   "line": 35,
+   "text": " is already owned on the session bus: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": " is already owned on the session bus: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.budgie_shortcuts.hotkeys_are_unavailable",
+   "file": "src/platform/budgie/BudgieShortcuts.cpp",
+   "line": 50,
+   "text": "Hotkeys are unavailable. ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Hotkeys are unavailable. ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 2
+  },
+  {
+   "id": "platform.budgie_shortcuts.hotkeys_are_unavailable",
+   "file": "src/platform/budgie/BudgieShortcuts.cpp",
+   "line": 66,
+   "text": "Hotkeys are unavailable. ",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Hotkeys are unavailable. ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 2
+  },
+  {
+   "id": "platform.budgie_source_adapter.no_window_is_focused_focus",
+   "file": "src/platform/budgie/BudgieSourceAdapter.cpp",
+   "line": 61,
+   "text": "No window is focused. Focus another app's window and capture again.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "No window is focused. Focus another app's window and capture again.",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "selfparse: code reads this text; replace that with codes or state first",
+   "count": 1
+  },
+  {
+   "id": "platform.labwc_bridge_backend.dbus_send_session_type_method",
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 43,
+   "text": "dbus-send --session --type=method_call --dest=org.putgd.App.Budgie /org/putgd/App org.putgd.App.Budgie.Trigger string:",
+   "occurrence": 1,
+   "category": "user",
+   "english": "dbus-send --session --type=method_call --dest=org.putgd.App.Budgie /org/putgd/App org.putgd.App.Budgie.Trigger string:",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "stays literal: shell command labwc runs",
+   "count": 1
+  },
+  {
+   "id": "platform.labwc_bridge_backend.as",
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 51,
+   "text": "@as []",
+   "occurrence": 1,
+   "category": "user",
+   "english": "@as []",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "stays literal: GVariant empty array"
+  },
+  {
+   "id": "platform.labwc_bridge_backend.cannot_read",
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 117,
+   "text": "Cannot read ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Cannot read ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.labwc_bridge_backend.rc_xml_is_well_formed",
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 128,
+   "text": "rc.xml is not well-formed: ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "rc.xml is not well-formed: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.labwc_bridge_backend.gsettings_did_answer_within",
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 145,
+   "text": "gsettings did not answer within ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "gsettings did not answer within ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.labwc_bridge_backend.budgies_media_keys_schema_is",
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 146,
+   "text": "Budgie's media-keys schema is not installed",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Budgie's media-keys schema is not installed",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "platform.labwc_bridge_backend.does_exist",
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 147,
+   "text": " does not exist",
+   "occurrence": 1,
+   "category": "user",
+   "english": " does not exist",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 3
+  },
+  {
+   "id": "platform.labwc_bridge_backend.budgies_labwc_configuration",
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 147,
+   "text": "Budgie's labwc configuration ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Budgie's labwc configuration ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 3
+  },
+  {
+   "id": "platform.labwc_bridge_backend.does_exist",
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 160,
+   "text": " does not exist",
+   "occurrence": 2,
+   "category": "user",
+   "english": " does not exist",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 3
+  },
+  {
+   "id": "platform.labwc_bridge_backend.budgies_labwc_configuration",
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 160,
+   "text": "Budgie's labwc configuration ",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Budgie's labwc configuration ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 3
+  },
+  {
+   "id": "platform.labwc_bridge_backend.does_exist",
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 289,
+   "text": " does not exist",
+   "occurrence": 3,
+   "category": "user",
+   "english": " does not exist",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 3
+  },
+  {
+   "id": "platform.labwc_bridge_backend.budgies_labwc_configuration",
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 289,
+   "text": "Budgie's labwc configuration ",
+   "occurrence": 3,
+   "category": "user",
+   "english": "Budgie's labwc configuration ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 3
+  },
+  {
+   "id": "platform.gnome_extension_setup.put_gd_could_change_gnomes",
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 189,
+   "text": "put.gd could not change GNOME's extension list (%1).",
+   "occurrence": 1,
+   "category": "user",
+   "english": "put.gd could not change GNOME's extension list (%{result}).",
+   "params": [
+    {
+     "name": "result",
+     "type": "string",
+     "expr": "settingsReason(result)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "platform.gnome_extension_setup.put_gd_could_install_its",
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 192,
+   "text": "put.gd could not install its GNOME extension: %1.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "put.gd could not install its GNOME extension: %{reason}.",
+   "params": [
+    {
+     "name": "reason",
+     "type": "string",
+     "expr": "reason",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "platform.gnome_extension_setup.unexpected_reply_standard_output",
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 414,
+   "text": "unexpected reply: %1",
+   "occurrence": 1,
+   "category": "user",
+   "english": "unexpected reply: %{standard_output}",
+   "params": [
+    {
+     "name": "standard_output",
+     "type": "string",
+     "expr": "enabledReply.standardOutput.trimmed()",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 2
+  },
+  {
+   "id": "platform.gnome_extension_setup.gnome_shell_could_start_the",
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 446,
+   "text": "GNOME Shell could not start the put.gd extension%1",
+   "occurrence": 1,
+   "category": "user",
+   "english": "GNOME Shell could not start the put.gd extension%{error}",
+   "params": [
+    {
+     "name": "error",
+     "type": "string",
+     "expr": "error.isEmpty()?QStringLiteral(\".\"):QStringLiteral(\": %1\").arg(error)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "platform.gnome_extension_setup.unexpected_reply_standard_output",
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 468,
+   "text": "unexpected reply: %1",
+   "occurrence": 2,
+   "category": "user",
+   "english": "unexpected reply: %{standard_output}",
+   "params": [
+    {
+     "name": "standard_output",
+     "type": "string",
+     "expr": "enabledReply.standardOutput.trimmed()",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 2
+  },
+  {
+   "id": "platform.hyprland_clicks.g_putgd_clicks_token",
+   "file": "src/platform/hyprland/HyprlandClicks.cpp",
+   "line": 58,
+   "text": "_G.putgd_clicks = %1",
+   "occurrence": 1,
+   "category": "user",
+   "english": "_G.putgd_clicks = %{token}",
+   "params": [
+    {
+     "name": "token",
+     "type": "string",
+     "expr": "HyprlandIpc::luaString(token)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: Hyprland Lua code"
+  },
+  {
+   "id": "platform.hyprland_clicks.hl_bind_key_function_local",
+   "file": "src/platform/hyprland/HyprlandClicks.cpp",
+   "line": 61,
+   "text": "; hl.bind(%1, function() local t = _G.putgd_clicks; if not t then return end; local p = hl.get_cursor_pos(); if p then hl.dispatch(hl.dsp.event(\"putgd-click \" .. t .. \" %2 \" .. p.x .. \" \" .. p.y)) end end, { non_consuming = true, ignore_mods = true, description = %3 })",
+   "occurrence": 1,
+   "category": "user",
+   "english": "; hl.bind(%{key}, function() local t = _G.putgd_clicks; if not t then return end; local p = hl.get_cursor_pos(); if p then hl.dispatch(hl.dsp.event(\"putgd-click \" .. t .. \" %{button} \" .. p.x .. \" \" .. p.y)) end end, { non_consuming = true, ignore_mods = true, description = %{description} })",
+   "params": [
+    {
+     "name": "key",
+     "type": "string",
+     "expr": "HyprlandIpc::luaString(QString::fromLatin1(button.key))",
+     "qt": "%1"
+    },
+    {
+     "name": "button",
+     "type": "string",
+     "expr": "button.number",
+     "qt": "%2"
+    },
+    {
+     "name": "description",
+     "type": "string",
+     "expr": "HyprlandIpc::luaString(QString::fromLatin1(description))",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "stays literal: Hyprland Lua code",
+   "count": 1
+  },
+  {
+   "id": "platform.hyprland_clicks.g_putgd_clicks_nil",
+   "file": "src/platform/hyprland/HyprlandClicks.cpp",
+   "line": 66,
+   "text": "_G.putgd_clicks = nil",
+   "occurrence": 1,
+   "category": "user",
+   "english": "_G.putgd_clicks = nil",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: Hyprland Lua code"
+  },
+  {
+   "id": "platform.hyprland_clicks.hyprland_did_run_put_gds",
+   "file": "src/platform/hyprland/HyprlandClicks.cpp",
+   "line": 105,
+   "text": "Hyprland did not run put.gd's Lua bind, so recordings cannot highlight clicks here: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Hyprland did not run put.gd's Lua bind, so recordings cannot highlight clicks here: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.hyprland_clicks.put_gd_click_highlight",
+   "file": "src/platform/hyprland/HyprlandClicks.h",
+   "line": 28,
+   "text": "put.gd: click highlight",
+   "occurrence": 1,
+   "category": "user",
+   "english": "put.gd: click highlight",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "stays literal: frozen Hyprland bind description, an identity Hyprland reports back",
+   "count": 1
+  },
+  {
+   "id": "platform.hyprland_ipc.hyprlands_ipc_socket_refused_the",
+   "file": "src/platform/hyprland/HyprlandIpc.cpp",
+   "line": 53,
+   "text": "Hyprland's IPC socket refused the request: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Hyprland's IPC socket refused the request: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.hyprland_ipc.hyprlands_ipc_reply_failed",
+   "file": "src/platform/hyprland/HyprlandIpc.cpp",
+   "line": 65,
+   "text": "Hyprland's IPC reply failed: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Hyprland's IPC reply failed: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.hyprland_ipc.cannot_connect_to_hyprlands_ipc",
+   "file": "src/platform/hyprland/HyprlandIpc.cpp",
+   "line": 106,
+   "text": "Cannot connect to Hyprland's IPC socket: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Cannot connect to Hyprland's IPC socket: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 2
+  },
+  {
+   "id": "platform.hyprland_ipc.cannot_connect_to_hyprlands_ipc",
+   "file": "src/platform/hyprland/HyprlandIpc.cpp",
+   "line": 144,
+   "text": "Cannot connect to Hyprland's IPC socket: ",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Cannot connect to Hyprland's IPC socket: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 2
+  },
+  {
+   "id": "platform.hyprland_shortcuts.put_gd",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 20,
+   "text": "put.gd: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "put.gd: ",
+   "params": [],
+   "flags": [
+    "council",
+    "selfparse"
+   ],
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back",
+   "count": 1
+  },
+  {
+   "id": "platform.hyprland_shortcuts.desktop_capture",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 21,
+   "text": "Desktop capture",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Desktop capture",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.monitor_capture",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 21,
+   "text": "Monitor capture",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Monitor capture",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.region_capture",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 21,
+   "text": "Region capture",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Region capture",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.repeat_last_region",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 21,
+   "text": "Repeat last region",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Repeat last region",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.window_capture",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 21,
+   "text": "Window capture",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Window capture",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.capture_scrolling_region",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "text": "Capture scrolling region",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Capture scrolling region",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.copy_image_from_region",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "text": "Copy image from region",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Copy image from region",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.copy_text_from_region",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "text": "Copy text from region",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Copy text from region",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.record_screen",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "text": "Record screen",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Record screen",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.region_capture_edit",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "text": "Region capture and edit",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Region capture and edit",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.scrolling_region_capture_edit",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "text": "Scrolling region capture and edit",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Scrolling region capture and edit",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.upload_clipboard",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "text": "Upload clipboard",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Upload clipboard",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.capture_region_encrypted",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 23,
+   "text": "Capture region (encrypted)",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Capture region (encrypted)",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.make_an_album",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 23,
+   "text": "Make an album",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Make an album",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.make_an_album_from_images",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 23,
+   "text": "Make an album from images…",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Make an album from images…",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.upload_encrypted_files",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 23,
+   "text": "Upload encrypted files…",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Upload encrypted files…",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.upload_files",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 23,
+   "text": "Upload files…",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Upload files…",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.a_lua_bind",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 56,
+   "text": "a Lua bind",
+   "occurrence": 1,
+   "category": "user",
+   "english": "a Lua bind",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "platform.hyprland_shortcuts.hl_bind_chord_hl_dsp",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 248,
+   "text": "hl.bind(%1, hl.dsp.global(%2), { description = %3 })",
+   "occurrence": 1,
+   "category": "user",
+   "english": "hl.bind(%{chord}, hl.dsp.global(%{action}), { description = %{action_2} })",
+   "params": [
+    {
+     "name": "chord",
+     "type": "string",
+     "expr": "HyprlandIpc::luaString(hyprlandKeys(chord))",
+     "qt": "%1"
+    },
+    {
+     "name": "action",
+     "type": "string",
+     "expr": "HyprlandIpc::luaString(globalId(action))",
+     "qt": "%2"
+    },
+    {
+     "name": "action_2",
+     "type": "string",
+     "expr": "HyprlandIpc::luaString(description(action))",
+     "qt": "%3"
+    }
+   ],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: Hyprland Lua code"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.hl_layer_rule_match_putgd",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 253,
+   "text": "hl.layer_rule({ match = { namespace = \"^putgd-(region-selector|region-catcher|record|capture-countdown)$\" }, no_anim = true })",
+   "occurrence": 1,
+   "category": "user",
+   "english": "hl.layer_rule({ match = { namespace = \"^putgd-(region-selector|region-catcher|record|capture-countdown)$\" }, no_anim = true })",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: Hyprland Lua code"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.hyprland_refused_reload",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 379,
+   "text": "Hyprland refused reload: ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Hyprland refused reload: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.hyprland_shortcuts.hyprland_did_run_put_gds",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 432,
+   "text": "Hyprland did not run put.gd's Lua bind (a session on the legacy hyprland.conf parser has no put.gd hotkeys): ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Hyprland did not run put.gd's Lua bind (a session on the legacy hyprland.conf parser has no put.gd hotkeys): ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.hyprland_shortcuts.hyprland_refused_the_bind",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 433,
+   "text": "Hyprland refused the bind: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Hyprland refused the bind: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: added to other text with insert(); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.hyprland_shortcuts.hyprland_already_binds_key",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 500,
+   "text": "Hyprland already binds this key: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Hyprland already binds this key: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.hyprland_source_adapter.hl_permission_binary_binary_type",
+   "file": "src/platform/hyprland/HyprlandSourceAdapter.cpp",
+   "line": 84,
+   "text": "hl.permission({ binary = %1, type = \"%2\", mode = \"allow\" })",
+   "occurrence": 1,
+   "category": "user",
+   "english": "hl.permission({ binary = %{binary}, type = \"%{type}\", mode = \"allow\" })",
+   "params": [
+    {
+     "name": "binary",
+     "type": "string",
+     "expr": "binary",
+     "qt": "%1"
+    },
+    {
+     "name": "type",
+     "type": "string",
+     "expr": "type",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: Hyprland Lua code"
+  },
+  {
+   "id": "platform.hyprland_source_adapter.hyprland_denied_screen_capture_to",
+   "file": "src/platform/hyprland/HyprlandSourceAdapter.cpp",
+   "line": 88,
+   "text": "Hyprland denied screen capture to put.gd. Allow it in your Hyprland configuration: ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Hyprland denied screen capture to put.gd. Allow it in your Hyprland configuration: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.toplevel_mapping.the_compositor_does_offer_v1",
+   "file": "src/platform/hyprland/ToplevelMapping.cpp",
+   "line": 80,
+   "text": "The compositor does not offer %1",
+   "occurrence": 1,
+   "category": "message",
+   "english": "The compositor does not offer %{v1}",
+   "params": [
+    {
+     "name": "v1",
+     "type": "string",
+     "expr": "!state.list?\"ext-foreign-toplevel-list-v1\":\"hyprland-toplevel-mapping-v1\"",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "platform.kwin_windows.function_out_active_workspace_activewindow",
+   "file": "src/platform/kde/KWinWindows.cpp",
+   "line": 42,
+   "text": "(function () {\n    const out = [];\n    const active = workspace.activeWindow;\n    for (const w of workspace.windowList()) {\n        if (!(w.normalWindow || w.dialog))\n            continue;\n        const g = w.frameGeometry;\n        out.push({identity: w.internalId.toString(), title: String(w.caption ?? ''), desktopFile: String(w.desktopFileName ?? ''),\n            resourceClass: String(w.resourceClass ?? ''), pid: Number(w.pid ?? 0),\n            rect: [Math.round(g.x), Math.round(g.y), Math.round(g.width), Math.round(g.height)],\n            active: w === active, minimized: Boolean(w.minimized)});\n    }\n    callDBus(%1, \"%2\", \"org.putgd.KWinWindows\", \"Windows\", %3, JSON.stringify(out));\n})();\n",
+   "occurrence": 1,
+   "category": "user",
+   "english": "(function () {\n    const out = [];\n    const active = workspace.activeWindow;\n    for (const w of workspace.windowList()) {\n        if (!(w.normalWindow || w.dialog))\n            continue;\n        const g = w.frameGeometry;\n        out.push({identity: w.internalId.toString(), title: String(w.caption ?? ''), desktopFile: String(w.desktopFileName ?? ''),\n            resourceClass: String(w.resourceClass ?? ''), pid: Number(w.pid ?? 0),\n            rect: [Math.round(g.x), Math.round(g.y), Math.round(g.width), Math.round(g.height)],\n            active: w === active, minimized: Boolean(w.minimized)});\n    }\n    callDBus(%{chopped}, \"%{object_path}\", \"org.putgd.KWinWindows\", \"Windows\", %{chopped_2}, JSON.stringify(out));\n})();\n",
+   "params": [
+    {
+     "name": "chopped",
+     "type": "string",
+     "expr": "QString::fromUtf8(QJsonDocument(QJsonArray{service}).toJson(QJsonDocument::Compact)).mid(1).chopped(1)",
+     "qt": "%1"
+    },
+    {
+     "name": "object_path",
+     "type": "string",
+     "expr": "QString::fromLatin1(objectPath)",
+     "qt": "%2"
+    },
+    {
+     "name": "chopped_2",
+     "type": "string",
+     "expr": "QString::fromUtf8(QJsonDocument(QJsonArray{token}).toJson(QJsonDocument::Compact)).mid(1).chopped(1)",
+     "qt": "%3"
+    }
+   ],
+   "flags": [],
+   "refuse": "raw string literal; glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.kwin_windows.function_p_workspace_cursorpos_calldbus",
+   "file": "src/platform/kde/KWinWindows.cpp",
+   "line": 61,
+   "text": "(function () {\n    const p = workspace.cursorPos;\n    callDBus(%1, \"%2\", \"org.putgd.KWinWindows\", \"Windows\", %3, JSON.stringify([p.x, p.y]));\n})();\n",
+   "occurrence": 1,
+   "category": "user",
+   "english": "(function () {\n    const p = workspace.cursorPos;\n    callDBus(%{chopped}, \"%{object_path}\", \"org.putgd.KWinWindows\", \"Windows\", %{chopped_2}, JSON.stringify([p.x, p.y]));\n})();\n",
+   "params": [
+    {
+     "name": "chopped",
+     "type": "string",
+     "expr": "QString::fromUtf8(QJsonDocument(QJsonArray{service}).toJson(QJsonDocument::Compact)).mid(1).chopped(1)",
+     "qt": "%1"
+    },
+    {
+     "name": "object_path",
+     "type": "string",
+     "expr": "QString::fromLatin1(objectPath)",
+     "qt": "%2"
+    },
+    {
+     "name": "chopped_2",
+     "type": "string",
+     "expr": "QString::fromUtf8(QJsonDocument(QJsonArray{token}).toJson(QJsonDocument::Compact)).mid(1).chopped(1)",
+     "qt": "%3"
+    }
+   ],
+   "flags": [],
+   "refuse": "raw string literal; glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.kwin_windows.d_bus_interface",
+   "file": "src/platform/kde/KWinWindows.h",
+   "line": 22,
+   "text": "D-Bus Interface",
+   "occurrence": 1,
+   "category": "user",
+   "english": "D-Bus Interface",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "stays literal: Qt D-Bus class info key"
+  },
+  {
+   "id": "platform.image_copy_capture.was_withdrawn_by_the_compositor",
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 152,
+   "text": " was withdrawn by the compositor",
+   "occurrence": 1,
+   "category": "user",
+   "english": " was withdrawn by the compositor",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.plasma_desktop_font.noto_sans",
+   "file": "src/platform/wayland/PlasmaDesktopFont.h",
+   "line": 40,
+   "text": "Noto Sans",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Noto Sans",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "stays literal: font family name"
+  },
+  {
+   "id": "platform.portal_global_shortcuts.hotkeys_were_declined_in_your",
+   "file": "src/platform/wayland/PortalGlobalShortcuts.cpp",
+   "line": 121,
+   "text": "Hotkeys were declined in your desktop's dialog.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Hotkeys were declined in your desktop's dialog.",
+   "params": [],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "plural: needs one and other forms",
+   "count": 1
+  },
+  {
+   "id": "platform.region_main.putgd_region_s",
+   "file": "src/platform/wayland/region_main.cpp",
+   "line": 48,
+   "text": "putgd-region %s\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "putgd-region %s\n",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: --version banner, program name and version",
+   "count": 1
+  }
+ ]
+}

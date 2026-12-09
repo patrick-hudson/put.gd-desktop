@@ -13,6 +13,7 @@
 #include <QXmlStreamReader>
 #include <csignal>
 #include <unistd.h>
+#include "putgd/strings/platform.h"
 
 namespace putgd {
 namespace {
@@ -100,8 +101,8 @@ Scan scan(const QString& rc) {
         } else if (stack.size() == 1 && !selfClosed) result.rootEnd = begin;
         if (!stack.isEmpty()) stack.removeLast();
     }
-    if (reader.hasError()) result.error = QStringLiteral("labwc's rc.xml is not well-formed XML (line %1): %2").arg(reader.lineNumber()).arg(reader.errorString());
-    else if (result.rootEnd < 0) result.error = QStringLiteral("labwc's rc.xml has no root element to add mouse binds to");
+    if (reader.hasError()) result.error = putgd::strings::platform::budgie_clicks::labwcs_rc_xml_is_well(reader.lineNumber(), reader.errorString());
+    else if (result.rootEnd < 0) result.error = putgd::strings::platform::budgie_clicks::labwcs_rc_xml_has_no();
     return result;
 }
 // The spaces and tabs before `at`, back to the start of its line; null when something else is on that line.
@@ -217,15 +218,15 @@ BudgieClicks::~BudgieClicks() {
 }
 QJsonObject BudgieClicks::clickCapability() const {
     QJsonObject capability{{"route", "labwc-mouse-binds"}, {"drawnBy", "recorder"}, {"needsPointer", true}, {"beforeCapture", true},
-        {"targetReasons", QJsonObject{{"window", "Window recordings on labwc can't highlight clicks. labwc's window capture has no cursor source and reports no window geometry."}}}};
+        {"targetReasons", QJsonObject{{"window", putgd::strings::platform::budgie_clicks::window_recordings_on_labwc_cant()}}}};
     QString reason, message;
     auto bus = QDBusConnection::sessionBus();
     const QFileInfo rc(rcPath_);
-    if (!exported_ || !bus.isConnected()) { reason = "session_bus_unavailable"; message = "The session bus is unavailable, so labwc's mouse binds cannot reach put.gd."; }
-    else if (!bus.interface() || bus.interface()->serviceOwner(service).value() != bus.baseService()) { reason = "budgie_service_unavailable"; message = "This put.gd does not own org.putgd.App.Budgie on the session bus, so labwc's mouse binds cannot reach it."; }
+    if (!exported_ || !bus.isConnected()) { reason = "session_bus_unavailable"; message = putgd::strings::platform::budgie_clicks::the_session_bus_is_unavailable(); }
+    else if (!bus.interface() || bus.interface()->serviceOwner(service).value() != bus.baseService()) { reason = "budgie_service_unavailable"; message = putgd::strings::platform::budgie_clicks::put_gd_does_own_org(); }
     else if (!rc.isFile()) { reason = "labwc_config_missing"; message = "labwc's configuration " + rcPath_ + " does not exist, so put.gd cannot add the mouse binds that report clicks."; }
     else if (!rc.isWritable() || !QFileInfo(rc.absolutePath()).isWritable()) { reason = "labwc_config_read_only"; message = "labwc's configuration " + rcPath_ + " cannot be written, so put.gd cannot add the mouse binds that report clicks."; }
-    else if (!fixedPath_ && !isLabwc(labwc_) && !runningLabwc().value_or(LabwcSession{}).pid) { reason = "labwc_not_running"; message = "labwc is not running in this session."; }
+    else if (!fixedPath_ && !isLabwc(labwc_) && !runningLabwc().value_or(LabwcSession{}).pid) { reason = "labwc_not_running"; message = putgd::strings::platform::budgie_clicks::labwc_is_running_in_session(); }
     capability["available"] = reason.isEmpty();
     capability["targets"] = reason.isEmpty() ? QJsonArray{"monitor", "desktop", "region"} : QJsonArray{};
     if (!reason.isEmpty()) { capability["reason"] = reason; capability["message"] = message; }
@@ -246,7 +247,7 @@ Error BudgieClicks::sync() {
     // What `labwc --reconfigure` does: SIGHUP has labwc read rc.xml again.
     if (!fixedPath_) {
         if (!isLabwc(labwc_)) labwc_ = runningLabwc().value_or(LabwcSession{}).pid;
-        if (!isLabwc(labwc_) || ::kill(pid_t(labwc_), SIGHUP) != 0) return {"labwc_not_running", "Couldn't tell labwc to reload its configuration.", {}};
+        if (!isLabwc(labwc_) || ::kill(pid_t(labwc_), SIGHUP) != 0) return {"labwc_not_running", putgd::strings::platform::budgie_clicks::couldnt_tell_labwc_to_reload(), {}};
     }
     logging::info(logRecording(), watching_ ? "labwc mouse binds for click highlights added" : "labwc mouse binds for click highlights removed", {});
     return {};

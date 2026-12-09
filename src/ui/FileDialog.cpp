@@ -28,6 +28,7 @@
 #include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
 #include <QDBusVariant>
+#include "putgd/strings/ui.h"
 #endif
 
 Q_LOGGING_CATEGORY(lcFileDialog,"putgd.filedialog")
@@ -202,7 +203,7 @@ void FileDialog::portalResponse(uint response,const QVariantMap& results){
  // Every chosen file or none: a chooser that returns a location put.gd can't read fails whole, never quietly
  // short of a file (OpenMany).
  QStringList paths;for(const auto& uri:uris){const QUrl url(uri);if(!url.isLocalFile()){paths.clear();break;}paths.append(url.toLocalFile());}
- if(paths.isEmpty()){finish("failed",{},uris.size()>1?"A chosen location is not a local file.":"The chosen location is not a local file.");return;}
+ if(paths.isEmpty()){finish("failed",{},uris.size()>1?putgd::strings::ui::file_dialog::a_chosen_location_is_a():putgd::strings::ui::file_dialog::the_chosen_location_is_a());return;}
  finish("chosen",options_.mode==Mode::OpenMany?paths:paths.mid(0,1));
 }
 void FileDialog::subscribe(const QString& handle){
@@ -228,7 +229,7 @@ void FileDialog::closeRequest(const QString& handle){
 void FileDialog::openFallback(const QString& reason){
  if(phase_==Phase::Portal)abandonPortal();
  block(false);
- if(!owner_){finish("failed",{},"The window closed.");return;}
+ if(!owner_){finish("failed",{},putgd::strings::ui::file_dialog::the_window_closed());return;}
  phase_=Phase::Fallback;backend_="fallback";reason_=reason;
  qCInfo(lcFileDialog).noquote()<<"fallback dialog, reason"<<reason;
  auto* dialog=new QFileDialog(owner_,options_.title,options_.folder);

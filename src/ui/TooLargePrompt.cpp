@@ -24,6 +24,7 @@
 #include <QWindow>
 #include <algorithm>
 #include <cmath>
+#include "putgd/strings/ui.h"
 
 namespace putgd {
 using Ui::Space;using Ui::space;
@@ -35,8 +36,7 @@ QString megapixels(qint64 pixels){return QLocale(QLocale::English).toString(mega
 QString TooLargePrompt::summary(int width,int height,qint64 limitPixels,bool warnUnchecked){
  const QLocale english(QLocale::English);
  const auto limit=english.toString(double(limitPixels)/1000000.0,'g',3);
- auto text=QStringLiteral("This capture is %1 × %2 px (%3 megapixels), over the editor's %4-megapixel limit.")
-  .arg(english.toString(width),english.toString(height),megapixels(qint64(width)*height),limit);
+ auto text=putgd::strings::ui::too_large_prompt::capture_is_width_height_px(english.toString(width), english.toString(height), megapixels(qint64(width)*height), limit);
  // With Check captures for sensitive text on and an upload route, what matters most before the upload sits
  // with the facts (council, #2190); with the check off there is nothing to warn about.
  if(warnUnchecked)text+=QStringLiteral(" put.gd can't check an image this large for sensitive text.");
@@ -45,12 +45,12 @@ QString TooLargePrompt::summary(int width,int height,qint64 limitPixels,bool war
 QString TooLargePrompt::hint(int width,qint64 limitPixels){
  // The next step, in numbers: how tall a capture of this width the editor takes.
  const auto fits=width>0?limitPixels/width:0;
- return QStringLiteral("To edit, capture a shorter part of the page. At this width, the limit is %1 px tall.").arg(QLocale(QLocale::English).toString(fits));
+ return putgd::strings::ui::too_large_prompt::to_edit_capture_a_shorter(QLocale(QLocale::English).toString(fits));
 }
 TooLargePrompt::TooLargePrompt(Model model,QWidget* parent)
  :QWidget(parent,Qt::Window|Qt::FramelessWindowHint),model_(std::move(model)){
  setObjectName("tooLargePrompt");setAttribute(Qt::WA_TranslucentBackground);
- setWindowTitle(QStringLiteral("Too large to edit — put.gd"));
+ setWindowTitle(putgd::strings::ui::too_large_prompt::too_large_to_edit_put());
  Ui::styleWindow(*this);
  chooser_=new FileDialog(this);
  auto* box=new QVBoxLayout(this);box->setContentsMargins(space(Space::xl),space(Space::xl),space(Space::xl),space(Space::l));box->setSpacing(space(Space::m));
@@ -62,7 +62,7 @@ TooLargePrompt::TooLargePrompt(Model model,QWidget* parent)
  // Drawn again when the scheme changes while the panel is open.
  const auto paintGlyph=[glyph,glyphSize]{glyph->setPixmap(Ui::icon("alert",Theme::current().warning).pixmap(glyphSize,glyphSize));};
  paintGlyph();connect(&Theme::Notifier::instance(),&Theme::Notifier::changed,glyph,paintGlyph);glyph->setFixedSize(glyphSize,glyphSize);heading->addWidget(glyph,0,Qt::AlignTop);
- auto* title=Ui::label(QStringLiteral("Too large to edit"),"sectionTitle",this);title->setObjectName("tooLargeTitle");title->setWordWrap(true);heading->addWidget(title,1);box->addLayout(heading);
+ auto* title=Ui::label(putgd::strings::ui::too_large_prompt::too_large_to_edit(),"sectionTitle",this);title->setObjectName("tooLargeTitle");title->setWordWrap(true);heading->addWidget(title,1);box->addLayout(heading);
  auto* text=Ui::label(summary(model_.width,model_.height,model_.limitPixels,model_.uploads&&model_.sensitiveCheck),"body",this);text->setTextFormat(Qt::PlainText);text->setObjectName("tooLargeSummary");text->setWordWrap(true);box->addWidget(text);
  // The hint, and in its place once Save a copy… has something to say, the saved copy's name or why it
  // couldn't be saved. They share one area, so the fixed-size panel never resizes (GNOME and Plasma kept it at
@@ -74,10 +74,10 @@ TooLargePrompt::TooLargePrompt(Model model,QWidget* parent)
  line_=new Ui::ElidedLabel(this);Ui::role(line_,"secondary");line_->setObjectName("tooLargeSaveLine");line_->setTextFormat(Qt::PlainText);line_->setElideMode(Qt::ElideMiddle);line_->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);
  auto* area=new QWidget(this);status_=new QStackedLayout(area);status_->setContentsMargins(0,0,0,0);status_->addWidget(hint_);status_->addWidget(line_);box->addWidget(area);
  if(!model_.destination.isEmpty()){auto* where=Ui::label(QString(),"meta",this);where->ensurePolished();where->setText(where->fontMetrics().elidedText(model_.destination,Qt::ElideMiddle,inner));where->setToolTip(model_.destination);where->setAccessibleName(model_.destination);where->setTextFormat(Qt::PlainText);where->setObjectName("tooLargeDestination");where->setWordWrap(true);box->addWidget(where);}
- cancel_=new QPushButton(QStringLiteral("Discard"),this);cancel_->setObjectName("tooLargeDiscard");cancel_->setToolTip(QStringLiteral("Discard the capture"));
- save_=new QPushButton(Ui::icon("save"),QStringLiteral("Save a copy…"),this);save_->setObjectName("tooLargeSaveCopy");save_->setToolTip(QStringLiteral("Save the capture to a file without editing"));
- upload_=new QPushButton(Ui::icon(model_.uploads?"upload":"history"),model_.uploads?QStringLiteral("Upload without editing"):QStringLiteral("Keep in archive"),this);upload_->setObjectName("tooLargeUpload");
- upload_->setToolTip(model_.uploads?QStringLiteral("Upload the capture as it is"):QStringLiteral("Keep the capture in the local archive as it is"));
+ cancel_=new QPushButton(putgd::strings::ui::too_large_prompt::discard(),this);cancel_->setObjectName("tooLargeDiscard");cancel_->setToolTip(putgd::strings::ui::too_large_prompt::discard_the_capture());
+ save_=new QPushButton(Ui::icon("save"),putgd::strings::ui::too_large_prompt::save_a_copy(),this);save_->setObjectName("tooLargeSaveCopy");save_->setToolTip(putgd::strings::ui::too_large_prompt::save_the_capture_to_a());
+ upload_=new QPushButton(Ui::icon(model_.uploads?"upload":"history"),model_.uploads?putgd::strings::ui::too_large_prompt::upload_without_editing():putgd::strings::ui::too_large_prompt::keep_in_archive(),this);upload_->setObjectName("tooLargeUpload");
+ upload_->setToolTip(model_.uploads?putgd::strings::ui::too_large_prompt::upload_the_capture_as_it():putgd::strings::ui::too_large_prompt::keep_the_capture_in_the());
  // Never the default (council, #2190): Enter on its own must not publish an unedited page the person meant
  // to redact. Upload stays one click and asks nothing more; Keep, which stays local, keeps the primary look.
  if(!model_.uploads)Ui::role(upload_,"primary");upload_->setAutoDefault(false);save_->setAutoDefault(false);cancel_->setAutoDefault(false);
@@ -105,17 +105,17 @@ void TooLargePrompt::fit(){
 void TooLargePrompt::refresh(){
  const bool open=chooser_->isOpen();
  for(auto* button:{upload_,save_,cancel_})button->setEnabled(!decided_&&!saving_&&!open);
- cancel_->setText(saved_.isEmpty()?QStringLiteral("Discard"):QStringLiteral("Close"));
- cancel_->setToolTip(saved_.isEmpty()?QStringLiteral("Discard the capture"):model_.uploads?QStringLiteral("Close without uploading. The saved copy stays."):QStringLiteral("Close. The saved copy stays."));cancel_->setAccessibleDescription(cancel_->toolTip());
+ cancel_->setText(saved_.isEmpty()?putgd::strings::ui::too_large_prompt::discard():putgd::strings::ui::too_large_prompt::close());
+ cancel_->setToolTip(saved_.isEmpty()?putgd::strings::ui::too_large_prompt::discard_the_capture():model_.uploads?putgd::strings::ui::too_large_prompt::close_without_uploading_the_saved():putgd::strings::ui::too_large_prompt::close_the_saved_copy_stays());cancel_->setAccessibleDescription(cancel_->toolTip());
  QString text;const char* role="secondary";
- if(saving_)text=QStringLiteral("Saving a copy…");
+ if(saving_)text=putgd::strings::ui::too_large_prompt::saving_a_copy();
  else if(!saveError_.isEmpty()){text=QStringLiteral("Couldn't save the copy: ")+saveError_;role="danger";}
  else if(!saved_.isEmpty()){text=QStringLiteral("Saved ")+QFileInfo(saved_).fileName();role="success";}
  // A failure can be opened in full; a saved copy's tooltip names its whole path.
  const bool failed=!saveError_.isEmpty();
- line_->setElideMode(failed?Qt::ElideRight:Qt::ElideMiddle);line_->setRevealable(failed);if(failed){line_->setRevealText(text);line_->setRevealTitle(QStringLiteral("Save a copy failed"));}
+ line_->setElideMode(failed?Qt::ElideRight:Qt::ElideMiddle);line_->setRevealable(failed);if(failed){line_->setRevealText(text);line_->setRevealTitle(putgd::strings::ui::too_large_prompt::save_a_copy_failed());}
  line_->setText(text);line_->setToolTip(!saved_.isEmpty()&&!failed&&!saving_?saved_:text);Ui::role(line_,role);line_->setAccessibleName(text);
- if(failed)line_->setAccessibleDescription(QStringLiteral("Save a copy failed. Press Enter to show the full text."));
+ if(failed)line_->setAccessibleDescription(putgd::strings::ui::too_large_prompt::save_a_copy_failed_press());
 
  status_->setCurrentWidget(text.isEmpty()?hint_:line_);
 }
@@ -126,7 +126,7 @@ bool TooLargePrompt::openSaveDialog(){
 }
 bool TooLargePrompt::chooseCopy(const QString& suggested){
  const QFileInfo target(suggested);
- const bool opened=chooser_->open({FileDialog::Mode::Save,QStringLiteral("Save a copy — put.gd"),target.absolutePath(),target.fileName(),{{QStringLiteral("PNG image"),{QStringLiteral("*.png")}}}},[this](const FileDialog::Result& result){
+ const bool opened=chooser_->open({FileDialog::Mode::Save,putgd::strings::ui::too_large_prompt::save_a_copy_put_gd(),target.absolutePath(),target.fileName(),{{putgd::strings::ui::too_large_prompt::png_image(),{QStringLiteral("*.png")}}}},[this](const FileDialog::Result& result){
   if(decided_||saving_)return;
   if(result.failed()){showSaveFailed(result.error);return;}
   if(!result.chosen()){takeFocus();return;}

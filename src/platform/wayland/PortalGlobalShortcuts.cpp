@@ -10,6 +10,7 @@
 #include <QKeySequence>
 #include <QPointer>
 #include <QUuid>
+#include "putgd/strings/platform.h"
 
 namespace putgd {
 namespace {
@@ -52,7 +53,7 @@ void PortalGlobalShortcuts::probe(std::function<void(bool,QString)> reply){
  auto* watcher=new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message,3000));
  QObject::connect(watcher,&QDBusPendingCallWatcher::finished,watcher,[watcher,reply]{
   QDBusPendingReply<QVariant> result=*watcher;watcher->deleteLater();
-  if(result.isError())reply(false,"The desktop portal offers no GlobalShortcuts interface");else reply(true,{});
+  if(result.isError())reply(false,putgd::strings::platform::portal_global_shortcuts::the_desktop_portal_offers_no());else reply(true,{});
  });
 }
 PortalGlobalShortcuts::PortalGlobalShortcuts(QObject* parent):ShortcutBackend(parent){
@@ -109,7 +110,7 @@ void PortalGlobalShortcuts::close(std::function<void()> closed){
 }
 void PortalGlobalShortcuts::response(uint code,const QVariantMap& results){
  if(stage_=="create"){
-  if(code!=0){error_="The portal refused a GlobalShortcuts session";available_=false;emit changed();return;}
+  if(code!=0){error_=putgd::strings::platform::portal_global_shortcuts::the_portal_refused_a_globalshortcuts();available_=false;emit changed();return;}
   session_=results.value("session_handle").toString();stage_="bind";available_=true;error_.clear();
   QList<Shortcut> shortcuts;for(auto it=requested_.cbegin();it!=requested_.cend();++it)if(!it.value().isEmpty())shortcuts.append({it.key(),QVariantMap{{"description",descriptionFor(it.key())},{"preferred_trigger",xdgTrigger(it.value())}}});
   const auto handle=token();
@@ -118,7 +119,7 @@ void PortalGlobalShortcuts::response(uint code,const QVariantMap& results){
  }
  if(stage_=="bind"){
   stage_.clear();
-  if(code!=0){declined_=code==1;error_=code==1?"Hotkeys were declined in your desktop's dialog.":"The portal did not bind the hotkeys.";emit changed();return;}
+  if(code!=0){declined_=code==1;error_=code==1?"Hotkeys were declined in your desktop's dialog.":putgd::strings::platform::portal_global_shortcuts::the_portal_did_bind_the();emit changed();return;}
   bound_=true;declined_=false;error_.clear();changedByDesktop_.clear();
   triggers_.clear();
   for(const auto& shortcut:shortcutsFrom(results.value("shortcuts")))triggers_.insert(shortcut.id,shortcut.properties.value("trigger_description").toString());
@@ -127,7 +128,7 @@ void PortalGlobalShortcuts::response(uint code,const QVariantMap& results){
  }
  if(stage_=="list"){
   stage_.clear();
-  if(code!=0){error_="The portal did not report its hotkeys.";emit changed();return;}
+  if(code!=0){error_=putgd::strings::platform::portal_global_shortcuts::the_portal_did_report_its();emit changed();return;}
   const auto before=triggers_;
   triggers_.clear();
   for(const auto& shortcut:shortcutsFrom(results.value("shortcuts")))triggers_.insert(shortcut.id,shortcut.properties.value("trigger_description").toString());
@@ -197,7 +198,7 @@ QJsonObject PortalGlobalShortcuts::status()const{
   else if(declined_){entry["state"]="declined";entry["error"]=error_;}
   else if(bound_&&(!triggers_.contains(it.key())||triggers_.value(it.key()).isEmpty())){entry["state"]="unassigned";entry["managed"]=true;}
   else if(bound_){entry["state"]=changedByDesktop_.contains(it.key())?"changed":"bound";entry["bound"]=true;entry["managed"]=true;}
-  else{entry["state"]="shortcut_unavailable";entry["error"]=error_.isEmpty()?QStringLiteral("The portal did not report this hotkey"):error_;}
+  else{entry["state"]="shortcut_unavailable";entry["error"]=error_.isEmpty()?putgd::strings::platform::portal_global_shortcuts::the_portal_did_report_hotkey():error_;}
   out[it.key()]=entry;
  }
  return out;

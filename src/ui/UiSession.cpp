@@ -3,6 +3,7 @@
 #include <QPointer>
 #include <QRunnable>
 #include <utility>
+#include "putgd/strings/ui.h"
 namespace putgd {
 UiSession::UiSession(SessionClient& client,QObject* parent):QObject(parent),client_(client){previews_.setMaxThreadCount(1);previews_.setExpiryTimeout(1000);}
 UiSession::~UiSession(){previews_.clear();previews_.waitForDone();}
@@ -51,7 +52,7 @@ void UiSession::reloadAsync(std::function<void(Result)> callback){
 void UiSession::setShortcutRecording(bool active,QObject* receiver,std::function<void(Error)> reply){
  QPointer<QObject> guard(receiver);
  auto complete=[guard,reply=std::move(reply)](Error error){if(guard&&reply)reply(error);};
- if(!shortcutRecording_){complete({"shortcut_recording_unavailable","put.gd isn't connected. Reopen Settings from the running app.",{}});return;}
+ if(!shortcutRecording_){complete({"shortcut_recording_unavailable",putgd::strings::ui::ui_session::put_gd_isnt_connected_reopen(),{}});return;}
  shortcutRecording_(active,std::move(complete));
 }
 void UiSession::background(std::function<QJsonObject(Error&)> work,QObject* receiver,SessionClient::Reply reply){

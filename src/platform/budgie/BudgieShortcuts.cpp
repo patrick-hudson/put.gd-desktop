@@ -6,6 +6,7 @@
 #include <QDBusContext>
 #include <QDBusMessage>
 #include <QJsonArray>
+#include "putgd/strings/platform.h"
 
 namespace putgd {
 namespace {
@@ -20,15 +21,15 @@ public:
 public slots:
  Q_SCRIPTABLE void Trigger(const QString& action){
   if(owner_->trigger(action)||!calledFromDBus())return;
-  if(owner_->recording())sendErrorReply(QStringLiteral("org.putgd.App.Budgie.Error.Paused"),QStringLiteral("put.gd's hotkeys are paused while a hotkey is being recorded"));
-  else sendErrorReply(QStringLiteral("org.putgd.App.Budgie.Error.NotBound"),QStringLiteral("No put.gd hotkey is bound for this action"));
+  if(owner_->recording())sendErrorReply(QStringLiteral("org.putgd.App.Budgie.Error.Paused"),putgd::strings::platform::budgie_shortcuts::put_gds_hotkeys_are_paused());
+  else sendErrorReply(QStringLiteral("org.putgd.App.Budgie.Error.NotBound"),putgd::strings::platform::budgie_shortcuts::no_put_gd_hotkey_is());
  }
 private:
  BudgieShortcuts* owner_;
 };
 BudgieShortcuts::BudgieShortcuts(QObject* parent):QObject(parent){
  auto bus=QDBusConnection::sessionBus();
- if(!bus.isConnected())serviceError_="The session bus is unavailable";
+ if(!bus.isConnected())serviceError_=putgd::strings::platform::budgie_shortcuts::the_session_bus_is_unavailable();
  else{
   adaptor_=new BudgieTriggerAdaptor(this);
   if(!bus.registerObject(objectPath,adaptor_,QDBusConnection::ExportScriptableSlots))serviceError_="Cannot export "+objectPath+" on the session bus";
@@ -80,7 +81,7 @@ void BudgieShortcuts::rebind(){
 }
 void BudgieShortcuts::restoreShortcut(const QString& action,std::function<void(Error)> reply){
  if(backend_){backend_->restoreShortcut(action,std::move(reply));return;}
- if(reply)reply({"shortcut_unavailable","Budgie's shortcut backend isn't available.",{}});
+ if(reply)reply({"shortcut_unavailable",putgd::strings::platform::budgie_shortcuts::budgies_shortcut_backend_isnt_available(),{}});
 }
 void BudgieShortcuts::clearShortcut(const QString& action,std::function<void(Error)> reply){
  requested_[action]=QString{};

@@ -24,6 +24,7 @@
 #if defined(PUTGD_HAVE_LAYER_SHELL) && QT_VERSION >= QT_VERSION_CHECK(6,5,0)
 #include <LayerShellQt/Window>
 #include <wayland-client.h>
+#include "putgd/strings/platform.h"
 #define PUTGD_NATIVE_REGION 1
 #endif
 namespace putgd {
@@ -37,7 +38,7 @@ bool pillsReady(){return pillFonts.load()!=1;}
 class LayerShellRegionOverlay::Surface final:public QWidget {
 public:
  Surface(LayerShellRegionOverlay& owner,const CaptureFrame& frame,QScreen* screen):QWidget(nullptr,Qt::Tool|Qt::FramelessWindowHint),owner_(owner),logicalRect_(frame.logicalRect),identity_(frame.identity){
-  setFont(nativeRegionFont());setObjectName("putgd-wayland-region-overlay");setAccessibleName(owner_.recording_?"Recording region":"Capture region");describeRegion(this,{},owner_.recording_,QStringLiteral("Display %1").arg(activeScreen()+1),logicalRect_,owner_.frames_,false,owner_.outcome_);setAttribute(Qt::WA_TranslucentBackground);setScreen(screen);
+  setFont(nativeRegionFont());setObjectName("putgd-wayland-region-overlay");setAccessibleName(owner_.recording_?putgd::strings::platform::layer_shell_region_overlay::recording_region():putgd::strings::platform::layer_shell_region_overlay::capture_region());describeRegion(this,{},owner_.recording_,putgd::strings::platform::layer_shell_region_overlay::display_active_screen(activeScreen()+1),logicalRect_,owner_.frames_,false,owner_.outcome_);setAttribute(Qt::WA_TranslucentBackground);setScreen(screen);
   // Place the window on its output before the platform window exists. Qt moves a
   // top-level whose geometry centre lies on another screen to that screen, and
   // the layer surface binds the QWindow's output: a surface left at (0,0) lands
@@ -57,7 +58,7 @@ public:
  // Damage only the outline rings and pills of the previous and next state;
  // the frozen backdrop is blitted for those pixels alone and Qt Wayland
  // commits that region, not a monitor-sized buffer, per pointer event (#6).
- void updateSelection(){describeRegion(this,owner_.selection_,owner_.recording_,QStringLiteral("Display %1").arg(activeScreen()+1),owner_.frames_[activeScreen()].logicalRect,owner_.frames_,owner_.dragging_,owner_.outcome_);const auto next=chromeArea();update(painted_|next);painted_=next;}
+ void updateSelection(){describeRegion(this,owner_.selection_,owner_.recording_,putgd::strings::platform::layer_shell_region_overlay::display_active_screen(activeScreen()+1),owner_.frames_[activeScreen()].logicalRect,owner_.frames_,owner_.dragging_,owner_.outcome_);const auto next=chromeArea();update(painted_|next);painted_=next;}
  // The outline never waits for the fonts, only the pills do.
  QRegion chromeArea()const{if(!pillsReady())return selectionOutlineArea(owner_.selection_.translated(-logicalRect_.topLeft())).intersected(rect());const int own=ownScreen();QList<QRectF> displays;for(const auto& frame:std::as_const(owner_.frames_))displays.append(frame.logicalRect);return regionChromeArea(rect(),QFontMetrics(font()),owner_.selection_.translated(-logicalRect_.topLeft()),regionSizeLabel(owner_.selection_,owner_.frames_),own==owner_.hintScreen_&&owner_.hint_.visible(),regionLabelDisplay(displays,owner_.selection_)==own);}
 protected:
@@ -100,7 +101,7 @@ protected:
   case RegionKeyAction::Ignore:e->ignore();break;
   }
  }
- void closeEvent(QCloseEvent* e) override{owner_.cancel({"display_changed","The compositor dismissed a selection surface",{}});e->accept();}
+ void closeEvent(QCloseEvent* e) override{owner_.cancel({"display_changed",putgd::strings::platform::layer_shell_region_overlay::the_compositor_dismissed_a_selection(),{}});e->accept();}
 private:LayerShellRegionOverlay& owner_;QRectF logicalRect_;QString identity_;QRegion painted_;bool fresh_=true;
 };
 LayerShellRegionOverlay::LayerShellRegionOverlay(QList<CaptureFrame> frames,QObject* parent,bool recording,QString outcome,bool frozen):QObject(parent),frames_(std::move(frames)),outcome_(std::move(outcome)),recording_(recording),frozen_(frozen){}
@@ -125,13 +126,13 @@ LayerShellRegionOverlay::~LayerShellRegionOverlay(){
 }
 void LayerShellRegionOverlay::start(){
 #ifndef PUTGD_NATIVE_REGION
- cancel({"region_unavailable","This build has no region selector (requires LayerShellQt and Qt 6.5 or later).",{}});return;
+ cancel({"region_unavailable",putgd::strings::platform::layer_shell_region_overlay::build_has_no_region_selector(),{}});return;
 #else
- connect(qGuiApp,&QGuiApplication::screenAdded,this,[this]{cancel({"display_changed","Display changed during region selection",{}});});connect(qGuiApp,&QGuiApplication::screenRemoved,this,[this]{cancel({"display_changed","Display changed during region selection",{}});});
+ connect(qGuiApp,&QGuiApplication::screenAdded,this,[this]{cancel({"display_changed",putgd::strings::platform::layer_shell_region_overlay::display_changed_during_region_selection(),{}});});connect(qGuiApp,&QGuiApplication::screenRemoved,this,[this]{cancel({"display_changed",putgd::strings::platform::layer_shell_region_overlay::display_changed_during_region_selection(),{}});});
  keyboardScreen_=0;for(int i=0;i<frames_.size();++i)if(frames_[i].logicalRect.contains(QCursor::pos()))keyboardScreen_=i;
  hintScreen_=keyboardScreen_;
- for(const auto& frame:frames_){QScreen* match=nullptr;for(auto* screen:QGuiApplication::screens())if(screen->name()==frame.identity){match=screen;break;}if(!match){cancel({"display_changed","Capture output disappeared before selection",{}});return;}
-  connect(match,&QScreen::geometryChanged,this,[this]{cancel({"display_changed","Display geometry changed during region selection",{}});});connect(match,&QScreen::logicalDotsPerInchChanged,this,[this]{cancel({"display_changed","Display scale changed during region selection",{}});});connect(match,&QScreen::physicalDotsPerInchChanged,this,[this]{cancel({"display_changed","Display density changed during region selection",{}});});connect(match,&QScreen::orientationChanged,this,[this]{cancel({"display_changed","Display rotation changed during region selection",{}});});
+ for(const auto& frame:frames_){QScreen* match=nullptr;for(auto* screen:QGuiApplication::screens())if(screen->name()==frame.identity){match=screen;break;}if(!match){cancel({"display_changed",putgd::strings::platform::layer_shell_region_overlay::capture_output_disappeared_before_selection(),{}});return;}
+  connect(match,&QScreen::geometryChanged,this,[this]{cancel({"display_changed",putgd::strings::platform::layer_shell_region_overlay::display_geometry_changed_during_region(),{}});});connect(match,&QScreen::logicalDotsPerInchChanged,this,[this]{cancel({"display_changed",putgd::strings::platform::layer_shell_region_overlay::display_scale_changed_during_region(),{}});});connect(match,&QScreen::physicalDotsPerInchChanged,this,[this]{cancel({"display_changed",putgd::strings::platform::layer_shell_region_overlay::display_density_changed_during_region(),{}});});connect(match,&QScreen::orientationChanged,this,[this]{cancel({"display_changed",putgd::strings::platform::layer_shell_region_overlay::display_rotation_changed_during_region(),{}});});
   if(!addSurface(frame,match))return;
  }
  hint_.start();
@@ -141,7 +142,7 @@ bool LayerShellRegionOverlay::addSurface(const CaptureFrame& frame,QScreen* scre
  auto* surface=new Surface(*this,frame,screen);surfaces_.append(surface);surface->winId();
  // Every output needs its own selector surface; one that Qt moved elsewhere
  // would leave its head without input and map drags to the wrong output.
- if(surface->windowHandle()->screen()!=screen){cancel({"display_changed","A selection surface is not on its output",{}});return false;}
+ if(surface->windowHandle()->screen()!=screen){cancel({"display_changed",putgd::strings::platform::layer_shell_region_overlay::a_selection_surface_is_on(),{}});return false;}
  surface->show();return true;
 }
 void LayerShellRegionOverlay::surfacePainted(const void* surface){
@@ -208,7 +209,7 @@ void LayerShellRegionOverlay::dismiss(){
  // Order the capture after KWin has processed the unmaps. D-Bus and Wayland are
  // separate transports, so merely hiding the widgets is not enough.
  auto* native=qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
- if(!native){emit cancelled({"region_unavailable","Qt has no native Wayland connection",{}});return;}
+ if(!native){emit cancelled({"region_unavailable",putgd::strings::platform::layer_shell_region_overlay::qt_has_no_native_wayland(),{}});return;}
  static const wl_callback_listener listener{[](void* data,wl_callback* callback,uint32_t){
   auto* owner=static_cast<LayerShellRegionOverlay*>(data);wl_callback_destroy(callback);owner->dismissal_=nullptr;
   emit owner->selected(owner->selection_);

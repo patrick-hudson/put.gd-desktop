@@ -17,6 +17,7 @@
 #include <QTimer>
 #include <QDateTime>
 #include <QFile>
+#include "putgd/strings/ui.h"
 
 namespace putgd {
 // Native capture helpers keep the desktop family and its text enlargement.
@@ -61,14 +62,14 @@ inline QString regionInstructions(const QRectF& selection = {}, bool recording =
     const auto logical = selection.isEmpty() ? bounds : selection;
     const auto output = regionOutputSize(logical, frames);
     const auto size = output.isEmpty() ? logical.size() : QSizeF(output);
-    const auto unit = output.isEmpty() ? QStringLiteral("logical px") : QStringLiteral("px");
+    const auto unit = output.isEmpty() ? putgd::strings::ui::region_selection::logical_px() : putgd::strings::ui::region_selection::px();
     const bool selected = !selection.isEmpty();
     const bool multipleDisplays = frames.size() > 1;
-    const QString context = (multipleDisplays ? (display.isEmpty() ? QStringLiteral("Display 1") : display) + QStringLiteral(" · ") : QString())
+    const QString context = (multipleDisplays ? (display.isEmpty() ? putgd::strings::ui::region_selection::display_1() : display) + QStringLiteral(" · ") : QString())
         + (selected ? QStringLiteral("%1 × %2 %3 · ") : QStringLiteral("Entire display · %1 × %2 %3 · "))
             .arg(qRound(size.width())).arg(qRound(size.height())).arg(unit);
-    const QString accept = dragging ? (recording ? QStringLiteral("Release to choose recording area") : QStringLiteral("Release to capture")) : recording ? QStringLiteral("Enter to choose")
-                                     : QStringLiteral("Enter to capture");
+    const QString accept = dragging ? (recording ? putgd::strings::ui::region_selection::release_to_choose_recording_area() : putgd::strings::ui::region_selection::release_to_capture()) : recording ? putgd::strings::ui::region_selection::enter_to_choose()
+                                     : putgd::strings::ui::region_selection::enter_to_capture();
     const QString help = (dragging ? QString() : QStringLiteral("Drag to select · ")) + QStringLiteral("Arrows move · Shift+arrows resize")
         + (multipleDisplays ? QStringLiteral(" · Tab next display") : QString());
     return context + accept + QStringLiteral(" · Esc to cancel\n") + help
@@ -146,7 +147,7 @@ inline void describeRegion(QWidget* surface, const QRectF& selection, bool recor
 // start and fades; afterwards only a compact output-pixel size label follows the
 // selection. The full keyboard help and outcome stay in the accessible description.
 inline constexpr int regionHintHoldMs=1700,regionHintFadeMs=300;
-inline QString regionHint(){return QStringLiteral("Drag to select · Esc to cancel");}
+inline QString regionHint(){return putgd::strings::ui::region_selection::drag_to_select_esc_to();}
 inline qreal regionHintOpacity(qint64 elapsed){
     if(elapsed<=regionHintHoldMs)return 1;
     if(elapsed>=regionHintHoldMs+regionHintFadeMs)return 0;

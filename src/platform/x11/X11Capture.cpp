@@ -8,8 +8,9 @@
 #include <QPixmap>
 #include <xcb/randr.h>
 #include <cstring>
+#include "putgd/strings/platform.h"
 namespace putgd {
-namespace {using x11::reply;Error targetError(){return {"capture_target","The active window is unavailable or changed.",{}};}}
+namespace {using x11::reply;Error targetError(){return {"capture_target",putgd::strings::platform::x11_capture::the_active_window_is_unavailable(),{}};}}
 QJsonArray describeLayout(const QList<CaptureFrame>& frames){
  QJsonArray out;
  for(const auto& frame:frames)out.append(QJsonObject{{"identity",frame.identity},{"logical",QJsonArray{frame.logicalRect.x(),frame.logicalRect.y(),frame.logicalRect.width(),frame.logicalRect.height()}},{"native",QJsonArray{frame.nativeRect.x(),frame.nativeRect.y(),frame.nativeRect.width(),frame.nativeRect.height()}},{"rotation",frame.rotation}});
@@ -40,10 +41,10 @@ bool X11Capture::cinnamonCompositor(){
 xcb_atom_t X11Capture::atom(const char* name){return x11::internAtom(connection_,name);}
 QList<CaptureFrame> X11Capture::layout(Error& error) {
  QList<CaptureFrame> result;
- if(!available()){error={"capture_unavailable","X11 capture requires the Qt xcb session backend",{}};return result;}
- const auto* extension=xcb_get_extension_data(connection_,&xcb_randr_id);if(!extension||!extension->present){error={"capture_unavailable","RandR monitor discovery is unavailable",{}};return {};}
+ if(!available()){error={"capture_unavailable",putgd::strings::platform::x11_capture::x11_capture_the_qt_xcb(),{}};return result;}
+ const auto* extension=xcb_get_extension_data(connection_,&xcb_randr_id);if(!extension||!extension->present){error={"capture_unavailable",putgd::strings::platform::x11_capture::randr_monitor_discovery_is_unavailable(),{}};return {};}
  auto resources=reply(xcb_randr_get_screen_resources_current_reply(connection_,xcb_randr_get_screen_resources_current(connection_,root_),nullptr));
- if(!resources){error={"capture_geometry","Cannot discover enabled X11 outputs",{}};return {};}
+ if(!resources){error={"capture_geometry",putgd::strings::platform::x11_capture::cannot_discover_enabled_x11_outputs(),{}};return {};}
  auto outputs=xcb_randr_get_screen_resources_current_outputs(resources.get());
  for(int i=0;i<xcb_randr_get_screen_resources_current_outputs_length(resources.get());++i) {
   auto output=reply(xcb_randr_get_output_info_reply(connection_,xcb_randr_get_output_info(connection_,outputs[i],resources->config_timestamp),nullptr));
@@ -51,14 +52,14 @@ QList<CaptureFrame> X11Capture::layout(Error& error) {
   QString name=QString::fromUtf8(reinterpret_cast<const char*>(xcb_randr_get_output_info_name(output.get())),xcb_randr_get_output_info_name_length(output.get()));
   auto crtc=reply(xcb_randr_get_crtc_info_reply(connection_,xcb_randr_get_crtc_info(connection_,output->crtc,resources->config_timestamp),nullptr));if(!crtc||!crtc->width||!crtc->height)continue;
   QScreen* screen=nullptr;for(auto* s:QGuiApplication::screens())if(s->name()==name){screen=s;break;}
-  if(!screen){error={"capture_geometry","Qt and RandR monitor identities disagree",{}};return {};}
+  if(!screen){error={"capture_geometry",putgd::strings::platform::x11_capture::qt_randr_monitor_identities_disagree(),{}};return {};}
   int rotation=0;if(crtc->rotation&XCB_RANDR_ROTATION_ROTATE_90)rotation=90;else if(crtc->rotation&XCB_RANDR_ROTATION_ROTATE_180)rotation=180;else if(crtc->rotation&XCB_RANDR_ROTATION_ROTATE_270)rotation=270;
   const QRect native(crtc->x,crtc->y,crtc->width,crtc->height);const QRectF logical(screen->geometry());
   const qreal sx=native.width()/logical.width(),sy=native.height()/logical.height();
-  if(qAbs(sx-sy)>0.02){error={"capture_geometry","Unsupported inconsistent monitor coordinate scaling",{}};return {};}
+  if(qAbs(sx-sy)>0.02){error={"capture_geometry",putgd::strings::platform::x11_capture::unsupported_inconsistent_monitor_coordinate_scaling(),{}};return {};}
   result.append(CaptureFrame{name,logical,native,sx,rotation,{}});
  }
- if(result.isEmpty())error={"capture_geometry","No enabled monitors",{}};
+ if(result.isEmpty())error={"capture_geometry",putgd::strings::platform::x11_capture::no_enabled_monitors(),{}};
  return result;
 }
 QRect X11Capture::windowRect(xcb_window_t window,Error& error) {
@@ -78,10 +79,10 @@ X11Target X11Capture::freeze(const QString& action,Error& error) {
   auto active=reply(xcb_get_property_reply(connection_,xcb_get_property(connection_,0,root_,atom("_NET_ACTIVE_WINDOW"),XCB_ATOM_WINDOW,0,1),nullptr));
   if(!active||active->format!=32||xcb_get_property_value_length(active.get())!=4){error=targetError();return target;}
   memcpy(&target.window,xcb_get_property_value(active.get()),4);if(!target.window||target.window==root_){error=targetError();return target;}
-  for(auto* window:QGuiApplication::allWindows())if(window->winId()==target.window){error={"capture_target","put.gd can't capture its own window. Focus another app's window and capture again.",{}};return target;}
+  for(auto* window:QGuiApplication::allWindows())if(window->winId()==target.window){error={"capture_target",putgd::strings::platform::x11_capture::put_gd_cant_capture_its(),{}};return target;}
   const auto pid=reply(xcb_get_property_reply(connection_,xcb_get_property(connection_,0,target.window,atom("_NET_WM_PID"),XCB_ATOM_CARDINAL,0,1),nullptr));
   uint32_t owner=0;if(pid&&pid->format==32&&xcb_get_property_value_length(pid.get())==4)memcpy(&owner,xcb_get_property_value(pid.get()),4);
-  if(owner&&((uiProcess_&&qint64(owner)==uiProcess_)||x11::startedByResident(owner))){error={"capture_target","put.gd can't capture its own window. Focus another app's window and capture again.",{}};return target;}
+  if(owner&&((uiProcess_&&qint64(owner)==uiProcess_)||x11::startedByResident(owner))){error={"capture_target",putgd::strings::platform::x11_capture::put_gd_cant_capture_its(),{}};return target;}
   target.nativeWindowRect=windowRect(target.window,error);if(error)return target;
   target.logicalSelection={};
   for(const auto& f:std::as_const(target.layout)){const QRect intersection=f.nativeRect.intersected(target.nativeWindowRect);if(intersection.isEmpty())continue;
@@ -94,14 +95,14 @@ X11Target X11Capture::freeze(const QString& action,Error& error) {
   auto pointer=reply(xcb_query_pointer_reply(connection_,xcb_query_pointer(connection_,root_),nullptr));
   target.logicalSelection={};
   if(pointer&&pointer->same_screen)for(const auto& f:std::as_const(target.layout))if(f.nativeRect.contains(pointer->root_x,pointer->root_y)){target.nativeArea=f.nativeRect;target.logicalSelection=f.logicalRect;break;}
-  if(target.nativeArea.isNull())error={"capture_target","The pointer is not over a monitor",{}};
+  if(target.nativeArea.isNull())error={"capture_target",putgd::strings::platform::x11_capture::the_pointer_is_over_a(),{}};
  }
  return target;
 }
 bool X11Capture::unchanged(const X11Target& target,Error& error) {
  auto current=layout(error);if(error)return false;
- if(current.size()!=target.layout.size()){error={"display_changed","Display layout changed during capture.",{}};return false;}
- for(int i=0;i<current.size();++i){const auto& a=current[i];const auto& b=target.layout[i];if(a.identity!=b.identity||a.nativeRect!=b.nativeRect||a.logicalRect!=b.logicalRect||a.density!=b.density||a.rotation!=b.rotation){error={"display_changed","Display layout changed during capture.",{}};return false;}}
+ if(current.size()!=target.layout.size()){error={"display_changed",putgd::strings::platform::x11_capture::display_layout_changed_during_capture(),{}};return false;}
+ for(int i=0;i<current.size();++i){const auto& a=current[i];const auto& b=target.layout[i];if(a.identity!=b.identity||a.nativeRect!=b.nativeRect||a.logicalRect!=b.logicalRect||a.density!=b.density||a.rotation!=b.rotation){error={"display_changed",putgd::strings::platform::x11_capture::display_layout_changed_during_capture(),{}};return false;}}
  if(target.window&&windowRect(target.window,error)!=target.nativeWindowRect){if(!error)error=targetError();return false;}
  return !error;
 }
@@ -110,12 +111,12 @@ QList<CaptureFrame> X11Capture::frames(const X11Target& target,Error& error) {
  QList<CaptureFrame> frames=target.layout;
  // A window or one monitor needs only the outputs it lies on.
  const QRect crop=target.window?target.nativeWindowRect:target.nativeArea;
- for(auto& frame:frames){if(!crop.isNull()&&!frame.nativeRect.intersects(crop))continue;QScreen* screen=nullptr;for(auto* s:QGuiApplication::screens())if(s->name()==frame.identity){screen=s;break;}if(!screen){error={"display_changed","Monitor disappeared before capture",{}};return {};}
+ for(auto& frame:frames){if(!crop.isNull()&&!frame.nativeRect.intersects(crop))continue;QScreen* screen=nullptr;for(auto* s:QGuiApplication::screens())if(s->name()==frame.identity){screen=s;break;}if(!screen){error={"display_changed",putgd::strings::platform::x11_capture::monitor_disappeared_before_capture(),{}};return {};}
   // Qt's X11 root-window capture returns visible pixels including panels and
   // occlusion and excludes the cursor. Cinnamon region callers use the native
   // compositor scene after selection; generic X11 callers remove their surfaces.
   frame.pixels=screen->grabWindow(0).toImage();frame.pixels.setDevicePixelRatio(1);
-  if(frame.pixels.isNull()||frame.pixels.size()!=frame.nativeRect.size()){error={"capture_geometry","Native frame dimensions disagree with monitor geometry",{}};return {};}
+  if(frame.pixels.isNull()||frame.pixels.size()!=frame.nativeRect.size()){error={"capture_geometry",putgd::strings::platform::x11_capture::native_frame_dimensions_disagree_with(),{}};return {};}
  }
  if(!unchanged(target,error))return {};
  if(!crop.isNull()){

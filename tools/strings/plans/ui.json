@@ -1,0 +1,3497 @@
+{
+ "version": 2,
+ "entries": [
+  {
+   "id": "ui.about_window.wordmark",
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 115,
+   "text": "wordmark",
+   "occurrence": 1,
+   "category": "user",
+   "english": "wordmark",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.about_window.secondary",
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 116,
+   "text": "secondary",
+   "occurrence": 1,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.about_window.binding",
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 117,
+   "text": "binding",
+   "occurrence": 1,
+   "category": "user",
+   "english": "binding",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.about_window.version",
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 117,
+   "text": "version",
+   "occurrence": 1,
+   "category": "user",
+   "english": "version",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "stays literal: JSON key"
+  },
+  {
+   "id": "ui.about_window.version",
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 117,
+   "text": "version",
+   "occurrence": 2,
+   "category": "user",
+   "english": "version",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "stays literal: JSON key"
+  },
+  {
+   "id": "ui.about_window.meta",
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 125,
+   "text": "meta",
+   "occurrence": 1,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.about_window.secondary",
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 125,
+   "text": "secondary",
+   "occurrence": 2,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.about_window.version",
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 126,
+   "text": "version",
+   "occurrence": 3,
+   "category": "user",
+   "english": "version",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "stays literal: JSON key"
+  },
+  {
+   "id": "ui.about_window.version",
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 126,
+   "text": "version",
+   "occurrence": 4,
+   "category": "user",
+   "english": "version",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "stays literal: JSON key"
+  },
+  {
+   "id": "ui.dialog.put_gd",
+   "file": "src/ui/Dialog.cpp",
+   "line": 308,
+   "text": " — put.gd",
+   "occurrence": 1,
+   "category": "user",
+   "english": " — put.gd",
+   "params": [],
+   "flags": [],
+   "refuse": "compared or searched with lastIndexOf(); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.dialog.pick_screen_color",
+   "file": "src/ui/Dialog.cpp",
+   "line": 461,
+   "text": "&Pick Screen Color",
+   "occurrence": 1,
+   "category": "user",
+   "english": "&Pick Screen Color",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "compared: code reads its own text; selfparse: code reads this text; replace that with codes or state first",
+   "count": 1
+  },
+  {
+   "id": "ui.dialog.add_to_custom_colors",
+   "file": "src/ui/Dialog.cpp",
+   "line": 462,
+   "text": "&Add to Custom Colors",
+   "occurrence": 1,
+   "category": "user",
+   "english": "&Add to Custom Colors",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "compared: code reads its own text; selfparse: code reads this text; replace that with codes or state first",
+   "count": 1
+  },
+  {
+   "id": "ui.file_dialog.n1023_9_kb",
+   "file": "src/ui/FileDialog.cpp",
+   "line": 256,
+   "text": "1023.9 KB",
+   "occurrence": 1,
+   "category": "user",
+   "english": "1023.9 KB",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: column width probe, never shown"
+  },
+  {
+   "id": "ui.file_dialog.mp4_video_file",
+   "file": "src/ui/FileDialog.cpp",
+   "line": 257,
+   "text": "MP4 video file",
+   "occurrence": 1,
+   "category": "user",
+   "english": "MP4 video file",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: column width probe, never shown"
+  },
+  {
+   "id": "ui.main_window.meta",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 79,
+   "text": "meta",
+   "occurrence": 1,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.main_window.scrolling_capture_is_unavailable",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 136,
+   "text": "Scrolling capture is unavailable: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Scrolling capture is unavailable: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.copy_text_is_unavailable",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 138,
+   "text": "Copy text is unavailable",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Copy text is unavailable",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %)",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.is_unavailable_on_desktop",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 146,
+   "text": " is unavailable on this desktop",
+   "occurrence": 1,
+   "category": "user",
+   "english": " is unavailable on this desktop",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.in_copy_texts_menu",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 195,
+   "text": " (in Copy text's menu): ",
+   "occurrence": 1,
+   "category": "user",
+   "english": " (in Copy text's menu): ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.in_upload_clipboards_menu",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 195,
+   "text": " (in Upload clipboard's menu): ",
+   "occurrence": 1,
+   "category": "user",
+   "english": " (in Upload clipboard's menu): ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.quiet",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 198,
+   "text": "quiet",
+   "occurrence": 1,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 5,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.main_window.quiet",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 264,
+   "text": "quiet",
+   "occurrence": 2,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 5,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.main_window.quiet",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 277,
+   "text": "quiet",
+   "occurrence": 3,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 5,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.main_window.meta",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 301,
+   "text": "meta",
+   "occurrence": 2,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.main_window.quiet",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 306,
+   "text": "quiet",
+   "occurrence": 4,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 5,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.main_window.release_on_github",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 309,
+   "text": " release on GitHub",
+   "occurrence": 1,
+   "category": "user",
+   "english": " release on GitHub",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.open_the_v",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 309,
+   "text": "Open the v",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Open the v",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %)",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.put_gd_version",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 309,
+   "text": "put.gd version ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "put.gd version ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.open_settings_general_updates_to",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 321,
+   "text": "Open Settings → General → Updates to view put.gd ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Open Settings → General → Updates to view put.gd ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.latest",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 321,
+   "text": "latest",
+   "occurrence": 1,
+   "category": "user",
+   "english": "latest",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "stays literal: JSON key"
+  },
+  {
+   "id": "ui.main_window.update_available_put_gd",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 322,
+   "text": "Update available: put.gd ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Update available: put.gd ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.latest",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 322,
+   "text": "latest",
+   "occurrence": 2,
+   "category": "user",
+   "english": "latest",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "stays literal: JSON key"
+  },
+  {
+   "id": "ui.main_window.meta",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 339,
+   "text": "meta",
+   "occurrence": 3,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.main_window.meta",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 342,
+   "text": "meta",
+   "occurrence": 4,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.main_window.quiet",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 460,
+   "text": "quiet",
+   "occurrence": 5,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 5,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.main_window.wait_seconds_before_captures_hotkeys_2",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 464,
+   "text": "Wait %1 seconds before captures (hotkeys capture immediately)",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Wait %1 seconds before captures (hotkeys capture immediately)",
+   "params": [],
+   "flags": [
+    "plural-candidate"
+   ],
+   "refuse": "placeholders filled somewhere else (no .arg() here)",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.wait_seconds_before_captures_hotkeys",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 464,
+   "text": "Wait %1 seconds before captures (hotkeys wait too)",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Wait %1 seconds before captures (hotkeys wait too)",
+   "params": [],
+   "flags": [
+    "plural-candidate"
+   ],
+   "refuse": "placeholders filled somewhere else (no .arg() here)",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.scrolling_capture_recording_never_wait",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 465,
+   "text": ". Scrolling capture and recording never wait.",
+   "occurrence": 1,
+   "category": "user",
+   "english": ". Scrolling capture and recording never wait.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.unfinished_album_album_items_items",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 493,
+   "text": "Unfinished album: %1 %2, not shared yet. Select to continue it.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Unfinished album: %{album_items} %{items}, not shared yet. Select to continue it.",
+   "params": [
+    {
+     "name": "album_items",
+     "type": "string",
+     "expr": "albumItems",
+     "qt": "%1"
+    },
+    {
+     "name": "items",
+     "type": "string",
+     "expr": "albumItems==1?\"item\":\"items\"",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "glued: .arg() holds a literal fragment; glued: placeholders side by side carry sentence pieces; plural: needs one and other forms",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.copy_image_from_region_still",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 508,
+   "text": " Copy image from region still works from this button's menu.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Copy image from region still works from this button's menu.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.existing_images_can_still_be",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 508,
+   "text": " Existing images can still be edited.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Existing images can still be edited.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.upload_files_in_buttons_menu",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 508,
+   "text": " Upload files… in this button's menu goes where the file manager's Upload with put.gd goes.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Upload files… in this button's menu goes where the file manager's Upload with put.gd goes.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.region_capture_unavailable",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 508,
+   "text": "Region capture unavailable: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Region capture unavailable: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.unavailable",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 508,
+   "text": "Unavailable: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Unavailable: ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 3
+  },
+  {
+   "id": "ui.main_window.unavailable",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 508,
+   "text": "Unavailable: ",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Unavailable: ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 3
+  },
+  {
+   "id": "ui.main_window.unavailable",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 508,
+   "text": "Unavailable: ",
+   "occurrence": 3,
+   "category": "user",
+   "english": "Unavailable: ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 3
+  },
+  {
+   "id": "ui.main_window.output",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 509,
+   "text": "\nOutput: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "\nOutput: ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.copy_image_from_region_still_2",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 518,
+   "text": "Copy image from region still works from this button's menu.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Copy image from region still works from this button's menu.",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.opens_settings_save_share",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 526,
+   "text": " Opens Settings → Save & share.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Opens Settings → Save & share.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.choose_an_output",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 526,
+   "text": "Choose an output for ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Choose an output for ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.main_window.couldnt_open_the_file_chooser",
+   "file": "src/ui/MainWindow.cpp",
+   "line": 586,
+   "text": "Couldn't open the file chooser",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Couldn't open the file chooser",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %)",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.size_more",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 60,
+   "text": " and %1 more",
+   "occurrence": 1,
+   "category": "user",
+   "english": " and %{size} more",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "list.size()-3",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.n1_item",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 62,
+   "text": "1 item",
+   "occurrence": 1,
+   "category": "user",
+   "english": "1 item",
+   "params": [],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "plural: needs one and other forms",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.text_label",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 64,
+   "text": "…",
+   "occurrence": 1,
+   "category": "user",
+   "english": "…",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.n64_mb",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 87,
+   "text": "64 MB",
+   "occurrence": 1,
+   "category": "user",
+   "english": "64 MB",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: a fragment passed to .arg()",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.over_the_mb_album_limit",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 87,
+   "text": "over the %1 album limit",
+   "occurrence": 1,
+   "category": "user",
+   "english": "over the %{mb} album limit",
+   "params": [
+    {
+     "name": "mb",
+     "type": "string",
+     "expr": "limit>0?HistoryModel::fileSize(limit):QStringLiteral(\"64 MB\")",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.body",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 166,
+   "text": "body",
+   "occurrence": 1,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.page_composer.danger",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 166,
+   "text": "danger",
+   "occurrence": 1,
+   "category": "user",
+   "english": "danger",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.page_composer.secondary",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 166,
+   "text": "secondary",
+   "occurrence": 1,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 13,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.page_composer.body",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 205,
+   "text": "body",
+   "occurrence": 2,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.page_composer.secondary",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 205,
+   "text": "secondary",
+   "occurrence": 2,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 13,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.page_composer.secondary",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 232,
+   "text": "secondary",
+   "occurrence": 3,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 13,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.page_composer.secondary",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 240,
+   "text": "secondary",
+   "occurrence": 4,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 13,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.page_composer.secondary",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 246,
+   "text": "secondary",
+   "occurrence": 5,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 13,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.page_composer.danger",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 247,
+   "text": "danger",
+   "occurrence": 2,
+   "category": "user",
+   "english": "danger",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.page_composer.danger",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 270,
+   "text": "danger",
+   "occurrence": 3,
+   "category": "user",
+   "english": "danger",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.page_composer.secondary",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 270,
+   "text": "secondary",
+   "occurrence": 6,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 13,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.page_composer.secondary",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 276,
+   "text": "secondary",
+   "occurrence": 7,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 13,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.page_composer.caption_item_index_name",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 280,
+   "text": "Caption for item %1, %2",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Caption for item %{index}, %{name}",
+   "params": [
+    {
+     "name": "index",
+     "type": "string",
+     "expr": "index+1",
+     "qt": "%1"
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "expr": "name",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.the_local_copy_moved_so",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 286,
+   "text": "The local copy moved, so it can't go in an album.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "The local copy moved, so it can't go in an album.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.the_local_copy_changed_since",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 287,
+   "text": "The local copy changed since it was captured, so it can't go in an album.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "The local copy changed since it was captured, so it can't go in an album.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.the_redacted_copy_made_album",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 288,
+   "text": "The redacted copy made for this album was cleaned up, and put.gd never uses the original instead.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "The redacted copy made for this album was cleaned up, and put.gd never uses the original instead.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.the_covered_copy_of_name",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 292,
+   "text": "The covered copy of %1 couldn't be saved, so it can't go in an album. Remove it, or add the item again to cover it again.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "The covered copy of %{name} couldn't be saved, so it can't go in an album. Remove it, or add the item again to cover it again.",
+   "params": [
+    {
+     "name": "name",
+     "type": "string",
+     "expr": "name",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.put_gd_keeps_uploaded_files",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 293,
+   "text": "put.gd keeps uploaded files for %1 days unless Keep a local copy is on, and can't download them back.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "put.gd keeps uploaded files for %{failed_artifact_days} days unless Keep a local copy is on, and can't download them back.",
+   "params": [
+    {
+     "name": "failed_artifact_days",
+     "type": "string",
+     "expr": "composer_->session_.document().value(\"retention\").toObject().value(\"failedArtifactDays\").toInt(7)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued",
+    "plural-candidate"
+   ],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.item_index_name",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 306,
+   "text": "item %1, %2",
+   "occurrence": 1,
+   "category": "user",
+   "english": "item %{index}, %{name}",
+   "params": [
+    {
+     "name": "index",
+     "type": "string",
+     "expr": "index+1",
+     "qt": "%1"
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "expr": "name",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.drag",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 307,
+   "text": "Drag ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Drag ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.move_down",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 307,
+   "text": "Move down, ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Move down, ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.move_up",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 307,
+   "text": "Move up, ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Move up, ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.remove",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 307,
+   "text": "Remove ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Remove ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 6
+  },
+  {
+   "id": "ui.page_composer.secondary",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 433,
+   "text": "secondary",
+   "occurrence": 8,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 13,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.page_composer.secondary",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 437,
+   "text": "secondary",
+   "occurrence": 9,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 13,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.page_composer.secondary",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 445,
+   "text": "secondary",
+   "occurrence": 10,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 13,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.page_composer.secondary",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 461,
+   "text": "secondary",
+   "occurrence": 11,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 13,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.page_composer.secondary",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 464,
+   "text": "secondary",
+   "occurrence": 12,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 13,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.page_composer.your_edits_are_kept",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 599,
+   "text": " Your edits are kept.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Your edits are kept.",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.the_album_changed",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 599,
+   "text": "The album changed.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "The album changed.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %)",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.size_left_out_out",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 607,
+   "text": "%1 left out: %2.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{size} left out: %{out}.",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "out.size()",
+     "qt": "%1"
+    },
+    {
+     "name": "out",
+     "type": "string",
+     "expr": "out.join(\", \")",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.albums_hold_50_items_size",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 609,
+   "text": "Albums hold 50 items. %1 %2 added: %3.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Albums hold 50 items. %{size} %{t} added: %{over}.",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "over.size()",
+     "qt": "%1"
+    },
+    {
+     "name": "t",
+     "type": "int",
+     "expr": "over.size()==1?\"wasn't\":\"weren't\"",
+     "qt": "%2"
+    },
+    {
+     "name": "over",
+     "type": "string",
+     "expr": "names(over)",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "glued: .arg() holds a literal fragment; glued: placeholders side by side carry sentence pieces; plural: needs one and other forms",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.remove_item_put_gd",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 719,
+   "text": "Remove item — put.gd",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Remove item — put.gd",
+   "params": [],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "plural: needs one and other forms",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.remove_item_its_caption_is",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 719,
+   "text": "Remove this item?\nIts caption is lost.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Remove this item?\nIts caption is lost.",
+   "params": [],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "plural: needs one and other forms",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.passphrase",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 761,
+   "text": "passphrase",
+   "occurrence": 1,
+   "category": "user",
+   "english": "passphrase",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: encryption mode code",
+   "count": 10
+  },
+  {
+   "id": "ui.page_composer.none_of_your_destinations_can",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 806,
+   "text": "None of your destinations can show an album. Albums need an S3, Cloudflare R2, Backblaze B2, WebDAV or custom uploader destination, or SFTP with a Link address.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "None of your destinations can show an album. Albums need an S3, Cloudflare R2, Backblaze B2, WebDAV or custom uploader destination, or SFTP with a Link address.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.cant_show_an_album",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 813,
+   "text": " can't show an album.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " can't show an album.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.run_test_upload_link_name",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 814,
+   "text": "Run Test upload and link for %1. It must pass before you can share an album.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Run Test upload and link for %{name}. It must pass before you can share an album.",
+   "params": [
+    {
+     "name": "name",
+     "type": "string",
+     "expr": "name",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.passphrase",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 819,
+   "text": "passphrase",
+   "occurrence": 2,
+   "category": "user",
+   "english": "passphrase",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: encryption mode code",
+   "count": 10
+  },
+  {
+   "id": "ui.page_composer.passphrase",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 819,
+   "text": "passphrase",
+   "occurrence": 3,
+   "category": "user",
+   "english": "passphrase",
+   "params": [],
+   "flags": [],
+   "count": 10,
+   "refuse": "stays literal: encryption mode code"
+  },
+  {
+   "id": "ui.page_composer.sized_is_over_limit_name",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 842,
+   "text": "%1 is over %2, so it can't go in an album. Share it on its own.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{sized} is over %{limit_name}, so it can't go in an album. Share it on its own.",
+   "params": [
+    {
+     "name": "sized",
+     "type": "string",
+     "expr": "sized.first()",
+     "qt": "%1"
+    },
+    {
+     "name": "limit_name",
+     "type": "string",
+     "expr": "limitName",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "refuse": "plural: needs one and other forms; glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.sized_are_over_limit_name",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 843,
+   "text": "%1 are over %2, so they can't go in an album. Share them on their own.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{sized} are over %{limit_name}, so they can't go in an album. Share them on their own.",
+   "params": [
+    {
+     "name": "sized",
+     "type": "string",
+     "expr": "names(sized)",
+     "qt": "%1"
+    },
+    {
+     "name": "limit_name",
+     "type": "string",
+     "expr": "limitName",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.remove",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 845,
+   "text": "Remove ",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Remove ",
+   "params": [],
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); plural: needs one and other forms; glued: starts or ends with whitespace",
+   "count": 6
+  },
+  {
+   "id": "ui.page_composer.remove",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 845,
+   "text": "Remove ",
+   "occurrence": 3,
+   "category": "user",
+   "english": "Remove ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 6
+  },
+  {
+   "id": "ui.page_composer.share_the_recording_on_its",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 861,
+   "text": " Or share the recording on its own.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Or share the recording on its own.",
+   "params": [],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "plural: needs one and other forms; glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.share_the_recordings_on_their",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 861,
+   "text": " Or share the recordings on their own.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Or share the recordings on their own.",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.remove",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 864,
+   "text": "Remove ",
+   "occurrence": 4,
+   "category": "user",
+   "english": "Remove ",
+   "params": [],
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); plural: needs one and other forms; glued: starts or ends with whitespace",
+   "count": 6
+  },
+  {
+   "id": "ui.page_composer.remove",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 865,
+   "text": "Remove ",
+   "occurrence": 5,
+   "category": "user",
+   "english": "Remove ",
+   "params": [],
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); plural: needs one and other forms; glued: starts or ends with whitespace",
+   "count": 6
+  },
+  {
+   "id": "ui.page_composer.remove",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 865,
+   "text": "Remove ",
+   "occurrence": 6,
+   "category": "user",
+   "english": "Remove ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 6
+  },
+  {
+   "id": "ui.page_composer.the_captions_names_are_too",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 874,
+   "text": "The captions and names are too long for one album. Shorten some captions.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "The captions and names are too long for one album. Shorten some captions.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.list_was_uploaded_how",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 887,
+   "text": "%1 was uploaded %2.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{list} was uploaded %{how}.",
+   "params": [
+    {
+     "name": "list",
+     "type": "string",
+     "expr": "list.first()",
+     "qt": "%1"
+    },
+    {
+     "name": "how",
+     "type": "string",
+     "expr": "how",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "plural: needs one and other forms",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.album_isnt_encrypted_anyone_with",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 889,
+   "text": "This album isn't encrypted. Anyone with the link can open it. ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "This album isn't encrypted. Anyone with the link can open it. ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.passphrase",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 892,
+   "text": "passphrase",
+   "occurrence": 4,
+   "category": "user",
+   "english": "passphrase",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: encryption mode code",
+   "count": 10
+  },
+  {
+   "id": "ui.page_composer.fallback_cant_show_an_album",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 897,
+   "text": "%1 can't show an album, so this album goes to %2.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{fallback} can't show an album, so this album goes to %{name}.",
+   "params": [
+    {
+     "name": "fallback",
+     "type": "string",
+     "expr": "destinationName(fallback)",
+     "qt": "%1"
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "expr": "name",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.uploader_has_no_deletion_url",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 898,
+   "text": "This uploader has no deletion URL, so put.gd can't delete the album later.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "This uploader has no deletion URL, so put.gd can't delete the album later.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.adding_1_image",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 902,
+   "text": "Adding 1 image…",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Adding 1 image…",
+   "params": [],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "plural: needs one and other forms",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.the_caption_lost_captions_couldnt",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 908,
+   "text": "The caption for %1 couldn't be kept; that item was removed.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "The caption for %{lost_captions} couldn't be kept; that item was removed.",
+   "params": [
+    {
+     "name": "lost_captions",
+     "type": "string",
+     "expr": "lostCaptions_.first()",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "plural: needs one and other forms",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.passphrase",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 918,
+   "text": "passphrase",
+   "occurrence": 5,
+   "category": "user",
+   "english": "passphrase",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: encryption mode code",
+   "count": 10
+  },
+  {
+   "id": "ui.page_composer.passphrase",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 929,
+   "text": "passphrase",
+   "occurrence": 6,
+   "category": "user",
+   "english": "passphrase",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: encryption mode code",
+   "count": 10
+  },
+  {
+   "id": "ui.page_composer.passphrase",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 973,
+   "text": "passphrase",
+   "occurrence": 7,
+   "category": "user",
+   "english": "passphrase",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: encryption mode code",
+   "count": 10
+  },
+  {
+   "id": "ui.page_composer.passphrase",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 973,
+   "text": "passphrase",
+   "occurrence": 8,
+   "category": "user",
+   "english": "passphrase",
+   "params": [],
+   "flags": [],
+   "count": 10,
+   "refuse": "stays literal: encryption mode code"
+  },
+  {
+   "id": "ui.page_composer.no_items_yet_add_images",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 978,
+   "text": "No items yet. Add images, or select items in History and choose Add to unfinished album.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "No items yet. Add images, or select items in History and choose Add to unfinished album.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.no_items_yet_add_images_2",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 978,
+   "text": "No items yet. Add images, or select items in History and choose Make an album.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "No items yet. Add images, or select items in History and choose Make an album.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.from",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 985,
+   "text": " · from ",
+   "occurrence": 1,
+   "category": "user",
+   "english": " · from ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.cant_show_pages",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1011,
+   "text": " (can't show pages)",
+   "occurrence": 1,
+   "category": "user",
+   "english": " (can't show pages)",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.check_failed",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1013,
+   "text": " (check failed)",
+   "occurrence": 1,
+   "category": "user",
+   "english": " (check failed)",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.checked",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1013,
+   "text": " (not checked)",
+   "occurrence": 1,
+   "category": "user",
+   "english": " (not checked)",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.passphrase",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1022,
+   "text": "passphrase",
+   "occurrence": 9,
+   "category": "user",
+   "english": "passphrase",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: encryption mode code",
+   "count": 10
+  },
+  {
+   "id": "ui.page_composer.secondary",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1027,
+   "text": "secondary",
+   "occurrence": 13,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 13,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.page_composer.encrypt_album_opening_it_needs",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1029,
+   "text": "Encrypt this album. Opening it needs the full link and the passphrase",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Encrypt this album. Opening it needs the full link and the passphrase",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.passphrase",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1029,
+   "text": "passphrase",
+   "occurrence": 10,
+   "category": "user",
+   "english": "passphrase",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: encryption mode code",
+   "count": 10
+  },
+  {
+   "id": "ui.page_composer.off",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1030,
+   "text": "Off",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Off",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.upload_size_encrypt_on_albums",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1033,
+   "text": "Upload size: %1 (albums store content as text)",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Upload size: %{encrypt_on} (albums store content as text)",
+   "params": [
+    {
+     "name": "encrypt_on",
+     "type": "string",
+     "expr": "sizeText(uploadBytes(draft_.value(\"title\").toString(),total,encryptOn()))",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.check_it_then_select_share",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1220,
+   "text": "Check it, then select Share again.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Check it, then select Share again.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 2
+  },
+  {
+   "id": "ui.page_composer.the_album_changed_check_it",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1221,
+   "text": "The album changed. Check it, then select Share again.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "The album changed. Check it, then select Share again.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 2
+  },
+  {
+   "id": "ui.page_composer.the_album_hasnt_loaded_yet",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1256,
+   "text": "The album hasn't loaded yet. Wait a moment, then try again.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "The album hasn't loaded yet. Wait a moment, then try again.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.discard_album_its_title_captions",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1261,
+   "text": "Discard this album?\nIts title and captions are lost.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Discard this album?\nIts title and captions are lost.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.images_are_still_being_added",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1263,
+   "text": "Images are still being added to the album. Wait for them, then try again.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Images are still being added to the album. Wait for them, then try again.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 2
+  },
+  {
+   "id": "ui.page_composer.the_album_changed_since_it",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1271,
+   "text": "The album changed since it was confirmed. Check it, then discard it again.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "The album changed since it was confirmed. Check it, then discard it again.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.the_album_changed_check_it_2",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1281,
+   "text": "The album changed. Check it, then discard it again.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "The album changed. Check it, then discard it again.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 2
+  },
+  {
+   "id": "ui.page_composer.the_album_changed_check_it_2",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1296,
+   "text": "The album changed. Check it, then discard it again.",
+   "occurrence": 2,
+   "category": "user",
+   "english": "The album changed. Check it, then discard it again.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 2
+  },
+  {
+   "id": "ui.page_composer.encrypt_choice",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1315,
+   "text": "Encrypt choice",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Encrypt choice",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.the_albums_what_changed_before",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1319,
+   "text": "The album's %1 changed before it was shared. Check it, then select Share again.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "The album's %{what} changed before it was shared. Check it, then select Share again.",
+   "params": [
+    {
+     "name": "what",
+     "type": "string",
+     "expr": "what",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.the_album_changed_it_was",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1320,
+   "text": "The album changed while it was being shared. Check it, then share again.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "The album changed while it was being shared. Check it, then share again.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.check_it_then_select_share",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1332,
+   "text": "Check it, then select Share again.",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Check it, then select Share again.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 2
+  },
+  {
+   "id": "ui.page_composer.the_album_changed_check_it",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1333,
+   "text": "The album changed. Check it, then select Share again.",
+   "occurrence": 2,
+   "category": "user",
+   "english": "The album changed. Check it, then select Share again.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 2
+  },
+  {
+   "id": "ui.page_composer.edit_album",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1359,
+   "text": "Edit album",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Edit album",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: a fragment passed to .arg()",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.edit_as_album",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1359,
+   "text": "Edit as new album",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Edit as new album",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: a fragment passed to .arg()",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.share_discard_the_unfinished_album",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1359,
+   "text": "Share or discard the unfinished album first, then select %1 again.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Share or discard the unfinished album first, then select %{album} again.",
+   "params": [
+    {
+     "name": "album",
+     "type": "string",
+     "expr": "shared?\"Edit as new album\":\"Edit album\"",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "ui.page_composer.images_are_still_being_added",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1484,
+   "text": "Images are still being added to the album. Wait for them, then try again.",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Images are still being added to the album. Wait for them, then try again.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 2
+  },
+  {
+   "id": "ui.page_composer.remove_item_its_caption_is_2",
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1503,
+   "text": "Remove this item? Its caption is lost.",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Remove this item? Its caption is lost.",
+   "params": [],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "plural: needs one and other forms",
+   "count": 2
+  },
+  {
+   "id": "ui.preview_reader.png",
+   "file": "src/ui/PreviewReader.cpp",
+   "line": 12,
+   "text": "png",
+   "occurrence": 1,
+   "category": "user",
+   "english": "png",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: image format name"
+  },
+  {
+   "id": "ui.qr_code_window.put_gd",
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 41,
+   "text": " — put.gd",
+   "occurrence": 1,
+   "category": "user",
+   "english": " — put.gd",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.qr_code_window.qr_code",
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 41,
+   "text": "QR code: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "QR code: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.qr_code_window.meta",
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 47,
+   "text": "meta",
+   "occurrence": 1,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.qr_code_window.meta",
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 48,
+   "text": "meta",
+   "occurrence": 2,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.qr_code_window.copied",
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 67,
+   "text": "copied",
+   "occurrence": 1,
+   "category": "user",
+   "english": "copied",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "stays literal: copy status code"
+  },
+  {
+   "id": "ui.qr_code_window.copied",
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 69,
+   "text": "copied",
+   "occurrence": 2,
+   "category": "user",
+   "english": "copied",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: copy status code",
+   "count": 2
+  },
+  {
+   "id": "ui.qr_code_window.suppressed",
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 69,
+   "text": "suppressed",
+   "occurrence": 1,
+   "category": "user",
+   "english": "suppressed",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: copy status code",
+   "count": 1
+  },
+  {
+   "id": "ui.qr_code_window.qr_code_png",
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 75,
+   "text": " QR code.png",
+   "occurrence": 1,
+   "category": "user",
+   "english": " QR code.png",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.region_selection.text_label",
+   "file": "src/ui/RegionSelection.h",
+   "line": 68,
+   "text": "%1 × %2 %3 · ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%1 × %2 %3 · ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: placeholders side by side carry sentence pieces; placeholders filled somewhere else (no .arg() here); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.region_selection.entire_display",
+   "file": "src/ui/RegionSelection.h",
+   "line": 68,
+   "text": "Entire display · %1 × %2 %3 · ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Entire display · %1 × %2 %3 · ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: placeholders side by side carry sentence pieces; placeholders filled somewhere else (no .arg() here); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.region_selection.arrows_move_shift_arrows_resize",
+   "file": "src/ui/RegionSelection.h",
+   "line": 72,
+   "text": "Arrows move · Shift+arrows resize",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Arrows move · Shift+arrows resize",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "ui.region_selection.drag_to_select",
+   "file": "src/ui/RegionSelection.h",
+   "line": 72,
+   "text": "Drag to select · ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Drag to select · ",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.region_selection.tab_next_display",
+   "file": "src/ui/RegionSelection.h",
+   "line": 73,
+   "text": " · Tab next display",
+   "occurrence": 1,
+   "category": "user",
+   "english": " · Tab next display",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.region_selection.esc_to_cancel",
+   "file": "src/ui/RegionSelection.h",
+   "line": 74,
+   "text": " · Esc to cancel\n",
+   "occurrence": 1,
+   "category": "user",
+   "english": " · Esc to cancel\n",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.region_selection.start_recording_comes_next",
+   "file": "src/ui/RegionSelection.h",
+   "line": 75,
+   "text": "\nStart recording comes next",
+   "occurrence": 1,
+   "category": "user",
+   "english": "\nStart recording comes next",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.region_selection.no_region_selected",
+   "file": "src/ui/RegionSelection.h",
+   "line": 79,
+   "text": "No region selected.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "No region selected.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.region_selection.region_width_height_at_x",
+   "file": "src/ui/RegionSelection.h",
+   "line": 80,
+   "text": "Region %1 × %2 at %3, %4.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Region %{width} × %{height} at %{x}, %{y}.",
+   "params": [
+    {
+     "name": "width",
+     "type": "string",
+     "expr": "selection.width()",
+     "qt": "%1"
+    },
+    {
+     "name": "height",
+     "type": "string",
+     "expr": "selection.height()",
+     "qt": "%2"
+    },
+    {
+     "name": "x",
+     "type": "string",
+     "expr": "selection.x()",
+     "qt": "%3"
+    },
+    {
+     "name": "y",
+     "type": "string",
+     "expr": "selection.y()",
+     "qt": "%4"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "ui.sensitive_prompt.put_gd_already_covered_covers",
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 79,
+   "text": "put.gd already covered %1.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "put.gd already covered %{covers}.",
+   "params": [
+    {
+     "name": "covers",
+     "type": "string",
+     "expr": "covers",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "ui.sensitive_prompt.it_hasnt_been_uploaded",
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 82,
+   "text": " It hasn't been uploaded.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " It hasn't been uploaded.",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.sensitive_prompt.nothing_has_been_uploaded_yet",
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 82,
+   "text": " Nothing has been uploaded yet.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Nothing has been uploaded yet.",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.sensitive_prompt.album_hasnt_been_shared_yet",
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 82,
+   "text": " This album hasn't been shared yet.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " This album hasn't been shared yet.",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.sensitive_prompt.body",
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 83,
+   "text": "body",
+   "occurrence": 1,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.sensitive_prompt.meta",
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 88,
+   "text": "meta",
+   "occurrence": 1,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.sensitive_prompt.redact_upload_upload_anyway_accepts",
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 90,
+   "text": " · Redact and upload or Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " · Redact and upload or Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files.",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.sensitive_prompt.upload_anyway_accepts_file_checks",
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 90,
+   "text": " · Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " · Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files.",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.sensitive_prompt.meta",
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 92,
+   "text": "meta",
+   "occurrence": 2,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.sensitive_prompt.row",
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 92,
+   "text": "row",
+   "occurrence": 1,
+   "category": "user",
+   "english": "row",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: layout identity",
+   "count": 2
+  },
+  {
+   "id": "ui.sensitive_prompt.secondary",
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 100,
+   "text": "secondary",
+   "occurrence": 1,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.sensitive_prompt.secondary",
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 108,
+   "text": "secondary",
+   "occurrence": 2,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.sensitive_prompt.meta",
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 110,
+   "text": "meta",
+   "occurrence": 3,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.sensitive_prompt.row",
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 114,
+   "text": "row",
+   "occurrence": 2,
+   "category": "user",
+   "english": "row",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: layout identity",
+   "count": 2
+  },
+  {
+   "id": "ui.sensitive_prompt.secondary",
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 161,
+   "text": "secondary",
+   "occurrence": 3,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.too_large_prompt.put_gd_cant_check_an",
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 42,
+   "text": " put.gd can't check an image this large for sensitive text.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " put.gd can't check an image this large for sensitive text.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.too_large_prompt.body",
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 66,
+   "text": "body",
+   "occurrence": 1,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.too_large_prompt.secondary",
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 70,
+   "text": "secondary",
+   "occurrence": 1,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.too_large_prompt.secondary",
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 74,
+   "text": "secondary",
+   "occurrence": 2,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.too_large_prompt.meta",
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 76,
+   "text": "meta",
+   "occurrence": 1,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.too_large_prompt.secondary",
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 110,
+   "text": "secondary",
+   "occurrence": 3,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: typography or button role token",
+   "count": 3
+  },
+  {
+   "id": "ui.too_large_prompt.couldnt_save_the_copy",
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 112,
+   "text": "Couldn't save the copy: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Couldn't save the copy: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.too_large_prompt.saved",
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 113,
+   "text": "Saved ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Saved ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.too_large_prompt.png",
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 138,
+   "text": "png",
+   "occurrence": 1,
+   "category": "user",
+   "english": "png",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: image format name"
+  },
+  {
+   "id": "ui.ui.span",
+   "file": "src/ui/Ui.cpp",
+   "line": 83,
+   "text": "\"> · </span>",
+   "occurrence": 1,
+   "category": "user",
+   "english": "\"> · </span>",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "ui.ui.span_style_color",
+   "file": "src/ui/Ui.cpp",
+   "line": 83,
+   "text": "<span style=\"color:",
+   "occurrence": 1,
+   "category": "user",
+   "english": "<span style=\"color:",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %)",
+   "count": 1
+  },
+  {
+   "id": "ui.ui.quiet",
+   "file": "src/ui/Ui.cpp",
+   "line": 112,
+   "text": "quiet",
+   "occurrence": 1,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: typography or button role token",
+   "count": 12
+  },
+  {
+   "id": "ui.ui.quiet",
+   "file": "src/ui/Ui.cpp",
+   "line": 182,
+   "text": "quiet",
+   "occurrence": 2,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: typography or button role token",
+   "count": 12
+  },
+  {
+   "id": "ui.ui.quiet",
+   "file": "src/ui/Ui.cpp",
+   "line": 200,
+   "text": "quiet",
+   "occurrence": 3,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: typography or button role token",
+   "count": 12
+  },
+  {
+   "id": "ui.ui.quiet",
+   "file": "src/ui/Ui.cpp",
+   "line": 207,
+   "text": "quiet",
+   "occurrence": 4,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.ui.quiet",
+   "file": "src/ui/Ui.cpp",
+   "line": 208,
+   "text": "quiet",
+   "occurrence": 5,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.ui.advanced",
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "text": "Advanced",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Advanced",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "stays literal for now: railWidth measures the History and Settings rail labels, which other areas own; point it at their accessors at integration"
+  },
+  {
+   "id": "ui.ui.all_items",
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "text": "All items",
+   "occurrence": 1,
+   "category": "user",
+   "english": "All items",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal for now: railWidth measures the History and Settings rail labels, which other areas own; point it at their accessors at integration"
+  },
+  {
+   "id": "ui.ui.capture",
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "text": "Capture",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Capture",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "stays literal for now: railWidth measures the History and Settings rail labels, which other areas own; point it at their accessors at integration"
+  },
+  {
+   "id": "ui.ui.failed_uploads",
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "text": "Failed uploads",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Failed uploads",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal for now: railWidth measures the History and Settings rail labels, which other areas own; point it at their accessors at integration"
+  },
+  {
+   "id": "ui.ui.general",
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "text": "General",
+   "occurrence": 1,
+   "category": "user",
+   "english": "General",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "stays literal for now: railWidth measures the History and Settings rail labels, which other areas own; point it at their accessors at integration"
+  },
+  {
+   "id": "ui.ui.hotkeys",
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "text": "Hotkeys",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Hotkeys",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "stays literal for now: railWidth measures the History and Settings rail labels, which other areas own; point it at their accessors at integration"
+  },
+  {
+   "id": "ui.ui.images",
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "text": "Images",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Images",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "stays literal for now: railWidth measures the History and Settings rail labels, which other areas own; point it at their accessors at integration"
+  },
+  {
+   "id": "ui.ui.other_files",
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "text": "Other files",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Other files",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal for now: railWidth measures the History and Settings rail labels, which other areas own; point it at their accessors at integration"
+  },
+  {
+   "id": "ui.ui.recordings",
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "text": "Recordings",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Recordings",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "stays literal for now: railWidth measures the History and Settings rail labels, which other areas own; point it at their accessors at integration"
+  },
+  {
+   "id": "ui.ui.save_share",
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "text": "Save & share",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Save & share",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal for now: railWidth measures the History and Settings rail labels, which other areas own; point it at their accessors at integration"
+  },
+  {
+   "id": "ui.ui.text_redaction",
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "text": "Text & redaction",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Text & redaction",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal for now: railWidth measures the History and Settings rail labels, which other areas own; point it at their accessors at integration"
+  },
+  {
+   "id": "ui.ui.body",
+   "file": "src/ui/Ui.cpp",
+   "line": 701,
+   "text": "body",
+   "occurrence": 1,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: typography or button role token",
+   "count": 3
+  },
+  {
+   "id": "ui.ui.meta",
+   "file": "src/ui/Ui.cpp",
+   "line": 708,
+   "text": "meta",
+   "occurrence": 1,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: typography or button role token",
+   "count": 3
+  },
+  {
+   "id": "ui.ui.body",
+   "file": "src/ui/Ui.cpp",
+   "line": 750,
+   "text": "body",
+   "occurrence": 2,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: typography or button role token",
+   "count": 3
+  },
+  {
+   "id": "ui.ui.quiet",
+   "file": "src/ui/Ui.cpp",
+   "line": 1289,
+   "text": "quiet",
+   "occurrence": 6,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: typography or button role token",
+   "count": 12
+  },
+  {
+   "id": "ui.ui.meta",
+   "file": "src/ui/Ui.cpp",
+   "line": 1918,
+   "text": "meta",
+   "occurrence": 2,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.ui.body",
+   "file": "src/ui/Ui.cpp",
+   "line": 2114,
+   "text": "body",
+   "occurrence": 3,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.ui.quiet",
+   "file": "src/ui/Ui.cpp",
+   "line": 2124,
+   "text": "quiet",
+   "occurrence": 7,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.ui.quiet",
+   "file": "src/ui/Ui.cpp",
+   "line": 2167,
+   "text": "quiet",
+   "occurrence": 8,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.ui.quiet",
+   "file": "src/ui/Ui.cpp",
+   "line": 2640,
+   "text": "quiet",
+   "occurrence": 9,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.ui.quiet",
+   "file": "src/ui/Ui.cpp",
+   "line": 2696,
+   "text": "quiet",
+   "occurrence": 10,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.ui.quiet",
+   "file": "src/ui/Ui.cpp",
+   "line": 2757,
+   "text": "quiet",
+   "occurrence": 11,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.ui.meta",
+   "file": "src/ui/Ui.cpp",
+   "line": 2948,
+   "text": "meta",
+   "occurrence": 3,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.ui.quiet",
+   "file": "src/ui/Ui.cpp",
+   "line": 3178,
+   "text": "quiet",
+   "occurrence": 12,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "stays literal: typography or button role token"
+  },
+  {
+   "id": "ui.ui.help",
+   "file": "src/ui/Ui.cpp",
+   "line": 3180,
+   "text": "Help for ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Help for ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.ui.explanation_shown",
+   "file": "src/ui/Ui.cpp",
+   "line": 3193,
+   "text": "Explanation shown. ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Explanation shown. ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "ui.ui.body_2",
+   "file": "src/ui/Ui.h",
+   "line": 164,
+   "text": "body",
+   "occurrence": 1,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "stays literal: typography or button role token",
+   "count": 1
+  },
+  {
+   "id": "ui.ui_application_controller.message",
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 213,
+   "text": "message",
+   "occurrence": 1,
+   "category": "user",
+   "english": "message",
+   "params": [],
+   "flags": [],
+   "count": 5,
+   "refuse": "stays literal: JSON key"
+  },
+  {
+   "id": "ui.ui_application_controller.code",
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 218,
+   "text": "code",
+   "occurrence": 1,
+   "category": "user",
+   "english": "code",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "stays literal: JSON key"
+  },
+  {
+   "id": "ui.ui_application_controller.message",
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 218,
+   "text": "message",
+   "occurrence": 2,
+   "category": "user",
+   "english": "message",
+   "params": [],
+   "flags": [],
+   "count": 5,
+   "refuse": "stays literal: JSON key"
+  },
+  {
+   "id": "ui.ui_application_controller.code",
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 285,
+   "text": "code",
+   "occurrence": 2,
+   "category": "user",
+   "english": "code",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "stays literal: JSON key"
+  },
+  {
+   "id": "ui.ui_application_controller.message",
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 285,
+   "text": "message",
+   "occurrence": 3,
+   "category": "user",
+   "english": "message",
+   "params": [],
+   "flags": [],
+   "count": 5,
+   "refuse": "stays literal: JSON key"
+  },
+  {
+   "id": "ui.ui_application_controller.code",
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 295,
+   "text": "code",
+   "occurrence": 3,
+   "category": "user",
+   "english": "code",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "stays literal: JSON key"
+  },
+  {
+   "id": "ui.ui_application_controller.message",
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 295,
+   "text": "message",
+   "occurrence": 4,
+   "category": "user",
+   "english": "message",
+   "params": [],
+   "flags": [],
+   "count": 5,
+   "refuse": "stays literal: JSON key"
+  },
+  {
+   "id": "ui.ui_application_controller.code",
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 414,
+   "text": "code",
+   "occurrence": 4,
+   "category": "user",
+   "english": "code",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "stays literal: JSON key"
+  },
+  {
+   "id": "ui.ui_application_controller.message",
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 414,
+   "text": "message",
+   "occurrence": 5,
+   "category": "user",
+   "english": "message",
+   "params": [],
+   "flags": [],
+   "count": 5,
+   "refuse": "stays literal: JSON key"
+  },
+  {
+   "id": "ui.main.putgd_ui_s",
+   "file": "src/ui/main.cpp",
+   "line": 25,
+   "text": "putgd-ui %s\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "putgd-ui %s\n",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: --version banner, program name and version",
+   "count": 1
+  },
+  {
+   "id": "ui.main.could_apply_the_editor_allocation",
+   "file": "src/ui/main.cpp",
+   "line": 48,
+   "text": "Could not apply the editor allocation policy\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Could not apply the editor allocation policy\n",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  }
+ ]
+}

@@ -7,6 +7,7 @@
 #include <wayland-client.h>
 #include <cstring>
 #include <memory>
+#include "putgd/strings/platform.h"
 
 namespace putgd {
 namespace {
@@ -58,7 +59,7 @@ bool ToplevelMapping::sameAddress(const QString& a,const QString& b){
 QString ToplevelMapping::resolve(const QString& identifier,Error& error,int timeoutMs){
  error={};
  WaylandRoundTrips wayland(timeoutMs);
- if(!wayland.display()){error={"capture_failed","Cannot connect to the Wayland compositor to confirm the window",{}};return {};}
+ if(!wayland.display()){error={"capture_failed",putgd::strings::platform::toplevel_mapping::cannot_connect_to_the_wayland(),{}};return {};}
  State state;
  auto* registry=wl_display_get_registry(wayland.display());
  static const wl_registry_listener registryListener{global,removed};
@@ -74,7 +75,7 @@ QString ToplevelMapping::resolve(const QString& identifier,Error& error,int time
  // sends its toplevels only after the bind, so its listener is in time here.
  const bool globals=wayland.roundTrip();
  if(globals&&state.list)ext_foreign_toplevel_list_v1_add_listener(state.list,&listListener,&state);
- if(!globals||(state.list&&(!wayland.roundTrip()||!wayland.roundTrip()))){cleanup();error={"capture_failed","The compositor did not answer while confirming the window",{}};return {};}
+ if(!globals||(state.list&&(!wayland.roundTrip()||!wayland.roundTrip()))){cleanup();error={"capture_failed",putgd::strings::platform::toplevel_mapping::the_compositor_did_answer_confirming(),{}};return {};}
  if(!state.list||!state.mapping){
   cleanup();
   error={"capture_target",QStringLiteral("The compositor does not offer %1").arg(!state.list?"ext-foreign-toplevel-list-v1":"hyprland-toplevel-mapping-v1"),{}};return {};
@@ -83,15 +84,15 @@ QString ToplevelMapping::resolve(const QString& identifier,Error& error,int time
  for(auto* handle:std::as_const(state.handles))if(handle->identifier==identifier){match=handle;break;}
  if(!match){
   cleanup();
-  error={"capture_target","The active window is not in the compositor's window list",{{"identity",identifier},{"listed",int(state.handles.size())},{"truncated",state.overflow}}};return {};
+  error={"capture_target",putgd::strings::platform::toplevel_mapping::the_active_window_is_in(),{{"identity",identifier},{"listed",int(state.handles.size())},{"truncated",state.overflow}}};return {};
  }
  auto* request=hyprland_toplevel_mapping_manager_v1_get_window_for_toplevel(state.mapping,match->native);
  hyprland_toplevel_window_mapping_handle_v1_add_listener(request,&mappingListener,&state);
  const bool answered=wayland.roundTrip();
  hyprland_toplevel_window_mapping_handle_v1_destroy(request);
  cleanup();
- if(!answered){error={"capture_failed","The compositor did not answer while confirming the window",{}};return {};}
- if(!state.mapped||state.failed){error={"capture_target","Hyprland could not map the active window's capture handle",{{"identity",identifier}}};return {};}
+ if(!answered){error={"capture_failed",putgd::strings::platform::toplevel_mapping::the_compositor_did_answer_confirming(),{}};return {};}
+ if(!state.mapped||state.failed){error={"capture_target",putgd::strings::platform::toplevel_mapping::hyprland_could_map_the_active(),{{"identity",identifier}}};return {};}
  return QStringLiteral("0x%1").arg(state.address,0,16);
 }
 void ToplevelMapping::addressFor(const QString& identifier,Reply reply){

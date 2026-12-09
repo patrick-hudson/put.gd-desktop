@@ -3,6 +3,7 @@
 #include "RegionSelection.h"
 #include <QObject>
 #include <QWidget>
+#include "putgd/strings/ui.h"
 namespace putgd {
 class RegionOverlay final:public RegionSelector {
  Q_OBJECT
@@ -12,7 +13,7 @@ public:
  explicit RegionOverlay(QList<CaptureFrame>,QObject* parent=nullptr,QString outcome={},bool frozen=false);
  ~RegionOverlay() override;
  void start() override;
- void cancel(Error error={"cancelled","Region selection cancelled.",{}}) override;
+ void cancel(Error error={"cancelled",putgd::strings::ui::region_overlay::region_selection_cancelled(),{}}) override;
 private:
  class Surface;
  void press(QPointF);

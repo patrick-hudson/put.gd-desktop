@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include "core/Log.h"
+#include "putgd/strings/platform.h"
 
 namespace putgd {
 // Owns one geometry-only helper. No callback can authorize capture before its
@@ -55,7 +56,7 @@ public:
  qint64 prestartedProcessId() const { return prestarted_?prestarted_->processId():0; }
  // The press that started one opened no selector after all.
  void dropPrestart() { dropPrestarted(); }
- void cancel(Error={"cancelled","Region selection cancelled",{}});
+ void cancel(Error={"cancelled",putgd::strings::platform::region_process::region_selection_cancelled(),{}});
  // Permanently stop this request owner without calling into its dying caller.
  void shutdown();
  bool busy() const { return process_!=nullptr; }

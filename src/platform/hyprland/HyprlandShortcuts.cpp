@@ -10,6 +10,7 @@
 #include <poll.h>
 #include <cerrno>
 #include <cstring>
+#include "putgd/strings/platform.h"
 
 namespace putgd {
 namespace {
@@ -63,13 +64,13 @@ struct HyprlandShortcuts::Registry:QObject {
  HyprlandShortcuts& q;
  wl_display* display=nullptr;wl_registry* registry=nullptr;hyprland_global_shortcuts_manager_v1* manager=nullptr;
  QHash<QString,Entry*> entries;QSocketNotifier* notifier=nullptr;QSocketNotifier* writeNotifier=nullptr;QTimer reconnect;
- QString error=QStringLiteral("The Hyprland shortcut protocol has not connected");bool connected=false,dispatching=false,closing=false,everConnected=false;int failures=0;
+ QString error=putgd::strings::platform::hyprland_shortcuts::the_hyprland_shortcut_protocol_has();bool connected=false,dispatching=false,closing=false,everConnected=false;int failures=0;
  explicit Registry(HyprlandShortcuts& q):q(q){reconnect.setSingleShot(true);connect(&reconnect,&QTimer::timeout,this,[this]{open();});open();}
  ~Registry() override{closing=true;reset();}
  void open(){
   if(closing||display)return;
   display=wl_display_connect(nullptr);
-  if(!display){error="Cannot connect to the Wayland compositor for hotkeys";retry();return;}
+  if(!display){error=putgd::strings::platform::hyprland_shortcuts::cannot_connect_to_the_wayland();retry();return;}
   registry=wl_display_get_registry(display);
   static const wl_registry_listener listener{[](void* data,wl_registry* r,uint32_t name,const char* interface,uint32_t){
    auto* self=static_cast<Registry*>(data);
@@ -78,8 +79,8 @@ struct HyprlandShortcuts::Registry:QObject {
   },[](void*,wl_registry*,uint32_t){}};
   wl_registry_add_listener(registry,&listener,this);
   // One bounded round trip for the globals; Hyprland answers in microseconds.
-  if(!roundTrip()){fail("The compositor did not answer the shortcut protocol query");return;}
-  if(!manager){error="The compositor does not offer hyprland-global-shortcuts-v1";reset();retry(30000);q.changed();return;}
+  if(!roundTrip()){fail(putgd::strings::platform::hyprland_shortcuts::the_compositor_did_answer_the());return;}
+  if(!manager){error=putgd::strings::platform::hyprland_shortcuts::the_compositor_does_offer_hyprland();reset();retry(30000);q.changed();return;}
   notifier=new QSocketNotifier(wl_display_get_fd(display),QSocketNotifier::Read,this);
   writeNotifier=new QSocketNotifier(wl_display_get_fd(display),QSocketNotifier::Write,this);writeNotifier->setEnabled(false);
   QObject::connect(writeNotifier,&QSocketNotifier::activated,this,[this]{flush();});
@@ -128,12 +129,12 @@ struct HyprlandShortcuts::Registry:QObject {
  }
 
  void lost(){
-  QString reason=QStringLiteral("The Wayland connection for hotkeys was lost");
+  QString reason=putgd::strings::platform::hyprland_shortcuts::the_wayland_connection_hotkeys_was();
   if(display){
    const hyprland_global_shortcuts_manager_v1* source=nullptr;uint32_t id=0;const wl_interface* interface=nullptr;
    const auto code=wl_display_get_protocol_error(display,&interface,&id);Q_UNUSED(source);
    if(interface&&std::strcmp(interface->name,hyprland_global_shortcuts_manager_v1_interface.name)==0&&code==HYPRLAND_GLOBAL_SHORTCUTS_MANAGER_V1_ERROR_ALREADY_TAKEN)
-    reason=QStringLiteral("Another client already registered put.gd's hotkeys (putgd:*) in this Hyprland session");
+    reason=putgd::strings::platform::hyprland_shortcuts::another_client_already_registered_put();
   }
   fail(reason);
  }
@@ -159,10 +160,10 @@ struct HyprlandShortcuts::Registry:QObject {
 std::optional<HyprlandShortcuts::Chord> HyprlandShortcuts::chordFromPortable(const QString& portableText,QString* error){
  if(error)error->clear();
  const QKeySequence sequence=QKeySequence::fromString(portableText,QKeySequence::PortableText);
- if(sequence.count()!=1){if(error)*error="Hyprland hotkeys support a single key combination.";return {};}
+ if(sequence.count()!=1){if(error)*error=putgd::strings::platform::hyprland_shortcuts::hyprland_hotkeys_support_a_single();return {};}
  const auto combination=sequence[0];const int key=combination.key();const auto modifiers=combination.keyboardModifiers();
  // A keypad key would otherwise bind the ordinary key of the same name.
- if(modifiers&Qt::KeypadModifier){if(error)*error="Keypad keys cannot be bound on Hyprland";return {};}
+ if(modifiers&Qt::KeypadModifier){if(error)*error=putgd::strings::platform::hyprland_shortcuts::keypad_keys_cannot_be_bound();return {};}
  QString name;
  if(key>=Qt::Key_F1&&key<=Qt::Key_F35)name=QStringLiteral("F%1").arg(key-Qt::Key_F1+1);
  else if(namedKeys.contains(key))name=namedKeys.value(key);
@@ -171,7 +172,7 @@ std::optional<HyprlandShortcuts::Chord> HyprlandShortcuts::chordFromPortable(con
   if(symbol!=XKB_KEY_NoSymbol&&xkb_keysym_get_name(symbol,buffer,sizeof buffer)>0)name=QString::fromLatin1(buffer);
  }
  Chord chord;chord.key=canonicalKey(name);
- if(chord.key.isEmpty()){if(error)*error="This key has no Hyprland key name";return {};}
+ if(chord.key.isEmpty()){if(error)*error=putgd::strings::platform::hyprland_shortcuts::key_has_no_hyprland_key();return {};}
  if(modifiers&Qt::ControlModifier)chord.modmask|=control;
  if(modifiers&Qt::AltModifier)chord.modmask|=alt;
  if(modifiers&Qt::ShiftModifier)chord.modmask|=shift;
@@ -402,7 +403,7 @@ void HyprlandShortcuts::applyBinds(QJsonArray binds,int reloads){
   return;
  }
  if(planned.reloadFirst||!planned.remove.isEmpty()){
-  if(reloads>=maximumReloadsPerApply){ipcError_="put.gd's Hyprland binds did not clear after reload";finish();return;}
+  if(reloads>=maximumReloadsPerApply){ipcError_=putgd::strings::platform::hyprland_shortcuts::put_gds_hyprland_binds_did();finish();return;}
   reloadThen([this,reloads](Error error){
    if(error){ipcError_=error.message;finish();return;}
    ensureLayerRule([this,reloads]{
@@ -502,7 +503,7 @@ QJsonObject HyprlandShortcuts::status()const{
   }
   else if(failed_.contains(action)){entry["state"]="shortcut_unavailable";entry["error"]=failed_.value(action);}
   else if(bound_.contains(action)){entry["state"]="bound";entry["bound"]=true;}
-  else{entry["state"]="pending";if(applied_&&!applying_)entry["error"]="Hyprland's bind list does not show this hotkey";}
+  else{entry["state"]="pending";if(applied_&&!applying_)entry["error"]=putgd::strings::platform::hyprland_shortcuts::hyprlands_bind_list_does_show();}
   out[action]=entry;
  }
  return out;

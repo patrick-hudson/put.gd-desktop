@@ -18,6 +18,7 @@
 #include <QPixmap>
 #include <QPushButton>
 #include <QVBoxLayout>
+#include "putgd/strings/ui.h"
 
 namespace putgd {
 using Ui::Space;using Ui::space;
@@ -26,18 +27,18 @@ QJsonObject SensitiveFindings::json() const {
  QJsonObject out{{"found",counts},{"complete",complete}};if(!complete)out["reason"]=reason;return out;
 }
 QString sensitiveReasonText(const QString& reason){
- if(reason=="truncated")return QStringLiteral("Recognition stopped at its time or size limit, so part of the image was not read.");
- if(reason=="too_large")return QStringLiteral("The image is over 24 megapixels, too large to read.");
- if(reason=="patterns_skipped")return QStringLiteral("A pattern in your redaction list didn't finish in time.");
- if(reason=="name_unchecked")return QStringLiteral("Couldn't look up your account name in time.");
- if(reason=="language_missing")return QStringLiteral("A language chosen in Settings has no data installed, so text in it wasn't read.");
- if(reason=="matching_unfinished")return QStringLiteral("Matching didn't finish in time.");
- if(reason=="model_missing")return QStringLiteral("The PaddleOCR model isn't downloaded yet. Download it in Settings → Text & redaction, or switch to Tesseract.");
- if(reason=="model_outdated")return QStringLiteral("An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract.");
- if(reason=="model_corrupt")return QStringLiteral("The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract.");
- if(reason=="model_unsafe")return QStringLiteral("The PaddleOCR model folder failed safety checks. Check %1, or switch to Tesseract.").arg(paddleModel::displayDirectory());
- if(reason=="unavailable")return QStringLiteral("Text recognition is not available.");
- return QStringLiteral("Text recognition failed.");
+ if(reason=="truncated")return putgd::strings::ui::sensitive_prompt::recognition_stopped_at_its_time();
+ if(reason=="too_large")return putgd::strings::ui::sensitive_prompt::the_image_is_over_24();
+ if(reason=="patterns_skipped")return putgd::strings::ui::sensitive_prompt::a_pattern_in_your_redaction();
+ if(reason=="name_unchecked")return putgd::strings::ui::sensitive_prompt::couldnt_look_up_your_account();
+ if(reason=="language_missing")return putgd::strings::ui::sensitive_prompt::a_language_chosen_in_settings();
+ if(reason=="matching_unfinished")return putgd::strings::ui::sensitive_prompt::matching_didnt_finish_in_time();
+ if(reason=="model_missing")return putgd::strings::ui::sensitive_prompt::the_paddleocr_model_isnt_downloaded();
+ if(reason=="model_outdated")return putgd::strings::ui::sensitive_prompt::an_older_paddleocr_model_pack();
+ if(reason=="model_corrupt")return putgd::strings::ui::sensitive_prompt::the_paddleocr_model_files_are();
+ if(reason=="model_unsafe")return putgd::strings::ui::sensitive_prompt::the_paddleocr_model_folder_failed(paddleModel::displayDirectory());
+ if(reason=="unavailable")return putgd::strings::ui::sensitive_prompt::text_recognition_is_available();
+ return putgd::strings::ui::sensitive_prompt::text_recognition_failed();
 }
 QString sensitiveReasonFor(const Error& error){
  if(error.code=="language_unavailable")return QStringLiteral("language_missing");
@@ -58,7 +59,7 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  model_.redactAllowed=model_.redactAllowed&&any;
  // #2179: a page's item is checked before sharing, not uploading.
  const bool sharing=!model_.page.isEmpty();
- setWindowTitle(complete?QStringLiteral("Sensitive text found — put.gd"):sharing?QStringLiteral("Check before sharing — put.gd"):QStringLiteral("Check before uploading — put.gd"));
+ setWindowTitle(complete?putgd::strings::ui::sensitive_prompt::sensitive_text_found_put_gd():sharing?putgd::strings::ui::sensitive_prompt::check_before_sharing_put_gd():putgd::strings::ui::sensitive_prompt::check_before_uploading_put_gd());
  Ui::styleWindow(*this);
  auto* box=new QVBoxLayout(this);box->setContentsMargins(space(Space::xl),space(Space::xl),space(Space::xl),space(Space::l));box->setSpacing(space(Space::m));
  // #1898: the panel never outgrows 90% of the screen with the pointer: the preview, the minimum width and the
@@ -69,11 +70,11 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  auto* heading=new QHBoxLayout;heading->setSpacing(space(Space::s));
  auto* glyph=new QLabel(this);glyph->setObjectName("sensitiveGlyph");const int glyphSize=Ui::scaled(24);
  glyph->setPixmap(Ui::icon("alert",Theme::current().warning).pixmap(glyphSize,glyphSize));glyph->setFixedSize(glyphSize,glyphSize);heading->addWidget(glyph,0,Qt::AlignTop);
- auto* title=Ui::label(complete?QStringLiteral("Sensitive text found"):sharing?QStringLiteral("Couldn't finish checking this item before sharing"):QStringLiteral("Couldn't finish checking this capture"),"sectionTitle",this);
+ auto* title=Ui::label(complete?putgd::strings::ui::sensitive_prompt::sensitive_text_found():sharing?putgd::strings::ui::sensitive_prompt::couldnt_finish_checking_item_before():putgd::strings::ui::sensitive_prompt::couldnt_finish_checking_capture(),"sectionTitle",this);
  title->setObjectName("sensitiveTitle");title->setWordWrap(true);heading->addWidget(title,1);box->addLayout(heading);
  QString body;
- const auto subject=model_.file.isEmpty()?QStringLiteral("This capture"):QStringLiteral("This image");
- if(any)body=QStringLiteral("%1 shows %2.").arg(subject,describeSensitive(withCodes(model_.findings.found,model_.codes)));
+ const auto subject=model_.file.isEmpty()?putgd::strings::ui::sensitive_prompt::capture():putgd::strings::ui::sensitive_prompt::image();
+ if(any)body=putgd::strings::ui::sensitive_prompt::subject_shows_codes(subject, describeSensitive(withCodes(model_.findings.found,model_.codes)));
  // #1820: what was covered on its own stays covered, whichever choice is made but Cancel.
  const auto covers=describeSensitive(withCodes(model_.covered,model_.codes));
  if(!covers.isEmpty())body=(body.isEmpty()?QString():body+" ")+QStringLiteral("put.gd already covered %1.").arg(covers);
@@ -89,20 +90,20 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
   const auto rest=page?QString()
    :(model_.redactAllowed?QStringLiteral(" · Redact and upload or Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."):QStringLiteral(" · Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."));
   file->setText(file->fontMetrics().elidedText(model_.file,Qt::ElideMiddle,inner)+rest);file->setTextFormat(Qt::PlainText);file->setObjectName("sensitiveFile");file->setWordWrap(true);box->addWidget(file);}
- if(page){auto* note=Ui::label(model_.page=="row"?QStringLiteral("Your choice applies to this item. Cancel shares nothing. The album stays on its History row behind Edit album."):QStringLiteral("Your choice applies to this item. Cancel shares nothing. Your unfinished album stays."),"meta",this);
+ if(page){auto* note=Ui::label(model_.page=="row"?putgd::strings::ui::sensitive_prompt::your_choice_applies_to_item():putgd::strings::ui::sensitive_prompt::your_choice_applies_to_item_2(),"meta",this);
   note->setTextFormat(Qt::PlainText);note->setObjectName("sensitivePageNote");note->setWordWrap(true);box->addWidget(note);}
  if(!model_.preview.isNull()){
   // The capture as Redact and upload sends it (and Open in editor starts it), scaled down; no text is shown apart from the pixels.
   auto* preview=new QLabel(this);preview->setObjectName("sensitivePreview");preview->setAlignment(Qt::AlignCenter);
   const auto dpr=devicePixelRatioF();auto pixmap=QPixmap::fromImage(model_.preview.scaled(QSize(std::min(Ui::scaled(480),inner),Ui::scaled(300))*dpr,Qt::KeepAspectRatio,Qt::SmoothTransformation));pixmap.setDevicePixelRatio(dpr);
-  preview->setPixmap(pixmap);preview->setAccessibleName(any?QStringLiteral("The capture with the suggested redactions"):QStringLiteral("The capture"));box->addWidget(preview,1);
+  preview->setPixmap(pixmap);preview->setAccessibleName(any?putgd::strings::ui::sensitive_prompt::the_capture_with_the_suggested():putgd::strings::ui::sensitive_prompt::the_capture());box->addWidget(preview,1);
  }
- auto* caution=Ui::label(page?QStringLiteral("Check the image before sharing. Detection can miss text."):QStringLiteral("Check the image before uploading. Detection can miss text."),"secondary",this);caution->setObjectName("sensitiveCaution");caution->setWordWrap(true);
+ auto* caution=Ui::label(page?putgd::strings::ui::sensitive_prompt::check_the_image_before_sharing():putgd::strings::ui::sensitive_prompt::check_the_image_before_uploading(),"secondary",this);caution->setObjectName("sensitiveCaution");caution->setWordWrap(true);
  if(model_.falseAlarmAllowed){
   // #2134: a quiet way to say the check was wrong. It saves a report for diagnostics and leaves the choices as they are.
   auto* line=new QHBoxLayout;line->setSpacing(space(Space::s));line->addWidget(caution,1);
-  falseAlarm_=new QPushButton(QStringLiteral("Not sensitive"),this);falseAlarm_->setObjectName("sensitiveFalseAlarm");Ui::role(falseAlarm_,"quiet");falseAlarm_->setAutoDefault(false);
-  falseAlarm_->setToolTip(page?QStringLiteral("Save a report for diagnostics that this item isn't sensitive. It changes nothing in the album. Sharing still waits for your choice."):QStringLiteral("Save a report for diagnostics that this isn't sensitive. The upload still waits for your choice."));falseAlarm_->setAccessibleDescription(falseAlarm_->toolTip());
+  falseAlarm_=new QPushButton(putgd::strings::ui::sensitive_prompt::sensitive(),this);falseAlarm_->setObjectName("sensitiveFalseAlarm");Ui::role(falseAlarm_,"quiet");falseAlarm_->setAutoDefault(false);
+  falseAlarm_->setToolTip(page?putgd::strings::ui::sensitive_prompt::save_a_report_diagnostics_that():putgd::strings::ui::sensitive_prompt::save_a_report_diagnostics_that_2());falseAlarm_->setAccessibleDescription(falseAlarm_->toolTip());
   connect(falseAlarm_,&QPushButton::clicked,this,[this]{if(!decided_&&falseAlarmState_!="saving"&&falseAlarmState_!="saved")emit falseAlarmRequested();});
   line->addWidget(falseAlarm_,0,Qt::AlignVCenter);box->addLayout(line);
   falseAlarmLine_=Ui::label(QString(),"secondary",this);falseAlarmLine_->setObjectName("sensitiveFalseAlarmLine");falseAlarmLine_->setTextFormat(Qt::PlainText);falseAlarmLine_->setWordWrap(true);falseAlarmLine_->hide();box->addWidget(falseAlarmLine_);
@@ -111,18 +112,18 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  // #1898: four choices. Cancel and Open in editor on the left, Upload anyway and the primary Redact and upload on
  // the right: one row where it fits the screen, else the right pair on a row of its own under the left pair, else
  // one button a row.
- cancel_=new QPushButton(QStringLiteral("Cancel"),this);cancel_->setObjectName("sensitiveCancel");cancel_->setToolTip(page?(model_.page=="row"?QStringLiteral("Cancel sharing this album. It stays on its History row."):QStringLiteral("Cancel sharing this album. Your unfinished album stays.")):QStringLiteral("Cancel upload. Saves locally if Keep a local copy is on."));
+ cancel_=new QPushButton(putgd::strings::ui::sensitive_prompt::cancel(),this);cancel_->setObjectName("sensitiveCancel");cancel_->setToolTip(page?(model_.page=="row"?putgd::strings::ui::sensitive_prompt::cancel_sharing_album_it_stays():putgd::strings::ui::sensitive_prompt::cancel_sharing_album_your_unfinished()):putgd::strings::ui::sensitive_prompt::cancel_upload_saves_locally_keep());
  if(model_.editAllowed&&!page){
-  edit_=new QPushButton(Ui::icon("edit"),QStringLiteral("Open in editor"),this);edit_->setObjectName("sensitiveEdit");
-  edit_->setToolTip(QStringLiteral("Edit suggested redactions before uploading"));
+  edit_=new QPushButton(Ui::icon("edit"),putgd::strings::ui::sensitive_prompt::open_in_editor(),this);edit_->setObjectName("sensitiveEdit");
+  edit_->setToolTip(putgd::strings::ui::sensitive_prompt::edit_suggested_redactions_before_uploading());
   connect(edit_,&QPushButton::clicked,this,[this]{choose("edit");});
  }
  // A page's item isn't uploaded on its own: the choice is about this item, and the page goes on to the next.
- upload_=new QPushButton(page?QIcon():Ui::icon("upload"),page?(covers.isEmpty()?QStringLiteral("Continue without redacting"):QStringLiteral("Continue with automatic redactions only")):QStringLiteral("Upload anyway"),this);upload_->setObjectName("sensitiveUpload");
- upload_->setToolTip(page?(covers.isEmpty()?QStringLiteral("Keep this item as it is and go on"):QStringLiteral("Keep only the automatic redactions in this item and go on")):covers.isEmpty()?QStringLiteral("Upload capture without new redactions"):QStringLiteral("Upload with only automatic redactions applied"));
+ upload_=new QPushButton(page?QIcon():Ui::icon("upload"),page?(covers.isEmpty()?putgd::strings::ui::sensitive_prompt::without_redacting():putgd::strings::ui::sensitive_prompt::with_automatic_redactions_only()):putgd::strings::ui::sensitive_prompt::upload_anyway(),this);upload_->setObjectName("sensitiveUpload");
+ upload_->setToolTip(page?(covers.isEmpty()?putgd::strings::ui::sensitive_prompt::keep_item_as_it_is():putgd::strings::ui::sensitive_prompt::keep_only_the_automatic_redactions()):covers.isEmpty()?putgd::strings::ui::sensitive_prompt::upload_capture_without_redactions():putgd::strings::ui::sensitive_prompt::upload_with_only_automatic_redactions());
  if(model_.redactAllowed){
-  redact_=new QPushButton(Ui::icon("redact"),page?QStringLiteral("Redact and continue"):QStringLiteral("Redact and upload"),this);redact_->setObjectName("sensitiveRedact");
-  redact_->setToolTip(page?QStringLiteral("Cover the suggested text in this item and go on"):QStringLiteral("Apply suggested redactions and upload now"));Ui::role(redact_,"primary");redact_->setDefault(true);
+  redact_=new QPushButton(Ui::icon("redact"),page?putgd::strings::ui::sensitive_prompt::redact():putgd::strings::ui::sensitive_prompt::redact_upload(),this);redact_->setObjectName("sensitiveRedact");
+  redact_->setToolTip(page?putgd::strings::ui::sensitive_prompt::cover_the_suggested_text_in():putgd::strings::ui::sensitive_prompt::apply_suggested_redactions_upload_now());Ui::role(redact_,"primary");redact_->setDefault(true);
   connect(redact_,&QPushButton::clicked,this,[this]{choose("redact_upload");});
  }
  connect(upload_,&QPushButton::clicked,this,[this]{choose("upload");});

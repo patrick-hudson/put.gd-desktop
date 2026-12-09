@@ -1,2 +1,2103 @@
 # platform: Desktop adapters and capture: src/platform, src/capture.
 # Every id here starts with platform. The entry format is in tools/strings/generate.py.
+
+[platform.async_fd_reader.cannot_configure_nonblocking_native_transfer]
+text = "Cannot configure nonblocking native transfer"
+context = "User text from src/platform/wayland/AsyncFdReader.cpp."
+
+[platform.async_fd_reader.invalid_native_transfer_descriptor_bound]
+text = "Invalid native transfer descriptor or bound"
+context = "User text from src/platform/wayland/AsyncFdReader.cpp."
+
+[platform.async_fd_reader.native_transfer_cancelled]
+text = "Native transfer cancelled"
+context = "User text from src/platform/wayland/AsyncFdReader.cpp."
+
+[platform.async_fd_reader.native_transfer_descriptor_failed]
+text = "Native transfer descriptor failed"
+context = "User text from src/platform/wayland/AsyncFdReader.cpp."
+
+[platform.async_fd_reader.transfer_from_the_desktop_exceeded]
+text = "Transfer from the desktop exceeded the expected size."
+context = "User text from src/platform/wayland/AsyncFdReader.cpp."
+
+[platform.async_fd_reader.transfer_from_the_desktop_exceeded_2]
+text = "Transfer from the desktop exceeded the size limit."
+context = "User text from src/platform/wayland/AsyncFdReader.cpp."
+
+[platform.async_fd_reader.transfer_from_the_desktop_timed]
+text = "Transfer from the desktop timed out. Try again."
+context = "User text from src/platform/wayland/AsyncFdReader.cpp."
+
+[platform.budgie_clicks.couldnt_tell_labwc_to_reload]
+text = "Couldn't tell labwc to reload its configuration."
+context = "Message text from src/platform/budgie/BudgieClicks.cpp."
+
+[platform.budgie_clicks.labwc_is_running_in_session]
+text = "labwc is not running in this session."
+context = "Message text from src/platform/budgie/BudgieClicks.cpp."
+
+[platform.budgie_clicks.labwcs_rc_xml_has_no]
+text = "labwc's rc.xml has no root element to add mouse binds to"
+context = "Message text from src/platform/budgie/BudgieClicks.cpp."
+
+[platform.budgie_clicks.labwcs_rc_xml_is_well]
+text = "labwc's rc.xml is not well-formed XML (line %{line_number}): %{error_string}"
+params = {line_number = "string", error_string = "string"}
+context = "Message text from src/platform/budgie/BudgieClicks.cpp."
+
+[platform.budgie_clicks.put_gd_does_own_org]
+text = "This put.gd does not own org.putgd.App.Budgie on the session bus, so labwc's mouse binds cannot reach it."
+context = "Message text from src/platform/budgie/BudgieClicks.cpp."
+
+[platform.budgie_clicks.the_session_bus_is_unavailable]
+text = "The session bus is unavailable, so labwc's mouse binds cannot reach put.gd."
+context = "Message text from src/platform/budgie/BudgieClicks.cpp."
+
+[platform.budgie_clicks.window_recordings_on_labwc_cant]
+text = "Window recordings on labwc can't highlight clicks. labwc's window capture has no cursor source and reports no window geometry."
+context = "User text from src/platform/budgie/BudgieClicks.cpp."
+
+[platform.budgie_shortcuts.budgies_shortcut_backend_isnt_available]
+text = "Budgie's shortcut backend isn't available."
+context = "User text from src/platform/budgie/BudgieShortcuts.cpp."
+
+[platform.budgie_shortcuts.no_put_gd_hotkey_is]
+text = "No put.gd hotkey is bound for this action"
+context = "User text from src/platform/budgie/BudgieShortcuts.cpp."
+
+[platform.budgie_shortcuts.put_gds_hotkeys_are_paused]
+text = "put.gd's hotkeys are paused while a hotkey is being recorded"
+context = "User text from src/platform/budgie/BudgieShortcuts.cpp."
+
+[platform.budgie_shortcuts.the_session_bus_is_unavailable]
+text = "The session bus is unavailable"
+context = "User text from src/platform/budgie/BudgieShortcuts.cpp."
+
+[platform.budgie_source_adapter.build_has_no_region_selector]
+text = "This build has no region selector (requires LayerShellQt and Qt 6.5 or later)."
+context = "User text from src/platform/budgie/BudgieSourceAdapter.cpp."
+
+[platform.budgie_source_adapter.desktop_capture_cancelled]
+text = "Desktop capture cancelled"
+context = "User text from src/platform/budgie/BudgieSourceAdapter.cpp."
+
+[platform.budgie_source_adapter.display_layout_changed_during_capture]
+text = "Display layout changed during capture."
+context = "User text from src/platform/budgie/BudgieSourceAdapter.cpp."
+
+[platform.budgie_source_adapter.put_gd_cant_capture_its]
+text = "put.gd can't capture its own window. Focus another app's window and capture again."
+context = "User text from src/platform/budgie/BudgieSourceAdapter.cpp."
+
+[platform.budgie_source_adapter.the_pointer_is_over_a]
+text = "The pointer is not over a monitor"
+context = "User text from src/platform/budgie/BudgieSourceAdapter.cpp."
+
+[platform.budgie_source_adapter.the_screen_is_locked_blanked]
+text = "The screen is locked, blanked or not responding. Unlock it and try again."
+context = "Message text from src/platform/budgie/BudgieSourceAdapter.cpp."
+
+[platform.budgie_source_adapter.window_capture_cancelled]
+text = "Window capture cancelled."
+context = "User text from src/platform/budgie/BudgieSourceAdapter.cpp."
+
+[platform.capture_process_controller.cannot_allocate_the_capture_image]
+text = "Cannot allocate the capture image within its limits"
+context = "User text from src/platform/x11/CaptureProcessController.cpp."
+
+[platform.capture_process_controller.capture_adapter_closed]
+text = "Capture adapter closed"
+context = "User text from src/platform/x11/CaptureProcessController.cpp."
+
+[platform.capture_process_controller.capture_cancelled]
+text = "Capture cancelled."
+context = "User text from src/platform/x11/CaptureProcessController.cpp."
+
+[platform.capture_process_controller.couldnt_decode_the_temporary_capture]
+text = "Couldn't decode the temporary capture file."
+context = "User text from src/platform/x11/CaptureProcessController.cpp."
+
+[platform.capture_process_controller.couldnt_open_the_temporary_capture]
+text = "Couldn't open the temporary capture file."
+context = "User text from src/platform/x11/CaptureProcessController.cpp."
+
+[platform.capture_process_controller.couldnt_read_the_temporary_capture]
+text = "Couldn't read the temporary capture file."
+context = "User text from src/platform/x11/CaptureProcessController.cpp."
+
+[platform.capture_process_controller.the_capture_helper_couldnt_finish]
+text = "The capture helper couldn't finish the capture."
+context = "User text from src/platform/x11/CaptureProcessController.cpp."
+
+[platform.capture_process_controller.the_capture_helper_returned_invalid]
+text = "The capture helper returned invalid or out-of-bounds image metadata."
+context = "User text from src/platform/x11/CaptureProcessController.cpp."
+
+[platform.capture_process_controller.the_capture_helpers_png_is]
+text = "The capture helper's PNG is larger than its pixels allow"
+context = "User text from src/platform/x11/CaptureProcessController.cpp."
+
+[platform.capture_process_controller.the_temporary_capture_file_failed]
+text = "The temporary capture file failed its SHA-256 check."
+context = "User text from src/platform/x11/CaptureProcessController.cpp."
+
+[platform.capture_process_controller.the_temporary_capture_file_has]
+text = "The temporary capture file has no PNG header."
+context = "User text from src/platform/x11/CaptureProcessController.cpp."
+
+[platform.capture_process_controller.the_temporary_capture_file_is]
+text = "The temporary capture file is missing, replaced, or has the wrong size."
+context = "User text from src/platform/x11/CaptureProcessController.cpp."
+
+[platform.capture_process_controller.the_temporary_capture_files_dimensions]
+text = "The temporary capture file's dimensions don't match its metadata."
+context = "User text from src/platform/x11/CaptureProcessController.cpp."
+
+[platform.capture_process_controller.the_temporary_capture_files_png]
+text = "The temporary capture file's PNG is incomplete (missing IEND trailer)."
+context = "User text from src/platform/x11/CaptureProcessController.cpp."
+
+[platform.capture_process_controller.the_temporary_capture_files_png_2]
+text = "The temporary capture file's PNG isn't 8-bit."
+context = "User text from src/platform/x11/CaptureProcessController.cpp."
+
+[platform.capture_process_controller.the_temporary_capture_files_png_3]
+text = "The temporary capture file's PNG isn't 8-bit RGB or RGBA."
+context = "User text from src/platform/x11/CaptureProcessController.cpp."
+
+[platform.capture_sequence.desktop_capture_cancelled]
+text = "Desktop capture cancelled"
+context = "User text from src/platform/wayland/CaptureSequence.h."
+
+[platform.capture_sequence.display_layout_changed_during_acquisition]
+text = "Display layout changed during acquisition"
+context = "User text from src/platform/wayland/CaptureSequence.h."
+
+[platform.capture_sequence.display_layout_changed_during_region]
+text = "Display layout changed during region selection"
+context = "User text from src/platform/wayland/CaptureSequence.h."
+
+[platform.cinnamon_region_capture.cannot_create_a_cinnamon_capture]
+text = "Cannot create a private Cinnamon capture directory"
+context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+
+[platform.cinnamon_region_capture.cannot_create_a_cinnamon_capture_2]
+text = "Cannot create a private Cinnamon capture file"
+context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+
+[platform.cinnamon_region_capture.cannot_decode_cinnamon_desktop_capture]
+text = "Cannot decode Cinnamon desktop capture"
+context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+
+[platform.cinnamon_region_capture.cannot_open_the_cinnamon_png]
+text = "Cannot open the Cinnamon PNG"
+context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+
+[platform.cinnamon_region_capture.cannot_read_cinnamon_capture_completion]
+text = "Cannot read Cinnamon capture completion"
+context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+
+[platform.cinnamon_region_capture.capture_cancelled]
+text = "Capture cancelled."
+context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+
+[platform.cinnamon_region_capture.captured_desktop_exceeds_the_image]
+text = "Captured desktop exceeds the image size limit."
+context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+
+[platform.cinnamon_region_capture.cinnamon_capture_completion_events_overflowed]
+text = "Cinnamon capture completion events overflowed"
+context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+
+[platform.cinnamon_region_capture.cinnamon_capture_exceeds_the_image]
+text = "Cinnamon capture exceeds the image size limit."
+context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+
+[platform.cinnamon_region_capture.cinnamon_did_finish_the_desktop]
+text = "Cinnamon did not finish the desktop capture"
+context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+
+[platform.cinnamon_region_capture.cinnamon_native_screenshot_service_is]
+text = "Cinnamon native screenshot service is unavailable"
+context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+
+[platform.cinnamon_region_capture.cinnamon_returned_a_file_without]
+text = "Cinnamon returned a file without a PNG header"
+context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+
+[platform.cinnamon_region_capture.cinnamon_returned_an_empty_oversized]
+text = "Cinnamon returned an empty or oversized PNG."
+context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+
+[platform.cinnamon_region_capture.cinnamon_returned_an_incomplete_png]
+text = "Cinnamon returned an incomplete PNG"
+context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+
+[platform.cinnamon_region_capture.cinnamon_returned_an_unsupported_png]
+text = "Cinnamon returned an unsupported PNG sample depth"
+context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+
+[platform.cinnamon_region_capture.cinnamons_captured_size_doesnt_match]
+text = "Cinnamon's captured size doesn't match the current monitor layout."
+context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+
+[platform.cinnamon_region_capture.no_enabled_monitor_is_available]
+text = "No enabled monitor is available"
+context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+
+[platform.countdown_process.another_capture_countdown_is_running]
+text = "Another capture countdown is running"
+context = "User text from src/platform/CountdownProcess.cpp."
+
+[platform.countdown_process.capture_countdown_cancelled]
+text = "Capture countdown cancelled"
+context = "Message text from src/platform/CountdownProcess.cpp."
+
+[platform.countdown_process.couldnt_show_the_capture_countdown]
+text = "Couldn't show the capture countdown. Restart put.gd if this continues."
+context = "Message text from src/platform/CountdownProcess.cpp."
+
+[platform.countdown_process.put_gd_was_updated_running]
+text = "put.gd was updated while running. Quit and start it again."
+context = "Message text from src/platform/CountdownProcess.cpp."
+
+[platform.cursor_output_probe.monitor_capture_cancelled]
+text = "Monitor capture cancelled"
+context = "User text from src/platform/wayland/CursorOutputProbe.cpp."
+
+[platform.cursor_output_probe.the_compositor_did_report_which]
+text = "The compositor did not report which monitor the pointer is on"
+context = "Message text from src/platform/wayland/CursorOutputProbe.cpp."
+
+[platform.data_control_clipboard.a_native_wayland_core_session]
+text = "A native Wayland Core session or Qt Wayland platform is required"
+context = "Message text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.a_newer_action_replaced_clipboard]
+text = "A newer action replaced this clipboard copy."
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.another_clipboard_copy_is_still]
+text = "Another clipboard copy is still waiting for confirmation."
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.cannot_connect_to_the_wayland]
+text = "Cannot connect to the Wayland compositor"
+context = "Message text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.cannot_create_a_clipboard_transfer]
+text = "Cannot create a clipboard transfer pipe"
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.clipboard_adapter_closed]
+text = "Clipboard adapter closed"
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.clipboard_changed_a_newer_action]
+text = "Clipboard changed or a newer action replaced this copy."
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.clipboard_changed_before_import]
+text = "Clipboard changed before import"
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.clipboard_changed_before_put_gd]
+text = "Clipboard changed before put.gd could copy the result."
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.clipboard_changed_before_reading_finished]
+text = "Clipboard changed before reading finished."
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.clipboard_changed_before_reading_started]
+text = "Clipboard changed before reading started. Try uploading the clipboard again."
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.clipboard_changed_during_decoding]
+text = "Clipboard changed during decoding"
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.clipboard_changed_during_image_format]
+text = "Clipboard changed during image format discovery"
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.clipboard_image_could_be_decoded]
+text = "Clipboard image could not be decoded"
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.clipboard_image_dimensions_exceed_the]
+text = "Clipboard image dimensions exceed the size limit."
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.clipboard_import_cancelled]
+text = "Clipboard import cancelled."
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.clipboard_is_empty]
+text = "Clipboard is empty."
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.clipboard_offers_no_supported_local]
+text = "Clipboard offers no supported local files, image, or text"
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.clipboard_ownership_changed_before_the]
+text = "Clipboard ownership changed before the result could be confirmed"
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.clipboard_upload_queue_is_full]
+text = "Clipboard upload queue is full. Wait for queued uploads to finish and try again."
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.compositor_lacks_ext_data_control]
+text = "Compositor lacks ext-data-control-v1, wlr-data-control or a usable seat"
+context = "Message text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.data_control_clipboard_is_unavailable]
+text = "Data-control clipboard is unavailable"
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.data_control_manager_seat_was]
+text = "Data-control manager or seat was removed"
+context = "Message text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.native_wayland_data_control_clipboard]
+text = "Native Wayland data-control clipboard import is unavailable"
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.native_wayland_data_control_has]
+text = "Native Wayland data control has not connected"
+context = "Message text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.native_wayland_data_control_result]
+text = "Native Wayland data-control result copying is unavailable"
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.the_compositor_cancelled_the_clipboard]
+text = "The compositor cancelled the clipboard copy."
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.the_compositor_ended_the_wayland]
+text = "The compositor ended the Wayland clipboard session."
+context = "Message text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.timed_out_waiting_the_wayland]
+text = "Timed out waiting for the Wayland clipboard to confirm the copy."
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.unsupported_native_clipboard_result_type]
+text = "Unsupported native clipboard result type"
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.waiting_compositor_clipboard_ownership_discovery]
+text = "Waiting for compositor clipboard ownership discovery"
+context = "Message text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.wayland_clipboard_became_unavailable_before]
+text = "Wayland clipboard became unavailable before copying."
+context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_clipboard.wayland_clipboard_connection_closed_restart]
+text = "Wayland clipboard connection closed. Restart put.gd if the session disconnected."
+context = "Message text from src/platform/wayland/DataControlClipboard.cpp."
+
+[platform.data_control_source_adapter.capture_is_available_on_desktop]
+text = "Capture is not available on this desktop"
+context = "User text from src/platform/wayland/DataControlSourceAdapter.cpp."
+
+[platform.data_control_source_adapter.desktop_adapter_closed]
+text = "Desktop adapter closed"
+context = "User text from src/platform/wayland/DataControlSourceAdapter.cpp."
+
+[platform.geometry.cannot_allocate_capture_image]
+text = "Cannot allocate capture image"
+context = "Message text from src/platform/Geometry.cpp."
+
+[platform.geometry.capture_exceeds_image_pixel_limit]
+text = "Capture exceeds image pixel limit"
+context = "Message text from src/platform/Geometry.cpp."
+
+[platform.geometry.invalid_monitor_frame_metadata]
+text = "Invalid monitor frame metadata"
+context = "Message text from src/platform/Geometry.cpp."
+
+[platform.geometry.no_valid_capture_selection]
+text = "No valid capture selection"
+context = "Message text from src/platform/Geometry.cpp."
+
+[platform.geometry.selection_does_intersect_an_enabled]
+text = "Selection does not intersect an enabled monitor"
+context = "Message text from src/platform/Geometry.cpp."
+
+[platform.gnome_adapter.a_newer_action_replaced_clipboard]
+text = "A newer action replaced this clipboard copy."
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.a_saved_hotkey_could_be]
+text = "A saved hotkey could not be restored."
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.another_capture_countdown_is_running]
+text = "Another capture countdown is running"
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.another_put_gd_instance_is]
+text = "Another put.gd instance is already connected to GNOME Shell."
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.capture_countdown_cancelled]
+text = "Capture countdown cancelled"
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.checking_put_gds_gnome_extension]
+text = "Checking put.gd's GNOME extension."
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.gnome_adapter_closed]
+text = "GNOME adapter closed"
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.gnome_cannot_copy_result_type]
+text = "GNOME cannot copy this result type"
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.gnome_capture_a_native_gnome]
+text = "GNOME capture requires a native GNOME Wayland session."
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.gnome_capture_needs_the_put]
+text = "GNOME capture needs the put.gd Shell extension, which is not running yet."
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.gnome_capture_needs_the_put_2]
+text = "GNOME capture needs the put.gd Shell extension."
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.gnome_capture_request_expired_was]
+text = "GNOME capture request expired or was cancelled."
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.gnome_did_release_all_of]
+text = "GNOME did not release all of put.gd's hotkeys."
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.gnome_shell_connection_changed]
+text = "GNOME Shell connection changed"
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.gnome_shell_is_unavailable_on]
+text = "GNOME Shell is unavailable on the session bus"
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.gnome_transfer_cancelled]
+text = "GNOME transfer cancelled."
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.gnome_transfer_chunk_is_invalid]
+text = "GNOME transfer chunk is invalid"
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.hotkey_configuration_changed_recording_again]
+text = "Hotkey configuration changed. Try recording again."
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.put_gds_hotkeys_are_unavailable]
+text = "put.gd's hotkeys are unavailable on GNOME."
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.recording_a_region_on_gnome]
+text = "Recording a region on GNOME needs the put.gd Shell extension."
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.recording_a_region_on_gnome_2]
+text = "Recording a region on GNOME needs the put.gd Shell extension with recording support"
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.the_gnome_extension_cannot_report]
+text = "The GNOME extension cannot report clicks"
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.the_put_gd_gnome_extension]
+text = "The put.gd GNOME extension isn't running."
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.the_put_gd_gnome_shell]
+text = "The put.gd GNOME Shell extension didn't complete the request."
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.the_put_gd_gnome_shell_10]
+text = "The put.gd GNOME Shell extension returned an invalid countdown reply."
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.the_put_gd_gnome_shell_11]
+text = "The put.gd GNOME Shell extension returned invalid or out-of-bounds transfer metadata."
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.the_put_gd_gnome_shell_12]
+text = "The put.gd GNOME Shell extension returned an invalid selection."
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.the_put_gd_gnome_shell_13]
+text = "The put.gd GNOME Shell extension returned an invalid window list."
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.the_put_gd_gnome_shell_14]
+text = "The put.gd GNOME Shell extension can't write to the clipboard."
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.the_put_gd_gnome_shell_2]
+text = "The put.gd GNOME Shell extension returned an invalid reply."
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.the_put_gd_gnome_shell_3]
+text = "The put.gd GNOME Shell extension reply exceeded the 256 KB limit."
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.the_put_gd_gnome_shell_4]
+text = "The put.gd GNOME Shell extension reply isn't a JSON object."
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.the_put_gd_gnome_shell_5]
+text = "The put.gd GNOME Shell extension request failed."
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.the_put_gd_gnome_shell_6]
+text = "The put.gd GNOME Shell extension isn't available."
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.the_put_gd_gnome_shell_7]
+text = "The put.gd GNOME Shell extension requires protocol 1 and GNOME Shell 50."
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.the_put_gd_gnome_shell_8]
+text = "The put.gd GNOME Shell extension was disabled or GNOME Shell restarted."
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.the_put_gd_gnome_shell_9]
+text = "The put.gd GNOME Shell extension returned an invalid capture request reply."
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.update_the_put_gd_gnome]
+text = "Update the put.gd GNOME Shell extension to use window capture while put.gd is open."
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.update_the_put_gd_gnome_2]
+text = "Update the put.gd GNOME extension to capture one monitor, repeat a region or delay a capture"
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.update_the_put_gd_gnome_3]
+text = "Update the put.gd GNOME Shell extension to show recording frames."
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.update_the_put_gd_gnome_4]
+text = "Update the put.gd GNOME extension to record windows"
+context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_adapter.update_the_put_gd_gnome_5]
+text = "Update the put.gd GNOME extension to highlight clicks"
+context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+
+[platform.gnome_extension_setup.a_copy_of_the_put]
+text = "A copy of the put.gd extension that put.gd did not install is in %{user_dir}. Remove it and start put.gd again, or turn that copy on yourself in the Extensions app."
+params = {user_dir = "string"}
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.cannot_copy_name]
+text = "cannot copy %{name}"
+params = {name = "string"}
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.cannot_create_base]
+text = "cannot create %{base}"
+params = {base = "string"}
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.cannot_create_staging]
+text = "cannot create %{staging}"
+params = {staging = "string"}
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.cannot_remove_the_old_copy]
+text = "cannot remove the old copy at %{user_dir}"
+params = {user_dir = "string"}
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.cannot_replace_user_dir]
+text = "cannot replace %{user_dir}"
+params = {user_dir = "string"}
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.cannot_write_copy_marker_name]
+text = "cannot write %{copy_marker_name}"
+params = {copy_marker_name = "string"}
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.cannot_write_user_dir]
+text = "cannot write %{user_dir}"
+params = {user_dir = "string"}
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.gnome_extensions_are_turned_off]
+text = "GNOME extensions are turned off for this account. Turn on Extensions in the Extensions app, and put.gd's extension will start too."
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.gnomes_extension_list_is_locked]
+text = "GNOME's extension list is locked on this system, so put.gd can't turn its extension on."
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.gsettings_exited_with_exit_code]
+text = "gsettings exited with %{exit_code}"
+params = {exit_code = "string"}
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.gsettings_is_installed]
+text = "gsettings is not installed"
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.gsettings_timed_out]
+text = "gsettings timed out"
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.log_out_back_in_once]
+text = "Log out and back in once to finish setting up put.gd."
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.put_gd_couldnt_remove_its]
+text = "put.gd couldn't remove its GNOME extension files from %{user_dir}."
+params = {user_dir = "string"}
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.put_gd_didnt_change_gnomes]
+text = "put.gd didn't change GNOME's extension list because it couldn't check which settings database GNOME uses. Start put.gd from your GNOME session."
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.put_gds_gnome_extension_gnome]
+text = "put.gd's GNOME extension requires GNOME 50. This session runs GNOME %{version}."
+params = {version = "string"}
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.put_gds_gnome_extension_is]
+text = "put.gd's GNOME extension is not installed. Reinstall the put.gd package."
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.system_does_allow_per_user]
+text = "This system does not allow per-user GNOME extensions, so an AppImage can't add put.gd's. Ask your administrator to install the put.gd package."
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.the_appimages_extension_files_are]
+text = "the AppImage's extension files are missing"
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.the_copy_in_user_dir]
+text = "The copy in %{user_dir} was not installed by put.gd, so it was left alone."
+params = {user_dir = "string"}
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.the_put_gd_extension_installed]
+text = "The put.gd extension installed on this system (version %{system_version}) is older than this AppImage's (version %{packaged_version}). Update the put.gd package to match."
+params = {system_version = "string", packaged_version = "string"}
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.the_put_gd_extension_is]
+text = "The put.gd extension is turned off. Turn it back on in the Extensions app to use capture."
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.the_put_gd_gnome_shell]
+text = "The put.gd GNOME Shell extension was updated. Log out and back in once to load the new version."
+context = "Message text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.unexpected_reply]
+text = "unexpected reply"
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.waiting_gnome_shell]
+text = "Waiting for GNOME Shell."
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_extension_setup.waiting_gnome_shell_to_start]
+text = "Waiting for GNOME Shell to start the put.gd extension."
+context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+
+[platform.gnome_protocol.captured_display_frames_exceed_the]
+text = "Captured display frames exceed the image size limit."
+context = "User text from src/platform/gnome/GnomeProtocol.cpp."
+
+[platform.gnome_protocol.captured_image_exceeds_the_size]
+text = "Captured image exceeds the size limit."
+context = "User text from src/platform/gnome/GnomeProtocol.cpp."
+
+[platform.gnome_protocol.clipboard_file_list_exceeds_the]
+text = "Clipboard file list exceeds the size limit."
+context = "User text from src/platform/gnome/GnomeProtocol.cpp."
+
+[platform.gnome_protocol.clipboard_text_exceeds_the_size]
+text = "Clipboard text exceeds the size limit."
+context = "User text from src/platform/gnome/GnomeProtocol.cpp."
+
+[platform.gnome_protocol.couldnt_decode_the_image_from]
+text = "Couldn't decode the image from GNOME."
+context = "User text from src/platform/gnome/GnomeProtocol.cpp."
+
+[platform.gnome_protocol.gnome_capture_byte_segments_are]
+text = "GNOME capture byte segments are invalid"
+context = "User text from src/platform/gnome/GnomeProtocol.cpp."
+
+[platform.gnome_protocol.gnome_capture_frame_count_is]
+text = "GNOME capture frame count is invalid"
+context = "User text from src/platform/gnome/GnomeProtocol.cpp."
+
+[platform.gnome_protocol.gnome_capture_identity_density_orientation]
+text = "GNOME capture identity, density, or orientation is invalid"
+context = "User text from src/platform/gnome/GnomeProtocol.cpp."
+
+[platform.gnome_protocol.gnome_capture_rectangles_are_invalid]
+text = "GNOME capture rectangles are invalid"
+context = "User text from src/platform/gnome/GnomeProtocol.cpp."
+
+[platform.gnome_protocol.gnome_clipboard_is_empty]
+text = "GNOME clipboard is empty"
+context = "User text from src/platform/gnome/GnomeProtocol.cpp."
+
+[platform.gnome_protocol.gnome_clipboard_mime_type_is]
+text = "GNOME clipboard MIME type is unsupported"
+context = "User text from src/platform/gnome/GnomeProtocol.cpp."
+
+[platform.gnome_protocol.gnome_decoded_dimensions_match_capture]
+text = "GNOME decoded dimensions do not match capture metadata"
+context = "User text from src/platform/gnome/GnomeProtocol.cpp."
+
+[platform.gnome_protocol.gnome_selection_transfer_coverage_is]
+text = "GNOME selection or transfer coverage is invalid"
+context = "User text from src/platform/gnome/GnomeProtocol.cpp."
+
+[platform.gnome_protocol.gnome_transfer_identity_version_length]
+text = "GNOME transfer identity, version, or length is invalid"
+context = "User text from src/platform/gnome/GnomeProtocol.cpp."
+
+[platform.gnome_protocol.image_dimensions_exceed_the_size]
+text = "Image dimensions exceed the size limit."
+context = "User text from src/platform/gnome/GnomeProtocol.cpp."
+
+[platform.gnome_protocol.image_exceeds_the_size_limit]
+text = "Image exceeds the size limit."
+context = "User text from src/platform/gnome/GnomeProtocol.cpp."
+
+[platform.hyprland_clicks.hyprland_session_cannot_run_put]
+text = "This Hyprland session cannot run put.gd's Lua binds, so recordings cannot highlight clicks."
+context = "User text from src/platform/hyprland/HyprlandClicks.cpp."
+
+[platform.hyprland_clicks.hyprlands_sockets_are_reachable_so]
+text = "Hyprland's sockets are not reachable, so put.gd cannot watch clicks."
+context = "User text from src/platform/hyprland/HyprlandClicks.cpp."
+
+[platform.hyprland_ipc.hyprland_did_answer_its_ipc]
+text = "Hyprland did not answer its IPC socket in time"
+context = "User text from src/platform/hyprland/HyprlandIpc.cpp."
+
+[platform.hyprland_ipc.hyprland_did_take_the_ipc]
+text = "Hyprland did not take the IPC request in time"
+context = "User text from src/platform/hyprland/HyprlandIpc.cpp."
+
+[platform.hyprland_ipc.hyprland_instance_signature_does_name]
+text = "HYPRLAND_INSTANCE_SIGNATURE does not name a Hyprland session"
+context = "User text from src/platform/hyprland/HyprlandIpc.cpp."
+
+[platform.hyprland_ipc.hyprlands_ipc_reply_exceeded_the]
+text = "Hyprland's IPC reply exceeded the 8 MB limit."
+context = "User text from src/platform/hyprland/HyprlandIpc.cpp."
+
+[platform.hyprland_ipc.hyprlands_ipc_reply_failed_2]
+text = "Hyprland's IPC reply failed"
+context = "User text from src/platform/hyprland/HyprlandIpc.cpp."
+
+[platform.hyprland_ipc.hyprlands_ipc_socket_refused_the_2]
+text = "Hyprland's IPC socket refused the request"
+context = "User text from src/platform/hyprland/HyprlandIpc.cpp."
+
+[platform.hyprland_ipc.hyprlands_reply_is_json]
+text = "Hyprland's reply is not JSON"
+context = "User text from src/platform/hyprland/HyprlandIpc.cpp."
+
+[platform.hyprland_shortcuts.another_client_already_registered_put]
+text = "Another client already registered put.gd's hotkeys (putgd:*) in this Hyprland session"
+context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
+
+[platform.hyprland_shortcuts.cannot_connect_to_the_wayland]
+text = "Cannot connect to the Wayland compositor for hotkeys"
+context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
+
+[platform.hyprland_shortcuts.hyprland_hotkeys_support_a_single]
+text = "Hyprland hotkeys support a single key combination."
+context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
+
+[platform.hyprland_shortcuts.hyprlands_bind_list_does_show]
+text = "Hyprland's bind list does not show this hotkey"
+context = "User text from src/platform/hyprland/HyprlandShortcuts.cpp."
+
+[platform.hyprland_shortcuts.key_has_no_hyprland_key]
+text = "This key has no Hyprland key name"
+context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
+
+[platform.hyprland_shortcuts.keypad_keys_cannot_be_bound]
+text = "Keypad keys cannot be bound on Hyprland"
+context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
+
+[platform.hyprland_shortcuts.put_gds_hyprland_binds_did]
+text = "put.gd's Hyprland binds did not clear after reload"
+context = "User text from src/platform/hyprland/HyprlandShortcuts.cpp."
+
+[platform.hyprland_shortcuts.the_compositor_did_answer_the]
+text = "The compositor did not answer the shortcut protocol query"
+context = "User text from src/platform/hyprland/HyprlandShortcuts.cpp."
+
+[platform.hyprland_shortcuts.the_compositor_does_offer_hyprland]
+text = "The compositor does not offer hyprland-global-shortcuts-v1"
+context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
+
+[platform.hyprland_shortcuts.the_hyprland_shortcut_protocol_has]
+text = "The Hyprland shortcut protocol has not connected"
+context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
+
+[platform.hyprland_shortcuts.the_wayland_connection_hotkeys_was]
+text = "The Wayland connection for hotkeys was lost"
+context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
+
+[platform.hyprland_source_adapter.build_has_no_region_selector]
+text = "This build has no region selector (requires LayerShellQt and Qt 6.5 or later)."
+context = "User text from src/platform/hyprland/HyprlandSourceAdapter.cpp."
+
+[platform.hyprland_source_adapter.desktop_adapter_closed]
+text = "Desktop adapter closed"
+context = "User text from src/platform/hyprland/HyprlandSourceAdapter.cpp."
+
+[platform.hyprland_source_adapter.focus_another_apps_window_capture]
+text = "Focus another app's window and capture again."
+context = "User text from src/platform/hyprland/HyprlandSourceAdapter.cpp."
+
+[platform.hyprland_source_adapter.hyprland_did_report_the_pointer]
+text = "Hyprland did not report the pointer position"
+context = "User text from src/platform/hyprland/HyprlandSourceAdapter.cpp."
+
+[platform.hyprland_source_adapter.the_active_window_changed_it]
+text = "The active window changed while it was being confirmed"
+context = "User text from src/platform/hyprland/HyprlandSourceAdapter.cpp."
+
+[platform.hyprland_source_adapter.the_pointer_is_over_a]
+text = "The pointer is not over a monitor"
+context = "User text from src/platform/hyprland/HyprlandSourceAdapter.cpp."
+
+[platform.hyprland_source_adapter.window_capture_cancelled]
+text = "Window capture cancelled."
+context = "User text from src/platform/hyprland/HyprlandSourceAdapter.cpp."
+
+[platform.image_copy_capture.cannot_allocate_the_capture_buffer]
+text = "Cannot allocate the capture buffer"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.cannot_connect_to_the_wayland]
+text = "Cannot connect to the Wayland compositor for image capture"
+context = "Message text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.cannot_map_the_capture_buffer]
+text = "Cannot map the capture buffer"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.cannot_read_the_capture_buffer]
+text = "Cannot read the capture buffer"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.cannot_turn_the_capture_upright]
+text = "Cannot turn the capture upright"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.capture_exceeds_the_image_size]
+text = "Capture exceeds the image size limit."
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.connected_to_the_wayland_compositor]
+text = "Not connected to the Wayland compositor"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.finding_the_active_window_needs]
+text = "Finding the active window needs zwlr-foreign-toplevel-management-v1"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.image_capture_cancelled]
+text = "Image capture cancelled"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.image_capture_closed]
+text = "Image capture closed"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.image_copy_capture_has_connected]
+text = "Image copy capture has not connected"
+context = "Message text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.output_capture_needs_wl_output]
+text = "Output capture needs wl_output version 4 for output names"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.the_compositor_could_copy_the]
+text = "The compositor could not copy the frame"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.the_compositor_did_deliver_the]
+text = "The compositor did not deliver the frame in time"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.the_compositor_does_offer_ext]
+text = "The compositor does not offer ext-image-copy-capture-v1"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.the_compositor_does_offer_ext_2]
+text = "The compositor does not offer ext-output-image-capture-source-manager-v1"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.the_compositor_does_offer_wl]
+text = "The compositor does not offer wl_shm"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.the_compositor_offers_no_32]
+text = "The compositor offers no 32-bit shared-memory capture format"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.the_compositor_reported_an_empty]
+text = "The compositor reported an empty capture buffer"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.the_compositor_stopped_the_capture]
+text = "The compositor stopped the capture"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.the_output_is_no_longer]
+text = "The output is no longer present"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.the_wayland_compositor_connection_image]
+text = "The Wayland compositor connection for image capture was lost"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.the_window_closed_during_capture]
+text = "The window closed during capture"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.the_window_closed_is_no]
+text = "The window closed or is no longer listed"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.waiting_compositor_outputs]
+text = "Waiting for compositor outputs"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.waiting_the_compositors_globals]
+text = "Waiting for the compositor's globals"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.window_capture_needs_ext_foreign]
+text = "Window capture needs ext-foreign-toplevel-image-capture-source-manager-v1, which this compositor does not offer (labwc 0.20 or later and Mir 2.29 or later have it)"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.image_copy_capture.window_capture_needs_ext_foreign_2]
+text = "Window capture needs ext-foreign-toplevel-list-v1"
+context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+
+[platform.kde_shortcuts.a_saved_hotkey_could_be]
+text = "A saved hotkey could not be restored."
+context = "User text from src/platform/kde/KdeShortcuts.cpp."
+
+[platform.kde_shortcuts.current_kglobalaccel_shortcut_api_is]
+text = "Current KGlobalAccel shortcut API is unavailable"
+context = "User text from src/platform/kde/KdeShortcuts.cpp."
+
+[platform.kde_shortcuts.hotkey_configuration_changed]
+text = "Hotkey configuration changed."
+context = "User text from src/platform/kde/KdeShortcuts.cpp."
+
+[platform.kde_shortcuts.hotkey_configuration_changed_recording_again]
+text = "Hotkey configuration changed. Try recording again."
+context = "Message text from src/platform/kde/KdeShortcuts.cpp."
+
+[platform.kde_shortcuts.kde_did_acknowledge_pausing_hotkeys]
+text = "KDE did not acknowledge pausing hotkeys."
+context = "Message text from src/platform/kde/KdeShortcuts.cpp."
+
+[platform.kde_shortcuts.kde_global_shortcuts_are_unavailable]
+text = "KDE global shortcuts are unavailable."
+context = "User text from src/platform/kde/KdeShortcuts.cpp."
+
+[platform.kde_shortcuts.kdes_global_shortcut_service_isnt]
+text = "KDE's global shortcut service isn't responding."
+context = "User text from src/platform/kde/KdeShortcuts.cpp."
+
+[platform.kde_shortcuts.stop_recording_before_clearing_a]
+text = "Stop recording before clearing a hotkey."
+context = "User text from src/platform/kde/KdeShortcuts.cpp."
+
+[platform.kde_shortcuts.stop_recording_before_restoring_a]
+text = "Stop recording before restoring a hotkey."
+context = "User text from src/platform/kde/KdeShortcuts.cpp."
+
+[platform.kde_shortcuts.system_settings]
+text = "System Settings"
+context = "User text from src/platform/kde/KdeShortcuts.cpp."
+
+[platform.kde_shortcuts.that_key_is_already_used]
+text = "That key is already used by another shortcut."
+context = "User text from src/platform/kde/KdeShortcuts.cpp."
+
+[platform.kde_shortcuts.unknown_hotkey_action]
+text = "Unknown hotkey action."
+context = "User text from src/platform/kde/KdeShortcuts.cpp."
+
+[platform.kde_shortcuts.waiting_the_compositor_keyboard_map]
+text = "Waiting for the compositor keyboard map and current layout"
+context = "User text from src/platform/kde/KdeShortcuts.cpp."
+
+[platform.kde_shortcuts.waiting_the_compositor_keyboard_map_2]
+text = "Waiting for the compositor keyboard map and current layout."
+context = "User text from src/platform/kde/KdeShortcuts.cpp."
+
+[platform.kde_source_adapter.build_has_no_region_selector]
+text = "This build has no region selector (requires LayerShellQt and Qt 6.5 or later)."
+context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.capture_cancelled]
+text = "Capture cancelled."
+context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.capture_exceeds_the_image_size]
+text = "Capture exceeds the image size limit."
+context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.captured_desktop_exceeds_the_image]
+text = "Captured desktop exceeds the image pixel limit."
+context = "Message text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.captured_desktop_exceeds_the_image_2]
+text = "Captured desktop exceeds the image size limit."
+context = "Message text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.captured_monitor_size_doesnt_match]
+text = "Captured monitor size doesn't match the current display layout."
+context = "Message text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.desktop_adapter_closed]
+text = "Desktop adapter closed"
+context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.desktop_capture_cancelled]
+text = "Desktop capture cancelled"
+context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.display_layout_changed_before_capture]
+text = "Display layout changed before capture started."
+context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.display_layout_changed_during_capture]
+text = "Display layout changed during capture."
+context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.display_layout_changed_during_region]
+text = "Display layout changed during region selection"
+context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.kwin_could_verify_the_captured]
+text = "KWin could not verify the captured window identity"
+context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.kwin_did_identify_the_captured]
+text = "KWin did not identify the captured window"
+context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.kwin_did_report_the_pointer]
+text = "KWin did not report the pointer position"
+context = "Message text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.kwin_provided_no_image]
+text = "KWin provided no image"
+context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.kwin_returned_a_different_capture]
+text = "KWin returned a different capture output"
+context = "Message text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.monitor_capture_cancelled]
+text = "Monitor capture cancelled"
+context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.prepared_capture_limits_changed]
+text = "Prepared capture limits changed"
+context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.put_gd_cant_capture_its]
+text = "put.gd can't capture its own window. Focus another app's window and capture again."
+context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.region_selection_is_already_active]
+text = "Region selection is already active"
+context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.the_pointer_is_over_a]
+text = "The pointer is not over a monitor"
+context = "Message text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.the_region_helper_exited_without]
+text = "The region helper exited without confirming overlay removal. Restart put.gd before capturing again."
+context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.the_selection_lies_outside_every]
+text = "The selection lies outside every output"
+context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.unknown_capture_action]
+text = "Unknown capture action"
+context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kde_source_adapter.window_capture_cancelled]
+text = "Window capture cancelled."
+context = "Message text from src/platform/kde/KdeSourceAdapter.cpp."
+
+[platform.kwin_capture.cannot_create_screenshot_transfer_pipe]
+text = "Cannot create screenshot transfer pipe"
+context = "User text from src/platform/kde/KWinCapture.cpp."
+
+[platform.kwin_capture.capture_decoding_cancelled]
+text = "Capture decoding cancelled"
+context = "Message text from src/platform/kde/KWinCapture.cpp."
+
+[platform.kwin_capture.kwin_capture_cancelled]
+text = "KWin capture cancelled"
+context = "Message text from src/platform/kde/KWinCapture.cpp."
+
+[platform.kwin_capture.kwin_capture_cancelled_2]
+text = "KWin capture cancelled."
+context = "User text from src/platform/kde/KWinCapture.cpp."
+
+[platform.kwin_capture.kwin_capture_failed_check_desktop]
+text = "KWin capture failed. Check desktop integration and try again."
+context = "User text from src/platform/kde/KWinCapture.cpp."
+
+[platform.kwin_capture.kwin_denied_screenshot_permission_install]
+text = "KWin denied screenshot permission. Install the restricted KWin screenshot desktop entry matching this put.gd executable. Restart put.gd."
+context = "Message text from src/platform/kde/KWinCapture.cpp."
+
+[platform.kwin_capture.kwin_screenshot2_service_is_unavailable]
+text = "KWin ScreenShot2 service is unavailable"
+context = "User text from src/platform/kde/KWinCapture.cpp."
+
+[platform.kwin_capture.kwin_screenshot_permission_is_missing]
+text = "KWin screenshot permission is missing. Install the restricted KWin screenshot desktop entry matching this put.gd executable. Restart put.gd."
+context = "User text from src/platform/kde/KWinCapture.cpp."
+
+[platform.kwin_capture.kwin_screenshot_service_changed]
+text = "KWin screenshot service changed"
+context = "User text from src/platform/kde/KWinCapture.cpp."
+
+[platform.kwin_capture.screenshot2_has_been_probed]
+text = "ScreenShot2 has not been probed"
+context = "User text from src/platform/kde/KWinCapture.h."
+
+[platform.kwin_capture.screenshot2_version_4_later_is]
+text = "ScreenShot2 version 4 or later is required"
+context = "User text from src/platform/kde/KWinCapture.cpp."
+
+[platform.kwin_capture.the_active_window_is_no]
+text = "The active window is no longer available."
+context = "Message text from src/platform/kde/KWinCapture.cpp."
+
+[platform.kwin_click_effect.couldnt_turn_on_kwins_mouse]
+text = "Couldn't turn on KWin's Mouse Click Animation effect through KGlobalAccel."
+context = "User text from src/platform/kde/KWinClickEffect.cpp."
+
+[platform.kwin_click_effect.kwin_could_load_its_mouse]
+text = "KWin could not load its Mouse Click Animation effect."
+context = "User text from src/platform/kde/KWinClickEffect.cpp."
+
+[platform.kwin_click_effect.kwin_didnt_respond_so_click]
+text = "KWin didn't respond, so click highlights couldn't be turned on."
+context = "User text from src/platform/kde/KWinClickEffect.cpp."
+
+[platform.kwin_click_effect.kwin_draws_click_rings_on]
+text = "KWin draws click rings on the screen, so window recordings don't include them."
+context = "User text from src/platform/kde/KWinClickEffect.cpp."
+
+[platform.kwin_click_effect.kwin_draws_click_rings_on_2]
+text = "KWin draws click rings on the screen while recording. Window recordings don't include them."
+context = "User text from src/platform/kde/KWinClickEffect.cpp."
+
+[platform.kwin_click_effect.kwin_kglobalaccel_isnt_on_the]
+text = "KWin or KGlobalAccel isn't on the session bus, so click highlights can't be turned on."
+context = "User text from src/platform/kde/KWinClickEffect.cpp."
+
+[platform.kwin_click_effect.kwin_version_doesnt_report_whether]
+text = "This KWin version doesn't report whether Mouse Click Animation is turned on, so put.gd left it unchanged."
+context = "User text from src/platform/kde/KWinClickEffect.cpp."
+
+[platform.kwin_transfer.cannot_allocate_the_kwin_image]
+text = "Cannot allocate the KWin image"
+context = "Message text from src/platform/kde/KWinTransfer.cpp."
+
+[platform.kwin_transfer.kwin_image_dimensions_exceed_the]
+text = "KWin image dimensions exceed the size limit."
+context = "Message text from src/platform/kde/KWinTransfer.cpp."
+
+[platform.kwin_transfer.kwin_image_exceeds_the_size]
+text = "KWin image exceeds the size limit."
+context = "Message text from src/platform/kde/KWinTransfer.cpp."
+
+[platform.kwin_transfer.kwin_image_transfer_size_didnt]
+text = "KWin image transfer size didn't match its metadata."
+context = "Message text from src/platform/kde/KWinTransfer.cpp."
+
+[platform.kwin_transfer.kwin_returned_invalid_raw_image]
+text = "KWin returned invalid raw image metadata"
+context = "Message text from src/platform/kde/KWinTransfer.cpp."
+
+[platform.kwin_windows.cannot_receive_kwins_answer]
+text = "Cannot receive KWin's answer"
+context = "User text from src/platform/kde/KWinWindows.cpp."
+
+[platform.kwin_windows.cannot_write_the_kwin_script]
+text = "Cannot write the KWin script"
+context = "User text from src/platform/kde/KWinWindows.cpp."
+
+[platform.kwin_windows.kwin_could_run_the_window]
+text = "KWin could not run the window-list script"
+context = "User text from src/platform/kde/KWinWindows.cpp."
+
+[platform.kwin_windows.kwin_did_list_its_windows]
+text = "KWin did not list its windows"
+context = "User text from src/platform/kde/KWinWindows.cpp."
+
+[platform.kwin_windows.kwin_refused_the_window_list]
+text = "KWin refused the window-list script"
+context = "User text from src/platform/kde/KWinWindows.cpp."
+
+[platform.kwin_windows.kwin_returned_an_invalid_pointer]
+text = "KWin returned an invalid pointer position"
+context = "Message text from src/platform/kde/KWinWindows.cpp."
+
+[platform.kwin_windows.kwin_returned_an_invalid_window]
+text = "KWin returned an invalid window list"
+context = "User text from src/platform/kde/KWinWindows.cpp."
+
+[platform.kwin_windows.the_session_bus_is_unavailable]
+text = "The session bus is unavailable"
+context = "User text from src/platform/kde/KWinWindows.cpp."
+
+[platform.labwc_bridge_backend.budgie_already_uses_key]
+text = "Budgie already uses this key"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.budgie_control_center]
+text = "Budgie Control Center"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.budgie_did_accept_clearing_that]
+text = "Budgie did not accept clearing that hotkey."
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.budgie_did_accept_pausing_put]
+text = "Budgie did not accept pausing put.gd's hotkeys."
+context = "Message text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.budgie_did_accept_updating_that]
+text = "Budgie did not accept updating that hotkey."
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.budgie_shortcuts_support_a_single]
+text = "Budgie shortcuts support a single key combination."
+context = "Message text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.budgies_labwc_bridge_hasnt_applied]
+text = "Budgie's labwc bridge hasn't applied this hotkey yet."
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.budgies_labwc_bridge_hasnt_applied_2]
+text = "Budgie's labwc bridge hasn't applied this hotkey yet. It starts 10 seconds after login."
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.budgies_labwc_bridge_hasnt_removed]
+text = "Budgie's labwc bridge hasn't removed this hotkey yet."
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.budgies_shortcut_bridge_did_answer]
+text = "Budgie's shortcut bridge did not answer."
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.capture_region_encrypted]
+text = "Capture region (encrypted)"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.capture_scrolling_region]
+text = "Capture scrolling region"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.copy_image_from_region]
+text = "Copy image from region"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.copy_text_from_region]
+text = "Copy text from region"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.desktop_capture]
+text = "Desktop capture"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.gsettings_could_start]
+text = "gsettings could not start"
+context = "Message text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.gsettings_is_installed]
+text = "gsettings is not installed"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.key_has_no_budgie_shortcut]
+text = "This key has no Budgie shortcut name"
+context = "Message text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.make_an_album]
+text = "Make an album"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.make_an_album_from_images]
+text = "Make an album from images…"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.monitor_capture]
+text = "Monitor capture"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.rc_xml_has_no_entry]
+text = "rc.xml has no entry for this hotkey"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.rc_xml_is_larger_than]
+text = "rc.xml is larger than 4 MB."
+context = "Message text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.record_screen]
+text = "Record screen"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.region_capture]
+text = "Region capture"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.region_capture_edit]
+text = "Region capture and edit"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.repeat_last_region]
+text = "Repeat last region"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.replaced_by_a_newer_request]
+text = "Replaced by a newer request."
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.scrolling_region_capture_edit]
+text = "Scrolling region capture and edit"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.stop_recording_before_clearing_a]
+text = "Stop recording before clearing a hotkey."
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.stop_recording_before_restoring_a]
+text = "Stop recording before restoring a hotkey."
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.that_key_is_already_used]
+text = "That key is already used by another shortcut."
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.unknown_hotkey_action]
+text = "Unknown hotkey action."
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.upload_clipboard]
+text = "Upload clipboard"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.upload_encrypted_files]
+text = "Upload encrypted files…"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.upload_files]
+text = "Upload files…"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.window_capture]
+text = "Window capture"
+context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.layer_shell_region_overlay.a_selection_surface_is_on]
+text = "A selection surface is not on its output"
+context = "User text from src/platform/wayland/LayerShellRegionOverlay.cpp."
+
+[platform.layer_shell_region_overlay.build_has_no_region_selector]
+text = "This build has no region selector (requires LayerShellQt and Qt 6.5 or later)."
+context = "User text from src/platform/wayland/LayerShellRegionOverlay.cpp."
+
+[platform.layer_shell_region_overlay.capture_output_disappeared_before_selection]
+text = "Capture output disappeared before selection"
+context = "User text from src/platform/wayland/LayerShellRegionOverlay.cpp."
+
+[platform.layer_shell_region_overlay.capture_region]
+text = "Capture region"
+context = "User text from src/platform/wayland/LayerShellRegionOverlay.cpp."
+
+[platform.layer_shell_region_overlay.display_active_screen]
+text = "Display %{active_screen}"
+params = {active_screen = "string"}
+context = "User text from src/platform/wayland/LayerShellRegionOverlay.cpp."
+
+[platform.layer_shell_region_overlay.display_changed_during_region_selection]
+text = "Display changed during region selection"
+context = "User text from src/platform/wayland/LayerShellRegionOverlay.cpp."
+
+[platform.layer_shell_region_overlay.display_density_changed_during_region]
+text = "Display density changed during region selection"
+context = "User text from src/platform/wayland/LayerShellRegionOverlay.cpp."
+
+[platform.layer_shell_region_overlay.display_geometry_changed_during_region]
+text = "Display geometry changed during region selection"
+context = "User text from src/platform/wayland/LayerShellRegionOverlay.cpp."
+
+[platform.layer_shell_region_overlay.display_rotation_changed_during_region]
+text = "Display rotation changed during region selection"
+context = "User text from src/platform/wayland/LayerShellRegionOverlay.cpp."
+
+[platform.layer_shell_region_overlay.display_scale_changed_during_region]
+text = "Display scale changed during region selection"
+context = "User text from src/platform/wayland/LayerShellRegionOverlay.cpp."
+
+[platform.layer_shell_region_overlay.qt_has_no_native_wayland]
+text = "Qt has no native Wayland connection"
+context = "User text from src/platform/wayland/LayerShellRegionOverlay.cpp."
+
+[platform.layer_shell_region_overlay.recording_region]
+text = "Recording region"
+context = "User text from src/platform/wayland/LayerShellRegionOverlay.cpp."
+
+[platform.layer_shell_region_overlay.region_selection_cancelled]
+text = "Region selection cancelled"
+context = "User text from src/platform/wayland/LayerShellRegionOverlay.h."
+
+[platform.layer_shell_region_overlay.the_compositor_dismissed_a_selection]
+text = "The compositor dismissed a selection surface"
+context = "User text from src/platform/wayland/LayerShellRegionOverlay.cpp."
+
+[platform.main.capture_encoding_failed]
+text = "Capture encoding failed"
+context = "Message text from src/capture/main.cpp."
+
+[platform.main.the_capture_helper_timed_out]
+text = "The capture helper timed out"
+context = "User text from src/capture/main.cpp."
+
+[platform.native_region_overlay.cannot_initialize_region_selection]
+text = "Cannot initialize region selection"
+context = "Message text from src/platform/x11/NativeRegionOverlay.cpp."
+
+[platform.native_region_overlay.capture_region]
+text = "Capture region"
+context = "User text from src/platform/x11/NativeRegionOverlay.cpp."
+
+[platform.native_region_overlay.display_changed_during_region_selection]
+text = "Display changed during region selection"
+context = "User text from src/platform/x11/NativeRegionOverlay.cpp."
+
+[platform.native_region_overlay.display_geometry_changed_during_region]
+text = "Display geometry changed during region selection"
+context = "User text from src/platform/x11/NativeRegionOverlay.cpp."
+
+[platform.native_region_overlay.display_keyboard_screen]
+text = "Display %{keyboard_screen}"
+params = {keyboard_screen = "string"}
+context = "User text from src/platform/x11/NativeRegionOverlay.cpp."
+
+[platform.native_region_overlay.display_rotation_changed_during_region]
+text = "Display rotation changed during region selection"
+context = "User text from src/platform/x11/NativeRegionOverlay.cpp."
+
+[platform.native_region_overlay.display_scale_changed_during_region]
+text = "Display scale changed during region selection"
+context = "User text from src/platform/x11/NativeRegionOverlay.cpp."
+
+[platform.native_region_overlay.frozen_frame_dimensions_disagree_with]
+text = "Frozen frame dimensions disagree with monitor geometry"
+context = "User text from src/platform/x11/NativeRegionOverlay.cpp."
+
+[platform.native_region_overlay.region_selection_cancelled]
+text = "Region selection cancelled"
+context = "Message text from src/platform/x11/NativeRegionOverlay.h."
+
+[platform.native_region_overlay.region_selection_couldnt_start_because]
+text = "Region selection couldn't start because an open menu or another app is holding the keyboard or mouse. Close it, then try again."
+context = "Message text from src/platform/x11/NativeRegionOverlay.cpp."
+
+[platform.portal_global_shortcuts.the_desktop_portal_offers_no]
+text = "The desktop portal offers no GlobalShortcuts interface"
+context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
+
+[platform.portal_global_shortcuts.the_portal_did_bind_the]
+text = "The portal did not bind the hotkeys."
+context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
+
+[platform.portal_global_shortcuts.the_portal_did_report_hotkey]
+text = "The portal did not report this hotkey"
+context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
+
+[platform.portal_global_shortcuts.the_portal_did_report_its]
+text = "The portal did not report its hotkeys."
+context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
+
+[platform.portal_global_shortcuts.the_portal_refused_a_globalshortcuts]
+text = "The portal refused a GlobalShortcuts session"
+context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
+
+[platform.region_process.region_selection_cancelled]
+text = "Region selection cancelled"
+context = "User text from src/platform/wayland/RegionProcess.h."
+
+[platform.region_process.the_region_helper_could_complete]
+text = "The region helper could not complete selection"
+context = "User text from src/platform/wayland/RegionProcess.cpp."
+
+[platform.region_process.the_region_helper_exited_without]
+text = "The region helper exited without confirming overlay removal. Restart put.gd before capturing again."
+context = "User text from src/platform/wayland/RegionProcess.cpp."
+
+[platform.region_protocol.cannot_share_the_frozen_frames]
+text = "Cannot share the frozen frames with the region helper"
+context = "Message text from src/platform/wayland/RegionProtocol.cpp."
+
+[platform.region_protocol.the_frozen_region_frames_are]
+text = "The frozen region frames are invalid"
+context = "Message text from src/platform/wayland/RegionProtocol.cpp."
+
+[platform.region_protocol.the_region_helper_returned_invalid]
+text = "The region helper returned invalid geometry"
+context = "Message text from src/platform/wayland/RegionProtocol.cpp."
+
+[platform.session_lock.the_countdown_was_on_screen]
+text = "The countdown was not on screen when the capture delay ended (a locked or blanked screen), so nothing was captured."
+context = "Message text from src/platform/SessionLock.h."
+
+[platform.shortcut_backend.desktop_does_support_restoring_hotkeys]
+text = "This desktop does not support restoring hotkeys."
+context = "User text from src/platform/wayland/ShortcutBackend.h."
+
+[platform.toplevel_mapping.cannot_connect_to_the_wayland]
+text = "Cannot connect to the Wayland compositor to confirm the window"
+context = "Message text from src/platform/hyprland/ToplevelMapping.cpp."
+
+[platform.toplevel_mapping.hyprland_could_map_the_active]
+text = "Hyprland could not map the active window's capture handle"
+context = "Message text from src/platform/hyprland/ToplevelMapping.cpp."
+
+[platform.toplevel_mapping.the_active_window_is_in]
+text = "The active window is not in the compositor's window list"
+context = "Message text from src/platform/hyprland/ToplevelMapping.cpp."
+
+[platform.toplevel_mapping.the_compositor_did_answer_confirming]
+text = "The compositor did not answer while confirming the window"
+context = "Message text from src/platform/hyprland/ToplevelMapping.cpp."
+
+[platform.toplevel_match.more_than_one_window_matches]
+text = "More than one window matches the active window's app ID and title"
+context = "Message text from src/platform/wayland/ToplevelMatch.h."
+
+[platform.toplevel_match.more_than_one_window_reports]
+text = "More than one window reports itself active"
+context = "Message text from src/platform/wayland/ToplevelMatch.h."
+
+[platform.toplevel_match.no_window_is_active]
+text = "No window is active"
+context = "Message text from src/platform/wayland/ToplevelMatch.h."
+
+[platform.toplevel_match.the_active_window_has_no]
+text = "The active window has no capturable match"
+context = "Message text from src/platform/wayland/ToplevelMatch.h."
+
+[platform.virtual_pointer.cannot_connect_to_the_wayland]
+text = "Cannot connect to the Wayland display"
+context = "User text from src/platform/wayland/VirtualPointer.cpp."
+
+[platform.virtual_pointer.the_compositor_does_offer_zwlr]
+text = "The compositor does not offer zwlr_virtual_pointer_manager_v1"
+context = "User text from src/platform/wayland/VirtualPointer.cpp."
+
+[platform.virtual_pointer.the_compositor_has_several_outputs]
+text = "The compositor has several outputs and none is named %{output_name}"
+params = {output_name = "string"}
+context = "Message text from src/platform/wayland/VirtualPointer.cpp."
+
+[platform.virtual_pointer.the_compositor_refused_a_pointer]
+text = "The compositor refused a virtual pointer"
+context = "Message text from src/platform/wayland/VirtualPointer.cpp."
+
+[platform.virtual_pointer.the_wayland_connection_failed]
+text = "The Wayland connection failed"
+context = "User text from src/platform/wayland/VirtualPointer.cpp."
+
+[platform.virtual_pointer.zwlr_pointer_manager_v1_version]
+text = "zwlr_virtual_pointer_manager_v1 version 1 cannot map a pointer to one of several outputs"
+context = "Message text from src/platform/wayland/VirtualPointer.cpp."
+
+[platform.wayland_capture_adapter.build_has_no_region_selector]
+text = "This build has no region selector (requires LayerShellQt and Qt 6.5 or later)."
+context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_capture_adapter.capture_cancelled]
+text = "Capture cancelled."
+context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_capture_adapter.capture_exceeds_the_image_size]
+text = "Capture exceeds the image size limit."
+context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_capture_adapter.captured_desktop_exceeds_the_image]
+text = "Captured desktop exceeds the image size limit."
+context = "Message text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_capture_adapter.captured_monitor_size_doesnt_match]
+text = "Captured monitor size doesn't match the current display layout."
+context = "Message text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_capture_adapter.desktop_adapter_closed]
+text = "Desktop adapter closed"
+context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_capture_adapter.desktop_capture_cancelled]
+text = "Desktop capture cancelled"
+context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_capture_adapter.display_layout_changed_before_capture]
+text = "Display layout changed before capture started."
+context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_capture_adapter.display_layout_changed_during_capture]
+text = "Display layout changed during capture."
+context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_capture_adapter.display_layout_changed_during_region]
+text = "Display layout changed during region selection"
+context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_capture_adapter.monitor_capture_cancelled]
+text = "Monitor capture cancelled"
+context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_capture_adapter.prepared_capture_limits_changed]
+text = "Prepared capture limits changed"
+context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_capture_adapter.region_selection_cancelled]
+text = "Region selection cancelled"
+context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_capture_adapter.region_selection_is_already_active]
+text = "Region selection is already active"
+context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_capture_adapter.the_compositor_provided_no_image]
+text = "The compositor provided no image"
+context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_capture_adapter.the_region_helper_exited_without]
+text = "The region helper exited without confirming overlay removal. Restart put.gd before capturing again."
+context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_capture_adapter.the_selection_lies_outside_every]
+text = "The selection lies outside every output"
+context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_capture_adapter.unknown_capture_action]
+text = "Unknown capture action"
+context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_capture_adapter.window_capture_cancelled]
+text = "Window capture cancelled."
+context = "Message text from src/platform/wayland/WaylandCaptureAdapter.cpp."
+
+[platform.wayland_outputs.cannot_connect_to_the_wayland]
+text = "Cannot connect to the Wayland compositor for output discovery"
+context = "User text from src/platform/wayland/WaylandOutputs.cpp."
+
+[platform.wayland_outputs.compositor_lacks_named_xdg_output]
+text = "Compositor lacks named xdg-output support"
+context = "User text from src/platform/wayland/WaylandOutputs.cpp."
+
+[platform.wayland_outputs.compositor_output_metadata_is_invalid]
+text = "Compositor output metadata is invalid"
+context = "User text from src/platform/wayland/WaylandOutputs.cpp."
+
+[platform.wayland_outputs.compositor_output_protocol_lacks_wl]
+text = "Compositor output protocol lacks wl_output v2 batch completion"
+context = "User text from src/platform/wayland/WaylandOutputs.cpp."
+
+[platform.wayland_outputs.more_than_16_monitors_are]
+text = "More than 16 monitors are connected, which exceeds the limit."
+context = "User text from src/platform/wayland/WaylandOutputs.cpp."
+
+[platform.wayland_outputs.native_output_connection_is_unavailable]
+text = "Native output connection is unavailable"
+context = "User text from src/platform/wayland/WaylandOutputs.cpp."
+
+[platform.wayland_outputs.native_output_discovery_has_connected]
+text = "Native output discovery has not connected"
+context = "Message text from src/platform/wayland/WaylandOutputs.cpp."
+
+[platform.wayland_outputs.native_output_discovery_is_reserved]
+text = "Native output discovery is reserved for a Wayland Core session"
+context = "Message text from src/platform/wayland/WaylandOutputs.cpp."
+
+[platform.wayland_outputs.no_valid_monitor_layout_is]
+text = "No valid monitor layout is available."
+context = "User text from src/platform/wayland/WaylandOutputs.cpp."
+
+[platform.wayland_outputs.output_density_is_outside_supported]
+text = "Output density is outside supported bounds"
+context = "User text from src/platform/wayland/WaylandOutputs.cpp."
+
+[platform.wayland_outputs.output_geometry_scale_transform_is]
+text = "Output geometry, scale, or transform is invalid"
+context = "User text from src/platform/wayland/WaylandOutputs.cpp."
+
+[platform.wayland_outputs.output_names_are_missing_invalid]
+text = "Output names are missing, invalid, or duplicated"
+context = "User text from src/platform/wayland/WaylandOutputs.cpp."
+
+[platform.wayland_outputs.waiting_a_completed_compositor_output]
+text = "Waiting for a completed compositor output batch"
+context = "User text from src/platform/wayland/WaylandOutputs.cpp."
+
+[platform.wayland_outputs.waiting_compositor_outputs]
+text = "Waiting for compositor outputs"
+context = "User text from src/platform/wayland/WaylandOutputs.cpp."
+
+[platform.wayland_outputs.waiting_fresh_native_logical_output]
+text = "Waiting for fresh native and logical output completion (xdg-output v2)"
+context = "User text from src/platform/wayland/WaylandOutputs.cpp."
+
+[platform.x11_capture.cannot_discover_enabled_x11_outputs]
+text = "Cannot discover enabled X11 outputs"
+context = "Message text from src/platform/x11/X11Capture.cpp."
+
+[platform.x11_capture.display_layout_changed_during_capture]
+text = "Display layout changed during capture."
+context = "Message text from src/platform/x11/X11Capture.cpp."
+
+[platform.x11_capture.monitor_disappeared_before_capture]
+text = "Monitor disappeared before capture"
+context = "Message text from src/platform/x11/X11Capture.cpp."
+
+[platform.x11_capture.native_frame_dimensions_disagree_with]
+text = "Native frame dimensions disagree with monitor geometry"
+context = "Message text from src/platform/x11/X11Capture.cpp."
+
+[platform.x11_capture.no_enabled_monitors]
+text = "No enabled monitors"
+context = "Message text from src/platform/x11/X11Capture.cpp."
+
+[platform.x11_capture.put_gd_cant_capture_its]
+text = "put.gd can't capture its own window. Focus another app's window and capture again."
+context = "Message text from src/platform/x11/X11Capture.cpp."
+
+[platform.x11_capture.qt_randr_monitor_identities_disagree]
+text = "Qt and RandR monitor identities disagree"
+context = "Message text from src/platform/x11/X11Capture.cpp."
+
+[platform.x11_capture.randr_monitor_discovery_is_unavailable]
+text = "RandR monitor discovery is unavailable"
+context = "Message text from src/platform/x11/X11Capture.cpp."
+
+[platform.x11_capture.the_active_window_is_unavailable]
+text = "The active window is unavailable or changed."
+context = "Message text from src/platform/x11/X11Capture.cpp."
+
+[platform.x11_capture.the_pointer_is_over_a]
+text = "The pointer is not over a monitor"
+context = "Message text from src/platform/x11/X11Capture.cpp."
+
+[platform.x11_capture.unsupported_inconsistent_monitor_coordinate_scaling]
+text = "Unsupported inconsistent monitor coordinate scaling"
+context = "Message text from src/platform/x11/X11Capture.cpp."
+
+[platform.x11_capture.x11_capture_the_qt_xcb]
+text = "X11 capture requires the Qt xcb session backend"
+context = "Message text from src/platform/x11/X11Capture.cpp."
+
+[platform.x11_capture_resolution.display_layout_scale_changed_during]
+text = "Display layout or scale changed during capture."
+context = "Message text from src/platform/x11/X11CaptureResolution.cpp."
+
+[platform.x11_capture_resolution.the_active_window_is_unavailable]
+text = "The active window is unavailable or changed."
+context = "Message text from src/platform/x11/X11CaptureResolution.cpp."
+
+[platform.x11_clipboard.cannot_establish_clipboard_server_time]
+text = "Cannot establish clipboard server time"
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.cannot_read_the_clipboard_selection]
+text = "Cannot read the clipboard selection response"
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_adapter_is_closing]
+text = "Clipboard adapter is closing"
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_changed_before_put_gd]
+text = "Clipboard changed before put.gd could copy the result."
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_changed_before_reading_finished]
+text = "Clipboard changed before reading finished."
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_changed_before_reading_started]
+text = "Clipboard changed before reading started. Try uploading the clipboard again."
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_changed_before_the_copy]
+text = "Clipboard changed before the copy could be confirmed."
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_changed_during_image_format]
+text = "Clipboard changed during image format discovery"
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_changed_reading_it]
+text = "Clipboard changed while reading it."
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_data_exceeds_the_size]
+text = "Clipboard data exceeds the size limit."
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_file_list_exceeds_the]
+text = "Clipboard file list exceeds the size limit."
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_has_no_supported_files]
+text = "Clipboard has no supported files, image, or text."
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_image_dimensions_exceed_the]
+text = "Clipboard image dimensions exceed the size limit."
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_image_is_a_png]
+text = "Clipboard image is not a PNG"
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_import_cancelled]
+text = "Clipboard import cancelled."
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_is_empty]
+text = "Clipboard is empty."
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_owner_didnt_respond_in]
+text = "Clipboard owner didn't respond in time. Copy the item again and retry."
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_owner_rejected_the_requested]
+text = "Clipboard owner rejected the requested data format"
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_result_exceeds_the_size]
+text = "Clipboard result exceeds the size limit."
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_text_exceeds_the_size]
+text = "Clipboard text exceeds the size limit."
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.clipboard_upload_queue_is_full]
+text = "Clipboard upload queue is full. Wait for queued uploads to finish and try again."
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.couldnt_write_to_the_x11]
+text = "Couldn't write to the X11 clipboard."
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.malformed_clipboard_data_format]
+text = "Malformed clipboard data format"
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.malformed_clipboard_target_list]
+text = "Malformed clipboard target list"
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.malformed_incremental_clipboard_transfer]
+text = "Malformed incremental clipboard transfer"
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.unsupported_clipboard_result_type]
+text = "Unsupported clipboard result type"
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.x11_clipboard_is_unavailable]
+text = "X11 clipboard is unavailable"
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.x11_clipboard_ownership_monitoring_is]
+text = "X11 clipboard ownership monitoring is unavailable"
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_clipboard.x11_connection_closed_reading_the]
+text = "X11 connection closed while reading the clipboard."
+context = "User text from src/platform/x11/X11Clipboard.cpp."
+
+[platform.x11_core_source_adapter.desktop_adapter_closed]
+text = "Desktop adapter closed"
+context = "User text from src/platform/x11/X11CoreSourceAdapter.cpp."
+
+[platform.x11_core_source_adapter.prepared_capture_limits_changed]
+text = "Prepared capture limits changed"
+context = "User text from src/platform/x11/X11CoreSourceAdapter.cpp."
+
+[platform.x11_core_source_adapter.region_selection_is_already_active]
+text = "Region selection is already active"
+context = "User text from src/platform/x11/X11CoreSourceAdapter.cpp."
+
+[platform.x11_native_snapshot.a_native_x11_session_is]
+text = "A native X11 session is unavailable"
+context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
+
+[platform.x11_native_snapshot.couldnt_read_x11_display_scaling]
+text = "Couldn't read X11 display scaling settings."
+context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
+
+[platform.x11_native_snapshot.display_layout_scale_changed_during]
+text = "Display layout or scale changed during capture."
+context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
+
+[platform.x11_native_snapshot.invalid_display_configuration_identity]
+text = "Invalid display configuration identity"
+context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
+
+[platform.x11_native_snapshot.invalid_frozen_capture_descriptor]
+text = "Invalid frozen capture descriptor"
+context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
+
+[platform.x11_native_snapshot.invalid_frozen_display_descriptor]
+text = "Invalid frozen display descriptor"
+context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
+
+[platform.x11_native_snapshot.invalid_frozen_monitor_area]
+text = "Invalid frozen monitor area"
+context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
+
+[platform.x11_native_snapshot.invalid_frozen_monitor_identity]
+text = "Invalid frozen monitor identity"
+context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
+
+[platform.x11_native_snapshot.invalid_frozen_selection]
+text = "Invalid frozen selection"
+context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
+
+[platform.x11_native_snapshot.invalid_frozen_selection_layout]
+text = "Invalid frozen selection layout"
+context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
+
+[platform.x11_native_snapshot.invalid_frozen_window_identity]
+text = "Invalid frozen window identity"
+context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
+
+[platform.x11_native_snapshot.invalid_scaling_fingerprint]
+text = "Invalid scaling fingerprint"
+context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
+
+[platform.x11_native_snapshot.no_enabled_monitors_more_than]
+text = "No enabled monitors, or more than 64 monitors are connected."
+context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
+
+[platform.x11_native_snapshot.put_gd_cant_capture_its]
+text = "put.gd can't capture its own window. Focus another app's window and capture again."
+context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
+
+[platform.x11_native_snapshot.randr_monitor_discovery_is_unavailable]
+text = "RandR monitor discovery is unavailable"
+context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
+
+[platform.x11_native_snapshot.the_active_window_is_unavailable]
+text = "The active window is unavailable or changed."
+context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
+
+[platform.x11_native_snapshot.the_pointer_is_over_a]
+text = "The pointer is not over a monitor"
+context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
+
+[platform.x11_native_snapshot.unsupported_native_capture_action]
+text = "Unsupported native capture action"
+context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
+
+[platform.x11_shortcuts.a_saved_hotkey_could_be]
+text = "A saved hotkey could not be restored."
+context = "Message text from src/platform/x11/X11Shortcuts.cpp."
+
+[platform.x11_shortcuts.hotkeys_cannot_be_paused_in]
+text = "Hotkeys cannot be paused in this session."
+context = "User text from src/platform/x11/X11Shortcuts.cpp."
+
+[platform.x11_shortcuts.hotkeys_could_be_restored]
+text = "Hotkeys could not be restored."
+context = "Message text from src/platform/x11/X11Shortcuts.cpp."
+
+[platform.x11_shortcuts.the_desktop_did_acknowledge_pausing]
+text = "The desktop did not acknowledge pausing hotkeys."
+context = "Message text from src/platform/x11/X11Shortcuts.cpp."
+
+[platform.x11_source_adapter.another_capture_countdown_selection_is]
+text = "Another capture countdown or selection is active"
+context = "User text from src/platform/x11/X11SourceAdapter.cpp."
+
+[platform.x11_source_adapter.capture_cancelled]
+text = "Capture cancelled."
+context = "User text from src/platform/x11/X11SourceAdapter.cpp."
+
+[platform.x11_source_adapter.capture_countdown_cancelled]
+text = "Capture countdown cancelled"
+context = "User text from src/platform/x11/X11SourceAdapter.cpp."
+
+[platform.x11_source_adapter.capture_exceeds_image_pixel_limit]
+text = "Capture exceeds image pixel limit"
+context = "Message text from src/platform/x11/X11SourceAdapter.cpp."
+
+[platform.x11_source_adapter.desktop_adapter_closed]
+text = "Desktop adapter closed"
+context = "User text from src/platform/x11/X11SourceAdapter.cpp."
+
+[platform.x11_source_adapter.invalid_region_selection]
+text = "Invalid region selection"
+context = "Message text from src/platform/x11/X11SourceAdapter.cpp."
+
+[platform.x11_source_adapter.region_selection_a_region_target]
+text = "Region selection requires a region target"
+context = "User text from src/platform/x11/X11SourceAdapter.cpp."
+
+[platform.x11_source_adapter.region_selection_expired_was_already]
+text = "Region selection expired or was already used."
+context = "User text from src/platform/x11/X11SourceAdapter.cpp."
+
+[platform.x11_source_adapter.region_selection_is_already_active]
+text = "Region selection is already active"
+context = "User text from src/platform/x11/X11SourceAdapter.cpp."
+
+[platform.x11_source_adapter.region_selection_target_changed]
+text = "Region selection target changed"
+context = "User text from src/platform/x11/X11SourceAdapter.cpp."
+
+[platform.x11_source_adapter.the_combined_monitor_layout_exceeds]
+text = "The combined monitor layout exceeds the image pixel limit."
+context = "User text from src/platform/x11/X11SourceAdapter.cpp."
