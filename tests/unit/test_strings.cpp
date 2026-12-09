@@ -126,8 +126,10 @@ private:
         // global, even one already initialized: with an ASan-built Qt (the CI sanitizer image)
         // that fails every fallback row. libQt6Core is a DT_NEEDED library, so the loader
         // runs its initializers before this executable's and the read is safe. The plain
-        // check stays on and still reports a global read before its own initializer ran.
-        if (environment.contains("ASAN_OPTIONS")) environment.insert("ASAN_OPTIONS", environment.value("ASAN_OPTIONS") + ":strict_init_order=0");
+        // check, which strict mode had switched on and is off by default, is kept on: it still
+        // reports a global read before its own initializer ran.
+        if (environment.contains("ASAN_OPTIONS"))
+            environment.insert("ASAN_OPTIONS", environment.value("ASAN_OPTIONS") + ":strict_init_order=0:check_initialization_order=1");
         if (!stringsDir.isEmpty()) environment.insert("PUTGD_STRINGS_DIR", stringsDir);
         process.setProcessEnvironment(environment);
         process.start(program, logFolder.isEmpty() ? QStringList{"--child"} : QStringList{"--child", logFolder});
