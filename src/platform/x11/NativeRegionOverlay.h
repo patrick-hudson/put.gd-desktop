@@ -10,6 +10,7 @@
 #include <thread>
 #include <xcb/xcb.h>
 #include <xcb/xcb_keysyms.h>
+#include "putgd/strings/platform.h"
 class QSocketNotifier;
 class QWindow;
 namespace putgd {
@@ -49,7 +50,7 @@ public:
  // Reports the exact cursor image shown once input is grabbed (the resident shows
  // it at the next press): pixels are ARGB as XFixes returns them.
  void setCursorObserver(std::function<void(int width,int height,int xhot,int yhot,const uint32_t* pixels)> observer);
- void cancel(Error error={"cancelled","Region selection cancelled",{}}) override;
+ void cancel(Error error={"cancelled",putgd::strings::platform::native_region_overlay::region_selection_cancelled(),{}}) override;
  // Presentation statistics for lab logs (PUTGD_REGION_DEBUG_LOG) and tests.
  // Pointer motions while dragging are coalesced into presents: one flush of
  // every changed surface, at most one per display refresh. wait: from the

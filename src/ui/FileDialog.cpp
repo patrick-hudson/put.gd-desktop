@@ -28,6 +28,7 @@
 #include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
 #include <QDBusVariant>
+#include "putgd/strings/ui.h"
 #endif
 
 Q_LOGGING_CATEGORY(lcFileDialog,"putgd.filedialog")
@@ -202,7 +203,7 @@ void FileDialog::portalResponse(uint response,const QVariantMap& results){
  // Every chosen file or none: a chooser that returns a location put.gd can't read fails whole, never quietly
  // short of a file (OpenMany).
  QStringList paths;for(const auto& uri:uris){const QUrl url(uri);if(!url.isLocalFile()){paths.clear();break;}paths.append(url.toLocalFile());}
- if(paths.isEmpty()){finish("failed",{},uris.size()>1?"A chosen location is not a local file.":"The chosen location is not a local file.");return;}
+ if(paths.isEmpty()){finish("failed",{},uris.size()>1?putgd::strings::ui::file_dialog::a_chosen_location_is_a():putgd::strings::ui::file_dialog::the_chosen_location_is_a(),uris.size()>1?putgd::strings::ui::file_dialog::local_only_many_clause():putgd::strings::ui::file_dialog::local_only_clause());return;}
  finish("chosen",options_.mode==Mode::OpenMany?paths:paths.mid(0,1));
 }
 void FileDialog::subscribe(const QString& handle){
@@ -228,7 +229,7 @@ void FileDialog::closeRequest(const QString& handle){
 void FileDialog::openFallback(const QString& reason){
  if(phase_==Phase::Portal)abandonPortal();
  block(false);
- if(!owner_){finish("failed",{},"The window closed.");return;}
+ if(!owner_){finish("failed",{},putgd::strings::ui::file_dialog::the_window_closed(),putgd::strings::ui::file_dialog::window_closed_clause());return;}
  phase_=Phase::Fallback;backend_="fallback";reason_=reason;
  qCInfo(lcFileDialog).noquote()<<"fallback dialog, reason"<<reason;
  auto* dialog=new QFileDialog(owner_,options_.title,options_.folder);
@@ -276,7 +277,7 @@ void FileDialog::cancel(){
  if(phase_!=Phase::Portal)return;
  abandonPortal();finish("cancelled",{});
 }
-void FileDialog::finish(const QString& status,const QStringList& paths,const QString& error){
+void FileDialog::finish(const QString& status,const QStringList& paths,const QString& error,const QString& clause){
  block(false);
  const auto path=paths.value(0);
  last_={{"status",status},{"backend",text(backend_)},{"mode",modeName(options_.mode)},{"path",text(path)},{"fallbackReason",text(reason_)},{"error",text(error)}};
@@ -284,7 +285,7 @@ void FileDialog::finish(const QString& status,const QStringList& paths,const QSt
  qCInfo(lcFileDialog).noquote()<<"file dialog"<<status<<"via"<<backend_;
  phase_=Phase::Idle;
  auto done=std::exchange(done_,nullptr);
- const Result result{status=="chosen"?Result::Status::Chosen:status=="failed"?Result::Status::Failed:Result::Status::Cancelled,path,error,paths};
+ const Result result{status=="chosen"?Result::Status::Chosen:status=="failed"?Result::Status::Failed:Result::Status::Cancelled,path,error,paths,clause};
  QPointer<FileDialog> guard(this);
  emit stateChanged();
  if(guard&&done)done(result);

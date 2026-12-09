@@ -1,2 +1,1944 @@
 # ui: Every other window and shared widget in src/ui.
 # Every id here starts with ui. The entry format is in tools/strings/generate.py.
+
+[ui.about_window.about_put_gd]
+text = "About put.gd"
+context = "User text from src/ui/AboutWindow.cpp."
+
+[ui.about_window.build_details]
+text = "Build details"
+context = "User text from src/ui/AboutWindow.cpp."
+
+[ui.about_window.build_state]
+text = "Build state"
+context = "User text from src/ui/AboutWindow.cpp."
+
+[ui.about_window.clean_source_tree]
+text = "Clean source tree"
+context = "User text from src/ui/AboutWindow.cpp."
+
+[ui.about_window.close]
+text = "Close"
+context = "User text from src/ui/AboutWindow.cpp."
+
+[ui.about_window.commit]
+text = "Commit"
+context = "User text from src/ui/AboutWindow.cpp."
+
+[ui.about_window.copied]
+text = "Copied"
+context = "User text from src/ui/AboutWindow.cpp."
+
+[ui.about_window.copy_build_details]
+text = "Copy build details"
+context = "User text from src/ui/AboutWindow.cpp."
+
+[ui.about_window.modified_source_tree]
+text = "Modified source tree"
+context = "User text from src/ui/AboutWindow.cpp."
+
+[ui.about_window.put_gd_website]
+text = "put.gd website"
+context = "User text from src/ui/AboutWindow.cpp."
+
+[ui.about_window.screen_capture_file_sharing]
+text = "Screen capture and file sharing"
+context = "User text from src/ui/AboutWindow.cpp."
+
+[ui.about_window.unknown]
+text = "Unknown"
+context = "User text from src/ui/AboutWindow.cpp."
+
+[ui.countdown_pill.capture_countdown]
+text = "Capture countdown"
+context = "User text from src/ui/CountdownPill.h."
+
+[ui.countdown_pill.capturing_in_remaining_click_to]
+text = "Capturing in %{remaining} · Click to cancel"
+params = {remaining = "int"}
+context = "User text from src/ui/CountdownPill.h."
+
+[ui.dialog.add_to_custom_colors_2]
+text = "&Add to custom colors"
+context = "User text from src/ui/Dialog.cpp."
+
+[ui.dialog.cancel]
+text = "Cancel"
+context = "User text from src/ui/Dialog.cpp."
+
+[ui.dialog.error]
+text = "Error"
+context = "User text from src/ui/Dialog.cpp."
+
+[ui.dialog.help]
+text = "Help"
+context = "User text from src/ui/Dialog.cpp."
+
+[ui.dialog.help_put_gd]
+text = "Help — put.gd"
+context = "User text from src/ui/Dialog.cpp."
+
+[ui.dialog.pick_screen_color_2]
+text = "&Pick screen color"
+context = "User text from src/ui/Dialog.cpp."
+
+[ui.dialog.use_color]
+text = "Use color"
+context = "User text from src/ui/Dialog.cpp."
+
+[ui.dialog.warning]
+text = "Warning"
+context = "User text from src/ui/Dialog.cpp."
+
+[ui.file_dialog.a_chosen_location_is_a]
+text = "A chosen location is not a local file."
+context = "User text from src/ui/FileDialog.cpp."
+
+[ui.file_dialog.the_chosen_location_is_a]
+text = "The chosen location is not a local file."
+context = "User text from src/ui/FileDialog.cpp."
+
+[ui.file_dialog.the_window_closed]
+text = "The window closed."
+context = "User text from src/ui/FileDialog.cpp."
+
+[ui.main_window.about_put_gd]
+text = "About put.gd"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.add_a_countdown_before_captures]
+text = "Add a countdown before captures"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.again]
+text = "Try again"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.all_files]
+text = "All files"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.capture_all_enabled_monitors_including]
+text = "Capture all enabled monitors, including desktop panels."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.capture_delay_in_the_status]
+text = "• Capture delay in the status bar applies to every capture except scrolling capture and recording."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.capture_region_encrypted]
+text = "Capture region (encrypted)"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.capture_the_active_app_window]
+text = "Capture the active app window, including its frame where supported."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.capture_the_monitor_the_pointer]
+text = "Capture the monitor the pointer is on, at its native size."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.capture_upload_actions]
+text = "Capture and upload actions"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.captures_have_no_output_choose]
+text = "New captures have no output. Choose a destination or turn on Keep a local copy."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.change_output]
+text = "Change output"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.changes_saved]
+text = "Changes not saved"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.check_updates]
+text = "Check for updates"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.choose_files_on_computer_to]
+text = "Choose files on this computer to upload. Choosing them starts the upload."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.copy_a_selected_regions_image]
+text = "Copy a selected region's image to the clipboard only\nNot added to History. The sensitive text check doesn't run."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.copy_image_from_region]
+text = "Copy image from region"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.copy_release_link]
+text = "Copy release link"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.desktop_capture]
+text = "Desktop capture"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.destination_doesnt_support_uploads_change]
+text = "This destination doesn't support private uploads. Change Sharing or Destination in Settings → Save & share."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.destinations]
+text = "Destinations"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.dismiss]
+text = "Dismiss"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.dismiss_action_error]
+text = "Dismiss action error"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.dismiss_release_link_notification]
+text = "Dismiss release link notification"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.drag_to_select_a_screen]
+text = "Drag to select a screen region (Esc to cancel). Open its menu for Repeat last region."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.each_button_saves_finished_settings]
+text = "• Each button saves finished Settings edits, then starts its action."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.edit_an_image_file]
+text = "Edit an image file…"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.edit_an_image_file_put]
+text = "Edit an image file — put.gd"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.edit_clipboard_image]
+text = "Edit clipboard image"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.error_put_gd]
+text = "Error — put.gd"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.exceptions]
+text = "Exceptions"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.files_destination_takes]
+text = "Files this destination takes"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.history]
+text = "History"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.how_capture_actions_work]
+text = "How capture actions work"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.images]
+text = "Images"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.keep_local_copies]
+text = "Keep local copies"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.main_navigation]
+text = "Main navigation"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.make_an_album_from_images]
+text = "Make an album from images — put.gd"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.monitor_capture]
+text = "Monitor capture"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.open_settings_save_share_to]
+text = "Open Settings → Save & share to change the output"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.put_images_into_one_album]
+text = "Put images into one album with one link. Open its menu to add images from this computer; images dropped here are added too. Nothing is shared until you select Share."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.quit_put_gd]
+text = "Quit put.gd"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.region_capture]
+text = "Region capture"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.review_destination]
+text = "Review destination"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.screen_captures_hide_window_clipboard]
+text = "• Screen captures hide this window. Clipboard uploads keep it open."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.select_a_screen_region_copy]
+text = "Select a screen region and copy the text in it. Open its menu for Copy image from region."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.select_a_screen_region_to]
+text = "Select a screen region to redact, blur, crop, or annotate before uploading. Open its menu for Capture scrolling region & edit, or to edit an existing image; a PNG or JPEG dropped here opens too."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.select_a_screen_region_to_2]
+text = "Select a screen region to record. Stopping opens the review window before uploading."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.select_a_scrollable_area_scroll]
+text = "Select a scrollable area. Auto-scroll stops at the bottom. Select Done to finish manually."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.select_the_output_summary_in]
+text = "• Select the output summary in the status bar to see where each action goes. Results and recovery steps are in History."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.settings]
+text = "Settings"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.settings_save_automatically]
+text = "Settings save automatically"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.settings_save_share_sets_the]
+text = "• Settings → Save & share sets the destination and Keep a local copy. With neither on, capture actions are unavailable, except Copy text and Copy image from region, which only use the clipboard."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.settings_save_status]
+text = "Settings save status"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.shared_uploads_copy_a_link]
+text = "• Shared uploads copy a link. Private uploads create none."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.store_clear_unfinished_credentials_before]
+text = "• Store or clear unfinished credentials before a screen capture."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.the_upload_destination_is_unavailable]
+text = "The upload destination is unavailable. Choose an output in Settings → Save & share."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.unfinished_album_no_items_yet]
+text = "Unfinished album: no items yet, not shared yet. Select to continue it."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.update_available]
+text = "Update available"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.upload_copied_local_files_an]
+text = "Upload copied local files, an image, or plain text, in that order. Text URLs are uploaded as text. Open its menu to upload files from this computer."
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.upload_encrypted_files]
+text = "Upload encrypted files…"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.upload_encrypted_files_put_gd]
+text = "Upload encrypted files — put.gd"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.upload_files_put_gd]
+text = "Upload files — put.gd"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.main_window.window_capture]
+text = "Window capture"
+context = "User text from src/ui/MainWindow.cpp."
+
+[ui.page_composer.a_folder]
+text = "a folder"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.add_images]
+text = "Add images…"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.add_images_from_computer]
+text = "Add images from this computer"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.adding_images]
+text = "Adding images…"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.again]
+text = "Try again"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.album]
+text = "Album"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.album_put_gd]
+text = "Album — put.gd"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.album_title]
+text = "Album title"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.albums_hold_up_to_64]
+text = "Albums hold up to 64 MB."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.an_album]
+text = "an album"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.an_image]
+text = "not an image"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.anyone_with_the_link_can]
+text = "Anyone with the link can open this album."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.cant_be_read]
+text = "can't be read"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.caption_optional]
+text = "Caption (optional)"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.choose_at_least_one_image]
+text = "Choose at least one image."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.couldnt_be_copied]
+text = "couldn't be copied"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.couldnt_read_the_album_retrying]
+text = "Couldn't read the album. Retrying…"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.couldnt_save_the_album_save]
+text = "Couldn't save the album. %{save_error}"
+params = {save_error = "string"}
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.covered_copy_saved]
+text = "covered copy not saved"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.custom_uploader]
+text = "Custom uploader"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.destination_cant_encrypt_albums]
+text = "This destination can't encrypt albums."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.discard]
+text = "Discard"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.discard_album]
+text = "Discard album"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.discard_album_2]
+text = "Discard album…"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.discard_album_3]
+text = "Discard this album"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.discard_album_asks_first_because]
+text = "Discard this album. Asks first because it has a title or captions"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.discard_album_its_title_captions_2]
+text = "Discard this album? Its title and captions are lost."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.discard_album_put_gd]
+text = "Discard album — put.gd"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.discard_was_cancelled]
+text = "Discard was cancelled."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.discarding]
+text = "Discarding…"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.drag_to_reorder]
+text = "Drag to reorder"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.encrypt]
+text = "Encrypt"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.encrypt_album_only_someone_with]
+text = "Encrypt this album. Only someone with the full link can open it"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.encrypt_passphrase]
+text = "Encrypt (passphrase)"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.encrypted_it_also_needs_the]
+text = "Encrypted. It also needs the passphrase."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.encrypted_only_someone_with_the]
+text = "Encrypted. Only someone with the full link can open it."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.every_item_has_a_copy]
+text = "Every item has a copy."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.gone_cant_show_an_album]
+text = "%{gone} can't show an album any more. Choose another destination."
+params = {gone = "string"}
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.item_cant_move_it_has]
+text = "This item can't move: it has no copy left, or that place isn't in the album."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.item_has_no_copy_left]
+text = "This item has no copy left, so its caption can't change."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.loading_the_album]
+text = "Loading the album."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.local_copy_moved_changed]
+text = "local copy moved or changed"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.move_down_2]
+text = "Move down"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.move_down_alt_down]
+text = "Move down (Alt+Down)"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.move_to_bottom]
+text = "Move to bottom"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.move_to_top]
+text = "Move to top"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.move_up_2]
+text = "Move up"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.move_up_alt_up]
+text = "Move up (Alt+Up)"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.no_copy_left]
+text = "no copy left"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.no_copy_left_2]
+text = "No copy left"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.no_copy_left_on_computer]
+text = "No copy left on this computer."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.no_file]
+text = "no file"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.nothing_was_shared]
+text = "Nothing was shared."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.on]
+text = "On"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.open_destinations]
+text = "Open Destinations"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.open_destinations_to_test]
+text = "Open Destinations to test"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.open_destinations_to_unlock]
+text = "Open Destinations to unlock"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.open_history]
+text = "Open History"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.put_gds_copy_of_image]
+text = "put.gd's copy of this image is gone. Add the image again."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.reading_the_album]
+text = "Reading the album…"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.redacted_copy_gone]
+text = "redacted copy gone"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.remove_2]
+text = "Remove"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.remove_both]
+text = "Remove both"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.remove_from_album]
+text = "Remove from album"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.remove_it]
+text = "Remove it"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.remove_item_its_caption_is_2]
+text = "Remove this item? Its caption is lost."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.remove_those]
+text = "Remove those"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.remove_those_size]
+text = "Remove those %{size}"
+params = {size = "int"}
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.removed_destination]
+text = "Removed destination"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.removed_from_history]
+text = "removed from History"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.replace_the_earlier_n]
+text = "Replace the earlier %{n}"
+params = {n = "int"}
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.replace_the_earlier_size]
+text = "Replace the earlier %{size}"
+params = {size = "int"}
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.share_album]
+text = "Share album"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.share_album_ctrl_enter]
+text = "Share album (Ctrl+Enter)"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.share_to]
+text = "Share to"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.sharing]
+text = "Sharing…"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.sharing_makes_a_link_the]
+text = "Sharing makes a new link. The earlier album stays until you delete it."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.still_uploading]
+text = "still uploading"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.temporary_files_are_being_cleared]
+text = "Temporary files are being cleared. Wait a moment, then select Share again."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.that_destination_cant_show_albums]
+text = "That destination can't show albums, or isn't saved."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.the_64_mb_album_limit]
+text = "the 64 MB album limit"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.the_album_hasnt_been_read]
+text = "The album hasn't been read yet. Wait a moment, then try again."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.the_album_is_being_discarded]
+text = "The album is being discarded. Wait for it to finish."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.the_album_is_being_discarded_2]
+text = "The album is being discarded."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.the_album_is_being_shared]
+text = "The album is being shared. Wait for it to finish."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.the_album_keeps_its_own]
+text = "The album keeps its own copies of these items."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.the_destination_album_was_going]
+text = "The destination this album was going to is gone. Choose another destination."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.the_encrypted_links_passphrase_isnt]
+text = "The Encrypted links passphrase isn't loaded. Unlock it in Destinations."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.there_are_no_earlier_items]
+text = "There are no earlier items to replace."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.title_optional]
+text = "Title (optional)"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.to]
+text = "To"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.too_large_an_album]
+text = "too large for an album"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.ui_page_takes_action_that]
+text = "ui.page takes action and that action's fields."
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.unfinished_album_shared_yet]
+text = "Unfinished album · not shared yet"
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.uploader_takes_albums_up_to]
+text = "This uploader takes albums up to %{limit}."
+params = {limit = "string"}
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.page_composer.uploaders_limit_album_limit]
+text = "this uploader's %{limit} album limit"
+params = {limit = "string"}
+context = "User text from src/ui/PageComposer.cpp."
+
+[ui.qr_code_window.close]
+text = "Close"
+context = "User text from src/ui/QrCodeWindow.cpp."
+
+[ui.qr_code_window.copied_because_your_clipboard_changed]
+text = "Not copied because your clipboard changed."
+context = "User text from src/ui/QrCodeWindow.cpp."
+
+[ui.qr_code_window.copy_image]
+text = "Copy image"
+context = "User text from src/ui/QrCodeWindow.cpp."
+
+[ui.qr_code_window.copy_the_qr_code_as]
+text = "Copy the QR code as a 1,024 px PNG"
+context = "User text from src/ui/QrCodeWindow.cpp."
+
+[ui.qr_code_window.png_image]
+text = "PNG image"
+context = "User text from src/ui/QrCodeWindow.cpp."
+
+[ui.qr_code_window.qr_code_copied]
+text = "QR code copied."
+context = "User text from src/ui/QrCodeWindow.cpp."
+
+[ui.qr_code_window.qr_code_of_the_link]
+text = "QR code of the link"
+context = "User text from src/ui/QrCodeWindow.cpp."
+
+[ui.qr_code_window.qr_code_saved]
+text = "QR code saved."
+context = "User text from src/ui/QrCodeWindow.cpp."
+
+[ui.qr_code_window.save]
+text = "Save…"
+context = "User text from src/ui/QrCodeWindow.cpp."
+
+[ui.qr_code_window.save_qr_code]
+text = "Save QR code…"
+context = "User text from src/ui/QrCodeWindow.cpp."
+
+[ui.qr_code_window.save_qr_code_put_gd]
+text = "Save QR code — put.gd"
+context = "User text from src/ui/QrCodeWindow.cpp."
+
+[ui.qr_code_window.save_the_qr_code_as]
+text = "Save the QR code as a 1,024 px PNG"
+context = "User text from src/ui/QrCodeWindow.cpp."
+
+[ui.region_overlay.capture_region]
+text = "Capture region"
+context = "User text from src/ui/RegionOverlay.cpp."
+
+[ui.region_overlay.display_active_screen]
+text = "Display %{active_screen}"
+params = {active_screen = "int"}
+context = "User text from src/ui/RegionOverlay.cpp."
+
+[ui.region_overlay.display_changed_during_region_selection]
+text = "Display changed during region selection"
+context = "User text from src/ui/RegionOverlay.cpp."
+
+[ui.region_overlay.display_geometry_changed_during_region]
+text = "Display geometry changed during region selection"
+context = "User text from src/ui/RegionOverlay.cpp."
+
+[ui.region_overlay.display_rotation_changed_during_region]
+text = "Display rotation changed during region selection"
+context = "User text from src/ui/RegionOverlay.cpp."
+
+[ui.region_overlay.display_scale_changed_during_region]
+text = "Display scale changed during region selection"
+context = "User text from src/ui/RegionOverlay.cpp."
+
+[ui.region_overlay.region_selection_cancelled]
+text = "Region selection cancelled."
+context = "User text from src/ui/RegionOverlay.h."
+
+[ui.region_selection.display_1]
+text = "Display 1"
+context = "User text from src/ui/RegionSelection.h."
+
+[ui.region_selection.drag_to_select_esc_to]
+text = "Drag to select · Esc to cancel"
+context = "User text from src/ui/RegionSelection.h."
+
+[ui.region_selection.enter_to_capture]
+text = "Enter to capture"
+context = "User text from src/ui/RegionSelection.h."
+
+[ui.region_selection.enter_to_choose]
+text = "Enter to choose"
+context = "User text from src/ui/RegionSelection.h."
+
+[ui.region_selection.logical_px]
+text = "logical px"
+context = "User text from src/ui/RegionSelection.h."
+
+[ui.region_selection.px]
+text = "px"
+context = "User text from src/ui/RegionSelection.h."
+
+[ui.region_selection.release_to_capture]
+text = "Release to capture"
+context = "User text from src/ui/RegionSelection.h."
+
+[ui.region_selection.release_to_choose_recording_area]
+text = "Release to choose recording area"
+context = "User text from src/ui/RegionSelection.h."
+
+[ui.region_selector.region_selection_cancelled]
+text = "Region selection cancelled."
+context = "User text from src/ui/RegionSelector.h."
+
+[ui.sensitive_prompt.a_language_chosen_in_settings]
+text = "A language chosen in Settings has no data installed, so text in it wasn't read."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.a_pattern_in_your_redaction]
+text = "A pattern in your redaction list didn't finish in time."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.an_older_paddleocr_model_pack]
+text = "An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.apply_suggested_redactions_upload_now]
+text = "Apply suggested redactions and upload now"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.cancel]
+text = "Cancel"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.cancel_sharing_album_it_stays]
+text = "Cancel sharing this album. It stays on its History row."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.cancel_sharing_album_your_unfinished]
+text = "Cancel sharing this album. Your unfinished album stays."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.cancel_upload_saves_locally_keep]
+text = "Cancel upload. Saves locally if Keep a local copy is on."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.capture]
+text = "This capture"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.check_before_sharing_put_gd]
+text = "Check before sharing — put.gd"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.check_before_uploading_put_gd]
+text = "Check before uploading — put.gd"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.check_the_image_before_sharing]
+text = "Check the image before sharing. Detection can miss text."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.check_the_image_before_uploading]
+text = "Check the image before uploading. Detection can miss text."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.couldnt_finish_checking_capture]
+text = "Couldn't finish checking this capture"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.couldnt_finish_checking_item_before]
+text = "Couldn't finish checking this item before sharing"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.couldnt_look_up_your_account]
+text = "Couldn't look up your account name in time."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.cover_the_suggested_text_in]
+text = "Cover the suggested text in this item and go on"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.edit_suggested_redactions_before_uploading]
+text = "Edit suggested redactions before uploading"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.image]
+text = "This image"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.keep_item_as_it_is]
+text = "Keep this item as it is and go on"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.keep_only_the_automatic_redactions]
+text = "Keep only the automatic redactions in this item and go on"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.matching_didnt_finish_in_time]
+text = "Matching didn't finish in time."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.open_in_editor]
+text = "Open in editor"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.recognition_stopped_at_its_time]
+text = "Recognition stopped at its time or size limit, so part of the image was not read."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.redact]
+text = "Redact and continue"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.redact_upload]
+text = "Redact and upload"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.save_a_report_diagnostics_that]
+text = "Save a report for diagnostics that this item isn't sensitive. It changes nothing in the album. Sharing still waits for your choice."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.save_a_report_diagnostics_that_2]
+text = "Save a report for diagnostics that this isn't sensitive. The upload still waits for your choice."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.sensitive]
+text = "Not sensitive"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.sensitive_text_found]
+text = "Sensitive text found"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.sensitive_text_found_put_gd]
+text = "Sensitive text found — put.gd"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.subject_shows_codes]
+text = "%{subject} shows %{codes}."
+params = {subject = "string", codes = "string"}
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.text_recognition_failed]
+text = "Text recognition failed."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.text_recognition_is_available]
+text = "Text recognition is not available."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.the_capture]
+text = "The capture"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.the_capture_with_the_suggested]
+text = "The capture with the suggested redactions"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.the_image_is_over_24]
+text = "The image is over 24 megapixels, too large to read."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.the_paddleocr_model_files_are]
+text = "The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.the_paddleocr_model_folder_failed]
+text = "The PaddleOCR model folder failed safety checks. Check %{display_directory}, or switch to Tesseract."
+params = {display_directory = "string"}
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.the_paddleocr_model_isnt_downloaded]
+text = "The PaddleOCR model isn't downloaded yet. Download it in Settings → Text & redaction, or switch to Tesseract."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.upload_anyway]
+text = "Upload anyway"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.upload_capture_without_redactions]
+text = "Upload capture without new redactions"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.upload_with_only_automatic_redactions]
+text = "Upload with only automatic redactions applied"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.with_automatic_redactions_only]
+text = "Continue with automatic redactions only"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.without_redacting]
+text = "Continue without redacting"
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.your_choice_applies_to_item]
+text = "Your choice applies to this item. Cancel shares nothing. The album stays on its History row behind Edit album."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.your_choice_applies_to_item_2]
+text = "Your choice applies to this item. Cancel shares nothing. Your unfinished album stays."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.too_large_prompt.close]
+text = "Close"
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.too_large_prompt.close_the_saved_copy_stays]
+text = "Close. The saved copy stays."
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.too_large_prompt.close_without_uploading_the_saved]
+text = "Close without uploading. The saved copy stays."
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.too_large_prompt.discard]
+text = "Discard"
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.too_large_prompt.discard_the_capture]
+text = "Discard the capture"
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.too_large_prompt.keep_in_archive]
+text = "Keep in archive"
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.too_large_prompt.keep_the_capture_in_the]
+text = "Keep the capture in the local archive as it is"
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.too_large_prompt.png_image]
+text = "PNG image"
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.too_large_prompt.save_a_copy]
+text = "Save a copy…"
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.too_large_prompt.save_a_copy_failed]
+text = "Save a copy failed"
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.too_large_prompt.save_a_copy_failed_press]
+text = "Save a copy failed. Press Enter to show the full text."
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.too_large_prompt.save_a_copy_put_gd]
+text = "Save a copy — put.gd"
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.too_large_prompt.save_the_capture_to_a]
+text = "Save the capture to a file without editing"
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.too_large_prompt.saving_a_copy]
+text = "Saving a copy…"
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.too_large_prompt.to_edit_capture_a_shorter]
+text = "To edit, capture a shorter part of the page. At this width, the limit is %{fits} px tall."
+params = {fits = "string"}
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.too_large_prompt.too_large_to_edit]
+text = "Too large to edit"
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.too_large_prompt.too_large_to_edit_put]
+text = "Too large to edit — put.gd"
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.too_large_prompt.upload_the_capture_as_it]
+text = "Upload the capture as it is"
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.too_large_prompt.upload_without_editing]
+text = "Upload without editing"
+context = "User text from src/ui/TooLargePrompt.cpp."
+
+[ui.ui.application_menu]
+text = "Application menu"
+context = "User text from src/ui/Ui.cpp."
+
+[ui.ui.blurred_text_can_sometimes_be]
+text = "Blurred text can sometimes be recovered."
+context = "User text from src/ui/Ui.cpp."
+
+[ui.ui.blurred_text_can_sometimes_be_2]
+text = "Blurred text can sometimes be recovered. Select Switch to Redact for secrets (existing blurs aren't converted)."
+context = "User text from src/ui/Ui.cpp."
+
+[ui.ui.close]
+text = "Close"
+context = "User text from src/ui/Ui.cpp."
+
+[ui.ui.close_window]
+text = "Close window"
+context = "User text from src/ui/Ui.cpp."
+
+[ui.ui.collapsed]
+text = "Collapsed"
+context = "User text from src/ui/Ui.cpp."
+
+[ui.ui.copy_link]
+text = "Copy link"
+context = "User text from src/ui/Ui.cpp."
+
+[ui.ui.couldnt_open_the_browser]
+text = "Couldn't open the browser"
+context = "User text from src/ui/Ui.cpp."
+
+[ui.ui.dismiss_notice]
+text = "Dismiss notice"
+context = "User text from src/ui/Ui.h."
+
+[ui.ui.enter]
+text = "Enter"
+context = "User text from src/ui/Ui.cpp."
+
+[ui.ui.existing_blurs_arent_converted]
+text = "Existing blurs aren't converted"
+context = "User text from src/ui/Ui.cpp."
+
+[ui.ui.expanded]
+text = "Expanded"
+context = "User text from src/ui/Ui.cpp."
+
+[ui.ui.maximize]
+text = "Maximize"
+context = "User text from src/ui/Ui.cpp."
+
+[ui.ui.minimize]
+text = "Minimize"
+context = "User text from src/ui/Ui.cpp."
+
+[ui.ui.output_details_press_enter_to]
+text = "Output details. Press Enter to show the full text."
+context = "User text from src/ui/Ui.cpp."
+
+[ui.ui.restore]
+text = "Restore"
+context = "User text from src/ui/Ui.cpp."
+
+[ui.ui.show_full_text]
+text = "Show full text"
+context = "User text from src/ui/Ui.h."
+
+[ui.ui.space]
+text = "Space"
+context = "User text from src/ui/Ui.cpp."
+
+[ui.ui.to_redact]
+text = "Switch to Redact"
+context = "User text from src/ui/Ui.cpp."
+
+[ui.ui_application_controller.a_file_chooser_is_already]
+text = "A file chooser is already open."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.choose_what_happens]
+text = "Choose what happens"
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.closing_took_too_your_draft]
+text = "Closing took too long. Your draft is still open. Try closing the window again."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.couldnt_restore_your_saved_history]
+text = "Couldn't restore your saved History state."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.couldnt_restore_your_saved_settings]
+text = "Couldn't restore your saved settings draft."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.couldnt_save_your_draft_keep]
+text = "Couldn't save your draft. Keep this window open."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.edit_an_image_file_is]
+text = "Edit an image file is already open."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.error_put_gd]
+text = "Error — put.gd"
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.hotkeys_could_be_paused_recording]
+text = "Hotkeys could not be paused. Try recording again."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.make_an_album_from_images]
+text = "Make an album from images is already open."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.open_history_before_driving_it]
+text = "Open History before driving it."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.open_put_gds_window_before]
+text = "Open put.gd's window before driving it."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.open_the_album_before_driving]
+text = "Open the album before driving it."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.save_clear_unfinished_credentials_in]
+text = "Save or clear unfinished credentials in Destinations before taking a screen capture."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.still_saving_window_state_your]
+text = "Still saving window state. Your draft is open. Try closing the window again."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.the_interface_connection_is_unavailable]
+text = "The interface connection is unavailable."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.the_interface_is_closing]
+text = "The interface is closing."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.unexpected_reply_pausing_restoring_hotkeys]
+text = "Unexpected reply while pausing or restoring hotkeys."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.upload_didnt_start_put_gd]
+text = "Upload didn't start — put.gd"
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.upload_files_is_already_open]
+text = "Upload files is already open."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.window_does_support_that_command]
+text = "This window does not support that command version."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_application_controller.window_does_support_that_command_2]
+text = "This window does not support that command."
+context = "User text from src/ui/UiApplicationController.cpp."
+
+[ui.ui_session.put_gd_isnt_connected_reopen]
+text = "put.gd isn't connected. Reopen Settings from the running app."
+context = "User text from src/ui/UiSession.cpp."
+
+[ui.view_state.a_request_is_still_being]
+text = "A request is still being processed. Wait for it to finish before closing this window."
+context = "User text from src/ui/ViewState.cpp."
+
+[ui.view_state.window_has_unsupported_settings_unsaved]
+text = "This window has unsupported settings or unsaved credential fields. Keep it open and fix or clear them before closing."
+context = "User text from src/ui/ViewState.cpp."
+
+[ui.view_state.window_state_is_over_the]
+text = "Window state is over the 8 MB limit. Keep this window open and reduce what it holds before closing."
+context = "User text from src/ui/ViewState.cpp."
+
+[ui.view_state.your_draft_contains_unsupported_destination]
+text = "Your draft contains unsupported destination settings. Keep this window open and fix them before closing."
+context = "User text from src/ui/ViewState.cpp."
+
+[ui.main_window.scrolling_unavailable]
+text = "Scrolling capture is unavailable: %{reason}"
+params = {reason = "code"}
+context = "User text from src/ui/MainWindow.cpp: a capture action's unavailable reason; reason is the adapter's reason code (region_unavailable)."
+
+[ui.main_window.copy_text_unavailable]
+text = "Copy text is unavailable."
+context = "User text from src/ui/MainWindow.cpp: Copy text can't run here and the desktop gave no reason."
+
+[ui.main_window.copy_text_unavailable_with]
+text = "Copy text is unavailable: %{reason}"
+params = {reason = "string"}
+context = "User text from src/ui/MainWindow.cpp: Copy text can't run here; reason is the desktop's own message."
+
+[ui.main_window.action_unavailable]
+text = "%{action} is unavailable on this desktop."
+params = {action = "string"}
+context = "User text from src/ui/MainWindow.cpp: a capture action can't run on this desktop; action is its name (Region capture)."
+
+[ui.main_window.action_unavailable_with]
+text = "%{action} is unavailable on this desktop: %{reason}"
+params = {action = "string", reason = "string"}
+context = "User text from src/ui/MainWindow.cpp: a capture action can't run on this desktop; action is its name, reason is the desktop's own message."
+
+[ui.main_window.help_item]
+text = "%{action}: %{explanation}"
+params = {action = "string", explanation = "string"}
+context = "User text from src/ui/MainWindow.cpp: one action in How capture actions work: its name, then what it does."
+
+[ui.main_window.help_item_copy_image]
+text = "%{action} (in Copy text's menu): Copy a selected region's image to the clipboard only. Not added to History. The sensitive text check doesn't run."
+params = {action = "string"}
+context = "User text from src/ui/MainWindow.cpp: Copy image from region in How capture actions work, on one line; action is its name."
+
+[ui.main_window.help_item_upload_files]
+text = "%{action} (in Upload clipboard's menu): %{explanation}"
+params = {action = "string", explanation = "string"}
+context = "User text from src/ui/MainWindow.cpp: Upload files in How capture actions work; action is its name, explanation what it does."
+
+[ui.main_window.version_name]
+text = "put.gd version %{version}"
+params = {version = "code"}
+context = "User text from src/ui/MainWindow.cpp: the version link's accessible name and tooltip."
+
+[ui.main_window.version_page]
+text = "Open the v%{version} release on GitHub"
+params = {version = "code"}
+context = "User text from src/ui/MainWindow.cpp: what the version link does."
+
+[ui.main_window.update_tooltip]
+text = "Open Settings → General → Updates to view put.gd %{version}"
+params = {version = "code"}
+context = "User text from src/ui/MainWindow.cpp: Update available link tooltip; version is the newer release."
+
+[ui.main_window.update_name]
+text = "Update available: put.gd %{version}"
+params = {version = "code"}
+context = "User text from src/ui/MainWindow.cpp: Update available link accessible name; version is the newer release."
+
+[ui.main_window.delay_wait_hotkeys]
+text = "Wait %{seconds} seconds before captures (hotkeys wait too)"
+params = {seconds = "int"}
+context = "User text from src/ui/MainWindow.cpp: capture delay tooltip; seconds is 3, 5 or 10 (Settings::captureDelayChoices), never 1."
+
+[ui.main_window.delay_wait_not_hotkeys]
+text = "Wait %{seconds} seconds before captures (hotkeys capture immediately)"
+params = {seconds = "int"}
+context = "User text from src/ui/MainWindow.cpp: capture delay tooltip; seconds is 3, 5 or 10 (Settings::captureDelayChoices), never 1."
+
+[ui.main_window.delay_description]
+text = "%{tooltip}. Scrolling capture and recording never wait."
+params = {tooltip = "string"}
+context = "User text from src/ui/MainWindow.cpp: capture delay accessible description; tooltip is the delay tooltip, a sentence without its period."
+
+[ui.main_window.unfinished_album]
+one = "Unfinished album: 1 item, not shared yet. Select to continue it."
+other = "Unfinished album: %{count} items, not shared yet. Select to continue it."
+count = "count"
+params = {count = "int"}
+context = "User text from src/ui/MainWindow.cpp: Make an album's tooltip while an album is unfinished."
+
+[ui.main_window.edit_unavailable]
+text = "Region capture unavailable: %{reasons} Existing images can still be edited."
+params = {reasons = "string"}
+context = "User text from src/ui/MainWindow.cpp: Region capture and edit can't capture; reasons are whole sentences."
+
+[ui.main_window.text_unavailable]
+text = "Unavailable: %{reasons} Copy image from region still works from this button's menu."
+params = {reasons = "string"}
+context = "User text from src/ui/MainWindow.cpp: Copy text can't run but Copy image can; reasons are whole sentences."
+
+[ui.main_window.clipboard_unavailable]
+text = "Unavailable: %{reasons} Upload files… in this button's menu goes where the file manager's Upload with put.gd goes."
+params = {reasons = "string"}
+context = "User text from src/ui/MainWindow.cpp: Upload clipboard can't run; reasons are whole sentences."
+
+[ui.main_window.unavailable_reasons]
+text = "Unavailable: %{reasons}"
+params = {reasons = "string"}
+context = "User text from src/ui/MainWindow.cpp: an action can't run; reasons are whole sentences."
+
+[ui.main_window.output_line]
+text = "Output: %{output}"
+params = {output = "string"}
+context = "User text from src/ui/MainWindow.cpp: an action button's description line saying where its results go."
+
+[ui.main_window.choose_output_for]
+text = "Choose an output for %{actions}."
+params = {actions = "string"}
+context = "User text from src/ui/MainWindow.cpp: actions are action names joined with \", \"."
+
+[ui.main_window.output_warning_description]
+text = "%{warning} Opens Settings → Save & share."
+params = {warning = "string"}
+context = "User text from src/ui/MainWindow.cpp: the no-output warning's accessible description; warning is the shown warning."
+
+[ui.main_window.chooser_failed]
+text = "Couldn't open the file chooser."
+context = "User text from src/ui/MainWindow.cpp: the file chooser failed with no reason."
+
+[ui.main_window.chooser_failed_with]
+text = "Couldn't open the file chooser: %{reason}."
+params = {reason = "string"}
+context = "User text from src/ui/MainWindow.cpp: the file chooser failed; reason is FileDialog::Result::clause, a lower-case clause."
+
+[ui.file_dialog.local_only_many_clause]
+text = "a chosen location is not a local file"
+context = "Lower-case clause from src/ui/FileDialog.cpp for \"Couldn't open the file chooser: …\"."
+
+[ui.file_dialog.local_only_clause]
+text = "the chosen location is not a local file"
+context = "Lower-case clause from src/ui/FileDialog.cpp for \"Couldn't open the file chooser: …\"."
+
+[ui.file_dialog.window_closed_clause]
+text = "the window closed"
+context = "Lower-case clause from src/ui/FileDialog.cpp for \"Couldn't open the file chooser: …\"."
+
+[ui.main_window.copy_image_from_region_still]
+text = "Copy image from region still works from this button's menu."
+context = "User text from src/ui/MainWindow.cpp: a line in Copy text's tooltip when Copy text can't run but Copy image can."
+
+[ui.page_composer.list.last]
+text = "%{items} and %{last}"
+params = {items = "string", last = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): a list of two or three names; items are the names before the last, joined with \", \". Local list helper until a shared one lands."
+
+[ui.page_composer.list.more]
+text = "%{items} and %{count} more"
+params = {items = "string", count = "int"}
+context = "User text from src/ui/PageComposer.cpp (the album window): a list of more than three names: the first three joined with \", \", then how many more."
+
+[ui.page_composer.left_out.empty]
+text = "empty"
+context = "User text from src/ui/PageComposer.cpp (the album window): why an item was left out of an album, a short lower-case phrase shown as \"a.png (empty)\"."
+
+[ui.page_composer.left_out.over_limit]
+text = "over the %{limit} album limit"
+params = {limit = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): why an item was left out: over the destination's album limit, shown as \"a.png (over the 64 MB album limit)\"."
+
+[ui.page_composer.left_out.over_default_limit]
+text = "over the 64 MB album limit"
+context = "User text from src/ui/PageComposer.cpp (the album window): why an item was left out: over the 64 MB album limit."
+
+[ui.page_composer.left_out.item]
+text = "%{name} (%{reason})"
+params = {name = "string", reason = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): one item an add left out; reason is a short lower-case phrase."
+
+[ui.page_composer.left_out.line]
+text = "%{count} left out: %{items}."
+params = {count = "int", items = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): what an add left out; items are left_out.item joined with \", \"."
+
+[ui.page_composer.not_added]
+one = "Albums hold 50 items. 1 wasn't added: %{names}."
+other = "Albums hold 50 items. %{count} weren't added: %{names}."
+count = "count"
+params = {count = "int", names = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): items over the 50-item limit; names is a list."
+
+[ui.page_composer.row.caption_name]
+text = "Caption for item %{number}, %{name}"
+params = {number = "int", name = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): accessible name of an album row's caption field."
+
+[ui.page_composer.row.move_up_name]
+text = "Move up, item %{number}, %{name}"
+params = {number = "int", name = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): accessible name of an album row's Move up button."
+
+[ui.page_composer.row.move_down_name]
+text = "Move down, item %{number}, %{name}"
+params = {number = "int", name = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): accessible name of an album row's Move down button."
+
+[ui.page_composer.row.remove_name]
+text = "Remove item %{number}, %{name}"
+params = {number = "int", name = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): accessible name of an album row's Remove button."
+
+[ui.page_composer.row.drag_name]
+text = "Drag item %{number}, %{name}"
+params = {number = "int", name = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): accessible name of an album row's drag handle."
+
+[ui.page_composer.row.local_moved]
+text = "The local copy moved, so it can't go in an album."
+context = "User text from src/ui/PageComposer.cpp (the album window): why an album row has no copy."
+
+[ui.page_composer.row.local_changed]
+text = "The local copy changed since it was captured, so it can't go in an album."
+context = "User text from src/ui/PageComposer.cpp (the album window): why an album row has no copy."
+
+[ui.page_composer.row.covered_gone]
+text = "The redacted copy made for this album was cleaned up, and put.gd never uses the original instead."
+context = "User text from src/ui/PageComposer.cpp (the album window): why an album row has no copy."
+
+[ui.page_composer.row.covered_lost]
+text = "The covered copy of %{name} couldn't be saved, so it can't go in an album. Remove it, or add the item again to cover it again."
+params = {name = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): why an album row has no copy."
+
+[ui.page_composer.row.retention]
+one = "put.gd keeps uploaded files for 1 day unless Keep a local copy is on, and can't download them back."
+other = "put.gd keeps uploaded files for %{count} days unless Keep a local copy is on, and can't download them back."
+count = "count"
+params = {count = "int"}
+context = "User text from src/ui/PageComposer.cpp (the album window): why an album row has no copy; count is the retention setting in days."
+
+[ui.page_composer.changed_then]
+text = "The album changed. %{then}"
+params = {then = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): then says what to do next (Check it, then select Share again.)."
+
+[ui.page_composer.changed_kept_then]
+text = "The album changed. Your edits are kept. %{then}"
+params = {then = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): then says what to do next (Check it, then select Share again.)."
+
+[ui.page_composer.check_then_share]
+text = "Check it, then select Share again."
+context = "User text from src/ui/PageComposer.cpp (the album window): what to do after the album changed under a Share."
+
+[ui.page_composer.changed_check_share]
+text = "The album changed. Check it, then select Share again."
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.remove_items_question]
+one = "Remove this item?\nIts caption is lost."
+other = "Remove %{count} items?\nTheir captions are lost."
+count = "count"
+params = {count = "int"}
+context = "User text from src/ui/PageComposer.cpp (the album window): the remove confirmation."
+
+[ui.page_composer.remove_items_question_line]
+one = "Remove this item? Its caption is lost."
+other = "Remove %{count} items? Their captions are lost."
+count = "count"
+params = {count = "int"}
+context = "User text from src/ui/PageComposer.cpp (the album window): the remove confirmation in the window's own question line."
+
+[ui.page_composer.no_destination]
+text = "None of your destinations can show an album. Albums need an S3, Cloudflare R2, Backblaze B2, WebDAV or custom uploader destination, or SFTP with a Link address."
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.check_failed]
+text = "%{destination} can't show an album."
+params = {destination = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): the destination's test failed with no reason."
+
+[ui.page_composer.check_failed_with]
+text = "%{destination} can't show an album. %{reason}"
+params = {destination = "string", reason = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): the destination's test failed; reason is its sentence."
+
+[ui.page_composer.run_test]
+text = "Run Test upload and link for %{destination}. It must pass before you can share an album."
+params = {destination = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.named_size]
+text = "%{name} (%{size})"
+params = {name = "string", size = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): an item with its size; size is a formatted size that never breaks across lines."
+
+[ui.page_composer.remove_named]
+text = "Remove %{name}"
+params = {name = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): a remove action that names what it removes."
+
+[ui.page_composer.over_limit]
+text = "This album holds %{total}. %{limit} Removing %{items} is enough."
+params = {total = "string", limit = "string", items = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): the album is over its limit; limit is a whole sentence (albums_hold_up_to_64)."
+
+[ui.page_composer.over_limit_recording]
+text = "This album holds %{total}. %{limit} Removing %{items} is enough. Or share the recording on its own."
+params = {total = "string", limit = "string", items = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): the album is over its limit and holds one recording."
+
+[ui.page_composer.over_limit_recordings]
+text = "This album holds %{total}. %{limit} Removing %{items} is enough. Or share the recordings on their own."
+params = {total = "string", limit = "string", items = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): the album is over its limit and holds recordings."
+
+[ui.page_composer.missing_no_copy]
+one = "1 item has no copy left."
+other = "%{count} items have no copy left."
+count = "count"
+params = {count = "int"}
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.too_long]
+text = "The captions and names are too long for one album. Shorten some captions."
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.uploaded_encrypted]
+one = "%{names} was uploaded encrypted."
+other = "%{count} items were uploaded encrypted (%{names})."
+count = "count"
+params = {count = "int", names = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): items that were private where they were uploaded."
+
+[ui.page_composer.uploaded_proton]
+one = "%{names} was uploaded to Proton Drive."
+other = "%{count} items were uploaded to Proton Drive (%{names})."
+count = "count"
+params = {count = "int", names = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): items that were private where they were uploaded."
+
+[ui.page_composer.not_encrypted_private]
+text = "This album isn't encrypted. Anyone with the link can open it. %{facts}"
+params = {facts = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): facts are uploaded_encrypted and uploaded_proton sentences."
+
+[ui.page_composer.goes_to_instead]
+text = "%{destination} can't show an album, so this album goes to %{fallback}."
+params = {destination = "string", fallback = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.no_deletion_url]
+text = "This uploader has no deletion URL, so put.gd can't delete the album later."
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.added]
+one = "Added 1 item."
+other = "Added %{count} items."
+count = "count"
+params = {count = "int"}
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.added_total]
+one = "Added 1 item (%{total} total)."
+other = "Added %{count} items (%{total} total)."
+count = "count"
+params = {count = "int", total = "int"}
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.empty_typed]
+text = "No items yet. Add images, or select items in History and choose Add to unfinished album."
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.empty_new]
+text = "No items yet. Add images, or select items in History and choose Make an album."
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.title_from]
+text = "%{title} · from %{from}"
+params = {title = "string", from = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): the album title line of an Edit as new album; from is the album it started from."
+
+[ui.page_composer.choice.cant_show]
+text = "%{destination} (can't show pages)"
+params = {destination = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): a destination choice that can't show an album."
+
+[ui.page_composer.choice.check_failed]
+text = "%{destination} (check failed)"
+params = {destination = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): a destination choice whose test failed."
+
+[ui.page_composer.choice.not_checked]
+text = "%{destination} (not checked)"
+params = {destination = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): a destination choice not tested yet."
+
+[ui.page_composer.encrypt_passphrase_tooltip]
+text = "Encrypt this album. Opening it needs the full link and the passphrase"
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.off]
+text = "Off"
+context = "User text from src/ui/PageComposer.cpp (the album window): the Encrypt toggle's state."
+
+[ui.page_composer.encrypt_state_reason]
+text = "%{state}. %{reason}"
+params = {state = "string", reason = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): the Encrypt toggle's description: On or Off, then why it can't encrypt."
+
+[ui.page_composer.total_line]
+one = "1 item · %{size}"
+other = "%{count} items · %{size}"
+count = "count"
+params = {count = "int", size = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): the album's item count and size."
+
+[ui.page_composer.upload_size]
+text = "Upload size: %{size} (albums store content as text)"
+params = {size = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.not_loaded]
+text = "The album hasn't loaded yet. Wait a moment, then try again."
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.discard_question]
+text = "Discard this album?\nIts title and captions are lost."
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.still_adding]
+text = "Images are still being added to the album. Wait for them, then try again."
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.changed_since_confirmed]
+text = "The album changed since it was confirmed. Check it, then discard it again."
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.changed_discard_again]
+text = "The album changed. Check it, then discard it again."
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.changed_part.content]
+text = "content"
+context = "User text from src/ui/PageComposer.cpp (the album window): what changed before a Share, in \"The album's content changed…\"."
+
+[ui.page_composer.changed_part.destination]
+text = "destination"
+context = "User text from src/ui/PageComposer.cpp (the album window): what changed before a Share, in \"The album's destination changed…\"."
+
+[ui.page_composer.changed_part.encrypt]
+text = "Encrypt choice"
+context = "User text from src/ui/PageComposer.cpp (the album window): what changed before a Share, in \"The album's Encrypt choice changed…\"."
+
+[ui.page_composer.changed_part.items]
+text = "items"
+context = "User text from src/ui/PageComposer.cpp (the album window): what changed before a Share, in \"The album's items changed…\"."
+
+[ui.page_composer.changed_before_share]
+text = "The album's %{what} changed before it was shared. Check it, then select Share again."
+params = {what = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): what is a list of changed_part words."
+
+[ui.page_composer.changed_while_sharing]
+text = "The album changed while it was being shared. Check it, then share again."
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.busy_edit_as_new]
+text = "Share or discard the unfinished album first, then select Edit as new album again."
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.busy_edit]
+text = "Share or discard the unfinished album first, then select Edit album again."
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.adding_n_images]
+one = "Adding 1 image…"
+other = "Adding %{count} images…"
+count = "count"
+params = {count = "int"}
+context = "User text from src/ui/PageComposer.cpp (the album window): images from this computer still being copied."
+
+[ui.page_composer.remove_title_one]
+text = "Remove item — put.gd"
+context = "User text from src/ui/PageComposer.cpp (the album window): title of the remove confirmation for one item."
+
+[ui.page_composer.remove_title_many]
+text = "Remove items — put.gd"
+context = "User text from src/ui/PageComposer.cpp (the album window): title of the remove confirmation for several items."
+
+[ui.page_composer.over_limit_alone_one]
+text = "%{name} is over %{limit}, so it can't go in an album. Share it on its own."
+params = {name = "string", limit = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): one item too big for any album; limit is the_64_mb_album_limit or uploaders_limit_album_limit."
+
+[ui.page_composer.over_limit_alone_many]
+text = "%{names} are over %{limit}, so they can't go in an album. Share them on their own."
+params = {names = "string", limit = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): several items too big for any album; names is a list."
+
+[ui.page_composer.caption_lost_one]
+text = "The caption for %{name} couldn't be kept; that item was removed."
+params = {name = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): "
+
+[ui.page_composer.captions_lost_many]
+text = "The captions for %{names} couldn't be kept; those items were removed."
+params = {names = "string"}
+context = "User text from src/ui/PageComposer.cpp (the album window): names is a list."
+
+[ui.region_selection.size]
+text = "%{width} × %{height} %{unit}"
+params = {width = "int", height = "int", unit = "string"}
+context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): the selection's size; unit is px or logical px."
+
+[ui.region_selection.entire_display]
+text = "Entire display · %{size}"
+params = {size = "string"}
+context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): nothing selected yet; size is the display's size."
+
+[ui.region_selection.on_display]
+text = "%{display} · %{context}"
+params = {display = "string", context = "string"}
+context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): with several displays, which one the size is on."
+
+[ui.region_selection.first_line]
+text = "%{context} · %{accept} · Esc to cancel"
+params = {context = "string", accept = "string"}
+context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): the hint's first line: the size, how to accept, how to cancel."
+
+[ui.region_selection.help]
+text = "Arrows move · Shift+arrows resize"
+context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): the hint's keyboard line while dragging, one display."
+
+[ui.region_selection.help_drag]
+text = "Drag to select · Arrows move · Shift+arrows resize"
+context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): the hint's keyboard line, one display."
+
+[ui.region_selection.help_tab]
+text = "Arrows move · Shift+arrows resize · Tab next display"
+context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): the hint's keyboard line while dragging, several displays."
+
+[ui.region_selection.help_drag_tab]
+text = "Drag to select · Arrows move · Shift+arrows resize · Tab next display"
+context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): the hint's keyboard line, several displays."
+
+[ui.region_selection.recording_next]
+text = "Start recording comes next"
+context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): the hint's last line when choosing a recording area."
+
+[ui.region_selection.no_region]
+text = "No region selected. %{instructions}"
+params = {instructions = "string"}
+context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): accessible description with nothing selected; instructions is the hint."
+
+[ui.region_selection.region]
+text = "Region %{width} × %{height} at %{x}, %{y}. %{instructions}"
+params = {width = "string", height = "string", x = "string", y = "string", instructions = "string"}
+context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): accessible description of the selection, in logical pixels; instructions is the hint."
+
+[ui.sensitive_prompt.already_covered]
+text = "put.gd already covered %{covered}."
+params = {covered = "string"}
+context = "User text from src/ui/SensitivePrompt.cpp: covered names the kinds of sensitive text put.gd covered."
+
+[ui.sensitive_prompt.album_not_shared]
+text = "This album hasn't been shared yet."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.not_uploaded]
+text = "It hasn't been uploaded."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.nothing_uploaded]
+text = "Nothing has been uploaded yet."
+context = "User text from src/ui/SensitivePrompt.cpp."
+
+[ui.sensitive_prompt.file_redact]
+text = "%{file} · Redact and upload or Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."
+params = {file = "string"}
+context = "User text from src/ui/SensitivePrompt.cpp: the file being checked, from a file-manager selection; file is its name, cut in the middle to fit."
+
+[ui.sensitive_prompt.file_upload]
+text = "%{file} · Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."
+params = {file = "string"}
+context = "User text from src/ui/SensitivePrompt.cpp: the file being checked, from a file-manager selection; file is its name, cut in the middle to fit."
+
+[ui.too_large_prompt.summary]
+text = "This capture is %{width} × %{height} px (%{megapixels} megapixels), over the editor's %{limit}-megapixel limit."
+params = {width = "string", height = "string", megapixels = "string", limit = "string"}
+context = "User text from src/ui/TooLargePrompt.cpp: numbers are formatted in English (1,920)."
+
+[ui.too_large_prompt.summary_unchecked]
+text = "This capture is %{width} × %{height} px (%{megapixels} megapixels), over the editor's %{limit}-megapixel limit. put.gd can't check an image this large for sensitive text."
+params = {width = "string", height = "string", megapixels = "string", limit = "string"}
+context = "User text from src/ui/TooLargePrompt.cpp: numbers are formatted in English (1,920); the capture would upload unchecked."
+
+[ui.too_large_prompt.save_failed]
+text = "Couldn't save the copy: %{error}"
+params = {error = "string"}
+context = "User text from src/ui/TooLargePrompt.cpp: error is the save's own message."
+
+[ui.too_large_prompt.saved]
+text = "Saved %{name}"
+params = {name = "string"}
+context = "User text from src/ui/TooLargePrompt.cpp: name is the saved file's name."
+
+[ui.qr_code_window.title]
+text = "QR code: %{name} — put.gd"
+params = {name = "string"}
+context = "Window title from src/ui/QrCodeWindow.cpp; name is the History item's name."
+
+[ui.qr_code_window.file_name]
+text = "%{name} QR code.png"
+params = {name = "string"}
+context = "Suggested file name in src/ui/QrCodeWindow.cpp's save dialog; name is the item's name without its extension."
+
+[ui.qr_code_window.file_name_link]
+text = "link QR code.png"
+context = "Suggested file name in src/ui/QrCodeWindow.cpp's save dialog when the item has no name."
+
+[ui.ui.help_for]
+text = "Help for %{title}"
+params = {title = "string"}
+context = "Accessible name of a setting's help button, from src/ui/Ui.cpp; title is the setting's name."
+
+[ui.ui.explanation_shown]
+text = "Explanation shown. %{description}"
+params = {description = "string"}
+context = "Accessible description of an open help button, from src/ui/Ui.cpp; description is the setting's explanation."
+
+[ui.ui.setting_description]
+text = "%{title}. %{description}"
+params = {title = "string", description = "string"}
+context = "Accessible description of a check box setting, from src/ui/Ui.cpp: its name, then its explanation."
+
+[ui.main.allocation_policy_failed]
+text = "Could not apply the editor allocation policy"
+context = "Startup message on standard error from src/ui/main.cpp (putgd-ui)."

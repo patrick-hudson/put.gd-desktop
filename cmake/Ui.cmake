@@ -20,10 +20,10 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 add_library(putgd_ui_state STATIC src/ui/ViewState.cpp)
 target_include_directories(putgd_ui_state PUBLIC src)
-target_link_libraries(putgd_ui_state PUBLIC Qt6::Core putgd_build_options)
+target_link_libraries(putgd_ui_state PUBLIC Qt6::Core putgd_build_options putgd_strings)
 add_library(putgd_visual STATIC src/ui/Ui.cpp src/ui/Dialog.cpp src/ui/RoundedBox.cpp src/ui/IconArt.cpp src/ui/Theme.cpp src/ui/WindowButtons.cpp)
 target_include_directories(putgd_visual PUBLIC src)
-target_link_libraries(putgd_visual PUBLIC Qt6::Widgets putgd_build_options)
+target_link_libraries(putgd_visual PUBLIC Qt6::Widgets putgd_build_options putgd_strings)
 # Links and folders opened on the host (#326): the desktop portal and the file
 # manager over D-Bus, else a launcher with the host's environment. The resident
 # and putgd-ui share it.

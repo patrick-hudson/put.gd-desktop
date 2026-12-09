@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QPointer>
 #include <QRegularExpression>
+#include "putgd/strings/platform.h"
 
 namespace putgd {
 namespace {
@@ -39,9 +40,9 @@ QJsonObject KWinClickEffect::clickCapability() const {
     const bool services = interface && interface->isServiceRegistered(kwin) && interface->isServiceRegistered(accel);
     QJsonObject capability{{"available", services}, {"route", "kwin-mouseclick-effect"}, {"drawnBy", "compositor"},
                            {"targets", services ? QJsonArray{"monitor", "desktop", "region"} : QJsonArray{}},
-                           {"targetReasons", QJsonObject{{"window", "KWin draws click rings on the screen, so window recordings don't include them."}}},
-                           {"note", "KWin draws click rings on the screen while recording. Window recordings don't include them."}};
-    if (!services) { capability["reason"] = "kwin_unavailable"; capability["message"] = "KWin or KGlobalAccel isn't on the session bus, so click highlights can't be turned on."; }
+                           {"targetReasons", QJsonObject{{"window", putgd::strings::platform::kwin_click_effect::kwin_draws_click_rings_on()}}},
+                           {"note", putgd::strings::platform::kwin_click_effect::kwin_draws_click_rings_on_2()}};
+    if (!services) { capability["reason"] = "kwin_unavailable"; capability["message"] = putgd::strings::platform::kwin_click_effect::kwin_kglobalaccel_isnt_on_the(); }
     return capability;
 }
 void KWinClickEffect::enqueue(Job job) {
@@ -113,8 +114,8 @@ void KWinClickEffect::watchClicks(const QJsonObject&, RecordingClicks::Sink, Rec
         };
         auto switchOn = [guard, reply, done, failed](State now) {
             if (!guard) { done(); return; }
-            if (!now.loaded) { failed(QStringLiteral("KWin could not load its Mouse Click Animation effect.")); return; }
-            if (!now.known) { failed(QStringLiteral("This KWin version doesn't report whether Mouse Click Animation is turned on, so put.gd left it unchanged.")); return; }
+            if (!now.loaded) { failed(putgd::strings::platform::kwin_click_effect::kwin_could_load_its_mouse()); return; }
+            if (!now.known) { failed(putgd::strings::platform::kwin_click_effect::kwin_version_doesnt_report_whether()); return; }
             auto finish = [guard, reply, done](bool wasOn) {
                 guard->on_ = true;
                 logging::info(logRecording(), "KWin click effect is on for the recording", {{"loadedByPutgd", guard->loadedByUs_}, {"switchedOnByPutgd", guard->toggledByUs_}, {"wasOn", wasOn}});
@@ -125,18 +126,18 @@ void KWinClickEffect::watchClicks(const QJsonObject&, RecordingClicks::Sink, Rec
             if (now.enabled) { finish(true); return; }
             guard->toggle([guard, finish, failed, done](State after) {
                 if (!guard) { done(); return; }
-                if (!after.loaded || !after.known || !after.enabled) { failed(QStringLiteral("Couldn't turn on KWin's Mouse Click Animation effect through KGlobalAccel.")); return; }
+                if (!after.loaded || !after.known || !after.enabled) { failed(putgd::strings::platform::kwin_click_effect::couldnt_turn_on_kwins_mouse()); return; }
                 guard->toggledByUs_ = true;
                 finish(false);
             });
         };
         state([guard, done, failed, switchOn](State now) {
             if (!guard) { done(); return; }
-            if (!now.answered) { failed(QStringLiteral("KWin didn't respond, so click highlights couldn't be turned on.")); return; }
+            if (!now.answered) { failed(putgd::strings::platform::kwin_click_effect::kwin_didnt_respond_so_click()); return; }
             if (now.loaded) { switchOn(now); return; }
             guard->effects(QStringLiteral("loadEffect"), [guard, done, failed, switchOn](bool ok, QVariantList values) {
                 if (!guard) { done(); return; }
-                if (!ok || !values.value(0).toBool()) { failed(QStringLiteral("KWin could not load its Mouse Click Animation effect.")); return; }
+                if (!ok || !values.value(0).toBool()) { failed(putgd::strings::platform::kwin_click_effect::kwin_could_load_its_mouse()); return; }
                 guard->loadedByUs_ = true;
                 guard->state(switchOn);
             });
