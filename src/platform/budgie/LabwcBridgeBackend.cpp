@@ -115,7 +115,7 @@ QString portableFromLabwc(const QString& labwc){
 }
 QList<LabwcBridgeBackend::Keybind> LabwcBridgeBackend::readKeybinds(const QString& path,QString* error){
  if(error)error->clear();QList<Keybind> out;QFile file(path);
- if(!file.open(QIODevice::ReadOnly)){if(error)*error="Cannot read "+path;return out;}
+ if(!file.open(QIODevice::ReadOnly)){if(error)*error=putgd::strings::platform::labwc_bridge_backend::cannot_read(path);return out;}
  if(file.size()>maximumRcBytes){if(error)*error=putgd::strings::platform::labwc_bridge_backend::rc_xml_is_larger_than();return out;}
  QXmlStreamReader xml(&file);Keybind* current=nullptr;int depth=0,keybindDepth=-1;
  while(!xml.atEnd()){
@@ -126,7 +126,7 @@ QList<LabwcBridgeBackend::Keybind> LabwcBridgeBackend::readKeybinds(const QStrin
    else if(current&&xml.name()==QLatin1String("action")&&current->command.isEmpty())current->command=xml.attributes().value("command").toString();
   }else if(token==QXmlStreamReader::EndElement){if(depth==keybindDepth){current=nullptr;keybindDepth=-1;}--depth;}
  }
- if(xml.hasError()){if(error)*error="rc.xml is not well-formed: "+xml.errorString();out.clear();}
+ if(xml.hasError()){if(error)*error=putgd::strings::platform::labwc_bridge_backend::rc_not_well_formed(xml.errorString());out.clear();}
  return out;
 }
 void LabwcBridgeBackend::probe(std::function<void(bool,QString)> reply,QString configDirectory){
@@ -143,9 +143,9 @@ void LabwcBridgeBackend::probe(std::function<void(bool,QString)> reply,QString c
  QObject::connect(deadline,&QTimer::timeout,process,[process,timedOut]{*timedOut=true;process->kill();});deadline->start(gsettingsTimeoutMs);
  QObject::connect(process,&QProcess::finished,process,[process,rc,reply,timedOut](int code,QProcess::ExitStatus status){
   process->deleteLater();
-  if(*timedOut){reply(false,"gsettings did not answer within "+QString::number(gsettingsTimeoutMs/1000)+" s");return;}
-  if(status!=QProcess::NormalExit||code!=0){reply(false,"Budgie's media-keys schema is not installed");return;}
-  if(!QFileInfo::exists(rc)){reply(false,"Budgie's labwc configuration "+rc+" does not exist");return;}
+  if(*timedOut){reply(false,putgd::strings::platform::labwc_bridge_backend::gsettings_timed_out(gsettingsTimeoutMs/1000));return;}
+  if(status!=QProcess::NormalExit||code!=0){reply(false,putgd::strings::platform::labwc_bridge_backend::media_keys_schema_missing());return;}
+  if(!QFileInfo::exists(rc)){reply(false,putgd::strings::platform::labwc_bridge_backend::config_missing(rc));return;}
   reply(true,{});
  });
  QObject::connect(process,&QProcess::errorOccurred,process,[process,reply](QProcess::ProcessError error){if(error==QProcess::FailedToStart){process->deleteLater();reply(false,putgd::strings::platform::labwc_bridge_backend::gsettings_is_installed());}});
@@ -158,7 +158,7 @@ LabwcBridgeBackend::LabwcBridgeBackend(QObject* parent,QString configDirectory):
  rcPath_=session&&!session->configDir.isEmpty()?session->configDir+"/rc.xml":configDirectory_+"/budgie-desktop/labwc/rc.xml";
  // gsettings reads the session's dconf database, wherever this process's own config lives.
  environment_.insert("XDG_CONFIG_HOME",configDirectory_);
- available_=QFileInfo::exists(rcPath_);if(!available_)lastError_="Budgie's labwc configuration "+rcPath_+" does not exist";
+ available_=QFileInfo::exists(rcPath_);if(!available_)lastError_=putgd::strings::platform::labwc_bridge_backend::config_missing(rcPath_);
  // The bridge replaces rc.xml, so watch its directory as well as the file.
  watcher_.addPath(QFileInfo(rcPath_).absolutePath());if(available_)watcher_.addPath(rcPath_);
  connect(&watcher_,&QFileSystemWatcher::directoryChanged,this,[this]{if(!watcher_.files().contains(rcPath_)&&QFileInfo::exists(rcPath_))watcher_.addPath(rcPath_);reread();});
@@ -287,7 +287,7 @@ void LabwcBridgeBackend::apply(){
  if(applying_){reapply_=true;return;}
  available_=QFileInfo::exists(rcPath_);
  if(!available_){
-  lastError_="Budgie's labwc configuration "+rcPath_+" does not exist";
+  lastError_=putgd::strings::platform::labwc_bridge_backend::config_missing(rcPath_);
   for(const auto& a:pendingOps_.keys())finishActionOp(a,pendingOps_.value(a).gen,{"shortcut_unavailable",lastError_,{}});
   restoring_.clear();report();return;
  }
@@ -372,7 +372,7 @@ void LabwcBridgeBackend::apply(){
    removed.removeAll(path);ours.append(path);
    const auto entry=entrySchema+':'+path;
    const auto label=labels.value(action,Settings::actionLabel(action));
-   run({"set",entry,"name",quoted("put.gd: "+(label.isEmpty()?action:label))},trackWrite);
+   run({"set",entry,"name",quoted(putgd::strings::platform::labwc_bridge_backend::bind_name(label.isEmpty()?action:label))},trackWrite);
    run({"set",entry,"command",quoted(trigger(action))},trackWrite);
    run({"set",entry,"binding",quoted(gtk)},trackWrite);
    written_.insert(action,labwcKey(gtk));pending_.insert(action);pendingWriteGen_.remove(action);writtenNow.append({action,gen});

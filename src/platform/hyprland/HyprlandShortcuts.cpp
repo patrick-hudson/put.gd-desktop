@@ -50,11 +50,12 @@ QString keycodeKey(int keycode){
  char buffer[64]={};if(xkb_keysym_get_name(xkb_keysym_to_lower(symbols[0]),buffer,sizeof buffer)<=0)return {};
  return QString::fromLatin1(buffer).toLower();
 }
+// The other bind as Hyprland describes it; empty for a Lua bind with no description.
 QString describeBind(const QJsonObject& bind){
  const auto description=bind["description"].toString();
  if(!description.isEmpty())return description;
  const auto dispatcher=bind["dispatcher"].toString();
- return dispatcher=="__lua"?QStringLiteral("a Lua bind"):dispatcher+' '+bind["arg"].toString();
+ return dispatcher=="__lua"?QString():dispatcher+' '+bind["arg"].toString();
 }
 }
 
@@ -377,7 +378,7 @@ void HyprlandShortcuts::readBinds(std::function<void(QJsonArray,Error)> reply){
 void HyprlandShortcuts::reloadThen(std::function<void(Error)> next){
  ++reloadsIssued_;
  ipc_->request("reload",[this,next=std::move(next)](QByteArray reply,Error error){
-  if(!error&&!HyprlandIpc::okReply(reply))error={"shortcut_unavailable","Hyprland refused reload: "+QString::fromUtf8(reply.left(200)).trimmed(),{}};
+  if(!error&&!HyprlandIpc::okReply(reply))error={"shortcut_unavailable",putgd::strings::platform::hyprland_shortcuts::reload_refused(QString::fromUtf8(reply.left(200)).trimmed()),{}};
   layerRule_=false;
   next(error);
  });
@@ -430,8 +431,8 @@ void HyprlandShortcuts::evalNext(QList<QPair<QString,Chord>> queue){
    const auto text=QString::fromUtf8(reply.left(300)).trimmed();
    // The legacy hyprland.conf parser has no Lua: nothing can be bound at runtime.
    if(text.contains("lua",Qt::CaseInsensitive)||text.contains("legacy",Qt::CaseInsensitive)||text.contains("eval",Qt::CaseInsensitive))
-    evalError_="Hyprland did not run put.gd's Lua bind (a session on the legacy hyprland.conf parser has no put.gd hotkeys): "+text;
-   else failed_.insert(action,"Hyprland refused the bind: "+text);
+    evalError_=putgd::strings::platform::hyprland_shortcuts::legacy_parser(text);
+   else failed_.insert(action,putgd::strings::platform::hyprland_shortcuts::bind_refused(text));
   }else evalError_.clear();
   evalNext(std::move(queue));
  });
@@ -498,7 +499,7 @@ QJsonObject HyprlandShortcuts::status()const{
   else if(requested.isEmpty())entry["state"]=actual.isEmpty()?"unbound":"pending";
   else if(invalid_.contains(action)){entry["state"]="shortcut_invalid";entry["error"]=invalid_.value(action);}
   else if(conflicts_.contains(action)){
-   entry["state"]="shortcut_conflict";entry["error"]="Hyprland already binds this key: "+describeBind(conflicts_.value(action));
+   entry["state"]="shortcut_conflict";const auto other=describeBind(conflicts_.value(action));entry["error"]=other.isEmpty()?putgd::strings::platform::hyprland_shortcuts::already_bound_lua():putgd::strings::platform::hyprland_shortcuts::already_bound(other);
    entry["conflict"]=QJsonObject{{"description",conflicts_.value(action)["description"]},{"dispatcher",conflicts_.value(action)["dispatcher"]},{"modmask",conflicts_.value(action)["modmask"]},{"key",conflicts_.value(action)["key"]}};
   }
   else if(failed_.contains(action)){entry["state"]="shortcut_unavailable";entry["error"]=failed_.value(action);}

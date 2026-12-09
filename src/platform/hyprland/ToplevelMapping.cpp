@@ -78,7 +78,7 @@ QString ToplevelMapping::resolve(const QString& identifier,Error& error,int time
  if(!globals||(state.list&&(!wayland.roundTrip()||!wayland.roundTrip()))){cleanup();error={"capture_failed",putgd::strings::platform::toplevel_mapping::the_compositor_did_answer_confirming(),{}};return {};}
  if(!state.list||!state.mapping){
   cleanup();
-  error={"capture_target",QStringLiteral("The compositor does not offer %1").arg(!state.list?"ext-foreign-toplevel-list-v1":"hyprland-toplevel-mapping-v1"),{}};return {};
+  error={"capture_target",putgd::strings::platform::toplevel_mapping::protocol_missing(QString::fromLatin1(!state.list?"ext-foreign-toplevel-list-v1":"hyprland-toplevel-mapping-v1")),{}};return {};
  }
  Handle* match=nullptr;
  for(auto* handle:std::as_const(state.handles))if(handle->identifier==identifier){match=handle;break;}

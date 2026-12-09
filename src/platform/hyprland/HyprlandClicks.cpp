@@ -103,7 +103,7 @@ void HyprlandClicks::arm(RecordingClicks::Reply reply) {
                 const auto text = QString::fromUtf8(answer.left(300)).trimmed();
                 // The legacy hyprland.conf parser has no Lua: nothing can be bound at runtime.
                 guard->lua_ = false;
-                guard->luaError_ = "Hyprland did not run put.gd's Lua bind, so recordings cannot highlight clicks here: " + text;
+                guard->luaError_ = putgd::strings::platform::hyprland_clicks::lua_bind_refused(text);
                 error = {"click_route_unavailable", guard->luaError_, {}};
             }
             if (error) { reply(error, {}); return; }

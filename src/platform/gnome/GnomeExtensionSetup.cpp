@@ -187,10 +187,10 @@ QString settingsReason(const ProcessResult& result){
 }
 SetupStatus settingsUnavailable(const ProcessResult& result){
  return status("settings_unavailable","gnome_settings_unavailable",
-  QStringLiteral("put.gd could not change GNOME's extension list (%1).").arg(settingsReason(result)));
+  putgd::strings::platform::gnome_extension_setup::extension_list_unchanged(settingsReason(result)));
 }
 SetupStatus installFailed(const QString& reason){
- return status("install_failed","gnome_extension_install_failed",QStringLiteral("put.gd could not install its GNOME extension: %1.").arg(reason));
+ return status("install_failed","gnome_extension_install_failed",putgd::strings::platform::gnome_extension_setup::install_failed(reason));
 }
 ProcessResult runGet(const SetupInputs& in,const QString& key){return in.gsettings(in.settingsEnvironment,{"get",settingsSchema,key});}
 // dconf reads its user database itself (from HOME or XDG_CONFIG_HOME, or through
@@ -412,7 +412,7 @@ SetupStatus runExtensionSetup(const SetupInputs& in){
  const auto enabledReply=runGet(in,"enabled-extensions");
  if(!enabledReply.started||enabledReply.exitCode!=0)return settingsUnavailable(enabledReply);
  const auto enabled=parseStringList(enabledReply.standardOutput);
- if(!enabled)return settingsUnavailable({true,enabledReply.exitCode,{},QStringLiteral("unexpected reply: %1").arg(enabledReply.standardOutput.trimmed())});
+ if(!enabled)return settingsUnavailable({true,enabledReply.exitCode,{},putgd::strings::platform::gnome_extension_setup::unexpected_reply_with(enabledReply.standardOutput.trimmed())});
  bool enabledChanged=false;
  if(!enabled->contains(extensionUuid)){
   const auto appended=appendToStringList(enabledReply.standardOutput,extensionUuid);
@@ -444,7 +444,7 @@ SetupStatus runExtensionSetup(const SetupInputs& in){
  const auto error=extension["error"].toString();
  if(current==extensionError||current==extensionOutOfDate)
   return status("extension_error","gnome_extension_error",
-   QStringLiteral("GNOME Shell could not start the put.gd extension%1").arg(error.isEmpty()?QStringLiteral("."):QStringLiteral(": %1").arg(error)),details);
+   error.isEmpty()?putgd::strings::platform::gnome_extension_setup::extension_failed():putgd::strings::platform::gnome_extension_setup::extension_failed_with(error),details);
  if(loginNeededForFiles)return loginRequired(details);
  if(current==extensionActive||current==extensionActivating)return extension["version"].toInt()<in.packagedVersion?loginRequired(details):ready(details);
  // The Shell knows the extension but hasn't activated it (screen locked, or still starting).
@@ -466,7 +466,7 @@ SetupStatus removeOwnedUserCopy(const SetupInputs& in){
   const auto enabledReply=runGet(in,"enabled-extensions");
   if(!enabledReply.started||enabledReply.exitCode!=0)return settingsUnavailable(enabledReply);
   const auto enabled=parseStringList(enabledReply.standardOutput);
-  if(!enabled)return settingsUnavailable({true,enabledReply.exitCode,{},QStringLiteral("unexpected reply: %1").arg(enabledReply.standardOutput.trimmed())});
+  if(!enabled)return settingsUnavailable({true,enabledReply.exitCode,{},putgd::strings::platform::gnome_extension_setup::unexpected_reply_with(enabledReply.standardOutput.trimmed())});
   if(enabled->contains(extensionUuid)){
    QStringList quoted;
    for(const auto& entry:*enabled)if(entry!=extensionUuid)quoted.append(QStringLiteral("'%1'").arg(QString(entry).replace('\\',QStringLiteral("\\\\")).replace('\'',QStringLiteral("\\'"))));

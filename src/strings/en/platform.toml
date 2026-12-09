@@ -2101,3 +2101,168 @@ context = "User text from src/platform/x11/X11SourceAdapter.cpp."
 [platform.x11_source_adapter.the_combined_monitor_layout_exceeds]
 text = "The combined monitor layout exceeds the image pixel limit."
 context = "User text from src/platform/x11/X11SourceAdapter.cpp."
+
+[platform.budgie_clicks.config_missing]
+text = "labwc's configuration %{path} does not exist, so put.gd cannot add the mouse binds that report clicks."
+params = {path = "path"}
+context = "Error message from src/platform/budgie/BudgieClicks.cpp: click highlights on labwc."
+
+[platform.budgie_clicks.config_read_only]
+text = "labwc's configuration %{path} cannot be written, so put.gd cannot add the mouse binds that report clicks."
+params = {path = "path"}
+context = "Error message from src/platform/budgie/BudgieClicks.cpp: click highlights on labwc."
+
+[platform.budgie_clicks.cannot_read_config]
+text = "Cannot read labwc's configuration %{path}"
+params = {path = "path"}
+context = "Error message from src/platform/budgie/BudgieClicks.cpp: click highlights on labwc."
+
+[platform.budgie_clicks.config_too_large]
+text = "labwc's configuration %{path} is over 4 MB and can't be edited."
+params = {path = "path"}
+context = "Error message from src/platform/budgie/BudgieClicks.cpp: click highlights on labwc."
+
+[platform.budgie_clicks.cannot_write_config]
+text = "Cannot write labwc's configuration %{path}"
+params = {path = "path"}
+context = "Error message from src/platform/budgie/BudgieClicks.cpp: click highlights on labwc."
+
+[platform.budgie_shortcuts.cannot_export]
+text = "Cannot export %{object_path} on the session bus"
+params = {object_path = "code"}
+context = "Error message from src/platform/budgie/BudgieShortcuts.cpp: the D-Bus object labwc binds call."
+
+[platform.budgie_shortcuts.service_taken]
+text = "%{service} is already owned on the session bus: %{error}"
+params = {service = "code", error = "string"}
+context = "Error message from src/platform/budgie/BudgieShortcuts.cpp: another program holds put.gd's Budgie bus name; error is D-Bus's own message."
+
+[platform.budgie_shortcuts.hotkeys_unavailable]
+text = "Hotkeys are unavailable. %{reason}."
+params = {reason = "string"}
+context = "Error message from src/platform/budgie/BudgieShortcuts.cpp: reason is a sentence without its final period."
+
+[platform.budgie_shortcuts.hotkeys_unavailable_portal]
+text = "Hotkeys are unavailable. %{reason}. %{portal_reason}."
+params = {reason = "string", portal_reason = "string"}
+context = "Error message from src/platform/budgie/BudgieShortcuts.cpp: neither labwc nor the portal can bind; each reason is a sentence without its final period."
+
+[platform.labwc_bridge_backend.cannot_read]
+text = "Cannot read %{path}"
+params = {path = "path"}
+context = "Error message from src/platform/budgie/LabwcBridgeBackend.cpp: reading labwc's rc.xml."
+
+[platform.labwc_bridge_backend.rc_not_well_formed]
+text = "rc.xml is not well-formed: %{error}"
+params = {error = "string"}
+context = "Error message from src/platform/budgie/LabwcBridgeBackend.cpp: error is Qt's XML parser message."
+
+[platform.labwc_bridge_backend.gsettings_timed_out]
+text = "gsettings did not answer within %{seconds} s"
+params = {seconds = "int"}
+context = "Error message from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.media_keys_schema_missing]
+text = "Budgie's media-keys schema is not installed"
+context = "Error message from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.labwc_bridge_backend.config_missing]
+text = "Budgie's labwc configuration %{path} does not exist"
+params = {path = "path"}
+context = "Error message from src/platform/budgie/LabwcBridgeBackend.cpp."
+
+[platform.gnome_extension_setup.extension_list_unchanged]
+text = "put.gd could not change GNOME's extension list (%{reason})."
+params = {reason = "string"}
+context = "Error message from src/platform/gnome/GnomeExtensionSetup.cpp: reason is a lower-case clause (gsettings is not installed, gsettings exited with 1) or gsettings' own error output."
+
+[platform.gnome_extension_setup.install_failed]
+text = "put.gd could not install its GNOME extension: %{reason}."
+params = {reason = "string"}
+context = "Error message from src/platform/gnome/GnomeExtensionSetup.cpp: reason is a lower-case clause such as cannot create <path>."
+
+[platform.gnome_extension_setup.unexpected_reply_with]
+text = "unexpected reply: %{reply}"
+params = {reply = "code"}
+context = "Lower-case clause from src/platform/gnome/GnomeExtensionSetup.cpp, shown inside extension_list_unchanged; reply is gsettings' output."
+
+[platform.gnome_extension_setup.extension_failed]
+text = "GNOME Shell could not start the put.gd extension."
+context = "Error message from src/platform/gnome/GnomeExtensionSetup.cpp: the Shell reports no error text."
+
+[platform.gnome_extension_setup.extension_failed_with]
+text = "GNOME Shell could not start the put.gd extension: %{error}"
+params = {error = "string"}
+context = "Error message from src/platform/gnome/GnomeExtensionSetup.cpp: error is GNOME Shell's own message."
+
+[platform.hyprland_clicks.lua_bind_refused]
+text = "Hyprland did not run put.gd's Lua bind, so recordings cannot highlight clicks here: %{reply}"
+params = {reply = "code"}
+context = "Error message from src/platform/hyprland/HyprlandClicks.cpp: reply is Hyprland's own answer."
+
+[platform.hyprland_ipc.request_refused]
+text = "Hyprland's IPC socket refused the request: %{error}"
+params = {error = "string"}
+context = "Error message from src/platform/hyprland/HyprlandIpc.cpp: error is the system's error text (strerror)."
+
+[platform.hyprland_ipc.reply_failed_with]
+text = "Hyprland's IPC reply failed: %{error}"
+params = {error = "string"}
+context = "Error message from src/platform/hyprland/HyprlandIpc.cpp: error is the system's error text (strerror)."
+
+[platform.hyprland_ipc.cannot_connect]
+text = "Cannot connect to Hyprland's IPC socket: %{error}"
+params = {error = "string"}
+context = "Error message from src/platform/hyprland/HyprlandIpc.cpp: error is the system's error text (strerror)."
+
+[platform.hyprland_shortcuts.reload_refused]
+text = "Hyprland refused reload: %{reply}"
+params = {reply = "code"}
+context = "Error message from src/platform/hyprland/HyprlandShortcuts.cpp: reply is Hyprland's own answer."
+
+[platform.hyprland_shortcuts.legacy_parser]
+text = "Hyprland did not run put.gd's Lua bind (a session on the legacy hyprland.conf parser has no put.gd hotkeys): %{reply}"
+params = {reply = "code"}
+context = "Error message from src/platform/hyprland/HyprlandShortcuts.cpp: reply is Hyprland's own answer."
+
+[platform.hyprland_shortcuts.bind_refused]
+text = "Hyprland refused the bind: %{reply}"
+params = {reply = "code"}
+context = "Error message from src/platform/hyprland/HyprlandShortcuts.cpp: reply is Hyprland's own answer."
+
+[platform.hyprland_shortcuts.already_bound]
+text = "Hyprland already binds this key: %{bind}"
+params = {bind = "code"}
+context = "Error message from src/platform/hyprland/HyprlandShortcuts.cpp: bind is the other bind's description, or its dispatcher and argument."
+
+[platform.hyprland_shortcuts.already_bound_lua]
+text = "Hyprland already binds this key: a Lua bind"
+context = "Error message from src/platform/hyprland/HyprlandShortcuts.cpp: the other bind is a Lua bind with no description."
+
+[platform.hyprland_source_adapter.capture_denied]
+text = "Hyprland denied screen capture to put.gd. Allow it in your Hyprland configuration: %{rule}"
+params = {rule = "code"}
+context = "Error message from src/platform/hyprland/HyprlandSourceAdapter.cpp: rule is the Lua hl.permission line to add."
+
+[platform.toplevel_mapping.protocol_missing]
+text = "The compositor does not offer %{protocol}"
+params = {protocol = "code"}
+context = "Error message from src/platform/hyprland/ToplevelMapping.cpp: protocol is a Wayland protocol name."
+
+[platform.image_copy_capture.global_withdrawn]
+text = "%{name} was withdrawn by the compositor"
+params = {name = "code"}
+context = "Error message from src/platform/wayland/ImageCopyCapture.cpp: name is a Wayland protocol name."
+
+[platform.portal_global_shortcuts.hotkeys_declined]
+text = "Hotkeys were declined in your desktop's dialog."
+context = "Error message from src/platform/wayland/PortalGlobalShortcuts.cpp: the desktop portal asked and the user said no."
+
+[platform.budgie_source_adapter.no_window_focused]
+text = "No window is focused. Focus another app's window and capture again."
+context = "Error message from src/platform/budgie/BudgieSourceAdapter.cpp: window capture with nothing focused."
+
+[platform.labwc_bridge_backend.bind_name]
+text = "put.gd: %{action}"
+params = {action = "string"}
+context = "Name of a put.gd hotkey in Budgie Control Center's custom shortcuts, from src/platform/budgie/LabwcBridgeBackend.cpp; action is the action's name (Region capture). Display only: put.gd finds its keybindings by their dconf path."

@@ -224,8 +224,8 @@ QJsonObject BudgieClicks::clickCapability() const {
     const QFileInfo rc(rcPath_);
     if (!exported_ || !bus.isConnected()) { reason = "session_bus_unavailable"; message = putgd::strings::platform::budgie_clicks::the_session_bus_is_unavailable(); }
     else if (!bus.interface() || bus.interface()->serviceOwner(service).value() != bus.baseService()) { reason = "budgie_service_unavailable"; message = putgd::strings::platform::budgie_clicks::put_gd_does_own_org(); }
-    else if (!rc.isFile()) { reason = "labwc_config_missing"; message = "labwc's configuration " + rcPath_ + " does not exist, so put.gd cannot add the mouse binds that report clicks."; }
-    else if (!rc.isWritable() || !QFileInfo(rc.absolutePath()).isWritable()) { reason = "labwc_config_read_only"; message = "labwc's configuration " + rcPath_ + " cannot be written, so put.gd cannot add the mouse binds that report clicks."; }
+    else if (!rc.isFile()) { reason = "labwc_config_missing"; message = putgd::strings::platform::budgie_clicks::config_missing(rcPath_); }
+    else if (!rc.isWritable() || !QFileInfo(rc.absolutePath()).isWritable()) { reason = "labwc_config_read_only"; message = putgd::strings::platform::budgie_clicks::config_read_only(rcPath_); }
     else if (!fixedPath_ && !isLabwc(labwc_) && !runningLabwc().value_or(LabwcSession{}).pid) { reason = "labwc_not_running"; message = putgd::strings::platform::budgie_clicks::labwc_is_running_in_session(); }
     capability["available"] = reason.isEmpty();
     capability["targets"] = reason.isEmpty() ? QJsonArray{"monitor", "desktop", "region"} : QJsonArray{};
@@ -234,8 +234,8 @@ QJsonObject BudgieClicks::clickCapability() const {
 }
 Error BudgieClicks::sync() {
     QFile file(rcPath_);
-    if (!file.open(QIODevice::ReadOnly)) return {"labwc_config_missing", "Cannot read labwc's configuration " + rcPath_, {}};
-    if (file.size() > maximumRcBytes) return {"labwc_config_invalid", "labwc's configuration " + rcPath_ + " is over 4 MB and can't be edited.", {}};
+    if (!file.open(QIODevice::ReadOnly)) return {"labwc_config_missing", putgd::strings::platform::budgie_clicks::cannot_read_config(rcPath_), {}};
+    if (file.size() > maximumRcBytes) return {"labwc_config_invalid", putgd::strings::platform::budgie_clicks::config_too_large(rcPath_), {}};
     const QString text = QString::fromUtf8(file.readAll());
     file.close();
     QString error;
@@ -243,7 +243,7 @@ Error BudgieClicks::sync() {
     if (!error.isEmpty()) return {"labwc_config_invalid", error, {}};
     if (wanted == text) return {};
     QSaveFile out(rcPath_);
-    if (!out.open(QIODevice::WriteOnly) || out.write(wanted.toUtf8()) < 0 || !out.commit()) return {"labwc_config_read_only", "Cannot write labwc's configuration " + rcPath_, {}};
+    if (!out.open(QIODevice::WriteOnly) || out.write(wanted.toUtf8()) < 0 || !out.commit()) return {"labwc_config_read_only", putgd::strings::platform::budgie_clicks::cannot_write_config(rcPath_), {}};
     // What `labwc --reconfigure` does: SIGHUP has labwc read rc.xml again.
     if (!fixedPath_) {
         if (!isLabwc(labwc_)) labwc_ = runningLabwc().value_or(LabwcSession{}).pid;

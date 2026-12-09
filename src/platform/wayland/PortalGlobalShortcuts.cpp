@@ -119,7 +119,7 @@ void PortalGlobalShortcuts::response(uint code,const QVariantMap& results){
  }
  if(stage_=="bind"){
   stage_.clear();
-  if(code!=0){declined_=code==1;error_=code==1?"Hotkeys were declined in your desktop's dialog.":putgd::strings::platform::portal_global_shortcuts::the_portal_did_bind_the();emit changed();return;}
+  if(code!=0){declined_=code==1;error_=code==1?putgd::strings::platform::portal_global_shortcuts::hotkeys_declined():putgd::strings::platform::portal_global_shortcuts::the_portal_did_bind_the();emit changed();return;}
   bound_=true;declined_=false;error_.clear();changedByDesktop_.clear();
   triggers_.clear();
   for(const auto& shortcut:shortcutsFrom(results.value("shortcuts")))triggers_.insert(shortcut.id,shortcut.properties.value("trigger_description").toString());

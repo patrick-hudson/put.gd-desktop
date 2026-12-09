@@ -32,8 +32,8 @@ BudgieShortcuts::BudgieShortcuts(QObject* parent):QObject(parent){
  if(!bus.isConnected())serviceError_=putgd::strings::platform::budgie_shortcuts::the_session_bus_is_unavailable();
  else{
   adaptor_=new BudgieTriggerAdaptor(this);
-  if(!bus.registerObject(objectPath,adaptor_,QDBusConnection::ExportScriptableSlots))serviceError_="Cannot export "+objectPath+" on the session bus";
-  else if(!bus.registerService(service))serviceError_=service+" is already owned on the session bus: "+bus.lastError().message();
+  if(!bus.registerObject(objectPath,adaptor_,QDBusConnection::ExportScriptableSlots))serviceError_=putgd::strings::platform::budgie_shortcuts::cannot_export(objectPath);
+  else if(!bus.registerService(service))serviceError_=putgd::strings::platform::budgie_shortcuts::service_taken(service,bus.lastError().message());
   else registered_=true;
  }
 }
@@ -48,7 +48,7 @@ void BudgieShortcuts::use(ShortcutBackend* backend){
 void BudgieShortcuts::choose(){
  if(chosen_||choosing_)return;
  // Without our bus name a bound key would call whoever owns it (another resident): bind nothing.
- if(!registered_){chosen_=true;backendError_="Hotkeys are unavailable. "+serviceError_+".";emit changed();return;}
+ if(!registered_){chosen_=true;backendError_=putgd::strings::platform::budgie_shortcuts::hotkeys_unavailable(serviceError_);emit changed();return;}
  choosing_=true;
  LabwcBridgeBackend::probe([guard=QPointer<BudgieShortcuts>(this)](bool bridge,QString reason){
   if(guard)guard->probed(bridge,reason);
@@ -64,7 +64,7 @@ void BudgieShortcuts::probed(bool bridge,const QString& reason){
 void BudgieShortcuts::portalProbed(bool portal,const QString& reason,const QString& portalReason){
  choosing_=false;chosen_=true;
  if(portal){use(new PortalGlobalShortcuts(this));backend_->bind(requested_);if(recording_)backend_->setPaused(true,{});}
- else backendError_="Hotkeys are unavailable. "+reason+". "+portalReason+".";
+ else backendError_=putgd::strings::platform::budgie_shortcuts::hotkeys_unavailable_portal(reason,portalReason);
  emit changed();
 }
 void BudgieShortcuts::bind(const QHash<QString,QString>& desired){

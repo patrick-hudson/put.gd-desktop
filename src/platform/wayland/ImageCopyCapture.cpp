@@ -150,7 +150,7 @@ struct ImageCopyCapture::Impl:QObject {
   if(auto* output=self->outputs.take(id)){wl_output_release(output->native);delete output;self->notify();return;}
   const auto name=self->globals.take(id);if(name.isEmpty())return;
   // A capture manager that leaves ends the requests that depend on it.
-  self->cancelAll({"capture_failed",name+" was withdrawn by the compositor",{}});
+  self->cancelAll({"capture_failed",putgd::strings::platform::image_copy_capture::global_withdrawn(name),{}});
   if(name==QString::fromLatin1(ext_image_copy_capture_manager_v1_interface.name)){ext_image_copy_capture_manager_v1_destroy(self->copy);self->copy=nullptr;}
   else if(name==QString::fromLatin1(ext_output_image_capture_source_manager_v1_interface.name)){ext_output_image_capture_source_manager_v1_destroy(self->outputSources);self->outputSources=nullptr;}
   else if(name==QString::fromLatin1(ext_foreign_toplevel_image_capture_source_manager_v1_interface.name)){ext_foreign_toplevel_image_capture_source_manager_v1_destroy(self->windowSources);self->windowSources=nullptr;}

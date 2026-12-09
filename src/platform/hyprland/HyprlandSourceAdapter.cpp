@@ -86,7 +86,7 @@ QString HyprlandSourceAdapter::permissionRule(const QString& executable,const QS
 }
 Error HyprlandSourceAdapter::permissionError(){
  const auto rule=permissionRule(QCoreApplication::applicationFilePath());
- return {"capture_permission","Hyprland denied screen capture to put.gd. Allow it in your Hyprland configuration: "+rule,{{"rule",rule},{"setting","ecosystem:enforce_permissions"}}};
+ return {"capture_permission",putgd::strings::platform::hyprland_source_adapter::capture_denied(rule),{{"rule",rule},{"setting","ecosystem:enforce_permissions"}}};
 }
 void HyprlandSourceAdapter::freezeActiveWindow(std::function<void(QJsonObject,Error)> reply){
  QPointer<HyprlandSourceAdapter> guard(this);

@@ -51,7 +51,7 @@ struct Exchange:QObject {
  void write(){
   while(written<out.size()){
    const auto sent=::send(fd,out.constData()+written,size_t(out.size()-written),MSG_NOSIGNAL);
-   if(sent<0){if(errno==EINTR)continue;if(errno==EAGAIN||errno==EWOULDBLOCK){writable->setEnabled(true);return;}finish({},unavailable("Hyprland's IPC socket refused the request: "+QString::fromLocal8Bit(std::strerror(errno)),text));return;}
+   if(sent<0){if(errno==EINTR)continue;if(errno==EAGAIN||errno==EWOULDBLOCK){writable->setEnabled(true);return;}finish({},unavailable(putgd::strings::platform::hyprland_ipc::request_refused(QString::fromLocal8Bit(std::strerror(errno))),text));return;}
    written+=sent;
   }
   writable->setEnabled(false);
@@ -63,7 +63,7 @@ struct Exchange:QObject {
   char buffer[65536];
   for(;;){
    const auto count=::recv(fd,buffer,sizeof buffer,0);
-   if(count<0){if(errno==EINTR)continue;if(errno==EAGAIN||errno==EWOULDBLOCK)return;finish({},unavailable("Hyprland's IPC reply failed: "+QString::fromLocal8Bit(std::strerror(errno)),text));return;}
+   if(count<0){if(errno==EINTR)continue;if(errno==EAGAIN||errno==EWOULDBLOCK)return;finish({},unavailable(putgd::strings::platform::hyprland_ipc::reply_failed_with(QString::fromLocal8Bit(std::strerror(errno))),text));return;}
    if(count==0){finish(in,{});return;}
    in.append(buffer,count);
    if(in.size()>maximumReply){finish({},unavailable(putgd::strings::platform::hyprland_ipc::hyprlands_ipc_reply_exceeded_the(),text));return;}
@@ -104,7 +104,7 @@ void HyprlandIpc::request(const QString& text,Reply reply,QDeadlineTimer deadlin
    QTimer::singleShot(connectRetryMs,this,[this,text,reply=std::move(reply),deadline]()mutable{request(text,std::move(reply),deadline);});
    return;
   }
-  reply({},unavailable("Cannot connect to Hyprland's IPC socket: "+QString::fromLocal8Bit(std::strerror(errno)),text));return;
+  reply({},unavailable(putgd::strings::platform::hyprland_ipc::cannot_connect(QString::fromLocal8Bit(std::strerror(errno))),text));return;
  }
  auto* exchange=new Exchange;exchange->setParent(this);exchange->fd=fd;exchange->out=text.toUtf8();exchange->text=text;exchange->reply=std::move(reply);
  exchange->readable=new QSocketNotifier(fd,QSocketNotifier::Read,exchange);exchange->readable->setEnabled(false);
@@ -142,7 +142,7 @@ Error HyprlandIpc::requestBlocking(const QString& text,QByteArray* reply,int tim
  QDeadlineTimer deadline(timeoutMs);
  int fd=connectSocket(path,false);
  while(fd<0&&(errno==EAGAIN||errno==ECONNREFUSED)&&deadline.remainingTime()>connectRetryMs){::usleep(connectRetryMs*1000);fd=connectSocket(path,false);}
- if(fd<0)return unavailable("Cannot connect to Hyprland's IPC socket: "+QString::fromLocal8Bit(std::strerror(errno)),text);
+ if(fd<0)return unavailable(putgd::strings::platform::hyprland_ipc::cannot_connect(QString::fromLocal8Bit(std::strerror(errno))),text);
  const auto close=qScopeGuard([fd]{::close(fd);});const QByteArray out=text.toUtf8();qsizetype written=0;QByteArray in;
  while(written<out.size()){
   if(pollWithin(fd,POLLOUT,deadline)<=0)return unavailable(putgd::strings::platform::hyprland_ipc::hyprland_did_take_the_ipc(),text);
