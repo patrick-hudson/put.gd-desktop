@@ -782,6 +782,10 @@ private slots:
    // A third, still named as offered, is left for a reopened Settings.
    keepOffered();custom->trigger();PUTGD_TRY_COMPARE(label->text(),offered);kept=shown->currentData().toString();
    PUTGD_TRY_VERIFY(window.settings()->flushAutosave()&&saved(kept).value("label").toString()==offered&&saved(renamed).value("label").toString()=="Team uploads"&&saved(first).value("label").toString()=="Lab media");
+   // A default-named destination adds nothing the window's own checkpoint refuses (no stateError, which would block
+   // closing the window and screen actions).
+   const auto checkpoint=window.settings()->saveViewState();
+   QVERIFY2(!checkpoint.contains("stateError"),qPrintable(checkpoint.value("stateError").toString()));
   }
   MainWindow window(fixture.session);window.navigate("destinations");window.show();
   auto* shown=window.settings()->findChild<QComboBox*>("destinationProfile");auto* label=window.findChild<QLineEdit*>("destinationLabel");QVERIFY(shown&&label);
