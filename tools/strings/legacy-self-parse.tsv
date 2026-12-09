@@ -1,0 +1,5 @@
+# Legacy self-parse (tests/ci/test_strings.py test_catalog_output_is_not_read_through_a_name): catalog output
+# held in a variable or returned by a function, then compared, re-cased or searched for in a message, until the
+# message's producers carry the part apart. path<TAB>sha1 of the matched text<TAB>why. Delete an entry with its site.
+src/ui/HistoryWindow.cpp	cee9616ec53fe719d8b0c4e02af13a6cece8c908	withoutNextStep: a failed album row cuts its page error at "Select <action>", the next step OperationService and every storage worker write into Error.message today, with the action named by HistoryModel::pageRecovery. Needs page errors to carry the next step apart, a producer change (#2483)
+src/ui/ImageEditor.cpp	751bed809649012d7589e617601b54e3df8fea0a	a false-alarm report's failure reason (the resident's or the editor's text) that already starts with "Couldn't save the report" loses that start, so the line never says it twice; needs the reason without the lead, a producer change (#2483)

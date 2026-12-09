@@ -5,6 +5,7 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QUrlQuery>
+#include "putgd/strings/storage.h"
 
 namespace putgd::dropbox {
 namespace {
@@ -152,35 +153,36 @@ QString joinDropboxPath(const QString& folderPath, const QString& fileName) {
 }
 
 Error validateSettings(const QJsonObject& s) {
-    const auto bad = [](const QString& what, const QString& field = {}) {
+    const auto bad = [](const QString& message, const QString& field = {}) {
         QJsonObject details;
         if (!field.isEmpty()) details["field"] = field;
-        return Error{QStringLiteral("dropbox_settings_invalid"), QStringLiteral("Invalid Dropbox settings: ") + what, details};
+        return Error{QStringLiteral("dropbox_settings_invalid"), message, details};
     };
+    const auto service = putgd::strings::storage::brand::dropbox();
     const auto requiredKeys = defaults().keys();
     for (const auto& key : requiredKeys) {
-        if (!s.contains(key)) return bad(QStringLiteral("missing or unsupported fields."));
+        if (!s.contains(key)) return bad(putgd::strings::storage::common::settings_missing_fields(service));
     }
     for (auto it = s.constBegin(); it != s.constEnd(); ++it) {
-        if (!requiredKeys.contains(it.key())) return bad(QStringLiteral("missing or unsupported fields."));
+        if (!requiredKeys.contains(it.key())) return bad(putgd::strings::storage::common::settings_missing_fields(service));
     }
     if (!allowedApiUrl(s["apiUrl"]))
-        return bad(QStringLiteral("the API address must be https://api.dropboxapi.com."), QStringLiteral("apiUrl"));
+        return bad(putgd::strings::storage::dropbox_common::settings_api_url(service), QStringLiteral("apiUrl"));
     if (!s["accountId"].isString())
-        return bad(QStringLiteral("account ID must be a string."), QStringLiteral("accountId"));
+        return bad(putgd::strings::storage::common::settings_account_id_type(service), QStringLiteral("accountId"));
     const auto accountId = s["accountId"].toString();
     if (!accountId.isEmpty() && !validAccountId(accountId))
-        return bad(QStringLiteral("account ID contains unsupported characters."), QStringLiteral("accountId"));
+        return bad(putgd::strings::storage::common::settings_account_id_chars(service), QStringLiteral("accountId"));
     if (!s["accountName"].isString() || s["accountName"].toString().toUtf8().size() > 256 || hasControlChars(s["accountName"].toString()))
-        return bad(QStringLiteral("account name is too long or has unsupported characters."), QStringLiteral("accountName"));
+        return bad(putgd::strings::storage::common::settings_account_name(service), QStringLiteral("accountName"));
     if (!s["folderPath"].isString() || !validFolderPath(s["folderPath"].toString()))
-        return bad(QStringLiteral("folder path must be empty (App folder root) or a valid /Subfolder path."), QStringLiteral("folderPath"));
+        return bad(putgd::strings::storage::dropbox_common::settings_folder_path(service), QStringLiteral("folderPath"));
     if (!s["folderName"].isString() || s["folderName"].toString().toUtf8().size() > maximumNameBytes || hasControlChars(s["folderName"].toString()))
-        return bad(QStringLiteral("folder name is too long or has unsupported characters."), QStringLiteral("folderName"));
+        return bad(putgd::strings::storage::common::settings_folder_name(service), QStringLiteral("folderName"));
     if (!s["shareByDefault"].isBool())
-        return bad(QStringLiteral("default sharing must be true or false."), QStringLiteral("shareByDefault"));
+        return bad(putgd::strings::storage::common::settings_share_default(service), QStringLiteral("shareByDefault"));
     if (!integer(s["connectTimeoutMs"], 1000, 120000) || !integer(s["requestTimeoutMs"], 1000, 3600000))
-        return bad(QStringLiteral("timeouts must be within their limits, with millisecond precision."));
+        return bad(putgd::strings::storage::common::settings_timeouts(service));
     return {};
 }
 
@@ -331,17 +333,17 @@ QString serializeOAuthSession(const OAuthSession& session) {
 
 Error namedCredentials(const QJsonObject& profile, const QMap<QString, QString>& values, QStringList* names) {
     if (profile["provider"].toString() != providerId)
-        return {QStringLiteral("credential_invalid"), QStringLiteral("Not a Dropbox destination."), {}};
+        return {QStringLiteral("credential_invalid"), putgd::strings::storage::dropbox_common::not_a_dropbox_destination(), {}};
     if (names) *names = {appKeyKey(), oauthSessionKey()};
     if (values.isEmpty()) return {};
     for (auto it = values.cbegin(); it != values.cend(); ++it) {
         if (it.key() != appKeyKey())
-            return {QStringLiteral("credential_invalid"), QStringLiteral("Only the Dropbox App key override can be stored directly."), {}};
+            return {QStringLiteral("credential_invalid"), putgd::strings::storage::dropbox_common::only_the_dropbox_app_key(), {}};
         const QString trimmed = it.value().trimmed();
         if (trimmed.isEmpty()) continue; // Empty clears custom App key override.
         if (!validAppKey(trimmed)) {
             return {QStringLiteral("credential_invalid"),
-                    QStringLiteral("Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens)."), {}};
+                    putgd::strings::storage::dropbox::enter_a_valid_dropbox_app(), {}};
         }
     }
     return {};

@@ -1,4 +1,5 @@
 #include "StdioDevice.h"
+#include "putgd/strings/resident.h"
 #include <QSocketNotifier>
 #ifdef Q_OS_UNIX
 #include <cerrno>
@@ -37,14 +38,14 @@ UiControlPipes::~UiControlPipes(){
 StdioDevice::StdioDevice(int input,int output,QObject* parent):QIODevice(parent),input_(input),output_(output){
 #ifdef Q_OS_UNIX
  inputFlags_=fcntl(input_,F_GETFL);outputFlags_=fcntl(output_,F_GETFL);
- if(inputFlags_<0||outputFlags_<0||fcntl(input_,F_SETFL,inputFlags_|O_NONBLOCK)<0||fcntl(output_,F_SETFL,outputFlags_|O_NONBLOCK)<0){setErrorString("Cannot open interface control pipes");return;}
+ if(inputFlags_<0||outputFlags_<0||fcntl(input_,F_SETFL,inputFlags_|O_NONBLOCK)<0||fcntl(output_,F_SETFL,outputFlags_|O_NONBLOCK)<0){setErrorString(putgd::strings::resident::stdio_device::cannot_open_interface_control_pipes());return;}
  open(QIODevice::ReadWrite|QIODevice::Unbuffered);
  reader_=new QSocketNotifier(input_,QSocketNotifier::Read,this);
  writer_=new QSocketNotifier(output_,QSocketNotifier::Write,this);writer_->setEnabled(false);
  connect(reader_,&QSocketNotifier::activated,this,[this]{emit readyRead();});
  connect(writer_,&QSocketNotifier::activated,this,[this]{writer_->setEnabled(false);emit bytesWritten(0);});
 #else
- setErrorString("Interface control pipes are not implemented on this platform");
+ setErrorString(putgd::strings::resident::stdio_device::interface_control_pipes_are_not());
 #endif
 }
 StdioDevice::~StdioDevice(){

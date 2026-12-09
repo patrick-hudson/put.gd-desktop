@@ -7,6 +7,7 @@
 #include <QDBusReply>
 #include <QDBusVariant>
 #include <QPointer>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
@@ -66,15 +67,15 @@ void MutterScreenCast::create(const char* method, const QList<QVariant>& argumen
     if (linked) {
         // The RemoteDesktop session first; the screen cast names it by its id.
         const QDBusReply<QDBusObjectPath> remote = bus.call(QDBusMessage::createMethodCall(remoteService, remoteRootPath, remoteService, "CreateSession"), QDBus::Block, 10000);
-        if (!remote.isValid()) { fail({"scroll_unavailable", "Mutter refused a remote desktop session: " + remote.error().message(), {{"reason", "injection_unavailable"}}}); return; }
+        if (!remote.isValid()) { fail({"scroll_unavailable", putgd::strings::record::mutter_screen_cast::mutter_refused_a_remote_desktop_session(remote.error().message()), {{"reason", "injection_unavailable"}}}); return; }
         { std::lock_guard lock(paths_); remote_ = remote.value().path(); }
         bus.connect(remoteService, remote.value().path(), remoteSessionInterface, "Closed", this, SLOT(sessionClosed()));
         const QDBusReply<QDBusVariant> id = bus.call(QDBusMessage::createMethodCall(remoteService, remote.value().path(), "org.freedesktop.DBus.Properties", "Get") << QString::fromLatin1(remoteSessionInterface) << QStringLiteral("SessionId"), QDBus::Block, 10000);
-        if (!id.isValid() || id.value().variant().toString().isEmpty()) { fail({"scroll_unavailable", "Mutter's remote desktop session has no id: " + id.error().message(), {{"reason", "injection_unavailable"}}}); return; }
+        if (!id.isValid() || id.value().variant().toString().isEmpty()) { fail({"scroll_unavailable", putgd::strings::record::mutter_screen_cast::mutters_remote_desktop_session_has_no_id(id.error().message()), {{"reason", "injection_unavailable"}}}); return; }
         options.insert(QStringLiteral("remote-desktop-session-id"), id.value().variant().toString());
     }
     const QDBusReply<QDBusObjectPath> created = bus.call(QDBusMessage::createMethodCall(service, rootPath, service, "CreateSession") << options, QDBus::Block, 10000);
-    if (!created.isValid()) { fail({"recording_source_failed", "Mutter refused a screen cast session: " + created.error().message(), {}}); return; }
+    if (!created.isValid()) { fail({"recording_source_failed", putgd::strings::record::mutter_screen_cast::mutter_refused_a_screen_cast_session(created.error().message()), {}}); return; }
     { std::lock_guard lock(paths_); session_ = created.value().path(); }
     // Closed comes when Mutter ends the session itself: a recorded window went away.
     bus.connect(service, session_, sessionInterface, "Closed", this, SLOT(sessionClosed()));
@@ -87,23 +88,23 @@ void MutterScreenCast::create(const char* method, const QList<QVariant>& argumen
 }
 
 void MutterScreenCast::recordMonitor(const QString& connector, const QRect& logical, Done done, bool cursorHidden) {
-    if (done_ || !session_.isEmpty()) { done({"recording_state", "A Mutter screen cast is already open", {}}, {}); return; }
+    if (done_ || !session_.isEmpty()) { done({"recording_state", putgd::strings::record::mutter_screen_cast::a_mutter_screen_cast_is(), {}}, {}); return; }
     done_ = std::move(done);
-    create("RecordMonitor", {connector, QVariantMap{{"cursor-mode", cursorMode(cursorHidden)}}}, logical, {"recording_target", "Mutter has no monitor with this connector", {{"identity", connector}}}, QStringLiteral("monitor '%1'").arg(connector));
+    create("RecordMonitor", {connector, QVariantMap{{"cursor-mode", cursorMode(cursorHidden)}}}, logical, {"recording_target", putgd::strings::record::mutter_screen_cast::mutter_has_no_monitor_with(), {{"identity", connector}}}, putgd::strings::record::mutter_screen_cast::monitor_connector(connector));
 }
 
 void MutterScreenCast::recordArea(const QRect& logical, Done done, bool cursorHidden) {
-    if (done_ || !session_.isEmpty()) { done({"recording_state", "A Mutter screen cast is already open", {}}, {}); return; }
+    if (done_ || !session_.isEmpty()) { done({"recording_state", putgd::strings::record::mutter_screen_cast::a_mutter_screen_cast_is(), {}}, {}); return; }
     done_ = std::move(done);
-    create("RecordArea", {logical.x(), logical.y(), logical.width(), logical.height(), QVariantMap{{"cursor-mode", cursorMode(cursorHidden)}}}, logical, {"recording_target", "Mutter refused the area", {}},
+    create("RecordArea", {logical.x(), logical.y(), logical.width(), logical.height(), QVariantMap{{"cursor-mode", cursorMode(cursorHidden)}}}, logical, {"recording_target", putgd::strings::record::mutter_screen_cast::mutter_refused_the_area(), {}},
            QStringLiteral("area %1,%2 %3x%4").arg(logical.x()).arg(logical.y()).arg(logical.width()).arg(logical.height()));
 }
 
 void MutterScreenCast::recordAreaLinked(const QRect& logical, Done done) {
-    if (done_ || !session_.isEmpty() || !remote_.isEmpty()) { done({"recording_state", "A Mutter screen cast is already open", {}}, {}); return; }
+    if (done_ || !session_.isEmpty() || !remote_.isEmpty()) { done({"recording_state", putgd::strings::record::mutter_screen_cast::a_mutter_screen_cast_is(), {}}, {}); return; }
     done_ = std::move(done);
     // The cursor is hidden: the stitcher must never see the pointer.
-    create("RecordArea", {logical.x(), logical.y(), logical.width(), logical.height(), QVariantMap{{"cursor-mode", cursorMode(true)}}}, logical, {"recording_target", "Mutter refused the area", {}},
+    create("RecordArea", {logical.x(), logical.y(), logical.width(), logical.height(), QVariantMap{{"cursor-mode", cursorMode(true)}}}, logical, {"recording_target", putgd::strings::record::mutter_screen_cast::mutter_refused_the_area(), {}},
            QStringLiteral("linked area %1,%2 %3x%4").arg(logical.x()).arg(logical.y()).arg(logical.width()).arg(logical.height()), true);
 }
 
@@ -137,10 +138,10 @@ bool MutterScreenCast::pointerAxis(int steps) {
 }
 
 void MutterScreenCast::recordWindow(quint64 windowId, const QRect& logical, Done done, bool cursorHidden) {
-    if (done_ || !session_.isEmpty()) { done({"recording_state", "A Mutter screen cast is already open", {}}, {}); return; }
+    if (done_ || !session_.isEmpty()) { done({"recording_state", putgd::strings::record::mutter_screen_cast::a_mutter_screen_cast_is(), {}}, {}); return; }
     done_ = std::move(done);
     create("RecordWindow", {QVariantMap{{"window-id", QVariant::fromValue<qulonglong>(windowId)}, {"cursor-mode", cursorMode(cursorHidden)}}}, logical,
-           {"recording_target", "Mutter has no window with this id", {{"identity", QString::number(windowId)}}}, QStringLiteral("window %1").arg(windowId));
+           {"recording_target", putgd::strings::record::mutter_screen_cast::mutter_has_no_window_with(), {{"identity", QString::number(windowId)}}}, putgd::strings::record::mutter_screen_cast::window_window_id(windowId));
 }
 
 void MutterScreenCast::sessionClosed() {
@@ -148,7 +149,7 @@ void MutterScreenCast::sessionClosed() {
     debugLog("mutter screencast: session closed by Mutter");
     closed_.store(true);
     const bool streaming = !session_.isEmpty() && !done_;
-    if (auto done = std::exchange(done_, {})) done({"recording_source_lost", "Mutter closed the screen cast", {}}, {});
+    if (auto done = std::exchange(done_, {})) done({"recording_source_lost", putgd::strings::record::mutter_screen_cast::mutter_closed_the_screen_cast(), {}}, {});
     if (!session_.isEmpty()) QDBusConnection::sessionBus().disconnect(service, session_, sessionInterface, "Closed", this, SLOT(sessionClosed()));
     if (!remote_.isEmpty()) QDBusConnection::sessionBus().disconnect(remoteService, remote_, remoteSessionInterface, "Closed", this, SLOT(sessionClosed()));
     { std::lock_guard lock(paths_); session_.clear(); stream_.clear(); remote_.clear(); }
@@ -171,7 +172,7 @@ void MutterScreenCast::start(const QString& stream, const QRect& logical) {
     const QDBusReply<void> started = remote_.isEmpty()
         ? QDBusConnection::sessionBus().call(QDBusMessage::createMethodCall(service, session_, sessionInterface, "Start"), QDBus::Block, 10000)
         : QDBusConnection::sessionBus().call(QDBusMessage::createMethodCall(remoteService, remote_, remoteSessionInterface, "Start"), QDBus::Block, 10000);
-    if (!started.isValid()) fail({"recording_source_failed", "Mutter could not start the screen cast: " + started.error().message(), {}});
+    if (!started.isValid()) fail({"recording_source_failed", putgd::strings::record::mutter_screen_cast::mutter_could_not_start_the_screen_cast(started.error().message()), {}});
 }
 
 void MutterScreenCast::close() {
@@ -184,7 +185,7 @@ void MutterScreenCast::close() {
     } else QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(service, session_, sessionInterface, "Stop"), 5000);
     debugLog("mutter screencast: session stopped");
     { std::lock_guard lock(paths_); session_.clear(); stream_.clear(); remote_.clear(); }
-    if (auto done = std::exchange(done_, {})) done({"cancelled", "Screen cast cancelled", {}}, {});
+    if (auto done = std::exchange(done_, {})) done({"cancelled", putgd::strings::record::mutter_screen_cast::screen_cast_cancelled(), {}}, {});
 }
 }
 #include "MutterScreenCast.moc"

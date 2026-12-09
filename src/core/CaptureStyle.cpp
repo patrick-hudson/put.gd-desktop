@@ -4,6 +4,7 @@
 #include <QRegularExpression>
 #include <algorithm>
 #include <cmath>
+#include "putgd/strings/core.h"
 
 namespace putgd {
 namespace {
@@ -39,35 +40,35 @@ CaptureStyle CaptureStyle::fromJson(const QJsonObject& object) {
 
 Error CaptureStyle::validate(const QJsonValue& value, const QString& pointer) {
     const auto invalid = [](const QString& at, const QString& message) { return Error{"config_invalid", message, {{"path", at}}}; };
-    const auto wrong = QStringLiteral("Capture style is an object with enabled (true or false) and optional backdrop, padding, corners and shadow.");
+    const auto wrong = putgd::strings::core::capture_style::capture_style_is_an_object();
     if (!value.isObject()) return invalid(pointer, wrong);
     const auto object = value.toObject();
     for (auto it = object.begin(); it != object.end(); ++it)
         if (!QStringList{"enabled", "backdrop", "padding", "corners", "shadow"}.contains(it.key())) return invalid(pointer, wrong);
-    if (!object["enabled"].isBool()) return invalid(pointer + "/enabled", "Choose true or false.");
+    if (!object["enabled"].isBool()) return invalid(pointer + "/enabled", putgd::strings::core::capture_style::choose());
     if (object.contains("padding") && !paddingNames().contains(object["padding"].toString()))
-        return invalid(pointer + "/padding", "Padding is small, medium or large.");
+        return invalid(pointer + "/padding", putgd::strings::core::capture_style::padding_is_small_medium_large());
     for (const auto* flag : {"corners", "shadow"})
-        if (object.contains(flag) && !object[flag].isBool()) return invalid(pointer + "/" + flag, "Choose true or false.");
+        if (object.contains(flag) && !object[flag].isBool()) return invalid(pointer + "/" + flag, putgd::strings::core::capture_style::choose());
     if (object.contains("backdrop")) {
         const auto at = pointer + "/backdrop";
-        const auto wrongBackdrop = QStringLiteral("The backdrop is an object with kind (color, gradient, picture or none), optional color and colorEnd (#rrggbb), and picture (an absolute path) for kind picture.");
+        const auto wrongBackdrop = putgd::strings::core::capture_style::the_backdrop_is_an_object();
         if (!object["backdrop"].isObject()) return invalid(at, wrongBackdrop);
         const auto backdrop = object["backdrop"].toObject();
         for (auto it = backdrop.begin(); it != backdrop.end(); ++it)
             if (!QStringList{"kind", "color", "colorEnd", "picture"}.contains(it.key())) return invalid(at, wrongBackdrop);
         const auto kind = backdrop["kind"].toString();
-        if (!backdropNames().contains(kind)) return invalid(at + "/kind", "The backdrop is color, gradient, picture or none.");
+        if (!backdropNames().contains(kind)) return invalid(at + "/kind", putgd::strings::core::capture_style::the_backdrop_is_color_gradient());
         for (const auto* field : {"color", "colorEnd"})
-            if (backdrop.contains(field) && !colorText(backdrop[field])) return invalid(at + "/" + field, "A color must be #rrggbb.");
+            if (backdrop.contains(field) && !colorText(backdrop[field])) return invalid(at + "/" + field, putgd::strings::core::capture_style::a_color_must_be_rrggbb());
         if (backdrop.contains("picture")) {
             const auto path = backdrop["picture"].toString();
             bool control = false;
             for (const auto character : path) if (character.category() == QChar::Other_Control) control = true;
             if (!backdrop["picture"].isString() || path.isEmpty() || path.size() > 4096 || control || !QDir::isAbsolutePath(path))
-                return invalid(at + "/picture", "The backdrop picture is an absolute path of at most 4,096 characters.");
+                return invalid(at + "/picture", putgd::strings::core::capture_style::the_backdrop_picture_is_an());
         }
-        if (kind == "picture" && !backdrop.contains("picture")) return invalid(at + "/picture", "Choose a picture for a picture backdrop.");
+        if (kind == "picture" && !backdrop.contains("picture")) return invalid(at + "/picture", putgd::strings::core::capture_style::choose_a_picture_a_picture());
     }
     return {};
 }
@@ -85,10 +86,10 @@ const QList<CaptureStyle::Preset>& CaptureStyle::presets() {
     // because a shadow on transparency vanishes in dark chat apps.
     static const QList<Preset> list = [] {
         auto clear = look("none", "#383633", "#1c1c1b", "small");
-        return QList<Preset>{{"graphite", "Graphite", look("gradient", "#383633", "#1c1c1b", "medium")},
-                             {"amber", "Amber", look("gradient", "#f2c98a", "#c9733a", "medium")},
-                             {"paper", "Paper", look("color", "#efeee9", "#1c1c1b", "medium")},
-                             {"clear", "Clear", clear}};
+        return QList<Preset>{{"graphite", putgd::strings::core::capture_style::graphite(), look("gradient", "#383633", "#1c1c1b", "medium")},
+                             {"amber", putgd::strings::core::capture_style::amber(), look("gradient", "#f2c98a", "#c9733a", "medium")},
+                             {"paper", putgd::strings::core::capture_style::paper(), look("color", "#efeee9", "#1c1c1b", "medium")},
+                             {"clear", putgd::strings::core::capture_style::clear(), clear}};
     }();
     return list;
 }

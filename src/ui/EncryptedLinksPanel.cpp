@@ -9,6 +9,7 @@
 #include <QPushButton>
 #include <QJsonArray>
 #include <QStandardItemModel>
+#include "putgd/strings/settings.h"
 namespace putgd {
 namespace {
 // What the destination's type and settings say before any check: its provider's own
@@ -17,20 +18,20 @@ namespace {
 // report (a session that hasn't answered yet) the types known not to encrypt are named here.
 QString typeReason(const QJsonObject& profile,const QJsonObject& providers) {
  const auto provider=profile.value("provider").toString();
- if(provider=="sftp")return profile.value("settings").toObject().value("publicUrlBase").isString()?QString():QStringLiteral("Encrypted links need a Link address for this destination.");
+ if(provider=="sftp")return profile.value("settings").toObject().value("publicUrlBase").isString()?QString():putgd::strings::settings::encrypted_links_panel::encrypted_links_need_a_link();
  // A custom uploader set to take Images only is an image host (HttpProvider::capabilities): its settings decide.
- if(provider=="custom-http"){const auto accepts=profile.value("settings").toObject().value("accepts").toArray();if(accepts.size()==1&&accepts.first().toString()=="image")return QStringLiteral("This uploader takes only images, so it can't serve encrypted links.");}
+ if(provider=="custom-http"){const auto accepts=profile.value("settings").toObject().value("accepts").toArray();if(accepts.size()==1&&accepts.first().toString()=="image")return putgd::strings::settings::encrypted_links_panel::uploader_takes_only_images_so();}
  const auto caps=providers.value(provider).toObject();
- if(caps.contains("encryptedLinks"))return caps.value("encryptedLinks").toBool()?QString():caps.value("encryptUnavailable").toString(QStringLiteral("This destination type doesn't support encrypted links."));
- if(provider=="proton-drive")return QStringLiteral("Proton Drive already encrypts files end to end.");
- if(provider=="nextcloud")return QStringLiteral("Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there.");
- if(provider=="google-drive")return QStringLiteral("Google Drive share links open a viewer page instead of serving HTML files directly, so an encrypted page can't open there.");
- if(provider=="dropbox")return QStringLiteral("Dropbox share links open a preview page instead of serving HTML files directly, so an encrypted page can't open there.");
- if(provider=="uguu")return QStringLiteral("Uguu servers refuse .html files by default and can't replace or delete a file, so an encrypted page can't be published there.");
- if(provider=="catbox")return QStringLiteral("Catbox serves HTML files as plain text, so an encrypted page can't open there.");
- if(provider=="imgur")return QStringLiteral("Imgur only hosts images, so it can't serve encrypted links.");
- if(provider=="litterbox")return QStringLiteral("Litterbox serves HTML files as plain text, so an encrypted page can't open there.");
- if(provider=="sftp"&&!profile.value("settings").toObject().value("publicUrlBase").isString())return QStringLiteral("Encrypted links need a Link address for this destination.");
+ if(caps.contains("encryptedLinks"))return caps.value("encryptedLinks").toBool()?QString():caps.value("encryptUnavailable").toString(putgd::strings::settings::encrypted_links_panel::destination_type_doesnt_support_encrypted());
+ if(provider=="proton-drive")return putgd::strings::settings::encrypted_links_panel::proton_drive_already_encrypts_files();
+ if(provider=="nextcloud")return putgd::strings::settings::encrypted_links_panel::nextcloud_share_links_download_html();
+ if(provider=="google-drive")return putgd::strings::settings::encrypted_links_panel::google_drive_share_links_open();
+ if(provider=="dropbox")return putgd::strings::settings::encrypted_links_panel::dropbox_share_links_open_a();
+ if(provider=="uguu")return putgd::strings::settings::encrypted_links_panel::uguu_servers_refuse_html_files();
+ if(provider=="catbox")return putgd::strings::settings::encrypted_links_panel::catbox_serves_html_files_as();
+ if(provider=="imgur")return putgd::strings::settings::encrypted_links_panel::imgur_only_hosts_images_so();
+ if(provider=="litterbox")return putgd::strings::settings::encrypted_links_panel::litterbox_serves_html_files_as();
+ if(provider=="sftp"&&!profile.value("settings").toObject().value("publicUrlBase").isString())return putgd::strings::settings::encrypted_links_panel::encrypted_links_need_a_link();
  return {};
 }
 }
@@ -39,25 +40,25 @@ EncryptedLinksPanel::EncryptedLinksPanel(QWidget* parent):QObject(parent) {}
 void EncryptedLinksPanel::build(QFormLayout* form,const Setting& setting) {
  form_=form;auto* parent=qobject_cast<QWidget*>(this->parent());
  mode_=Ui::choiceBox(parent);mode_->setObjectName("encryptedLinksMode");
- mode_->addItem("Off","off");mode_->addItem("On","on");mode_->addItem("On with a passphrase","passphrase");
- const auto hint=QStringLiteral("New uploads here become encrypted pages whose link carries the key after # (default: off). Encrypted links show no preview in chat apps.");
+ mode_->addItem(putgd::strings::settings::encrypted_links_panel::off(),"off");mode_->addItem(putgd::strings::settings::encrypted_links_panel::on(),"on");mode_->addItem(putgd::strings::settings::encrypted_links_panel::on_with_a_passphrase(),"passphrase");
+ const auto hint=putgd::strings::settings::encrypted_links_panel::uploads_here_become_encrypted_pages();
  mode_->setToolTip(hint);mode_->setAccessibleDescription(hint);mode_->setProperty("settingDescription",hint);
- auto* row=setting(form,"Encrypted links",mode_,hint);
+ auto* row=setting(form,putgd::strings::settings::encrypted_links_panel::encrypted_links(),mode_,hint);
  state_=new QLabel(parent);state_->setObjectName("encryptedLinksState");state_->setWordWrap(true);state_->setTextFormat(Qt::PlainText);Ui::role(state_,"muted");row->layout()->addWidget(state_);
  // #2118: the one test On needs, right where it is missing; the header's Test upload and link does the same.
- test_=new QPushButton("Test upload and link",parent);test_->setObjectName("encryptedLinksTest");test_->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);
- test_->setToolTip(QStringLiteral("Test this destination, including encrypted pages"));
+ test_=new QPushButton(putgd::strings::settings::encrypted_links_panel::test_upload_link(),parent);test_->setObjectName("encryptedLinksTest");test_->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);
+ test_->setToolTip(putgd::strings::settings::encrypted_links_panel::test_destination_including_encrypted_pages());
  // Left-aligned under the words that ask for it, as wide as its label: Settings' row layout drops
  // stretches from a choice row's lines, so the alignment is the button's own.
  {auto* holder=new QWidget(parent);holder->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);auto* line=new QHBoxLayout(holder);line->setContentsMargins(0,0,0,0);line->addWidget(test_,0,Qt::AlignLeft|Qt::AlignVCenter);row->layout()->addWidget(holder);}
- passphrase_=new QLineEdit(parent);passphrase_->setObjectName("encryptedLinksPassphrase");passphrase_->setEchoMode(QLineEdit::Password);passphrase_->setPlaceholderText("Type a new passphrase");
- const auto passHint=QStringLiteral("Needed beside the link to open it. Send it to recipients separately. Kept in the keychain like the destination's keys.");
+ passphrase_=new QLineEdit(parent);passphrase_->setObjectName("encryptedLinksPassphrase");passphrase_->setEchoMode(QLineEdit::Password);passphrase_->setPlaceholderText(putgd::strings::settings::encrypted_links_panel::type_a_passphrase());
+ const auto passHint=putgd::strings::settings::encrypted_links_panel::needed_beside_the_link_to();
  passphrase_->setToolTip(passHint);passphrase_->setAccessibleDescription(passHint);
  auto* holder=new QWidget(parent);auto* line=new QHBoxLayout(holder);line->setContentsMargins(0,0,0,0);line->setSpacing(Ui::scaled(8));
- store_=new QPushButton("Save passphrase",holder);store_->setObjectName("encryptedLinksStorePassphrase");
- unlock_=new QPushButton("Unlock passphrase",holder);unlock_->setObjectName("encryptedLinksUnlockPassphrase");
+ store_=new QPushButton(putgd::strings::settings::encrypted_links_panel::save_passphrase(),holder);store_->setObjectName("encryptedLinksStorePassphrase");
+ unlock_=new QPushButton(putgd::strings::settings::encrypted_links_panel::unlock_passphrase(),holder);unlock_->setObjectName("encryptedLinksUnlockPassphrase");
  line->addWidget(passphrase_,1);line->addWidget(store_);line->addWidget(unlock_);
- passphraseRow_=setting(form,"Passphrase",holder,passHint);
+ passphraseRow_=setting(form,putgd::strings::settings::encrypted_links_panel::passphrase_2(),holder,passHint);
  stored_=new QLabel(parent);stored_->setObjectName("encryptedLinksPassphraseState");Ui::role(stored_,"muted");passphraseRow_->layout()->addWidget(stored_);
  connect(mode_,&QComboBox::activated,this,[this]{refresh();emit edited();});
  connect(store_,&QPushButton::clicked,this,[this]{const auto text=passphrase_->text();if(text.isEmpty())return;emit storePassphrase(text);});
@@ -115,15 +116,15 @@ void EncryptedLinksPanel::refresh() {
  // #2179: the check proves put.gd's viewer pages, plain or encrypted, which encrypted links and albums both open in,
  // so the lines speak of both (council 2026-12-02).
  QString text;
- if(!reason.isEmpty()){text=reason;if(mode()!="off")text+=QStringLiteral(" Until then, encrypted uploads here fail. Choose Off to upload without encryption.");}
- else if(passed)text=QStringLiteral("Test upload and link showed this destination opens put.gd's encrypted links and albums in a browser over https (or over http on this computer).");
- else if(testing_)text=QStringLiteral("Testing upload, link and how put.gd's links open…");
+ if(!reason.isEmpty()){text=reason;if(mode()!="off")text+=QLatin1Char(' ')+putgd::strings::settings::encrypted_links_panel::fails_until_then();}
+ else if(passed)text=putgd::strings::settings::encrypted_links_panel::test_upload_link_showed_destination();
+ else if(testing_)text=putgd::strings::settings::encrypted_links_panel::testing_upload_link_how_put();
  else {
-  if(checkState_=="failed"||checkState_=="unsupported")text=(checkReason_.isEmpty()?QStringLiteral("This destination didn't pass the check for encrypted links and albums."):checkReason_)+QStringLiteral(" Fix that, then select Test upload and link again.");
-  else if(checkState_=="changed")text=QStringLiteral("Needs Test upload and link again. The destination changed after its last check for encrypted links and albums.");
-  else if(connectionPassed_)text=QStringLiteral("Needs one more Test upload and link. Uploads work here, but the test hasn't checked that put.gd's encrypted links and albums open in a browser over https (or over http on this computer).");
-  else text=QStringLiteral("Needs one passed Test upload and link first. The test checks that this destination opens put.gd's encrypted links and albums in a browser over https (or over http on this computer).");
-  if(mode()!="off")text+=QStringLiteral(" Encrypted uploads here fail until it passes.");
+  if(checkState_=="failed"||checkState_=="unsupported")text=(checkReason_.isEmpty()?putgd::strings::settings::encrypted_links_panel::destination_didnt_pass_the_check():checkReason_)+QLatin1Char(' ')+putgd::strings::settings::encrypted_links_panel::fix_then_test();
+  else if(checkState_=="changed")text=putgd::strings::settings::encrypted_links_panel::needs_test_upload_link_again();
+  else if(connectionPassed_)text=putgd::strings::settings::encrypted_links_panel::needs_one_more_test_upload();
+  else text=putgd::strings::settings::encrypted_links_panel::needs_one_passed_test_upload();
+  if(mode()!="off")text+=QLatin1Char(' ')+putgd::strings::settings::encrypted_links_panel::fails_until_passes();
  }
  state_->setText(text);
  test_->setVisible(testOffered());test_->setEnabled(!testing_&&testStartable_);
@@ -135,7 +136,7 @@ void EncryptedLinksPanel::refresh() {
  if(form_&&passphraseRow_)form_->setRowVisible(passphraseRow_,pass);
  store_->setEnabled(!passphrase_->text().isEmpty());
  unlock_->setVisible(pass&&!loaded_&&credentialMode_=="keychain");
- stored_->setText(loaded_?QStringLiteral("Passphrase loaded"):credentialMode_=="session"?QStringLiteral("No passphrase for this session yet"):QStringLiteral("Passphrase not loaded"));
+ stored_->setText(loaded_?putgd::strings::settings::encrypted_links_panel::passphrase_loaded():credentialMode_=="session"?putgd::strings::settings::encrypted_links_panel::no_passphrase_session_yet():putgd::strings::settings::encrypted_links_panel::passphrase_not_loaded());
 }
 QJsonObject EncryptedLinksPanel::viewState() const {
  // available: whether encrypting can be turned on here; modeEnabled: whether the choice can change (Off always can).
@@ -150,24 +151,24 @@ bool EncryptedLinksPanel::drive(const QJsonObject& command,QString* refusal) {
  const auto action=command.value("action").toString();
  if(action=="mode") {
   const int index=mode_->findData(command.value("mode").toString());
-  if(index<0){*refusal=QStringLiteral("mode is off, on or passphrase");return false;}
+  if(index<0){*refusal=putgd::strings::settings::encrypted_links_panel::mode_is_off_on_passphrase();return false;}
   if(index>0&&!available()&&mode_->currentIndex()!=index){*refusal=state_->text();return false;}
   mode_->setCurrentIndex(index);refresh();emit edited();return true;
  }
  if(action=="unlock"){
-  if(mode()!="passphrase"){*refusal=QStringLiteral("Choose On with a passphrase first");return false;}
+  if(mode()!="passphrase"){*refusal=putgd::strings::settings::encrypted_links_panel::choose_on_with_a_passphrase();return false;}
   // As the card offers Unlock: only for a passphrase saved to the keychain that isn't loaded (#2199).
-  if(loaded_){*refusal=QStringLiteral("The passphrase is already loaded");return false;}
-  if(credentialMode_!="keychain"){*refusal=QStringLiteral("Unlock reads a passphrase saved to the keychain; this one is kept for this session only");return false;}
+  if(loaded_){*refusal=putgd::strings::settings::encrypted_links_panel::the_passphrase_is_already_loaded();return false;}
+  if(credentialMode_!="keychain"){*refusal=putgd::strings::settings::encrypted_links_panel::unlock_reads_a_passphrase_saved();return false;}
   emit unlockPassphrase();return true;
  }
  // #2118: the card's Test upload and link, as a click on it.
  if(action=="test"){
-  if(!testOffered()){*refusal=available()?QStringLiteral("Test upload and link already passed the check for encrypted links and albums here."):state_->text();return false;}
-  if(testing_){*refusal=QStringLiteral("Test upload and link is already running.");return false;}
-  if(!testStartable_){*refusal=QStringLiteral("Wait for destination setup to finish.");return false;}
+  if(!testOffered()){*refusal=available()?putgd::strings::settings::encrypted_links_panel::test_upload_link_already_passed():state_->text();return false;}
+  if(testing_){*refusal=putgd::strings::settings::encrypted_links_panel::test_upload_link_is_already();return false;}
+  if(!testStartable_){*refusal=putgd::strings::settings::encrypted_links_panel::wait_destination_setup_to_finish();return false;}
   test_->click();return true;
  }
- *refusal=QStringLiteral("action is inspect, mode, unlock or test");return false;
+ *refusal=putgd::strings::settings::encrypted_links_panel::action_is_inspect_mode_unlock();return false;
 }
 }

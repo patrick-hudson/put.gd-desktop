@@ -6,6 +6,7 @@
 #include <zlib.h>
 #include <cstring>
 #include <vector>
+#include "putgd/strings/core.h"
 namespace putgd::qr {
 namespace {
 void chunk(QByteArray& png,const char* type,const QByteArray& data) {
@@ -19,17 +20,17 @@ bool offered(const QJsonObject& detail) {return detail["linkAvailable"].toBool()
 Error unavailable(const QJsonObject& detail) {
  const auto share=detail["shareStatus"].toString(),remote=detail["remoteStatus"].toString();
  const auto expires=QDateTime::fromString(detail["linkExpiresAt"].toString(),Qt::ISODateWithMs);
- const auto refused=[](const char* reason,const char* message){return Error{"link_unavailable",message,{{"reason",reason}}};};
- if(share=="private")return refused("private","This file is private, so it has no link for a QR code");
- if(share=="revoked")return refused("revoked","This link was revoked");
- if(QStringList{"removed","already_missing"}.contains(remote))return refused("removed","The uploaded file was removed");
- if(expires.isValid()&&expires<=QDateTime::currentDateTimeUtc()&&!detail["linkRefreshable"].toBool())return refused("expired","This link has expired and cannot be refreshed");
- return refused("none","This file has no link to show as a QR code");
+ const auto refused=[](const char* reason,const QString& message){return Error{"link_unavailable",message,{{"reason",reason}}};};
+ if(share=="private")return refused("private",putgd::strings::core::qr_image::file_is_so_it_has());
+ if(share=="revoked")return refused("revoked",putgd::strings::core::qr_image::link_was_revoked());
+ if(QStringList{"removed","already_missing"}.contains(remote))return refused("removed",putgd::strings::core::qr_image::the_uploaded_file_was_removed());
+ if(expires.isValid()&&expires<=QDateTime::currentDateTimeUtc()&&!detail["linkRefreshable"].toBool())return refused("expired",putgd::strings::core::qr_image::link_has_expired_cannot_be());
+ return refused("none",putgd::strings::core::qr_image::file_has_no_link_to());
 }
 Error encode(const QByteArray& bytes,Matrix& matrix) {
  matrix={};
- if(bytes.isEmpty())return {"qr_empty","There is no link to put in a QR code",{}};
- if(bytes.size()>maximumBytes)return {"qr_too_long","This link is too long for a QR code",{{"bytes",double(bytes.size())},{"maximumBytes",double(maximumBytes)}}};
+ if(bytes.isEmpty())return {"qr_empty",putgd::strings::core::qr_image::there_is_no_link_to(),{}};
+ if(bytes.size()>maximumBytes)return {"qr_too_long",putgd::strings::core::qr_image::link_is_too_a_qr(),{{"bytes",double(bytes.size())},{"maximumBytes",double(maximumBytes)}}};
  try {
   // Byte mode at exactly M: boostEcl off, so the level never rises with spare room.
   const std::vector<std::uint8_t> data(bytes.cbegin(),bytes.cend());
@@ -37,7 +38,7 @@ Error encode(const QByteArray& bytes,Matrix& matrix) {
   matrix.size=code.getSize();matrix.modules=QByteArray(qsizetype(matrix.size)*matrix.size,'\0');
   for(int y=0;y<matrix.size;++y)for(int x=0;x<matrix.size;++x)if(code.getModule(x,y))matrix.modules[qsizetype(y)*matrix.size+x]=1;
  } catch(const std::exception&) {
-  matrix={};return {"qr_too_long","This link is too long for a QR code",{{"bytes",double(bytes.size())},{"maximumBytes",double(maximumBytes)}}};
+  matrix={};return {"qr_too_long",putgd::strings::core::qr_image::link_is_too_a_qr(),{{"bytes",double(bytes.size())},{"maximumBytes",double(maximumBytes)}}};
  }
  return {};
 }

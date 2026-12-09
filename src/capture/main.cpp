@@ -38,6 +38,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <X11/Xcursor/Xcursor.h>
+#include "putgd/strings/platform.h"
 #undef None
 #undef CursorShape
 #undef Bool
@@ -162,13 +163,13 @@ int main(int argc,char** argv){
   if(QJsonDocument(details).toJson(QJsonDocument::Compact).size()>putgd::CaptureControl::detailBytes)details=QJsonObject{{"stage",details["stage"]},{"check",details["check"]},{"truncated",true}};
   message["reason"]=error.code=="cancelled"?QString{}:error.message.left(putgd::CaptureControl::reasonChars);message["details"]=details;
   control.send(error.code=="cancelled"?"cancelled":"error",message);QTimer::singleShot(0,&app,&QCoreApplication::quit);};
- const auto stageError=[](const char* code,const char* message,const char* stage,const char* check){return putgd::Error{QString::fromLatin1(code),QString::fromLatin1(message),{{"stage",stage},{"check",check}}};};
+ const auto stageError=[](const char* code,const QString& message,const char* stage,const char* check){return putgd::Error{QString::fromLatin1(code),message,{{"stage",stage},{"check",check}}};};
  const auto rejectProtocol=[&]{
   // A fatal frame must stop the decoder immediately: another frame may already
   // be buffered in the same read, before the event loop observes app.exit().
   cancelled=true;settled=true;selection.reset();deadline.stop();control.stop();source.cancelAcquisition();app.exit(4);
  };
- QObject::connect(&deadline,&QTimer::timeout,&app,[&]{if(ready){selection.reset();finish(stageError("capture_timeout","The capture helper timed out",acquisitionStarted?"acquire":begun?"select":"prepare","helper_deadline"));source.cancelAcquisition();}else app.exit(3);});
+ QObject::connect(&deadline,&QTimer::timeout,&app,[&]{if(ready){selection.reset();finish(stageError("capture_timeout",putgd::strings::platform::main::the_capture_helper_timed_out(),acquisitionStarted?"acquire":begun?"select":"prepare","helper_deadline"));source.cancelAcquisition();}else app.exit(3);});
  QObject::connect(&pipes,&QIODevice::readChannelFinished,&app,[&]{cancelled=true;settled=true;selection.reset();deadline.stop();control.stop();source.cancelAcquisition();app.exit(3);});
  QObject::connect(&control,&putgd::CaptureControl::failed,&app,[&]{cancelled=true;settled=true;selection.reset();deadline.stop();control.stop();source.cancelAcquisition();app.exit(3);});
  // Selection may finish before durable BEGIN. Retain geometry only until both
@@ -190,7 +191,7 @@ int main(int argc,char** argv){
     struct Encoded {QString hash; qint64 bytes=0; int width=0,height=0;putgd::Error error;};auto encoded=std::make_shared<Encoded>();
     const auto output=path,dev=device,ino=inode;const auto acceptedLimits=limits;
     encoder=QThread::create([encoded,image=std::move(result.payload.image),output,dev,ino,acceptedLimits]()mutable{
-     auto fail=[&](const char* code,const char* check){encoded->error={QString::fromLatin1(code),"Capture encoding failed",{{"stage","encode"},{"check",check},{"width",encoded->width},{"height",encoded->height}}};};
+     auto fail=[&](const char* code,const char* check){encoded->error={QString::fromLatin1(code),putgd::strings::platform::main::capture_encoding_failed(),{{"stage","encode"},{"check",check},{"width",encoded->width},{"height",encoded->height}}};};
      encoded->width=image.width();encoded->height=image.height();
      const qint64 pixels=qint64(image.width())*image.height();if(image.isNull()||pixels>acceptedLimits.imagePixels||image.sizeInBytes()>acceptedLimits.imageBytes){fail("input_excessive","image_limits");return;}
      const int fd=::open(QFile::encodeName(output).constData(),O_RDWR|O_CLOEXEC|O_NOFOLLOW);struct stat s{};if(fd<0||::fstat(fd,&s)||!identity(s,dev,ino)||s.st_size!=0){if(fd>=0)::close(fd);fail("capture_io","artifact_identity");return;}

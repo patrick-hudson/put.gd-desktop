@@ -1,4 +1,5 @@
 #include "OcrModelDownload.h"
+#include "putgd/strings/cli.h"
 #include "UpdateCheck.h"
 #include "core/CaBundle.h"
 #include <QCoreApplication>
@@ -106,13 +107,13 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
 #ifndef Q_OS_LINUX
  Q_UNUSED(options);
  Q_UNUSED(emitLine);
- error = {QStringLiteral("ocr_model_unsupported"), QStringLiteral("PaddleOCR models are only supported on Linux."), {}};
+ error = {QStringLiteral("ocr_model_unsupported"), putgd::strings::cli::ocr_model_download::paddleocr_models_are_only_supported(), {}};
  return {};
 #else
  const QString targetDir = options.modelDirectory.isEmpty() ? paddleModel::defaultDirectory() : options.modelDirectory;
  const auto& pack = options.pack;
  if (pack.files.isEmpty()) {
-  error = {QStringLiteral("invalid_request"), QStringLiteral("Model pack has no files to download."), {}};
+  error = {QStringLiteral("invalid_request"), putgd::strings::cli::ocr_model_download::model_pack_has_no_files(), {}};
   return {};
  }
  for (const auto& spec : pack.files) {
@@ -121,7 +122,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
                         (options.allowHttpForTesting && url.scheme() == QLatin1String("http") &&
                          (url.host() == QLatin1String("127.0.0.1") || url.host() == QLatin1String("localhost")));
   if (!validFileName(spec.fileName) || !url.isValid() || !schemeOk || spec.bytes <= 0 || spec.sha256.size() != 64) {
-   error = {QStringLiteral("invalid_request"), QStringLiteral("Model pack specification is invalid."), {}};
+   error = {QStringLiteral("invalid_request"), putgd::strings::cli::ocr_model_download::model_pack_specification_is_invalid(), {}};
    return {};
   }
  }
@@ -154,7 +155,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
  };
 
  if (isCancelled()) {
-  error = {QStringLiteral("cancelled"), QStringLiteral("Model download cancelled."), {}};
+  error = {QStringLiteral("cancelled"), putgd::strings::cli::ocr_model_download::model_download_cancelled(), {}};
   return {};
  }
 
@@ -176,20 +177,20 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
   struct stat lst{};
   if (::fstatat(parentFd, leafEncoded.constData(), &lst, AT_SYMLINK_NOFOLLOW) == 0) {
    if (S_ISLNK(lst.st_mode) || !S_ISDIR(lst.st_mode) || !paddleModel::isOwnedAndPrivate(lst.st_uid, lst.st_gid, lst.st_mode)) {
-    error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model folder failed safety and ownership checks."), {}};
+    error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::cli::ocr_model_download::the_paddleocr_model_folder_failed(), {}};
     return {};
    }
    ScopedFd existingFd(::openat(parentFd, leafEncoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
    QString unexpected;
    if (existingFd.fd < 0 || !paddleModel::directoryHasOnlyPackFiles(existingFd.fd, pack, &unexpected)) {
     error = {QStringLiteral("ocr_model_unsafe"),
-             unexpected.isEmpty() ? QStringLiteral("The PaddleOCR model folder failed safety checks.")
-                                  : QStringLiteral("Refused to overwrite unexpected file (%1) in the PaddleOCR model folder.").arg(unexpected),
+             unexpected.isEmpty() ? putgd::strings::cli::ocr_model_download::the_paddleocr_model_folder_failed_2()
+                                  : putgd::strings::cli::ocr_model_download::refused_to_overwrite_unexpected_file(unexpected),
              unexpected.isEmpty() ? QJsonObject{} : QJsonObject{{QStringLiteral("entry"), unexpected}}};
     return {};
    }
   } else if (errno != ENOENT) {
-   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't inspect the PaddleOCR model folder."), {}};
+   error = {QStringLiteral("ocr_model_io"), putgd::strings::cli::ocr_model_download::couldnt_inspect_the_paddleocr_model(), {}};
    return {};
   }
  }
@@ -198,13 +199,13 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
                               leafEncoded + '-' +
                               QUuid::createUuid().toString(QUuid::WithoutBraces).remove(QLatin1Char('-')).left(12).toLower().toLatin1();
  if (::mkdirat(parentFd, stageName.constData(), 0700) != 0) {
-  error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't create temporary staging folder for the PaddleOCR model."), {}};
+  error = {QStringLiteral("ocr_model_io"), putgd::strings::cli::ocr_model_download::couldnt_create_temporary_staging_folder(), {}};
   return {};
  }
  ScopedFd stageFd(::openat(parentFd, stageName.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
  if (stageFd.fd < 0) {
   ::unlinkat(parentFd, stageName.constData(), AT_REMOVEDIR);
-  error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't open temporary staging folder for the PaddleOCR model."), {}};
+  error = {QStringLiteral("ocr_model_io"), putgd::strings::cli::ocr_model_download::couldnt_open_temporary_staging_folder(), {}};
   return {};
  }
 
@@ -229,7 +230,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
   ScopedFd sfd(::openat(stageFd.fd, sentinelEncoded.constData(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
   if (sfd.fd < 0) {
    cleanupStage();
-   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't create pack ownership marker in staging."), {}};
+   error = {QStringLiteral("ocr_model_io"), putgd::strings::cli::ocr_model_download::couldnt_create_pack_ownership_marker(), {}};
    return {};
   }
   stagedFiles.append(sentinelName);
@@ -237,7 +238,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
   if (options.failSentinelWriteForTesting || !writeAll(sfd.fd, marker.constData(), marker.size()) || ::fsync(sfd.fd) != 0) {
    sfd.reset();
    cleanupStage();
-   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't write pack ownership marker in staging."), {}};
+   error = {QStringLiteral("ocr_model_io"), putgd::strings::cli::ocr_model_download::couldnt_write_pack_ownership_marker(), {}};
    return {};
   }
  }
@@ -249,7 +250,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
  for (int i = 0; i < pack.files.size(); ++i) {
   if (isCancelled()) {
    cleanupStage();
-   error = {QStringLiteral("cancelled"), QStringLiteral("Model download cancelled."), {}};
+   error = {QStringLiteral("cancelled"), putgd::strings::cli::ocr_model_download::model_download_cancelled(), {}};
    return {};
   }
   const auto& spec = pack.files[i];
@@ -258,7 +259,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
   ScopedFd fileFd(::openat(stageFd.fd, partEncoded.constData(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
   if (fileFd.fd < 0) {
    cleanupStage();
-   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't create temporary file for %1.").arg(spec.fileName), {}};
+   error = {QStringLiteral("ocr_model_io"), putgd::strings::cli::ocr_model_download::couldnt_create_temporary_file_file(spec.fileName), {}};
    return {};
   }
   stagedFiles.append(partName);
@@ -357,13 +358,13 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
   if (transfer.cancelled || isCancelled()) {
    fileFd.reset();
    cleanupStage();
-   error = {QStringLiteral("cancelled"), QStringLiteral("Model download cancelled."), {}};
+   error = {QStringLiteral("cancelled"), putgd::strings::cli::ocr_model_download::model_download_cancelled(), {}};
    return {};
   }
   if (transfer.writeError || ::fsync(fileFd.fd) != 0) {
    fileFd.reset();
    cleanupStage();
-   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't write %1 to disk. Check free disk space and try again.").arg(spec.fileName), {{QStringLiteral("file"), spec.fileName}}};
+   error = {QStringLiteral("ocr_model_io"), putgd::strings::cli::ocr_model_download::couldnt_write_file_name_to(spec.fileName), {{QStringLiteral("file"), spec.fileName}}};
    return {};
   }
   fileFd.reset();
@@ -371,31 +372,31 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
   if (transfer.tooLarge) {
    cleanupStage();
    error = {QStringLiteral("ocr_model_verification_failed"),
-            QStringLiteral("Downloaded %1 exceeded its expected size. Nothing was installed.").arg(spec.fileName),
+            putgd::strings::cli::ocr_model_download::downloaded_file_name_exceeded_its(spec.fileName),
             {{QStringLiteral("file"), spec.fileName}, {QStringLiteral("reason"), QStringLiteral("too_large")}, {QStringLiteral("expectedBytes"), double(spec.bytes)}}};
    return {};
   }
   if (transfer.timedOut) {
    cleanupStage();
    error = {QStringLiteral("ocr_model_download_failed"),
-            QStringLiteral("Downloading %1 timed out. Check your network connection and try again.").arg(spec.fileName),
+            putgd::strings::cli::ocr_model_download::downloading_file_name_timed_out(spec.fileName),
             {{QStringLiteral("file"), spec.fileName}, {QStringLiteral("reason"), QStringLiteral("timeout")}}};
    return {};
   }
   if (!transfer.ok) {
    cleanupStage();
-   const QString detail = !transfer.network.isEmpty() ? transfer.network
-                          : transfer.status ? QStringLiteral("HTTP %1").arg(transfer.status)
-                                            : QStringLiteral("network error");
+   const QString message = !transfer.network.isEmpty() ? putgd::strings::cli::ocr_model_download::download_failed(spec.fileName, transfer.network)
+                           : transfer.status ? putgd::strings::cli::ocr_model_download::download_failed_http(spec.fileName, transfer.status)
+                                             : putgd::strings::cli::ocr_model_download::download_failed_network(spec.fileName);
    error = {QStringLiteral("ocr_model_download_failed"),
-            QStringLiteral("Couldn't download %1: %2.").arg(spec.fileName, detail),
+            message,
             {{QStringLiteral("file"), spec.fileName}, {QStringLiteral("httpStatus"), transfer.status ? QJsonValue(transfer.status) : QJsonValue()}}};
    return {};
   }
   if (transfer.bytes != spec.bytes) {
    cleanupStage();
    error = {QStringLiteral("ocr_model_verification_failed"),
-            QStringLiteral("Downloaded %1 was truncated (%2 of %3 bytes). Nothing was installed.").arg(spec.fileName).arg(transfer.bytes).arg(spec.bytes),
+            putgd::strings::cli::ocr_model_download::downloaded_file_name_was_truncated(spec.fileName, transfer.bytes, spec.bytes),
             {{QStringLiteral("file"), spec.fileName}, {QStringLiteral("reason"), QStringLiteral("size_mismatch")}, {QStringLiteral("expectedBytes"), double(spec.bytes)}, {QStringLiteral("actualBytes"), double(transfer.bytes)}}};
    return {};
   }
@@ -403,7 +404,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
   if (actualSha != spec.sha256) {
    cleanupStage();
    error = {QStringLiteral("ocr_model_verification_failed"),
-            QStringLiteral("SHA-256 verification failed for %1. Nothing was installed.").arg(spec.fileName),
+            putgd::strings::cli::ocr_model_download::sha_256_verification_failed_file(spec.fileName),
             {{QStringLiteral("file"), spec.fileName}, {QStringLiteral("reason"), QStringLiteral("sha256_mismatch")}, {QStringLiteral("expected"), spec.sha256}, {QStringLiteral("actual"), actualSha}}};
    return {};
   }
@@ -412,7 +413,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
   const QByteArray finalEncoded = QFile::encodeName(spec.fileName);
   if (::renameat(stageFd.fd, partEncoded.constData(), stageFd.fd, finalEncoded.constData()) != 0) {
    cleanupStage();
-   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't finalize verified %1 in staging.").arg(spec.fileName), {{QStringLiteral("file"), spec.fileName}}};
+   error = {QStringLiteral("ocr_model_io"), putgd::strings::cli::ocr_model_download::couldnt_finalize_verified_file_name(spec.fileName), {{QStringLiteral("file"), spec.fileName}}};
    return {};
   }
   stagedFiles.removeAll(partName);
@@ -423,7 +424,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
 
  if (isCancelled()) {
   cleanupStage();
-  error = {QStringLiteral("cancelled"), QStringLiteral("Model download cancelled."), {}};
+  error = {QStringLiteral("cancelled"), putgd::strings::cli::ocr_model_download::model_download_cancelled(), {}};
   return {};
  }
 
@@ -434,7 +435,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
 
  if (options.failPublicationForTesting) {
   paddleModel::cleanStaleStagingLocked(lock, pack);
-  error = {QStringLiteral("ocr_model_io"), QStringLiteral("Simulated publication failure before atomic swap."), {}};
+  error = {QStringLiteral("ocr_model_io"), putgd::strings::cli::ocr_model_download::simulated_publication_failure(), {}};
   return {};
  }
 
@@ -442,7 +443,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
  // verifying progress) so cancellation before commit leaves the pack unpublished.
  if (isCancelled()) {
   paddleModel::cleanStaleStagingLocked(lock, pack);
-  error = {QStringLiteral("cancelled"), QStringLiteral("Model download cancelled."), {}};
+  error = {QStringLiteral("cancelled"), putgd::strings::cli::ocr_model_download::model_download_cancelled(), {}};
   return {};
  }
 
@@ -453,14 +454,14 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
  const bool targetExists = (::fstatat(parentFd, leafEncoded.constData(), &existingStat, AT_SYMLINK_NOFOLLOW) == 0);
  if (!targetExists && errno != ENOENT) {
   paddleModel::cleanStaleStagingLocked(lock, pack);
-  error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't inspect the PaddleOCR model folder before publication."), {}};
+  error = {QStringLiteral("ocr_model_io"), putgd::strings::cli::ocr_model_download::couldnt_inspect_the_paddleocr_model_2(), {}};
   return {};
  }
 
  if (!targetExists) {
   if (::renameat(parentFd, stageName.constData(), parentFd, leafEncoded.constData()) != 0) {
    paddleModel::cleanStaleStagingLocked(lock, pack);
-   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't publish the verified PaddleOCR model pack."), {}};
+   error = {QStringLiteral("ocr_model_io"), putgd::strings::cli::ocr_model_download::couldnt_publish_the_verified_paddleocr(), {}};
    return {};
   }
  } else {
@@ -469,15 +470,15 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
    if (::fstatat(parentFd, leafEncoded.constData(), &curStat, AT_SYMLINK_NOFOLLOW) != 0 ||
        S_ISLNK(curStat.st_mode) || !S_ISDIR(curStat.st_mode) ||
        !paddleModel::isOwnedAndPrivate(curStat.st_uid, curStat.st_gid, curStat.st_mode)) {
-    error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("Refused to replace an unsafe path at the PaddleOCR model folder."), {}};
+    error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::cli::ocr_model_download::refused_to_replace_an_unsafe(), {}};
     return false;
    }
    ScopedFd existingFd(::openat(parentFd, leafEncoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
    QString unexpected;
    if (existingFd.fd < 0 || !paddleModel::directoryHasOnlyPackFiles(existingFd.fd, pack, &unexpected)) {
     error = {QStringLiteral("ocr_model_unsafe"),
-             unexpected.isEmpty() ? QStringLiteral("The PaddleOCR model folder failed safety checks.")
-                                  : QStringLiteral("Refused to overwrite unexpected file (%1) in the PaddleOCR model folder.").arg(unexpected),
+             unexpected.isEmpty() ? putgd::strings::cli::ocr_model_download::the_paddleocr_model_folder_failed_2()
+                                  : putgd::strings::cli::ocr_model_download::refused_to_overwrite_unexpected_file(unexpected),
              unexpected.isEmpty() ? QJsonObject{} : QJsonObject{{QStringLiteral("entry"), unexpected}}};
     return false;
    }
@@ -509,7 +510,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
   if (isCancelled()) {
    lock.releaseReaderFence();
    paddleModel::cleanStaleStagingLocked(lock, pack);
-   error = {QStringLiteral("cancelled"), QStringLiteral("Model download cancelled."), {}};
+   error = {QStringLiteral("cancelled"), putgd::strings::cli::ocr_model_download::model_download_cancelled(), {}};
    return {};
   }
   // Atomic kernel directory swap (Sol S2): readers observe either the old
@@ -522,8 +523,8 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
    lock.releaseReaderFence();
    paddleModel::cleanStaleStagingLocked(lock, pack);
    error = {QStringLiteral("ocr_model_io"),
-            unsupported ? QStringLiteral("Atomic pack replacement isn't supported on this filesystem; delete the existing model before re-downloading.")
-                        : QStringLiteral("Couldn't atomically replace the PaddleOCR model pack."),
+            unsupported ? putgd::strings::cli::ocr_model_download::atomic_pack_replacement_isnt_supported()
+                        : putgd::strings::cli::ocr_model_download::couldnt_atomically_replace_the_paddleocr(),
             {{QStringLiteral("reason"), unsupported ? QStringLiteral("atomic_exchange_unsupported") : QStringLiteral("atomic_exchange_failed")}}};
    return {};
   }
@@ -531,7 +532,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
   lock.releaseReaderFence();
   paddleModel::cleanStaleStagingLocked(lock, pack);
   error = {QStringLiteral("ocr_model_io"),
-           QStringLiteral("Atomic pack replacement isn't supported on this platform; delete the existing model before re-downloading."),
+           putgd::strings::cli::ocr_model_download::atomic_pack_replacement_isnt_supported_2(),
            {{QStringLiteral("reason"), QStringLiteral("atomic_exchange_unsupported")}}};
   return {};
 #endif
@@ -545,7 +546,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
 
  const auto verified = paddleModel::inspect(canonicalDir, true, pack);
  if (!verified.installed || !verified.verified) {
-  error = {QStringLiteral("ocr_model_verification_failed"), QStringLiteral("Installed PaddleOCR model files failed post-install verification."), {}};
+  error = {QStringLiteral("ocr_model_verification_failed"), putgd::strings::cli::ocr_model_download::installed_paddleocr_model_files_failed(), {}};
   return {};
  }
 
@@ -576,12 +577,12 @@ int runOcrModelDownloadMode(int argc, char** argv) {
  for (int i = 2; i < arguments.size(); ++i) {
   if (arguments[i] == QLatin1String("--model-dir")) {
    if (i + 1 >= arguments.size()) {
-    printLine({{QStringLiteral("schemaVersion"), 1}, {QStringLiteral("ok"), false}, {QStringLiteral("result"), QJsonObject{}}, {QStringLiteral("error"), Error{QStringLiteral("invalid_request"), QStringLiteral("--model-dir takes a path"), {}}.toJson()}});
+    printLine({{QStringLiteral("schemaVersion"), 1}, {QStringLiteral("ok"), false}, {QStringLiteral("result"), QJsonObject{}}, {QStringLiteral("error"), Error{QStringLiteral("invalid_request"), putgd::strings::cli::ocr_model_download::model_dir_takes_a_path(), {}}.toJson()}});
     return 2;
    }
    options.modelDirectory = arguments[++i];
   } else {
-   printLine({{QStringLiteral("schemaVersion"), 1}, {QStringLiteral("ok"), false}, {QStringLiteral("result"), QJsonObject{}}, {QStringLiteral("error"), Error{QStringLiteral("invalid_request"), QStringLiteral("Unknown option ") + arguments[i].left(40), {}}.toJson()}});
+   printLine({{QStringLiteral("schemaVersion"), 1}, {QStringLiteral("ok"), false}, {QStringLiteral("result"), QJsonObject{}}, {QStringLiteral("error"), Error{QStringLiteral("invalid_request"), putgd::strings::cli::ocr_model_download::unknown_option(arguments[i].left(40)), {}}.toJson()}});
    return 2;
   }
  }

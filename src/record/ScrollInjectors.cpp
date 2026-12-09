@@ -12,11 +12,12 @@
 #include <QProcessEnvironment>
 #include <algorithm>
 #include <gst/gst.h>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 MutterScrollInjector::MutterScrollInjector(MutterScreenCast& cast) : cast_(cast) {
     QString why;
-    if (!MutterScreenCast::remoteDesktopAvailable(&why)) reason_ = QStringLiteral("Mutter's RemoteDesktop service is not on the session bus (%1)").arg(why);
+    if (!MutterScreenCast::remoteDesktopAvailable(&why)) reason_ = putgd::strings::record::scroll_injectors::mutters_remotedesktop_service_is_not(why);
 }
 bool MutterScrollInjector::movePointer(QPoint streamPixel) { return cast_.pointerMotion(streamPixel.x(), streamPixel.y()); }
 bool MutterScrollInjector::movePointerBy(QPointF logicalDelta) { return cast_.pointerMotionBy(logicalDelta.x(), logicalDelta.y()); }
@@ -76,7 +77,7 @@ QJsonObject probeScroll() {
         frames = QStringLiteral("ximagesrc");
         injector = QStringLiteral("xtest");
         selection = QStringLiteral("helper");
-        if (!tap || !has("ximagesrc")) refuse("frame_source_unavailable", QStringLiteral("GStreamer's ximagesrc, videoconvert and appsink are needed"));
+        if (!tap || !has("ximagesrc")) refuse("frame_source_unavailable", putgd::strings::record::scroll_injectors::gstreamers_ximagesrc_videoconvert_appsink_are());
         const X11ScrollInjector xtest;
         if (!xtest.unavailableReason().isEmpty()) refuse("injection_unavailable", xtest.unavailableReason());
     } else if (session == "wayland" && (budgieCoreSessionEnvironment() || hyprlandCoreSessionEnvironment())) {
@@ -84,10 +85,10 @@ QJsonObject probeScroll() {
         injector = QStringLiteral("wlr-virtual-pointer");
         const auto capture = ImageCopySource::probe();
         if (!capture.available) refuse("frame_source_unavailable", capture.reason);
-        else if (!tap || !has("appsrc") || !has("videocrop")) refuse("frame_source_unavailable", QStringLiteral("GStreamer's appsrc, videocrop, videoconvert and appsink are needed"));
+        else if (!tap || !has("appsrc") || !has("videocrop")) refuse("frame_source_unavailable", putgd::strings::record::scroll_injectors::gstreamers_appsrc_videocrop_videoconvert_appsink());
         const auto pointer = VirtualPointer::probe();
         if (!pointer.available) refuse("injection_unavailable", pointer.reason);
-        else if (pointer.version < 2 && pointer.outputs > 1) refuse("injection_unavailable", QStringLiteral("zwlr_virtual_pointer_manager_v1 version 1 cannot map a pointer to one of several outputs"));
+        else if (pointer.version < 2 && pointer.outputs > 1) refuse("injection_unavailable", putgd::strings::record::scroll_injectors::zwlr_pointer_manager_v1_version());
 #ifdef PUTGD_RECORD_LAYER_SHELL
         selection = QStringLiteral("helper");
 #endif
@@ -98,12 +99,12 @@ QJsonObject probeScroll() {
         QJsonObject facts;
         QString why;
         KdeScreencast cast;
-        if (!cast.available(facts, &why)) refuse("frame_source_unavailable", QStringLiteral("KWin screen casting is unavailable: %1").arg(why));
-        else if (pipewireSocket(env).isEmpty() || !tap || !has("pipewiresrc")) refuse("frame_source_unavailable", QStringLiteral("The PipeWire session and GStreamer's pipewiresrc are needed"));
+        if (!cast.available(facts, &why)) refuse("frame_source_unavailable", putgd::strings::record::scroll_injectors::kwin_screen_casting_is_unavailable(why));
+        else if (pipewireSocket(env).isEmpty() || !tap || !has("pipewiresrc")) refuse("frame_source_unavailable", putgd::strings::record::scroll_injectors::the_pipewire_session_gstreamers_pipewiresrc());
         const KdeFakeInput fake;
         if (!fake.unavailableReason().isEmpty()) refuse("injection_unavailable", fake.unavailableReason());
 #else
-        refuse("frame_source_unavailable", QStringLiteral("This build has no KWin screen cast"));
+        refuse("frame_source_unavailable", putgd::strings::record::scroll_injectors::build_has_no_kwin_screen());
 #endif
 #ifdef PUTGD_RECORD_LAYER_SHELL
         selection = QStringLiteral("helper");
@@ -115,12 +116,12 @@ QJsonObject probeScroll() {
         selection = QStringLiteral("shell");
         QJsonObject facts;
         QString why;
-        if (!MutterScreenCast::available(facts, &why)) refuse("frame_source_unavailable", QStringLiteral("Mutter's screen cast service is unavailable: %1").arg(why));
-        else if (pipewireSocket(env).isEmpty() || !tap || !has("pipewiresrc")) refuse("frame_source_unavailable", QStringLiteral("The PipeWire session and GStreamer's pipewiresrc are needed"));
-        if (!MutterScreenCast::remoteDesktopAvailable(&why)) refuse("injection_unavailable", QStringLiteral("Mutter's RemoteDesktop service is unavailable: %1").arg(why));
+        if (!MutterScreenCast::available(facts, &why)) refuse("frame_source_unavailable", putgd::strings::record::scroll_injectors::mutters_screen_cast_service_is(why));
+        else if (pipewireSocket(env).isEmpty() || !tap || !has("pipewiresrc")) refuse("frame_source_unavailable", putgd::strings::record::scroll_injectors::the_pipewire_session_gstreamers_pipewiresrc());
+        if (!MutterScreenCast::remoteDesktopAvailable(&why)) refuse("injection_unavailable", putgd::strings::record::scroll_injectors::mutters_remotedesktop_service_is_unavailable(why));
     } else {
         // The portal screen cast is never used for a scroll capture.
-        refuse("frame_source_unavailable", session == "wayland" ? QStringLiteral("This desktop has no dialog-free frame stream") : QStringLiteral("No display session"));
+        refuse("frame_source_unavailable", session == "wayland" ? putgd::strings::record::scroll_injectors::desktop_has_no_dialog_free() : putgd::strings::record::scroll_injectors::no_display_session());
     }
     // A build with no region selector has no layer-shell surfaces either: the
     // ring, the bar and the heartbeat would be ordinary windows the compositor
@@ -128,7 +129,7 @@ QJsonObject probeScroll() {
     // named rectangle was admitted there with the panel and the helper's own
     // windows in it (Ubuntu 24.04 package on KDE, acceptance of 2026-11-12).
     // So the capture is unavailable on such a build, for every caller.
-    if (selection == "none") refuse("region_unavailable", QStringLiteral("This desktop has no region selector for scrolling capture."));
+    if (selection == "none") refuse("region_unavailable", putgd::strings::record::scroll_injectors::desktop_has_no_region_selector());
     result["frames"] = frames;
     result["injector"] = injector;
     result["selection"] = selection;

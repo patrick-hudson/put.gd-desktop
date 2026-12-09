@@ -5,6 +5,7 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QUrl>
+#include "putgd/strings/storage.h"
 
 namespace putgd::imgur {
 const QStringList& acceptedTypes() {
@@ -28,17 +29,17 @@ bool isLoopbackUrl(const QString& urlText) {
 Error validateSettings(const QJsonObject& s) {
     const auto bad = [](const QString& message, const QString& field) { return Error{"config_invalid", message, {{"field", field}}}; };
     for (auto it = s.begin(); it != s.end(); ++it)
-        if (!settingKeys().contains(it.key())) return bad("Imgur settings have an unsupported field.", it.key());
-    if (!QStringList{"anonymous", "signedIn"}.contains(s.value("account").toString())) return bad("Choose Anonymous or Signed in for the Imgur account.", "account");
-    if (!QStringList{"auto", "chromium", "firefox"}.contains(s.value("browser").toString())) return bad("Choose a browser for Imgur uploads.", "browser");
+        if (!settingKeys().contains(it.key())) return bad(putgd::strings::storage::imgur_common::imgur_settings_have_an_unsupported(), it.key());
+    if (!QStringList{"anonymous", "signedIn"}.contains(s.value("account").toString())) return bad(putgd::strings::storage::imgur_common::choose_anonymous_in_the_imgur(), "account");
+    if (!QStringList{"auto", "chromium", "firefox"}.contains(s.value("browser").toString())) return bad(putgd::strings::storage::imgur_common::choose_a_browser_imgur_uploads(), "browser");
     const auto path = s.value("browserPath");
     if (!path.isUndefined() && (!path.isString() || (!path.toString().isEmpty() && (!QDir::isAbsolutePath(path.toString()) || path.toString().size() > 4096 || path.toString().contains('\n')))))
-        return bad("The browser path must be an absolute path to the browser's program.", "browserPath");
+        return bad(putgd::strings::storage::imgur_common::the_browser_path_must_be(), "browserPath");
     const auto upload = s.value("uploadUrl").toString(uploadUrl);
-    if (upload != uploadUrl && !isLoopbackUrl(upload)) return bad("Imgur uploads go to https://imgur.com/upload.", "uploadUrl");
+    if (upload != uploadUrl && !isLoopbackUrl(upload)) return bad(putgd::strings::storage::imgur_common::imgur_uploads_go_to_https(), "uploadUrl");
     const auto timeout = s.value("requestTimeoutMs");
     if (!timeout.isUndefined() && (!timeout.isDouble() || timeout.toDouble() < 30000 || timeout.toDouble() > 900000 || timeout.toDouble() != double(timeout.toInt())))
-        return bad("The Imgur request timeout is between 30 and 900 seconds.", "requestTimeoutMs");
+        return bad(putgd::strings::storage::imgur_common::the_imgur_request_timeout_is(), "requestTimeoutMs");
     return {};
 }
 QString kindName(Kind kind) { return kind == Kind::Chromium ? QStringLiteral("chromium") : kind == Kind::Firefox ? QStringLiteral("firefox") : QString(); }

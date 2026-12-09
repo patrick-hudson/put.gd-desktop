@@ -1,0 +1,38 @@
+# Legacy sentence surgery (tests/ci/test_strings.py test_messages_are_not_cut_into_other_sentences):
+# a message from any producer, Qt or a stored row, re-punctuated or re-cased to sit in another sentence until
+# its producers give a clause or sentence form. path<TAB>sha1 of the matched text<TAB>why. Delete an entry with its site.
+src/app/HistoryService.cpp	c633eb8cb6fcf797067e66ad1d882b4c313c2599	readdedMessage: the destination check's own Error.message (any storage worker's) put in parentheses without its full stop; legacy until storage check errors have a clause form
+src/app/OperationService.cpp	d3377a9b5192876170860780dfd971be184bec50	cleanup notice: the storage worker's Error.message ended as a sentence; storage messages don't all end with a full stop; legacy until they do
+src/storage/http/HttpCommon.cpp	032d3a6a1ad326870c94f8de5ffba0cfe20b6ded	not prose: a DNS host name's trailing root dot
+src/storage/s3/PublicUrl.cpp	032d3a6a1ad326870c94f8de5ffba0cfe20b6ded	not prose: a DNS host name's trailing root dot
+src/ui/EditorWindow.cpp	357869c707e93891fbdd9c98afd4b71fce342064	Save a copy failure: the chooser's error or QSaveFile::errorString() (Qt's English) turned into a clause for the accessible description; legacy, Qt's text has no clause form
+src/ui/EditorWindow.cpp	cf108d29ab588e2cc223b181f373f3739fd08d26	Save a copy failure: the chooser's error or QSaveFile::errorString() (Qt's English) turned into a clause for the accessible description; legacy, Qt's text has no clause form
+src/ui/ImageEditor.cpp	d3377a9b5192876170860780dfd971be184bec50	the report save failure reason (Qt's or any producer's text) ended as a sentence after "Couldn't save the report."; legacy
+src/ui/PageComposer.cpp	8e0c733ce73229e8c6b015d42343788e9f243bac	leftOutReason fallback: a stored or unknown reason this window has no phrase for, turned into a clause; legacy
+src/ui/PageComposer.cpp	b7becf688e52b5a189905695be9b9a32f3d51ff9	leftOutReason fallback: a stored or unknown reason this window has no phrase for, turned into a clause; legacy
+src/ui/PageComposer.cpp	0e68508fc776d3634ef7e895307b43ef235c910a	a destination check's stored reason (kept across runs, any build's English) ended as a sentence; legacy
+src/ui/SettingsWindow.cpp	4dd3f621a4f357c0e2b6d61e0ad6290c7e875d8c	the legacy helper endSentence itself: ends any producer's Error.message with a full stop
+src/ui/SettingsWindow.cpp	e8b1eed164a1261d1faa851a7963524ac833bbdd	the legacy helper endSentence itself: ends any producer's Error.message with a full stop
+src/ui/SettingsWindow.cpp	8e0c733ce73229e8c6b015d42343788e9f243bac	not prose: a decimal number's trailing point (textFromValue)
+src/ui/SettingsWindow.cpp	e8b1eed164a1261d1faa851a7963524ac833bbdd	diagnostics package: a destination's own error message ended as a sentence; legacy, any storage producer
+src/ui/SettingsWindow.cpp	d9ef68e2cad8228e8b4d1d51cf2ed829e1d8db5c	diagnostics package: the resident's fallback message raised to a sentence start; legacy, any producer
+src/ui/SettingsWindow.cpp	036a02bcb0726d344749dffa88d6830ac40a2e15	endSentence on update, OCR pack download, install and Paddle Error.message (resident and helper producers); legacy until each gives a sentence form
+src/ui/SettingsWindow.cpp	c14e5ad959bfdc82b485ab2d77619cb0d6cb55ac	endSentence on update, OCR pack download, install and Paddle Error.message (resident and helper producers); legacy until each gives a sentence form
+src/ui/SettingsWindow.cpp	67a5124b1e7ae14b6e1103e995935866cf04fdc3	endSentence on update, OCR pack download, install and Paddle Error.message (resident and helper producers); legacy until each gives a sentence form
+src/ui/ShortcutEditor.cpp	4dd3f621a4f357c0e2b6d61e0ad6290c7e875d8c	the legacy helper endSentence itself: ends a hotkey backend's Error.message with a full stop
+src/ui/ShortcutEditor.cpp	c15eebb9ed3fe82650e4f9e3b49365fdb82a2563	endSentence on a hotkey backend's Error.message (portal, Budgie, KDE, GNOME, Hyprland adapters and the resident) embedded in a catalog sentence; legacy until each gives a sentence form
+src/ui/ShortcutEditor.cpp	036a02bcb0726d344749dffa88d6830ac40a2e15	endSentence on a hotkey backend's Error.message (portal, Budgie, KDE, GNOME, Hyprland adapters and the resident) embedded in a catalog sentence; legacy until each gives a sentence form
+src/ui/ShortcutEditor.cpp	2f46722d8bccc4eab8f289b7da647a5e8d2ab3f7	endSentence on a hotkey backend's Error.message (portal, Budgie, KDE, GNOME, Hyprland adapters and the resident) embedded in a catalog sentence; legacy until each gives a sentence form
+src/ui/TrayController.cpp	d1111082291c6e6330199dd6c1dece72304a4157	failureReason: any error without a known code has its message (another area's sentence) cut to a clause after "Upload failed: "; legacy until producers give clause forms
+src/ui/TrayController.cpp	5b9c0af21ef189438efb3eaa0d25af577b2bd357	failureReason: any error without a known code has its message (another area's sentence) cut to a clause after "Upload failed: "; legacy until producers give clause forms
+src/editor/QuickRedact.cpp	8834607741a4b4a18c98d46b74979e9ad4a05556	not prose: trailing punctuation cut off a word OCR read from the picture, to match it
+src/editor/QuickRedact.cpp	115f3deba9dbf3a56457e66096cd54d21c9722c8	not prose: trailing colons cut off a label OCR read from the picture, to match it
+src/editor/QuickRedact.cpp	03fbcaa5168da7976ef06a80045f0b3c684f8cb1	not prose: trailing colons cut off a field name OCR read from the picture, to match it
+src/ui/CustomUploaderPanel.cpp	e173fa2c405bd52ac73d8434814bf05c81b2c411	not prose: titled() raises a list key's first letter for an object name ("uploaderImages")
+src/ui/SettingsWindow.cpp	5612db6c18cee733214bcaf02dc9181012463eb2	not prose: title() raises an action id's first letter for an object name ("captureRowRegion")
+src/ui/ShortcutEditor.cpp	7e726d5c062e878cc453f0d400734dcc1af5d81b	not prose: title() raises an action id's first letter for an object name ("shortcutRowRegion")
+src/ui/TrayController.cpp	51d0f92f6b8470f8f27a6b8691d005b0ffe87e40	legacy fallback for a phase id the tray's table has no words for yet: the id, readable; a generic entry is rewording (#2483)
+src/ui/HistoryModel.cpp	a2a9a0dd91228059eae534cd3d35d344bc82c448	a failed row's stored error message (any producer's, current or stored) shown without its end punctuation; runs on errors written today. Needs producers to give a clause form, a producer change (#2483)
+src/ui/HistoryWindow.cpp	824e210b49adeb04a7500bec0778c7b1edd44a3f	a failed album tile's cause: the first sentence of its page error (OperationService's and every storage worker's English); runs on errors written today. Needs page errors to carry their cause apart, a producer change (#2483)
+src/ui/HistoryWindow.cpp	feec103ed940339232a958d505db7b8026b49714	a failed album tile's cause: the page error's first clause, before ", so"; runs on errors written today. Needs page errors to carry their cause apart, a producer change (#2483)
+src/ui/HistoryWindow.cpp	ab5acf2b4d221fa721fa7d6e8b2da5ab111a98a0	a failed album tile's cause without its end punctuation, before "Details in"; runs on errors written today. Needs page errors to carry their cause apart, a producer change (#2483)

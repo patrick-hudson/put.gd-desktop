@@ -18,6 +18,7 @@
 #include <ctime>
 #include <poll.h>
 #include <cstring>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
@@ -480,7 +481,7 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     if (options.pipewireNode && pipewireFd < 0) {
         QString why;
         if (!session.open(QProcessEnvironment::systemEnvironment(), &why)) {
-            failure = "PipeWire is not reachable: " + why;
+            failure = putgd::strings::record::recording_pipeline::pipewire_is_not_reachable(why);
             if (failedElement) *failedElement = QStringLiteral("pipewire");
             return false;
         }
@@ -540,7 +541,7 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
             .arg(shellQuote(options.audioDevice), audioDescription(audioEncoder));
     GError* error = nullptr;
     GstElement* pipeline = gst_parse_launch(description.toUtf8().constData(), &error);
-    if (!pipeline || error) { failure = error ? QString::fromUtf8(error->message) : QStringLiteral("parse failed"); if (error) g_error_free(error); if (pipeline) gst_object_unref(pipeline); return false; }
+    if (!pipeline || error) { failure = error ? QString::fromUtf8(error->message) : putgd::strings::record::recording_pipeline::parse_failed(); if (error) g_error_free(error); if (pipeline) gst_object_unref(pipeline); return false; }
     video_.firstPassed = -1; video_.lastPassed = -1; video_.passed = 0; video_.lateness = {}; video_.clock.reset();
     audio_.firstPassed = -1; audio_.lastPassed = -1; audio_.passed = 0; audio_.lateness = {}; audio_.clock.reset();
     for (AudioTap* tap : {&microphone_, &system_}) { tap->clock.reset(); tap->level.take(); tap->lost.store(false); tap->source = nullptr; tap->device.clear(); tap->buffers.store(0); tap->first = -1; tap->expected = 0; tap->count = 0; tap->drift.clear(); }
@@ -621,7 +622,7 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
         gst_object_unref(queue);
         return true;
     };
-    if (!attach("venc", video_) || ((options.audio || options.microphone) && !audioEncoder.isEmpty() && !attach("aenc", audio_))) { failure = "probe attach failed"; gst_object_unref(pipeline); return false; }
+    if (!attach("venc", video_) || ((options.audio || options.microphone) && !audioEncoder.isEmpty() && !attach("aenc", audio_))) { failure = putgd::strings::record::recording_pipeline::probe_attach_failed(); gst_object_unref(pipeline); return false; }
     if (repeatSkip_.restamps) if (GstElement* venc = gst_bin_get_by_name(GST_BIN(pipeline), "venc")) {
         if (GstPad* pad = gst_element_get_static_pad(venc, "src")) { gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_BUFFER, &RecordingPipeline::restoreEncodedTime, &repeatSkip_, nullptr); gst_object_unref(pad); }
         gst_object_unref(venc);
@@ -658,7 +659,7 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     };
     const auto change = gst_element_set_state(pipeline, GST_STATE_PLAYING);
     if (change == GST_STATE_CHANGE_FAILURE) {
-        failure = QStringLiteral("%1 refused to start").arg(encoder);
+        failure = putgd::strings::record::recording_pipeline::encoder_refused_to_start(encoder);
         GstBus* errors = gst_element_get_bus(pipeline);
         if (GstMessage* message = gst_bus_pop_filtered(errors, GST_MESSAGE_ERROR)) {
             GError* e = nullptr; gchar* debug = nullptr;
@@ -725,8 +726,8 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
 }
 
 Error RecordingPipeline::start(const Options& options) {
-    if (pipeline_) return {"recording_state", "The pipeline is already running", {}};
-    if (options.fps < 1 || options.output.isEmpty() || (!options.window && (options.rect.width() < 2 || options.rect.height() < 2))) return {"invalid_request", "Invalid pipeline options", {}};
+    if (pipeline_) return {"recording_state", putgd::strings::record::recording_pipeline::the_pipeline_is_already_running(), {}};
+    if (options.fps < 1 || options.output.isEmpty() || (!options.window && (options.rect.width() < 2 || options.rect.height() < 2))) return {"invalid_request", putgd::strings::record::recording_pipeline::invalid_pipeline_options(), {}};
     frameDurationNs_ = GST_SECOND / options.fps;
     output_ = options.output;
     budget_ = options.budgetBytes;
@@ -737,8 +738,8 @@ Error RecordingPipeline::start(const Options& options) {
     QStringList failures;
     const bool sound = options.audio || options.microphone;
     QString audioEncoder = sound && !options.audioEncoders.isEmpty() ? options.audioEncoders.first() : QString();
-    if (sound && audioEncoder.isEmpty()) return {"recording_unsupported", "No AAC encoder is available for the recording's audio", {}};
-    if (options.microphone && (options.microphoneDevice.isEmpty() || recording::monitorSourceName(options.microphoneDevice))) return {"invalid_request", "The microphone must name an input device", {}};
+    if (sound && audioEncoder.isEmpty()) return {"recording_unsupported", putgd::strings::record::recording_pipeline::no_aac_encoder_is_available(), {}};
+    if (options.microphone && (options.microphoneDevice.isEmpty() || recording::monitorSourceName(options.microphoneDevice))) return {"invalid_request", putgd::strings::record::recording_pipeline::the_microphone_must_name_an(), {}};
     bool microphoneFailed = false;
     pipewireUnreachable_ = false;
     if (launchAny(options, audioEncoder, failures, &microphoneFailed)) return {};
@@ -749,17 +750,17 @@ Error RecordingPipeline::start(const Options& options) {
         // than not at all, and say so.
         Options without = options;
         without.microphone = false;
-        const QString reason = failures.isEmpty() ? QStringLiteral("The microphone could not be opened") : failures.last();
+        const QString reason = failures.isEmpty() ? putgd::strings::record::recording_pipeline::the_microphone_could_not_be() : failures.last();
         debugLog("microphone: could not be opened (" + reason + "); recording without it");
         failures.clear();
         if (launchAny(without, without.audio ? audioEncoder : QString(), failures, nullptr)) {
             microphone_.lost.store(true);
-            microphoneLostReason_ = QStringLiteral("Couldn't open the microphone. This recording has no microphone audio.");
+            microphoneLostReason_ = putgd::strings::record::recording_pipeline::couldnt_open_the_microphone_recording();
             return {};
         }
         if (pipewireUnreachable_) return pipewireUnreachable(failures);
     }
-    return {"recording_start_failed", "No H.264 encoder could start the capture", {{"attempts", QJsonArray::fromStringList(failures)}}};
+    return {"recording_start_failed", putgd::strings::record::recording_pipeline::no_h_264_encoder_could(), {{"attempts", QJsonArray::fromStringList(failures)}}};
 }
 bool RecordingPipeline::launchAny(const Options& options, const QString& audioEncoder, QStringList& failures, bool* microphoneFailed) {
     // A PipeWire stream first asks for max_framerate 0/1; a compositor that
@@ -789,12 +790,12 @@ void RecordingPipeline::loseMicrophone(const QString& reason) {
 }
 gint64 RecordingPipeline::runningTime() const { return pipeline_ ? runningNow(pipeline_) : -1; }
 Error RecordingPipeline::pause() {
-    if (!pipeline_ || stopping_) return {"recording_state", "Nothing is recording", {}};
+    if (!pipeline_ || stopping_) return {"recording_state", putgd::strings::record::recording_pipeline::nothing_is_recording(), {}};
     timeline_.pause(std::max<gint64>(0, runningTime()));
     return {};
 }
 Error RecordingPipeline::resume() {
-    if (!pipeline_ || stopping_) return {"recording_state", "Nothing is recording", {}};
+    if (!pipeline_ || stopping_) return {"recording_state", putgd::strings::record::recording_pipeline::nothing_is_recording(), {}};
     timeline_.resume(std::max<gint64>(0, runningTime()));
     return {};
 }
@@ -817,7 +818,7 @@ QJsonObject RecordingPipeline::status() const {
             {"framesEncoded", double(framesEncoded())}, {"framesDropped", double(framesDropped())}};
     // What the audio track holds, and a microphone that went away mid-recording (#1364).
     status["audioSources"] = QJsonObject{{"system", recordsSystemAudio()}, {"microphone", recordsMicrophone()}};
-    if (microphone_.lost.load()) status["microphoneLost"] = microphoneLostReason_.isEmpty() ? QStringLiteral("The microphone disconnected. The rest of the recording has no microphone audio.") : microphoneLostReason_;
+    if (microphone_.lost.load()) status["microphoneLost"] = microphoneLostReason_.isEmpty() ? putgd::strings::record::recording_pipeline::the_microphone_disconnected_the_rest() : microphoneLostReason_;
     // What the source delivered (a compositor sends what changed, at most its
     // own pace, #983), the frames kept for the clip before videorate's repeats,
     // the rate kept now and, after the adaptive rate lowered it, when and why.
@@ -828,8 +829,8 @@ QJsonObject RecordingPipeline::status() const {
     return status;
 }
 void RecordingPipeline::stop(std::function<void(Error, qint64)> done) {
-    if (!pipeline_) { done({"recording_state", "Nothing is recording", {}}, 0); return; }
-    if (stopping_) { done({"recording_busy", "Already stopping", {}}, 0); return; }
+    if (!pipeline_) { done({"recording_state", putgd::strings::record::recording_pipeline::nothing_is_recording(), {}}, 0); return; }
+    if (stopping_) { done({"recording_busy", putgd::strings::record::recording_pipeline::already_stopping(), {}}, 0); return; }
     stopping_ = true;
     stopCallback_ = std::move(done);
     // What is still in flight is encoded with its repeats, so the clip ends at
@@ -867,7 +868,7 @@ void RecordingPipeline::stop(std::function<void(Error, qint64)> done) {
         debugLog(kept ? QStringLiteral("stop: drain timed out; keeping the clip as written") : QStringLiteral("stop: drain timed out with nothing written"));
         auto callback = std::move(stopCallback_);
         stopCallback_ = {};
-        callback(kept ? Error{} : Error{"recording_stop_timeout", "Stopping the recording timed out before the video finished saving.", {}}, retained);
+        callback(kept ? Error{} : Error{"recording_stop_timeout", putgd::strings::record::recording_pipeline::stopping_the_recording_timed_out(), {}}, retained);
     });
 }
 void RecordingPipeline::cancel() {
@@ -899,14 +900,14 @@ void RecordingPipeline::poll() {
             gst_object_unref(bus);
             if (relaunchThrottled()) return;
             if (pipewireUnreachable_) { emit failed(pipewireUnreachable(relaunchFailures_)); return; }
-            emit failed({"recording_failed", "Recording failed. The video stream ended before its first frame and couldn't be started again.", {{"attempts", QJsonArray::fromStringList(relaunchFailures_)}}});
+            emit failed({"recording_failed", putgd::strings::record::recording_pipeline::recording_failed_the_video_stream(), {{"attempts", QJsonArray::fromStringList(relaunchFailures_)}}});
             return;
         }
         // #1364: a microphone that goes away must not end or damage the recording.
         // Its source then sends EOS down its own branch; the mixer and the muxer go
         // on with what is left, and the rest of the clip is silent on that input.
         if (GST_MESSAGE_SRC(message) && QByteArrayView(GST_OBJECT_NAME(GST_MESSAGE_SRC(message))) == "msrc") {
-            const QString reason = QStringLiteral("The microphone disconnected. The rest of the recording has no microphone audio.");
+            const QString reason = putgd::strings::record::recording_pipeline::the_microphone_disconnected_the_rest();
             debugLog(QStringLiteral("microphone: source error: %1").arg(e ? QString::fromUtf8(e->message) : QString()));
             if (e) g_error_free(e);
             g_free(debug);
@@ -914,7 +915,7 @@ void RecordingPipeline::poll() {
             loseMicrophone(reason);
             continue;
         }
-        Error error{"recording_failed", QStringLiteral("Capture failed: %1").arg(e ? QString::fromUtf8(e->message) : QString()), {{"debug", QString::fromUtf8(debug ? debug : "").left(512)}}};
+        Error error{"recording_failed", putgd::strings::record::recording_pipeline::capture_failed_message(e ? QString::fromUtf8(e->message) : QString()), {{"debug", QString::fromUtf8(debug ? debug : "").left(512)}}};
         // A window stream's source failing (the window closed, or an old
         // pipewiresrc refusing KWin's renegotiation after a resize) leaves the
         // clip open: the session reopens the source or stops. A drain already
@@ -935,7 +936,7 @@ void RecordingPipeline::poll() {
         // failure plus low free space does not establish ENOSPC. Keep its diagnosis.
         if (e && e->domain == GST_RESOURCE_ERROR && e->code == GST_RESOURCE_ERROR_NO_SPACE_LEFT) {
             const auto cause = error.toJson();
-            error = {"recording_disk_full", "The disk filled up before the recording could finish saving. No reviewable recording was saved. Free up space and try again.", disk.toJson()};
+            error = {"recording_disk_full", putgd::strings::record::recording_pipeline::the_disk_filled_up_before(), disk.toJson()};
             error.details["reason"] = "disk_space";
             error.details["finalized"] = false;
             error.details["cause"] = cause;
@@ -957,14 +958,14 @@ void RecordingPipeline::poll() {
     gst_object_unref(bus);
     // The tap saw the stream moved to another source: report it once.
     if (microphone_.lost.load() && microphoneLostReason_.isEmpty() && options_.microphone)
-        loseMicrophone(QStringLiteral("The microphone disconnected. The rest of the recording has no microphone audio."));
+        loseMicrophone(putgd::strings::record::recording_pipeline::the_microphone_disconnected_the_rest());
     // A source that went away can also leave its stream connected to nothing:
     // no error and no buffers. An open microphone delivers buffers all the
     // time, silence included, so two seconds without one means it is gone.
     if (options_.microphone && !microphone_.lost.load() && !stopping_) {
         const gint64 seen = microphone_.buffers.load();
         if (seen != microphoneSeen_ || !microphoneQuiet_.isValid()) { microphoneSeen_ = seen; microphoneQuiet_.start(); }
-        else if (seen > 0 && microphoneQuiet_.elapsed() > 2000) loseMicrophone(QStringLiteral("The microphone disconnected. The rest of the recording has no microphone audio."));
+        else if (seen > 0 && microphoneQuiet_.elapsed() > 2000) loseMicrophone(putgd::strings::record::recording_pipeline::the_microphone_disconnected_the_rest());
     }
     if (budgetSignalled_ || stopping_) return;
     observeRate();
@@ -1063,7 +1064,7 @@ bool RecordingPipeline::reopenSource() {
     return true;
 }
 Error RecordingPipeline::pipewireUnreachable(const QStringList& attempts) {
-    return {"recording_start_failed", "PipeWire isn't running, so the screen couldn't be recorded. Try again once it's back.", {{"reason", "pipewire_unreachable"}, {"attempts", QJsonArray::fromStringList(attempts)}}};
+    return {"recording_start_failed", putgd::strings::record::recording_pipeline::pipewire_isnt_running_so_the(), {{"reason", "pipewire_unreachable"}, {"attempts", QJsonArray::fromStringList(attempts)}}};
 }
 bool RecordingPipeline::relaunchThrottled() {
     pipewireUnreachable_ = false;

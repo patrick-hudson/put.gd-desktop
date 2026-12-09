@@ -10,6 +10,7 @@
 #include <unistd.h>
 #include <utility>
 #include <vector>
+#include "putgd/strings/core.h"
 
 namespace putgd::ocr {
 namespace {
@@ -211,7 +212,7 @@ OrtRuntime OrtRuntime::load(const QStringList& explicitCandidates) {
   void* handle = ::dlopen(encoded.constData(), RTLD_NOW | RTLD_LOCAL);
   if (!handle) {
    const char* err = ::dlerror();
-   lastFailure = QStringLiteral("%1: %2").arg(candidate, err ? QString::fromLocal8Bit(err) : QStringLiteral("dlopen failed"));
+   lastFailure = err ? putgd::strings::core::ort_loader::candidate_error(candidate, QString::fromLocal8Bit(err)) : putgd::strings::core::ort_loader::candidate_dlopen_failed(candidate);
    continue;
   }
 
@@ -220,7 +221,7 @@ OrtRuntime OrtRuntime::load(const QStringList& explicitCandidates) {
   auto* sym = ::dlsym(handle, "OrtGetApiBase");
   if (!sym) {
    ::dlclose(handle);
-   lastFailure = QStringLiteral("%1: missing OrtGetApiBase").arg(candidate);
+   lastFailure = putgd::strings::core::ort_loader::candidate_missing_ortgetapibase(candidate);
    continue;
   }
 
@@ -228,7 +229,7 @@ OrtRuntime OrtRuntime::load(const QStringList& explicitCandidates) {
   const OrtApiBase* base = getApiBase();
   if (!base || !base->GetApi) {
    ::dlclose(handle);
-   lastFailure = QStringLiteral("%1: invalid OrtApiBase").arg(candidate);
+   lastFailure = putgd::strings::core::ort_loader::candidate_invalid_ortapibase(candidate);
    continue;
   }
 
@@ -238,8 +239,7 @@ OrtRuntime OrtRuntime::load(const QStringList& explicitCandidates) {
                            ? QString::fromUtf8(base->GetVersionString())
                            : QStringLiteral("unknown");
    ::dlclose(handle);
-   lastFailure = QStringLiteral("%1: ONNX Runtime %2 does not support C API v%3")
-                     .arg(candidate, ver, QString::number(kOrtApiVersion));
+   lastFailure = putgd::strings::core::ort_loader::candidate_onnx_runtime_ver_does_not(candidate, ver, QString::number(kOrtApiVersion));
    continue;
   }
 

@@ -13,6 +13,7 @@
 class QTimer;
 #include <functional>
 #include "ui/RegionSelection.h"
+#include "putgd/strings/record.h"
 
 class QCheckBox;
 class QComboBox;
@@ -30,7 +31,7 @@ namespace putgd::record {
 enum class SurfaceMode { X11, LayerShell, Compositor };
 SurfaceMode surfaceMode();
 // The bar's window title; the resident passes it to the GNOME Shell extension, which finds the bar by it.
-inline constexpr const char* controlBarTitle = putgd::recording::controlBarTitle;
+QString controlBarTitle();
 // What the helper's bars share (the recording bar, the scroll capture's bar):
 // the screens in Qt logical pixels, X11 root pixels as a logical rectangle
 // (each screen's piece mapped at its own scale), and, on a layer-shell
@@ -49,7 +50,7 @@ public:
     explicit SelectionOverlay(QObject* parent = nullptr);
     ~SelectionOverlay() override;
     void start();
-    void cancel(Error error = {"cancelled", "Region selection cancelled.", {}});
+    void cancel(Error error = {"cancelled", putgd::strings::record::overlays::region_selection_cancelled(), {}});
     // Completes the selection with root pixels, as a drag release would.
     void complete(const QRect& rootRect);
 signals:

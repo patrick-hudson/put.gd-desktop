@@ -20,6 +20,14 @@ foreach(gnome_asset extension.js metadata.json)
   putgd_install_snapshot("${PROJECT_SOURCE_DIR}/integrations/gnome/${gnome_asset}"
     "${CMAKE_INSTALL_DATADIR}/gnome-shell/extensions/putgd@put.gd")
 endforeach()
+# extension.js imports its English from strings.js beside it, which the build
+# generates from src/strings/en/ (cmake/Strings.cmake).
+install(FILES "${putgd_strings_dir}/gnome/strings.js"
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/gnome-shell/extensions/putgd@put.gd")
+if(PUTGD_PACKAGE_TARGET STREQUAL "appimage")
+  # AppRun (packaging/appimage) sources its English from here, beside en.cat.
+  install(FILES "${putgd_strings_dir}/shell/strings.sh" DESTINATION "${CMAKE_INSTALL_DATADIR}/putgd/strings")
+endif()
 # "Upload with put.gd" menu files (#1105), installed for every file manager and
 # inert where it is absent. src/app/FileManagerIntegration.cpp writes the
 # AppImage's per-user copies from these same files; its image carries none.

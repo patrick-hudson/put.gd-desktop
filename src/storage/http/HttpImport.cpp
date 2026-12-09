@@ -12,6 +12,7 @@
 #include <QTimer>
 #include <memory>
 #include <utility>
+#include "putgd/strings/storage.h"
 namespace putgd::http {
 namespace {
 // Every secret a destination can have fits one credential-store entry: three row lists,
@@ -35,26 +36,38 @@ QSet<QString>& unsettled() {
 }
 }
 Error namedCredentials(const QJsonObject& profile, const QMap<QString, QString>& values, QStringList* names) {
-    if (profile["provider"] != providerId) return {"setup_unsupported", "This destination does not store named values", {}};
+    if (profile["provider"] != providerId) return {"setup_unsupported", putgd::strings::storage::common::destination_does_not_store_named(), {}};
     const auto settings = profile["settings"].toObject();
     const auto keys = secretKeys(settings);
     if (names) *names = keys;
     for (auto it = values.cbegin(); it != values.cend(); ++it) {
-        if (!keys.contains(it.key())) return {"credential_invalid", "This destination has no secret value named " + boundedMessage(it.key(), 80) + ". Save the destination's fields first.", {}};
+        if (!keys.contains(it.key())) return {"credential_invalid", putgd::strings::storage::http_import::no_such_secret(boundedMessage(it.key(), 80)), {}};
         const bool data = it.key() == dataSecretKey();
-        if (it.value().size() > (data ? maximumDataChars : maximumValueChars)) return {"credential_invalid", "The " + secretLabel(it.key()) + " is too long", {}};
+        if (it.value().size() > (data ? maximumDataChars : maximumValueChars)) return {"credential_invalid", (secretKind(it.key()) == SecretKind::Header ? putgd::strings::storage::http_import::header_too_long(secretName(it.key()))
+            : secretKind(it.key()) == SecretKind::Parameter ? putgd::strings::storage::http_import::parameter_too_long(secretName(it.key()))
+            : secretKind(it.key()) == SecretKind::Argument ? putgd::strings::storage::http_import::argument_too_long(secretName(it.key()))
+            : secretKind(it.key()) == SecretKind::Other ? putgd::strings::storage::http_import::other_too_long(secretName(it.key()))
+            : putgd::strings::storage::http_import::body_too_long()), {}};
         if (it.key().startsWith("headers/"))
-            for (const auto c : it.value()) if (c.unicode() < 0x20 || c.unicode() == 0x7f) return {"credential_invalid", "The " + secretLabel(it.key()) + " has a line break or control character", {}};
+            for (const auto c : it.value()) if (c.unicode() < 0x20 || c.unicode() == 0x7f) return {"credential_invalid", (secretKind(it.key()) == SecretKind::Header ? putgd::strings::storage::http_import::header_control(secretName(it.key()))
+            : secretKind(it.key()) == SecretKind::Parameter ? putgd::strings::storage::http_import::parameter_control(secretName(it.key()))
+            : secretKind(it.key()) == SecretKind::Argument ? putgd::strings::storage::http_import::argument_control(secretName(it.key()))
+            : secretKind(it.key()) == SecretKind::Other ? putgd::strings::storage::http_import::other_control(secretName(it.key()))
+            : putgd::strings::storage::http_import::body_control()), {}};
         // The Data body is JSON or XML with braces of its own; every other value may hold placeholders.
         if (!data)
             if (const auto problem = templateProblem(it.value(), TemplateUse::Request); !problem.isEmpty())
-                return {"credential_invalid", "Can't use the " + secretLabel(it.key()) + ": " + problem, {}};
+                return {"credential_invalid", (secretKind(it.key()) == SecretKind::Header ? putgd::strings::storage::http_import::cant_use_header(secretName(it.key()), problem)
+            : secretKind(it.key()) == SecretKind::Parameter ? putgd::strings::storage::http_import::cant_use_parameter(secretName(it.key()), problem)
+            : secretKind(it.key()) == SecretKind::Argument ? putgd::strings::storage::http_import::cant_use_argument(secretName(it.key()), problem)
+            : secretKind(it.key()) == SecretKind::Other ? putgd::strings::storage::http_import::cant_use_other(secretName(it.key()), problem)
+            : putgd::strings::storage::http_import::cant_use_body(problem)), {}};
     }
     return {};
 }
 void importUploaderFile(SettingsService& settings, CredentialStore& credentials, const QJsonObject& params, std::function<void(Error, QJsonObject)> reply, std::chrono::milliseconds storeDeadline) {
     static const QStringList allowed{"path", "expectedRevision", "label", "profileId", "credentialMode", "allowInsecureHttp"};
-    for (auto it = params.begin(); it != params.end(); ++it) if (!allowed.contains(it.key())) { reply(invalid("Unknown import field"), {}); return; }
+    for (auto it = params.begin(); it != params.end(); ++it) if (!allowed.contains(it.key())) { reply(invalid(putgd::strings::storage::http_import::unknown_import_field()), {}); return; }
     const auto path = params["path"].toString();
     // Absent means the keychain; anything present must say which, in so many words.
     const auto mode = params.contains("credentialMode") ? params["credentialMode"].toString() : QStringLiteral("keychain");
@@ -63,22 +76,22 @@ void importUploaderFile(SettingsService& settings, CredentialStore& credentials,
         (params.contains("label") && (!params["label"].isString() || params["label"].toString().trimmed().isEmpty() || params["label"].toString().size() > 128)) ||
         (params.contains("profileId") && (!params["profileId"].isString() || !identifier.match(params["profileId"].toString()).hasMatch())) ||
         !QStringList{"keychain", "session"}.contains(mode) || (params.contains("allowInsecureHttp") && !params["allowInsecureHttp"].isBool())) {
-        reply(invalid("Give an absolute path, the expected revision, and optionally label, profileId, credentialMode and allowInsecureHttp"), {});
+        reply(invalid(putgd::strings::storage::http_import::give_an_absolute_path_the()), {});
         return;
     }
     if (importing().contains(&settings)) {
-        reply({"import_busy", "Another uploader is still being imported. Try again when it has finished.", {}}, {});
+        reply({"import_busy", putgd::strings::storage::http_import::another_uploader_is_still_being(), {}}, {});
         return;
     }
     const auto metadata = settings.metadata();
     if (params["expectedRevision"].toString() != settings.revision() || params["expectedRevision"].toString() != metadata["observedRevision"].toString()) {
-        reply({"config_conflict", "Settings changed elsewhere. Reload settings and try importing again.", {{"observedRevision", metadata["observedRevision"]}}}, {});
+        reply({"config_conflict", putgd::strings::storage::http_import::settings_changed_elsewhere_reload_settings(), {{"observedRevision", metadata["observedRevision"]}}}, {});
         return;
     }
     const QFileInfo info(path);
     QFile file(path);
     if (!info.isFile() || info.size() > maximumSxcuBytes || !file.open(QIODevice::ReadOnly)) {
-        reply({"sxcu_unreadable", "Couldn't read the .sxcu file, or it's too large to be a ShareX custom uploader.", {}}, {});
+        reply({"sxcu_unreadable", putgd::strings::storage::http_import::couldnt_read_the_sxcu_file(), {}}, {});
         return;
     }
     auto bytes = file.read(maximumSxcuBytes + 1);
@@ -90,13 +103,13 @@ void importUploaderFile(SettingsService& settings, CredentialStore& credentials,
         imported.settings["allowInsecureHttp"] = true;
         // The caller has made that choice: the note asking for it no longer applies.
         if (imported.plainHttpNote >= 0) imported.notes.removeAt(std::exchange(imported.plainHttpNote, -1));
-        if (!transportAllowed(QUrl(imported.settings["requestUrl"].toString()), false)) imported.notes.append("This destination sends files and credentials over plain HTTP, as allowed for it.");
+        if (!transportAllowed(QUrl(imported.settings["requestUrl"].toString()), false)) imported.notes.append(putgd::strings::storage::http_import::plain_http_allowed());
     }
     if (auto error = validateSettings(imported.settings)) { reply(error, {}); return; }
 
     auto document = settings.document();
     auto profiles = document["profiles"].toArray();
-    if (profiles.size() >= 32) { reply({"config_invalid", "You already have 32 destinations (the maximum). Remove one before importing another.", {}}, {}); return; }
+    if (profiles.size() >= 32) { reply({"config_invalid", putgd::strings::storage::http_import::you_already_have_32_destinations(), {}}, {}); return; }
     QStringList ids;
     for (const auto& value : std::as_const(profiles)) ids.append(value.toObject()["id"].toString());
     // Nothing to store means nothing to unlock later: no keychain entry is named.
@@ -117,9 +130,9 @@ void importUploaderFile(SettingsService& settings, CredentialStore& credentials,
     auto id = params["profileId"].toString();
     bool replaced = false;
     if (!id.isEmpty() && unsafe(id)) { id.clear(); replaced = true; }
-    if (!id.isEmpty() && ids.contains(id)) { reply({"profile_exists", "A destination with this ID already exists", {}}, {}); return; }
+    if (!id.isEmpty() && ids.contains(id)) { reply({"profile_exists", putgd::strings::storage::http_import::a_destination_with_id_already(), {}}, {}); return; }
     if (!id.isEmpty() && taken(id)) {
-        reply({"credential_reference_in_use", "The keychain entry this ID would use (" + entry(id) + ") already belongs to another destination, or is still being written. Choose another ID.", {}}, {});
+        reply({"credential_reference_in_use", putgd::strings::storage::http_import::keychain_entry_taken(entry(id)), {}}, {});
         return;
     }
     if (id.isEmpty()) {
@@ -132,9 +145,9 @@ void importUploaderFile(SettingsService& settings, CredentialStore& credentials,
             replaced = true;
         }
     }
-    auto label = params.contains("label") ? params["label"].toString().trimmed() : imported.name.isEmpty() ? QStringLiteral("Custom uploader") : imported.name;
-    if (unsafe(label)) { label = QStringLiteral("Imported uploader"); replaced = true; }
-    if (replaced) imported.notes.append("The destination's ID or name would have repeated a credential, so a replacement ID or name was used.");
+    auto label = params.contains("label") ? params["label"].toString().trimmed() : imported.name.isEmpty() ? putgd::strings::storage::http::custom_uploader() : imported.name;
+    if (unsafe(label)) { label = putgd::strings::storage::http::imported_uploader(); replaced = true; }
+    if (replaced) imported.notes.append(putgd::strings::storage::http_import::id_replaced());
     const QJsonObject reference = keychain ? QJsonObject{{"mode", "keychain"}, {"reference", entry(id)}} : QJsonObject{{"mode", "session"}, {"reference", QJsonValue::Null}};
     profiles.append(QJsonObject{{"id", id}, {"label", label}, {"provider", providerId}, {"settings", imported.settings}, {"credentials", reference}});
     QJsonArray stored;
@@ -167,13 +180,13 @@ void importUploaderFile(SettingsService& settings, CredentialStore& credentials,
         }
         wait->storing = false;
         if (stored) { finish(stored, {}); return; }
-        if (!guarded) { finish({"operation_cancelled", "put.gd is closing, so the import stopped.", {}}, {}); return; }
+        if (!guarded) { finish({"operation_cancelled", putgd::strings::storage::http_import::put_gd_is_closing_so(), {}}, {}); return; }
         guarded->patchAsync({{"profiles", profiles}}, expected, [guarded, store, result, finish, id, reference, storesValues, storeDeadline](Result saved) mutable {
             if (saved.error && saved.written) {
                 // The write went through and only reading the configuration back failed:
                 // the destination is in the file, and it needs what was stored for it.
                 auto failed = saved.error;
-                failed.message = "The destination was saved, but settings couldn't be read back: " + failed.message;
+                failed.message = putgd::strings::storage::http_import::saved_not_read_back(failed.message);
                 failed.details["destinationWritten"] = true;
                 finish(failed, {});
                 return;
@@ -190,7 +203,7 @@ void importUploaderFile(SettingsService& settings, CredentialStore& credentials,
                     if (cleanup) failed.details["credentialsStored"] = true;
                     finish(failed, {});
                 };
-                QTimer::singleShot(storeDeadline, guarded.data(), [cleaned]() mutable { cleaned({"credential_store_timeout", "The system keychain didn't answer in time.", {}}); });
+                QTimer::singleShot(storeDeadline, guarded.data(), [cleaned]() mutable { cleaned({"credential_store_timeout", putgd::strings::storage::http_import::the_system_keychain_didnt_answer(), {}}); });
                 store->erase(id, reference, cleaned);
                 return;
             }
@@ -207,7 +220,7 @@ void importUploaderFile(SettingsService& settings, CredentialStore& credentials,
             if (!wait->storing) return;
             wait->abandoned = true;
             unsettled().insert(name);
-            finish({"credential_store_timeout", "The system keychain didn't answer in time, so nothing was imported. Unlock the keychain and try again, or import with credentials for this session only.", {}}, {});
+            finish({"credential_store_timeout", putgd::strings::storage::http_import::the_system_keychain_didnt_answer_2(), {}}, {});
         });
     credentials.save(id, reference, std::move(value), addProfile);
 }

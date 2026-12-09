@@ -20,11 +20,12 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "putgd/strings/platform.h"
 namespace putgd {
 namespace {
 QJsonObject build(){return QJsonDocument::fromJson(buildManifestJson()).object();}
 
-const QString genericReason=QStringLiteral("The capture helper couldn't finish the capture.");
+const QString genericReason=putgd::strings::platform::capture_process_controller::the_capture_helper_couldnt_finish();
 // Resident-side failures name their check; helper failures arrive with theirs.
 Error unavailable(const QString& code,const QString& check={},QJsonObject details={}){
  if(!check.isEmpty()){details["stage"]="resident";details["check"]=check;}
@@ -58,7 +59,7 @@ CaptureProcessController::CaptureProcessController(QString helperPath,QObject* p
   stoppedAfterAccept_=alive&&accepted_&&!failure_;process_->kill();
  });
 }
-CaptureProcessController::~CaptureProcessController(){closing_=true;releaseCrosshair();deadline_.stop();stopDeadline_.stop();if(control_)control_->stop();if(process_){process_->disconnect(this);process_->kill();process_->waitForFinished(1000);}if(decoder_){decoder_->disconnect(this);decoder_->wait();delete decoder_;}artifact_.cleanup();if(callback_){auto callback=std::move(callback_);callback_={};callback({{},{"cancelled","Capture adapter closed",{}}});}}
+CaptureProcessController::~CaptureProcessController(){closing_=true;releaseCrosshair();deadline_.stop();stopDeadline_.stop();if(control_)control_->stop();if(process_){process_->disconnect(this);process_->kill();process_->waitForFinished(1000);}if(decoder_){decoder_->disconnect(this);decoder_->wait();delete decoder_;}artifact_.cleanup();if(callback_){auto callback=std::move(callback_);callback_={};callback({{},{"cancelled",putgd::strings::platform::capture_process_controller::capture_adapter_closed(),{}}});}}
 bool CaptureProcessController::busy()const{return prepared_||bool(callback_)||process_;}
 bool CaptureProcessController::holdCrosshair(){
  if(busy()||!cursorCache_.holdPointer())return false;
@@ -149,7 +150,7 @@ void CaptureProcessController::sendBegin(){
 }
 void CaptureProcessController::cancel(){
  if(!busy()||cancelling_)return;
- cancelling_=true;releaseCrosshair();forgetHeldButtons();if(!failure_)failure_={"cancelled","Capture cancelled.",{}};if(auto ticket=preparation_.lock())ticket->failure_=failure_;deadline_.stop();
+ cancelling_=true;releaseCrosshair();forgetHeldButtons();if(!failure_)failure_={"cancelled",putgd::strings::platform::capture_process_controller::capture_cancelled(),{}};if(auto ticket=preparation_.lock())ticket->failure_=failure_;deadline_.stop();
  if(ready_&&control_)control_->send("cancel",{{"nonce",nonce_},{"generation",QString::number(generation_)}});
  notifyEarlyTerminal();
  if(process_&&process_->state()!=QProcess::NotRunning)stopDeadline_.start(2000);else complete();
@@ -192,7 +193,7 @@ void CaptureProcessController::receive(const QString& type,const QJsonObject& pa
   if(!ready_||payload.size()!=5||!allowed.contains(code)||!payload["reason"].isString()||!payload["details"].isObject()||reason.size()>CaptureControl::reasonChars||QJsonDocument(details).toJson(QJsonDocument::Compact).size()>CaptureControl::detailBytes){fail(unavailable("capture_protocol","error_frame"));return;}
   // Keep the helper's own reason and details: they name the failed check and
   // its geometry, which a diagnostics package otherwise cannot recover (#331).
-  failure_=code=="cancelled"?Error{"cancelled","Capture cancelled.",{}}:Error{code,reason.isEmpty()?genericReason:reason,details};
+  failure_=code=="cancelled"?Error{"cancelled",putgd::strings::platform::capture_process_controller::capture_cancelled(),{}}:Error{code,reason.isEmpty()?genericReason:reason,details};
   releaseCrosshair();forgetHeldButtons();logFailure(failure_);notifyEarlyTerminal();deadline_.stop();stopDeadline_.start(2000);return;
  }
  if(type=="handoff"){
@@ -227,30 +228,30 @@ void CaptureProcessController::decode(QJsonObject descriptor){
   bool numeric=false;const auto expectedBytes=descriptor["bytes"].toString().toLongLong(&numeric);const auto width=descriptor["width"].toInteger(),height=descriptor["height"].toInteger();
   // Each check names itself with the descriptor's geometry, never image bytes.
   auto reject=[&](const QString& code,const QString& reason,const QString& check,QJsonObject details={}){details["width"]=width;details["height"]=height;details["bytes"]=expectedBytes;decoded->error=rejected(code,reason,check,details);};
-  if(!numeric||expectedBytes<45||expectedBytes>limits.maxFileBytes||QString::number(expectedBytes)!=descriptor["bytes"].toString()||width<1||height<1||width>INT_MAX||height>INT_MAX||descriptor["width"].toDouble()!=width||descriptor["height"].toDouble()!=height||width>limits.imagePixels/height||width>limits.imageBytes/4/height||descriptor["sha256"].toString().size()!=64){reject("input_excessive","The capture helper returned invalid or out-of-bounds image metadata.","descriptor_limits");return;}
-  const qint64 raw=width*height*4;if(expectedBytes>raw+raw/1000+height+65536){reject("input_excessive","The capture helper's PNG is larger than its pixels allow","descriptor_ratio");return;}
-  const int fd=::open(QFile::encodeName(path).constData(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);struct stat s{};if(fd<0||::fstat(fd,&s)||!privateRegular(s)||s.st_size!=expectedBytes||QString::number(qulonglong(s.st_dev))!=device||QString::number(qulonglong(s.st_ino))!=inode){const QJsonObject found{{"fileBytes",fd>=0?qint64(s.st_size):qint64(-1)}};if(fd>=0)::close(fd);reject("capture_io","The temporary capture file is missing, replaced, or has the wrong size.","artifact_identity",found);return;}
-  QFile file;if(!file.open(fd,QIODevice::ReadOnly,QFileDevice::AutoCloseHandle)){::close(fd);reject("capture_io","Couldn't open the temporary capture file.","artifact_open");return;}
+  if(!numeric||expectedBytes<45||expectedBytes>limits.maxFileBytes||QString::number(expectedBytes)!=descriptor["bytes"].toString()||width<1||height<1||width>INT_MAX||height>INT_MAX||descriptor["width"].toDouble()!=width||descriptor["height"].toDouble()!=height||width>limits.imagePixels/height||width>limits.imageBytes/4/height||descriptor["sha256"].toString().size()!=64){reject("input_excessive",putgd::strings::platform::capture_process_controller::the_capture_helper_returned_invalid(),"descriptor_limits");return;}
+  const qint64 raw=width*height*4;if(expectedBytes>raw+raw/1000+height+65536){reject("input_excessive",putgd::strings::platform::capture_process_controller::the_capture_helpers_png_is(),"descriptor_ratio");return;}
+  const int fd=::open(QFile::encodeName(path).constData(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);struct stat s{};if(fd<0||::fstat(fd,&s)||!privateRegular(s)||s.st_size!=expectedBytes||QString::number(qulonglong(s.st_dev))!=device||QString::number(qulonglong(s.st_ino))!=inode){const QJsonObject found{{"fileBytes",fd>=0?qint64(s.st_size):qint64(-1)}};if(fd>=0)::close(fd);reject("capture_io",putgd::strings::platform::capture_process_controller::the_temporary_capture_file_is(),"artifact_identity",found);return;}
+  QFile file;if(!file.open(fd,QIODevice::ReadOnly,QFileDevice::AutoCloseHandle)){::close(fd);reject("capture_io",putgd::strings::platform::capture_process_controller::couldnt_open_the_temporary_capture(),"artifact_open");return;}
   // Read once (its size is bounded and checked above): hashed, checked and decoded from memory, and
   // kept as the artifact's bytes, so the resident never encodes these pixels again.
   auto png=file.read(expectedBytes);file.close();
-  if(png.size()!=expectedBytes){reject("capture_io","Couldn't read the temporary capture file.","artifact_read");return;}
-  if(QString::fromLatin1(QCryptographicHash::hash(png,QCryptographicHash::Sha256).toHex())!=descriptor["sha256"].toString()){reject("capture_failed","The temporary capture file failed its SHA-256 check.","sha256");return;}
+  if(png.size()!=expectedBytes){reject("capture_io",putgd::strings::platform::capture_process_controller::couldnt_read_the_temporary_capture(),"artifact_read");return;}
+  if(QString::fromLatin1(QCryptographicHash::hash(png,QCryptographicHash::Sha256).toHex())!=descriptor["sha256"].toString()){reject("capture_failed",putgd::strings::platform::capture_process_controller::the_temporary_capture_file_failed(),"sha256");return;}
   const auto header=png.left(33),ending=png.right(12);
-  if(header.size()!=33||header.left(8)!=QByteArray::fromHex("89504e470d0a1a0a")||header.mid(8,8)!=QByteArray::fromHex("0000000d49484452")){reject("capture_failed","The temporary capture file has no PNG header.","png_signature");return;}
-  if(ending!=QByteArray::fromHex("0000000049454e44ae426082")){reject("capture_failed","The temporary capture file's PNG is incomplete (missing IEND trailer).","png_trailer");return;}
-  if(quint8(header[24])!=8){reject("capture_failed","The temporary capture file's PNG isn't 8-bit.","png_depth",{{"depth",int(quint8(header[24]))}});return;}
+  if(header.size()!=33||header.left(8)!=QByteArray::fromHex("89504e470d0a1a0a")||header.mid(8,8)!=QByteArray::fromHex("0000000d49484452")){reject("capture_failed",putgd::strings::platform::capture_process_controller::the_temporary_capture_file_has(),"png_signature");return;}
+  if(ending!=QByteArray::fromHex("0000000049454e44ae426082")){reject("capture_failed",putgd::strings::platform::capture_process_controller::the_temporary_capture_files_png(),"png_trailer");return;}
+  if(quint8(header[24])!=8){reject("capture_failed",putgd::strings::platform::capture_process_controller::the_temporary_capture_files_png_2(),"png_depth",{{"depth",int(quint8(header[24]))}});return;}
   // Qt 6.4.2 and 6.8.2 instantiate every installed image plugin for a named
   // format unless detection is off; the PNG signature was checked above.
   QBuffer buffer(&png);buffer.open(QIODevice::ReadOnly);QImageReader reader(&buffer,"PNG");reader.setAutoDetectImageFormat(false);
-  if(const auto size=reader.size();size!=QSize(int(width),int(height))){reject("capture_geometry","The temporary capture file's dimensions don't match its metadata.","reader_size",{{"pngWidth",size.width()},{"pngHeight",size.height()}});return;}
+  if(const auto size=reader.size();size!=QSize(int(width),int(height))){reject("capture_geometry",putgd::strings::platform::capture_process_controller::the_temporary_capture_files_dimensions(),"reader_size",{{"pngWidth",size.width()},{"pngHeight",size.height()}});return;}
   const auto format=reader.imageFormat();
-  if(format!=QImage::Format_RGB32&&format!=QImage::Format_ARGB32){reject("capture_failed","The temporary capture file's PNG isn't 8-bit RGB or RGBA.","reader_format",{{"format",int(format)}});return;}
+  if(format!=QImage::Format_RGB32&&format!=QImage::Format_ARGB32){reject("capture_failed",putgd::strings::platform::capture_process_controller::the_temporary_capture_files_png_3(),"reader_format",{{"format",int(format)}});return;}
   // This exact trusted capture was bounded before allocation. Supplying a
   // matching buffer preserves Qt's global reader guard for all other callers.
   QImage image(int(width),int(height),format);
-  if(image.isNull()||image.sizeInBytes()>limits.imageBytes){reject("input_excessive","Cannot allocate the capture image within its limits","allocation");return;}
-  if(!reader.read(&image)||image.size()!=QSize(int(width),int(height))||image.format()!=format||image.sizeInBytes()>limits.imageBytes){reject("capture_failed","Couldn't decode the temporary capture file.","reader_decode",{{"reader",int(reader.error())}});return;}
+  if(image.isNull()||image.sizeInBytes()>limits.imageBytes){reject("input_excessive",putgd::strings::platform::capture_process_controller::cannot_allocate_the_capture_image(),"allocation");return;}
+  if(!reader.read(&image)||image.size()!=QSize(int(width),int(height))||image.format()!=format||image.sizeInBytes()>limits.imageBytes){reject("capture_failed",putgd::strings::platform::capture_process_controller::couldnt_decode_the_temporary_capture(),"reader_decode",{{"reader",int(reader.error())}});return;}
   buffer.close();
   decoded->payload.image=std::move(image);decoded->payload.image.setDevicePixelRatio(1);decoded->payload.kind="image";decoded->payload.mime="image/png";
   decoded->payload.encodedPng=std::move(png);

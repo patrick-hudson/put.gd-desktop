@@ -3,13 +3,13 @@
 add_library(putgd_log STATIC src/core/Log.cpp src/core/RunMarker.cpp src/core/CrashRecord.cpp)
 set_target_properties(putgd_log PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(putgd_log PUBLIC src)
-target_link_libraries(putgd_log PUBLIC Qt6::Core putgd_build_options)
+target_link_libraries(putgd_log PUBLIC Qt6::Core putgd_build_options putgd_strings)
 # The text-job contract (#1428): Qt Core only, so the putgd-ocr helper links it
 # without putgd_core, which brings Qt GUI and Qt SQL.
 add_library(putgd_text_protocol STATIC src/core/TextJobProtocol.cpp)
 set_target_properties(putgd_text_protocol PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(putgd_text_protocol PUBLIC src)
-target_link_libraries(putgd_text_protocol PUBLIC Qt6::Core putgd_build_options)
+target_link_libraries(putgd_text_protocol PUBLIC Qt6::Core putgd_build_options putgd_strings)
 # The child half of that contract: the handshake and the two memfds for one job.
 # putgd-ocr and the test fixture helper link it; it runs no engine.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -21,7 +21,7 @@ endif()
 add_library(putgd_capture_style STATIC src/core/CaptureStyle.cpp)
 set_target_properties(putgd_capture_style PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(putgd_capture_style PUBLIC src)
-target_link_libraries(putgd_capture_style PUBLIC Qt6::Core putgd_build_options)
+target_link_libraries(putgd_capture_style PUBLIC Qt6::Core putgd_build_options putgd_strings)
 # Drawing it: Qt GUI painting and the backdrop picture's decoding, linked only by putgd-ui
 # (the editor, Settings and the image-job child), never by the resident.
 add_library(putgd_capture_style_render STATIC src/core/CaptureStyleRender.cpp)
@@ -64,7 +64,7 @@ set_source_files_properties(src/core/PaddleModel.cpp PROPERTIES COMPILE_DEFINITI
 set_source_files_properties(src/core/Distribution.cpp PROPERTIES COMPILE_DEFINITIONS
   "PUTGD_PACKAGE_TARGET_NAME=\"${PUTGD_PACKAGE_TARGET}\";PUTGD_UPDATE_CHECK_BUILT=${putgd_update_check_built};PUTGD_PACKAGE_REPOSITORY=\"${PUTGD_PACKAGE_REPOSITORY_URL}\"")
 target_include_directories(putgd_core PUBLIC src)
-target_link_libraries(putgd_core PUBLIC putgd_build_options putgd_build_identity putgd_log putgd_text_protocol putgd_capture_style Qt6::Core Qt6::Gui Qt6::Sql PRIVATE putgd_ui_control)
+target_link_libraries(putgd_core PUBLIC putgd_build_options putgd_build_identity putgd_log putgd_strings putgd_text_protocol putgd_capture_style Qt6::Core Qt6::Gui Qt6::Sql PRIVATE putgd_ui_control)
 # The streaming folder zip writer (#1105) deflates through zlib directly.
 find_package(ZLIB REQUIRED)
 target_link_libraries(putgd_core PRIVATE ZLIB::ZLIB)

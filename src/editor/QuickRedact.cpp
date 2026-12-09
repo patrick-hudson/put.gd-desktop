@@ -17,6 +17,7 @@
 #include <iterator>
 #include <numeric>
 #include <optional>
+#include "putgd/strings/editor.h"
 
 namespace putgd::editor::quickRedact {
 namespace {
@@ -2925,10 +2926,10 @@ bool otherMatch(const QList<int>& words,const QList<QString>& plain,const QList<
 }
 }
 QStringList categories() {return {"email","phone","ip","card","key","name","list"};}
-QStringList keyShapes() {return {"AWS access key IDs","GitHub tokens (ghp_, gho_, ghu_, ghs_, ghr_, github_pat_)","GitLab tokens (glpat- and the other gl prefixes)","Slack tokens (xox…, xapp-)","Stripe secret keys (sk_, rk_, whsec_)","OpenAI, Anthropic, Google, Hugging Face, npm, PyPI, SendGrid, DigitalOcean, Shopify, Twilio, Mailgun, Square, Docker Hub, Grafana, Vault, Postman, New Relic, Linear, Atlassian and Sentry tokens","Passwords in connection strings (postgres://user:password@…)","Values of secret-named settings (PASSWORD=, API_KEY:, \"client_secret\": …)","Slack, Discord, Teams, Zapier, Google Chat and Azure webhook URLs, and Telegram bot tokens","JSON web tokens","PEM private-key blocks","Unbroken hex or base64 runs of 32 characters or more, except digests beside a hash word",
- "Discord bot tokens, age secret keys, Tailscale keys and kubeadm tokens","Passwords in command-line flags (--password=, mysql -p…, curl -u user:password) and in cookies",
- "Values beside or below a password, key or Wi-Fi label, in several languages","2FA setup keys, recovery codes and numbered seed phrases",
- "QR codes holding a 2FA secret, a Wi-Fi password or a key"};}
+QStringList keyShapes() {return {putgd::strings::editor::quick_redact::aws_access_key_ids(),putgd::strings::editor::quick_redact::github_tokens_ghp_gho_ghu(),putgd::strings::editor::quick_redact::gitlab_tokens_glpat_the_other(),putgd::strings::editor::quick_redact::slack_tokens_xox_xapp(),putgd::strings::editor::quick_redact::stripe_secret_keys_sk_rk(),putgd::strings::editor::quick_redact::openai_anthropic_google_hugging_face(),putgd::strings::editor::quick_redact::passwords_in_connection_strings_postgres(),putgd::strings::editor::quick_redact::values_of_secret_named_settings(),putgd::strings::editor::quick_redact::slack_discord_teams_zapier_google(),putgd::strings::editor::quick_redact::json_web_tokens(),putgd::strings::editor::quick_redact::pem_key_blocks(),putgd::strings::editor::quick_redact::unbroken_hex_base64_runs_of(),
+ putgd::strings::editor::quick_redact::discord_bot_tokens_age_secret(),putgd::strings::editor::quick_redact::passwords_in_command_line_flags(),
+ putgd::strings::editor::quick_redact::values_beside_below_a_password(),putgd::strings::editor::quick_redact::n2fa_setup_keys_recovery_codes(),
+ putgd::strings::editor::quick_redact::qr_codes_holding_a_2fa()};}
 bool luhn(const QString& number) {
  int sum=0;bool twice=false;int count=0;
  for(auto it=number.crbegin();it!=number.crend();++it){
@@ -3246,7 +3247,7 @@ void matchPatterns(const QStringList& subjects,const QStringList& patterns,const
 }
 QList<Match> find(const QList<RecognizedWord>& candidates,const QStringList& chosen) {return find(candidates,chosen,{},0).matches;}
 QString withheldText(const QString& kind) {
- return kind==QLatin1String("otp")?QStringLiteral("[2FA QR code withheld]"):kind==QLatin1String("wifi")?QStringLiteral("[Wi-Fi QR code withheld]"):QStringLiteral("[QR code with a key withheld]");
+ return kind==QLatin1String("otp")?putgd::strings::editor::quick_redact::n2fa_qr_code_withheld():kind==QLatin1String("wifi")?putgd::strings::editor::quick_redact::wi_fi_qr_code_withheld():putgd::strings::editor::quick_redact::qr_code_with_a_key();
 }
 QJsonArray withholdSecretCodes(QJsonArray codes) {
  for(qsizetype i=0;i<codes.size();++i){

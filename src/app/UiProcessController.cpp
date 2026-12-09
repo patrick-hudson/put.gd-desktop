@@ -5,11 +5,12 @@
 #include <QJsonDocument>
 #include <QPointer>
 #include <utility>
+#include "putgd/strings/resident.h"
 namespace putgd {
 namespace {
 Error unavailable(const QString& code="ui_unavailable") {
- if(code=="ui_incompatible")return {code,"The installed UI version does not match the running app. Restart put.gd after pending uploads finish.",{}};
- return {code,"The window could not be opened. Try opening it again from the tray.",{}};
+ if(code=="ui_incompatible")return {code,putgd::strings::resident::ui_process_controller::the_installed_ui_version_does_not(),{}};
+ return {code,putgd::strings::resident::ui_process_controller::the_window_could_not_be(),{}};
 }
 QJsonObject build(){return QJsonDocument::fromJson(buildManifestJson()).object();}
 }
@@ -24,9 +25,9 @@ UiProcessController::UiProcessController(QString socket,QString epoch,QString he
  connect(&activationDeadline_,&QTimer::timeout,this,[this]{fail(unavailable("ui_show_timeout"),"activation");});
  connect(&stopDeadline_,&QTimer::timeout,this,[this]{if(process_)killHelper("ui_stop_timeout",{{"deadline","stop"},{"deadlineMs",stopDeadline_.interval()}});else completeShutdown();});
  commandDeadline_.setSingleShot(true);commandDeadline_.setInterval(10000);
- connect(&commandDeadline_,&QTimer::timeout,this,[this]{for(auto it=commands_.cbegin();it!=commands_.cend();++it)expiredCommands_.insert(it.key());failCommands({"ui_command_timeout","The window did not answer in time. Check it before retrying.",{{"outcomeUnknown",true}}});});
+ connect(&commandDeadline_,&QTimer::timeout,this,[this]{for(auto it=commands_.cbegin();it!=commands_.cend();++it)expiredCommands_.insert(it.key());failCommands({"ui_command_timeout",putgd::strings::resident::ui_process_controller::the_window_did_not_answer(),{{"outcomeUnknown",true}}});});
  // A helper that exits cannot answer the commands it was sent.
- connect(this,&UiProcessController::helperPidChanged,this,[this](qint64 pid){if(!pid)expiredCommands_.clear();if(!pid)failCommands({"ui_view_closed","The window closed before answering.",{{"outcomeUnknown",true}}});});
+ connect(this,&UiProcessController::helperPidChanged,this,[this](qint64 pid){if(!pid)expiredCommands_.clear();if(!pid)failCommands({"ui_view_closed",putgd::strings::resident::ui_process_controller::the_window_closed_before_answering(),{{"outcomeUnknown",true}}});});
 }
 UiProcessController::~UiProcessController(){
  restoreShortcuts();
@@ -56,7 +57,7 @@ void UiProcessController::activate(const QString& view,Reply reply,const QString
 }
 void UiProcessController::command(const QString& name,const QJsonObject& params,CommandReply reply){
  // Commands act on views the user already opened; they never start the helper.
- if(stopping_||phase_!=Phase::Ready||!control_){reply({"ui_view_closed","Open put.gd's window before driving it.",{}},{});return;}
+ if(stopping_||phase_!=Phase::Ready||!control_){reply({"ui_view_closed",putgd::strings::resident::ui_process_controller::open_put_gds_window_before(),{}},{});return;}
  if(commands_.size()>=8){reply(unavailable("ui_busy"),{});return;}
  QPointer<UiProcessController> guard(this);
  const auto sequence=control_->send("command",{{"version",1},{"command",name},{"params",params}});
@@ -129,7 +130,7 @@ void UiProcessController::sendInvalidation(){
 }
 Error UiProcessController::storeState(const QJsonObject& state){
  const auto bytes=QJsonDocument(state).toJson(QJsonDocument::Compact).size();
- if(bytes>8*1024*1024)return {"ui_state_limit","Close some windows or reduce the draft before closing this window.",{}};
+ if(bytes>8*1024*1024)return {"ui_state_limit",putgd::strings::resident::ui_process_controller::close_some_windows_reduce_the(),{}};
  if(auto error=validate_(state);error)return error;
  state_=state;stateBytes_=bytes;return {};
 }
@@ -217,7 +218,7 @@ void UiProcessController::updateShortcutRecording(){
   if(guard->control_)guard->control_->send("shortcutRecordingChanged",{{"replyTo",request.sequence},{"active",!error&&request.active},{"error",error.toJson()}});
   if(guard)guard->updateShortcutRecording();
  };
- if(!shortcutRecordingHandler_){complete({"shortcut_recording_unavailable","Hotkey recording is unavailable in this session.",{}});return;}
+ if(!shortcutRecordingHandler_){complete({"shortcut_recording_unavailable",putgd::strings::resident::ui_process_controller::hotkey_recording_is_unavailable_in(),{}});return;}
  shortcutRecordingHandler_(request.active,[guard,generation,request,complete](Error error){
   if(!guard||guard->recordingGeneration_!=generation)return;
   if(error&&request.active){

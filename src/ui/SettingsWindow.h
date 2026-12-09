@@ -13,6 +13,7 @@
 #include <QSet>
 #include <QPixmap>
 #include <QUrl>
+#include "putgd/strings/settings.h"
 class QAction;class QToolButton;class QTabWidget;class QListWidget;class QSpinBox;class QDoubleSpinBox;class QTimer;class QComboBox;class QLineEdit;class QCheckBox;class QLabel;class QPushButton;class QPlainTextEdit;class QDialog;class QFormLayout;class QGridLayout;class QProgressBar;
 namespace putgd {
 class ShortcutEditor;class CustomUploaderPanel;class DavDestinationPanel;class SftpPanel;
@@ -250,7 +251,7 @@ private:
  void setupFeedback(const QString&,bool success=false);
  void populate();QJsonObject profileEditorState()const;void applyProfileEditor(const QJsonObject&);QJsonObject editedProfile()const;
  void endAppearancePreview();
- void refresh(bool preserveDrafts=false);void refreshMetadata();void dirty();void addS3Profile(const QString& defaultLabel="S3 destination",const QString& name={},const QString& provider={});void resetDraft(bool reloadFile);QJsonObject candidate() const;bool selectedDestinationChanged()const;void loadProfile();void storeProfile();void rebuildProfiles(int selected,const QString& defaultProfile={},bool keepEditor=false);void status(const Error&);
+ void refresh(bool preserveDrafts=false);void refreshMetadata();void dirty();void addS3Profile(const QString& defaultLabel=putgd::strings::settings::settings_window::s3_destination_2(),const QString& name={},const QString& provider={});void resetDraft(bool reloadFile);QJsonObject candidate() const;bool selectedDestinationChanged()const;void loadProfile();void storeProfile();void rebuildProfiles(int selected,const QString& defaultProfile={},bool keepEditor=false);void status(const Error&);
  void switchProvider();void importDevelopmentProfile();
  QStringList profileOrder()const;void applyProfileOrder(const QStringList&);Error moveDestination(int from,int to);void restoreReorderBaseline();void showFileOrder();
  bool reorderPending_=false; // a move not saved yet, which a conflict or refusal puts back
@@ -292,6 +293,10 @@ private:
  // "Other uploads go to" for the shown destination when it takes only some types; the destination an
  // Add another destination… started from, and the new one to link to it once the file has both.
  OtherUploadsCard* otherUploads_=nullptr;QString otherUploadsAddFor_,linkHost_,linkNew_;
+ // The destination Add destination just created and named with its type's defaultName, until its name changes.
+ QString defaultNamed_;
+ // Whether the last Add destination's name was typed (or given by an agent) rather than the one offered.
+ bool addNameEdited_=false;
  void refreshOtherUploads();
  void finishOtherUploadsLink();
  class EncryptedLinksPanel* encryptPanel_=nullptr;QWidget* encryptSection_=nullptr;void loadEncryptPanel(bool edited);QString revealEncryptFor_,revealEncryptFocus_;void revealEncryptedLinks();QString revealOtherUploadsFor_;void revealOtherUploads();std::function<void(Error,QJsonObject)> encryptTestReply_;QString encryptTestFor_;QHash<QString,QJsonObject> testOutcomes_;QString sftpInspected_;void inspectSftp();QString sftpInspectKey()const;

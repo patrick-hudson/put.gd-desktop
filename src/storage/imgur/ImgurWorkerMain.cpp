@@ -35,13 +35,14 @@
 #include <QtEndian>
 #include <cmath>
 #include <csignal>
+#include "putgd/strings/storage.h"
 
 namespace putgd::imgur {
 namespace {
 constexpr qint64 maximumLine = 64 * 1024;
 worker::Stdio stdio{maximumLine, "imgur"};
 auto& cancelled = stdio.cancelled;
-Error stoppedError() { return {"cancelled", "Upload cancelled", {}}; }
+Error stoppedError() { return {"cancelled", putgd::strings::storage::common::upload_cancelled(), {}}; }
 
 QString literal(const QString& text) { return QString::fromUtf8(QJsonDocument(QJsonArray{text}).toJson(QJsonDocument::Compact)).mid(1).chopped(1); }
 
@@ -67,10 +68,10 @@ Page readPage(Session& session, Error& error) {
     return {o.value("ready").toBool(), o.value("authed").toBool(), o.value("large").toBool(), o.value("captcha").toBool(), o.value("text").toString(), o.value("origin").toString()};
 }
 Error regionError() {
-    return {"imgur_unavailable_region", "Imgur isn't available in your region, so put.gd can't upload there. Choose another destination.", {}};
+    return {"imgur_unavailable_region", putgd::strings::storage::imgur_worker_main::imgur_isnt_available_in_your(), {}};
 }
 Error challengeClosed() {
-    return {"imgur_challenge", "Imgur wanted to check that a person is uploading, and its window closed before that was done. Upload again to open it once more.", {}};
+    return {"imgur_challenge", putgd::strings::storage::imgur_worker_main::imgur_wanted_to_check_that(), {}};
 }
 // A short note at the top of put.gd's own browser window while a person finishes a check there.
 QString banner(const QString& text) {
@@ -83,8 +84,8 @@ QString banner(const QString& text) {
   return JSON.stringify(true);
 })())JS").arg(literal(text));
 }
-const QString challengeNote = QStringLiteral("put.gd: Imgur wants to check that a person is uploading. Complete the check here. put.gd then finishes the upload and closes this window.");
-const QString signInNote = QStringLiteral("put.gd: sign in to Imgur here for this destination. put.gd then finishes the upload and closes this window.");
+const QString challengeNote = putgd::strings::storage::imgur_worker_main::put_gd_imgur_wants_to();
+const QString signInNote = putgd::strings::storage::imgur_worker_main::put_gd_sign_in_to();
 
 class Worker {
 public:
@@ -102,7 +103,7 @@ public:
         if (method == "testUpload") return testUpload(error, uncertain);
         if (method == "signIn") return signIn(error);
         if (method == "signOut") return signOut(error);
-        error = {"imgur_protocol", "Unknown Imgur request.", {}};
+        error = {"imgur_protocol", putgd::strings::storage::imgur_worker_main::unknown_imgur_request(), {}};
         return {};
     }
 
@@ -147,11 +148,11 @@ private:
     std::unique_ptr<Session> openWith(const Browser& browser, bool visible, bool allowList, bool persistent, Error& error) {
         browser_ = browser;
         run_ = runFolder(browser_, env_);
-        if (run_.isEmpty()) { error = {"imgur_browser_profile_denied", "put.gd couldn't make a private folder for the browser.", {}}; return {}; }
+        if (run_.isEmpty()) { error = {"imgur_browser_profile_denied", putgd::strings::storage::imgur_worker_main::put_gd_couldnt_make_a(), {}}; return {}; }
         if (persistent) {
             profile_ = signInProfile(browser_, destination_.profileId, env_);
             if (profile_.isEmpty() || !QDir().mkpath(profile_) || !QFile::setPermissions(profile_, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner)) {
-                error = {"imgur_browser_profile_denied", "put.gd couldn't make the browser profile for this Imgur destination.", {}};
+                error = {"imgur_browser_profile_denied", putgd::strings::storage::imgur_worker_main::put_gd_couldnt_make_the(), {}};
                 return {};
             }
         } else {
@@ -174,14 +175,14 @@ private:
         qint64 lastBeat = 0;
         while (timer.elapsed() < (visible ? 15 * 60 * 1000 : 30000)) {
             if (visible && timer.elapsed() - lastBeat > 30000) { lastBeat = timer.elapsed(); stdio.progress("uploading", 0, 0); }
-            if (!session.pump(250)) { error = cancelled.load() ? stoppedError() : Error{"imgur_browser_closed", "The browser closed before Imgur's page loaded.", {}}; return false; }
+            if (!session.pump(250)) { error = cancelled.load() ? stoppedError() : Error{"imgur_browser_closed", putgd::strings::storage::imgur_worker_main::the_browser_closed_before_imgurs(), {}}; return false; }
             Error e;
             page = readPage(session, e);
             if (e) continue;
             if (page.ready || (page.captcha && !visible)) return true;
             if (page.text.contains("not available in your region", Qt::CaseInsensitive) || page.text.contains("not viewable in your region", Qt::CaseInsensitive)) { error = regionError(); return false; }
         }
-        error = {"imgur_layout_changed", "Imgur's upload page didn't offer its file input. Imgur may have changed it; put.gd needs an update before it can upload there.", {}};
+        error = {"imgur_layout_changed", putgd::strings::storage::imgur_worker_main::imgurs_upload_page_didnt_offer(), {}};
         return false;
     }
     // The path the browser reads the file from: a Snap or Flatpak browser sees neither /tmp nor the
@@ -190,7 +191,7 @@ private:
         // Always an absolute path: a browser resolves a relative one against its own working folder.
         if (!browser_.sandboxed()) return QFileInfo(path).absoluteFilePath();
         const auto staged = run_ + "/" + (name.isEmpty() ? QFileInfo(path).fileName() : QFileInfo(name).fileName());
-        if (!QFile::copy(path, staged)) { error = {"imgur_browser_profile_denied", "put.gd couldn't hand the file to the browser's sandbox.", {}}; return {}; }
+        if (!QFile::copy(path, staged)) { error = {"imgur_browser_profile_denied", putgd::strings::storage::imgur_worker_main::put_gd_couldnt_hand_the(), {}}; return {}; }
         return staged;
     }
 
@@ -230,8 +231,8 @@ private:
     }
     // put.gd's own words only: Imgur's reply text never reaches a message.
     static Error refused(const Answer& a, const QString& step) {
-        if (a.status == 429) return {"imgur_rate_limited", "Imgur is limiting uploads from your network right now. Wait a while, then try again.", {{"httpStatus", a.status}, {"requestStage", step}}};
-        return {"imgur_upload_refused", QString("Imgur refused the upload (HTTP %1).").arg(a.status), {{"httpStatus", a.status}, {"requestStage", step}}};
+        if (a.status == 429) return {"imgur_rate_limited", putgd::strings::storage::imgur_worker_main::imgur_is_limiting_uploads_from(), {{"httpStatus", a.status}, {"requestStage", step}}};
+        return {"imgur_upload_refused", putgd::strings::storage::imgur_worker_main::imgur_refused_the_upload_http(a.status), {{"httpStatus", a.status}, {"requestStage", step}}};
     }
     static bool overLimit(const Answer& captcha) {
         const auto data = captcha.body.value("data").toObject();
@@ -244,7 +245,7 @@ private:
         const QUrl expected(upload_page());
         const auto origin = expected.scheme() + "://" + expected.host() + (expected.port(-1) == -1 ? QString() : ":" + QString::number(expected.port()));
         if (!e && page.ready && page.origin == origin) return true;
-        error = {"imgur_layout_changed", "Imgur's upload page wasn't where put.gd expected it, so the file wasn't handed to it.", {}};
+        error = {"imgur_layout_changed", putgd::strings::storage::imgur_worker_main::imgurs_upload_page_wasnt_where(), {}};
         return false;
     }
 
@@ -269,11 +270,11 @@ private:
         qint64 lastCheck = 0, lastBeat = 0;
         for (;;) {
             if (!session.pump(250)) {
-                if (cancelled.load()) { error = stoppedError(); error.message = QStringLiteral("The upload was cancelled after the file was handed to Imgur. It may already be uploaded."); return Sent::Failed; }
+                if (cancelled.load()) { error = stoppedError(); error.message = putgd::strings::storage::imgur_worker_main::the_upload_was_cancelled_after(); return Sent::Failed; }
                 const auto upload = answer(session.reports, "POST", "/3/upload");
                 // Closed while Imgur's check waited: the page never sent the upload.
                 if (visible && !started(session.reports, "POST", "/3/upload") && overLimit(answer(session.reports, "POST", "/3/upload/checkcaptcha"))) { uncertain = false; error = challengeClosed(); return Sent::Failed; }
-                error = {"imgur_outcome_unknown", "The browser closed while Imgur was uploading, so the image may already be on Imgur. Check your links, or select Retry upload (this may upload a second copy).", {}};
+                error = {"imgur_outcome_unknown", putgd::strings::storage::imgur_worker_main::the_browser_closed_imgur_was(), {}};
                 return Sent::Failed;
             }
             // A visible wait says it is still alive, so the resident doesn't take it for a stalled helper.
@@ -289,7 +290,7 @@ private:
                 if (upload.status != 200) {
                     // A 4xx (but a timeout) is a refusal, and nothing was stored. Anything else leaves it unknown.
                     if (upload.status >= 400 && upload.status < 500 && upload.status != 408) { uncertain = false; error = refused(upload, "upload"); return Sent::Failed; }
-                    error = {"imgur_outcome_unknown", QString("Imgur didn't confirm the upload (HTTP %1), so the image may already be on Imgur. Check your links, or select Retry upload (this may upload a second copy).").arg(upload.status), {{"httpStatus", upload.status}}};
+                    error = {"imgur_outcome_unknown", putgd::strings::storage::imgur_worker_main::imgur_didnt_confirm_the_upload(upload.status), {{"httpStatus", upload.status}}};
                     return Sent::Failed;
                 }
                 stdio.progress("finalizing", bytes, bytes);
@@ -309,19 +310,19 @@ private:
                 if (!e && page.large) {
                     uncertain = false;
                     if (!visible && signedIn(destination_.settings)) return Sent::SignIn;
-                    error = {"imgur_sign_in_required", "Imgur takes images this large only from a signed-in account. Choose Signed in for this destination in Destinations → Imgur, or upload a smaller image.", {}};
+                    error = {"imgur_sign_in_required", putgd::strings::storage::imgur_worker_main::imgur_takes_images_large_only(), {}};
                     return Sent::Failed;
                 }
-                if (!e && page.text.contains("can't upload that type of file", Qt::CaseInsensitive)) { uncertain = false; error = {"destination_type_unsupported", "Imgur doesn't accept this type of file.", {}}; return Sent::Failed; }
+                if (!e && page.text.contains("can't upload that type of file", Qt::CaseInsensitive)) { uncertain = false; error = {"destination_type_unsupported", putgd::strings::storage::imgur_worker_main::imgur_doesnt_accept_type_of(), {}}; return Sent::Failed; }
                 if (!e && page.captcha && !visible && !started(session.reports, "POST", "/3/upload")) { uncertain = false; return Sent::Challenge; }
                 if (!answer(session.reports, "POST", "/3/album").seen && timer.elapsed() > 20000 && !visible) {
                     // Nothing went out that put.gd saw, but the file was handed over: it stays unknown.
-                    error = {"imgur_layout_changed", "Imgur's upload page didn't start the upload the way put.gd expects. Imgur may have changed it; put.gd needs an update before it can upload there.", {}};
+                    error = {"imgur_layout_changed", putgd::strings::storage::imgur_worker_main::imgurs_upload_page_didnt_start(), {}};
                     return Sent::Failed;
                 }
             }
             if (timer.elapsed() > budget) {
-                error = visible ? challengeClosed() : Error{"imgur_outcome_unknown", "Imgur didn't answer the upload in time, so the image may already be on Imgur. Check your links, or select Retry upload (this may upload a second copy).", {}};
+                error = visible ? challengeClosed() : Error{"imgur_outcome_unknown", putgd::strings::storage::imgur_worker_main::imgur_didnt_answer_the_upload(), {}};
                 return Sent::Failed;
             }
         }
@@ -337,7 +338,7 @@ private:
         // The image the page reported is the one its link names. Without the client ID the page used, the delete keys
         // are still kept: the image can be deleted through Imgur's delete page, only its empty album can't.
         if (link.isEmpty() || !keyShape.match(deletehash).hasMatch() || data.value("id").toString() != imageId(link)) {
-            error = {"imgur_layout_changed", "Imgur answered the upload, but not with a link and delete key put.gd trusts. The image may be on Imgur; check imgur.com.", {}};
+            error = {"imgur_layout_changed", putgd::strings::storage::imgur_worker_main::imgur_answered_the_upload_but(), {}};
             return {};
         }
         StorageReceipt receipt;
@@ -397,7 +398,7 @@ private:
                 if (timer.elapsed() - lastBeat > 30000) { lastBeat = timer.elapsed(); stdio.progress("uploading", 0, bytes); }
             }
             if (!authed) {
-                error = cancelled.load() ? stoppedError() : Error{"imgur_sign_in_required", "Imgur's sign-in window closed before you signed in, so the image wasn't uploaded. Upload again to sign in.", {}};
+                error = cancelled.load() ? stoppedError() : Error{"imgur_sign_in_required", putgd::strings::storage::imgur_worker_main::imgurs_sign_in_window_closed(), {}};
                 return Sent::Failed;
             }
             // Signed in: the sign-in window, which reaches any host, closes. The upload goes on in a new headless
@@ -410,10 +411,10 @@ private:
             session = std::move(restricted);
             if (!session->navigate(upload_page(), error) || !waitReady(*session, page, error)) return Sent::Failed;
             // The new session must still be signed in: a signed-in destination never uploads anonymously.
-            if (!page.authed) { error = {"imgur_sign_in_required", "Imgur's sign-in didn't stay in put.gd's browser profile, so the image wasn't uploaded. Select Sign in in Destinations → Imgur, then upload again.", {}}; return Sent::Failed; }
+            if (!page.authed) { error = {"imgur_sign_in_required", putgd::strings::storage::imgur_worker_main::imgurs_sign_in_didnt_stay(), {}}; return Sent::Failed; }
             const auto outcome = send(*session, path, bytes, false, out, error, uncertain);
             if (outcome == Sent::Challenge) return handOff(session, Sent::Challenge, path, bytes, out, error, uncertain, albums);
-            return outcome == Sent::SignIn ? (error = {"imgur_sign_in_required", "Imgur still asks to sign in for this image.", {}}, Sent::Failed) : outcome;
+            return outcome == Sent::SignIn ? (error = {"imgur_sign_in_required", putgd::strings::storage::imgur_worker_main::imgur_still_asks_to_sign(), {}}, Sent::Failed) : outcome;
         }
         if (!session->navigate(upload_page(), error)) return Sent::Failed;
         Error ignored;
@@ -552,7 +553,7 @@ private:
         if (previousPhase.toString() == "done") return {{"status", "removed"}, {"progress", progress}};
         auto reference = expected.objectReference;
         if (reference.value("deletehash").toString().isEmpty()) {
-            error = {"delete_unsupported", "Imgur didn't return a delete key for this upload, so put.gd can't delete it.", {}};
+            error = {"delete_unsupported", putgd::strings::storage::imgur::imgur_didnt_a_key_upload(), {}};
             return {{"status", "unsupported_safe_removal"}, {"progress", progress}};
         }
         // A Retry after the image went deletes only what is left: its album.
@@ -577,22 +578,22 @@ private:
         if (state == "own") {
             const auto s = answers.value("image").toObject().value("s").toInt();
             error = {s == 403 ? QStringLiteral("imgur_delete_refused") : QStringLiteral("imgur_outcome_unknown"),
-                     QString("Imgur didn't delete the image (HTTP %1). Select Retry deletion to try again.").arg(s), {{"httpStatus", s}}};
+                     putgd::strings::storage::imgur_worker_main::imgur_didnt_the_image_http(s), {{"httpStatus", s}}};
             progress["phase"] = previousPhase;
             return {{"status", "failed"}, {"progress", progress}};
         }
         // The image is gone when Imgur said so or its link now says so; neither leaves it unknown.
         if (!imageGone && state != "missing") {
             uncertain = sentDelete;
-            if (!error) error = {"imgur_outcome_unknown", "Imgur didn't confirm the deletion. The image may still be there. Select Retry deletion to try again.", {}};
-            else error = {"imgur_outcome_unknown", "put.gd lost Imgur's answer to the deletion. The image may still be there. Select Retry deletion to try again.", {}};
+            if (!error) error = {"imgur_outcome_unknown", putgd::strings::storage::imgur_worker_main::imgur_didnt_confirm_the_deletion(), {}};
+            else error = {"imgur_outcome_unknown", putgd::strings::storage::imgur_worker_main::put_gd_lost_imgurs_answer(), {}};
             return {{"status", uncertain ? "unknown" : "failed"}, {"progress", progress}};
         }
         if (!albumGone) {
             // The image went; its empty album didn't (yet). Retry deletes only the album.
             progress["phase"] = "image_deleted";
             if (auto e = stdio.checkpoint(progress)) { error = e; return {{"status", "unknown"}, {"progress", progress}}; }
-            error = {"imgur_album_left", "The image is deleted from Imgur, but its empty album isn't yet. Select Retry deletion to delete the album too.", {}};
+            error = {"imgur_album_left", putgd::strings::storage::imgur_worker_main::the_image_is_deleted_from(), {}};
             return {{"status", "failed"}, {"progress", progress}};
         }
         error = {};
@@ -603,7 +604,7 @@ private:
     }
     QJsonObject stat(Error& error) {
         const auto receipt = StorageReceipt::fromJson(request_.value("receipt").toObject());
-        if (acceptedLink(receipt.directUrl, destination_.settings).isEmpty()) { error = {"imgur_protocol", "This History item has no Imgur link.", {}}; return {}; }
+        if (acceptedLink(receipt.directUrl, destination_.settings).isEmpty()) { error = {"imgur_protocol", putgd::strings::storage::imgur_worker_main::history_item_has_no_imgur(), {}}; return {}; }
         QJsonObject seen;
         const auto status = linkState(receipt.directUrl, &seen);
         seen["status"] = status;
@@ -622,7 +623,7 @@ private:
             result["checkAsked"] = page.captcha;
             result["signedIn"] = page.authed;
             if (signedIn(destination_.settings) && !page.authed)
-                error = {"imgur_sign_in_required", "Imgur's page opened, but this browser profile isn't signed in. Select Sign in.", {}};
+                error = {"imgur_sign_in_required", putgd::strings::storage::imgur_worker_main::imgurs_page_opened_but_browser(), {}};
         }
         finish(session);
         return result;
@@ -667,13 +668,13 @@ private:
         if (!session->navigate(upload_page(), error) || !waitReady(*session, page, error) ) { finish(session); return result; }
         if (signedIn(destination_.settings) && !page.authed) {
             finish(session);
-            error = {"imgur_sign_in_required", "This Imgur destination uploads to your account, but put.gd's browser profile isn't signed in. Select Sign in in Destinations → Imgur.", {}};
+            error = {"imgur_sign_in_required", putgd::strings::storage::imgur_worker_main::imgur_destination_uploads_to_your(), {}};
             return result;
         }
         const auto png = syntheticPng();
         const auto path = run_ + "/putgd-test.png";
         QFile file(path);
-        if (!file.open(QIODevice::WriteOnly) || file.write(png) != png.size()) { finish(session); error = {"imgur_browser_profile_denied", "put.gd couldn't write the test image.", {}}; return result; }
+        if (!file.open(QIODevice::WriteOnly) || file.write(png) != png.size()) { finish(session); error = {"imgur_browser_profile_denied", putgd::strings::storage::imgur_worker_main::put_gd_couldnt_write_the(), {}}; return result; }
         file.close();
         Artifact artifact;
         artifact.path = path; artifact.bytes = png.size(); artifact.name = "putgd-test.png";
@@ -720,14 +721,14 @@ private:
         if (result["uploaded"].toBool()) {
             const auto state = linkState(result["link"].toString());
             result["linkAfterDelete"] = state;
-            if (state != "missing") error = {"imgur_outcome_unknown", "The test image uploaded, but put.gd couldn't confirm it was deleted. Open its link to check: " + result["link"].toString(), {}};
-            else if (!result["albumDeleted"].toBool()) error = {"imgur_outcome_unknown", "The test image was deleted, but its empty Imgur album may still be there.", {}};
-            else if (!result["linkIsImage"].toBool()) error = {"imgur_layout_changed", "Imgur's link didn't serve the test image back.", {}};
+            if (state != "missing") error = {"imgur_outcome_unknown", putgd::strings::storage::imgur_worker_main::test_delete_unconfirmed(result["link"].toString()), {}};
+            else if (!result["albumDeleted"].toBool()) error = {"imgur_outcome_unknown", putgd::strings::storage::imgur_worker_main::the_test_image_was_deleted(), {}};
+            else if (!result["linkIsImage"].toBool()) error = {"imgur_layout_changed", putgd::strings::storage::imgur_worker_main::imgurs_link_didnt_serve_the(), {}};
         }
         return result;
     }
     QJsonObject signIn(Error& error) {
-        if (!signedIn(destination_.settings)) { error = {"config_invalid", "Choose Signed in for this Imgur destination first.", {}}; return {}; }
+        if (!signedIn(destination_.settings)) { error = {"config_invalid", putgd::strings::storage::imgur_worker_main::choose_in_imgur_destination_first(), {}}; return {}; }
         // A person signs in, perhaps with Google or Apple: no allow-list, and a visible window.
         auto session = open(true, false, true, error);
         if (!session) { finish(session); return {{"signedIn", false}}; }
@@ -755,11 +756,11 @@ private:
         }
         // A folder that stayed may still hold the sign-in: never said to be signed out.
         if (!linked.isEmpty()) {
-            error = {"imgur_browser_profile_denied", QStringLiteral("put.gd didn't delete this destination's Imgur sign-in at %1, because that folder is a link to another place. Delete it yourself, then select Sign out again.").arg(linked.first()), {}};
+            error = {"imgur_browser_profile_denied", putgd::strings::storage::imgur_worker_main::put_gd_didnt_destinations_imgur(linked.first()), {}};
             return {{"profileRemoved", removed}};
         }
         if (left) {
-            error = {"imgur_browser_profile_denied", "put.gd couldn't delete all of this destination's Imgur sign-in. Close any browser window using it, then select Sign out again.", {}};
+            error = {"imgur_browser_profile_denied", putgd::strings::storage::imgur_worker_main::put_gd_couldnt_all_of(), {}};
             return {{"profileRemoved", removed}};
         }
         return {{"signedIn", false}, {"profileRemoved", removed}};

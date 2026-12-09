@@ -15,13 +15,14 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
-Error uncertain(){return {"s3_transport_unknown","The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again.",{}};}
+Error uncertain(){return {"s3_transport_unknown",putgd::strings::storage::s3::the_s3_helper_exited_unexpectedly_4(),{}};}
 // Readiness comes before each S3 request: a lost answer to it means that request was never sent.
 // (A destination test's cleanup asks again after its test upload, so not "S3 was never contacted";
 // testDestination adds that the test file may still be in the bucket.)
-Error unready(){return {"s3_module_unavailable","The S3 helper lost contact with put.gd before it sent this request to S3. Try again, and restart put.gd if this keeps happening.",{}};}
+Error unready(){return {"s3_module_unavailable",putgd::strings::storage::s3_worker_main::the_s3_helper_lost_contact(),{}};}
 struct Exchange {std::mutex mutex;std::condition_variable changed;bool complete=false;QJsonObject reply;};
 class Worker final {
 public:

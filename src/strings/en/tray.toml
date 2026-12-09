@@ -1,0 +1,1268 @@
+# tray: The tray icon and its menus: src/ui/Tray*, NativeTray.
+# Every id here starts with tray. The entry format is in tools/strings/generate.py.
+
+[tray.update.title]
+text = "Update available"
+context = "Notification title when a newer put.gd is published, and the tray menu row for it before its version is known."
+
+[tray.update.body]
+text = "put.gd %{version} is available. Download it in Settings → General → Updates."
+params = {version = "string"}
+context = "Notification body under tray.update.title. version is a CalVer string."
+
+# The tray menu (src/ui/TrayMenu.cpp): one table for the native dbusmenu tray and the QMenu fallback.
+
+[tray.menu.settings]
+text = "Settings"
+context = "Tray menu row that opens Settings."
+
+[tray.menu.open_putgd]
+text = "Open put.gd"
+context = "Tray menu row that opens the main window on History."
+
+[tray.menu.quit]
+text = "Quit put.gd"
+context = "Tray menu row that quits put.gd."
+
+[tray.menu.edit_image]
+text = "Edit image"
+context = "Tray submenu holding the ways to open the image editor."
+
+[tray.menu.edit_clipboard]
+text = "Edit clipboard image"
+context = "Tray menu row under Edit image: opens the editor on the clipboard's picture."
+
+[tray.menu.edit_file]
+text = "Edit an image file…"
+context = "Tray menu row under Edit image: opens a file picker, then the editor."
+
+
+[tray.menu.change_output]
+text = "Change output…"
+context = "Tray menu row at the end of the output submenu; opens the capture output settings."
+
+[tray.menu.show_recording]
+text = "Show recording"
+context = "Tray menu row that raises the running recording's bar or review window."
+
+[tray.menu.recording_setup]
+text = "Show recording (setup)"
+context = "Show recording row while the recording is being prepared. The word in brackets fits a 24-character tray card."
+
+[tray.menu.recording_ready]
+text = "Show recording (ready)"
+context = "Show recording row while the recording waits to start."
+
+[tray.menu.recording_live]
+text = "Show recording (live)"
+context = "Show recording row while it records, and for any phase without its own word."
+
+[tray.menu.recording_paused]
+text = "Show recording (paused)"
+context = "Show recording row while the recording is paused."
+
+[tray.menu.recording_ending]
+text = "Show recording (ending)"
+context = "Show recording row while the recording stops."
+
+[tray.menu.recording_review]
+text = "Show recording (review)"
+context = "Show recording row while the recording waits in its review window."
+
+[tray.menu.recording_saving]
+text = "Show recording (saving)"
+context = "Show recording row while a copy of the recording is saved."
+
+[tray.menu.recording_encode]
+text = "Show recording (encode)"
+context = "Show recording row while the recording is encoded for upload."
+
+[tray.menu.region_encrypted]
+text = "Capture region (encrypted)"
+context = "Tray menu row under Other captures: Capture region with Encrypt on for this upload."
+
+[tray.menu.upload_encrypted_files]
+text = "Upload encrypted files…"
+context = "Tray menu row under Files & albums: pick files to upload encrypted."
+
+[tray.menu.other_captures]
+text = "Other captures"
+context = "Tray submenu holding the capture actions besides Capture region."
+
+[tray.menu.copy_from_region]
+text = "Copy from region"
+context = "Tray submenu holding Copy text and Copy image from region."
+
+[tray.menu.files_and_albums]
+text = "Files & albums"
+context = "Tray submenu holding the file upload and album rows."
+
+[tray.menu.album_drafts]
+text = "Album draft & files"
+context = "The Files & albums submenu's title while an unfinished album waits."
+
+[tray.menu.album_host]
+text = "Add host for albums…"
+context = "Tray menu row shown while no destination can show an album; opens Destinations."
+
+[tray.menu.cancel_all_uploads]
+text = "Cancel all uploads…"
+context = "Tray menu row while more than one upload runs; asks which to cancel."
+
+[tray.menu.cancel_upload]
+text = "Cancel upload"
+context = "Tray menu row while one upload runs."
+
+[tray.menu.scroll_capture_edit]
+text = "Scroll capture & edit"
+context = "Tray menu row under Edit image: a scrolling capture that opens in the editor."
+
+[tray.menu.album_from_images]
+text = "Album from images…"
+context = "Tray menu row under Files & albums: pick images to add to an album."
+
+[tray.menu.continue_album_count]
+text = "Continue album (%{count})"
+params = {count = "int"}
+context = "Make an album row while the unfinished album has items; count is its items. Short: tray cards show about 20 characters."
+
+[tray.menu.continue_album]
+text = "Continue album"
+context = "Make an album row while the unfinished album has typed text but no items."
+
+[tray.menu.failed_uploads]
+text = "Failed uploads"
+context = "Tray menu row while a failure waits to be looked at; the default attention label."
+
+[tray.menu.output]
+text = "Output"
+context = "The output submenu's title before the output summary is known."
+
+[tray.native_tray.invalid_request]
+text = "Invalid or unsupported tray request"
+context = "User text from src/ui/NativeTray.cpp."
+
+[tray.native_tray.last_action_failed]
+text = "Last action failed"
+context = "User text from src/ui/NativeTray.cpp."
+
+[tray.native_tray.open_in_browser]
+text = "Open in browser"
+context = "User text from src/ui/NativeTray.cpp."
+
+[tray.native_tray.uploading]
+text = "Uploading"
+context = "User text from src/ui/NativeTray.cpp."
+
+[tray.reason.access_denied]
+text = "access denied by the destination"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.reason.acl_incompatible]
+text = "the bucket doesn't accept the destination's access setting"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.reason.bucket_missing]
+text = "the bucket doesn't exist"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.reason.connection_test_failed]
+text = "the destination's connection test failed"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.reason.credentials_rejected]
+text = "the destination rejected the saved credentials"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.reason.destination_failing]
+text = "the last upload to the destination failed with a credential or configuration error"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.reason.folder_unavailable]
+text = "the destination folder isn't available"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.reason.keyring_unreadable]
+text = "couldn't read the saved credentials from the keyring"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.reason.mfa_required]
+text = "the destination requires multi-factor authentication"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.reason.no_destination]
+text = "no upload destination is set up"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.reason.region_mismatch]
+text = "the bucket is in a different region than configured"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.reason.setup_again]
+text = "the destination needs to be set up again in Destinations"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.reason.too_large]
+text = "the file is larger than the destination accepts"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.reason.unreachable]
+text = "couldn't reach the destination"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.action_failed]
+text = "Action failed"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.capture_failed]
+text = "Capture failed"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.choose_what_happens]
+text = "Choose what happens"
+context = "User text from src/ui/TrayController.h."
+
+[tray.tray_controller.copy_image]
+text = "Copy image"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.copy_image_failed]
+text = "Copy image failed"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.copy_text]
+text = "Copy text"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.destination_error]
+text = "Destination error"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.history_not_saved]
+text = "History not saved"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.history_results_unsaved]
+text = "Couldn't save recent items to History. Restart put.gd to finish saving them."
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.image_not_copied_clipboard_changed]
+text = "Image not copied because your clipboard changed. Select Copy image from region again."
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.incomplete_uploads_left]
+text = "Incomplete uploads left"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.it_worked_when_tried_again]
+text = "It worked when tried again"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.local_copy_failed]
+text = "Couldn't save a local copy. Check the local-copy folder."
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.local_save_failed]
+text = "Local save failed"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.notification_close_failed]
+text = "Couldn't close a put.gd notification. Dismiss it and try capturing again."
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.recording_stopped]
+text = "Recording stopped"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.save_diagnostics]
+text = "Save diagnostics"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.save_diagnostics_album]
+text = "Save diagnostics for this album"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.save_diagnostics_capture]
+text = "Save diagnostics for this capture"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.save_diagnostics_image_copy]
+text = "Save diagnostics for this image copy"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.save_diagnostics_recording]
+text = "Save diagnostics for this recording"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.save_diagnostics_text_recognition]
+text = "Save diagnostics for this text recognition"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.save_diagnostics_upload]
+text = "Save diagnostics for this upload"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.scrolling_capture_incomplete]
+text = "Scrolling capture incomplete"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.scrolling_capture_may_have_gaps]
+text = "Scrolling capture may have gaps"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.scrolling_capture_stopped]
+text = "Scrolling capture stopped"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.show_in_folder]
+text = "Show in folder"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.text_recognition_failed]
+text = "Text recognition failed"
+context = "User text from src/ui/TrayController.cpp."
+
+[tray.tray_controller.upload_didnt_start]
+text = "Upload didn't start"
+context = "User text from src/ui/TrayController.h."
+
+# The tray icon's tooltip (src/ui/TrayController.cpp): its title, and one line per running operation.
+
+[tray.tooltip.seasonal]
+text = "put.gd - Happy Holidays!"
+context = "Tray tooltip title on an idle tray while a seasonal glyph shows; stays as the last line otherwise."
+
+[tray.phase.preflight]
+text = "Checking destination"
+context = "Tooltip line: the operation checks its destination before uploading."
+
+[tray.phase.saving_local]
+text = "Saving local copy"
+context = "Tooltip line: the operation saves its local copy."
+
+[tray.phase.checking]
+text = "Checking for sensitive text"
+context = "Tooltip line: the sensitive text check reads the capture before it uploads."
+
+[tray.phase.review]
+text = "Review before uploading"
+context = "Tooltip line and notification title: the sensitive text check found something and waits for the person."
+
+[tray.phase.sharing]
+text = "Creating share link"
+context = "Tooltip line: the upload is done and its share link is being made."
+
+[tray.phase.reconciling]
+text = "Checking previous upload"
+context = "Tooltip line: put.gd checks what an interrupted upload left on the destination."
+
+[tray.phase.preparing]
+text = "Preparing"
+context = "Tooltip line: the operation prepares its file; also any operation with no phase yet."
+
+[tray.phase.queued]
+text = "Queued"
+context = "Tooltip line: the operation waits for another to finish."
+
+[tray.phase.acquiring]
+text = "Acquiring"
+context = "Tooltip line: the capture is being taken."
+
+[tray.phase.accepted]
+text = "Accepted"
+context = "Tooltip line: the capture was handed over and waits to be processed."
+
+[tray.phase.uploading]
+text = "Uploading"
+context = "Tooltip line: the file is being sent to its destination."
+
+[tray.phase.finalizing]
+text = "Finalizing"
+context = "Tooltip line: the destination finishes storing the uploaded file."
+
+[tray.phase.encrypting]
+text = "Encrypting"
+context = "Tooltip line: the file is encrypted before it uploads."
+
+[tray.phase.starting]
+text = "Starting"
+context = "Tooltip line: the operation is starting."
+
+[tray.phase.editing]
+text = "Editing"
+context = "Tooltip line: the capture is open in the editor."
+
+[tray.phase.running]
+text = "Running"
+context = "Tooltip line: an operation with no named phase is running."
+
+[tray.activity.file_of]
+text = "%{phase} file %{index}/%{count}"
+params = {phase = "string", index = "int", count = "int"}
+context = "Tooltip line while one of several files uploads: phase is a tray.phase line (\"Uploading file 2/5\")."
+
+[tray.activity.sent_of_total]
+text = "%{line}: %{sent} of %{total} (%{percent}%)"
+params = {line = "string", sent = "string", total = "string", percent = "int"}
+context = "Tooltip line with upload progress: line is a tray.phase line or tray.activity.file_of; sent and total are sizes (\"12 MB\")."
+
+[tray.activity.sent_of_unknown_total]
+text = "%{line}: %{sent} of %{total}"
+params = {line = "string", sent = "string", total = "string"}
+context = "Tooltip line with upload progress when the destination reports a total of zero bytes."
+
+[tray.activity.sent_transferred]
+text = "%{line}: %{sent} transferred"
+params = {line = "string", sent = "string"}
+context = "Tooltip line while several files upload and their total size isn't known yet."
+
+[tray.activity.sent_source_size]
+text = "%{line}: %{sent} transferred · Source size: %{source}"
+params = {line = "string", sent = "string", source = "string"}
+context = "Tooltip line while a file uploads with no total from the destination; source is the file's own size."
+
+[tray.activity.estimated]
+text = "%{line} · Estimated %{percent}%"
+params = {line = "string", percent = "int"}
+context = "tray.activity.sent_source_size with a progress estimate from the file's own size."
+
+[tray.activity.source_size]
+text = "%{line} · Source size: %{source}"
+params = {line = "string", source = "string"}
+context = "Tooltip line before the upload reports any bytes sent; source is the file's size."
+
+[tray.activity.with_counts]
+text = "%{line} · %{counts}"
+params = {line = "string", counts = "string"}
+context = "Tooltip line while several files upload at once; counts lists tray.activity.*_count phrases."
+
+[tray.activity.uploading_count]
+text = "%{count} uploading"
+params = {count = "int"}
+context = "Files uploading now, in tray.activity.with_counts. count is 2 or more here."
+
+[tray.activity.waiting_count]
+text = "%{count} waiting"
+params = {count = "int"}
+context = "Files waiting their turn, in tray.activity.with_counts."
+
+[tray.activity.done_count]
+text = "%{count} done"
+params = {count = "int"}
+context = "Files finished, in tray.activity.with_counts."
+
+[tray.activity.failed_count]
+text = "%{count} failed"
+params = {count = "int"}
+context = "Files that failed, in tray.activity.with_counts."
+
+[tray.activity.counts_next]
+text = "%{counts}, %{next}"
+params = {counts = "string", next = "string"}
+context = "Adds one more count phrase to the list in tray.activity.with_counts."
+
+[tray.activity.more_in_progress]
+text = "%{count} more in progress"
+params = {count = "int"}
+context = "Last tooltip line when more than three operations run; count is how many aren't listed."
+
+[tray.activity.title_failed]
+text = "Last action failed"
+context = "Tray tooltip title while the failure badge shows."
+
+[tray.activity.title_uploaded]
+text = "Upload complete"
+context = "Tray tooltip title and text after work that uploaded something finished."
+
+[tray.activity.title_saved]
+text = "Saved"
+context = "Tray tooltip title and text after work that only saved a local copy finished."
+
+[tray.activity.title_uploading]
+text = "Uploading"
+context = "Tray tooltip title while something uploads."
+
+[tray.activity.title_processing]
+text = "Processing"
+context = "Tray tooltip title while a capture is processed."
+
+[tray.activity.title_capturing]
+text = "Capturing"
+context = "Tray tooltip title while a capture is taken."
+
+[tray.attention.action]
+text = "Action failed. Open the tray menu to review."
+context = "Tray tooltip text while the failure badge shows for a failed action."
+
+[tray.attention.failed_uploads]
+text = "Failed uploads. Open the tray menu to review."
+context = "Tray tooltip text while the failure badge shows for failed uploads."
+
+[tray.attention.local_save]
+text = "Local save failed. Open the tray menu to review."
+context = "Tray tooltip text while the failure badge shows for a local copy that couldn't be saved."
+
+[tray.attention.destination]
+text = "Destination error. Open the tray menu to review."
+context = "Tray tooltip text while the failure badge shows for a destination that needs setup."
+
+[tray.attention.capture]
+text = "Capture failed. Open the tray menu to review."
+context = "Tray tooltip text while the failure badge shows for a capture that failed."
+
+[tray.menu.failed_uploads_count]
+text = "Failed uploads (%{count})"
+params = {count = "int"}
+context = "Tray menu row while uploads failed; count is the files that failed."
+
+[tray.menu.uploading_files]
+one = "Uploading 1 file…"
+other = "Uploading %{count} files…"
+count = "count"
+params = {count = "int"}
+context = "Disabled tray menu row while files upload; count is the files uploading or waiting."
+
+[tray.menu.preparing_upload]
+text = "Preparing upload…"
+context = "Disabled tray menu row while an upload prepares and no file transfers yet."
+
+[tray.menu.types_only_named]
+text = "%{name}: %{types} only"
+params = {name = "string", types = "string"}
+context = "Output submenu row when actions go to several destinations: name is a destination that takes only some file types; types names them (\"PNG, JPEG and GIF\", \"Images\")."
+
+[tray.menu.other_uploads_named]
+text = "%{name} · other uploads: %{other}"
+params = {name = "string", other = "string"}
+context = "Output submenu row when actions go to several destinations: name takes only some types, other is the destination the rest go to."
+
+[tray.menu.types_only]
+text = "%{types} only"
+params = {types = "string"}
+context = "Output submenu row: the one destination takes only these file types (\"PNG, JPEG and GIF\", \"Images\")."
+
+[tray.menu.other_uploads]
+text = "Other uploads: %{other}"
+params = {other = "string"}
+context = "Output submenu row: other files go to this destination."
+
+# Clipboard sentences in tray notifications (TrayController::copySentence). Each is a whole sentence; a notice says
+# them one after another. The _html and _markdown forms are for a copy made as HTML or Markdown instead of a bare link.
+
+[tray.copy.album]
+text = "Album link copied to clipboard."
+context = "Notification sentence: the album's link was copied."
+
+[tray.copy.album_encrypted]
+text = "Encrypted album link copied to clipboard."
+context = "Notification sentence: the encrypted album's link was copied."
+
+[tray.copy.link]
+text = "Link copied to clipboard."
+context = "Notification sentence: the upload's link was copied."
+
+[tray.copy.link_encrypted]
+text = "Encrypted link copied to clipboard."
+context = "Notification sentence: the encrypted upload's link was copied."
+
+[tray.copy.links]
+text = "%{count} links copied to clipboard."
+params = {count = "int"}
+context = "Notification sentence: several links were copied; count is 2 or more."
+
+[tray.copy.links_encrypted]
+text = "%{count} encrypted links copied to clipboard."
+params = {count = "int"}
+context = "Notification sentence: several encrypted links were copied; count is 2 or more."
+
+[tray.copy.partial]
+text = "%{copied} of %{wanted} links copied to clipboard."
+params = {copied = "int", wanted = "int"}
+context = "Notification sentence: copying links one by one stopped early; wanted is 2 or more."
+
+[tray.copy.partial_separately]
+text = "%{copied} of %{wanted} links copied to clipboard one at a time."
+params = {copied = "int", wanted = "int"}
+context = "Notification sentence: links copied one at a time, until a clipboard change or a failed copy stopped the rest; copied is 2 or more."
+
+[tray.copy.partial_encrypted]
+text = "%{copied} of %{wanted} encrypted links copied to clipboard."
+params = {copied = "int", wanted = "int"}
+context = "Notification sentence: copying links one by one stopped early; wanted is 2 or more."
+
+[tray.copy.partial_encrypted_separately]
+text = "%{copied} of %{wanted} encrypted links copied to clipboard one at a time."
+params = {copied = "int", wanted = "int"}
+context = "Notification sentence: links copied one at a time, until a clipboard change or a failed copy stopped the rest; copied is 2 or more."
+
+[tray.copy.album_html]
+text = "Album link copied as HTML."
+context = "Notification sentence: the album's link was copied."
+
+[tray.copy.album_encrypted_html]
+text = "Encrypted album link copied as HTML."
+context = "Notification sentence: the encrypted album's link was copied."
+
+[tray.copy.link_html]
+text = "Link copied as HTML."
+context = "Notification sentence: the upload's link was copied."
+
+[tray.copy.link_encrypted_html]
+text = "Encrypted link copied as HTML."
+context = "Notification sentence: the encrypted upload's link was copied."
+
+[tray.copy.links_html]
+text = "%{count} links copied as HTML."
+params = {count = "int"}
+context = "Notification sentence: several links were copied; count is 2 or more."
+
+[tray.copy.links_encrypted_html]
+text = "%{count} encrypted links copied as HTML."
+params = {count = "int"}
+context = "Notification sentence: several encrypted links were copied; count is 2 or more."
+
+[tray.copy.partial_html]
+text = "%{copied} of %{wanted} links copied as HTML."
+params = {copied = "int", wanted = "int"}
+context = "Notification sentence: copying links one by one stopped early; wanted is 2 or more."
+
+[tray.copy.partial_html_separately]
+text = "%{copied} of %{wanted} links copied as HTML one at a time."
+params = {copied = "int", wanted = "int"}
+context = "Notification sentence: links copied one at a time, until a clipboard change or a failed copy stopped the rest; copied is 2 or more."
+
+[tray.copy.partial_encrypted_html]
+text = "%{copied} of %{wanted} encrypted links copied as HTML."
+params = {copied = "int", wanted = "int"}
+context = "Notification sentence: copying links one by one stopped early; wanted is 2 or more."
+
+[tray.copy.partial_encrypted_html_separately]
+text = "%{copied} of %{wanted} encrypted links copied as HTML one at a time."
+params = {copied = "int", wanted = "int"}
+context = "Notification sentence: links copied one at a time, until a clipboard change or a failed copy stopped the rest; copied is 2 or more."
+
+[tray.copy.album_markdown]
+text = "Album link copied as Markdown."
+context = "Notification sentence: the album's link was copied."
+
+[tray.copy.album_encrypted_markdown]
+text = "Encrypted album link copied as Markdown."
+context = "Notification sentence: the encrypted album's link was copied."
+
+[tray.copy.link_markdown]
+text = "Link copied as Markdown."
+context = "Notification sentence: the upload's link was copied."
+
+[tray.copy.link_encrypted_markdown]
+text = "Encrypted link copied as Markdown."
+context = "Notification sentence: the encrypted upload's link was copied."
+
+[tray.copy.links_markdown]
+text = "%{count} links copied as Markdown."
+params = {count = "int"}
+context = "Notification sentence: several links were copied; count is 2 or more."
+
+[tray.copy.links_encrypted_markdown]
+text = "%{count} encrypted links copied as Markdown."
+params = {count = "int"}
+context = "Notification sentence: several encrypted links were copied; count is 2 or more."
+
+[tray.copy.partial_markdown]
+text = "%{copied} of %{wanted} links copied as Markdown."
+params = {copied = "int", wanted = "int"}
+context = "Notification sentence: copying links one by one stopped early; wanted is 2 or more."
+
+[tray.copy.partial_markdown_separately]
+text = "%{copied} of %{wanted} links copied as Markdown one at a time."
+params = {copied = "int", wanted = "int"}
+context = "Notification sentence: links copied one at a time, until a clipboard change or a failed copy stopped the rest; copied is 2 or more."
+
+[tray.copy.partial_encrypted_markdown]
+text = "%{copied} of %{wanted} encrypted links copied as Markdown."
+params = {copied = "int", wanted = "int"}
+context = "Notification sentence: copying links one by one stopped early; wanted is 2 or more."
+
+[tray.copy.partial_encrypted_markdown_separately]
+text = "%{copied} of %{wanted} encrypted links copied as Markdown one at a time."
+params = {copied = "int", wanted = "int"}
+context = "Notification sentence: links copied one at a time, until a clipboard change or a failed copy stopped the rest; copied is 2 or more."
+
+[tray.copy.result]
+text = "Result copied to clipboard."
+context = "Notification sentence: a local-only result was copied."
+
+[tray.copy.result_failed]
+text = "Couldn't copy the result."
+context = "Notification sentence: a local-only result couldn't be copied."
+
+[tray.copy.link_failed]
+text = "Couldn't copy the link."
+context = "Notification sentence: the upload's link couldn't be copied."
+
+[tray.copy.links_failed]
+text = "Couldn't copy the links."
+context = "Notification sentence: the upload's links couldn't be copied."
+
+[tray.copy.result_suppressed]
+text = "Result not copied because your clipboard changed. Copy it from History."
+context = "Notification sentences: the clipboard changed, so a local-only result wasn't copied."
+
+[tray.copy.link_suppressed]
+text = "Link not copied because your clipboard changed. Copy it from History."
+context = "Notification sentences: the clipboard changed, so the link wasn't copied."
+
+[tray.copy.link_suppressed_markdown]
+text = "Link not copied because your clipboard changed. Use Copy as Markdown in History."
+context = "Notification sentences: the clipboard changed, so the Markdown link wasn't copied."
+
+[tray.copy.links_suppressed]
+text = "Links not copied because your clipboard changed. Copy them from History."
+context = "Notification sentences: the clipboard changed, so the links weren't copied."
+
+[tray.copy.links_suppressed_markdown]
+text = "Links not copied because your clipboard changed. Use Copy as Markdown in History."
+context = "Notification sentences: the clipboard changed, so the Markdown links weren't copied."
+
+[tray.copy.send_passphrase]
+text = "Send the passphrase separately."
+context = "Notification sentence after an encrypted link with a passphrase was copied."
+
+[tray.copy.holds_last]
+text = "Each link was copied as it finished; the clipboard has the last one."
+context = "Notification sentence after links were copied one at a time."
+
+[tray.copy.rest]
+text = "Copy the rest from History."
+context = "Notification sentence after tray.copy.partial*: where the other links are."
+
+[tray.copy.rest_markdown]
+text = "Use Copy as Markdown in History for the rest."
+context = "Notification sentence after a partial Markdown copy."
+
+[tray.copy.rest_html]
+text = "Copy the rest from History as plain links."
+context = "Notification sentence after a partial HTML copy; History has no HTML copy."
+
+# Lists in tray sentences, in put.gd's English list style: "A and B", "A, B and C". The or forms are the same with or.
+
+# Notification titles and bodies when an upload or capture finishes (TrayController::completionTitle, completionMessage).
+
+[tray.completion.album_link_copied_encrypted]
+text = "Encrypted album link copied"
+context = "Notification title: an encrypted album uploaded and its link was copied."
+
+[tray.completion.album_link_copied]
+text = "Album link copied"
+context = "Notification title: an album uploaded and its link was copied."
+
+[tray.completion.upload_complete]
+text = "Upload complete"
+context = "Notification title: an upload finished."
+
+[tray.completion.some_files_uploaded]
+text = "%{uploaded} of %{selected} files uploaded"
+params = {uploaded = "int", selected = "int"}
+context = "Notification title: some selected files were left out for their size; selected is 2 or more."
+
+[tray.completion.saved_locally_title]
+text = "Saved locally"
+context = "Notification title: a capture was saved locally with no upload."
+
+[tray.completion.encrypted_links_copied]
+text = "Encrypted links copied"
+context = "Notification title: encrypted links were copied."
+
+[tray.completion.encrypted_link_copied]
+text = "Encrypted link copied"
+context = "Notification title: an encrypted link was copied."
+
+[tray.completion.local_save_failed]
+text = "Local save failed"
+context = "Notification title: the local copy couldn't be saved."
+
+[tray.completion.finished_with_errors]
+text = "Finished with errors"
+context = "Notification title: the upload finished but something went wrong."
+
+[tray.completion.saved_locally]
+text = "Saved locally."
+context = "Notification body: a capture was saved locally."
+
+[tray.completion.saved_locally_copied]
+text = "Saved locally and copied to clipboard."
+context = "Notification body: a capture was saved locally and copied."
+
+[tray.completion.saved_locally_copy_failed]
+text = "Saved locally, but couldn't copy the result."
+context = "Notification body: a capture was saved locally but couldn't be copied."
+
+[tray.completion.saved_locally_copy_suppressed]
+text = "Saved locally, but not copied because your clipboard changed. Copy it from History."
+context = "Notification body: a capture was saved locally; the clipboard changed, so it wasn't copied."
+
+[tray.completion.album_uploaded]
+text = "Album uploaded."
+context = "Notification sentence: an album uploaded."
+
+[tray.completion.files_uploaded]
+text = "%{count} files uploaded."
+params = {count = "int"}
+context = "Notification sentence: several files uploaded; count is 2 or more."
+
+[tray.completion.uploaded]
+text = "Uploaded."
+context = "Notification sentence: one file uploaded."
+
+[tray.completion.routed_album]
+text = "Album uploaded to %{to} because %{from} %{because}."
+params = {to = "string", from = "string", because = "string"}
+context = "Notification sentence: the album went to the linked destination. from is the action's destination; because says why, as a clause that follows it (\"takes only images\")."
+
+[tray.completion.routed_files_type]
+text = "%{count} files uploaded to %{to} because %{from} doesn't accept them."
+params = {count = "int", to = "string", from = "string"}
+context = "Notification sentence: files went to the linked destination because the action's destination doesn't take their type; count is 2 or more."
+
+[tray.completion.routed_files]
+text = "%{count} files uploaded to %{to} because %{from} %{because}."
+params = {count = "int", to = "string", from = "string", because = "string"}
+context = "Notification sentence: files went to the linked destination; because is a clause that follows from (\"takes only images\"); count is 2 or more."
+
+[tray.completion.routed_one]
+text = "Uploaded to %{to} because %{from} %{because}."
+params = {to = "string", from = "string", because = "string"}
+context = "Notification sentence: the file went to the linked destination; because is a clause that follows from."
+
+[tray.completion.saved_to]
+text = "Saved to %{place}."
+params = {place = "path"}
+context = "Notification sentence: where an SFTP upload without a link address went."
+
+[tray.completion.click_to_open]
+text = "Click to open in browser."
+context = "Last notification sentence when a click opens the link."
+
+[tray.completion.original_not_saved]
+text = "Couldn't save the unredacted original locally."
+context = "Notification sentence: the capture uploaded covered, and its uncovered original couldn't be kept locally."
+
+[tray.completion.upload_failed]
+text = "Upload failed."
+context = "Notification body: the upload failed for no known reason."
+
+[tray.completion.upload_failed_because]
+text = "Upload failed: %{reason}."
+params = {reason = "string"}
+context = "Notification body: the upload failed; reason is a tray.reason clause."
+
+[tray.completion.upload_interrupted]
+text = "Upload interrupted."
+context = "Notification body: the upload was interrupted."
+
+[tray.completion.upload_interrupted_because]
+text = "Upload interrupted: %{reason}."
+params = {reason = "string"}
+context = "Notification body: the upload was interrupted; reason is a tray.reason clause."
+
+[tray.completion.local_failed]
+text = "Local save failed."
+context = "Notification body: the local copy couldn't be saved."
+
+[tray.completion.local_failed_because]
+text = "Local save failed: %{reason}."
+params = {reason = "string"}
+context = "Notification body: the local copy couldn't be saved; reason is a tray.reason clause."
+
+[tray.completion.some_failed]
+text = "%{uploaded} of %{total} files uploaded. %{failed} failed."
+params = {uploaded = "int", total = "int", failed = "int"}
+context = "Notification sentences: some files of several failed; total is 2 or more."
+
+[tray.completion.some_failed_because]
+text = "%{uploaded} of %{total} files uploaded. %{failed} failed: %{reason}."
+params = {uploaded = "int", total = "int", failed = "int", reason = "string"}
+context = "Notification sentences: some files of several failed; reason is a tray.reason clause."
+
+[tray.completion.local_copies_saved]
+one = "A local copy was saved."
+other = "%{count} local copies were saved."
+count = "count"
+params = {count = "int"}
+context = "Notification sentence after a failure: local copies were saved."
+
+[tray.completion.uploaded_link_problem]
+text = "Uploaded, but %{problem}. Select %{actions} in History."
+params = {problem = "string", actions = "string"}
+context = "Notification body: the one file uploaded but its share link didn't finish. problem is a tray.share_problem clause; actions an or-list of tray.history_action names."
+
+[tray.completion.files_uploaded_link_problem]
+text = "%{count} files uploaded, but %{problem}. Select %{actions} in History."
+params = {count = "int", problem = "string", actions = "string"}
+context = "Notification body: every file uploaded but share links didn't finish; count is 2 or more."
+
+[tray.completion.link_problem]
+text = "%{problem}. Select %{actions} in History."
+params = {problem = "string", actions = "string"}
+context = "Notification sentences after a partial failure: share links didn't finish. problem is a tray.share_problem clause that starts with a number."
+
+[tray.share_problem.the_confirmed]
+text = "the share link couldn't be confirmed"
+context = "Clause: the one file's share link couldn't be confirmed."
+
+[tray.share_problem.the_created]
+text = "the share link couldn't be created"
+context = "Clause: the one file's share link couldn't be created."
+
+[tray.share_problem.the_created_because]
+text = "the share link couldn't be created: %{reason}"
+params = {reason = "string"}
+context = "Clause: the one file's share link couldn't be created; reason is a tray.reason clause."
+
+[tray.share_problem.one_confirmed]
+text = "1 share link couldn't be confirmed"
+context = "Clause: one of several files' share link couldn't be confirmed."
+
+[tray.share_problem.one_created]
+text = "1 share link couldn't be created"
+context = "Clause: one of several files' share link couldn't be created."
+
+[tray.share_problem.one_created_because]
+text = "1 share link couldn't be created: %{reason}"
+params = {reason = "string"}
+context = "Clause: one of several files' share link couldn't be created; reason is a tray.reason clause."
+
+[tray.share_problem.many_confirmed]
+text = "%{count} share links couldn't be confirmed"
+params = {count = "int"}
+context = "Clause: several share links couldn't be confirmed; count is 2 or more."
+
+[tray.share_problem.many_created]
+text = "%{count} share links couldn't be created"
+params = {count = "int"}
+context = "Clause: several share links couldn't be created; count is 2 or more."
+
+[tray.share_problem.many_created_or_confirmed]
+text = "%{count} share links couldn't be created or confirmed"
+params = {count = "int"}
+context = "Clause: several share links, some not created and some not confirmed; count is 2 or more."
+
+[tray.history_action.finish_link]
+text = "Finish share link"
+context = "History's action name, in a notification sentence: Finish share link."
+
+[tray.history_action.finish_links]
+text = "Finish share links"
+context = "History's action name, in a notification sentence: Finish share links."
+
+[tray.history_action.retry_upload]
+text = "Retry upload"
+context = "History's action name, in a notification sentence: Retry upload."
+
+[tray.history_action.inspect_link]
+text = "Inspect link"
+context = "History's action name, in a notification sentence: Inspect link."
+
+[tray.history_action.create_link]
+text = "Create share link"
+context = "History's action name, in a notification sentence: Create share link."
+
+# One notice for an upload split across destinations (TrayController::requestNotice). label is a destination's name.
+
+[tray.request.some_uploaded]
+text = "%{uploaded} of %{total} uploaded"
+params = {uploaded = "int", total = "int"}
+context = "Notification title: some parts were refused or cancelled; total is the files the request named."
+
+[tray.request.first_uploaded_to]
+one = "1 file uploaded to %{label}"
+other = "%{count} files uploaded to %{label}"
+count = "count"
+params = {count = "int", label = "string"}
+context = "The first clause of tray.request.uploaded: files uploaded to one destination."
+
+[tray.request.next_uploaded_to]
+text = "%{count} to %{label}"
+params = {count = "int", label = "string"}
+context = "A later clause of tray.request.uploaded, after the first named the files (\"and 1 to Files\")."
+
+[tray.request.uploaded]
+text = "%{list}."
+params = {list = "string"}
+context = "Notification sentence: every part uploaded; list joins tray.request.first_uploaded_to and next_uploaded_to clauses."
+
+[tray.request.part_uploaded]
+one = "1 file uploaded to %{label}."
+other = "%{count} files uploaded to %{label}."
+count = "count"
+params = {count = "int", label = "string"}
+context = "Notification sentence: one part's files uploaded."
+
+[tray.request.link_problems]
+one = "Its share link couldn't be created or confirmed. Check it in History."
+other = "%{count} share links couldn't be created or confirmed. Check them in History."
+count = "count"
+params = {count = "int"}
+context = "Notification sentences after tray.request.part_uploaded: share links didn't finish."
+
+[tray.request.local_failed]
+one = "Its local copy couldn't be saved."
+other = "%{count} local copies couldn't be saved."
+count = "count"
+params = {count = "int"}
+context = "Notification sentence after tray.request.part_uploaded: local copies couldn't be saved."
+
+[tray.request.local_failed_for]
+one = "The local copy for %{label} couldn't be saved."
+other = "%{count} local copies for %{label} couldn't be saved."
+count = "count"
+params = {count = "int", label = "string"}
+context = "Notification sentence: a part that uploaded nothing also lost its local copies."
+
+[tray.request.first_failed_to]
+one = "1 file couldn't upload to %{label}"
+other = "%{count} files couldn't upload to %{label}"
+count = "count"
+params = {count = "int", label = "string"}
+context = "The first clause of tray.request.failed: files that couldn't upload to one destination."
+
+[tray.request.next_failed_to]
+text = "%{count} couldn't upload to %{label}"
+params = {count = "int", label = "string"}
+context = "A later clause of tray.request.failed (\"and 2 couldn't upload to Files\")."
+
+[tray.request.failed]
+text = "%{list}."
+params = {list = "string"}
+context = "Notification sentence: parts failed for the same unknown reason; list joins tray.request.*_failed_to clauses."
+
+[tray.request.failed_because]
+text = "%{list} (%{reason})."
+params = {list = "string", reason = "string"}
+context = "Notification sentence: parts failed for the same reason, a tray.reason clause."
+
+[tray.request.named_failed]
+text = "%{name} couldn't upload to %{label}."
+params = {name = "string", label = "string"}
+context = "Notification sentence: one named file couldn't upload."
+
+[tray.request.named_failed_because]
+text = "%{name} couldn't upload to %{label} (%{reason})."
+params = {name = "string", label = "string", reason = "string"}
+context = "Notification sentence: one named file couldn't upload; reason is a tray.reason clause."
+
+[tray.request.files_failed]
+one = "1 file couldn't upload to %{label}."
+other = "%{count} files couldn't upload to %{label}."
+count = "count"
+params = {count = "int", label = "string"}
+context = "Notification sentence: files couldn't upload to one destination."
+
+[tray.request.files_failed_because]
+one = "1 file couldn't upload to %{label} (%{reason})."
+other = "%{count} files couldn't upload to %{label} (%{reason})."
+count = "count"
+params = {count = "int", label = "string", reason = "string"}
+context = "Notification sentence: files couldn't upload; reason is a tray.reason clause."
+
+[tray.request.named_unknown]
+text = "Upload status unknown for %{name} on %{label}. Check History before retrying."
+params = {name = "string", label = "string"}
+context = "Notification sentences: whether one named file uploaded is unknown."
+
+[tray.request.files_unknown]
+one = "Upload status unknown for 1 file on %{label}. Check History before retrying."
+other = "Upload status unknown for %{count} files on %{label}. Check History before retrying."
+count = "count"
+params = {count = "int", label = "string"}
+context = "Notification sentences: whether files uploaded is unknown."
+
+[tray.request.interrupted]
+text = "The upload to %{label} was interrupted."
+params = {label = "string"}
+context = "Notification sentence: one part's upload was interrupted."
+
+[tray.request.cancelled]
+one = "1 file for %{label} was cancelled."
+other = "%{count} files for %{label} were cancelled."
+count = "count"
+params = {count = "int", label = "string"}
+context = "Notification sentence: files of one part were cancelled."
+
+[tray.request.conflicts]
+one = "1 file for %{label} wasn't uploaded because another file in this upload has the same name."
+other = "%{count} files for %{label} weren't uploaded because they share a name with another file in this upload."
+count = "count"
+params = {count = "int", label = "string"}
+context = "Notification sentence: files with the same name in one upload, with overwrite on: neither uploads."
+
+[tray.request.skipped]
+one = "1 file for %{label} was skipped because its name already exists there."
+other = "%{count} files for %{label} were skipped because their names already exist there."
+count = "count"
+params = {count = "int", label = "string"}
+context = "Notification sentence: files skipped because their name exists on the destination."
+
+# The tray.reason clauses as whole sentences, where a reason stands alone after what uploaded.
+
+[tray.reason_sentence.no_destination]
+text = "No upload destination is set up."
+context = "tray.reason.no_destination as a sentence of its own."
+
+[tray.reason_sentence.destination_failing]
+text = "The last upload to the destination failed with a credential or configuration error."
+context = "tray.reason.destination_failing as a sentence of its own."
+
+[tray.reason_sentence.connection_test_failed]
+text = "The destination's connection test failed."
+context = "tray.reason.connection_test_failed as a sentence of its own."
+
+[tray.reason_sentence.access_denied]
+text = "Access denied by the destination."
+context = "tray.reason.access_denied as a sentence of its own."
+
+[tray.reason_sentence.credentials_rejected]
+text = "The destination rejected the saved credentials."
+context = "tray.reason.credentials_rejected as a sentence of its own."
+
+[tray.reason_sentence.setup_again]
+text = "The destination needs to be set up again in Destinations."
+context = "tray.reason.setup_again as a sentence of its own."
+
+[tray.reason_sentence.keyring_unreadable]
+text = "Couldn't read the saved credentials from the keyring."
+context = "tray.reason.keyring_unreadable as a sentence of its own."
+
+[tray.reason_sentence.mfa_required]
+text = "The destination requires multi-factor authentication."
+context = "tray.reason.mfa_required as a sentence of its own."
+
+[tray.reason_sentence.bucket_missing]
+text = "The bucket doesn't exist."
+context = "tray.reason.bucket_missing as a sentence of its own."
+
+[tray.reason_sentence.region_mismatch]
+text = "The bucket is in a different region than configured."
+context = "tray.reason.region_mismatch as a sentence of its own."
+
+[tray.reason_sentence.acl_incompatible]
+text = "The bucket doesn't accept the destination's access setting."
+context = "tray.reason.acl_incompatible as a sentence of its own."
+
+[tray.reason_sentence.too_large]
+text = "The file is larger than the destination accepts."
+context = "tray.reason.too_large as a sentence of its own."
+
+[tray.reason_sentence.folder_unavailable]
+text = "The destination folder isn't available."
+context = "tray.reason.folder_unavailable as a sentence of its own."
+
+[tray.reason_sentence.unreachable]
+text = "Couldn't reach the destination."
+context = "tray.reason.unreachable as a sentence of its own."
+
+# Other tray notifications (src/ui/TrayController.cpp).
+
+[tray.notice.image_copied]
+text = "Image copied to the clipboard (%{width} × %{height} px)"
+params = {width = "int", height = "int"}
+context = "Notification body after Copy image from region; the size is in pixels."
+
+[tray.notice.click_to_show]
+text = "Click to show it."
+context = "Sentence added to a notification balloon (no notification server, no buttons) that raises the sensitive text prompt on a click."
+
+[tray.notice.click_to_restart]
+text = "Click to restart it."
+context = "Sentence added to a notification balloon (no buttons) that restarts the file manager on a click."
+
+[tray.notice.desktop_setup]
+text = "Desktop setup"
+context = "Notification title for a desktop integration step (GNOME extension, login needed)."
+
+[tray.notice.review_message]
+text = "A capture needs review before it uploads."
+context = "Notification body when the sensitive text check found something; its title is tray.phase.review."
+
+[tray.notice.show]
+text = "Show"
+context = "Notification button that raises the sensitive text prompt."
+
+[tray.notice.file_manager_menu]
+text = "File manager menu"
+context = "Notification title about put.gd's entries in the file manager's right-click menu."
+
+[tray.notice.file_manager_added]
+text = "Added \"Upload with put.gd\" and \"Upload encrypted with put.gd\" to your file manager's right-click menu."
+context = "Notification body after put.gd added its file manager entries. The quoted names are the entries' own labels."
+
+[tray.notice.file_manager_restart]
+text = "Added put.gd's upload entries to your right-click menu. Restart %{name} if they're missing (closes its open windows)."
+params = {name = "string"}
+context = "Notification body when a running file manager must restart to show the entries; name is the file manager. Short: some servers cut a body at about 80 characters."
+
+[tray.notice.restart_file_manager]
+text = "Restart %{name}"
+params = {name = "string"}
+context = "Notification button that restarts the named file manager."
+
+[tray.menu.update_version]
+text = "Update: %{version}"
+params = {version = "string"}
+context = "Tray menu row when a stable update is available; version is a CalVer string."
+
+[tray.diagnostics.not_saved]
+text = "Diagnostics not saved"
+context = "Notification title when a diagnostics package couldn't be saved."
+
+[tray.diagnostics.saved]
+text = "Diagnostics saved"
+context = "Notification title after a diagnostics package was saved."
+
+[tray.diagnostics.saved_in]
+text = "%{file} (%{size}) in %{folder}."
+params = {file = "path", size = "string", folder = "path"}
+context = "First sentence of the Diagnostics saved notification: the package's file name, its size (\"2.1 MB\") and its folder."
+
+[tray.diagnostics.nothing_uploaded]
+text = "Nothing was uploaded."
+context = "Diagnostics saved notification: the package stayed local."
+
+[tray.diagnostics.uploaded_link_copied]
+text = "Uploaded to %{label}. Link copied."
+params = {label = "string"}
+context = "Diagnostics saved notification: the package uploaded to this destination and its link was copied."
+
+[tray.diagnostics.uploaded]
+text = "Uploaded to %{label}."
+params = {label = "string"}
+context = "Diagnostics saved notification: the package uploaded to this destination."
+
+[tray.diagnostics.uploaded_no_link]
+text = "Uploaded to %{label} (no link available)."
+params = {label = "string"}
+context = "Diagnostics saved notification: the package uploaded, but the destination gives no link."
+
+[tray.diagnostics.not_uploaded]
+text = "Not uploaded."
+context = "Diagnostics saved notification: the package's upload failed for no known reason."
+
+[tray.diagnostics.not_uploaded_because]
+text = "Not uploaded: %{reason}."
+params = {reason = "string"}
+context = "Diagnostics saved notification: the package's upload failed; reason is a tray.reason clause."
+
+[tray.diagnostics.show_failed]
+text = "Show in folder failed"
+context = "Notification title when the saved diagnostics package couldn't be shown in its folder."
+
+[tray.diagnostics.reveal_invalid]
+text = "Show in folder takes the absolute path of a saved put.gd diagnostics package"
+context = "Error message (invalid_request) for an agent or button that asked to show something else."
+
+[tray.diagnostics.package_missing]
+text = "Couldn't find the diagnostics package."
+context = "Error message (diagnostics_package_missing): the package was moved or deleted."
+
+[tray.diagnostics.reveal_unsupported]
+text = "Show in folder is not supported on this platform"
+context = "Error message (diagnostics_reveal_unsupported) outside Linux."

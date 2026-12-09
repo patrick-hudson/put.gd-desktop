@@ -1,4 +1,5 @@
 #include "TextService.h"
+#include "putgd/strings/resident.h"
 #include "OcrModelService.h"
 #include "core/BuildInfo.h"
 #include "core/PaddleModel.h"
@@ -18,8 +19,8 @@
 
 namespace putgd {
 namespace {
-Error notFound(){return {"operation_not_found","Operation not found",{}};}
-QJsonArray strings(const QStringList& values){QJsonArray array;for(const auto& value:values)array.append(value);return array;}
+Error notFound(){return {"operation_not_found",putgd::strings::resident::text_service::operation_not_found(),{}};}
+QJsonArray jsonStrings(const QStringList& values){QJsonArray array;for(const auto& value:values)array.append(value);return array;}
 // "German" for deu; the identifier itself when Qt does not know the code.
 QString languageName(const QString& identifier){
  const auto language=QLocale::codeToLanguage(identifier.section('_',0,0));
@@ -96,22 +97,22 @@ QJsonObject TextService::capabilities(const QHash<QString,Error>& sourceErrors,c
   Error paddleError;
   if(!ortOk){
    paddleError={QStringLiteral("engine_unavailable"),
-    QStringLiteral("PaddleOCR needs ONNX Runtime. ")+paddleModel::ortInstallHint()+QStringLiteral(" Or switch to Tesseract."),
+    putgd::strings::resident::text_service::paddleocr_needs_onnx_runtime(paddleModel::ortInstallHint()),
     {{QStringLiteral("engine"),QStringLiteral("paddle")},{QStringLiteral("reason"),QStringLiteral("ort_missing")}}};
   }else if(modelState==QLatin1String("unsafe")){
    paddleError={QStringLiteral("engine_unavailable"),
-    QStringLiteral("The PaddleOCR model folder failed safety checks. Check %1, or switch to Tesseract.").arg(paddleModel::displayDirectory(ocrModels_?ocrModels_->modelDirectory():paddleModel::defaultDirectory())),
+    putgd::strings::resident::text_service::the_paddleocr_model_folder_failed(paddleModel::displayDirectory(ocrModels_?ocrModels_->modelDirectory():paddleModel::defaultDirectory())),
     {{QStringLiteral("engine"),QStringLiteral("paddle")},{QStringLiteral("reason"),QStringLiteral("model_unsafe")}}};
   }else if(modelState==QLatin1String("corrupt")){
    const QString modelError=paddle["model"].toObject()["error"].toString();
    paddleError={QStringLiteral("engine_unavailable"),
     modelError==QLatin1String("outdated_pack")
-     ?QStringLiteral("An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract.")
-     :QStringLiteral("The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract."),
+     ?putgd::strings::resident::text_service::an_older_paddleocr_model_pack()
+     :putgd::strings::resident::text_service::the_paddleocr_model_files_are(),
     {{QStringLiteral("engine"),QStringLiteral("paddle")},{QStringLiteral("reason"),modelError==QLatin1String("outdated_pack")?QStringLiteral("model_outdated"):QStringLiteral("model_corrupt")}}};
   }else{
    paddleError={QStringLiteral("engine_unavailable"),
-    QStringLiteral("PaddleOCR model is not downloaded. Download it in Settings → Text & redaction, or switch to Tesseract."),
+    putgd::strings::resident::text_service::paddleocr_model_is_not_downloaded(),
     {{QStringLiteral("engine"),QStringLiteral("paddle")},{QStringLiteral("reason"),QStringLiteral("model_missing")}}};
   }
   paddle["error"]=paddleError.toJson();
@@ -139,7 +140,7 @@ QJsonObject TextService::capabilities(const QHash<QString,Error>& sourceErrors,c
  report["sources"]=perSource;return report;
 }
 void TextService::recognize(Request request,JsonReply reply){
- if(!sources().contains(request.source)||!request.acquire||(!request.languages.isEmpty()&&!textjob::validLanguages(request.languages))){reply({"invalid_request","Invalid text recognition parameters",{}},{});return;}
+ if(!sources().contains(request.source)||!request.acquire||(!request.languages.isEmpty()&&!textjob::validLanguages(request.languages))){reply({"invalid_request",putgd::strings::resident::text_service::invalid_text_recognition_parameters(),{}},{});return;}
  // Nothing queues: a second press hears that the first is still running.
  if(active()){reply(textjob::failure("text_busy"),{});return;}
  const auto report=capabilities();
@@ -152,7 +153,7 @@ void TextService::recognize(Request request,JsonReply reply){
    for(const auto& language:std::as_const(request.languages)){
     if(!supported.contains(language)){
      auto err=textjob::failure("language_unavailable",language);
-     err.message=QStringLiteral("PaddleOCR's model pack does not support this language. Switch to Tesseract for other languages.");
+     err.message=putgd::strings::resident::text_service::paddleocrs_model_pack_does_not();
      err.details[QStringLiteral("engine")]=QStringLiteral("paddle");
      reply(err,{});return;
     }
@@ -222,8 +223,8 @@ void TextService::acquired(const QString& id,Error error,Load load){
  if(id_!=id)return;
  if(cancel_->load()||error.code=="cancelled"||error.code=="source_cancelled"){terminate({},true);return;}
  if(error){terminate(error,false);return;}
- if(!load){terminate({"source_unsupported","This source holds no image to read",{}},false);return;}
- if(op_.state()!=OperationState::Acquiring){terminate({"source_unavailable","The source answered before it was asked",{}},false);return;}
+ if(!load){terminate({"source_unsupported",putgd::strings::resident::text_service::source_holds_no_image_to(),{}},false);return;}
+ if(op_.state()!=OperationState::Acquiring){terminate({"source_unavailable",putgd::strings::resident::text_service::the_source_answered_before_it(),{}},false);return;}
  QPointer<TextService> guard(this);
  // Recognition never starts before the journal says so.
  advance(id,OperationState::Recognizing,[guard,id,load]{
@@ -253,7 +254,7 @@ void TextService::acquired(const QString& id,Error error,Load load){
   auto result=std::make_shared<TextResult>();auto failure=std::make_shared<Error>();
   guard->host_.background([backend=guard->backend_,load,options,result,failure,cancel=guard->cancel_]{
    auto pixels=load(*failure);if(*failure)return;
-   if(pixels.isNull()){*failure={"source_unsupported","This source holds no image to read",{}};return;}
+   if(pixels.isNull()){*failure={"source_unsupported",putgd::strings::resident::text_service::source_holds_no_image_to(),{}};return;}
    if(qint64(pixels.width())*pixels.height()>textjob::maximumInputPixels||pixels.width()>textjob::maximumEdge||pixels.height()>textjob::maximumEdge){*failure=textjob::failure("input_excessive");return;}
    if(cancel->load()){*failure=textjob::failure("cancelled");return;}
    // Taken by the job, which lets it go once its grey and colour planes are written.
@@ -282,7 +283,7 @@ void TextService::recognized(const QString& id,Error error,std::shared_ptr<TextR
 void TextService::complete(const QString& id,std::shared_ptr<TextResult> result,const QString& copyStatus){
  op_.advance(OperationState::Completed);op_.phase="completed";op_.copyStatus=copyStatus;
  QJsonObject record{{"operationId",id},{"state","completed"},{"source",request_.source},{"characterCount",double(textjob::characters(result->text))},{"codeCount",result->textCodes()},{"copyStatus",copyStatus},
-  {"truncated",result->truncated},{"banded",result->banded},{"languagesUsed",strings(result->languagesUsed)},{"languagesSkipped",strings(result->languagesSkipped)},
+  {"truncated",result->truncated},{"banded",result->banded},{"languagesUsed",jsonStrings(result->languagesUsed)},{"languagesSkipped",jsonStrings(result->languagesSkipped)},
   {"timings",QJsonObject{{"spawnMs",double(result->spawnMs)},{"engineStartMs",double(result->engineStartMs)},{"recognizeMs",double(result->recognizeMs)},{"copyMs",double(copyMs_)},{"totalMs",double(result->totalMs)}}}};
  // #1981: what the script check did, when it ran.
  if(!result->detectionOutcome.isEmpty())record["detection"]=textjob::detectionJson(*result);

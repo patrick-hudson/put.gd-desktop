@@ -3,6 +3,7 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
+#include "putgd/strings/tray.h"
 
 // The tray menu, as one table both trays read: the dbusmenu export
 // (NativeTray) and the QMenu of the QSystemTrayIcon fallback (TrayController).
@@ -17,8 +18,8 @@ struct State {
  QString upload;                        // "Uploading 2 files…" / "Preparing upload…"; empty when nothing uploads
  int uploads = 0;                       // upload operations; more than one offers "Cancel all uploads…"
  bool attention = false;                // a failure or setup step waits to be looked at
- QString attentionLabel = QStringLiteral("Failed uploads");
- QString output = QStringLiteral("Output");           // the output submenu's title
+ QString attentionLabel = strings::tray::menu::failed_uploads();
+ QString output = strings::tray::menu::output();           // the output submenu's title
  QStringList outputRows;                // its disabled detail rows (commandtext::OutputSummary::rows)
  int delay = 0;                         // the capture delay in seconds
  bool hotkeysDelay = false;             // preferences.captureDelayShortcuts

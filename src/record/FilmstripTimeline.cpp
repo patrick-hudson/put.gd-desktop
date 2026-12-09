@@ -1,4 +1,5 @@
 #include "FilmstripTimeline.h"
+#include "core/StringsList.h"
 #include "Duration.h"
 #include "ui/Theme.h"
 #include "ui/Ui.h"
@@ -20,6 +21,7 @@
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 using Theme::Palette;
@@ -165,23 +167,23 @@ Colors colors() {
 }
 
 QString clock(qint64 us) { return durationText(us); }
-QString spanText(qint64 a, qint64 b) { return QStringLiteral("%1–%2").arg(clock(a), clock(b)); }
+QString spanText(qint64 a, qint64 b) { return putgd::strings::record::filmstrip_timeline::time_span(clock(a), clock(b)); }
 // "6.5 s", "6 s"; a minute or more reads as a clock.
 QString lengthText(qint64 us) {
     if (us >= 60000000) return clock(us);
     const qint64 tenths = (us + 50000) / 100000;
-    return tenths % 10 == 0 ? QStringLiteral("%1 s").arg(tenths / 10) : QStringLiteral("%1.%2 s").arg(tenths / 10).arg(tenths % 10);
+    return putgd::strings::record::filmstrip_timeline::seconds_short(tenths % 10 == 0 ? QString::number(tenths / 10) : QStringLiteral("%1.%2").arg(tenths / 10).arg(tenths % 10));
 }
-QString cutLabel(qint64 length) { return QStringLiteral("Cut · %1").arg(lengthText(length)); }
+QString cutLabel(qint64 length) { return putgd::strings::record::filmstrip_timeline::cut_length(lengthText(length)); }
 // A drag readout's signed change, always with a sign and one decimal: "+0.4 s", "−1.2 s".
 QString deltaText(qint64 us) {
     const qint64 tenths = (std::abs(us) + 50000) / 100000;
-    return QStringLiteral("%1%2.%3 s").arg(us < 0 && tenths ? QStringLiteral("−") : QStringLiteral("+")).arg(tenths / 10).arg(tenths % 10);
+    return putgd::strings::record::filmstrip_timeline::seconds_short(QStringLiteral("%1%2.%3").arg(us < 0 && tenths ? QStringLiteral("−") : QStringLiteral("+")).arg(tenths / 10).arg(tenths % 10));
 }
 // A change in whole frames: "+3 f", "−2 f".
 QString frameDeltaText(qint64 us, qint64 frame) {
     const qint64 n = (std::abs(us) + frame / 2) / frame;
-    return QStringLiteral("%1%2 f").arg(us < 0 && n ? QStringLiteral("−") : QStringLiteral("+")).arg(n);
+    return putgd::strings::record::filmstrip_timeline::frames_short((us < 0 && n ? QStringLiteral("−") : QStringLiteral("+")) + QString::number(n));
 }
 // Every digit as 0: a readout's widest text in a monospaced font, so its width never jitters.
 QString widest(QString text) {
@@ -234,7 +236,7 @@ public:
     int indexOfChild(const QAccessibleInterface* child) const override;
     QAccessibleInterface* childAt(int x, int y) const override;
     QString text(QAccessible::Text type) const override {
-        if (type == QAccessible::Value) return QStringLiteral("%1 of %2").arg(clock(playhead()), clock(timeline()->duration()));
+        if (type == QAccessible::Value) return putgd::strings::record::filmstrip_timeline::playhead_of_duration(clock(playhead()), clock(timeline()->duration()));
         return QAccessibleWidget::text(type);
     }
     QVariant currentValue() const override { return double(playhead()) / 1000000; }
@@ -269,11 +271,11 @@ public:
         const auto part = current();
         if (type == QAccessible::Name) return part.name;
         if (type == QAccessible::Description) {
-            if (part.kind.endsWith(QLatin1String("-start")) || part.kind.endsWith(QLatin1String("-end"))) return QStringLiteral("Drag to move this edge");
-            if (part.kind == QLatin1String("playhead")) return QStringLiteral("Drag to scrub");
-            if (part.kind == QLatin1String("cover")) return QStringLiteral("Drag to move it in time");
-            if (part.kind == QLatin1String("overview")) return QStringLiteral("Drag to scroll the timeline");
-            if (part.kind == QLatin1String("more")) return QStringLiteral("Opens the Edits list");
+            if (part.kind.endsWith(QLatin1String("-start")) || part.kind.endsWith(QLatin1String("-end"))) return putgd::strings::record::filmstrip_timeline::drag_to_move_edge();
+            if (part.kind == QLatin1String("playhead")) return putgd::strings::record::filmstrip_timeline::drag_to_scrub();
+            if (part.kind == QLatin1String("cover")) return putgd::strings::record::filmstrip_timeline::drag_to_move_it_in();
+            if (part.kind == QLatin1String("overview")) return putgd::strings::record::filmstrip_timeline::drag_to_scroll_the_timeline();
+            if (part.kind == QLatin1String("more")) return putgd::strings::record::filmstrip_timeline::opens_the_edits_list();
         }
         return {};
     }
@@ -333,8 +335,8 @@ FilmstripTimeline::FilmstripTimeline(std::shared_ptr<MaskNames> names, QWidget* 
     static const bool installed = [] { QAccessible::installFactory(timelineAccessible); return true; }();
     Q_UNUSED(installed);
     setObjectName("timeline");
-    setAccessibleName("Recording timeline");
-    setAccessibleDescription("Click to move the playhead, drag to select time, drag a bracket to trim, or drag an edge or a cover to retime it");
+    setAccessibleName(putgd::strings::record::filmstrip_timeline::recording_timeline());
+    setAccessibleDescription(putgd::strings::record::filmstrip_timeline::click_to_move_the_playhead());
     setFocusPolicy(Qt::StrongFocus);
     setMouseTracking(true);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -1130,24 +1132,24 @@ QList<FilmstripTimeline::Part> FilmstripTimeline::parts() const {
         if (!kind.isEmpty() && !list.isEmpty() && list.last().kind == kind && list.last().id == z.id) { list.last().rect |= z.rect; continue; }
         QString name;
         switch (z.target) {
-        case Target::TrimStart: name = QStringLiteral("Trim start, %1").arg(clock(edit_.trimStart)); break;
-        case Target::TrimEnd: name = QStringLiteral("Trim end, %1").arg(clock(trimEnd)); break;
-        case Target::Playhead: name = QStringLiteral("Playhead, %1").arg(clock(playhead_)); break;
-        case Target::SelectionStart: name = QStringLiteral("Selection start, %1").arg(clock(selection_->start)); break;
-        case Target::SelectionEnd: name = QStringLiteral("Selection end, %1").arg(clock(selection_->end)); break;
-        case Target::Cut: if (const auto* c = cutFor(z.id)) name = QStringLiteral("Cut, %1, %2 left out").arg(spanText(c->start, c->end), lengthText(c->end - c->start)); break;
-        case Target::CutStart: if (const auto* c = cutFor(z.id)) name = QStringLiteral("Cut start edge, %1").arg(clock(c->start)); break;
-        case Target::CutEnd: if (const auto* c = cutFor(z.id)) name = QStringLiteral("Cut end edge, %1").arg(clock(c->end)); break;
-        case Target::Cover: if (const auto* m = maskFor(z.id)) name = QStringLiteral("%1, %2").arg(names_->name(*m), spanText(m->start, m->end)); break;
-        case Target::CoverStart: if (const auto* m = maskFor(z.id)) name = QStringLiteral("%1 start edge, %2").arg(names_->name(*m), clock(m->start)); break;
-        case Target::CoverEnd: if (const auto* m = maskFor(z.id)) name = QStringLiteral("%1 end edge, %2").arg(names_->name(*m), clock(m->end)); break;
+        case Target::TrimStart: name = putgd::strings::record::filmstrip_timeline::trim_start_trim_start(clock(edit_.trimStart)); break;
+        case Target::TrimEnd: name = putgd::strings::record::filmstrip_timeline::trim_end_trim_end(clock(trimEnd)); break;
+        case Target::Playhead: name = putgd::strings::record::filmstrip_timeline::playhead_playhead(clock(playhead_)); break;
+        case Target::SelectionStart: name = putgd::strings::record::filmstrip_timeline::selection_start_start(clock(selection_->start)); break;
+        case Target::SelectionEnd: name = putgd::strings::record::filmstrip_timeline::selection_end_end(clock(selection_->end)); break;
+        case Target::Cut: if (const auto* c = cutFor(z.id)) name = putgd::strings::record::filmstrip_timeline::cut_end_start_left_out(spanText(c->start, c->end), lengthText(c->end - c->start)); break;
+        case Target::CutStart: if (const auto* c = cutFor(z.id)) name = putgd::strings::record::filmstrip_timeline::cut_start_edge_start(clock(c->start)); break;
+        case Target::CutEnd: if (const auto* c = cutFor(z.id)) name = putgd::strings::record::filmstrip_timeline::cut_end_edge_end(clock(c->end)); break;
+        case Target::Cover: if (const auto* m = maskFor(z.id)) name = putgd::strings::record::filmstrip_timeline::cover_name_span(names_->name(*m), spanText(m->start, m->end)); break;
+        case Target::CoverStart: if (const auto* m = maskFor(z.id)) name = putgd::strings::record::filmstrip_timeline::name_start_edge_start(names_->name(*m), clock(m->start)); break;
+        case Target::CoverEnd: if (const auto* m = maskFor(z.id)) name = putgd::strings::record::filmstrip_timeline::name_end_edge_end(names_->name(*m), clock(m->end)); break;
         case Target::More: {
             QStringList hidden;
             for (int i = 0; i < edit_.masks.size(); ++i) if (coverLane_.value(i, -1) < 0) hidden << names_->name(edit_.masks[i]);
-            name = QStringLiteral("%1 more covers not shown: %2").arg(hiddenCovers_).arg(hidden.join(QStringLiteral(", ")));
+            name = putgd::strings::record::filmstrip_timeline::more_covers_not_shown(hiddenCovers_, putgd::strings::list(hidden, putgd::strings::Conjunction::None));
             break;
         }
-        case Target::Overview: { const auto span = visibleSpan(); name = QStringLiteral("Visible part of the timeline, %1").arg(spanText(span.start, span.end)); break; }
+        case Target::Overview: { const auto span = visibleSpan(); name = putgd::strings::record::filmstrip_timeline::visible_part_of_the_timeline(spanText(span.start, span.end)); break; }
         case Target::None: case Target::Ruler: case Target::Strip: case Target::Lane: continue;
         }
         list.append({kind, z.id, name, z.rect});
@@ -1196,7 +1198,7 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
     {
         const QFontMetrics rulerMetrics(L.ruler), captionMetrics(L.caption);
         const bool hours = duration_ >= 3600LL * 1000000;
-        const QString caption = QStringLiteral("recording time");
+        const QString caption = putgd::strings::record::filmstrip_timeline::recording_time();
         const int captionWidth = captionMetrics.horizontalAdvance(caption) + 8;
         const int labelWidth = rulerMetrics.horizontalAdvance(hours ? QStringLiteral("0:00:00") : QStringLiteral("0:00.0"));
         const double pxPerSecond = double(strip.width()) / (viewLength() / 1e6);
@@ -1344,7 +1346,7 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
         const auto more = moreRect();
         Ui::paintRoundedBox(&p, QRectF(lanes), c.lane, {}, 4);
         if (edit_.masks.isEmpty()) {
-            Ui::paintText(p, QRectF(lanes.left() + 10, lanes.top(), lanes.width() - 20, lanes.height()), QStringLiteral("No covers yet"), c.hint, L.hint, Qt::AlignLeft | Qt::AlignVCenter);
+            Ui::paintText(p, QRectF(lanes.left() + 10, lanes.top(), lanes.width() - 20, lanes.height()), putgd::strings::record::filmstrip_timeline::no_covers_yet(), c.hint, L.hint, Qt::AlignLeft | Qt::AlignVCenter);
         } else {
             for (int i = 0; i < edit_.masks.size(); ++i) {
                 if (coverLane_.value(i, -1) < 0) continue;
@@ -1438,7 +1440,7 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
         // Frames once a frame spans 2 px or more, tenths of a second otherwise (T10).
         const bool frames = double(frameUs()) / usPerPixel() >= 2;
         const auto change = [&](qint64 us) { return frames ? frameDeltaText(us, frameUs()) : deltaText(us); };
-        const QString widestChange = frames ? QStringLiteral("−%1 f").arg(duration_ / frameUs()) : QStringLiteral("−") + deltaText(duration_).mid(1);
+        const QString widestChange = frames ? putgd::strings::record::filmstrip_timeline::frames_short(QStringLiteral("−") + QString::number(duration_ / frameUs())) : QStringLiteral("−") + deltaText(duration_).mid(1);
         switch (drag_) {
         case Drag::Scrub: case Drag::Playhead:
             text = clock(playhead_);
@@ -1451,8 +1453,8 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
             trimmed.trimStart = dragStart_;
             trimmed.trimEnd = dragEnd_;
             const qint64 at = start ? dragStart_ : dragEnd_;
-            text = QStringLiteral("%1 · %2 clip").arg(clock(at), lengthText(trimmed.exportDuration(duration_)));
-            widestText = QStringLiteral("%1 · %2 clip").arg(longest, lengthText(duration_));
+            text = putgd::strings::record::filmstrip_timeline::at_duration_clip(clock(at), lengthText(trimmed.exportDuration(duration_)));
+            widestText = putgd::strings::record::filmstrip_timeline::longest_duration_clip(longest, lengthText(duration_));
             x = xAt(at);
             side = start ? 1 : -1;
             break;

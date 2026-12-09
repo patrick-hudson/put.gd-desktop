@@ -1,14 +1,14 @@
 # The interface libraries, down to putgd_ui_application.
 add_library(putgd_ui_control STATIC src/ipc/UiControl.cpp src/ipc/StdioDevice.cpp)
 target_include_directories(putgd_ui_control PUBLIC src)
-target_link_libraries(putgd_ui_control PUBLIC Qt6::Core putgd_build_options)
+target_link_libraries(putgd_ui_control PUBLIC Qt6::Core putgd_build_options putgd_strings)
 add_library(putgd_ui_supervisor STATIC src/app/UiProcessController.cpp)
 target_link_libraries(putgd_ui_supervisor PUBLIC putgd_ui_control putgd_build_identity putgd_log)
 # The session.sock request/reply envelope and deadlines, Core-only, so the
 # resident's own --upload client never brings QtNetwork into the resident.
 add_library(putgd_session_protocol STATIC src/client/SessionProtocol.cpp)
 target_include_directories(putgd_session_protocol PUBLIC src)
-target_link_libraries(putgd_session_protocol PUBLIC Qt6::Core putgd_build_options)
+target_link_libraries(putgd_session_protocol PUBLIC Qt6::Core putgd_build_options putgd_strings)
 add_library(putgd_client STATIC src/client/SessionClient.cpp)
 target_include_directories(putgd_client PUBLIC src)
 target_link_libraries(putgd_client PUBLIC putgd_session_protocol Qt6::Core putgd_build_options)
@@ -20,10 +20,10 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 add_library(putgd_ui_state STATIC src/ui/ViewState.cpp)
 target_include_directories(putgd_ui_state PUBLIC src)
-target_link_libraries(putgd_ui_state PUBLIC Qt6::Core putgd_build_options)
+target_link_libraries(putgd_ui_state PUBLIC Qt6::Core putgd_build_options putgd_strings)
 add_library(putgd_visual STATIC src/ui/Ui.cpp src/ui/Dialog.cpp src/ui/RoundedBox.cpp src/ui/IconArt.cpp src/ui/Theme.cpp src/ui/WindowButtons.cpp)
 target_include_directories(putgd_visual PUBLIC src)
-target_link_libraries(putgd_visual PUBLIC Qt6::Widgets putgd_build_options)
+target_link_libraries(putgd_visual PUBLIC Qt6::Widgets putgd_build_options putgd_strings)
 # Links and folders opened on the host (#326): the desktop portal and the file
 # manager over D-Bus, else a launcher with the host's environment. The resident
 # and putgd-ui share it.
@@ -107,7 +107,7 @@ target_link_libraries(putgd_ui PUBLIC putgd_core putgd_client putgd_ui_state put
 # matches, kept here for the same reason (no widgets, unit-testable alone).
 add_library(putgd_quick_redact STATIC src/editor/QuickRedact.cpp src/editor/FalseAlarmReport.cpp)
 target_include_directories(putgd_quick_redact PUBLIC src)
-target_link_libraries(putgd_quick_redact PUBLIC Qt6::Gui putgd_build_options)
+target_link_libraries(putgd_quick_redact PUBLIC Qt6::Gui putgd_build_options putgd_strings)
 add_library(putgd_editor STATIC src/editor/EditDocument.cpp src/editor/EditorCommands.cpp src/editor/EditorCanvas.cpp src/editor/HighlightFilter.cpp src/editor/TextLayer.cpp)
 target_include_directories(putgd_editor PUBLIC src)
 target_link_libraries(putgd_editor PUBLIC Qt6::Widgets putgd_build_options putgd_visual putgd_capture_style_render putgd_quick_redact)

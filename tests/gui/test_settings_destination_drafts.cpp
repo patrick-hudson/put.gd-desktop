@@ -16,6 +16,8 @@
 #include <QRandomGenerator>
 #include <QContextMenuEvent>
 #include <QMenu>
+#include <QInputDialog>
+#include <QTimer>
 // Removing destinations, restored drafts and checkpoints, routes, and the R2, uploader and help
 // forms: the second half of the destination edits (split from test_settings_destinations.cpp, #2265).
 class SettingsGui:public SettingsGuiFixture {
@@ -704,6 +706,40 @@ private slots:
   QCOMPARE(moved()["settings"].toObject()["accountId"].toString(),QString("0123456789abcdef0123456789abcdef"));
   QCOMPARE(r2::s3Settings(moved()["settings"].toObject())["endpoint"],settings["endpoint"]);
   QVERIFY(!move->isVisibleTo(&window));
+ }
+ // An import names a destination Add destination just created (it still has the name Add destination gave it); a name
+ // set since stays. Decided by that state, never by comparing the field with the catalog's default name.
+ void customUploaderImportNamesOnlyAFreshDestination(){
+  QTemporaryDir dir;CredentialStore secrets;ProviderRegistry registry;
+  registry.add("s3",std::make_shared<S3Provider>(secrets));registry.add("custom-http",std::make_shared<HttpUploaderProvider>(secrets));
+  SettingsService service(dir.filePath("config.json"),[&](auto id,auto values){return registry.validate(id,values);},nullptr,[&](auto id,auto reference){return registry.validateCredentials(id,reference);});
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);fixture.setup.setNamedCredentials(http::namedCredentials);
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* addMenu=window.findChild<QMenu*>("destinationAddMenu");QVERIFY(addMenu);
+  QAction* custom=nullptr;for(auto* action:addMenu->findChildren<QAction*>())if(action->data().toString()=="custom-http")custom=action;
+  QVERIFY(custom);
+  // Add destination asks for the name, offering the type's own: accepted as offered here, typed below.
+  const auto answer=[](const QString& typed){QTimer::singleShot(0,[typed]{for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QInputDialog*>(widget);dialog&&dialog->isVisible()){if(!typed.isNull())dialog->setTextValue(typed);dialog->accept();}});};
+  answer({});custom->trigger();
+  auto* label=window.findChild<QLineEdit*>("destinationLabel");QVERIFY(label);
+  const auto offered=std::find_if(SettingsWindow::destinationTypes().cbegin(),SettingsWindow::destinationTypes().cend(),[](const auto& type){return type.id=="custom-http";})->defaultName;
+  PUTGD_TRY_COMPARE(label->text(),offered);
+  auto* panel=window.findChild<CustomUploaderPanel*>("customUploaderEditor");PUTGD_TRY_VERIFY(panel&&panel->isVisible());
+  const auto file=[](const char* name){return QByteArray("{\"Version\":\"16.1.0\",\"Name\":\"")+name+"\",\"DestinationType\":\"FileUploader\",\"RequestMethod\":\"POST\",\"RequestURL\":\"https://media.example.test/upload\",\"Body\":\"MultipartFormData\",\"FileFormName\":\"file\",\"URL\":\"{json:url}\"}";};
+  QVERIFY(!panel->importBytes(file("Lab media")));
+  QCOMPARE(label->text(),QString("Lab media"));
+  // Named now: a second import keeps it, and so does one after the person types the default name back.
+  QVERIFY(!panel->importBytes(file("Other media")));
+  QCOMPARE(label->text(),QString("Lab media"));
+  label->setText(offered);
+  QVERIFY(!panel->importBytes(file("Third media")));
+  QCOMPARE(label->text(),offered);
+  // A name typed in the Add destination dialog stays too.
+  answer(QStringLiteral("My uploader"));custom->trigger();
+  PUTGD_TRY_COMPARE(label->text(),QString("My uploader"));
+  QVERIFY(!panel->importBytes(file("Fourth media")));
+  QCOMPARE(label->text(),QString("My uploader"));
  }
  void customUploaderImportKeepsItsTokenOutOfSettingsAndCheckpoints(){
   const QByteArray token="PUTGD-SYNTHETIC-GUI-TOKEN-0123456789abcdef";

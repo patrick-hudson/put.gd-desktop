@@ -11,6 +11,7 @@
 #include <QRadioButton>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
+#include "putgd/strings/settings.h"
 
 namespace putgd {
 namespace {
@@ -40,8 +41,8 @@ void DropboxPanel::build(const RowBuilder& row, const RowBuilder& credentialRow)
 
     // Account card: Dropbox OAuth2 PKCE browser sign-in (App folder, no app secret).
     accountForm_ = PreferenceRows::card(
-        page, QStringLiteral("Account"),
-        QStringLiteral("Sign in with Dropbox to upload into put.gd's dedicated App folder (/Apps/put.gd)."));
+        page, putgd::strings::settings::dropbox_panel::account(),
+        putgd::strings::settings::dropbox_panel::sign_in_with_dropbox_to());
     accountForm_->parentWidget()->setObjectName(QStringLiteral("dropboxAccountSection"));
 
     auto* accountBox = new QWidget(this);
@@ -50,18 +51,18 @@ void DropboxPanel::build(const RowBuilder& row, const RowBuilder& credentialRow)
     accountColumn->setContentsMargins(0, 0, 0, 0);
     accountColumn->setSpacing(space(Space::s));
 
-    accountStatus_ = new QLabel(QStringLiteral("Signed out"), accountBox);
+    accountStatus_ = new QLabel(putgd::strings::settings::dropbox_panel::out(), accountBox);
     accountStatus_->setObjectName(QStringLiteral("dropboxAccountStatus"));
     accountStatus_->setWordWrap(true);
     accountStatus_->setTextFormat(Qt::PlainText);
-    accountStatus_->setAccessibleName(QStringLiteral("Dropbox account"));
+    accountStatus_->setAccessibleName(putgd::strings::settings::dropbox_panel::dropbox_account());
     accountStatus_->setProperty("uiStatus", true);
     accountStatus_->setProperty("preferenceNote", true);
     Ui::role(accountStatus_, "secondary");
     accountColumn->addWidget(accountStatus_);
 
     clientRequirementHint_ = new QLabel(
-        QStringLiteral("Add a Dropbox App key under Credentials below before signing in."),
+        putgd::strings::settings::dropbox_panel::add_a_dropbox_app_key(),
         accountBox);
     clientRequirementHint_->setObjectName(QStringLiteral("dropboxClientRequiredHint"));
     clientRequirementHint_->setWordWrap(true);
@@ -72,14 +73,14 @@ void DropboxPanel::build(const RowBuilder& row, const RowBuilder& credentialRow)
 
     auto* buttons = new QHBoxLayout;
     buttons->setSpacing(space(Space::s));
-    signInButton_ = new QPushButton(QString::fromUtf8("Sign in with Dropbox…"), accountBox);
+    signInButton_ = new QPushButton(putgd::strings::settings::dropbox_panel::sign_in_with_dropbox(), accountBox);
     signInButton_->setObjectName(QStringLiteral("dropboxSignIn"));
     Ui::role(signInButton_, "primary");
-    cancelSignIn_ = new QPushButton(QStringLiteral("Cancel sign-in"), accountBox);
+    cancelSignIn_ = new QPushButton(putgd::strings::settings::dropbox_panel::cancel_sign_in(), accountBox);
     cancelSignIn_->setObjectName(QStringLiteral("dropboxCancelSignIn"));
-    retryBrowser_ = new QPushButton(QStringLiteral("Open browser again"), accountBox);
+    retryBrowser_ = new QPushButton(putgd::strings::settings::dropbox_panel::open_browser_again(), accountBox);
     retryBrowser_->setObjectName(QStringLiteral("dropboxRetryBrowser"));
-    signOutButton_ = new QPushButton(QStringLiteral("Sign out"), accountBox);
+    signOutButton_ = new QPushButton(putgd::strings::settings::dropbox_panel::sign_out(), accountBox);
     signOutButton_->setObjectName(QStringLiteral("dropboxSignOut"));
     for (auto* button : {signInButton_, cancelSignIn_, retryBrowser_, signOutButton_}) {
         button->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
@@ -88,7 +89,7 @@ void DropboxPanel::build(const RowBuilder& row, const RowBuilder& credentialRow)
     buttons->addStretch(1);
     accountColumn->addLayout(buttons);
 
-    customClientToggle_ = new QPushButton(QStringLiteral("Use your own App key"), accountBox);
+    customClientToggle_ = new QPushButton(putgd::strings::settings::dropbox_panel::use_your_own_app_key(), accountBox);
     customClientToggle_->setObjectName(QStringLiteral("dropboxUseCustomClient"));
     customClientToggle_->setFlat(true);
     customClientToggle_->setCheckable(true);
@@ -96,7 +97,7 @@ void DropboxPanel::build(const RowBuilder& row, const RowBuilder& credentialRow)
     accountColumn->addWidget(customClientToggle_, 0, Qt::AlignLeft);
 
     auto* scopeNote = new QLabel(
-        QStringLiteral("Sign in opens Dropbox in your browser with PKCE (no app secret) and accesses only put.gd's App folder (/Apps/put.gd). Tokens stay in your keychain or session memory."),
+        putgd::strings::settings::dropbox_panel::sign_in_opens_dropbox_in(),
         accountBox);
     scopeNote->setObjectName(QStringLiteral("dropboxScopeNote"));
     scopeNote->setWordWrap(true);
@@ -105,7 +106,7 @@ void DropboxPanel::build(const RowBuilder& row, const RowBuilder& credentialRow)
     Ui::role(scopeNote, "muted");
     accountColumn->addWidget(scopeNote);
 
-    row(accountForm_, QStringLiteral("Dropbox account"), accountBox, {});
+    row(accountForm_, putgd::strings::settings::dropbox_panel::dropbox_account(), accountBox, {});
 
     connect(signInButton_, &QPushButton::clicked, this, &DropboxPanel::signInRequested);
     connect(cancelSignIn_, &QPushButton::clicked, this, &DropboxPanel::cancelSignInRequested);
@@ -118,7 +119,7 @@ void DropboxPanel::build(const RowBuilder& row, const RowBuilder& credentialRow)
     });
 
     // Where files go card: App folder root + subfolders, Refresh, New folder…
-    folderForm_ = PreferenceRows::card(page, QStringLiteral("Where files go"));
+    folderForm_ = PreferenceRows::card(page, putgd::strings::settings::dropbox_panel::where_files_go());
     folderForm_->parentWidget()->setObjectName(QStringLiteral("dropboxFolderSection"));
 
     auto* folderBox = new QWidget(this);
@@ -129,28 +130,28 @@ void DropboxPanel::build(const RowBuilder& row, const RowBuilder& credentialRow)
 
     folderCombo_ = Ui::choiceBox(folderBox);
     folderCombo_->setObjectName(QStringLiteral("dropboxFolder"));
-    folderCombo_->setAccessibleName(QStringLiteral("Upload folder"));
+    folderCombo_->setAccessibleName(putgd::strings::settings::dropbox_panel::upload_folder());
     folderLine->addWidget(folderCombo_, 1);
 
     refreshFolders_ = new QPushButton(folderBox);
     refreshFolders_->setObjectName(QStringLiteral("dropboxRefreshFolders"));
-    refreshFolders_->setAccessibleName(QStringLiteral("Refresh folders"));
+    refreshFolders_->setAccessibleName(putgd::strings::settings::dropbox_panel::refresh_folders());
     refreshFolders_->setIcon(Ui::icon("refresh"));
     refreshFolders_->setFixedSize(Ui::scaled(36), Ui::scaled(36));
     refreshFolders_->setProperty("uiIconBase", QSize(20, 20));
     refreshFolders_->setIconSize(QSize(Ui::scaled(20), Ui::scaled(20)));
     refreshFolders_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
-    refreshFolders_->setToolTip(QStringLiteral("Reload subfolders inside your Dropbox App folder"));
+    refreshFolders_->setToolTip(putgd::strings::settings::dropbox_panel::reload_subfolders_inside_your_dropbox());
     folderLine->addWidget(refreshFolders_);
 
-    createFolder_ = new QPushButton(QString::fromUtf8("New folder…"), folderBox);
+    createFolder_ = new QPushButton(putgd::strings::settings::dropbox_panel::folder(), folderBox);
     createFolder_->setObjectName(QStringLiteral("dropboxCreateFolder"));
     createFolder_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
-    createFolder_->setToolTip(QStringLiteral("Create a new subfolder inside /Apps/put.gd"));
+    createFolder_->setToolTip(putgd::strings::settings::dropbox_panel::create_a_subfolder_inside_apps());
     folderLine->addWidget(createFolder_);
 
-    auto* folderRow = row(folderForm_, QStringLiteral("Upload folder"), folderBox,
-                          QStringLiteral("Shows your App folder (/Apps/put.gd) and its subfolders. Select New folder… to organize uploads into a subfolder."));
+    auto* folderRow = row(folderForm_, putgd::strings::settings::dropbox_panel::upload_folder(), folderBox,
+                          putgd::strings::settings::dropbox_panel::shows_your_app_folder_apps());
     folderRow->setProperty("preferenceStacked", true);
 
     connect(folderCombo_, &QComboBox::activated, this, [this](int idx) {
@@ -164,21 +165,21 @@ void DropboxPanel::build(const RowBuilder& row, const RowBuilder& credentialRow)
     connect(createFolder_, &QPushButton::clicked, this, &DropboxPanel::createFolderRequested);
 
     // Links card: Share link vs Keep private (upload only).
-    linksForm_ = PreferenceRows::card(page, QStringLiteral("Links"));
+    linksForm_ = PreferenceRows::card(page, putgd::strings::settings::dropbox_panel::links());
     linksForm_->parentWidget()->setObjectName(QStringLiteral("dropboxLinksSection"));
 
-    shareRadio_ = new QRadioButton(QStringLiteral("Create a share link"), this);
+    shareRadio_ = new QRadioButton(putgd::strings::settings::dropbox_panel::create_a_share_link(), this);
     shareRadio_->setObjectName(QStringLiteral("dropboxCreateShareLink"));
-    privateRadio_ = new QRadioButton(QStringLiteral("Keep private (upload only)"), this);
+    privateRadio_ = new QRadioButton(putgd::strings::settings::dropbox_panel::keep_upload_only(), this);
     privateRadio_->setObjectName(QStringLiteral("dropboxKeepPrivate"));
 
     linksForm_->addRow(PreferenceRows::radio(
         shareRadio_,
-        QStringLiteral("Anyone with the link can view the file in Dropbox. Link copying follows Settings → Save & share → After uploading."),
+        putgd::strings::settings::dropbox_panel::anyone_with_the_link_can(),
         {}));
     linksForm_->addRow(PreferenceRows::radio(
         privateRadio_,
-        QStringLiteral("No share link is created and the clipboard stays unchanged."),
+        putgd::strings::settings::dropbox_panel::no_share_link_is_created(),
         {}));
 
     connect(shareRadio_, &QRadioButton::clicked, this, [this] {
@@ -213,19 +214,19 @@ void DropboxPanel::build(const RowBuilder& row, const RowBuilder& credentialRow)
     appKeyInput_ = new QLineEdit(clientBox);
     appKeyInput_->setObjectName(QStringLiteral("dropboxAppKey"));
     appKeyInput_->setEchoMode(QLineEdit::Password);
-    appKeyInput_->setPlaceholderText(QStringLiteral("Enter a Dropbox App key"));
-    appKeyInput_->setAccessibleName(QStringLiteral("Dropbox App key"));
+    appKeyInput_->setPlaceholderText(putgd::strings::settings::dropbox_panel::enter_a_dropbox_app_key());
+    appKeyInput_->setAccessibleName(putgd::strings::settings::dropbox_panel::dropbox_app_key());
     clientLayout->addWidget(appKeyInput_, 1);
 
-    clearClientButton_ = new QPushButton(QStringLiteral("Clear"), clientBox);
+    clearClientButton_ = new QPushButton(putgd::strings::settings::dropbox_panel::clear(), clientBox);
     clearClientButton_->setObjectName(QStringLiteral("dropboxClearClient"));
-    clearClientButton_->setAccessibleName(QStringLiteral("Clear custom App key"));
+    clearClientButton_->setAccessibleName(putgd::strings::settings::dropbox_panel::clear_custom_app_key());
     clearClientButton_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     clientLayout->addWidget(clearClientButton_);
 
     auto* credRow = credentialRow(
-        nullptr, QStringLiteral("App key"), clientBox,
-        QStringLiteral("Optional public-client App key from the Dropbox App Console (App folder access, PKCE — no app secret needed). Kept in your keychain or session memory only; never saved in settings."));
+        nullptr, putgd::strings::settings::dropbox_panel::app_key(), clientBox,
+        putgd::strings::settings::dropbox_panel::optional_client_app_key_from());
     credentialRows_.append(credRow);
 
     clientFeedback_ = new QLabel(credRow);
@@ -352,8 +353,8 @@ void DropboxPanel::setStored(bool clientStored, bool sessionStored, bool known) 
     storedKnown_ = known;
     if (appKeyInput_) {
         appKeyInput_->setPlaceholderText(clientStored
-            ? QStringLiteral("Enter a new Dropbox App key to replace it")
-            : QStringLiteral("Enter a Dropbox App key"));
+            ? putgd::strings::settings::dropbox_panel::enter_a_dropbox_app_key_2()
+            : putgd::strings::settings::dropbox_panel::enter_a_dropbox_app_key());
     }
     sync();
 }
@@ -389,12 +390,12 @@ void DropboxPanel::validateClientInput() {
         clientProblem_.clear();
         if (clientFeedback_) {
             Ui::role(clientFeedback_, "success");
-            clientFeedback_->setText(QStringLiteral("Dropbox App key ready — select Save to keychain or Use for this session."));
+            clientFeedback_->setText(putgd::strings::settings::dropbox_panel::dropbox_app_key_ready_select());
             clientFeedback_->show();
         }
     } else {
         clientValid_ = false;
-        clientProblem_ = QStringLiteral("Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens).");
+        clientProblem_ = putgd::strings::settings::dropbox_panel::enter_a_valid_dropbox_app();
         if (clientFeedback_) {
             Ui::role(clientFeedback_, "error");
             clientFeedback_->setText(clientProblem_);
@@ -456,7 +457,7 @@ void DropboxPanel::setNotice(const QString& text, bool warning) {
 }
 
 QString DropboxPanel::testLabel() const {
-    return shareByDefault_ ? QStringLiteral("Test upload and link") : QStringLiteral("Test upload");
+    return shareByDefault_ ? putgd::strings::settings::dropbox_panel::test_upload_link() : putgd::strings::settings::dropbox_panel::test_upload();
 }
 
 void DropboxPanel::rebuildFolderItems() {
@@ -464,7 +465,7 @@ void DropboxPanel::rebuildFolderItems() {
     const QSignalBlocker block(folderCombo_);
     folderCombo_->clear();
 
-    folderCombo_->addItem(QStringLiteral("App folder (/Apps/put.gd)"), QStringLiteral(""));
+    folderCombo_->addItem(putgd::strings::settings::dropbox_panel::app_folder_apps_put_gd(), QStringLiteral(""));
     folderCombo_->setItemData(0, QStringLiteral(""), dropboxFolderNameRole);
 
     bool foundSelected = folderPath_.isEmpty();
@@ -505,25 +506,25 @@ void DropboxPanel::sync() {
     QString statusText;
     switch (signIn_) {
     case SignIn::Starting:
-        statusText = QString::fromUtf8("Opening Dropbox sign-in…");
+        statusText = putgd::strings::settings::dropbox_panel::opening_dropbox_sign_in();
         break;
     case SignIn::Waiting:
-        statusText = QStringLiteral("Finish signing in to Dropbox in your browser, then allow access.");
+        statusText = putgd::strings::settings::dropbox_panel::finish_signing_in_to_dropbox();
         break;
     case SignIn::BrowserFailed:
-        statusText = QStringLiteral("Couldn't open the default browser for Dropbox sign-in.");
+        statusText = putgd::strings::settings::dropbox_panel::couldnt_open_the_browser_dropbox();
         break;
     case SignIn::Idle:
-        if (!signedIn) statusText = QStringLiteral("Signed out");
-        else if (!accountName_.isEmpty()) statusText = QStringLiteral("Signed in as ") + accountName_;
-        else if (!accountId_.isEmpty()) statusText = QStringLiteral("Signed in as ") + accountId_;
-        else statusText = QStringLiteral("Signed in");
+        if (!signedIn) statusText = putgd::strings::settings::dropbox_panel::out();
+        else if (!accountName_.isEmpty()) statusText = putgd::strings::settings::dropbox_panel::signed_in_as(accountName_);
+        else if (!accountId_.isEmpty()) statusText = putgd::strings::settings::dropbox_panel::signed_in_as(accountId_);
+        else statusText = putgd::strings::settings::dropbox_panel::in();
         break;
     }
     accountStatus_->setText(statusText);
 
     clientRequirementHint_->setVisible(!signingIn && !hasClient && !signedIn);
-    signInButton_->setText(signedIn ? QString::fromUtf8("Sign in again…") : QString::fromUtf8("Sign in with Dropbox…"));
+    signInButton_->setText(signedIn ? putgd::strings::settings::dropbox_panel::sign_in_again() : putgd::strings::settings::dropbox_panel::sign_in_with_dropbox());
     signInButton_->setVisible(!signingIn);
     signInButton_->setEnabled(!busy_ && hasClient);
 
@@ -532,8 +533,8 @@ void DropboxPanel::sync() {
 
     retryBrowser_->setVisible(signIn_ == SignIn::BrowserFailed || (signIn_ == SignIn::Waiting && signInUrl_.isValid()));
     retryBrowser_->setEnabled(signInUrl_.isValid());
-    retryBrowser_->setText(signIn_ == SignIn::Waiting ? QStringLiteral("Open browser again")
-                                                      : QStringLiteral("Try opening browser again"));
+    retryBrowser_->setText(signIn_ == SignIn::Waiting ? putgd::strings::settings::dropbox_panel::open_browser_again()
+                                                      : putgd::strings::settings::dropbox_panel::opening_browser_again());
 
     signOutButton_->setVisible(signedIn && !signingIn);
     signOutButton_->setEnabled(!busy_);

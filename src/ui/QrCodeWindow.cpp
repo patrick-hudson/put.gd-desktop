@@ -9,6 +9,8 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <cmath>
+#include "putgd/strings/core.h"
+#include "putgd/strings/ui.h"
 namespace putgd {
 using Ui::Space;using Ui::space;
 namespace {
@@ -18,7 +20,7 @@ class QrCodeView final:public QWidget {
 public:
  QrCodeView(const qr::Matrix& matrix,QWidget* parent):QWidget(parent),matrix_(matrix) {
   setMinimumSize(qr::windowArea,qr::windowArea);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
-  setAccessibleName("QR code of the link");setAttribute(Qt::WA_OpaquePaintEvent);
+  setAccessibleName(putgd::strings::ui::qr_code_window::qr_code_of_the_link());setAttribute(Qt::WA_OpaquePaintEvent);
  }
  QSize sizeHint() const override {return {qr::windowArea,qr::windowArea};}
  // Device pixels a side the code may use, and pixels per module in them.
@@ -38,7 +40,7 @@ private:
 };
 }
 QrCodeWindow::QrCodeWindow(const QString& historyId,const QString& name,const QString& url,Actions actions,QWidget* parent):QDialog(parent),historyId_(historyId),name_(name),actions_(std::move(actions)) {
- setObjectName("historyQrCode");setAttribute(Qt::WA_DeleteOnClose);setWindowTitle("QR code: "+name+" — put.gd");Ui::styleWindow(*this);
+ setObjectName("historyQrCode");setAttribute(Qt::WA_DeleteOnClose);setWindowTitle(putgd::strings::core::window::title(putgd::strings::ui::qr_code_window::title(name)));Ui::styleWindow(*this);
  const auto error=qr::encode(url.toUtf8(),matrix_);
  auto* box=new QVBoxLayout(this);box->setContentsMargins(space(Space::l),space(Space::l),space(Space::l),space(Space::l));box->setSpacing(space(Space::m));
  auto* title=Ui::label(name,"sectionTitle",this);title->setObjectName("historyQrTitle");box->addWidget(title);
@@ -48,9 +50,9 @@ QrCodeWindow::QrCodeWindow(const QString& historyId,const QString& name,const QS
  status_=Ui::label({},"meta",this);status_->setObjectName("historyQrStatus");status_->setWordWrap(true);status_->hide();box->addWidget(status_);
  if(error)Ui::feedback(status_,error.message,true);
  auto* buttons=new QHBoxLayout;buttons->setSpacing(space(Space::s));
- copy_=new QPushButton(Ui::icon("copy"),"Copy image",this);copy_->setObjectName("historyQrCopy");copy_->setToolTip("Copy the QR code as a 1,024 px PNG");
- save_=new QPushButton(Ui::icon("download"),"Save…",this);save_->setObjectName("historyQrSave");save_->setToolTip("Save the QR code as a 1,024 px PNG");save_->setAccessibleName("Save QR code…");
- auto* close=new QPushButton("Close",this);close->setObjectName("historyQrClose");close->setDefault(true);
+ copy_=new QPushButton(Ui::icon("copy"),putgd::strings::ui::qr_code_window::copy_image(),this);copy_->setObjectName("historyQrCopy");copy_->setToolTip(putgd::strings::ui::qr_code_window::copy_the_qr_code_as());
+ save_=new QPushButton(Ui::icon("download"),putgd::strings::ui::qr_code_window::save(),this);save_->setObjectName("historyQrSave");save_->setToolTip(putgd::strings::ui::qr_code_window::save_the_qr_code_as());save_->setAccessibleName(putgd::strings::ui::qr_code_window::save_qr_code());
+ auto* close=new QPushButton(putgd::strings::ui::qr_code_window::close(),this);close->setObjectName("historyQrClose");close->setDefault(true);
  for(auto* button:{copy_,save_}){button->setEnabled(!error);buttons->addWidget(button);}
  buttons->addStretch();buttons->addWidget(close);box->addLayout(buttons);
  chooser_=new FileDialog(this);
@@ -66,17 +68,17 @@ void QrCodeWindow::copyImage() {
  actions_.copy([g=QPointer<QrCodeWindow>(this)](Error e,QJsonObject result){
   if(!g)return;g->copy_->setEnabled(true);g->last_={{"action","copy"},{"copyStatus",result["copyStatus"].toString(e?"failed":"copied")}};if(e)g->last_["error"]=e.code;
   const auto status=g->last_["copyStatus"].toString();
-  Ui::feedback(g->status_,e?e.message:status=="suppressed"?"Not copied because your clipboard changed.":"QR code copied.",bool(e)||status!="copied");
+  Ui::feedback(g->status_,e?e.message:status=="suppressed"?putgd::strings::ui::qr_code_window::not_copied_because_your_clipboard():putgd::strings::ui::qr_code_window::qr_code_copied(),bool(e)||status!="copied");
  });
 }
 void QrCodeWindow::saveImage() {
  if(!actions_.save||chooser_->isOpen())return;
- auto file=name_;const auto dot=file.lastIndexOf('.');if(dot>0)file.truncate(dot);if(file.isEmpty())file="link";
- chooseSave(file+" QR code.png");
+ auto file=name_;const auto dot=file.lastIndexOf('.');if(dot>0)file.truncate(dot);
+ chooseSave(file.isEmpty()?putgd::strings::ui::qr_code_window::file_name_link():putgd::strings::ui::qr_code_window::file_name(file));
 }
 void QrCodeWindow::chooseSave(const QString& path){
  const QFileInfo target(path);
- chooser_->open({FileDialog::Mode::Save,"Save QR code — put.gd",target.absolutePath(),target.fileName(),{{"PNG image",{"*.png"}}}},[g=QPointer<QrCodeWindow>(this)](const FileDialog::Result& chosen){
+ chooser_->open({FileDialog::Mode::Save,putgd::strings::core::window::title(putgd::strings::ui::qr_code_window::save_qr_code_topic()),target.absolutePath(),target.fileName(),{{putgd::strings::ui::qr_code_window::png_image(),{"*.png"}}}},[g=QPointer<QrCodeWindow>(this)](const FileDialog::Result& chosen){
   if(!g)return;
   if(chosen.failed()){Ui::feedback(g->status_,chosen.error,true);return;}
   if(!chosen.chosen())return;
@@ -85,7 +87,7 @@ void QrCodeWindow::chooseSave(const QString& path){
   g->save_->setEnabled(false);
   g->actions_.save(path,confirmed,[g](Error e,QJsonObject result){
    if(!g)return;g->save_->setEnabled(true);g->last_={{"action","save"},{"saved",!e}};if(e)g->last_["error"]=e.code;else g->last_["path"]=result["path"];
-   Ui::feedback(g->status_,e?e.message:"QR code saved.",bool(e));
+   Ui::feedback(g->status_,e?e.message:putgd::strings::ui::qr_code_window::qr_code_saved(),bool(e));
   });
  });
 }

@@ -176,6 +176,27 @@ private slots:
   QFile js(userDir(f)+"/extension.js");QVERIFY(js.open(QIODevice::ReadOnly));QCOMPARE(js.readAll(),QByteArray("// mine"));
   QVERIFY(f.writes.isEmpty());
  }
+ // The same version with any bundled file changed refreshes the copy: a catalog-only change touches strings.js alone.
+ void changedBundleFileRefreshesTheCopy(){
+  Fixture f;const auto dir=bundle(f);write(dir+"/strings.js","export const STRINGS = {a: 'old'};");runExtensionSetup(f.inputs(dir));
+  const auto read=[&](const QString& name){QFile file(userDir(f)+"/"+name);return file.open(QIODevice::ReadOnly)?file.readAll():QByteArray();};
+  QCOMPARE(read("strings.js"),QByteArray("export const STRINGS = {a: 'old'};"));
+  write(dir+"/strings.js","export const STRINGS = {a: 'new'};");
+  runExtensionSetup(f.inputs(dir));
+  QCOMPARE(read("strings.js"),QByteArray("export const STRINGS = {a: 'new'};"));QCOMPARE(read("extension.js"),QByteArray("// v"));
+  // metadata.json alone, at the same version.
+  write(dir+"/metadata.json","{\"uuid\":\"putgd@put.gd\",\"version\":19,\"name\":\"put.gd\"}");
+  runExtensionSetup(f.inputs(dir));
+  QVERIFY(read("metadata.json").contains("\"name\""));
+  // A file the bundle gained.
+  write(dir+"/stylesheet.css","/* new */");
+  runExtensionSetup(f.inputs(dir));
+  QCOMPARE(read("stylesheet.css"),QByteArray("/* new */"));
+  // Nothing changed: nothing is copied again.
+  const auto before=QFileInfo(userDir(f)+"/strings.js").lastModified();
+  runExtensionSetup(f.inputs(dir));
+  QCOMPARE(QFileInfo(userDir(f)+"/strings.js").lastModified(),before);
+ }
  void editedOwnedCopyCountsAsForeign(){
   Fixture f;const auto dir=bundle(f);runExtensionSetup(f.inputs(dir));f.writes.clear();
   write(userDir(f)+"/extension.js","// edited by hand");

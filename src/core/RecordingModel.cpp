@@ -5,6 +5,7 @@
 #include <QUuid>
 #include <algorithm>
 #include <cmath>
+#include "putgd/strings/core.h"
 
 namespace putgd {
 namespace {
@@ -154,10 +155,10 @@ Error checkTransition(RecordingState state, const QString& command) {
         {"overlay", {S::Ready, S::Starting, S::Recording, S::Paused}},
         // The ready bar's audio toggles (#1364): what the clip records is fixed at Record.
         {"audio", {S::Ready}}};
-    if (!allowed.contains(command)) return {"unknown_method", "Unknown recording command", {}};
+    if (!allowed.contains(command)) return {"unknown_method", putgd::strings::core::recording_model::unknown_recording_command(), {}};
     const auto name = stateName(state);
-    if (!allowed[command].contains(state)) return {"recording_state", command == QLatin1String("audio") ? QStringLiteral("Audio sources can only be changed before recording starts. This recording is %1.").arg(name)
-                                                                                                         : QStringLiteral("Cannot %1 a recording that is %2").arg(command, name), {{"state", name}, {"command", command}}};
+    if (!allowed[command].contains(state)) return {"recording_state", command == QLatin1String("audio") ? putgd::strings::core::recording_model::audio_sources_can_only_be(name)
+                                                                                                         : putgd::strings::core::recording_model::cannot_command_a_recording_that(command, name), {{"state", name}, {"command", command}}};
     return {};
 }
 QString phaseName(HelperPhase phase) {
@@ -214,65 +215,65 @@ Error checkHelperCommand(HelperPhase phase, const QString& command) {
         {"savedCopy", prepared},
         {"notice", prepared},
         {"click", prepared}};
-    if (!accepted.contains(command)) return {"unknown_method", "Unknown recording helper command", {}};
-    if (!accepted[command].contains(phase)) return {"recording_state", QStringLiteral("The recording helper cannot %1 while %2").arg(command, phaseName(phase)), {{"phase", phaseName(phase)}, {"command", command}}};
+    if (!accepted.contains(command)) return {"unknown_method", putgd::strings::core::recording_model::unknown_recording_helper_command(), {}};
+    if (!accepted[command].contains(phase)) return {"recording_state", putgd::strings::core::recording_model::the_recording_helper_cannot_command(command, phaseName(phase)), {{"phase", phaseName(phase)}, {"command", command}}};
     return {};
 }
 Error parseTarget(const QJsonValue& value, RecordingTarget& out) {
-    if (!value.isObject()) return invalid("A recording target must be an object", "target");
+    if (!value.isObject()) return invalid(putgd::strings::core::recording_model::a_recording_target_must_be(), "target");
     const auto object = value.toObject();
-    if (!knownKeys(object, {"kind", "identity", "rect"})) return invalid("Unknown recording target field", "target");
+    if (!knownKeys(object, {"kind", "identity", "rect"})) return invalid(putgd::strings::core::recording_model::unknown_recording_target_field(), "target");
     RecordingTarget target;
     target.kind = object["kind"].toString();
-    if (!targetKinds().contains(target.kind)) return invalid("Target kind must be monitor, desktop, region or window", "target.kind");
+    if (!targetKinds().contains(target.kind)) return invalid(putgd::strings::core::recording_model::target_kind_must_be_monitor(), "target.kind");
     if (object.contains("identity")) {
-        if (!object["identity"].isString() || object["identity"].toString().isEmpty() || object["identity"].toString().size() > 256) return invalid("Target identity must be a nonempty string", "target.identity");
+        if (!object["identity"].isString() || object["identity"].toString().isEmpty() || object["identity"].toString().size() > 256) return invalid(putgd::strings::core::recording_model::target_identity_must_be_a(), "target.identity");
         target.identity = object["identity"].toString();
     }
     if (target.kind == "region") {
         // Without a rect the helper asks the user to drag the area; release keeps
         // the bounds in the ready state.
-        if (object.contains("rect") && !rect(object["rect"], target.rect)) return invalid("A region rect is [x, y, width, height] with positive size", "target.rect");
-    } else if (object.contains("rect")) return invalid("Only region targets take a rect", "target.rect");
+        if (object.contains("rect") && !rect(object["rect"], target.rect)) return invalid(putgd::strings::core::recording_model::a_region_rect_is_x(), "target.rect");
+    } else if (object.contains("rect")) return invalid(putgd::strings::core::recording_model::only_region_targets_take_a(), "target.rect");
     // Monitor and window identities are optional: without one the helper takes
     // the primary monitor on X11, or lets the compositor's picker choose on Wayland.
-    if ((target.kind == "desktop" || target.kind == "region") && !target.identity.isEmpty()) return invalid("Desktop and region targets take no identity", "target.identity");
+    if ((target.kind == "desktop" || target.kind == "region") && !target.identity.isEmpty()) return invalid(putgd::strings::core::recording_model::desktop_region_targets_take_no(), "target.identity");
     out = target;
     return {};
 }
 Error parseConfig(const QJsonObject& params, RecordingConfig& out) {
-    if (!knownKeys(params, {"format", "codec", "fps", "adaptiveFps", "audio", "clickHighlights", "maxEdge"})) return invalid("Unknown recording configuration field");
+    if (!knownKeys(params, {"format", "codec", "fps", "adaptiveFps", "audio", "clickHighlights", "maxEdge"})) return invalid(putgd::strings::core::recording_model::unknown_recording_configuration_field());
     RecordingConfig config;
     config.format = params["format"].toString();
-    if (!formats().contains(config.format)) return invalid("Format must be mp4, webm, gif or webp", "format");
+    if (!formats().contains(config.format)) return invalid(putgd::strings::core::recording_model::format_must_be_mp4_webm(), "format");
     const auto available = codecs(config.format);
     // A serialized config round-trips an empty codec for GIF/WebP.
     if (params.contains("codec") && !(params["codec"].isString() && params["codec"].toString().isEmpty() && available.isEmpty())) {
-        if (!params["codec"].isString() || !available.contains(params["codec"].toString())) return invalid("Codec is not valid for this format", "codec");
+        if (!params["codec"].isString() || !available.contains(params["codec"].toString())) return invalid(putgd::strings::core::recording_model::codec_is_not_valid_format(), "codec");
         config.codec = params["codec"].toString();
     } else config.codec = available.isEmpty() ? QString{} : available.first();
     qint64 fps = 30;
-    if (params.contains("fps") && !integer(params["fps"], 1, 60, &fps)) return invalid("fps must be an integer from 1 to 60", "fps");
+    if (params.contains("fps") && !integer(params["fps"], 1, 60, &fps)) return invalid(putgd::strings::core::recording_model::fps_must_be_an_integer(), "fps");
     config.fps = int(fps);
-    if (params.contains("adaptiveFps") && !params["adaptiveFps"].isBool()) return invalid("adaptiveFps must be a boolean", "adaptiveFps");
+    if (params.contains("adaptiveFps") && !params["adaptiveFps"].isBool()) return invalid(putgd::strings::core::recording_model::adaptivefps_must_be_a_boolean(), "adaptiveFps");
     config.adaptiveFps = params["adaptiveFps"].toBool(true);
     if (params.contains("audio")) {
-        if (!params["audio"].isObject() || !knownKeys(params["audio"].toObject(), {"system", "microphone", "microphoneDevice"})) return invalid("audio takes system and microphone booleans and an optional microphoneDevice", "audio");
+        if (!params["audio"].isObject() || !knownKeys(params["audio"].toObject(), {"system", "microphone", "microphoneDevice"})) return invalid(putgd::strings::core::recording_model::audio_takes_system_microphone_booleans(), "audio");
         const auto audio = params["audio"].toObject();
-        if (audio.contains("system") && !audio["system"].isBool()) return invalid("audio.system must be a boolean", "audio.system");
-        if (audio.contains("microphone") && !audio["microphone"].isBool()) return invalid("audio.microphone must be a boolean", "audio.microphone");
-        if (audio.contains("microphoneDevice") && !validMicrophoneDevice(audio["microphoneDevice"])) return invalid("audio.microphoneDevice is the name of an input device, at most 256 characters", "audio.microphoneDevice");
+        if (audio.contains("system") && !audio["system"].isBool()) return invalid(putgd::strings::core::recording_model::audio_system_must_be_a(), "audio.system");
+        if (audio.contains("microphone") && !audio["microphone"].isBool()) return invalid(putgd::strings::core::recording_model::audio_microphone_must_be_a(), "audio.microphone");
+        if (audio.contains("microphoneDevice") && !validMicrophoneDevice(audio["microphoneDevice"])) return invalid(putgd::strings::core::recording_model::audio_microphonedevice_is_the_name(), "audio.microphoneDevice");
         config.audio.system = audio["system"].toBool();
         config.audio.microphone = audio["microphone"].toBool();
         config.audio.microphoneDevice = audio["microphoneDevice"].toString();
-        if (config.silent() && config.audio.system) return invalid("GIF and WebP are silent formats, so audio can't be included.", "audio.system");
-        if (config.silent() && config.audio.microphone) return invalid("GIF and WebP are silent formats, so audio can't be included.", "audio.microphone");
+        if (config.silent() && config.audio.system) return invalid(putgd::strings::core::recording_model::gif_webp_are_silent_formats(), "audio.system");
+        if (config.silent() && config.audio.microphone) return invalid(putgd::strings::core::recording_model::gif_webp_are_silent_formats(), "audio.microphone");
     }
-    if (params.contains("clickHighlights") && !params["clickHighlights"].isBool()) return invalid("clickHighlights must be a boolean", "clickHighlights");
+    if (params.contains("clickHighlights") && !params["clickHighlights"].isBool()) return invalid(putgd::strings::core::recording_model::clickhighlights_must_be_a_boolean(), "clickHighlights");
     config.clickHighlights = params["clickHighlights"].toBool();
     if (params.contains("maxEdge")) {
         qint64 edge = 0;
-        if (!integer(params["maxEdge"], 16, 8192, &edge)) return invalid("maxEdge must be an integer from 16 to 8192", "maxEdge");
+        if (!integer(params["maxEdge"], 16, 8192, &edge)) return invalid(putgd::strings::core::recording_model::maxedge_must_be_an_integer(), "maxEdge");
         config.maxEdge = int(edge);
     }
     out = config;
@@ -289,22 +290,22 @@ bool validMicrophoneDevice(const QJsonValue& value) {
 bool monitorSourceName(const QString& name) { return name.endsWith(QStringLiteral(".monitor"), Qt::CaseInsensitive) || name == QStringLiteral("@DEFAULT_MONITOR@"); }
 namespace {
 Error validateMask(const QJsonValue& value, RecordingMask& mask, qint64 duration, const QSize& canvas) {
-    if (!value.isObject()) return invalid("A mask must be an object", "mask");
+    if (!value.isObject()) return invalid(putgd::strings::core::recording_model::a_mask_must_be_an(), "mask");
     const auto object = value.toObject();
-    if (!knownKeys(object, {"kind", "rect", "start", "end", "strength"})) return invalid("Unknown mask field", "mask");
+    if (!knownKeys(object, {"kind", "rect", "start", "end", "strength"})) return invalid(putgd::strings::core::recording_model::unknown_mask_field(), "mask");
     RecordingMask result = mask;
     result.kind = object["kind"].toString("blur");
-    if (result.kind != "blur" && result.kind != "solid") return invalid("Mask kind must be blur or solid", "mask.kind");
-    if (!rect(object["rect"], result.rect)) return invalid("A mask needs rect [x, y, width, height] with positive size", "mask.rect");
+    if (result.kind != "blur" && result.kind != "solid") return invalid(putgd::strings::core::recording_model::mask_kind_must_be_blur(), "mask.kind");
+    if (!rect(object["rect"], result.rect)) return invalid(putgd::strings::core::recording_model::a_mask_needs_rect_x(), "mask.rect");
     // Preview and export draw nothing narrower or shorter than 2 px (a blur needs a
     // neighbour), so a smaller cover would be accepted and cover nothing.
-    if (result.rect.width() < 2 || result.rect.height() < 2) return invalid("A mask must be at least 2 by 2 pixels", "mask.rect");
+    if (result.rect.width() < 2 || result.rect.height() < 2) return invalid(putgd::strings::core::recording_model::a_mask_must_be_at(), "mask.rect");
     if (!canvas.isEmpty() && (result.rect.x() < 0 || result.rect.y() < 0 || result.rect.right() >= canvas.width() || result.rect.bottom() >= canvas.height()))
-        return invalid("Mask rect must lie inside the output canvas", "mask.rect");
+        return invalid(putgd::strings::core::recording_model::mask_rect_must_lie_inside(), "mask.rect");
     if (!integer(object["start"], 0, duration, &result.start) || !integer(object["end"], 0, duration, &result.end) || result.end <= result.start)
-        return invalid("Mask start/end must be microseconds within the clip with end after start", "mask.start");
+        return invalid(putgd::strings::core::recording_model::mask_start_end_must_be(), "mask.start");
     qint64 strength = 16;
-    if (object.contains("strength") && !integer(object["strength"], 2, 64, &strength)) return invalid("Mask strength must be 2 to 64", "mask.strength");
+    if (object.contains("strength") && !integer(object["strength"], 2, 64, &strength)) return invalid(putgd::strings::core::recording_model::mask_strength_must_be_2(), "mask.strength");
     result.strength = int(strength);
     mask = result;
     return {};
@@ -315,10 +316,10 @@ Error validateCutSpan(const QJsonObject& object, qint64 duration, qint64& start,
     qint64 rawStart = 0, rawEnd = 0;
     const qint64 limit = 1LL << 50;
     if (!integer(object["start"], -limit, limit, &rawStart) || !integer(object["end"], -limit, limit, &rawEnd) || rawEnd <= rawStart)
-        return invalid("Cut start/end must be microseconds with end after start", "start");
+        return invalid(putgd::strings::core::recording_model::cut_start_end_must_be(), "start");
     start = std::clamp<qint64>(rawStart, 0, duration);
     end = std::clamp<qint64>(rawEnd, 0, duration);
-    if (end <= start) return invalid("A cut must overlap the clip", "start");
+    if (end <= start) return invalid(putgd::strings::core::recording_model::a_cut_must_overlap_the(), "start");
     return {};
 }
 // Puts [start, end) into `cuts`: every cut it overlaps or touches is absorbed
@@ -360,16 +361,16 @@ void syncHistoryFlags(RecordingEdit& edit, const RecordingEditHistory* history) 
 }
 }
 Error applyEditCommands(RecordingEdit& edit, const QJsonArray& commands, qint64 duration, const QSize& canvas, int fps, RecordingEditHistory* history) {
-    if (commands.isEmpty() || commands.size() > maximumEditCommands) return invalid("Send 1 to 100 edit commands", "commands");
+    if (commands.isEmpty() || commands.size() > maximumEditCommands) return invalid(putgd::strings::core::recording_model::send_1_to_100_edit(), "commands");
     // undo and redo step the history on their own; they never share a batch.
     for (const auto& value : commands) {
         const auto op = value.toObject()["op"].toString();
         if (op != "undo" && op != "redo") continue;
-        if (commands.size() != 1 || !knownKeys(value.toObject(), {"op"})) return invalid("undo and redo are sent alone and take no fields", "commands");
-        if (!history) return invalid("There is no edit history to step", "op");
+        if (commands.size() != 1 || !knownKeys(value.toObject(), {"op"})) return invalid(putgd::strings::core::recording_model::undo_redo_are_sent_alone(), "commands");
+        if (!history) return invalid(putgd::strings::core::recording_model::there_is_no_edit_history(), "op");
         auto& from = op == "undo" ? history->undo : history->redo;
         auto& to = op == "undo" ? history->redo : history->undo;
-        if (from.isEmpty()) return {"recording_history_empty", op == "undo" ? QStringLiteral("There is nothing to undo") : QStringLiteral("There is nothing to redo"), {{"op", op}}};
+        if (from.isEmpty()) return {"recording_history_empty", op == "undo" ? putgd::strings::core::recording_model::there_is_nothing_to_undo() : putgd::strings::core::recording_model::there_is_nothing_to_redo(), {{"op", op}}};
         RecordingEdit snapshot = from.takeLast();
         RecordingEdit left = edit;
         to.append(left);
@@ -388,55 +389,55 @@ Error applyEditCommands(RecordingEdit& edit, const QJsonArray& commands, qint64 
     auto up = [&](qint64 us) { return fps > 0 ? std::clamp<qint64>(snapUp(us, fps), 0, duration) : us; };
     auto snapMask = [&](RecordingMask& mask) { mask.start = down(mask.start); mask.end = mask.end >= duration ? duration : up(mask.end); };
     for (const auto& value : commands) {
-        if (!value.isObject()) return invalid("Each command must be an object", "commands");
+        if (!value.isObject()) return invalid(putgd::strings::core::recording_model::each_command_must_be_an(), "commands");
         const auto command = value.toObject();
         const auto op = command["op"].toString();
         if (op == "setTrim") {
-            if (!knownKeys(command, {"op", "start", "end"})) return invalid("setTrim takes start and end", "commands");
+            if (!knownKeys(command, {"op", "start", "end"})) return invalid(putgd::strings::core::recording_model::settrim_takes_start_end(), "commands");
             qint64 start = 0, end = duration;
-            if (!integer(command["start"], 0, duration, &start)) return invalid("Trim start must be microseconds within the clip", "start");
-            if (command.contains("end") && !command["end"].isNull() && !integer(command["end"], 0, duration, &end)) return invalid("Trim end must be microseconds within the clip or null", "end");
+            if (!integer(command["start"], 0, duration, &start)) return invalid(putgd::strings::core::recording_model::trim_start_must_be_microseconds(), "start");
+            if (command.contains("end") && !command["end"].isNull() && !integer(command["end"], 0, duration, &end)) return invalid(putgd::strings::core::recording_model::trim_end_must_be_microseconds(), "end");
             start = up(start);
             if (end < duration) end = down(end);
-            if (end - start < minimum) return invalid("The trimmed clip must contain at least one frame", "end");
+            if (end - start < minimum) return invalid(putgd::strings::core::recording_model::the_trimmed_clip_must_contain(), "end");
             next.trimStart = start;
             if (command.contains("end") && !command["end"].isNull() && end != duration) next.trimEnd = end; else next.trimEnd.reset();
             cutsOrTrimChanged = true;
         } else if (op == "resetTrim") {
-            if (!knownKeys(command, {"op"})) return invalid("resetTrim takes no fields", "commands");
+            if (!knownKeys(command, {"op"})) return invalid(putgd::strings::core::recording_model::resettrim_takes_no_fields(), "commands");
             next.trimStart = 0; next.trimEnd.reset();
             cutsOrTrimChanged = true;
         } else if (op == "addMask") {
-            if (!knownKeys(command, {"op", "mask"})) return invalid("addMask takes a mask", "commands");
-            if (next.masks.size() >= maximumMasks) return invalid("You can add at most 64 covers", "mask");
+            if (!knownKeys(command, {"op", "mask"})) return invalid(putgd::strings::core::recording_model::addmask_takes_a_mask(), "commands");
+            if (next.masks.size() >= maximumMasks) return invalid(putgd::strings::core::recording_model::you_can_add_at_most(), "mask");
             RecordingMask mask;
             if (auto error = validateMask(command["mask"], mask, duration, canvas)) return error;
             snapMask(mask);
             mask.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
             next.masks.append(mask);
         } else if (op == "updateMask" || op == "removeMask") {
-            if (!knownKeys(command, op == "updateMask" ? QStringList{"op", "maskId", "mask"} : QStringList{"op", "maskId"}) || !command["maskId"].isString()) return invalid("Mask commands need a maskId", "maskId");
+            if (!knownKeys(command, op == "updateMask" ? QStringList{"op", "maskId", "mask"} : QStringList{"op", "maskId"}) || !command["maskId"].isString()) return invalid(putgd::strings::core::recording_model::mask_commands_need_a_maskid(), "maskId");
             int index = -1;
             for (int i = 0; i < next.masks.size(); ++i) if (next.masks[i].id == command["maskId"].toString()) index = i;
-            if (index < 0) return {"recording_mask_unknown", "No mask has this id", {{"maskId", command["maskId"].toString()}}};
+            if (index < 0) return {"recording_mask_unknown", putgd::strings::core::recording_model::no_mask_has_id(), {{"maskId", command["maskId"].toString()}}};
             if (op == "removeMask") next.masks.removeAt(index);
             else if (auto error = validateMask(command["mask"], next.masks[index], duration, canvas)) return error;
             else snapMask(next.masks[index]);
         } else if (op == "addCut") {
-            if (!knownKeys(command, {"op", "start", "end"})) return invalid("addCut takes start and end", "commands");
+            if (!knownKeys(command, {"op", "start", "end"})) return invalid(putgd::strings::core::recording_model::addcut_takes_start_end(), "commands");
             qint64 start = 0, end = 0;
             if (auto error = validateCutSpan(command, duration, start, end)) return error;
             start = down(start);
             end = end >= duration ? duration : up(end);
             mergeCut(next.cuts, {}, start, end);
-            if (next.cuts.size() > maximumCuts) return invalid("You can add at most 64 cuts", "start");
+            if (next.cuts.size() > maximumCuts) return invalid(putgd::strings::core::recording_model::you_can_add_at_most_2(), "start");
             cutsOrTrimChanged = true;
         } else if (op == "updateCut" || op == "removeCut") {
-            if (!knownKeys(command, op == "updateCut" ? QStringList{"op", "cutId", "start", "end"} : QStringList{"op", "cutId"}) || !command["cutId"].isString()) return invalid("Cut commands need a cutId", "cutId");
+            if (!knownKeys(command, op == "updateCut" ? QStringList{"op", "cutId", "start", "end"} : QStringList{"op", "cutId"}) || !command["cutId"].isString()) return invalid(putgd::strings::core::recording_model::cut_commands_need_a_cutid(), "cutId");
             const auto id = command["cutId"].toString();
             int index = -1;
             for (int i = 0; i < next.cuts.size(); ++i) if (next.cuts[i].id == id) index = i;
-            if (index < 0) return {"recording_cut_unknown", "No cut has this id", {{"cutId", id}}};
+            if (index < 0) return {"recording_cut_unknown", putgd::strings::core::recording_model::no_cut_has_id(), {{"cutId", id}}};
             if (op == "removeCut") next.cuts.removeAt(index);
             else {
                 qint64 start = 0, end = 0;
@@ -447,11 +448,11 @@ Error applyEditCommands(RecordingEdit& edit, const QJsonArray& commands, qint64 
                 mergeCut(next.cuts, id, start, end);
             }
             cutsOrTrimChanged = true;
-        } else return invalid("Edit op must be setTrim, resetTrim, addMask, updateMask, removeMask, addCut, updateCut, removeCut, undo or redo", "op");
+        } else return invalid(putgd::strings::core::recording_model::edit_op_must_be_settrim(), "op");
     }
     // At least one frame must stay kept once the trim and the cuts are both applied.
     if (cutsOrTrimChanged && !next.cuts.isEmpty() && next.exportDuration(duration) < minimum)
-        return {"recording_cut_empty", "The cuts would leave less than one frame in the clip", {{"keptUs", double(next.exportDuration(duration))}}};
+        return {"recording_cut_empty", putgd::strings::core::recording_model::the_cuts_would_leave_less(), {{"keptUs", double(next.exportDuration(duration))}}};
     if (history) {
         history->undo.append(edit);
         while (history->undo.size() > maximumUndoSteps) history->undo.removeFirst();
@@ -473,14 +474,14 @@ QSize outputSize(const QSize& canvas, const std::optional<int>& maxEdge) {
 }
 Error checkExportBudget(const RecordingConfig& config, const RecordingEdit& edit, qint64 duration, const QSize& canvas, const RecordingLimits& limits) {
     const auto retained = edit.exportDuration(duration);
-    if (retained <= 0) return invalid("The trimmed clip has no frames.", "trim");
+    if (retained <= 0) return invalid(putgd::strings::core::recording_model::the_trimmed_clip_has_no(), "trim");
     if (!config.animation()) return {};
     if (retained > limits.animationMaxUs)
-        return {"recording_animation_too_long", QStringLiteral("%1 exports are limited to %2 s. Trim or cut the clip to %2 s or less.").arg(config.format.toUpper()).arg(limits.animationMaxUs / 1000000), {{"retainedUs", double(retained)}, {"limitUs", double(limits.animationMaxUs)}}};
+        return {"recording_animation_too_long", putgd::strings::core::recording_model::to_upper_exports_are_limited(config.format.toUpper(), limits.animationMaxUs / 1000000), {{"retainedUs", double(retained)}, {"limitUs", double(limits.animationMaxUs)}}};
     const auto size = outputSize(canvas, config.maxEdge);
     const int edge = std::max(size.width(), size.height());
     if (edge > limits.animationMaxEdge)
-        return {"recording_animation_too_large", QStringLiteral("%1 exports are limited to %2 px. Set maxEdge to %2 or less.").arg(config.format.toUpper()).arg(limits.animationMaxEdge), {{"edge", edge}, {"limitEdge", limits.animationMaxEdge}}};
+        return {"recording_animation_too_large", putgd::strings::core::recording_model::to_upper_exports_are_limited_2(config.format.toUpper(), limits.animationMaxEdge), {{"edge", edge}, {"limitEdge", limits.animationMaxEdge}}};
     return {};
 }
 bool clampAnimationSize(RecordingConfig& config, const QSize& canvas, const RecordingLimits& limits) {

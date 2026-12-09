@@ -1,4 +1,5 @@
 #include "HistoryDrag.h"
+#include "putgd/strings/history.h"
 #include "RoundedBox.h"
 #include "Theme.h"
 #include "Ui.h"
@@ -146,13 +147,15 @@ QString leftOutNotice(const Payload& p){
  if(!p.leftOut)return {};
  // Short sentences (docs/design/voice.md): how many and from which drag, then each reason. No advice:
  // a file inside a grouped row comes back with the same row, so "drag it on its own" may not be true.
+ 
  const int reasons=(p.leftOutLocalCopy>0)+(p.leftOutLinkOnly>0)+(p.leftOutNothing>0);const bool one=p.leftOut==1;
- const auto subject=[&](int n){return reasons==1?QString(one?"It has":"They have"):QString("%1 %2").arg(n).arg(n==1?"has":"have");};
- const auto drag=p.kind==Payload::Kind::Links?QString("the link drag"):QString("the file drag");
- QStringList sentences{one?QString("Left out 1 selected file from %1.").arg(drag):QString("Left out %1 selected files from %2.").arg(p.leftOut).arg(drag)};
- if(p.leftOutLocalCopy)sentences.append(subject(p.leftOutLocalCopy)+" a local copy.");
- if(p.leftOutLinkOnly)sentences.append(subject(p.leftOutLinkOnly)+" only a link.");
- if(p.leftOutNothing)sentences.append(subject(p.leftOutNothing)+" no local copy or live link.");
+ // One reason: "It has"/"They have" for every file left out; several: each with its count.
+ using Plain=QString(*)();using Counted=QString(*)(qint64);
+ const auto reason=[&](int n,Plain it,Plain they,Counted counted){return reasons==1?(one?it():they()):counted(n);};
+ QStringList sentences{p.kind==Payload::Kind::Links?strings::history::drag::left_out_links(p.leftOut):strings::history::drag::left_out_files(p.leftOut)};
+ if(p.leftOutLocalCopy)sentences.append(reason(p.leftOutLocalCopy,[](){return strings::history::drag::it_local_copy();},[](){return strings::history::drag::they_local_copy();},[](qint64 count){return strings::history::drag::count_local_copy(count);}));
+ if(p.leftOutLinkOnly)sentences.append(reason(p.leftOutLinkOnly,[](){return strings::history::drag::it_link_only();},[](){return strings::history::drag::they_link_only();},[](qint64 count){return strings::history::drag::count_link_only(count);}));
+ if(p.leftOutNothing)sentences.append(reason(p.leftOutNothing,[](){return strings::history::drag::it_nothing();},[](){return strings::history::drag::they_nothing();},[](qint64 count){return strings::history::drag::count_nothing(count);}));
  return sentences.join(' ');
 }
 QPixmap pixmap(const Payload& payload,const QImage& thumbnail,qreal dpr){

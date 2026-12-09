@@ -3,6 +3,7 @@
 #include "EncryptCrypto.h"
 #include <QCryptographicHash>
 #include <iterator>
+#include "putgd/strings/encrypt.h"
 namespace putgd::encrypt {
 // Written by tools/encrypt/pin_viewer.py; a change to viewer.html changes it deliberately.
 const char viewerSha256[]="c93c6a1d630d664fadb63e53c2c1339ef51b4d013634b289b871b7b8ad6a1aa6";
@@ -28,7 +29,7 @@ const QByteArray splitCsp=QByteArrayLiteral("connect-src 'self'");
 const QByteArray splitOpen=QByteArrayLiteral("<script id=\"putgd-sealed\" type=\"application/octet-stream\" data-form=\"split\" data-bin=\"");
 const QByteArray inlineOpen=QByteArrayLiteral("<script id=\"putgd-sealed\" type=\"application/octet-stream\" data-form=\"inline\">");
 const QByteArray plainOpen=QByteArrayLiteral("<script id=\"putgd-sealed\" type=\"application/octet-stream\" data-form=\"plain\">");
-Error changed() {return {"encrypt_page_changed","This page isn't put.gd's encrypted-link viewer, or it was changed.",{}};}
+Error changed() {return {"encrypt_page_changed",putgd::strings::encrypt::encrypt_page::page_isnt_put_gds_encrypted(),{}};}
 bool base64Text(const QByteArray& text) {
  if(text.size()%4)return false;
  for(qsizetype i=0;i<text.size();++i){const char c=text[i];

@@ -10,6 +10,8 @@
 #include <QUrl>
 #include <QFileInfo>
 #include "encrypted-entry.h"
+// The menu text: PUTGD_STR_FILEMANAGER_*, generated from src/strings/en/filemanager.toml.
+#include "putgd-strings.h"
 #include <menu-plugin-iface.h>
 #include <QAction>
 #include <QIcon>
@@ -54,9 +56,10 @@ class PutgdPeonyMenu : public QObject, public Peony::MenuPluginInterface {
   Q_INTERFACES(Peony::MenuPluginInterface)
 public:
   PluginType pluginType() override { return MenuPlugin; }
-  // Peony keys plugins by name and drops a duplicate.
+  // Peony keys plugins by name and drops a duplicate, and putgd-peony.json names it the same:
+  // an identity, so it stays literal.
   const QString name() override { return QStringLiteral("put.gd Upload Menu Extension"); }
-  const QString description() override { return QStringLiteral("Upload the selected items with put.gd"); }
+  const QString description() override { return QString::fromUtf8(PUTGD_STR_FILEMANAGER_MENU_UPLOAD_TIP); }
   const QIcon icon() override { return QIcon::fromTheme(QStringLiteral("putgd")); }
   void setEnable(bool enable) override { enabled_=enable; }
   bool isEnable() override { return enabled_; }
@@ -72,8 +75,8 @@ public:
       return item;
     };
     QList<QAction *> actions;
-    if(plainTakes(selection)) actions << action(QStringLiteral("Upload with put.gd"), {QStringLiteral("--upload")});
-    if(!encryptedHidden()) actions << action(QStringLiteral("Upload encrypted with put.gd"), {QStringLiteral("--upload"), QStringLiteral("--encrypt")});
+    if(plainTakes(selection)) actions << action(QString::fromUtf8(PUTGD_STR_FILEMANAGER_MENU_UPLOAD), {QStringLiteral("--upload")});
+    if(!encryptedHidden()) actions << action(QString::fromUtf8(PUTGD_STR_FILEMANAGER_MENU_UPLOAD_ENCRYPTED), {QStringLiteral("--upload"), QStringLiteral("--encrypt")});
     return actions;
   }
 private:

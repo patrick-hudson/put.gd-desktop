@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <cstring>
 #include <future>
+#include "putgd/strings/storage.h"
 namespace putgd::worker {
 StartFailure classifyStartFailure(const QString& program, const QString& reason) {
     // A directory or a missing file is not a helper: only a regular executable file is.
@@ -17,18 +18,61 @@ StartFailure classifyStartFailure(const QString& program, const QString& reason)
         if (reason.contains(QString::fromLocal8Bit(std::strerror(code)), Qt::CaseInsensitive)) return StartFailure::Temporary;
     return StartFailure::Unclear;
 }
-QString startFailureMessage(StartFailure failure, const QString& installationMessage, const QString& subject) {
+QString startFailureMessage(StartFailure failure, const QString& installationMessage, StartSubject subject) {
     // Qt's own text stays in the error details: for an existing helper it can name the
     // wrong cause ("No such file or directory" when Qt ran out of descriptors).
     if (failure == StartFailure::Installation) return installationMessage;
-    if (failure == StartFailure::Temporary) return subject + " right now. Try again.";
-    return subject + ". Try again, or reinstall put.gd if it keeps failing.";
+    const bool s3 = subject == StartSubject::S3Support;
+    if (failure == StartFailure::Temporary)
+        return s3 ? putgd::strings::storage::exchange::start_s3_temporary()
+                  : putgd::strings::storage::exchange::start_helper_temporary();
+    return s3 ? putgd::strings::storage::exchange::start_s3_unclear()
+              : putgd::strings::storage::exchange::start_helper_unclear();
 }
-QString unconfirmedEnding(const QString& method, bool mutation, const QString& place, const QString& upload) {
+QString unconfirmedMessage(Unconfirmed how, const QString& helper, const QString& method, bool mutation, Place place,
+                           const QString& service, const QString& upload) {
     if (method == "upload") return upload;
-    if (method == "remove") return ", so the file may already be deleted. Check " + place + " before you retry the deletion.";
-    if (mutation) return ", so the request may already have taken effect. Check " + place + " before trying again.";
-    return QStringLiteral(". Try again.");
+    const bool remove = method == "remove";
+    if (!remove && !mutation) {
+        switch (how) {
+        case Unconfirmed::Stalled: return putgd::strings::storage::exchange::stalled_retry(helper);
+        case Unconfirmed::Exited: return putgd::strings::storage::exchange::exited_retry(helper);
+        case Unconfirmed::Quit: return putgd::strings::storage::exchange::quit_retry(helper);
+        }
+    }
+    switch (how) {
+    case Unconfirmed::Stalled:
+        switch (place) {
+        case Place::Bucket:
+            return remove ? putgd::strings::storage::exchange::stalled_remove_bucket(helper)
+                          : putgd::strings::storage::exchange::stalled_change_bucket(helper);
+        case Place::Server:
+            return remove ? putgd::strings::storage::exchange::stalled_remove_server(helper)
+                          : putgd::strings::storage::exchange::stalled_change_server(helper);
+        case Place::Service:
+            return remove ? putgd::strings::storage::exchange::stalled_remove_service(helper, service)
+                          : putgd::strings::storage::exchange::stalled_change_service(helper, service);
+        }
+        break;
+    case Unconfirmed::Exited:
+        switch (place) {
+        case Place::Bucket:
+            return remove ? putgd::strings::storage::exchange::exited_remove_bucket(helper)
+                          : putgd::strings::storage::exchange::exited_change_bucket(helper);
+        case Place::Server:
+            return remove ? putgd::strings::storage::exchange::exited_remove_server(helper)
+                          : putgd::strings::storage::exchange::exited_change_server(helper);
+        case Place::Service:
+            return remove ? putgd::strings::storage::exchange::exited_remove_service(helper, service)
+                          : putgd::strings::storage::exchange::exited_change_service(helper, service);
+        }
+        break;
+    case Unconfirmed::Quit:
+        // put.gd's own quit names no provider place: the server is what holds the file.
+        return remove ? putgd::strings::storage::exchange::quit_remove(helper)
+                      : putgd::strings::storage::exchange::quit_change(helper);
+    }
+    return {};
 }
 QJsonObject exchange(const QString& program, const QString& method, QJsonObject params, qint64 perRequest,
                      const ExchangePolicy& policy, std::atomic_bool& stopping_, Error& error, bool* uncertain,
@@ -52,7 +96,7 @@ QJsonObject exchange(const QString& program, const QString& method, QJsonObject 
     bytes.fill('\0');
     bytes.clear();
     if (uncertain) *uncertain = delivered > 0 && policy.mutation;
-    if (!process.waitForBytesWritten(10000)) { process.kill(); process.waitForFinished(5000); error = {policy.unknownCode, "The " + policy.name + " helper didn't accept the request. Try again.", {}}; return {}; }
+    if (!process.waitForBytesWritten(10000)) { process.kill(); process.waitForFinished(5000); error = {policy.unknownCode, putgd::strings::storage::exchange::didnt_accept(policy.name), {}}; return {}; }
     // A bound on the whole call: every HTTP request has its own deadline in the worker.
     QElapsedTimer silence;
     silence.start();
@@ -68,12 +112,12 @@ QJsonObject exchange(const QString& program, const QString& method, QJsonObject 
             auto fields = value;
             fields.remove("event");
             const auto report = UploadProgress::fromJson(fields);
-            if (!report) { error = {policy.prefix + "_protocol", "Invalid upload progress from the " + policy.name + " helper", {}}; return false; }
+            if (!report) { error = {policy.prefix + "_protocol", putgd::strings::storage::exchange::invalid_progress(policy.name), {}}; return false; }
             if (progress && method == "upload") progress(*report);
             return true;
         }
         if (value["event"] == "checkpoint") {
-            if (!value["journal"].isObject() || !policy.checkpointMethods.contains(method)) { error = {policy.prefix + "_protocol", "Unexpected checkpoint from the " + policy.name + " helper", {}}; return false; }
+            if (!value["journal"].isObject() || !policy.checkpointMethods.contains(method)) { error = {policy.prefix + "_protocol", putgd::strings::storage::exchange::unexpected_checkpoint(policy.name), {}}; return false; }
             Error saved;
             if (checkpoint) {
                 auto promise = std::make_shared<std::promise<Error>>();
@@ -87,7 +131,7 @@ QJsonObject exchange(const QString& program, const QString& method, QJsonObject 
             return true;
         }
         if (value["event"] == "signIn" && notice) { notice(value); return true; }
-        if (got || !value["ok"].isBool()) { error = {policy.prefix + "_protocol", "The " + policy.name + " helper returned an invalid final reply.", {}}; return false; }
+        if (got || !value["ok"].isBool()) { error = {policy.prefix + "_protocol", putgd::strings::storage::exchange::invalid_final_reply(policy.name), {}}; return false; }
         final = value;
         got = true;
         return true;
@@ -99,7 +143,7 @@ QJsonObject exchange(const QString& program, const QString& method, QJsonObject 
         const auto chunk = process.readAll();
         if (!chunk.isEmpty()) silence.restart();
         pending += chunk;
-        if (pending.size() > 8 * 1024 * 1024) { error = {policy.prefix + "_protocol", policy.outputName + " helper sent too much output, so put.gd stopped it.", {}}; break; }
+        if (pending.size() > 8 * 1024 * 1024) { error = {policy.prefix + "_protocol", putgd::strings::storage::exchange::too_much_output(policy.outputName), {}}; break; }
         bool failed = false;
         while (pending.contains('\n')) {
             const auto line = pending.left(pending.indexOf('\n'));
@@ -107,7 +151,7 @@ QJsonObject exchange(const QString& program, const QString& method, QJsonObject 
             QJsonParseError parse;
             const auto document = QJsonDocument::fromJson(line, &parse);
             if (parse.error != QJsonParseError::NoError || !document.isObject() || !handle(document.object())) {
-                if (!error) error = {policy.prefix + "_protocol", "The " + policy.name + " helper returned an unreadable reply.", {}};
+                if (!error) error = {policy.prefix + "_protocol", putgd::strings::storage::exchange::unreadable_reply(policy.name), {}};
                 failed = true;
                 break;
             }
@@ -118,8 +162,8 @@ QJsonObject exchange(const QString& program, const QString& method, QJsonObject 
         if (kill && kill->load()) {
             process.kill();
             process.waitForFinished(5000);
-            error = {policy.unknownCode, "put.gd quit while the " + policy.name + " helper was running" +
-                     unconfirmedEnding(method, policy.mutation, "the server", ", so the file may already be on the server. Check the server or select Retry upload."), {{"reason", "quit"}}};
+            error = {policy.unknownCode, unconfirmedMessage(Unconfirmed::Quit, policy.name, method, policy.mutation, Place::Server, {},
+                                        putgd::strings::storage::exchange::quit_upload(policy.name)), {{"reason", "quit"}}};
             return {};
         }
         if (lanes && !cancelSent && lanesPoll.elapsed() >= 100) {

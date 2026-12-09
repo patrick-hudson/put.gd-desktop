@@ -18,16 +18,25 @@ enum class StartFailure { Installation, Temporary, Unclear };
 // strerror() text into it, in this process's own locale. Only facts that cannot change
 // meanwhile are used: the program file, and a shortage the reason names.
 StartFailure classifyStartFailure(const QString& program, const QString& reason);
+// What could not start, as the user knows it, for a start failure's message.
+enum class StartSubject { UploadHelper, S3Support };
 // The message for a helper that did not start: `installationMessage` for a broken
-// installation, otherwise whether trying again helps, about `subject` (what could not
-// start, as the user knows it). It never repeats Qt's reason, which belongs in the error details.
+// installation, otherwise whether trying again helps, about `subject`. It never repeats
+// Qt's reason, which belongs in the error details.
 QString startFailureMessage(StartFailure, const QString& installationMessage,
-                            const QString& subject = QStringLiteral("put.gd couldn't start its upload helper"));
-// How a message about a helper that ended without confirming `method` ends, after "The …
-// helper stopped responding" (#2028). An upload ends with `upload`, the provider's own advice
-// beginning ", so". A deletion and any other change say to check `place` (such as "the bucket")
-// first, and a request that changes nothing says to try again.
-QString unconfirmedEnding(const QString& method, bool mutation, const QString& place, const QString& upload);
+                            StartSubject subject = StartSubject::UploadHelper);
+// How a helper ended without confirming its request (#2028): it stopped responding, it
+// exited without a final reply, or put.gd quit while it ran.
+enum class Unconfirmed { Stalled, Exited, Quit };
+// What to check before trying a change again: the bucket, the server, or the service itself
+// (Dropbox, Imgur...), which `service` then names.
+enum class Place { Bucket, Server, Service };
+// The whole message for the `helper` (as users know it, such as "Backblaze B2") that ended
+// `how` without confirming `method`. An upload gets `upload`, the provider's own message for
+// `how`. A deletion and any other change say to check `place` first, and a request that
+// changes nothing says to try again.
+QString unconfirmedMessage(Unconfirmed how, const QString& helper, const QString& method, bool mutation, Place place,
+                           const QString& service, const QString& upload);
 // `lanes`, when set, is polled every 100 ms while the helper works: how many extra
 // requests it may run beside its own (upload slots lent to it, #1792). Each change goes
 // to the helper as a {"lanes":n} control line.

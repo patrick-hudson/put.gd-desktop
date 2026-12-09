@@ -3,6 +3,7 @@
 #include <QJsonParseError>
 #include <QStringList>
 #include <limits>
+#include "putgd/strings/resident.h"
 namespace putgd {
 namespace {
 bool knownType(const QString& type){
@@ -50,7 +51,7 @@ QString UiControl::send(const QString& type,const QJsonObject& payload){
 void UiControl::stop(){stopped_=true;input_.clear();scanned_=0;output_.clear();}
 void UiControl::fail(const QString& code){
  if(stopped_)return;
- stop();emit failed({code,"The interface connection failed. Reopen the window from the tray.",{}});
+ stop();emit failed({code,putgd::strings::resident::ui_control::the_interface_connection_failed_reopen(),{}});
 }
 void UiControl::write(){
  if(stopped_||writing_||!device_)return;

@@ -24,6 +24,8 @@
 #include "ui/HistoryModel.h"
 #include "ui/HistoryWindow.h"
 #include "ui/Ui.h"
+#include "putgd/strings/history.h"
+#include <QTemporaryFile>
 #include "fixtures/UiSessionFixture.h"
 #include "fixtures/Waits.h"
 using namespace putgd;using namespace putgd::test;
@@ -191,6 +193,62 @@ private slots:
   QCOMPARE(HistoryModel::statusText(row),QString("Uploaded · Link not given out (plain http)"));
  }
  // #2449: the details pane's Link row says a withheld link wasn't given out, not that none was requested.
+ // The inspector's Upload, Local copy, Link and Remote file rows leave out what the outcome line already says. That
+ // is read from the facts' keys: across every state below the rows are the ones the old word search showed, and
+ // rewording every fact changes none of them.
+ void inspectorRowsFollowFactKeysNotWords(){
+  namespace words=strings::history;using Row=HistoryModel::InspectorRow;
+  QTemporaryFile file;QVERIFY(file.open());
+  const QHash<QString,QString> uploads{{"uploaded",words::window::upload_uploaded()},{"local_only",words::window::local_capture()},{"pending",words::window::waiting_to_upload()},{"uploading",words::window::uploading_2()},{"failed",words::window::upload_failed()},{"unknown",words::window::upload_status_unknown()},{"not_requested",words::window::no_upload_requested()}};
+  const QHash<QString,QString> copies{{"saved",words::window::saved()},{"disabled",words::window::no_local_copy_requested()},{"failed",words::window::local_save_failed()},{"pending",words::window::waiting_local_save()}};
+  const QHash<QString,QString> sharing{{"shared",words::window::link_created()},{"not_requested",words::window::no_share_link_requested()},{"private",words::window::private_upload()},{"pending",words::window::creating_share_link()},{"revoked",words::window::link_revoked()},{"failed",words::window::sharing_failed()},{"unknown",words::window::share_link_status_unknown()},{"changed",words::window::share_link_changed()}};
+  const auto linkWord=[&](const QJsonObject& data){return data["uploadStatus"]=="failed"&&data["receipt"].toObject()["objectReference"].toObject().isEmpty()?words::window::not_created_upload_failed():data["linkRefreshable"].toBool()?words::window::expired_refreshes_on_copy():data["linkAvailable"].toBool()?words::window::link_created():data["uploadStatus"]=="uploaded"&&data["error"].toObject()["code"]=="page_link_insecure"?words::window::not_given_out_plain_http():data["linkFinishable"].toBool()?words::window::share_link_not_finished():sharing.value(data["shareStatus"].toString(),words::window::not_recorded());};
+  // The rows a single item shows, with said deciding what the outcome line says.
+  const auto rows=[&](const QJsonObject& data,const std::function<bool(Row)>& said){
+   const auto local=data["local"].toObject();QList<bool> shown;
+   shown<<(data["uploadStatus"]!="local_only"&&!data["linkAvailable"].toBool()&&!said(Row::Upload)&&HistoryModel::remoteStateText(data).isEmpty());
+   shown<<(!HistoryModel::localCopyUnavailable(data)&&!said(Row::LocalCopy));
+   shown<<(data["uploadStatus"]!="local_only"&&!data["linkAvailable"].toBool()&&!said(Row::Link));
+   shown<<(!QStringList{"present","not_requested"}.contains(data["remoteStatus"].toString())&&!said(Row::Remote));
+   return shown;};
+  // How the window decided before: by finding each row's words in the outcome line's text.
+  const auto byWords=[&](const QJsonObject& data,const QString& text){return [&data,text,&uploads,&copies,&linkWord](Row row){
+   const auto remote=HistoryModel::remoteStateText(data);const bool remoteSaid=!remote.isEmpty()&&text.contains(remote);
+   switch(row){
+    case Row::Upload:return text.contains(uploads.value(data["uploadStatus"].toString(),words::window::not_recorded()),Qt::CaseInsensitive);
+    case Row::LocalCopy:{const auto local=data["local"].toObject();return (local["status"]=="saved"&&text.contains(words::status::saved_locally()))||text.contains(copies.value(local["status"].toString(),words::window::not_recorded()),Qt::CaseInsensitive);}
+    case Row::Link:return text.contains(words::model::upload_failed())||remoteSaid||text.contains(linkWord(data),Qt::CaseInsensitive);
+    case Row::Remote:return remoteSaid;}
+   return false;};};
+  const auto byKeys=[](const QJsonObject& data,const QList<HistoryModel::Fact>& facts){const auto said=HistoryModel::saidKeys(facts,data);return [&data,said](Row row){return HistoryModel::inspectorRowSaid(row,data,said,HistoryModel::inspectorLink(data));};};
+  int checked=0,withRows=0;
+  for(const QString upload:{"uploaded","pending","uploading","failed","unknown","not_requested","local_only","cancelled"})
+   for(const QString local:{"saved","missing","failed","pending","disabled"})
+    for(const QString share:{"shared","not_requested","private","pending","revoked","failed","unknown","changed","finishable"})
+     for(const QString remote:{"present","not_requested","removed","failed","unknown","changed","pending","version_retained"})
+      for(const QString phase:{"completed","queued","uploading","sensitive_text_found","failed","insecure"})
+       for(const QString copy:{"copied","suppressed"})
+        for(const bool linkAvailable:{false,true}){
+         QJsonObject data{{"id","item"},{"name","shot.png"},{"mime","image/png"},{"category","images"},{"uploadStatus",upload},{"shareStatus",share=="finishable"?QString("not_requested"):share},{"linkFinishable",share=="finishable"},{"remoteStatus",remote},{"linkAvailable",linkAvailable},
+          {"local",QJsonObject{{"status",local=="missing"?QString("saved"):local},{"path",local=="missing"?QString("/nonexistent/shot.png"):file.fileName()}}}};
+         if(phase=="insecure")data["error"]=QJsonObject{{"code","page_link_insecure"}};
+         const bool running=phase=="queued"||phase=="uploading"||phase=="sensitive_text_found";
+         data["operation"]=QJsonObject{{"action","region"},{"state",running?QString("running"):phase=="failed"?QString("failed"):QString("completed")},{"phase",running?phase:QString()},{"copyStatus",copy}};
+         const auto facts=HistoryModel::statusFacts(data);
+         const auto expected=rows(data,byWords(data,HistoryModel::joined(facts)));
+         QCOMPARE(rows(data,byKeys(data,facts)),expected);
+         auto reworded=facts;for(auto& fact:reworded)fact.text=QStringLiteral("Reworded ")+fact.text.toUpper();
+         QCOMPARE(rows(data,byKeys(data,reworded)),expected);
+         ++checked;withRows+=expected.contains(true);
+        }
+  QVERIFY(checked>60000);QVERIFY(withRows>0);
+  // Spot checks: an uploaded file whose line says Uploaded has no Upload row; a private upload keeps its Link row.
+  QJsonObject uploaded{{"uploadStatus","uploaded"},{"shareStatus","private"},{"remoteStatus","present"},{"local",QJsonObject{{"status","disabled"}}},{"operation",QJsonObject{{"action","region"},{"state","completed"}}}};
+  const auto said=HistoryModel::saidKeys(HistoryModel::statusFacts(uploaded),uploaded);
+  QVERIFY(HistoryModel::inspectorRowSaid(Row::Upload,uploaded,said));
+  QVERIFY(!HistoryModel::inspectorRowSaid(Row::Link,uploaded,said,HistoryModel::inspectorLink(uploaded)));
+  QVERIFY(!HistoryModel::inspectorRowSaid(Row::Upload,uploaded,{}));
+ }
  void withheldLinkRowSaysNotGivenOut(){
   QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
   {HistoryStore ledger(operations.databasePath());Operation op;op.id="withheld-operation";op.created="2026-12-08T00:00:00.000Z";op.restore(OperationState::Completed);op.settings=settings.snapshot();

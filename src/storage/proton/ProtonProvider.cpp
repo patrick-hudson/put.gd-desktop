@@ -32,6 +32,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include "putgd/strings/storage.h"
 
 namespace putgd {
 namespace {
@@ -226,22 +227,22 @@ std::shared_ptr<ProtonProvider::Session> ProtonProvider::session(const QString& 
  return current&&current->reference==reference?current:nullptr;
 }
 std::unique_ptr<ProtonProvider::Helper> ProtonProvider::start(const QString& reference,bool lines,int lockWaitMs,bool mayHash,const std::shared_ptr<std::atomic_bool>& cancelled,Error& error) {
- if(!runtimeVerified(mayHash)){error={"proton_runtime_unavailable","The bundled Proton runtime is missing or doesn't match this build. Reinstall put.gd.",{}};return {};}
+ if(!runtimeVerified(mayHash)){error={"proton_runtime_unavailable",putgd::strings::storage::proton_provider::the_bundled_proton_runtime_is(),{}};return {};}
  // Separate helper processes share a rotating auth session. Serialize each
  // helper's whole life by keychain reference, including setup and token refresh.
  const auto lockRoot=QString("/tmp/putgd-proton-accounts-%1").arg(getuid());
  // mkdir is atomic and does not follow a pre-existing /tmp symlink.
- if(::mkdir(QFile::encodeName(lockRoot).constData(),0700)!=0&&errno!=EEXIST){error={"proton_lock_unavailable","Couldn't create the private folder for Proton account locking. Check permissions in /tmp.",{}};return {};}
+ if(::mkdir(QFile::encodeName(lockRoot).constData(),0700)!=0&&errno!=EEXIST){error={"proton_lock_unavailable",putgd::strings::storage::proton_provider::couldnt_create_the_folder_proton(),{}};return {};}
  const QFileInfo lockInfo(lockRoot);
- if(lockInfo.ownerId()!=getuid()||lockInfo.permissions()&(QFile::ReadGroup|QFile::WriteGroup|QFile::ExeGroup|QFile::ReadOther|QFile::WriteOther|QFile::ExeOther)){error={"proton_lock_unavailable","The Proton account lock folder in /tmp isn't private. Fix its owner and permissions (mode 0700), then try again.",{}};return {};}
- if(!lockInfo.isDir()||lockInfo.isSymLink()||lockInfo.canonicalFilePath()!=lockInfo.absoluteFilePath()){error={"proton_lock_unavailable","The Proton account lock path in /tmp isn't a valid folder. Remove it and try again.",{}};return {};}
+ if(lockInfo.ownerId()!=getuid()||lockInfo.permissions()&(QFile::ReadGroup|QFile::WriteGroup|QFile::ExeGroup|QFile::ReadOther|QFile::WriteOther|QFile::ExeOther)){error={"proton_lock_unavailable",putgd::strings::storage::proton_provider::the_proton_account_lock_folder(),{}};return {};}
+ if(!lockInfo.isDir()||lockInfo.isSymLink()||lockInfo.canonicalFilePath()!=lockInfo.absoluteFilePath()){error={"proton_lock_unavailable",putgd::strings::storage::proton_provider::the_proton_account_lock_path(),{}};return {};}
  const auto accountKey=QString::fromLatin1(QCryptographicHash::hash(reference.toUtf8(),QCryptographicHash::Sha256).toHex());
  auto started=std::make_unique<Helper>(QDir(lockRoot).filePath(accountKey+".lock"));started->lock.setStaleLockTime(0);started->lines=lines;started->reference=reference;
- if(!started->lock.tryLock(lockWaitMs)){error={"proton_account_busy","Another upload or check is already using this Proton account. Wait a moment and try again.",{}};return {};}
- if(stopping_.load()||(cancelled&&cancelled->load())){error={"operation_cancelled","Cancelled before the request was sent.",{}};return {};}
- if(!started->root.isValid()){error={"proton_private_storage","Couldn't create a temporary folder for the Proton helper. Check free disk space and permissions in your temp folder.",{}};return {};}
+ if(!started->lock.tryLock(lockWaitMs)){error={"proton_account_busy",putgd::strings::storage::proton_provider::another_upload_check_is_already(),{}};return {};}
+ if(stopping_.load()||(cancelled&&cancelled->load())){error={"operation_cancelled",putgd::strings::storage::proton_provider::cancelled_before_the_request_was(),{}};return {};}
+ if(!started->root.isValid()){error={"proton_private_storage",putgd::strings::storage::proton_provider::couldnt_create_a_temporary_folder(),{}};return {};}
  QFile::setPermissions(started->root.path(),QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
- if(!started->process.start(runtimePath(),{lines?"--session":"--stdio"},helperEnvironment(host::environment(),started->root.path()))){error={"proton_runtime_start","Couldn't start the bundled Proton runtime. Try again, or reinstall put.gd if it keeps failing.",{}};return {};}
+ if(!started->process.start(runtimePath(),{lines?"--session":"--stdio"},helperEnvironment(host::environment(),started->root.path()))){error={"proton_runtime_start",putgd::strings::storage::proton_provider::couldnt_start_the_bundled_proton(),{}};return {};}
  return started;
 }
 // Ends a helper nobody will ask again, without making the caller wait for it. Until it has gone it
@@ -436,9 +437,9 @@ ProviderCapabilities ProtonProvider::capabilities(const Destination&) const {
  // MAX_FILE_SIZE_FOR_FREE_USER, reported as destination_file_too_large_for_plan),
  // so none is declared.
  caps.maximumObjectBytes=0;
- caps.encryptUnavailable="Proton Drive already encrypts files end to end.";
- caps.pageUnavailable="Proton Drive share links open in Proton's own viewer, which can't show a put.gd album.";
- caps.deletionEffect="Remote file deletion isn't available for Proton Drive because Proton doesn't support atomic revision-guarded deletes. Revoke share links separately.";return caps;
+ caps.encryptUnavailable=putgd::strings::storage::proton_provider::proton_drive_already_encrypts_files();
+ caps.pageUnavailable=putgd::strings::storage::proton_provider::proton_drive_share_links_open();
+ caps.deletionEffect=putgd::strings::storage::proton_provider::remote_file_deletion_isnt_available();return caps;
 }
 QString ProtonProvider::defaultPublicationMode(const Destination& destination) const {return destination.settings["shareByDefault"].toBool(true)?"share":"private";}
 QString ProtonProvider::serializationKey(const Destination& d,const QJsonObject& ref,const QString& candidate) const {
@@ -448,22 +449,22 @@ QString ProtonProvider::serializationKey(const Destination& d,const QJsonObject&
  return QString::fromLatin1(QCryptographicHash::hash(QJsonDocument(QJsonArray{root,folder,name}).toJson(QJsonDocument::Compact),QCryptographicHash::Sha256).toHex());
 }
 Error ProtonProvider::validateSettings(const QJsonObject& s) const {
- const auto expected=defaults().keys();auto required=s;required.remove("folderName");if(required.keys()!=expected)return {"config_invalid","Proton settings have missing or unsupported fields",{}};
+ const auto expected=defaults().keys();auto required=s;required.remove("folderName");if(required.keys()!=expected)return {"config_invalid",putgd::strings::storage::proton_provider::proton_settings_have_missing_unsupported(),{}};
  const auto root=s["accountRootUid"].toString(),folder=s["folderUid"].toString();
- if(!s["accountRootUid"].isString()||!s["folderUid"].isString()||(!root.isEmpty()&&!nodeUid(root))||(!folder.isEmpty()&&!nodeUid(folder))||(root.isEmpty()&&!folder.isEmpty()))return {"config_invalid","Proton account and folder identifiers are invalid",{}};
+ if(!s["accountRootUid"].isString()||!s["folderUid"].isString()||(!root.isEmpty()&&!nodeUid(root))||(!folder.isEmpty()&&!nodeUid(folder))||(root.isEmpty()&&!folder.isEmpty()))return {"config_invalid",putgd::strings::storage::proton_provider::proton_account_folder_identifiers_are(),{}};
  // The optional name is a display hint; storage identity remains the folder UID.
  const auto name=s["folderName"];
  static const QRegularExpression controlCharacter("[\\x00-\\x1f\\x7f]");
- if(!name.isUndefined()&&(!name.isString()||name.toString().isEmpty()||name.toString().toUtf8().size()>255||name.toString().contains(controlCharacter)||folder.isEmpty()))return {"config_invalid","Proton folder display name is invalid",{}};
+ if(!name.isUndefined()&&(!name.isString()||name.toString().isEmpty()||name.toString().toUtf8().size()>255||name.toString().contains(controlCharacter)||folder.isEmpty()))return {"config_invalid",putgd::strings::storage::proton_provider::proton_folder_display_name_is(),{}};
  const auto days=s["linkExpirationDays"].toDouble(-1),timeout=s["requestTimeoutMs"].toDouble(-1);
- if(!s["shareByDefault"].isBool()||days<0||days>365||days!=int(days)||timeout<1000||timeout>MaximumRequestTimeoutMs||timeout!=int(timeout))return {"config_invalid","Invalid Proton Drive sharing or timeout settings. Check Link expiration and Request deadline.",{}};
+ if(!s["shareByDefault"].isBool()||days<0||days>365||days!=int(days)||timeout<1000||timeout>MaximumRequestTimeoutMs||timeout!=int(timeout))return {"config_invalid",putgd::strings::storage::proton_provider::invalid_proton_drive_sharing_timeout(),{}};
  const auto password=s["sharePasswordReference"];
- if(!password.isNull()&&(!password.isString()||password.toString().isEmpty()||password.toString().size()>256))return {"config_invalid","Use a secret-store reference for the share password",{}};
+ if(!password.isNull()&&(!password.isString()||password.toString().isEmpty()||password.toString().size()>256))return {"config_invalid",putgd::strings::storage::proton_provider::use_a_secret_store_reference(),{}};
  return {};
 }
 Error ProtonProvider::validateCredentials(const QJsonObject& reference) const {
  if(reference["mode"]!="keychain"||!reference["reference"].isString()||reference["reference"].toString().isEmpty())
-  return {"config_invalid","Proton requires a keychain account reference",{}};
+  return {"config_invalid",putgd::strings::storage::proton_provider::proton_a_keychain_account_reference(),{}};
  return {};
 }
 QJsonObject ProtonProvider::diagnostics() const {
@@ -485,9 +486,9 @@ QJsonObject ProtonProvider::call(const QString& method,const Destination& destin
 }
 QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& destination,QJsonObject params,Error& error,std::shared_ptr<std::atomic_bool> cancelled,SetupEvent event,bool* outcomeUncertain,std::function<void(const UploadProgress&)> progress) {
  if(outcomeUncertain)*outcomeUncertain=false;
- if(stopping_.load()){error={"operation_cancelled","put.gd is closing, so the request didn't start.",{}};return {};}
+ if(stopping_.load()){error={"operation_cancelled",putgd::strings::storage::common::put_gd_is_closing_so(),{}};return {};}
  const auto reference=destination.credentialReference;
- if(reference["mode"]!="keychain"||reference["reference"].toString().isEmpty()){error={"proton_credentials_invalid","Proton Drive requires a keychain account reference. Reconnect your account in Destinations.",{}};return {};}
+ if(reference["mode"]!="keychain"||reference["reference"].toString().isEmpty()){error={"proton_credentials_invalid",putgd::strings::storage::proton_provider::proton_drive_a_keychain_account(),{}};return {};}
  // An open session's helper answers this request too, if it is still running. A helper
  // started ahead or kept (see anticipate) is used next. Any other request starts its own.
  const bool carried=QStringList{"checkName","upload","stat","reconcile","share"}.contains(method);
@@ -560,7 +561,7 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
   // lock only once its process has ended (~Helper ends it before the lock member goes). Taking a
   // waiting helper moves one that already holds the lock; it starts nothing.
   for(int attempt=0;!ready&&attempt<2;++attempt){
-   if(!awaitRetired(account,cancelled,std::max(timeout,keptGraceMs_.load()+5000))){error={"operation_cancelled","Cancelled before the request was sent.",{}};return {};}
+   if(!awaitRetired(account,cancelled,std::max(timeout,keptGraceMs_.load()+5000))){error={"operation_cancelled",putgd::strings::storage::proton_provider::cancelled_before_the_request_was(),{}};return {};}
    if(acquireHook_)acquireHook_("awaited");
    if((ready=takeWaiting())){error={};break;}
    if(acquireHook_)acquireHook_("starting");
@@ -569,12 +570,12 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
    if((ready=takeWaiting()))error={};
   }
   if(!ready){
-   if(abandoned()&&error.code=="proton_account_busy")error={"operation_cancelled","Cancelled before the request was sent.",{}};
+   if(abandoned()&&error.code=="proton_account_busy")error={"operation_cancelled",putgd::strings::storage::proton_provider::cancelled_before_the_request_was(),{}};
    return {};
   }
   (held?held->helper:single)=std::move(ready);
  }
- if(stopping_.load()||(cancelled&&cancelled->load())){error={"operation_cancelled","Cancelled before the request was sent.",{}};return {};}
+ if(stopping_.load()||(cancelled&&cancelled->load())){error={"operation_cancelled",putgd::strings::storage::proton_provider::cancelled_before_the_request_was(),{}};return {};}
  auto& helper=*(held?held->helper:single);auto& process=helper.process;
  // A helper is asked again only after a clean answer; anything else ends it.
  const auto end=[&]{if(held)held->helper.reset();};
@@ -582,11 +583,11 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
  ++active_;struct Release{std::atomic_int& count;~Release(){--count;}} release{active_};
  auto bytes=QJsonDocument(params).toJson(QJsonDocument::Compact);bytes.append('\n');
  elapsed.restart(); // The request's deadline runs from its dispatch.
- if(bytes.size()>128*1024){process.kill();process.waitForFinished(5000);end();error={"proton_protocol","The request to the Proton helper was too large.",{}};return {};}
+ if(bytes.size()>128*1024){process.kill();process.waitForFinished(5000);end();error={"proton_protocol",putgd::strings::storage::proton_provider::the_request_to_the_proton(),{}};return {};}
  // Once any request bytes are handed to the helper, a lost or malformed
  // completion cannot establish whether a remote mutation ran.
  const auto delivered=process.write(bytes);if(outcomeUncertain)*outcomeUncertain=delivered>0;
- if(delivered!=bytes.size()){process.kill();process.waitForFinished(5000);end();error={"proton_result_unknown","Couldn't send the request to the Proton helper. Check Proton Drive before retrying.",{}};return {};}
+ if(delivered!=bytes.size()){process.kill();process.waitForFinished(5000);end();error={"proton_result_unknown",putgd::strings::storage::proton_provider::couldnt_send_the_request_to(),{}};return {};}
  if(!helper.lines)process.closeInput();
  bytes.fill('\0');bytes.clear();
  QByteArray pending;QJsonObject final;bool gotResult=false,gotAuth=false;ProtonOutputBudget outputBudget;
@@ -594,39 +595,67 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
   // The first violation decides the outcome; output left after a kill is not parsed.
   if(error)return;
   auto chunk=process.read(ProtonOutputBudget::MaximumBurstBytes+1);pending+=chunk;
-  if(pending.size()>ProtonOutputBudget::MaximumBurstBytes||!outputBudget.consume(chunk.size(),elapsed.elapsed())){error={"proton_protocol","The Proton helper sent too much output, so put.gd stopped it. Check Proton Drive before retrying.",{}};return;}
+  if(pending.size()>ProtonOutputBudget::MaximumBurstBytes||!outputBudget.consume(chunk.size(),elapsed.elapsed())){error={"proton_protocol",putgd::strings::storage::proton_provider::the_proton_helper_sent_too(),{}};return;}
   while(pending.contains('\n')){
    const auto line=pending.left(pending.indexOf('\n'));pending.remove(0,line.size()+1);QJsonParseError parse;const auto doc=QJsonDocument::fromJson(line,&parse);
-   if(parse.error!=QJsonParseError::NoError||!doc.isObject()){error={"proton_protocol","The Proton helper returned an unreadable reply. Check Proton Drive before retrying.",{}};return;}
+   if(parse.error!=QJsonParseError::NoError||!doc.isObject()){error={"proton_protocol",putgd::strings::storage::proton_provider::the_proton_helper_returned_an(),{}};return;}
    const auto value=doc.object();
    if(value["event"]=="auth"){
-    if(method!="connect"||!event||gotAuth||gotResult||value.size()!=2||!value["url"].isString()){error={"proton_protocol","The Proton helper sent an unexpected sign-in event. Select Reconnect account… to try again.",{}};return;}
+    if(method!="connect"||!event||gotAuth||gotResult||value.size()!=2||!value["url"].isString()){error={"proton_protocol",putgd::strings::storage::proton_provider::the_proton_helper_sent_an(),{}};return;}
     gotAuth=true;event(value);
    }else if(value["event"]=="progress"){
     auto fields=value;fields.remove("event");const auto report=UploadProgress::fromJson(fields);
-    if(method!="upload"||gotResult||!report){error={"proton_protocol","The Proton helper sent invalid upload progress. Check Proton Drive before retrying.",{}};return;}
+    if(method!="upload"||gotResult||!report){error={"proton_protocol",putgd::strings::storage::proton_provider::the_proton_helper_sent_invalid(),{}};return;}
     if(progress)progress(*report);
-   }else if(gotResult||!value["ok"].isBool()||value.size()!=2||(value["ok"].toBool()?!value["result"].isObject():!value["error"].isObject())){error={"proton_protocol","The Proton helper returned an invalid final reply. Check Proton Drive before retrying.",{}};return;}
+   }else if(gotResult||!value["ok"].isBool()||value.size()!=2||(value["ok"].toBool()?!value["result"].isObject():!value["error"].isObject())){error={"proton_protocol",putgd::strings::storage::proton_provider::the_proton_helper_returned_an_2(),{}};return;}
    else{final=value;gotResult=true;}
   }
  };
  // What an unconfirmed request may have changed (#2028): an upload may have stored the file,
  // a share change may have changed the link, and the other requests change nothing in Proton Drive.
  const bool sharing=method=="share"&&params["options"].toObject()["action"].toString()!="inspect";
- const QString deadlineAdvice=method=="connect"?QString():QStringLiteral(", or raise Request deadline in Advanced link settings");
- // What may have changed already, said after the event that left the result unconfirmed.
- const QString effect=method=="upload"?QStringLiteral(", so the file may already be in Proton Drive. Check there before retrying")
-  :sharing?QStringLiteral(", so the share link may already have changed in Proton Drive. Check there before retrying")
-  :method=="createFolder"?QStringLiteral(", so the folder may already exist in Proton Drive. Select Refresh folders before trying again")
-  :method=="storeSharePassword"?QStringLiteral(", so the link password may not be saved in your keychain. Enter it again")
-  :QStringLiteral(". Try again");
+ // What may have changed already, said after the event that left the result unconfirmed: one
+ // whole sentence per event and effect.
+ enum class Effect { File, ShareLink, Folder, Password, None };
+ const Effect effect=method=="upload"?Effect::File:sharing?Effect::ShareLink:method=="createFolder"?Effect::Folder:method=="storeSharePassword"?Effect::Password:Effect::None;
  // The same words whether put.gd's clock or the helper's ran out.
- const auto deadlineMessage=[&]{return (method=="upload"||sharing||method=="createFolder"?QString("Proton Drive didn't finish within the %1-second Request deadline"):method=="storeSharePassword"?QString("Saving the link password didn't finish within %1 seconds"):QString("Proton Drive didn't answer within %1 seconds")).arg(timeout/1000.0)+effect+(method=="storeSharePassword"?QString():deadlineAdvice)+".";};
+ const auto deadlineMessage=[&]()->QString{
+  const auto seconds=QStringLiteral("%1").arg(timeout/1000.0);
+  switch(effect){
+  case Effect::File:return putgd::strings::storage::proton_provider::deadline_file(seconds);
+  case Effect::ShareLink:return putgd::strings::storage::proton_provider::deadline_share_link(seconds);
+  case Effect::Folder:return putgd::strings::storage::proton_provider::deadline_folder(seconds);
+  case Effect::Password:return putgd::strings::storage::proton_provider::deadline_password(seconds);
+  case Effect::None:break;
+  }
+  return method=="connect"?putgd::strings::storage::proton_provider::deadline_connect(seconds)
+                          :putgd::strings::storage::proton_provider::deadline_other(seconds);
+ };
+ const auto cancelledMessage=[&]()->QString{
+  switch(effect){
+  case Effect::File:return putgd::strings::storage::proton_provider::cancelled_file();
+  case Effect::ShareLink:return putgd::strings::storage::proton_provider::cancelled_share_link();
+  case Effect::Folder:return putgd::strings::storage::proton_provider::cancelled_folder();
+  case Effect::Password:return putgd::strings::storage::proton_provider::cancelled_password();
+  case Effect::None:break;
+  }
+  return putgd::strings::storage::proton_provider::cancelled_other();
+ };
+ const auto exitedMessage=[&]()->QString{
+  switch(effect){
+  case Effect::File:return putgd::strings::storage::proton_provider::exited_file();
+  case Effect::ShareLink:return putgd::strings::storage::proton_provider::exited_share_link();
+  case Effect::Folder:return putgd::strings::storage::proton_provider::exited_folder();
+  case Effect::Password:return putgd::strings::storage::proton_provider::exited_password();
+  case Effect::None:break;
+  }
+  return putgd::strings::storage::proton_provider::exited_other();
+ };
  while(process.running()){
   process.waitForReadable(100);consume();if(error){process.kill();break;}
   // A helper that answers in turn has answered, and waits for its next request.
   if(helper.lines&&gotResult)break;
-  if(stopping_.load()||(cancelled&&cancelled->load())){error={"proton_result_unknown",(method=="upload"?QStringLiteral("Upload was cancelled after it was sent"):sharing?QStringLiteral("Share link change was cancelled after it was sent"):QStringLiteral("Request was cancelled after it was sent"))+(method=="upload"||sharing||method=="createFolder"||method=="storeSharePassword"?effect:QString())+".",{{"reason",stopping_.load()?"shutdown":"cancelled"}}};process.kill();break;}
+  if(stopping_.load()||(cancelled&&cancelled->load())){error={"proton_result_unknown",cancelledMessage(),{{"reason",stopping_.load()?"shutdown":"cancelled"}}};process.kill();break;}
   if(elapsed.elapsed()>timeout){error={"proton_request_timeout",deadlineMessage(),{{"reason","deadline"},{"timeoutMs",timeout},{"method",method}}};process.kill();break;}
  }
  const bool waiting=helper.lines&&!error&&gotResult&&process.running();
@@ -637,13 +666,13 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
  if(gotResult&&helper.answered&&elapsed.elapsed()>keptSlowMs_.load()&&QStringList{"checkName","share","stat","reconcile"}.contains(method))helper.slow=true;
  if(gotResult)helper.answered=true;
  if(!waiting){process.waitForFinished(5000);consume();}
- if(!pending.trimmed().isEmpty()&&!error)error={"proton_protocol","The Proton helper returned an incomplete reply. Check Proton Drive before retrying.",{}};
+ if(!pending.trimmed().isEmpty()&&!error)error={"proton_protocol",putgd::strings::storage::proton_provider::the_proton_helper_returned_an_3(),{}};
  pending.fill('\0');pending.clear();
  if(error){if(process.running()){process.kill();process.waitForFinished(5000);}end();return {};}
- if(!gotResult||(!waiting&&!process.exitedCleanly())){end();error={"proton_result_unknown",QStringLiteral("The Proton helper exited without confirming the result")+effect+".",{}};return {};}
+ if(!gotResult||(!waiting&&!process.exitedCleanly())){end();error={"proton_result_unknown",exitedMessage(),{}};return {};}
  if(!final["ok"].toBool()||!final["result"].toObject()["error"].toObject().isEmpty())end();
  if(!final["ok"].toBool()){
-  error=parseError(final["error"].toObject());if(!error)error={"proton_failed","Proton Drive request failed.",{}};
+  error=parseError(final["error"].toObject());if(!error)error={"proton_failed",putgd::strings::storage::proton_provider::proton_drive_request_failed(),{}};
   if(error.code=="proton_request_timeout")error.message=deadlineMessage();
   // Only protocol-defined pre-mutation failures prove no remote side effect.
   if(outcomeUncertain&&QStringList{"invalid_request","authentication_required","session_unread","account_changed","artifact_changed","keychain_unavailable","invalid_destination","invalid_receipt","keychain_required","unsupported_request","unsupported_condition","unsupported_safe_removal","unsafe_data_directory","destination_unavailable"}.contains(error.code))*outcomeUncertain=false;
@@ -656,7 +685,7 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
 }
 void ProtonProvider::checkName(const Destination& d,const QString& name,std::function<void(NameCheck)> reply,std::shared_ptr<std::atomic_bool> cancellation){Error e;auto r=call("checkName",d,{{"candidate",name}},e,cancellation);reply({e?"inconclusive":r["status"].toString("inconclusive"),r["objectReference"].toObject(),r["concurrencyToken"].toString(),e?e:parseError(r["error"].toObject())});}
 void ProtonProvider::upload(const UploadRequest& req,std::function<void(UploadResult)> reply){
- if(req.condition!="absent"){reply({"failed",{}, {"unsupported_capability","Proton Drive can't safely replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",{}}});return;}
+ if(req.condition!="absent"){reply({"failed",{}, {"unsupported_capability",putgd::strings::storage::proton_provider::proton_drive_cant_safely_replace(),{}}});return;}
  QJsonObject params{{"requestTimeoutMs",req.requestTimeoutMs?QJsonValue(*req.requestTimeoutMs):QJsonValue(req.destination.settings["requestTimeoutMs"])},{"artifact",req.artifact.toJson()},{"candidate",req.candidate},{"publicationId",req.publicationId},{"condition",req.condition},{"objectReference",req.objectReference},{"concurrencyToken",req.concurrencyToken}};
  if(req.linkFollows)params["linkFollows"]=true;
  const auto account=req.destination.credentialReference["reference"].toString();
@@ -667,14 +696,14 @@ void ProtonProvider::upload(const UploadRequest& req,std::function<void(UploadRe
  auto error=e?e:parseError(r["error"].toObject());
  // The plan's per-file limit is Proton's own (#147): name the file's size beside it.
  if(error.code=="destination_file_too_large_for_plan"){
-  error.message=QStringLiteral("Proton Drive refused this %1 file because it exceeds your Proton plan's single-file limit. Upload a smaller file or upgrade your plan, then select Retry upload.").arg(ByteSize::localized(req.artifact.bytes,1,QLocale::c()));
+  error.message=putgd::strings::storage::proton_provider::file_too_large_for_plan(ByteSize::localized(req.artifact.bytes,1,QLocale::c()));
   error.details["bytes"]=double(req.artifact.bytes);
  }
  reply({e?(uncertain?"unknown":"failed"):r["status"].toString("unknown"),StorageReceipt::fromJson(r["receipt"].toObject()),error});
 }
 void ProtonProvider::stat(const StorageReceipt& receipt,std::function<void(StatResult)> reply){Error e;auto r=call("stat",receipt.destination,{{"receipt",receipt.toJson()}},e);reply({e?"unknown":r["status"].toString("unknown"),StorageReceipt::fromJson(r["receipt"].toObject()),e?e:parseError(r["error"].toObject())});}
 void ProtonProvider::reconcile(const UploadRequest& req,std::function<void(StatResult)> reply){Error e;auto r=call("reconcile",req.destination,{{"requestTimeoutMs",req.requestTimeoutMs?QJsonValue(*req.requestTimeoutMs):QJsonValue(req.destination.settings["requestTimeoutMs"])},{"artifact",req.artifact.toJson()},{"candidate",req.candidate},{"publicationId",req.publicationId},{"objectReference",req.objectReference}},e,req.cancellation);reply({e?"unknown":r["status"].toString("unknown"),StorageReceipt::fromJson(r["receipt"].toObject()),e?e:parseError(r["error"].toObject())});}
-void ProtonProvider::remove(const DeleteRequest&,DurableCheckpoint,std::function<void(DeleteResult)> reply){reply({"unsupported_safe_removal",{}, {"unsupported_capability","put.gd can't safely delete a specific file revision in Proton Drive. Revoke the share link instead, or delete the file in Proton Drive.",{}}});}
+void ProtonProvider::remove(const DeleteRequest&,DurableCheckpoint,std::function<void(DeleteResult)> reply){reply({"unsupported_safe_removal",{}, {"unsupported_capability",putgd::strings::storage::proton_provider::put_gd_cant_safely_a(),{}}});}
 void ProtonProvider::share(const ShareRequest& req,DurableCheckpoint checkpoint,std::function<void(ShareResult)> reply){
  const QJsonObject progress{{"schemaVersion",1},{"phase",req.action=="inspect"?"inspect":"intent"},{"operationId",req.id},{"action",req.action}};
  if(req.action!="inspect"){
@@ -693,14 +722,14 @@ QJsonObject ProtonProvider::setup(const QString& method,const Destination& d,con
  if(method!="testDestination")return call(method,d,{{"options",input}},e,{},std::move(event));
  const auto root=d.settings["accountRootUid"].toString(),folder=d.settings["folderUid"].toString();
  if(root.isEmpty()||folder.isEmpty()){
-  e={"proton_setup_required","Connect your Proton account and select an Upload folder before running Check account and folder.",{}};return {};
+  e={"proton_setup_required",putgd::strings::storage::proton_provider::connect_your_proton_account_select(),{}};return {};
  }
  const auto account=call("inspectAccount",d,{{"options",input}},e,{},std::move(event));
  if(e)return {};
- if(account["accountRootUid"]!=root){e={"proton_account_changed","The signed-in Proton account no longer matches this destination. Select Reconnect account… before testing.",{}};return {};}
+ if(account["accountRootUid"]!=root){e={"proton_account_changed",putgd::strings::storage::proton_provider::the_in_proton_account_no(),{}};return {};}
  bool found=folder==root;
  for(const auto& value:account["folders"].toArray())if(value.toObject()["uid"]==folder)found=true;
- if(!found){e={"proton_folder_unavailable","The selected Upload folder is no longer available. Select Refresh folders and pick a folder.",{}};return {};}
+ if(!found){e={"proton_folder_unavailable",putgd::strings::storage::proton_provider::the_selected_upload_folder_is(),{}};return {};}
  return {{"testScope","account-folder"}};
 }
 }

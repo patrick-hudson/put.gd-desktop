@@ -205,8 +205,8 @@ private slots:
         QCOMPARE(unclear, QString("put.gd couldn't start its upload helper. Try again, or reinstall put.gd if it keeps failing."));
         for (const auto& message : {temporary, unclear}) QVERIFY2(!message.contains(strerror(ENOENT)), qPrintable(message));
         // The S3 worker gives the same advice under its own name.
-        QCOMPARE(worker::startFailureMessage(StartFailure::Temporary, "reinstall", "Couldn't start S3 support"), QString("Couldn't start S3 support right now. Try again."));
-        QCOMPARE(worker::startFailureMessage(StartFailure::Unclear, "reinstall", "Couldn't start S3 support"), QString("Couldn't start S3 support. Try again, or reinstall put.gd if it keeps failing."));
+        QCOMPARE(worker::startFailureMessage(StartFailure::Temporary, "reinstall", worker::StartSubject::S3Support), QString("Couldn't start S3 support right now. Try again."));
+        QCOMPARE(worker::startFailureMessage(StartFailure::Unclear, "reinstall", worker::StartSubject::S3Support), QString("Couldn't start S3 support. Try again, or reinstall put.gd if it keeps failing."));
     }
     // A diagnostics package says which fields a destination sets and where its request
     // goes: never a row value, a path someone typed a key into, or a reply template's text.
