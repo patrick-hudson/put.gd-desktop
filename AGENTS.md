@@ -156,6 +156,9 @@ UI design work and every UI design review, including council reviews of UI work,
 against `docs/design/design-manifesto.md` (Rams' ten principles, the Pragmatic Design Manifesto,
 its interaction sources and its twelve-item review list); council reviewers are never told a
 target score.
+Every string a person or an agent reads comes from the English catalog in `src/strings/en/`,
+never a literal in code; `tests/ci/test_strings.py` enforces it. Add or change a string, and move
+a branch's old literals in, as `docs/design/strings.md` says.
 New windows reuse the app style (`putgd::Ui`, `src/ui/Ui.h`) and IconArt glyphs, and every interactive
 capability stays controllable through session methods, `putgd-cli` and the MCP helper.
 The wheel over a closed control scrolls the page and never changes the value. Build an ordinary
