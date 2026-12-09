@@ -143,7 +143,8 @@ if(BUILD_TESTING AND TARGET putgd_budgie)
     add_dependencies(test_budgie_labwc putgd-clipboard-keeper)
   endif()
   add_test(NAME budgie_labwc_integration COMMAND dbus-run-session -- $<TARGET_FILE:test_budgie_labwc>)
-  set_tests_properties(budgie_labwc_integration PROPERTIES TIMEOUT 120)
+  # A whole-suite skip (labwc missing or too old) shows as Skipped, not Passed.
+  set_tests_properties(budgie_labwc_integration PROPERTIES TIMEOUT 120 SKIP_REGULAR_EXPRESSION "SKIP +: [A-Za-z_]+::initTestCase\\(\\)")
   # Click highlights' rc.xml edits against a fake gsettings; needs no labwc.
   add_executable(test_labwc_bridge tests/integration/test_labwc_bridge.cpp)
   target_link_libraries(test_labwc_bridge PRIVATE putgd_budgie Qt6::Test)
