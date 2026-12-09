@@ -1653,22 +1653,57 @@ class NightlyTests(unittest.TestCase):
             self.assertEqual({c['assertion'] for c in rows[0]['cells'].values()},
                              {'builder checkout cannot reach the controller driver'})
 
-    def test_finished_run_deletes_exactly_what_it_unpacked(self):
+    def remote_line(self, root, archive):
+        with patch.object(nightly, 'command', side_effect=[None, None, None, None, '[]', None]) as command, \
+                patch.object(nightly.subprocess, 'run', return_value=SimpleNamespace(returncode=0)):
+            nightly.run_host('d69', dict(ssh=['ssh', 'builder'], root=str(root/'repo'), config='/private'),
+                             'vtest', root, archive, root, local_workers=Mock())
+        self.assertFalse(any(c.args[0][-1].startswith('rm ') for c in command.call_args_list))
+        return next(c.args[0][-1] for c in command.call_args_list if '--worker' in c.args[0][-1])
+
+    def test_finished_run_deletes_only_its_own_unpacked_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             archive = self.remote_inputs(root)
-            with patch.object(nightly, 'command', side_effect=[None, None, None, None, '[]', None]) as command, \
-                    patch.object(nightly.subprocess, 'run', return_value=SimpleNamespace(returncode=0)):
-                nightly.run_host('d69', dict(ssh=['ssh', 'builder'], root='/repo', config='/private'),
-                                 'vtest', root, archive, root, local_workers=Mock())
-            # The remote shell removes exactly what was unpacked once its worker exits, keeping its status.
-            worker = next(c.args[0][-1] for c in command.call_args_list if '--worker' in c.args[0][-1])
-            inputs = '/repo/inputs/'+root.name
-            cleanup = (f"rm -f -- '{inputs}/artifacts/packages/put gd.deb' && "
-                       f'rmdir -- {inputs}/artifacts/packages {inputs}/artifacts {inputs}')
-            self.assertTrue(worker.endswith('; status=$?; '+cleanup+'; exit $status'))
+            # A catalog of thousands of files once pushed the single SSH argument past Linux's 128 KiB
+            # per-argument limit (E2BIG): every row on every remote host went grey.
+            with nightly.tarfile.open(archive, 'a') as stream:
+                for index in range(5000):
+                    stream.addfile(nightly.tarfile.TarInfo(f'artifacts/catalog/{index:04d}/strings-{index}.json'))
+            line = self.remote_line(root, archive)
+            self.assertLess(len(line.encode()), 4096)
+            # The remote shell removes the unpacked inputs once its worker exits, keeping its status.
+            prefix, cleanup = line.split('; status=$?; ')
+            self.assertTrue(cleanup.endswith('; exit $status'))
+            cleanup = cleanup.removesuffix('; exit $status')
             self.assertNotIn('-r', cleanup.split())
-            self.assertFalse(any(c.args[0][-1].startswith('rm ') for c in command.call_args_list))
+            # Run it for real against this run's unpacked folder, with a neighbour run beside it.
+            inputs = root/'repo/inputs'/root.name
+            neighbour = root/'repo/inputs/other-run/artifacts'
+            for folder in (inputs, neighbour):
+                folder.mkdir(parents=True)
+            with nightly.tarfile.open(archive) as stream:
+                stream.extractall(inputs, filter='data')
+            (inputs/'artifacts/link').symlink_to('/nonexistent')
+            (neighbour/'keep.deb').touch()
+            subprocess.run(['sh', '-c', cleanup], check=True)
+            self.assertFalse(inputs.exists())
+            self.assertTrue((neighbour/'keep.deb').exists())
+
+    def test_infrastructure_failure_names_its_cause(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = self.remote_inputs(root)
+            builder = dict(ssh=['ssh', 'builder'], root='/repo', config='/private', rows=[dict(name='Row', live=False)])
+            error = OSError(7, 'Argument list too long', 'ssh')
+            with patch.object(nightly, 'command', side_effect=[None, None, None, error]), \
+                    patch.object(nightly.subprocess, 'run', return_value=SimpleNamespace(returncode=0)):
+                rows = nightly.run_host('d69', builder, 'vtest', root, archive, root, local_workers=Mock())
+            self.assertEqual({c['assertion'] for c in rows[0]['cells'].values()},
+                             {'worker infrastructure failed: OSError: [Errno 7] Argument list too long: ssh'})
+            # Other errors' messages can carry the SSH command line; public rows name only their type.
+            timeout = subprocess.TimeoutExpired(['ssh', '-i', '/home/key', 'builder', 'tar -xf -'], 600)
+            self.assertEqual(nightly.infrastructure_reason(timeout), 'worker infrastructure failed: TimeoutExpired')
 
     def test_a_recheck_runs_and_accepts_only_the_selected_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
