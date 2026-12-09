@@ -8,7 +8,7 @@ Branch `strings/integration-fixes` from `origin/strings/integration` (269c9c86d)
 | 1 | Thousands separators: `number` param type | done |
 | 2 | History inspector rows from facts | done |
 | 3 | One list helper | done |
-| 4 | Remove `ByteSize::labels` | |
+| 4 | Remove `ByteSize::labels` | done: no caller left after the storage merge |
 | 5 | Recording bar title `translate=false` | |
 | 6 | Export errors keyed on `error.code` | |
 | 7 | Two Settings comparisons | |

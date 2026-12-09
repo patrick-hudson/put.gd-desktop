@@ -119,10 +119,4 @@ inline QString admissionLimit(qint64 bytes) {
     if (bytes >= gib) return strings::core::byte_size::gb(QString::number(bytes / gib, 'f', 1));
     return strings::core::byte_size::mb(QString::number(qMax(1.0, std::ceil(bytes / mib)), 'f', 0));
 }
-// Legacy: storage text on the base branch still writes MiB and TiB; the catalog holds the
-// text shown, so this goes once nothing calls it.
-inline QString labels(QString text) {
-    return text.replace(" KiB", " KB").replace(" MiB", " MB").replace(" GiB", " GB").replace(" TiB", " TB");
-}
-
 }
