@@ -123,8 +123,20 @@ private:
         if (!stringsDir.isEmpty()) environment.insert("PUTGD_STRINGS_DIR", stringsDir);
         process.setProcessEnvironment(environment);
         process.start(program, logFolder.isEmpty() ? QStringList{"--child"} : QStringList{"--child", logFolder});
-        if (!process.waitForFinished(30000) || process.exitCode() != 0) return {};
-        if (errors) *errors = process.readAllStandardError();
+        const bool finished = process.waitForFinished(30000);
+        const auto standardError = process.readAllStandardError();
+        if (!finished || process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+            // How the copy ended and what it wrote to stderr, such as a sanitizer report:
+            // an empty result alone says nothing about why.
+            qWarning().noquote() << QStringLiteral("%1: child %2 (exit code %3); its stderr:\n%4")
+                                        .arg(name, !finished ? QStringLiteral("did not finish")
+                                                             : process.exitStatus() == QProcess::NormalExit ? QStringLiteral("exited")
+                                                                                                             : QStringLiteral("crashed"))
+                                        .arg(process.exitCode())
+                                        .arg(QString::fromLocal8Bit(standardError));
+            return {};
+        }
+        if (errors) *errors = standardError;
         QMap<QString, QString> result;
         for (const auto& line : QString::fromUtf8(process.readAllStandardOutput()).split('\n', Qt::SkipEmptyParts)) {
             result.insert(line.section('=', 0, 0), line.section('=', 1));
