@@ -2016,14 +2016,22 @@ def sync_checkout(builder, driver):
         raise NotRun('builder checkout cannot reach the controller driver') from None
 
 
-def removal_command(inputs, archive):
-    """The shell command that deletes only what this run unpacked; each night's packages would fill the builder."""
-    with tarfile.open(archive) as stream:
-        members = stream.getmembers()
-    names = [shlex.quote(inputs+'/'+m.name) for m in members if not m.isdir()]
-    folders = [m.name for m in members if m.isdir()]
-    folders = [shlex.quote(inputs+'/'+name) for name in sorted(folders, key=len, reverse=True)]
-    return ' && '.join(['rm -f -- '+' '.join(names), 'rmdir -- '+' '.join([*folders, shlex.quote(inputs)])])
+def removal_command(inputs):
+    """The shell command that deletes this run's unpacked inputs; each night's packages would fill the builder.
+
+    The folder is this run's own (named after its result folder), so everything in it is what the run
+    unpacked. Naming each file instead put one word per archive member into a single SSH argument, which
+    passed Linux's 128 KiB per-argument limit once the archive carried the string catalog.
+    """
+    folder = shlex.quote(inputs)
+    return (f'find {folder} -depth -mindepth 1 \\( -type f -o -type l \\) -delete'
+            f' && find {folder} -depth -type d -empty -delete')
+
+
+def infrastructure_reason(error):
+    """Name the failure and its message, so a grey row says what broke rather than only its type."""
+    detail = str(error).strip()
+    return 'worker infrastructure failed: '+type(error).__name__+(': '+detail[:300] if detail else '')
 
 
 def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None, controller=None):
@@ -2068,7 +2076,7 @@ def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None,
         worker_error = None
         # On a remote builder the same shell removes the unpacked packages once its worker has exited,
         # however the SSH connection fares; the worker's own status is kept.
-        remote_line = (shlex.join(remote)+'; status=$?; '+removal_command(inputs, archive)+'; exit $status') if ssh else None
+        remote_line = (shlex.join(remote)+'; status=$?; '+removal_command(inputs)+'; exit $status') if ssh else None
         try:
             command([*ssh, remote_line] if ssh else args, log=out/(host+'.log'), env=env,
                     timeout=HOST_TIMEOUT + TERMINATE_GRACE + 30 if ssh else HOST_TIMEOUT,
@@ -2088,7 +2096,7 @@ def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None,
             reported = []
         rows = selected_rows(host, builder, reported, worker_error, out/host)
     except Exception as error:
-        reason = str(error) if isinstance(error, NotRun) else 'worker infrastructure failed: '+type(error).__name__
+        reason = str(error) if isinstance(error, NotRun) else infrastructure_reason(error)
         rows = not_run_rows(host, builder, reason, out/host)
     for row in rows:
         row.update(totalSeconds=round(time.monotonic()-started,3), startedAt=started_at)
