@@ -1,21 +1,37 @@
 # resident, core, encrypt and cli areas: string catalog migration progress
 
 Plans: tools/strings/plans/{resident,core,encrypt,cli}.json. Sites rewritten by hand carry
-`refuse: "hand: ..."`; sites that stay literal carry `refuse: "literal: ..."` and an allow.tsv entry.
+`refuse: "hand: ..."`; sites that stay literal carry `refuse: "literal: ..."` and an allow.tsv entry
+(block "# resident, core, encrypt and cli areas" at the end).
 
 ## Done
 - List helper: `putgd::strings::list(items, Conjunction::And|Or)` in src/core/StringsList.{h,cpp}
-  (in putgd_strings), `core.list.*` entries, test rows in tests/unit/test_strings.cpp.
-- core: every file in tools/strings/worklists/core.json applied; hand rewrites: ByteSize unit labels,
-  SensitiveText (whole plurals + list helper), DestinationRules/StorageProvider size-limit sentences,
-  CommandText output summaries, ArtifactStore folder limits, TextJobProtocol copy notification,
-  Settings/SettingsService MiB texts, TextJob, Update, OrtLoader. Compiles (putgd_core, test_strings on d69).
-
-## Left
-- encrypt, cli, resident.
-- allow.tsv entries, justified TSVs, check_identical, ENFORCE run, full ctest, contract groups.
+  (in putgd_strings), `core.list.*` entries, rows in tests/unit/test_strings.cpp.
+- Every file in tools/strings/worklists/{resident,core,encrypt,cli}.json applied.
+- Hand rewrites: ByteSize unit labels; SensitiveText (whole plurals + list helper); DestinationRules and
+  StorageProvider size-limit sentences; CommandText output summaries; ArtifactStore folder limits;
+  TextJobProtocol copy notification; FileUploads refusals; OperationService refusals, album, cleanup
+  notice; HelperSupervisor (whole message per helper, HelperKind); HistoryService deletion sentences;
+  PageService item reasons; UpdateService/UpdateInstall channel messages; UploadClient; LocalServer;
+  LoginStartup; main.cpp launcher errors; Litterbox and link-expiry warnings.
+- Self-parse fixed: "Upload didn't start." lead stripping (OperationService inputRefusal, FileUploads
+  refusal) and the alternatives/advice tails (FileUploads withOtherUploadsFix, link reasons) now use
+  `Error::withoutLead` / `Error::cause` (in-process only, never serialized).
+- Kept as marked legacy: HistoryService's read of stored English ("confirm whether the partial file"),
+  HistoryService's check-error embedding (chops its full stop), OperationService's cleanup reason
+  (adds a full stop, looks for S3's AbortMultipartUpload action name).
+- Error log resolution words come from the catalog; stored text is unchanged (English identical).
+- file-manager-script.sh's notification is a placeholder filled from the catalog when the script is
+  written; the written script is byte-identical.
 
 ## For the lead
-- cmake/Core.cmake: putgd_log, putgd_text_protocol and putgd_capture_style link putgd_strings.
-- ByteSize::labels stays (marked legacy) while storage text on the base still calls it; drop it after
-  the storage branch merges.
+- cmake: putgd_log, putgd_text_protocol, putgd_capture_style (Core.cmake), putgd_encrypt_page
+  (Encrypt.cmake), putgd_minisign (Executables.cmake), putgd_session_protocol, putgd_ui_control
+  (Ui.cmake), putgd_capture_control (Platform.cmake), putgd_http_rules (Http.cmake, same line as the
+  storage branch) and putgd-record + 3 record tests (Recording.cmake, same lines as record-editor)
+  link putgd_strings; ByteSize.h now includes putgd/strings/core.h.
+- ByteSize::labels stays, marked legacy, while storage text on the base calls it; drop it after the
+  storage branch merges (storage stopped calling it).
+- tools/strings/migrate.py puts the new #include after the last #include even inside #if/#else
+  blocks; I moved 18 of them to the top level. Other areas may have the same.
+- Error gained two in-process fields (withoutLead, cause); toJson is unchanged.
