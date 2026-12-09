@@ -46,7 +46,7 @@ browser found."
   chose it as the browser's program.
 - The browser always gets a copy of the image under the upload's own name, never put.gd's stored
   file, because a browser takes a file's type from its name. With a browser installed normally the
-  copy and the profile go in a private folder under the temporary folder (`/tmp`). Snap browsers
+  copy goes in a private folder under the temporary folder (`/tmp`). Snap browsers
   can't read hidden folders, so put.gd keeps their profile and the copy under
   `~/snap/<browser>/common/putgd/`.
 - **Browsers from Flathub** work when their sandbox has network access, which they have unless
