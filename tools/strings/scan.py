@@ -33,7 +33,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SCANNED = ("src", "integrations", "tools/mcp/share_mcp", "packaging/linux", "packaging/appimage")
+# A folder, or one file: packaging/install.sh.in is the template install.sh is made from (substitute.py).
+SCANNED = ("src", "integrations", "tools/mcp/share_mcp", "packaging/linux", "packaging/appimage", "packaging/install.sh.in")
 SKIPPED = ("src/ocr/ort/", "src/core/qrcodegen/", "src/filemanager/caja-api.h", "src/filemanager/nautilus-api.h",
            "src/app/file-manager-legacy/", "src/encrypt/viewers/", "tools/mcp/share_mcp/strings.py")
 PROSE = frozenset({"user", "message", "cli", "agent", "review"})
@@ -258,8 +259,18 @@ def classify_cpp(path, src, off, text, end, call, logged=False):
             if why == "css" and len(words) >= 6 and "{" not in text:
                 break
             return "ident", why
+    if call in UI_SINKS and re.search(r"<[a-z][^>]*>[^<]*[A-Za-z]{2,}", text):
+        return "user", "markup with words in UI sink " + call
     if _single_token(text):
-        # A fragment passed to .arg(): "entry"/"entries", "is"/"are" picked by a count or a state.
+        prose_kind = "user" if area in ("ui", "editor", "record", "platform", "capture") else "message"
+        # A manual plural: the suffix a count picks, as in n == 1 ? "" : "s".
+        if re.fullmatch(r"[a-z]{1,3}", stripped) and re.search(r"(?:[!=]=|>)\s*1\s*\)?\s*\?\s*(?:(?:QStringLiteral|QLatin1String|QString)\s*\(\s*)?(?:\"\"\s*\)?\s*:\s*(?:(?:QStringLiteral|QLatin1String)\s*\(\s*)?)?$", before):
+            return prose_kind, "manual plural suffix"
+        # A word fragment glued into a sentence: " selected" after a title, " file" before a plural suffix.
+        if (re.fullmatch(r"\s+[A-Za-z][a-z]+(?:'[a-z]+)?[.,:]?\s*|[A-Za-z][a-z]+(?:'[a-z]+)?[.,:]?\s+", text) and call not in IDENT_SINKS
+                and (before.rstrip().endswith(("+", "?", ":")) or re.match(r"\s*\)?\s*\+", src[end:end + 40]))
+                and (call in UI_SINKS or re.search(r"strings::\w+::|\bset[A-Z]\w*\(|\berror\w*\s*=|(?:[!=]=|>)\s*1\s*\?", statement))):
+            return prose_kind, "word fragment glued into a sentence"
         if call == "arg" and re.fullmatch(r"\s*[A-Za-z][a-z]+(?:'[a-z]+)?[.,]?\s*", text):
             return "user", "word passed to .arg()"
         if re.fullmatch(r"[A-Z][a-z]+[.…:]?|[A-Z][a-z]+(?:-[a-z]+)?|OK|[A-Z][a-z]*\.{3}|…", stripped) and (call in UI_SINKS or area in ("ui", "editor", "record")):
@@ -417,6 +428,18 @@ def classify_text(kind, text, statement, logged=False):
     # A shell consumer's catalog lookup: "$(putgd_str area.topic.name name=value)".
     if kind == "sh" and re.fullmatch(r"\$\(putgd_str [a-z0-9_.]+(?: [^()]*)?\)", text):
         return "ident", "catalog lookup"
+    # Shell code passed as a string: a sh -c script, an awk program, a ${...} or $(...) expansion.
+    if kind == "sh" and (re.fullmatch(r"\$\{[^{}]*\}|\$\([^()]*\)", text.strip())
+                         or re.search(r"\$\d+\s*(?:[=!]=|!?~)|\{ *print\b|\bprint \$\d", text)
+                         or ("\n" in text and re.search(r"(?m)^\s*(?:set -eu|if |then\b|fi\b|exit\b|\[ \")", text))):
+        return "ident", "shell code"
+    # A substituted template's marker, @'area.topic.name'@ or @"area.topic.name name=$value"@ (substitute.py).
+    if kind == "sh" and re.fullmatch(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*){2,}(?: [a-z0-9_]+=\S+)*", text):
+        return "ident", "catalog marker"
+    # A word set straight onto a widget: label.text = 'Saved', button.set_label('Retry').
+    if kind == "js" and re.search(r"\.(?:text|label|title|accessible_name|tooltip_text)\s*=\s*$|\.set_(?:text|label|title|tooltip_text)\(\s*$",
+                                  statement.rstrip()) and re.fullmatch(r"\s*[A-Za-z][a-z]+(?:'[a-z]+)?[.…!?]?\s*", text):
+        return "user", "word set as widget text"
     if _single_token(text) and not re.fullmatch(r"[A-Z][a-z]+[.…]?", text.strip()):
         return "ident", "no whitespace"
     for pattern, why in IDENT_TEXT:
@@ -428,7 +451,7 @@ def classify_text(kind, text, statement, logged=False):
         return "agent", "MCP helper text"
     if kind == "js":
         return "user", "GNOME extension text"
-    if re.search(r"\b(?:logger|>&2|printf|echo|host_refusal|kdialog|notify)\b", statement):
+    if re.search(r"\b(?:logger|>&2|printf|echo|host_refusal|kdialog|notify|die|note|warn)\b", statement):
         return "user", "shell message"
     return "review", "shell text"
 
@@ -449,7 +472,7 @@ def scan_source(rel, src):
     elif suffix == ".py":
         for line, text, logged in lex_py(src):
             rows.append(Literal(rel, line, text, "py", *classify_text("py", text, "", logged)))
-    elif suffix == ".sh" or Path(rel).name == "AppRun":
+    elif suffix == ".sh" or Path(rel).name in ("AppRun", "install.sh.in"):
         for _, line, text, statement in lex_sh(src):
             rows.append(Literal(rel, line, text, "sh", *classify_text("sh", text, statement)))
     return rows
@@ -457,7 +480,8 @@ def scan_source(rel, src):
 
 def files(root=ROOT, bases=SCANNED):
     for base in bases:
-        for path in sorted((Path(root) / base).rglob("*")):
+        top = Path(root) / base
+        for path in ([top] if top.is_file() else sorted(top.rglob("*"))):
             rel = path.relative_to(root).as_posix()
             if path.is_file() and not rel.startswith(SKIPPED) and not rel.endswith("test_render.py"):
                 yield rel, path

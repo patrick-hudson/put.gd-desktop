@@ -7,17 +7,24 @@ the wording changes. This check holds the line:
 - the catalog is valid and generates the same bytes every time, and the committed MCP
   helper module matches it;
 - every id code uses is defined, and catalog output is never compared or re-cased;
-- no message is ended as a sentence, cut at its full stop or re-cased to sit in another
-  (sentence surgery), except the legacy sites tools/strings/legacy-surgery.tsv names;
+- no message is ended as a sentence, cut at its full stop or first clause, stripped of its end
+  punctuation or re-cased to sit in another (sentence surgery), except the legacy sites
+  tools/strings/legacy-surgery.tsv names;
+- catalog output held in a variable or returned by a function is never compared, re-cased or
+  searched for in a message either, except the legacy sites tools/strings/legacy-self-parse.tsv names;
 - no code decides on a widget's words: its text, tooltip or title compared with, searched for
   or cut at a string literal or a catalog accessor (a variable is fine: set-if-changed), unless
   tools/strings/allow-widget-text.tsv names it as an identity read outside put.gd;
 - the scanner (tools/strings/scan.py) finds labels picked by state, words passed to
-  .arg(), nested JS templates, and leaves log calls out by the call they go through;
+  .arg(), word fragments glued into a sentence, manual plural suffixes, markup and words set on
+  widgets, nested JS templates and prose in packaging/install.sh.in, and leaves log calls out by
+  the call they go through;
 - no prose literal sits outside the catalog unless tools/strings/allow.tsv names it by
-  path and sha1 with a reason, and an allowlist entry that matches nothing fails.
+  path and sha1 with a reason and covers as many of them as its count says, and an allowlist
+  entry that matches nothing fails.
 """
 from pathlib import Path
+from collections import Counter
 import hashlib
 import re
 import sys
@@ -83,8 +90,26 @@ SURGERY = re.compile(
     rf"|\b\w+\.endsWith\(\s*{FULL_STOP}\s*\)\s*\)?\s*\w+\.chop\(1\)"
     rf"|\b\w+\.endsWith\(\s*{FULL_STOP}\s*\)\s*\)?\s*\w+\s*\+=\s*{FULL_STOP}"
     rf"|\b\w+\.endsWith\(\s*{FULL_STOP}\s*\)\s*\?\s*\w+\s*:\s*\w+\s*\+\s*(?:\"\.\"|{FULL_STOP})"
-    rf"|\.contains\(\w+\.back\(\)\)\)\s*\w+\s*\+=\s*{FULL_STOP}")
+    rf"|\.contains\(\w+\.back\(\)\)\)\s*\w+\s*\+=\s*{FULL_STOP}"
+    # Punctuation chopped off a message's end, one character at a time.
+    r"|\bwhile\s*\([^;{}]*?\.contains\(\s*(\w+)\.back\(\)\s*\)\s*\)\s*\{?\s*\1\.chop\(1\)"
+    # A message cut at its first sentence or clause: .section(". ") or .section(", so ").
+    r"|\.section\(\s*(?:QStringLiteral\(|QLatin1String\()?\"(?:\. |, so )\"")
+# A first letter raised to start a sentence: surgery on a message, unless the text is an identifier
+# (an object name), which UPPER_FIRST_IDENTITY recognises by the statement it sits in.
+UPPER_FIRST = re.compile(r"[\w\]\[.>-]+\.left\(1\)\.toUpper\(\)")
+UPPER_FIRST_IDENTITY = re.compile(r"\b(?:setObjectName|objectName|setProperty|property|findChildren|findChild)\s*(?:<[^<>]*>)?\s*\("
+                                  r"|" + scan.CPP_LOG.pattern)
 LEGACY_SURGERY = ROOT / "tools/strings/legacy-surgery.tsv"
+# Catalog output read indirectly: held in a variable, or returned by a function whose body returns an
+# accessor's text, then compared, re-cased, searched or used as the words another message is searched for.
+# A comparison with a widget's text or a member (set-if-changed) is not a word decision and passes.
+CATALOG_VAR = re.compile(rf"\b(?:auto|QString)\s*&?\s*(\w+)\s*=\s*(?:[^;?]*\?\s*)?(?:putgd::)?{CPP_ACCESSOR}")
+CATALOG_FUNC = re.compile(rf"\b(?:(\w+)::)?(\w+)\s*\([^()]*\)\s*(?:const\s*)?\{{(?:[^{{}};]*;){{0,2}}\s*return\b[^;]*?(?:putgd::)?{CPP_ACCESSOR}")
+INDIRECT_READ = (r"\s*\.\s*(?:startsWith|endsWith|contains|compare|localeCompare|indexOf|lastIndexOf|toLower|toUpper|toCaseFolded"
+                 r"|section|split)\b|\s*[!=]=(?!=)(?!\s*(?:\w+_\b|[\w>.-]*\b\w+\(\)\s*[;)&|?]))")
+NEEDLE = r"\.(?:indexOf|lastIndexOf|startsWith|endsWith|section|split)\([^;()]*?"
+LEGACY_SELF_PARSE = ROOT / "tools/strings/legacy-self-parse.tsv"
 
 
 def widget_text_reads(src):
@@ -94,7 +119,47 @@ def widget_text_reads(src):
 
 def surgery_sites(src):
     """Each place src re-punctuates or re-cases a message, as (line, matched text)."""
-    return [(src.count("\n", 0, m.start()) + 1, m.group(0)) for m in SURGERY.finditer(src)]
+    sites = [(m.start(), m.group(0)) for m in SURGERY.finditer(src)]
+    for m in UPPER_FIRST.finditer(src):
+        statement = src[max(src.rfind(";", 0, m.start()), src.rfind("{", 0, m.start()), src.rfind("}", 0, m.start())) + 1:m.start()]
+        if not UPPER_FIRST_IDENTITY.search(statement):
+            sites.append((m.start(), m.group(0)))
+    return [(src.count("\n", 0, at) + 1, text) for at, text in sorted(sites)]
+
+
+def catalog_functions(files):
+    """{name: {(file, class or None)}} for each function whose body returns an accessor's text."""
+    found = {}
+    for rel, src in files.items():
+        if rel.endswith((".cpp", ".h")) and rel.startswith("src/"):
+            for m in CATALOG_FUNC.finditer(src):
+                found.setdefault(m.group(2), set()).add((rel, m.group(1)))
+    return found
+
+
+def indirect_reads(rel, src, functions):
+    """Each place src reads catalog output through a variable or a function, as (line, matched text)."""
+    names = []  # (pattern for the name, where its value is live)
+    reachable = [name for name, places in functions.items()
+                 if any(where == rel or (cls and re.search(rf"\b{cls}::{name}\s*\(", src)) for where, cls in places)]
+    for name in reachable:
+        names.append((rf"(?<![\w.>]){name}\s*{CALL}", 0, len(src)))
+    held = [CATALOG_VAR]
+    if reachable:
+        calls = "|".join(reachable)
+        held.append(re.compile(rf"\b(?:auto|QString)\s*&?\s*(\w+)\s*=\s*(?:[^;?]*\?\s*)?(?:\w+::)?(?:{calls})\s*\("))
+    for pattern in held:
+        for m in pattern.finditer(src):
+            names.append((rf"(?<![\w.>:]){m.group(1)}\b", m.end(), m.end() + 1500))
+    found = set()
+    for name, start, stop in names:
+        read = re.compile(rf"{name}(?:{INDIRECT_READ})|([\w)\]>.-]+)\s*[!=]=\s*{name}|{NEEDLE}{name}")
+        for m in read.finditer(src, start, min(stop, len(src))):
+            # On the left of a comparison: a widget's getter or a member holds what was set (set-if-changed).
+            if m.group(1) and (m.group(1).endswith(("()", "_")) or m.group(1).endswith(")") and "(" not in m.group(1)):
+                continue
+            found.add((src.count("\n", 0, m.start()) + 1, m.group(0).strip()))
+    return sorted(found)
 
 
 def keyed_list(path):
@@ -131,15 +196,27 @@ def sources():
 
 
 def allowlist():
+    """(path, sha1, reason, count): count is how many literals with that text the file holds, 1 unless a
+    fourth field says more, so a new literal with an allowed text still fails until it is counted."""
     entries = []
     for number, line in enumerate(ALLOW.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip() or line.startswith("#"):
             continue
         fields = line.split("\t")
-        if len(fields) != 3 or not re.fullmatch(r"[0-9a-f]{40}", fields[1]) or not fields[2].strip():
-            raise AssertionError(f"allow.tsv:{number}: want path<TAB>sha1<TAB>reason")
-        entries.append((fields[0], fields[1], fields[2]))
+        if (len(fields) not in (3, 4) or not re.fullmatch(r"[0-9a-f]{40}", fields[1]) or not fields[2].strip()
+                or (len(fields) == 4 and not re.fullmatch(r"[2-9]|[1-9][0-9]+", fields[3]))):
+            raise AssertionError(f"allow.tsv:{number}: want path<TAB>sha1<TAB>reason[<TAB>count, 2 or more]")
+        entries.append((fields[0], fields[1], fields[2], int(fields[3]) if len(fields) == 4 else 1))
     return entries
+
+
+def allow_problems(allowed, prose):
+    """allow.tsv entries that match no prose literal, and those whose count isn't the number they match."""
+    counted = Counter((r.file, r.sha1) for r in prose)
+    stale = [f"{path}\t{sha1}\t{reason}" for path, sha1, reason, _ in allowed if not counted[(path, sha1)]]
+    miscounted = [f"{path}\t{sha1}\t{reason}: allows {count}, the file has {counted[(path, sha1)]}"
+                  for path, sha1, reason, count in allowed if counted[(path, sha1)] and counted[(path, sha1)] != count]
+    return stale, miscounted
 
 
 def report(title, lines):
@@ -219,6 +296,14 @@ class Usage(unittest.TestCase):
                  for m in COMPARED_OUTPUT.finditer(src)]
         self.assertEqual(found, [], "decide on codes and state, never on the words shown")
 
+    def test_catalog_output_is_not_read_through_a_name(self):
+        functions = catalog_functions(self.files)
+        reads = [(rel, line, text) for rel, src in self.files.items() if rel.endswith((".cpp", ".h")) and rel.startswith("src/")
+                 for line, text in indirect_reads(rel, src, functions)]
+        found = unlisted(self, reads, LEGACY_SELF_PARSE, "read")
+        self.assertEqual(found, [], "decide on codes and state, never on the words shown; legacy text from any producer "
+                                    "goes in tools/strings/legacy-self-parse.tsv with the sha1 of the matched text and why")
+
     def test_code_does_not_read_its_own_widget_text(self):
         reads = [(rel, line, text) for rel, src in self.files.items() if rel.endswith((".cpp", ".h")) and rel.startswith("src/")
                  for line, text in widget_text_reads(src)]
@@ -286,6 +371,62 @@ class Scanner(unittest.TestCase):
                               ("Cannot launch the configured CLI", "agent")}, found)
 
 
+    def test_fragments_and_markup_at_sinks_are_prose(self):
+        found = self.categories("src/ui/Fixture.cpp", 'void f(QLabel* l, int n, bool shape) {\n'
+                                '    l->setText(QString::number(n) + " file" + (n == 1 ? "" : "s"));\n'
+                                '    l->setText(QLatin1String("<b>Saved</b>"));\n'
+                                '    l->setAccessibleName(title + (shape ? " selected" : " tool"));\n'
+                                '    error_ = method + " failed: " + why;\n'
+                                '    l->setObjectName("row" + name);\n}\n')
+        self.assertLessEqual({(" file", "user"), ("s", "user"), ("<b>Saved</b>", "user"), (" selected", "user"),
+                              (" tool", "user"), (" failed: ", "user"), ("row", "ident")}, found)
+        found = self.categories("integrations/gnome/extension.js", "label.text = 'save';\nconst mode = 'region';\n")
+        self.assertLessEqual({("save", "user"), ("region", "ident")}, found)
+
+    def test_the_install_template_is_scanned(self):
+        self.assertIn("packaging/install.sh.in", {rel for rel, _ in scan.files(ROOT)})
+        found = self.categories("packaging/install.sh.in",
+                                "die @'packaging.install.missing_sudo_native'@\n"
+                                "note @\"packaging.install.using_sudo manager=$manager\"@\n"
+                                "die 'Some prose the catalog never sees.'\n"
+                                "sudo sh -c '\n    set -eu\n    dnf install \"$1\"\n' sh \"$file\"\n")
+        self.assertLessEqual({("packaging.install.missing_sudo_native", "ident"),
+                              ("packaging.install.using_sudo manager=$manager", "ident"),
+                              ("Some prose the catalog never sees.", "user")}, found)
+        self.assertNotIn("user", {category for text, category in found if "set -eu" in text})
+
+    def test_an_allowed_text_covers_only_its_count(self):
+        prose = [scan.Literal("src/ui/A.cpp", line, "Some words here", "cpp", "user", "") for line in (1, 2)]
+        sha1 = prose[0].sha1
+        self.assertEqual(allow_problems([("src/ui/A.cpp", sha1, "why", 2)], prose), ([], []))
+        self.assertEqual(len(allow_problems([("src/ui/A.cpp", sha1, "why", 1)], prose)[1]), 1)
+        self.assertEqual(len(allow_problems([("src/ui/B.cpp", sha1, "why", 1)], prose)[0]), 1)
+
+
+class IndirectOutput(unittest.TestCase):
+    def reads(self, source):
+        files = {"src/ui/Fixture.cpp": source}
+        return [text for _, text in indirect_reads("src/ui/Fixture.cpp", source, catalog_functions(files))]
+
+    def test_output_read_through_a_name_is_found(self):
+        for source in ('void f(QString reason) { const auto none = strings::ui::w::no_output(); if (reason == none) hide(); }',
+                       'QString noOutput() { return strings::ui::w::no_output(); }\nbool f(QString r) { return r == noOutput(); }',
+                       'void f() { const auto label = strings::ui::w::audio(); add(label.toLower()); }',
+                       'QString recovery() { return strings::h::m::retry_upload(); }\n'
+                       'void f(QString text) { const auto action = recovery(); text.lastIndexOf(" Select " + action + " "); }',
+                       'void f(QString reason) { static const QString prefix = strings::e::i::couldnt_save(); }\n'
+                       'QString lead() { return strings::e::i::couldnt_save(); }\nvoid g(QString r) { if (r.startsWith(lead())) cut(); }'):
+            with self.subTest(source=source):
+                self.assertEqual(len(self.reads(source)), 1)
+
+    def test_set_if_changed_passes(self):
+        for source in ('void f() { const auto text = strings::ui::w::saving(); if (status_->text() != text) status_->setText(text); }',
+                       'void f() { const auto label = strings::t::m::update(); if (label == updateLabel_) return; }',
+                       'void f() { const auto text = strings::r::w::drag(); if (accessibleDescription() == text) return; }'):
+            with self.subTest(source=source):
+                self.assertEqual(self.reads(source), [])
+
+
 class WidgetText(unittest.TestCase):
     def reads(self, source):
         return [text for _, text in widget_text_reads(source)]
@@ -332,14 +473,19 @@ class Surgery(unittest.TestCase):
                        'return text.isEmpty() || text.endsWith(\'.\') ? text : text + ".";',
                        'return message.left(1).toLower() + message.mid(1);',
                        'if (!text.isEmpty()) text[0] = text[0].toLower();',
-                       'if (!QStringLiteral(".!?").contains(reason.back())) reason += \'.\';'):
+                       'if (!QStringLiteral(".!?").contains(reason.back())) reason += \'.\';',
+                       'while (!message.isEmpty() && QStringLiteral(".!?").contains(message.back())) message.chop(1);',
+                       'const auto cause = message.section(". ", 0, 0);',
+                       'return reason.left(1).toUpper() + reason.mid(1);'):
             with self.subTest(source=source):
                 self.assertEqual(len(self.sites(source)), 1)
 
     def test_identifiers_and_numbers_pass(self):
         for source in ('setObjectName("shortcutRow" + action.left(1).toUpper() + action.mid(1));',
                        'const auto text = strings::x::y::sentence(reason);',
-                       'if (path.endsWith(\'/\')) path.chop(1);'):
+                       'if (path.endsWith(\'/\')) path.chop(1);',
+                       'auto* edit = findChild<QLineEdit*>("sftp" + key.left(1).toUpper() + key.mid(1));',
+                       'logging::info(logApp, noun.left(1).toUpper() + noun.mid(1) + " answered late");'):
             with self.subTest(source=source):
                 self.assertEqual(self.sites(source), [])
 
@@ -349,9 +495,11 @@ class Tree(unittest.TestCase):
         allowed = allowlist()
         prose = [r for r in scan.scan() if r.prose]
         keys = {(r.file, r.sha1) for r in prose}
-        stale = [f"{path}\t{sha1}\t{reason}" for path, sha1, reason in allowed if (path, sha1) not in keys]
+        stale, miscounted = allow_problems(allowed, prose)
         self.assertEqual(stale, [], "allow.tsv entries that match no literal: delete them")
-        allowed_keys = {(path, sha1) for path, sha1, _ in allowed}
+        self.assertEqual(miscounted, [], "an allow.tsv entry covers as many literals as its count says (a fourth field, "
+                                         "1 when absent): fix the new literal, or count it with why")
+        allowed_keys = {(path, sha1) for path, sha1, _, _ in allowed}
         outside = [f"{r.file}:{r.line}\t{r.category}\t{r.text[:80]!r}" for r in prose if (r.file, r.sha1) not in allowed_keys]
         if ENFORCE:
             self.assertEqual(outside, [], "move these into src/strings/en/<area>.toml, or allow one in tools/strings/allow.tsv "
