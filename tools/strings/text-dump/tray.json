@@ -78,7 +78,6 @@
   "tray.menu.show_recording": "Show recording",
   "tray.menu.types_only": "%{types} only",
   "tray.menu.types_only_named": "%{name}: %{types} only",
-  "tray.menu.update": "Update available",
   "tray.menu.upload_encrypted_files": "Upload encrypted files…",
   "tray.native_tray.invalid_request": "Invalid or unsupported tray request",
   "tray.native_tray.last_action_failed": "Last action failed",
@@ -1076,14 +1075,6 @@
    "qt": {
     "label": "%1"
    }
-  },
-  {
-   "file": "src/ui/TrayController.cpp",
-   "text": "Update available",
-   "occurrence": 1,
-   "count": 1,
-   "id": "tray.menu.update",
-   "qt": {}
   },
   {
    "file": "src/ui/TrayController.cpp",

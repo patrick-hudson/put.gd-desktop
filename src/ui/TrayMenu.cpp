@@ -35,7 +35,7 @@ constexpr Row rows[] {
  /*15*/ {Kind::Command, "edit-file", [](){return strings::tray::menu::edit_file();}, 13, "trayEditFile"},
  /*16*/ {Kind::Command, "record", nullptr, 0, "record"},
  // Hidden until a stable update is available; its label names the version (#293, #2342).
- /*17*/ {Kind::Command, "update", [](){return strings::tray::menu::update();}, 0, "update"},
+ /*17*/ {Kind::Command, "update", [](){return strings::tray::update::title();}, 0, "update"},
  // 18 was "Destinations", a tab of the window "Open put.gd" opens.
  /*18*/ {Kind::Command, "", nullptr, retired, ""},
  /*19*/ {Kind::Info, "", nullptr, 0, "trayUploadStatus"},

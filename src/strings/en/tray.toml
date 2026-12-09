@@ -3,7 +3,7 @@
 
 [tray.update.title]
 text = "Update available"
-context = "Notification title when a newer put.gd is published."
+context = "Notification title when a newer put.gd is published, and the tray menu row for it before its version is known."
 
 [tray.update.body]
 text = "put.gd %{version} is available. Download it in Settings → General → Updates."
@@ -36,9 +36,6 @@ context = "Tray menu row under Edit image: opens the editor on the clipboard's p
 text = "Edit an image file…"
 context = "Tray menu row under Edit image: opens a file picker, then the editor."
 
-[tray.menu.update]
-text = "Update available"
-context = "Tray menu row shown when a stable update is available, before its version is known."
 
 [tray.menu.change_output]
 text = "Change output…"
