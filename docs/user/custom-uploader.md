@@ -116,8 +116,9 @@ or `Data`. put.gd treats every such value it keeps as a secret:
   computer.
 - The ID and label check for a new destination runs in put.gd's resident process, which
   `putgd-cli` and the MCP helper also use. Importing in Destinations into an existing
-  destination uses the file's name, already checked, only when it replaces the default
-  label "Custom uploader".
+  destination uses the file's name, already checked, only while the destination still has
+  the name Add destination offered ("Custom uploader") and hasn't been renamed since, even
+  after you switch to another destination or reopen Settings (#2483).
 - A credential that is exactly a fallback put.gd generates (`imported-uploader-2`,
   "Imported uploader") is not caught: the fallback is saved and shown without a check.
 - A credential that is exactly the keychain reference put.gd builds from the ID (such as

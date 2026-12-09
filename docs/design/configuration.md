@@ -134,6 +134,7 @@ the last accepted in-memory settings and the bad file so it can be corrected.
 | Each profile's `settings` | Non-secret settings validated by its provider adapter |
 | Each profile's `credentials` | `keychain` plus a nonempty `reference`, or `session` plus `null` reference |
 | Each profile's `encrypt` | Optional [encrypted links](#encrypted-links-setting) default for new uploads: `mode` `off` (also when absent), `on` or `passphrase`, and `passphraseCredentials` for the passphrase |
+| Each profile's `defaultLabel` | Optional; present only while the destination still has the name Add destination offered for it, and equal to that name. Renaming the destination in Settings removes it. While `label` still equals it, importing a ShareX `.sxcu` file into the destination's Custom uploader form renames the destination after the file's Name (#2483) |
 | `archive.keepUploads` | `false`; enables local saving for every new action, independently of its upload destination |
 | `archive.root` | User Documents folder plus `put.gd`; must be absolute |
 | `archive.folders` | `images`, `videos`, `text`, `other`; each absolute or `null` |
