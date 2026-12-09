@@ -36,3 +36,13 @@ packaging/appimage/AppRun	7282277cfee922ee85f8a09194e67a119a673049	desktop entry
 packaging/appimage/AppRun	a1de9b900c447606bebfa9bc9ba0a51ee20a9277	trap command
 packaging/appimage/AppRun	d1182fb47c1d6ddda80a525c9edfb80bcb3967d7	trap command
 packaging/appimage/AppRun	14ff1c842deebe7e06cf7ffc397b9b1beadd3b2c	awk program
+tools/mcp/share_mcp/server.py	9239ee2cda84eca4c3440e2a7b50148af67da3d4	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	772a4bcb6564702a3954bd84a80b8688f24e0663	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	4bed336194a9a5c86b6a734f03b3570d2aae1a68	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	c3328c39b0e29f78e9ff45db674248b1d245887d	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	90c93523ff95f6469ea7fab8ffa47ed0ddc9bc0c	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	4d064726954a17487f94e931f5b157b733ec22ed	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	805e86a8cbf628e38e4c45612c005a504009e79a	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	c2388815545e8be32e2a06e5f50eb66a476470d7	the helper's command-line error (argparse), not returned to agents; the helper's own text stays English beside its tool descriptions
+tools/mcp/share_mcp/server.py	335340041b023568c20f1b81b107382785ac2a28	the MCP server's instructions, which stay English in Python like the tool descriptions
+tools/mcp/share_mcp/server.py	3aef7971aef9193502afc485ea8818a4c67edc4a	the helper's --help description (argparse); the helper's own text stays English beside its tool descriptions

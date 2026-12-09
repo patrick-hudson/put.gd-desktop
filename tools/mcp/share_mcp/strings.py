@@ -4,8 +4,23 @@
 import re
 
 STRINGS = {
+    "mcp.cli.invalid_response": {
+        "text": "CLI output does not match the versioned response contract"
+    },
+    "mcp.cli.timeout": {
+        "text": "CLI deadline expired; a sent resident action may still run"
+    },
     "mcp.cli.unavailable": {
         "text": "Cannot launch the configured production CLI"
+    },
+    "mcp.preview.editor_not_png": {
+        "text": "Editor preview is not a PNG"
+    },
+    "mcp.preview.recording_not_png": {
+        "text": "Recording preview is not a PNG"
+    },
+    "mcp.server.invalid_request": {
+        "text": "Invalid tool argument fields or values"
     }
 }
 

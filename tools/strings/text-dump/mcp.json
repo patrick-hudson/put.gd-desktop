@@ -1,0 +1,61 @@
+{
+ "version": 1,
+ "ids": {
+  "mcp.cli.invalid_response": "CLI output does not match the versioned response contract",
+  "mcp.cli.timeout": "CLI deadline expired; a sent resident action may still run",
+  "mcp.cli.unavailable": "Cannot launch the configured production CLI",
+  "mcp.preview.editor_not_png": "Editor preview is not a PNG",
+  "mcp.preview.recording_not_png": "Recording preview is not a PNG",
+  "mcp.server.invalid_request": "Invalid tool argument fields or values"
+ },
+ "sources": [
+  {
+   "file": "tools/mcp/share_mcp/server.py",
+   "text": "CLI deadline expired; a sent resident action may still run",
+   "occurrence": 1,
+   "id": "mcp.cli.timeout"
+  },
+  {
+   "file": "tools/mcp/share_mcp/server.py",
+   "text": "CLI output does not match the versioned response contract",
+   "occurrence": 1,
+   "id": "mcp.cli.invalid_response"
+  },
+  {
+   "file": "tools/mcp/share_mcp/server.py",
+   "text": "Cannot launch the configured production CLI",
+   "occurrence": 1,
+   "id": "mcp.cli.unavailable"
+  },
+  {
+   "file": "tools/mcp/share_mcp/server.py",
+   "text": "Editor preview is not a PNG",
+   "occurrence": 1,
+   "id": "mcp.preview.editor_not_png"
+  },
+  {
+   "file": "tools/mcp/share_mcp/server.py",
+   "text": "Editor preview is not a PNG",
+   "occurrence": 2,
+   "id": "mcp.preview.editor_not_png"
+  },
+  {
+   "file": "tools/mcp/share_mcp/server.py",
+   "text": "Invalid tool argument fields or values",
+   "occurrence": 1,
+   "id": "mcp.server.invalid_request"
+  },
+  {
+   "file": "tools/mcp/share_mcp/server.py",
+   "text": "Recording preview is not a PNG",
+   "occurrence": 1,
+   "id": "mcp.preview.recording_not_png"
+  },
+  {
+   "file": "tools/mcp/share_mcp/server.py",
+   "text": "Recording preview is not a PNG",
+   "occurrence": 2,
+   "id": "mcp.preview.recording_not_png"
+  }
+ ]
+}
