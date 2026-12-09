@@ -295,6 +295,8 @@ private:
  OtherUploadsCard* otherUploads_=nullptr;QString otherUploadsAddFor_,linkHost_,linkNew_;
  // The destination Add destination just created and named with its type's defaultName, until its name changes.
  QString defaultNamed_;
+ // Whether the last Add destination's name was typed (or given by an agent) rather than the one offered.
+ bool addNameEdited_=false;
  void refreshOtherUploads();
  void finishOtherUploadsLink();
  class EncryptedLinksPanel* encryptPanel_=nullptr;QWidget* encryptSection_=nullptr;void loadEncryptPanel(bool edited);QString revealEncryptFor_,revealEncryptFocus_;void revealEncryptedLinks();QString revealOtherUploadsFor_;void revealOtherUploads();std::function<void(Error,QJsonObject)> encryptTestReply_;QString encryptTestFor_;QHash<QString,QJsonObject> testOutcomes_;QString sftpInspected_;void inspectSftp();QString sftpInspectKey()const;

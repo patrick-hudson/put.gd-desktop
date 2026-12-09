@@ -16,6 +16,8 @@
 #include <QRandomGenerator>
 #include <QContextMenuEvent>
 #include <QMenu>
+#include <QInputDialog>
+#include <QTimer>
 // Removing destinations, restored drafts and checkpoints, routes, and the R2, uploader and help
 // forms: the second half of the destination edits (split from test_settings_destinations.cpp, #2265).
 class SettingsGui:public SettingsGuiFixture {
@@ -716,10 +718,13 @@ private slots:
   MainWindow window(fixture.session);window.navigate("destinations");window.show();
   auto* addMenu=window.findChild<QMenu*>("destinationAddMenu");QVERIFY(addMenu);
   QAction* custom=nullptr;for(auto* action:addMenu->findChildren<QAction*>())if(action->data().toString()=="custom-http")custom=action;
-  QVERIFY(custom);custom->trigger();
+  QVERIFY(custom);
+  // Add destination asks for the name, offering the type's own: accepted as offered here, typed below.
+  const auto answer=[](const QString& typed){QTimer::singleShot(0,[typed]{for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QInputDialog*>(widget);dialog&&dialog->isVisible()){if(!typed.isNull())dialog->setTextValue(typed);dialog->accept();}});};
+  answer({});custom->trigger();
   auto* label=window.findChild<QLineEdit*>("destinationLabel");QVERIFY(label);
   const auto offered=std::find_if(SettingsWindow::destinationTypes().cbegin(),SettingsWindow::destinationTypes().cend(),[](const auto& type){return type.id=="custom-http";})->defaultName;
-  QCOMPARE(label->text(),offered);
+  PUTGD_TRY_COMPARE(label->text(),offered);
   auto* panel=window.findChild<CustomUploaderPanel*>("customUploaderEditor");PUTGD_TRY_VERIFY(panel&&panel->isVisible());
   const auto file=[](const char* name){return QByteArray("{\"Version\":\"16.1.0\",\"Name\":\"")+name+"\",\"DestinationType\":\"FileUploader\",\"RequestMethod\":\"POST\",\"RequestURL\":\"https://media.example.test/upload\",\"Body\":\"MultipartFormData\",\"FileFormName\":\"file\",\"URL\":\"{json:url}\"}";};
   QVERIFY(!panel->importBytes(file("Lab media")));
@@ -730,6 +735,11 @@ private slots:
   label->setText(offered);
   QVERIFY(!panel->importBytes(file("Third media")));
   QCOMPARE(label->text(),offered);
+  // A name typed in the Add destination dialog stays too.
+  answer(QStringLiteral("My uploader"));custom->trigger();
+  PUTGD_TRY_COMPARE(label->text(),QString("My uploader"));
+  QVERIFY(!panel->importBytes(file("Fourth media")));
+  QCOMPARE(label->text(),QString("My uploader"));
  }
  void customUploaderImportKeepsItsTokenOutOfSettingsAndCheckpoints(){
   const QByteArray token="PUTGD-SYNTHETIC-GUI-TOKEN-0123456789abcdef";

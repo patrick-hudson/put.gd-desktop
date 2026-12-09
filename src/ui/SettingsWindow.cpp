@@ -1590,7 +1590,7 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  auto* dev=new QPushButton(putgd::strings::settings::settings_window::import_development_s3(),this);dev->setObjectName("importDevelopmentS3");dev->hide();auto* addMenu=new QMenu(add);addMenu->setObjectName("destinationAddMenu");add->setMenu(addMenu);
  populateDestinationMenu(addMenu,[this](QMenu* menu,const DestinationType& type){
   auto* item=menu->addAction(type.label);item->setObjectName(type.addActionName);item->setData(type.id);
-  connect(item,&QAction::triggered,this,[this,type]{const auto count=profile_->count();const auto linkFor=std::exchange(otherUploadsAddFor_,{});addS3Profile(type.defaultName,{},type.id);if(profile_->count()==count)return;defaultNamed_=profileId_->text();if(!linkFor.isEmpty()){linkHost_=linkFor;linkNew_=profileId_->text();}if(type.id!="s3")queueEdit(profileLabel_);});
+  connect(item,&QAction::triggered,this,[this,type]{const auto count=profile_->count();const auto linkFor=std::exchange(otherUploadsAddFor_,{});addS3Profile(type.defaultName,{},type.id);if(profile_->count()==count)return;if(!addNameEdited_)defaultNamed_=profileId_->text();if(!linkFor.isEmpty()){linkHost_=linkFor;linkNew_=profileId_->text();}if(type.id!="s3")queueEdit(profileLabel_);});
  });
 #ifndef NDEBUG
  addMenu->addSeparator();
@@ -2640,8 +2640,8 @@ void SettingsWindow::updateLimitHints(){
 }
 void SettingsWindow::addS3Profile(const QString& defaultLabel,const QString& name,const QString& provider){
  flushTyping();storeProfile();draft_=candidate();auto profiles=draft_["profiles"].toArray();if(profiles.size()>=32){status({"profile_limit",putgd::strings::settings::settings_window::profile_limit(),{}});return;}
- bool accepted=false;// An agent names the destination itself (ui.r2Destination add); a person types it in the dialog.
- const auto destinationName=name.isEmpty()?Ui::askText(this,putgd::strings::settings::settings_window::add_destination_title(),putgd::strings::settings::settings_window::destination_name(),defaultLabel,putgd::strings::settings::settings_window::add_destination(),&accepted):(accepted=true,name.trimmed());if(!accepted||destinationName.isEmpty())return;
+ addNameEdited_=!name.isEmpty();bool accepted=false;// An agent names the destination itself (ui.r2Destination add); a person types it in the dialog.
+ const auto destinationName=name.isEmpty()?Ui::askText(this,putgd::strings::settings::settings_window::add_destination_title(),putgd::strings::settings::settings_window::destination_name(),defaultLabel,putgd::strings::settings::settings_window::add_destination(),&accepted,&addNameEdited_):(accepted=true,name.trimmed());if(!accepted||destinationName.isEmpty())return;
  QJsonObject restored=provisionalProfile_.value("profile").toObject();
  QString id=restored.value("id").toString();int number=1;
  // #1704: a new ID is one neither this window nor the file has, so a destination being removed

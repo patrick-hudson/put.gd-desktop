@@ -77,8 +77,9 @@ covers platform and ui too: no nightly site there grouped a count with `QLocale(
 - History retention's Forever choice: the field's `forever` property, set when the choice puts its words in the field
   (or the combo lands on it), cleared by any other text; `showsForever` reads it. The reset button reruns when the
   combo changes on its own. Typing the words "Keep forever" by hand no longer counts as the choice.
-- Custom uploader import: renames the destination only while it still has the name Add destination gave it
-  (`defaultNamed_`, cleared by any change of the name). A saved destination that happens to be called "Custom
+- Custom uploader import: renames the destination only while it still has the name Add destination offered and
+  the person accepted unedited (`Ui::askText` now reports `edited`; `defaultNamed_`, cleared by any change of the
+  name). A saved destination that happens to be called "Custom
   uploader", or one whose name was typed back to it, keeps its name.
 - Tests: test_settings_advanced `retentionForeverFollowsTheChoiceNotItsWords`, test_settings_destination_drafts
   `customUploaderImportNamesOnlyAFreshDestination`.

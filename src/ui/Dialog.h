@@ -46,7 +46,8 @@ void showHelp(const QString& title, const QString& description, QWidget* parent)
 
 // A short name asked for one action: Cancel (Escape) and the named action
 // (Enter). The trimmed text, or empty when cancelled; accepted says which.
-QString askText(QWidget* parent, const QString& title, const QString& label, const QString& initial, const QString& action, bool* accepted = nullptr);
+// edited, when given, says whether the person changed the text from initial in any way (typing it back counts).
+QString askText(QWidget* parent, const QString& title, const QString& label, const QString& initial, const QString& action, bool* accepted = nullptr, bool* edited = nullptr);
 
 // put.gd's colour picker; an invalid colour when cancelled. Its custom-colour
 // grid shows recent (colour names, most recent first), white past them, so no

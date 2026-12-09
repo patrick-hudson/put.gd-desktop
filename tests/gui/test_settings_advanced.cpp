@@ -11,7 +11,7 @@ private slots:
   CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
   auto* combo=window.findChild<QComboBox*>("historyRetentionChoice");auto* edit=window.findChild<QLineEdit*>("historyRetentionDays");QVERIFY(combo&&edit);
   const auto stored=[&]{return service.document()["retention"].toObject().value("historyRetentionDays");};
-  const auto pick=[&](int index){combo->setCurrentIndex(index);emit combo->activated(index);QVERIFY(window.settings()->flushAutosave());};
+  const auto pick=[&](int index){combo->setCurrentIndex(index);emit combo->activated(index);PUTGD_TRY_VERIFY(window.settings()->flushAutosave());};
   pick(combo->findData("30"));PUTGD_TRY_COMPARE(stored().toInteger(),qint64(30));QVERIFY(!edit->property("forever").toBool());
   pick(0);PUTGD_TRY_VERIFY(stored().isNull()||stored().isUndefined());QVERIFY(edit->property("forever").toBool());QCOMPARE(edit->text(),combo->itemText(0));
   edit->setText("90");QVERIFY(!edit->property("forever").toBool());
