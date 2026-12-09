@@ -67,19 +67,23 @@ Each process loads the file once, on its first lookup. It looks for
 parent folders. That finds `<prefix>/bin`, `<prefix>/lib/putgd`, `<prefix>/libexec/putgd/<helper>`
 and an AppImage's mount. `PUTGD_STRINGS_DIR` overrides the search. Lookups work before
 `QCoreApplication` exists and from static initializers. After the first lookup, a lookup
-never touches the disk and never throws.
+does no file search and no explicit file reading (the mapped pages are read in by the kernel as
+needed), and it never throws.
 
 Before using the file, put.gd checks its size, magic, format version, every offset,
 UTF-8 and a SHA-256 checksum. It also checks the build fingerprint, which is a hash of
-every C++ entry's id, forms, params and English. If any check fails, the process uses the
+the id, forms, params and English of every translatable C++ entry (entries marked
+`translate = false` are left out). If any check fails, the process uses the
 English compiled into it, which is the same text. It writes one log line:
 `English string catalog not used (<state>, <path>): using the built-in English`. The
 state is one of `missing`, `unreadable`, `too_large`, `truncated`, `bad_size`,
 `bad_magic`, `bad_version`, `wrong_build`, `bad_offsets`, `bad_utf8` and `bad_checksum`.
-An `en.cat` from another build always reads as `wrong_build`. The first lookup can run
+An `en.cat` from another build is refused when its fingerprint or slot count differs
+(`wrong_build`). A build whose translatable entries are unchanged makes the same fingerprint,
+and its file is accepted, because the text is the same. The first lookup can run
 before the resident's log is open. When it does, the resident writes the line again once
 the log opens. `tests/unit/test_strings.cpp` (`strings_catalog_contract`) covers each
-install layout and each kind of damaged or foreign file.
+install layout and representative missing, damaged and foreign catalogs.
 
 ## Programs without Qt
 
