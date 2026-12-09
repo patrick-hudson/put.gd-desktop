@@ -10,8 +10,8 @@ extern "C" {
 #include <libavutil/error.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/opt.h>
-#include "putgd/strings/record.h"
 }
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {

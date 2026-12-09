@@ -45,8 +45,8 @@
 #include <sys/resource.h>
 extern "C" {
 #include <libavutil/log.h>
-#include "putgd/strings/record.h"
 }
+#include "putgd/strings/record.h"
 
 using namespace putgd;
 

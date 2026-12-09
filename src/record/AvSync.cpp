@@ -11,8 +11,8 @@ extern "C" {
 #include <libavutil/opt.h>
 #include <libavutil/pixdesc.h>
 #include <libswresample/swresample.h>
-#include "putgd/strings/record.h"
 }
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {

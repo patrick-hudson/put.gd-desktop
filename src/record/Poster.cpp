@@ -12,8 +12,8 @@ extern "C" {
 #include <libavutil/display.h>
 #include <libavutil/frame.h>
 #include <libswscale/swscale.h>
-#include "putgd/strings/record.h"
 }
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {

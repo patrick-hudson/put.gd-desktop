@@ -29,8 +29,8 @@ extern "C" {
 #include <libavutil/pixdesc.h>
 #include <libavutil/samplefmt.h>
 #include <libswscale/swscale.h>
-#include "putgd/strings/record.h"
 }
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {

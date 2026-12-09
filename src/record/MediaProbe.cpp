@@ -23,8 +23,8 @@ extern "C" {
 #include <libavfilter/avfilter.h>
 #include <libavformat/avformat.h>
 #include <libavutil/avutil.h>
-#include "putgd/strings/record.h"
 }
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
