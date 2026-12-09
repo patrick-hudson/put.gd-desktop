@@ -446,6 +446,29 @@ class Migrate(unittest.TestCase):
         self.assertEqual(report["unsourced"], [])
         self.assertEqual([j["id"] for j in report["justified"]], ["ui.fixture.hand"])
 
+    def test_check_identical_reads_the_non_qt_consumers_baselines(self):
+        # JS, shell and Python sources are read as scan.py reads them: a JS template's ${...} is "${}".
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        extension = self.root / "integrations/gnome/extension.js"
+        extension.parent.mkdir(parents=True)
+        extension.write_text("const a = `Capturing in ${n} · Click to cancel`;\nconst b = 'Capture countdown';\n")
+        git = ["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        subprocess.run(git + ["add", "-A"], check=True)
+        subprocess.run(git + ["commit", "-q", "-m", "baseline"], check=True)
+        catalog = self.root / "src/strings/en"
+        catalog.mkdir(parents=True, exist_ok=True)
+        (catalog / "gnome.toml").write_text(
+            '[gnome.countdown.label]\ntext = "Capturing in %{remaining} · Click to cancel"\nparams = {remaining = "int"}\n'
+            'used_by = ["gnome"]\ncontext = "c"\n\n[gnome.countdown.name]\ntext = "Capture countdown"\nused_by = ["gnome"]\ncontext = "c"\n')
+        dump = self.root / "tools/strings/text-dump/gnome.json"
+        dump.parent.mkdir(parents=True, exist_ok=True)
+        rel = "integrations/gnome/extension.js"
+        dump.write_text(json.dumps({"version": 1, "ids": {}, "sources": [
+            {"file": rel, "text": "Capturing in ${} · Click to cancel", "occurrence": 1, "id": "gnome.countdown.label", "qt": {"remaining": "${}"}},
+            {"file": rel, "text": "Capture countdown", "occurrence": 1, "id": "gnome.countdown.name"}]}))
+        report = check_identical.check(self.root, "HEAD", catalog)
+        self.assertEqual((report["identical"], report["differs"], report["missing"], report["unsourced"]), (2, [], [], []))
+
 
 def png(width, height, pixels, filters=0):
     # A truecolour PNG, every row written with one filter type, as encoders vary.
