@@ -5,10 +5,11 @@
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
-Error accessError() { return {"credential_setup_required", "Credentials for this destination are locked or missing. Unlock saved credentials, or enter the B2 application key and select Save to keychain or Use for this session.", {}}; }
-Error parseError(const QJsonObject& value) { return {value["code"].toString("b2_failed"), value["message"].toString("Backblaze B2 request failed"), value["details"].toObject()}; }
+Error accessError() { return {"credential_setup_required", putgd::strings::storage::b2_provider::credentials_destination_are_locked_missing(), {}}; }
+Error parseError(const QJsonObject& value) { return {value["code"].toString("b2_failed"), value["message"].toString(putgd::strings::storage::b2_provider::backblaze_b2_request_failed()), value["details"].toObject()}; }
 // Errors the worker reports before any request that could change B2.
 bool definite(const QString& code) {
     static const QStringList codes{"b2_settings_invalid", "b2_protocol", "b2_authentication_failed", "b2_key_restricted", "b2_bucket_not_found",
@@ -42,8 +43,7 @@ ProviderCapabilities B2Provider::capabilities(const Destination& destination) co
     caps.encryptUnavailable.clear();
     caps.pageUnavailable.clear();
     caps.encryptSplit = destination.settings["linkMode"].toString() == QLatin1String("public");
-    caps.deletionEffect = "Deletes exactly the uploaded B2 file version by its ID. put.gd never uploads over a visible file, so the name then shows "
-                          "nothing, or an older version that was hidden before the upload. Authorized links stop working when they expire.";
+    caps.deletionEffect = putgd::strings::storage::b2_provider::deletes_exactly_the_uploaded_b2();
     return caps;
 }
 QString B2Provider::serializationKey(const Destination& destination, const QJsonObject& object, const QString& candidate) const {
@@ -56,7 +56,7 @@ QJsonObject B2Provider::call(const QString& method, const Destination& destinati
                              std::shared_ptr<std::atomic_bool> cancellation, std::function<void(const UploadProgress&)> progress,
                              DurableCheckpoint checkpoint, std::shared_ptr<std::atomic_bool> kill, std::function<int()> lanes) {
     if (uncertain) *uncertain = false;
-    if (stopping_.load()) { error = {"operation_cancelled", "put.gd is closing, so the request didn't start.", {}}; return {}; }
+    if (stopping_.load()) { error = {"operation_cancelled", putgd::strings::storage::common::put_gd_is_closing_so(), {}}; return {}; }
     if (auto e = b2::validateSettings(destination.settings)) { error = e; return {}; }
     const auto credential = credentials_.cached(destination.profileId, destination.credentialReference);
     if (!credential || credential->accessKey.isEmpty() || credential->secretKey.isEmpty()) { error = accessError(); return {}; }
@@ -78,11 +78,14 @@ QJsonObject B2Provider::call(const QString& method, const Destination& destinati
     struct Release { std::atomic_int& count; ~Release() { --count; } } release{active_};
     // Reconcile and refreshLink only read the bucket (a download authorization changes nothing in it).
     const bool mutation = !QStringList{"checkName", "stat", "reconcile", "refreshLink"}.contains(method);
-    const auto ending = worker::unconfirmedEnding(method, mutation, "the bucket", ", so the file may already be uploaded. Select Retry upload to check before sending again.");
+    const auto helper = putgd::strings::storage::brand::backblaze_b2();
+    const auto unconfirmed = [&](worker::Unconfirmed how, const QString& upload) {
+        return worker::unconfirmedMessage(how, helper, method, mutation, worker::Place::Bucket, {}, upload);
+    };
     const worker::ExchangePolicy policy{"b2", "B2", "B2", "b2_transport_unknown",
-        "Couldn't start the Backblaze B2 helper. Reinstall put.gd.",
-        "The Backblaze B2 helper stopped responding" + ending,
-        "The Backblaze B2 helper exited without confirming the result" + ending,
+        putgd::strings::storage::exchange::start_installation(helper),
+        unconfirmed(worker::Unconfirmed::Stalled, putgd::strings::storage::exchange::stalled_upload_bucket(helper)),
+        unconfirmed(worker::Unconfirmed::Exited, putgd::strings::storage::exchange::exited_upload_bucket(helper)),
         {"upload", "remove", "testDestination"}, mutation, true};
     // File data has no request timeout (#1782), only the worker's stall limit: never cut a worker
     // while one of its requests may still be inside that limit.
@@ -119,7 +122,7 @@ void B2Provider::checkName(const Destination& destination, const QString& candid
 }
 void B2Provider::upload(const UploadRequest& request, std::function<void(UploadResult)> reply) {
     if (request.condition != "absent") {
-        reply({"failed", {}, {"unsupported_capability", "Backblaze B2 can't safely replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.", {}}});
+        reply({"failed", {}, {"unsupported_capability", putgd::strings::storage::b2::backblaze_b2_cant_safely_replace(), {}}});
         return;
     }
     // A new large upload starts with a part plan; an existing journal keeps its own.
@@ -143,7 +146,7 @@ void B2Provider::upload(const UploadRequest& request, std::function<void(UploadR
     const auto status = r["status"].toString();
     if (status == "uploaded" && !e) { reply({"uploaded", StorageReceipt::fromJson(r["receipt"].toObject()), {}}); return; }
     if (status == "collision") { reply({"collision", {}, e}); return; }
-    reply({uncertain || status == "unknown" ? "unknown" : "failed", {}, e ? e : Error{"b2_failed", "Backblaze B2 upload failed", {}}});
+    reply({uncertain || status == "unknown" ? "unknown" : "failed", {}, e ? e : Error{"b2_failed", putgd::strings::storage::b2_provider::backblaze_b2_upload_failed(), {}}});
 }
 void B2Provider::stat(const StorageReceipt& receipt, std::function<void(StatResult)> reply) {
     Error e;

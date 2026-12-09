@@ -5,7 +5,7 @@
 add_library(putgd_uguu_rules STATIC src/storage/uguu/UguuCommon.cpp)
 set_target_properties(putgd_uguu_rules PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(putgd_uguu_rules PUBLIC src)
-target_link_libraries(putgd_uguu_rules PUBLIC putgd_build_options putgd_http_rules Qt6::Core)
+target_link_libraries(putgd_uguu_rules PUBLIC putgd_build_options putgd_strings putgd_http_rules Qt6::Core)
 add_library(putgd_uguu STATIC src/storage/uguu/UguuProvider.cpp)
 target_link_libraries(putgd_uguu PRIVATE putgd_provider_exchange PUBLIC putgd_uguu_rules putgd_core PRIVATE Qt6::Core)
 add_executable(putgd-uguu-worker src/storage/uguu/UguuWorkerMain.cpp)

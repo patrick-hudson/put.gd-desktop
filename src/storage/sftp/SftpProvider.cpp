@@ -8,6 +8,7 @@
 #include <QJsonDocument>
 #include <future>
 #include <thread>
+#include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
 // A worker that answered within this long still has its minute left; its own idle exit is 60 s.
@@ -19,7 +20,7 @@ constexpr qint64 silenceLimitMs = 200000;
 constexpr qint64 cancelGraceMs = 45000;
 // Quit waits at most this long, whatever a cancel already under way still has left.
 constexpr qint64 quitGraceMs = 30000;
-Error parseError(const QJsonObject& value) { return {value["code"].toString("sftp_failed"), value["message"].toString("The SFTP request failed"), value["details"].toObject()}; }
+Error parseError(const QJsonObject& value) { return {value["code"].toString("sftp_failed"), value["message"].toString(putgd::strings::storage::sftp_provider::the_sftp_request_failed()), value["details"].toObject()}; }
 // Only these methods sign in, so only they get the password and passphrase.
 bool signsIn(const QString& method) {
     static const QStringList methods{"connect", "checkName", "upload", "stat", "reconcile", "remove", "createFolder", "testDestination"};
@@ -94,7 +95,7 @@ ProviderCapabilities SftpProvider::receiptCapabilities(const StorageReceipt& rec
     // checked before a deletion, so it can't be deleted.
     if (!recordable(receipt.objectReference)) {
         caps.remove = false;
-        caps.removeUnavailable = QStringLiteral("This upload's record lacks the server identity and file details put.gd checks before deleting it.");
+        caps.removeUnavailable = putgd::strings::storage::sftp_provider::uploads_record_lacks_the_server();
     }
     return caps;
 }
@@ -107,13 +108,11 @@ ProviderCapabilities SftpProvider::capabilities(const Destination& destination) 
     caps.urls = destination.settings["publicUrlBase"].isString();
     caps.maximumNameBytes = 255;
     if (caps.urls) caps.encryptUnavailable.clear();
-    else caps.encryptUnavailable = QStringLiteral("Encrypted links need a Link address for this destination.");
+    else caps.encryptUnavailable = putgd::strings::storage::sftp_provider::encrypted_links_need_a_link();
     caps.encryptSplit = caps.urls;
     if (caps.urls) caps.pageUnavailable.clear();
-    else caps.pageUnavailable = QStringLiteral("Albums need a Link address for this destination.");
-    caps.deletionEffect = QStringLiteral(
-        "Deletes the file after checking that its size, modification time and owner are unchanged, and its contents for files up to 32 MB. "
-        "SFTP has no atomic conditional delete, so a file replaced right after the check will still be deleted, and web caches may keep serving it.");
+    else caps.pageUnavailable = putgd::strings::storage::sftp_provider::albums_need_a_link_address();
+    caps.deletionEffect = putgd::strings::storage::sftp_provider::deletes_the_file_after_checking();
     return caps;
 }
 QJsonObject SftpProvider::diagnosticSettings(const QJsonObject& settings) const {
@@ -199,7 +198,7 @@ QJsonObject SftpProvider::call(const QString& method, const Destination& destina
                                std::shared_ptr<std::atomic_bool> cancellation, std::function<void(const UploadProgress&)> progress, DurableCheckpoint checkpoint,
                                std::shared_ptr<std::atomic_bool> kill, std::function<void(const QString&)> notice) {
     if (uncertain) *uncertain = false;
-    if (stopping_.load()) { error = {"operation_cancelled", "put.gd is closing, so the request didn't start.", {}}; return {}; }
+    if (stopping_.load()) { error = {"operation_cancelled", putgd::strings::storage::common::put_gd_is_closing_so(), {}}; return {}; }
     if (auto e = sftp::validate(destination.settings, false)) { error = e; return {}; }
     // A keychain destination whose secrets aren't loaded still signs in with the agent and key files.
     const auto credential = credentials_.cached(destination.profileId, destination.credentialReference);
@@ -221,7 +220,7 @@ QJsonObject SftpProvider::call(const QString& method, const Destination& destina
     if (!session) {
         session = std::make_unique<Session>();
         if (!session->process.start(workerPath(), {"--session"}, QProcessEnvironment::systemEnvironment())) {
-            error = {"sftp_worker_start", "Couldn't start the SFTP helper. Try again, or reinstall put.gd if it keeps failing.", {}};
+            error = {"sftp_worker_start", putgd::strings::storage::sftp_provider::couldnt_start_the_sftp_helper(), {}};
             return {};
         }
     }
@@ -233,7 +232,7 @@ QJsonObject SftpProvider::call(const QString& method, const Destination& destina
     const auto written = session->process.write(bytes, 10000);
     bytes.fill('\0');
     if (written != bytes.size()) {
-        error = {"sftp_worker_start", "The SFTP helper didn't accept the request. Try again.", {}};
+        error = {"sftp_worker_start", putgd::strings::storage::sftp_provider::the_sftp_helper_didnt_accept(), {}};
         return {};
     }
     QByteArray pending;
@@ -247,13 +246,13 @@ QJsonObject SftpProvider::call(const QString& method, const Destination& destina
         // The provider is going away: the helper is stopped at once, not asked.
         if (stopping_.load() && method == QLatin1String("connect")) {
             session->process.kill();
-            error = {"operation_cancelled", "put.gd is closing, so the request didn't start.", {}};
+            error = {"operation_cancelled", putgd::strings::storage::common::put_gd_is_closing_so(), {}};
             return {};
         }
         if (stopping_.load() && !quitClock.isValid()) quitClock.start();
         if ((kill && kill->load()) || (quitClock.isValid() && quitClock.elapsed() > quitGraceMs)) {
             session->process.kill();
-            error = withPath({"sftp_transport_unknown", "put.gd quit while the SFTP helper was running, so the file may already be on the server. Check the server before retrying.", {{"reason", "quit"}}});
+            error = withPath({"sftp_transport_unknown", putgd::strings::storage::sftp_provider::put_gd_quit_the_sftp(), {{"reason", "quit"}}});
             if (uncertain) *uncertain = mutation;
             return {};
         }
@@ -264,7 +263,7 @@ QJsonObject SftpProvider::call(const QString& method, const Destination& destina
         }
         if ((cancelSent && cancelClock.elapsed() > cancelGraceMs) || silence.elapsed() > silenceLimitMs) {
             session->process.kill();
-            error = withPath({"sftp_transport_unknown", "The SFTP helper stopped responding, so the file may already be on the server. Check the server before retrying.", {{"reason", cancelSent ? "cancelled" : "deadline"}}});
+            error = withPath({"sftp_transport_unknown", putgd::strings::storage::sftp_provider::the_sftp_helper_stopped_responding(), {{"reason", cancelSent ? "cancelled" : "deadline"}}});
             if (uncertain) *uncertain = mutation;
             return {};
         }
@@ -298,7 +297,7 @@ QJsonObject SftpProvider::call(const QString& method, const Destination& destina
                     auto future = promise->get_future();
                     checkpoint(value["journal"].toObject(), [promise](Error e) { promise->set_value(e); });
                     saved = future.get();
-                } else saved = {"checkpoint_failed", "This request keeps no journal", {}};
+                } else saved = {"checkpoint_failed", putgd::strings::storage::sftp_provider::request_keeps_no_journal(), {}};
                 QJsonObject ack{{"ack", !saved}, {"id", double(id)}};
                 if (saved) ack["error"] = QJsonObject{{"code", saved.code}, {"message", saved.message}};
                 session->process.write(QJsonDocument(ack).toJson(QJsonDocument::Compact) + '\n', 5000);
@@ -311,7 +310,7 @@ QJsonObject SftpProvider::call(const QString& method, const Destination& destina
         if (broken) break;
     }
     if (!got) {
-        error = withPath({"sftp_transport_unknown", "The SFTP helper exited without confirming the result, so the file may already be on the server. Check the server before retrying.", {}});
+        error = withPath({"sftp_transport_unknown", putgd::strings::storage::sftp_provider::the_sftp_helper_exited_without(), {}});
         if (uncertain) *uncertain = mutation;
         return {};
     }
@@ -334,7 +333,7 @@ void SftpProvider::checkName(const Destination& destination, const QString& cand
 }
 void SftpProvider::upload(const UploadRequest& request, std::function<void(UploadResult)> reply) {
     if (request.condition != "absent") {
-        reply({"failed", {}, {"unsupported_capability", "SFTP uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.", {}}});
+        reply({"failed", {}, {"unsupported_capability", putgd::strings::storage::sftp::sftp_uploads_cant_replace_an(), {}}});
         return;
     }
     if (auto e = sftp::validate(request.destination.settings, true)) { reply({"failed", {}, e}); return; }
@@ -346,8 +345,8 @@ void SftpProvider::upload(const UploadRequest& request, std::function<void(Uploa
                         e, &uncertain, request.cancellation, request.progress, request.checkpoint);
     const auto status = r["status"].toString();
     if (status == "uploaded" && !e) { reply({"uploaded", StorageReceipt::fromJson(r["receipt"].toObject()), {}}); return; }
-    if (status == "collision") { reply({"collision", {}, {"sftp_name_taken", "A file with this name is already on the server", {}}}); return; }
-    reply({uncertain ? "unknown" : "failed", {}, e ? e : Error{"sftp_failed", "The SFTP upload failed", {}}});
+    if (status == "collision") { reply({"collision", {}, {"sftp_name_taken", putgd::strings::storage::sftp_provider::a_file_with_name_is(), {}}}); return; }
+    reply({uncertain ? "unknown" : "failed", {}, e ? e : Error{"sftp_failed", putgd::strings::storage::sftp_provider::the_sftp_upload_failed(), {}}});
 }
 void SftpProvider::stat(const StorageReceipt& receipt, std::function<void(StatResult)> reply) { statForRemoval(receipt, {}, std::move(reply)); }
 void SftpProvider::statForRemoval(const StorageReceipt& receipt, std::shared_ptr<std::atomic_bool> kill, std::function<void(StatResult)> reply) {
@@ -368,7 +367,7 @@ void SftpProvider::remove(const DeleteRequest& request, DurableCheckpoint checkp
     // The worker saves its intent through `checkpoint` and waits for it before REMOVE.
     QJsonObject saved = request.progress;
     DurableCheckpoint keep = [&saved, checkpoint](const QJsonObject& journal, std::function<void(Error)> ack) {
-        if (!checkpoint) { ack({"checkpoint_failed", "This deletion keeps no journal", {}}); return; }
+        if (!checkpoint) { ack({"checkpoint_failed", putgd::strings::storage::sftp_provider::deletion_keeps_no_journal(), {}}); return; }
         checkpoint(journal, [&saved, journal, ack](Error error) { if (!error) saved = journal; ack(error); });
     };
     const auto r = call("remove", request.receipt.destination, {{"receipt", request.receipt.toJson()}}, e, &uncertain, request.cancellation, {}, keep, request.kill);
@@ -391,13 +390,13 @@ QJsonObject SftpProvider::setup(const QString& kind, const Destination& destinat
         if (auto e = sftp::validate(destination.settings, true)) { error = e; return {}; }
         // Only the folder the destination names: the request repeats it, so a stale form can't create another.
         if (input["name"].toString() != destination.settings["folder"].toString()) {
-            error = {"sftp_settings_invalid", "Create folder only creates the saved Folder on server. Save your settings first.", {{"field", "folder"}}};
+            error = {"sftp_settings_invalid", putgd::strings::storage::sftp_provider::create_folder_only_creates_the(), {{"field", "folder"}}};
             return {};
         }
         // The path the test reported missing: the worker makes it only if the folder resolves there still.
         return call("createFolder", destination, {{"path", input["path"]}}, error);
     }
-    error = {"setup_unsupported", "This SFTP setup step doesn't exist", {}};
+    error = {"setup_unsupported", putgd::strings::storage::sftp_provider::sftp_setup_step_doesnt_exist(), {}};
     return {};
 }
 }

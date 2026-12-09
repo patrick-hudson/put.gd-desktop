@@ -5,7 +5,7 @@ find_package(OpenSSL 1.1.1 REQUIRED COMPONENTS Crypto)
 add_library(putgd_gcs_rules STATIC src/storage/gcs/GcsCommon.cpp)
 set_target_properties(putgd_gcs_rules PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(putgd_gcs_rules PUBLIC src)
-target_link_libraries(putgd_gcs_rules PUBLIC putgd_build_options Qt6::Core)
+target_link_libraries(putgd_gcs_rules PUBLIC putgd_build_options putgd_strings Qt6::Core)
 
 add_library(putgd_gcs_crypto STATIC src/storage/gcs/GcsCrypto.cpp)
 set_target_properties(putgd_gcs_crypto PROPERTIES POSITION_INDEPENDENT_CODE ON)

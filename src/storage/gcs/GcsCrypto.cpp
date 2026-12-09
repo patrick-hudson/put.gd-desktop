@@ -9,6 +9,7 @@
 #include <openssl/bio.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
+#include "putgd/strings/storage.h"
 
 namespace putgd::gcs {
 namespace {
@@ -37,33 +38,33 @@ QByteArray signRs256(const QString& privateKeyPem, const QByteArray& data, Error
     };
     QByteArray pemBytes = privateKeyPem.toUtf8();
     struct Wipe { QByteArray& b; ~Wipe() { if (!b.isEmpty()) OPENSSL_cleanse(b.data(), size_t(b.size())); } } wipe{pemBytes};
-    if (pemBytes.isEmpty()) return fail(QStringLiteral("gcs_key_invalid"), QStringLiteral("The Service Account private key is empty."));
+    if (pemBytes.isEmpty()) return fail(QStringLiteral("gcs_key_invalid"), putgd::strings::storage::gcs_crypto::the_service_account_key_is());
 
     std::unique_ptr<BIO, BioDeleter> bio(BIO_new_mem_buf(pemBytes.constData(), int(pemBytes.size())));
-    if (!bio) return fail(QStringLiteral("gcs_crypto_error"), QStringLiteral("Couldn't initialize the Service Account private key reader."));
+    if (!bio) return fail(QStringLiteral("gcs_crypto_error"), putgd::strings::storage::gcs_crypto::couldnt_initialize_the_service_account());
 
     // Pass a non-interactive empty password callback so an encrypted PEM key fails immediately instead of prompting on stdin.
     auto noPassword = [](char*, int, int, void*) -> int { return 0; };
     std::unique_ptr<EVP_PKEY, PkeyDeleter> pkey(PEM_read_bio_PrivateKey(bio.get(), nullptr, noPassword, nullptr));
-    if (!pkey) return fail(QStringLiteral("gcs_key_invalid"), QStringLiteral("Couldn't parse the Service Account private key. Check that the JSON key file is intact."));
+    if (!pkey) return fail(QStringLiteral("gcs_key_invalid"), putgd::strings::storage::gcs_crypto::couldnt_parse_the_service_account());
     if (EVP_PKEY_base_id(pkey.get()) != EVP_PKEY_RSA)
-        return fail(QStringLiteral("gcs_key_invalid"), QStringLiteral("The Service Account private key must be an RSA key."));
+        return fail(QStringLiteral("gcs_key_invalid"), putgd::strings::storage::gcs_crypto::the_service_account_key_must());
     if (EVP_PKEY_bits(pkey.get()) < 1024)
-        return fail(QStringLiteral("gcs_key_invalid"), QStringLiteral("The Service Account RSA private key is too short."));
+        return fail(QStringLiteral("gcs_key_invalid"), putgd::strings::storage::gcs_crypto::the_service_account_rsa_key());
 
     std::unique_ptr<EVP_MD_CTX, MdCtxDeleter> ctx(EVP_MD_CTX_new());
-    if (!ctx) return fail(QStringLiteral("gcs_crypto_error"), QStringLiteral("Couldn't initialize SHA-256 signing context."));
+    if (!ctx) return fail(QStringLiteral("gcs_crypto_error"), putgd::strings::storage::gcs_crypto::couldnt_initialize_sha_256_signing());
     if (EVP_DigestSignInit(ctx.get(), nullptr, EVP_sha256(), nullptr, pkey.get()) != 1)
-        return fail(QStringLiteral("gcs_crypto_error"), QStringLiteral("Couldn't start RS256 signing."));
+        return fail(QStringLiteral("gcs_crypto_error"), putgd::strings::storage::gcs_crypto::couldnt_start_rs256_signing());
 
     size_t sigLen = 0;
     if (EVP_DigestSign(ctx.get(), nullptr, &sigLen, reinterpret_cast<const unsigned char*>(data.constData()), size_t(data.size())) != 1 || sigLen == 0)
-        return fail(QStringLiteral("gcs_crypto_error"), QStringLiteral("Couldn't size the RS256 signature."));
+        return fail(QStringLiteral("gcs_crypto_error"), putgd::strings::storage::gcs_crypto::signature_size_failed());
 
     QByteArray signature(qsizetype(sigLen), Qt::Uninitialized);
     if (EVP_DigestSign(ctx.get(), reinterpret_cast<unsigned char*>(signature.data()), &sigLen,
                        reinterpret_cast<const unsigned char*>(data.constData()), size_t(data.size())) != 1)
-        return fail(QStringLiteral("gcs_crypto_error"), QStringLiteral("Couldn't sign data with the Service Account private key."));
+        return fail(QStringLiteral("gcs_crypto_error"), putgd::strings::storage::gcs_crypto::sign_failed());
     signature.resize(qsizetype(sigLen));
     return signature;
 }
@@ -71,7 +72,7 @@ QByteArray signRs256(const QString& privateKeyPem, const QByteArray& data, Error
 QByteArray createOAuthJwt(const ServiceAccount& account, const QString& scope, qint64 issuedAtEpochSeconds,
                           qint64 lifetimeSeconds, Error* error) {
     if (lifetimeSeconds <= 0 || lifetimeSeconds > 3600) {
-        if (error) *error = {QStringLiteral("gcs_crypto_error"), QStringLiteral("OAuth JWT lifetime must be between 1 and 3600 seconds."), {}};
+        if (error) *error = {QStringLiteral("gcs_crypto_error"), putgd::strings::storage::gcs_crypto::oauth_jwt_lifetime_must_be(), {}};
         return {};
     }
     const QByteArray header = QJsonDocument(QJsonObject{{"alg", QStringLiteral("RS256")}, {"typ", QStringLiteral("JWT")}}).toJson(QJsonDocument::Compact);
@@ -94,12 +95,12 @@ std::optional<V4SignedParts> signV4Url(const V4SignRequest& request, Error* erro
         return std::nullopt;
     };
     if (request.expiresSeconds < 1 || request.expiresSeconds > maximumSignedUrlSeconds)
-        return fail(QStringLiteral("gcs_settings_invalid"), QStringLiteral("GCS V4 signed URLs must expire between 1 second and 7 days."));
+        return fail(QStringLiteral("gcs_settings_invalid"), putgd::strings::storage::gcs_crypto::gcs_v4_urls_must_expire());
     if (!request.timestampUtc.isValid())
-        return fail(QStringLiteral("gcs_crypto_error"), QStringLiteral("Invalid signing timestamp."));
+        return fail(QStringLiteral("gcs_crypto_error"), putgd::strings::storage::gcs_crypto::invalid_signing_timestamp());
     const QUrl base(request.apiUrl.isEmpty() ? QStringLiteral("https://storage.googleapis.com") : request.apiUrl, QUrl::StrictMode);
     if (!base.isValid() || base.host().isEmpty() || (base.scheme() != QLatin1String("https") && !isLoopbackUrl(base.toString())))
-        return fail(QStringLiteral("gcs_settings_invalid"), QStringLiteral("Invalid Google Cloud Storage API URL for signing."));
+        return fail(QStringLiteral("gcs_settings_invalid"), putgd::strings::storage::gcs_crypto::invalid_google_cloud_storage_api());
 
     const QDateTime utc = request.timestampUtc.toUTC();
     const QString requestTimestamp = utc.toString(QStringLiteral("yyyyMMdd'T'HHmmss'Z'"));

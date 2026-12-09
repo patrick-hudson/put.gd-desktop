@@ -29,6 +29,7 @@
 #include <cstring>
 #include <memory>
 #include <optional>
+#include "putgd/strings/storage.h"
 
 namespace putgd::gcs {
 namespace {
@@ -49,7 +50,7 @@ struct CancelShield {
 Error checkpoint(const QJsonObject& journal) { return stdio.checkpoint(journal); }
 Error stoppedError() {
     return {QStringLiteral("cancelled"),
-            QStringLiteral("Cancelled. Requests already sent to Google Cloud Storage may still have taken effect."), {}};
+            putgd::strings::storage::gcs_worker_main::cancelled_requests_already_sent_to(), {}};
 }
 
 // One-shot sequential QIODevice so Qt Network never silently replays a mutation on disconnect.
@@ -300,9 +301,9 @@ public:
             out.transport = true;
             const bool timedOut = !out.aborted &&
                                   (reply->error() == QNetworkReply::OperationCanceledError || reply->error() == QNetworkReply::TimeoutError);
-            out.detail = out.aborted ? (isCancelled() ? QStringLiteral("cancelled") : QStringLiteral("deadline"))
-                       : timedOut ? QStringLiteral("the transfer timed out")
-                                  : QStringLiteral("network error %1").arg(int(reply->error()));
+            out.detail = out.aborted ? (isCancelled() ? putgd::strings::storage::transport::cancelled() : putgd::strings::storage::transport::deadline())
+                       : timedOut ? putgd::strings::storage::transport::the_transfer_timed_out()
+                                  : putgd::strings::storage::transport::network_error_error(int(reply->error()));
         }
         reply->deleteLater();
         return out;
@@ -336,8 +337,8 @@ public:
         out.body = reply->readAll().left(4 * 1024 * 1024);
         if (out.status == 0) {
             out.transport = true;
-            out.detail = out.aborted ? (cancelled.load() ? QStringLiteral("cancelled") : QStringLiteral("deadline"))
-                                     : QStringLiteral("network error %1").arg(int(reply->error()));
+            out.detail = out.aborted ? (cancelled.load() ? putgd::strings::storage::transport::cancelled() : putgd::strings::storage::transport::deadline())
+                                     : putgd::strings::storage::transport::network_error_error(int(reply->error()));
         }
         reply->deleteLater();
         return out;
@@ -365,7 +366,7 @@ public:
         const qint64 expiresIn = qMax<qint64>(60, qint64(r.json["expires_in"].toDouble(3600)));
         if (token.isEmpty())
             return {QStringLiteral("gcs_protocol"),
-                    QStringLiteral("Google OAuth2 returned an incomplete token reply. Try again."),
+                    putgd::strings::storage::gcs_worker_main::google_oauth2_returned_an_incomplete(),
                     {{"requestStage", QStringLiteral("authorize")}}};
         accessToken_.fill(QChar('\0'));
         accessToken_ = token;
@@ -414,43 +415,40 @@ public:
         if (r.transport) {
             details["transport"] = r.detail;
             return {QStringLiteral("gcs_transport_unknown"),
-                    QStringLiteral("Couldn't reach Google Cloud Storage (") + r.detail +
-                        QStringLiteral("). Check your network and try again. Any unconfirmed upload or deletion stays in History."),
+                    putgd::strings::storage::gcs_worker_main::unreachable(r.detail),
                     details};
         }
         if (stage == QLatin1String("authorize") && (r.status == 400 || r.status == 401))
             return {QStringLiteral("gcs_authentication_failed"),
-                    QStringLiteral("Google rejected the Service Account key. Check that the key is active and your system clock is accurate, then save it again in Destinations."),
+                    putgd::strings::storage::gcs_worker_main::google_rejected_the_service_account(),
                     details};
         if (r.status == 401)
             return {QStringLiteral("gcs_authentication_failed"),
-                    QStringLiteral("Google Cloud Storage rejected the authorization token. Check the Service Account key in Destinations."),
+                    putgd::strings::storage::gcs_worker_main::google_cloud_storage_rejected_the(),
                     details};
         if (r.status == 403)
             return {QStringLiteral("gcs_permission_denied"),
-                    QStringLiteral("The Service Account lacks permission for this step (") + stage +
-                        QStringLiteral("). Grant storage.objects.create, storage.objects.get, and storage.objects.delete on this bucket (for example Storage Object Admin)."),
+                    putgd::strings::storage::gcs_worker_main::permission_missing(stage),
                     details};
         if (r.status == 404 && (stage == QLatin1String("bucket") || stage == QLatin1String("upload") || stage == QLatin1String("resumable_start")))
             return {QStringLiteral("gcs_bucket_not_found"),
-                    QStringLiteral("Google Cloud Storage couldn't find this bucket. Check Bucket in Destinations and make sure it exists."),
+                    putgd::strings::storage::gcs_worker_main::google_cloud_storage_couldnt_find(),
                     details};
         if (r.status == 412)
             return {QStringLiteral("precondition_changed"),
-                    QStringLiteral("The object in Google Cloud Storage changed or already exists."),
+                    putgd::strings::storage::gcs_worker_main::the_object_in_google_cloud(),
                     details};
         if (r.status == 429)
             return {QStringLiteral("gcs_rate_limited"),
-                    QStringLiteral("Google Cloud Storage is limiting requests. Wait before retrying."),
+                    putgd::strings::storage::gcs_worker_main::google_cloud_storage_is_limiting(),
                     details};
         if (r.status >= 500)
             return {QStringLiteral("gcs_service_unavailable"),
-                    QStringLiteral("Google Cloud Storage returned a server error. Try again later. Any unconfirmed upload stays in History."),
+                    putgd::strings::storage::gcs_worker_main::google_cloud_storage_returned_a(),
                     details};
         return {QStringLiteral("gcs_request_failed"),
-                QStringLiteral("Google Cloud Storage refused the request (HTTP %1, %2).")
-                    .arg(r.status)
-                    .arg(known.contains(reason) ? reason : QStringLiteral("unclassified")),
+                known.contains(reason) ? putgd::strings::storage::gcs_worker_main::refused_code(r.status, reason)
+                                       : putgd::strings::storage::gcs_worker_main::refused_unclassified(r.status),
                 details};
     }
 
@@ -477,7 +475,7 @@ public:
         const auto method = request_["method"].toString();
         if (auto e = validateSettings(destination_.settings)) { error = e; return {}; }
         if (destination_.providerId != providerId) {
-            error = {QStringLiteral("gcs_protocol"), QStringLiteral("Request is not for a Google Cloud Storage destination."), {}};
+            error = {QStringLiteral("gcs_protocol"), putgd::strings::storage::gcs_worker_main::request_is_a_google_cloud(), {}};
             return {};
         }
         if (auto e = client_.ensureToken()) { error = e; return {}; }
@@ -489,7 +487,7 @@ public:
         if (method == QLatin1String("remove")) return remove(error, uncertain);
         if (method == QLatin1String("abandon")) return abandon(error);
         if (method == QLatin1String("testDestination")) return testDestination(error);
-        error = {QStringLiteral("gcs_protocol"), QStringLiteral("Unsupported worker method."), {}};
+        error = {QStringLiteral("gcs_protocol"), putgd::strings::storage::gcs_worker_main::unsupported_worker_method(), {}};
         return {};
     }
 
@@ -521,7 +519,7 @@ private:
         if (condition == QLatin1String("match")) {
             const auto gen = reference["generation"].toString(concurrencyToken);
             if (gen.isEmpty()) {
-                error = {QStringLiteral("gcs_protocol"), QStringLiteral("Missing expected generation for conditional replace."), {}};
+                error = {QStringLiteral("gcs_protocol"), putgd::strings::storage::gcs_worker_main::missing_expected_generation_conditional_replace(), {}};
                 return {};
             }
             QString q = QStringLiteral("ifGenerationMatch=") + rfc3986Encode(gen);
@@ -529,7 +527,7 @@ private:
             if (!metagen.isEmpty()) q += QStringLiteral("&ifMetagenerationMatch=") + rfc3986Encode(metagen);
             return q;
         }
-        error = {QStringLiteral("unsupported_capability"), QStringLiteral("Unsupported upload precondition for Google Cloud Storage."), {}};
+        error = {QStringLiteral("unsupported_capability"), putgd::strings::storage::gcs::unsupported_upload_precondition_google_cloud(), {}};
         return {};
     }
 
@@ -572,7 +570,7 @@ private:
         const auto returnedName = gcsObj["name"].toString();
         if (generation.isEmpty() || metageneration.isEmpty() || returnedName != key) {
             error = {QStringLiteral("gcs_upload_unconfirmed"),
-                     QStringLiteral("Google Cloud Storage accepted the upload without returning a complete object identity. Select Retry upload to check before sending again."),
+                     putgd::strings::storage::gcs_worker_main::google_cloud_storage_accepted_the(),
                      {{"requestStage", QStringLiteral("verify")}}};
             return std::nullopt;
         }
@@ -580,14 +578,14 @@ private:
         const qint64 returnedSize = gcsObj["size"].toString().toLongLong(&sizeOk);
         if (!sizeOk || returnedSize != expectedBytes) {
             error = {QStringLiteral("gcs_upload_unconfirmed"),
-                     QStringLiteral("Google Cloud Storage reported a missing or different object size than uploaded."),
+                     putgd::strings::storage::gcs_worker_main::google_cloud_storage_reported_a(),
                      {{"requestStage", QStringLiteral("verify")}}};
             return std::nullopt;
         }
         const auto md5Hash = gcsObj["md5Hash"].toString();
         if (!expectedMd5Base64.isEmpty() && !md5Hash.isEmpty() && md5Hash.toLatin1() != expectedMd5Base64) {
             error = {QStringLiteral("gcs_upload_unconfirmed"),
-                     QStringLiteral("Google Cloud Storage reported a different MD5 checksum than uploaded."),
+                     putgd::strings::storage::gcs_worker_main::google_cloud_storage_reported_a_2(),
                      {{"requestStage", QStringLiteral("verify")}}};
             return std::nullopt;
         }
@@ -623,7 +621,7 @@ private:
         const auto key = objectName(settings(), request_["candidate"].toString());
         if (!validObjectName(key)) {
             error = {QStringLiteral("gcs_name_invalid"),
-                     QStringLiteral("The file name is invalid or too long for Google Cloud Storage. Use a shorter name or Folder in bucket."), {}};
+                     putgd::strings::storage::gcs_worker_main::the_file_name_is_invalid(), {}};
             return {{"status", QStringLiteral("inconclusive")}};
         }
         const auto r = client_.apiCall("GET", objectMetadataUrl(key), {}, {}, true);
@@ -671,7 +669,7 @@ private:
         if (uploadUri.isEmpty()) return {};
         if (!validUploadUri(uploadUri, settings())) {
             return {QStringLiteral("gcs_journal_invalid"),
-                    QStringLiteral("The saved resumable upload URI does not belong to this destination."), {}};
+                    putgd::strings::storage::gcs_worker_main::the_saved_resumable_upload_uri(), {}};
         }
         CancelShield shield;
         const auto r = client_.apiCall("DELETE", QUrl(uploadUri, QUrl::StrictMode), {{"Content-Length", "0"}}, {}, true);
@@ -689,7 +687,7 @@ private:
         const auto key = objectName(settings(), request_["candidate"].toString());
         if (!validObjectName(key)) {
             error = {QStringLiteral("gcs_name_invalid"),
-                     QStringLiteral("The file name is invalid or too long for Google Cloud Storage."), {}};
+                     putgd::strings::storage::gcs_worker_main::the_file_name_is_invalid_2(), {}};
             return {};
         }
         const auto precondition = buildPreconditionQuery(condition, reference, concurrencyToken, error);
@@ -700,12 +698,12 @@ private:
         if (!whole) {
             error = cancelled.load() ? stoppedError()
                                      : Error{QStringLiteral("artifact_invalid"),
-                                             QStringLiteral("The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again."), {}};
+                                             putgd::strings::storage::common::the_temporary_file_upload_is(), {}};
             return {};
         }
         if (whole->bytes != artifact.bytes || QString::fromLatin1(whole->sha256Hex) != artifact.sha256) {
             error = {QStringLiteral("artifact_changed"),
-                     QStringLiteral("The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again."), {}};
+                     putgd::strings::storage::common::the_temporary_file_changed_before(), {}};
             return {};
         }
 
@@ -749,7 +747,7 @@ private:
             MultipartOneShot body(prefix, artifact.path, artifact.bytes, suffix);
             if (!body.open(QIODevice::ReadOnly)) {
                 error = {QStringLiteral("artifact_invalid"),
-                         QStringLiteral("Couldn't read the temporary upload file. Capture or select the file again."), {}};
+                         putgd::strings::storage::common::couldnt_read_the_temporary_upload(), {}};
                 return {};
             }
             const QList<QPair<QByteArray, QByteArray>> headers{
@@ -762,7 +760,7 @@ private:
             if (r.ok()) {
                 if (r.json["generation"].toString().isEmpty()) {
                     error = {QStringLiteral("gcs_upload_unconfirmed"),
-                             QStringLiteral("Google Cloud Storage accepted the upload without returning a generation. Select Retry upload to check before sending again."),
+                             putgd::strings::storage::gcs_worker_main::google_cloud_storage_accepted_the_2(),
                              {{"requestStage", QStringLiteral("upload")}}};
                     uncertain = true;
                     return {};
@@ -772,7 +770,7 @@ private:
             if (r.status == 412) {
                 collision = true;
                 error = {QStringLiteral("precondition_changed"),
-                         QStringLiteral("A file with this name already exists in Google Cloud Storage."),
+                         putgd::strings::storage::gcs_worker_main::a_file_with_name_already(),
                          {{"requestStage", QStringLiteral("upload")}, {"httpStatus", 412}}};
                 return {};
             }
@@ -780,7 +778,7 @@ private:
             if (r.transport || r.status >= 500 || r.status == 408 || r.status == 429) {
                 if (!synthetic_ && body.consumed() < body.size()) {
                     if (r.aborted && cancelled.load()) {
-                        error = {QStringLiteral("cancelled"), QStringLiteral("Cancelled before Google Cloud Storage received the whole file. Nothing was stored."), {}};
+                        error = {QStringLiteral("cancelled"), putgd::strings::storage::gcs_worker_main::cancelled_before_google_cloud_storage(), {}};
                         return {};
                     }
                     error = Client::failure(r, QStringLiteral("upload"));
@@ -842,7 +840,7 @@ private:
             }
             uncertain = true;
             error = {QStringLiteral("gcs_upload_unconfirmed"),
-                     QStringLiteral("Google Cloud Storage accepted the upload without returning complete object metadata, so the file may already be stored. Select Retry upload to check before sending again."),
+                     putgd::strings::storage::gcs_worker_main::google_cloud_storage_accepted_the_3(),
                      {{"requestStage", stage}}};
             return {};
         };
@@ -864,13 +862,13 @@ private:
                     const auto rangeStatus = parseConfirmedOffset(probe.range, artifact.bytes, confirmed);
                     if (rangeStatus == RangeParseStatus::Malformed) {
                         error = {QStringLiteral("gcs_protocol"),
-                                 QStringLiteral("Google Cloud Storage returned an unreadable resumable upload byte range."),
+                                 putgd::strings::storage::gcs_worker_main::google_cloud_storage_returned_an(),
                                  {{"requestStage", QStringLiteral("resumable_probe")}}};
                         return {};
                     }
                     if (rangeStatus == RangeParseStatus::OutOfRange) {
                         error = {QStringLiteral("gcs_protocol"),
-                                 QStringLiteral("Google Cloud Storage returned an invalid resumable upload byte range."),
+                                 putgd::strings::storage::gcs_worker_main::google_cloud_storage_returned_an_2(),
                                  {{"requestStage", QStringLiteral("resumable_probe")}}};
                         return {};
                     }
@@ -914,13 +912,13 @@ private:
             if (init.status == 412) {
                 collision = true;
                 error = {QStringLiteral("precondition_changed"),
-                         QStringLiteral("A file with this name already exists in Google Cloud Storage."),
+                         putgd::strings::storage::gcs_worker_main::a_file_with_name_already(),
                          {{"requestStage", QStringLiteral("resumable_start")}, {"httpStatus", 412}}};
                 return {};
             }
             if (!init.ok() || init.location.isEmpty() || !validUploadUri(init.location, settings())) {
                 error = init.ok() ? Error{QStringLiteral("gcs_protocol"),
-                                          QStringLiteral("Google Cloud Storage started a resumable upload without returning a valid session URI."),
+                                          putgd::strings::storage::gcs_worker_main::google_cloud_storage_started_a(),
                                           {{"requestStage", QStringLiteral("resumable_start")}}}
                                   : Client::failure(init, QStringLiteral("resumable_start"));
                 return {};
@@ -963,7 +961,7 @@ private:
             OneShot chunk(artifact.path, offset, len);
             if (len > 0 && !chunk.open(QIODevice::ReadOnly)) {
                 return failAndAbort({QStringLiteral("artifact_invalid"),
-                                     QStringLiteral("Couldn't read the temporary upload file. Capture or select the file again."), {}}, false);
+                                     putgd::strings::storage::common::couldnt_read_the_temporary_upload(), {}}, false);
             }
             const auto r = client_.apiCall("PUT", QUrl(uploadUri, QUrl::StrictMode),
                                            {{"Content-Length", QByteArray::number(len)},
@@ -980,19 +978,19 @@ private:
                 const auto rangeStatus = parseConfirmedOffset(r.range, qMin(offset + len, artifact.bytes), confirmed);
                 if (rangeStatus == RangeParseStatus::Malformed) {
                     return failAndAbort({QStringLiteral("gcs_protocol"),
-                                         QStringLiteral("Google Cloud Storage returned an unreadable byte range during upload."),
+                                         putgd::strings::storage::gcs_worker_main::google_cloud_storage_returned_an_3(),
                                          {{"requestStage", QStringLiteral("resumable_chunk")}}}, true);
                 }
                 if (rangeStatus == RangeParseStatus::OutOfRange) {
                     return failAndAbort({QStringLiteral("gcs_protocol"),
-                                         QStringLiteral("Google Cloud Storage returned an out-of-range byte offset during upload."),
+                                         putgd::strings::storage::gcs_worker_main::google_cloud_storage_returned_an_4(),
                                          {{"requestStage", QStringLiteral("resumable_chunk")}}}, true);
                 }
                 if (confirmed <= offset) {
                     ++noProgressCount;
                     if (noProgressCount > 3) {
                         return failAndAbort({QStringLiteral("gcs_protocol"),
-                                             QStringLiteral("Google Cloud Storage stopped confirming uploaded bytes."),
+                                             putgd::strings::storage::gcs_worker_main::google_cloud_storage_stopped_confirming(),
                                              {{"requestStage", QStringLiteral("resumable_chunk")}}}, true);
                     }
                     offset = confirmed;
@@ -1008,7 +1006,7 @@ private:
                 collision = true;
                 checkpoint({});
                 error = {QStringLiteral("precondition_changed"),
-                         QStringLiteral("A file with this name already exists in Google Cloud Storage."),
+                         putgd::strings::storage::gcs_worker_main::a_file_with_name_already(),
                          {{"requestStage", QStringLiteral("resumable_chunk")}, {"httpStatus", 412}}};
                 return {};
             }
@@ -1043,12 +1041,12 @@ private:
                         const auto rangeStatus = parseConfirmedOffset(probe.range, qMin(offset + len, artifact.bytes), confirmed);
                         if (rangeStatus == RangeParseStatus::Malformed) {
                             return failAndAbort({QStringLiteral("gcs_protocol"),
-                                                 QStringLiteral("Google Cloud Storage returned an unreadable byte range while recovering the upload."),
+                                                 putgd::strings::storage::gcs_worker_main::google_cloud_storage_returned_an_5(),
                                                  {{"requestStage", QStringLiteral("resumable_probe")}}}, true);
                         }
                         if (rangeStatus == RangeParseStatus::OutOfRange) {
                             return failAndAbort({QStringLiteral("gcs_protocol"),
-                                                 QStringLiteral("Google Cloud Storage returned an out-of-range byte offset while recovering the upload."),
+                                                 putgd::strings::storage::gcs_worker_main::google_cloud_storage_returned_an_6(),
                                                  {{"requestStage", QStringLiteral("resumable_probe")}}}, true);
                         }
                         offset = confirmed;
@@ -1076,7 +1074,7 @@ private:
             }
             return failAndAbort(Client::failure(r, QStringLiteral("resumable_chunk")), false);
         }
-        error = {QStringLiteral("gcs_protocol"), QStringLiteral("Resumable upload ended without confirmation from Google Cloud Storage."), {}};
+        error = {QStringLiteral("gcs_protocol"), putgd::strings::storage::gcs_worker_main::resumable_upload_ended_without_confirmation(), {}};
         uncertain = true;
         return {};
     }
@@ -1106,7 +1104,7 @@ private:
         const auto expectedSha256 = ref["sha256"].toString();
         const qint64 expectedBytes = qint64(ref["bytes"].toDouble(-1));
         if (key.isEmpty() || expectedGen.isEmpty()) {
-            error = {QStringLiteral("gcs_receipt_invalid"), QStringLiteral("The saved receipt is missing object identity fields."), {}};
+            error = {QStringLiteral("gcs_receipt_invalid"), putgd::strings::storage::gcs_worker_main::the_saved_receipt_is_missing(), {}};
             return QStringLiteral("unknown");
         }
         const auto live = fetchLiveObject(key, error);
@@ -1141,7 +1139,7 @@ private:
         if (error || current["status"].toString() != QLatin1String("own")) return current;
         auto saved = StorageReceipt::fromJson(request_["receipt"].toObject());
         if (saved.destination.settings["linkMode"].toString() != QLatin1String("signed")) {
-            error = {QStringLiteral("link_refresh_unsupported"), QStringLiteral("This link does not expire."), {}};
+            error = {QStringLiteral("link_refresh_unsupported"), putgd::strings::storage::gcs_worker_main::link_does_expire(), {}};
             return {};
         }
         QString expiresAt;
@@ -1245,7 +1243,7 @@ private:
         if (uri.isEmpty()) return {};
         if (journal["bucket"].toString() != bucket() || !validUploadUri(uri, settings())) {
             error = {QStringLiteral("gcs_journal_invalid"),
-                     QStringLiteral("The saved resumable upload does not belong to this destination."), {}};
+                     putgd::strings::storage::gcs_worker_main::the_saved_resumable_upload_does(), {}};
             return {};
         }
         error = abortResumableSession(uri);
@@ -1262,7 +1260,7 @@ private:
         QFile file(path);
         if (!dir.isValid() || !file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) {
             error = {QStringLiteral("synthetic_artifact_failed"),
-                     QStringLiteral("Couldn't create a temporary test file. Check free disk space and permissions in your temp folder."), {}};
+                     putgd::strings::storage::common::couldnt_create_a_temporary_test(), {}};
             return out;
         }
         file.close();
@@ -1284,7 +1282,7 @@ private:
         const auto checked = checkName(error);
         if (error || checked["status"].toString() != QLatin1String("absent")) {
             if (!error) error = {QStringLiteral("synthetic_collision"),
-                                 QStringLiteral("Couldn't reserve a temporary test file name. Try running Test upload and link again."), {}};
+                                 putgd::strings::storage::common::couldnt_reserve_a_temporary_test(), {}};
             return out;
         }
         request_["artifact"] = artifact.toJson();
@@ -1374,7 +1372,7 @@ private:
             resumable["start"] = started ? QStringLiteral("ok") : (init.transport || init.status >= 500 ? QStringLiteral("unknown") : QStringLiteral("failed"));
             if (!started) {
                 resumableError = init.ok() ? Error{QStringLiteral("gcs_resumable_unconfirmed"),
-                                                   QStringLiteral("Google Cloud Storage started the resumable probe without a valid session URI."), {}}
+                                                   putgd::strings::storage::gcs_worker_main::google_cloud_storage_started_the(), {}}
                                            : Client::failure(init, QStringLiteral("resumable_start"));
             } else {
                 const QString sessionUri = init.location;
@@ -1408,9 +1406,9 @@ private:
             error = {QStringLiteral("public_url_unreachable"),
                      signedMode
                          ? (linkReachable && !unsignedDenied
-                                ? QStringLiteral("Uploads work and the V4 signed link opened, but unsigned access was also allowed. Make the bucket private in Google Cloud Storage, or switch to Public bucket.")
-                                : QStringLiteral("Uploads work, but expiring link access didn't work as expected. The V4 signed link must open and unsigned access must be denied."))
-                         : QStringLiteral("Uploads work, but the public link didn't open. Make the bucket publicly readable (allUsers: Storage Object Viewer), check Link domain, or select Private bucket: links that expire."),
+                                ? putgd::strings::storage::gcs_worker_main::uploads_work_the_v4_link()
+                                : putgd::strings::storage::gcs_worker_main::uploads_work_but_expiring_link())
+                         : putgd::strings::storage::gcs_worker_main::uploads_work_but_the_link(),
                      {{"httpStatus", linkStatus}}};
         } else if (resumableError) {
             error = resumableError;

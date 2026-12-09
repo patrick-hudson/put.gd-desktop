@@ -26,13 +26,14 @@
 #include <QUuid>
 #include <cstring>
 #include <memory>
+#include "putgd/strings/storage.h"
 namespace putgd::catbox {
 namespace {
 constexpr qint64 maximumLine = 64 * 1024;
 constexpr qsizetype maximumReplyBytes = 64 * 1024;
 worker::Stdio stdio{maximumLine, "catbox"};
 auto& cancelled = stdio.cancelled;
-Error stoppedError() { return {"cancelled", "Upload cancelled", {}}; }
+Error stoppedError() { return {"cancelled", putgd::strings::storage::common::upload_cancelled(), {}}; }
 
 // The request body: bytes before the file, the file, bytes after it. It can be read exactly
 // once: Qt Network silently sends a request again when the server closes the connection
@@ -98,16 +99,16 @@ struct Exchange {
 };
 QString transportReason(QNetworkReply::NetworkError error) {
     switch (error) {
-    case QNetworkReply::ConnectionRefusedError: return QStringLiteral("connection refused");
-    case QNetworkReply::RemoteHostClosedError: return QStringLiteral("the server closed the connection");
-    case QNetworkReply::HostNotFoundError: return QStringLiteral("host not found");
-    case QNetworkReply::TimeoutError: return QStringLiteral("timed out");
-    case QNetworkReply::SslHandshakeFailedError: return QStringLiteral("the TLS handshake failed (the certificate may not be trusted)");
+    case QNetworkReply::ConnectionRefusedError: return putgd::strings::storage::transport::connection_refused();
+    case QNetworkReply::RemoteHostClosedError: return putgd::strings::storage::transport::the_server_closed_the_connection();
+    case QNetworkReply::HostNotFoundError: return putgd::strings::storage::transport::host_found();
+    case QNetworkReply::TimeoutError: return putgd::strings::storage::transport::timed_out();
+    case QNetworkReply::SslHandshakeFailedError: return putgd::strings::storage::transport::the_tls_handshake_failed_the();
     case QNetworkReply::TemporaryNetworkFailureError:
-    case QNetworkReply::NetworkSessionFailedError: return QStringLiteral("the network is unavailable");
-    case QNetworkReply::ContentReSendError: return QStringLiteral("the connection closed before the reply");
-    case QNetworkReply::OperationCanceledError: return QStringLiteral("stopped");
-    default: return QStringLiteral("network error %1").arg(int(error));
+    case QNetworkReply::NetworkSessionFailedError: return putgd::strings::storage::transport::the_network_is_unavailable();
+    case QNetworkReply::ContentReSendError: return putgd::strings::storage::transport::the_connection_closed_before_the();
+    case QNetworkReply::OperationCanceledError: return putgd::strings::storage::transport::stopped();
+    default: return putgd::strings::storage::transport::network_error_error(int(error));
     }
 }
 // A cookie jar that keeps nothing: every request goes out as from a fresh visitor.
@@ -170,13 +171,13 @@ public:
         if (out.status == 0 || out.stopped || out.deadline) {
             if (out.stopped || out.deadline) out.status = 0;
             out.detail = out.stopped ? QStringLiteral("cancelled")
-                       : out.deadline ? (out.connected ? QStringLiteral("no reply within the request timeout") : QStringLiteral("could not connect within the connect timeout"))
+                       : out.deadline ? (out.connected ? putgd::strings::storage::transport::no_reply_within_the_request() : putgd::strings::storage::transport::could_connect_within_the_connect())
                                       : transportReason(failure);
         } else if (failure != QNetworkReply::NoError && !(out.status >= 400 && int(failure) > 200 && failure != QNetworkReply::ContentReSendError &&
                                                          failure != QNetworkReply::ProtocolUnknownError && failure != QNetworkReply::ProtocolFailure)) {
             // A status that is not itself an error, ended by a transport error: not a whole reply.
             out.cut = true;
-            out.detail = failure == QNetworkReply::ContentReSendError ? QStringLiteral("the connection closed before the reply was complete") : transportReason(failure);
+            out.detail = failure == QNetworkReply::ContentReSendError ? putgd::strings::storage::transport::the_connection_closed_before_the_2() : transportReason(failure);
         }
         reply->deleteLater();
         return out;
@@ -228,13 +229,13 @@ public:
     QJsonObject run(Error& error, bool& uncertain) {
         const auto method = request_.value("method").toString();
         provider_ = destination_.providerId;
-        if (!isCatboxFamily(provider_)) { error = {"catbox_protocol", "Request is not for a Catbox or Litterbox destination", {}}; return {}; }
+        if (!isCatboxFamily(provider_)) { error = {"catbox_protocol", putgd::strings::storage::catbox_worker_main::request_is_a_catbox_litterbox(), {}}; return {}; }
         if (auto e = validateSettings(provider_, destination_.settings)) { error = e; return {}; }
-        if (!userhash_.isEmpty() && (provider_ != catboxId || !validUserhash(userhash_))) { error = {"catbox_protocol", "The request carried an unusable userhash", {}}; return {}; }
+        if (!userhash_.isEmpty() && (provider_ != catboxId || !validUserhash(userhash_))) { error = {"catbox_protocol", putgd::strings::storage::catbox_worker_main::the_request_carried_an_unusable(), {}}; return {}; }
         if (method == "upload") return upload(error, uncertain);
         if (method == "remove") return remove(error, uncertain);
         if (method == "testDestination") return testDestination(error);
-        error = {"catbox_protocol", "Unsupported worker method", {}};
+        error = {"catbox_protocol", putgd::strings::storage::common::unsupported_worker_method(), {}};
         return {};
     }
 private:
@@ -251,28 +252,36 @@ private:
     Error refusal(const Exchange& r, const QString& stage) const {
         const auto said = this->said(r);
         const QJsonObject details{{"requestStage", stage}, {"httpStatus", r.status}};
-        const auto suffix = said.isEmpty() ? QStringLiteral(".") : ": " + said;
-        if (r.status == 413) return {"catbox_too_large", QString("%1 says the file is too large (HTTP 413)%2").arg(service(), suffix), details};
-        if (r.status == 429) return {"catbox_rate_limited", QString("%1 is limiting requests (HTTP 429)%2 Wait before retrying.").arg(service(), suffix), details};
-        if (r.status >= 500) return {"catbox_server_error", QString("%1 failed to handle the request (HTTP %2)%3").arg(service()).arg(r.status).arg(suffix), details};
-        return {"catbox_request_refused", QString("%1 refused the request (HTTP %2)%3").arg(service()).arg(r.status).arg(suffix), details};
+        // The host's own words, when there are any, follow a colon as it wrote them.
+        const bool quoted = !said.isEmpty();
+        if (r.status == 413)
+            return {"catbox_too_large", quoted ? putgd::strings::storage::catbox_worker_main::too_large_said(service(), said)
+                                               : putgd::strings::storage::catbox_worker_main::too_large(service()), details};
+        if (r.status == 429)
+            return {"catbox_rate_limited", quoted ? putgd::strings::storage::catbox_worker_main::rate_limited_said(service(), said)
+                                                  : putgd::strings::storage::catbox_worker_main::rate_limited(service()), details};
+        if (r.status >= 500)
+            return {"catbox_server_error", quoted ? putgd::strings::storage::catbox_worker_main::server_error_said(service(), r.status, said)
+                                                  : putgd::strings::storage::catbox_worker_main::server_error(service(), r.status), details};
+        return {"catbox_request_refused", quoted ? putgd::strings::storage::catbox_worker_main::refused_said(service(), r.status, said)
+                                                 : putgd::strings::storage::catbox_worker_main::refused(service(), r.status), details};
     }
     QJsonObject upload(Error& error, bool& uncertain) {
         const auto artifact = Artifact::fromJson(request_.value("artifact").toObject());
         const auto reference = request_.value("objectReference").toObject();
         const auto fileName = request_.value("candidate").toString();
-        if (reference.value("nonce").toString().isEmpty() || fileName.isEmpty()) { error = {"catbox_protocol", "The upload request is incomplete", {}}; return {}; }
+        if (reference.value("nonce").toString().isEmpty() || fileName.isEmpty()) { error = {"catbox_protocol", putgd::strings::storage::common::the_upload_request_is_incomplete(), {}}; return {}; }
         stdio.progress("preparing", 0, artifact.bytes);
         // The saved copy is checked before it goes out: a changed file is never uploaded.
         {
             QFile file(artifact.path);
             QCryptographicHash hash(QCryptographicHash::Sha256);
             if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file)) {
-                error = {"artifact_invalid", "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.", {}};
+                error = {"artifact_invalid", putgd::strings::storage::common::the_temporary_file_upload_is(), {}};
                 return {{"status", "failed"}};
             }
             if (file.size() != artifact.bytes || QString::fromLatin1(hash.result().toHex()) != artifact.sha256) {
-                error = {"artifact_changed", "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.", {}};
+                error = {"artifact_changed", putgd::strings::storage::common::the_temporary_file_changed_before(), {}};
                 return {{"status", "failed"}};
             }
         }
@@ -285,21 +294,23 @@ private:
         form.file("fileToUpload", formFileName(fileName), safeMime(artifact.mime));
         Body body(form.before, artifact.path, artifact.bytes, form.after);
         form.before.fill('\0');
-        if (!body.open(QIODevice::ReadOnly)) { error = {"artifact_invalid", "Couldn't read the temporary upload file. Capture or select the file again.", {}}; return {{"status", "failed"}}; }
+        if (!body.open(QIODevice::ReadOnly)) { error = {"artifact_invalid", putgd::strings::storage::common::couldnt_read_the_temporary_upload(), {}}; return {{"status", "failed"}}; }
         const auto sent = [&](qint64 bytes) { stdio.progress("uploading", qBound<qint64>(0, bytes - body.before(), artifact.bytes), artifact.bytes); };
         const auto r = client_.send("POST", api(), form.contentType(), &body, sent);
-        static const QString resend = QStringLiteral(" The file may already be on the host. put.gd can't check, so Retry upload sends it again and may leave a second copy.");
+        const auto resend = [](const QString& message) {
+            return putgd::strings::storage::common::two_sentences(message, putgd::strings::storage::catbox_worker_main::resend());
+        };
         if (r.status == 0) {
             const QJsonObject details{{"requestStage", "upload"}, {"transport", r.detail}};
             if (!r.reached) {
                 if (r.stopped) { error = stoppedError(); return {{"status", "failed"}}; }
                 error = {r.connected ? "catbox_upload_interrupted" : "catbox_connect_failed",
-                         r.connected ? "The connection ended before the upload finished sending (" + r.detail + "), so nothing was stored. Select Retry upload when " + service() + " is reachable."
-                                     : "Couldn't reach " + service() + " (" + r.detail + "), so the upload didn't start. Check your network.", details};
+                         r.connected ? putgd::strings::storage::catbox_worker_main::upload_interrupted(r.detail, service())
+                                     : putgd::strings::storage::catbox_worker_main::upload_unreachable(service(), r.detail), details};
                 return {{"status", "failed"}};
             }
             uncertain = true;
-            error = {"catbox_outcome_unknown", "The upload was sent, but no reply arrived (" + r.detail + ")." + resend, details};
+            error = {"catbox_outcome_unknown", resend(putgd::strings::storage::catbox_worker_main::no_reply(r.detail)), details};
             return {{"status", "unknown"}};
         }
         if (r.status < 200 || r.status >= 300) {
@@ -309,14 +320,14 @@ private:
             if (r.status == 408 || r.status == 502 || r.status == 504 || (r.status >= 300 && r.status < 400) || (r.status >= 500 && r.reached)) {
                 uncertain = true;
                 error.code = "catbox_outcome_unknown";
-                error.message += resend;
+                error.message = resend(error.message);
                 return {{"status", "unknown"}};
             }
             return {{"status", "failed"}};
         }
         if (r.cut) {
             uncertain = true;
-            error = {"catbox_outcome_unknown", QString("%1's reply was cut off (HTTP %2, %3).").arg(service()).arg(r.status).arg(r.detail) + resend,
+            error = {"catbox_outcome_unknown", resend(putgd::strings::storage::catbox_worker_main::reply_cut(service(), r.status, r.detail)),
                      {{"requestStage", "response"}, {"httpStatus", r.status}, {"transport", r.detail}}};
             return {{"status", "unknown"}};
         }
@@ -324,19 +335,19 @@ private:
         QString why;
         // Only a whole reply is read as a link: a long one cut to what put.gd keeps is not one.
         auto link = r.overflow ? QString() : acceptedLink(provider_, destination_.settings, r.text(), &why);
-        if (r.overflow) why = QStringLiteral("the reply was too long to be a link");
+        if (r.overflow) why = putgd::strings::storage::catbox::the_reply_was_too_to();
         // A link that repeats the userhash would carry it wherever the link goes.
         if (!link.isEmpty() && !userhash_.isEmpty() && link.contains(userhash_, Qt::CaseInsensitive)) {
             link.clear();
-            why = QStringLiteral("the link repeated the userhash");
+            why = putgd::strings::storage::catbox_worker_main::the_link_repeated_the_userhash();
         }
         if (link.isEmpty()) {
             // The host answered with something other than a link put.gd trusts: the file may be
             // stored, but nothing from that reply is recorded, copied or shown as a link.
             uncertain = true;
             const auto said = this->said(r);
-            error = {"catbox_response_unusable", QString("%1 answered the upload (HTTP %2), but not with a link put.gd trusts (%3)%4").arg(service()).arg(r.status).arg(why)
-                         .arg(said.isEmpty() ? QStringLiteral(".") : ": " + said + ".") + resend,
+            error = {"catbox_response_unusable", resend(said.isEmpty() ? putgd::strings::storage::catbox_worker_main::link_untrusted(service(), r.status, why)
+                                                          : putgd::strings::storage::catbox_worker_main::link_untrusted_said(service(), r.status, why, said)),
                      {{"requestStage", "response"}, {"httpStatus", r.status}, {"replyBytes", double(r.body.size())}}};
             return {{"status", "unknown"}};
         }
@@ -369,11 +380,11 @@ private:
         if (previousPhase.toString() == "done") return {{"status", "removed"}, {"progress", progress}};
         const auto name = fileNameOfLink(expected.objectReference.value("url").toString());
         if (provider_ != catboxId || !expected.objectReference.value("userhash").toBool() || name.isEmpty()) {
-            error = {"delete_unsupported", "This file wasn't uploaded to Catbox with a userhash, so it can't be deleted.", {}};
+            error = {"delete_unsupported", putgd::strings::storage::catbox_worker_main::file_wasnt_uploaded_to_catbox(), {}};
             return {{"status", "unsupported_safe_removal"}, {"progress", progress}};
         }
         if (userhash_.isEmpty()) {
-            error = {"credential_setup_required", "Deleting this Catbox file needs the userhash it was uploaded with. Enter it in Destinations, then select Retry deletion.", {}};
+            error = {"credential_setup_required", putgd::strings::storage::catbox_worker_main::deleting_catbox_file_needs_the(), {}};
             return {{"status", "failed"}, {"progress", progress}};
         }
         if (cancelled.load()) { error = stoppedError(); return {{"status", "failed"}, {"progress", progress}}; }
@@ -392,28 +403,28 @@ private:
         if (r.status == 0) {
             if (!r.reached) {
                 if (r.stopped) { error = stoppedError(); return {{"status", "failed"}, {"progress", progress}}; }
-                error = {"catbox_connect_failed", "Couldn't reach Catbox (" + r.detail + "), so nothing was deleted. Select Retry deletion when Catbox is reachable.", details};
+                error = {"catbox_connect_failed", putgd::strings::storage::catbox_worker_main::delete_unreachable(r.detail), details};
                 return {{"status", "failed"}, {"progress", progress}};
             }
             uncertain = true;
-            error = {"catbox_outcome_unknown", "The deletion was sent, but no reply arrived (" + r.detail + "). The file may already be deleted. Select Retry deletion to try again.", details};
+            error = {"catbox_outcome_unknown", putgd::strings::storage::catbox_worker_main::delete_no_reply(r.detail), details};
             return {{"status", "unknown"}, {"progress", progress}};
         }
         if (r.cut || (r.status >= 500 && r.reached) || (r.status >= 300 && r.status < 400)) {
             uncertain = true;
-            error = {"catbox_outcome_unknown", QString("Catbox didn't confirm the deletion (HTTP %1). The file may already be deleted. Select Retry deletion to try again.").arg(r.status), details};
+            error = {"catbox_outcome_unknown", putgd::strings::storage::catbox_worker_main::catbox_didnt_confirm_the_deletion(r.status), details};
             return {{"status", "unknown"}, {"progress", progress}};
         }
         if (r.status < 200 || r.status >= 300) {
             error = refusal(r, "delete");
             if (r.status == 401 || r.status == 403 || r.status == 412)
-                error.message += " Check that the userhash in Destinations is the one this file was uploaded with.";
+                error.message = putgd::strings::storage::common::two_sentences(error.message, putgd::strings::storage::catbox_worker_main::check_userhash());
             return {{"status", "failed"}, {"progress", progress}};
         }
         // Only Catbox's own confirmation says the file went; any other 2xx reply leaves it unknown.
         if (r.overflow || r.text().trimmed().compare(QStringLiteral("Files successfully deleted."), Qt::CaseInsensitive) != 0) {
             uncertain = true;
-            error = {"catbox_outcome_unknown", QString("Catbox answered the deletion (HTTP %1) without confirming it. The file may still be there. Select Retry deletion to try again.").arg(r.status), details};
+            error = {"catbox_outcome_unknown", putgd::strings::storage::catbox_worker_main::catbox_answered_the_deletion_http(r.status), details};
             return {{"status", "unknown"}, {"progress", progress}};
         }
         progress["phase"] = "done";
@@ -434,14 +445,14 @@ private:
         if (provider_ == litterboxId) result["expiry"] = destination_.settings.value("expiry").toString(QStringLiteral("24h"));
         if (r.status == 0) {
             result["reachable"] = false;
-            error = {"catbox_connect_failed", "Couldn't reach " + service() + " (" + r.detail + "). Check your network and try again.", {{"transport", r.detail}}};
+            error = {"catbox_connect_failed", putgd::strings::storage::catbox_worker_main::test_unreachable(service(), r.detail), {{"transport", r.detail}}};
             return result;
         }
         result["reachable"] = r.status < 500;
         result["httpStatus"] = r.status;
-        if (r.status >= 500) { error = {"catbox_server_error", QString("%1 answered with a server error (HTTP %2). Try again later.").arg(service()).arg(r.status), {{"httpStatus", r.status}}}; return result; }
+        if (r.status >= 500) { error = {"catbox_server_error", putgd::strings::storage::catbox_worker_main::service_answered_with_a_server(service(), r.status), {{"httpStatus", r.status}}}; return result; }
         if (result["userhash"] == QStringLiteral("missing"))
-            error = {"credential_setup_required", "Catbox answered, but no userhash is stored for this destination. Enter it and select Save to keychain or Use for this session, or choose Anonymous under Uploads.", {}};
+            error = {"credential_setup_required", putgd::strings::storage::catbox_worker_main::catbox_answered_but_no_userhash(), {}};
         return result;
     }
     QJsonObject request_;

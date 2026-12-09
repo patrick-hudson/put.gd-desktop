@@ -5,7 +5,7 @@
 add_library(putgd_catbox_rules STATIC src/storage/catbox/CatboxCommon.cpp)
 set_target_properties(putgd_catbox_rules PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(putgd_catbox_rules PUBLIC src)
-target_link_libraries(putgd_catbox_rules PUBLIC putgd_build_options Qt6::Core)
+target_link_libraries(putgd_catbox_rules PUBLIC putgd_build_options putgd_strings Qt6::Core)
 add_library(putgd_catbox STATIC src/storage/catbox/CatboxProvider.cpp)
 target_link_libraries(putgd_catbox PRIVATE putgd_provider_exchange PUBLIC putgd_catbox_rules putgd_core putgd_credentials PRIVATE Qt6::Core)
 add_executable(putgd-catbox-worker src/storage/catbox/CatboxWorkerMain.cpp)

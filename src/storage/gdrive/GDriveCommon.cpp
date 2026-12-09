@@ -4,6 +4,7 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QUrlQuery>
+#include "putgd/strings/storage.h"
 
 namespace putgd::gdrive {
 namespace {
@@ -122,38 +123,39 @@ bool validFileName(const QString& name) {
 }
 
 Error validateSettings(const QJsonObject& s) {
-    const auto bad = [](const QString& what, const QString& field = {}) {
+    const auto bad = [](const QString& message, const QString& field = {}) {
         QJsonObject details;
         if (!field.isEmpty()) details["field"] = field;
-        return Error{QStringLiteral("gdrive_settings_invalid"), QStringLiteral("Invalid Google Drive settings: ") + what, details};
+        return Error{QStringLiteral("gdrive_settings_invalid"), message, details};
     };
+    const auto service = putgd::strings::storage::brand::google_drive();
     const auto requiredKeys = defaults().keys();
     for (const auto& key : requiredKeys) {
-        if (!s.contains(key)) return bad(QStringLiteral("missing or unsupported fields."));
+        if (!s.contains(key)) return bad(putgd::strings::storage::common::settings_missing_fields(service));
     }
     for (auto it = s.constBegin(); it != s.constEnd(); ++it) {
-        if (!requiredKeys.contains(it.key())) return bad(QStringLiteral("missing or unsupported fields."));
+        if (!requiredKeys.contains(it.key())) return bad(putgd::strings::storage::common::settings_missing_fields(service));
     }
     if (!allowedApiUrl(s["apiUrl"]))
-        return bad(QStringLiteral("the API address must be https://www.googleapis.com."), QStringLiteral("apiUrl"));
+        return bad(putgd::strings::storage::gdrive_common::settings_api_url(service), QStringLiteral("apiUrl"));
     if (!s["accountId"].isString())
-        return bad(QStringLiteral("account ID must be a string."), QStringLiteral("accountId"));
+        return bad(putgd::strings::storage::common::settings_account_id_type(service), QStringLiteral("accountId"));
     const auto accountId = s["accountId"].toString();
     if (!accountId.isEmpty() && !validAccountId(accountId))
-        return bad(QStringLiteral("account ID contains unsupported characters."), QStringLiteral("accountId"));
+        return bad(putgd::strings::storage::common::settings_account_id_chars(service), QStringLiteral("accountId"));
     if (!s["accountName"].isString() || s["accountName"].toString().toUtf8().size() > 256 || hasControlChars(s["accountName"].toString()))
-        return bad(QStringLiteral("account name is too long or has unsupported characters."), QStringLiteral("accountName"));
+        return bad(putgd::strings::storage::common::settings_account_name(service), QStringLiteral("accountName"));
     if (!s["folderId"].isString())
-        return bad(QStringLiteral("folder ID must be a string."), QStringLiteral("folderId"));
+        return bad(putgd::strings::storage::gdrive_common::settings_folder_id_type(service), QStringLiteral("folderId"));
     const auto folderId = s["folderId"].toString();
     if (!folderId.isEmpty() && !validFolderId(folderId))
-        return bad(QStringLiteral("folder ID contains unsupported characters."), QStringLiteral("folderId"));
+        return bad(putgd::strings::storage::gdrive_common::settings_folder_id_chars(service), QStringLiteral("folderId"));
     if (!s["folderName"].isString() || s["folderName"].toString().toUtf8().size() > maximumNameBytes || hasControlChars(s["folderName"].toString()))
-        return bad(QStringLiteral("folder name is too long or has unsupported characters."), QStringLiteral("folderName"));
+        return bad(putgd::strings::storage::common::settings_folder_name(service), QStringLiteral("folderName"));
     if (!s["shareByDefault"].isBool())
-        return bad(QStringLiteral("default sharing must be true or false."), QStringLiteral("shareByDefault"));
+        return bad(putgd::strings::storage::common::settings_share_default(service), QStringLiteral("shareByDefault"));
     if (!integer(s["connectTimeoutMs"], 1000, 120000) || !integer(s["requestTimeoutMs"], 1000, 3600000))
-        return bad(QStringLiteral("timeouts must be within their limits, with millisecond precision."));
+        return bad(putgd::strings::storage::common::settings_timeouts(service));
     return {};
 }
 
@@ -191,28 +193,28 @@ std::optional<OAuthClient> parseOAuthClientJson(const QString& jsonText, bool al
     };
     const QByteArray bytes = jsonText.toUtf8();
     if (bytes.trimmed().isEmpty())
-        return fail(QStringLiteral("Provide a Google OAuth Desktop client JSON file."));
+        return fail(putgd::strings::storage::gdrive_common::provide_a_google_oauth_desktop());
     if (bytes.size() > maximumClientJsonBytes)
-        return fail(QStringLiteral("The OAuth client JSON file is too large (maximum 32 KB)."));
+        return fail(putgd::strings::storage::gdrive_common::the_oauth_client_json_file());
     QJsonParseError parse;
     const auto doc = QJsonDocument::fromJson(bytes, &parse);
     if (parse.error != QJsonParseError::NoError || !doc.isObject())
-        return fail(QStringLiteral("The OAuth client file must be valid JSON."));
+        return fail(putgd::strings::storage::gdrive_common::the_oauth_client_file_must());
     const auto root = doc.object();
     if (!root["installed"].isObject()) {
         if (root["web"].isObject())
-            return fail(QStringLiteral("This is a Web application OAuth client. Create a Desktop app OAuth client in Google Cloud Console instead."));
+            return fail(putgd::strings::storage::gdrive_common::is_a_web_application_oauth());
         if (root["type"].toString() == QLatin1String("service_account"))
-            return fail(QStringLiteral("This is a Google Cloud Service Account key. Google Drive uses a Desktop app OAuth client JSON."));
-        return fail(QStringLiteral("The OAuth client JSON must contain an \"installed\" Desktop app client object."));
+            return fail(putgd::strings::storage::gdrive_common::is_a_google_cloud_service());
+        return fail(putgd::strings::storage::gdrive_common::the_oauth_client_json_must());
     }
     const auto installed = root["installed"].toObject();
     const auto clientId = installed["client_id"].toString().trimmed();
     if (clientId.isEmpty() || clientId.size() > 512 || hasControlChars(clientId) || clientId.contains(QLatin1Char(' ')))
-        return fail(QStringLiteral("The OAuth client JSON is missing a valid client_id."));
+        return fail(putgd::strings::storage::gdrive_common::the_oauth_client_json_is());
     const auto clientSecret = installed["client_secret"].toString().trimmed();
     if (clientSecret.isEmpty() || clientSecret.size() > 512 || hasControlChars(clientSecret) || clientSecret.contains(QLatin1Char(' ')))
-        return fail(QStringLiteral("The OAuth client JSON is missing a valid client_secret."));
+        return fail(putgd::strings::storage::gdrive_common::the_oauth_client_json_is_2());
 
     const auto authUri = installed["auth_uri"].toString().trimmed().isEmpty()
                              ? defaultAuthUri
@@ -235,11 +237,11 @@ std::optional<OAuthClient> parseOAuthClientJson(const QString& jsonText, bool al
         QStringLiteral("https://accounts.google.com/o/oauth2/revoke")};
 
     if (!allowedGoogleEndpoint(authUri, officialAuthUris, allowLoopbackEndpoints))
-        return fail(QStringLiteral("The OAuth client JSON has an unsupported auth_uri."));
+        return fail(putgd::strings::storage::gdrive_common::the_oauth_client_json_has());
     if (!allowedGoogleEndpoint(tokenUri, officialTokenUris, allowLoopbackEndpoints))
-        return fail(QStringLiteral("The OAuth client JSON has an unsupported token_uri."));
+        return fail(putgd::strings::storage::gdrive_common::the_oauth_client_json_has_2());
     if (!allowedGoogleEndpoint(revokeUri, officialRevokeUris, allowLoopbackEndpoints))
-        return fail(QStringLiteral("The OAuth client JSON has an unsupported revoke_uri."));
+        return fail(putgd::strings::storage::gdrive_common::the_oauth_client_json_has_3());
 
     // Upgrade legacy v1 auth_uri from Google Cloud Console JSON exports to v2 automatically.
     const QString normalizedAuth = authUri == QLatin1String("https://accounts.google.com/o/oauth2/auth")
@@ -333,13 +335,13 @@ QString serializeOAuthSession(const OAuthSession& session) {
 
 Error namedCredentials(const QJsonObject& profile, const QMap<QString, QString>& values, QStringList* names) {
     if (profile["provider"].toString() != providerId)
-        return {QStringLiteral("credential_invalid"), QStringLiteral("Not a Google Drive destination."), {}};
+        return {QStringLiteral("credential_invalid"), putgd::strings::storage::gdrive_common::a_google_drive_destination(), {}};
     if (names) *names = {oauthClientKey(), oauthSessionKey()};
     if (values.isEmpty()) return {};
     const bool allowLoopback = isLoopbackUrl(profile["settings"].toObject()["apiUrl"].toString());
     for (auto it = values.cbegin(); it != values.cend(); ++it) {
         if (it.key() != oauthClientKey())
-            return {QStringLiteral("credential_invalid"), QStringLiteral("Only the Google OAuth Desktop client JSON can be stored directly."), {}};
+            return {QStringLiteral("credential_invalid"), putgd::strings::storage::gdrive_common::only_the_google_oauth_desktop(), {}};
         if (it.value().trimmed().isEmpty()) continue; // Empty clears custom OAuth client override.
         Error e;
         if (!parseOAuthClientJson(it.value(), allowLoopback, &e)) return e;

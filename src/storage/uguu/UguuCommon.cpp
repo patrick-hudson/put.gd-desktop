@@ -4,6 +4,7 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <cmath>
+#include "putgd/strings/storage.h"
 
 namespace putgd::uguu {
 namespace {
@@ -64,21 +65,21 @@ QString serverAddress(const QString& typed) {
 
 Error validateSettings(const QJsonObject& s) {
     for (auto it = s.begin(); it != s.end(); ++it)
-        if (!settingKeys().contains(it.key())) return invalid("Uguu settings have an unknown field: " + it.key().left(64));
-    if (s.contains("allowInsecureHttp") && !s.value("allowInsecureHttp").isBool()) return invalid(QStringLiteral("Allow plain HTTP is true or false."), QStringLiteral("allowInsecureHttp"));
+        if (!settingKeys().contains(it.key())) return invalid(putgd::strings::storage::uguu_common::settings_unknown_field(it.key().left(64)));
+    if (s.contains("allowInsecureHttp") && !s.value("allowInsecureHttp").isBool()) return invalid(putgd::strings::storage::uguu_common::allow_plain_http_is(), QStringLiteral("allowInsecureHttp"));
     const bool insecure = s.value("allowInsecureHttp").toBool();
     if (s.contains("server")) {
-        if (!s.value("server").isString()) return invalid(QStringLiteral("Enter your Uguu server's address."), QStringLiteral("server"));
+        if (!s.value("server").isString()) return invalid(putgd::strings::storage::uguu_common::enter_your_uguu_servers_address(), QStringLiteral("server"));
         const auto server = s.value("server").toString();
         if (!server.isEmpty()) {
             const QUrl url(server, QUrl::StrictMode);
             if (server.size() > 2048 || !controlFree(server) || !url.isValid() || url.host().isEmpty() || !QStringList{"http", "https"}.contains(url.scheme()) ||
                 !url.userInfo().isEmpty() || url.hasQuery() || url.hasFragment())
-                return invalid(QStringLiteral("Server must be an https:// address such as https://files.example.com, without a username, query or fragment."), QStringLiteral("server"));
+                return invalid(putgd::strings::storage::uguu_common::server_must_be_an_https(), QStringLiteral("server"));
             if (serverAddress(server) != server)
-                return invalid(QStringLiteral("Server must be the base address of your Uguu install, such as https://files.example.com, without /upload or a trailing /."), QStringLiteral("server"));
+                return invalid(putgd::strings::storage::uguu_common::server_must_be_the_base(), QStringLiteral("server"));
             if (!http::transportAllowed(url, insecure))
-                return invalid(QStringLiteral("Plain http:// needs Allow plain HTTP for this destination."), QStringLiteral("server"));
+                return invalid(putgd::strings::storage::uguu_common::plain_http_needs_allow_plain(), QStringLiteral("server"));
         }
     }
     const auto ranged = [&](const char* key, int low, int high) {
@@ -86,8 +87,8 @@ Error validateSettings(const QJsonObject& s) {
         const auto value = s.value(QLatin1String(key));
         return value.isDouble() && value.toDouble() == double(value.toInteger()) && value.toInteger() >= low && value.toInteger() <= high;
     };
-    if (!ranged("connectTimeoutMs", 1000, 120000)) return invalid(QStringLiteral("Connect timeout must be 1 to 120 seconds."), QStringLiteral("connectTimeoutMs"));
-    if (!ranged("requestTimeoutMs", 1000, 3600000)) return invalid(QStringLiteral("Request timeout must be 1 second to 1 hour."), QStringLiteral("requestTimeoutMs"));
+    if (!ranged("connectTimeoutMs", 1000, 120000)) return invalid(putgd::strings::storage::common::connect_timeout_must_be_1(), QStringLiteral("connectTimeoutMs"));
+    if (!ranged("requestTimeoutMs", 1000, 3600000)) return invalid(putgd::strings::storage::common::request_timeout_must_be_1(), QStringLiteral("requestTimeoutMs"));
     return {};
 }
 
@@ -104,41 +105,41 @@ QUrl uploadUrl(const QJsonObject& settings) {
 
 QString serverLabel(const QJsonObject& settings) {
     const QUrl url(settings.value("server").toString(), QUrl::StrictMode);
-    if (!url.isValid() || url.host().isEmpty()) return QStringLiteral("your Uguu server");
+    if (!url.isValid() || url.host().isEmpty()) return putgd::strings::storage::uguu::your_uguu_server();
     return url.port() > 0 ? QStringLiteral("%1:%2").arg(url.host()).arg(url.port()) : url.host();
 }
 
 QString acceptedLink(const QJsonObject& settings, const QByteArray& reply, qint64 bytes, QString* why) {
-    const auto fail = [&](const char* reason) { if (why) *why = QString::fromLatin1(reason); return QString(); };
+    const auto fail = [&](const QString& reason) { if (why) *why = reason; return QString(); };
     QJsonParseError parse;
     const auto document = QJsonDocument::fromJson(reply, &parse);
-    if (parse.error != QJsonParseError::NoError || !document.isObject()) return fail("the reply was not Uguu's JSON");
+    if (parse.error != QJsonParseError::NoError || !document.isObject()) return fail(putgd::strings::storage::uguu_common::the_reply_was_uguus_json());
     const auto object = document.object();
-    if (object.value("success") != QJsonValue(true)) return fail("the reply did not report success");
+    if (object.value("success") != QJsonValue(true)) return fail(putgd::strings::storage::uguu_common::the_reply_did_report_success());
     const auto files = object.value("files").toArray();
-    if (!object.value("files").isArray() || files.size() != 1 || !files.first().isObject()) return fail("the reply did not list exactly one file");
+    if (!object.value("files").isArray() || files.size() != 1 || !files.first().isObject()) return fail(putgd::strings::storage::uguu_common::the_reply_did_list_exactly());
     const auto file = files.first().toObject();
     if (file.contains("size")) {
         const auto size = file.value("size").toDouble(-1);
         if (!file.value("size").isDouble() || size != std::floor(size) || size < 0 || size > 9e15 || qint64(size) != bytes)
-            return fail("the reply reported a different file size");
+            return fail(putgd::strings::storage::uguu_common::the_reply_reported_a_different());
     }
-    if (!file.value("url").isString()) return fail("the reply carried no link");
+    if (!file.value("url").isString()) return fail(putgd::strings::storage::uguu_common::the_reply_carried_no_link());
     const auto text = file.value("url").toString();
-    if (text.isEmpty() || text.size() > 1024) return fail("the link was empty or too long");
-    for (const auto c : text) if (c.unicode() <= 0x20 || c.unicode() >= 0x7f) return fail("the link was not a single plain address");
+    if (text.isEmpty() || text.size() > 1024) return fail(putgd::strings::storage::uguu_common::the_link_was_empty_too());
+    for (const auto c : text) if (c.unicode() <= 0x20 || c.unicode() >= 0x7f) return fail(putgd::strings::storage::uguu_common::the_link_was_a_single());
     const QUrl url(text, QUrl::StrictMode);
-    if (!url.isValid() || url.host().isEmpty()) return fail("the link was not an address");
+    if (!url.isValid() || url.host().isEmpty()) return fail(putgd::strings::storage::uguu_common::the_link_was_an_address());
     const QUrl server(settings.value("server").toString(), QUrl::StrictMode);
     if (!QStringList{"http", "https"}.contains(url.scheme()) || !http::transportAllowed(url, settings.value("allowInsecureHttp").toBool()))
-        return fail("the link was not an https address");
-    if (url.hasQuery() || url.hasFragment()) return fail("the link carried more than a file address");
-    if (const auto problem = http::returnedAddressProblem(url, server); !problem.isEmpty()) return fail("the link pointed somewhere other than the server");
-    if (!linkHostAllowed(lowerHost(url), lowerHost(server))) return fail("the link was not on the server's host or its file domain");
+        return fail(putgd::strings::storage::common::the_link_was_an_https());
+    if (url.hasQuery() || url.hasFragment()) return fail(putgd::strings::storage::common::the_link_carried_more_than());
+    if (const auto problem = http::returnedAddressProblem(url, server); !problem.isEmpty()) return fail(putgd::strings::storage::uguu_common::the_link_pointed_somewhere_other());
+    if (!linkHostAllowed(lowerHost(url), lowerHost(server))) return fail(putgd::strings::storage::uguu_common::the_link_was_on_the());
     // Up to four folders (a FILE_DOMAIN such as example.com/files), then one stored file:
     // Uguu's generated name and the extension it kept, a double one such as .tar.gz included.
     static const QRegularExpression path(QStringLiteral("^(/[A-Za-z0-9_-]{1,64}){0,4}/[A-Za-z0-9]{1,255}(\\.[A-Za-z0-9]{1,32}){0,2}$"));
-    if (!path.match(url.path(QUrl::FullyEncoded)).hasMatch()) return fail("the link did not name one stored file");
+    if (!path.match(url.path(QUrl::FullyEncoded)).hasMatch()) return fail(putgd::strings::storage::common::the_link_did_name_one());
     if (why) why->clear();
     return url.toString(QUrl::FullyEncoded);
 }
