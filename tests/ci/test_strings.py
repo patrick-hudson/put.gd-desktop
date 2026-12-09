@@ -171,6 +171,12 @@ class Scanner(unittest.TestCase):
                               ("region", "ident"), ("Size ${}×${}", "user")}, found)
         self.assertNotIn("string", {text for text, _ in found})
 
+    def test_shell_catalog_lookups_are_not_prose(self):
+        found = self.categories("packaging/appimage/AppRun",
+                                'host_refusal "$(putgd_str packaging.appimage.start_refused)" \'Use Plasma 6, or install the package.\'\n')
+        self.assertLessEqual({("$(putgd_str packaging.appimage.start_refused)", "ident"),
+                              ("Use Plasma 6, or install the package.", "user")}, found)
+
     def test_log_calls_are_exempt_by_their_call(self):
         found = self.categories("src/app/Fixture.cpp", 'void f() {\n'
                                 '    qCWarning(logApp) << "Upload failed for a reason";\n'

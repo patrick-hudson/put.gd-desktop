@@ -28,3 +28,11 @@ integrations/gnome/extension.js	69a99f9e0471ecc44a9c1231c9a913f5432bfd87	file pa
 integrations/gnome/extension.js	79cbc5eb672a54c2b82572afd52f2a6a4f85e598	D-Bus method, property or signal name
 integrations/gnome/extension.js	bc5de071a8adc9ea913c6f9e5f0005a2d40cc14d	D-Bus method, property or signal name
 src/filemanager/peony-menu.cpp	b55c4dfb0f2d203cde6e18caecdd1072b51c85ea	the Peony plugin's name: Peony keys plugins by it and matches putgd-peony.json's name, an identity
+packaging/linux/icons/render.cpp	2883e8a6b18a7f17aeae7cec1db41b42fa26c55c	build tool output: putgd-render-icons runs only at build time and is never installed
+packaging/linux/icons/render.cpp	04042ed6db669520d110de43dfec04e638be8fd6	build tool output: putgd-render-icons runs only at build time and is never installed
+packaging/appimage/AppRun	1fc8cb87d3ddee086e924477814818503ffafe15	desktop entry template; its Name comes from the catalog through %s
+packaging/appimage/AppRun	36d2ed4fd8352798257aa6b1ecf8cb1b0f2b9b6c	desktop entry template; its Name comes from the catalog through %s
+packaging/appimage/AppRun	7282277cfee922ee85f8a09194e67a119a673049	desktop entry template; its Name comes from the catalog through %s
+packaging/appimage/AppRun	a1de9b900c447606bebfa9bc9ba0a51ee20a9277	trap command
+packaging/appimage/AppRun	d1182fb47c1d6ddda80a525c9edfb80bcb3967d7	trap command
+packaging/appimage/AppRun	14ff1c842deebe7e06cf7ffc397b9b1beadd3b2c	awk program

@@ -1,3 +1,5 @@
 # packaging: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
 # id<TAB>why
-packaging.appimage.start_refused	Demonstration entry the catalog's own tests use; no source literal.
+packaging.app_run.dismiss	AppRun passed it to busctl as a bare word (Dismiss), which scan.py reads as no literal; now quoted "$(putgd_str ...)", the same argument.
+packaging.app_run.capture_entry	Was inside the printf format of AppRun's KWin permission entry (Name=put.gd AppImage capture); now Name=%s with this text, so the written entry is byte-identical.
+packaging.app_run.recorder_entry	Was inside the printf format of AppRun's recorder permission entry (Name=put.gd AppImage screen recorder); now Name=%s with this text, so the written entry is byte-identical.

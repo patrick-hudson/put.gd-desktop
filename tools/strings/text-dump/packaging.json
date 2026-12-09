@@ -1,0 +1,38 @@
+{
+ "version": 1,
+ "ids": {
+  "packaging.app_run.capture_entry": "put.gd AppImage capture",
+  "packaging.app_run.dismiss": "Dismiss",
+  "packaging.app_run.kde_permission_failed": "put.gd could not register native KDE capture permission.",
+  "packaging.app_run.needs_plasma_6": "The put.gd AppImage needs Plasma 6: native KDE capture uses kbuildsycoca6, which this desktop lacks. Use Plasma 6, or install the put.gd DEB package.",
+  "packaging.app_run.recorder_entry": "put.gd AppImage screen recorder",
+  "packaging.app_run.screen_recorder": "put.gd screen recorder",
+  "packaging.appimage.start_refused": "put.gd can't start"
+ },
+ "sources": [
+  {
+   "file": "packaging/appimage/AppRun",
+   "text": "The put.gd AppImage needs Plasma 6: native KDE capture uses kbuildsycoca6, which this desktop lacks. Use Plasma 6, or install the put.gd DEB package.",
+   "occurrence": 1,
+   "id": "packaging.app_run.needs_plasma_6"
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "text": "put.gd can't start",
+   "occurrence": 1,
+   "id": "packaging.appimage.start_refused"
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "text": "put.gd could not register native KDE capture permission.",
+   "occurrence": 1,
+   "id": "packaging.app_run.kde_permission_failed"
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "text": "put.gd screen recorder",
+   "occurrence": 1,
+   "id": "packaging.app_run.screen_recorder"
+  }
+ ]
+}

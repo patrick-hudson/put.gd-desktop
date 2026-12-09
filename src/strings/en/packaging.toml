@@ -1,7 +1,38 @@
 # packaging: AppRun, launchers and installers: packaging/ (shell consumers use used_by = ["shell"]).
 # Every id here starts with packaging. The entry format is in tools/strings/generate.py.
+# AppRun sources the generated strings.sh from inside the AppImage (usr/share/putgd/strings).
+
+[packaging.app_run.capture_entry]
+text = "put.gd AppImage capture"
+used_by = ["shell"]
+context = "Name of the hidden desktop entry AppRun writes so KWin lets the mounted AppImage take screenshots; Plasma's permission prompts and settings can show it."
+
+[packaging.app_run.dismiss]
+text = "Dismiss"
+used_by = ["shell"]
+context = "The button on the notification AppRun shows when the AppImage refuses to start."
+
+[packaging.app_run.kde_permission_failed]
+text = "put.gd could not register native KDE capture permission."
+used_by = ["shell"]
+context = "AppRun's message on stderr when Plasma's service cache didn't take the AppImage's capture permission entry; the AppImage then stops."
+
+[packaging.app_run.needs_plasma_6]
+text = "The put.gd AppImage needs Plasma 6: native KDE capture uses kbuildsycoca6, which this desktop lacks. Use Plasma 6, or install the put.gd DEB package."
+used_by = ["shell"]
+context = "Body of the notification or dialog when the AppImage refuses to start on a KDE desktop without kbuildsycoca6."
+
+[packaging.app_run.recorder_entry]
+text = "put.gd AppImage screen recorder"
+used_by = ["shell"]
+context = "Name of the hidden desktop entry AppRun writes so KWin offers its screencast and fake input to the mounted recorder; Plasma's permission prompts and settings can show it."
+
+[packaging.app_run.screen_recorder]
+text = "put.gd screen recorder"
+used_by = ["shell"]
+context = "Name of the hidden desktop entry that gives the AppImage's recorder windows their icon; task managers can show it. The packages' record.desktop says the same."
 
 [packaging.appimage.start_refused]
 text = "put.gd can't start"
-used_by = ["cpp", "shell"]
+used_by = ["shell"]
 context = "Title of the notification or dialog when the AppImage refuses to start on this desktop."

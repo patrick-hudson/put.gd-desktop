@@ -414,6 +414,9 @@ def classify_text(kind, text, statement, logged=False):
     # One branch of a condition, as in n === 1 ? 'file' : 'files'.
     if kind == "js" and re.fullmatch(r"[a-z]+(?: [a-z]+)*", text) and re.search(r"\?\s*(?:(['\"`])[^'\"`]*\1\s*:\s*)?$", statement):
         return "user", "word picked by a condition"
+    # A shell consumer's catalog lookup: "$(putgd_str area.topic.name name=value)".
+    if kind == "sh" and re.fullmatch(r"\$\(putgd_str [a-z0-9_.]+(?: [^()]*)?\)", text):
+        return "ident", "catalog lookup"
     if _single_token(text) and not re.fullmatch(r"[A-Z][a-z]+[.…]?", text.strip()):
         return "ident", "no whitespace"
     for pattern, why in IDENT_TEXT:
