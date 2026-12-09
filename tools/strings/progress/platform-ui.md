@@ -17,6 +17,19 @@ Branch `strings/platform-ui` from `feat/strings-migration-base` (a776f06). Build
 - `allow.tsv`: platform 70, ui 61 identities. Plans keep only literals that stay, each with its reason.
 - Scanner: no prose literal left in these files outside the catalog or allow.tsv; no catalog output compared.
 
+## Build and tests
+- m74 (`~/work/strings-platform-ui`, dev preset, nice -j4): full build passes. Four targets now link putgd_strings:
+  putgd_session_lock, putgd_x11_native_snapshot (cmake/Platform.cmake), putgd_ui_state, putgd_visual (cmake/Ui.cmake).
+- ctest -j4: 188/189 pass. `budgie_labwc_integration` fails 4 cases that wait for ext-image-copy-capture-v1 outputs:
+  m74's labwc is 0.7.1, which offers only zwlr_screencopy (CI runs labwc 0.9.3). Not a string change.
+- Contracts: proton, observer, evidence pass on m74; lab passes locally. release: every suite passes across the two hosts
+  (m74's tree has no .git, so its git ls-files suites fail there and pass locally; test_verify_tag needs cmake, so it
+  fails locally and passes on m74). Surface pytest locally: 567 passed, 2 failed (InputFoundations accessibility
+  text filters, RawAccessibility owned walk), and both fail the same way on an archive of the base tree a776f06.
+- tests/ci/test_strings.py: passes. With ENFORCE on and restricted to these files: no prose outside the catalog or
+  allow.tsv, no unused platform/ui ids, no compared catalog output. Remaining widget-text reads in these files are
+  set-if-changed checks (MainWindow, PageComposer), Ui.cpp's menu item matching and Dialog's Qt colour buttons.
+
 ## Local list joins (no shared list helper on the base)
 - `ui.page_composer.list.last` / `list.more` (PageComposer `names()`, and the share-conflict parts).
 - MainWindow: `choose_output_for` gets action names joined with ", "; unavailable reasons are sentences joined with " ".
