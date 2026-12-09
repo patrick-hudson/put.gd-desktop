@@ -23,7 +23,6 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
-#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
@@ -187,17 +186,12 @@ private:
         return false;
     }
     // The path the browser reads the file from: always a copy in this run's own folder, named as the upload is.
-    // The browser takes the file's type from its name, and a stored artifact's name has no extension: handed
-    // that file, the page sees no type and Imgur says it can't take it. A Snap or Flatpak browser also sees
+    // The browser takes the file's type from its name, and a stored artifact's file name has no extension:
+    // handed that file, the page sees no type and Imgur says it can't take it. A Snap or Flatpak browser also sees
     // neither /tmp nor the rest of home, and this folder is one it can read.
     QString stage(const Artifact& artifact, const QString& name, Error& error) {
-        auto file = QFileInfo(name.isEmpty() ? artifact.name : name).fileName();
-        if (file.startsWith('.')) file.clear();
-        // A name without a type Imgur takes gets the artifact's own, so the browser still sees an image.
-        static const QHash<QString, QString> suffixes{{QStringLiteral("image/png"), QStringLiteral("png")}, {QStringLiteral("image/apng"), QStringLiteral("png")},
-                                                      {QStringLiteral("image/jpeg"), QStringLiteral("jpg")}, {QStringLiteral("image/gif"), QStringLiteral("gif")}};
-        if (!acceptedTypes().contains(QFileInfo(file).suffix().toLower()))
-            file = (file.isEmpty() ? QStringLiteral("image") : file) + "." + suffixes.value(artifact.mime.toLower(), QStringLiteral("png"));
+        // The name already passed Imgur's type rule (an image extension), which every upload is checked against first.
+        const auto file = QFileInfo(name.isEmpty() ? artifact.name : name).fileName();
         const auto folder = run_ + "/upload";
         const auto staged = folder + "/" + file;
         if (!QDir().mkpath(folder) || !QFile::copy(artifact.path, staged)) { error = {"imgur_browser_profile_denied", putgd::strings::storage::imgur_worker_main::put_gd_couldnt_hand_the(), {}}; return {}; }
