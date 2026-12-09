@@ -2019,7 +2019,7 @@ Error OperationService::encryptRefusal(const QString& action,const QString& prof
   // A menu entry names what works instead of the editor's Encrypt toggle: Upload with put.gd, but
   // only while the destination's Encrypted links is off. When it's on, that entry encrypts too.
   const bool plainWorks=state.value("setting").toString(QStringLiteral("off"))=="off";
-  if(reason==encryptNeedsLink())return {"encrypt_needs_link",installation.isEmpty()?reason:plainWorks?
+  if(state.value("reasonCode")=="encrypt_needs_link")return {"encrypt_needs_link",installation.isEmpty()?reason:plainWorks?
    putgd::strings::resident::operation_service::encrypted_files_open_only_from_2():
    putgd::strings::resident::operation_service::encrypted_files_open_only_from_3(),details};
   return {"encrypt_unavailable",installation.isEmpty()?putgd::strings::resident::operation_service::or_without_encryption(reason):
@@ -2077,7 +2077,7 @@ QJsonObject OperationService::encryptedRegionEntry() const {
  if(reason.isEmpty()&&!encrypt["available"].toBool()&&(route.destination!="upload"||route.profileId.isEmpty()))reason=putgd::strings::resident::operation_service::encrypted_links_need_an_upload();
  if(!reason.isEmpty()){
   out["reason"]=reason;
-  const QString code=route.destination!="upload"||route.profileId.isEmpty()?QStringLiteral("no_destination"):check?QStringLiteral("encrypt_check_required"):reason==encryptNeedsLink()?QStringLiteral("encrypt_needs_link"):QStringLiteral("encrypt_unavailable");
+  const QString code=route.destination!="upload"||route.profileId.isEmpty()?QStringLiteral("no_destination"):check?QStringLiteral("encrypt_check_required"):encrypt["reasonCode"]=="encrypt_needs_link"?QStringLiteral("encrypt_needs_link"):QStringLiteral("encrypt_unavailable");
   out["reasonCode"]=code;
  }
  return out;
@@ -2194,7 +2194,7 @@ QJsonObject OperationService::encryptOptions(const Operation& op) const {
   const auto check=encryptCheck_?encryptCheck_(op.destination.profileId,op.settings.profiles.value(op.destination.profileId)):QJsonObject{{"state","untested"}};
   auto mode=route.publicationMode;if(mode=="default"&&provider)mode=provider->defaultPublicationMode(op.destination);
   if(!unavailable.isEmpty())out["reason"]=unavailable;
-  else if(mode=="private")out["reason"]=encryptNeedsLink();
+  else if(mode=="private"){out["reason"]=encryptNeedsLink();out["reasonCode"]=QStringLiteral("encrypt_needs_link");}
   else if(check.value("state")!="passed"){out["reason"]=encryptCheckMessage(check,op.settings.profiles.value(op.destination.profileId));out["checkRequired"]=true;}
   else out["available"]=true;}
  out["on"]=on;return out;
