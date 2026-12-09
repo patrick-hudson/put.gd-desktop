@@ -44,8 +44,11 @@ browser found."
 - On Ubuntu, `/usr/bin/firefox` and `/usr/bin/chromium-browser` are small scripts that start the
   Snap. put.gd starts the Snap itself instead, whether it found the script on your path or you
   chose it as the browser's program.
-- Snap browsers can't read hidden folders, so put.gd keeps their profile and a copy of the image
-  under `~/snap/<browser>/common/putgd/`.
+- The browser always gets a copy of the image under the upload's own name, never put.gd's stored
+  file, because a browser takes a file's type from its name. With a browser installed normally the
+  copy and the profile go in a private folder under the temporary folder (`/tmp`). Snap browsers
+  can't read hidden folders, so put.gd keeps their profile and the copy under
+  `~/snap/<browser>/common/putgd/`.
 - **Browsers from Flathub** work when their sandbox has network access, which they have unless
   you turned it off: Chromium (`org.chromium.Chromium`), Google Chrome (`com.google.Chrome`), Brave
   (`com.brave.Browser`), Microsoft Edge (`com.microsoft.Edge`), Vivaldi (`com.vivaldi.Vivaldi`) and
