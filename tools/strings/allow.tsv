@@ -405,7 +405,6 @@ src/ui/HistoryModel.cpp	d644afb860fcc1f6ea35a8862c4ef6ed1e973101	QLocale date pa
 src/ui/HistoryModel.cpp	a72e0f9ee4a93c85cf378414e20c4f993b43df0f	QLocale date pattern: the locale supplies the words, not prose
 src/ui/HistoryModel.cpp	8b05b23e62ed60bd909979e86aaa18a0cdff85d9	QLocale date pattern: the locale supplies the words, not prose
 src/ui/HistoryModel.cpp	eb9df2d051d9d6b5204be355d5c29f2013840fe3	brand name: a provider shown by its own name
-src/ui/HistoryModel.cpp	c7fb109d8883e288c313330fc610183aecd3e199	legacy: rewrites the stored English name of an album saved before albums were called that (HistoryModel::shownName)
 src/ui/HistoryModel.cpp	4acd368e9c538fe1b19814eb138b3b125a2d726c	legacy: strips the old advice from error messages stored in older History rows
 src/ui/HistoryModel.cpp	152cf12af5f7f6ed35684ce6e7006aa470a04d7f	legacy: strips the old advice from error messages stored in older History rows
 src/ui/HistoryModel.cpp	6ae999552a0d2dca14d62e2bc8b764d377b1dd6c	JSON key or state code the scanner reads as prose

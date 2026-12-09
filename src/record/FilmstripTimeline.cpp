@@ -172,18 +172,18 @@ QString spanText(qint64 a, qint64 b) { return putgd::strings::record::filmstrip_
 QString lengthText(qint64 us) {
     if (us >= 60000000) return clock(us);
     const qint64 tenths = (us + 50000) / 100000;
-    return tenths % 10 == 0 ? QStringLiteral("%1 s").arg(tenths / 10) : QStringLiteral("%1.%2 s").arg(tenths / 10).arg(tenths % 10);
+    return putgd::strings::record::filmstrip_timeline::seconds_short(tenths % 10 == 0 ? QString::number(tenths / 10) : QStringLiteral("%1.%2").arg(tenths / 10).arg(tenths % 10));
 }
 QString cutLabel(qint64 length) { return putgd::strings::record::filmstrip_timeline::cut_length(lengthText(length)); }
 // A drag readout's signed change, always with a sign and one decimal: "+0.4 s", "−1.2 s".
 QString deltaText(qint64 us) {
     const qint64 tenths = (std::abs(us) + 50000) / 100000;
-    return QStringLiteral("%1%2.%3 s").arg(us < 0 && tenths ? QStringLiteral("−") : QStringLiteral("+")).arg(tenths / 10).arg(tenths % 10);
+    return putgd::strings::record::filmstrip_timeline::seconds_short(QStringLiteral("%1%2.%3").arg(us < 0 && tenths ? QStringLiteral("−") : QStringLiteral("+")).arg(tenths / 10).arg(tenths % 10));
 }
 // A change in whole frames: "+3 f", "−2 f".
 QString frameDeltaText(qint64 us, qint64 frame) {
     const qint64 n = (std::abs(us) + frame / 2) / frame;
-    return QStringLiteral("%1%2 f").arg(us < 0 && n ? QStringLiteral("−") : QStringLiteral("+")).arg(n);
+    return putgd::strings::record::filmstrip_timeline::frames_short((us < 0 && n ? QStringLiteral("−") : QStringLiteral("+")) + QString::number(n));
 }
 // Every digit as 0: a readout's widest text in a monospaced font, so its width never jitters.
 QString widest(QString text) {
@@ -1440,7 +1440,7 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
         // Frames once a frame spans 2 px or more, tenths of a second otherwise (T10).
         const bool frames = double(frameUs()) / usPerPixel() >= 2;
         const auto change = [&](qint64 us) { return frames ? frameDeltaText(us, frameUs()) : deltaText(us); };
-        const QString widestChange = frames ? QStringLiteral("−%1 f").arg(duration_ / frameUs()) : QStringLiteral("−") + deltaText(duration_).mid(1);
+        const QString widestChange = frames ? putgd::strings::record::filmstrip_timeline::frames_short(QStringLiteral("−") + QString::number(duration_ / frameUs())) : QStringLiteral("−") + deltaText(duration_).mid(1);
         switch (drag_) {
         case Drag::Scrub: case Drag::Playhead:
             text = clock(playhead_);

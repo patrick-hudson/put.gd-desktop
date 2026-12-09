@@ -1541,6 +1541,11 @@ context = "Message text from src/platform/x11/NativeRegionOverlay.h."
 text = "Region selection couldn't start because an open menu or another app is holding the keyboard or mouse. Close it, then try again."
 context = "Message text from src/platform/x11/NativeRegionOverlay.cpp."
 
+[platform.portal_global_shortcuts.call_failed]
+text = "%{method} failed: %{reason}"
+params = {method = "code", reason = "string"}
+context = "A shortcut's error in status() (Settings, putgd-cli, agents) when a GlobalShortcuts portal call fails: method is the D-Bus method (CreateSession, BindShortcuts), reason the D-Bus error's own message."
+
 [platform.portal_global_shortcuts.the_desktop_portal_offers_no]
 text = "The desktop portal offers no GlobalShortcuts interface"
 context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."

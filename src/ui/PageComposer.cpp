@@ -606,7 +606,7 @@ void PageComposer::showAdded(const QJsonObject& answer){
  // these notices to the window, so nothing else tells the person their selection went in only in part.
  QList<Line> notices;
  QStringList out;for(const auto& value:answer.value("leftOut").toArray()){const auto o=value.toObject();out<<putgd::strings::ui::page_composer::left_out::item(o.value("name").toString(),leftOutReason(o.value("reason").toString(),o.value("limitBytes").toInteger()));}
- if(!out.isEmpty())notices<<Line{putgd::strings::ui::page_composer::left_out::line(out.size(),out.join(", ")),{},{},false,false};
+ if(!out.isEmpty())notices<<Line{putgd::strings::ui::page_composer::left_out::line(out.size(),putgd::strings::list(out,putgd::strings::Conjunction::None)),{},{},false,false};
  QStringList over;for(const auto& value:answer.value("overLimit").toArray())over<<(value.isObject()?value.toObject().value("name").toString():value.toString());
  if(!over.isEmpty())notices<<Line{putgd::strings::ui::page_composer::not_added(over.size(),names(over)),{},{},false,false};
  // #2179 Sol D2, S12: an answer older than what the window already holds (a newer save got there first) never rolls

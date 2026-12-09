@@ -199,7 +199,7 @@ HistoryModel::RowAction HistoryModel::pageRecoveryAction(const QJsonObject& r){
 bool HistoryModel::pageEditableAsNew(const QJsonObject& r){return isPage(r)&&r["uploadStatus"]=="uploaded"&&!page(r).value("sharedAgain").toBool()&&!active(r)&&!settlingRow(r);}
 // Legacy: a row stored before albums were called that holds the English name "Page · N items"; only that stored
 // name is rewritten, for display. Whether an album is untitled never reads its name.
-QString HistoryModel::shownName(const QJsonObject& r){auto name=r.value("name").toString();if(untitledPage(r)&&name.startsWith(QStringLiteral("Page · ")))name.replace(0,7,QStringLiteral("Album · "));return name;}
+QString HistoryModel::shownName(const QJsonObject& r){auto name=r.value("name").toString();if(untitledPage(r)&&name.startsWith(QStringLiteral("Page · ")))name=strings::history::model::legacy_album_name(name.mid(7));return name;}
 // An album is named for its item count exactly when its title is empty (OperationService::sharePage), so the title decides.
 bool HistoryModel::untitledPage(const QJsonObject& r){return isPage(r)&&page(r).value("manifest").toObject().value("title").toString().isEmpty();}
 QString HistoryModel::pageUnaddable(const QJsonObject& file){

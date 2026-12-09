@@ -2307,3 +2307,13 @@ context = "Tooltip of an editor tool button: its name, then its key."
 text = "%{tool} (%{key}) — %{note}"
 params = {tool = "string", key = "string", note = "string"}
 context = "Tooltip of an editor tool button with a note: its name, its key, then a lower-case clause."
+
+[editor.editor_window.mark_selected_name]
+text = "%{title} selected"
+params = {title = "string"}
+context = "The editor's tool heading, read by a screen reader while a mark is selected; title is the mark's kind as the heading shows it (\"Arrow\")."
+
+[editor.editor_window.tool_name]
+text = "%{title} tool"
+params = {title = "string"}
+context = "The editor's tool heading, read by a screen reader; title is the tool's name as the heading shows it (\"Arrow\", \"Pixelate\")."

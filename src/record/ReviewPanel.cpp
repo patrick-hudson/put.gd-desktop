@@ -34,7 +34,7 @@ namespace {
 using Ui::Space;
 
 QString clockText(qint64 us) { return durationText(std::max<qint64>(0, us)); }
-QString secondsText(qint64 us) { return QStringLiteral("%1 s").arg(QString::number(double(us) / 1e6, 'f', 1)); }
+QString secondsText(qint64 us) { return putgd::strings::record::review_panel::seconds_short(QString::number(double(us) / 1e6, 'f', 1)); }
 QString spanText(qint64 start, qint64 end) { return putgd::strings::record::review_panel::time_span(clockText(start), clockText(end)); }
 // The span as a screen reader says it: "0:01.0 to 0:03.2".
 QString spokenSpanText(qint64 start, qint64 end) { return putgd::strings::record::review_panel::time_span_spoken(clockText(start), clockText(end)); }

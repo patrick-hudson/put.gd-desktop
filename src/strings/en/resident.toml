@@ -3611,6 +3611,11 @@ text = "%{code}: %{message}"
 params = {code = "code", message = "string"}
 context = "A launcher failure on standard error: code is the failure code, message the sentence."
 
+[resident.main.launcher_error_paths]
+text = "%{code}: %{message} (%{paths})"
+params = {code = "code", message = "string", paths = "path"}
+context = "A storage location failure at startup on standard error: code is the failure code, message the sentence, paths the folders involved, from and to, joined with \" -> \"."
+
 [resident.main.stale_resident]
 text = "An earlier put.gd process from an ended login session didn't stop. Close it and start put.gd again."
 context = "Launcher failure, after the code stale_resident."

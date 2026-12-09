@@ -3749,3 +3749,51 @@ context = "Agent error (invalid_request) from the History window's editPage acti
 text = "Couldn't save “%{name}”. %{reason}"
 params = {name = "string", reason = "string"}
 context = "Error after Save a copy failed; reason is the copy's error, a sentence."
+
+[history.window.spoken_next]
+text = "%{start}. %{next}"
+params = {start = "string", next = "string"}
+context = "Joins a failed row's accessible description, read by a screen reader as short sentences: start is the parts so far (the name, Encrypted, the failure label, the time, the facts), next the one after them."
+
+[history.window.link_state_code]
+text = "Link: %{state}"
+params = {state = "code"}
+context = "Status after a share link change whose recorded state this build has no words for: state is the resident's state code, shown as it is."
+
+[history.window.link_state_shared]
+text = "Link: shared"
+context = "Status after a share link change: the link was created. The state's words match the code History showed before it had its own entry."
+
+[history.window.link_state_private]
+text = "Link: private"
+context = "Status after a share link change: the upload stays private, with no link. The state's words match the code History showed before it had its own entry."
+
+[history.window.link_state_revoked]
+text = "Link: revoked"
+context = "Status after a share link change: the link was removed. The state's words match the code History showed before it had its own entry."
+
+[history.window.link_state_failed]
+text = "Link: failed"
+context = "Status after a share link change: the link change failed. The state's words match the code History showed before it had its own entry."
+
+[history.window.link_state_unknown]
+text = "Link: unknown"
+context = "Status after a share link change: put.gd couldn't confirm the link change. The state's words match the code History showed before it had its own entry."
+
+[history.window.link_state_changed]
+text = "Link: changed"
+context = "Status after a share link change: the link changed at the destination. The state's words match the code History showed before it had its own entry."
+
+[history.window.link_state_pending]
+text = "Link: pending"
+context = "Status after a share link change: the link change hasn't finished. The state's words match the code History showed before it had its own entry."
+
+[history.window.named_failure]
+text = "“%{name}”: %{message}"
+params = {name = "string", message = "string"}
+context = "History's error when deleting one of several items fails: name is the item's name, message the resident's or destination's error sentence."
+
+[history.model.legacy_album_name]
+text = "Album · %{count_words}"
+params = {count_words = "string"}
+context = "The shown name of an untitled album stored before albums were called that, as \"Page · 3 items\": count_words is the stored English after \"Page · \" (\"3 items\")."

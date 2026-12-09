@@ -76,7 +76,7 @@ QString ImgurPanel::browserLabel(const QJsonObject& browser) {
     else if (name == QLatin1String("firefox-esr")) label = putgd::strings::settings::imgur_panel::firefox_esr();
     else if (name.startsWith(QLatin1String("firefox"))) label = QStringLiteral("Firefox");
     else label = name.isEmpty() ? QFileInfo(browser.value("path").toString()).fileName() : name;
-    if (!browser.value("snap").toString().isEmpty()) label += QStringLiteral(" (Snap)");
+    if (!browser.value("snap").toString().isEmpty()) label = putgd::strings::settings::imgur_panel::snap_browser(label);
     return label;
 }
 

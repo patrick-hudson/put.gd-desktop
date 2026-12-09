@@ -1,5 +1,6 @@
 #include <algorithm>
 #include "MainWindow.h"
+#include "core/StringsList.h"
 #include <QDir>
 #include <QMessageBox>
 #include <QKeyEvent>
@@ -538,7 +539,7 @@ void MainWindow::refreshCommands(){
 }
 void MainWindow::updateAvailability(){
  QStringList unavailable,reasons;int routed=0;bool onlyNoOutput=true;for(auto* button:actionButtons_){if(!Settings::presentationOrder().contains(button->property("captureAction").toString()))continue;++routed;const auto gap=outputGap(session_.document(),button->property("captureAction").toString());if(gap==OutputGap::None)continue;onlyNoOutput&=gap==OutputGap::NoOutput;const auto reason=outputGapText(gap);unavailable<<button->accessibleName();if(!reasons.contains(reason))reasons<<reason;}
- const auto message=unavailable.isEmpty()?QString{}:unavailable.size()==routed?reasons.join(" "):putgd::strings::ui::main_window::choose_output_for(unavailable.join(", "));outputWarningText_->setText(message);outputWarningText_->setAccessibleDescription(putgd::strings::ui::main_window::output_warning_description(message));auto* recovery=findChild<QWidget*>("actionRecoveryNotification");// #2151: Save & share shows the same no-output warning under Destination, so the band hides its pill there.
+ const auto message=unavailable.isEmpty()?QString{}:unavailable.size()==routed?reasons.join(" "):putgd::strings::ui::main_window::choose_output_for(putgd::strings::list(unavailable,putgd::strings::Conjunction::None));outputWarningText_->setText(message);outputWarningText_->setAccessibleDescription(putgd::strings::ui::main_window::output_warning_description(message));auto* recovery=findChild<QWidget*>("actionRecoveryNotification");// #2151: Save & share shows the same no-output warning under Destination, so the band hides its pill there.
  const bool capture=tabs_&&tabs_->currentIndex()==2&&settings_&&settings_->currentPage()=="Output";// The band's warning and the recovery notice stay unless the page shows every reason inline: only the
  // no-output reason is said under Destination, never a failing action's own output. Read from the
  // accepted document, as the reasons are, so the page's own refresh order never matters.

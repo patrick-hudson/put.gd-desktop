@@ -272,7 +272,7 @@ int main(int argc,char* argv[]) {
  const auto locations=putgd::StorageLocations::prepare();
  if(locations.error) {
   QStringList paths;for(const auto& value:locations.error.details)paths.append(value.toString());
-  launcherError(locations.error.code+": "+locations.error.message+(paths.isEmpty()?QString():" ("+paths.join(" -> ")+")"));return 1;
+  launcherError(paths.isEmpty()?putgd::strings::resident::main::launcher_error(locations.error.code,locations.error.message):putgd::strings::resident::main::launcher_error_paths(locations.error.code,locations.error.message,paths.join(" -> ")));return 1;
  }
  putgd::CredentialStore credentials;
  putgd::ProviderRegistry providers;

@@ -170,7 +170,19 @@ QString pageShortCause(const QJsonObject& record){
  if(code==QLatin1String("page_too_large"))return strings::history::window::over_the_album_limit();
  return {};
 }
-QString failureDescription(const QModelIndex& index){const auto record=index.data(HistoryModel::RecordRole).toJsonObject();QStringList parts{record["name"].toString(index.data().toString()),HistoryModel::encryptedLabel(record),HistoryModel::failureLabel(record),index.data(HistoryModel::CreatedRole).toString(),factWords(failureDetailFacts(record)).join(QStringLiteral(" · ")),HistoryModel::retryScope(record)};parts.removeAll({});return parts.join(". ");}
+// A finished link change's status line: "Link: shared". Each state the resident records has its words; a state
+// this build doesn't know shows its code.
+QString linkStateFeedback(const QString& state){
+ if(state==QLatin1String("shared"))return strings::history::window::link_state_shared();
+ if(state==QLatin1String("private"))return strings::history::window::link_state_private();
+ if(state==QLatin1String("revoked"))return strings::history::window::link_state_revoked();
+ if(state==QLatin1String("failed"))return strings::history::window::link_state_failed();
+ if(state==QLatin1String("unknown"))return strings::history::window::link_state_unknown();
+ if(state==QLatin1String("changed"))return strings::history::window::link_state_changed();
+ if(state==QLatin1String("pending"))return strings::history::window::link_state_pending();
+ return strings::history::window::link_state_code(state);
+}
+QString failureDescription(const QModelIndex& index){const auto record=index.data(HistoryModel::RecordRole).toJsonObject();QStringList parts{record["name"].toString(index.data().toString()),HistoryModel::encryptedLabel(record),HistoryModel::failureLabel(record),index.data(HistoryModel::CreatedRole).toString(),factWords(failureDetailFacts(record)).join(QStringLiteral(" · ")),HistoryModel::retryScope(record)};parts.removeAll({});QString out=parts.value(0);for(int i=1;i<parts.size();++i)out=strings::history::window::spoken_next(out,parts[i]);return out;}
 // Beside the actions the detail keeps one line; on a line of its own its facts wrap
 // whole, and only a fact wider than the row elides.
 void compactFailureDetail(QTextDocument& document,const QModelIndex& index,int width,int skip=0,bool wrap=false){
@@ -1757,7 +1769,7 @@ void HistoryWindow::updateFilterSummary(){if(!filtersToggle_)return;
  const auto active=activeFilters();const auto state=allFilters_&&allFilters_->isChecked()?strings::history::window::every_filter_shown():strings::history::window::filter_menu();
  QString listed;for(const auto& filter:active)listed=listed.isEmpty()?filter:strings::history::window::comma_list(listed,filter);
  filtersToggle_->setAccessibleDescription(active.isEmpty()?strings::history::window::no_active_filters(state):strings::history::window::active_filters_named(state,active.size(),listed));filtersToggle_->setToolTip(active.isEmpty()?strings::history::window::add_a_filter():strings::history::window::active_filters_tip(active.join("\n")));
- clearFilters_->setVisible(!active.isEmpty());clearFilters_->setAccessibleDescription(active.join(", "));updateFilterChips();if(model_&&!model_->busy())updateCountNote();updateFooterLayout();
+ clearFilters_->setVisible(!active.isEmpty());clearFilters_->setAccessibleDescription(putgd::strings::list(active,putgd::strings::Conjunction::None));updateFilterChips();if(model_&&!model_->busy())updateCountNote();updateFooterLayout();
 }
 // Clear filters empties the advanced fields; the empty state's reset (all)
 // also clears the search and shows every category.
@@ -2063,9 +2075,9 @@ void HistoryWindow::updateSummary(){
   if(held.value("secondCopy").toBool())row(strings::history::window::second_copy(),strings::history::window::an_earlier_attempt_may_have());
   // #2179 Sol CR-04: an item the check covered whose covered copy couldn't be saved has no copy on this page.
   QStringList lost;for(const auto& value:held.value("items").toArray())if(value.toObject().value("sha256").toString()==QLatin1String("covered-copy-lost"))lost<<"“"+value.toObject().value("name").toString()+"”";
-  if(!lost.isEmpty())row(strings::history::window::covered_copy(),strings::history::window::covered_lost(lost.join(", ")));
+  if(!lost.isEmpty())row(strings::history::window::covered_copy(),strings::history::window::covered_lost(putgd::strings::list(lost,putgd::strings::Conjunction::None)));
   QStringList partials;for(const auto& value:held.value("partials").toArray())partials<<value.toString();
-  if(!partials.isEmpty())row(strings::history::window::partial_copies(),partials.size()==1?strings::history::window::partial_copy_at(partials.join(", ")):strings::history::window::partial_copies_at(partials.join(", ")));}
+  if(!partials.isEmpty())row(strings::history::window::partial_copies(),partials.size()==1?strings::history::window::partial_copy_at(putgd::strings::list(partials,putgd::strings::Conjunction::None)):strings::history::window::partial_copies_at(putgd::strings::list(partials,putgd::strings::Conjunction::None)));}
  if(const auto name=HistoryModel::shownName(data);name!=title_->text()&&QFileInfo(name).completeBaseName()!=title_->text()){fileRow=int(rows.size());row(strings::history::window::file_field(),name);}
  // The recorded outcomes use the same grid; the type row already
  // names the format. The upload state is a row too unless the line under
@@ -2227,7 +2239,7 @@ void HistoryWindow::pollSharing(){
   // A failed link change shows briefly, with its entry in the error log (#1753); it is not kept
   // with the item, so reopening History never shows it again. A finished one stays as the link's status.
   if(!error["code"].toString().isEmpty()){g->sharingFeedback_.clear();g->sharingFeedbackError_=false;if(std::exchange(g->sharingAnnounce_,false))g->showError(strings::history::window::link_state(error["message"].toString(data["status"].toString())),QJsonObject{{"historyId",data["historyId"]},{"kind","share_link"}});}
-  else{g->sharingAnnounce_=false;g->sharingFeedback_=strings::history::window::link_state(data["status"].toString());g->sharingFeedbackError_=false;Ui::feedback(g->status_,g->sharingFeedback_);}
+  else{g->sharingAnnounce_=false;g->sharingFeedback_=linkStateFeedback(data["status"].toString());g->sharingFeedbackError_=false;Ui::feedback(g->status_,g->sharingFeedback_);}
   // Its outcome is known: a reopened History doesn't look it up again.
   if(!g->sharingStopped_){g->sharingId_.clear();emit g->viewStateChanged();}
   g->refresh();
@@ -2239,7 +2251,7 @@ void HistoryWindow::prepareDelete(){const auto file=selectedRecord();if(!file.is
 void HistoryWindow::prepareDelete(const QStringList& ids,int skipped){
  if(ids.isEmpty())return;QHash<QString,QString> names;QSet<QString> pages;for(int row=0;row<model_->rowCount();++row)for(const auto& v:model_->record(row)["records"].toArray())if(ids.contains(v.toObject()["id"].toString())){names[v.toObject()["id"].toString()]=v.toObject()["name"].toString();if(HistoryModel::isPage(v.toObject()))pages.insert(v.toObject()["id"].toString());}
  session_.request("delete.prepare",{{"ids",QJsonArray::fromStringList(ids)}},this,[g=QPointer<HistoryWindow>(this),ids,names,skipped,pages](Error e,QJsonObject preview){
-  if(!g)return;if(e){const auto name=names.value(e.details["historyId"].toString());g->showError((name.isEmpty()?QString{}:"“"+name+"”: ")+e.message,errorTarget(e,e.details["historyId"].toString(),"deletion"));return;}
+  if(!g)return;if(e){const auto name=names.value(e.details["historyId"].toString());g->showError(name.isEmpty()?e.message:strings::history::window::named_failure(name,e.message),errorTarget(e,e.details["historyId"].toString(),"deletion"));return;}
   g->deletionNames_=names;QPointer<QDialog> dialog=deletionConfirmation(g,preview,names,g->session_.document()["profiles"].toArray(),skipped,pages);const int result=dialog->exec();if(!g)return;const auto forgetIds=dialog?dialog->property("forgetIds").toJsonArray():QJsonArray{};delete dialog.data();
   // #1759: Remove from History only, for files whose destination was removed.
   if(result==forgetResult){g->session_.request("history.forget",{{"ids",forgetIds}},g,[g,count=forgetIds.size()](Error e,QJsonObject r){if(!g)return;if(e)g->notify(e);else if(r["removed"].toInt()==count)Ui::feedback(g->status_,count==1?strings::history::window::forgot_one():strings::history::window::removed_from_history_the_files());else g->notice(strings::history::window::forgot_some(r["removed"].toInt(),count));g->refresh();});return;}

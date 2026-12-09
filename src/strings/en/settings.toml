@@ -6343,10 +6343,14 @@ text = "%{size} on this computer · keeps %{reserve} free"
 params = {size = "string", reserve = "string"}
 context = "Settings › Advanced › Limits: the automatic limit and the disk space put.gd keeps free."
 
-[settings.settings_window.keeps_free]
-text = "keeps %{reserve} free"
+[settings.settings_window.keeps_free_after]
+text = "· keeps %{reserve} free"
 params = {reserve = "string"}
-context = "Settings › Advanced › Limits: the disk space put.gd keeps free, after a · separator."
+context = "Settings › Advanced › Limits: the disk space put.gd keeps free, when the automatic limit has no size to show before it."
+
+[settings.settings_window.auto_ceiling]
+text = "1,024 GB"
+context = "Settings › Advanced › Limits: the automatic limit when the resident sets no ceiling, put.gd's largest, said in on_this_computer (\"1,024 GB on this computer\")."
 
 [settings.settings_window.auto_ceiling_tip]
 text = "Auto uses a 1,024 GB ceiling here. put.gd still keeps %{reserve} free (5% of disk, 1–4 GB), and destination size limits still apply."
@@ -7523,3 +7527,20 @@ context = "Text › My redaction list: placeholder of the regular expressions bo
 [settings.settings_window.patterns_note]
 text = "One per line. Case matters unless a pattern starts with (?i). A pattern that matches empty text is refused."
 context = "Text › My redaction list: note under the regular expressions box. (?i) is regular expression syntax and stays as written."
+
+[settings.settings_window.unit_gb]
+text = "GB"
+context = "Settings' Resources page: the unit beside a limit set in gigabytes (1024 MB), and in its Reset button's \"Default: 4 GB\"."
+
+[settings.settings_window.unit_mb]
+text = "MB"
+context = "Settings' Resources page: the unit beside a limit set in megabytes, and in its Reset button's \"Default: 50 MB\"."
+
+[settings.settings_window.unit_megapixels]
+text = "megapixels"
+context = "Settings' Resources page: the unit beside the largest image size, and in its Reset button's \"Default: 100 megapixels\"."
+
+[settings.imgur_panel.snap_browser]
+text = "%{browser} (Snap)"
+params = {browser = "string"}
+context = "Imgur's browser picker: a browser installed as a Snap; browser is its name (\"Firefox\")."

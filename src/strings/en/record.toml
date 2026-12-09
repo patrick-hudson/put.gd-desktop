@@ -3222,3 +3222,18 @@ context = "Review status for a retryable export error that doesn't say what fail
 text = "Speed %{speed}"
 params = {speed = "string"}
 context = "Review note after J or L changes the playback speed. speed is the menu label, such as 2×."
+
+[record.filmstrip_timeline.seconds_short]
+text = "%{amount} s"
+params = {amount = "string"}
+context = "The review timeline's short duration readout, in seconds: amount is the number, already formatted, with a sign on a drag's change (\"6.5 s\", \"+0.4 s\", \"−1.2 s\")."
+
+[record.filmstrip_timeline.frames_short]
+text = "%{amount} f"
+params = {amount = "string"}
+context = "The review timeline's drag readout in whole frames: amount is the signed number of frames (\"+3 f\", \"−2 f\")."
+
+[record.review_panel.seconds_short]
+text = "%{amount} s"
+params = {amount = "string"}
+context = "The review panel's duration in seconds, one decimal: amount is the number, already formatted (\"3.2 s\")."

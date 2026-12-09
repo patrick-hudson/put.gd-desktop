@@ -75,7 +75,7 @@ void PortalGlobalShortcuts::request(const QString& method,const QList<QVariant>&
   QDBusPendingReply<QDBusObjectPath> result=*watcher;watcher->deleteLater();
   if(generation!=generation_)return;
   // No Response follows a failed call: end the stage so status() shows the error and a re-bind retries.
-  if(result.isError()){if(method=="ListShortcuts"){stage_.clear();emit changed();return;}error_=method+" failed: "+result.error().message();if(method=="CreateSession")available_=false;stage_.clear();bound_=false;emit changed();}
+  if(result.isError()){if(method=="ListShortcuts"){stage_.clear();emit changed();return;}error_=putgd::strings::platform::portal_global_shortcuts::call_failed(method,result.error().message());if(method=="CreateSession")available_=false;stage_.clear();bound_=false;emit changed();}
  });
 }
 void PortalGlobalShortcuts::open(){
