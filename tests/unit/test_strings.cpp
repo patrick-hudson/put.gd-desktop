@@ -294,7 +294,8 @@ private slots:
         QByteArray errors;
         const auto result = run(QStringLiteral("fallback-log"), "usr/bin", "usr/share", QByteArray(), {}, &errors, logs);
         QCOMPARE(result.value("state"), QStringLiteral("missing"));
-        QCOMPARE(int(errors.count("English string catalog not used")), 1);
+        // Once at the first lookup; the log's handler passes its own record on to stderr too.
+        QCOMPARE(int(errors.count("English string catalog not used")), 2);
         QByteArray written;
         for (const auto& name : QDir(logs).entryList({"putgd-*.jsonl"}, QDir::Files)) {
             QFile file(logs + "/" + name);
