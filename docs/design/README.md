@@ -13,6 +13,7 @@ the [overview](overview.md) and [architecture](architecture.md).
 - Clipboard acquisition never fetches URLs.
 - Configuration and journals contain references, never secret inputs.
 - Update checks install nothing without the user.
+- The anonymous version count sends only the version and five booleans, with no identifier, and stops for the UTC day after its first successful answer (a failed request is retried hourly, so a lost answer can count twice); app.put.gd keeps no request and no IP address. A setting, `PUTGD_VERSION_COUNT=0` or `/etc/putgd/version-count-off` turns off the resident's counts.
 - The idle target is 40 MiB RSS for the resident and any surviving product helpers after work drains.
 - The synthetic UI catalog and widget tests establish design and widget behavior only.
 - Windows and Flatpak are out of scope.
@@ -40,6 +41,7 @@ the [overview](overview.md) and [architecture](architecture.md).
 - [File dialogs](file-dialogs.md): open, save and folder dialogs through `putgd::FileDialog`.
 - [File manager upload](file-manager-upload.md): **Upload with put.gd** from a file manager.
 - [Updates](updates.md): the daily check, feed contract and per-format update paths.
+- [Anonymous version count](version-count.md): exactly what is sent once a day, its switches (Settings, environment, the machine-wide file, build options), the lab guard, the server's counters and how no IP address is stored.
 - [Logs and diagnostics](diagnostics.md): persistent logs, retention, unclean exits and diagnostics packages.
 - [Configuration](configuration.md): `config.json`, its folders and its fields.
 - [Credentials](credentials.md): credential references, secret storage and unlock.
