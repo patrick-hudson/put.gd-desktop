@@ -427,10 +427,11 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     onto a stored video card succeeds even after the video has advanced.
   - When normal `searchPair` finds no match on a fast single-frame snap, a high-confidence
     narrow-overlap fallback (`searchNarrowOverlap`) scans every row over overlaps from
-    `minOverlapRows` (48 px) up to `max(sliverRows, 128)` px without subsampling,
-    requiring `bandsKept >= 0.92`, `cellsKept >= 0.90`, `>= minEvidenceRows` agreeing
-    rows, non-repeating moving tiles (`!repeatingMatch`), and no rival peak. The tracker
-    never stacks zero-overlap cards by guessing.
+    `minOverlapRows` (48 px) up to `min(H / 2, max(sliverRows, 128))` px without
+    subsampling (skipped when that upper bound is at most `minOverlapRows`), requiring
+    `bandsKept >= 0.92`, `cellsKept >= 0.90`, `>= minEvidenceRows` agreeing rows,
+    non-repeating moving tiles (`!repeatingMatch`), and no rival peak. The tracker never
+    stacks zero-overlap cards by guessing.
   - Rows already marked dynamic do not accumulate `wandering_` hits (unless detected as a
     fixed overlay), and stacked full-height video feeds never self-pin from tall
     wandering spans. Smooth low-texture stretches inside confirmed scrolling columns stay
