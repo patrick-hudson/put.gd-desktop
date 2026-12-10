@@ -601,8 +601,14 @@ squeezed in, and nothing is truncated to an unreadable fragment at 1440 px. In o
 
 These were weighed and left as they are:
 
-- A fast sweep of a 4K clip updates the viewer about once a second when the decode is in
-  software; faster needs hardware decode or shorter keyframe intervals.
+- Review decoding (filmstrip thumbnails, playhead and hover skimming, and playback) tries
+  VA-API and then NVDEC/CUDA when present. Each displayed frame is scaled on the GPU
+  (`scale_vaapi` or `scale_cuda`, when available) before the copy to system memory, and
+  playback and skimming scale straight to preview size rather than full resolution. put.gd
+  switches to multi-threaded software decode on missing devices, unsupported profiles, open
+  or mid-stream errors, or when the GPU copy is slow, and records the active backend in
+  debug logs, `inspect.preview.decoder` and `--filmstrip`. Backward 4K scrubbing across
+  long keyframe intervals still slows down when software decode takes over.
 - J steps back one second; there is no reverse playback.
 - Picture boxes have no snapping or alignment guides, and keyboard nudges move in source
   pixels.
