@@ -418,13 +418,17 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   - Low-area dynamic retries accept candidates down to `0.08` of shown tiles when their
     kept bands (`>= 0.90`) and cells (`>= 0.85`) agree strongly and their moving tiles do
     not repeat vertically at the cell level over short shifts (`6..48` px, `repeatingMatch`,
-    which blocks periodic textures such as Venetian blinds from locking onto a shifted
-    period). Low-area dynamic observation disables single-frame `storeDiff` fast-tracking
-    so speculative offsets cannot mark static captions dynamic in one frame.
+    which skips vertically constant edges such as card borders while blocking genuinely
+    periodic textures such as Venetian blinds from locking onto a shifted period). Low-area
+    dynamic observation disables single-frame `storeDiff` fast-tracking so speculative
+    offsets cannot mark static captions dynamic in one frame.
   - A single warmup skip during dynamic observation (`dynWarmupRecovery`) does not
     escalate into strict `recoverCells` refusal, and `searchStore` feeds strong
-    unexplained matches (`cellsKept >= 0.85`) back through `observeDynamic` so recovery
-    onto a stored video card succeeds even after the video has advanced.
+    unexplained matches that meet the strict recovery identity bar (`cellsKept` and
+    `bandsKept >= recoverCells`, at least a third of the frame overlapping the stored
+    image, non-repeating and non-look-alike) back through `observeDynamic` so recovery
+    onto a stored video card succeeds even after the video has advanced without letting a
+    near-match foreign card mark stored bands dynamic while `Lost`.
   - When normal `searchPair` finds no match on a fast single-frame snap, a high-confidence
     narrow-overlap fallback (`searchNarrowOverlap`) scans every row over overlaps from
     `minOverlapRows` (48 px) up to `min(H / 2, max(sliverRows, 128))` px without
@@ -433,11 +437,14 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     non-repeating moving tiles (`!repeatingMatch`), and no rival peak. The tracker never
     stacks zero-overlap cards by guessing.
   - Rows already marked dynamic do not accumulate `wandering_` hits (unless detected as a
-    fixed overlay), and stacked full-height video feeds never self-pin from tall
-    wandering spans. Smooth low-texture stretches inside confirmed scrolling columns stay
-    in `pageArea` while dynamic video is active, and non-page chrome rows (`!inArea` or
-    outside `pageRows_`) are blocked in `compose`, `flushPending` and `snapshotDynamic` so
-    unpinned flat headers cannot stamp over playing video.
+    fixed overlay or boxed in above and below by pinned chrome with no page motion inside),
+    and stacked full-height video feeds never self-pin from tall wandering spans, while
+    compact floating animated players (`< H / 2`) keep both plain-padding edge scanning
+    (across up to 6 plain blocks) and the bounded full-viewport fallback. Smooth
+    low-texture stretches inside confirmed scrolling columns stay in `pageArea` while
+    dynamic video is active, and non-page chrome rows (`!inArea` or outside `pageRows_`)
+    are blocked in `compose`, `flushPending` and `snapshotDynamic` so unpinned flat
+    headers cannot stamp over playing video.
 - It never writes a row at a guessed offset. The one exception is a frame with nothing to
   compare (a blank stretch) while auto-scroll gives a hint, and only where that frame
   overlaps what the image holds. A frame that stood still is never placed on the hint.
@@ -609,14 +616,20 @@ up when no check has found the page at rest for 15 s. On pages with a playing vi
 the way to the top hashes 16 horizontal bands per row and learns an in-place animation
 mask only during a known-stationary window with no wheel step in flight (a 200 ms check
 before the first step, or a `settleMs` zero-input cooldown plus `settleMs` observation
-window after a step times out without settling). A mask is committed only when consecutive
+window after a step times out without settling — each with a bounded `+400 ms` grace
+extension only when a slow source has delivered exactly one frame so far, and always
+bounded by the 90 s `toTopLimitMs` deadline). A mask is committed only when consecutive
 frames show no vertical scroll shift (`looksLikeVerticalScroll`), every individual masked
 band column independently retains at least 6 unmasked vertically-textured unchanged rows
 in the interior `[H/8, 7*H/8)`, and every contiguous run of masked columns retains at
-least `minEvidenceRows` (16) distinct interior rows — so neither flat margins, independent
-static sidebars (even with a blinking badge) nor pinned top/bottom chrome can vouch for a
-blinded scrolling column; normal upward wheel steps and the final fresh frame still prove
-the top (#2510). The image then starts again with the
+least `minEvidenceRows` (16) distinct interior rows. Once upward steps have moved the
+page, only bands that actually settled to new content during upward scrolling count as
+evidence; before any upward movement, unmasked rows strictly above an upper-half mask
+(`firstMasked < H / 2`) are excluded — so neither flat margins, independent static
+sidebars (even with a blinking badge) nor fixed top/bottom chrome can vouch for a
+blinded scrolling column. Active upward steps and the final fresh frame also check
+`looksLikeVerticalScroll` even while a mask is active, and normal upward wheel steps
+and the final fresh frame still prove the top (#2510). The image then starts again with the
 screen at the top; `topReached` says whether the top was proved. Moving the mouse or Done
 on the way up keeps the screen as it is then.
 
