@@ -50,7 +50,7 @@ The AppImage builds `putgd-record` against a pinned upstream FFmpeg
 (`packaging/appimage/tools.lock.json`) configured with `--enable-gpl` and
 exactly the demuxer, decoders, encoders, muxers and filters the export uses
 (`packaging/appimage/media.json`): the native H.264 and AAC decoders (with
-`h264_vaapi` and `h264_nvdec` hardware decode accelerators),
+`h264_vaapi`, `h264_nvdec` and `scale_vaapi`),
 `h264_nvenc`, `h264_vaapi`, `libx264`, `hevc_nvenc`, `hevc_vaapi`, `libx265`,
 `libvpx-vp9`, `gif`, `libwebp_anim`, `aac` and `libopus`. The encoder order
 puts the machine first: the host's GPU encoders (NVENC, VA-API) are tried by
