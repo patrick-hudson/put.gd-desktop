@@ -85,7 +85,12 @@ window ever appears on d69's desktop.
 
 A failure gets one category: `page_changed`, `challenge`, `rate_limited`, `network`, `refused`,
 `left_behind` (the image or its album may still be on Imgur), `browser`, `canary` or `other`.
-It is reported on one issue, **Daily Imgur canary: anonymous upload through imgur.com fails**.
+A person check (`challenge`) or a rate limit (`rate_limited`) on one day is grey: it is
+recorded (`grey` in `result.json`) and reported nowhere, because Imgur may simply have been
+cautious that day. When the previous unforced run, on an earlier UTC date, also ended in one of
+the two, it is reported like any failure, marked "a second day running": if Imgur challenges
+every lab upload, the destination is effectively broken for us. Every other failure is reported
+the first time. It is reported on one issue, **Daily Imgur canary: anonymous upload through imgur.com fails**.
 The first failure opens that issue, or reopens it when it was closed. Later failures comment
 on it. The next pass comments and closes it. Each post starts with the bot header and gives the
 release, the time in UTC and US Central, the category and the worker's checks, with no link.
