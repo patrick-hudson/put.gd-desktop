@@ -503,15 +503,10 @@ bool ReviewPanel::eventFilter(QObject* watched, QEvent* event) {
         else handBack();
         return true;
     }
-    if (auto* spin = qobject_cast<QSpinBox*>(watched)) {
+    if (qobject_cast<QSpinBox*>(watched)) {
         if (event->type() == QEvent::ShortcutOverride) { event->accept(); return false; }
         if (enter) { QMetaObject::invokeMethod(this, [this] { flushStrength(); }, Qt::QueuedConnection); handBack(); return false; }
-        if (strengthPending_) {
-            emit coverStrengthPreview(strengthPending_->first, -1);
-            strengthPending_.reset();
-            strengthTimer_.stop();
-            if (const auto* mask = selectedCover()) { const QSignalBlocker block(spin); spin->setValue(std::clamp(mask->strength, 2, 64)); }
-        } else handBack();
+        if (!cancelPendingStrength()) handBack();
         return true;
     }
     return QWidget::eventFilter(watched, event);
