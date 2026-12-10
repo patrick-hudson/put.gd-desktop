@@ -355,7 +355,7 @@ private:
     // The way to the top: per-row-band digests of the last frame, the frame
     // before it, the last check, and bands observed animating in place during
     // a known-stationary zero-input window (#2510).
-    std::vector<uint64_t> digest_, prevDigest_, checkDigest_, scratchDigest_, toTopAnimBase_;
+    std::vector<uint64_t> digest_, prevDigest_, checkDigest_, scratchDigest_, toTopAnimBase_, toTopMovedDigest_;
     std::vector<uint8_t> toTopAnim_, toTopAnimMask_, toTopMovedBands_;
     int toTopRows_ = 0;
     std::vector<uint8_t> lastPixels_;

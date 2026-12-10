@@ -120,13 +120,14 @@ int settledChangedRows(const std::vector<uint64_t>& cur, const std::vector<uint6
     }
     return settled;
 }
-// True when changing vertically-textured bands in `cur` match `prev` shifted by
-// a consistent nonzero vertical offset dy, proving active vertical scrolling
-// rather than stationary in-place video animation (#2510).
-bool looksLikeVerticalScroll(const std::vector<uint64_t>& cur, const std::vector<uint64_t>& prev) {
-    if (cur.size() != prev.size() || cur.size() % kToTopBands != 0) return false;
+// Returns the dominant nonzero vertical offset `dy` (such that `cur[y]`
+// matches `prev[y + dy]`) when changing vertically-textured bands prove
+// coherent vertical scrolling rather than stationary in-place animation, or 0
+// otherwise (#2510).
+int findVerticalShift(const std::vector<uint64_t>& cur, const std::vector<uint64_t>& prev) {
+    if (cur.size() != prev.size() || cur.size() % kToTopBands != 0) return 0;
     const int rows = int(cur.size() / kToTopBands);
-    if (rows < 16) return false;
+    if (rows < 16) return 0;
     std::unordered_map<uint64_t, int> prevPos;
     prevPos.reserve(size_t(rows) * 4);
     std::unordered_map<int, int> dyCounts;
@@ -147,24 +148,25 @@ bool looksLikeVerticalScroll(const std::vector<uint64_t>& cur, const std::vector
             if (it != prevPos.end() && it->second != y) ++dyCounts[it->second - y];
         }
     }
-    if (changedTex < 16) return false;
-    int best = 0;
+    if (changedTex < 16) return 0;
+    int best = 0, bestDy = 0;
     for (const auto& [dy, count] : dyCounts) {
-        (void)dy;
-        if (count > best) best = count;
+        if (count > best) { best = count; bestDy = dy; }
     }
-    return best >= 16 && best * 4 >= changedTex;
+    return (best >= 64 || (best >= 16 && best * 4 >= changedTex)) ? bestDy : 0;
+}
+bool looksLikeVerticalScroll(const std::vector<uint64_t>& cur, const std::vector<uint64_t>& prev) {
+    return findVerticalShift(cur, prev) != 0;
 }
 // True when no masked column is blinded: every band column `b` containing any
 // masked animated row must independently retain at least `minPerCol` unmasked
-// vertically-textured unchanged interior rows in [H/8, 7*H/8), AND every
-// contiguous run of masked columns must retain at least `minRows` distinct
-// interior rows. When upward steps already moved the page (`movedBands != nullptr`),
-// only bands that actually settled to new content during upward scrolling count,
-// so fixed headers, fixed footers and independent sidebars can never vouch for a
-// blinded pane. Before any upward movement (`movedBands == nullptr`), unmasked
-// rows strictly above an upper-half mask (fixed top chrome above a full-pane
-// video) are excluded (#2510).
+// vertically-textured unchanged interior rows in [max(H/8, firstMasked[b]), 7*H/8),
+// AND every contiguous run of masked columns must retain at least `minRows`
+// distinct qualifying interior rows. Unproved rows above the mask are always
+// excluded regardless of where the mask starts, and once upward steps have
+// moved the page (`movedBands != nullptr`), only bands whose current content
+// arrived via a nonzero vertical page shift and was not subsequently
+// overwritten count as evidence (#2510).
 bool everyMaskedColHasEvidence(const std::vector<uint64_t>& cur, const std::vector<uint64_t>& base,
                                const std::vector<uint8_t>& mask, int minRows,
                                const std::vector<uint8_t>* movedBands = nullptr) {
@@ -189,25 +191,8 @@ bool everyMaskedColHasEvidence(const std::vector<uint64_t>& cur, const std::vect
     const size_t yLo = std::max<size_t>(1, rows / 8);
     const size_t yHi = rows - rows / 8;
     const int minPerCol = std::max(1, std::min(minRows, 6));
-    size_t colMinY[kToTopBands];
-    for (int b = 0; b < kToTopBands; ++b) {
-        colMinY[b] = yLo;
-        if (!colMasked[b] || movedBands) continue;
-        if (firstMasked[b] < rows / 2) {
-            colMinY[b] = std::max(yLo, firstMasked[b]);
-        } else {
-            int belowEv = 0;
-            for (size_t y = std::max(yLo, firstMasked[b]); y < yHi; ++y) {
-                const size_t idx = y * kToTopBands + size_t(b);
-                if (mask[idx]) continue;
-                const uint64_t c = cur[idx];
-                if (c == base[idx] && c != cur[(y - 1) * kToTopBands + size_t(b)]) ++belowEv;
-            }
-            if (belowEv < minPerCol) colMinY[b] = std::max(yLo, rows / 3);
-        }
-    }
     const auto eligible = [&](size_t y, int b) {
-        if (y < colMinY[b]) return false;
+        if (y < std::max(yLo, firstMasked[b])) return false;
         const size_t idx = y * kToTopBands + size_t(b);
         if (mask[idx]) return false;
         if (movedBands && !(*movedBands)[idx]) return false;
@@ -217,7 +202,7 @@ bool everyMaskedColHasEvidence(const std::vector<uint64_t>& cur, const std::vect
     for (int b = 0; b < kToTopBands; ++b) {
         if (!colMasked[b]) continue;
         int colEv = 0;
-        for (size_t y = colMinY[b]; y < yHi; ++y) colEv += eligible(y, b);
+        for (size_t y = std::max(yLo, firstMasked[b]); y < yHi; ++y) colEv += eligible(y, b);
         if (colEv < minPerCol) return false;
     }
     for (int b0 = 0; b0 < kToTopBands;) {
@@ -711,6 +696,7 @@ void ScrollSession::startAuto() {
         toTopAnimMask_.clear();
         toTopAnimBase_.clear();
         toTopMovedBands_.clear();
+        toTopMovedDigest_.clear();
         toTopAnimFrames_ = 0;
         toTopAnimFailed_ = false;
         toTopAnimProbed_ = false;
@@ -1080,6 +1066,40 @@ void ScrollSession::stillStep(int64_t now) {
 void ScrollSession::observeToTop(const FrameView& view, int64_t t) {
     digestRows(view, scratchDigest_);
     toTopRows_ = view.height;
+    // Invalidate stale moved-band evidence whenever a coordinate's content
+    // changes (e.g., fixed chrome appearing over rows that previously scrolled),
+    // and record only content proved to arrive via a nonzero vertical page
+    // displacement `dy` during an active upward wheel step (#2510).
+    if (toTopMovedBands_.size() == scratchDigest_.size() && toTopMovedDigest_.size() == scratchDigest_.size()) {
+        for (size_t i = 0; i < scratchDigest_.size(); ++i)
+            if (toTopMovedBands_[i] && scratchDigest_[i] != toTopMovedDigest_[i]) toTopMovedBands_[i] = 0;
+    } else if (!toTopMovedBands_.empty()) {
+        toTopMovedBands_.clear();
+        toTopMovedDigest_.clear();
+    }
+    if (toTopSent_ >= 0 && !digest_.empty() && digest_.size() == scratchDigest_.size()) {
+        const int dy = findVerticalShift(scratchDigest_, digest_);
+        if (dy != 0) {
+            const int rows = int(scratchDigest_.size() / kToTopBands);
+            if (toTopMovedBands_.size() != scratchDigest_.size()) {
+                toTopMovedBands_.assign(scratchDigest_.size(), 0);
+                toTopMovedDigest_.assign(scratchDigest_.size(), 0);
+            }
+            for (int y = 1; y < rows; ++y) {
+                const int py = y + dy;
+                if (py < 0 || py >= rows) continue;
+                const size_t row = size_t(y) * kToTopBands;
+                const size_t prow = size_t(py) * kToTopBands;
+                for (int b = 0; b < kToTopBands; ++b) {
+                    const uint64_t cv = scratchDigest_[row + size_t(b)];
+                    if (cv == digest_[prow + size_t(b)] && cv != scratchDigest_[(size_t(y) - 1) * kToTopBands + size_t(b)]) {
+                        toTopMovedBands_[row + size_t(b)] = 1;
+                        toTopMovedDigest_[row + size_t(b)] = cv;
+                    }
+                }
+            }
+        }
+    }
     if (toTopSent_ < 0 && toTopAnimUntil_ >= 0 && t >= toTopAnimObserveFrom_) {
         if (toTopAnimBase_.empty()) {
             toTopAnimBase_ = scratchDigest_;
@@ -1123,16 +1143,6 @@ void ScrollSession::keepScreen(const FrameView& view) {
 
 void ScrollSession::toTopTick() {
     const int64_t now = clock_.nowMs();
-    const auto recordMovedBands = [&](bool settledOnly) {
-        if (digest_.size() != checkDigest_.size()) return;
-        if (toTopMovedBands_.size() != digest_.size()) toTopMovedBands_.assign(digest_.size(), 0);
-        const bool havePrev = settledOnly && prevDigest_.size() == digest_.size();
-        for (size_t i = 0; i < digest_.size(); ++i) {
-            if (digest_[i] == checkDigest_[i]) continue;
-            if (havePrev && digest_[i] != prevDigest_[i]) continue;
-            toTopMovedBands_[i] = 1;
-        }
-    };
     if (toTopSent_ < 0) {
         if (now - toTopStart_ >= opts_.toTopLimitMs) { endToTop(false, putgd::strings::record::scroll_session::the_page_was_still_scrolling().toStdString()); return; }
         if (toTopAnimUntil_ >= 0) {
@@ -1208,7 +1218,6 @@ void ScrollSession::toTopTick() {
                                 (!toTopAnim_.empty() && checkDigest_.size() == digest_.size() &&
                                  looksLikeVerticalScroll(digest_, checkDigest_));
         if (freshMoved) {
-            recordMovedBands(false);
             toTopStill_ = 0;
             toTopMoved_ = true;
             toTopAnim_.clear();
@@ -1243,7 +1252,6 @@ void ScrollSession::toTopTick() {
             return;
         }
         // It moved: bigger steps while it keeps moving.
-        recordMovedBands(!rested);
         toTopSent_ = -1;
         toTopStill_ = 0;
         toTopMoved_ = true;

@@ -1435,27 +1435,28 @@ void testSnapVideoSession() {
                st.toTopSteps));
   }
 
-  // Regression for fixed textured top chrome above a full-pane playing video
-  // (#2510): even when the fixed header extends past H/8 in the same columns,
-  // startup must not accept a mask over the whole scrollable pane below it or
-  // falsely prove topReached partway down.
-  {
+  // Regressions for fixed textured top chrome above a full-pane playing video
+  // (#2510): both upper-half (120 px) and lower-half (280 px) fixed headers
+  // above a playing video filling the remaining scrollable pane must never
+  // vouch for the masked pane or falsely prove topReached partway down.
+  for (const int headerH : {120, 280}) {
     struct FixedHeaderFullPaneVideoFrames final : putgd::record::RunFrames {
       FakeApp& app;
+      int hdrH;
       Image buf;
       int tick = 0;
-      explicit FixedHeaderFullPaneVideoFrames(FakeApp& a) : app(a), buf(W, H) {}
+      FixedHeaderFullPaneVideoFrames(FakeApp& a, int h) : app(a), hdrH(h), buf(W, H) {}
       std::optional<putgd::record::RunFrame> wrap(std::optional<putgd::record::RunFrame> f) {
         if (!f) return std::nullopt;
         ++tick;
         for (int y = 0; y < H; ++y) std::memcpy(&buf.px[size_t(y) * W], f->view.row(y), size_t(W) * 4);
-        // Fixed textured chrome header [0, 120) (extends 70 rows past H/8 = 50).
-        for (int y = 0; y < 120; ++y) {
+        // Fixed textured chrome header [0, hdrH).
+        for (int y = 0; y < hdrH; ++y) {
           const uint32_t col = ((y / 8) % 2) ? 0xD4D8E0u : 0x202632u;
           for (int x = 0; x < W; ++x) buf.at(x, y) = col;
         }
-        // Playing video filling 100% of the scrollable pane [120, H).
-        for (int y = 120; y < H; ++y)
+        // Playing video filling 100% of the scrollable pane [hdrH, H).
+        for (int y = hdrH; y < H; ++y)
           for (int x = 0; x < W; ++x) {
             const uint32_t r = uint32_t(50 + ((x + y + tick * 29) % 160));
             const uint32_t g = uint32_t(60 + ((x * 2 + tick * 19) % 150));
@@ -1476,7 +1477,7 @@ void testSnapVideoSession() {
     as.frameIntervalMs = 30;
     as.startPos = 1800;
     FakeApp app(doc.img, ViewportSpec{W, H, 0, 0, 7}, as, clock);
-    FixedHeaderFullPaneVideoFrames frames(app);
+    FixedHeaderFullPaneVideoFrames frames(app, headerH);
     Spool spool(30000 + 2LL * H);
     SessionOptions so = options(true);
     so.fromTop = true;
@@ -1492,7 +1493,75 @@ void testSnapVideoSession() {
     const SessionStats st = session.stats();
     const bool normalEnd = end == SessionEnd::Finished || end == SessionEnd::PageEnd;
     const bool ok = normalEnd && st.toTopSteps >= 1 && !st.toTopGaveUp.empty() && !st.topReached;
-    report("fromTop with fixed textured header + full-pane video never proves top", ok,
+    report(headerH == 120 ? "fromTop with 120-px fixed textured header + full-pane video never proves top"
+                          : "fromTop with 280-px fixed textured header + full-pane video never proves top",
+           ok,
+           fmt("%s, topReached %d, gaveUp '%s', toTopSteps %d", toString(end), int(st.topReached), st.toTopGaveUp.c_str(),
+               st.toTopSteps));
+  }
+
+  // Regression for Sol S2 (#2510): after upward scrolling establishes
+  // toTopMoved_ over normal scrolling rows, fixed textured chrome appearing
+  // over previously scrolling coordinates (either top or bottom) alongside a
+  // full-pane playing video must invalidate stale moved-band evidence and
+  // never falsely prove topReached partway down.
+  {
+    struct LateFixedChromeFrames final : putgd::record::RunFrames {
+      FakeApp& app;
+      Image buf;
+      int tick = 0;
+      explicit LateFixedChromeFrames(FakeApp& a) : app(a), buf(W, H) {}
+      std::optional<putgd::record::RunFrame> wrap(std::optional<putgd::record::RunFrame> f) {
+        if (!f) return std::nullopt;
+        ++tick;
+        for (int y = 0; y < H; ++y) std::memcpy(&buf.px[size_t(y) * W], f->view.row(y), size_t(W) * 4);
+        // Once the first upward scroll drops below pos 1600, cover [0, 240)
+        // with a playing video and [240, H) with newly appeared fixed textured
+        // bottom chrome over coordinates that previously scrolled.
+        if (app.positionNow() < 1600) {
+          for (int y = 0; y < 240; ++y)
+            for (int x = 0; x < W; ++x) {
+              const uint32_t r = uint32_t(50 + ((x + y + tick * 29) % 160));
+              const uint32_t g = uint32_t(60 + ((x * 2 + tick * 19) % 150));
+              const uint32_t b = uint32_t(80 + ((y * 3 + tick * 13) % 140));
+              buf.at(x, y) = (r << 16) | (g << 8) | b;
+            }
+          for (int y = 240; y < H; ++y) {
+            const uint32_t col = ((y / 8) % 2) ? 0xCFD4DCu : 0x262C38u;
+            for (int x = 0; x < W; ++x) buf.at(x, y) = col;
+          }
+        }
+        return putgd::record::RunFrame{buf.view(), f->timestampMs};
+      }
+      std::optional<putgd::record::RunFrame> nextFrame(int timeoutMs) override { return wrap(app.nextFrame(timeoutMs)); }
+      std::optional<putgd::record::RunFrame> freshFrame(int timeoutMs) override { return wrap(app.freshFrame(timeoutMs)); }
+      bool lost() const override { return app.lost(); }
+    };
+    FakeClock clock;
+    FakeAppSpec as;
+    as.pxPerNotch = 40;
+    as.animMinMs = 200;
+    as.animMaxMs = 200;
+    as.frameIntervalMs = 30;
+    as.startPos = 1800;
+    FakeApp app(doc.img, ViewportSpec{W, H, 0, 0, 7}, as, clock);
+    LateFixedChromeFrames frames(app);
+    Spool spool(30000 + 2LL * H);
+    SessionOptions so = options(true);
+    so.fromTop = true;
+    so.stepTimeoutMs = 2000;
+    const int64_t t0 = clock.nowMs();
+    std::atomic<bool> stop{false}, discard{false};
+    so.request = [&] {
+      if (clock.nowMs() - t0 > 25000) stop.store(true);
+      return std::pair<unsigned, bool>(0, true);
+    };
+    ScrollSession session(app, frames, clock, spool.canvas, so);
+    const SessionEnd end = session.run(stop, discard);
+    const SessionStats st = session.stats();
+    const bool normalEnd = end == SessionEnd::Finished || end == SessionEnd::PageEnd;
+    const bool ok = normalEnd && st.toTopSteps >= 2 && !st.toTopGaveUp.empty() && !st.topReached;
+    report("fromTop invalidates stale moved bands when late fixed chrome appears", ok,
            fmt("%s, topReached %d, gaveUp '%s', toTopSteps %d", toString(end), int(st.topReached), st.toTopGaveUp.c_str(),
                st.toTopSteps));
   }
