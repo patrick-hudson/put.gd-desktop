@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <unordered_map>
 #include <utility>
 #include "putgd/strings/record.h"
 
@@ -56,29 +57,170 @@ const char* toString(SessionEnd e) {
 }
 
 namespace {
-// Per row of a frame, a hash of its middle columns (the sides hold scrollbars):
-// the way to the top compares pictures with it, since the tracker does not see
-// those frames.
+constexpr int kToTopBands = 16;
+// Per row and horizontal band of a frame, a hash of its middle columns (the
+// sides hold scrollbars): the way to the top compares pictures with it, since
+// the tracker does not see those frames. Horizontal banding lets an in-place
+// playing video be separated from static UI/content on the same row (#2510).
 void digestRows(const FrameView& f, std::vector<uint64_t>& out) {
-    out.resize(size_t(std::max(0, f.height)));
-    const int lo = f.width / 25, hi = f.width - lo;
-    for (int y = 0; y < f.height; ++y) {
+    const int h = std::max(0, f.height);
+    out.resize(size_t(h) * kToTopBands);
+    const int lo = f.width / 25, hi = std::max(lo + 1, f.width - lo);
+    const int span = hi - lo;
+    for (int y = 0; y < h; ++y) {
         const uint8_t* row = f.row(y);
-        uint64_t h = 1469598103934665603ull;
-        for (int x = lo; x < hi; x += 2) {
-            uint32_t v;
-            std::memcpy(&v, row + size_t(x) * 4, 4);
-            h = (h ^ (v & 0xFFFFFFu)) * 1099511628211ull;
+        uint64_t* dst = &out[size_t(y) * kToTopBands];
+        for (int b = 0; b < kToTopBands; ++b) {
+            const int x0 = lo + b * span / kToTopBands;
+            const int x1 = lo + (b + 1) * span / kToTopBands;
+            uint64_t hval = 1469598103934665603ull;
+            for (int x = x0; x < x1; x += 2) {
+                uint32_t v;
+                std::memcpy(&v, row + size_t(x) * 4, 4);
+                hval = (hval ^ (v & 0xFFFFFFu)) * 1099511628211ull;
+            }
+            dst[b] = hval;
         }
-        out[size_t(y)] = h;
     }
 }
-// Rows that differ; a caret or a cursor blink is a row or two.
-int differingRows(const std::vector<uint64_t>& a, const std::vector<uint64_t>& b) {
-    if (a.size() != b.size()) return INT_MAX;
+// Rows that differ outside any bands observed animating in place; a caret or a
+// cursor blink is a row or two.
+int differingRows(const std::vector<uint64_t>& a, const std::vector<uint64_t>& b,
+                  const std::vector<uint8_t>* anim = nullptr) {
+    if (a.size() != b.size() || a.size() % kToTopBands != 0) return INT_MAX;
+    const size_t rows = a.size() / kToTopBands;
+    const bool useAnim = anim && anim->size() == a.size();
     int n = 0;
-    for (size_t i = 0; i < a.size(); ++i) n += a[i] != b[i];
+    for (size_t y = 0; y < rows; ++y) {
+        const size_t base = y * kToTopBands;
+        bool diff = false;
+        for (int k = 0; k < kToTopBands; ++k) {
+            if (useAnim && (*anim)[base + size_t(k)]) continue;
+            if (a[base + size_t(k)] != b[base + size_t(k)]) { diff = true; break; }
+        }
+        n += diff;
+    }
     return n;
+}
+// Rows where at least one band settled to a new static picture (cur == prev &&
+// cur != check) (#2510).
+int settledChangedRows(const std::vector<uint64_t>& cur, const std::vector<uint64_t>& prev,
+                       const std::vector<uint64_t>& check) {
+    if (cur.size() != prev.size() || cur.size() != check.size() || cur.size() % kToTopBands != 0) return INT_MAX;
+    const size_t rows = cur.size() / kToTopBands;
+    int settled = 0;
+    for (size_t y = 0; y < rows; ++y) {
+        const size_t base = y * kToTopBands;
+        bool rowSettled = false;
+        for (int b = 0; b < kToTopBands; ++b) {
+            const uint64_t c = cur[base + size_t(b)], p = prev[base + size_t(b)], k = check[base + size_t(b)];
+            if (c == p && c != k) { rowSettled = true; break; }
+        }
+        settled += rowSettled;
+    }
+    return settled;
+}
+// Returns the dominant nonzero vertical offset `dy` (such that `cur[y]`
+// matches `prev[y + dy]`) when changing vertically-textured bands prove
+// coherent vertical scrolling rather than stationary in-place animation, or 0
+// otherwise (#2510).
+int findVerticalShift(const std::vector<uint64_t>& cur, const std::vector<uint64_t>& prev) {
+    if (cur.size() != prev.size() || cur.size() % kToTopBands != 0) return 0;
+    const int rows = int(cur.size() / kToTopBands);
+    if (rows < 16) return 0;
+    std::unordered_map<uint64_t, int> prevPos;
+    prevPos.reserve(size_t(rows) * 4);
+    std::unordered_map<int, int> dyCounts;
+    int changedTex = 0;
+    for (int b = 0; b < kToTopBands; ++b) {
+        prevPos.clear();
+        for (int y = 1; y < rows; ++y) {
+            const uint64_t pv = prev[size_t(y) * kToTopBands + size_t(b)];
+            if (pv == prev[size_t(y - 1) * kToTopBands + size_t(b)]) continue;  // skip flat runs
+            prevPos.emplace(pv, y);
+        }
+        for (int y = 1; y < rows; ++y) {
+            const uint64_t cv = cur[size_t(y) * kToTopBands + size_t(b)];
+            if (cv == prev[size_t(y) * kToTopBands + size_t(b)]) continue;
+            if (cv == cur[size_t(y - 1) * kToTopBands + size_t(b)]) continue;
+            ++changedTex;
+            const auto it = prevPos.find(cv);
+            if (it != prevPos.end() && it->second != y) ++dyCounts[it->second - y];
+        }
+    }
+    if (changedTex < 16) return 0;
+    int best = 0, bestDy = 0;
+    for (const auto& [dy, count] : dyCounts) {
+        if (count > best) { best = count; bestDy = dy; }
+    }
+    return (best >= 64 || (best >= 16 && best * 4 >= changedTex)) ? bestDy : 0;
+}
+bool looksLikeVerticalScroll(const std::vector<uint64_t>& cur, const std::vector<uint64_t>& prev) {
+    return findVerticalShift(cur, prev) != 0;
+}
+// True when no masked column is blinded: every band column `b` containing any
+// masked animated row must independently retain at least `minPerCol` unmasked
+// vertically-textured unchanged interior rows in [max(H/8, firstMasked[b]), 7*H/8),
+// AND every contiguous run of masked columns must retain at least `minRows`
+// distinct qualifying interior rows. Unproved rows above the mask are always
+// excluded regardless of where the mask starts, and once upward steps have
+// moved the page (`movedBands != nullptr`), only bands whose current content
+// arrived via a nonzero vertical page shift and was not subsequently
+// overwritten count as evidence (#2510).
+bool everyMaskedColHasEvidence(const std::vector<uint64_t>& cur, const std::vector<uint64_t>& base,
+                               const std::vector<uint8_t>& mask, int minRows,
+                               const std::vector<uint8_t>* movedBands = nullptr) {
+    if (cur.size() != base.size() || cur.size() != mask.size() || cur.size() % kToTopBands != 0) return false;
+    if (movedBands && movedBands->size() != cur.size()) return false;
+    const size_t rows = cur.size() / kToTopBands;
+    if (rows < 8) return false;
+    bool colMasked[kToTopBands] = {};
+    size_t firstMasked[kToTopBands];
+    for (int b = 0; b < kToTopBands; ++b) firstMasked[b] = rows;
+    bool anyCol = false;
+    for (size_t y = 0; y < rows; ++y) {
+        const size_t row = y * kToTopBands;
+        for (int b = 0; b < kToTopBands; ++b)
+            if (mask[row + size_t(b)]) {
+                if (!colMasked[b]) firstMasked[b] = y;
+                colMasked[b] = true;
+                anyCol = true;
+            }
+    }
+    if (!anyCol) return false;
+    const size_t yLo = std::max<size_t>(1, rows / 8);
+    const size_t yHi = rows - rows / 8;
+    const int minPerCol = std::max(1, std::min(minRows, 6));
+    const auto eligible = [&](size_t y, int b) {
+        if (y < std::max(yLo, firstMasked[b])) return false;
+        const size_t idx = y * kToTopBands + size_t(b);
+        if (mask[idx]) return false;
+        if (movedBands && !(*movedBands)[idx]) return false;
+        const uint64_t c = cur[idx];
+        return c == base[idx] && c != cur[(y - 1) * kToTopBands + size_t(b)];
+    };
+    for (int b = 0; b < kToTopBands; ++b) {
+        if (!colMasked[b]) continue;
+        int colEv = 0;
+        for (size_t y = std::max(yLo, firstMasked[b]); y < yHi; ++y) colEv += eligible(y, b);
+        if (colEv < minPerCol) return false;
+    }
+    for (int b0 = 0; b0 < kToTopBands;) {
+        if (!colMasked[b0]) { ++b0; continue; }
+        int b1 = b0;
+        while (b1 < kToTopBands && colMasked[b1]) ++b1;
+        int runEv = 0;
+        for (size_t y = yLo; y < yHi; ++y) {
+            bool ok = false;
+            for (int b = b0; b < b1; ++b) {
+                if (eligible(y, b)) { ok = true; break; }
+            }
+            runEv += ok;
+        }
+        if (runEv < minRows) return false;
+        b0 = b1;
+    }
+    return true;
 }
 constexpr int samePictureRows = 2;
 }
@@ -330,7 +472,11 @@ TrackerHint ScrollSession::hintFor(int64_t t) {
         lastHintAt_ = t;
         return {true, int(lastStepMove_ / 2), int(lastStepMove_ / 2) + 4};
     }
-    if (!auto_ || phase_ == Phase::Off || stats_.pxPerNotch <= 0) {
+    // On snap-scrolling feeds where one wheel notch jumps nearly a full
+    // viewport with an eased animation, a tight linear hint fights the curve
+    // and can trigger strict off-hint rejection on playing video (#2510).
+    if (!auto_ || phase_ == Phase::Off || stats_.pxPerNotch <= 0 ||
+        (height_ > 0 && stats_.pxPerNotch >= 0.70 * height_)) {
         chainHinted_ = false;
         lastHintAt_ = t;
         return {};
@@ -545,9 +691,31 @@ void ScrollSession::startAuto() {
         toTopPointsTried_ = 1;
         toTopMoved_ = false;
         checkDigest_.clear();
+        prevDigest_.clear();
+        toTopAnim_.clear();
+        toTopAnimMask_.clear();
+        toTopAnimBase_.clear();
+        toTopMovedBands_.clear();
+        toTopMovedDigest_.clear();
+        toTopAnimFrames_ = 0;
+        toTopAnimFailed_ = false;
+        toTopAnimProbed_ = false;
+        toTopMaskScrolled_ = false;
+        toTopRows_ = 0;
         // The screen as it is now is the way's first look.
-        if (!lastPixels_.empty()) digestRows(FrameView{lastPixels_.data(), lastPixelsW_, lastPixelsH_, std::ptrdiff_t(lastPixelsW_) * 4}, digest_);
-        else digest_.clear();
+        if (!lastPixels_.empty()) {
+            digestRows(FrameView{lastPixels_.data(), lastPixelsW_, lastPixelsH_, std::ptrdiff_t(lastPixelsW_) * 4}, digest_);
+            toTopRows_ = lastPixelsH_;
+        } else {
+            digest_.clear();
+        }
+        // Observe briefly before the first wheel injection so an already-playing
+        // video at rest is masked during a known-stationary interval (#2510).
+        // Keep a bounded grace extension (+400 ms) only when a slow source has
+        // delivered exactly one frame so far.
+        toTopAnimObserveFrom_ = now;
+        toTopAnimUntil_ = now + 200;
+        toTopAnimMaxUntil_ = now + 600;
         nextStepAt_ = now;
     } else {
         phase_ = Phase::Step;
@@ -897,11 +1065,79 @@ void ScrollSession::stillStep(int64_t now) {
 // their digests are compared; the image starts again at the top.
 void ScrollSession::observeToTop(const FrameView& view, int64_t t) {
     digestRows(view, scratchDigest_);
-    if (!digest_.empty() && toTopSent_ >= 0 && differingRows(scratchDigest_, digest_) > samePictureRows) {
-        if (!toTopChanged_) stats_.maxResponseMs = std::max(stats_.maxResponseMs, int(t - toTopSent_));
-        toTopChanged_ = true;
-        toTopChangedAt_ = t;
+    toTopRows_ = view.height;
+    // Invalidate stale moved-band evidence whenever a coordinate's content
+    // changes (e.g., fixed chrome appearing over rows that previously scrolled),
+    // and record only content proved to arrive via a nonzero vertical page
+    // displacement `dy` during an active upward wheel step (#2510).
+    if (toTopMovedBands_.size() == scratchDigest_.size() && toTopMovedDigest_.size() == scratchDigest_.size()) {
+        for (size_t i = 0; i < scratchDigest_.size(); ++i)
+            if (toTopMovedBands_[i] && scratchDigest_[i] != toTopMovedDigest_[i]) toTopMovedBands_[i] = 0;
+    } else if (!toTopMovedBands_.empty()) {
+        toTopMovedBands_.clear();
+        toTopMovedDigest_.clear();
     }
+    if (toTopSent_ >= 0 && !digest_.empty() && digest_.size() == scratchDigest_.size()) {
+        const int dy = findVerticalShift(scratchDigest_, digest_);
+        if (dy != 0) {
+            toTopMoved_ = true;
+            const int rows = int(scratchDigest_.size() / kToTopBands);
+            if (toTopMovedBands_.size() != scratchDigest_.size()) {
+                toTopMovedBands_.assign(scratchDigest_.size(), 0);
+                toTopMovedDigest_.assign(scratchDigest_.size(), 0);
+            }
+            for (int y = 1; y < rows; ++y) {
+                const int py = y + dy;
+                const size_t row = size_t(y) * kToTopBands;
+                if (py < 0 || py >= rows) continue;
+                const size_t prow = size_t(py) * kToTopBands;
+                for (int b = 0; b < kToTopBands; ++b) {
+                    const uint64_t cv = scratchDigest_[row + size_t(b)];
+                    // Reject stationary bands (including periodic fixed chrome
+                    // whose period divides dy) and ambiguous periodic bands
+                    // that repeat at dy within the same frame (#2510).
+                    if (cv == digest_[row + size_t(b)] || cv == scratchDigest_[prow + size_t(b)]) {
+                        toTopMovedBands_[row + size_t(b)] = 0;
+                        continue;
+                    }
+                    if (cv == digest_[prow + size_t(b)] && cv != scratchDigest_[(size_t(y) - 1) * kToTopBands + size_t(b)]) {
+                        toTopMovedBands_[row + size_t(b)] = 1;
+                        toTopMovedDigest_[row + size_t(b)] = cv;
+                    }
+                }
+            }
+        }
+    }
+    if (toTopSent_ < 0 && toTopAnimUntil_ >= 0 && t >= toTopAnimObserveFrom_) {
+        if (toTopAnimBase_.empty()) {
+            toTopAnimBase_ = scratchDigest_;
+            toTopAnimMask_.assign(scratchDigest_.size(), 0);
+            toTopAnimFrames_ = 1;
+            toTopAnimFailed_ = false;
+        } else if (scratchDigest_.size() == toTopAnimBase_.size()) {
+            ++toTopAnimFrames_;
+            if (!digest_.empty() && digest_.size() == scratchDigest_.size() &&
+                looksLikeVerticalScroll(scratchDigest_, digest_)) {
+                toTopAnimFailed_ = true;
+            } else {
+                for (size_t i = 0; i < scratchDigest_.size(); ++i)
+                    if (scratchDigest_[i] != toTopAnimBase_[i] ||
+                        (digest_.size() == scratchDigest_.size() && scratchDigest_[i] != digest_[i]))
+                        toTopAnimMask_[i] = 1;
+            }
+        }
+    } else if (!digest_.empty() && toTopSent_ >= 0) {
+        const bool diffNow = differingRows(scratchDigest_, digest_, &toTopAnim_) > samePictureRows;
+        const bool maskScrolled = !diffNow && !toTopAnim_.empty() && digest_.size() == scratchDigest_.size() &&
+                                  looksLikeVerticalScroll(scratchDigest_, digest_);
+        if (diffNow || maskScrolled) {
+            if (!toTopChanged_) stats_.maxResponseMs = std::max(stats_.maxResponseMs, int(t - toTopSent_));
+            toTopChanged_ = true;
+            toTopChangedAt_ = t;
+            if (maskScrolled) toTopMaskScrolled_ = true;
+        }
+    }
+    prevDigest_ = digest_;
     std::swap(digest_, scratchDigest_);
     keepScreen(view);
 }
@@ -916,14 +1152,45 @@ void ScrollSession::keepScreen(const FrameView& view) {
 void ScrollSession::toTopTick() {
     const int64_t now = clock_.nowMs();
     if (toTopSent_ < 0) {
-        if (now < nextStepAt_) return;
         if (now - toTopStart_ >= opts_.toTopLimitMs) { endToTop(false, putgd::strings::record::scroll_session::the_page_was_still_scrolling().toStdString()); return; }
+        if (toTopAnimUntil_ >= 0) {
+            if (now < toTopAnimUntil_) return;
+            if (toTopAnimFrames_ == 1 && now < toTopAnimMaxUntil_) return;
+            toTopAnimUntil_ = -1;
+            toTopAnimMaxUntil_ = -1;
+            bool anyMasked = false;
+            for (uint8_t m : toTopAnimMask_) if (m) { anyMasked = true; break; }
+            if (!toTopAnimFailed_ && anyMasked && toTopAnimFrames_ >= 2 &&
+                !toTopAnimBase_.empty() && digest_.size() == toTopAnimBase_.size() &&
+                everyMaskedColHasEvidence(digest_, toTopAnimBase_, toTopAnimMask_, opts_.tracker.minEvidenceRows,
+                                          toTopMoved_ ? &toTopMovedBands_ : nullptr)) {
+                toTopAnim_ = toTopAnimMask_;
+                checkDigest_ = digest_;
+                toTopStill_ = 0;
+                toTopRested_ = now;
+            } else if (toTopAnimProbed_) {
+                // Either scrolling finished during the pause or kept scrolling
+                // vertically: never mask scrolling rows; resume upward steps.
+                toTopMoved_ = true;
+                toTopStill_ = 0;
+                toTopAnim_.clear();
+                if (!anyMasked) toTopRested_ = now;
+                checkDigest_ = digest_;
+                toTopAnimProbed_ = false;
+            }
+            toTopAnimBase_.clear();
+            toTopAnimMask_.clear();
+            toTopAnimFrames_ = 0;
+            toTopAnimFailed_ = false;
+        }
+        if (now < nextStepAt_) return;
         if (now - toTopRested_ >= opts_.toTopRestlessMs) { endToTop(false, putgd::strings::record::scroll_session::the_page_never_came_to().toStdString()); return; }
         if (digest_.empty()) return;  // the first look at the screen
         if (checkDigest_.empty()) checkDigest_ = digest_;
         toTopSent_ = now;
         toTopChanged_ = false;
         toTopChangedAt_ = -1;
+        toTopMaskScrolled_ = false;
         if (!visit(-toTopNotchesNow_)) { toTopSent_ = -1; return; }
         ++stats_.toTopSteps;
         return;
@@ -955,17 +1222,50 @@ void ScrollSession::toTopTick() {
         if (!fresh) { endToTop(false, putgd::strings::record::scroll_session::the_frame_source_gave_no_2().toStdString()); return; }
         feed(*fresh);
         if (phase_ != Phase::ToTop) return;
-        if (differingRows(digest_, checkDigest_) > samePictureRows) { toTopStill_ = 0; toTopMoved_ = true; checkDigest_ = digest_; return; }
+        const bool freshMoved = differingRows(digest_, checkDigest_, &toTopAnim_) > samePictureRows ||
+                                (!toTopAnim_.empty() && checkDigest_.size() == digest_.size() &&
+                                 looksLikeVerticalScroll(digest_, checkDigest_));
+        if (freshMoved) {
+            toTopStill_ = 0;
+            toTopMoved_ = true;
+            toTopAnim_.clear();
+            checkDigest_ = digest_;
+            return;
+        }
         endToTop(true, {});
     };
     if (toTopChanged_) {
         const bool rested = now - toTopChangedAt_ >= opts_.settleMs;
         if (!rested && now - toTopSent_ < opts_.stepTimeoutMs) return;
-        if (differingRows(digest_, checkDigest_) <= samePictureRows) { still(); return; }
+        if (!toTopMaskScrolled_ && differingRows(digest_, checkDigest_, &toTopAnim_) <= samePictureRows) { still(); return; }
+        // If the step timed out without settling and no bands settled to new
+        // static content (and frames do not look like vertical scrolling), stop
+        // injecting wheel steps and observe during a known-stationary zero-input
+        // window before masking any in-place video. Never treat an in-flight
+        // step timeout as proof of the top (#2510).
+        if (!rested && !toTopMaskScrolled_ && !toTopAnimProbed_ && !prevDigest_.empty() &&
+            settledChangedRows(digest_, prevDigest_, checkDigest_) <= samePictureRows &&
+            !looksLikeVerticalScroll(digest_, prevDigest_)) {
+            toTopSent_ = -1;
+            toTopAnimProbed_ = true;
+            toTopAnimObserveFrom_ = now + opts_.settleMs;
+            toTopAnimUntil_ = now + 2 * opts_.settleMs;
+            toTopAnimMaxUntil_ = toTopAnimUntil_ + 400;
+            toTopAnimBase_.clear();
+            toTopAnimMask_.clear();
+            toTopAnimFrames_ = 0;
+            toTopAnimFailed_ = false;
+            nextStepAt_ = now;
+            progress();
+            return;
+        }
         // It moved: bigger steps while it keeps moving.
         toTopSent_ = -1;
         toTopStill_ = 0;
         toTopMoved_ = true;
+        toTopAnim_.clear();
+        toTopAnimProbed_ = false;
+        toTopMaskScrolled_ = false;
         if (rested) toTopRested_ = now;
         checkDigest_ = digest_;
         toTopNotchesNow_ = std::min(2 * toTopNotchesNow_, std::max(opts_.toTopNotches, opts_.toTopMaxNotches));

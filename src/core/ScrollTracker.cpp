@@ -982,7 +982,7 @@ int ScrollTracker::texturedRowCount(const Signature& sig) const {
 bool ScrollTracker::stillTile(size_t i) const { return stillTile_[i] >= 2 && 2 * stillTile_[i] >= texCellTile_[i]; }
 
 void ScrollTracker::judge(Candidate& c, const Tally& bands, const Tally& cells, int y0, int y1,
-                          bool allowAllMovingCols) const {
+                          bool allowAllMovingCols, int minOverlapOverride) const {
   const int B = bands.bands;
   const size_t tiles = bands.inf.size();
   unsigned ka = 0, ki = 0, ca = 0, ci = 0;
@@ -1053,7 +1053,13 @@ void ScrollTracker::judge(Candidate& c, const Tally& bands, const Tally& cells, 
   c.coverage = movedRows + stillRows ? double(movedRows) / (movedRows + stillRows) : 0.0;
   const bool agree = (c.bandsKept >= opts_.acceptBands && c.cellsKept >= opts_.acceptCells) ||
                      (c.bandsKept >= opts_.acceptBandsWithCells && c.cellsKept >= opts_.acceptCellsStrong);
-  const bool base = c.area >= opts_.minArea && int(ki) >= 4 * opts_.minEvidenceRows && y1 - y0 >= sliverRows(opts_, height_);
+  const int minOverlap = minOverlapOverride > 0 ? minOverlapOverride : sliverRows(opts_, height_);
+  // During the low-floor dynamic retry (allowAllMovingCols), a playing video
+  // occupying up to 90% of the moving column can leave area between 0.08 and
+  // minArea while the remaining static captions/edges agree strongly (#2510).
+  const double minArea =
+      (allowAllMovingCols && c.bandsKept >= 0.90 && c.cellsKept >= 0.85) ? std::min(opts_.minArea, 0.08) : opts_.minArea;
+  const bool base = c.area >= minArea && int(ki) >= 4 * opts_.minEvidenceRows && y1 - y0 >= minOverlap;
   c.accepted = base && agree && c.coverage >= opts_.minRowCoverage && c.rows >= opts_.minEvidenceRows;
   // For decide's last lines of a page: at least half the rows of evidence,
   // and either acceptable but for its rows, or agreeing strongly whatever its
@@ -1204,6 +1210,91 @@ void ScrollTracker::searchPass(const Signature& cur, const Signature& ref, int e
   }
   std::sort(out.begin(), out.end(), [](const Candidate& a, const Candidate& b) { return a.d < b.d; });
   out.erase(std::unique(out.begin(), out.end(), [](const Candidate& a, const Candidate& b) { return a.d == b.d; }), out.end());
+}
+
+// High-confidence fallback for fast single-frame snap steps whose overlap is
+// narrow (minOverlapRows..max(sliverRows, 128), where coarseShare's 16-row
+// anchors may have too few rows or searchPair's sliver cutoff stopped short)
+// (#2510). Invoked only when normal searchPair found no match; never accepts
+// weak or ambiguous overlaps.
+std::vector<ScrollTracker::Candidate> ScrollTracker::searchNarrowOverlap(const Signature& cur, const Signature& ref,
+                                                                         int expected) const {
+  std::vector<Candidate> out;
+  const int H = cur.h;
+  const int sliver = sliverRows(opts_, H);
+  const int minOv = opts_.minOverlapRows;
+  const int narrowSpan = std::min(H / 2, std::max(sliver, 128));
+  if (narrowSpan <= minOv || H <= minOv) return out;
+  const int dLo = H - narrowSpan;
+  const int dHi = H - minOv;
+  if (dHi < dLo) return out;
+  Tally t, tc;
+  struct Fine {
+    int d = 0;
+    Tally bands;
+  };
+  std::vector<Fine> fine;
+  const int span = dHi - dLo + 1;
+  std::vector<double> scores(static_cast<size_t>(span), -1.0);
+  std::vector<Tally> tallies(static_cast<size_t>(span));
+  for (const int sign : {1, -1}) {
+    std::fill(scores.begin(), scores.end(), -1.0);
+    double maxScore = -1.0;
+    for (int i = 0; i < span; ++i) {
+      const int d = sign * (dLo + i);
+      bandTally(cur, ref, d, t);
+      if (t.rows < opts_.minEvidenceRows || int(t.infSum) < 4 * opts_.minEvidenceRows) continue;
+      const double sh = t.share();
+      if (sh >= opts_.coarseFloor) {
+        scores[size_t(i)] = sh;
+        tallies[size_t(i)] = t;
+        maxScore = std::max(maxScore, sh);
+      }
+    }
+    if (maxScore < 0.0) continue;
+    // Collect local peaks (radius 4) within 0.15 of the best so repeating
+    // patterns surface multiple candidates and decide() rejects them as ambiguous.
+    for (int i = 0; i < span; ++i) {
+      const double s = scores[size_t(i)];
+      if (s < maxScore - 0.15) continue;
+      bool peak = true;
+      for (int j = std::max(0, i - 4); j <= std::min(span - 1, i + 4) && peak; ++j)
+        if (j != i && (scores[size_t(j)] > s || (scores[size_t(j)] == s && j < i))) peak = false;
+      if (peak) fine.push_back(Fine{sign * (dLo + i), tallies[size_t(i)]});
+    }
+  }
+  if (fine.size() > 8) {
+    std::sort(fine.begin(), fine.end(), [](const Fine& a, const Fine& b) { return a.bands.share() > b.bands.share(); });
+    fine.resize(8);
+  }
+  for (const Fine& f : fine) {
+    cellTally(cur, ref, f.d, tc);
+    Candidate c;
+    c.d = f.d;
+    judge(c, f.bands, tc, std::max(0, -f.d), std::min(H, H - f.d), false, minOv);
+    if (c.accepted && (c.bandsKept < 0.92 || c.cellsKept < 0.90 || repeatingMatch(cur, c))) c.accepted = false;
+    out.push_back(std::move(c));
+  }
+  // Refine accepted narrow candidates locally by cells within [dLo, dHi].
+  for (Candidate& c : out) {
+    if (!c.accepted) continue;
+    const int sign = c.d > 0 ? 1 : -1;
+    for (int step : {-1, 1}) {
+      for (int d = c.d + step, walked = 0; std::abs(d) >= dLo && std::abs(d) <= dHi && (d > 0 ? 1 : -1) == sign && walked < 8;
+           d += step, ++walked) {
+        cellTally(cur, ref, d, tc);
+        if (tc.share() <= c.cells) break;
+        bandTally(cur, ref, d, t);
+        Candidate n;
+        n.d = d;
+        judge(n, t, tc, std::max(0, -d), std::min(H, H - d), false, minOv);
+        if (!n.accepted || n.bandsKept < 0.92 || n.cellsKept < 0.90 || repeatingMatch(cur, n)) break;
+        c = std::move(n);
+      }
+    }
+  }
+  (void)expected;
+  return out;
 }
 
 // Local maxima of a coarse score above the floor, best first, a few of them,
@@ -1620,6 +1711,41 @@ double ScrollTracker::selfRepeat(const Signature& sig, int y0, int y1, long long
   return best;
 }
 
+// True when the tiles marked moving in `c` repeat vertically within `cur` at
+// some small shift s in [6, 48] at the cell level (e.g. Venetian blinds or
+// repeating table rows), so a low-area or narrow-overlap match on those tiles
+// alone could lock onto the wrong period (#2510).
+bool ScrollTracker::repeatingMatch(const Signature& cur, const Candidate& c) const {
+  const int H = cur.h, B = cur.bands;
+  const unsigned tol = unsigned(opts_.cellTolerance);
+  for (int s = 6; s <= 48; s += 2) {
+    const int s2 = s / 2;
+    const int s3 = std::max(2, s / 3);
+    unsigned agree = 0, inf = 0;
+    for (int y = 0; y + s < H; y += 2) {
+      const size_t t0 = size_t(y / kTileRows) * size_t(B);
+      const size_t t1 = size_t((y + s) / kTileRows) * size_t(B);
+      const uint16_t *ca = cur.cellRow(y), *cb = cur.cellRow(y + s);
+      const uint16_t *cm2 = cur.cellRow(y + s2), *cm3 = cur.cellRow(y + s3);
+      const uint16_t *ta = cur.cellTexRow(y), *tb = cur.cellTexRow(y + s);
+      for (int k = 0; k < B; ++k) {
+        if (t0 + size_t(k) >= c.moving.size() || c.moving[t0 + size_t(k)] != 1) continue;
+        if (t1 + size_t(k) >= c.moving.size() || c.moving[t1 + size_t(k)] != 1) continue;
+        for (int col = cur.bandLo[size_t(k)]; col < cur.bandLo[size_t(k) + 1]; ++col) {
+          if (!(ta[col] | tb[col])) continue;
+          // Ignore vertically constant edges (card borders, vertical rules):
+          // genuine vertical periodicity varies between y and y + s.
+          if (absDiff(ca[col], cm2[col]) <= tol && absDiff(ca[col], cm3[col]) <= tol) continue;
+          ++inf;
+          agree += absDiff(ca[col], cb[col]) <= tol;
+        }
+      }
+    }
+    if (inf >= unsigned(4 * opts_.minEvidenceRows) && double(agree) / inf >= 0.90) return true;
+  }
+  return false;
+}
+
 // Whether a place found again (after skipped frames) has a look-alike: the
 // whole image is looked through, and another accepted place that fits within
 // recoverTie of the place's own fit there (its cells against the image; 0
@@ -1799,12 +1925,13 @@ bool ScrollTracker::observeDynamic(const Signature& cur, const Signature& other,
         tileCellA[t] = uint16_t(tileCellA[t] + cellA);
         tileCellI[t] = uint16_t(tileCellI[t] + cellI);
       }
-      if (tex && bandOk) {
+      const bool cellsChanged = (cellI > 0 && 2 * (cellI - cellA) >= cellI) || (allC > 0 && 2 * allDiff >= allC);
+      if (tex && bandOk && !cellsChanged) {
         if (bandInPageArea(brow, k)) {
           ++tileAgreed[t];
           ++rowAg;
         }
-      } else if (!bandOk && ((cellI > 0 && 2 * (cellI - cellA) >= cellI) || (allC > 0 && 2 * allDiff >= allC))) {
+      } else if ((!bandOk || (verifyAgreement && tex)) && cellsChanged) {
         ++tileChanged[t];
         rowChanged[size_t(y) * size_t(B) + size_t(k)] = 1;
       }
@@ -1812,6 +1939,7 @@ bool ScrollTracker::observeDynamic(const Signature& cur, const Signature& other,
     agreeRows += rowAg >= 2;
   }
 
+  bool allowFastStoreDiff = true;
   if (verifyAgreement) {
     int agreedTiles = 0, shownTiles = 0;
     unsigned ka = 0, ki = 0, caSum = 0, ciSum = 0;
@@ -1831,7 +1959,15 @@ bool ScrollTracker::observeDynamic(const Signature& cur, const Signature& other,
     const double bandsKept = ki ? double(ka) / ki : 0.0;
     const double cellsKept = ciSum ? double(caSum) / ciSum : 0.0;
     const double minCells = dp == 0 ? opts_.recoverCells : 0.80;
-    if (area < opts_.minArea || bandsKept < opts_.acceptBands || cellsKept < minCells) return false;
+    // A full-card playing video (Shorts / TikTok / Reels) can cover 80-90% of
+    // the moving viewport while its static captions, borders and UI agree
+    // strongly across consecutive frames (#2510).
+    const double minArea =
+        (bandsKept >= 0.90 && cellsKept >= (dp == 0 ? opts_.recoverCells : 0.85))
+            ? std::min(opts_.minArea, dp == 0 ? 0.08 : 0.10)
+            : opts_.minArea;
+    if (area < minArea || bandsKept < opts_.acceptBands || cellsKept < minCells) return false;
+    allowFastStoreDiff = area >= opts_.minArea;
   }
 
   bool anyMarked = false;
@@ -1842,7 +1978,7 @@ bool ScrollTracker::observeDynamic(const Signature& cur, const Signature& other,
     hitDone[idx] = 1;
     const long long p = curPos + y;
     if (!store_->has(p) || store_->isDyn(p, k)) return;
-    const bool storeDiff = store_->validRow(p)[k] &&
+    const bool storeDiff = allowFastStoreDiff && store_->validRow(p)[k] &&
                            absDiff(cur.bandRow(y)[k], store_->bandRow(p)[k]) > bTol &&
                            absDiff(other.bandRow(y + dp)[k], store_->bandRow(p)[k]) > bTol;
     const int step = storeDiff ? kDynHits : 1;
@@ -1906,7 +2042,13 @@ void ScrollTracker::snapshotDynamic(const FrameView& frame, long long pos, const
   std::vector<uint8_t> seen(size_t(nRows) * size_t(B), 0);
   std::vector<std::pair<int, int>> stack;
   std::vector<uint64_t> blocked;
+  std::vector<uint64_t> area;
   bool haveBlocked = false;
+  bool haveArea = false;
+  int pageRow0 = 0, pageRow1 = blockRowCount_ - 1;
+  while (pageRow0 < blockRowCount_ && !pageRows_[size_t(pageRow0)]) ++pageRow0;
+  while (pageRow1 >= 0 && !pageRows_[size_t(pageRow1)]) --pageRow1;
+  const bool havePageBand = pageRow0 <= pageRow1;
   for (int r0 = 0; r0 < nRows; ++r0) {
     const long long pr0 = winLo + r0;
     if (!store_->has(pr0)) continue;
@@ -1940,9 +2082,23 @@ void ScrollTracker::snapshotDynamic(const FrameView& frame, long long pos, const
       if (c1 <= c0) continue;
       if (!haveBlocked) {
         blockedWords(blocked);
+        pageArea(area);
+        for (uint64_t w : area)
+          if (w) {
+            haveArea = true;
+            break;
+          }
         haveBlocked = true;
       }
       const int C = cells_;
+      const auto chromeBlocked = [&](int brow, int c) {
+        if (!havePageBand) return false;
+        if (brow < pageRow0 || brow > pageRow1) return true;
+        if ((pageRow0 > 0 && brow == pageRow0) || (pageRow1 < blockRowCount_ - 1 && brow == pageRow1)) {
+          if (haveArea && !((area[size_t(brow) * size_t(words) + size_t(c >> 6)] >> (c & 63)) & 1ull)) return true;
+        }
+        return false;
+      };
       const int bandColLo = bandLo_[size_t(minK)], bandColHi = bandLo_[size_t(maxK + 1)];
       const int writeLo = minK == 0 ? 0 : bandColLo;
       const int writeHi = maxK == B - 1 ? C : bandColHi;
@@ -1957,7 +2113,7 @@ void ScrollTracker::snapshotDynamic(const FrameView& frame, long long pos, const
         const int brow = std::min(y / opts_.blockRows, blockRowCount_ - 1);
         const uint64_t* blk = &blocked[size_t(brow) * size_t(words)];
         for (int c = writeLo; c < writeHi; ++c)
-          if (!((blk[c >> 6] >> (c & 63)) & 1ull)) ++frameCovered;
+          if (!((blk[c >> 6] >> (c & 63)) & 1ull) && !chromeBlocked(brow, c)) ++frameCovered;
       }
       // Also consider the retained topmost (`topCopy_`) and bottommost
       // (`bottomCopy_`) frames over the confirmed dynamic rows [p0, p1) so a
@@ -1970,7 +2126,7 @@ void ScrollTracker::snapshotDynamic(const FrameView& frame, long long pos, const
           const int brow = std::min(y / opts_.blockRows, blockRowCount_ - 1);
           for (int c = writeLo; c < writeHi; ++c) {
             const size_t bi = size_t(brow) * size_t(C) + size_t(c);
-            if (copy.tag[bi] == copy.serial && !closed_[bi] && !excl_[bi] && !ghost_[bi]) ++cov;
+            if (copy.tag[bi] == copy.serial && !closed_[bi] && !excl_[bi] && !ghost_[bi] && !chromeBlocked(brow, c)) ++cov;
           }
         }
         return cov;
@@ -2115,8 +2271,9 @@ void ScrollTracker::snapshotDynamic(const FrameView& frame, long long pos, const
           const uint64_t bit = 1ull << (c & 63);
           const size_t bi = size_t(brow) * size_t(C) + size_t(c);
           const bool cellBlocked =
-              chosenCopy ? (chosenCopy->tag[bi] != chosenCopy->serial || closed_[bi] || excl_[bi] || ghost_[bi])
-                         : ((blk[w] & bit) != 0);
+              chromeBlocked(brow, c) ||
+              (chosenCopy ? (chosenCopy->tag[bi] != chosenCopy->serial || closed_[bi] || excl_[bi] || ghost_[bi])
+                          : ((blk[w] & bit) != 0));
           const bool skip = cellBlocked || (!replace && (store_->prov[at + size_t(w)] & bit) != 0);
           if (skip) {
             flushSpan(c);
@@ -2254,6 +2411,7 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
   // segment, and membership does not expire after kAreaFrames while scrolling
   // back and forth.
   std::vector<uint8_t> confirmedPage(stay.size(), 0);
+  std::vector<uint8_t> boxedByPinned(stay.size(), 0);
   for (int c = 0; c < C; ++c)
     for (int r = 0; r < blockRowCount_;) {
       const auto stuck = [&](int rr) {
@@ -2266,10 +2424,14 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
       }
       int e = r;
       int movedBlocks = 0;
+      bool anyMoved = false;
       for (; e < blockRowCount_ && !stuck(e); ++e) {
         const size_t idx = size_t(e) * C + c;
+        if (pageMoved_[idx] != 0) anyMoved = true;
         movedBlocks += pageMoved_[idx] != 0 && !isWand(idx);
       }
+      if (!anyMoved && r > 0 && pinned_[size_t(r - 1) * C + c] && e < blockRowCount_ && pinned_[size_t(e) * C + c])
+        for (int k = r; k < e; ++k) boxedByPinned[size_t(k) * C + c] = 1;
       if (movedBlocks >= 2)
         for (int k = r; k < e; ++k) confirmedPage[size_t(k) * C + c] = 1;
       r = e;
@@ -2278,8 +2440,21 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
   // an in-page video's boundary can only remain at the same viewport block
   // row while the page stays within ~2 block rows of where that boundary first
   // appeared there, whereas a viewport-fixed animated player or bottom ad
-  // keeps the same boundary block row beside cleanly moving text across
-  // >= 3 block rows of net page movement (#1537).
+  // keeps the same boundary block row beside cleanly moving text (even across
+  // plain padding blocks) across >= 3 block rows of net page movement (#1537).
+  const auto hasMovingAcrossPlain = [&](int br0, int c, int dir) {
+    constexpr int kMaxPlainPadBlocks = 6;
+    for (int step = 1; step <= kMaxPlainPadBlocks; ++step) {
+      const int nbr = br0 + dir * step;
+      if (nbr < 0 || nbr >= blockRowCount_) return false;
+      const size_t ni = size_t(nbr) * C + size_t(c);
+      if (pinned_[ni] || closed_[ni] || ghost_[ni] || excl_[ni]) return false;
+      if (astray[ni] != 0) return false;
+      if (move[ni] >= 3) return true;
+      if (stay[ni] != 0) return false;
+    }
+    return false;
+  };
   const long long newPos = lastPos_ + d;
   for (size_t i = 0; i < stay.size(); ++i) {
     if (excl_[i] || ghost_[i]) {
@@ -2289,15 +2464,8 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
     }
     const unsigned s = stay[i], m = move[i], x = astray[i];
     if (x >= 3 && m == 0 && s < x) {
-      const int br = int(i) / C;
-      const bool aboveMoving = br > 0 && astray[i - size_t(C)] == 0 &&
-                               (move[i - size_t(C)] >= 3 ||
-                                (br > 1 && astray[i - size_t(2 * C)] == 0 && move[i - size_t(2 * C)] >= 3));
-      const bool belowMoving =
-          br + 1 < blockRowCount_ && astray[i + size_t(C)] == 0 &&
-          (move[i + size_t(C)] >= 3 ||
-           (br + 2 < blockRowCount_ && astray[i + size_t(2 * C)] == 0 && move[i + size_t(2 * C)] >= 3));
-      if (aboveMoving || belowMoving) {
+      const int br = int(i) / C, c = int(i) % C;
+      if (hasMovingAcrossPlain(br, c, -1) || hasMovingAcrossPlain(br, c, 1)) {
         if (wanderingEdge_[i] == 0) wanderingEdgePos_[i] = lastPos_;
         wanderingEdge_[i] = uint8_t(std::min(255, int(wanderingEdge_[i]) + 1));
       } else {
@@ -2313,6 +2481,7 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
   // whose edge stayed fixed across >= 3 block rows of page travel as a fixed
   // overlay so it does not inherit scrolling-page membership.
   std::vector<uint8_t> fixedOverlay(stay.size(), 0);
+  std::vector<uint8_t> compactWand(stay.size(), 0);
   {
     const long long minFixedTravel = 3LL * opts_.blockRows;
     std::vector<uint8_t> seenW(stay.size(), 0);
@@ -2323,10 +2492,13 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
       comp.clear();
       comp.push_back(start);
       int fixedEdges = 0;
+      int minBr = int(start) / C, maxBr = minBr;
       for (size_t head = 0; head < comp.size(); ++head) {
         const size_t curI = comp[head];
         fixedEdges += wanderingEdge_[curI] >= 2 && std::llabs(newPos - wanderingEdgePos_[curI]) >= minFixedTravel;
         const int br = int(curI) / C, c = int(curI) % C;
+        minBr = std::min(minBr, br);
+        maxBr = std::max(maxBr, br);
         const auto visit = [&](int nbr, int nc) {
           if (nbr < 0 || nbr >= blockRowCount_ || nc < 0 || nc >= C) return;
           const size_t ni = size_t(nbr) * C + size_t(nc);
@@ -2341,6 +2513,8 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
       }
       if (fixedEdges >= 2)
         for (size_t idx : comp) fixedOverlay[idx] = 1;
+      if (2 * (maxBr - minBr + 1) * opts_.blockRows < height_)
+        for (size_t idx : comp) compactWand[idx] = 1;
     }
   }
   // Carry confirmed page membership across the same 4-connected wandering
@@ -2365,6 +2539,26 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
     visit(br, c - 1);
     visit(br, c + 1);
   }
+  std::vector<int> bandOfCell(static_cast<size_t>(C), -1);
+  if (hasDyn_) {
+    const int B = int(bandLo_.size()) - 1;
+    for (int k = 0; k < B; ++k)
+      for (int c = k == 0 ? 0 : bandLo_[size_t(k)]; c < (k == B - 1 ? C : bandLo_[size_t(k) + 1]); ++c)
+        bandOfCell[size_t(c)] = k;
+  }
+  const auto blockOnDynPage = [&](size_t idx) {
+    if (!hasDyn_) return false;
+    const int br = int(idx) / C, c = int(idx) % C;
+    const int k = bandOfCell[size_t(c)];
+    if (k < 0) return false;
+    int dynRows = 0, totalRows = 0;
+    for (int y = br * R; y < std::min(H, (br + 1) * R); ++y) {
+      ++totalRows;
+      const long long p = newPos + y;
+      dynRows += store_->has(p) && store_->isDyn(p, k);
+    }
+    return totalRows > 0 && 2 * dynRows >= totalRows;
+  };
   std::vector<uint8_t> weak(stay.size(), 0);
   for (size_t i = 0; i < stay.size(); ++i) {
     if (excl_[i] || ghost_[i]) {  // the excluded rectangle and a loose part learn nothing
@@ -2376,11 +2570,11 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
     // A block that keeps changing at its own place while the page moves (an
     // animated advertisement in a column that sticks or a floating player) is
     // not the page either. Inside the confirmed scrolling page, an in-page
-    // playing video scrolled slowly or back and forth stays over the same
-    // viewport block: require a full frame of net page displacement span before
-    // pinning it unless its edge stayed stationary against moving text (#1537).
-    if (x >= 3 && m == 0 && s < x) {
-      if (fixedOverlay[i]) {
+    // playing video (or stacked full-height video feed such as YouTube Shorts)
+    // must never pin unless a stationary boundary against moving text proves a
+    // fixed floating overlay (#1537, #2510).
+    if (x >= 3 && m == 0 && s < x && (fixedOverlay[i] || boxedByPinned[i] || !blockOnDynPage(i))) {
+      if (fixedOverlay[i] || boxedByPinned[i]) {
         wanderingPage_[i] = 0;
       } else if (wandering_[i] == 0) {
         wanderingPage_[i] = confirmedPage[i];
@@ -2396,11 +2590,11 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
       }
       wandering_[i] = uint8_t(std::min(255, wandering_[i] + 1));
       const long long span = wanderingMaxPos_[i] - wanderingMinPos_[i];
-      if (wandering_[i] >= 3 && (!wanderingPage_[i] || span >= height_) && !pinned_[i]) {
+      if (wandering_[i] >= 3 && (!wanderingPage_[i] || (compactWand[i] && span >= height_)) && !pinned_[i]) {
         pinned_[i] = 1;
         changed = true;
       }
-    } else if (m >= 3) {
+    } else if (m >= 3 || (!fixedOverlay[i] && !boxedByPinned[i] && blockOnDynPage(i))) {
       wandering_[i] = wanderingPage_[i] = wanderingEdge_[i] = 0;
       wanderingMinPos_[i] = wanderingMaxPos_[i] = wanderingEdgePos_[i] = 0;
     }
@@ -3522,15 +3716,15 @@ void ScrollTracker::keepCopy(const FrameView& f, const Signature& cur, FrameCopy
     copy.excl = excl_;
     return;
   }
-  // The columns that may turn out to be static (drawStaticColumns) are kept
-  // whole: every block of them when the copy missed a placed frame, else only
-  // the blocks that changed since the frame placed before (few, or the column
-  // would not be static). Row by row, runs of neighbouring cells at once.
+  // The columns that may turn out to be static or a persistent non-page pane
+  // (drawStaticColumns) are kept whole: every block of them when the copy
+  // missed a placed frame, else only the blocks that changed since the frame
+  // placed before. Row by row, runs of neighbouring cells at once.
   {
     const bool current = copy.syncedAt != 0 && copy.syncedAt + 1 == frameSerial_;
     for (int r = 0; r < R; ++r) {
       const uint8_t* changed = &changedNow_[size_t(r) * C];
-      for (const auto& [first, past] : staticRuns_)
+      for (const auto& [first, past] : watchRuns_)
         for (int c = first; c < past;) {
           if (current && !changed[c]) {
             ++c;
@@ -3545,7 +3739,7 @@ void ScrollTracker::keepCopy(const FrameView& f, const Signature& cur, FrameCopy
         }
       // And the cell on either side of a run, whole: a pane's edge seldom
       // falls on a cell's, and drawStaticColumns looks for it there.
-      for (const auto& [first, past] : staticRuns_)
+      for (const auto& [first, past] : watchRuns_)
         for (const int c : {first - 1, past}) {
           if (c < 0 || c >= C) continue;
           const int x0 = c * P, x1 = std::min(width_, x0 + P);
@@ -3933,12 +4127,14 @@ void ScrollTracker::compose(const FrameView& f, const Signature& cur, const Sign
   pend.pos = pos;
   pend.rows.clear();
   std::vector<uint8_t> strictRow;
-  strictRows(strictRow);
+  int pageRow0 = 0, pageRow1 = blockRowCount_ - 1;
+  strictRows(strictRow, &pageRow0, &pageRow1);
   const int B = cur.bands, P = opts_.cellPx;
   for (int y = 0; y < H; ++y) {
     const long long p = pos + y;
     if (p < allowLo_ || p >= allowHi_ || (viewMoved_ && !(d > 0 && p >= bot0))) continue;
     const int brow = std::min(y / opts_.blockRows, blockRowCount_ - 1);
+    const bool inPageRows = brow >= pageRow0 && brow <= pageRow1;
     const size_t at = size_t(p - store_->origin) * words;
     // Page cells the excluded rectangle covered in a placed frame, and those
     // a placed frame showed outside it (pinned or not): finish() counts the
@@ -3955,9 +4151,11 @@ void ScrollTracker::compose(const FrameView& f, const Signature& cur, const Sign
       uint64_t m = ~(store_->prov[at + size_t(w)] | blkW) & full[size_t(w)];
       // Plain cells on an unverified provisional cell (e.g. a 1-frame transient
       // overlay edge flushed before a second plain frame arrived) still flow to
-      // flushPending so 2+ plain votes can overrule it (#1537).
-      uint64_t provUnver = store_->prov[at + size_t(w)] & ~store_->ver[at + size_t(w)] & ~blkW &
-                           ~veto[size_t(brow) * words + size_t(w)] & full[size_t(w)];
+      // flushPending so 2+ plain votes can overrule it (#1537), but never from
+      // non-page header/footer rows outside [pageRow0, pageRow1] (#2510).
+      uint64_t provUnver = inPageRows ? (store_->prov[at + size_t(w)] & ~store_->ver[at + size_t(w)] & ~blkW &
+                                         ~veto[size_t(brow) * words + size_t(w)] & full[size_t(w)])
+                                      : 0ull;
       while (provUnver) {
         const int bit = std::countr_zero(provUnver);
         provUnver &= provUnver - 1;
@@ -4256,8 +4454,13 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
         // as bright as the page says little in a dark window, where a title
         // bar, a pane and the desktop beside the window all are, and each was
         // voted into the page's rows that passed under it.
+        const bool hasProv = (store_->prov[at + size_t(w)] & bit) != 0;
+        // Only plain cells inside the screen's confirmed page area may vote
+        // onto or overrule an existing provisional cell; flat header/footer
+        // chrome matching pageColour_ outside pageRow/inArea must never punch
+        // holes into provisional video pixels (#2510).
         if (!inDyn && (open[w] & plain[w] & bit) && !((store_->ver[at + size_t(w)] | blk[w]) & bit) &&
-            (inArea || pageBackgroundBin(v))) {
+            (inArea || (!hasProv && pageBackgroundBin(v)))) {
           const uint32_t now = cellSample(px, c, P, width_);
           // Above and under the page's rows, and in their first and last
           // block row where a bar may lie in it, the page's own background is
@@ -4292,8 +4495,8 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
             lead[c] = now;
           }
           votes[c] = uint8_t(count | (fromArea ? 0x80 : 0));
-          // A cell seen once, overruled.
-          if ((store_->prov[at + size_t(w)] & bit) && count >= 2 && agrees) {
+          // A cell seen once, overruled only by plain votes from the page's area.
+          if (hasProv && inArea && fromArea && count >= 2 && agrees) {
             store_->prov[at + size_t(w)] &= ~bit;
             take = true;
           }
@@ -4363,10 +4566,17 @@ void ScrollTracker::pageArea(std::vector<uint64_t>& out, std::vector<uint64_t>* 
       }
       int e = r;
       bool page = false;
+      int movedBlocks = 0;
       for (; e < R && !stuck(size_t(e) * C + c); ++e) {
-        const uint32_t at = proofAt_[size_t(e) * C + c];
+        const size_t idx = size_t(e) * C + c;
+        const uint32_t at = proofAt_[idx];
         page |= at && frameSerial_ - at <= kAreaFrames;
+        movedBlocks += pageMoved_[idx] != 0;
       }
+      // On captures with playing video, keep unstuck stretches of confirmed
+      // scrolling columns in the page's area so smooth non-background video
+      // areas are not dropped when proofAt_ ages past kAreaFrames (#2510).
+      if (!page && hasDyn_ && movedBlocks >= 2) page = true;
       if (page)
         for (int k = r; k < e; ++k) out[size_t(k) * words + size_t(c >> 6)] |= 1ull << (c & 63);
       r = e;
@@ -4575,6 +4785,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     bandPinned16_.assign(size_t(blockRowCount_) * B, 0);
     staticCols_.resize(size_t(cells_));
     std::iota(staticCols_.begin(), staticCols_.end(), 0);
+    watchCols_ = staticCols_;
     staticRuns();
     colChanged_.assign(size_t(cells_), 0);
     colArrived_.assign(size_t(cells_), 0);
@@ -4722,24 +4933,32 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   long long refusedCandPos = 0;
   bool refusedKnown = false;  // refusedCandPos was found in the image (or derives from a place that was)
   bool hasRefusedCand = false;
+  bool dynWarmupRecovery = false;  // observeDynamic just proved a live video after a single warmup skip (#2510)
   // A large playing video (>50% of shown tiles) can lower coarseShare below
   // coarseFloor (0.30) or make decide() reject a strong pair match as
-  // unexplained before those page bands are marked dynamic. Retry at minArea
-  // against ref (and, when a consecutive skipped frame has a candidate offset,
-  // against prev_) so consecutive moving frames establish the offset from the
-  // surrounding page, mark the changing bands dynamic, and re-decide (#1537).
+  // unexplained before those page bands are marked dynamic. Retry at a lower
+  // floor against ref (and, when a consecutive skipped frame has a candidate
+  // offset, against prev_) so consecutive moving frames establish the offset
+  // from the surrounding page, mark the changing bands dynamic, and re-decide
+  // (#1537, #2510).
   const bool noMatch = why == SkipReason::NoMatch ||
                        (why == SkipReason::NoEvidence && texturedRows_.back() >= 4 * opts_.minEvidenceRows &&
                         texturedRowCount(ref) >= 4 * opts_.minEvidenceRows);
   if (pick < 0 && noMatch && unexplainedPick < 0 && !viewMoved_) {
-    std::vector<Candidate> lowCands = searchPair(cur, ref, expected, opts_.minArea);
+    std::vector<Candidate> lowCands = searchPair(cur, ref, expected, std::min(opts_.minArea, 0.08));
     bool lb = false;
     SkipReason lw = SkipReason::None;
     int lowUnexp = -1;
-    (void)decide(lowCands, expected, uncertainty, hinted, &lb, &lw, &lowUnexp);
-    if (lowUnexp >= 0) {
-      cands = std::move(lowCands);
-      unexplainedPick = lowUnexp;
+    const int lowPick = decide(lowCands, expected, uncertainty, hinted, &lb, &lw, &lowUnexp);
+    const int idx = lowUnexp >= 0 ? lowUnexp : lowPick;
+    if (idx >= 0) {
+      const Candidate& lc = lowCands[size_t(idx)];
+      const bool lowAreaOk = lc.area >= opts_.minArea ||
+                             (lc.bandsKept >= 0.90 && lc.cellsKept >= 0.85 && !repeatingMatch(cur, lc));
+      if (lowAreaOk) {
+        cands = std::move(lowCands);
+        unexplainedPick = idx;
+      }
     }
   }
   if (pick < 0 && noMatch && unexplainedPick >= 0) {
@@ -4758,6 +4977,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     // while following, as the retry at rest below has it.
     if (!otherViewMoved && state_ != TrackState::Lost &&
         observeOnce(cur, *other, upos, otherPos, &cands, unexplainedPick, true)) {
+      if (skipRun_ <= 1) dynWarmupRecovery = true;
       computeExcluded(cur, ref, lastPos_);
       cands = searchPair(cur, ref, expected);
       pick = decide(cands, expected, uncertainty, hinted, &byExp, &why);
@@ -4771,12 +4991,16 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
   } else if (pick < 0 && noMatch && unexplainedPick < 0 && !prevViewMoved_ && prevHasPos_ && !prevIsLast_ && prevSig()) {
     computeExcluded(cur, *prevSig(), prevPos_);
-    std::vector<Candidate> prevCands = searchPair(cur, *prevSig(), 0, opts_.minArea);
+    std::vector<Candidate> prevCands = searchPair(cur, *prevSig(), 0, std::min(opts_.minArea, 0.10));
     bool pb = false;
     SkipReason pw = SkipReason::None;
     int prevUnexp = -1;
     const int prevPick = decide(prevCands, 0, uncertainty, false, &pb, &pw, &prevUnexp);
-    const int pIdx = prevPick >= 0 ? prevPick : prevUnexp;
+    int pIdx = prevPick >= 0 ? prevPick : prevUnexp;
+    if (pIdx >= 0) {
+      const Candidate& pc = prevCands[size_t(pIdx)];
+      if (pc.area < opts_.minArea && (pc.bandsKept < 0.90 || pc.cellsKept < 0.85 || repeatingMatch(cur, pc))) pIdx = -1;
+    }
     bool marked = false;
     long long upos = 0;
     if (pIdx >= 0) {
@@ -4788,6 +5012,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
     computeExcluded(cur, ref, lastPos_);
     if (marked) {
+      if (state_ != TrackState::Lost && skipRun_ <= 1) dynWarmupRecovery = true;
       cands = searchPair(cur, ref, expected);
       pick = decide(cands, expected, uncertainty, hinted, &byExp, &why);
       if (pick < 0 && why == SkipReason::NoMatch) {
@@ -4797,6 +5022,20 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     } else if (pIdx >= 0) {
       refusedCandPos = upos;
       hasRefusedCand = true;
+    }
+  }
+  // High-confidence narrow-overlap fallback for fast single-frame snap steps
+  // leaving [minOverlapRows, max(sliverRows, 128)] rows of overlap (#2510).
+  if (pick < 0 && noMatch && !still && std::min(height_ / 2, std::max(sliverRows(opts_, height_), 128)) > opts_.minOverlapRows) {
+    std::vector<Candidate> narrow = searchNarrowOverlap(cur, ref, expected);
+    bool nb = false;
+    SkipReason nw = SkipReason::None;
+    const int np = decide(narrow, expected, uncertainty, hinted, &nb, &nw);
+    if (np >= 0) {
+      cands = std::move(narrow);
+      pick = np;
+      byExp = nb;
+      why = SkipReason::None;
     }
   }
   // Content that repeats at the step's distance: what changed moved by d,
@@ -4921,7 +5160,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // ruler page's equal rows after one skipped frame of a step).
   const auto hintSays = [&](int at) { return hinted && std::abs(at - expected) <= uncertainty; };
   const auto refused = [&](const Candidate& c, bool found) {
-    const bool strict = (found || skipRun_ > 0) && !hintSays(c.d);
+    const bool strict = (found || (skipRun_ > 0 && !dynWarmupRecovery)) && !hintSays(c.d);
     const long long at = lastPos_ + c.d, inside = std::min(bottom_, at + height_) - std::max(top_, at);
     // A place the image lookup finds is judged against the image as a whole
     // (it holds the page's layers as placed), the pair's against its own layer.
@@ -5076,8 +5315,9 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // standing strictly still against both ref and prev while the video keeps
   // changing (#1537). Require share >= minArea against ref first so a foreign
   // page with a playing video never marks the real page's rows dynamic.
+  const double restMinShare = frameSerial_ >= 2 ? std::min(opts_.minArea, 0.08) : opts_.minArea;
   if (pick < 0 && why != SkipReason::Ambiguous && !still && state_ != TrackState::Lost &&
-      share < opts_.stillFallback && share >= opts_.minArea) {
+      share < opts_.stillFallback && share >= restMinShare) {
     if (prevHasPos_ && prevPos_ == lastPos_ && prevSig() &&
         observeOnce(cur, *prevSig(), lastPos_, lastPos_, nullptr, -1, true)) {
       still = stillFrame(cur, ref, &share);
@@ -5101,13 +5341,53 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     std::vector<Candidate> found = searchStore(cur, expPos, expPos - 3LL * height_, expPos + 3LL * height_, 4);
     bool fb = false;
     SkipReason fw = SkipReason::None;
-    int fp = decide(found, expected, uncertainty, hinted, &fb, &fw);
+    int storeUnexp = -1;
+    int fp = decide(found, expected, uncertainty, hinted, &fb, &fw, &storeUnexp);
     if (fp < 0 && fw != SkipReason::Ambiguous && skipRun_ >= 1) {
       const long long lo = top_ - height_, hi = bottom_;
       if (sweep_ < lo || sweep_ > hi) sweep_ = lo;
       found = searchStore(cur, expPos, sweep_, sweep_ + kSweepRows - 1, 2);
       sweep_ += kSweepRows;
-      fp = decide(found, expected, uncertainty, hinted, &fb, &fw);
+      storeUnexp = -1;
+      fp = decide(found, expected, uncertainty, hinted, &fb, &fw, &storeUnexp);
+    }
+    // Recovering onto a playing video (>50% of card changed since stored):
+    // when the image lookup found a unique match that meets the strict
+    // recovery identity bar (`recoverCells` on both cells and bands, >= 1/3
+    // stored overlap, non-repeating) and was rejected only by unexplained
+    // tiles, either mark the changing bands dynamic immediately against a known
+    // previous frame or record refusedKnown for the next frame (#2510, keeping
+    // #1795's known-place guard intact).
+    if (fp < 0 && storeUnexp >= 0) {
+      const Candidate& uc = found[size_t(storeUnexp)];
+      const long long fpos = lastPos_ + uc.d;
+      const long long inside = std::min(bottom_, fpos + height_) - std::max(top_, fpos);
+      if (uc.cellsKept >= opts_.recoverCells && uc.bandsKept >= opts_.recoverCells &&
+          3 * inside >= height_ && !repeatingMatch(cur, uc) && !lookAlike(cur, fpos, {})) {
+        if (prevHasPos_ && prevSig() && !prevViewMoved_ && (state_ != TrackState::Lost || prevPlaceKnown_) &&
+            observeOnce(cur, *prevSig(), fpos, prevPos_, &found, storeUnexp, true)) {
+          refreshRefIncl(lastPos_);
+          Tally tb, tc;
+          std::vector<uint16_t> sigs;
+          std::vector<uint8_t> have;
+          storeCellSigs(fpos, height_, sigs, have);
+          storeCellTally(cur, fpos, sigs, have, fpos, tc);
+          storeBandTally(cur, fpos, 1, tb);
+          Candidate refreshed;
+          refreshed.d = found[size_t(storeUnexp)].d;
+          judge(refreshed, tb, tc, int(std::clamp<long long>(top_ - fpos, 0, height_)),
+                int(std::clamp<long long>(bottom_ - fpos, 0, height_)));
+          if (refreshed.accepted && !refused(refreshed, true)) {
+            found[size_t(storeUnexp)] = std::move(refreshed);
+            fp = storeUnexp;
+          }
+        }
+        if (fp < 0 && !hasRefusedCand) {
+          refusedCandPos = fpos;
+          hasRefusedCand = true;
+          refusedKnown = true;
+        }
+      }
     }
     // What the image lookup finds elsewhere than the pair's place, or after
     // skipped frames, is checked as a place found again: by the strict check.
@@ -5258,14 +5538,24 @@ uint32_t ScrollTracker::printAt(const uint8_t* row, int c) const {
 
 void ScrollTracker::staticRuns() {
   staticRuns_.clear();
+  watchRuns_.clear();
   trackRuns_.clear();
   isStatic_.assign(static_cast<size_t>(cells_), 0);
+  isWatched_.assign(static_cast<size_t>(cells_), 0);
   for (size_t k = 0; k < staticCols_.size();) {
     size_t e = k + 1;
     while (e < staticCols_.size() && staticCols_[e] == staticCols_[e - 1] + 1) ++e;
     const int first = staticCols_[k], past = staticCols_[e - 1] + 1;
     staticRuns_.emplace_back(first, past);
     for (int c = first; c < past; ++c) isStatic_[size_t(c)] = 1;
+    k = e;
+  }
+  for (size_t k = 0; k < watchCols_.size();) {
+    size_t e = k + 1;
+    while (e < watchCols_.size() && watchCols_[e] == watchCols_[e - 1] + 1) ++e;
+    const int first = watchCols_[k], past = watchCols_[e - 1] + 1;
+    watchRuns_.emplace_back(first, past);
+    for (int c = first; c < past; ++c) isWatched_[size_t(c)] = 1;
     // With the cell on either side; two runs a cell apart share it.
     const int from = std::max(0, first - 1), to = std::min(cells_, past + 1);
     if (!trackRuns_.empty() && trackRuns_.back().second >= from) trackRuns_.back().second = to;
@@ -5283,9 +5573,10 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
   if (viewMoved_ && !staticOff_) {
     staticOff_ = true;
     staticCols_.clear();
+    watchCols_.clear();
     staticRuns();
   }
-  if (staticCols_.empty()) return;
+  if (watchCols_.empty()) return;
   if (d != 0 && stepsSeen_.size() < 16 && std::find(stepsSeen_.begin(), stepsSeen_.end(), std::abs(d)) == stepsSeen_.end())
     stepsSeen_.push_back(std::abs(d));
   std::fill(rowChanged_.begin(), rowChanged_.end(), 0);
@@ -5316,7 +5607,7 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
             changed = true;
             if (!hidden) pxChanged_[size_t(x)] = 1;
           }
-        if (!isStatic_[size_t(c)]) continue;  // the cell beside a run: only its pixel columns are watched
+        if (!isWatched_[size_t(c)]) continue;  // the cell beside a run: only its pixel columns are watched
         if (changed) changedNow_[bi] = 1;
         if (hidden || !changed) continue;
         if (!ever[c]) {
@@ -5339,7 +5630,7 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
         // would have been its source, nothing can tell: remembered until the
         // next moving pair (drawStaticColumns).
         if (!there || exclWas_[srcBlock + size_t(c)]) {
-          if (d != 0) freshCells_.emplace_back(y, c);
+          if (d != 0 && isStatic_[size_t(c)]) freshCells_.emplace_back(y, c);
           continue;
         }
         if (printAt(row, c) == firstPrint_[at + size_t(c)]) continue;
@@ -5375,7 +5666,7 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
           edge = true;
           for (int x = cx0; edge && x < cx1; ++x) edge = px(was + size_t(x) * 4) == before && px(row + size_t(x) * 4) != before;
         }
-        if (edge) colArrived_[size_t(c)] = 1;
+        if (edge) ++colArrived_[size_t(c)];
       }
     }
   }
@@ -5390,9 +5681,17 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
   }
   exclWas_ = excl_;
   const uint32_t most = uint32_t(kStaticShare * H);
-  const size_t before = staticCols_.size();
-  std::erase_if(staticCols_, [&](int c) { return colChanged_[size_t(c)] > most || colArrived_[size_t(c)]; });
-  if (staticCols_.size() != before) staticRuns();
+  const size_t beforeStatic = staticCols_.size(), beforeWatch = watchCols_.size();
+  std::erase_if(staticCols_, [&](int c) { return colChanged_[size_t(c)] > most || colArrived_[size_t(c)] > 0; });
+  const auto colMovedBlocks = [&](int c) {
+    int n = 0;
+    for (int r = 0; r < blockRowCount_; ++r) n += pageMoved_[size_t(r) * C + size_t(c)] != 0;
+    return n;
+  };
+  std::erase_if(watchCols_, [&](int c) {
+    return colArrived_[size_t(c)] >= 16 || (colChanged_[size_t(c)] > most && colMovedBlocks(c) >= 6);
+  });
+  if (staticCols_.size() != beforeStatic || watchCols_.size() != beforeWatch) staticRuns();
 }
 
 // The static columns, drawn over whatever the votes and the fills left in
@@ -5409,7 +5708,7 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
 // thin at its foot goes to the end.
 void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, const std::vector<uint64_t>& fromFrames) {
   const int C = cells_, R = blockRowCount_, P = opts_.cellPx, BR = opts_.blockRows, H = height_, W = width_;
-  if (staticOff_ || staticCols_.empty() || int(staticCols_.size()) == C || staticPairs_ < kStaticMinPairs) return;
+  if (staticOff_ || watchCols_.empty() || int(watchCols_.size()) == C || staticPairs_ < kStaticMinPairs) return;
   const FrameCopy& top = topCopy_;
   const FrameCopy& bot = bottomCopy_;
   if (!top.syncedAt || !bot.syncedAt || bot.pos <= top.pos) return;
@@ -5478,10 +5777,62 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
   // empty margins) changes only its own.
   enum : uint8_t { kNoPane, kPane, kProved };
   std::vector<uint8_t> kind(static_cast<size_t>(C), kNoPane);
-  for (const int c : staticCols_) {
+  // A non-static watched column (nothing ever arrived by the page's step, and
+  // the page was never proved to move in it) still belongs to a persistent
+  // non-page side pane (such as an independent comments drawer that refreshes
+  // its list when the main feed advances) when it carries pinned chrome and
+  // either has its own non-page ground colour or textured content in both the
+  // topmost and bottommost frames (excluding dismissed frame-0 notices over an
+  // empty page margin) (#2510).
+  const auto persistentPaneCol = [&](int c) {
+    int pinnedBlocks = 0, movedBlocks = 0;
+    for (int r = 0; r < R; ++r) {
+      pinnedBlocks += closed_[size_t(r) * C + size_t(c)] != 0;
+      movedBlocks += pageMoved_[size_t(r) * C + size_t(c)] != 0;
+    }
+    if (pinnedBlocks == 0 || movedBlocks > 3 || colArrived_[size_t(c)] > 4) return false;
+    const int cx0 = c * P, cx1 = std::min(W, (c + 1) * P);
+    const auto modalBg = [&](const FrameCopy& copy, int& bestCount) {
+      std::unordered_map<uint32_t, int> counts;
+      for (int y = y0; y < H; y += 2)
+        for (int x = cx0; x < cx1; x += 2)
+          if (!hid(copy, x, y)) ++counts[at(copy, x, y)];
+      uint32_t bgCol = pageColour_;
+      bestCount = 0;
+      for (const auto& [colour, count] : counts)
+        if (count > bestCount || (count == bestCount && colour < bgCol)) {
+          bestCount = count;
+          bgCol = colour;
+        }
+      return bgCol;
+    };
+    int topBest = 0, botBest = 0;
+    const uint32_t topBg = modalBg(top, topBest);
+    const uint32_t botBg = modalBg(bot, botBest);
+    if (topBest == 0 || botBest == 0 || !sameColour(topBg, botBg)) return false;
+    if (!sameColour(topBg, pageColour_)) return true;
+    if (pageCol[size_t(c)] || colArrived_[size_t(c)] > 0) return false;
+    int topTex = 0, botTex = 0;
+    for (int y = y0; y < H && (topTex < 8 || botTex < 8); ++y) {
+      bool tDiff = false, bDiff = false;
+      for (int x = cx0; x < cx1; ++x) {
+        if (!tDiff && !hid(top, x, y) && !sameColour(at(top, x, y), topBg)) tDiff = true;
+        if (!bDiff && !hid(bot, x, y) && !sameColour(at(bot, x, y), botBg)) bDiff = true;
+      }
+      topTex += tDiff;
+      botTex += bDiff;
+    }
+    return topTex >= 8 && botTex >= 8;
+  };
+  for (const int c : watchCols_) {
     bool repeating = false;
     for (int x = c * P; !repeating && x < std::min(W, (c + 1) * P); ++x) repeating = repeats(x);
-    if (!repeating) kind[size_t(c)] = pageCol[size_t(c)] ? kProved : kPane;
+    if (repeating) continue;
+    if (isStatic_[size_t(c)]) {
+      kind[size_t(c)] = pageCol[size_t(c)] ? kProved : kPane;
+    } else if (persistentPaneCol(c)) {
+      kind[size_t(c)] = kPane;
+    }
   }
   for (int c = 1; c < C;) {
     if (kind[size_t(c)] != kProved) {
@@ -5649,6 +6000,53 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
         int feet = 0;
         for (int c = c0; c < c1; ++c) feet += anchored[size_t(r) * C + c] == 2;
         if (feet >= need) pane.foot = groundTop(r);
+      }
+      // A floating pane whose bottom ends with a solid page-background outer
+      // margin touching the frame's bottom edge (e.g. a rounded sidebar card
+      // over the page ground) has its foot at the top of that margin (#2510).
+      if (pane.foot < 0) {
+        int marginTop = H;
+        for (int y = H - 1; y > y0 && H - y <= H / 8; --y) {
+          int seenT = 0, offT = 0, seenB = 0, offB = 0;
+          for (int i = 0; i < n; ++i) {
+            if (sameColour(bg[size_t(i)], pageColour_)) continue;
+            const int x = x0 + i;
+            if (!hid(top, x, y)) {
+              ++seenT;
+              offT += sameColour(at(top, x, y), pageColour_);
+            }
+            if (!hid(bot, x, y)) {
+              ++seenB;
+              offB += sameColour(at(bot, x, y), pageColour_);
+            }
+          }
+          if (seenT >= P && seenB >= P && 4 * offT >= 3 * seenT && 4 * offB >= 3 * seenB) marginTop = y;
+          else break;
+        }
+        if (H - marginTop >= kStaticGroundRows && marginTop > y0) {
+          pane.foot = marginTop;
+          // If a pinned bottom widget (e.g. a composer input on the pane's own
+          // ground, above a thin padding strip) sits directly above the outer
+          // margin, start the foot at its top so the composer renders once at
+          // the bottom of the taller pane (#2510).
+          const int maxPad = std::max(2 * BR, H / 32);
+          int pad = 0, y = marginTop - 1;
+          while (y > y0 && pad < maxPad && pane.plainBot[size_t(y)] == 1) {
+            --y;
+            ++pad;
+          }
+          if (y > y0 && pane.plainBot[size_t(y)] == 0) {
+            const int r = y / BR;
+            int feet = 0;
+            for (int c = c0; c < c1; ++c) feet += anchored[size_t(r) * C + c] == 2;
+            if (feet >= need) {
+              const int maxWidget = std::max(6 * BR, H / 8);
+              int wTop = y;
+              while (wTop > y0 && marginTop - wTop < maxWidget && pane.plainBot[size_t(wTop - 1)] == 0) --wTop;
+              if (wTop > y0 && pane.plainBot[size_t(wTop - 1)] == 1) pane.foot = wTop;
+            }
+          }
+        }
       }
     }
     pane.c0 = c0;
@@ -5891,7 +6289,7 @@ TrackTotals ScrollTracker::finish() {
   // of a bar's row the page's row was passing, and one from outside the page's
   // area was drawn flat in the cell's commonest colour, the pane's.
   std::vector<uint64_t> fromFrames;
-  if (!staticOff_ && !staticCols_.empty() && int(staticCols_.size()) != C) {
+  if (!staticOff_ && !watchCols_.empty() && int(watchCols_.size()) != C) {
     const int words = store_->words;
     store_->ensure(top_, bottom_);
     fromFrames.assign(size_t(bottom_ - top_) * size_t(words), 0);

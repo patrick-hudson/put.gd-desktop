@@ -3487,6 +3487,513 @@ void testPlayingVideo() {
   }
 }
 
+void testSnapVideoFeed() {
+  std::printf("\n[snap-video] snap-scrolling playing video feeds (#2510)\n");
+
+  const uint32_t kDarkBg = 0x0F0F0Fu;
+  const uint32_t kDrawerBg = 0x212121u;
+  const uint32_t kDrawerBorder = 0x3A3A3Au;
+  const uint32_t kDeskBase = 0x8E6C4Cu;
+
+  // Render one Shorts-like card into `dst` at `docY0..docY0+cardH`, `x0..x1`.
+  // Upper half: Venetian blinds + animated bars; lower half: smooth brown desk
+  // gradient + textured mug + burnt-in caption + action pills.
+  const auto paintCard = [&](Image& dst, int viewTop, int cardIdx, int docY0, int cardH, int x0, int x1, int tick) {
+    const int V = dst.h;
+    const int y0 = std::max(0, docY0 - viewTop);
+    const int y1 = std::min(V, docY0 + cardH - viewTop);
+    if (y0 >= y1) return;
+    const int cw = x1 - x0;
+    const int deskStart = cardH / 2 + 24;
+    const int deskEnd = cardH - 56;
+    for (int y = y0; y < y1; ++y) {
+      const int relY = viewTop + y - docY0;
+      for (int x = x0; x < x1; ++x) {
+        const int relX = x - x0;
+        uint32_t col = 0x181818u;
+        if (relY < 4 || relY >= cardH - 4 || relX < 4 || relX >= cw - 4) {
+          col = 0x2C2C34u;  // crisp card border
+        } else if (relY < deskStart) {
+          // Venetian blinds background + non-translating playing video subject
+          // (large-scale changing regions + lighting shifts, like real video).
+          const bool slat = ((relY + cardIdx * 5) % 14) < 7;
+          const int baseR = slat ? (140 + (cardIdx * 23) % 50) : (64 + (cardIdx * 17) % 40);
+          const int baseG = slat ? (132 + (cardIdx * 31) % 50) : (58 + (cardIdx * 19) % 40);
+          const int baseB = slat ? (122 + (cardIdx * 13) % 50) : (52 + (cardIdx * 29) % 40);
+          if (relX >= 40 && relX < cw - 48 && relY >= 24 && relY < deskStart - 16) {
+            const uint32_t h = uint32_t(((relX / 32) + 1) * 2654435761u ^ ((relY / 32) + 1) * 2246822519u ^
+                                        uint32_t((tick + 1) * 3266489917u) ^ uint32_t((cardIdx + 1) * 668265263u));
+            const int r = 40 + int((h >> 16) % 180u);
+            const int g = 40 + int((h >> 8) % 180u);
+            const int b = 40 + int(h % 180u);
+            col = (uint32_t(r) << 16) | (uint32_t(g) << 8) | uint32_t(b);
+          } else {
+            col = (uint32_t(baseR) << 16) | (uint32_t(baseG) << 8) | uint32_t(baseB);
+          }
+        } else if (relY < deskEnd) {
+          // Smooth brown desk (low texture, far from #0f0f0f) with a textured mug in the middle.
+          const int dr = 136 + ((relX * 18) / std::max(1, cw)) + cardIdx * 5;
+          const int dg = 102 + ((relY - deskStart) * 14) / std::max(1, deskEnd - deskStart);
+          const int db = 72 + ((relX + relY) % 3);
+          col = (uint32_t(std::clamp(dr, 32, 220)) << 16) | (uint32_t(std::clamp(dg, 32, 200)) << 8) |
+                uint32_t(std::clamp(db, 32, 180));
+          if (relX >= cw / 3 && relX < cw / 3 + 72 && relY >= deskStart + 40 && relY < deskStart + 136) {
+            const uint32_t mh = uint32_t(((relX - cw / 3) / 4 + 1) * 2654435761u ^
+                                         ((relY - deskStart) / 4 + 1) * 2246822519u ^ uint32_t((cardIdx + 1) * 97531u));
+            const int mr = 70 + int((mh >> 16) % 130u);
+            const int mg = 90 + int((mh >> 8) % 130u);
+            const int mb = 110 + int(mh % 130u);
+            col = (uint32_t(mr) << 16) | (uint32_t(mg) << 8) | uint32_t(mb);
+          }
+        } else {
+          // Static burnt-in caption strip at the bottom of the card.
+          col = 0x1E2028u;
+        }
+        dst.at(x, y) = col;
+      }
+    }
+    // Static per-card title/caption text painted AFTER the background fill so
+    // lower glyph rows are not overwritten by subsequent background rows.
+    for (const int relRow : {cardH - 48, cardH - 32, cardH - 16}) {
+      const int sy = docY0 + relRow - viewTop;
+      if (sy >= 0 && sy + 10 <= V) {
+        Rng crng(5000 + uint64_t(cardIdx) * 131 + uint64_t(relRow));
+        drawTextLine(dst, sy, x0 + 16, x1 - 56, crng, 0xF0F0F0u);
+      }
+    }
+    // Right-side static Shorts action pills inside the card.
+    for (int pill = 0; pill < 4; ++pill) {
+      const int py0 = docY0 + cardH - 220 + pill * 42 - viewTop;
+      const int py1 = py0 + 24;
+      for (int y = std::max(0, py0); y < std::min(V, py1); ++y)
+        for (int x = x1 - 36; x < x1 - 12; ++x) dst.at(x, y) = 0xD8DCE4u;
+    }
+  };
+
+  // 1. Wide YouTube-Shorts scene with unpinned #0f0f0f top bar left half,
+  // playing stacked cards (blinds + smooth brown desk), and independent #212121
+  // Comments drawer that swaps comments per card + bottom input box + 16 px outer margin.
+  {
+    const int W = 960, V = 680;
+    const int topBarH = 28;
+    const int cardX0 = 240, cardX1 = 600, cardH = 624, cardGap = 16, stride = cardH + cardGap;
+    const int drX0 = 664, drX1 = 928, drY0 = 32, drY1 = V - 16;  // 16 px #0f0f0f bottom margin
+    const int numCards = 3;
+
+    const auto renderFrame = [&](int pos, int tick) {
+      Image f(W, V, kDarkBg);
+      for (int c = 0; c < numCards; ++c)
+        paintCard(f, pos, c, topBarH + c * stride, cardH, cardX0, cardX1, tick);
+      // Pinned top bar: left [0, 240) is flat #0f0f0f (unpinned!), middle has search box, right has icons.
+      for (int y = 0; y < topBarH; ++y)
+        for (int x = 0; x < W; ++x) f.at(x, y) = kDarkBg;
+      for (int y = 4; y < topBarH - 4; ++y)
+        for (int x = 256; x < 584; ++x)
+          f.at(x, y) = (y == 4 || y == topBarH - 5 || x == 256 || x == 583) ? 0x383838u : 0x121212u;
+      Rng topRng(8101);
+      drawTextLine(f, 10, 272, 440, topRng, 0xAAAAAAu);
+      for (int y = 6; y < topBarH - 6; ++y)
+        for (int x = 860; x < 928; ++x) f.at(x, y) = ((x / 16) % 2) ? 0x2A2A2Au : 0x505050u;
+
+      // Independent Comments drawer: swaps comments depending on active card.
+      const int activeCard = std::clamp((pos + stride / 2) / stride, 0, numCards - 1);
+      for (int y = drY0; y < drY1; ++y)
+        for (int x = drX0; x < drX1; ++x)
+          f.at(x, y) = (y == drY0 || y == drY1 - 1 || x == drX0 || x == drX1 - 1) ? kDrawerBorder : kDrawerBg;
+      // Drawer header ("Comments 1.2K")
+      Rng hdrRng(8200);
+      drawTextLine(f, drY0 + 14, drX0 + 16, drX0 + 152, hdrRng, 0xF0F0F0u);
+      for (int x = drX0 + 1; x < drX1 - 1; ++x) f.at(x, drY0 + 40) = kDrawerBorder;
+      // Card-specific comments body (changes when activeCard switches).
+      Rng bodyRng(8300 + uint64_t(activeCard) * 997);
+      for (int y = drY0 + 56; y + 10 < drY1 - 56; y += 22)
+        drawTextLine(f, y, drX0 + 16, drX1 - 20, bodyRng, 0xD8D8D8u);
+      // Drawer footer ("Add a comment..." input box + 10 px plain #212121 padding below it).
+      const int footTop = drY1 - 44;
+      for (int x = drX0 + 1; x < drX1 - 1; ++x) f.at(x, footTop) = kDrawerBorder;
+      for (int y = footTop + 10; y < footTop + 32; ++y)
+        for (int x = drX0 + 16; x < drX1 - 16; ++x)
+          f.at(x, y) = (y == footTop + 31) ? 0x606060u : kDrawerBg;
+      Rng footRng(8400);
+      drawTextLine(f, footTop + 14, drX0 + 20, drX0 + 176, footRng, 0xB0B0B0u);
+      return f;
+    };
+
+    // Realistic eased CSS snap scroll across 3 cards with holding pauses at each card.
+    std::vector<int> pos;
+    for (int i = 0; i < 6; ++i) pos.push_back(0);
+    for (int c = 0; c < numCards - 1; ++c) {
+      const int p0 = c * stride;
+      const int p1 = (c + 1) * stride;
+      static constexpr double kEase[10] = {0.06, 0.16, 0.30, 0.48, 0.66, 0.80, 0.90, 0.96, 0.99, 1.0};
+      for (double u : kEase) pos.push_back(p0 + int(std::lround((p1 - p0) * u)));
+      for (int i = 0; i < 8; ++i) pos.push_back(p1);
+    }
+
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    int wrong = 0, lostFrames = 0;
+    std::string firstWrong;
+    for (size_t i = 0; i < pos.size(); ++i) {
+      const Image f = renderFrame(pos[i], int(i));
+      const TrackResult t = tracker.addFrame(f.view(), {}, int64_t(i) * 16);
+      if (t.status == TrackStatus::Placed && t.position != pos[i]) {
+        if (firstWrong.empty()) firstWrong = fmt(" [f%zu want %d got %lld]", i, pos[i], t.position);
+        ++wrong;
+      }
+      if (t.state == TrackState::Lost) ++lostFrames;
+    }
+    const TrackTotals tot = tracker.finish();
+    const std::vector<uint8_t> img = canvas.image(tot.top, tot.bottom);
+    const long long outH = tot.bottom - tot.top;
+    const auto pxAt = [&](int x, long long y) {
+      uint32_t v = 0;
+      std::memcpy(&v, &img[(size_t(y) * W + x) * 4], 4);
+      return v & 0xFFFFFFu;
+    };
+
+    // Check 1: zero #0f0f0f black holes in Card 1's blinds and smooth brown desk.
+    long long card1DarkHoles = 0;
+    const int c1DocY0 = topBarH + stride;
+    for (int y = c1DocY0 + 8; y < c1DocY0 + cardH - 60 && y < outH; ++y)
+      for (int x = cardX0 + 8; x < cardX1 - 8; ++x)
+        if (pxAt(x, y) == kDarkBg) ++card1DarkHoles;
+
+    // Check 2: Comments drawer middle [V, outH - V] has zero #0f0f0f void, clean #212121 interior,
+    // intact left/right borders, and no duplicated "Add a comment..." footer in the middle.
+    long long drawerDarkVoid = 0, drawerNonBgMiddle = 0, drawerBorderBroken = 0;
+    for (long long y = V + 8; y < outH - V - 8; ++y) {
+      if (pxAt(drX0, y) != kDrawerBorder || pxAt(drX1 - 1, y) != kDrawerBorder) ++drawerBorderBroken;
+      for (int x = drX0 + 4; x < drX1 - 4; ++x) {
+        const uint32_t c = pxAt(x, y);
+        if (c == kDarkBg) ++drawerDarkVoid;
+        if (c != kDrawerBg) ++drawerNonBgMiddle;
+      }
+    }
+    // Check 3: Bottom 16 px outer margin below drawer is preserved at the bottom.
+    long long bottomMarginWrong = 0;
+    for (long long y = outH - 14; y < outH; ++y)
+      for (int x = drX0 + 4; x < drX1 - 4; ++x)
+        if (pxAt(x, y) != kDarkBg) ++bottomMarginWrong;
+
+    const long long expectH = static_cast<long long>((numCards - 1) * stride + V);
+    report("wide Shorts feed: clean cards, intact drawer, zero black holes",
+           wrong == 0 && lostFrames == 0 && outH == expectH && card1DarkHoles == 0 &&
+               drawerDarkVoid == 0 && drawerNonBgMiddle == 0 && drawerBorderBroken == 0 && bottomMarginWrong == 0,
+           fmt("h %lld/%lld, wrong %d%s, lost %d, card1Holes %lld, drVoid %lld, drNonBg %lld, drBorder %lld, botMargin %lld",
+               outH, expectH, wrong, firstWrong.c_str(), lostFrames, card1DarkHoles, drawerDarkVoid, drawerNonBgMiddle,
+               drawerBorderBroken, bottomMarginWrong));
+  }
+
+  // 2. Narrow card-only Shorts feed (no Comments drawer; video fills ~77% of viewport).
+  {
+    const int W = 480, V = 680;
+    const int topBarH = 28;
+    const int cardX0 = 56, cardX1 = 424, cardH = 624, cardGap = 16, stride = cardH + cardGap;
+    const int numCards = 3;
+    const auto renderFrame = [&](int pos, int tick) {
+      Image f(W, V, kDarkBg);
+      for (int c = 0; c < numCards; ++c)
+        paintCard(f, pos, c, topBarH + c * stride, cardH, cardX0, cardX1, tick);
+      for (int y = 0; y < topBarH; ++y)
+        for (int x = 0; x < W; ++x) f.at(x, y) = kDarkBg;
+      for (int y = 4; y < topBarH - 4; ++y)
+        for (int x = 120; x < 360; ++x)
+          f.at(x, y) = (y == 4 || y == topBarH - 5 || x == 120 || x == 359) ? 0x383838u : 0x121212u;
+      return f;
+    };
+    std::vector<int> pos;
+    for (int i = 0; i < 6; ++i) pos.push_back(0);
+    for (int c = 0; c < numCards - 1; ++c) {
+      const int p0 = c * stride;
+      const int p1 = (c + 1) * stride;
+      static constexpr double kEase[10] = {0.06, 0.16, 0.30, 0.48, 0.66, 0.80, 0.90, 0.96, 0.99, 1.0};
+      for (double u : kEase) pos.push_back(p0 + int(std::lround((p1 - p0) * u)));
+      for (int i = 0; i < 8; ++i) pos.push_back(p1);
+    }
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    int wrong = 0, lostFrames = 0;
+    std::string firstWrong;
+    for (size_t i = 0; i < pos.size(); ++i) {
+      const Image f = renderFrame(pos[i], int(i));
+      const TrackResult t = tracker.addFrame(f.view(), {}, int64_t(i) * 16);
+      if (t.status == TrackStatus::Placed && t.position != pos[i]) {
+        if (firstWrong.empty()) firstWrong = fmt(" [f%zu want %d got %lld]", i, pos[i], t.position);
+        ++wrong;
+      }
+      if (t.state == TrackState::Lost) ++lostFrames;
+    }
+    const TrackTotals tot = tracker.finish();
+    const std::vector<uint8_t> img = canvas.image(tot.top, tot.bottom);
+    const long long outH = tot.bottom - tot.top;
+    long long deskDarkHoles = 0;
+    const int c1DocY0 = topBarH + stride;
+    for (int y = c1DocY0 + 8; y < c1DocY0 + cardH - 60 && y < outH; ++y)
+      for (int x = cardX0 + 8; x < cardX1 - 8; ++x) {
+        uint32_t v = 0;
+        std::memcpy(&v, &img[(size_t(y) * W + x) * 4], 4);
+        if ((v & 0xFFFFFFu) == kDarkBg) ++deskDarkHoles;
+      }
+    const long long expectH = static_cast<long long>((numCards - 1) * stride + V);
+    report("narrow card-only Shorts feed: tracks smoothly without black holes",
+           wrong == 0 && lostFrames == 0 && outH == expectH && deskDarkHoles == 0,
+           fmt("h %lld/%lld, wrong %d%s, lost %d, holes %lld", outH, expectH, wrong, firstWrong.c_str(), lostFrames, deskDarkHoles));
+  }
+
+  // 3. Narrow-overlap fallback (56 px overlap < sliverRows=77 on V=960):
+  // places cleanly on unique content, and stays Skipped on a repeating table.
+  {
+    const int W = 480, V = 960;
+    DocSpec ds;
+    ds.seed = 2510;
+    ds.width = W;
+    ds.viewport = V;
+    ds.flatFactor = 0;
+    ds.tableFactor = 0;
+    ds.noiseFactor = 0;
+    ds.gradientFactor = 0;
+    ds.blankFactor = 0;
+    ds.paragraphsPerGap = 12;
+    const Document doc = makeDocument(ds);
+    SceneSpec ss;
+    ss.width = W;
+    ss.height = V;
+    const Scene scene(doc.img, ss);
+    // Step down normally, then snap forward by 904 px leaving only 56 px overlap (< sliverRows=77).
+    const std::vector<int> pos{0, 40, 80, 120, 1024, 1064, 1968, 2008};
+    const Played r = play(scene, pos);
+    const bool snapped1 = r.results.size() > 4 && r.results[4].status == TrackStatus::Placed && r.results[4].position == 1024;
+    const bool snapped2 = r.results.size() > 6 && r.results[6].status == TrackStatus::Placed && r.results[6].position == 1968;
+    int firstBad = 0;
+    const long long bad = differing(r, pageRows(doc.img, 0, int(r.totals.bottom), W), {}, 0, &firstBad);
+    report("narrow-overlap snap (56 px < 77 px sliver) places unique page cleanly",
+           snapped1 && snapped2 && r.wrong == 0 && bad == 0,
+           counts(r) + fmt(", snap1 %d (why %d), snap2 %d, %lld px differ (row %d)", int(snapped1),
+                           int(r.results.size() > 4 ? r.results[4].reason : SkipReason::None), int(snapped2), bad, firstBad));
+
+    // Repeating table safety check: 56 px overlap of identical table rows must NOT guess.
+    Image rep(W, 2800, 0xF5F5F5u);
+    Rng trng(2511);
+    Image tile(W, 24, 0xF5F5F5u);
+    for (int x = 16; x < W - 16; ++x) tile.at(x, 0) = 0xD0D4DCu;
+    drawTextLine(tile, 8, 24, W - 24, trng, 0x202430u);
+    for (int y = 0; y < rep.h; ++y)
+      std::memcpy(&rep.px[size_t(y) * W], tile.row(y % tile.h), size_t(W) * 4);
+    const Scene repScene(rep, ss);
+    const std::vector<int> repPos{0, 24, 48, 952};  // 952 - 48 = 904 -> 56 px repeating overlap
+    const Played rr = play(repScene, repPos);
+    const bool safeSkip = rr.results.size() > 3 && rr.results[3].status == TrackStatus::Skipped;
+    report("narrow-overlap fallback refuses ambiguous repeating table",
+           safeSkip && rr.wrong == 0,
+           counts(rr) + fmt(", snapStatus %d", int(rr.results.size() > 3 ? rr.results[3].status : TrackStatus::Skipped)));
+  }
+
+  // 4. Recovery after Lost onto a playing Shorts card whose video advanced by 30 frames.
+  {
+    const int W = 480, V = 680;
+    const int topBarH = 28;
+    const int cardX0 = 56, cardX1 = 424, cardH = 624, cardGap = 16, stride = cardH + cardGap;
+    const auto renderFrame = [&](int pos, int tick) {
+      Image f(W, V, kDarkBg);
+      for (int c = 0; c < 4; ++c)
+        paintCard(f, pos, c, topBarH + c * stride, cardH, cardX0, cardX1, tick);
+      return f;
+    };
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    int wrong = 0, recovered = 0;
+    bool wasLost = false;
+    int tick = 0;
+    // Establish Card 0 and scroll slightly down so Card 0 + gap are stored.
+    for (int p : {0, 0, 40, 80, 120}) {
+      const int curTick = tick++;
+      const TrackResult t = tracker.addFrame(renderFrame(p, curTick).view(), {}, int64_t(curTick) * 16);
+      if (t.status == TrackStatus::Placed && t.position != p) ++wrong;
+    }
+    // Jump far past viewport for 5 frames so tracker enters Lost.
+    for (int k = 0; k < 5; ++k) {
+      const int curTick = tick++;
+      const TrackResult t = tracker.addFrame(renderFrame(1900 + k * 20, curTick).view(), {}, int64_t(curTick) * 16);
+      if (t.state == TrackState::Lost) wasLost = true;
+    }
+    // Advance video by 30 frames and return onto stored Card 0 (p = 40..100).
+    tick += 30;
+    int placedBack = 0;
+    for (int p : {40, 60, 80, 100}) {
+      const int curTick = tick++;
+      const TrackResult t = tracker.addFrame(renderFrame(p, curTick).view(), {}, int64_t(curTick) * 16);
+      if (t.status == TrackStatus::Placed) {
+        ++placedBack;
+        if (t.recovered) ++recovered;
+        if (t.position != p) ++wrong;
+      }
+    }
+    (void)kDeskBase;
+    report("recovering from Lost onto a playing Shorts card after video advanced",
+           wasLost && recovered > 0 && placedBack >= 2 && wrong == 0,
+           fmt("wasLost %d, recovered %d, placedBack %d/4, wrong %d", int(wasLost), recovered, placedBack, wrong));
+  }
+
+  // 5. Large-step snap over a playing video card under an unpinned #0f0f0f top
+  // bar left of the search box: snapshotDynamic must never stamp the flat top
+  // bar over dynamic video rows, and periodic blinds must not double the card.
+  {
+    const int W = 480, V = 680;
+    const int topBarH = 28;
+    const int cardX0 = 56, cardX1 = 424, cardH = 624, cardGap = 16, stride = cardH + cardGap;
+    const auto renderFrame = [&](int pos, int tick) {
+      Image f(W, V, kDarkBg);
+      for (int c = 0; c < 3; ++c)
+        paintCard(f, pos, c, topBarH + c * stride, cardH, cardX0, cardX1, tick);
+      // Top bar: flat #0f0f0f on the left [0, 180) (unpinned!), pinned search box [180, 400).
+      for (int y = 0; y < topBarH; ++y)
+        for (int x = 0; x < W; ++x) f.at(x, y) = kDarkBg;
+      for (int y = 4; y < topBarH - 4; ++y)
+        for (int x = 180; x < 400; ++x)
+          f.at(x, y) = (y == 4 || y == topBarH - 5 || x == 180 || x == 399) ? 0x383838u : 0x121212u;
+      Rng topRng(2515);
+      drawTextLine(f, 10, 192, 340, topRng, 0xAAAAAAu);
+      return f;
+    };
+    // Fast 4-step snaps (~160-240 px/frame) where dynamic video passes under y=0..28.
+    const std::vector<int> pos{0, 0, 0, 0, 160, 380, 560, 640, 640, 640, 820, 1040, 1200, 1280, 1280, 1280};
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    int wrong = 0, lostFrames = 0;
+    for (size_t i = 0; i < pos.size(); ++i) {
+      const TrackResult t = tracker.addFrame(renderFrame(pos[i], int(i)).view(), {}, int64_t(i) * 40);
+      if (t.status == TrackStatus::Placed && t.position != pos[i]) ++wrong;
+      if (t.state == TrackState::Lost) ++lostFrames;
+    }
+    const TrackTotals tot = tracker.finish();
+    const std::vector<uint8_t> img = canvas.image(tot.top, tot.bottom);
+    const long long outH = tot.bottom - tot.top;
+    long long topBarStamps = 0;
+    for (int card = 1; card <= 2; ++card) {
+      const int cy0 = topBarH + card * stride;
+      for (int y = cy0 + 8; y < cy0 + cardH - 60 && y < outH; ++y)
+        for (int x = cardX0 + 8; x < cardX1 - 8; ++x) {
+          uint32_t v = 0;
+          std::memcpy(&v, &img[(size_t(y) * W + x) * 4], 4);
+          if ((v & 0xFFFFFFu) == kDarkBg) ++topBarStamps;
+        }
+    }
+    const long long expectH = static_cast<long long>(2 * stride + V);
+    report("fast snap under unpinned #0f0f0f top bar: zero black patches or doubling",
+           wrong == 0 && lostFrames == 0 && outH == expectH && topBarStamps == 0,
+           fmt("h %lld/%lld, wrong %d, lost %d, topBarStamps %lld", outH, expectH, wrong, lostFrames, topBarStamps));
+  }
+
+  // 6. Fixed animated floating player with 48 px of plain padding above and
+  // below its moving pixels over a scrolling article: must still pin across
+  // the plain padding without smearing animated pixels into the article body
+  // (#2510).
+  {
+    const int W = 480, V = 400;
+    const Document doc = plainPage(2516, W, V);
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    int wrong = 0;
+    std::vector<int> pos{0};
+    while (pos.back() < doc.img.h - V) pos.push_back(std::min(doc.img.h - V, pos.back() + 20));
+    for (size_t i = 0; i < pos.size(); ++i) {
+      Image f(W, V);
+      for (int y = 0; y < V; ++y)
+        std::memcpy(&f.px[size_t(y) * W], doc.img.row(pos[i] + y), size_t(W) * 4);
+      // Fixed player at x = [280, 440): 48 px plain padding at y = [112, 160)
+      // and y = [224, 272), textured animated core at y = [160, 224).
+      for (int y = 112; y < 272; ++y)
+        for (int x = 280; x < 440; ++x) f.at(x, y) = kBg;
+      Rng adRng(25161 + i * 7919);
+      const uint32_t bg = (uint32_t(adRng.range(20, 90)) << 16) | (uint32_t(adRng.range(20, 90)) << 8) | uint32_t(adRng.range(40, 120));
+      const uint32_t fg = (uint32_t(adRng.range(180, 250)) << 16) | (uint32_t(adRng.range(180, 250)) << 8) | uint32_t(adRng.range(160, 240));
+      for (int y = 160; y < 224; ++y)
+        for (int x = 288; x < 432; ++x) f.at(x, y) = bg;
+      for (int y = 164; y + 8 <= 222; y += 12) drawTextLine(f, y, 288, 432, adRng, fg);
+      const TrackResult t = tracker.addFrame(f.view(), {}, int64_t(i) * 30);
+      if (t.status == TrackStatus::Placed && t.position != pos[i]) ++wrong;
+    }
+    const TrackTotals tot = tracker.finish();
+    const std::vector<uint8_t> img = canvas.image(tot.top, tot.bottom);
+    // After the bounded pinning window (2 * V + 160 = 960), zero animated
+    // player pixels may leak into the remaining ~2400 rows of the body.
+    long long leakedAnim = 0;
+    int firstBadY = -1, lastBadY = -1;
+    for (int y = 2 * V + 160; y < doc.img.h - V; ++y)
+      for (int x = 288; x < 432; ++x) {
+        uint32_t got = 0;
+        std::memcpy(&got, &img[(size_t(y) * W + x) * 4], 4);
+        const uint32_t rgb = got & 0xFFFFFFu;
+        const uint32_t want = doc.img.at(x, y) & 0xFFFFFFu;
+        if (rgb != want && rgb != (kBg & 0xFFFFFFu)) {
+          ++leakedAnim;
+          if (firstBadY < 0) firstBadY = y;
+          lastBadY = y;
+        }
+      }
+    report("fixed animated player with 48-px plain padding still pins cleanly",
+           wrong == 0 && tot.pinnedRegions > 0 && tot.bottom == doc.img.h && leakedAnim == 0,
+           fmt("h %lld/%d, pinned %d, wrong %d, leakedAnim %lld (y %d..%d)", tot.bottom - tot.top, doc.img.h,
+               tot.pinnedRegions, wrong, leakedAnim, firstBadY, lastBadY));
+  }
+
+  // 7. While Lost, a foreign animated card whose static caption differs in ~12%
+  // of cells from stored Card 0 (which was stored paused with no dynamic bands)
+  // must neither falsely recover onto Card 0 nor mark Card 0's bands dynamic.
+  {
+    const int W = 480, V = 680;
+    const int topBarH = 28;
+    const int cardX0 = 56, cardX1 = 424, cardH = 624, cardGap = 16, stride = cardH + cardGap;
+    const auto renderCard = [&](int pos, int tick, bool animWholeVideo, bool foreignCaption) {
+      Image f(W, V, kDarkBg);
+      for (int c = 0; c < 4; ++c)
+        paintCard(f, pos, c, topBarH + c * stride, cardH, cardX0, cardX1, tick);
+      if (animWholeVideo) {
+        // Animate the whole video viewport of Card 0 so storeUnexp fires.
+        const int y0 = std::max(0, topBarH - pos + 8);
+        const int y1 = std::min(V, topBarH - pos + cardH - 64);
+        Rng vrng(99001 + uint64_t(tick) * 7919);
+        for (int y = y0; y < y1; y += 8) drawTextLine(f, y, cardX0 + 8, cardX1 - 44, vrng, 0xE0C880u);
+      }
+      if (foreignCaption) {
+        // Alter ~12% of the remaining static caption/action area on Card 0 so
+        // cellsKept lands around ~0.88 (above the old 0.85, below recoverCells 0.95).
+        const int yBase = topBarH - pos + cardH - 56;
+        for (int y = std::max(0, yBase); y < std::min(V, yBase + 44); ++y)
+          for (int x = cardX0 + 16; x < cardX0 + 260; ++x)
+            f.at(x, y) = ((x + y) & 2) ? 0xF0D040u : 0x301848u;
+      }
+      return f;
+    };
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    int wrong = 0;
+    bool wasLost = false;
+    int tick = 0;
+    // Store Card 0 while paused (tick = 0) so no bands are marked dynamic yet.
+    for (int p : {0, 40, 80, 120}) {
+      const TrackResult t = tracker.addFrame(renderCard(p, 0, false, false).view(), {}, int64_t(tick++) * 16);
+      if (t.status == TrackStatus::Placed && t.position != p) ++wrong;
+    }
+    for (int k = 0; k < 5; ++k) {
+      const int curTick = tick++;
+      const TrackResult t = tracker.addFrame(renderCard(1900 + k * 20, curTick, false, false).view(), {}, int64_t(curTick) * 16);
+      if (t.state == TrackState::Lost) wasLost = true;
+    }
+    tick += 30;
+    int foreignPlaced = 0;
+    for (int k = 0; k < 4; ++k) {
+      const int curTick = tick++;
+      const TrackResult t = tracker.addFrame(renderCard(60, curTick, true, true).view(), {}, int64_t(curTick) * 16);
+      if (t.status == TrackStatus::Placed) ++foreignPlaced;
+    }
+    report("Lost refuses near-match foreign animated card (~88% caption overlap)",
+           wasLost && foreignPlaced == 0 && wrong == 0,
+           fmt("wasLost %d, foreignPlaced %d/4, wrong %d", int(wasLost), foreignPlaced, wrong));
+  }
+}
+
 int main() {
   testOffsets();
   testPinned();
@@ -3507,6 +4014,7 @@ int main() {
   testBorderedHeaderEdgeRow();
   testPlayingVideo();
   testLostWindow();
+  testSnapVideoFeed();
   std::printf("\n%d passed, %d failed\n", g_pass, g_fail);
   return g_fail == 0 ? 0 : 1;
 }

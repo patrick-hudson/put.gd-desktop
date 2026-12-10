@@ -406,7 +406,7 @@ class ScrollTracker {
   void storeCellTally(const Signature& cur, long long pos, const std::vector<uint16_t>& sigs, const std::vector<uint8_t>& have,
                       long long from, Tally& t) const;
   void judge(Candidate& c, const Tally& bands, const Tally& cells, int y0, int y1,
-             bool allowAllMovingCols = false) const;
+             bool allowAllMovingCols = false, int minOverlapOverride = -1) const;
   bool stillTile(size_t i) const;
   bool boxed(const Candidate& c) const;
   int texturedRowCount(const Signature& sig) const;
@@ -414,6 +414,7 @@ class ScrollTracker {
                      const std::vector<uint16_t>& incl) const;
   void searchPass(const Signature& cur, const Signature& ref, int expected, const std::vector<uint16_t>& incl,
                   std::vector<Candidate>& out, double floorOverride = -1.0) const;
+  std::vector<Candidate> searchNarrowOverlap(const Signature& cur, const Signature& ref, int expected) const;
   double storeCoarseShare(const Signature& cur, long long pos, double abortBelow) const;
   std::vector<int> pickPeaks(const std::vector<float>& coarse, double floor, long long center) const;
   // redrawn: not still, yet the same picture drawn anew in place (see kRedrawTolerance).
@@ -436,6 +437,7 @@ class ScrollTracker {
   bool lookAlike(const Signature& cur, long long pos, const std::vector<long long>& known) const;
   double wholeCells(const Signature& cur, const Signature& ref, int d) const;
   double selfRepeat(const Signature& sig, int y0, int y1, long long sigPos) const;
+  bool repeatingMatch(const Signature& cur, const Candidate& c) const;
   // Frames skipped since the last placed frame (a frame that only stood
   // still while nothing was proved does not end the count).
   int skipsSincePlaced_ = 0;
@@ -498,11 +500,14 @@ class ScrollTracker {
   void drawStaticColumns(const std::vector<uint8_t>& anchored, const std::vector<uint64_t>& fromFrames);
   std::vector<int> staticCols_;         // the cell columns still static, ascending
   std::vector<uint8_t> isStatic_;       // the same per cell column
-  std::vector<std::pair<int, int>> staticRuns_;  // the same as runs [first, past the last)
-  std::vector<std::pair<int, int>> trackRuns_;   // those runs with the cell on either side: what is watched
+  std::vector<int> watchCols_;          // columns still watched for pane/arrival (static or persistent non-page pane)
+  std::vector<uint8_t> isWatched_;      // the same per cell column
+  std::vector<std::pair<int, int>> staticRuns_;  // staticCols_ as runs [first, past)
+  std::vector<std::pair<int, int>> watchRuns_;   // watchCols_ as runs [first, past)
+  std::vector<std::pair<int, int>> trackRuns_;   // watchRuns_ with the cell on either side: what is watched
   void staticRuns();
   std::vector<uint32_t> colChanged_;    // per cell column: its cells that ever changed
-  std::vector<uint8_t> colArrived_;     // per cell column: the page's step brought something to it
+  std::vector<uint32_t> colArrived_;    // per cell column: count of cells the page's step brought to it
   std::vector<int> stepsSeen_;          // the distinct distances the page moved between placed frames (the first 16)
   std::vector<uint8_t> everChanged_;    // per frame row and cell: it changed in some placed pair
   std::vector<uint8_t> staticPx_;       // the last placed frame's pixels in the watched columns
