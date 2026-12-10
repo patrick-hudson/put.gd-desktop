@@ -1290,14 +1290,78 @@ void testSnapVideoSession() {
     const SessionStats st = session.stats();
     const long long outH = st.bottom - st.top;
     const bool reachedEnd = end == SessionEnd::PageEnd && outH >= doc.img.h - 40;
-    const bool toTopFast = !fromTop || (leftToTopAt >= 0 && leftToTopAt < 8000);
+    const bool toTopFast = !fromTop || (st.topReached && leftToTopAt >= 0 && leftToTopAt < 12000);
     report(label, reachedEnd && !sawLost && toTopFast,
-           fmt("%s, h %lld/%d, placed %d skipped %d, lost %d, toTop %lld ms, %.0f px/notch",
-               toString(end), outH, doc.img.h, st.placed, st.skipped, int(sawLost), (long long)leftToTopAt, st.pxPerNotch));
+           fmt("%s, topReached %d, h %lld/%d, placed %d skipped %d, lost %d, toTop %lld ms, %.0f px/notch",
+               toString(end), int(st.topReached), outH, doc.img.h, st.placed, st.skipped, int(sawLost),
+               (long long)leftToTopAt, st.pxPerNotch));
   };
   runCase("snap-sized playing-video feed auto-scrolls to end without Lost", false, 0);
   runCase("fromTop at top with playing video confirms top without timeout", true, 0);
   runCase("fromTop scrolled down with playing video returns to top and finishes", true, 680);
+
+  // Regression for Sol S1 (#2510): continuous upward movement lasting past
+  // stepTimeoutMs with static side margins (both flat blank margins and a
+  // textured static sidebar) must never be mistaken for stationary video or
+  // falsely confirm topReached partway down the page.
+  for (const bool texturedSidebar : {false, true}) {
+    Image marginDoc = doc.img;
+    for (int y = 0; y < marginDoc.h; ++y) {
+      for (int x = 0; x < 72; ++x) marginDoc.at(x, y) = 0xF5F5F5u;
+      for (int x = W - 72; x < W; ++x) marginDoc.at(x, y) = 0xF5F5F5u;
+    }
+    struct StaticMarginFrames final : putgd::record::RunFrames {
+      FakeApp& app;
+      bool textured;
+      Image buf;
+      StaticMarginFrames(FakeApp& a, bool tex) : app(a), textured(tex), buf(W, H) {}
+      std::optional<putgd::record::RunFrame> wrap(std::optional<putgd::record::RunFrame> f) {
+        if (!f) return std::nullopt;
+        for (int y = 0; y < H; ++y) std::memcpy(&buf.px[size_t(y) * W], f->view.row(y), size_t(W) * 4);
+        if (textured) {
+          for (int y = 0; y < H; ++y) {
+            const uint32_t col = ((y / 12) % 2) ? 0xD0D4DCu : 0x242830u;
+            for (int x = W - 64; x < W - 8; ++x) buf.at(x, y) = col;
+          }
+        }
+        return putgd::record::RunFrame{buf.view(), f->timestampMs};
+      }
+      std::optional<putgd::record::RunFrame> nextFrame(int timeoutMs) override { return wrap(app.nextFrame(timeoutMs)); }
+      std::optional<putgd::record::RunFrame> freshFrame(int timeoutMs) override { return wrap(app.freshFrame(timeoutMs)); }
+      bool lost() const override { return app.lost(); }
+    };
+    FakeClock clock;
+    FakeAppSpec as;
+    as.pxPerNotch = 40;
+    as.animMinMs = 2600;       // longer than stepTimeoutMs (2000 ms)
+    as.animMaxMs = 2600;
+    as.frameIntervalMs = 30;
+    as.startPos = 1800;
+    FakeApp app(marginDoc, ViewportSpec{W, H, 0, 0, 7}, as, clock);
+    StaticMarginFrames frames(app, texturedSidebar);
+    Spool spool(30000 + 2LL * H);
+    SessionOptions so = options(true);
+    so.fromTop = true;
+    so.stepTimeoutMs = 2000;
+    const int64_t t0 = clock.nowMs();
+    std::atomic<bool> stop{false}, discard{false};
+    so.request = [&] {
+      if (clock.nowMs() - t0 > 120000) stop.store(true);
+      return std::pair<unsigned, bool>(0, true);
+    };
+    ScrollSession session(app, frames, clock, spool.canvas, so);
+    const SessionEnd end = session.run(stop, discard);
+    const SessionStats st = session.stats();
+    const long long outH = st.bottom - st.top;
+    const int startRow = startOf(spool.canvas, marginDoc);
+    const bool ok = end == SessionEnd::PageEnd && st.topReached && outH == marginDoc.h &&
+                    (texturedSidebar || startRow == 0);
+    report(texturedSidebar ? "fromTop past stepTimeoutMs with textured sidebar reaches true top"
+                           : "fromTop past stepTimeoutMs with blank side margins reaches true top",
+           ok,
+           fmt("%s, topReached %d, start %d, h %lld/%d, toTopSteps %d", toString(end), int(st.topReached), startRow,
+               outH, marginDoc.h, st.toTopSteps));
+  }
 }
 
 int main() {
