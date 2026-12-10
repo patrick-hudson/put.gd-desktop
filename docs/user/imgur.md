@@ -68,8 +68,8 @@ browser found."
 
 ## Setting up Imgur
 
-Go to **Destinations → Add destination → Image hosts → Imgur**. The panel's first line says what
-Imgur takes: "Takes PNG, JPEG and GIF images: up to 20 MB (GIFs 200 MB) anonymously, 50 MB (GIFs
+Go to **Destinations → Add destination → Image hosts → Imgur**. The panel opens with the warning
+**Imgur may stop working without notice**. Below it, a line says what Imgur takes: "Takes PNG, JPEG and GIF images: up to 20 MB (GIFs 200 MB) anonymously, 50 MB (GIFs
 400 MB) signed in."
 
 1. Under **Account**, choose **Anonymous** ("No Imgur account. put.gd can delete each upload from
