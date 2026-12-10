@@ -86,7 +86,7 @@ access files and folders that put.gd itself creates or opens.
   accessible under `drive.file`, HTTP 404 in `stat` or `remove` preserves `unknown` rather than
   reporting the file gone.
 - **Removed and re-added destinations:** If you remove a Google Drive destination and later add a
-  replacement for the same Google account, API endpoint, and folder, new History deletions,
+  replacement for the same Google account, API endpoint, folder, and OAuth client, new History deletions,
   share-link actions (`inspect` and `revoke`), and **Unlock saved credentials** use that
   replacement destination without rewriting the stored receipt's recorded destination or credential
   reference (an interrupted deletion that already saved progress before the original destination
