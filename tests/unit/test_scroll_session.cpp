@@ -1566,6 +1566,70 @@ void testSnapVideoSession() {
                st.toTopSteps));
   }
 
+  // Regression for Sol S2 round 6 (#2510): fixed periodic chrome (8-px period
+  // in [240, H)) visible from the start during verified scrolling (including
+  // steps whose dy is a multiple of 8) must never acquire moved-band flags, so
+  // when playing video later covers [0, 240) it cannot falsely prove topReached.
+  {
+    struct PeriodicFixedFooterFrames final : putgd::record::RunFrames {
+      FakeApp& app;
+      Image buf;
+      int tick = 0;
+      explicit PeriodicFixedFooterFrames(FakeApp& a) : app(a), buf(W, H) {}
+      std::optional<putgd::record::RunFrame> wrap(std::optional<putgd::record::RunFrame> f) {
+        if (!f) return std::nullopt;
+        ++tick;
+        for (int y = 0; y < H; ++y) std::memcpy(&buf.px[size_t(y) * W], f->view.row(y), size_t(W) * 4);
+        // Fixed 8-pixel-period textured footer in [240, H) present on EVERY frame.
+        for (int y = 240; y < H; ++y) {
+          const uint32_t col = ((y / 4) % 2) ? 0xD0D6DEu : 0x222834u;
+          for (int x = 0; x < W; ++x) buf.at(x, y) = col;
+        }
+        // Once upward scrolling moves below pos 1600, cover [0, 240) with playing video.
+        if (app.positionNow() < 1600) {
+          for (int y = 0; y < 240; ++y)
+            for (int x = 0; x < W; ++x) {
+              const uint32_t r = uint32_t(50 + ((x + y + tick * 29) % 160));
+              const uint32_t g = uint32_t(60 + ((x * 2 + tick * 19) % 150));
+              const uint32_t b = uint32_t(80 + ((y * 3 + tick * 13) % 140));
+              buf.at(x, y) = (r << 16) | (g << 8) | b;
+            }
+        }
+        return putgd::record::RunFrame{buf.view(), f->timestampMs};
+      }
+      std::optional<putgd::record::RunFrame> nextFrame(int timeoutMs) override { return wrap(app.nextFrame(timeoutMs)); }
+      std::optional<putgd::record::RunFrame> freshFrame(int timeoutMs) override { return wrap(app.freshFrame(timeoutMs)); }
+      bool lost() const override { return app.lost(); }
+    };
+    FakeClock clock;
+    FakeAppSpec as;
+    as.pxPerNotch = 40;
+    as.animMinMs = 200;
+    as.animMaxMs = 200;
+    as.frameIntervalMs = 20;   // dy = -40/10 * ... -> multiple of 8 per frame
+    as.startPos = 1800;
+    FakeApp app(doc.img, ViewportSpec{W, H, 0, 0, 7}, as, clock);
+    PeriodicFixedFooterFrames frames(app);
+    Spool spool(30000 + 2LL * H);
+    SessionOptions so = options(true);
+    so.fromTop = true;
+    so.stepTimeoutMs = 2000;
+    const int64_t t0 = clock.nowMs();
+    std::atomic<bool> stop{false}, discard{false};
+    so.request = [&] {
+      if (clock.nowMs() - t0 > 25000) stop.store(true);
+      return std::pair<unsigned, bool>(0, true);
+    };
+    ScrollSession session(app, frames, clock, spool.canvas, so);
+    const SessionEnd end = session.run(stop, discard);
+    const SessionStats st = session.stats();
+    const bool normalEnd = end == SessionEnd::Finished || end == SessionEnd::PageEnd;
+    const bool ok = normalEnd && st.toTopSteps >= 2 && !st.toTopGaveUp.empty() && !st.topReached;
+    report("fromTop never marks stationary periodic chrome as moved during scrolling", ok,
+           fmt("%s, topReached %d, gaveUp '%s', toTopSteps %d", toString(end), int(st.topReached), st.toTopGaveUp.c_str(),
+               st.toTopSteps));
+  }
+
   // Slow video source (~260 ms/frame): startup grace window collects a second
   // stationary frame so fromTop at the top still confirms topReached (#2510).
   {

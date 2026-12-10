@@ -1080,6 +1080,7 @@ void ScrollSession::observeToTop(const FrameView& view, int64_t t) {
     if (toTopSent_ >= 0 && !digest_.empty() && digest_.size() == scratchDigest_.size()) {
         const int dy = findVerticalShift(scratchDigest_, digest_);
         if (dy != 0) {
+            toTopMoved_ = true;
             const int rows = int(scratchDigest_.size() / kToTopBands);
             if (toTopMovedBands_.size() != scratchDigest_.size()) {
                 toTopMovedBands_.assign(scratchDigest_.size(), 0);
@@ -1087,11 +1088,18 @@ void ScrollSession::observeToTop(const FrameView& view, int64_t t) {
             }
             for (int y = 1; y < rows; ++y) {
                 const int py = y + dy;
-                if (py < 0 || py >= rows) continue;
                 const size_t row = size_t(y) * kToTopBands;
+                if (py < 0 || py >= rows) continue;
                 const size_t prow = size_t(py) * kToTopBands;
                 for (int b = 0; b < kToTopBands; ++b) {
                     const uint64_t cv = scratchDigest_[row + size_t(b)];
+                    // Reject stationary bands (including periodic fixed chrome
+                    // whose period divides dy) and ambiguous periodic bands
+                    // that repeat at dy within the same frame (#2510).
+                    if (cv == digest_[row + size_t(b)] || cv == scratchDigest_[prow + size_t(b)]) {
+                        toTopMovedBands_[row + size_t(b)] = 0;
+                        continue;
+                    }
                     if (cv == digest_[prow + size_t(b)] && cv != scratchDigest_[(size_t(y) - 1) * kToTopBands + size_t(b)]) {
                         toTopMovedBands_[row + size_t(b)] = 1;
                         toTopMovedDigest_[row + size_t(b)] = cv;
