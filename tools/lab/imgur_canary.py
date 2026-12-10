@@ -305,7 +305,7 @@ def report(github, record, *, forced):
     issues = [i for i in github.issues() if i['title'] == ISSUE_TITLE]
     existing = max(issues, key=lambda i: i['number']) if issues else None
     when = record['finishedAt']
-    lines = [f'**Release:** `{record["release"]}` (`{record["gitCommit"][:12]}`)',
+    lines = [f'**Release:** `{record.get("release") or "not identified"}` (`{(record.get("gitCommit") or "none")[:12]}`)',
              f'**Run:** {when} UTC ({record["finishedAtCentral"]} US Central)',
              f'**Browser:** d69 Debian 13 Firefox (native), anonymous']
     if record['passed']:
@@ -432,13 +432,12 @@ def canary(args):
             record['reason'] += ' (a second day running)'
         if record.get('grey'):
             pass
-        elif not args.no_report and record.get('release'):
+        elif not args.no_report:
+            # A run that never got a worker (no release, a bad package) is reported too: the canary is down.
             try:
                 record['reportUrl'] = report(github, record, forced=args.force_failure)
             except Exception as error:
                 record['reportError'] = type(error).__name__
-        elif not args.no_report:
-            record['reportError'] = 'no release identified; nothing reported'
         nd.save(run/'result.json', record)
         nd.save(state/'last-run.json', record)
         if not args.force_failure:

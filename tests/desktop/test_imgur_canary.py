@@ -115,9 +115,32 @@ class Report(unittest.TestCase):
         self.assertIn('--force-failure page-changed', body['body'])
         canary.report(github, self.record(True), forced=None)
         self.assertEqual(github.calls[-1], ('PATCH', 'repos/owner/repo/issues/5', dict(state='closed')))
+        # A run that never got a worker still raises the alarm, with no release named.
+        unprepared = dict(self.record(False, 'canary'), release=None, gitCommit='')
+        github = self.GitHub([])
+        canary.report(github, unprepared, forced=None)
+        self.assertIn('`not identified`', github.calls[0][2])
         quiet = self.GitHub([dict(title=canary.ISSUE_TITLE, number=5, state='closed')])
         self.assertIsNone(canary.report(quiet, self.record(True), forced=None))
         self.assertEqual(quiet.calls, [])
+
+
+class Run(unittest.TestCase):
+    def test_a_run_that_never_gets_a_worker_is_reported(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            config = folder/'config.json'
+            config.write_text(json.dumps(dict(repository='owner/repo')))
+            config.chmod(0o600)
+            reports = []
+            def refuse(*args, **kwargs):
+                raise canary.CanaryError('canary', 'the Debian 13 package has no putgd-imgur-worker')
+            with patch.object(canary.nd, 'GitHub'), patch.object(canary, 'release_worker', side_effect=refuse), \
+                    patch.object(canary, 'report', side_effect=lambda github, record, forced: reports.append(record)):
+                code = canary.main(['--state', str(folder/'state'), '--config', str(config)])
+            self.assertEqual(code, 1)
+            self.assertEqual([(r['category'], r['release']) for r in reports], [('canary', None)])
 
 
 class Processes(unittest.TestCase):
