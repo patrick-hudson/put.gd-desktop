@@ -601,8 +601,14 @@ squeezed in, and nothing is truncated to an unreadable fragment at 1440 px. In o
 
 These were weighed and left as they are:
 
-- A fast sweep of a 4K clip updates the viewer about once a second when the decode is in
-  software; faster needs hardware decode or shorter keyframe intervals.
+- Review preview decoding (filmstrip thumbnails, playhead and hover skimming, and review
+  playback) tries VA-API and then NVDEC/CUDA when present, transferring each displayed frame
+  to system memory for the existing scale and draw path, and falls back silently to
+  multi-threaded software decode on missing devices, unsupported profiles, open failures or
+  mid-stream decode or transfer errors (recording the active backend in debug logs,
+  `inspect.preview.decoder` and `--filmstrip`). Full-frame 4K readback on older integrated
+  GPUs, or software fallback when no usable hardware decoder is available, still limits rapid
+  backward 4K scrubbing across long keyframe intervals.
 - J steps back one second; there is no reverse playback.
 - Picture boxes have no snapping or alignment guides, and keyboard nudges move in source
   pixels.
