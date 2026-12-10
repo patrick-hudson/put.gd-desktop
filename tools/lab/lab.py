@@ -656,6 +656,8 @@ done
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
 {appimage_path_prefix(profile)}{native_display_prefix()}export XDG_CONFIG_HOME=$HOME/putgd-lab/config
 export XDG_DATA_HOME=$HOME/putgd-lab/data
+# No lab resident may add to the public version count (docs/design/version-count.md).
+export PUTGD_VERSION_COUNT=0
 {appimage_entries_prefix(profile)}{guest_secret_prefix(info)}{body}
 '''
     return ssh(run, script, timeout=timeout)

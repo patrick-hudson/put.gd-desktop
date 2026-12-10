@@ -22,6 +22,9 @@ QString VersionCountService::reason() const {
  if(!build_.supported)return build_.reason.isEmpty()?QStringLiteral("development_build"):build_.reason;
  if(version_count::disabledByEnvironment())return "disabled_by_environment";
  if(version_count::disabledOnThisComputer(machineSwitch_))return "disabled_on_this_computer";
+ // Until a configuration was accepted, or while the file is rejected, the
+ // snapshot holds defaults that may not be the user's choice: send nothing.
+ if(settings_.revision().isEmpty()||!settings_.metadata().value("validation").toObject().value("ok").toBool())return "settings_unavailable";
  if(!settings_.snapshot().sendVersionCount)return "disabled_in_settings";
  return {};
 }

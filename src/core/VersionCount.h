@@ -32,7 +32,7 @@ struct Ping {
  State next;      // the record to save once the server accepted it
 };
 // The ping due on the UTC day today, or nullopt when one was already accepted
-// that day. olderInstall: put.gd's settings existed before this run, so an
+// that day or a later one (a clock moved back up to 31 days). olderInstall: put.gd's settings existed before this run, so an
 // install without a record yet is not new.
 std::optional<Ping> due(const State&,QDate today,const QString& version,bool olderInstall);
 

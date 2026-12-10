@@ -34,6 +34,12 @@ private slots:
   compareFlags(body(due(sent("2026-12-09","26.1209.8533"),QDate(2026,12,10),"26.1210.8540",true)),flags(false,false,false,true,false));
   compareFlags(body(due(sent("2026-12-09","26.1209.8533"),QDate(2026,12,10),"26.1209.8533",true)),flags(false,false,false,false,false));
  }
+ void aClockMovedBackSendsNothingAgain() {
+  QVERIFY(!due(sent("2026-12-10","26.1209.8533"),QDate(2026,12,9),"26.1209.8533",true));
+  QVERIFY(!due(sent("2026-12-10","26.1209.8533"),QDate(2026,11,30),"26.1209.8533",true));
+  // A record far in the future came from a wrong clock.
+  QVERIFY(due(sent("2027-06-01","26.1209.8533"),QDate(2026,12,10),"26.1209.8533",true));
+ }
  void weekAndMonthAreIndependent() {
   // Tuesday 1 December 2026 after Monday 30 November: new month, same ISO week; kept.
   compareFlags(body(due(sent("2026-11-30","26.1129.8000"),QDate(2026,12,1),"26.1129.8000",true)),flags(false,true,false,false,true));

@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QTimer>
 #include <cstdio>
 #include <cstring>
 #include "putgd/strings/cli.h"
@@ -46,6 +47,8 @@ Error sendVersionCount(const QByteArray& body) {
  Error error;const auto url=version_count::endpoint(error);if(error)return error;
  QNetworkAccessManager network;QEventLoop loop;
  auto* reply=network.post(versionCountRequest(url,body),body);
+ // The transfer timeout only stops a silent connection; this ends the whole request.
+ QTimer::singleShot(transferTimeoutMs,reply,[reply]{reply->abort();});
  QObject::connect(reply,&QNetworkReply::finished,&loop,&QEventLoop::quit);
  if(!reply->isFinished())loop.exec();
  reply->deleteLater();

@@ -26,8 +26,10 @@ State State::fromJson(const QJsonObject& object) {
 }
 std::optional<Ping> due(const State& state,QDate today,const QString& version,bool olderInstall) {
  if(!today.isValid()||!releaseVersion().match(version).hasMatch())return std::nullopt;
- // A clock moved back to the day of the last send sends nothing more that day.
- if(state.known&&state.day==today)return std::nullopt;
+ // Nothing more on the day of the last send, or after the clock moved back
+ // to an earlier day: that day was counted already. A record more than a
+ // month ahead came from a wrong clock and stops nothing.
+ if(state.known&&today<=state.day&&today.daysTo(state.day)<=31)return std::nullopt;
  const auto week=isoWeek(today),thisMonth=month(today);
  const bool firstMonth=!state.known||state.month!=thisMonth;
  QJsonObject body{{"version",version},{"week",!state.known||state.week!=week},{"month",firstMonth},

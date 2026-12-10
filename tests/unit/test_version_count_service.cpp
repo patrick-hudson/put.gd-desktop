@@ -64,13 +64,15 @@ private slots:
   QTest::addColumn<QString>("reason");
   QTest::newRow("setting")<<"disabled_in_settings";QTest::newRow("environment")<<"disabled_by_environment";
   QTest::newRow("machine switch")<<"disabled_on_this_computer";
-  QTest::newRow("build option")<<"disabled_at_build";QTest::newRow("development build")<<"development_build";
+  QTest::newRow("build option")<<"disabled_at_build";QTest::newRow("rejected settings")<<"settings_unavailable";QTest::newRow("development build")<<"development_build";
  }
  void everySwitchStopsIt(){
   QFETCH(QString,reason);
   SettingsService settings(dir.filePath("config.json"));configure(settings,reason!="disabled_in_settings");
   if(reason=="disabled_by_environment")qputenv("PUTGD_VERSION_COUNT","0");
   if(reason=="disabled_on_this_computer"){QFile off(dir.filePath("version-count-off"));QVERIFY(off.open(QIODevice::WriteOnly));}
+  // An opted-out file that no longer validates must not fall back to the default (on).
+  if(reason=="settings_unavailable"){QFile file(dir.filePath("config.json"));QVERIFY(file.open(QIODevice::WriteOnly));file.write("{\"schemaVersion\":1,\"broken\":");file.close();settings.reload();}
   auto count=service(settings,reason=="development_build"?build("26.1209.8533-dev"):build(),reason!="disabled_at_build");
   QVERIFY(!count->enabled());QCOMPARE(count->status()["reason"].toString(),reason);
   count->attempt();PUTGD_VERIFY_STEADY(calls().isEmpty(),200);
