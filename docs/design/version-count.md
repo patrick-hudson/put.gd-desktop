@@ -8,7 +8,9 @@ default and turns off in one place, with no consent dialog: it carries no person
 
 ## What is sent
 
-One request a day at most:
+One accepted count a day. A request that fails, or whose answer is lost, is sent again at the
+next hourly look, so on a bad day more than one request can leave the computer; only the first
+2xx is recorded. The request:
 
 ```
 POST https://app.put.gd/api/v1/version-count
@@ -40,11 +42,15 @@ The rules the server also enforces: `new` comes only with `week` and `month` and
 `updated` or `kept`; `kept` comes only with `month`; `month` does not imply `week`, because a
 month can start in the middle of a week.
 
-Every header is set by put.gd, so every computer sends the same headers: Qt would otherwise add
-`Accept-Language` from the system locale. `x-amz-content-sha256` is required by CloudFront's
-origin access control for a POST to a Lambda function URL; it is derived from the body and carries
-nothing else. `version_count_request` (`tests/integration/test_version_count_send.cpp`) captures
-the request on loopback and fails on any other header.
+put.gd sets the headers above itself, so they are the same on every computer: Qt would otherwise
+add `Accept-Language` from the system locale. Qt adds only transport headers on its own: `Host`,
+`Content-Length`, `Accept-Encoding`, `Connection`, and `Cache-Control` and `Pragma` (no-cache,
+because the request never uses a cache). None of them describes the computer.
+`x-amz-content-sha256` is required by CloudFront's origin access control for a POST to a Lambda
+function URL; it is derived from the body and carries nothing else. `version_count_request`
+(`tests/integration/test_version_count_send.cpp`) captures the request on loopback, checks the
+body byte for byte and the values of the headers put.gd sets, and fails on any header outside
+those plus the transport headers listed here.
 
 What is **not** sent, ever: an install, machine, user or random ID (persistent, rotating or
 hashed), the operating system, distribution, desktop, package type, hardware, locale, time zone,
@@ -68,7 +74,11 @@ as the update check does, so the resident never loads Qt Network or TLS.
 
 ## Switches
 
-Nothing is sent when any of these says no, whatever the others say:
+The resident sends nothing on its own when any of these says no, whatever the others say. The
+child `putgd-cli --send-version-count BODY` sends whatever valid body it is given; it checks only
+the build, `PUTGD_VERSION_COUNT` and the machine-wide file, not the setting or the daily record,
+which are the resident's. It runs only when the resident starts it, or when someone runs it by
+hand.
 
 | Switch | Who uses it |
 | --- | --- |
@@ -108,11 +118,12 @@ The server side lives in put.gd-site (`api/version_count.py`, `infra/version-cou
 CloudFront's `/api/v1/*` behavior on the app.put.gd distribution, through origin access control,
 to a Lambda function URL with IAM auth, and DynamoDB counters.
 
-- POST checks the body as above and that the version is a release: dated no later than tomorrow
-  and no newer than its channel's feed (`app.put.gd/update/v1/<channel>.json`, read at most every
-  10 minutes; a failed read keeps the last version read). A version the feed doesn't list yet gets
-  422, and a function that has never read the feed answers 503; either way the install tries again
-  within the hour and is counted once it can be.
+- POST checks the body as above, and that the version is plausible: dated no later than tomorrow
+  and no newer than the newest version in its channel's feed (`app.put.gd/update/v1/<channel>.json`,
+  read at most every 10 minutes; a failed read keeps the last version read). It doesn't check that
+  an older version was ever released. A version newer than the feed gets 422, for example a
+  nightly the feed doesn't list yet, and a function that has never read the feed answers 503;
+  either way the install tries again within the hour and is counted once it can be.
 - Each flag is a separate counter, so the combination of flags in one request is never stored. All
   the counters one count touches are added in one DynamoDB transaction: a failed write adds
   nothing, and the install's retry counts it once.
