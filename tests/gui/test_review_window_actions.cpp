@@ -2348,6 +2348,47 @@ private slots:
         QCOMPARE(uploads.size(), 1);
         QVERIFY(uploads[0][2].toString().isEmpty());
     }
+    // Sol R1 S1/S3/S4: exporting disables FormatBox and System audio, exposes
+    // cancelExport via drive() while exporting, and opening EditsRail with a
+    // cut selected keeps focus inside the rail so Esc closes the rail.
+    void exportLocksInputsCancelExportActionAndRailFocus() {
+        auto o = options();
+        o.audioRecorded = true;
+        o.systemRecorded = true;
+        auto c = config();
+        c.audio.system = true;
+        ReviewWindow window(o, c);
+        QSignalSpy cancelled(&window, &ReviewWindow::cancelExportRequested);
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        RecordingEdit edit;
+        edit.revision = 2;
+        edit.cuts = {RecordingCut{"c1", 2000000, 4000000}};
+        window.setEdit(edit);
+        // S4: opening EditsRail with a cut selected focuses inside the rail so Esc closes it.
+        window.drive({{"action", "selectEdit"}, {"kind", "cut"}, {"editId", "c1"}});
+        window.drive({{"action", "panel"}, {"open", true}});
+        auto* rail = window.findChild<ReviewPanel*>("reviewEditsRail");
+        QVERIFY(rail && rail->isVisible());
+        auto* focus = QApplication::focusWidget();
+        QVERIFY(focus && rail->isAncestorOf(focus));
+        QTest::keyClick(focus, Qt::Key_Escape);
+        QVERIFY(!window.inspect()["panel"].toObject()["overlayOpen"].toBool());
+        // S1 + S3: idle cancelExport is refused; exporting disables formatBox and audioCheck and accepts cancelExport.
+        QCOMPARE(window.drive({{"action", "cancelExport"}}).code, QString("recording_state"));
+        auto* formatBox = window.findChild<QComboBox*>("format");
+        auto* audioCheck = window.findChild<QAbstractButton*>("reviewAudioCheck");
+        QVERIFY(formatBox && audioCheck);
+        QVERIFY(formatBox->isEnabled() && audioCheck->isEnabled());
+        window.setExporting(true, QStringLiteral("Exporting to MP4"));
+        QVERIFY(!formatBox->isEnabled());
+        QVERIFY(!audioCheck->isEnabled());
+        QVERIFY(window.drive({{"action", "cancelExport"}}).code.isEmpty());
+        QCOMPARE(cancelled.size(), 1);
+        window.setExporting(false, {});
+        QVERIFY(formatBox->isEnabled());
+        QVERIFY(audioCheck->isEnabled());
+    }
 };
 
 QTEST_MAIN(ReviewWindowTest)

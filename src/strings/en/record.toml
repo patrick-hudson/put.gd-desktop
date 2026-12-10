@@ -1815,6 +1815,10 @@ context = "User text from src/record/ReviewWindow.cpp."
 text = "No cut has this ID"
 context = "User text from src/record/ReviewWindow.cpp."
 
+[record.review_window.no_export_is_running]
+text = "No export is running"
+context = "Refusal text from src/record/ReviewWindow.cpp when cancelExport is called while idle."
+
 [record.review_window.no_discard_confirmation_is_open]
 text = "No discard confirmation is open"
 context = "User text from src/record/ReviewWindow.cpp."

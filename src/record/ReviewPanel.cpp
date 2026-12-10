@@ -647,7 +647,10 @@ bool ReviewPanel::anyEdit() const {
 QWidget* ReviewPanel::defaultControl() const { return defaultControl_; }
 
 QWidget* ReviewPanel::firstControl() const {
-    if (defaultControl_) return defaultControl_;
+    if (defaultControl_ && (layoutMode_ != LayoutMode::Workbench || isAncestorOf(defaultControl_))) return defaultControl_;
+    if (layoutMode_ == LayoutMode::Workbench) {
+        if (auto* selected = rowFor(state_.selectedKind, state_.selectedId); selected && selected->isVisibleTo(this)) return selected;
+    }
     for (auto* child : findChildren<QWidget*>()) {
         if (child->focusPolicy() == Qt::NoFocus || !child->isEnabled() || !child->isVisibleTo(this)) continue;
         if (qobject_cast<QLineEdit*>(child->parentWidget())) continue;  // a spin box's inner editor

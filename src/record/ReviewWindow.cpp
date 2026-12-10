@@ -1391,13 +1391,13 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     audioCheck_->setFocusPolicy(Qt::TabFocus);
     audioCheck_->setVisible(options_.audioRecorded);
     connect(audioCheck_, &QCheckBox::toggled, this, [this](bool on) {
-        if (on == audioIntent_ || config_.silent()) return;
+        if (exporting_ || on == audioIntent_ || config_.silent()) return;
         audioIntent_ = on;
         applyAudio();
         emitConfig();
     });
     connect(formatBox_, qOverload<int>(&QComboBox::activated), this, [this](int idx) {
-        if (idx < 0) return;
+        if (exporting_ || idx < 0) return;
         const auto value = formatBox_->itemData(idx).toStringList();
         if (value.size() != 2 || (value[0] == config_.format && value[1] == config_.codec)) return;
         config_.format = value[0];
@@ -2590,12 +2590,15 @@ void ReviewWindow::setExporting(bool exporting, const QString& label) {
     if (exporting && discard_) answerDiscard(false);
     exporting_ = exporting;
     for (auto* w : std::initializer_list<QWidget*>{toolRow_, transport_, timeline_, view_, panel_, upload_, save_, cancel_, destinationMenu_, destinationChoice_}) w->setEnabled(!exporting);
-    // Ui::setLocked() strictly on System audio and FormatBox during export; all other controls stay plain disabled.
+    // Ui::setLocked() styles locked controls; explicitly disable input while exporting (Sol S1).
     if (audioCheck_) {
-        if (exporting) Ui::setLocked(audioCheck_, true);
-        else { Ui::setLocked(audioCheck_, false); audioCheck_->setEnabled(!config_.silent()); }
+        audioCheck_->setEnabled(!exporting && !config_.silent());
+        Ui::setLocked(audioCheck_, exporting);
     }
-    if (formatBox_) Ui::setLocked(formatBox_, exporting);
+    if (formatBox_) {
+        formatBox_->setEnabled(!exporting);
+        Ui::setLocked(formatBox_, exporting);
+    }
     if (inspectorStack_) {
         if (exporting) {
             exportLabel_->setText(label.isEmpty() ? putgd::strings::record::review_window::save_a_copy() : label);
@@ -3595,6 +3598,11 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     // #259: the Save a copy… chooser, as the button opens it; the copy is saved
     // when someone picks a file in it (recording.saveCopy saves to a path).
     if (action == "closeFileDialog") { chooser_->cancel(); return done(); }
+    if (action == "cancelExport") {
+        if (!exporting_) return {"recording_state", putgd::strings::record::review_window::no_export_is_running(), {}};
+        emit cancelExportRequested();
+        return done();
+    }
     if (exporting_) return {"recording_state", putgd::strings::record::review_window::the_review_controls_are_disabled(), {}};
     if (!isVisible()) return {"recording_state", putgd::strings::record::review_window::the_review_window_is_closed(), {}};
     if (chooser_->isOpen()) return {"recording_state", putgd::strings::record::review_window::the_save_copy_dialog_is(), {}};

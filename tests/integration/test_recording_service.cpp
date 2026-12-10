@@ -762,6 +762,28 @@ private slots:
   Operation op;QVERIFY(settled(h,id,op));QCOMPARE(op.stateName(),QString("completed"));QCOMPARE(op.destination.profileId,QString("test"));
   QCOMPARE(h.provider->uploads.load(),1);QCOMPARE(roomy->uploads.load(),0);
  }
+ // Sol R1 S2/S3: cancelling an in-progress saveCopy through recording.review cancelExport
+ // is allowed while exporting and returns the recording cleanly to review without a failure
+ // or retry banner.
+ void cancelledSaveCopyReturnsToReviewWithoutError(){
+  Harness h(true);PUTGD_TRY_VERIFY(h.operations->ready());
+  const auto id=reviewing(h);QVERIFY(!id.isEmpty());
+  h.backend->failExport=true;
+  h.backend->failExportCode=QStringLiteral("cancelled");
+  h.backend->deferExports=true;
+  const QString dest=h.dir.filePath("cancelled-copy.mp4");
+  h.backend->sink({{"id",id},{"event","saveCopyRequested"},{"revision",1},{"path",dest}});
+  QVERIFY(putgd::test::waitFor([&]{return h.state(id)=="exporting"&&!h.backend->pendingExports.isEmpty();}));
+  const auto cancelReply=h.rec("review",{{"id",id},{"action","cancelExport"}});
+  QVERIFY2(!cancelReply.error,qPrintable(cancelReply.error.message));
+  auto finish=h.backend->pendingExports.takeFirst();
+  finish();
+  QVERIFY(putgd::test::waitFor([&]{return h.state(id)=="reviewing";}));
+  const auto inspected=h.rec("inspect",{{"id",id}}).result;
+  QCOMPARE(inspected["lastExport"].toObject()["status"].toString(),QString("cancelled"));
+  QVERIFY(!inspected["lastExport"].toObject().contains("error"));
+  QVERIFY(!h.backend->log.contains("raise"));
+ }
 };
 
 QTEST_GUILESS_MAIN(RecordingServiceContract)
