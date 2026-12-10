@@ -1,11 +1,12 @@
-# Recording review layout (Gemini 4 design council draft — currently v4)
+# Recording review layout (Gemini 4 design council draft — currently v5)
 
-Status: **design checkpoint only.** No `src/record/` code has been changed. This document tracks the latest accepted layout from the Gemini 4 design council (currently **v4**, accepted 4–0 over v3).
+Status: **design checkpoint only.** No `src/record/` code has been changed. This document tracks the latest accepted layout from the Gemini 4 design council (currently **v5**, accepted 4–0 over v4).
 
 Evidence records (commit-pinned):
 - Initial council (Rounds 1–4, baseline + v2): [2026-12-10-review-editor-gemini-council](https://github.com/patrick-hudson/put.gd-evidence/tree/96bed0f6dc3ebaf562079551e54a38894f72111e/records/2026-12-10-review-editor-gemini-council)
 - Accepted v3 (blind 4–0 over v2): [2026-12-10-review-editor-gemini-v3](https://github.com/patrick-hudson/put.gd-evidence/tree/6cfed5dcd56695b9a0bbc1f9c4ab1fbdec227fa6/records/2026-12-10-review-editor-gemini-v3)
 - Accepted v4 (blind 4–0 over v3): [2026-12-10-review-editor-gemini-v4](https://github.com/patrick-hudson/put.gd-evidence/tree/355df13c8c5af9efa91d15ef3f049661054446de/records/2026-12-10-review-editor-gemini-v4)
+- Accepted v5 (blind 4–0 over v4; solo baseline 6.75): [2026-12-10-review-editor-gemini-v5](https://github.com/patrick-hudson/put.gd-evidence/tree/1d3a9436174f9a813eb29bfee851b6cde4d48358/records/2026-12-10-review-editor-gemini-v5)
 
 ## Problem
 
@@ -96,17 +97,17 @@ The window keeps the native desktop title bar (`visual-language.md`) and removes
 
 ## Visual mocks (commit-pinned in `put.gd-evidence`)
 
-### Before (`origin/nightly`) vs. Accepted v4
+### Before (`origin/nightly`) vs. Accepted v5
 
-- Open (Dark `1440×900`): [before](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/96bed0f6dc3ebaf562079551e54a38894f72111e/records/2026-12-10-review-editor-gemini-council/before/30-review.png) · [v4](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/355df13c8c5af9efa91d15ef3f049661054446de/records/2026-12-10-review-editor-gemini-v4/open-dark.png)
-- Open (Light `1440×900`): [before](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/96bed0f6dc3ebaf562079551e54a38894f72111e/records/2026-12-10-review-editor-gemini-council/before/33-review-light.png) · [v4](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/355df13c8c5af9efa91d15ef3f049661054446de/records/2026-12-10-review-editor-gemini-v4/open-light.png)
-- Editing (Dark `1440×900`): [before](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/96bed0f6dc3ebaf562079551e54a38894f72111e/records/2026-12-10-review-editor-gemini-council/before/31-review-edit.png) · [v4](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/355df13c8c5af9efa91d15ef3f049661054446de/records/2026-12-10-review-editor-gemini-v4/edit-dark.png)
-- Editing (Light `1440×900`): [v4](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/355df13c8c5af9efa91d15ef3f049661054446de/records/2026-12-10-review-editor-gemini-v4/edit-light.png)
-- Placing Redact (Dark `1440×900`): [before](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/96bed0f6dc3ebaf562079551e54a38894f72111e/records/2026-12-10-review-editor-gemini-council/before/31a-review-placing.png) · [v4](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/355df13c8c5af9efa91d15ef3f049661054446de/records/2026-12-10-review-editor-gemini-v4/placing-dark.png)
-- Blur selected + warning: [before (Dark)](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/96bed0f6dc3ebaf562079551e54a38894f72111e/records/2026-12-10-review-editor-gemini-council/before/31b-review-blur-selected.png) · [v4 (Light)](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/355df13c8c5af9efa91d15ef3f049661054446de/records/2026-12-10-review-editor-gemini-v4/blur-light.png)
-- Upload limit & output popover: [before](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/96bed0f6dc3ebaf562079551e54a38894f72111e/records/2026-12-10-review-editor-gemini-council/before/43-review-upload-limit.png) · [v4 popover](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/355df13c8c5af9efa91d15ef3f049661054446de/records/2026-12-10-review-editor-gemini-v4/export-dark.png) · [v4 compact banner](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/355df13c8c5af9efa91d15ef3f049661054446de/records/2026-12-10-review-editor-gemini-v4/limit-compact-dark.png)
-- Compact (`1100×700`): [before](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/96bed0f6dc3ebaf562079551e54a38894f72111e/records/2026-12-10-review-editor-gemini-council/before/32-review-compact.png) · [v4](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/355df13c8c5af9efa91d15ef3f049661054446de/records/2026-12-10-review-editor-gemini-v4/compact-dark.png)
-- Exporting progress (`1440×900`): [v4](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/355df13c8c5af9efa91d15ef3f049661054446de/records/2026-12-10-review-editor-gemini-v4/exporting-dark.png)
+- Open (Dark `1440×900`): [before](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/96bed0f6dc3ebaf562079551e54a38894f72111e/records/2026-12-10-review-editor-gemini-council/before/30-review.png) · [v5](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/1d3a9436174f9a813eb29bfee851b6cde4d48358/records/2026-12-10-review-editor-gemini-v5/open-dark.png)
+- Open (Light `1440×900`): [before](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/96bed0f6dc3ebaf562079551e54a38894f72111e/records/2026-12-10-review-editor-gemini-council/before/33-review-light.png) · [v5](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/1d3a9436174f9a813eb29bfee851b6cde4d48358/records/2026-12-10-review-editor-gemini-v5/open-light.png)
+- Editing (Dark `1440×900`): [before](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/96bed0f6dc3ebaf562079551e54a38894f72111e/records/2026-12-10-review-editor-gemini-council/before/31-review-edit.png) · [v5](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/1d3a9436174f9a813eb29bfee851b6cde4d48358/records/2026-12-10-review-editor-gemini-v5/edit-dark.png)
+- Editing (Light `1440×900`): [v5](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/1d3a9436174f9a813eb29bfee851b6cde4d48358/records/2026-12-10-review-editor-gemini-v5/edit-light.png)
+- Placing Redact (Dark `1440×900`): [before](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/96bed0f6dc3ebaf562079551e54a38894f72111e/records/2026-12-10-review-editor-gemini-council/before/31a-review-placing.png) · [v5](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/1d3a9436174f9a813eb29bfee851b6cde4d48358/records/2026-12-10-review-editor-gemini-v5/placing-dark.png)
+- Blur selected + warning: [before (Dark)](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/96bed0f6dc3ebaf562079551e54a38894f72111e/records/2026-12-10-review-editor-gemini-council/before/31b-review-blur-selected.png) · [v5 (Light)](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/1d3a9436174f9a813eb29bfee851b6cde4d48358/records/2026-12-10-review-editor-gemini-v5/blur-light.png)
+- Upload limit & destination popover: [before](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/96bed0f6dc3ebaf562079551e54a38894f72111e/records/2026-12-10-review-editor-gemini-council/before/43-review-upload-limit.png) · [v5 popover](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/1d3a9436174f9a813eb29bfee851b6cde4d48358/records/2026-12-10-review-editor-gemini-v5/export-dark.png) · [v5 compact banner](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/1d3a9436174f9a813eb29bfee851b6cde4d48358/records/2026-12-10-review-editor-gemini-v5/limit-compact-dark.png)
+- Compact (`1100×700`): [before](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/96bed0f6dc3ebaf562079551e54a38894f72111e/records/2026-12-10-review-editor-gemini-council/before/32-review-compact.png) · [v5](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/1d3a9436174f9a813eb29bfee851b6cde4d48358/records/2026-12-10-review-editor-gemini-v5/compact-dark.png)
+- Exporting progress (`1440×900`): [v5](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/1d3a9436174f9a813eb29bfee851b6cde4d48358/records/2026-12-10-review-editor-gemini-v5/exporting-dark.png)
 
 ## Council scores (Rounds 2–4 & v3 vs. v2)
 
@@ -163,3 +164,13 @@ Seats (strictly Gemini 4): Gemini 4 Neon (`xhigh`), Gemini 4 Hydrogen (`xhigh`),
 | Gemini 4 Carbon | 7/10 | **8/10** | +1 |
 | Argon (orchestrator) | 7/10 | **9/10** | +2 |
 | **Mean (all 4 seats)** | **7.00/10** | **8.25/10** | **+1.25 (4–0)** |
+
+### Optimization Pass 3 — Blind A/B (`v4` vs. `v5`) & Independent Solo (`v5`)
+
+| Reviewer | A/B: v4 (`V`) | **A/B: v5 (`U`)** | A/B Margin | **Solo: v5 (Absolute)** |
+| --- | ---: | ---: | ---: | ---: |
+| Gemini 4 Neon | 6/10 | **8/10** | +2 | **7/10** |
+| Gemini 4 Hydrogen | 6/10 | **8/10** | +2 | **7/10** |
+| Gemini 4 Carbon | 7/10 | **9/10** | +2 | **6/10** |
+| Argon (orchestrator) | 8/10 | **9/10** | +1 | **7/10** |
+| **Mean (all 4 seats)** | **6.75/10** | **8.50/10** | **+1.75 (4–0)** | **6.75/10** |
