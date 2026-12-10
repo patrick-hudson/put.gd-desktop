@@ -155,21 +155,33 @@ bool looksLikeVerticalScroll(const std::vector<uint64_t>& cur, const std::vector
     }
     return best >= 16 && best * 4 >= changedTex;
 }
-// Rows with at least one unmasked vertically-textured band that stayed identical
-// between `cur` and `base`. Flat blank margins (cur[y,b] == cur[y-1,b]) never
-// count, so static blank side margins cannot masquerade as stationary content
-// while the page scrolls (#2510).
-int texturedUnchangedRows(const std::vector<uint64_t>& cur, const std::vector<uint64_t>& base,
-                          const std::vector<uint8_t>& mask) {
+// Interior rows [H/8, 7*H/8) with at least one unmasked vertically-textured
+// band that stayed identical between `cur` and `base`, counted ONLY within the
+// columns `b` that actually contain masked animated bands. An independent
+// static sidebar in other columns, flat blank margins, or a pinned top/bottom
+// chrome strip cannot vouch for a blinded scrolling column (#2510).
+int texturedUnchangedInMaskedCols(const std::vector<uint64_t>& cur, const std::vector<uint64_t>& base,
+                                  const std::vector<uint8_t>& mask) {
     if (cur.size() != base.size() || cur.size() != mask.size() || cur.size() % kToTopBands != 0) return 0;
     const size_t rows = cur.size() / kToTopBands;
+    if (rows < 8) return 0;
+    bool colMasked[kToTopBands] = {};
+    bool anyCol = false;
+    for (size_t y = 0; y < rows; ++y) {
+        const size_t row = y * kToTopBands;
+        for (int b = 0; b < kToTopBands; ++b)
+            if (mask[row + size_t(b)]) { colMasked[b] = true; anyCol = true; }
+    }
+    if (!anyCol) return 0;
+    const size_t yLo = std::max<size_t>(1, rows / 8);
+    const size_t yHi = rows - rows / 8;
     int n = 0;
-    for (size_t y = 1; y < rows; ++y) {
+    for (size_t y = yLo; y < yHi; ++y) {
         const size_t row = y * kToTopBands;
         const size_t up = (y - 1) * kToTopBands;
         bool ok = false;
         for (int b = 0; b < kToTopBands; ++b) {
-            if (mask[row + size_t(b)]) continue;
+            if (!colMasked[b] || mask[row + size_t(b)]) continue;
             const uint64_t c = cur[row + size_t(b)];
             if (c == base[row + size_t(b)] && c != cur[up + size_t(b)]) { ok = true; break; }
         }
@@ -1060,7 +1072,7 @@ void ScrollSession::toTopTick() {
             for (uint8_t m : toTopAnimMask_) if (m) { anyMasked = true; break; }
             if (!toTopAnimFailed_ && anyMasked && toTopAnimFrames_ >= 2 &&
                 !toTopAnimBase_.empty() && digest_.size() == toTopAnimBase_.size() &&
-                texturedUnchangedRows(digest_, toTopAnimBase_, toTopAnimMask_) >= opts_.tracker.minEvidenceRows) {
+                texturedUnchangedInMaskedCols(digest_, toTopAnimBase_, toTopAnimMask_) >= opts_.tracker.minEvidenceRows) {
                 toTopAnim_ = toTopAnimMask_;
                 checkDigest_ = digest_;
                 toTopStill_ = 0;

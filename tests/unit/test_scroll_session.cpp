@@ -1362,6 +1362,66 @@ void testSnapVideoSession() {
            fmt("%s, topReached %d, start %d, h %lld/%d, toTopSteps %d", toString(end), int(st.topReached), startRow,
                outH, marginDoc.h, st.toTopSteps));
   }
+
+  // Regression for Sol S1 round 2 (#2510): a viewport-height playing video
+  // filling the entire scrolling column beside an independent textured static
+  // sidebar leaves zero unmasked scrolling evidence; fromTop must never mask
+  // the whole scrolling column and falsely prove topReached partway down.
+  {
+    struct FullHeightVideoSidebarFrames final : putgd::record::RunFrames {
+      FakeApp& app;
+      Image buf;
+      int tick = 0;
+      explicit FullHeightVideoSidebarFrames(FakeApp& a) : app(a), buf(W, H) {}
+      std::optional<putgd::record::RunFrame> wrap(std::optional<putgd::record::RunFrame> f) {
+        if (!f) return std::nullopt;
+        ++tick;
+        for (int y = 0; y < H; ++y) std::memcpy(&buf.px[size_t(y) * W], f->view.row(y), size_t(W) * 4);
+        // Full-height playing video over the entire scrolling area [0, 360) x [0, H).
+        for (int y = 0; y < H; ++y)
+          for (int x = 0; x < 360; ++x) {
+            const uint32_t r = uint32_t(50 + ((x + y + tick * 29) % 160));
+            const uint32_t g = uint32_t(60 + ((x * 2 + tick * 19) % 150));
+            const uint32_t b = uint32_t(80 + ((y * 3 + tick * 13) % 140));
+            buf.at(x, y) = (r << 16) | (g << 8) | b;
+          }
+        // Independent textured static sidebar on the right [360, W) x [0, H).
+        for (int y = 0; y < H; ++y) {
+          const uint32_t col = ((y / 12) % 2) ? 0xD0D4DCu : 0x242830u;
+          for (int x = 360; x < W; ++x) buf.at(x, y) = col;
+        }
+        return putgd::record::RunFrame{buf.view(), f->timestampMs};
+      }
+      std::optional<putgd::record::RunFrame> nextFrame(int timeoutMs) override { return wrap(app.nextFrame(timeoutMs)); }
+      std::optional<putgd::record::RunFrame> freshFrame(int timeoutMs) override { return wrap(app.freshFrame(timeoutMs)); }
+      bool lost() const override { return app.lost(); }
+    };
+    FakeClock clock;
+    FakeAppSpec as;
+    as.pxPerNotch = 40;
+    as.animMinMs = 2600;
+    as.animMaxMs = 2600;
+    as.frameIntervalMs = 30;
+    as.startPos = 1800;
+    FakeApp app(doc.img, ViewportSpec{W, H, 0, 0, 7}, as, clock);
+    FullHeightVideoSidebarFrames frames(app);
+    Spool spool(30000 + 2LL * H);
+    SessionOptions so = options(true);
+    so.fromTop = true;
+    so.stepTimeoutMs = 2000;
+    const int64_t t0 = clock.nowMs();
+    std::atomic<bool> stop{false}, discard{false};
+    so.request = [&] {
+      if (clock.nowMs() - t0 > 25000) stop.store(true);
+      return std::pair<unsigned, bool>(0, true);
+    };
+    ScrollSession session(app, frames, clock, spool.canvas, so);
+    session.run(stop, discard);
+    const SessionStats st = session.stats();
+    report("fromTop with full-height video + static sidebar never falsely proves top",
+           !st.topReached,
+           fmt("topReached %d, gaveUp '%s', toTopSteps %d", int(st.topReached), st.toTopGaveUp.c_str(), st.toTopSteps));
+  }
 }
 
 int main() {
