@@ -8,9 +8,10 @@ default and turns off in one place, with no consent dialog: it carries no person
 
 ## What is sent
 
-One accepted count a day. A request that fails, or whose answer is lost, is sent again at the
-next hourly look, so on a bad day more than one request can leave the computer; only the first
-2xx is recorded. The request:
+The resident stops for the UTC day once it gets a successful (2xx) answer. A request that fails,
+or whose answer is lost, is sent again at the next hourly look. The server can't tell a retry
+from a new count, so a lost answer after the server counted adds that install twice that day
+(see [Known gaps](#known-gaps-in-the-numbers)). The request:
 
 ```
 POST https://app.put.gd/api/v1/version-count
@@ -49,8 +50,9 @@ because the request never uses a cache). None of them describes the computer.
 `x-amz-content-sha256` is required by CloudFront's origin access control for a POST to a Lambda
 function URL; it is derived from the body and carries nothing else. `version_count_request`
 (`tests/integration/test_version_count_send.cpp`) captures the request on loopback, checks the
-body byte for byte and the values of the headers put.gd sets, and fails on any header outside
-those plus the transport headers listed here.
+request line and the body byte for byte, checks the value of `User-Agent`, `Accept-Language`,
+`Content-Type` and `x-amz-content-sha256` where they appear, and fails on any header whose name
+isn't one of the ones listed above or the transport headers.
 
 What is **not** sent, ever: an install, machine, user or random ID (persistent, rotating or
 hashed), the operating system, distribution, desktop, package type, hardware, locale, time zone,
