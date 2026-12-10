@@ -620,6 +620,7 @@ guest and sshd's restart cost the row its guest.
 | Live S3 (live rows) | A public upload, its CloudFront link in Firefox and its deletion; then the destination switched to expiring links (#1366): the link is signed for at most a day and records its expiry, the signed GET returns the file, the same URL unsigned gets 403, and the deletion leaves the origin without the object |
 | Live R2 (live rows) | Three uploads to a Cloudflare R2 destination with the bucket-scoped key: public links on `https://cf.ul.gy` and on the bucket's r2.dev address, then a presigned link (signed for at most a day, refused unsigned). Each GET returns the file; each delete from History leaves the origin without the object. A public GET after a delete is recorded, not judged, as either host may serve a cached copy |
 | Live Proton (live rows) | An upload; the recipient's download matches the saved bytes; after revoking, the link no longer resolves. A row with `"proton": false` leaves it out (—) until a Proton lend is proven on its golden |
+| Live Imgur (Mint on m74, Kubuntu on k72) | Check browser shows Imgur's file input and the guest's own Firefox (native on Mint, the Snap on Kubuntu); an anonymous region upload; the builder fetches the link (200, an image, the saved pixels); History's delete leaves the link answering Imgur's removed sign. A changed page is red; a person check, a rate limit or an unreachable Imgur is ⚪ with that reason, and a check is never answered ([imgur-canary.md](../testing/imgur-canary.md)) |
 
 A Live Proton attempt first lends the builder's session to the guest. Sometimes the attempt's
 own lend stops before the test and leaves nothing in the guest's keychain. That is: the Proton
@@ -685,6 +686,10 @@ Ubuntu GNOME (DEB) then Fedora 45 Budgie (RPM); k72 Kubuntu (DEB), aurora-amd Au
 (AppImage) and f44 Fedora GNOME (RPM) run one each. All seven rows run Live S3, Live R2 and
 Live Proton once d69's and m74's configs set `"live": true` and `"proton": true` for the Budgie
 and Hyprland rows.
+Live Imgur runs only on Mint (m74) and Kubuntu (k72) (`IMGUR_ROWS`): one distribution Firefox
+and one Snap Firefox, two anonymous uploads a night. Between nightlies the [daily Imgur
+canary](../testing/imgur-canary.md) on d69 (`putgd-imgur-canary.timer`, 15:20 UTC) uploads once
+through the newest published nightly's worker.
 
 labwc reports no window geometry, so the Budgie row places windows by their own pixels,
 and three labwc 0.20 behaviours need care:
@@ -1143,7 +1148,8 @@ then start again from step 1.
    the attempt's evidence or the provider console. The prefix is the folder
    before the file name, with its trailing `/`:
    `acceptance/tier1-live/<32 hex>/` for S3, `putgd-tier1-<32 hex>/` for
-   Proton. If you can't pin them down, keep the guest and ask your
+   Proton, and `imgur/` with the key `imgur/<id>.<ext>` (the image's file name
+   on i.imgur.com) for Imgur. If you can't pin them down, keep the guest and ask your
    coordinator.
 2. **Pause the guest, then make sure the object is gone.** First run
    `python3 tools/lab/nightly_desktops.py --check-live-cleanup` (add
@@ -1158,7 +1164,12 @@ then start again from step 1.
    run `--check-live-cleanup` again: a check counts only while the VM stays
    paused, or its QEMU stays gone. A guest whose QEMU has exited can't run
    put.gd, so use the provider's console. put.gd can't delete a Proton file,
-   so use the Proton web app.
+   so use the Proton web app. For Imgur the command also asks the image's link
+   (`"imageGone"`). An anonymous image has no console: only the kept guest's
+   History holds its delete keys, so delete it there with **Delete from
+   destination** or **Retry deletion**, as for S3. A marker still naming
+   `Tier1-….png` means the upload's outcome was never known; check the guest's
+   History for the row first.
 
    ```sh
    python3 - work/lab-runs/RUN_NAME <<'EOF'
