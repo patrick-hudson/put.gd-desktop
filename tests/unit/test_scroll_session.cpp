@@ -1221,6 +1221,447 @@ void testFramePace() {
   report("slow seconds that are not in a row: kept", hiccup.second == 0, fmt("verdict %d at second %d", int(hiccup.verdict), hiccup.second));
 }
 
+// Snap-scrolling playing-video feed (#2510): single wheel notches move nearly a
+// full viewport (pxPerNotch >= 0.70 * H) while an in-card video animates on
+// every frame. Auto-scroll must not trip off-hint Lost, and fromTop must
+// confirm top-of-page instead of timing out while the video plays.
+struct PlayingVideoFrames final : putgd::record::RunFrames {
+  FakeApp& app;
+  Image buf;
+  int tick = 0;
+  int vidX0 = 96, vidX1 = 384;
+  int cardStride = 360, vidTopInCard = 24, vidBotInCard = 264;
+  explicit PlayingVideoFrames(FakeApp& a) : app(a), buf(W, H) {}
+  void stampVideo(int docPos) {
+    ++tick;
+    for (int y = 0; y < H; ++y) {
+      const int rel = (docPos + y) % cardStride;
+      if (rel < vidTopInCard || rel >= vidBotInCard) continue;
+      for (int x = vidX0; x < vidX1; ++x) {
+        const uint32_t r = uint32_t(60 + ((x + y + tick * 23) % 140));
+        const uint32_t g = uint32_t(70 + ((x * 2 + tick * 17) % 130));
+        const uint32_t b = uint32_t(90 + ((y * 3 + tick * 13) % 120));
+        buf.at(x, y) = (r << 16) | (g << 8) | b;
+      }
+    }
+  }
+  std::optional<putgd::record::RunFrame> wrap(std::optional<putgd::record::RunFrame> f) {
+    if (!f) return std::nullopt;
+    for (int y = 0; y < H; ++y) std::memcpy(&buf.px[size_t(y) * W], f->view.row(y), size_t(W) * 4);
+    stampVideo(app.positionNow());
+    return putgd::record::RunFrame{buf.view(), f->timestampMs};
+  }
+  std::optional<putgd::record::RunFrame> nextFrame(int timeoutMs) override { return wrap(app.nextFrame(timeoutMs)); }
+  std::optional<putgd::record::RunFrame> freshFrame(int timeoutMs) override { return wrap(app.freshFrame(timeoutMs)); }
+  bool lost() const override { return app.lost(); }
+};
+
+void testSnapVideoSession() {
+  std::printf("\n[snap-video] snap-scrolling playing video session (#2510)\n");
+  const Document doc = page(2510, 0.0);
+  const auto runCase = [&](const char* label, bool fromTop, int startPos) {
+    FakeClock clock;
+    FakeAppSpec as;
+    as.pxPerNotch = 340;       // 85% of viewport H=400 per wheel notch (snap-sized)
+    as.animMinMs = 180;
+    as.animMaxMs = 240;
+    as.frameIntervalMs = 25;   // 40 fps capture
+    as.startPos = startPos;
+    FakeApp app(doc.img, ViewportSpec{W, H, 0, 0, 7}, as, clock);
+    PlayingVideoFrames frames(app);
+    Spool spool(30000 + 2LL * H);
+    SessionOptions so = options(true);
+    so.fromTop = fromTop;
+    bool sawLost = false;
+    int64_t leftToTopAt = -1;
+    const int64_t t0 = clock.nowMs();
+    so.onProgress = [&](const SessionProgress& p) {
+      if (p.state == SessionState::Lost || p.pausedBy == HandBack::Lost) sawLost = true;
+      if (fromTop && leftToTopAt < 0 && p.state != SessionState::ScrollingToTop && p.state != SessionState::Waiting)
+        leftToTopAt = clock.nowMs() - t0;
+    };
+    std::atomic<bool> stop{false}, discard{false};
+    so.request = [&] {
+      if (clock.nowMs() - t0 > 35000) stop.store(true);
+      return std::pair<unsigned, bool>(0, true);
+    };
+    ScrollSession session(app, frames, clock, spool.canvas, so);
+    const SessionEnd end = session.run(stop, discard);
+    const SessionStats st = session.stats();
+    const long long outH = st.bottom - st.top;
+    const bool reachedEnd = end == SessionEnd::PageEnd && outH >= doc.img.h - 40;
+    const bool toTopFast = !fromTop || (st.topReached && leftToTopAt >= 0 && leftToTopAt < 12000);
+    report(label, reachedEnd && !sawLost && toTopFast,
+           fmt("%s, topReached %d, h %lld/%d, placed %d skipped %d, lost %d, toTop %lld ms, %.0f px/notch",
+               toString(end), int(st.topReached), outH, doc.img.h, st.placed, st.skipped, int(sawLost),
+               (long long)leftToTopAt, st.pxPerNotch));
+  };
+  runCase("snap-sized playing-video feed auto-scrolls to end without Lost", false, 0);
+  runCase("fromTop at top with playing video confirms top without timeout", true, 0);
+  runCase("fromTop scrolled down with playing video returns to top and finishes", true, 680);
+
+  // Regression for Sol S1 (#2510): continuous upward movement lasting past
+  // stepTimeoutMs with static side margins (both flat blank margins and a
+  // textured static sidebar) must never be mistaken for stationary video or
+  // falsely confirm topReached partway down the page.
+  for (const bool texturedSidebar : {false, true}) {
+    Image marginDoc = doc.img;
+    for (int y = 0; y < marginDoc.h; ++y) {
+      for (int x = 0; x < 72; ++x) marginDoc.at(x, y) = 0xF5F5F5u;
+      for (int x = W - 72; x < W; ++x) marginDoc.at(x, y) = 0xF5F5F5u;
+    }
+    struct StaticMarginFrames final : putgd::record::RunFrames {
+      FakeApp& app;
+      bool textured;
+      Image buf;
+      StaticMarginFrames(FakeApp& a, bool tex) : app(a), textured(tex), buf(W, H) {}
+      std::optional<putgd::record::RunFrame> wrap(std::optional<putgd::record::RunFrame> f) {
+        if (!f) return std::nullopt;
+        for (int y = 0; y < H; ++y) std::memcpy(&buf.px[size_t(y) * W], f->view.row(y), size_t(W) * 4);
+        if (textured) {
+          for (int y = 0; y < H; ++y) {
+            const uint32_t col = ((y / 12) % 2) ? 0xD0D4DCu : 0x242830u;
+            for (int x = W - 64; x < W - 8; ++x) buf.at(x, y) = col;
+          }
+        }
+        return putgd::record::RunFrame{buf.view(), f->timestampMs};
+      }
+      std::optional<putgd::record::RunFrame> nextFrame(int timeoutMs) override { return wrap(app.nextFrame(timeoutMs)); }
+      std::optional<putgd::record::RunFrame> freshFrame(int timeoutMs) override { return wrap(app.freshFrame(timeoutMs)); }
+      bool lost() const override { return app.lost(); }
+    };
+    FakeClock clock;
+    FakeAppSpec as;
+    as.pxPerNotch = 40;
+    as.animMinMs = 2600;       // longer than stepTimeoutMs (2000 ms)
+    as.animMaxMs = 2600;
+    as.frameIntervalMs = 30;
+    as.startPos = 1800;
+    FakeApp app(marginDoc, ViewportSpec{W, H, 0, 0, 7}, as, clock);
+    StaticMarginFrames frames(app, texturedSidebar);
+    Spool spool(30000 + 2LL * H);
+    SessionOptions so = options(true);
+    so.fromTop = true;
+    so.stepTimeoutMs = 2000;
+    const int64_t t0 = clock.nowMs();
+    std::atomic<bool> stop{false}, discard{false};
+    so.request = [&] {
+      if (clock.nowMs() - t0 > 120000) stop.store(true);
+      return std::pair<unsigned, bool>(0, true);
+    };
+    ScrollSession session(app, frames, clock, spool.canvas, so);
+    const SessionEnd end = session.run(stop, discard);
+    const SessionStats st = session.stats();
+    const long long outH = st.bottom - st.top;
+    const int startRow = startOf(spool.canvas, marginDoc);
+    const bool ok = end == SessionEnd::PageEnd && st.topReached && outH == marginDoc.h &&
+                    (texturedSidebar || startRow == 0);
+    report(texturedSidebar ? "fromTop past stepTimeoutMs with textured sidebar reaches true top"
+                           : "fromTop past stepTimeoutMs with blank side margins reaches true top",
+           ok,
+           fmt("%s, topReached %d, start %d, h %lld/%d, toTopSteps %d", toString(end), int(st.topReached), startRow,
+               outH, marginDoc.h, st.toTopSteps));
+  }
+
+  // Regression for Sol S1 rounds 2–3 (#2510): a viewport-height playing video
+  // filling the entire scrolling column beside an independent textured static
+  // sidebar (both plain and with a blinking sidebar badge) leaves zero unmasked
+  // scrolling evidence in the video columns; fromTop must never pool evidence
+  // from the sidebar column or falsely prove topReached partway down.
+  for (const bool sidebarBadge : {false, true}) {
+    struct FullHeightVideoSidebarFrames final : putgd::record::RunFrames {
+      FakeApp& app;
+      bool badge;
+      Image buf;
+      int tick = 0;
+      FullHeightVideoSidebarFrames(FakeApp& a, bool b) : app(a), badge(b), buf(W, H) {}
+      std::optional<putgd::record::RunFrame> wrap(std::optional<putgd::record::RunFrame> f) {
+        if (!f) return std::nullopt;
+        ++tick;
+        for (int y = 0; y < H; ++y) std::memcpy(&buf.px[size_t(y) * W], f->view.row(y), size_t(W) * 4);
+        // Full-height playing video over the entire scrolling area [0, 360) x [0, H).
+        for (int y = 0; y < H; ++y)
+          for (int x = 0; x < 360; ++x) {
+            const uint32_t r = uint32_t(50 + ((x + y + tick * 29) % 160));
+            const uint32_t g = uint32_t(60 + ((x * 2 + tick * 19) % 150));
+            const uint32_t b = uint32_t(80 + ((y * 3 + tick * 13) % 140));
+            buf.at(x, y) = (r << 16) | (g << 8) | b;
+          }
+        // Independent textured static sidebar on the right [360, W) x [0, H),
+        // optionally with a small blinking badge in rows [160, 176).
+        for (int y = 0; y < H; ++y) {
+          const uint32_t col = ((y / 12) % 2) ? 0xD0D4DCu : 0x242830u;
+          for (int x = 360; x < W; ++x) buf.at(x, y) = col;
+        }
+        if (badge) {
+          const uint32_t bcol = (tick % 2) ? 0xFF4040u : 0x2080FFu;
+          for (int y = 160; y < 176; ++y)
+            for (int x = 396; x < 428; ++x) buf.at(x, y) = bcol;
+        }
+        return putgd::record::RunFrame{buf.view(), f->timestampMs};
+      }
+      std::optional<putgd::record::RunFrame> nextFrame(int timeoutMs) override { return wrap(app.nextFrame(timeoutMs)); }
+      std::optional<putgd::record::RunFrame> freshFrame(int timeoutMs) override { return wrap(app.freshFrame(timeoutMs)); }
+      bool lost() const override { return app.lost(); }
+    };
+    FakeClock clock;
+    FakeAppSpec as;
+    as.pxPerNotch = 40;
+    as.animMinMs = 2600;
+    as.animMaxMs = 2600;
+    as.frameIntervalMs = 30;
+    as.startPos = 1800;
+    FakeApp app(doc.img, ViewportSpec{W, H, 0, 0, 7}, as, clock);
+    FullHeightVideoSidebarFrames frames(app, sidebarBadge);
+    Spool spool(30000 + 2LL * H);
+    SessionOptions so = options(true);
+    so.fromTop = true;
+    so.stepTimeoutMs = 2000;
+    const int64_t t0 = clock.nowMs();
+    std::atomic<bool> stop{false}, discard{false};
+    so.request = [&] {
+      if (clock.nowMs() - t0 > 25000) stop.store(true);
+      return std::pair<unsigned, bool>(0, true);
+    };
+    ScrollSession session(app, frames, clock, spool.canvas, so);
+    const SessionEnd end = session.run(stop, discard);
+    const SessionStats st = session.stats();
+    const bool normalEnd = end == SessionEnd::Finished || end == SessionEnd::PageEnd;
+    const bool ok = normalEnd && st.toTopSteps >= 1 && !st.toTopGaveUp.empty() && !st.topReached;
+    report(sidebarBadge ? "fromTop with full-height video + blinking sidebar badge never proves top"
+                        : "fromTop with full-height video + static sidebar never falsely proves top",
+           ok,
+           fmt("%s, topReached %d, gaveUp '%s', toTopSteps %d", toString(end), int(st.topReached), st.toTopGaveUp.c_str(),
+               st.toTopSteps));
+  }
+
+  // Regressions for fixed textured top chrome above a full-pane playing video
+  // (#2510): both upper-half (120 px) and lower-half (280 px) fixed headers
+  // above a playing video filling the remaining scrollable pane must never
+  // vouch for the masked pane or falsely prove topReached partway down.
+  for (const int headerH : {120, 280}) {
+    struct FixedHeaderFullPaneVideoFrames final : putgd::record::RunFrames {
+      FakeApp& app;
+      int hdrH;
+      Image buf;
+      int tick = 0;
+      FixedHeaderFullPaneVideoFrames(FakeApp& a, int h) : app(a), hdrH(h), buf(W, H) {}
+      std::optional<putgd::record::RunFrame> wrap(std::optional<putgd::record::RunFrame> f) {
+        if (!f) return std::nullopt;
+        ++tick;
+        for (int y = 0; y < H; ++y) std::memcpy(&buf.px[size_t(y) * W], f->view.row(y), size_t(W) * 4);
+        // Fixed textured chrome header [0, hdrH).
+        for (int y = 0; y < hdrH; ++y) {
+          const uint32_t col = ((y / 8) % 2) ? 0xD4D8E0u : 0x202632u;
+          for (int x = 0; x < W; ++x) buf.at(x, y) = col;
+        }
+        // Playing video filling 100% of the scrollable pane [hdrH, H).
+        for (int y = hdrH; y < H; ++y)
+          for (int x = 0; x < W; ++x) {
+            const uint32_t r = uint32_t(50 + ((x + y + tick * 29) % 160));
+            const uint32_t g = uint32_t(60 + ((x * 2 + tick * 19) % 150));
+            const uint32_t b = uint32_t(80 + ((y * 3 + tick * 13) % 140));
+            buf.at(x, y) = (r << 16) | (g << 8) | b;
+          }
+        return putgd::record::RunFrame{buf.view(), f->timestampMs};
+      }
+      std::optional<putgd::record::RunFrame> nextFrame(int timeoutMs) override { return wrap(app.nextFrame(timeoutMs)); }
+      std::optional<putgd::record::RunFrame> freshFrame(int timeoutMs) override { return wrap(app.freshFrame(timeoutMs)); }
+      bool lost() const override { return app.lost(); }
+    };
+    FakeClock clock;
+    FakeAppSpec as;
+    as.pxPerNotch = 40;
+    as.animMinMs = 200;
+    as.animMaxMs = 200;
+    as.frameIntervalMs = 30;
+    as.startPos = 1800;
+    FakeApp app(doc.img, ViewportSpec{W, H, 0, 0, 7}, as, clock);
+    FixedHeaderFullPaneVideoFrames frames(app, headerH);
+    Spool spool(30000 + 2LL * H);
+    SessionOptions so = options(true);
+    so.fromTop = true;
+    so.stepTimeoutMs = 2000;
+    const int64_t t0 = clock.nowMs();
+    std::atomic<bool> stop{false}, discard{false};
+    so.request = [&] {
+      if (clock.nowMs() - t0 > 25000) stop.store(true);
+      return std::pair<unsigned, bool>(0, true);
+    };
+    ScrollSession session(app, frames, clock, spool.canvas, so);
+    const SessionEnd end = session.run(stop, discard);
+    const SessionStats st = session.stats();
+    const bool normalEnd = end == SessionEnd::Finished || end == SessionEnd::PageEnd;
+    const bool ok = normalEnd && st.toTopSteps >= 1 && !st.toTopGaveUp.empty() && !st.topReached;
+    report(headerH == 120 ? "fromTop with 120-px fixed textured header + full-pane video never proves top"
+                          : "fromTop with 280-px fixed textured header + full-pane video never proves top",
+           ok,
+           fmt("%s, topReached %d, gaveUp '%s', toTopSteps %d", toString(end), int(st.topReached), st.toTopGaveUp.c_str(),
+               st.toTopSteps));
+  }
+
+  // Regression for Sol S2 (#2510): after upward scrolling establishes
+  // toTopMoved_ over normal scrolling rows, fixed textured chrome appearing
+  // over previously scrolling coordinates (either top or bottom) alongside a
+  // full-pane playing video must invalidate stale moved-band evidence and
+  // never falsely prove topReached partway down.
+  {
+    struct LateFixedChromeFrames final : putgd::record::RunFrames {
+      FakeApp& app;
+      Image buf;
+      int tick = 0;
+      explicit LateFixedChromeFrames(FakeApp& a) : app(a), buf(W, H) {}
+      std::optional<putgd::record::RunFrame> wrap(std::optional<putgd::record::RunFrame> f) {
+        if (!f) return std::nullopt;
+        ++tick;
+        for (int y = 0; y < H; ++y) std::memcpy(&buf.px[size_t(y) * W], f->view.row(y), size_t(W) * 4);
+        // Once the first upward scroll drops below pos 1600, cover [0, 240)
+        // with a playing video and [240, H) with newly appeared fixed textured
+        // bottom chrome over coordinates that previously scrolled.
+        if (app.positionNow() < 1600) {
+          for (int y = 0; y < 240; ++y)
+            for (int x = 0; x < W; ++x) {
+              const uint32_t r = uint32_t(50 + ((x + y + tick * 29) % 160));
+              const uint32_t g = uint32_t(60 + ((x * 2 + tick * 19) % 150));
+              const uint32_t b = uint32_t(80 + ((y * 3 + tick * 13) % 140));
+              buf.at(x, y) = (r << 16) | (g << 8) | b;
+            }
+          for (int y = 240; y < H; ++y) {
+            const uint32_t col = ((y / 8) % 2) ? 0xCFD4DCu : 0x262C38u;
+            for (int x = 0; x < W; ++x) buf.at(x, y) = col;
+          }
+        }
+        return putgd::record::RunFrame{buf.view(), f->timestampMs};
+      }
+      std::optional<putgd::record::RunFrame> nextFrame(int timeoutMs) override { return wrap(app.nextFrame(timeoutMs)); }
+      std::optional<putgd::record::RunFrame> freshFrame(int timeoutMs) override { return wrap(app.freshFrame(timeoutMs)); }
+      bool lost() const override { return app.lost(); }
+    };
+    FakeClock clock;
+    FakeAppSpec as;
+    as.pxPerNotch = 40;
+    as.animMinMs = 200;
+    as.animMaxMs = 200;
+    as.frameIntervalMs = 30;
+    as.startPos = 1800;
+    FakeApp app(doc.img, ViewportSpec{W, H, 0, 0, 7}, as, clock);
+    LateFixedChromeFrames frames(app);
+    Spool spool(30000 + 2LL * H);
+    SessionOptions so = options(true);
+    so.fromTop = true;
+    so.stepTimeoutMs = 2000;
+    const int64_t t0 = clock.nowMs();
+    std::atomic<bool> stop{false}, discard{false};
+    so.request = [&] {
+      if (clock.nowMs() - t0 > 25000) stop.store(true);
+      return std::pair<unsigned, bool>(0, true);
+    };
+    ScrollSession session(app, frames, clock, spool.canvas, so);
+    const SessionEnd end = session.run(stop, discard);
+    const SessionStats st = session.stats();
+    const bool normalEnd = end == SessionEnd::Finished || end == SessionEnd::PageEnd;
+    const bool ok = normalEnd && st.toTopSteps >= 2 && !st.toTopGaveUp.empty() && !st.topReached;
+    report("fromTop invalidates stale moved bands when late fixed chrome appears", ok,
+           fmt("%s, topReached %d, gaveUp '%s', toTopSteps %d", toString(end), int(st.topReached), st.toTopGaveUp.c_str(),
+               st.toTopSteps));
+  }
+
+  // Regression for Sol S2 round 6 (#2510): fixed periodic chrome (8-px period
+  // in [240, H)) visible from the start during verified scrolling (including
+  // steps whose dy is a multiple of 8) must never acquire moved-band flags, so
+  // when playing video later covers [0, 240) it cannot falsely prove topReached.
+  {
+    struct PeriodicFixedFooterFrames final : putgd::record::RunFrames {
+      FakeApp& app;
+      Image buf;
+      int tick = 0;
+      explicit PeriodicFixedFooterFrames(FakeApp& a) : app(a), buf(W, H) {}
+      std::optional<putgd::record::RunFrame> wrap(std::optional<putgd::record::RunFrame> f) {
+        if (!f) return std::nullopt;
+        ++tick;
+        for (int y = 0; y < H; ++y) std::memcpy(&buf.px[size_t(y) * W], f->view.row(y), size_t(W) * 4);
+        // Fixed 8-pixel-period textured footer in [240, H) present on EVERY frame.
+        for (int y = 240; y < H; ++y) {
+          const uint32_t col = ((y / 4) % 2) ? 0xD0D6DEu : 0x222834u;
+          for (int x = 0; x < W; ++x) buf.at(x, y) = col;
+        }
+        // Once upward scrolling moves below pos 1600, cover [0, 240) with playing video.
+        if (app.positionNow() < 1600) {
+          for (int y = 0; y < 240; ++y)
+            for (int x = 0; x < W; ++x) {
+              const uint32_t r = uint32_t(50 + ((x + y + tick * 29) % 160));
+              const uint32_t g = uint32_t(60 + ((x * 2 + tick * 19) % 150));
+              const uint32_t b = uint32_t(80 + ((y * 3 + tick * 13) % 140));
+              buf.at(x, y) = (r << 16) | (g << 8) | b;
+            }
+        }
+        return putgd::record::RunFrame{buf.view(), f->timestampMs};
+      }
+      std::optional<putgd::record::RunFrame> nextFrame(int timeoutMs) override { return wrap(app.nextFrame(timeoutMs)); }
+      std::optional<putgd::record::RunFrame> freshFrame(int timeoutMs) override { return wrap(app.freshFrame(timeoutMs)); }
+      bool lost() const override { return app.lost(); }
+    };
+    FakeClock clock;
+    FakeAppSpec as;
+    as.pxPerNotch = 40;
+    as.animMinMs = 200;
+    as.animMaxMs = 200;
+    as.frameIntervalMs = 20;   // dy = -40/10 * ... -> multiple of 8 per frame
+    as.startPos = 1800;
+    FakeApp app(doc.img, ViewportSpec{W, H, 0, 0, 7}, as, clock);
+    PeriodicFixedFooterFrames frames(app);
+    Spool spool(30000 + 2LL * H);
+    SessionOptions so = options(true);
+    so.fromTop = true;
+    so.stepTimeoutMs = 2000;
+    const int64_t t0 = clock.nowMs();
+    std::atomic<bool> stop{false}, discard{false};
+    so.request = [&] {
+      if (clock.nowMs() - t0 > 25000) stop.store(true);
+      return std::pair<unsigned, bool>(0, true);
+    };
+    ScrollSession session(app, frames, clock, spool.canvas, so);
+    const SessionEnd end = session.run(stop, discard);
+    const SessionStats st = session.stats();
+    const bool normalEnd = end == SessionEnd::Finished || end == SessionEnd::PageEnd;
+    const bool ok = normalEnd && st.toTopSteps >= 2 && !st.toTopGaveUp.empty() && !st.topReached;
+    report("fromTop never marks stationary periodic chrome as moved during scrolling", ok,
+           fmt("%s, topReached %d, gaveUp '%s', toTopSteps %d", toString(end), int(st.topReached), st.toTopGaveUp.c_str(),
+               st.toTopSteps));
+  }
+
+  // Slow video source (~260 ms/frame): startup grace window collects a second
+  // stationary frame so fromTop at the top still confirms topReached (#2510).
+  {
+    FakeClock clock;
+    FakeAppSpec as;
+    as.pxPerNotch = 340;
+    as.animMinMs = 180;
+    as.animMaxMs = 240;
+    as.frameIntervalMs = 260;
+    as.startPos = 0;
+    FakeApp app(doc.img, ViewportSpec{W, H, 0, 0, 7}, as, clock);
+    PlayingVideoFrames frames(app);
+    Spool spool(30000 + 2LL * H);
+    SessionOptions so = options(true);
+    so.fromTop = true;
+    const int64_t t0 = clock.nowMs();
+    std::atomic<bool> stop{false}, discard{false};
+    so.request = [&] {
+      if (clock.nowMs() - t0 > 25000) stop.store(true);
+      return std::pair<unsigned, bool>(0, true);
+    };
+    ScrollSession session(app, frames, clock, spool.canvas, so);
+    const SessionEnd end = session.run(stop, discard);
+    const SessionStats st = session.stats();
+    const bool normalEnd = end == SessionEnd::Finished || end == SessionEnd::PageEnd;
+    report("fromTop at top confirms top on slow video source (260 ms/frame)",
+           normalEnd && st.topReached,
+           fmt("%s, topReached %d, toTopSteps %d, gaveUp '%s'", toString(end), int(st.topReached), st.toTopSteps,
+               st.toTopGaveUp.c_str()));
+  }
+}
+
 int main() {
   testUserScrolls();
   testAutoScroll();
@@ -1250,6 +1691,7 @@ int main() {
   testCapAndIdle();
   testDoneAndCancel();
   testFramePace();
+  testSnapVideoSession();
   std::printf("\n%d passed, %d failed\n", g_pass, g_fail);
   return g_fail == 0 ? 0 : 1;
 }

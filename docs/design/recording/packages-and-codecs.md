@@ -14,7 +14,7 @@ being loadable, because opening it initialises CUDA and wakes a sleeping GPU),
 and the H.264 decoder opens. The results are `gstreamer.usableH264Encoders`
 with `gstreamer.encoderFailures`, `exportEncoders` (openable ones only, which
 also decide `formats` and `codecs`) with `ffmpeg.encoderFailures`, and
-`ffmpeg.h264Decoder {name, usable, failure}`. Without a usable encoder or
+`ffmpeg.h264Decoder {name, usable, failure, hwaccel}`. Without a usable encoder or
 decoder the reason is `live_encoder_missing` (none registered),
 `h264_encoder_unusable` (installed, none works) or `h264_decoder_unusable`,
 and the probe adds `message` and a distribution-specific `hint`.
@@ -49,7 +49,8 @@ either is missing the probe reports `audio.microphone: false` with
 The AppImage builds `putgd-record` against a pinned upstream FFmpeg
 (`packaging/appimage/tools.lock.json`) configured with `--enable-gpl` and
 exactly the demuxer, decoders, encoders, muxers and filters the export uses
-(`packaging/appimage/media.json`): the native H.264 and AAC decoders,
+(`packaging/appimage/media.json`): the native H.264 and AAC decoders (with
+`h264_vaapi`, `h264_nvdec` and `scale_vaapi`),
 `h264_nvenc`, `h264_vaapi`, `libx264`, `hevc_nvenc`, `hevc_vaapi`, `libx265`,
 `libvpx-vp9`, `gif`, `libwebp_anim`, `aac` and `libopus`. The encoder order
 puts the machine first: the host's GPU encoders (NVENC, VA-API) are tried by
@@ -68,7 +69,7 @@ the live pipeline uses (`coreelements`, `videotestsrc` for the probe,
 `audiomixer` (the microphone's mix with system audio, #1364), `ximagesrc`, `pipewire`, `pulseaudio`, `matroska`, `audioparsers`,
 `videoparsersbad`, `va`, `vaapi`, `x264`, `voaacenc`) and `gst-plugin-scanner`
 under `usr/libexec/gstreamer-1.0/`. VA-API (`libva*`), PipeWire's client
-library, the NVIDIA libraries and any OpenH264 stay the host's: libva must
+library, the NVIDIA libraries (including `libnvcuvid.so.*` for NVDEC) and any OpenH264 stay the host's: libva must
 match the host's VA drivers and libpipewire its daemon and modules. On a host
 without libva, AppRun adds the bundled copy in `usr/lib/putgd-host-fallback/`
 so the helper still starts. (A host OpenH264 cannot be used: the image's

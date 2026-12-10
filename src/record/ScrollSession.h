@@ -352,16 +352,22 @@ private:
     long long emitted_ = 0;
     bool chainHinted_ = true;    // every frame since the tracker's last placed one had a hint
     int64_t lastHintAt_ = -1;
-    // The way to the top: per-row digests of the last frame and the last check.
-    std::vector<uint64_t> digest_, checkDigest_, scratchDigest_;
+    // The way to the top: per-row-band digests of the last frame, the frame
+    // before it, the last check, and bands observed animating in place during
+    // a known-stationary zero-input window (#2510).
+    std::vector<uint64_t> digest_, prevDigest_, checkDigest_, scratchDigest_, toTopAnimBase_, toTopMovedDigest_;
+    std::vector<uint8_t> toTopAnim_, toTopAnimMask_, toTopMovedBands_;
+    int toTopRows_ = 0;
     std::vector<uint8_t> lastPixels_;
     int lastPixelsW_ = 0, lastPixelsH_ = 0;
     int64_t toTopStart_ = 0, toTopRested_ = 0, toTopSent_ = -1, toTopChangedAt_ = -1;
-    int toTopNotchesNow_ = 0, toTopStill_ = 0;
+    int64_t toTopAnimObserveFrom_ = -1, toTopAnimUntil_ = -1, toTopAnimMaxUntil_ = -1;
+    int toTopNotchesNow_ = 0, toTopStill_ = 0, toTopAnimFrames_ = 0;
     // Wheel points the way has turned the wheel at, and whether a step of the
     // way really moved the page (at the point it is at).
     int toTopPointsTried_ = 0;
     bool toTopChanged_ = false, toTopDone_ = false, toTopMoved_ = false;
+    bool toTopAnimFailed_ = false, toTopAnimProbed_ = false, toTopMaskScrolled_ = false;
     // Progress.
     SessionProgress shown_;
     int64_t shownAt_ = -1;

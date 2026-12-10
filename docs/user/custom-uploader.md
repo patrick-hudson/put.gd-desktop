@@ -124,7 +124,7 @@ or `Data`. put.gd treats every such value it keeps as a secret:
   `putgd/http/backup`) is not caught: that reference is written to the configuration and
   can appear in the error when another destination already uses it.
 
-The values are held in the Settings window until **Store credentials** puts them in
+The values are held in the Settings window until **Save to keychain** or **Use for this session** puts them in
 the system keychain or, for this session only, in memory, exactly as S3 keys are. They
 are never written to `config.json`, the Settings draft, the window's state checkpoint,
 logs, History or a diagnostics package. A diagnostics package shows which rows a

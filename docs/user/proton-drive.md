@@ -23,7 +23,7 @@ the official CLI/account foundation for authentication. It does not reimplement
 Proton cryptography. This replaces the initial CLI-only candidate.
 
 In Destinations, add a Proton Drive destination. Non-secret edits save automatically.
-Choose Connect account and finish sign-in in the browser. Authentication stays in the desktop secret service
+Choose **Connect Proton Drive…** and finish sign-in in the browser. Authentication stays in the desktop secret service
 under put.gd's own namespace; it does not use the official Drive CLI's session.
 Choose a top-level folder in My files or explicitly create a new put.gd folder,
 and the selection saves automatically. Settings retain its display name alongside
@@ -475,7 +475,7 @@ the builder that lost it.
 
 | State | Meaning | What to do |
 | --- | --- | --- |
-| `signed_out` (`authentication_required`) | signed out, password changed, revoked in Proton's security settings, or a refused refresh; the official code then deletes the keychain entry | Patrick signs in again on that builder: `open` under the desktop lock, **Connect account**, then `close` and `check --new-folder` |
+| `signed_out` (`authentication_required`) | signed out, password changed, revoked in Proton's security settings, or a refused refresh; the official code then deletes the keychain entry | Patrick signs in again on that builder: `open` under the desktop lock, **Reconnect account…**, then `close` and `check --new-folder` |
 | `keychain_unavailable` | the default collection is missing or locked | `keychain`, then `lab-keyring` if needed; the session may still be valid, so check again before asking for a sign-in |
 | `needs_new_reference` | the entry exists but holds no usable session | Patrick signs in again on that builder |
 | `service_error` | Proton or the network failed; the session is not known to be lost | check again later |
