@@ -1,4 +1,5 @@
 #pragma once
+#include "HwDecode.h"
 #include "core/RecordingModel.h"
 #include <QImage>
 #include <QList>
@@ -56,6 +57,9 @@ public:
     // replaced before they finished.
     struct Stats { int decoded = 0, cached = 0, replaced = 0; };
     Stats stats() const;
+    // Active decoder diagnostic label (e.g. "h264/vaapi", "h264/software"), or empty before open.
+    QString decoder() const;
+    void setDecodeHooksForTest(const HwDecodeHooks& hooks);
 signals:
     // A tile is ready (decoded or from the cache). requestedUs is the time
     // from the request; keyframeUs the frame's own time.
@@ -90,6 +94,9 @@ public:
     void cancel();
     // The last open() failed; requests are then answered by frameFailed at once.
     bool failedToOpen() const;
+    // Active decoder diagnostic label (e.g. "h264/vaapi", "h264/software"), or empty before open.
+    QString decoder() const;
+    void setDecodeHooksForTest(const HwDecodeHooks& hooks);
 signals:
     // requestedUs is the request's time; frameUs the decoded frame's own time;
     // revision the request's edit revision. exact: the frame shown for that

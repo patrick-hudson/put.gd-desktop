@@ -1,5 +1,7 @@
 #include "Filmstrip.h"
 #include "ClipExporter.h"
+#include "DebugLog.h"
+#include "HwDecode.h"
 #include <QFile>
 #include <QHash>
 #include <QMetaObject>
@@ -29,8 +31,8 @@ using FramePtr = std::unique_ptr<AVFrame, decltype([](AVFrame* f) { av_frame_fre
 
 QString avText(int code) { char text[AV_ERROR_MAX_STRING_SIZE] = {}; av_strerror(code, text, sizeof text); return QString::fromUtf8(text); }
 
-// One open clip with a video decoder, used by one worker thread. Decoder
-// settings are the exporter's (ClipExporter.cpp Input::open).
+// One open clip with a video decoder (GPU first, automatic software fallback),
+// used by one worker thread.
 struct Source {
     explicit Source(const std::atomic_bool* stop) : stop_(stop) {}
     ~Source() { close(); av_packet_free(&packet); }
@@ -38,7 +40,7 @@ struct Source {
     Source& operator=(const Source&) = delete;
 
     AVFormatContext* format = nullptr;
-    AVCodecContext* codec = nullptr;
+    VideoDecoder decoder;
     AVPacket* packet = av_packet_alloc();
     int stream = -1;
     qint64 origin = 0;
@@ -52,12 +54,12 @@ struct Source {
         av_packet_unref(packet);
         pending = false;
         drained = false;
-        if (codec) avcodec_free_context(&codec);
+        decoder.close();
         if (format) avformat_close_input(&format);
         stream = -1;
     }
     // An empty string on success, otherwise what failed; *reason as FrameSkimmer::frameFailed's.
-    QString open(const QString& clip, QString* reason = nullptr) {
+    QString open(const QString& clip, const HwDecodeHooks& hooks = {}, QString* reason = nullptr) {
         close();
         QString unused;QString& why = reason ? *reason : unused;why.clear();
         path = clip;
@@ -68,23 +70,44 @@ struct Source {
         int rc = avformat_open_input(&format, QFile::encodeName(clip).constData(), nullptr, nullptr);
         if (rc < 0) return why = QStringLiteral("unreadable"), putgd::strings::record::filmstrip::cannot_open_the_working_clip_reason(avText(rc));
         if ((rc = avformat_find_stream_info(format, nullptr)) < 0) return why = QStringLiteral("unreadable"), putgd::strings::record::filmstrip::cannot_read_the_working_clip_reason(avText(rc));
-        const AVCodec* decoder = nullptr;
-        stream = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
-        if (stream < 0 || !decoder) return why = QStringLiteral("no_video"), putgd::strings::record::filmstrip::the_working_clip_has_no();
-        codec = avcodec_alloc_context3(decoder);
+        const AVCodec* found = nullptr;
+        stream = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &found, 0);
+        if (stream < 0 || !found) return why = QStringLiteral("no_video"), putgd::strings::record::filmstrip::the_working_clip_has_no();
         const AVStream* track = format->streams[stream];
-        if (!codec || avcodec_parameters_to_context(codec, track->codecpar) < 0) return putgd::strings::record::filmstrip::cannot_decode_the_working_clip();
-        codec->thread_count = 0;
-        codec->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
-        if (avcodec_open2(codec, decoder, nullptr) < 0) return putgd::strings::record::filmstrip::cannot_decode_the_working_clip();
+        if (const QString error = decoder.open(track, hooks); !error.isEmpty()) return error;
         timeBase = track->time_base;
         origin = track->start_time == AV_NOPTS_VALUE ? 0 : track->start_time;
         return {};
+    }
+    // Reopens the container at byte 0 without tearing down the active decoder
+    // (preserving any GPU context or previous software fallback).
+    bool reopenFormat() {
+        av_packet_unref(packet);
+        pending = false;
+        drained = false;
+        if (format) avformat_close_input(&format);
+        format = avformat_alloc_context();
+        if (!format) return false;
+        format->interrupt_callback = {&Source::interrupted, const_cast<std::atomic_bool*>(stop_)};
+        if (avformat_open_input(&format, QFile::encodeName(path).constData(), nullptr, nullptr) < 0) return false;
+        if (avformat_find_stream_info(format, nullptr) < 0) { avformat_close_input(&format); return false; }
+        const int best = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+        if (best < 0 || !decoder.context() || format->streams[best]->codecpar->codec_id != decoder.context()->codec_id) {
+            avformat_close_input(&format);
+            return false;
+        }
+        stream = best;
+        const AVStream* track = format->streams[stream];
+        timeBase = track->time_base;
+        origin = track->start_time == AV_NOPTS_VALUE ? 0 : track->start_time;
+        avcodec_flush_buffers(decoder.context());
+        return true;
     }
     qint64 streamTime(qint64 us) const { return origin + av_rescale_q(us, microseconds, timeBase); }
     // The indexed keyframe at or before a stream time, or nullopt when the index
     // has none (the caller then seeks).
     std::optional<qint64> indexedKeyframe(qint64 target) const {
+        if (!format || stream < 0) return std::nullopt;
         AVStream* track = format->streams[stream];
         const int at = av_index_search_timestamp(track, target, AVSEEK_FLAG_BACKWARD);
         if (at < 0) return std::nullopt;
@@ -103,34 +126,90 @@ struct Source {
     // Matroska cluster with no cue point overshoots) the clip is reopened and
     // starts from its first packet, as ClipExporter's Input::seekTo does.
     bool seekKey(qint64 target) {
+        if (!format || !decoder.context()) return false;
         av_packet_unref(packet);
         pending = false;
         drained = false;
         const int sought = av_seek_frame(format, stream, target, AVSEEK_FLAG_BACKWARD);
-        avcodec_flush_buffers(codec);
+        avcodec_flush_buffers(decoder.context());
         if (sought >= 0 && readVideo() >= 0 && packet->pts != AV_NOPTS_VALUE && packet->pts <= target && (packet->flags & AV_PKT_FLAG_KEY)) return pending = true;
-        const QString clip = path;
-        if (!open(clip).isEmpty()) return false;
+        if (!reopenFormat()) return false;
         if (readVideo() < 0 || !(packet->flags & AV_PKT_FLAG_KEY)) return false;
         return pending = true;
     }
-    // The pending key packet alone, drained: the keyframe, nothing after it.
-    bool decodeKey(AVFrame* out, qint64& keyPts) {
-        keyPts = packet->pts;
-        const int sent = avcodec_send_packet(codec, packet);
-        av_packet_unref(packet);
-        pending = false;
-        if (sent < 0) return false;
-        avcodec_send_packet(codec, nullptr);
-        return avcodec_receive_frame(codec, out) == 0;
+    // Seeks to the keyframe at or before target and decodes that key packet
+    // alone (drained), downscaling on the GPU when available, transferring to
+    // system memory, and falling back to software on any hardware failure.
+    bool decodeKey(qint64 target, const QSize& targetSize, AVFrame* out, qint64& keyPts) {
+        while (true) {
+            if (stop_->load()) return false;
+            if (!seekKey(target)) return false;
+            keyPts = packet->pts;
+            int rc = avcodec_send_packet(decoder.context(), packet);
+            av_packet_unref(packet);
+            pending = false;
+            if (rc >= 0) {
+                avcodec_send_packet(decoder.context(), nullptr);
+                rc = avcodec_receive_frame(decoder.context(), out);
+            }
+            if (rc >= 0) rc = decoder.transferToSoftware(out, targetSize, false);
+            if (rc >= 0) return true;
+            av_frame_unref(out);
+            if (!decoder.usingHardware() || stop_->load() || !format || stream < 0) return false;
+            if (!decoder.fallback(format->streams[stream], "decode_key", rc)) return false;
+        }
     }
-    // From the pending keyframe forward to the first frame at or after target
-    // (the last frame when the clip ends first), as previewFrame decodes it.
-    // abort() is polled once per packet. When yield() says a newer request is
-    // waiting, it stops at the latest frame decoded so far (partial).
+    // From the pending keyframe (or current decoder position when forward is
+    // true) forward to the first frame at or after target (the last frame when
+    // the clip ends first), as previewFrame decodes it. Transfers only the
+    // final chosen frame from GPU to system memory (downscaling on the GPU to
+    // the preview size first when supported), and falls back silently to
+    // software without losing the frame or seek position on any hardware error
+    // or persistently slow GPU transfer.
     template <typename Abort, typename Yield>
-    bool decodeTo(qint64 target, AVFrame* out, qint64& framePts, const Abort& abort, const Yield& yield, bool& partial) {
+    bool decodeFrame(qint64 target, bool forward, int maxEdge, AVFrame* out, QSize& sourceSize, qint64& framePts, const Abort& abort, const Yield& yield, bool& partial, bool& seekFailed, bool& switchedDecoder) {
+        bool useForward = forward;
+        seekFailed = false;
+        switchedDecoder = false;
+        while (true) {
+            if (abort()) return false;
+            if (!useForward && !seekKey(target)) { seekFailed = true; return false; }
+            bool hwError = false;
+            const char* hwStep = "decode";
+            int hwRc = 0;
+            int decodedCount = 0;
+            const bool have = decodeTo(target, out, framePts, decodedCount, abort, yield, partial, hwError, hwStep, hwRc);
+            if (abort()) { av_frame_unref(out); return false; }
+            if (have && !hwError) {
+                sourceSize = QSize(out->width, out->height);
+                const QSize targetSize = recording::outputSize(sourceSize, maxEdge);
+                const int rc = decoder.transferToSoftware(out, targetSize, decodedCount <= 4);
+                if (rc >= 0) {
+                    if (decoder.hardwareTooSlow() && format && stream >= 0
+                        && decoder.fallback(format->streams[stream], "slow_transfer", 0)) {
+                        switchedDecoder = true;
+                    }
+                    return true;
+                }
+                av_frame_unref(out);
+                hwError = true;
+                hwStep = "transfer";
+                hwRc = rc;
+            }
+            if (hwError && decoder.usingHardware() && format && stream >= 0 && decoder.fallback(format->streams[stream], hwStep, hwRc)) {
+                av_frame_unref(out);
+                useForward = false;
+                switchedDecoder = true;
+                continue;
+            }
+            return have && !hwError;
+        }
+    }
+    template <typename Abort, typename Yield>
+    bool decodeTo(qint64 target, AVFrame* out, qint64& framePts, int& decodedCount, const Abort& abort, const Yield& yield, bool& partial, bool& hwError, const char*& hwStep, int& hwRc) {
         partial = false;
+        hwError = false;
+        decodedCount = 0;
         FramePtr frame(av_frame_alloc());
         bool have = false, done = false;
         while (!done) {
@@ -139,22 +218,31 @@ struct Source {
             int rc = 0;
             if (pending) pending = false;
             else rc = readVideo();
-            if (rc == AVERROR_EOF) { avcodec_send_packet(codec, nullptr); drained = true; }
+            if (rc == AVERROR_EOF) { avcodec_send_packet(decoder.context(), nullptr); drained = true; }
             else if (rc < 0) return have;
             else {
-                rc = avcodec_send_packet(codec, packet);
+                rc = avcodec_send_packet(decoder.context(), packet);
                 // A full decoder takes the packet again once drained below; dropping
                 // it would decode later frames from the wrong reference.
                 if (rc == AVERROR(EAGAIN)) pending = true;
                 else {
                     av_packet_unref(packet);
-                    if (rc < 0) return have;
+                    if (rc < 0) {
+                        if (decoder.usingHardware()) { hwError = true; hwStep = "send_packet"; hwRc = rc; }
+                        return have;
+                    }
                 }
             }
             for (;;) {
-                rc = avcodec_receive_frame(codec, frame.get());
+                rc = avcodec_receive_frame(decoder.context(), frame.get());
                 if (rc == AVERROR(EAGAIN)) break;
-                if (rc < 0) { done = true; break; }
+                if (rc == AVERROR_EOF) { done = true; break; }
+                if (rc < 0) {
+                    if (decoder.usingHardware()) { hwError = true; hwStep = "receive_frame"; hwRc = rc; }
+                    done = true;
+                    break;
+                }
+                ++decodedCount;
                 const qint64 pts = frame->best_effort_timestamp;
                 av_frame_unref(out);
                 av_frame_move_ref(out, frame.get());
@@ -163,6 +251,11 @@ struct Source {
                 if (pts >= target) { done = true; break; }
                 if (yield()) { partial = true; done = true; break; }
             }
+        }
+        if (!hwError && decoder.usingHardware() && decoder.hardwareRejected()) {
+            hwError = true;
+            hwStep = "format_rejected";
+            hwRc = 0;
         }
         return have;
     }
@@ -202,6 +295,8 @@ struct Filmstrip::Private final : QThread {
     struct Item { qint64 keyframe; QList<qint64> times; };
     std::deque<Item> queue;
     Stats stats;
+    HwDecodeHooks decodeHooks;
+    QString decoderLabel;
 
     qint64 keyframeLocked(qint64 t) const {
         const auto next = std::upper_bound(keyframes.begin(), keyframes.end(), t);
@@ -229,23 +324,26 @@ struct Filmstrip::Private final : QThread {
             QSize size;
             QString clipPath;
             qint64 openDuration = 0;
+            HwDecodeHooks hooks;
             bool open = false;
             {
                 QMutexLocker lock(&mutex);
                 while (!quit && !openRequested && !(opened && !queue.empty())) wake.wait(&mutex);
                 if (quit) break;
-                if (openRequested) { openRequested = false; clipPath = clip; openDuration = durationUs; open = true; }
+                if (openRequested) { openRequested = false; clipPath = clip; openDuration = durationUs; hooks = decodeHooks; open = true; }
                 else { item = std::move(queue.front()); queue.pop_front(); size = tileSize; }
             }
             if (open) {
-                const QString error = source.open(clipPath);
+                const QString error = source.open(clipPath, hooks);
                 if (!error.isEmpty()) {
                     if (!quit) report(error);
                     QMutexLocker lock(&mutex);
                     opened = false;
+                    decoderLabel.clear();
                     queue.clear();
                     continue;
                 }
+                debugLog(QStringLiteral("filmstrip decoder: %1").arg(source.decoder.label()));
                 // Matroska reads its cue index on the first seek, not at open:
                 // before that the index holds one entry and every time would
                 // look like part of the first GOP.
@@ -260,6 +358,7 @@ struct Filmstrip::Private final : QThread {
                 found.erase(std::unique(found.begin(), found.end()), found.end());
                 QMutexLocker lock(&mutex);
                 keyframes = std::move(found);
+                decoderLabel = source.decoder.label();
                 opened = true;
                 continue;
             }
@@ -277,7 +376,13 @@ struct Filmstrip::Private final : QThread {
                 }
             }
             qint64 keyPts = 0;
-            if (!source.seekKey(source.streamTime(std::max<qint64>(0, item.times.first()))) || !source.decodeKey(decoded.get(), keyPts)) continue;
+            const bool decodedOk = source.decodeKey(source.streamTime(std::max<qint64>(0, item.times.first())), size, decoded.get(), keyPts);
+            {
+                const QString active = source.decoder.label();
+                QMutexLocker lock(&mutex);
+                if (decoderLabel != active) decoderLabel = active;
+            }
+            if (!decodedOk) continue;
             const qint64 keyUs = source.clipTime(keyPts);
             // Straight to the tile size; the scaler and its buffer outlive one tile.
             if (!tileFrame || tileFrame->width != size.width() || tileFrame->height != size.height()) {
@@ -366,6 +471,14 @@ Filmstrip::Stats Filmstrip::stats() const {
     QMutexLocker lock(&d_->mutex);
     return d_->stats;
 }
+QString Filmstrip::decoder() const {
+    QMutexLocker lock(&d_->mutex);
+    return d_->decoderLabel;
+}
+void Filmstrip::setDecodeHooksForTest(const HwDecodeHooks& hooks) {
+    QMutexLocker lock(&d_->mutex);
+    d_->decodeHooks = hooks;
+}
 
 // ---- FrameSkimmer ----
 
@@ -374,14 +487,15 @@ struct FrameSkimmer::Private final : QThread {
     ~Private() override { shutdownWorker(*this); }
 
     FrameSkimmer* owner;
-    QMutex mutex;
+    mutable QMutex mutex;
     QWaitCondition wake;
     std::atomic_bool quit{false};
     std::atomic_bool newer{false};      // a request is waiting behind the one in flight
     std::atomic<quint64> cancelled{0};  // advances on cancel(): answers older than it are dropped
     // Guarded by mutex.
     bool openRequested = false, opened = false, havePending = false, openFailed = false;
-    QString clip, openError, openReason;
+    QString clip, openError, openReason, decoderLabel;
+    HwDecodeHooks decodeHooks;
     QSize canvas;
     qint64 pendingTime = 0;
     RecordingEdit pendingEdit;
@@ -400,8 +514,10 @@ struct FrameSkimmer::Private final : QThread {
         // time is rendered without decoding), and a later one in the same GOP is
         // decoded forward from it without a seek (a scrub or a held key).
         FramePtr kept(av_frame_alloc());
-        bool haveKept = false, decoderFollowsKept = false;
+        bool haveKept = false, decoderFollowsKept = false, keptDownscaled = false;
         qint64 keptRequest = 0, keptPts = 0;
+        int keptEdge = 0;
+        QSize keptSourceSize;
         SwsContext* scaler = nullptr;
         FramePtr scaled;  // the scaler's padded output, reused while the size holds
         while (true) {
@@ -410,13 +526,14 @@ struct FrameSkimmer::Private final : QThread {
             int edge = 0;
             QSize canvasSize;
             QString clipPath;
+            HwDecodeHooks hooks;
             quint64 generation = 0;
             bool open = false;
             {
                 QMutexLocker lock(&mutex);
                 while (!quit && !openRequested && !(opened && havePending)) wake.wait(&mutex);
                 if (quit) break;
-                if (openRequested) { openRequested = false; clipPath = clip; open = true; }
+                if (openRequested) { openRequested = false; clipPath = clip; hooks = decodeHooks; open = true; }
                 else {
                     havePending = false;
                     newer = false;
@@ -428,15 +545,19 @@ struct FrameSkimmer::Private final : QThread {
                 }
             }
             if (open) {
-                QString reason;
-                const QString error = source.open(clipPath, &reason);
                 av_frame_unref(kept.get());
-                haveKept = decoderFollowsKept = false;
+                haveKept = decoderFollowsKept = keptDownscaled = false;
+                keptEdge = 0;
+                keptSourceSize = {};
+                QString reason;
+                const QString error = source.open(clipPath, hooks, &reason);
+                if (error.isEmpty()) debugLog(QStringLiteral("skimmer decoder: %1").arg(source.decoder.label()));
                 QMutexLocker lock(&mutex);
                 opened = error.isEmpty();
                 openFailed = !opened;
                 openError = error;
                 openReason = reason;
+                decoderLabel = opened ? source.decoder.label() : QString();
                 if (!opened) {
                     // A request waiting for the open is answered with the reason.
                     if (havePending && !quit) fail(pendingTime, cancelled.load(), error, reason);
@@ -449,33 +570,44 @@ struct FrameSkimmer::Private final : QThread {
             const auto yield = [&] { return newer.load(); };
             const qint64 target = source.streamTime(std::max<qint64>(0, time));
             bool partial = false;
-            if (!(haveKept && keptRequest <= target && target <= keptPts)) {
+            if (!(haveKept && keptRequest <= target && target <= keptPts && (!keptDownscaled || edge <= keptEdge))) {
                 const auto key = decoderFollowsKept && haveKept && target > keptPts ? source.indexedKeyframe(target) : std::nullopt;
                 const bool forward = key && *key <= keptPts && !source.drained;
                 qint64 pts = 0;
-                if (!forward && !source.seekKey(target)) {
-                    haveKept = decoderFollowsKept = false;
-                    if (!abort()) fail(time, generation, putgd::strings::record::filmstrip::reading_the_working_clip_failed(), QStringLiteral("unreadable"));
+                QSize sourceSize;
+                bool seekFailed = false;
+                bool switchedDecoder = false;
+                const bool decoded = source.decodeFrame(target, forward, edge, frame.get(), sourceSize, pts, abort, yield, partial, seekFailed, switchedDecoder);
+                {
+                    const QString active = source.decoder.label();
+                    QMutexLocker lock(&mutex);
+                    if (decoderLabel != active) decoderLabel = active;
+                }
+                if (abort()) { decoderFollowsKept = false; continue; }
+                if (seekFailed) {
+                    haveKept = decoderFollowsKept = keptDownscaled = false;
+                    fail(time, generation, putgd::strings::record::filmstrip::reading_the_working_clip_failed(), QStringLiteral("unreadable"));
                     continue;
                 }
-                const bool decoded = source.decodeTo(target, frame.get(), pts, abort, yield, partial);
-                if (abort()) { decoderFollowsKept = false; continue; }
                 if (!decoded) {
-                    haveKept = decoderFollowsKept = false;
+                    haveKept = decoderFollowsKept = keptDownscaled = false;
                     fail(time, generation, putgd::strings::record::filmstrip::no_frame_could_be_decoded(), QStringLiteral("no_frame"));
                     continue;
                 }
                 av_frame_unref(kept.get());
                 av_frame_move_ref(kept.get(), frame.get());
                 haveKept = true;
+                keptSourceSize = sourceSize;
+                keptDownscaled = kept->width < sourceSize.width() || kept->height < sourceSize.height();
+                keptEdge = edge;
                 // A partial frame answers only its own time.
                 keptRequest = partial ? pts : target;
                 keptPts = pts;
-                decoderFollowsKept = !source.drained;
+                decoderFollowsKept = !source.drained && !switchedDecoder;
             }
             const qint64 frameUs = source.clipTime(keptPts);
             QImage image;
-            if (!renderScaled(scaler, scaled, kept.get(), edit, frameUs, time, canvasSize, edge, image)) {
+            if (!renderScaled(scaler, scaled, kept.get(), keptSourceSize, edit, frameUs, time, canvasSize, edge, image)) {
                 if (!abort()) fail(time, generation, putgd::strings::record::filmstrip::cannot_convert_the_frame());
                 continue;
             }
@@ -493,11 +625,12 @@ struct FrameSkimmer::Private final : QThread {
     // as fitPreview sizes it) with the covers active at its time, or at the
     // time it is shown for, painted at that size: a 4K frame is never
     // converted at full size for a 1280 px viewer.
-    static bool renderScaled(SwsContext*& scaler, FramePtr& scaled, const AVFrame* frame, const RecordingEdit& edit, qint64 frameUs, qint64 requestedUs, const QSize& canvas, int maxEdge, QImage& out) {
-        const QSize full(frame->width, frame->height);
+    static bool renderScaled(SwsContext*& scaler, FramePtr& scaled, const AVFrame* frame, const QSize& sourceSize, const RecordingEdit& edit, qint64 frameUs, qint64 requestedUs, const QSize& canvas, int maxEdge, QImage& out) {
+        const QSize full = sourceSize.isValid() ? sourceSize : QSize(frame->width, frame->height);
         const QSize size = recording::outputSize(full, maxEdge);
         if (size.isEmpty()) return false;
-        scaler = sws_getCachedContext(scaler, frame->width, frame->height, AVPixelFormat(frame->format), size.width(), size.height(), AV_PIX_FMT_BGRA, size == full ? SWS_POINT : SWS_AREA, nullptr, nullptr, nullptr);
+        const bool sameSize = size.width() == frame->width && size.height() == frame->height;
+        scaler = sws_getCachedContext(scaler, frame->width, frame->height, AVPixelFormat(frame->format), size.width(), size.height(), AV_PIX_FMT_BGRA, sameSize ? SWS_POINT : SWS_AREA, nullptr, nullptr, nullptr);
         if (!scaler) return false;
         // libswscale's SIMD paths write whole vectors past a row that is not a
         // multiple of 16 pixels: scale into a frame FFmpeg pads, then copy rows.
@@ -559,5 +692,13 @@ void FrameSkimmer::cancel() {
 bool FrameSkimmer::failedToOpen() const {
     QMutexLocker lock(&d_->mutex);
     return d_->openFailed;
+}
+QString FrameSkimmer::decoder() const {
+    QMutexLocker lock(&d_->mutex);
+    return d_->decoderLabel;
+}
+void FrameSkimmer::setDecodeHooksForTest(const HwDecodeHooks& hooks) {
+    QMutexLocker lock(&d_->mutex);
+    d_->decodeHooks = hooks;
 }
 }

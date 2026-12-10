@@ -571,6 +571,7 @@ private:
     Filmstrip* filmstrip_ = nullptr;
     FrameSkimmer* skimmer_ = nullptr;
     FrameSkimmer* frames_ = nullptr;  // the playhead's frames (its own decoder)
+    QString playbackDecoder_;         // diagnostic label of the last/active playback decoder
     QTimer tileTimer_;
     QLabel *notice_ = nullptr, *time_ = nullptr, *clipTime_ = nullptr, *silent_ = nullptr;
     QWidget* noticeBand_ = nullptr;
