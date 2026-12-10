@@ -1,8 +1,10 @@
-# Recording review layout (Gemini 4 design council draft — currently v15)
+# Recording review layout (Gemini 4 design council — shipped in #2518)
 
-Status: **design checkpoint only.** No `src/record/` code has been changed. This document records the latest accepted layout from the Gemini 4 design council (currently **v15**, accepted 4–0 over v14 in blind A/B with `8.50` vs `6.00`; independent Solo `6.75/10`, triggering Breakthrough Round 4 on `WindowHeader` CSD unification, zero-shift notices, and `1100×700 @ 150%` geometry).
+Status: **implemented in code PR #2518** (this companion docs-only PR #2509 merges after #2518). This document records the Gemini 4 council progression through **v16** (Pass 14: 3–1 over v15 in blind A/B with `7.75` vs `6.50`; independent Solo `6.50/10`) and the final real Qt 6 Widgets implementation verified on KDE Plasma Wayland (`d69`) at both `1.0×` and `150%` text scale.
 
 Evidence records (commit-pinned):
+- **Shipped real Qt 6 & Plasma Wayland renders (`1.0×` & `150%`) + neutral real-Qt visual polish review:** [2026-12-10-review-window-workbench-qt6](https://github.com/patrick-hudson/put.gd-evidence/tree/60a6cef890ac5961bf2f08c68c399498e0092520/records/2026-12-10-review-window-workbench-qt6)
+- Final mock council v16 (Pass 14, blind 3–1 over v15; solo 6.50): [2026-12-10-review-editor-gemini-v16](https://github.com/patrick-hudson/put.gd-evidence/tree/cb4f3fc9497812a4d45ec27039e47c8ea5d1b332/records/2026-12-10-review-editor-gemini-v16)
 - Initial council (Rounds 1–4, baseline + v2): [2026-12-10-review-editor-gemini-council](https://github.com/patrick-hudson/put.gd-evidence/tree/96bed0f6dc3ebaf562079551e54a38894f72111e/records/2026-12-10-review-editor-gemini-council)
 - Accepted v3 (blind 4–0 over v2): [2026-12-10-review-editor-gemini-v3](https://github.com/patrick-hudson/put.gd-evidence/tree/6cfed5dcd56695b9a0bbc1f9c4ab1fbdec227fa6/records/2026-12-10-review-editor-gemini-v3)
 - Accepted v4 (blind 4–0 over v3): [2026-12-10-review-editor-gemini-v4](https://github.com/patrick-hudson/put.gd-evidence/tree/355df13c8c5af9efa91d15ef3f049661054446de/records/2026-12-10-review-editor-gemini-v4)
@@ -111,4 +113,5 @@ Seats (strictly Gemini 4): Gemini 4 Neon, Gemini 4 Hydrogen, Gemini 4 Carbon, Ar
 | Pass 10 | v12 vs. v11 | **9.00** vs. 6.25 (+2.75) | 4–0 | **7.00/10** (`7 / 7 / 6 / 8`) |
 | Pass 11 | v13 vs. v12 | **8.75** vs. 6.25 (+2.50) | 4–0 | **7.25/10** (`7 / 7 / 7 / 8`) |
 | Pass 12 | v14 vs. v13 | **8.50** vs. 6.25 (+2.25) | 4–0 | **7.50/10** (`7 / 7 / 8 / 8`) |
-| Pass 13 | **v15** vs. v14 | **8.50** vs. 6.00 (+2.50) | 4–0 | **6.75/10** (`7 / 7 / 7 / 6`) |
+| Pass 13 | v15 vs. v14 | **8.50** vs. 6.00 (+2.50) | 4–0 | **6.75/10** (`7 / 7 / 7 / 6`) |
+| Pass 14 | **v16** vs. v15 | **7.75** vs. 6.50 (+1.25) | 3–1 | **6.50/10** (`7 / 7 / 6 / 6`) |
