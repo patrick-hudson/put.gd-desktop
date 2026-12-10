@@ -22,7 +22,7 @@ if(OpenSSL_FOUND)
   target_compile_definitions(putgd_minisign PRIVATE PUTGD_MINISIGN_OPENSSL=1)
   target_link_libraries(putgd_minisign PRIVATE OpenSSL::Crypto)
 endif()
-add_executable(putgd-cli src/cli/main.cpp src/cli/SessionRequest.cpp src/cli/EncryptCommands.cpp src/cli/OcrModelDownload.cpp src/cli/UpdateCheck.cpp src/cli/UpdateInstall.cpp src/cli/Zsync.cpp)
+add_executable(putgd-cli src/cli/main.cpp src/cli/SessionRequest.cpp src/cli/EncryptCommands.cpp src/cli/OcrModelDownload.cpp src/cli/UpdateCheck.cpp src/cli/UpdateInstall.cpp src/cli/Zsync.cpp src/cli/VersionCountSend.cpp)
 # Encrypted links (#2079): putgd-cli encrypts for the resident, and opens encrypted links.
 include(cmake/Encrypt.cmake)
 target_link_libraries(putgd-cli PRIVATE putgd_app putgd_minisign putgd_encrypt putgd_session_protocol Qt6::Network)

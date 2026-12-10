@@ -466,12 +466,13 @@ print(json.dumps({'hostname':platform.node(),'kernel':platform.release(),'machin
             document['actions']['record'] = {'shortcut':''}
             document['archive'].update(root=self.root+'/files', keepUploads=True)
             document['preferences']['launchAtLogin'] = False
-            document['preferences']['updates'] = {'check':False}
+            # No lab resident may add to the public version count.
+            document['preferences']['updates'] = {'check':False, 'versionCount':False}
             code = 'import os,json\nfrom pathlib import Path\np=Path(os.environ["XDG_CONFIG_HOME"])/"putgd"\np.mkdir(mode=0o700)\nwith (p/"config.json").open("x") as f: json.dump('+repr(document)+',f)\n'
             seeded = self.execute("python3 - <<'SD_SEED'\n"+code+'SD_SEED\n')
             if seeded['returncode']:
                 raise RecipeBlocked('cannot seed private local-only configuration before resident launch')
-        result = self.execute('nohup '+shlex.quote(self.app_executable)+' --background > '+shlex.quote(self.root+'/app.log')+' 2>&1 < /dev/null &')
+        result = self.execute('nohup env PUTGD_VERSION_COUNT=0 '+shlex.quote(self.app_executable)+' --background > '+shlex.quote(self.root+'/app.log')+' 2>&1 < /dev/null &')
         if result['returncode']:
             raise RecipeBlocked('could not start isolated resident')
         self.started = True

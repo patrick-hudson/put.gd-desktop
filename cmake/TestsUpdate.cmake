@@ -35,6 +35,17 @@
   add_executable(test_update_service tests/unit/test_update_service.cpp)
   target_link_libraries(test_update_service PRIVATE putgd_app putgd_s3_runtime Qt6::Test)
   add_test(NAME update_service_schedule COMMAND test_update_service)
+  # The anonymous version count: the body's flags, its one request, and the resident's switches and daily record.
+  add_executable(test_version_count tests/unit/test_version_count.cpp)
+  target_link_libraries(test_version_count PRIVATE putgd_core Qt6::Test)
+  add_test(NAME version_count_body COMMAND test_version_count)
+  add_executable(test_version_count_send tests/integration/test_version_count_send.cpp src/cli/VersionCountSend.cpp src/cli/UpdateCheck.cpp)
+  target_include_directories(test_version_count_send PRIVATE src)
+  target_link_libraries(test_version_count_send PRIVATE putgd_core Qt6::Network Qt6::Test)
+  add_test(NAME version_count_request COMMAND test_version_count_send)
+  add_executable(test_version_count_service tests/unit/test_version_count_service.cpp)
+  target_link_libraries(test_version_count_service PRIVATE putgd_app putgd_s3_runtime Qt6::Test)
+  add_test(NAME version_count_service COMMAND test_version_count_service)
   # The English string catalog's lookup (src/core/Strings.h): each install layout, damaged and
   # foreign catalogs falling back to English, lookups before QCoreApplication.
   add_executable(test_strings tests/unit/test_strings.cpp)

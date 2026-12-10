@@ -113,6 +113,9 @@ install -d -m 755 /usr/local/lib/putgd-lab
 install -m 755 "$(dirname "$0")/package_install.py" /usr/local/lib/putgd-lab/package_install.py
 printf 'lab ALL=(root) NOPASSWD: /usr/bin/apt-get, /usr/sbin/apt-get, /usr/local/lib/putgd-lab/package_install.py\n' > /etc/sudoers.d/putgd-lab
 chmod 440 /etc/sudoers.d/putgd-lab
+# No lab guest may add to the public version count (app.put.gd/versions): put.gd reads this file.
+install -d -m 0755 /etc/putgd
+install -m 0644 /dev/null /etc/putgd/version-count-off
 visudo -cf /etc/sudoers.d/putgd-lab
 mkdir -p /etc/plasmalogin.conf.d
 printf '[Autologin]\nUser=lab\nSession=plasma.desktop\nRelogin=false\n' > /etc/plasmalogin.conf.d/putgd-lab-autologin.conf

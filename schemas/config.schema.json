@@ -1637,7 +1637,7 @@
         "updates": {
           "type": "object",
           "additionalProperties": false,
-          "description": "The daily check for a newer version (#293). It sends one request to app.put.gd with no identifying details and compares versions on this computer. Omitted means {\"check\": true, \"channel\": \"build\"}.",
+          "description": "The daily check for a newer version (#293). It sends one request to app.put.gd with no identifying details and compares versions on this computer. Omitted means {\"check\": true, \"channel\": \"build\", \"versionCount\": true}.",
           "properties": {
             "check": {
               "type": "boolean",
@@ -1648,6 +1648,11 @@
               "enum": ["build", "stable", "nightly"],
               "default": "build",
               "description": "build follows this installation's own channel (release candidates follow stable); stable or nightly choose one."
+            },
+            "versionCount": {
+              "type": "boolean",
+              "default": true,
+              "description": "Send app.put.gd an anonymous version count once a day: this version and five booleans (first this week, first this month, first ever, updated, counted last month), with no identifier and no system details; app.put.gd keeps no request or IP address. Development and source builds, sessions with PUTGD_VERSION_COUNT=0 and computers with /etc/putgd/version-count-off never send."
             }
           }
         },

@@ -93,6 +93,9 @@ class NotRun(RuntimeError):
     """Infrastructure prevented a valid app-flow observation."""
 
 
+# put.gd's machine-wide switch for the anonymous version count; every lab host has it.
+VERSION_COUNT_OFF = '/etc/putgd/version-count-off'
+
 def cell(status='not_run', assertion='', **proof):
     return dict(status=status, green=status == 'green', assertion=assertion, **proof)
 
@@ -1245,6 +1248,9 @@ def preflight(config, row):
         raise NotRun('golden missing')
     if not os.access('/dev/kvm', os.R_OK | os.W_OK):
         raise NotRun('builder KVM unavailable')
+    # No lab run may add to the public version count (app.put.gd/versions).
+    if not Path(VERSION_COUNT_OFF).is_file():
+        raise NotRun(VERSION_COUNT_OFF+' missing: this builder could add to the public version count')
     profile = lab.load_profile(row['profile'])
     available = int(next(line.split()[1] for line in Path('/proc/meminfo').read_text().splitlines()
                          if line.startswith('MemAvailable:'))) * 1024

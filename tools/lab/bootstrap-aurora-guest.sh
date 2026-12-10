@@ -17,6 +17,9 @@ chmod 600 /home/lab/.ssh/authorized_keys
 command -v restorecon >/dev/null && restorecon -RF /home/lab/.ssh
 printf 'lab ALL=(root) NOPASSWD: /usr/bin/rpm-ostree, /usr/bin/bootc, /usr/bin/flatpak, /usr/bin/systemctl, /usr/bin/loginctl, /usr/bin/journalctl\n' > /etc/sudoers.d/putgd-lab
 chmod 440 /etc/sudoers.d/putgd-lab
+# No lab guest may add to the public version count (app.put.gd/versions): put.gd reads this file.
+install -d -m 0755 /etc/putgd
+install -m 0644 /dev/null /etc/putgd/version-count-off
 visudo -cf /etc/sudoers.d/putgd-lab
 mkdir -p /etc/plasmalogin.conf.d
 printf '[Autologin]\nUser=lab\nSession=plasma\nRelogin=false\n' > /etc/plasmalogin.conf.d/putgd-lab-autologin.conf

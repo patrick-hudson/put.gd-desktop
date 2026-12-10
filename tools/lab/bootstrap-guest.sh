@@ -42,6 +42,9 @@ install -m 755 "$(dirname "$0")/package_install.py" /usr/local/lib/putgd-lab/pac
 install -m 755 "$(dirname "$0")/package_scope.py" /usr/local/lib/putgd-lab/package_scope.py
 printf 'lab ALL=(root) NOPASSWD: %s, /usr/local/lib/putgd-lab/package_install.py, /usr/local/lib/putgd-lab/package_scope.py\n' "$package_manager" > /etc/sudoers.d/putgd-lab
 chmod 440 /etc/sudoers.d/putgd-lab
+# No lab guest may add to the public version count (app.put.gd/versions): put.gd reads this file.
+install -d -m 0755 /etc/putgd
+install -m 0644 /dev/null /etc/putgd/version-count-off
 visudo -cf /etc/sudoers.d/putgd-lab
 systemctl enable --now "$ssh_service"
 if systemctl is-active --quiet firewalld; then

@@ -1616,7 +1616,7 @@ text = "Unsupported configuration version."
 context = "Message text from src/core/Settings.cpp."
 
 [core.settings.updates_hold_an_optional_check]
-text = "Updates hold an optional check (true or false) and channel (build, stable or nightly)."
+text = "Updates hold an optional check (true or false), channel (build, stable or nightly) and versionCount (true or false)."
 context = "Message text from src/core/Settings.cpp."
 
 [core.settings.upload]

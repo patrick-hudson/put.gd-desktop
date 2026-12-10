@@ -731,8 +731,40 @@ def prepare_labwc_rules(run, out, rules):
     return report
 
 
+# put.gd's machine-wide switch for the anonymous version count. New goldens have it from their
+# bootstrap; older ones get it here through whatever root path the guest has: a broad sudo, or the
+# apt goldens' Pre-Invoke hook. Every lab launcher also starts put.gd with PUTGD_VERSION_COUNT=0 and
+# seeds versionCount false, so a guest without a root path is still kept out of the public count.
+VERSION_COUNT_OFF = r"""set -u
+f=/etc/putgd/version-count-off
+[ -e "$f" ] && { echo present; exit 0; }
+if sudo -n install -d -m 0755 /etc/putgd 2>/dev/null && sudo -n install -m 0644 /dev/null "$f" 2>/dev/null; then echo sudo; exit 0; fi
+if command -v apt-get >/dev/null 2>&1; then
+ # tmpfs-ok: runs in the guest and holds one hook file
+ hook=$(mktemp) || exit 0
+ printf 'install -d -m 0755 /etc/putgd && install -m 0644 /dev/null %s\n' "$f" > "$hook"
+ LC_ALL=C sudo -n /usr/bin/apt-get -o Debug::NoLocking=1 -o Dir::Etc::sourcelist=/dev/null \
+  -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= \
+  -o "APT::Update::Pre-Invoke::=sh $hook" update >/dev/null 2>&1 < /dev/null || true
+ rm -f -- "$hook"
+ [ -e "$f" ] && { echo apt-hook; exit 0; }
+fi
+echo absent
+"""
+
+
+def switch_off_version_count(run, out):
+    """Puts /etc/putgd/version-count-off in the guest when a root path allows; records how."""
+    how = lab.ssh(run, VERSION_COUNT_OFF, timeout=120).strip().splitlines()[-1:] or ['absent']
+    lab.write_json(Path(out)/'version-count-switch.json',
+                   dict(file='/etc/putgd/version-count-off', how=how[0],
+                        launchers='PUTGD_VERSION_COUNT=0 and versionCount false on every lab launch'))
+    return how[0]
+
+
 def prepare(run, row, out):
     lab.verify_owned_guest(run)
+    switch_off_version_count(run, out)
     # AppImages also run on Debian-derived guests. Their probe dependencies
     # still come from apt; selecting the probes never changes the app artifact.
     guest = lab.state(run)['profile']

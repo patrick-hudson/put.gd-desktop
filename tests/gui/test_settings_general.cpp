@@ -48,6 +48,10 @@ private slots:
   // Turning it back on, and a maximum height changed and changed back, leave nothing unsaved either.
   check->click();PUTGD_TRY_VERIFY(!service.document()["preferences"].toObject()["updates"].toObject().contains("check")||service.document()["preferences"].toObject()["updates"].toObject()["check"]==QJsonValue(true));
   PUTGD_TRY_VERIFY(window.settings()->flushAutosave()&&!window.settings()->actionSaveError());
+  // The anonymous version count has its own switch, on by default, saved as updates.versionCount.
+  auto* count=window.settings()->findChild<QCheckBox*>("sendVersionCount");QVERIFY(count&&count->isChecked());count->click();
+  PUTGD_TRY_VERIFY(service.document()["preferences"].toObject()["updates"].toObject()["versionCount"]==QJsonValue(false));
+  PUTGD_TRY_VERIFY(window.settings()->flushAutosave()&&!window.settings()->actionSaveError());
   auto* height=window.settings()->findChild<QSpinBox*>("scrollCaptureMaxHeight");QVERIFY(height);
   height->setValue(40000);PUTGD_TRY_COMPARE(service.document()["preferences"].toObject()["scrollCaptureMaxHeight"].toInt(),40000);
   height->setValue(30000);PUTGD_TRY_COMPARE(service.document()["preferences"].toObject()["scrollCaptureMaxHeight"].toInt(30000),30000);
