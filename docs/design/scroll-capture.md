@@ -302,7 +302,13 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     and the bottommost frame, from the top of the rows the page moves through down; a
     pixel column with no such colour takes the pane's commonest, and a pane with none in
     any pixel column (a picture down its whole height) is left as the other rules drew
-    it.
+    it. Columns watched past the 5% change threshold (`watchCols_`) that did not scroll
+    with the page (at most 3 moved blocks and at most 4 arrived rows) still join a
+    persistent non-page side pane (such as an independent comments drawer that refreshes
+    its list when the main feed advances) when they carry pinned chrome and keep the same
+    modal background colour in both the topmost and bottommost frames — either distinct
+    from the page's background colour, or on the page's colour with zero arrivals, no
+    proved page motion and at least 8 textured rows in both frames (#2510).
   - **Where the seam goes.** Every pane first gets a seam by its own plain rows. The
     pane stretches at the end of its longest run of plain
     rows (the lowest of equally long ones), when that run is at least 48 rows and at
@@ -346,7 +352,13 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     ground shows the plain row between and inside its letters, and a letter's stem is
     narrower than 8 pixels, so it fails that test (large or heavy lettering, or a thick
     dash, may not), and an entry that fails it stays with the list above it. A rule one or two rows
-    high is no foot either.
+    high is no foot either. For a floating rounded pane whose non-page columns end with a
+    solid page-background outer margin touching the bottom of both the topmost and
+    bottommost frames (at least 3 rows, up to an eighth of the frame), that margin starts
+    the pane's foot when no filled pinned surface was found; if a pinned bottom widget
+    (such as a composer box on the pane's own ground) sits directly above a thin plain
+    padding strip there, the foot climbs to the top of that widget so it renders once at
+    the bottom of the taller pane (#2510).
   - **What only the last frame shows.** A cell that changes in rows the page's step has
     just uncovered cannot be tested as an arrival: the frame before does not show where
     it would have come from. Neither can one whose source the excluded rectangle covered
@@ -401,7 +413,30 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   the guess is often wrong, and its marks let a sticky header be written over text the image
   already held ([#1795](https://github.com/patrick-hudson/put.gd-desktop/issues/1795)). The
   one exception is the comparison with the previous skipped frame when that frame's place
-  was already known or found in the image.
+  was already known or found in the image. On snap-scrolling full-card video feeds
+  ([#2510](https://github.com/patrick-hudson/put.gd-desktop/issues/2510)):
+  - Low-area dynamic retries accept candidates down to `0.08` of shown tiles when their
+    kept bands (`>= 0.90`) and cells (`>= 0.85`) agree strongly and their moving tiles do
+    not repeat vertically at the cell level over short shifts (`6..48` px, `repeatingMatch`,
+    which blocks periodic textures such as Venetian blinds from locking onto a shifted
+    period). Low-area dynamic observation disables single-frame `storeDiff` fast-tracking
+    so speculative offsets cannot mark static captions dynamic in one frame.
+  - A single warmup skip during dynamic observation (`dynWarmupRecovery`) does not
+    escalate into strict `recoverCells` refusal, and `searchStore` feeds strong
+    unexplained matches (`cellsKept >= 0.85`) back through `observeDynamic` so recovery
+    onto a stored video card succeeds even after the video has advanced.
+  - When normal `searchPair` finds no match on a fast single-frame snap, a high-confidence
+    narrow-overlap fallback (`searchNarrowOverlap`) scans every row over overlaps from
+    `minOverlapRows` (48 px) up to `max(sliverRows, 128)` px without subsampling,
+    requiring `bandsKept >= 0.92`, `cellsKept >= 0.90`, `>= minEvidenceRows` agreeing
+    rows, non-repeating moving tiles (`!repeatingMatch`), and no rival peak. The tracker
+    never stacks zero-overlap cards by guessing.
+  - Rows already marked dynamic do not accumulate `wandering_` hits (unless detected as a
+    fixed overlay), and stacked full-height video feeds never self-pin from tall
+    wandering spans. Smooth low-texture stretches inside confirmed scrolling columns stay
+    in `pageArea` while dynamic video is active, and non-page chrome rows (`!inArea` or
+    outside `pageRows_`) are blocked in `compose`, `flushPending` and `snapshotDynamic` so
+    unpinned flat headers cannot stamp over playing video.
 - It never writes a row at a guessed offset. The one exception is a frame with nothing to
   compare (a blank stretch) while auto-scroll gives a hint, and only where that frame
   overlaps what the image holds. A frame that stood still is never placed on the hint.
@@ -513,7 +548,9 @@ since the frame it last placed. A frame it calls still without proving it keeps 
 and the session does not hand the same distance out again. A step that ends without
 moving the page drops what it owed on both sides
 ([#1543](https://github.com/patrick-hudson/put.gd-desktop/pull/1543)'s review: the sum had
-grown past the frame's height).
+grown past the frame's height). When a single wheel notch moves at least 70% of the
+viewport (snap-scrolling feeds), the linear timing hint is withheld so eased snap
+animations are not misclassified as off-hint jumps (#2510).
 
 **Moving the mouse pauses it** (#1514). The helper knows where it last put the pointer.
 Its rest surface reporting the pointer anywhere else, or leaving with no visit sent, is the
@@ -567,7 +604,16 @@ part of the page that takes no wheel, so the way tries the other wheel points, o
 step at each. Only when every point has moved nothing is the screen taken as the top (a
 page already at its top, or one that does not scroll here). Auto-scroll then keeps the
 point that moved the page, or looks for one from the first. At most 90 s, and the way up gives
-up when no check has found the page at rest for 15 s. The image then starts again with the
+up when no check has found the page at rest for 15 s. On pages with a playing video,
+the way to the top hashes 16 horizontal bands per row and learns an in-place animation
+mask only during a known-stationary window with no wheel step in flight (a 200 ms check
+before the first step, or a `settleMs` zero-input cooldown plus `settleMs` observation
+window after a step times out without settling). A mask is committed only when consecutive
+frames show no vertical scroll shift (`looksLikeVerticalScroll`) and the masked columns
+themselves still retain at least `minEvidenceRows` (16) unmasked vertically-textured
+unchanged rows in the interior `[H/8, 7*H/8)` — so neither flat margins, independent
+static sidebars nor pinned top/bottom chrome can vouch for a blinded scrolling column;
+normal upward wheel steps and the final fresh frame still prove the top (#2510). The image then starts again with the
 screen at the top; `topReached` says whether the top was proved. Moving the mouse or Done
 on the way up keeps the screen as it is then.
 
