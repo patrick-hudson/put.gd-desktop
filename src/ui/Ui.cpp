@@ -2112,7 +2112,6 @@ QLabel* warningLabel(const QString& text, QWidget* parent) {
     return label;
 }
 Banner::Banner(Tone tone, const QString& text, QWidget* parent) : QWidget(parent), tone_(tone) {
-    setAttribute(Qt::WA_OpaquePaintEvent);
     setAccessibleName(text);
     row_ = new QGridLayout(this);
     row_->setContentsMargins(space(Space::m) + scaled(Metric::icon) + space(Space::s), space(Space::s), space(Space::m), space(Space::s));
@@ -2195,8 +2194,9 @@ void Banner::resizeEvent(QResizeEvent* event) { QWidget::resizeEvent(event); pla
 void Banner::paintEvent(QPaintEvent*) {
     const auto& colors = t();
     const QColor tone = tone_ == Tone::Warning ? colors.warning : tone_ == Tone::Error ? colors.danger : tone_ == Tone::Success ? colors.success : colors.textMuted;
+    // The rounded corners show whatever the banner sits on: a page on surface (Destinations in light)
+    // kept white bg corners when the banner filled its whole rectangle first.
     QPainter painter(this);
-    painter.fillRect(rect(), colors.bg);
     const bool fillOnly = tone_ == Tone::Error || tinted_;
     const QColor fill = fillOnly ? (tone_ == Tone::Error ? colors.dangerSurface : tone_ == Tone::Warning ? colors.warningSurface : tone_ == Tone::Success ? colors.successSurface : colors.surface) : colors.surface;
     rounded(&painter, rect(), fill, {}, Metric::containerRadius);
