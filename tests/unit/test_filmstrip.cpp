@@ -527,8 +527,8 @@ private slots:
                 QSignalSpy hwSpy(&hwSkim, &FrameSkimmer::frameReady);
                 swSkim.request(times[i], {}, 160);
                 hwSkim.request(times[i], {}, 160);
-                QVERIFY(swSpy.count() > 0 || swSpy.wait(10000));
-                QVERIFY(hwSpy.count() > 0 || hwSpy.wait(10000));
+                PUTGD_TRY_COMPARE_WITH_TIMEOUT(swSpy.count(), 1, 10000);
+                PUTGD_TRY_COMPARE_WITH_TIMEOUT(hwSpy.count(), 1, 10000);
                 QCOMPARE(hwSpy.first()[1].toLongLong(), swSpy.first()[1].toLongLong());
                 const QImage imgSw = swSpy.first()[2].value<QImage>();
                 const QImage imgHw = hwSpy.first()[2].value<QImage>();
