@@ -609,11 +609,13 @@ the way to the top hashes 16 horizontal bands per row and learns an in-place ani
 mask only during a known-stationary window with no wheel step in flight (a 200 ms check
 before the first step, or a `settleMs` zero-input cooldown plus `settleMs` observation
 window after a step times out without settling). A mask is committed only when consecutive
-frames show no vertical scroll shift (`looksLikeVerticalScroll`) and the masked columns
-themselves still retain at least `minEvidenceRows` (16) unmasked vertically-textured
-unchanged rows in the interior `[H/8, 7*H/8)` — so neither flat margins, independent
-static sidebars nor pinned top/bottom chrome can vouch for a blinded scrolling column;
-normal upward wheel steps and the final fresh frame still prove the top (#2510). The image then starts again with the
+frames show no vertical scroll shift (`looksLikeVerticalScroll`), every individual masked
+band column independently retains at least 6 unmasked vertically-textured unchanged rows
+in the interior `[H/8, 7*H/8)`, and every contiguous run of masked columns retains at
+least `minEvidenceRows` (16) distinct interior rows — so neither flat margins, independent
+static sidebars (even with a blinking badge) nor pinned top/bottom chrome can vouch for a
+blinded scrolling column; normal upward wheel steps and the final fresh frame still prove
+the top (#2510). The image then starts again with the
 screen at the top; `topReached` says whether the top was proved. Moving the mouse or Done
 on the way up keeps the screen as it is then.
 
