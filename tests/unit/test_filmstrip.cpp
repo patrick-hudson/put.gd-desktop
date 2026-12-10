@@ -1,11 +1,15 @@
 #include "record/Filmstrip.h"
 #include "record/ClipExporter.h"
 #include <QElapsedTimer>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QtTest>
 #include "fixtures/GopClip.h"
 #include "fixtures/Waits.h"
 #include <algorithm>
+extern "C" {
+#include <libavutil/opt.h>
+}
 using namespace putgd;
 using namespace putgd::record;
 
@@ -18,6 +22,58 @@ constexpr qint64 second = 1'000'000;
 using test::gopclip::grayOf;
 using test::gopclip::levelOf;
 bool writeGopClip(const QString& path, int seconds) { return test::gopclip::write(path, seconds, width, height); }
+// Writes an H.264 GOP clip with the same per-frame luma ramp as GopClip so
+// real VA-API/NVDEC hardware decoders run on GPU hosts.
+bool writeH264GopClip(const QString& path, int seconds, int w, int h) {
+    const AVCodec* codec = avcodec_find_encoder_by_name("libx264");
+    if (!codec) codec = avcodec_find_encoder_by_name("libopenh264");
+    if (!codec) return false;
+    AVFormatContext* out = nullptr;
+    if (avformat_alloc_output_context2(&out, nullptr, "matroska", QFile::encodeName(path).constData()) < 0) return false;
+    AVStream* stream = avformat_new_stream(out, nullptr);
+    AVCodecContext* c = avcodec_alloc_context3(codec);
+    bool ok = stream && c;
+    if (ok) {
+        c->width = w; c->height = h; c->time_base = {1, fps}; c->framerate = {fps, 1};
+        c->pix_fmt = AV_PIX_FMT_YUV420P; c->gop_size = gop; c->max_b_frames = 0;
+        if (QString::fromUtf8(codec->name) == "libx264") {
+            av_opt_set(c->priv_data, "preset", "ultrafast", 0);
+            av_opt_set(c->priv_data, "crf", "18", 0);
+        } else {
+            c->bit_rate = 2'000'000;
+        }
+        if (out->oformat->flags & AVFMT_GLOBALHEADER) c->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+        ok = avcodec_open2(c, codec, nullptr) >= 0 && avcodec_parameters_from_context(stream->codecpar, c) >= 0
+            && avio_open(&out->pb, QFile::encodeName(path).constData(), AVIO_FLAG_WRITE) >= 0 && avformat_write_header(out, nullptr) >= 0;
+    }
+    AVPacket* packet = av_packet_alloc();
+    AVFrame* frame = av_frame_alloc();
+    auto drain = [&] {
+        while (avcodec_receive_packet(c, packet) == 0) {
+            av_packet_rescale_ts(packet, c->time_base, stream->time_base);
+            packet->stream_index = stream->index;
+            if (av_interleaved_write_frame(out, packet) < 0) ok = false;
+        }
+    };
+    for (int i = 0; ok && i < seconds * fps; ++i) {
+        av_frame_unref(frame);
+        frame->format = AV_PIX_FMT_YUV420P; frame->width = w; frame->height = h;
+        ok = av_frame_get_buffer(frame, 0) >= 0;
+        if (!ok) break;
+        for (int y = 0; y < h; ++y) std::fill_n(frame->data[0] + qint64(y) * frame->linesize[0], w, uint8_t(levelOf(i)));
+        for (int p = 1; p < 3; ++p) for (int y = 0; y < h / 2; ++y) std::fill_n(frame->data[p] + qint64(y) * frame->linesize[p], w / 2, uint8_t(128));
+        frame->pts = i;
+        if (i % gop == 0) { frame->pict_type = AV_PICTURE_TYPE_I; frame->flags |= AV_FRAME_FLAG_KEY; }
+        ok = avcodec_send_frame(c, frame) >= 0;
+        drain();
+    }
+    if (ok) { avcodec_send_frame(c, nullptr); drain(); ok = av_write_trailer(out) >= 0; }
+    av_packet_free(&packet);
+    av_frame_free(&frame);
+    avcodec_free_context(&c);
+    if (out) { if (out->pb) avio_closep(&out->pb); avformat_free_context(out); }
+    return ok;
+}
 }
 
 class FilmstripTest : public QObject {
@@ -203,6 +259,246 @@ private slots:
         paintCoverPreview(preview, blur, {1280, 720});
         const int grey = qGray(preview.pixel(11, 11));
         QVERIFY2(grey > 120 && grey < 180, qPrintable(QString::number(grey)));  // averaged, not black, not untouched
+    }
+    // #2501: hardware (Auto) and software decode produce identical frame times,
+    // keyframe times, cover results and picture content across seeks and playback.
+    void hardwareAndSoftwareGiveIdenticalFramesAndTimes() {
+        const QSize hd(320, 180);
+        const QString hdClip = dir_.filePath("parity-320x180.mkv");
+        QVERIFY(writeH264GopClip(hdClip, 4, hd.width(), hd.height()) || test::gopclip::write(hdClip, 4, hd.width(), hd.height()));
+
+        // Filmstrip parity.
+        Filmstrip autoStrip, swStrip;
+        swStrip.setDecodeHooksForTest({HwDecodeMode::SoftwareOnly, 0});
+        QSignalSpy autoTiles(&autoStrip, &Filmstrip::tileReady), swTiles(&swStrip, &Filmstrip::tileReady);
+        autoStrip.open(hdClip, 4 * second, hd);
+        swStrip.open(hdClip, 4 * second, hd);
+        const QList<qint64> tileTimes{mid(0), mid(3), mid(1), mid(2)};
+        autoStrip.request(tileTimes, {64, 36});
+        swStrip.request(tileTimes, {64, 36});
+        PUTGD_TRY_COMPARE_WITH_TIMEOUT(autoTiles.count(), 4, 10000);
+        PUTGD_TRY_COMPARE_WITH_TIMEOUT(swTiles.count(), 4, 10000);
+        QVERIFY(!autoStrip.decoder().isEmpty());
+        QVERIFY2(swStrip.decoder().endsWith(QLatin1String("/software")), qPrintable(swStrip.decoder()));
+        for (int i = 0; i < 4; ++i) {
+            QCOMPARE(autoTiles[i][0].toLongLong(), swTiles[i][0].toLongLong());
+            QCOMPARE(autoTiles[i][1].toLongLong(), swTiles[i][1].toLongLong());
+            const auto a = autoTiles[i][2].value<QImage>(), b = swTiles[i][2].value<QImage>();
+            QCOMPARE(a.size(), b.size());
+            QVERIFY2(std::abs(qGray(a.pixel(32, 18)) - qGray(b.pixel(32, 18))) <= 4,
+                     qPrintable(QStringLiteral("tile %1: auto=%2 sw=%3").arg(i).arg(qGray(a.pixel(32, 18))).arg(qGray(b.pixel(32, 18)))));
+        }
+
+        // FrameSkimmer parity across forward, backward and mid-GOP seeks with a cover.
+        RecordingEdit edit;
+        RecordingMask solid;
+        solid.id = "m1";
+        solid.kind = "solid";
+        solid.rect = {0, 0, hd.width() / 2, hd.height()};
+        solid.start = second;
+        solid.end = 3 * second;
+        edit.masks.append(solid);
+
+        FrameSkimmer autoSkim, swSkim;
+        swSkim.setDecodeHooksForTest({HwDecodeMode::SoftwareOnly, 0});
+        QSignalSpy autoFrames(&autoSkim, &FrameSkimmer::frameReady), swFrames(&swSkim, &FrameSkimmer::frameReady);
+        autoSkim.open(hdClip, hd);
+        swSkim.open(hdClip, hd);
+        for (const int index : {0, 1, 13, 30, 31, 45, 47, 59, 44, 75, 76, 89, 119}) {
+            const qint64 at = std::llround(index * 1e6 / fps);
+            autoSkim.request(at, edit, 160);
+            swSkim.request(at, edit, 160);
+            PUTGD_TRY_COMPARE_WITH_TIMEOUT(autoFrames.count(), 1, 10000);
+            PUTGD_TRY_COMPARE_WITH_TIMEOUT(swFrames.count(), 1, 10000);
+            const auto a = autoFrames.takeFirst(), b = swFrames.takeFirst();
+            QCOMPARE(a[0].toLongLong(), b[0].toLongLong());
+            QCOMPARE(a[1].toLongLong(), b[1].toLongLong());
+            const auto imgA = a[2].value<QImage>(), imgB = b[2].value<QImage>();
+            QCOMPARE(imgA.size(), imgB.size());
+            QVERIFY2(std::abs(qGray(imgA.pixel(20, 45)) - qGray(imgB.pixel(20, 45))) <= 4,
+                     qPrintable(QStringLiteral("frame %1 covered pixel: auto=%2 sw=%3").arg(index).arg(qGray(imgA.pixel(20, 45))).arg(qGray(imgB.pixel(20, 45)))));
+            QVERIFY2(std::abs(qGray(imgA.pixel(140, 45)) - qGray(imgB.pixel(140, 45))) <= 4,
+                     qPrintable(QStringLiteral("frame %1 open pixel: auto=%2 sw=%3").arg(index).arg(qGray(imgA.pixel(140, 45))).arg(qGray(imgB.pixel(140, 45)))));
+        }
+        QVERIFY(!autoSkim.decoder().isEmpty());
+        QVERIFY2(swSkim.decoder().endsWith(QLatin1String("/software")), qPrintable(swSkim.decoder()));
+
+        // FrameSequence parity across sequential playback and a seek across a cut.
+        FrameSequence autoSeq, swSeq;
+        swSeq.setDecodeHooksForTest({HwDecodeMode::SoftwareOnly, 0});
+        QVERIFY(!autoSeq.open(hdClip, second + 200'000));
+        QVERIFY(!swSeq.open(hdClip, second + 200'000));
+        for (int i = 0; i < 10; ++i) {
+            QImage imgA, imgB;
+            qint64 usA = -1, usB = -1;
+            Error errA, errB;
+            QVERIFY2(autoSeq.next(edit, 160, hd, imgA, usA, &errA), qPrintable(errA.message));
+            QVERIFY2(swSeq.next(edit, 160, hd, imgB, usB, &errB), qPrintable(errB.message));
+            QCOMPARE(usA, usB);
+            QCOMPARE(imgA.size(), imgB.size());
+            QVERIFY(std::abs(qGray(imgA.pixel(140, 45)) - qGray(imgB.pixel(140, 45))) <= 4);
+        }
+        QVERIFY(!autoSeq.seek(hdClip, 3 * second + 100'000));
+        QVERIFY(!swSeq.seek(hdClip, 3 * second + 100'000));
+        for (int i = 0; i < 5; ++i) {
+            QImage imgA, imgB;
+            qint64 usA = -1, usB = -1;
+            QVERIFY(autoSeq.next(edit, 160, hd, imgA, usA));
+            QVERIFY(swSeq.next(edit, 160, hd, imgB, usB));
+            QCOMPARE(usA, usB);
+            QVERIFY(std::abs(qGray(imgA.pixel(140, 45)) - qGray(imgB.pixel(140, 45))) <= 4);
+        }
+        QVERIFY(!autoSeq.decoder().isEmpty());
+        QVERIFY2(swSeq.decoder().endsWith(QLatin1String("/software")), qPrintable(swSeq.decoder()));
+    }
+    // #2501: when no usable hardware driver is available, Auto opens software
+    // silently and decodes exact frames.
+    void fallsBackSilentlyWhenHardwareUnavailable() {
+        const bool hadVa = qEnvironmentVariableIsSet("LIBVA_DRIVER_NAME");
+        const QByteArray oldVa = qgetenv("LIBVA_DRIVER_NAME");
+        qputenv("LIBVA_DRIVER_NAME", "none");
+        auto restore = qScopeGuard([&] {
+            if (hadVa) qputenv("LIBVA_DRIVER_NAME", oldVa);
+            else qunsetenv("LIBVA_DRIVER_NAME");
+        });
+        {
+            FrameSkimmer skimmer;
+            QSignalSpy frames(&skimmer, &FrameSkimmer::frameReady);
+            QSignalSpy failed(&skimmer, &FrameSkimmer::failed);
+            skimmer.open(clip_, {width, height});
+            const qint64 at = std::llround(45 * 1e6 / fps);
+            skimmer.request(at, {}, 64);
+            PUTGD_TRY_COMPARE_WITH_TIMEOUT(frames.count(), 1, 10000);
+            QCOMPARE(failed.count(), 0);
+            QVERIFY2(skimmer.decoder().endsWith(QLatin1String("/software")) || skimmer.decoder().endsWith(QLatin1String("/cuda")),
+                     qPrintable(skimmer.decoder()));
+            const auto args = frames.takeFirst();
+            QCOMPARE(args[0].toLongLong(), at);
+            QVERIFY(std::llabs(args[1].toLongLong() - at) <= 1000);
+            QVERIFY(std::abs(qGray(args[2].value<QImage>().pixel(32, 18)) - grayOf(levelOf(45))) <= 4);
+        }
+    }
+    // #2501: a mid-stream hardware failure in Filmstrip, FrameSkimmer (mid-GOP
+    // forward decode) or FrameSequence falls back to software without losing
+    // the frame or the seek position.
+    void midStreamHardwareFailureFallsBackWithoutLosingFrame() {
+        const QSize hd(320, 180);
+        const QString hdClip = dir_.filePath("fallback-320x180.mkv");
+        const bool h264 = writeH264GopClip(hdClip, 4, hd.width(), hd.height());
+        QVERIFY(h264 || test::gopclip::write(hdClip, 4, hd.width(), hd.height()));
+
+        // Reference software results.
+        auto softwareFrame = [&](int index, qint64& outUs, int& outGrey) {
+            FrameSkimmer sw;
+            sw.setDecodeHooksForTest({HwDecodeMode::SoftwareOnly, 0});
+            QSignalSpy ready(&sw, &FrameSkimmer::frameReady);
+            sw.open(hdClip, hd);
+            const qint64 at = std::llround(index * 1e6 / fps);
+            sw.request(at, {}, 160);
+            PUTGD_TRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, 10000);
+            const auto args = ready.takeFirst();
+            outUs = args[1].toLongLong();
+            outGrey = qGray(args[2].value<QImage>().pixel(80, 45));
+        };
+
+        auto runFallbackChecks = [&](HwDecodeMode mode) {
+            qint64 ref40Us = 0, ref45Us = 0, ref15Us = 0;
+            int ref40G = 0, ref45G = 0, ref15G = 0;
+            softwareFrame(40, ref40Us, ref40G);
+            softwareFrame(45, ref45Us, ref45G);
+            softwareFrame(15, ref15Us, ref15G);
+
+            // 1. FrameSkimmer: frame 40 succeeds on hardware, frame 45 (same GOP,
+            // forward decode) fails on hardware and must fall back cleanly without
+            // losing frame 45, then frame 15 stays on software.
+            {
+                FrameSkimmer skimmer;
+                skimmer.setDecodeHooksForTest({mode, 2});
+                QSignalSpy ready(&skimmer, &FrameSkimmer::frameReady);
+                QSignalSpy failed(&skimmer, &FrameSkimmer::frameFailed);
+                skimmer.open(hdClip, hd);
+
+                skimmer.request(std::llround(40 * 1e6 / fps), {}, 160);
+                PUTGD_TRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, 10000);
+                const auto f40 = ready.takeFirst();
+                QCOMPARE(f40[1].toLongLong(), ref40Us);
+                QVERIFY(std::abs(qGray(f40[2].value<QImage>().pixel(80, 45)) - ref40G) <= 4);
+                QVERIFY2(!skimmer.decoder().endsWith(QLatin1String("/software")), qPrintable(skimmer.decoder()));
+
+                // Same GOP forward decode triggers hardware failure #2 and falls back.
+                skimmer.request(std::llround(45 * 1e6 / fps), {}, 160);
+                PUTGD_TRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, 10000);
+                const auto f45 = ready.takeFirst();
+                QCOMPARE(f45[1].toLongLong(), ref45Us);
+                QVERIFY(std::abs(qGray(f45[2].value<QImage>().pixel(80, 45)) - ref45G) <= 4);
+                QVERIFY2(skimmer.decoder().endsWith(QLatin1String("/software")), qPrintable(skimmer.decoder()));
+
+                // Subsequent seek stays on software.
+                skimmer.request(std::llround(15 * 1e6 / fps), {}, 160);
+                PUTGD_TRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, 10000);
+                const auto f15 = ready.takeFirst();
+                QCOMPARE(f15[1].toLongLong(), ref15Us);
+                QVERIFY(std::abs(qGray(f15[2].value<QImage>().pixel(80, 45)) - ref15G) <= 4);
+                QVERIFY2(skimmer.decoder().endsWith(QLatin1String("/software")), qPrintable(skimmer.decoder()));
+                QCOMPARE(failed.count(), 0);
+            }
+
+            // 2. Filmstrip: tile 1 succeeds on hardware, tile 2 fails on hardware
+            // and falls back without losing tile 2.
+            {
+                Filmstrip strip;
+                strip.setDecodeHooksForTest({mode, 2});
+                QSignalSpy ready(&strip, &Filmstrip::tileReady);
+                QSignalSpy failed(&strip, &Filmstrip::failed);
+                strip.open(hdClip, 4 * second, hd);
+                strip.request({mid(0), mid(2), mid(3)}, {64, 36});
+                PUTGD_TRY_COMPARE_WITH_TIMEOUT(ready.count(), 3, 10000);
+                QCOMPARE(failed.count(), 0);
+                QVERIFY2(strip.decoder().endsWith(QLatin1String("/software")), qPrintable(strip.decoder()));
+                for (const int g : {0, 2, 3}) {
+                    const QImage tile = strip.tile(mid(g));
+                    QVERIFY(!tile.isNull());
+                    QVERIFY(std::abs(qGray(tile.pixel(32, 18)) - grayOf(levelOf(g * gop))) <= 6);
+                }
+            }
+
+            // 3. FrameSequence: playback frame 1 succeeds on hardware, frame 2
+            // fails mid-stream and falls back without dropping or repeating a frame.
+            {
+                const qint64 startUs = std::llround(40 * 1e6 / fps);
+                FrameSequence swSeq, hwSeq;
+                swSeq.setDecodeHooksForTest({HwDecodeMode::SoftwareOnly, 0});
+                hwSeq.setDecodeHooksForTest({mode, 2});
+                QVERIFY(!swSeq.open(hdClip, startUs));
+                QVERIFY(!hwSeq.open(hdClip, startUs));
+                for (int i = 0; i < 5; ++i) {
+                    QImage imgSw, imgHw;
+                    qint64 usSw = -1, usHw = -1;
+                    Error err;
+                    QVERIFY(swSeq.next({}, 160, hd, imgSw, usSw));
+                    QVERIFY2(hwSeq.next({}, 160, hd, imgHw, usHw, &err), qPrintable(err.message));
+                    QCOMPARE(usHw, usSw);
+                    QVERIFY(std::abs(qGray(imgHw.pixel(80, 45)) - qGray(imgSw.pixel(80, 45))) <= 4);
+                    if (i == 0) QVERIFY2(!hwSeq.decoder().endsWith(QLatin1String("/software")), qPrintable(hwSeq.decoder()));
+                    else QVERIFY2(hwSeq.decoder().endsWith(QLatin1String("/software")), qPrintable(hwSeq.decoder()));
+                }
+            }
+        };
+
+        // Always exercise the complete mid-stream fallback state machine (works on headless CI too).
+        runFallbackChecks(HwDecodeMode::SimulatedHardware);
+
+        // On hosts with a real GPU H.264 decoder, also prove real hardware mid-stream fallback.
+        if (h264) {
+            FrameSequence probe;
+            QVERIFY(!probe.open(hdClip, 0));
+            QImage probeImg;
+            qint64 probeUs = 0;
+            QVERIFY(probe.next({}, 160, hd, probeImg, probeUs));
+            if (!probe.decoder().endsWith(QLatin1String("/software"))) {
+                runFallbackChecks(HwDecodeMode::Auto);
+            }
+        }
     }
 };
 

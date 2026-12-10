@@ -3282,7 +3282,13 @@ QJsonObject ReviewWindow::inspect() const {
         {"notice", noticeBand_->isVisibleTo(this) ? QJsonValue(notice_->text()) : QJsonValue(QJsonValue::Null)},
         {"preview", QJsonObject{{"error", view_->previewError().isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(view_->previewError())}, {"stale", view_->stale()}, {"frameTimeUs", view_->hasFrame() ? QJsonValue(double(view_->frameTime())) : QJsonValue(QJsonValue::Null)}, {"shownUs", shownFor_ == playhead_ ? QJsonValue(double(shownActual_)) : QJsonValue(QJsonValue::Null)}, {"frameSize", QJsonArray{view_->frameSize().width(), view_->frameSize().height()}}, {"skimSize", QJsonArray{view_->skimSize().width(), view_->skimSize().height()}},
             // An edge drag's frame shown and held until its proposal is answered (W4).
-            {"edgePreviewUs", edgePreview_ ? QJsonValue(double(*edgePreview_)) : QJsonValue(QJsonValue::Null)}, {"edgeHeld", edgeHoldProposal_ != 0}}},
+            {"edgePreviewUs", edgePreview_ ? QJsonValue(double(*edgePreview_)) : QJsonValue(QJsonValue::Null)}, {"edgeHeld", edgeHoldProposal_ != 0},
+            {"decoder", QJsonObject{
+                {"playhead", frames_ && !frames_->decoder().isEmpty() ? QJsonValue(frames_->decoder()) : QJsonValue(QJsonValue::Null)},
+                {"skim", skimmer_ && !skimmer_->decoder().isEmpty() ? QJsonValue(skimmer_->decoder()) : QJsonValue(QJsonValue::Null)},
+                {"filmstrip", filmstrip_ && !filmstrip_->decoder().isEmpty() ? QJsonValue(filmstrip_->decoder()) : QJsonValue(QJsonValue::Null)},
+                {"playback", playbackDecoder_.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(playbackDecoder_)},
+            }}}},
         {"frameFocus", view_->hasFocus()},
         {"discardConfirmation", QJsonObject{{"open", bool(discard_)}, {"text", discard_ ? QJsonValue(discard_->text()) : QJsonValue(QJsonValue::Null)}}},
         {"fileDialog", chooser_->state()},
@@ -3946,6 +3952,15 @@ void ReviewWindow::startPlayback(std::optional<qint64> fromUs, bool resume) {
         // at its start (a cut is never decoded through), never reopened (R26).
         FrameSequence frames;
         bool opened = false;
+        QString reportedDecoder;
+        auto publishDecoder = [&] {
+            const QString current = frames.decoder();
+            if (current.isEmpty() || current == reportedDecoder) return;
+            reportedDecoder = current;
+            QMetaObject::invokeMethod(guard, [guard, stop, current] {
+                if (guard && guard->playStop_ == stop) guard->playbackDecoder_ = current;
+            }, Qt::QueuedConnection);
+        };
         for (const auto& span : kept.spans()) {
             if (span.end <= start) continue;
             if (stop->load()) { reachedEnd = false; break; }
@@ -3953,6 +3968,7 @@ void ReviewWindow::startPlayback(std::optional<qint64> fromUs, bool resume) {
             const qint64 seekStarted = clock.elapsed();
             if (opened ? frames.seek(clip, from) : frames.open(clip, from)) { reachedEnd = false; break; }
             opened = true;
+            publishDecoder();
             heldMs += clock.elapsed() - seekStarted;
             QImage image;
             qint64 frameUs = 0;
@@ -3964,6 +3980,7 @@ void ReviewWindow::startPlayback(std::optional<qint64> fromUs, bool resume) {
                 return out + 40000 >= due() || shownAt < 0 || out - shownAt >= 250000;
             };
             while (!stop->load() && frames.next(edit, edge, canvas, image, frameUs, nullptr, wanted)) {
+                publishDecoder();
                 if (frameUs >= span.end) break;
                 if (frameUs < from) continue;  // before the span (or the start): never shown
                 const qint64 out = kept.toOutput(frameUs);

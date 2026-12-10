@@ -4,6 +4,7 @@
 #include "Microphones.h"
 #include "X11Clicks.h"
 #include "EncoderCheck.h"
+#include "HwDecode.h"
 #include "core/RecordingModel.h"
 #include "platform/NativeSession.h"
 #include "PortalScreenCast.h"
@@ -138,7 +139,8 @@ QJsonObject probeMedia() {
     ff["encoderFailures"] = exportFailures;
     QString decoderName, decoderFailure;
     const bool decoderOk = h264DecoderUsable(decoderName, decoderFailure);
-    ff["h264Decoder"] = QJsonObject{{"name", decoderName.isEmpty() ? QJsonValue() : QJsonValue(decoderName)}, {"usable", decoderOk}, {"failure", decoderOk ? QJsonValue() : QJsonValue(decoderFailure)}};
+    const auto hwaccel = QJsonArray::fromStringList(VideoDecoder::supportedHardwareTypes(avcodec_find_decoder(AV_CODEC_ID_H264)));
+    ff["h264Decoder"] = QJsonObject{{"name", decoderName.isEmpty() ? QJsonValue() : QJsonValue(decoderName)}, {"usable", decoderOk}, {"hwaccel", hwaccel}, {"failure", decoderOk ? QJsonValue() : QJsonValue(decoderFailure)}};
     result["ffmpeg"] = ff;
     const auto exportable = result["exportEncoders"].toObject();
 

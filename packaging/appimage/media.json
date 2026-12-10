@@ -49,7 +49,8 @@
     "libpipewire-0.3.so.*",
     "libopenh264.so.*",
     "libcuda.so.*",
-    "libnvidia-encode.so.*"
+    "libnvidia-encode.so.*",
+    "libnvcuvid.so.*"
   ],
   "hostFallbackLibraries": [
     "libva.so.2",
@@ -86,6 +87,8 @@
       "--enable-vaapi",
       "--enable-ffnvcodec",
       "--enable-nvenc",
+      "--enable-nvdec",
+      "--enable-hwaccel=h264_vaapi,h264_nvdec",
       "--enable-libvpx",
       "--enable-libwebp",
       "--enable-libopus",

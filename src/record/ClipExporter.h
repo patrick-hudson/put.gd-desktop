@@ -1,4 +1,5 @@
 #pragma once
+#include "HwDecode.h"
 #include "core/Error.h"
 #include "core/RecordingModel.h"
 #include <QImage>
@@ -70,6 +71,9 @@ public:
     // Frames `wanted` declines are decoded (the stream must stay in order) but
     // not converted, masked or scaled, so a late player catches up cheaply.
     bool next(const RecordingEdit&, int maxEdge, const QSize& canvas, QImage& out, qint64& frameUs, Error* error = nullptr, const std::function<bool(qint64)>& wanted = {});
+    // Active decoder diagnostic label (e.g. "h264/vaapi", "h264/software"), or empty before open.
+    QString decoder() const;
+    void setDecodeHooksForTest(const HwDecodeHooks& hooks);
 private:
     struct Private;
     std::unique_ptr<Private> d_;
