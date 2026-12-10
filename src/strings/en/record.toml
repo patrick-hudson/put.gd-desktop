@@ -1097,6 +1097,10 @@ context = "Message text from src/record/RecordSession.cpp."
 text = "This desktop has no region selector for recordings. Specify the region with target.rect."
 context = "User text from src/record/RecordSession.cpp."
 
+[record.record_session.export_cancelled]
+text = "Export cancelled"
+context = "Status/error message from src/record/RecordSession.cpp when a local save export is cancelled."
+
 [record.record_session.exporting_to_upper]
 text = "Exporting %{to_upper}…"
 params = {to_upper = "string"}
@@ -1367,7 +1371,7 @@ context = "User text from src/record/ReviewPanel.cpp."
 
 [record.review_panel.edits_rail_title]
 text = "Edits · %{count}"
-params = {count = "int"}
+params = {count = "number"}
 context = "User text from src/record/ReviewPanel.cpp."
 
 [record.review_panel.radius_compact]
@@ -2255,7 +2259,7 @@ context = "User text from src/record/ReviewWindow.cpp."
 
 [record.review_window.edits_count]
 text = "Edits · %{count}"
-params = {count = "int"}
+params = {count = "number"}
 context = "User text from src/record/ReviewWindow.cpp."
 
 [record.review_window.not_uploaded]

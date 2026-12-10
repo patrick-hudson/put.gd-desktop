@@ -386,11 +386,15 @@ void FrameView::setActualSize(bool actual) {
     update();
     emit zoomChanged();
 }
-int FrameView::zoomPercent() const {
+int FrameView::fitZoomPercent() const {
     const QSize src = source();
     if (src.isEmpty()) return 100;
+    const QSize scaled = src.scaled(area().size(), Qt::KeepAspectRatio);
+    return std::max(1, int(std::lround(scaled.width() * devicePixelRatioF() * 100.0 / src.width())));
+}
+int FrameView::zoomPercent() const {
     if (actual_) return 100;
-    return std::max(1, int(std::lround(imageRect().width() * devicePixelRatioF() * 100.0 / src.width())));
+    return fitZoomPercent();
 }
 void FrameView::panBy(const QPointF& sourcePixels) {
     if (!actual_) return;
@@ -1785,7 +1789,9 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     });
     connect(panel_, &ReviewPanel::seekTrimEdge, this, [this](bool start) {
         stopPlayback();
-        seek(start ? edit_.trimStart : edit_.exportEnd(options_.durationUs));
+        const qint64 endUs = edit_.exportEnd(options_.durationUs);
+        const auto target = start ? firstKeptFrame(edit_.trimStart, endUs) : lastKeptFrame(edit_.trimStart, endUs);
+        seek(target.value_or(edit_.trimStart));
     });
     connect(panel_, &ReviewPanel::closeRequested, this, [this] {
         setPanelOpen(false);
@@ -2808,7 +2814,7 @@ void ReviewWindow::refreshTools() {
     cut_->setToolTip(timeSelection_ ? putgd::strings::record::review_window::cut_selected_time_c() : putgd::strings::record::review_window::select_a_time_range_on());
     undo_->setEnabled(idle && (edit_.canUndo || placing_));
     redo_->setEnabled(idle && edit_.canRedo && !placing_);
-    const QString fitText = putgd::strings::record::review_window::fit_zoom_percent(view_->zoomPercent());
+    const QString fitText = putgd::strings::record::review_window::fit_zoom_percent(view_->fitZoomPercent());
     if (pictureZoom_->text() != fitText) {
         pictureZoom_->setText(fitText);
         pictureZoom_->updateGeometry();
@@ -2863,19 +2869,16 @@ void ReviewWindow::refreshFooter() {
             action->setText(value[0] == "gif" ? putgd::strings::record::review_window::animated_gif_limits(seconds, edge) : putgd::strings::record::review_window::animated_webp_limits(seconds, edge));
         }
     }
-    {
-        const QSignalBlocker block(formatBox_);
-        for (int i = 0; i < formatBox_->count(); ++i) {
-            const auto value = formatBox_->itemData(i).toStringList();
-            if (value.value(0) == "gif" || value.value(0) == "webp") {
-                const qint64 seconds = animationMaxUs_ > 0 ? animationMaxUs_ / secondUs : 60;
-                const int edge = animationMaxEdge_ > 0 ? animationMaxEdge_ : 1280;
-                const QString capped = value[0] == "gif" ? putgd::strings::record::review_window::animated_gif_limits(seconds, edge) : putgd::strings::record::review_window::animated_webp_limits(seconds, edge);
-                formatBox_->setItemData(i, capped, FormatBox::TitleRole);
-                formatBox_->setItemText(i, capped);
-            }
-            if (value.value(0) == config_.format && value.value(1) == config_.codec) formatBox_->setCurrentIndex(i);
+    for (int i = 0; i < formatBox_->count(); ++i) {
+        const auto value = formatBox_->itemData(i).toStringList();
+        if (value.value(0) == "gif" || value.value(0) == "webp") {
+            const qint64 seconds = animationMaxUs_ > 0 ? animationMaxUs_ / secondUs : 60;
+            const int edge = animationMaxEdge_ > 0 ? animationMaxEdge_ : 1280;
+            const QString capped = value[0] == "gif" ? putgd::strings::record::review_window::animated_gif_limits(seconds, edge) : putgd::strings::record::review_window::animated_webp_limits(seconds, edge);
+            formatBox_->setItemData(i, capped, FormatBox::TitleRole);
+            formatBox_->setItemText(i, capped);
         }
+        if (value.value(0) == config_.format && value.value(1) == config_.codec && formatBox_->currentIndex() != i) formatBox_->setCurrentIndex(i);
     }
     includeAudio_->setVisible(options_.audioRecorded && !config_.silent());
     {

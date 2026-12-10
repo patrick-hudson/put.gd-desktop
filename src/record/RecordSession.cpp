@@ -1075,11 +1075,12 @@ void RecordSession::exportClip(const QJsonObject& params, Reply reply) {
     exportThread_ = thread;
     enterPhase(HelperPhase::Exporting);
     if (review_) review_->setExporting(true, putgd::strings::record::record_session::exporting_to_upper(request.config.format.toUpper()));
-    connect(thread, &QThread::finished, this, [this, thread, result, error, request, reply] {
+    connect(thread, &QThread::finished, this, [this, thread, result, error, cancel, request, reply] {
         thread->deleteLater();
         if (exportThread_ == thread) exportThread_ = nullptr;
         exportCancel_.reset();
         if (phase_ == HelperPhase::Exporting) enterPhase(HelperPhase::Recorded);
+        if (!*error && cancel->load()) *error = Error{"cancelled", putgd::strings::record::record_session::export_cancelled(), {}};
         // A failure is an error in the review's status row, kept until dismissed; user cancellation returns cleanly.
         if (review_) review_->setExporting(false, {});
         if (review_ && *error && error->code != "cancelled") review_->showExportError(error->message);

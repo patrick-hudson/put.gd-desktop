@@ -424,8 +424,25 @@ bool ReviewPanel::cancelPendingStrength() {
     emit coverStrengthPreview(strengthPending_->first, -1);
     strengthPending_.reset();
     strengthTimer_.stop();
-    if (const auto* mask = selectedCover(); mask && top_)
-        if (auto* spin = top_->findChild<QSpinBox*>(QStringLiteral("reviewPanelStrength"))) { const QSignalBlocker block(spin); spin->setValue(std::clamp(mask->strength, 2, 64)); }
+    if (const auto* mask = selectedCover(); mask && top_) {
+        const int committed = std::clamp(mask->strength, 2, 64);
+        if (auto* row = top_->findChild<QWidget*>(QStringLiteral("reviewPanelStrengthRow"))) {
+            if (auto* spin = row->findChild<QSpinBox*>(QStringLiteral("reviewPanelStrength"))) {
+                const QSignalBlocker b1(spin);
+                spin->setValue(committed);
+            }
+            if (auto* slider = row->findChild<QSlider*>()) {
+                const QSignalBlocker b2(slider);
+                slider->setValue(committed);
+            }
+        } else if (auto* spin = top_->findChild<QSpinBox*>(QStringLiteral("reviewPanelStrength"))) {
+            const QSignalBlocker block(spin);
+            spin->setValue(committed);
+        }
+        if (auto* compact = top_->findChild<QToolButton*>(QStringLiteral("reviewPanelStrengthCompact"))) {
+            compact->setText(putgd::strings::record::review_panel::radius_compact(committed));
+        }
+    }
     return true;
 }
 QWidget* ReviewPanel::rowFor(const QString& kind, const QString& id) const {
@@ -449,8 +466,25 @@ bool ReviewPanel::eventFilter(QObject* watched, QEvent* event) {
             return width < threshold ? 1 : 0;
         };
         if (tier(prevW) != tier(w) || nextFoldBlur != foldBlurWorkbench_) {
+            struct Draft { QString name, text, shown; };
+            QList<Draft> drafts;
+            if (top_) {
+                for (auto* field : top_->findChildren<QLineEdit*>()) {
+                    const QString shown = field->property("shown").toString();
+                    if (!field->objectName().isEmpty() && !shown.isEmpty() && field->text() != shown)
+                        drafts.append({field->objectName(), field->text(), shown});
+                }
+            }
             foldBlurWorkbench_ = nextFoldBlur;
             rebuild(true, false);
+            if (top_) {
+                for (const auto& d : drafts) {
+                    if (auto* field = top_->findChild<QLineEdit*>(d.name)) {
+                        field->setProperty("shown", d.shown);
+                        field->setText(d.text);
+                    }
+                }
+            }
         }
         return false;
     }
@@ -1077,11 +1111,8 @@ void ReviewPanel::commitCutEdge(QLineEdit* field, const QString& id, bool start,
     emit cutAdjustRequested(id, start ? sourceUs : cut->start, start ? cut->end : sourceUs);
 }
 void ReviewPanel::commitTrimEdge(QLineEdit* field, bool start, qint64 sourceUs) {
-    const qint64 snapped = snapToFrame(sourceUs, state_.fps, state_.durationUs);
-    field->setText(clockText(snapped));
     field->setProperty("shown", field->text());
-    field->setToolTip(putgd::strings::record::review_panel::frame_fps(frameOf(snapped, state_.fps)));
-    emit trimEdgeEdited(start, snapped);
+    emit trimEdgeEdited(start, sourceUs);
 }
 void ReviewPanel::commitEdge(QLineEdit* field, const QString& id, bool start, qint64 sourceUs) {
     const qint64 snapped = snapToFrame(sourceUs, state_.fps, state_.durationUs);

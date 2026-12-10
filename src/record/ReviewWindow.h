@@ -105,6 +105,7 @@ public:
     void setActualSize(bool actual);
     bool actualSize() const { return actual_; }
     int zoomPercent() const;
+    int fitZoomPercent() const;
     // #1613: pans a picture at 100 % by source pixels (the arrow keys and
     // recording.review viewerPan); the pan clamps so the picture stays in view.
     void panBy(const QPointF& sourcePixels);
