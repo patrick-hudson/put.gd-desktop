@@ -369,21 +369,23 @@ def canary(args):
         config = json.loads(nd.private_file(args.config).read_text())
         github = nd.GitHub(config['repository'], args.config.parent/'github-token')
         started = utc_now()
-        run = private_dir(state/'runs'/(started.strftime('%Y%m%dT%H%M%SZ')+'-'+uuid.uuid4().hex[:6]))
-        record = dict(schemaVersion=1, kind='imgur-canary', startedAt=started.strftime('%Y-%m-%dT%H:%M:%SZ'),
-                      release=None, gitCommit='', forced=args.force_failure, uploaded=False)
         budget = state/'uploads.json'
         try:
             uploads = json.loads(budget.read_text()) if budget.exists() else []
         except ValueError:
             uploads = []
+        if not args.force_failure and started.strftime('%Y-%m-%d') in uploads and not args.allow_second_upload:
+            # A timer that catches up after a manual run must not upload twice, and is no failure.
+            print(json.dumps(dict(skipped='today\'s one upload already ran (UTC); --allow-second-upload runs another')))
+            return 0
+        run = private_dir(state/'runs'/(started.strftime('%Y%m%dT%H%M%SZ')+'-'+uuid.uuid4().hex[:6]))
+        record = dict(schemaVersion=1, kind='imgur-canary', startedAt=started.strftime('%Y-%m-%dT%H:%M:%SZ'),
+                      release=None, gitCommit='', forced=args.force_failure, uploaded=False)
         visible_marker = None
         try:
             identity, worker = release_worker(github, state, tag=args.tag)
             record.update(release=identity['tag'], gitCommit=identity['gitCommit'])
             today = started.strftime('%Y-%m-%d')
-            if not args.force_failure and today in uploads and not args.allow_second_upload:
-                raise CanaryError('canary', 'today\'s one upload already ran; pass --allow-second-upload to run another')
             network_ok = reachable()
             program, visible_marker = wrapper(run, real_firefox(args.firefox))
             settings = dict(account='anonymous', browser='firefox', browserPath=str(program), requestTimeoutMs=180000)
