@@ -2895,13 +2895,14 @@ WindowHeader::WindowHeader(QWidget* window, QMenu* menu, Density density) : QWid
 }
 int WindowHeader::compactHeight() const {
     // Compact media chrome follows what it holds: the title's glyphs with 3 px
-    // around them, window glyphs with 4 px, and its centre controls; the frame
-    // below, not a scaled pointer target, takes the remaining height.
+    // around them, window glyphs with 4 px, and its leading/centre controls; the
+    // frame below, not a scaled pointer target, takes the remaining height.
     const QFontMetrics title(Ui::font(Type::body, true));
     int glyph = 0;
     for (const auto* button : findChildren<QToolButton*>()) if (button->property("uiChrome").toBool() && !button->isHidden()) glyph = std::max(glyph, button->iconSize().height() + 2 * 4);
     const int centre = centre_ ? centre_->sizeHint().height() : 0;
-    return std::max({int(Metric::iconTarget), title.tightBoundingRect(QStringLiteral("Hg")).height() + 2 * 3, glyph, centre});
+    const int lead = leadingContent_ ? leadingContent_->sizeHint().height() + 2 * 4 : 0;
+    return std::max({int(Metric::iconTarget), title.tightBoundingRect(QStringLiteral("Hg")).height() + 2 * 3, glyph, centre, lead});
 }
 void WindowHeader::fitHeight() {
     const int height = density_ == Density::Compact ? compactHeight() : scaled(Metric::header);

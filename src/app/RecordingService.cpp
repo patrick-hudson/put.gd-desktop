@@ -1035,8 +1035,10 @@ void RecordingService::commandSession(const QString& command, const QJsonObject&
         }
         auto forwarded = params;
         forwarded.remove("id");
-        const bool inspect = forwarded["action"].toString() == "inspect";
-        if (s.state == RecordingState::Exporting && !inspect) { reply({"recording_state", putgd::strings::resident::recording_service::the_review_controls_are_disabled(), {{"state", recording::stateName(s.state)}}}, {}); return; }
+        const QString reviewAction = forwarded["action"].toString();
+        const bool inspect = reviewAction == "inspect";
+        const bool cancelExport = reviewAction == "cancelExport";
+        if (s.state == RecordingState::Exporting && !inspect && !cancelExport) { reply({"recording_state", putgd::strings::resident::recording_service::the_review_controls_are_disabled(), {{"state", recording::stateName(s.state)}}}, {}); return; }
         const auto generation = s.generation;
         auto answer = [this, reply](Error error, QJsonObject result) {
             if (error) { reply(error, {}); return; }
@@ -1044,8 +1046,8 @@ void RecordingService::commandSession(const QString& command, const QJsonObject&
             result["edit"] = session_->edit.toJson();
             reply({}, result);
         };
-        backend_->control(s.op.id, "review", forwarded, marshal(generation, [this, answer, generation, inspect](Error error, QJsonObject result) {
-            if (error || inspect) { answer(error, result); return; }
+        backend_->control(s.op.id, "review", forwarded, marshal(generation, [this, answer, generation, inspect, cancelExport](Error error, QJsonObject result) {
+            if (error || inspect || cancelExport) { answer(error, result); return; }
             // The proposals this action made were answered before this reply (events
             // queue ahead of it): their outcomes are read now, before newer proposals
             // can push them out. A refused one is the action's error; one with no
@@ -1171,6 +1173,14 @@ void RecordingService::exportTo(const QString& command, const QJsonObject& param
             transition(s, RecordingState::Reviewing);
             if (done) done(cause, {});
         };
+        if (error.code == "cancelled") {
+            QFile::remove(output);
+            s.lastExport["status"] = "cancelled";
+            s.lastExport.remove("error");
+            transition(s, RecordingState::Reviewing);
+            if (done) done({}, publicJson(s));
+            return;
+        }
         if (!error && (!file.isFile() || file.size() < 1)) error = {"recording_export_failed", putgd::strings::resident::recording_service::the_produced_no_file(), {{"namesStep", true}}};
         if (!error && file.size() > maximum) error = {"input_excessive", putgd::strings::resident::recording_service::the_exported_clip_exceeds_the(), {{"bytes", double(file.size())}, {"limit", double(maximum)}}};
         if (error) { failed(error); return; }

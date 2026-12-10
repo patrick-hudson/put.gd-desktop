@@ -968,6 +968,7 @@ void RecordSession::openReview() {
         emit guard->event(event);
     });
     connect(review_, &ReviewWindow::retryExportRequested, this, [guard] { if (guard) emit guard->event({{"event", "retryExportRequested"}}); });
+    connect(review_, &ReviewWindow::cancelExportRequested, this, [guard] { if (guard && guard->exportCancel_) guard->exportCancel_->store(true); });
     connect(review_, &ReviewWindow::encryptToggled, this, [guard](bool on) { if (guard) emit guard->event({{"event", "encrypt"}, {"on", on}}); });
     connect(review_, &ReviewWindow::saveCopyRequested, this, [guard](const QString& path, quint64 revision) { if (guard) emit guard->event({{"event", "saveCopyRequested"}, {"path", path}, {"revision", double(revision)}}); });
     connect(review_, &ReviewWindow::cancelRequested, this, [guard] { if (!guard) return; guard->cancelLocal(); emit guard->event({{"event", "cancelled"}}); });
@@ -1064,20 +1065,25 @@ void RecordSession::exportClip(const QJsonObject& params, Reply reply) {
             if (!guard || cancel->load()) return;
             if (sinceReport.isValid() && sinceReport.elapsed() < 100 && fraction < 1.0) return;
             sinceReport.start();
-            QMetaObject::invokeMethod(guard, [guard, fraction] { if (guard) emit guard->event({{"event", "progress"}, {"exportFraction", fraction}}); }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(guard, [guard, fraction] {
+                if (!guard) return;
+                if (guard->review_) guard->review_->setExportProgress(fraction);
+                emit guard->event({{"event", "progress"}, {"exportFraction", fraction}});
+            }, Qt::QueuedConnection);
         });
     });
     exportThread_ = thread;
     enterPhase(HelperPhase::Exporting);
     if (review_) review_->setExporting(true, putgd::strings::record::record_session::exporting_to_upper(request.config.format.toUpper()));
-    connect(thread, &QThread::finished, this, [this, thread, result, error, request, reply] {
+    connect(thread, &QThread::finished, this, [this, thread, result, error, cancel, request, reply] {
         thread->deleteLater();
         if (exportThread_ == thread) exportThread_ = nullptr;
         exportCancel_.reset();
         if (phase_ == HelperPhase::Exporting) enterPhase(HelperPhase::Recorded);
-        // A failure is an error in the review's status row, kept until dismissed.
+        if (!*error && cancel->load()) *error = Error{"cancelled", putgd::strings::record::record_session::export_cancelled(), {}};
+        // A failure is an error in the review's status row, kept until dismissed; user cancellation returns cleanly.
         if (review_) review_->setExporting(false, {});
-        if (review_ && *error) review_->showExportError(error->message);
+        if (review_ && *error && error->code != "cancelled") review_->showExportError(error->message);
         if (*error) { QFile::remove(request.output); reply(*error, {}); return; }
         reply({}, {{"bytes", double(result->bytes)}, {"durationUs", double(result->durationUs)}, {"frames", result->frames}, {"videoEncoder", result->videoEncoder}, {"audioEncoder", result->audioEncoder}, {"size", sizeJson(result->size)}});
     });
