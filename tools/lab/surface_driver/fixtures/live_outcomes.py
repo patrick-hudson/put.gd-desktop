@@ -175,7 +175,7 @@ NIGHTLY_CLIPBOARD
 
 def admit(ctx):
     """Require an approved disposable guest, held leases and private storage before live setup."""
-    if (ctx.destination not in ('s3', 'proton') or ctx.placement != 'guest'
+    if (ctx.destination not in ('s3', 'proton', 'imgur') or ctx.placement != 'guest'
             or ctx.target.physical or not ctx.profile.get('guest') or not ctx._live_admitted):
         raise RecipeBlocked('Tier 1 live requires the admitted builder guest; boat and native are forbidden')
     allowed = {'mint-cinnamon-x11': ('d69', 'f44', 'm74'), 'ubuntu-gnome-wayland': ('d69', 'f44'),
@@ -282,7 +282,10 @@ def provider(scope, *, r2=False):
         raise RecipeBlocked('Cloudflare R2 runs on the S3 live lane only')
     ctx.fixture('app-profile')
     profile_id = 'tier1-live'
-    prefix = ('acceptance/tier1-live/' if ctx.destination == 's3' else 'putgd-tier1-')+uuid.uuid4().hex+'/'
+    # Imgur names the image itself: the marker's key becomes IMGUR_PREFIX plus the image's file name
+    # (its i.imgur.com link) once the receipt names it, so a retained guest's image can be checked.
+    prefix = (IMGUR_PREFIX if ctx.destination == 'imgur' else
+              ('acceptance/tier1-live/' if ctx.destination == 's3' else 'putgd-tier1-')+uuid.uuid4().hex+'/')
     from tools.lab import lab
     capture_template, object_key = capture_name(prefix)
     # The marker names R2 as its own destination: the S3 recovery check reads AWS only.
@@ -305,6 +308,15 @@ def provider(scope, *, r2=False):
     fixture = Fixture(profile_id=profile_id, prefix=prefix, pending=pending, object_key=object_key, r2=r2)
     if r2:
         provider_name, provider_settings, reference = _r2_setup(scope, fixture, prefix, guarded)
+    elif ctx.destination == 'imgur':
+        # Anonymous: no account and no credential, as a person without an Imgur account uploads.
+        # Firefox by name, so the row's own Firefox is the one driven: the distribution's on Mint,
+        # the Snap on Kubuntu (IMGUR_BROWSER says which a desktop has).
+        ctx.evidence.redactor.add_link_hosts(['imgur.com', 'i.imgur.com'])
+        reference = None
+        provider_name = 'imgur'
+        provider_settings = dict(account='anonymous', browser='firefox', browserPath='',
+                                 uploadUrl='https://imgur.com/upload', requestTimeoutMs=180000)
     elif ctx.destination == 's3':
         from tools.lab import provision_live_credentials as bridge
         try:
@@ -349,7 +361,8 @@ def provider(scope, *, r2=False):
         provider_settings = dict(accountRootUid='', folderUid='', shareByDefault=True,
                                  linkExpirationDays=0, sharePasswordReference=None, requestTimeoutMs=120000)
     profile = dict(id=profile_id, label='Tier 1 isolated live destination', provider=provider_name,
-                   settings=provider_settings, credentials=dict(mode='keychain', reference=reference))
+                   settings=provider_settings, credentials=(dict(mode='session', reference=None) if reference is None
+                                                            else dict(mode='keychain', reference=reference)))
     scope.patch({'profiles': [profile]})
     if ctx.destination == 's3':
         _setup(scope, profile_id, 'unlockCredentials')
@@ -368,7 +381,9 @@ def provider(scope, *, r2=False):
     # S3 testDestination publishes its own synthetic/multipart probes and
     # deletes them outside History. This lane instead tests its real capture
     # and verifies only that exact object with HEAD/GET and History deletion.
-    scope.patch({'actions': {name: dict(destination='upload', profileId=profile_id, publicationMode='share', shortcut='')
+    # Imgur has no share step: every link it gives is public, so its actions keep the default mode.
+    mode = 'default' if ctx.destination == 'imgur' else 'share'
+    scope.patch({'actions': {name: dict(destination='upload', profileId=profile_id, publicationMode=mode, shortcut='')
                              for name in ('region', 'window', 'desktop', 'edit', 'record')},
                  'archive': {'keepUploads': True},
                  # A fixed capture name makes the object key known before anything is published.
@@ -584,3 +599,100 @@ def verify_presigned(ctx, fixture, detail, data, *, host, refused=(403,)):
     ctx.note('presigned_status=200; unsigned_status='+str(unsigned['status']))
     ctx.expect(unsigned['status'] in refused, 'the same object without the signature is refused ('
                + '/'.join(map(str, refused)) + ')')
+
+
+# Tier 1 Imgur (anonymous, browser-driven). The marker's object key is this prefix plus the image's
+# file name on i.imgur.com, so --check-live-cleanup can ask the link itself whether it is gone.
+IMGUR_PREFIX = 'imgur/'
+IMGUR_LINK = re.compile(r'https://i\.imgur\.com/([A-Za-z0-9]{5,10})\.(png|jpe?g|gif)')
+# Which Firefox each desktop's guest has: the distribution's own (native), a Snap, or a Flatpak.
+IMGUR_BROWSER = {'mint-cinnamon-x11': 'native', 'kubuntu-kde-wayland': 'snap', 'ubuntu-gnome-wayland': 'snap',
+                 'fedora-gnome-wayland': 'native', 'fedora-budgie-wayland': 'native',
+                 'aurora-kde-wayland': 'flatpak', 'omarchy-hyprland-wayland': 'native'}
+# Each failure gets one reason, so the table says which kind of trouble it was. A person check, a rate
+# limit and an unreachable Imgur are not the build's fault: they are reported as not run, never green.
+IMGUR_PAGE_CHANGED = 'Imgur page changed or a selector put.gd relies on is missing'
+IMGUR_CHALLENGE = 'Imgur asked for a person check (CAPTCHA); automation never answers one'
+IMGUR_RATE_LIMITED = 'Imgur rate-limited this network'
+IMGUR_NETWORK = 'network failure: the guest could not reach imgur.com'
+IMGUR_REASONS = {'imgur_layout_changed': IMGUR_PAGE_CHANGED, 'imgur_protocol': IMGUR_PAGE_CHANGED,
+                 'imgur_challenge': IMGUR_CHALLENGE, 'imgur_sign_in_required': IMGUR_CHALLENGE,
+                 'imgur_rate_limited': IMGUR_RATE_LIMITED,
+                 'imgur_unreachable': IMGUR_NETWORK, 'imgur_unavailable_region': IMGUR_NETWORK}
+IMGUR_NOT_RUN = (IMGUR_CHALLENGE, IMGUR_RATE_LIMITED, IMGUR_NETWORK)
+
+
+def imgur_failure(ctx, code, where, details=None):
+    """Fail (or, for a check, a rate limit or the network, block) with the reason CODE belongs to."""
+    code = code if isinstance(code, str) and re.fullmatch(r'[a-z][a-z0-9_]{0,79}', code) else ''
+    extra = {k: v for k, v in (details or {}).items() if k in ('httpStatus', 'requestStage', 'step')
+             and isinstance(v, (int, str)) and re.fullmatch(r'[A-Za-z0-9_.-]{1,40}', str(v))}
+    ctx.note('imgur_failure_code='+(code or 'none')+(' '+json.dumps(extra, sort_keys=True) if extra else ''))
+    reason = IMGUR_REASONS.get(code, 'Imgur '+where+' failed')
+    text = reason+' ('+(code or 'no error code')+', '+where+')'
+    if reason in IMGUR_NOT_RUN:
+        ctx.blocked(text)
+    ctx.expect(False, text)
+
+
+def imgur_check(ctx, detail):
+    """The copied link names one i.imgur.com image; the marker's key follows it. Returns the link."""
+    link = detail['receipt']['directUrl']
+    match = IMGUR_LINK.fullmatch(link or '')
+    ctx.expect(bool(match), 'copied link is one https://i.imgur.com/<id>.<ext> image link')
+    return link, IMGUR_PREFIX+match[1]+'.'+match[2]
+
+
+def imgur_link_state(link, *, timeout=20):
+    """The link's own answer, never following a redirect: (status, content type, body or None, redirect target)."""
+    import urllib.error
+    request = urllib.request.Request(link, headers={'User-Agent': 'putgd-tier1-check', 'Accept': 'image/*'})
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout) as response:
+            return response.status, response.headers.get('Content-Type', ''), response.read(32*1024*1024+1), ''
+    except urllib.error.HTTPError as error:
+        return error.code, error.headers.get('Content-Type', '') if error.headers else '', None, \
+            (error.headers.get('Location', '') if error.headers else '')
+    except (urllib.error.URLError, OSError):
+        return 0, '', None, ''
+
+
+def imgur_gone(link):
+    """Imgur's own sign of a deleted image: 404/410, or a redirect to its removed image."""
+    status, _, _, location = imgur_link_state(link)
+    return status in (404, 410) or (status in (301, 302, 303, 307, 308) and 'removed' in urlsplit(location).path)
+
+
+def verify_imgur(ctx, link, data=None, *, absent=False):
+    """From the builder, without a browser: the link serves an image with the saved file's pixels, or is gone.
+
+    Imgur recompresses a PNG losslessly, so pixels are compared, not bytes. After History's delete
+    the link is asked again for up to 90 s (Imgur's edge can answer from cache for a moment).
+    """
+    if absent:
+        from ..api import RecipeFailed
+        try:
+            ctx.wait(lambda: imgur_gone(link), 'the Imgur link is gone', timeout=90, interval=9)
+        except RecipeFailed:
+            ctx.expect(False, 'the Imgur link still serves the image 90 s after History deleted it')
+        ctx.note('imgur_link_gone_count=1')
+        return
+    status, kind, body, _ = imgur_link_state(link)
+    ctx.note('imgur_link_status='+str(status)+'; imgur_link_type='+re.sub(r'[^a-z/+.-]', '', kind.lower())[:40])
+    if status == 429:
+        ctx.blocked(IMGUR_RATE_LIMITED+' (link check answered 429)')
+    if status == 0:
+        ctx.blocked(IMGUR_NETWORK+' (the builder could not fetch the link)')
+    ctx.expect(status == 200, 'the Imgur link answers 200')
+    ctx.expect(kind.lower().startswith('image/'), 'the Imgur link serves an image type')
+    from ..catalog import image_modules
+    import io
+    Image, _, _ = image_modules()
+    try:
+        remote = Image.open(io.BytesIO(body)).convert('RGBA')
+    except Exception:
+        ctx.expect(False, 'the Imgur link serves a decodable image')
+    saved = Image.open(io.BytesIO(data)).convert('RGBA')
+    ctx.expect(remote.size == saved.size and remote.tobytes() == saved.tobytes(),
+               'the Imgur link\'s pixels equal the saved capture (tolerance=0)')
+    ctx.note('imgur_pixel_match_count=1')

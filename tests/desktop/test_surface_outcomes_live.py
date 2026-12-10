@@ -403,12 +403,12 @@ class LiveOutcomes(unittest.TestCase):
 
     def test_destinations_claim_only_supported_cleanup_interactions(self):
         recipes=discover('outcomes_live');validate_recipes(recipes)
-        self.assertEqual(sorted(r.name for r in recipes),['outcomes_live.proton_region_upload',
+        self.assertEqual(sorted(r.name for r in recipes),['outcomes_live.imgur_region_upload','outcomes_live.proton_region_upload',
                          'outcomes_live.s3_r2_region_upload','outcomes_live.s3_region_upload'])
         for r in recipes:
             self.assertEqual(len(r.destinations),1)
             self.assertIn('region.to-upload',r.interactions)
-            self.assertIn('confirm.history-delete' if r.destinations==('s3',) else 'confirm.revoke-link',r.interactions)
+            self.assertIn('confirm.revoke-link' if r.destinations==('proton',) else 'confirm.history-delete',r.interactions)
 
     def test_refused_put_cannot_clear_pending_without_owned_key_and_get_404(self):
         def expect(ok,note):
@@ -692,6 +692,63 @@ class LiveOutcomes(unittest.TestCase):
                 client.script.return_value={'status':206,'bytes':saved.stat().st_size,'sha256':hashlib.sha256(saved.read_bytes()).hexdigest()}
                 with patch.object(browser,'_public_s3_digest',return_value={'status':206,'bytes':1,'sha256':'0'*64,'matches':True}):
                     with self.assertRaises(browser._TargetError):browser._target('download-digest',dict(args,kind='s3'))
+
+
+
+class LiveImgur(unittest.TestCase):
+    """The Imgur cell says which kind of trouble it met: only a changed page is the build's red."""
+
+    def ctx(self):
+        def expect(ok, what):
+            if not ok: raise RecipeFailed(what)
+        def blocked(reason, issue=None): raise RecipeBlocked(reason, issue)
+        def wait(predicate, what, timeout=10, interval=.2):
+            for _ in range(3):
+                if value := predicate(): return value
+            raise RecipeFailed('timeout: '+what)
+        return SimpleNamespace(expect=expect, blocked=blocked, wait=wait, note=Mock())
+
+    def test_each_failure_code_has_its_own_reason_and_colour(self):
+        from tools.lab.surface_driver.fixtures import live_outcomes as live
+        cases = {'imgur_layout_changed': (RecipeFailed, live.IMGUR_PAGE_CHANGED),
+                 'imgur_protocol': (RecipeFailed, live.IMGUR_PAGE_CHANGED),
+                 'imgur_challenge': (RecipeBlocked, live.IMGUR_CHALLENGE),
+                 'imgur_rate_limited': (RecipeBlocked, live.IMGUR_RATE_LIMITED),
+                 'imgur_unreachable': (RecipeBlocked, live.IMGUR_NETWORK),
+                 'imgur_upload_refused': (RecipeFailed, 'Imgur upload failed'),
+                 'Not a code; rm -rf': (RecipeFailed, 'Imgur upload failed (no error code')}
+        for code, (kind, reason) in cases.items():
+            with self.subTest(code=code), self.assertRaises(kind) as raised:
+                live.imgur_failure(self.ctx(), code, 'upload', {'httpStatus': 429, 'secret': 'x'})
+            self.assertTrue(str(raised.exception).startswith(reason), str(raised.exception))
+            self.assertNotIn('rm -rf', str(raised.exception))
+        self.assertEqual(len({live.IMGUR_PAGE_CHANGED, *live.IMGUR_NOT_RUN}), 4)
+
+    def test_link_must_serve_the_saved_pixels_and_then_be_gone(self):
+        from tools.lab.surface_driver.fixtures import live_outcomes as live
+        from PIL import Image
+        def png(colour):
+            out = io.BytesIO(); Image.new('RGB', (4, 3), colour).save(out, 'PNG'); return out.getvalue()
+        saved, link = png((1, 2, 3)), 'https://i.imgur.com/AbCd123.png'
+        with patch.object(live, 'imgur_link_state', return_value=(200, 'image/png', png((1, 2, 3)), '')):
+            live.verify_imgur(self.ctx(), link, saved)
+        for answer, kind in (((200, 'image/png', png((1, 2, 4)), ''), RecipeFailed),
+                             ((200, 'text/html', b'<html>', ''), RecipeFailed),
+                             ((429, '', None, ''), RecipeBlocked), ((0, '', None, ''), RecipeBlocked)):
+            with self.subTest(answer=answer[:2]), patch.object(live, 'imgur_link_state', return_value=answer), \
+                    self.assertRaises(kind):
+                live.verify_imgur(self.ctx(), link, saved)
+        for answer, gone in (((302, '', None, 'https://i.imgur.com/removed.png'), True), ((404, '', None, ''), True),
+                             ((302, '', None, 'https://imgur.com/AbCd123'), False), ((200, 'image/png', b'', ''), False)):
+            with self.subTest(gone=answer), patch.object(live, 'imgur_link_state', return_value=answer):
+                self.assertEqual(live.imgur_gone(link), gone)
+                if gone: live.verify_imgur(self.ctx(), link, absent=True)
+                else:
+                    with self.assertRaises(RecipeFailed): live.verify_imgur(self.ctx(), link, absent=True)
+        for bad in ('https://imgur.com/AbCd123', 'http://i.imgur.com/AbCd123.png', 'https://i.imgur.com/a/AbCd123.png'):
+            with self.subTest(bad=bad), self.assertRaises(RecipeFailed):
+                live.imgur_check(self.ctx(), {'receipt': {'directUrl': bad}})
+        self.assertEqual(live.imgur_check(self.ctx(), {'receipt': {'directUrl': link}}), (link, 'imgur/AbCd123.png'))
 
 
 if __name__=='__main__':unittest.main()
