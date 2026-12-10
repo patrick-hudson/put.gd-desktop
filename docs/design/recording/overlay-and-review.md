@@ -130,24 +130,42 @@ design was agreed by a council in the
 ### Size and layout
 
 - **Opens at 1440×900**, bounded by the work area. The 1366×768 rule that every
-  other put.gd window follows is lifted for this window only. Below about
-  1180×720 the right panel folds into an overlay (below).
-- Rows from the top: title (40 px) · tool row (52) · viewer (all the remaining
-  height) · transport (42) · timeline (168 px at normal text, growing with the
-  font) · footer (56). Text sizes and row heights come from `QFontMetrics`, so 150 %
-  text lays out the same way. The right panel is 280 px wide and runs from the
-  tool row to the footer; the viewer, transport and timeline use the width left of it.
-- **Folded** (the window is narrower than 1180 px or lower than 720 px): the panel is
-  hidden and the toolbar's **Edits** toggle (focusable, labelled "Edits") opens it as
-  a 300 px overlay under the button, in the checked style while open. The overlay
-  ends 8 px above the transport and scrolls inside, takes focus on its default
-  button, and Esc closes it with focus back on the toggle. While it is open the
-  picture fits the uncovered width, left-aligned, so nothing plays under it; Play
-  across closes it first. A press outside it on the picture only closes it; a
-  press on the timeline, transport or tool row closes it **and** does what it
-  would have done.
-- **Title:** "Review recording" · "Not uploaded". Duration, resolution, frame rate and
-  codec are not in the window; they stay in History details and `recording.inspect`.
+  other put.gd window follows is lifted for this window only.
+- **Five full-width bands** fill the window (retiring the permanent 280 px right
+  sidebar, #2518):
+  1. **Unified header & tools** (`Ui::WindowHeader(Density::Compact)` on CSD
+     desktops, standalone tool row under `PUTGD_SYSTEM_DECORATIONS=1`):
+     "Review recording", Select **V**, Cut **C**, Redact **X**, Blur **B**, Undo,
+     Redo, the free middle message slot, and a `Ui::SegmentTrack` (`Fit · n% | 100%`).
+     When Band 1 is too narrow for an active placement prompt or blur warning
+     (such as at 150% text scale), the banner moves to a non-overlapping strip
+     directly above the viewer so it never covers drawable video pixels.
+  2. **Full-width stage with collapsible `Edits · N` left rail**: `FrameView`
+     spans the full window width at rest. Clicking **Edits · N** (or calling
+     `panel {open: true}`) opens `ReviewPanel` (`LayoutMode::Workbench`) as a
+     left pillar rail beside the viewer without shifting the filmstrip timeline
+     (`Δx = 0 px`). Focus lands inside the rail so **Esc** closes it cleanly.
+  3. **Unified two-row workbench deck**: Row 1 holds **Edits · N**, playback
+     controls (`Play`, right-chevron speed menu, frame steps, clip/recording
+     clock, `Preview is silent`), `uiAccentWhenOn` **Skim** / **Snap** toggles,
+     and timeline zoom. Row 2 holds the horizontal contextual inspector (idle
+     hints, selection, trim, cut, redaction, and blur with adaptive `At playhead`
+     and folded `Radius: N px` fallbacks at narrow/150% widths) and swaps
+     in-place to a determinate progress bar with **Cancel** (`cancelExport`)
+     during local save exports.
+  4. **Full-width filmstrip timeline** (`FilmstripTimeline`): always spans 100%
+     of the window width.
+  5. **Docked upload-check strip + responsive delivery footer**: Destination
+     compatibility and size-limit warnings dock directly above the footer
+     (never over the video) with a secondary upload action button. The footer holds **Discard…**, a vertical
+     hairline, **Not uploaded · ~size**, a top-level **System audio** checkbox
+     (when recorded), a closed **MP4 (H.264)** / **MP4 (H.265)** / **WebM** /
+     **GIF** / **WebP** `FormatBox`, **Save a copy…**, destination selector,
+     optional **Encrypt**, and primary **Upload**, switching cleanly to a
+     flush-aligned two-row layout at compact or 150% text widths.
+- **Title:** "Review recording". Duration, resolution, frame rate and
+  codec stay in History details and `recording.inspect`; `Not uploaded` (with
+  estimated or exact size) sits beside `Discard…` in the delivery footer.
 
 ### Tool row and viewer
 
@@ -216,21 +234,24 @@ preview never plays the audio.
   no tooltips; they keep their accessible names and descriptions.
 - Every colour is a `Theme` token, so the timeline follows the light and dark schemes.
 
-### Right panel
+### Contextual inspector and Edits rail
 
-Once anything is edited the **Edits** list comes first, in its own scroll area about
-4½ rows tall (it scrolls beyond that), and the details of what is selected are pinned
-below it and always fully visible, so selecting a row never moves a row under the
-pointer. In the folded overlay the list shrinks (to as little as 1½ rows) rather than
-push the details out of view. The details follow the selection:
+The horizontal contextual inspector sits in Row 2 of the workbench deck directly
+above the timeline (swapping in-place to export progress + **Cancel** while an
+export runs), and the collapsible **Edits · N** list opens as a left pillar rail
+beside the viewer when toggled (`ReviewPanel::LayoutMode::Workbench`; the
+standalone `Sidebar` mode remains available for `test_review_panel`). Selecting
+a row never shifts the timeline or moves a row under the pointer. The inspector
+follows the selection:
 
-| Selection | Panel |
+| Selection | Inspector strip |
 | --- | --- |
-| Nothing edited | "No edits yet" · "Upload sends the whole clip." and six gestures: I and O trim at the playhead (or drag a bracket), drag selects time, `[` and `]` start or end the selected time at the playhead, C or Del cuts, X or B redacts or blurs, Ctrl+Z undoes. No clip facts or keyboard help. |
-| Edited, nothing selected | The Edits list alone. |
-| A time selection | "Selected time", its span and length, and **Cut**, **Redact**, **Blur**. |
-| A cover | Its name; "Covered pixels are removed from the saved and uploaded clip." (Blur shows the warning sentence instead); **Shows from →** and **Until →** with m:ss.s fields and **Set to playhead** (⇧I / ⇧O); a Redact / Blur choice, with strength for blur. The arrow buttons (Home / End) seek to the first and last *kept* covered frame, so you can check the frames either side; they are disabled with "Excluded from output" when no covered frame stays in the clip. |
-| A cut | Its span and "n s left out of the clip", **Restore** (the default button) and **Play across** (from 1 s of kept footage before the join), then **Starts** and **Ends** with m:ss.s fields and **Set to playhead**, as a cover has: a typed time goes to the resident as typed, which snaps it as it snaps a dragged edge; the field then shows the cut's answer, or its old time when the change is refused. Set to playhead uses the frame on screen: it is the cut's first frame for Starts (falling back to the playhead's time when no frame can be resolved) and its last for Ends (refused when no frame can be resolved). |
+| Nothing edited | Idle shortcut hint (`Drag the filmstrip to select time · C cut · I, O trim · X redact · B blur`). |
+| Edited, nothing selected | Short prompt to select an edit on the timeline or drag the filmstrip. |
+| A time selection | "Selected", its span and length, and **Cut**, **Redact**, **Blur**, **Clear** (hidden while placing a cover so tool buttons are not duplicated). |
+| Trim selected | **Starts →** and **Ends →** with m:ss.s fields, **Set to playhead** (adaptive **At playhead** when narrow), and **Reset**. |
+| A cover | Its name; `Redact \| Blur` segmented control (with `BlurRadius` inline at wide widths or folded `Radius: N px` menu when narrow/150%); **Shows from →** and **Until →** with m:ss.s fields and **Set to playhead** (⇧I / ⇧O); and **Remove**. The arrow buttons (Home / End) seek to the first and last *kept* covered frame; they are disabled with "Excluded from output" when no covered frame stays in the clip. |
+| A cut | Its span and duration, **Play across** (from 1 s of kept footage before the join), **Starts** and **Ends** with m:ss.s fields and **Set to playhead**, and **Restore** (the default button). |
 
 The **Edits** list shows every trim, cut and cover in source order with an icon, a
 name and its span. Each row's verb (trim: Reset, cut: Restore, cover: Remove) is a
@@ -266,18 +287,28 @@ row switches to the short span form. Controls update in place:
 
 ### Footer
 
-**Format ▾** ("MP4 · with system audio"; codec and limits inside the menu; GIF and
-WebP say "no sound") · **Discard…** (asks first; the window's Close button asks the
-same question) · **Save a copy…** · a destination menu that says what Upload produces
-("Project archive · Shared link", or "· Private upload") · **Upload** (the default
-button; once the resident has accepted the last change it closes the window).
+**Discard…** (asks first; the window's Close button asks the same question) · a
+vertical hairline · **Not uploaded** (with estimated or exact size when known) ·
+a top-level **System audio** / **Microphone** checkbox (when audio was captured,
+synced with the format menu and disabled + locked during export) · **Format ▾**
+(`FormatBox` displaying `MP4 (H.264)`, `MP4 (H.265)`, `WebM`, `GIF`, or `WebP`;
+disabled + locked during export) · **Save a copy…** · destination menu or
+switcher ("Project archive · Shared link", or "· Private upload") · optional
+**Encrypt** toggle · **Upload** (the default button; once the resident has
+accepted the last change it closes the window). At narrow or 150% text widths,
+the footer switches cleanly to two flush-aligned rows (`Not uploaded` + audio +
+format above `Discard…` + `Save a copy…` + destination + `Encrypt` + `Upload`).
+Destination compatibility and size-limit warnings dock directly above the footer
+with a secondary upload action button rather than overlaying the video frame.
 
-The Format menu also holds an **Include system audio** toggle (named for what was
-recorded) that sets whether the export carries the captured sound: turning it off
-removes captured system audio or microphone from the export, and a source is kept only
-when it was captured **and** the window asks for it. It has no review action: `inspect`
-reports it as `audioRequested` and `audioEffective`, and the format menu's `format`
-action does not change it.
+The audio checkbox controls whether the export carries the captured sound:
+turning it off removes captured system audio or microphone from the export, and
+a source is kept only when it was captured **and** the window asks for it. It
+has no separate review action: `inspect` reports it as `audioRequested` and
+`audioEffective`, and the format menu's `format` action does not change it.
+During an in-progress local save export, **Cancel** (and the `cancelExport`
+review action across session, CLI, and MCP) cancels the export cleanly without
+an error banner and retains the recording in review.
 
 ### Timeline pointer rules
 
@@ -572,7 +603,7 @@ button or row takes Space and Enter as its own activation.
 | Shift+I, Shift+O | the selected cover's start or end at the playhead, the same way |
 | `[`, `]` | the time selection's start or end at the playhead, always a time selection whatever is selected (a cover's times are Shift+I and Shift+O, a cut's edges are dragged); with no selection the other end is the trim's start or end; not while placing |
 | V, C, X, B | Select (cancels a placement), Cut, Redact, Blur |
-| Delete, Backspace | from any focus but a text field (an Edits row handles its own first), not while placing: cut a time selection, else remove the selected cover; with a cut selected it only says "Delete doesn't restore a cut — use Restore or Ctrl+Z". In the Edits list, see [Right panel](#right-panel) |
+| Delete, Backspace | from any focus but a text field (an Edits row handles its own first), not while placing: cut a time selection, else remove the selected cover; with a cut selected it only says "Delete doesn't restore a cut — use Restore or Ctrl+Z". In the Edits list, see [Contextual inspector and Edits rail](#contextual-inspector-and-edits-rail) |
 | S, N | skimming and snapping on or off |
 | `=` or `+`, `-`, Shift+Z | zoom the timeline in, out, or to Fit |
 | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | undo, redo (see "Undo and redo" below) |

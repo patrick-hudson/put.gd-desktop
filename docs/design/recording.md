@@ -123,6 +123,7 @@ quoted above and elsewhere are headings on these pages.
 - [Packages and codecs](recording/packages-and-codecs.md): Packages and codecs; AppImage runtime.
 - [Agent control and tests](recording/agent-control-and-tests.md): Agent and MCP control; Verification.
 - [Microphone and click highlights](recording/microphone-and-clicks.md): Microphone (rules, device, capture and mix, measurements); Click highlights (routes per desktop, drawing, Budgie's two halves).
+- [Review layout (Gemini 4 council)](recording/review-redesign-gemini-v2.md): Design progression from the Gemini 4 council and shipped workbench summary (#2518).
 
 ## Microphone and click highlights
 
