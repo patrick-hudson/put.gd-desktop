@@ -30,7 +30,7 @@ You can also use your own App key; see
    - **Keep private (upload only)**: uploads the file into your App folder without creating a share
      link and leaves the clipboard unchanged.
 6. Press **Test upload and link** (shown as **Test upload** when **Keep private** is selected).
-   It uploads a small test file, checks its link, and removes both; [test results in detail](#test-results-in-detail) lists what it reports.
+   It uploads a small test file and removes it, and with **Create a share link** it also checks and removes the link; [test results in detail](#test-results-in-detail) lists what it reports.
 
 ## Scope, accounts and signing out
 

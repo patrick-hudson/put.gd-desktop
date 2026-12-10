@@ -475,7 +475,7 @@ the builder that lost it.
 
 | State | Meaning | What to do |
 | --- | --- | --- |
-| `signed_out` (`authentication_required`) | signed out, password changed, revoked in Proton's security settings, or a refused refresh; the official code then deletes the keychain entry | Patrick signs in again on that builder: `open` under the desktop lock, **Connect account**, then `close` and `check --new-folder` |
+| `signed_out` (`authentication_required`) | signed out, password changed, revoked in Proton's security settings, or a refused refresh; the official code then deletes the keychain entry | Patrick signs in again on that builder: `open` under the desktop lock, **Connect Proton Drive…**, then `close` and `check --new-folder` |
 | `keychain_unavailable` | the default collection is missing or locked | `keychain`, then `lab-keyring` if needed; the session may still be valid, so check again before asking for a sign-in |
 | `needs_new_reference` | the entry exists but holds no usable session | Patrick signs in again on that builder |
 | `service_error` | Proton or the network failed; the session is not known to be lost | check again later |
