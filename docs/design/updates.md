@@ -446,7 +446,8 @@ because FUSE mounts don't work inside `bwrap`. AppImageLauncher's updater uses t
 | `putgd-cli update.restart '{"confirm":true}'` | Once an installed update waits for its restart: starts the AppImage again from the host after this resident exits, and quits it. `update_restart_unavailable` otherwise |
 | `putgd-cli --install-update nightly [--method M] [--state DIR] [--switch [--allow-older]]` | The child mode behind `update.install`: progress lines, then one result line. No resident needed; it reads `$APPIMAGE`. Another channel than the build's needs `--switch`, and an older version `--allow-older` |
 | MCP `get_update_status`, `check_for_updates`, `open_software_updates`, `install_update`, `restart_after_update` | `update.status`, `update.check`, `update.openSoftwareUpdates`, `update.install` and `update.restart` |
-| `settings.patch` / MCP `patch_configuration` | `{"preferences": {"updates": {"check": false}}}` and so on |
+| `settings.patch` / MCP `patch_configuration` | `{"preferences": {"updates": {"check": false}}}` and so on; `"versionCount": false` turns off the [anonymous version count](version-count.md) |
+| `putgd-cli --send-version-count BODY` | The child mode behind the [anonymous version count](version-count.md): one POST of BODY, one JSON line. `update.status` reports the count's state as `versionCount` |
 
 `PUTGD_UPDATE_FEED_URL` replaces `https://app.put.gd/update/v1/` for tests and the lab;
 `PUTGD_UPDATE_RELEASE_URL` replaces `https://github.com/patrick-hudson/put.gd-desktop/releases/download/`
@@ -510,7 +511,9 @@ Two CMake cache variables decide whether a build checks:
   `native.py --package-target` makes the native audit compare it with
   `putgd-cli --update-info`, and the AppImage build checks it too.
 - **`PUTGD_UPDATE_CHECK`:** default `ON`. A distribution that packages put.gd itself sets
-  it `OFF`; Settings then says checks were turned off for this build.
+  it `OFF`; Settings then says checks were turned off for this build. It also turns off the
+  [anonymous version count](version-count.md).
+- **`PUTGD_VERSION_COUNT`:** default `ON`. `OFF` turns off only the anonymous version count.
 - **`PUTGD_PACKAGE_REPOSITORY_URL`:** default `https://pkg.put.gd`. Tagged DEB and RPM
   builds add this repository, and the app recognises it in the repository file. Lab builds
   set `https://pkg.put.gd/lab`.
