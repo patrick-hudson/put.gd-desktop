@@ -1592,6 +1592,8 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
         rowout.mkdir(mode=0o700)
         session = 'nightly-'+uuid.uuid4().hex[:12]
         cells = row_cells(row, 'desktop setup did not complete', host)
+        if config.get('flows'):
+            cells = {flow: value for flow, value in cells.items() if flow in config['flows']}
         record = dict(desktop=row['name'], host=host, profile=row['profile'], cells=cells,
                       release=tag, build=identity['gitCommit'], driver=identity['driver'],
                       session=session, evidence=str(rowout))
@@ -2270,6 +2272,9 @@ def main():
     parser.add_argument('--worker', choices=HOSTS, help=argparse.SUPPRESS)
     parser.add_argument('--artifacts', type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--row', action='append', default=[], help=argparse.SUPPRESS)
+    # Worker only, for an operator's recheck of some cells of a row (docs/lab/remote-builders.md): the
+    # row's guest runs just these flows. The controller never passes it.
+    parser.add_argument('--flow', action='append', default=[], choices=list(FLOWS), help=argparse.SUPPRESS)
     parser.add_argument('--output', type=Path, help=argparse.SUPPRESS)
     operator = parser.add_argument_group('a nightly guest kept for live cleanup (docs/lab/remote-builders.md); run on its builder')
     operator.add_argument('--resolve-live-cleanup', metavar='RUN', help='record that you confirmed the remote object of run RUN (n<8 hex>) is gone, then remove the marker')
@@ -2360,6 +2365,8 @@ def main():
         except NotRun as error:
             raise SystemExit(str(error)) from None
         return
+    if args.flow and not args.worker:
+        parser.error('--flow is for a worker run on its builder')
     if args.desktops and (not (args.now or args.stable_draft) or args.worker):
         parser.error('--desktops requires --now or --stable-draft on the controller')
     if args.stable_draft and (not args.tag or not STABLE_TAG.fullmatch(args.tag) or args.worker):
@@ -2381,6 +2388,8 @@ def main():
             if not set(args.row) <= {r['name'] for r in builder['rows']}:
                 parser.error('--row names a row this builder does not have')
             builder['rows'] = [r for r in builder['rows'] if r['name'] in args.row]
+        if args.flow:
+            builder['flows'] = list(args.flow)
         worker(builder, args.tag,
                json.loads((args.artifacts/'identity.json').read_text()), args.artifacts, args.output)
     else:
