@@ -1221,6 +1221,85 @@ void testFramePace() {
   report("slow seconds that are not in a row: kept", hiccup.second == 0, fmt("verdict %d at second %d", int(hiccup.verdict), hiccup.second));
 }
 
+// Snap-scrolling playing-video feed (#2510): single wheel notches move nearly a
+// full viewport (pxPerNotch >= 0.70 * H) while an in-card video animates on
+// every frame. Auto-scroll must not trip off-hint Lost, and fromTop must
+// confirm top-of-page instead of timing out while the video plays.
+struct PlayingVideoFrames final : putgd::record::RunFrames {
+  FakeApp& app;
+  Image buf;
+  int tick = 0;
+  int vidX0 = 96, vidX1 = 384;
+  int cardStride = 360, vidTopInCard = 24, vidBotInCard = 264;
+  explicit PlayingVideoFrames(FakeApp& a) : app(a), buf(W, H) {}
+  void stampVideo(int docPos) {
+    ++tick;
+    for (int y = 0; y < H; ++y) {
+      const int rel = (docPos + y) % cardStride;
+      if (rel < vidTopInCard || rel >= vidBotInCard) continue;
+      for (int x = vidX0; x < vidX1; ++x) {
+        const uint32_t r = uint32_t(60 + ((x + y + tick * 23) % 140));
+        const uint32_t g = uint32_t(70 + ((x * 2 + tick * 17) % 130));
+        const uint32_t b = uint32_t(90 + ((y * 3 + tick * 13) % 120));
+        buf.at(x, y) = (r << 16) | (g << 8) | b;
+      }
+    }
+  }
+  std::optional<putgd::record::RunFrame> wrap(std::optional<putgd::record::RunFrame> f) {
+    if (!f) return std::nullopt;
+    for (int y = 0; y < H; ++y) std::memcpy(&buf.px[size_t(y) * W], f->view.row(y), size_t(W) * 4);
+    stampVideo(app.positionNow());
+    return putgd::record::RunFrame{buf.view(), f->timestampMs};
+  }
+  std::optional<putgd::record::RunFrame> nextFrame(int timeoutMs) override { return wrap(app.nextFrame(timeoutMs)); }
+  std::optional<putgd::record::RunFrame> freshFrame(int timeoutMs) override { return wrap(app.freshFrame(timeoutMs)); }
+  bool lost() const override { return app.lost(); }
+};
+
+void testSnapVideoSession() {
+  std::printf("\n[snap-video] snap-scrolling playing video session (#2510)\n");
+  const Document doc = page(2510, 0.0);
+  const auto runCase = [&](const char* label, bool fromTop, int startPos) {
+    FakeClock clock;
+    FakeAppSpec as;
+    as.pxPerNotch = 340;       // 85% of viewport H=400 per wheel notch (snap-sized)
+    as.animMinMs = 180;
+    as.animMaxMs = 240;
+    as.frameIntervalMs = 25;   // 40 fps capture
+    as.startPos = startPos;
+    FakeApp app(doc.img, ViewportSpec{W, H, 0, 0, 7}, as, clock);
+    PlayingVideoFrames frames(app);
+    Spool spool(30000 + 2LL * H);
+    SessionOptions so = options(true);
+    so.fromTop = fromTop;
+    bool sawLost = false;
+    int64_t leftToTopAt = -1;
+    const int64_t t0 = clock.nowMs();
+    so.onProgress = [&](const SessionProgress& p) {
+      if (p.state == SessionState::Lost || p.pausedBy == HandBack::Lost) sawLost = true;
+      if (fromTop && leftToTopAt < 0 && p.state != SessionState::ScrollingToTop && p.state != SessionState::Waiting)
+        leftToTopAt = clock.nowMs() - t0;
+    };
+    std::atomic<bool> stop{false}, discard{false};
+    so.request = [&] {
+      if (clock.nowMs() - t0 > 35000) stop.store(true);
+      return std::pair<unsigned, bool>(0, true);
+    };
+    ScrollSession session(app, frames, clock, spool.canvas, so);
+    const SessionEnd end = session.run(stop, discard);
+    const SessionStats st = session.stats();
+    const long long outH = st.bottom - st.top;
+    const bool reachedEnd = end == SessionEnd::PageEnd && outH >= doc.img.h - 40;
+    const bool toTopFast = !fromTop || (leftToTopAt >= 0 && leftToTopAt < 8000);
+    report(label, reachedEnd && !sawLost && toTopFast,
+           fmt("%s, h %lld/%d, placed %d skipped %d, lost %d, toTop %lld ms, %.0f px/notch",
+               toString(end), outH, doc.img.h, st.placed, st.skipped, int(sawLost), (long long)leftToTopAt, st.pxPerNotch));
+  };
+  runCase("snap-sized playing-video feed auto-scrolls to end without Lost", false, 0);
+  runCase("fromTop at top with playing video confirms top without timeout", true, 0);
+  runCase("fromTop scrolled down with playing video returns to top and finishes", true, 680);
+}
+
 int main() {
   testUserScrolls();
   testAutoScroll();
@@ -1250,6 +1329,7 @@ int main() {
   testCapAndIdle();
   testDoneAndCancel();
   testFramePace();
+  testSnapVideoSession();
   std::printf("\n%d passed, %d failed\n", g_pass, g_fail);
   return g_fail == 0 ? 0 : 1;
 }

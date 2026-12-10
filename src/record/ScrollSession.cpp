@@ -56,29 +56,75 @@ const char* toString(SessionEnd e) {
 }
 
 namespace {
-// Per row of a frame, a hash of its middle columns (the sides hold scrollbars):
-// the way to the top compares pictures with it, since the tracker does not see
-// those frames.
+constexpr int kToTopBands = 16;
+// Per row and horizontal band of a frame, a hash of its middle columns (the
+// sides hold scrollbars): the way to the top compares pictures with it, since
+// the tracker does not see those frames. Horizontal banding lets an in-place
+// playing video be separated from static UI/content on the same row (#2510).
 void digestRows(const FrameView& f, std::vector<uint64_t>& out) {
-    out.resize(size_t(std::max(0, f.height)));
-    const int lo = f.width / 25, hi = f.width - lo;
-    for (int y = 0; y < f.height; ++y) {
+    const int h = std::max(0, f.height);
+    out.resize(size_t(h) * kToTopBands);
+    const int lo = f.width / 25, hi = std::max(lo + 1, f.width - lo);
+    const int span = hi - lo;
+    for (int y = 0; y < h; ++y) {
         const uint8_t* row = f.row(y);
-        uint64_t h = 1469598103934665603ull;
-        for (int x = lo; x < hi; x += 2) {
-            uint32_t v;
-            std::memcpy(&v, row + size_t(x) * 4, 4);
-            h = (h ^ (v & 0xFFFFFFu)) * 1099511628211ull;
+        uint64_t* dst = &out[size_t(y) * kToTopBands];
+        for (int b = 0; b < kToTopBands; ++b) {
+            const int x0 = lo + b * span / kToTopBands;
+            const int x1 = lo + (b + 1) * span / kToTopBands;
+            uint64_t hval = 1469598103934665603ull;
+            for (int x = x0; x < x1; x += 2) {
+                uint32_t v;
+                std::memcpy(&v, row + size_t(x) * 4, 4);
+                hval = (hval ^ (v & 0xFFFFFFu)) * 1099511628211ull;
+            }
+            dst[b] = hval;
         }
-        out[size_t(y)] = h;
     }
 }
-// Rows that differ; a caret or a cursor blink is a row or two.
-int differingRows(const std::vector<uint64_t>& a, const std::vector<uint64_t>& b) {
-    if (a.size() != b.size()) return INT_MAX;
+// Rows that differ outside any bands observed animating in place; a caret or a
+// cursor blink is a row or two.
+int differingRows(const std::vector<uint64_t>& a, const std::vector<uint64_t>& b,
+                  const std::vector<uint8_t>* anim = nullptr) {
+    if (a.size() != b.size() || a.size() % kToTopBands != 0) return INT_MAX;
+    const size_t rows = a.size() / kToTopBands;
+    const bool useAnim = anim && anim->size() == a.size();
     int n = 0;
-    for (size_t i = 0; i < a.size(); ++i) n += a[i] != b[i];
+    for (size_t y = 0; y < rows; ++y) {
+        const size_t base = y * kToTopBands;
+        bool diff = false;
+        for (int k = 0; k < kToTopBands; ++k) {
+            if (useAnim && (*anim)[base + size_t(k)]) continue;
+            if (a[base + size_t(k)] != b[base + size_t(k)]) { diff = true; break; }
+        }
+        n += diff;
+    }
     return n;
+}
+// Rows where at least one band settled to a new static picture (cur == prev &&
+// cur != check), and rows where at least two bands stayed unchanged since
+// check without any band settling to new content (#2510).
+int settledChangedRows(const std::vector<uint64_t>& cur, const std::vector<uint64_t>& prev,
+                       const std::vector<uint64_t>& check, int& stableUnchangedRows) {
+    stableUnchangedRows = 0;
+    if (cur.size() != prev.size() || cur.size() != check.size() || cur.size() % kToTopBands != 0) return INT_MAX;
+    const size_t rows = cur.size() / kToTopBands;
+    int settled = 0;
+    for (size_t y = 0; y < rows; ++y) {
+        const size_t base = y * kToTopBands;
+        bool rowSettled = false;
+        int unchanged = 0;
+        for (int b = 0; b < kToTopBands; ++b) {
+            const uint64_t c = cur[base + size_t(b)], p = prev[base + size_t(b)], k = check[base + size_t(b)];
+            if (c == p) {
+                if (c != k) rowSettled = true;
+                else ++unchanged;
+            }
+        }
+        settled += rowSettled;
+        stableUnchangedRows += !rowSettled && unchanged >= 2;
+    }
+    return settled;
 }
 constexpr int samePictureRows = 2;
 }
@@ -330,7 +376,11 @@ TrackerHint ScrollSession::hintFor(int64_t t) {
         lastHintAt_ = t;
         return {true, int(lastStepMove_ / 2), int(lastStepMove_ / 2) + 4};
     }
-    if (!auto_ || phase_ == Phase::Off || stats_.pxPerNotch <= 0) {
+    // On snap-scrolling feeds where one wheel notch jumps nearly a full
+    // viewport with an eased animation, a tight linear hint fights the curve
+    // and can trigger strict off-hint rejection on playing video (#2510).
+    if (!auto_ || phase_ == Phase::Off || stats_.pxPerNotch <= 0 ||
+        (height_ > 0 && stats_.pxPerNotch >= 0.70 * height_)) {
         chainHinted_ = false;
         lastHintAt_ = t;
         return {};
@@ -545,9 +595,16 @@ void ScrollSession::startAuto() {
         toTopPointsTried_ = 1;
         toTopMoved_ = false;
         checkDigest_.clear();
+        prevDigest_.clear();
+        toTopAnim_.clear();
+        toTopRows_ = 0;
         // The screen as it is now is the way's first look.
-        if (!lastPixels_.empty()) digestRows(FrameView{lastPixels_.data(), lastPixelsW_, lastPixelsH_, std::ptrdiff_t(lastPixelsW_) * 4}, digest_);
-        else digest_.clear();
+        if (!lastPixels_.empty()) {
+            digestRows(FrameView{lastPixels_.data(), lastPixelsW_, lastPixelsH_, std::ptrdiff_t(lastPixelsW_) * 4}, digest_);
+            toTopRows_ = lastPixelsH_;
+        } else {
+            digest_.clear();
+        }
         nextStepAt_ = now;
     } else {
         phase_ = Phase::Step;
@@ -897,11 +954,13 @@ void ScrollSession::stillStep(int64_t now) {
 // their digests are compared; the image starts again at the top.
 void ScrollSession::observeToTop(const FrameView& view, int64_t t) {
     digestRows(view, scratchDigest_);
-    if (!digest_.empty() && toTopSent_ >= 0 && differingRows(scratchDigest_, digest_) > samePictureRows) {
+    toTopRows_ = view.height;
+    if (!digest_.empty() && toTopSent_ >= 0 && differingRows(scratchDigest_, digest_, &toTopAnim_) > samePictureRows) {
         if (!toTopChanged_) stats_.maxResponseMs = std::max(stats_.maxResponseMs, int(t - toTopSent_));
         toTopChanged_ = true;
         toTopChangedAt_ = t;
     }
+    prevDigest_ = digest_;
     std::swap(digest_, scratchDigest_);
     keepScreen(view);
 }
@@ -955,17 +1014,35 @@ void ScrollSession::toTopTick() {
         if (!fresh) { endToTop(false, putgd::strings::record::scroll_session::the_frame_source_gave_no_2().toStdString()); return; }
         feed(*fresh);
         if (phase_ != Phase::ToTop) return;
-        if (differingRows(digest_, checkDigest_) > samePictureRows) { toTopStill_ = 0; toTopMoved_ = true; checkDigest_ = digest_; return; }
+        if (differingRows(digest_, checkDigest_, &toTopAnim_) > samePictureRows) { toTopStill_ = 0; toTopMoved_ = true; toTopAnim_.clear(); checkDigest_ = digest_; return; }
         endToTop(true, {});
     };
     if (toTopChanged_) {
         const bool rested = now - toTopChangedAt_ >= opts_.settleMs;
         if (!rested && now - toTopSent_ < opts_.stepTimeoutMs) return;
-        if (differingRows(digest_, checkDigest_) <= samePictureRows) { still(); return; }
+        if (differingRows(digest_, checkDigest_, &toTopAnim_) <= samePictureRows) { still(); return; }
+        // On a page already at the top with a playing video, the video keeps
+        // changing on every frame while static rows outside the video stay
+        // identical to checkDigest_ and zero bands settle to new content:
+        // mark those animated bands and treat the step as still instead of
+        // burning toTopRestlessMs into top_not_reached (#2510).
+        if (!rested && !prevDigest_.empty()) {
+            int stableUnchanged = 0;
+            const int settled = settledChangedRows(digest_, prevDigest_, checkDigest_, stableUnchanged);
+            if (settled <= samePictureRows && stableUnchanged >= opts_.tracker.minEvidenceRows) {
+                if (toTopAnim_.size() != digest_.size()) toTopAnim_.assign(digest_.size(), 0);
+                for (size_t i = 0; i < digest_.size(); ++i)
+                    if (digest_[i] != prevDigest_[i] || digest_[i] != checkDigest_[i]) toTopAnim_[i] = 1;
+                toTopRested_ = now;
+                still();
+                return;
+            }
+        }
         // It moved: bigger steps while it keeps moving.
         toTopSent_ = -1;
         toTopStill_ = 0;
         toTopMoved_ = true;
+        toTopAnim_.clear();
         if (rested) toTopRested_ = now;
         checkDigest_ = digest_;
         toTopNotchesNow_ = std::min(2 * toTopNotchesNow_, std::max(opts_.toTopNotches, opts_.toTopMaxNotches));

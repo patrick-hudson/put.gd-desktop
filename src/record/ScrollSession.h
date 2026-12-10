@@ -352,8 +352,11 @@ private:
     long long emitted_ = 0;
     bool chainHinted_ = true;    // every frame since the tracker's last placed one had a hint
     int64_t lastHintAt_ = -1;
-    // The way to the top: per-row digests of the last frame and the last check.
-    std::vector<uint64_t> digest_, checkDigest_, scratchDigest_;
+    // The way to the top: per-row-band digests of the last frame, the frame
+    // before it, the last check, and bands observed animating in place (#2510).
+    std::vector<uint64_t> digest_, prevDigest_, checkDigest_, scratchDigest_;
+    std::vector<uint8_t> toTopAnim_;
+    int toTopRows_ = 0;
     std::vector<uint8_t> lastPixels_;
     int lastPixelsW_ = 0, lastPixelsH_ = 0;
     int64_t toTopStart_ = 0, toTopRested_ = 0, toTopSent_ = -1, toTopChangedAt_ = -1;
