@@ -1497,9 +1497,9 @@ context = "User text from src/ui/ImgurPanel.cpp."
 text = "Firefox ESR"
 context = "User text from src/ui/ImgurPanel.cpp."
 
-[settings.imgur_panel.how_uploads_reach_imgur]
-text = "How uploads reach Imgur"
-context = "User text from src/ui/ImgurPanel.cpp."
+[settings.imgur_panel.check_and_test]
+text = "Check and test"
+context = "Imgur destination: title of the card holding Check browser and Test upload and link."
 
 [settings.imgur_panel.imgur_asks_to_check_that]
 text = "If Imgur asks to check that a person is uploading, put.gd opens its window for it, and the upload goes on once you're done."
@@ -1541,9 +1541,13 @@ context = "User text from src/ui/ImgurPanel.cpp."
 text = "put.gd can't tell which kind of browser this is. Choose a Chromium-family browser or Firefox."
 context = "User text from src/ui/ImgurPanel.cpp."
 
-[settings.imgur_panel.put_gd_uploads_through_imgur]
-text = "put.gd uploads through imgur.com's own upload page in your browser, not an official Imgur API. Imgur may change that page or object to it, and uploads can stop working until put.gd is updated."
-context = "User text from src/ui/ImgurPanel.cpp."
+[settings.imgur_panel.imgur_doesnt_give_apps_like]
+text = "Imgur doesn't give apps like put.gd access to its upload API, so put.gd uploads through imgur.com's own upload page in a real browser on your computer. When Imgur changes that page, uploads can break until put.gd is updated. Expect this destination to be less reliable than the others."
+context = "Imgur destination: body of the warning at the top of the panel, under its title \"Imgur may stop working without notice\". Also its accessible description."
+
+[settings.imgur_panel.imgur_may_stop_working_without]
+text = "Imgur may stop working without notice"
+context = "Imgur destination: title of the always-shown warning at the top of the panel, and its accessible name."
 
 [settings.imgur_panel.sign_in]
 text = "Sign in"

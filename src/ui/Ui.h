@@ -176,6 +176,9 @@ public:
     void setIcon(const QIcon&); // Null restores the tone's glyph.
     void setAction(const QString& text); // Empty hides the action.
     void setDismissible(bool, const QString& name = putgd::strings::ui::ui::dismiss_notice());
+    // Fills the box with the tone's surface (warningSurface for Warning), for a standing notice the
+    // page leads with. Error banners are always filled.
+    void setTinted(bool);
     QLabel* textLabel() const { return text_; }
     QPushButton* actionButton() const { return action_; }
     QToolButton* dismissButton() const { return dismiss_; }
@@ -196,6 +199,7 @@ private:
     QPushButton* action_;
     QToolButton* dismiss_;
     bool stacked_ = false;
+    bool tinted_ = false;
 };
 // Normal readable text with an amber alert glyph; include a word naming the problem.
 QLabel* warningLabel(const QString& text, QWidget* parent = nullptr);

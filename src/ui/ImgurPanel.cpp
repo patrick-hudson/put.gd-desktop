@@ -95,7 +95,27 @@ void ImgurPanel::build(const RowBuilder& row) {
     page->setContentsMargins(0, 0, 0, 0);
     page->setSpacing(space(Space::xxl));
 
-    // What Imgur takes, first: it is an image host, and its limits depend on the account.
+    // That Imgur can break without notice, first: put.gd reaches it through imgur.com's own upload
+    // page, not an API, so this destination is less reliable than the others. Always shown.
+    warning_ = new Ui::Banner(Ui::Banner::Tone::Warning, {}, this);
+    warning_->setObjectName(QStringLiteral("imgurReliabilityWarning"));
+    warning_->setTinted(true);
+    auto* warningText = new QWidget(warning_);
+    auto* warningColumn = new QVBoxLayout(warningText);
+    warningColumn->setContentsMargins(0, 0, 0, 0);
+    warningColumn->setSpacing(space(Space::xs));
+    auto* warningTitle = line(QStringLiteral("imgurReliabilityTitle"), "strong", warningText);
+    warningTitle->setText(apiNoteTitle());
+    warningColumn->addWidget(warningTitle);
+    auto* warningBody = line(QStringLiteral("imgurReliabilityText"), "body", warningText);
+    warningBody->setText(apiNote());
+    warningColumn->addWidget(warningBody);
+    warning_->setContentWidget(warningText);
+    warning_->setAccessibleName(apiNoteTitle());
+    warning_->setAccessibleDescription(apiNote());
+    page->addWidget(warning_);
+
+    // What Imgur takes: it is an image host, and its limits depend on the account.
     scope_ = line(QStringLiteral("imgurScope"), "secondary", this);
     scope_->setText(scope());
     page->addWidget(scope_);
@@ -203,8 +223,8 @@ void ImgurPanel::build(const RowBuilder& row) {
     slot_->setSpacing(0);
     page->addLayout(slot_);
 
-    // How uploads reach Imgur, said plainly where the test is, and the two checks.
-    pageForm_ = PreferenceRows::card(page, putgd::strings::settings::imgur_panel::how_uploads_reach_imgur(), apiNote());
+    // The two checks: Check browser, and the destination's Test upload and link.
+    pageForm_ = PreferenceRows::card(page, putgd::strings::settings::imgur_panel::check_and_test());
     pageForm_->parentWidget()->setObjectName(QStringLiteral("imgurPageSection"));
     auto* checkBox = new QWidget(this);
     auto* checkColumn = new QVBoxLayout(checkBox);
@@ -416,8 +436,9 @@ QString ImgurPanel::removalNote() const { return putgd::strings::settings::imgur
 QString ImgurPanel::humanCheckNote() const {
     return putgd::strings::settings::imgur_panel::imgur_asks_to_check_that();
 }
+QString ImgurPanel::apiNoteTitle() const { return putgd::strings::settings::imgur_panel::imgur_may_stop_working_without(); }
 QString ImgurPanel::apiNote() const {
-    return putgd::strings::settings::imgur_panel::put_gd_uploads_through_imgur();
+    return putgd::strings::settings::imgur_panel::imgur_doesnt_give_apps_like();
 }
 QString ImgurPanel::signInNote() const {
     return putgd::strings::settings::imgur_panel::sign_in_opens_a_browser();
@@ -482,6 +503,7 @@ QJsonObject ImgurPanel::state() const {
                     {"signIn", signIn_ == SignIn::SignedIn ? "signedIn" : signIn_ == SignIn::SignedOut ? "signedOut" : "unknown"},
                     {"signInText", signInText()},
                     {"busy", busy_ == Busy::Checking ? "checking" : busy_ == Busy::SigningIn ? "signingIn" : busy_ == Busy::SigningOut ? "signingOut" : "none"},
+                    {"apiNoteTitle", apiNoteTitle()},
                     {"apiNote", apiNote()},
                     {"humanCheckNote", humanCheckNote()},
                     {"testLabel", testLabel()},
