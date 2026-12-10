@@ -528,7 +528,9 @@ class NightlyTests(unittest.TestCase):
                 lock.return_value.status.return_value = dict(state='free')
                 record = nightly.worker_run(dict(host='d69', rows=[row]), 'vtest', identity, artifacts, root/'output',
                                             nightly.time.monotonic() + 10**6)[0]
-        live = [flow for flow in nightly.LIVE if flow != 'proton_region_upload']
+        # Live Imgur runs on its two rows only (IMGUR_ROWS), not on this d69 test row.
+        live = [flow for flow in nightly.LIVE if flow not in ('proton_region_upload', 'imgur_region_upload')]
+        self.assertNotIn('imgur_region_upload', record['cells'])
         self.assertTrue(live)
         for flow in live:
             value = record['cells'][flow]
@@ -2142,12 +2144,42 @@ with n.controller_shutdown(workers):
             self.assertFalse(cells['window_recording']['green'])
             self.assertTrue(nightly.passed(cells['window_recording']))
             self.assertEqual(cells['region_upload']['status'], 'not_run')
-            self.assertEqual(set(cells), set(nightly.FLOWS))
+            self.assertEqual(set(cells), set(nightly.FLOWS) - {'imgur_region_upload'})
             row = dict(desktop='Budgie', host='d69', cells=cells)
             self.assertIn('➖', nightly.table(dict(desktops=[row])))
         self.assertEqual(set(nightly.row_cells(dict(desktop='x'), 'setup')), set(nightly.LOCAL))
         no_proton = nightly.row_cells(dict(desktop='x', live=True, proton=False), 'setup')
-        self.assertEqual(set(no_proton), set(nightly.FLOWS) - {'proton_region_upload'})
+        self.assertEqual(set(no_proton), set(nightly.FLOWS) - {'proton_region_upload', 'imgur_region_upload'})
+
+    def test_live_imgur_runs_on_one_native_and_one_snap_firefox_row_only(self):
+        # Mint's distribution Firefox and Kubuntu's Snap: both browser paths, and two uploads a night.
+        self.assertEqual(nightly.IMGUR_ROWS, {('m74', 'mint-cinnamon-x11'), ('k72', 'kubuntu-kde-wayland')})
+        from tools.lab.surface_driver.fixtures.live_outcomes import IMGUR_BROWSER
+        self.assertEqual({IMGUR_BROWSER[desktop] for _, desktop in nightly.IMGUR_ROWS}, {'native', 'snap'})
+        for host, desktop in nightly.IMGUR_ROWS:
+            self.assertIn('imgur_region_upload', nightly.row_cells(dict(desktop=desktop, live=True), 'setup', host))
+            self.assertNotIn('imgur_region_upload', nightly.row_cells(dict(desktop=desktop), 'setup', host))
+        self.assertNotIn('imgur_region_upload', nightly.row_cells(dict(desktop='mint-cinnamon-x11', live=True), 'setup', 'd69'))
+        self.assertEqual(nightly.FLOWS['imgur_region_upload'], 'Live Imgur')
+        self.assertNotIn('imgur_region_upload', nightly.LOCAL)
+        # A person check and a rate limit are the not-run reasons the fixture gives; neither is retried.
+        from tools.lab.surface_driver.fixtures import live_outcomes
+        for reason in (live_outcomes.IMGUR_CHALLENGE, live_outcomes.IMGUR_RATE_LIMITED):
+            self.assertTrue(any(reason.startswith(text) for text in nightly.NO_RETRY))
+
+    def test_imgur_cleanup_check_asks_only_the_marked_image_link(self):
+        from tools.lab.surface_driver.fixtures import live_outcomes
+        for publication in (dict(destination='imgur', prefix='imgur/', objectKey='imgur/Tier1-abc.png'),
+                            dict(destination='s3', prefix='imgur/', objectKey='imgur/AbCd123.png'),
+                            dict(destination='imgur', prefix='other/', objectKey='other/AbCd123.png'),
+                            dict(destination='imgur', prefix='imgur/', objectKey='imgur/AbCd123.png/../x')):
+            with patch.object(live_outcomes, 'imgur_gone') as gone, self.assertRaises(nightly.NotRun):
+                nightly.check_imgur_absent(publication)
+            gone.assert_not_called()
+        with patch.object(live_outcomes, 'imgur_gone', return_value=True) as gone:
+            self.assertEqual(nightly.check_imgur_absent(dict(destination='imgur', prefix='imgur/',
+                                                             objectKey='imgur/AbCd123.png')), dict(imageGone=True))
+        gone.assert_called_once_with('https://i.imgur.com/AbCd123.png')
 
     def test_guest_service_selection_is_explicit_and_never_changes_host_default(self):
         from tools.lab import lab, lab_keyring

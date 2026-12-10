@@ -45,7 +45,7 @@ FUNCTIONAL = ('passed', 'failed', 'blocked')
 VISUAL = ('frames', 'reviewed-ok', 'reviewed-wrong')
 PACKAGES = ('deb', 'rpm', 'appimage', 'source')
 PLACEMENTS = ('native', 'guest', 'boat')
-DESTINATIONS = ('local', 's3', 'b2', 'proton')
+DESTINATIONS = ('local', 's3', 'b2', 'proton', 'imgur')
 HOSTS = ('m74', 'f44', 'd69', 'k72', 'aurora-amd', 'boat')
 
 

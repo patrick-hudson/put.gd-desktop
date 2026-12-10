@@ -7,13 +7,15 @@ import contextlib
 import io
 import json
 import sys
+import time
 from urllib.parse import urlsplit
 
 from ..api import RecipeFailed, recipe
 from ..browser import default_browser, open_and_verify, live_download_digest, live_link_unavailable
 from ..catalog import image_modules
-from ..fixtures.live_outcomes import (R2_CUSTOM_DOMAIN, capture_name, provider, verify_presigned, verify_r2,
-                                     verify_s3, reconcile_refused_s3)
+from ..fixtures.live_outcomes import (IMGUR_BROWSER, IMGUR_CHALLENGE, IMGUR_PAGE_CHANGED, R2_CUSTOM_DOMAIN,
+                                     capture_name, imgur_check, imgur_failure, provider, verify_imgur,
+                                     verify_presigned, verify_r2, verify_s3, reconcile_refused_s3)
 from . import history, outcomes, selectors
 
 
@@ -22,7 +24,7 @@ def _owned(ctx, service, detail, oid):
     receipt = detail['receipt']
     destination = receipt['destination']
     ctx.expect(detail['operationId'] == oid and destination['profileId'] == service.profile_id
-               and destination['credentials']['reference'] == service.credential_reference,
+               and (destination.get('credentials') or {}).get('reference') == service.credential_reference,
                'cleanup receipt belongs to this exact operation and bridged destination')
     if ctx.destination == 's3':
         # Only a key inside this campaign's prefix may replace the marker's key; a rejected receipt leaves the
@@ -37,6 +39,9 @@ def _owned(ctx, service, detail, oid):
                    'cleanup cannot leave the new S3 campaign prefix')
         ctx.expect(receipt['objectReference']['key'] == service.object_key,
                    'stored object key equals the exact key recorded before publication')
+    elif ctx.destination == 'imgur':
+        ctx.expect(destination['providerId'] == 'imgur' and destination['settings'].get('account') == 'anonymous',
+                   'cleanup cannot leave the anonymous Imgur destination')
     else:
         ctx.expect(destination['providerId'] == 'proton-drive'
                    and destination['settings']['folderUid'] == service.folder_uid,
@@ -535,6 +540,157 @@ def _r2_flow(ctx):
     ctx.note('r2_presigned_link_count=1')
 
 
+# The worker's browsers for an Imgur request, by their profile (a run folder, or a signed-in profile):
+# how many, and how many of them are visible. A visible one is put.gd's window for a person check.
+IMGUR_BROWSERS = r"""python3 - <<'IMGUR_BROWSERS'
+import json,os
+from pathlib import Path
+found=[]
+for p in Path('/proc').iterdir():
+ try:
+  if not p.name.isdigit() or p.stat().st_uid!=os.getuid():continue
+  words=[w.decode('utf-8','replace') for w in (p/'cmdline').read_bytes().split(b'\0') if w]
+ except OSError:continue
+ profile=next((words[i+1] for i,w in enumerate(words[:-1]) if w=='--profile'),'')
+ profile=profile or next((w.split('=',1)[1] for w in words if w.startswith('--user-data-dir=')),'')
+ if '/imgur-run-' in profile or '/putgd/imgur/' in profile:
+  found.append(not any(w in('--headless','--headless=new') for w in words))
+print(json.dumps(dict(browsers=len(found),visible=sum(found))))
+IMGUR_BROWSERS
+"""
+
+
+def _imgur_visible(ctx):
+    result = ctx.shell(IMGUR_BROWSERS, timeout=20)
+    try:
+        return int(json.loads(result['stdout']).get('visible', 0))
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return 0
+
+
+def _imgur_check_browser(ctx, service):
+    """Check browser (setup inspectAccount): Imgur's page offers its file input, no check is asked,
+    and the guest's own Firefox (native, Snap or Flatpak, per IMGUR_BROWSER) is the one driven."""
+    current = ctx.call('settings.get')
+    job = ctx.call('setup.inspectAccount', dict(profileId=service.profile_id,
+                                                 expectedRevision=current['metadata']['observedRevision']))
+    result = ctx.wait(lambda: (v if (v := ctx.call('setup.inspect', {'id': job['setupId']}))['state'] != 'running'
+                               else None), 'Imgur Check browser settled', timeout=180)
+    if result['state'] != 'completed':
+        error = result.get('error') or {}
+        imgur_failure(ctx, error.get('code'), 'Check browser', error.get('details'))
+    found = result.get('result') or {}
+    browser = found.get('browser') or {}
+    path = 'flatpak' if browser.get('flatpak') else 'snap' if browser.get('snap') else 'native'
+    ctx.note('imgur_browser='+str(browser.get('kind'))+'/'+path)
+    expected = IMGUR_BROWSER.get(ctx.desktop)
+    ctx.expect(browser.get('kind') == 'firefox' and (expected is None or path == expected),
+               'Imgur drives the guest\'s own Firefox ('+(expected or path)+')')
+    if found.get('checkAsked'):
+        ctx.blocked(IMGUR_CHALLENGE+' (Check browser saw it before anything was uploaded)')
+    ctx.expect(found.get('pageReady') is True, IMGUR_PAGE_CHANGED+' (Check browser found no file input)')
+
+
+def _imgur_upload(ctx, service, scene):
+    """One real region capture to Imgur; the settled operation, its History row (or None) and the rectangle.
+
+    While the upload runs the guest's processes are watched: a visible browser on the request's profile is
+    put.gd's window for a person check. Automation never answers it: the operation is cancelled at once.
+    """
+    x, y, w, h = scene.rect
+    rect = (x+20, y+20, x+w-20, y+h-20)
+    challenge, last = [], [0.0]
+    with selectors._portal_scope(ctx):
+        service.pending['remote'] = True
+        oid = selectors._open_region(ctx, accessible=False)
+        ctx.drag(rect[:2], rect[2:])
+        def settled():
+            if not challenge and time.monotonic()-last[0] >= 3:
+                last[0] = time.monotonic()
+                if _imgur_visible(ctx):
+                    challenge.append(oid)
+                    ctx.note('imgur_check_window_opened=1')
+                    ctx.call('operation.cancel', {'id': oid})
+            value = ctx.call('operation.inspect', {'id': oid})
+            return value if value['state'] in ('completed', 'partial', 'failed', 'cancelled') else None
+        # The worker's own limit is 180 s a step; a window for a person would wait 15 minutes.
+        op = ctx.wait(settled, 'live Imgur publication settled', timeout=420)
+    items = op.get('items') or []
+    status = items[0].get('uploadStatus') if len(items) == 1 else None
+    if op['state'] != 'completed' or status != 'uploaded':
+        # Nothing reached Imgur unless the outcome is unknown: then the marker stays and the guest is kept.
+        if status != 'unknown' and not any(i.get('uploadStatus') in ('uploaded', 'uploading') for i in items):
+            service.pending['remote'] = False
+        error = (items[0].get('error') if len(items) == 1 else None) or op.get('error') or {}
+        if challenge:
+            ctx.blocked(IMGUR_CHALLENGE+' (put.gd opened its window for a person; the upload was cancelled)')
+        if status == 'unknown':
+            ctx.note('imgur_upload_unknown=1')
+        imgur_failure(ctx, error.get('code'), 'upload', error.get('details'))
+    records = ctx.wait(lambda: [r for r in ctx.call('history.list', {'limit': 100})['records']
+                               if r.get('operationId') == oid], 'live publication has durable history')
+    ctx.expect(len(records) == 1, 'one live capture has exactly one durable row')
+    detail = ctx.call('history.detail', {'id': records[0]['id']})
+    ctx.note('operationId='+oid)
+    ctx.note('historyId='+detail['id'])
+    return oid, op, detail, rect
+
+
+def _imgur_flow(ctx):
+    """A real region capture uploaded anonymously to Imgur through the guest's Firefox.
+
+    Check browser first, then the capture; the copied link is fetched from the builder (200, an image,
+    the saved pixels), the image is deleted from History, and the link is asked until it is gone.
+    """
+    ctx.fixture('app-profile')
+    scope = ctx._fixture_manager.scope
+    service = ctx._live_service = provider(scope)
+    outcomes._clipboard_reader(scope)
+    scene, oracle = outcomes._pattern(ctx)
+    where = 'imgur pass, '
+    with _step(ctx, where+'Check browser'):
+        _imgur_check_browser(ctx, service)
+    detail, link, cleaned = None, None, False
+    try:
+        with _step(ctx, where+'link check'):
+            with _step(ctx, where+'capture and upload'):
+                oid, op, detail, rect = _imgur_upload(ctx, service, scene)
+                _owned(ctx, service, detail, oid)
+                link, key = imgur_check(ctx, detail)
+                service.pending.details['objectKey'] = key
+                service.pending.write()
+            ctx.expect(detail['uploadStatus'] == 'uploaded' and detail['local']['status'] == 'saved',
+                       'real capture saved and uploaded')
+            outcomes._auto_copy(ctx, scope, detail)
+            ctx.note('upload_count=1')
+            digest = _saved_digest(scope, detail['local']['path'])
+            data = outcomes._payload(ctx, detail['local']['path'], 'png', digest)
+            Image, _, _ = image_modules()
+            ctx.expect(outcomes.pixels_equal(Image.open(io.BytesIO(data)), oracle.crop(rect)),
+                       'live region pixels equal independently captured pattern crop (tolerance=0)')
+            verify_imgur(ctx, link, data)
+        with _step(ctx, where+'History delete'):
+            _cleanup(ctx, detail)
+        with _step(ctx, where+'link gone'):
+            verify_imgur(ctx, link, absent=True)
+        cleaned = True
+        service.pending['remote'] = False
+        ctx.click('windowClose', window='history')
+    finally:
+        if link and not cleaned:
+            failed = sys.exc_info()[0] is not None
+            try:
+                with _step(ctx, where+'History delete after a failure'):
+                    _cleanup(ctx, detail)
+                with _step(ctx, where+'link gone after a failure'):
+                    verify_imgur(ctx, link, absent=True)
+                service.pending['remote'] = False
+            except Exception as error:
+                ctx.review('live UI cleanup failed: '+ctx.evidence.redactor.exception(error))
+                if not failed:
+                    raise
+
+
 @recipe('region.to-upload', 'region.drag', 'history.copy-link', 'history.open-link',
         'history.delete-remote', 'confirm.history-delete', destinations=('s3',), desktop_drawn=True, timeout=840)
 def s3_region_upload(ctx):
@@ -556,3 +712,14 @@ def s3_r2_region_upload(ctx):
         'history.proton-sharing', 'confirm.revoke-link', destinations=('proton',), desktop_drawn=True, timeout=720)
 def proton_region_upload(ctx):
     _live_flow(ctx)
+
+
+@recipe('region.to-upload', 'region.drag', 'history.delete-remote', 'confirm.history-delete',
+        destinations=('imgur',), desktop_drawn=True, timeout=720)
+def imgur_region_upload(ctx):
+    try:
+        _imgur_flow(ctx)
+    except BaseException:
+        outcomes.note_app_error_banners(ctx)
+        raise
+    outcomes.no_app_error_banner(ctx)

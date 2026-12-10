@@ -46,9 +46,15 @@ FLOWS = dict(idle_memory='Idle memory', region_upload='Region', window_desktop='
              copy_image='Copy image', survives_exit='Survives exit',
              file_manager_upload='Right-click upload', window_recording='Window recording',
              tray_menu='Tray menu', copy_text='Copy text / redact',
-             s3_region_upload='Live S3', s3_r2_region_upload='Live R2', proton_region_upload='Live Proton')
-LOCAL = [name for name in FLOWS if not name.startswith(('s3_', 'proton_'))]
+             s3_region_upload='Live S3', s3_r2_region_upload='Live R2', proton_region_upload='Live Proton',
+             imgur_region_upload='Live Imgur')
+LOCAL = [name for name in FLOWS if not name.startswith(('s3_', 'proton_', 'imgur_'))]
 LIVE = [name for name in FLOWS if name not in LOCAL]
+# Imgur is driven through the guest's browser and limits anonymous uploads per network, so its cell
+# runs on two rows only: one distribution Firefox (Mint) and one Snap Firefox (Kubuntu).
+IMGUR_ROWS = {('m74', 'mint-cinnamon-x11'), ('k72', 'kubuntu-kde-wayland')}
+# A person check or a rate limit would only meet the same answer again: the cell is not retried.
+NO_RETRY = ('Imgur asked for a person check', 'Imgur rate-limited')
 # A feature the acceptance matrix (docs/testing/acceptance-matrix.md) says a
 # desktop does not support is reported as such (➖), never as red or not run.
 # Only for what no user of that desktop can do: something a user can set up
@@ -91,12 +97,13 @@ def cell(status='not_run', assertion='', **proof):
     return dict(status=status, green=status == 'green', assertion=assertion, **proof)
 
 
-def row_cells(row, reason):
+def row_cells(row, reason, host=None):
     """Every cell a row runs, each starting not run with REASON; unsupported cells say why."""
     cells = {}
     # A row with "proton": false has not proven a Proton lend on its golden: its Live Proton cell is
     # left out (— in the table), so a failed lend can't leave an outstanding Proton copy there.
-    live = [f for f in LIVE if f != 'proton_region_upload' or row.get('proton', True)] if row.get('live') else []
+    live = [f for f in LIVE if (f != 'proton_region_upload' or row.get('proton', True))
+            and (f != 'imgur_region_upload' or (host, row.get('desktop')) in IMGUR_ROWS)] if row.get('live') else []
     for flow in LOCAL + live:
         unsupported = UNSUPPORTED.get((row.get('desktop'), flow))
         cells[flow] = cell('unsupported', unsupported) if unsupported else cell(assertion=reason)
@@ -939,6 +946,19 @@ def check_s3_absent(publication, *, client=None):
     return dict(objectKeyAbsent=key_absent, prefixEmpty=prefix_empty, versionsGone=versions_gone)
 
 
+def check_imgur_absent(publication):
+    """Read-only proof that a Tier 1 Imgur image is gone: its own i.imgur.com link answers Imgur's removed sign.
+
+    The marker's key is ``imgur/<id>.<ext>``, the image's file name. Nothing is printed but the answer.
+    """
+    from tools.lab.surface_driver.fixtures.live_outcomes import IMGUR_PREFIX, imgur_gone
+    key = publication.get('objectKey', '')
+    if (publication.get('destination') != 'imgur' or publication.get('prefix') != IMGUR_PREFIX
+            or not re.fullmatch(re.escape(IMGUR_PREFIX)+r'[A-Za-z0-9]{5,10}\.(?:png|jpe?g|gif)', key)):
+        raise NotRun('the Imgur check needs a marker naming the uploaded image (imgur/<id>.<ext>)')
+    return dict(imageGone=imgur_gone('https://i.imgur.com/'+key[len(IMGUR_PREFIX):]))
+
+
 def record_unaudited_attempt(owner, name, *, now=None):
     """Mark one attempt killed before its terminal proof as unaudited, keeping its receipt in place.
 
@@ -1571,7 +1591,9 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
         rowout = out/row['name'].lower().replace(' ', '-')
         rowout.mkdir(mode=0o700)
         session = 'nightly-'+uuid.uuid4().hex[:12]
-        cells = row_cells(row, 'desktop setup did not complete')
+        cells = row_cells(row, 'desktop setup did not complete', host)
+        if config.get('flows'):
+            cells = {flow: value for flow, value in cells.items() if flow in config['flows']}
         record = dict(desktop=row['name'], host=host, profile=row['profile'], cells=cells,
                       release=tag, build=identity['gitCommit'], driver=identity['driver'],
                       session=session, evidence=str(rowout))
@@ -1622,7 +1644,7 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
                         if cells[flow]['status'] == 'unsupported':
                             continue
                         flow_started = time.monotonic()
-                        destination = 's3' if flow.startswith('s3_') else 'proton' if flow.startswith('proton_') else 'local'
+                        destination = next((d for d in ('s3', 'proton', 'imgur') if flow.startswith(d+'_')), 'local')
                         if (destination == 's3' and row['desktop'] in ('aurora-kde-wayland', 'fedora-budgie-wayland')
                                 and not keyring_ready):
                             # KWallet (Aurora) and oo7-daemon (Budgie) can't take the lab collection;
@@ -1708,7 +1730,8 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
                                     if not value.get('attempts'):
                                         value['assertion'] = 'row stopped; '+reason
                                 break
-                            if observed['status'] == 'green' or refused:
+                            if (observed['status'] == 'green' or refused
+                                    or any(text in observed.get('assertion', '') for text in NO_RETRY)):
                                 break
                         cells[flow]['seconds'] = round(time.monotonic()-flow_started, 3)
                         if record.get('stoppedEarly'):
@@ -1952,7 +1975,7 @@ def publish(github, result, out, *, previous=None):
 
 def not_run_rows(host, builder, reason, out):
     return [dict(desktop=row['name'], host=host, evidence=str(out), notRunReason=reason,
-                 cells=row_cells(row, reason))
+                 cells=row_cells(row, reason, host))
             for row in builder['rows']]
 
 
@@ -2249,6 +2272,9 @@ def main():
     parser.add_argument('--worker', choices=HOSTS, help=argparse.SUPPRESS)
     parser.add_argument('--artifacts', type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--row', action='append', default=[], help=argparse.SUPPRESS)
+    # Worker only, for an operator's recheck of some cells of a row (docs/lab/remote-builders.md): the
+    # row's guest runs just these flows. The controller never passes it.
+    parser.add_argument('--flow', action='append', default=[], choices=list(FLOWS), help=argparse.SUPPRESS)
     parser.add_argument('--output', type=Path, help=argparse.SUPPRESS)
     operator = parser.add_argument_group('a nightly guest kept for live cleanup (docs/lab/remote-builders.md); run on its builder')
     operator.add_argument('--resolve-live-cleanup', metavar='RUN', help='record that you confirmed the remote object of run RUN (n<8 hex>) is gone, then remove the marker')
@@ -2257,7 +2283,7 @@ def main():
     operator.add_argument('--prefix', help='when the marker is already gone')
     operator.add_argument('--object-key', help='when the marker is already gone')
     operator.add_argument('--guest-only-error', action='append', default=[], metavar='ERROR', help='an exact receipt cleanup error you checked is held only in the guest')
-    operator.add_argument('--check-live-cleanup', action='store_true', help='pause the guest VM so nothing in it can publish; for S3, then check that the object, its prefix and its versions are gone')
+    operator.add_argument('--check-live-cleanup', action='store_true', help='pause the guest VM so nothing in it can publish; for S3, then check that the object, its prefix and its versions are gone; for Imgur, that the image link answers removed')
     operator.add_argument('--unaudited-attempt', action='append', default=[], metavar='NAME', help='record an attempt killed before its terminal proof as unaudited')
     operator.add_argument('--recover-retained', metavar='RUN', help='recover the retained slot of run RUN now, with every check the next nightly makes, and release its desktop lease')
     args = parser.parse_args()
@@ -2303,6 +2329,8 @@ def main():
                 result['guestExited'] = True
             if publication['destination'] == 's3':
                 result.update(check_s3_absent(publication))
+            elif publication['destination'] == 'imgur':
+                result.update(check_imgur_absent(publication))
         except NotRun as error:
             raise SystemExit(str(error)) from None
         print(json.dumps(result, indent=2))
@@ -2337,6 +2365,8 @@ def main():
         except NotRun as error:
             raise SystemExit(str(error)) from None
         return
+    if args.flow and not args.worker:
+        parser.error('--flow is for a worker run on its builder')
     if args.desktops and (not (args.now or args.stable_draft) or args.worker):
         parser.error('--desktops requires --now or --stable-draft on the controller')
     if args.stable_draft and (not args.tag or not STABLE_TAG.fullmatch(args.tag) or args.worker):
@@ -2358,6 +2388,8 @@ def main():
             if not set(args.row) <= {r['name'] for r in builder['rows']}:
                 parser.error('--row names a row this builder does not have')
             builder['rows'] = [r for r in builder['rows'] if r['name'] in args.row]
+        if args.flow:
+            builder['flows'] = list(args.flow)
         worker(builder, args.tag,
                json.loads((args.artifacts/'identity.json').read_text()), args.artifacts, args.output)
     else:
