@@ -62,6 +62,9 @@ as the update check does, so the resident never loads Qt Network or TLS.
   is tried again at the next hourly look, never in a loop, and never shown to the user; the log
   has one line with the error code.
 - Only the resident sends it, and only one resident runs per session.
+- A clock moved back to the day of the last count, or up to 31 days before it, sends nothing
+  until that day has passed. A record further ahead came from a wrong clock and is ignored.
+- The child also ends the whole request after 10 s, not only a silent connection.
 
 ## Switches
 
@@ -77,7 +80,9 @@ Nothing is sent when any of these says no, whatever the others say:
 
 `update.status` reports the state as `versionCount`: `setting`, `enabled`, `reason`
 (`disabled_in_settings`, `disabled_by_environment`, `disabled_on_this_computer`,
-`disabled_at_build`, `no_package`, `development_build`) and `lastSentDay`.
+`settings_unavailable`, `disabled_at_build`, `no_package`, `development_build`) and `lastSentDay`.
+`settings_unavailable` means no configuration has been accepted yet or the file currently fails
+validation: the defaults in memory may not be the user's choice, so nothing is sent.
 
 Turning the count off stops future counts. It can't remove earlier ones from the totals, because
 nothing in them leads back to an install. Turning it on again doesn't count the install as new:
@@ -93,8 +98,9 @@ No lab, CI or Tier 1 run may add to the public numbers.
 - The golden bootstrap scripts create the file in new goldens. `nightly_desktop_guest.py` creates
   it in older ones where a root path allows (a broad `sudo`, or the apt goldens' Pre-Invoke hook)
   and records how in `version-count-switch.json`.
-- Every lab launcher starts put.gd with `PUTGD_VERSION_COUNT=0` (the surface driver's start and
-  relaunch, `lab_resident.start_resident`), and the surface driver seeds `versionCount: false`.
+- Every lab launcher starts put.gd with `PUTGD_VERSION_COUNT=0` (`lab.py`'s `guest_session`, the
+  surface driver's start and relaunch, `lab_resident.start_resident`), and the surface driver
+  seeds `versionCount: false`.
 
 ## The server
 
