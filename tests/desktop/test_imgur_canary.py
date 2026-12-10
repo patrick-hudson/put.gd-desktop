@@ -54,6 +54,24 @@ class Verdict(unittest.TestCase):
                 self.assertNotIn('deletehash', json.dumps(checks))
 
 
+class GreyDays(unittest.TestCase):
+    def test_a_check_or_rate_limit_is_reported_on_the_second_day_running(self):
+        def run(category, day, passed=False, forced=None):
+            return dict(passed=passed, category=category, forced=forced, finishedAt='2026-12-%02dT15:20:30Z' % day)
+        for category in canary.GREY:
+            self.assertTrue(canary.grey_day(run(category, 10), None))
+            self.assertTrue(canary.grey_day(run(category, 10), run(None, 9, passed=True)))
+            self.assertTrue(canary.grey_day(run(category, 10), run('page_changed', 9)))
+            # The same day again (a manual rerun) is still the first day.
+            self.assertTrue(canary.grey_day(run(category, 10), run(category, 10)))
+            for other in canary.GREY:
+                self.assertFalse(canary.grey_day(run(category, 10), run(other, 9)))
+            self.assertFalse(canary.grey_day(run(category, 10, forced='page-changed'), None))
+        for category in set(canary.CATEGORIES) - set(canary.GREY):
+            self.assertFalse(canary.grey_day(run(category, 10), None))
+        self.assertFalse(canary.grey_day(run(None, 10, passed=True), None))
+
+
 class Report(unittest.TestCase):
     class GitHub:
         repo = 'owner/repo'

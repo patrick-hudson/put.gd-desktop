@@ -68,6 +68,10 @@ CATEGORIES = {
     'canary': 'the canary itself failed before Imgur was tried',
     'other': 'the worker failed in another way',
 }
+# A person check or a rate limit on one day is grey: Imgur's choice that day, reported nowhere. On a
+# second day in a row it is reported like any failure: if Imgur challenges every lab upload, the
+# destination is effectively broken for us.
+GREY = ('challenge', 'rate_limited')
 CODES = {
     'imgur_layout_changed': 'page_changed', 'imgur_protocol': 'page_changed',
     'imgur_challenge': 'challenge', 'imgur_sign_in_required': 'challenge',
@@ -334,6 +338,18 @@ def report(github, record, *, forced):
     return comment['html_url']
 
 
+def grey_day(record, previous):
+    """Whether RECORD is a first day of a person check or rate limit, so nothing is reported.
+
+    PREVIOUS is the last unforced run before it. Two grey runs on different UTC dates in a row are
+    reported, with no pass between them; a forced run never counts.
+    """
+    if record.get('passed') or record.get('category') not in GREY or record.get('forced'):
+        return False
+    return not (previous and previous.get('category') in GREY and not previous.get('passed')
+                and str(previous.get('finishedAt', ''))[:10] != str(record.get('finishedAt', ''))[:10])
+
+
 def central(moment):
     try:
         from zoneinfo import ZoneInfo
@@ -404,7 +420,17 @@ def canary(args):
                           reason=CATEGORIES['canary']+' ('+type(error).__name__+')', checks={})
         finished = utc_now()
         record.update(finishedAt=finished.strftime('%Y-%m-%dT%H:%M:%SZ'), finishedAtCentral=central(finished))
-        if not args.no_report and record.get('release'):
+        try:
+            previous = json.loads((state/'last-unforced-run.json').read_text())
+        except (OSError, ValueError):
+            previous = None
+        if grey_day(record, previous):
+            record['grey'] = 'first day of '+record['category']+'; reported if the next day\'s run meets it too'
+        elif record.get('category') in GREY:
+            record['reason'] += ' (a second day running)'
+        if record.get('grey'):
+            pass
+        elif not args.no_report and record.get('release'):
             try:
                 record['reportUrl'] = report(github, record, forced=args.force_failure)
             except Exception as error:
@@ -413,10 +439,12 @@ def canary(args):
             record['reportError'] = 'no release identified; nothing reported'
         nd.save(run/'result.json', record)
         nd.save(state/'last-run.json', record)
-        print(json.dumps({k: record.get(k) for k in ('release', 'passed', 'category', 'reason', 'reportUrl',
+        if not args.force_failure:
+            nd.save(state/'last-unforced-run.json', record)
+        print(json.dumps({k: record.get(k) for k in ('release', 'passed', 'category', 'reason', 'grey', 'reportUrl',
                                                        'reportError', 'finishedAt', 'finishedAtCentral')},
                          ensure_ascii=False))
-        return 0 if record['passed'] and not record.get('reportError') else 1
+        return 0 if (record['passed'] or record.get('grey')) and not record.get('reportError') else 1
 
 
 def main(argv=None):
