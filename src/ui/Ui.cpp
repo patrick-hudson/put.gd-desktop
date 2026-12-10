@@ -2140,6 +2140,7 @@ Banner::Banner(Tone tone, const QString& text, QWidget* parent) : QWidget(parent
 void Banner::setTone(Tone tone) { tone_ = tone; styleContent(); placeAction(); update(); }
 void Banner::setText(const QString& text) { text_->setText(text); setAccessibleName(text); placeAction(); }
 void Banner::setIcon(const QIcon& icon) { icon_ = icon; update(); }
+void Banner::setTinted(bool tinted) { tinted_ = tinted; update(); }
 void Banner::setAction(const QString& text) {
     action_->setText(text);
     action_->setVisible(!text.isEmpty());
@@ -2196,7 +2197,7 @@ void Banner::paintEvent(QPaintEvent*) {
     const QColor tone = tone_ == Tone::Warning ? colors.warning : tone_ == Tone::Error ? colors.danger : tone_ == Tone::Success ? colors.success : colors.textMuted;
     QPainter painter(this);
     painter.fillRect(rect(), colors.bg);
-    const bool fillOnly = tone_ == Tone::Error;
+    const bool fillOnly = tone_ == Tone::Error || tinted_;
     const QColor fill = fillOnly ? (tone_ == Tone::Error ? colors.dangerSurface : tone_ == Tone::Warning ? colors.warningSurface : tone_ == Tone::Success ? colors.successSurface : colors.surface) : colors.surface;
     rounded(&painter, rect(), fill, {}, Metric::containerRadius);
     const int side = scaled(Metric::icon);

@@ -1070,11 +1070,20 @@ private slots:
   QCOMPARE(state["browser"].toString(),QString("auto"));
   QCOMPARE(state["scope"].toString(),QString("Takes PNG, JPEG and GIF images: up to 20 MB (GIFs 200 MB) anonymously, 50 MB (GIFs 400 MB) signed in."));
   QCOMPARE(state["removalNote"].toString(),QString("Imgur may remove anonymous images. Sign in to keep them."));
-  QVERIFY(state["apiNote"].toString().contains("not an official Imgur API"));
+  // The warning leads the panel, above what Imgur takes and the Account card, and screen readers get it whole.
+  QCOMPARE(state["apiNoteTitle"].toString(),QString("Imgur may stop working without notice"));
+  QVERIFY(state["apiNote"].toString().startsWith("Imgur doesn't give apps like put.gd access to its upload API"));
+  {auto* warning=window.findChild<QWidget*>("imgurReliabilityWarning");QVERIFY(warning);QVERIFY(warning->isVisibleTo(&window));
+   QCOMPARE(warning->accessibleName(),state["apiNoteTitle"].toString());QCOMPARE(warning->accessibleDescription(),state["apiNote"].toString());
+   auto* panel=window.findChild<QWidget*>("imgurDestinationEditor");auto* account=window.findChild<QWidget*>("imgurAccountSection");
+   QVERIFY(warning->mapTo(panel,QPoint()).y()<window.findChild<QWidget*>("imgurScope")->mapTo(panel,QPoint()).y());
+   QVERIFY(warning->mapTo(panel,QPoint()).y()<account->mapTo(panel,QPoint()).y());
+   // Said once: the card with the checks no longer repeats it.
+   for(auto* label:window.findChild<QWidget*>("imgurPageSection")->findChildren<QLabel*>())QVERIFY(!label->text().contains("upload API"));}
   QVERIFY(state["humanCheckNote"].toString().startsWith("If Imgur asks to check that a person is uploading"));
   QVERIFY(window.findChild<QLabel*>("imgurHumanCheckNote")->isVisibleTo(&window));
   PUTGD_TRY_COMPARE(saved("Pics")["credentials"].toObject()["mode"].toString(),QString("session"));
-  // The test sits in How uploads reach Imgur, and says what it does. Imgur can't serve encrypted links, so that card stays away.
+  // The test sits in Check and test, and says what it does. Imgur can't serve encrypted links, so that card stays away.
   {auto* encryptSection=window.findChild<QWidget*>("encryptedLinksSection");if(encryptSection)PUTGD_TRY_VERIFY(!encryptSection->isVisibleTo(&window));}
   auto* test=window.findChild<QPushButton*>("testDestination");QVERIFY(test);PUTGD_TRY_VERIFY(test->isVisibleTo(&window));
   QCOMPARE(test->text(),QString("Test upload and link"));

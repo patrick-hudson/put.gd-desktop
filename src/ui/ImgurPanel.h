@@ -11,13 +11,14 @@ class QPushButton;
 class QRadioButton;
 class QVBoxLayout;
 namespace putgd {
+namespace Ui { class Banner; }
 class FileDialog;
 // Destinations → Imgur: a public image host the user doesn't control, reached through
 // imgur.com's own upload page in the user's browser (storage/imgur/ImgurCommon.h). Top to bottom:
-// what Imgur takes, the Account card (Anonymous or Signed in, with Sign in and Sign out), the
-// Upload with card (the browser, and optionally its program), a slot Settings fills with the
-// "Other uploads go to" card, then How uploads reach Imgur: what this way of uploading can't promise,
-// Check browser, and the destination's Test upload and link. Imgur takes no credentials: the
+// a warning that Imgur can break without notice, what Imgur takes, the Account card (Anonymous or
+// Signed in, with Sign in and Sign out), the Upload with card (the browser, and optionally its
+// program), a slot Settings fills with the "Other uploads go to" card, then Check and test: Check
+// browser, and the destination's Test upload and link. Imgur takes no credentials: the
 // sign-in lives in a browser profile put.gd keeps for the destination, never in settings.
 class ImgurPanel final : public QWidget {
     Q_OBJECT
@@ -56,6 +57,8 @@ public:
     QString problem() const { return problem_; }
     QString scope() const;
     QString removalNote() const;
+    // The warning at the top: its title, and what this way of uploading can't promise.
+    QString apiNoteTitle() const;
     QString apiNote() const;
     QString humanCheckNote() const;
     QString signInNote() const;
@@ -91,6 +94,7 @@ private:
     bool checkProblem_ = false;
     QJsonObject settings_;
     QJsonArray browsers_;
+    Ui::Banner* warning_ = nullptr;
     QLabel* scope_ = nullptr;
     QFormLayout* accountForm_ = nullptr;
     QRadioButton* anonymous_ = nullptr;

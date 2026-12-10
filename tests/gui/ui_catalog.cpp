@@ -1458,8 +1458,9 @@ int main(int argc,char** argv){
    if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QComboBox*>("litterboxExpiry")->isVisible();}))return 2;
    destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-litterbox"))return 2;
   }
-  // Imgur under Image hosts: what it takes, Anonymous with its removal note, Upload with, "Other uploads
-  // go to" at None and then linked, the whole panel at once, and How uploads reach Imgur with its test.
+  // Imgur under Image hosts: the warning that Imgur can break without notice, what it takes, Anonymous with
+  // its removal note, Upload with, "Other uploads go to" at None and then linked, the whole panel at once,
+  // and Check and test.
   // Then Signed in, not checked.
   {
    const auto imgurFailed=[](int step){qCritical("Imgur catalog step %d failed",step);return 2;};

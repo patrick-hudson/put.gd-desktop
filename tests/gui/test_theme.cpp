@@ -53,6 +53,8 @@ private slots:
             QVERIFY(Theme::contrast(p.onAccent, p.accentHover) >= 4.5);
             QVERIFY(Theme::contrast(p.success, p.successSurface) >= 4.5);
             QVERIFY(Theme::contrast(p.warning, p.warningSurface) >= 4.5);
+            // A tinted warning banner's text.
+            QVERIFY(Theme::contrast(p.text, p.warningSurface) >= 4.5);
             QVERIFY(Theme::contrast(p.danger, p.dangerSurface) >= 4.5);
         }
     }
