@@ -138,9 +138,9 @@ struct Source {
         return pending = true;
     }
     // Seeks to the keyframe at or before target and decodes that key packet
-    // alone (drained), transferring a GPU frame to system memory and falling
-    // back to software on any hardware decode or transfer failure.
-    bool decodeKey(qint64 target, AVFrame* out, qint64& keyPts) {
+    // alone (drained), downscaling on the GPU when available, transferring to
+    // system memory, and falling back to software on any hardware failure.
+    bool decodeKey(qint64 target, const QSize& targetSize, AVFrame* out, qint64& keyPts) {
         while (true) {
             if (stop_->load()) return false;
             if (!seekKey(target)) return false;
@@ -152,7 +152,7 @@ struct Source {
                 avcodec_send_packet(decoder.context(), nullptr);
                 rc = avcodec_receive_frame(decoder.context(), out);
             }
-            if (rc >= 0) rc = decoder.transferToSoftware(out);
+            if (rc >= 0) rc = decoder.transferToSoftware(out, targetSize, false);
             if (rc >= 0) return true;
             av_frame_unref(out);
             if (!decoder.usingHardware() || stop_->load() || !format || stream < 0) return false;
@@ -162,23 +162,35 @@ struct Source {
     // From the pending keyframe (or current decoder position when forward is
     // true) forward to the first frame at or after target (the last frame when
     // the clip ends first), as previewFrame decodes it. Transfers only the
-    // final chosen frame from GPU to system memory, and falls back silently to
-    // software without losing the frame or seek position on any hardware error.
+    // final chosen frame from GPU to system memory (downscaling on the GPU to
+    // the preview size first when supported), and falls back silently to
+    // software without losing the frame or seek position on any hardware error
+    // or persistently slow GPU transfer.
     template <typename Abort, typename Yield>
-    bool decodeFrame(qint64 target, bool forward, AVFrame* out, qint64& framePts, const Abort& abort, const Yield& yield, bool& partial, bool& seekFailed) {
+    bool decodeFrame(qint64 target, bool forward, int maxEdge, AVFrame* out, QSize& sourceSize, qint64& framePts, const Abort& abort, const Yield& yield, bool& partial, bool& seekFailed, bool& switchedDecoder) {
         bool useForward = forward;
         seekFailed = false;
+        switchedDecoder = false;
         while (true) {
             if (abort()) return false;
             if (!useForward && !seekKey(target)) { seekFailed = true; return false; }
             bool hwError = false;
             const char* hwStep = "decode";
             int hwRc = 0;
-            const bool have = decodeTo(target, out, framePts, abort, yield, partial, hwError, hwStep, hwRc);
+            int decodedCount = 0;
+            const bool have = decodeTo(target, out, framePts, decodedCount, abort, yield, partial, hwError, hwStep, hwRc);
             if (abort()) { av_frame_unref(out); return false; }
             if (have && !hwError) {
-                const int rc = decoder.transferToSoftware(out);
-                if (rc >= 0) return true;
+                sourceSize = QSize(out->width, out->height);
+                const QSize targetSize = recording::outputSize(sourceSize, maxEdge);
+                const int rc = decoder.transferToSoftware(out, targetSize, decodedCount <= 4);
+                if (rc >= 0) {
+                    if (decoder.hardwareTooSlow() && format && stream >= 0
+                        && decoder.fallback(format->streams[stream], "slow_transfer", 0)) {
+                        switchedDecoder = true;
+                    }
+                    return true;
+                }
                 av_frame_unref(out);
                 hwError = true;
                 hwStep = "transfer";
@@ -187,15 +199,17 @@ struct Source {
             if (hwError && decoder.usingHardware() && format && stream >= 0 && decoder.fallback(format->streams[stream], hwStep, hwRc)) {
                 av_frame_unref(out);
                 useForward = false;
+                switchedDecoder = true;
                 continue;
             }
             return have && !hwError;
         }
     }
     template <typename Abort, typename Yield>
-    bool decodeTo(qint64 target, AVFrame* out, qint64& framePts, const Abort& abort, const Yield& yield, bool& partial, bool& hwError, const char*& hwStep, int& hwRc) {
+    bool decodeTo(qint64 target, AVFrame* out, qint64& framePts, int& decodedCount, const Abort& abort, const Yield& yield, bool& partial, bool& hwError, const char*& hwStep, int& hwRc) {
         partial = false;
         hwError = false;
+        decodedCount = 0;
         FramePtr frame(av_frame_alloc());
         bool have = false, done = false;
         while (!done) {
@@ -228,6 +242,7 @@ struct Source {
                     done = true;
                     break;
                 }
+                ++decodedCount;
                 const qint64 pts = frame->best_effort_timestamp;
                 av_frame_unref(out);
                 av_frame_move_ref(out, frame.get());
@@ -361,7 +376,7 @@ struct Filmstrip::Private final : QThread {
                 }
             }
             qint64 keyPts = 0;
-            const bool decodedOk = source.decodeKey(source.streamTime(std::max<qint64>(0, item.times.first())), decoded.get(), keyPts);
+            const bool decodedOk = source.decodeKey(source.streamTime(std::max<qint64>(0, item.times.first())), size, decoded.get(), keyPts);
             {
                 const QString active = source.decoder.label();
                 QMutexLocker lock(&mutex);
@@ -499,8 +514,10 @@ struct FrameSkimmer::Private final : QThread {
         // time is rendered without decoding), and a later one in the same GOP is
         // decoded forward from it without a seek (a scrub or a held key).
         FramePtr kept(av_frame_alloc());
-        bool haveKept = false, decoderFollowsKept = false;
+        bool haveKept = false, decoderFollowsKept = false, keptDownscaled = false;
         qint64 keptRequest = 0, keptPts = 0;
+        int keptEdge = 0;
+        QSize keptSourceSize;
         SwsContext* scaler = nullptr;
         FramePtr scaled;  // the scaler's padded output, reused while the size holds
         while (true) {
@@ -528,10 +545,12 @@ struct FrameSkimmer::Private final : QThread {
                 }
             }
             if (open) {
+                av_frame_unref(kept.get());
+                haveKept = decoderFollowsKept = keptDownscaled = false;
+                keptEdge = 0;
+                keptSourceSize = {};
                 QString reason;
                 const QString error = source.open(clipPath, hooks, &reason);
-                av_frame_unref(kept.get());
-                haveKept = decoderFollowsKept = false;
                 if (error.isEmpty()) debugLog(QStringLiteral("skimmer decoder: %1").arg(source.decoder.label()));
                 QMutexLocker lock(&mutex);
                 opened = error.isEmpty();
@@ -551,12 +570,14 @@ struct FrameSkimmer::Private final : QThread {
             const auto yield = [&] { return newer.load(); };
             const qint64 target = source.streamTime(std::max<qint64>(0, time));
             bool partial = false;
-            if (!(haveKept && keptRequest <= target && target <= keptPts)) {
+            if (!(haveKept && keptRequest <= target && target <= keptPts && (!keptDownscaled || edge <= keptEdge))) {
                 const auto key = decoderFollowsKept && haveKept && target > keptPts ? source.indexedKeyframe(target) : std::nullopt;
                 const bool forward = key && *key <= keptPts && !source.drained;
                 qint64 pts = 0;
+                QSize sourceSize;
                 bool seekFailed = false;
-                const bool decoded = source.decodeFrame(target, forward, frame.get(), pts, abort, yield, partial, seekFailed);
+                bool switchedDecoder = false;
+                const bool decoded = source.decodeFrame(target, forward, edge, frame.get(), sourceSize, pts, abort, yield, partial, seekFailed, switchedDecoder);
                 {
                     const QString active = source.decoder.label();
                     QMutexLocker lock(&mutex);
@@ -564,26 +585,29 @@ struct FrameSkimmer::Private final : QThread {
                 }
                 if (abort()) { decoderFollowsKept = false; continue; }
                 if (seekFailed) {
-                    haveKept = decoderFollowsKept = false;
+                    haveKept = decoderFollowsKept = keptDownscaled = false;
                     fail(time, generation, putgd::strings::record::filmstrip::reading_the_working_clip_failed(), QStringLiteral("unreadable"));
                     continue;
                 }
                 if (!decoded) {
-                    haveKept = decoderFollowsKept = false;
+                    haveKept = decoderFollowsKept = keptDownscaled = false;
                     fail(time, generation, putgd::strings::record::filmstrip::no_frame_could_be_decoded(), QStringLiteral("no_frame"));
                     continue;
                 }
                 av_frame_unref(kept.get());
                 av_frame_move_ref(kept.get(), frame.get());
                 haveKept = true;
+                keptSourceSize = sourceSize;
+                keptDownscaled = kept->width < sourceSize.width() || kept->height < sourceSize.height();
+                keptEdge = edge;
                 // A partial frame answers only its own time.
                 keptRequest = partial ? pts : target;
                 keptPts = pts;
-                decoderFollowsKept = !source.drained;
+                decoderFollowsKept = !source.drained && !switchedDecoder;
             }
             const qint64 frameUs = source.clipTime(keptPts);
             QImage image;
-            if (!renderScaled(scaler, scaled, kept.get(), edit, frameUs, time, canvasSize, edge, image)) {
+            if (!renderScaled(scaler, scaled, kept.get(), keptSourceSize, edit, frameUs, time, canvasSize, edge, image)) {
                 if (!abort()) fail(time, generation, putgd::strings::record::filmstrip::cannot_convert_the_frame());
                 continue;
             }
@@ -601,11 +625,12 @@ struct FrameSkimmer::Private final : QThread {
     // as fitPreview sizes it) with the covers active at its time, or at the
     // time it is shown for, painted at that size: a 4K frame is never
     // converted at full size for a 1280 px viewer.
-    static bool renderScaled(SwsContext*& scaler, FramePtr& scaled, const AVFrame* frame, const RecordingEdit& edit, qint64 frameUs, qint64 requestedUs, const QSize& canvas, int maxEdge, QImage& out) {
-        const QSize full(frame->width, frame->height);
+    static bool renderScaled(SwsContext*& scaler, FramePtr& scaled, const AVFrame* frame, const QSize& sourceSize, const RecordingEdit& edit, qint64 frameUs, qint64 requestedUs, const QSize& canvas, int maxEdge, QImage& out) {
+        const QSize full = sourceSize.isValid() ? sourceSize : QSize(frame->width, frame->height);
         const QSize size = recording::outputSize(full, maxEdge);
         if (size.isEmpty()) return false;
-        scaler = sws_getCachedContext(scaler, frame->width, frame->height, AVPixelFormat(frame->format), size.width(), size.height(), AV_PIX_FMT_BGRA, size == full ? SWS_POINT : SWS_AREA, nullptr, nullptr, nullptr);
+        const bool sameSize = size.width() == frame->width && size.height() == frame->height;
+        scaler = sws_getCachedContext(scaler, frame->width, frame->height, AVPixelFormat(frame->format), size.width(), size.height(), AV_PIX_FMT_BGRA, sameSize ? SWS_POINT : SWS_AREA, nullptr, nullptr, nullptr);
         if (!scaler) return false;
         // libswscale's SIMD paths write whole vectors past a row that is not a
         // multiple of 16 pixels: scale into a frame FFmpeg pads, then copy rows.

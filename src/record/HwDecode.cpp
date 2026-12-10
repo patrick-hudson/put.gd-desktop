@@ -3,9 +3,14 @@
 #include "VaapiFrames.h"
 #include <QMutex>
 #include <QMutexLocker>
+#include <algorithm>
+#include <chrono>
 #include <dlfcn.h>
 extern "C" {
 #include <libavcodec/avcodec.h>
+#include <libavfilter/avfilter.h>
+#include <libavfilter/buffersink.h>
+#include <libavfilter/buffersrc.h>
 #include <libavformat/avformat.h>
 #include <libavutil/error.h>
 #include <libavutil/hwcontext.h>
@@ -15,6 +20,15 @@ extern "C" {
 
 namespace putgd::record {
 namespace {
+constexpr int kSpeedSampleCount = 3;
+// A hardware transfer slower than 14 ms cannot sustain 60 Hz preview scrubbing
+// or 60 fps playback without lagging behind multi-threaded software decode.
+constexpr double kMaxHardwareTransferMs = 14.0;
+// When GPU-side downscaling is unavailable (e.g. an older iGPU lacking VPP)
+// and a single full-resolution readback already exceeds 25 ms, switch right
+// away instead of dropping startup frames waiting for more samples.
+constexpr double kImmediateUnscaledTransferMs = 25.0;
+
 QString avText(int code) {
     char text[AV_ERROR_MAX_STRING_SIZE] = {};
     av_strerror(code, text, sizeof text);
@@ -63,14 +77,112 @@ AVPixelFormat chooseHardwareFormat(AVCodecContext* ctx, const AVPixelFormat* pix
 }
 }  // namespace
 
+struct VideoDecoder::HwScaler {
+    AVFilterGraph* graph = nullptr;
+    AVFilterContext* src = nullptr;
+    AVFilterContext* sink = nullptr;
+    AVFrame* outFrame = nullptr;
+    const void* framesCtxKey = nullptr;
+    int inW = 0, inH = 0, inFmt = int(AV_PIX_FMT_NONE);
+    int outW = 0, outH = 0;
+
+    ~HwScaler() { reset(); }
+    void reset() {
+        if (outFrame) av_frame_free(&outFrame);
+        if (graph) avfilter_graph_free(&graph);
+        src = sink = nullptr;
+        framesCtxKey = nullptr;
+        inW = inH = outW = outH = 0;
+        inFmt = int(AV_PIX_FMT_NONE);
+    }
+    bool matches(const AVFrame* frame, int w, int h) const {
+        return graph && src && sink && frame->hw_frames_ctx
+            && framesCtxKey == frame->hw_frames_ctx->data
+            && inW == frame->width && inH == frame->height && inFmt == frame->format
+            && outW == w && outH == h;
+    }
+    bool configure(AVCodecContext* codec, const QString& backend, const AVFrame* frame, int w, int h) {
+        reset();
+        if (!codec || !codec->hw_device_ctx || !frame || !frame->hw_frames_ctx) return false;
+        const char* filterName = backend == QLatin1String("vaapi") ? "scale_vaapi"
+                               : backend == QLatin1String("cuda")  ? "scale_cuda"
+                                                                   : nullptr;
+        if (!filterName) return false;
+        const AVFilter* bufSrc = avfilter_get_by_name("buffer");
+        const AVFilter* scaleFilter = avfilter_get_by_name(filterName);
+        const AVFilter* bufSink = avfilter_get_by_name("buffersink");
+        if (!bufSrc || !scaleFilter || !bufSink) return false;
+
+        graph = avfilter_graph_alloc();
+        if (!graph) return false;
+        graph->nb_threads = 1;
+
+        src = avfilter_graph_alloc_filter(graph, bufSrc, "in");
+        if (!src) { reset(); return false; }
+        AVBufferSrcParameters* params = av_buffersrc_parameters_alloc();
+        if (!params) { reset(); return false; }
+        params->format = frame->format;
+        params->width = frame->width;
+        params->height = frame->height;
+        params->time_base = AVRational{1, 1000000};
+        params->sample_aspect_ratio = AVRational{1, 1};
+        params->hw_frames_ctx = frame->hw_frames_ctx;
+#if LIBAVFILTER_VERSION_INT >= AV_VERSION_INT(10, 0, 0)
+        params->color_space = frame->colorspace;
+        params->color_range = frame->color_range;
+#endif
+        int rc = av_buffersrc_parameters_set(src, params);
+        av_free(params);
+        if (rc < 0 || avfilter_init_str(src, nullptr) < 0) { reset(); return false; }
+
+        AVFilterContext* scaleCtx = avfilter_graph_alloc_filter(graph, scaleFilter, "scale");
+        if (!scaleCtx) { reset(); return false; }
+        scaleCtx->hw_device_ctx = av_buffer_ref(codec->hw_device_ctx);
+        if (!scaleCtx->hw_device_ctx) { reset(); return false; }
+        const QByteArray args = backend == QLatin1String("vaapi")
+            ? QStringLiteral("w=%1:h=%2:format=nv12").arg(w).arg(h).toUtf8()
+            : QStringLiteral("w=%1:h=%2").arg(w).arg(h).toUtf8();
+        if (avfilter_init_str(scaleCtx, args.constData()) < 0) { reset(); return false; }
+
+        if (avfilter_graph_create_filter(&sink, bufSink, "out", nullptr, nullptr, graph) < 0) { reset(); return false; }
+        if (avfilter_link(src, 0, scaleCtx, 0) < 0 || avfilter_link(scaleCtx, 0, sink, 0) < 0) { reset(); return false; }
+        if (avfilter_graph_config(graph, nullptr) < 0) { reset(); return false; }
+
+        outFrame = av_frame_alloc();
+        if (!outFrame) { reset(); return false; }
+        framesCtxKey = frame->hw_frames_ctx->data;
+        inW = frame->width;
+        inH = frame->height;
+        inFmt = frame->format;
+        outW = w;
+        outH = h;
+        return true;
+    }
+    AVFrame* scale(AVFrame* frame) {
+        if (!graph || !src || !sink || !outFrame) return nullptr;
+        av_frame_unref(outFrame);
+        if (av_buffersrc_add_frame_flags(src, frame, AV_BUFFERSRC_FLAG_KEEP_REF | AV_BUFFERSRC_FLAG_PUSH) < 0)
+            return nullptr;
+        if (av_buffersink_get_frame(sink, outFrame) < 0) {
+            av_frame_unref(outFrame);
+            return nullptr;
+        }
+        return outFrame;
+    }
+};
+
 VideoDecoder::VideoDecoder() = default;
 VideoDecoder::~VideoDecoder() { close(); }
 
 void VideoDecoder::close() {
+    scaler_.reset();
+    gpuScaleUnavailable_ = false;
     if (codec_) avcodec_free_context(&codec_);
     formatState_ = {int(AV_PIX_FMT_NONE), false};
     hardwareActive_ = false;
     simulated_ = false;
+    hardwareTooSlow_ = false;
+    transferSamplesMs_.clear();
     label_.clear();
     backend_.clear();
 }
@@ -178,10 +290,10 @@ bool VideoDecoder::tryOpenHardware(const AVCodec* decoder, const AVStream* track
     ctx->get_format = &chooseHardwareFormat;
     ctx->hw_device_ctx = device;  // transfers ownership to ctx
     // Single CPU thread avoids frame-threading races and excess surface pool
-    // growth on VA-API/NVDEC; two extra surfaces let decodeTo keep the latest
-    // frame referenced while decoding the next one in a GOP.
+    // growth on VA-API/NVDEC; extra surfaces cover decodeTo's pending frame,
+    // GPU downscale input references, and rapid seek/flush cycles.
     ctx->thread_count = 1;
-    ctx->extra_hw_frames = 2;
+    ctx->extra_hw_frames = 6;
     const int rc = avcodec_open2(ctx, decoder, nullptr);
     if (rc < 0) {
         avcodec_free_context(&ctx);
@@ -220,20 +332,76 @@ bool VideoDecoder::openSoftware(const AVCodec* decoder, const AVStream* track, b
     return true;
 }
 
-int VideoDecoder::transferToSoftware(AVFrame* frame) {
+void VideoDecoder::recordTransferSample(double ms) {
+    if (!hardwareActive_ || hardwareTooSlow_ || transferSamplesMs_.size() >= size_t(kSpeedSampleCount)) return;
+    transferSamplesMs_.push_back(ms);
+    if (gpuScaleUnavailable_ && ms > kImmediateUnscaledTransferMs) {
+        hardwareTooSlow_ = true;
+        debugLog(QStringLiteral("hwdecode: %1 unscaled transfer too slow (%2 ms), falling back to software")
+            .arg(label_)
+            .arg(ms, 0, 'f', 1));
+        return;
+    }
+    if (transferSamplesMs_.size() < size_t(kSpeedSampleCount)) return;
+    auto sorted = transferSamplesMs_;
+    std::sort(sorted.begin(), sorted.end());
+    const double medianMs = sorted[sorted.size() / 2];
+    if (medianMs > kMaxHardwareTransferMs) {
+        hardwareTooSlow_ = true;
+        debugLog(QStringLiteral("hwdecode: %1 transfer too slow (%2 ms median over %3 frames), falling back to software")
+            .arg(label_)
+            .arg(medianMs, 0, 'f', 1)
+            .arg(int(sorted.size())));
+    }
+}
+
+int VideoDecoder::transferToSoftware(AVFrame* frame, const QSize& targetSize, bool sampleSpeed) {
     if (!frame) return AVERROR(EINVAL);
     if (!frame->hw_frames_ctx) {
         if (simulated_) {
             ++hwFrames_;
             if (hooks_.failHardwareAt > 0 && hwFrames_ >= hooks_.failHardwareAt) return AVERROR(EIO);
+            if (sampleSpeed && hooks_.simulatedTransferMs > 0) recordTransferSample(double(hooks_.simulatedTransferMs));
         }
         return 0;
     }
     ++hwFrames_;
     if (hooks_.failHardwareAt > 0 && hwFrames_ >= hooks_.failHardwareAt) return AVERROR(EIO);
+
+    const auto started = std::chrono::steady_clock::now();
+    AVFrame* source = frame;
+    if (!gpuScaleUnavailable_ && targetSize.isValid() && targetSize.width() >= 2 && targetSize.height() >= 2
+        && frame->width > 0 && frame->height > 0) {
+        const int outW = std::min(frame->width, std::max(2, (targetSize.width() + 1) & ~1));
+        const int outH = std::min(frame->height, std::max(2, (targetSize.height() + 1) & ~1));
+        if (outW < frame->width || outH < frame->height) {
+            if (!scaler_) scaler_ = std::make_unique<HwScaler>();
+            if (!scaler_->matches(frame, outW, outH)) {
+                if (!scaler_->configure(codec_, backend_, frame, outW, outH)) {
+                    scaler_.reset();
+                    gpuScaleUnavailable_ = true;
+                    debugLog(QStringLiteral("hwdecode: gpu scale unavailable for %1, transferring full frame").arg(label_));
+                }
+            }
+            if (scaler_) {
+                if (AVFrame* scaled = scaler_->scale(frame)) {
+                    source = scaled;
+                } else {
+                    scaler_.reset();
+                    gpuScaleUnavailable_ = true;
+                    debugLog(QStringLiteral("hwdecode: gpu scale failed for %1, transferring full frame").arg(label_));
+                }
+            }
+        }
+    }
+
     AVFrame* sw = av_frame_alloc();
-    if (!sw) return AVERROR(ENOMEM);
-    int rc = av_hwframe_transfer_data(sw, frame, 0);
+    if (!sw) {
+        if (scaler_ && scaler_->outFrame) av_frame_unref(scaler_->outFrame);
+        return AVERROR(ENOMEM);
+    }
+    int rc = av_hwframe_transfer_data(sw, source, 0);
+    if (scaler_ && scaler_->outFrame) av_frame_unref(scaler_->outFrame);
     if (rc >= 0) rc = av_frame_copy_props(sw, frame);
     if (rc >= 0) {
         const AVPixFmtDescriptor* desc = av_pix_fmt_desc_get(AVPixelFormat(sw->format));
@@ -246,6 +414,10 @@ int VideoDecoder::transferToSoftware(AVFrame* frame) {
     av_frame_unref(frame);
     av_frame_move_ref(frame, sw);
     av_frame_free(&sw);
+    if (sampleSpeed) {
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+        recordTransferSample(ms);
+    }
     return 0;
 }
 

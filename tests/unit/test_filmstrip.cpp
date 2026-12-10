@@ -500,6 +500,67 @@ private slots:
             }
         }
     }
+
+    // When hardware readback exceeds the 60 Hz frame budget over the first
+    // three transfers, FrameSkimmer and FrameSequence automatically switch to
+    // software without losing a frame or shifting timestamps.
+    void slowHardwareTransferFallsBackToSoftware() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QSize hd(320, 180);
+        const QString hdClip = dir.filePath("slow-hw.mkv");
+        if (!writeH264GopClip(hdClip, 4, hd.width(), hd.height())) {
+            QVERIFY(test::gopclip::write(hdClip, 4, hd.width(), hd.height()));
+        }
+
+        // 1. FrameSkimmer: first 2 transfers stay hardware, 3rd triggers switch
+        // to software without dropping or shifting frame 3 or subsequent frames.
+        {
+            FrameSkimmer swSkim, hwSkim;
+            swSkim.setDecodeHooksForTest({HwDecodeMode::SoftwareOnly, 0, 0});
+            hwSkim.setDecodeHooksForTest({HwDecodeMode::SimulatedHardware, 0, 25});
+            swSkim.open(hdClip, hd);
+            hwSkim.open(hdClip, hd);
+            const QList<qint64> times{100000, 166667, 233333, 300000, 1500000};
+            for (int i = 0; i < times.size(); ++i) {
+                QSignalSpy swSpy(&swSkim, &FrameSkimmer::frameReady);
+                QSignalSpy hwSpy(&hwSkim, &FrameSkimmer::frameReady);
+                swSkim.request(times[i], {}, 160);
+                hwSkim.request(times[i], {}, 160);
+                QVERIFY(swSpy.count() > 0 || swSpy.wait(10000));
+                QVERIFY(hwSpy.count() > 0 || hwSpy.wait(10000));
+                QCOMPARE(hwSpy.first()[1].toLongLong(), swSpy.first()[1].toLongLong());
+                const QImage imgSw = swSpy.first()[2].value<QImage>();
+                const QImage imgHw = hwSpy.first()[2].value<QImage>();
+                QCOMPARE(imgHw.size(), imgSw.size());
+                QVERIFY(std::abs(qGray(imgHw.pixel(80, 45)) - qGray(imgSw.pixel(80, 45))) <= 4);
+                if (i < 2) QVERIFY2(!hwSkim.decoder().endsWith(QLatin1String("/software")), qPrintable(hwSkim.decoder()));
+                else QVERIFY2(hwSkim.decoder().endsWith(QLatin1String("/software")), qPrintable(hwSkim.decoder()));
+            }
+        }
+
+        // 2. FrameSequence: playback delivers all 5 frames seamlessly across the
+        // slow-transfer switch on frame 3.
+        {
+            FrameSequence swSeq, hwSeq;
+            swSeq.setDecodeHooksForTest({HwDecodeMode::SoftwareOnly, 0, 0});
+            hwSeq.setDecodeHooksForTest({HwDecodeMode::SimulatedHardware, 0, 25});
+            QVERIFY(!swSeq.open(hdClip, 200000));
+            QVERIFY(!hwSeq.open(hdClip, 200000));
+            for (int i = 0; i < 5; ++i) {
+                QImage imgSw, imgHw;
+                qint64 usSw = -1, usHw = -1;
+                Error err;
+                QVERIFY(swSeq.next({}, 160, hd, imgSw, usSw));
+                QVERIFY2(hwSeq.next({}, 160, hd, imgHw, usHw, &err), qPrintable(err.message));
+                QCOMPARE(usHw, usSw);
+                QCOMPARE(imgHw.size(), imgSw.size());
+                QVERIFY(std::abs(qGray(imgHw.pixel(80, 45)) - qGray(imgSw.pixel(80, 45))) <= 4);
+                if (i < 2) QVERIFY2(!hwSeq.decoder().endsWith(QLatin1String("/software")), qPrintable(hwSeq.decoder()));
+                else QVERIFY2(hwSeq.decoder().endsWith(QLatin1String("/software")), qPrintable(hwSeq.decoder()));
+            }
+        }
+    }
 };
 
 QTEST_MAIN(FilmstripTest)
