@@ -24,24 +24,33 @@ Evidence records (commit-pinned):
 
 The current `ReviewWindow` stacks six or seven horizontal bars beside a permanent `280 px` right sidebar (`~224,000 px²`). On an unedited clip, that sidebar holds a six-row shortcut table, leaving the video frame with roughly 36% of the window (and 28% when the `48 px` upload-limit strip opens). At `1100×700`, `EditsOverlay` shifts the stage off-center with `setRightInset(308)` and clips controls inside nested scroll areas.
 
-## Layout
+## Shipped Qt 6 implementation (#2518)
 
-The window keeps the native desktop title bar (`visual-language.md`), retires the permanent right sidebar, and draws from `src/ui/Theme.cpp` (`Theme::Palette`) and `src/ui/Ui.cpp`. Five full-width bands fill the client area, with one unified two-row `WorkbenchBar` across both `1.0×` and `150%` text scales (`PUTGD_TEXT_SCALE=1.5`), a fixed-height filmstrip track, and in-place export progress.
+The shipped `ReviewWindow` in PR #2518 retires the permanent `280 px` right sidebar and renders five full-width bands using `src/ui/Theme.cpp` (`Theme::Palette`) and `src/ui/Ui.cpp` (full normative specification in [Overlay and review](overlay-and-review.md#size-and-layout)):
 
-| Band | `1440×900` (`1.0×`) | `1100×700` (`1.0×`) | `1100×700` (`150%`) | Contents |
+- **Band 1 — Unified header & tools:** Uses `Ui::WindowHeader(Density::Compact)` on CSD desktops by default (`PUTGD_SYSTEM_DECORATIONS=1` opts into a native title bar with a standalone tool row). Holds `"Review recording"`, labeled `Select`, `Cut`, `Redact`, `Blur`, `Undo`, `Redo`, the center message slot, and the `[Fit · N% | 100%]` `Ui::SegmentTrack`. When Band 1 is too narrow for an active placement prompt or blur warning (such as at `150%` text scale), the banner moves into a non-overlapping strip (`viewerToolBand_`) directly above the viewer.
+- **Band 2 — Full-width stage + collapsible `Edits · N` left rail:** `FrameView` spans the full window width at rest. Opening `Edits · N` opens `ReviewPanel` (`LayoutMode::Workbench`) as a collapsible left pillar rail beside the viewer without shifting the filmstrip timeline (`Δx = 0 px`).
+- **Band 3 — Unified two-row workbench deck:** Row 1 holds `Edits · N`, playback controls, clip/recording clock, `Preview is silent`, `uiAccentWhenOn` `Skim`/`Snap` toggles, and timeline zoom. Row 2 holds the horizontal contextual inspector (with adaptive `At playhead` and folded `Radius: N px` fallbacks at narrow/`150%` widths) and swaps in-place to determinate local-save export progress with `Cancel` (`cancelExport`).
+- **Band 4 — Full-width filmstrip timeline:** `FilmstripTimeline` always spans 100% of the window width, keeping its `72 px` filmstrip track and two cover lanes.
+- **Notices & Band 5 — Docked upload-limit strip + responsive delivery footer:** Over-limit upload warnings dock directly above the footer in `uploadWarningStrip_` (never overlaying the video) with a secondary upload action. Other transient notices (export failures, format advisories, upload status notices, and saved-copy receipts) remain in `bannerArea_`, positioned over the viewer by `placeBanners()`. The footer holds `Discard…`, hairline, `Not uploaded`, top-level audio checkbox (when recorded), `FormatBox`, `Save a copy…`, destination selector, optional `Encrypt`, and primary `Upload`, switching to two flush-aligned rows at compact or `150%` widths.
+
+## Historical council mock layout (v15 / v16)
+
+Before the Qt 6 implementation, the Gemini 4 council iterated on an earlier mock specification (`v1`–`v16`) that explored a native title bar, a `64/60 px` filmstrip with compact one-lane collapse, a timeline-mounted `EditsDrawer`, and a unified Band 4.5 strip for all notices. The table below records those historical mock targets as evaluated in the blind council rounds:
+
+| Band (mock) | `1440×900` (`1.0×`) | `1100×700` (`1.0×`) | `1100×700` (`150%`) | Mock contents |
 | --- | --- | --- | --- | --- |
 | 1. Tool bar | `48 px` | `48 px` | `56 px` | Always-labeled `Select`, non-checkable `Cut`, `Redact`, `Blur`, `Undo`, `Redo`; reserved center priority message slot; `[Fit · N% \| 100%]` `Ui::SegmentTrack`. |
 | 2. Stage | `542 × 1440 px` (`Fit · 49%`) | `342–380 × 1100 px` (`Fit · 31–34%`) | `308 × 1100 px` (`Fit · 28%`; `256 px` w/ wrapped alert) | Full-width `c.well` framing GPU-decoded video (`#2502`). Unselected active covers keep `FrameView`'s paused `dualOutline` (`16.8:1` on dark frames); selected handles paint in unscaled view-space pixels (`8×8 px`). |
 | 3. Workbench | `80 px` (`40 + 40 px`) | `80 px` (`40 + 40 px`) | `94 px` (`46 + 48 px`) | Row 1: permanently mounted `[Edits · N]` at `x = 12` (`Δx = 0 px`), `32×32 px` (`40×40 px` @ `150%`) playback transport, `Output` / `Source` [`· excluded`] clock, `muted-speaker` `Preview is silent`, and right-aligned `Skim`, `Snap`, `[Fit ▾]`. Row 2: full-width contextual inspector (`Shows from →` / `Until →` on covers, `TimecodeEdit`, `Set to playhead`, real `32×32 px` `putgd::BlurRadius` / `[Radius: 16 px ▾]` at `1100×700 @ 150%`) or in-place local-save `CE_ProgressBar` with `[Cancel]`. |
 | 4. Timeline | `174 px` | `136–174 px` | `136–184 px` | Fixed-height filmstrip (`64 px` @ `1.0×`, `60 px` @ `150%`), AA `recording time` ruler, `c.controlOutline` idle cover bars (`3.87:1` light), `No covers yet` when empty, compact 1-lane collapse at `height <= 720 px`, and left-docked `EditsDrawer` (`Edits (N)` + `28×28 px` `[×]`). |
-| 4.5. Delivery notice | `0 px` (`42 px` active) | `0 px` (`42 px` active) | `0 px` (`52 px` wrapped) | Full-width docked strip `0 px` above Band 5 for `uploadNotice_`, over-limit warnings, split-encryption refusals, export failures, H.265/GIF/WebP advisories, and completed local-copy receipts (`Saved …` in `c.successSurface` or stale `Earlier copy saved: …` in neutral `c.surface`). |
-| 5. Delivery footer | `56 px` (`9 px` inset) | `56 px` (`9 px` inset) | `106 px` (`9 px` inset, 2 rows) | Passes `reviewFooterProblem()` (`inset >= 8 px`) on all 25 states. Separates `Discard…` and `Not uploaded · ~size` from Output Settings (native `QCheckBox` audio + `FormatBox` two-line `FormatDelegate`) and Delivery Actions (`Save a copy…`, distinct `uploadDestinationMenu` `QToolButton` vs `uploadDestinationChoice` `QComboBox`, `Encrypt` when supported, sole primary `Upload`). |
+| 4.5. Delivery notice (mock) | `0 px` (`42 px` active) | `0 px` (`42 px` active) | `0 px` (`52 px` wrapped) | Mocked docked strip `0 px` above Band 5 for over-limit warnings, split-encryption refusals, export failures, H.265/GIF/WebP advisories, and completed local-copy receipts (in `#2518`, only over-limit warnings dock here in `uploadWarningStrip_`; other notices use `bannerArea_`). |
+| 5. Delivery footer | `56 px` (`9 px` inset) | `56 px` (`9 px` inset) | `106 px` (`9 px` inset, 2 rows) | Passes `reviewFooterProblem()` (`inset >= 8 px`). Separates `Discard…` and `Not uploaded · ~size` from Output Settings (native `QCheckBox` audio + `FormatBox` two-line `FormatDelegate`) and Delivery Actions (`Save a copy…`, distinct `uploadDestinationMenu` `QToolButton` vs `uploadDestinationChoice` `QComboBox`, `Encrypt` when supported, sole primary `Upload`). |
 
-### Removed from the current window
+### Removed from the previous window
 
 - Permanent `280 px` right sidebar (`ReviewPanel`) and its six-row idle shortcut table.
-- Client-side `40 px` title row stacked above the `52 px` tool row.
-- Separate `36 px` Timeline Header row above Band 4, unified into Band 3 Row 1 at all scales.
+- Separate `40 px` title row stacked above the `52 px` tool row (unified into Band 1).
 - Compact `300 px` `EditsOverlay` with nested scrollbars and `setRightInset(308)`.
 - Redundant third kept-duration readout in the footer and persistent frame cover pills.
 - Oversized combined delivery popover, replaced by `FormatBox` and `DestinationBox` `QListView` delegate popups (`1 px controlStroke` border).
