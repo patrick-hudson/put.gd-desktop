@@ -3884,6 +3884,114 @@ void testSnapVideoFeed() {
            wrong == 0 && lostFrames == 0 && outH == expectH && topBarStamps == 0,
            fmt("h %lld/%lld, wrong %d, lost %d, topBarStamps %lld", outH, expectH, wrong, lostFrames, topBarStamps));
   }
+
+  // 6. Fixed animated floating player with 48 px of plain padding above and
+  // below its moving pixels over a scrolling article: must still pin across
+  // the plain padding without smearing animated pixels into the article body
+  // (#2510).
+  {
+    const int W = 480, V = 400;
+    const Document doc = plainPage(2516, W, V);
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    int wrong = 0;
+    std::vector<int> pos{0};
+    while (pos.back() < doc.img.h - V) pos.push_back(std::min(doc.img.h - V, pos.back() + 20));
+    for (size_t i = 0; i < pos.size(); ++i) {
+      Image f(W, V);
+      for (int y = 0; y < V; ++y)
+        std::memcpy(&f.px[size_t(y) * W], doc.img.row(pos[i] + y), size_t(W) * 4);
+      // Fixed player at x = [280, 440): 48 px plain padding at y = [112, 160)
+      // and y = [224, 272), textured animated core at y = [160, 224).
+      for (int y = 112; y < 272; ++y)
+        for (int x = 280; x < 440; ++x) f.at(x, y) = kBg;
+      Rng adRng(25161 + i * 7919);
+      const uint32_t bg = (uint32_t(adRng.range(20, 90)) << 16) | (uint32_t(adRng.range(20, 90)) << 8) | uint32_t(adRng.range(40, 120));
+      const uint32_t fg = (uint32_t(adRng.range(180, 250)) << 16) | (uint32_t(adRng.range(180, 250)) << 8) | uint32_t(adRng.range(160, 240));
+      for (int y = 160; y < 224; ++y)
+        for (int x = 288; x < 432; ++x) f.at(x, y) = bg;
+      for (int y = 164; y + 8 <= 222; y += 12) drawTextLine(f, y, 288, 432, adRng, fg);
+      const TrackResult t = tracker.addFrame(f.view(), {}, int64_t(i) * 30);
+      if (t.status == TrackStatus::Placed && t.position != pos[i]) ++wrong;
+    }
+    const TrackTotals tot = tracker.finish();
+    const std::vector<uint8_t> img = canvas.image(tot.top, tot.bottom);
+    // After the bounded pinning window (2 * V + 160 = 960), zero animated
+    // player pixels may leak into the remaining ~2400 rows of the body.
+    long long leakedAnim = 0;
+    int firstBadY = -1, lastBadY = -1;
+    for (int y = 2 * V + 160; y < doc.img.h - V; ++y)
+      for (int x = 288; x < 432; ++x) {
+        uint32_t got = 0;
+        std::memcpy(&got, &img[(size_t(y) * W + x) * 4], 4);
+        const uint32_t rgb = got & 0xFFFFFFu;
+        const uint32_t want = doc.img.at(x, y) & 0xFFFFFFu;
+        if (rgb != want && rgb != (kBg & 0xFFFFFFu)) {
+          ++leakedAnim;
+          if (firstBadY < 0) firstBadY = y;
+          lastBadY = y;
+        }
+      }
+    report("fixed animated player with 48-px plain padding still pins cleanly",
+           wrong == 0 && tot.pinnedRegions > 0 && tot.bottom == doc.img.h && leakedAnim == 0,
+           fmt("h %lld/%d, pinned %d, wrong %d, leakedAnim %lld (y %d..%d)", tot.bottom - tot.top, doc.img.h,
+               tot.pinnedRegions, wrong, leakedAnim, firstBadY, lastBadY));
+  }
+
+  // 7. While Lost, a foreign animated card whose static caption differs in ~12%
+  // of cells from stored Card 0 (which was stored paused with no dynamic bands)
+  // must neither falsely recover onto Card 0 nor mark Card 0's bands dynamic.
+  {
+    const int W = 480, V = 680;
+    const int topBarH = 28;
+    const int cardX0 = 56, cardX1 = 424, cardH = 624, cardGap = 16, stride = cardH + cardGap;
+    const auto renderCard = [&](int pos, int tick, bool animWholeVideo, bool foreignCaption) {
+      Image f(W, V, kDarkBg);
+      for (int c = 0; c < 4; ++c)
+        paintCard(f, pos, c, topBarH + c * stride, cardH, cardX0, cardX1, tick);
+      if (animWholeVideo) {
+        // Animate the whole video viewport of Card 0 so storeUnexp fires.
+        const int y0 = std::max(0, topBarH - pos + 8);
+        const int y1 = std::min(V, topBarH - pos + cardH - 64);
+        Rng vrng(99001 + uint64_t(tick) * 7919);
+        for (int y = y0; y < y1; y += 8) drawTextLine(f, y, cardX0 + 8, cardX1 - 44, vrng, 0xE0C880u);
+      }
+      if (foreignCaption) {
+        // Alter ~12% of the remaining static caption/action area on Card 0 so
+        // cellsKept lands around ~0.88 (above the old 0.85, below recoverCells 0.95).
+        const int yBase = topBarH - pos + cardH - 56;
+        for (int y = std::max(0, yBase); y < std::min(V, yBase + 44); ++y)
+          for (int x = cardX0 + 16; x < cardX0 + 260; ++x)
+            f.at(x, y) = ((x + y) & 2) ? 0xF0D040u : 0x301848u;
+      }
+      return f;
+    };
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    int wrong = 0;
+    bool wasLost = false;
+    int tick = 0;
+    // Store Card 0 while paused (tick = 0) so no bands are marked dynamic yet.
+    for (int p : {0, 40, 80, 120}) {
+      const TrackResult t = tracker.addFrame(renderCard(p, 0, false, false).view(), {}, int64_t(tick++) * 16);
+      if (t.status == TrackStatus::Placed && t.position != p) ++wrong;
+    }
+    for (int k = 0; k < 5; ++k) {
+      const int curTick = tick++;
+      const TrackResult t = tracker.addFrame(renderCard(1900 + k * 20, curTick, false, false).view(), {}, int64_t(curTick) * 16);
+      if (t.state == TrackState::Lost) wasLost = true;
+    }
+    tick += 30;
+    int foreignPlaced = 0;
+    for (int k = 0; k < 4; ++k) {
+      const int curTick = tick++;
+      const TrackResult t = tracker.addFrame(renderCard(60, curTick, true, true).view(), {}, int64_t(curTick) * 16);
+      if (t.status == TrackStatus::Placed) ++foreignPlaced;
+    }
+    report("Lost refuses near-match foreign animated card (~88% caption overlap)",
+           wasLost && foreignPlaced == 0 && wrong == 0,
+           fmt("wasLost %d, foreignPlaced %d/4, wrong %d", int(wasLost), foreignPlaced, wrong));
+  }
 }
 
 int main() {

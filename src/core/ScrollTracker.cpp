@@ -1719,17 +1719,23 @@ bool ScrollTracker::repeatingMatch(const Signature& cur, const Candidate& c) con
   const int H = cur.h, B = cur.bands;
   const unsigned tol = unsigned(opts_.cellTolerance);
   for (int s = 6; s <= 48; s += 2) {
+    const int s2 = s / 2;
+    const int s3 = std::max(2, s / 3);
     unsigned agree = 0, inf = 0;
     for (int y = 0; y + s < H; y += 2) {
       const size_t t0 = size_t(y / kTileRows) * size_t(B);
       const size_t t1 = size_t((y + s) / kTileRows) * size_t(B);
       const uint16_t *ca = cur.cellRow(y), *cb = cur.cellRow(y + s);
+      const uint16_t *cm2 = cur.cellRow(y + s2), *cm3 = cur.cellRow(y + s3);
       const uint16_t *ta = cur.cellTexRow(y), *tb = cur.cellTexRow(y + s);
       for (int k = 0; k < B; ++k) {
         if (t0 + size_t(k) >= c.moving.size() || c.moving[t0 + size_t(k)] != 1) continue;
         if (t1 + size_t(k) >= c.moving.size() || c.moving[t1 + size_t(k)] != 1) continue;
         for (int col = cur.bandLo[size_t(k)]; col < cur.bandLo[size_t(k) + 1]; ++col) {
           if (!(ta[col] | tb[col])) continue;
+          // Ignore vertically constant edges (card borders, vertical rules):
+          // genuine vertical periodicity varies between y and y + s.
+          if (absDiff(ca[col], cm2[col]) <= tol && absDiff(ca[col], cm3[col]) <= tol) continue;
           ++inf;
           agree += absDiff(ca[col], cb[col]) <= tol;
         }
@@ -2405,6 +2411,7 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
   // segment, and membership does not expire after kAreaFrames while scrolling
   // back and forth.
   std::vector<uint8_t> confirmedPage(stay.size(), 0);
+  std::vector<uint8_t> boxedByPinned(stay.size(), 0);
   for (int c = 0; c < C; ++c)
     for (int r = 0; r < blockRowCount_;) {
       const auto stuck = [&](int rr) {
@@ -2417,10 +2424,14 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
       }
       int e = r;
       int movedBlocks = 0;
+      bool anyMoved = false;
       for (; e < blockRowCount_ && !stuck(e); ++e) {
         const size_t idx = size_t(e) * C + c;
+        if (pageMoved_[idx] != 0) anyMoved = true;
         movedBlocks += pageMoved_[idx] != 0 && !isWand(idx);
       }
+      if (!anyMoved && r > 0 && pinned_[size_t(r - 1) * C + c] && e < blockRowCount_ && pinned_[size_t(e) * C + c])
+        for (int k = r; k < e; ++k) boxedByPinned[size_t(k) * C + c] = 1;
       if (movedBlocks >= 2)
         for (int k = r; k < e; ++k) confirmedPage[size_t(k) * C + c] = 1;
       r = e;
@@ -2429,8 +2440,21 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
   // an in-page video's boundary can only remain at the same viewport block
   // row while the page stays within ~2 block rows of where that boundary first
   // appeared there, whereas a viewport-fixed animated player or bottom ad
-  // keeps the same boundary block row beside cleanly moving text across
-  // >= 3 block rows of net page movement (#1537).
+  // keeps the same boundary block row beside cleanly moving text (even across
+  // plain padding blocks) across >= 3 block rows of net page movement (#1537).
+  const auto hasMovingAcrossPlain = [&](int br0, int c, int dir) {
+    constexpr int kMaxPlainPadBlocks = 6;
+    for (int step = 1; step <= kMaxPlainPadBlocks; ++step) {
+      const int nbr = br0 + dir * step;
+      if (nbr < 0 || nbr >= blockRowCount_) return false;
+      const size_t ni = size_t(nbr) * C + size_t(c);
+      if (pinned_[ni] || closed_[ni] || ghost_[ni] || excl_[ni]) return false;
+      if (astray[ni] != 0) return false;
+      if (move[ni] >= 3) return true;
+      if (stay[ni] != 0) return false;
+    }
+    return false;
+  };
   const long long newPos = lastPos_ + d;
   for (size_t i = 0; i < stay.size(); ++i) {
     if (excl_[i] || ghost_[i]) {
@@ -2440,15 +2464,8 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
     }
     const unsigned s = stay[i], m = move[i], x = astray[i];
     if (x >= 3 && m == 0 && s < x) {
-      const int br = int(i) / C;
-      const bool aboveMoving = br > 0 && astray[i - size_t(C)] == 0 &&
-                               (move[i - size_t(C)] >= 3 ||
-                                (br > 1 && astray[i - size_t(2 * C)] == 0 && move[i - size_t(2 * C)] >= 3));
-      const bool belowMoving =
-          br + 1 < blockRowCount_ && astray[i + size_t(C)] == 0 &&
-          (move[i + size_t(C)] >= 3 ||
-           (br + 2 < blockRowCount_ && astray[i + size_t(2 * C)] == 0 && move[i + size_t(2 * C)] >= 3));
-      if (aboveMoving || belowMoving) {
+      const int br = int(i) / C, c = int(i) % C;
+      if (hasMovingAcrossPlain(br, c, -1) || hasMovingAcrossPlain(br, c, 1)) {
         if (wanderingEdge_[i] == 0) wanderingEdgePos_[i] = lastPos_;
         wanderingEdge_[i] = uint8_t(std::min(255, int(wanderingEdge_[i]) + 1));
       } else {
@@ -2464,6 +2481,7 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
   // whose edge stayed fixed across >= 3 block rows of page travel as a fixed
   // overlay so it does not inherit scrolling-page membership.
   std::vector<uint8_t> fixedOverlay(stay.size(), 0);
+  std::vector<uint8_t> compactWand(stay.size(), 0);
   {
     const long long minFixedTravel = 3LL * opts_.blockRows;
     std::vector<uint8_t> seenW(stay.size(), 0);
@@ -2474,10 +2492,13 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
       comp.clear();
       comp.push_back(start);
       int fixedEdges = 0;
+      int minBr = int(start) / C, maxBr = minBr;
       for (size_t head = 0; head < comp.size(); ++head) {
         const size_t curI = comp[head];
         fixedEdges += wanderingEdge_[curI] >= 2 && std::llabs(newPos - wanderingEdgePos_[curI]) >= minFixedTravel;
         const int br = int(curI) / C, c = int(curI) % C;
+        minBr = std::min(minBr, br);
+        maxBr = std::max(maxBr, br);
         const auto visit = [&](int nbr, int nc) {
           if (nbr < 0 || nbr >= blockRowCount_ || nc < 0 || nc >= C) return;
           const size_t ni = size_t(nbr) * C + size_t(nc);
@@ -2492,6 +2513,8 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
       }
       if (fixedEdges >= 2)
         for (size_t idx : comp) fixedOverlay[idx] = 1;
+      if (2 * (maxBr - minBr + 1) * opts_.blockRows < height_)
+        for (size_t idx : comp) compactWand[idx] = 1;
     }
   }
   // Carry confirmed page membership across the same 4-connected wandering
@@ -2550,8 +2573,8 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
     // playing video (or stacked full-height video feed such as YouTube Shorts)
     // must never pin unless a stationary boundary against moving text proves a
     // fixed floating overlay (#1537, #2510).
-    if (x >= 3 && m == 0 && s < x && (fixedOverlay[i] || !blockOnDynPage(i))) {
-      if (fixedOverlay[i]) {
+    if (x >= 3 && m == 0 && s < x && (fixedOverlay[i] || boxedByPinned[i] || !blockOnDynPage(i))) {
+      if (fixedOverlay[i] || boxedByPinned[i]) {
         wanderingPage_[i] = 0;
       } else if (wandering_[i] == 0) {
         wanderingPage_[i] = confirmedPage[i];
@@ -2566,11 +2589,12 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
         wanderingMaxPos_[i] = std::max({wanderingMaxPos_[i], lastPos_, newPos});
       }
       wandering_[i] = uint8_t(std::min(255, wandering_[i] + 1));
-      if (wandering_[i] >= 3 && !wanderingPage_[i] && !pinned_[i]) {
+      const long long span = wanderingMaxPos_[i] - wanderingMinPos_[i];
+      if (wandering_[i] >= 3 && (!wanderingPage_[i] || (compactWand[i] && span >= height_)) && !pinned_[i]) {
         pinned_[i] = 1;
         changed = true;
       }
-    } else if (m >= 3 || (!fixedOverlay[i] && blockOnDynPage(i))) {
+    } else if (m >= 3 || (!fixedOverlay[i] && !boxedByPinned[i] && blockOnDynPage(i))) {
       wandering_[i] = wanderingPage_[i] = wanderingEdge_[i] = 0;
       wanderingMinPos_[i] = wanderingMaxPos_[i] = wanderingEdgePos_[i] = 0;
     }
@@ -5328,13 +5352,18 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       fp = decide(found, expected, uncertainty, hinted, &fb, &fw, &storeUnexp);
     }
     // Recovering onto a playing video (>50% of card changed since stored):
-    // when the image lookup found a unique strong match rejected only by
-    // unexplained tiles, either mark the changing bands dynamic immediately
-    // against a known previous frame or record refusedKnown for the next frame
-    // (#2510, keeping #1795's known-place guard intact).
-    if (fp < 0 && storeUnexp >= 0 && found[size_t(storeUnexp)].cellsKept >= 0.85) {
-      const long long fpos = lastPos_ + found[size_t(storeUnexp)].d;
-      if (!lookAlike(cur, fpos, {})) {
+    // when the image lookup found a unique match that meets the strict
+    // recovery identity bar (`recoverCells` on both cells and bands, >= 1/3
+    // stored overlap, non-repeating) and was rejected only by unexplained
+    // tiles, either mark the changing bands dynamic immediately against a known
+    // previous frame or record refusedKnown for the next frame (#2510, keeping
+    // #1795's known-place guard intact).
+    if (fp < 0 && storeUnexp >= 0) {
+      const Candidate& uc = found[size_t(storeUnexp)];
+      const long long fpos = lastPos_ + uc.d;
+      const long long inside = std::min(bottom_, fpos + height_) - std::max(top_, fpos);
+      if (uc.cellsKept >= opts_.recoverCells && uc.bandsKept >= opts_.recoverCells &&
+          3 * inside >= height_ && !repeatingMatch(cur, uc) && !lookAlike(cur, fpos, {})) {
         if (prevHasPos_ && prevSig() && !prevViewMoved_ && (state_ != TrackState::Lost || prevPlaceKnown_) &&
             observeOnce(cur, *prevSig(), fpos, prevPos_, &found, storeUnexp, true)) {
           refreshRefIncl(lastPos_);
