@@ -33,7 +33,6 @@ std::optional<int> compareVersions(const QString& left,const QString& right) {
  const auto a=parseReleaseVersion(left),b=parseReleaseVersion(right);if(!a||!b)return std::nullopt;
  return a->key<b->key?-1:b->key<a->key?1:0;
 }
-namespace {
 // base (or the variable that replaces it) plus path: an https URL, or http on
 // a loopback address, without query, fragment or user information.
 QUrl located(const char* variable,const QString& defaultBase,const QString& path,const QString& code,Error& error) {
@@ -46,6 +45,7 @@ QUrl located(const char* variable,const QString& defaultBase,const QString& path
  }
  return url;
 }
+namespace {
 const QRegularExpression& safeFileName() {static const QRegularExpression name(R"(^[A-Za-z0-9][A-Za-z0-9._+~-]{0,199}$)");return name;}
 QUrl releaseFile(const char* variable,const QString& base,const QString& tag,const QString& name,Error& error) {
  const auto version=tag.startsWith('v')?parseReleaseVersion(tag.mid(1)):std::nullopt;

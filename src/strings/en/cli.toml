@@ -672,3 +672,15 @@ context = "putgd-cli update install refusal for a channel switch: channel is sta
 [cli.ocr_model_download.simulated_publication_failure]
 text = "Simulated publication failure before atomic swap."
 context = "Error a test build option forces while installing the PaddleOCR model, to test recovery."
+
+[cli.version_count_send.the_version_count_is_not]
+text = "The version count isn't in the form this version sends."
+context = "putgd-cli --send-version-count refusal: the body is not version plus the five booleans."
+
+[cli.version_count_send.app_put_gd_did_not]
+text = "app.put.gd didn't accept the version count. put.gd tries again within the hour."
+context = "putgd-cli --send-version-count failure: network error or a non-2xx answer. Logged only, never shown in a window."
+
+[cli.version_count_send.this_build_or_session_does]
+text = "This build or session doesn't send the version count."
+context = "putgd-cli --send-version-count refusal: PUTGD_VERSION_COUNT=OFF or PUTGD_UPDATE_CHECK=OFF at build time, an untagged build, PUTGD_VERSION_COUNT=0 in the environment, or /etc/putgd/version-count-off."

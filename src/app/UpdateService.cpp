@@ -129,7 +129,7 @@ QJsonObject UpdateService::status() const {
   {"enabled",enabled()},{"supported",build_.supported},{"reason",build_.reason.isEmpty()?QJsonValue():QJsonValue(build_.reason)},
   {"notifies",notifies(offered)},{"action",offered.isEmpty()?QJsonValue():QJsonValue(offered)},{"checking",bool(process_)},{"attemptedAt",isoTime(attemptedAt_)},{"checkedAt",current?isoTime(checkedAt_):QJsonValue()},
   {"nextCheckAt",isoTime(nextAt_)},{"result",current?QJsonValue(result):QJsonValue()},{"error",error_.isEmpty()?QJsonValue():QJsonValue(error_)},
-  {"install",installStatus()}};
+  {"install",installStatus()},{"versionCount",versionCountStatus_?QJsonValue(versionCountStatus_()):QJsonValue()}};
 }
 QString UpdateService::installUnavailable() const {
  if(build_.target!="appimage")return "not_appimage";

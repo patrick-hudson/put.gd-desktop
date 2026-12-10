@@ -112,6 +112,9 @@ struct Settings {
     // feed of this build's channel ("build") or a chosen one.
     bool checkForUpdates = true;
     QString updateChannel = "build";
+    // preferences.updates.versionCount: the anonymous version count, once a
+    // day, the version and five booleans (VersionCountService).
+    bool sendVersionCount = true;
     // preferences.fileManagerFolders (#1105): a folder chosen in a file manager's
     // "Upload with put.gd" uploads as one .zip ("zip", default) or file by file ("files").
     QString fileManagerFolders = "zip";

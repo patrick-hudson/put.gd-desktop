@@ -185,7 +185,8 @@ except (ProcessLookupError,FileNotFoundError):pass
         target = self.ctx.target
         self.ctx.wait(lambda: self.ctx.shell('test ! -e '+shlex.quote(target.socket))['returncode']==0,
                       'private resident releases socket before relaunch', timeout=15)
-        env = ' '.join(shlex.quote(k+'='+v) for k,v in self._environment.items())
+        # No lab resident may add to the public version count, whatever the fixture sets.
+        env = ' '.join(shlex.quote(k+'='+v) for k,v in {**self._environment, 'PUTGD_VERSION_COUNT': '0'}.items())
         log = self.root+'/resident.log' if self._environment else target.root+'/app.log'
         command = 'nohup env '+env+' '+shlex.quote(target.app_executable)+' --background >> '+shlex.quote(log)+' 2>&1 < /dev/null &'
         if self.ctx.shell(command)['returncode']:

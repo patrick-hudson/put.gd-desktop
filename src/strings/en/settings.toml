@@ -7548,3 +7548,23 @@ context = "Settings' Resources page: the unit beside the largest image size, and
 text = "%{browser} (Snap)"
 params = {browser = "string"}
 context = "Imgur's browser picker: a browser installed as a Snap; browser is its name (\"Firefox\")."
+
+[settings.settings_window.version_count]
+text = "Version count"
+context = "Settings → General → Updates: row label for the anonymous version count switch."
+
+[settings.settings_window.send_an_anonymous_version_count]
+text = "Send an anonymous version count"
+context = "Settings → General → Updates: the checkbox that turns the daily anonymous version count on or off."
+
+[settings.settings_window.what_the_count_sends]
+text = "What the count sends"
+context = "Settings → General → Updates: disclosure button that shows exactly what the version count sends."
+
+[settings.settings_window.once_a_day_posts_this_version]
+text = "Once a day, sends app.put.gd this put.gd version and five yes-or-no answers: first this week, first this month, first ever, updated since the last count, and counted last month. No ID, settings, system, desktop or language details are sent. app.put.gd adds them to the public totals at app.put.gd/versions and keeps no request or IP address."
+context = "Settings → General → Updates: the full list of what the version count sends, shown under What the count sends."
+
+[settings.settings_window.sends_app_put_gd_this]
+text = "Sends app.put.gd this version once a day for the public totals at app.put.gd/versions (default: on). Nothing that identifies you or this computer is sent."
+context = "Settings help text for the anonymous version count switch."

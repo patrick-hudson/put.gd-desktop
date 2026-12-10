@@ -38,6 +38,10 @@ std::optional<int> compareVersions(const QString& left,const QString& right);
 // the https://app.put.gd/update/v1/ prefix, for tests and the lab: an https URL,
 // or http only on a loopback address.
 QUrl feedUrl(const QString& channel,Error&);
+// defaultBase plus path, or the base the environment variable names instead:
+// an https URL, or http only on a loopback address, with no query, fragment
+// or user information. Sets error (with code) when the result is not that.
+QUrl located(const char* variable,const QString& defaultBase,const QString& path,const QString& code,Error& error);
 // One file of release TAG (#293 phase 3): the GitHub release download
 // https://github.com/patrick-hudson/put.gd-desktop/releases/download/<tag>/<name>,
 // or the signer's copy at https://pkg.put.gd/releases/<tag>/<name>, whose URL

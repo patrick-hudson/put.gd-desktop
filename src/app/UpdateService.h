@@ -73,6 +73,8 @@ public:
  // running), or empty.
  void setBusy(std::function<QString()> busy) {busy_=std::move(busy);}
  void setQuit(std::function<void()> quit) {quit_=std::move(quit);}
+ // status()["versionCount"]: the anonymous version count's state, for Settings and update.status.
+ void setVersionCountStatus(std::function<QJsonObject()> status) {versionCountStatus_=std::move(status);}
  // Test seams.
  void setClock(std::function<QDateTime()> clock) {clock_=std::move(clock);}
  void setRandom(std::function<qint64(qint64,qint64)> random) {random_=std::move(random);}
@@ -133,5 +135,6 @@ private:
  std::function<QString()> busy_;
  std::function<void()> quit_;
  std::function<bool(qint64,const QString&)> restarter_;
+ std::function<QJsonObject()> versionCountStatus_;
 };
 }

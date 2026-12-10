@@ -38,7 +38,8 @@ def start_resident(driver, build, label=None, env=None, no_notifications=False):
     """
     if driver.socket.exists():
         raise RunError('%s exists: another put.gd resident owns this session' % driver.socket)
-    driver.resident = subprocess.Popen(build.launcher, env=env or driver.env, stdin=subprocess.DEVNULL,
+    # No lab resident may add to the public version count.
+    driver.resident = subprocess.Popen(build.launcher, env={**(env or driver.env), 'PUTGD_VERSION_COUNT': '0'}, stdin=subprocess.DEVNULL,
                                        stdout=open(driver.run / 'logs' / ('resident-%s.log' % (label or build.label)), 'a'),
                                        stderr=subprocess.STDOUT, start_new_session=True)
     deadline = time.monotonic() + 60

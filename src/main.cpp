@@ -20,6 +20,7 @@
 #include "storage/uguu/UguuProvider.h"
 #include "storage/catbox/CatboxProvider.h"
 #include "storage/proton/ProtonProvider.h"
+#include "app/VersionCountService.h"
 #include "app/LocalServer.h"
 #include "app/DiagnosticsBundle.h"
 #include "app/LogService.h"
@@ -294,6 +295,8 @@ int main(int argc,char* argv[]) {
  auto litterboxHost=std::make_shared<putgd::CatboxProvider>(credentials,putgd::catbox::litterboxId);providers.add(putgd::catbox::litterboxId,litterboxHost);
  // Imgur: through the user's own browser, one helper (and one browser) per request.
  auto imgur=std::make_shared<putgd::ImgurProvider>();providers.add(putgd::imgur::providerId,imgur);
+ // An install whose settings predate this run is not counted as new (VersionCountService).
+ const bool olderInstall=QFileInfo::exists(locations.configPath());
  putgd::SettingsService settings(locations.configPath(),[&providers](const auto& id,const auto& value) {return providers.validate(id,value);},nullptr,[&providers](const auto& id,const auto& value){return providers.validateCredentials(id,value);},[&providers](const auto& id,const auto& value){return providers.validateStored(id,value);});
  auto gdriveProfilesMutex=std::make_shared<std::mutex>();
  auto gdriveProfiles=std::make_shared<QJsonArray>();
@@ -466,6 +469,9 @@ int main(int argc,char* argv[]) {
  putgd::DiagnosticsBundles bundles(operations,stateRoot);server.setDiagnosticsBundles(&bundles);
  // The daily update check runs putgd-cli as a child (#293); this process never loads TLS for it.
  putgd::UpdateService updates(settings,stateRoot,QDir(QCoreApplication::applicationDirPath()).filePath("putgd-cli"));server.setUpdateService(&updates);
+ // The anonymous version count, once a day through the same child; off in Settings, at build time or with PUTGD_VERSION_COUNT=0.
+ putgd::VersionCountService versionCount(settings,stateRoot,QDir(QCoreApplication::applicationDirPath()).filePath("putgd-cli"),olderInstall);
+ updates.setVersionCountStatus([&versionCount]{return versionCount.status();});
  // On-demand PaddleOCR model downloads run in putgd-cli (#2364); resident never loads QtNetwork or ORT.
  putgd::OcrModelService ocrModels(settings,QDir(QCoreApplication::applicationDirPath()).filePath("putgd-cli"));
  operations.setOcrModelService(&ocrModels);server.setOcrModelService(&ocrModels);
@@ -1111,6 +1117,7 @@ int main(int argc,char* argv[]) {
  QObject::connect(&updates,&putgd::UpdateService::changed,&tray,[&]{tray.setUpdateStatus(updates.status());});
  QObject::connect(&updates,&putgd::UpdateService::updateAvailable,&tray,&putgd::TrayController::notifyUpdate);
  updates.start();tray.setUpdateStatus(updates.status());
+ versionCount.start();
  ocrModels.start();
  const auto loginMutex=std::make_shared<std::mutex>();
  const auto loginGeneration=std::make_shared<std::atomic_ullong>(0);

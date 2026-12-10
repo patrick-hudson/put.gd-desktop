@@ -1,6 +1,7 @@
 #include <cstring>
 #include "OcrModelDownload.h"
 #include "UpdateCheck.h"
+#include "VersionCountSend.h"
 #include "UpdateInstall.h"
 #include "EncryptCommands.h"
 #include "SessionRequest.h"
@@ -72,6 +73,7 @@ int main(int argc,char** argv) {
  if(putgd::isOcrModelDownloadMode(argc,argv))return putgd::runOcrModelDownloadMode(argc,argv);
  if(putgd::isInstallMode(argc,argv))return putgd::runInstallMode(argc,argv);
  if(putgd::isUpdateMode(argc,argv))return putgd::runUpdateMode(argc,argv);
+ if(putgd::isVersionCountMode(argc,argv))return putgd::runVersionCountMode(argc,argv);
  // Encrypted links (#2079): the resident's encrypting helper, and open, upload and the Test probe.
  if(putgd::encrypt::isEncryptJob(argc,argv))return putgd::encrypt::runEncryptJob();
  if(putgd::cli::isEncryptCommand(argc,argv))return putgd::cli::runEncryptCommand(argc,argv);

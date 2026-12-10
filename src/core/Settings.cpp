@@ -576,11 +576,12 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
             return invalid("/preferences/diagnostics", putgd::strings::core::settings::diagnostics_preferences_hold_debuglogging_an());
     }
     if (preferences.contains("updates")) {
-        // #293: both keys optional; check defaults to true, channel to "build".
+        // #293: every key optional; check and versionCount default to true, channel to "build".
         const auto updates = preferences["updates"].toObject();
         QStringList updateKeys;
-        for (const auto* optional : {"check", "channel"}) if (updates.contains(optional)) updateKeys.append(optional);
+        for (const auto* optional : {"check", "channel", "versionCount"}) if (updates.contains(optional)) updateKeys.append(optional);
         if (!preferences["updates"].isObject() || !keys(updates, updateKeys) || (updates.contains("check") && !updates["check"].isBool()) ||
+            (updates.contains("versionCount") && !updates["versionCount"].isBool()) ||
             (updates.contains("channel") && !choice(updates["channel"], {"build", "stable", "nightly"})))
             return invalid("/preferences/updates", putgd::strings::core::settings::updates_hold_an_optional_check());
     }
@@ -812,6 +813,7 @@ Settings Settings::fromValidated(const QJsonObject& original) {
     settings.unlockCredentialsAtStartup = doc["preferences"].toObject()["unlockCredentialsAtStartup"].toBool(true);
     settings.checkForUpdates = doc["preferences"].toObject()["updates"].toObject()["check"].toBool(true);
     settings.updateChannel = doc["preferences"].toObject()["updates"].toObject()["channel"].toString("build");
+    settings.sendVersionCount = doc["preferences"].toObject()["updates"].toObject()["versionCount"].toBool(true);
     settings.fileManagerFolders = doc["preferences"].toObject()["fileManagerFolders"].toString("zip");
     settings.fileManagerMenu = doc["preferences"].toObject()["fileManagerMenu"].toBool(true);
     for (const auto& color : doc["preferences"].toObject()["editorRecentColors"].toArray()) settings.editorRecentColors.append(color.toString());

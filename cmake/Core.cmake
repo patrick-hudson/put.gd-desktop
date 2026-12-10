@@ -32,7 +32,7 @@ add_library(putgd_core STATIC src/core/Settings.cpp src/core/SensitiveText.cpp s
   src/core/ClipboardPayload.cpp src/core/ArtifactStore.cpp src/core/ImageJob.cpp src/core/PosterJob.cpp src/core/TextJob.cpp src/core/PaddleModel.cpp src/core/LocalArchive.cpp src/core/EncryptJob.cpp
   src/core/UploadNaming.cpp src/core/StorageReceipt.cpp src/core/StorageProvider.cpp src/core/LinkFormat.cpp
   src/core/Operation.cpp src/core/HistoryStore.cpp src/core/SanitizedPng.cpp src/core/EditorJob.cpp src/core/HelperFiles.cpp src/core/RecordingModel.cpp src/core/KeptSpans.cpp
-  src/core/ReleaseLink.cpp src/core/Update.cpp src/core/SystemUpdates.cpp src/core/Distribution.cpp src/core/ZipWriter.cpp src/core/FolderZip.cpp
+  src/core/ReleaseLink.cpp src/core/Update.cpp src/core/VersionCount.cpp src/core/SystemUpdates.cpp src/core/Distribution.cpp src/core/ZipWriter.cpp src/core/FolderZip.cpp
   src/core/HostEnvironment.cpp src/core/QrImage.cpp src/core/qrcodegen/qrcodegen.cpp)
 set_target_properties(putgd_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # Nayuki's QR Code generator v1.8.0 (MIT), vendored unmodified for History's
@@ -60,9 +60,18 @@ if(PUTGD_UPDATE_CHECK)
 else()
   set(putgd_update_check_built 0)
 endif()
+# The anonymous version count (app.put.gd/versions): tagged package builds
+# send their version once a day unless the user turns it off. A build that may
+# not check for updates never sends it either.
+option(PUTGD_VERSION_COUNT "Let tagged package builds send app.put.gd an anonymous version count once a day" ON)
+if(PUTGD_UPDATE_CHECK AND PUTGD_VERSION_COUNT)
+  set(putgd_version_count_built 1)
+else()
+  set(putgd_version_count_built 0)
+endif()
 set_source_files_properties(src/core/PaddleModel.cpp PROPERTIES COMPILE_DEFINITIONS "PUTGD_INSTALL_LIBDIR=\"${CMAKE_INSTALL_LIBDIR}\"")
 set_source_files_properties(src/core/Distribution.cpp PROPERTIES COMPILE_DEFINITIONS
-  "PUTGD_PACKAGE_TARGET_NAME=\"${PUTGD_PACKAGE_TARGET}\";PUTGD_UPDATE_CHECK_BUILT=${putgd_update_check_built};PUTGD_PACKAGE_REPOSITORY=\"${PUTGD_PACKAGE_REPOSITORY_URL}\"")
+  "PUTGD_PACKAGE_TARGET_NAME=\"${PUTGD_PACKAGE_TARGET}\";PUTGD_UPDATE_CHECK_BUILT=${putgd_update_check_built};PUTGD_VERSION_COUNT_BUILT=${putgd_version_count_built};PUTGD_PACKAGE_REPOSITORY=\"${PUTGD_PACKAGE_REPOSITORY_URL}\"")
 target_include_directories(putgd_core PUBLIC src)
 target_link_libraries(putgd_core PUBLIC putgd_build_options putgd_build_identity putgd_log putgd_strings putgd_text_protocol putgd_capture_style Qt6::Core Qt6::Gui Qt6::Sql PRIVATE putgd_ui_control)
 # The streaming folder zip writer (#1105) deflates through zlib directly.
