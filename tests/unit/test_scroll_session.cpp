@@ -1363,16 +1363,18 @@ void testSnapVideoSession() {
                outH, marginDoc.h, st.toTopSteps));
   }
 
-  // Regression for Sol S1 round 2 (#2510): a viewport-height playing video
+  // Regression for Sol S1 rounds 2–3 (#2510): a viewport-height playing video
   // filling the entire scrolling column beside an independent textured static
-  // sidebar leaves zero unmasked scrolling evidence; fromTop must never mask
-  // the whole scrolling column and falsely prove topReached partway down.
-  {
+  // sidebar (both plain and with a blinking sidebar badge) leaves zero unmasked
+  // scrolling evidence in the video columns; fromTop must never pool evidence
+  // from the sidebar column or falsely prove topReached partway down.
+  for (const bool sidebarBadge : {false, true}) {
     struct FullHeightVideoSidebarFrames final : putgd::record::RunFrames {
       FakeApp& app;
+      bool badge;
       Image buf;
       int tick = 0;
-      explicit FullHeightVideoSidebarFrames(FakeApp& a) : app(a), buf(W, H) {}
+      FullHeightVideoSidebarFrames(FakeApp& a, bool b) : app(a), badge(b), buf(W, H) {}
       std::optional<putgd::record::RunFrame> wrap(std::optional<putgd::record::RunFrame> f) {
         if (!f) return std::nullopt;
         ++tick;
@@ -1385,10 +1387,16 @@ void testSnapVideoSession() {
             const uint32_t b = uint32_t(80 + ((y * 3 + tick * 13) % 140));
             buf.at(x, y) = (r << 16) | (g << 8) | b;
           }
-        // Independent textured static sidebar on the right [360, W) x [0, H).
+        // Independent textured static sidebar on the right [360, W) x [0, H),
+        // optionally with a small blinking badge in rows [160, 176).
         for (int y = 0; y < H; ++y) {
           const uint32_t col = ((y / 12) % 2) ? 0xD0D4DCu : 0x242830u;
           for (int x = 360; x < W; ++x) buf.at(x, y) = col;
+        }
+        if (badge) {
+          const uint32_t bcol = (tick % 2) ? 0xFF4040u : 0x2080FFu;
+          for (int y = 160; y < 176; ++y)
+            for (int x = 396; x < 428; ++x) buf.at(x, y) = bcol;
         }
         return putgd::record::RunFrame{buf.view(), f->timestampMs};
       }
@@ -1404,7 +1412,7 @@ void testSnapVideoSession() {
     as.frameIntervalMs = 30;
     as.startPos = 1800;
     FakeApp app(doc.img, ViewportSpec{W, H, 0, 0, 7}, as, clock);
-    FullHeightVideoSidebarFrames frames(app);
+    FullHeightVideoSidebarFrames frames(app, sidebarBadge);
     Spool spool(30000 + 2LL * H);
     SessionOptions so = options(true);
     so.fromTop = true;
@@ -1418,7 +1426,8 @@ void testSnapVideoSession() {
     ScrollSession session(app, frames, clock, spool.canvas, so);
     session.run(stop, discard);
     const SessionStats st = session.stats();
-    report("fromTop with full-height video + static sidebar never falsely proves top",
+    report(sidebarBadge ? "fromTop with full-height video + blinking sidebar badge never proves top"
+                        : "fromTop with full-height video + static sidebar never falsely proves top",
            !st.topReached,
            fmt("topReached %d, gaveUp '%s', toTopSteps %d", int(st.topReached), st.toTopGaveUp.c_str(), st.toTopSteps));
   }
