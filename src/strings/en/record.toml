@@ -1349,6 +1349,14 @@ text = "Cut"
 context = "User text from src/record/ReviewPanel.cpp."
 
 
+[record.review_panel.clear]
+text = "Clear"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.close_edits_list]
+text = "Close edits list (Esc)"
+context = "User text from src/record/ReviewPanel.cpp."
+
 [record.review_panel.del]
 text = "Del"
 context = "User text from src/record/ReviewPanel.cpp."
@@ -1356,6 +1364,68 @@ context = "User text from src/record/ReviewPanel.cpp."
 [record.review_panel.edits]
 text = "Edits"
 context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.edits_rail_title]
+text = "Edits · %{count}"
+params = {count = "int"}
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.radius_compact]
+text = "Radius: %{px} px"
+params = {px = "int"}
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.remove]
+text = "Remove"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.reset]
+text = "Reset"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.starts_go]
+text = "Starts →"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.ends_go]
+text = "Ends →"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.trim_starts_time]
+text = "Trim starts time"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.trim_ends_time]
+text = "Trim ends time"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.set_trim_start_to_playhead]
+text = "Set trim start to the playhead (I)"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.set_trim_end_to_playhead]
+text = "Set trim end to the playhead (O)"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.go_to_trim_start]
+text = "Go to trim start"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.go_to_trim_end]
+text = "Go to trim end"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.workbench_idle_select]
+text = "Select an edit on the timeline, or drag the filmstrip to select time"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.workbench_idle_shortcuts]
+text = "Drag the filmstrip to select time · C cut · I, O trim · X redact · B blur"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.at_playhead]
+text = "At playhead"
+context = "Compact button label in src/record/ReviewPanel.cpp when Set to playhead is too wide."
 
 [record.review_panel.edits_panel]
 text = "Edits panel"
@@ -1841,11 +1911,6 @@ context = "User text from src/record/ReviewWindow.cpp."
 text = "Project a…"
 context = "User text from src/record/ReviewWindow.cpp."
 
-[record.review_window.rec_playhead_excluded]
-text = "rec %{playhead} · excluded"
-params = {playhead = "string"}
-context = "User text from src/record/ReviewWindow.cpp."
-
 [record.review_window.recording_error]
 text = "Recording error"
 context = "User text from src/record/ReviewWindow.cpp."
@@ -2066,10 +2131,6 @@ context = "User text from src/record/ReviewWindow.cpp."
 text = "The discard confirmation is open; answer it first (keepReviewing or confirmDiscard)"
 context = "User text from src/record/ReviewWindow.cpp."
 
-[record.review_window.the_edits_panel_is_shown]
-text = "The Edits panel is shown beside the viewer at this window size; make the window smaller to fold it"
-context = "User text from src/record/ReviewWindow.cpp."
-
 [record.review_window.the_frame_at_the_playhead]
 text = "The frame at the playhead isn't shown yet. Try again once it is."
 context = "User text from src/record/ReviewWindow.cpp."
@@ -2175,9 +2236,50 @@ text = "Upload to %{label} instead"
 params = {label = "string"}
 context = "User text from src/record/ReviewWindow.cpp."
 
+[record.review_window.audio_unavailable_for_silent_format]
+text = "%{format} files are silent"
+params = {format = "string"}
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.cancel_export]
+text = "Cancel"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.cancel_export_tooltip]
+text = "Cancel export (keeps recording)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.edits_count]
+text = "Edits · %{count}"
+params = {count = "int"}
+context = "User text from src/record/ReviewWindow.cpp."
+
 [record.review_window.not_uploaded]
 text = "Not uploaded"
 context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.not_uploaded_estimated_size]
+text = "Not uploaded · ~%{size}"
+params = {size = "string"}
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.not_uploaded_size]
+text = "Not uploaded · %{size}"
+params = {size = "string"}
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.rec_playhead_excluded]
+text = "rec %{playhead} · excluded"
+params = {playhead = "string"}
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.mp4_h264]
+text = "MP4 (H.264)"
+context = "Closed format selector label in src/record/ReviewWindow.cpp."
+
+[record.review_window.mp4_h265]
+text = "MP4 (H.265)"
+context = "Closed format selector label in src/record/ReviewWindow.cpp."
 
 [record.review_window.use_mp4_h_264]
 text = "Use MP4 (H.264)"

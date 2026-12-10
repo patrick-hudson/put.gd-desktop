@@ -518,12 +518,17 @@ src/record/RecordingPipeline.cpp	a54b6caa0c038c3b6720d5fcb792118e6e58ad42	GStrea
 src/record/RecordingPipeline.cpp	b3e3f52cac3c70af21bba4765010b18f9b0df791	GStreamer pipeline description syntax, not prose: " provide-clock=false stream-properties=\"%1\""
 src/record/RecordingPipeline.cpp	b80a1d50664f61e3ec4191bb263813e9140a3027	GStreamer pipeline description syntax, not prose: " ! queue name=asq max-size-buffers=0 max-size-bytes=0 max-size-time=1000000000 
 src/record/RecordingPipeline.cpp	c2dc818547ceec6f4ab2e7b1fa29ee5d44e310e6	GStreamer pipeline description syntax, not prose: " ! queue name=eq max-size-buffers=3 max-size-bytes=0 max-size-time=0"
-src/record/ReviewPanel.cpp	250574bc5bb35f9d4008da410c3bd9aed58aa7a3	object name part (reviewPanelUntil, reviewPanelShowsFromPlayhead), not shown: "Playhead"	2
+src/record/ReviewPanel.cpp	0117691d0201f04aa02f586b774c190802d47d8c	Ui role name passed to Ui::label/Ui::role, not shown: "strong"	4
+src/record/ReviewPanel.cpp	250574bc5bb35f9d4008da410c3bd9aed58aa7a3	object name part (reviewPanelUntil, reviewPanelShowsFromPlayhead), not shown: "Playhead"	5
 src/record/ReviewPanel.cpp	58bdb05d89f53f180c996b8f36a0691909770cca	Ui role name passed to Ui::label/Ui::role, not shown: "quiet"
+src/record/ReviewPanel.cpp	6c82e6dd86807ee3db07e3c82bec1ae1ce00b08b	object name part (reviewPanelTrimStartsTime, reviewPanelCutStartsTime, reviewPanelShowsFromTime), not shown: "Time"	3
 src/record/ReviewPanel.cpp	96bccd4681b2811517f04ddf85cc60014133fc95	Ui role name passed to Ui::label/Ui::role, not shown: "micro"
-src/record/ReviewPanel.cpp	96bdb66ba4b3ac136518a8cd97f62b29e7f12c09	object name part (reviewPanelUntil, reviewPanelShowsFromPlayhead), not shown: "Until"
-src/record/ReviewPanel.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	Ui role name passed to Ui::label/Ui::role, not shown: "meta"	5
+src/record/ReviewPanel.cpp	96bdb66ba4b3ac136518a8cd97f62b29e7f12c09	object name part (reviewPanelUntil, reviewPanelShowsFromPlayhead), not shown: "Until"	2
+src/record/ReviewPanel.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	Ui role name passed to Ui::label/Ui::role, not shown: "meta"	9
+src/record/ReviewPanel.cpp	e059fc6904f0a3146139802d09bc08d1c34f0e25	Ui role name passed to Ui::toolButton, not shown: "secondary"
+src/record/ReviewWindow.cpp	0117691d0201f04aa02f586b774c190802d47d8c	Ui role name passed to Ui::label/Ui::role, not shown: "strong"
 src/record/ReviewWindow.cpp	58bdb05d89f53f180c996b8f36a0691909770cca	Ui role name passed to Ui::label/Ui::role, not shown: "quiet"	2
+src/record/ReviewWindow.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	Ui role name passed to Ui::label/Ui::role, not shown: "meta"
 src/record/ReviewWindow.cpp	b9ec94b9f8a263503efb92cbda7aca8293a01ebd	format id compared with the config: "gif"
 src/record/ReviewWindow.cpp	c8e4c03eb1624a3f45fa309bc3603768e6bbfa19	base file name of a recording, for the destination's extension rules and the save dialog's default name: "recording."
 src/record/ReviewWindow.cpp	d016004473e0e58d7682856755147e33256bb813	external parser: libc's and FFmpeg's own error words (strerror), not put.gd text: "Permission denied"

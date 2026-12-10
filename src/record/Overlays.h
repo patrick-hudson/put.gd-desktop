@@ -235,6 +235,8 @@ private:
 // with %token% placeholders (and %INDICATORS% for the painted tick) becomes the
 // root's stylesheet, with a matching palette, and again on every scheme change.
 QString formatLabel(const QString& format, const QString& codec);
+QString formatTitle(const QString& format, const QString& codec);
+QString formatPurpose(const QString& format, const QString& codec);
 // Why to pick this output; shown as the combo item tooltip and in the review status.
 QString formatHint(const QString& format, const QString& codec);
 }

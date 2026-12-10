@@ -659,19 +659,19 @@ def edits_panel(ctx):
     ctx.expect(_drive(ctx, rid, 'viewerZoom', mode='actual')['viewer']['zoom'] == 'actual', 'viewerZoom actual shows 100 %')
     _drive(ctx, rid, 'viewerPan', dx=40, dy=0)
     ctx.expect(_drive(ctx, rid, 'viewerZoom', mode='fit')['viewer']['zoom'] == 'fit', 'viewerZoom fit restores Fit')
-    # Fold and unfold: below ~1180x720 the panel becomes the Edits overlay.
+    # Edits rail starts collapsed at every window size and opens/closes on demand.
     wide = _state(ctx, rid)['size']
     narrow = [1100, 700]
     _drive(ctx, rid, 'resize', width=narrow[0], height=narrow[1])
     ctx.wait(lambda: (s := _state(ctx, rid))['size'] == narrow and s['folded'],
-             'resize changes the window dimensions and folds the panel')
-    ctx.note('resize: 1100 × 700, Edits folded')
+             'resize changes the window dimensions with Edits rail collapsible')
+    ctx.note('resize: 1100 × 700, Edits rail collapsed')
     opened = _drive(ctx, rid, 'panel', open=True)
-    ctx.expect(opened['panel']['overlayOpen'], 'the Edits toggle opens the overlay')
+    ctx.expect(opened['panel']['overlayOpen'], 'the Edits toggle opens the Edits rail')
     _frame(ctx, 'overlay', None)
-    ctx.expect(not _drive(ctx, rid, 'panel', open=False)['panel']['overlayOpen'], 'the overlay closes')
+    ctx.expect(not _drive(ctx, rid, 'panel', open=False)['panel']['overlayOpen'], 'the Edits rail closes')
     _drive(ctx, rid, 'resize', width=wide[0], height=wide[1])
-    ctx.wait(lambda: not _state(ctx, rid)['folded'], 'the panel unfolds in a large window')
+    ctx.wait(lambda: _state(ctx, rid)['size'] == wide, 'resize restores the wide window')
 
 
 @recipe('review.wheel-lanes', 'review.timeline-zoom', needs=('recording',))

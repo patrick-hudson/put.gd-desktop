@@ -6,6 +6,7 @@
 #include "EffectiveAudio.h"
 #include "Filmstrip.h"
 #include "FilmstripTimeline.h"
+#include "FormatBox.h"
 #include "Overlays.h"
 #include "ReviewPanel.h"
 #include "core/DestinationRules.h"
@@ -19,6 +20,7 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -29,6 +31,7 @@
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QFrame>
+#include <QGridLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHideEvent>
@@ -40,12 +43,15 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QScreen>
 #include <QScrollArea>
 #include <QSet>
 #include <QShortcut>
+#include <QSignalBlocker>
+#include <QStackedWidget>
 #include <QThread>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -89,6 +95,11 @@ QString sharingName(const QString& mode, bool links) {
 }
 QString formatShort(const QString& format) {
     return format == "webm" ? QStringLiteral("WebM") : format == "webp" ? QStringLiteral("WebP") : format.toUpper();
+}
+QString formatClosedLabel(const QString& format, const QString& codec) {
+    if (format == "mp4" && codec == "h265") return putgd::strings::record::review_window::mp4_h265();
+    if (format == "mp4") return putgd::strings::record::review_window::mp4_h264();
+    return formatShort(format);
 }
 // Media overlays use fixed colours, not the app theme: they sit on captured
 // content, which is as likely pale as dark (visual language, Recording).
@@ -144,14 +155,15 @@ public:
     }
     static QString text() { return putgd::strings::record::review_window::preview_is_silent(); }
     QSize sizeHint() const override { return {glyph() + 6 + fontMetrics().horizontalAdvance(text()) + 2, fontMetrics().height()}; }
-    QSize minimumSizeHint() const override { return {glyph(), fontMetrics().height()}; }
+    QSize minimumSizeHint() const override { return {0, fontMetrics().height()}; }
 protected:
     void paintEvent(QPaintEvent*) override {
+        if (width() < sizeHint().width()) return;
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         const auto ink = Theme::current().textMuted;
         Ui::paintChromeGlyph(painter, QRectF(0, (height() - glyph()) / 2.0, glyph(), glyph()), "muted-speaker", ink);
-        if (width() >= sizeHint().width()) Ui::paintText(painter, QRectF(glyph() + 6, 0, width() - glyph() - 6, height()), text(), ink, font(), Qt::AlignLeft | Qt::AlignVCenter, Qt::ElideNone);
+        Ui::paintText(painter, QRectF(glyph() + 6, 0, width() - glyph() - 6, height()), text(), ink, font(), Qt::AlignLeft | Qt::AlignVCenter, Qt::ElideNone);
     }
 private:
     static int glyph() { return Ui::scaled(14); }
@@ -981,42 +993,22 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     frame->setContentsMargins(0, 0, 0, 0);
     frame->setSpacing(0);
 
-    // Title: "Review recording" · "Not uploaded".
+    // Band 1: Unified single top bar (Ui::WindowHeader::Density::Compact on CSD,
+    // or standalone reviewTools on SSD when PUTGD_SYSTEM_DECORATIONS=1).
     header_ = Ui::WindowHeader::install(this, frame, nullptr, Ui::WindowHeader::Density::Compact);
     header_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     header_->setAccessibleName(putgd::strings::record::review_window::review_recording());
     if (auto* brand = header_->findChild<Ui::ElidedLabel*>("brandName")) brand->setText(putgd::strings::record::review_window::review_recording());
-    auto* title = new QWidget(this);
-    title->setObjectName("reviewTitle");
-    auto* titleRow = new QHBoxLayout(title);
-    titleRow->setContentsMargins(0, 0, 0, 0);
-    titleRow->setSpacing(reviewSpace(Ui::Space::m));
-    auto* name = new QLabel(putgd::strings::record::review_window::review_recording(), title);
-    name->setObjectName("reviewTitleName");
-    name->setFont(Ui::font(Ui::Type::body, true));
-    auto* draft = new QLabel(putgd::strings::record::review_window::not_uploaded(), title);
-    draft->setObjectName("draftState");
-    Ui::role(draft, "meta");
-    titleRow->addWidget(name);
-    titleRow->addWidget(draft);
-    titleRow->addStretch(1);
-    if (Ui::WindowHeader::customFrame()) header_->setLeading(title);
-    else {
-        // The desktop's frame names the window; the state still shows.
-        title->setFixedHeight(std::max(40, title->fontMetrics().height() + 16));
-        titleRow->setContentsMargins(reviewSpace(Ui::Space::l), 0, reviewSpace(Ui::Space::l), 0);
-        frame->addWidget(title);
-    }
 
-    // Tool row: the image editor's tools and keys.
-    toolRow_ = new Ui::Surface("bg", Qt::BottomEdge, this);
+    const bool customChrome = Ui::WindowHeader::customFrame();
+    toolRow_ = customChrome ? new QWidget(header_) : static_cast<QWidget*>(new Ui::Surface("bg", Qt::BottomEdge, this));
     toolRow_->setObjectName("reviewTools");
-    toolRow_->setFixedHeight(toolRowHeight(this));
+    if (!customChrome) toolRow_->setFixedHeight(toolRowHeight(this));
     auto* tools = new QHBoxLayout(toolRow_);
-    tools->setContentsMargins(reviewSpace(Ui::Space::m), 0, reviewSpace(Ui::Space::m), 0);
+    tools->setContentsMargins(customChrome ? 0 : reviewSpace(Ui::Space::m), 0, customChrome ? reviewSpace(Ui::Space::xs) : reviewSpace(Ui::Space::m), 0);
     tools->setSpacing(reviewSpace(Ui::Space::xs));
     auto tool = [this](const QString& text, const char* glyph, const QString& name, const QString& tip, QWidget* parent) {
-        auto* button = Ui::toolButton(text, QString::fromLatin1(glyph), "quiet", parent);
+        auto* button = Ui::toolButton(text, glyph ? QString::fromLatin1(glyph) : QString(), "quiet", parent);
         button->setAccessibleName(name);
         button->setToolTip(tip);
         button->setIconSize(QSize(Ui::scaled(Ui::Metric::icon), Ui::scaled(Ui::Metric::icon)));
@@ -1027,7 +1019,21 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
         Ui::focusTooltips(button);
         return button;
     };
-    select_ = tool({}, "select", putgd::strings::record::review_window::select(), putgd::strings::record::review_window::select_v(), toolRow_);
+    auto separator = [this, tools](QWidget* parent) {
+        auto* line = Ui::rule(parent, Qt::Vertical);
+        line->setFixedHeight(Ui::scaled(20));
+        tools->addSpacing(reviewSpace(Ui::Space::xs));
+        tools->addWidget(line, 0, Qt::AlignVCenter);
+        tools->addSpacing(reviewSpace(Ui::Space::xs));
+    };
+    if (customChrome) {
+        auto* name = new QLabel(putgd::strings::record::review_window::review_recording(), toolRow_);
+        name->setObjectName("reviewTitleName");
+        name->setFont(Ui::font(Ui::Type::body, true));
+        tools->addWidget(name, 0, Qt::AlignVCenter);
+        separator(toolRow_);
+    }
+    select_ = tool(putgd::strings::record::review_window::select(), "select", putgd::strings::record::review_window::select(), putgd::strings::record::review_window::select_v(), toolRow_);
     select_->setObjectName("toolSelect");
     select_->setCheckable(true);
     cut_ = tool(putgd::strings::record::review_window::cut(), "cut", putgd::strings::record::review_window::cut(), putgd::strings::record::review_window::cut_selected_time_c(), toolRow_);
@@ -1042,31 +1048,30 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     undo_->setObjectName("toolUndo");
     redo_ = tool({}, "redo", putgd::strings::record::review_window::redo(), putgd::strings::record::review_window::redo_ctrl_shift_z(), toolRow_);
     redo_->setObjectName("toolRedo");
-    pictureZoom_ = tool(putgd::strings::record::review_window::fit_100(), nullptr, putgd::strings::record::review_window::picture_zoom(), putgd::strings::record::review_window::zoom_video(), toolRow_);
-    pictureZoom_->setObjectName("pictureZoom");
-    pictureZoom_->setPopupMode(QToolButton::InstantPopup);
-    auto* zoomMenu = new QMenu(pictureZoom_);
-    zoomMenu->setObjectName("pictureZoomMenu");
-    auto* fit = zoomMenu->addAction(Ui::icon("zoom-fit"), putgd::strings::record::review_window::fit());
-    auto* actual = zoomMenu->addAction(Ui::icon("zoom-actual"), QStringLiteral("100%"));
-    pictureZoom_->setMenu(zoomMenu);
-    editsToggle_ = tool(putgd::strings::record::review_window::edits(), "panel-right", putgd::strings::record::review_window::edits(), putgd::strings::record::review_window::show_edits_panel(), toolRow_);
-    editsToggle_->setObjectName("editsToggle");
-    editsToggle_->setCheckable(true);
-    editsToggle_->hide();
+    pictureZoomTrack_ = new Ui::SegmentTrack(toolRow_);
+    pictureZoomTrack_->setObjectName("pictureZoom");
+    pictureZoomTrack_->setAccessibleName(putgd::strings::record::review_window::picture_zoom());
+    pictureZoomTrack_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    pictureZoom_ = new QToolButton(pictureZoomTrack_);
+    pictureZoom_->setObjectName("pictureZoomFit");
+    pictureZoom_->setText(putgd::strings::record::review_window::fit_100());
+    pictureZoom_->setToolTip(putgd::strings::record::review_window::zoom_video());
+    pictureZoom_->setFocusPolicy(Qt::TabFocus);
+    pictureZoom_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    pictureZoomActual_ = new QToolButton(pictureZoomTrack_);
+    pictureZoomActual_->setObjectName("pictureZoomActual");
+    pictureZoomActual_->setText(QStringLiteral("100%"));
+    pictureZoomActual_->setToolTip(putgd::strings::record::review_window::zoom_video());
+    pictureZoomActual_->setFocusPolicy(Qt::TabFocus);
+    pictureZoomActual_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    pictureZoomTrack_->addButton(pictureZoom_);
+    pictureZoomTrack_->addButton(pictureZoomActual_);
+    pictureZoom_->setChecked(true);
     tools->addWidget(select_);
-    auto separator = [this, tools] {
-        auto* line = Ui::rule(toolRow_, Qt::Vertical);
-        line->setFixedHeight(Ui::scaled(20));
-        tools->addSpacing(reviewSpace(Ui::Space::xs));
-        tools->addWidget(line, 0, Qt::AlignVCenter);
-        tools->addSpacing(reviewSpace(Ui::Space::xs));
-    };
-    separator();
     tools->addWidget(cut_);
     tools->addWidget(redact_);
     tools->addWidget(blur_);
-    separator();
+    separator(toolRow_);
     tools->addWidget(undo_);
     tools->addWidget(redo_);
     // The row's free middle holds the placement prompt, the blur warning and a
@@ -1076,26 +1081,44 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     toolMessages_->setObjectName("toolMessages");
     toolMessages_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     auto* messages = new QHBoxLayout(toolMessages_);
-    messages->setContentsMargins(reviewSpace(Ui::Space::m), 0, reviewSpace(Ui::Space::m), 0);
+    messages->setContentsMargins(0, 0, 0, 0);
     messages->setSpacing(reviewSpace(Ui::Space::s));
     messages->addStretch(1);
     tools->addWidget(toolMessages_, 1);
-    tools->addWidget(pictureZoom_);
-    tools->addWidget(editsToggle_);
-    frame->addWidget(toolRow_);
+    tools->addWidget(pictureZoomTrack_, 0, Qt::AlignVCenter);
+    if (customChrome) {
+        header_->setLeading(toolRow_);
+        header_->setFixedHeight(std::max(header_->compactHeight(), toolRowHeight(this)));
+    } else {
+        frame->addWidget(toolRow_);
+    }
 
-    // Below the tool row: the viewer column and the right panel.
+    // Overflow bar directly below Band 1 (outside FrameView) when Band 1 is too narrow for a placement/blur banner (e.g. 150% text).
+    viewerToolBand_ = new Ui::Surface("surface", Qt::BottomEdge, this);
+    viewerToolBand_->setObjectName("viewerToolBand");
+    auto* viewerToolRow = new QHBoxLayout(viewerToolBand_);
+    viewerToolRow->setContentsMargins(reviewSpace(Ui::Space::m), reviewSpace(Ui::Space::xs), reviewSpace(Ui::Space::m), reviewSpace(Ui::Space::xs));
+    viewerToolRow->setSpacing(reviewSpace(Ui::Space::s));
+    viewerToolRow->addStretch(1);
+    viewerToolRow->addStretch(1);
+    viewerToolBand_->hide();
+    frame->addWidget(viewerToolBand_);
+
+    // Band 2: Full-width [EditsRail | FrameView] (no permanent 280 px right sidebar).
     auto* body = new QHBoxLayout;
     body->setContentsMargins(0, 0, 0, 0);
     body->setSpacing(0);
     frame->addLayout(body, 1);
-    auto* column = new QVBoxLayout;
-    column->setContentsMargins(0, 0, 0, 0);
-    column->setSpacing(0);
-    body->addLayout(column, 1);
-    // The notice and the status lines lie over the viewer's top edge and never
-    // refit the picture (D9); the placement prompt, the blur warning and a
-    // frame error are in the tool row.
+
+    panel_ = new ReviewPanel(maskNames_, this);
+    panel_->setLayoutMode(ReviewPanel::LayoutMode::Workbench);
+    panel_->setObjectName("reviewEditsRail");
+    panel_->setFixedWidth(std::min(Ui::scaled(260), 344));
+    panel_->hide();
+    body->addWidget(panel_);
+
+    // The notice and status lines float cleanly over the viewer on demand and
+    // never refit the picture (D9).
     auto* bannerArea = new Ui::Surface("well", {}, this);
     bannerArea_ = bannerArea;
     bannerArea->setObjectName("viewerBanners");
@@ -1125,6 +1148,8 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     placeBanner_->setObjectName("placementBanner");
     auto* cancelPlace = placeBanner_->setAction(putgd::strings::record::review_window::cancel(), putgd::strings::record::review_window::esc());
     cancelPlace->setObjectName("cancelPlacement");
+    Ui::role(cancelPlace, "secondary");
+    cancelPlace->setProperty("uiDensity", "compact");
     cancelPlace->setToolTip(putgd::strings::record::review_window::cancel_cover_placement_esc());
     connect(cancelPlace, &QPushButton::clicked, this, &ReviewWindow::cancelPlacement);
     messageRow->insertWidget(messageRow->count() - 1, placeBanner_);
@@ -1153,28 +1178,30 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     view_->setContentsMargins(reviewSpace(Ui::Space::m), reviewSpace(Ui::Space::xs), reviewSpace(Ui::Space::m), reviewSpace(Ui::Space::xs));
     view_->setCanvas(options.canvas);
     view_->setAccessibleName(putgd::strings::record::review_window::recording_frame());
-    column->addWidget(view_, 1);
+    body->addWidget(view_, 1);
 
-    // Transport: Play (speeds in its menu), frame steps, output time, silence, timeline zoom.
-    transport_ = new Ui::Surface("bg", Qt::TopEdge, this);
+    // Band 3: Unified two-row WorkbenchBar (surface): Row 1 Transport + Row 2 Contextual Inspector / Export Progress.
+    workbench_ = new Ui::Surface("surface", Qt::TopEdge | Qt::BottomEdge, this);
+    workbench_->setObjectName("reviewWorkbench");
+    auto* wbCol = new QVBoxLayout(workbench_);
+    wbCol->setContentsMargins(0, 0, 0, 0);
+    wbCol->setSpacing(0);
+
+    transport_ = new QWidget(workbench_);
     transport_->setObjectName("reviewTransport");
     transport_->setFixedHeight(transportHeight(this));
     auto* transport = new QHBoxLayout(transport_);
     transport->setContentsMargins(reviewSpace(Ui::Space::m), 0, reviewSpace(Ui::Space::m), 0);
     transport->setSpacing(reviewSpace(Ui::Space::xs));
+    editsToggle_ = tool(putgd::strings::record::review_window::edits_count(0), "view-list", putgd::strings::record::review_window::edits(), putgd::strings::record::review_window::show_edits_panel(), transport_);
+    editsToggle_->setObjectName("editsToggle");
+    editsToggle_->setCheckable(true);
+    editsToggle_->setEnabled(false);
     play_ = tool({}, "play", putgd::strings::record::review_window::play(), putgd::strings::record::review_window::play_silent_preview_space(), transport_);
     play_->setObjectName("play");
-    // Play and its speeds are two buttons side by side, so each answers over
-    // all of its visible half (W13: a split button gave its centre to the menu).
-    playSpeed_ = tool({}, "chevron-down", putgd::strings::record::review_window::playback_speed(), putgd::strings::record::review_window::playback_speed_0_5_to(), transport_);
+    playSpeed_ = tool(QStringLiteral("0.5×"), {}, putgd::strings::record::review_window::playback_speed(), putgd::strings::record::review_window::playback_speed_0_5_to(), transport_);
     playSpeed_->setObjectName("playSpeed");
-    playSpeed_->setIconSize(QSize(Ui::scaled(12), Ui::scaled(12)));
-    // The button always names its speed and keeps one width, wide enough for
-    // "0.5×" and the chevron, so the transport never shifts (r5-neon #11).
-    playSpeed_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    playSpeed_->setText(QStringLiteral("0.5×"));
-    playSpeed_->setFixedWidth(std::max(playSpeed_->sizeHint().width(), playSpeed_->fontMetrics().horizontalAdvance(QStringLiteral("0.5×")) + Ui::scaled(12) + Ui::scaled(18)));
-    playSpeed_->setText(QStringLiteral("1×"));
+    playSpeed_->setPopupMode(QToolButton::InstantPopup);
     speedMenu_ = new QMenu(playSpeed_);
     speedMenu_->setObjectName("speedMenu");
     speeds_ = new QActionGroup(speedMenu_);
@@ -1185,8 +1212,9 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
         action->setChecked(factor == 1.0);
         speeds_->addAction(action);
     }
-    // Opened by its own click, so the style draws no second arrow beside the glyph.
-    connect(playSpeed_, &QToolButton::clicked, this, [this] { speedMenu_->popup(playSpeed_->mapToGlobal(QPoint(0, playSpeed_->height()))); });
+    playSpeed_->setMenu(speedMenu_);
+    playSpeed_->setFixedWidth(std::max(playSpeed_->sizeHint().width() - Ui::scaled(6), playSpeed_->fontMetrics().horizontalAdvance(QStringLiteral("0.5×")) + Ui::scaled(26)));
+    playSpeed_->setText(QStringLiteral("1×"));
     previousFrame_ = tool({}, "frame-back", putgd::strings::record::review_window::previous_frame(), putgd::strings::record::review_window::previous_frame_2(), transport_);
     previousFrame_->setObjectName("previousFrame");
     nextFrame_ = tool({}, "frame-forward", putgd::strings::record::review_window::next_frame(), putgd::strings::record::review_window::next_frame_2(), transport_);
@@ -1204,15 +1232,25 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     skimToggle_ = tool(putgd::strings::record::review_window::skim(), nullptr, putgd::strings::record::review_window::skim(), putgd::strings::record::review_window::show_the_frame_under_the(), transport_);
     skimToggle_->setObjectName("skimToggle");
     skimToggle_->setCheckable(true);
+    skimToggle_->setProperty("uiAccentWhenOn", true);
     snapToggle_ = tool(putgd::strings::record::review_window::snap(), nullptr, putgd::strings::record::review_window::snap(), putgd::strings::record::review_window::snap_edges_to_the_playhead(), transport_);
     snapToggle_->setObjectName("snapToggle");
     snapToggle_->setCheckable(true);
+    snapToggle_->setProperty("uiAccentWhenOn", true);
     timelineZoom_ = tool(putgd::strings::record::review_window::fit(), "zoom", putgd::strings::record::review_window::zoom_the_timeline(), putgd::strings::record::review_window::zoom_the_timeline_fit_a(), transport_);
     timelineZoom_->setObjectName("timelineZoom");
     timelineZoom_->setPopupMode(QToolButton::InstantPopup);
     timelineZoomMenu_ = new QMenu(timelineZoom_);
     timelineZoomMenu_->setObjectName("timelineZoomMenu");
     timelineZoom_->setMenu(timelineZoomMenu_);
+    transport->addWidget(editsToggle_);
+    {
+        auto* line = Ui::rule(transport_, Qt::Vertical);
+        line->setFixedHeight(Ui::scaled(18));
+        transport->addSpacing(reviewSpace(Ui::Space::xs));
+        transport->addWidget(line, 0, Qt::AlignVCenter);
+        transport->addSpacing(reviewSpace(Ui::Space::xs));
+    }
     transport->addWidget(play_);
     transport->addWidget(playSpeed_);
     transport->addSpacing(reviewSpace(Ui::Space::xs));
@@ -1222,85 +1260,165 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     transport->addWidget(time_);
     transport->addSpacing(reviewSpace(Ui::Space::xs));
     transport->addWidget(clipTime_);
-    transport->addStretch(1);
+    transport->addSpacing(reviewSpace(Ui::Space::s));
     transport->addWidget(silent);
-    transport->addSpacing(reviewSpace(Ui::Space::m));
+    transport->addStretch(1);
     transport->addWidget(skimToggle_);
     transport->addWidget(snapToggle_);
     transport->addWidget(timelineZoom_);
-    column->addWidget(transport_);
+    wbCol->addWidget(transport_);
+    wbCol->addWidget(Ui::rule(workbench_));
 
+    inspectorStack_ = new QStackedWidget(workbench_);
+    inspectorStack_->setObjectName("reviewInspectorStack");
+    inspectorStack_->setFixedHeight(std::max(Ui::scaled(42), textControlHeight(this) + 8));
+    auto* inspector = panel_->inspectorWidget();
+    inspector->setParent(inspectorStack_);
+    inspectorStack_->addWidget(inspector);
+
+    exportBar_ = new QWidget(inspectorStack_);
+    exportBar_->setObjectName("reviewExportProgressBar");
+    auto* exportRow = new QHBoxLayout(exportBar_);
+    exportRow->setContentsMargins(reviewSpace(Ui::Space::m), 0, reviewSpace(Ui::Space::m), 0);
+    exportRow->setSpacing(reviewSpace(Ui::Space::m));
+    exportLabel_ = Ui::label({}, "strong", exportBar_);
+    exportLabel_->setObjectName("reviewExportLabel");
+    exportProgress_ = new QProgressBar(exportBar_);
+    exportProgress_->setObjectName("reviewExportProgress");
+    exportProgress_->setRange(0, 100);
+    exportProgress_->setValue(0);
+    exportProgress_->setTextVisible(false);
+    exportProgress_->setFixedHeight(Ui::scaled(8));
+    exportProgress_->setFixedWidth(Ui::scaled(220));
+    exportCancelBtn_ = new QPushButton(putgd::strings::record::review_window::cancel_export(), exportBar_);
+    exportCancelBtn_->setObjectName("reviewExportCancel");
+    exportCancelBtn_->setToolTip(putgd::strings::record::review_window::cancel_export_tooltip());
+    exportCancelBtn_->setProperty("uiDensity", "compact");
+    exportCancelBtn_->setFixedHeight(textControlHeight(exportCancelBtn_) + 4);
+    connect(exportCancelBtn_, &QPushButton::clicked, this, &ReviewWindow::cancelExportRequested);
+    exportRow->addWidget(exportLabel_, 0, Qt::AlignVCenter);
+    exportRow->addWidget(exportProgress_, 0, Qt::AlignVCenter);
+    exportRow->addWidget(exportCancelBtn_, 0, Qt::AlignVCenter);
+    exportRow->addStretch(1);
+    inspectorStack_->addWidget(exportBar_);
+    inspectorStack_->setCurrentWidget(inspector);
+    wbCol->addWidget(inspectorStack_);
+    frame->addWidget(workbench_);
+
+    // Band 4: Full-width FilmstripTimeline (Δx = 0 px when EditsRail opens!).
     timeline_ = new FilmstripTimeline(maskNames_, this);
     timeline_->setDuration(options_.durationUs, config_.fps);
-    column->addWidget(timeline_);
-
-    // The right panel, 280 px, scrolling when its list is long; folded into
-    // the Edits overlay below ~1180×720.
-    auto* panelHost = new QScrollArea(this);
-    panelHost->setObjectName("reviewPanelHost");
-    panelHost->setFrameShape(QFrame::NoFrame);
-    panelHost->setWidgetResizable(true);
-    panelHost->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    panelHost->setFixedWidth(280);
-    Ui::transparentView(panelHost);
-    auto* panelBox = new QWidget(panelHost);
-    auto* panelLayout = new QVBoxLayout(panelBox);
-    panelLayout->setContentsMargins(0, 0, 0, 0);
-    panelLayout->setSpacing(0);
-    panel_ = new ReviewPanel(maskNames_, panelBox);
-    panelLayout->addWidget(panel_, 1);
-    panelHost->setWidget(panelBox);
-    body->addWidget(panelHost);
+    frame->addWidget(timeline_);
     overlay_ = new EditsOverlay(this);
 
-    // Footer: format and sound … Discard… · Save a copy… · destination · Upload.
+    // Upload-limit warning strip docked cleanly directly above the footer (never occluding FrameView).
+    uploadWarningStrip_ = new Ui::Surface("surface", Qt::TopEdge, this);
+    uploadWarningStrip_->setObjectName("uploadWarningStrip");
+    auto* warningRow = new QHBoxLayout(uploadWarningStrip_);
+    warningRow->setContentsMargins(reviewSpace(Ui::Space::l), reviewSpace(Ui::Space::s), reviewSpace(Ui::Space::l), reviewSpace(Ui::Space::s));
+    uploadWarning_ = new Ui::Banner(Ui::Banner::Tone::Warning, {}, uploadWarningStrip_);
+    uploadWarning_->setObjectName("uploadLimitWarning");
+    uploadWarning_->actionButton()->setObjectName("uploadLimitSwitch");
+    Ui::role(uploadWarning_->actionButton(), "secondary");
+    {
+        auto f = uploadWarning_->actionButton()->font();
+        f.setUnderline(false);
+        uploadWarning_->actionButton()->setFont(f);
+    }
+    uploadWarning_->actionButton()->setIcon(Ui::icon("upload"));
+    uploadWarning_->actionButton()->setProperty("uiDensity", "compact");
+    connect(uploadWarning_->actionButton(), &QPushButton::clicked, this, [this] {
+        const auto eligible = eligibleChoices();
+        if (eligible.isEmpty() || !drive({{"action", "destination"}, {"profileId", eligible.first()->profileId}}).code.isEmpty()) return;
+        upload();
+    });
+    warningRow->addWidget(uploadWarning_);
+    uploadWarningStrip_->hide();
+    frame->addWidget(uploadWarningStrip_);
+
+    // Band 5: DeliveryFooter — direct-child reviewActions leaves in a responsive 1-row/2-row QGridLayout.
     footer_ = new Ui::Surface("bg", Qt::TopEdge, this);
     footer_->setObjectName("reviewFooter");
-    footer_->setFixedHeight(footerHeight(this));
-    auto* footerRow = new QHBoxLayout(footer_);
-    footerRow->setContentsMargins(reviewSpace(Ui::Space::l), 0, reviewSpace(Ui::Space::l), 0);
+    auto* footerRow = new QVBoxLayout(footer_);
+    footerRow->setContentsMargins(reviewSpace(Ui::Space::l), reviewSpace(Ui::Space::s) + 2, reviewSpace(Ui::Space::l), reviewSpace(Ui::Space::s) + 2);
     footerRow->setSpacing(0);
-    auto* actions = new QWidget(footer_);
-    actions->setObjectName("reviewActions");
-    auto* actionRow = new QHBoxLayout(actions);
-    actionRow->setContentsMargins(0, 0, 0, 0);
-    actionRow->setSpacing(reviewSpace(Ui::Space::s));
-    footerRow->addWidget(actions, 1, Qt::AlignVCenter);
-    format_ = Ui::toolButton(QStringLiteral("MP4"), {}, "quiet", actions);
-    format_->setObjectName("format");
-    format_->setAccessibleName(putgd::strings::record::review_window::output_format());
-    format_->setPopupMode(QToolButton::InstantPopup);
-    formatMenu_ = new QMenu(format_);
+    actionsHost_ = new QWidget(footer_);
+    actionsHost_->setObjectName("reviewActions");
+    footerGrid_ = new QGridLayout(actionsHost_);
+    footerGrid_->setContentsMargins(0, 0, 0, 0);
+    footerGrid_->setHorizontalSpacing(reviewSpace(Ui::Space::s));
+    footerGrid_->setVerticalSpacing(reviewSpace(Ui::Space::s));
+    footerRow->addWidget(actionsHost_);
+
+    // Backing formatMenu_ / includeAudio_ kept live & synced for keyboard/action/test parity.
+    format_ = Ui::toolButton(QStringLiteral("MP4"), {}, "quiet", this);
+    format_->setObjectName("formatLegacy");
+    format_->hide();
+    formatMenu_ = new QMenu(this);
     formatMenu_->setObjectName("formatMenu");
     formatMenu_->setToolTipsVisible(true);
     formats_ = new QActionGroup(formatMenu_);
+    formatBox_ = new FormatBox(actionsHost_);
+    formatBox_->setObjectName("format");
+    formatBox_->setAccessibleName(putgd::strings::record::review_window::output_format());
+    formatBox_->setFocusPolicy(Qt::TabFocus);
     for (const auto& format : options.formats) {
         auto codecs = options.codecs[format].toArray();
         if (codecs.isEmpty()) codecs.append(QString());
         for (const auto& codec : codecs) {
-            auto* action = formatMenu_->addAction(formatLabel(format, codec.toString()));
+            const QString c = codec.toString();
+            auto* action = formatMenu_->addAction(formatLabel(format, c));
             action->setCheckable(true);
-            action->setData(QStringList{format, codec.toString()});
-            action->setToolTip(formatHint(format, codec.toString()));
+            action->setData(QStringList{format, c});
+            action->setToolTip(formatHint(format, c));
             formats_->addAction(action);
+            formatBox_->addItem(formatLabel(format, c), QStringList{format, c});
+            const int idx = formatBox_->count() - 1;
+            formatBox_->setItemData(idx, formatLabel(format, c) + "\n" + formatHint(format, c), Qt::ToolTipRole);
+            formatBox_->setItemData(idx, formatTitle(format, c), FormatBox::TitleRole);
+            formatBox_->setItemData(idx, formatClosedLabel(format, c), FormatBox::PurposeRole);
         }
     }
     formatMenu_->addSeparator();
-    // The format menu's audio toggle: audioName() as a whole entry each way, never re-cased.
     includeAudio_ = formatMenu_->addAction(options_.microphoneRecorded ? (options_.systemRecorded ? putgd::strings::record::review_window::include_system_audio_and_microphone() : putgd::strings::record::review_window::include_microphone())
                                                                        : putgd::strings::record::review_window::include_system_audio());
     includeAudio_->setObjectName("includeAudio");
     includeAudio_->setCheckable(true);
     format_->setMenu(formatMenu_);
-    cancel_ = new QPushButton(putgd::strings::record::review_window::discard(), actions);
+
+    audioCheck_ = new QCheckBox(audioName(), actionsHost_);
+    audioCheck_->setObjectName("reviewAudioCheck");
+    audioCheck_->setFocusPolicy(Qt::TabFocus);
+    audioCheck_->setVisible(options_.audioRecorded);
+    connect(audioCheck_, &QCheckBox::toggled, this, [this](bool on) {
+        if (on == audioIntent_ || config_.silent()) return;
+        audioIntent_ = on;
+        applyAudio();
+        emitConfig();
+    });
+    connect(formatBox_, qOverload<int>(&QComboBox::activated), this, [this](int idx) {
+        if (idx < 0) return;
+        const auto value = formatBox_->itemData(idx).toStringList();
+        if (value.size() != 2 || (value[0] == config_.format && value[1] == config_.codec)) return;
+        config_.format = value[0];
+        config_.codec = value[1];
+        applyAudio();
+        emitConfig();
+    });
+
+    cancel_ = new QPushButton(putgd::strings::record::review_window::discard(), actionsHost_);
     cancel_->setObjectName("discard");
     cancel_->setToolTip(putgd::strings::record::review_window::discard_recording_edits());
     Ui::role(cancel_, "quiet");
-    save_ = new QPushButton(putgd::strings::record::review_window::save_a_copy(), actions);
+    footerSep_ = Ui::rule(actionsHost_, Qt::Vertical);
+    footerSep_->setFixedHeight(Ui::scaled(18));
+    draftState_ = Ui::label(putgd::strings::record::review_window::not_uploaded(), "meta", actionsHost_);
+    draftState_->setObjectName("draftState");
+    save_ = new QPushButton(putgd::strings::record::review_window::save_a_copy(), actionsHost_);
     save_->setObjectName("saveCopy");
     save_->setIcon(Ui::icon("save"));
     save_->setToolTip(putgd::strings::record::review_window::save_edited_clip_to_a());
-    destinationMenu_ = new DestinationMenu(actions);
+    destinationMenu_ = new DestinationMenu(actionsHost_);
     destinationMenu_->setObjectName("uploadDestinationMenu");
     destinationMenu_->setAutoRaise(true);
     destinationMenu_->setPopupMode(QToolButton::InstantPopup);
@@ -1320,20 +1438,13 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     detailsAction->setDefaultWidget(destinationFull_);
     details->addAction(detailsAction);
     destinationMenu_->setMenu(details);
-    upload_ = new QPushButton(putgd::strings::record::review_window::upload_2(), actions);
+    upload_ = new QPushButton(putgd::strings::record::review_window::upload_2(), actionsHost_);
     upload_->setObjectName("upload");
     upload_->setIcon(Ui::icon("upload"));
     upload_->setDefault(true);
     Ui::role(upload_, "primary");
     upload_->setToolTip(putgd::strings::record::review_window::upload_edited_clip_ctrl_enter());
-    actionRow->addWidget(format_);
-    actionRow->addStretch(1);
-    actionRow->addWidget(cancel_);
-    actionRow->addSpacing(12 - actionRow->spacing());
-    actionRow->addWidget(save_);
-    // Where Upload goes, shown when the clip won't fit the recording's destination and another
-    // saved destination would take it (or one was chosen): only those destinations are offered.
-    destinationChoice_ = Ui::choiceBox(actions);
+    destinationChoice_ = Ui::choiceBox(actionsHost_);
     destinationChoice_->setObjectName("uploadDestinationChoice");
     destinationChoice_->setAccessibleName(putgd::strings::record::review_window::upload_to());
     destinationChoice_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
@@ -1342,66 +1453,40 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
         if (fillingChoices_ || index < 0) return;
         drive({{"action", "destination"}, {"profileId", destinationChoice_->itemData(index).toString()}});
     });
-    actionRow->addWidget(destinationChoice_);
-    actionRow->addWidget(destinationMenu_);
     // #2079: Encrypt, beside Upload: this upload only, starting from the destination's Encrypted links setting.
-    encrypt_ = new QPushButton(putgd::strings::record::review_window::encrypt(), actions);
+    encrypt_ = new QPushButton(putgd::strings::record::review_window::encrypt(), actionsHost_);
     encrypt_->setObjectName("reviewEncrypt");
     encrypt_->setCheckable(true);
-    encrypt_->setIcon(Ui::icon("lock"));
-    Ui::role(encrypt_, "quiet");
+    Ui::role(encrypt_, "secondary");
+    encrypt_->setProperty("uiAccentWhenOn", true);
     encrypt_->setProperty("driveAction", QJsonObject{{"action", "encrypt"}});
     {
         const auto encrypt = options.encrypt;
         encryptAvailable_ = encrypt.value("available").toBool();
         encryptReason_ = encrypt.value("reason").toString();
         encrypt_->setChecked(encrypt.value("on").toBool());
-        // #2118: clickable even where encrypting isn't available, so a click can say why.
+        encrypt_->setIcon(Ui::icon(encrypt_->isChecked() ? QStringLiteral("lock") : QStringLiteral("lock-open")));
         encrypt_->setEnabled(true);
         encrypt_->setToolTip(encryptAvailable_ ? putgd::strings::record::review_window::encrypt_upload_only_someone_with() : encryptReason_);
         encrypt_->setAccessibleDescription(encryptAvailable_ || encryptReason_.isEmpty() ? QString() : encryptReason_);
-        // #2145: none where the destination can never encrypt; its reason still answers an agent.
         encryptUnsupported_ = !encrypt.isEmpty() && !encrypt.value("shown").toBool(true);
         if (encryptUnsupported_) { encryptAvailable_ = false; encrypt_->setChecked(false); }
         encrypt_->setVisible(!encrypt.isEmpty() && !encryptUnsupported_);
     }
-    // #2118: where encrypting isn't available, a click shows why and what to do in the status band
-    // instead of turning Encrypt on; Off always works.
     connect(encrypt_, &QPushButton::toggled, this, [this](bool on) {
         if (on && !encryptAvailable_) { { const QSignalBlocker block(encrypt_); encrypt_->setChecked(false); } showEncryptReason(); return; }
+        encrypt_->setIcon(Ui::icon(on ? QStringLiteral("lock") : QStringLiteral("lock-open")));
         emit encryptToggled(on);
     });
-    // Encrypting decides which destinations could take this upload instead.
-    // A change of the toggle is the user's choice from now on, over a refused request's own.
     connect(encrypt_, &QPushButton::toggled, this, [this] { refreshFooter(); });
-    actionRow->addWidget(encrypt_);
-    actionRow->addWidget(upload_);
-    for (auto* button : std::initializer_list<QWidget*>{format_, cancel_, save_, destinationChoice_, destinationMenu_, encrypt_, upload_}) {
-        // A click never takes the keys; Tab still reaches them (Q16).
+    for (auto* button : std::initializer_list<QWidget*>{formatBox_, cancel_, save_, destinationChoice_, destinationMenu_, encrypt_, upload_}) {
         button->setFocusPolicy(Qt::TabFocus);
         button->setProperty("uiDensity", "compact");
         button->setFixedHeight(textControlHeight(button) + 4);
     }
-    // The upload check's warning, just above Upload: the clip won't fit where Upload goes, with
-    // its size and that destination's limit, and the destination that would take it.
-    uploadWarningStrip_ = new QWidget(this);
-    uploadWarningStrip_->setObjectName("uploadWarningStrip");
-    auto* warningRow = new QHBoxLayout(uploadWarningStrip_);
-    warningRow->setContentsMargins(reviewSpace(Ui::Space::l), reviewSpace(Ui::Space::s), reviewSpace(Ui::Space::l), reviewSpace(Ui::Space::s));
-    uploadWarning_ = new Ui::Banner(Ui::Banner::Tone::Warning, {}, uploadWarningStrip_);
-    uploadWarning_->setObjectName("uploadLimitWarning");
-    uploadWarning_->actionButton()->setObjectName("uploadLimitSwitch");
-    connect(uploadWarning_->actionButton(), &QPushButton::clicked, this, [this] {
-        // Upload to that destination instead: it is chosen, and Upload goes there now.
-        const auto eligible = eligibleChoices();
-        if (eligible.isEmpty() || !drive({{"action", "destination"}, {"profileId", eligible.first()->profileId}}).code.isEmpty()) return;
-        upload();
-    });
-    warningRow->addWidget(uploadWarning_);
-    uploadWarningStrip_->hide();
-    frame->addWidget(uploadWarningStrip_);
+    audioCheck_->setFixedHeight(textControlHeight(audioCheck_) + 4);
+    draftState_->setFixedHeight(textControlHeight(draftState_) + 4);
     {
-        // The recording's own destination first, then the others in Settings' order.
         const auto choice = [](const QJsonObject& value) {
             UploadChoice c;
             c.profileId = value.value("profileId").toString();
@@ -1689,21 +1774,31 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
         timeline_->setLinkedHover(kind == "trim" ? QString() : kind, kind == "trim" ? QString() : id);
         view_->setLinkedHover(kind == "cover" ? id : QString());
     });
+    connect(panel_, &ReviewPanel::clearSelectionRequested, this, [this] { clearSelection(); });
+    connect(panel_, &ReviewPanel::trimEdgeEdited, this, [this](bool start, qint64 at) {
+        stopPlayback();
+        proposeTrim(start ? at : edit_.trimStart, start ? edit_.exportEnd(options_.durationUs) : at);
+    });
+    connect(panel_, &ReviewPanel::trimEdgeToPlayhead, this, [this](bool start) {
+        stopPlayback();
+        if (const auto why = setTrimAt(start); !why.isEmpty()) refuseChange(why);
+    });
+    connect(panel_, &ReviewPanel::seekTrimEdge, this, [this](bool start) {
+        stopPlayback();
+        seek(start ? edit_.trimStart : edit_.exportEnd(options_.durationUs));
+    });
+    connect(panel_, &ReviewPanel::closeRequested, this, [this] {
+        setPanelOpen(false);
+        timeline_->setFocus(Qt::OtherFocusReason);
+    });
     // W17: Enter in a panel field (or Esc on unchanged text) hands the keys back.
     connect(panel_, &ReviewPanel::focusReturnRequested, this, [this] {
-        if (overlay_->isOpen()) overlay_->setFocus(Qt::OtherFocusReason);
+        if (railOpen_) panel_->setFocus(Qt::OtherFocusReason);
         else timeline_->setFocus(Qt::OtherFocusReason);
     });
-    // W11: the folded overlay ends 8 px above the transport.
-    overlay_->setFloor(transport_);
-    // Q17: an outside press on the picture only closes the overlay; elsewhere it closes it and acts.
-    overlay_->setConsumeArea(view_);
-    // Closed by a pointer press, the keys go back to the timeline (P14).
-    connect(overlay_, &EditsOverlay::dismissedByPointer, this, [this] { timeline_->setFocus(Qt::OtherFocusReason); });
     connect(panel_, &ReviewPanel::resetTrim, this, [this] { propose(QJsonArray{QJsonObject{{"op", "resetTrim"}}}); });
     connect(panel_, &ReviewPanel::removeCover, this, [this](const QString& id) { propose(QJsonArray{QJsonObject{{"op", "removeMask"}, {"maskId", id}}}); });
-    connect(overlay_, &EditsOverlay::closed, this, [this] { editsToggle_->setChecked(false); view_->setRightInset(0); });
-    connect(editsToggle_, &QToolButton::clicked, this, [this] { setPanelOpen(!overlay_->isOpen()); });
+    connect(editsToggle_, &QToolButton::clicked, this, [this] { setPanelOpen(!railOpen_); });
 
     // Viewer.
     connect(view_, &FrameView::previewErrorChanged, this, [this] {
@@ -1755,8 +1850,8 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     connect(blur_, &QToolButton::clicked, this, [this] { if (placing_ && placing_->kind == "blur") cancelPlacement(); else arm("blur"); });
     connect(undo_, &QToolButton::clicked, this, [this] { undoRedo(true); });
     connect(redo_, &QToolButton::clicked, this, [this] { undoRedo(false); });
-    connect(fit, &QAction::triggered, this, [this] { view_->setActualSize(false); });
-    connect(actual, &QAction::triggered, this, [this] { view_->setActualSize(true); });
+    connect(pictureZoom_, &QToolButton::clicked, this, [this] { view_->setActualSize(false); });
+    connect(pictureZoomActual_, &QToolButton::clicked, this, [this] { view_->setActualSize(true); });
     // 100 % shows source pixels: the frame (and a resting skim) is decoded again at that size.
     connect(view_, &FrameView::zoomChanged, this, [this] {
         const int edge = viewEdge();
@@ -2150,13 +2245,16 @@ void ReviewWindow::retimeCover(const QString& id, qint64 start, qint64 end) {
 void ReviewWindow::setCoverKind(const QString& id, const QString& kind) {
     updateCover(id, [&](QJsonObject& mask) { mask["kind"] = kind; if (kind == "blur" && !mask.contains("strength")) mask["strength"] = 16; });
 }
-// The Edits toggle: the folded panel as an overlay.
+// The Edits toggle: Band 2 Left Pillar-Rail (0 px timeline shift).
 void ReviewWindow::setPanelOpen(bool open) {
-    if (open == overlay_->isOpen()) return;
-    if (!open) { overlay_->dismiss(); return; }
-    overlay_->openFor(panel_, editsToggle_);
-    editsToggle_->setChecked(true);
-    placeOverlayInset();
+    if (open == railOpen_) return;
+    railOpen_ = open;
+    panel_->setVisible(open);
+    editsToggle_->setChecked(open);
+    if (open) {
+        if (auto* first = panel_->firstControl()) first->setFocus(Qt::OtherFocusReason);
+    }
+    placeBanners();
 }
 void ReviewWindow::cutSelection() {
     if (!timeSelection_ || exporting_ || placing_) return;
@@ -2194,7 +2292,7 @@ void ReviewWindow::arm(const QString& kind) {
     // R18); past 100 ms the prompt says so. (The test hook that holds frames
     // back, PUTGD_RECORD_REVIEW_DELAY_MS, draws on whatever is shown.)
     if (shownFor_ != playhead_ && frameTimer_.interval() == 0) { view_->setPlaceWaiting(true); placeWaitTimer_.start(); }
-    if (overlay_->isOpen()) overlay_->dismiss();
+    if (railOpen_) setPanelOpen(false);
     view_->setFocus(Qt::OtherFocusReason);
     refreshAll();
 }
@@ -2237,8 +2335,8 @@ void ReviewWindow::restoreCut(const QString& id) {
 void ReviewWindow::playAcross(const QString& id) {
     const auto it = std::find_if(edit_.cuts.cbegin(), edit_.cuts.cend(), [&](const RecordingCut& c) { return c.id == id; });
     if (it == edit_.cuts.cend() || kept_.empty()) return;
-    // The overlay closes first, so nothing plays under it.
-    if (overlay_->isOpen()) overlay_->dismiss();
+    // The rail closes first so full focus is on the playback seam.
+    if (railOpen_) setPanelOpen(false);
     stopPlayback();
     const qint64 seam = kept_.toOutput(it->start);
     qint64 from = kept_.toSource(std::max<qint64>(0, seam - secondUs));
@@ -2488,14 +2586,35 @@ void ReviewWindow::setExporting(bool exporting, const QString& label) {
     stopPlayback();
     // #2079: the resident ignores the Encrypt toggle while an export runs, so it can't change then.
     if (encrypt_) encrypt_->setEnabled(!exporting);
-    if (exporting) { cancelPlacement(); chooser_->cancel(); if (adviceDialog_) { adviceDialog_->close(); adviceDialog_.clear(); } if (overlay_->isOpen()) overlay_->dismiss(); }
+    if (exporting) { cancelPlacement(); chooser_->cancel(); if (adviceDialog_) { adviceDialog_->close(); adviceDialog_.clear(); } if (railOpen_) setPanelOpen(false); }
     if (exporting && discard_) answerDiscard(false);
     exporting_ = exporting;
-    for (auto* w : std::initializer_list<QWidget*>{toolRow_, transport_, timeline_, view_, panel_, upload_, save_, cancel_, format_, destinationMenu_, destinationChoice_}) w->setEnabled(!exporting);
-    // Progress while it runs, then the result (a failure arrives through showError).
-    message_ = label.isEmpty() ? StatusEntry{} : StatusEntry{label, exporting ? QStringLiteral("info") : QStringLiteral("success"), {}};
-    if (!exporting && !label.isEmpty()) message_.actions = {{putgd::strings::record::review_window::dismiss(), QJsonObject{{"action", "dismissStatus"}}}};
+    for (auto* w : std::initializer_list<QWidget*>{toolRow_, transport_, timeline_, view_, panel_, upload_, save_, cancel_, destinationMenu_, destinationChoice_}) w->setEnabled(!exporting);
+    // Ui::setLocked() strictly on System audio and FormatBox during export; all other controls stay plain disabled.
+    if (audioCheck_) {
+        if (exporting) Ui::setLocked(audioCheck_, true);
+        else { Ui::setLocked(audioCheck_, false); audioCheck_->setEnabled(!config_.silent()); }
+    }
+    if (formatBox_) Ui::setLocked(formatBox_, exporting);
+    if (inspectorStack_) {
+        if (exporting) {
+            exportLabel_->setText(label.isEmpty() ? putgd::strings::record::review_window::save_a_copy() : label);
+            exportProgress_->setRange(0, 0);
+            inspectorStack_->setCurrentWidget(exportBar_);
+        } else {
+            exportProgress_->setRange(0, 100);
+            exportProgress_->setValue(0);
+            inspectorStack_->setCurrentWidget(panel_->inspectorWidget());
+        }
+    }
+    // Progress lives in Band 3 Row 2 while exporting; a finished label still surfaces in statusRow_.
+    message_ = (!exporting && !label.isEmpty()) ? StatusEntry{label, QStringLiteral("success"), {{putgd::strings::record::review_window::dismiss(), QJsonObject{{"action", "dismissStatus"}}}}} : StatusEntry{};
     refreshAll();
+}
+void ReviewWindow::setExportProgress(double fraction) {
+    if (!exportProgress_ || !exporting_) return;
+    if (exportProgress_->maximum() == 0) exportProgress_->setRange(0, 100);
+    exportProgress_->setValue(std::clamp(int(std::lround(fraction * 100.0)), 0, 100));
 }
 bool ReviewWindow::savedCurrent() const {
     auto saved = savedConfig_.toJson(), current = config_.toJson();
@@ -2686,18 +2805,39 @@ void ReviewWindow::refreshTools() {
     cut_->setToolTip(timeSelection_ ? putgd::strings::record::review_window::cut_selected_time_c() : putgd::strings::record::review_window::select_a_time_range_on());
     undo_->setEnabled(idle && (edit_.canUndo || placing_));
     redo_->setEnabled(idle && edit_.canRedo && !placing_);
-    pictureZoom_->setText(view_->actualSize() ? QStringLiteral("100%") : putgd::strings::record::review_window::fit_zoom_percent(view_->zoomPercent()));
-    pictureZoom_->setAccessibleDescription(pictureZoom_->text());
+    const QString fitText = putgd::strings::record::review_window::fit_zoom_percent(view_->zoomPercent());
+    if (pictureZoom_->text() != fitText) {
+        pictureZoom_->setText(fitText);
+        pictureZoom_->updateGeometry();
+        pictureZoomTrack_->updateGeometry();
+    }
+    {
+        const QSignalBlocker b1(pictureZoom_), b2(pictureZoomActual_);
+        pictureZoom_->setChecked(!view_->actualSize());
+        pictureZoomActual_->setChecked(view_->actualSize());
+    }
+    pictureZoom_->setAccessibleDescription(view_->actualSize() ? QStringLiteral("100%") : fitText);
+    if (editsToggle_ && panel_) {
+        const int count = (edit_.trimStart > 0 || (edit_.trimEnd && *edit_.trimEnd < options_.durationUs) ? 1 : 0) + int(edit_.cuts.size()) + int(edit_.masks.size());
+        editsToggle_->setText(putgd::strings::record::review_window::edits_count(count));
+        editsToggle_->setEnabled(idle);
+        editsToggle_->setChecked(railOpen_);
+    }
 }
 void ReviewWindow::refreshTransport() {
     if (!time_) return;
     const qint64 output = kept_.toOutput(playhead_);
-    time_->setText(QStringLiteral("%1 / %2").arg(durationText(output), durationText(kept_.outputDuration())));
     const bool excluded = !kept_.kept(playhead_);
-    // P18: with trims or cuts the recording time is shown too.
     const bool differs = edit_.trimStart > 0 || edit_.trimEnd || !edit_.cuts.isEmpty();
-    if (excluded) clipTime_->setText(putgd::strings::record::review_window::rec_playhead_excluded(durationText(playhead_)));
-    else clipTime_->setText(differs ? putgd::strings::record::review_window::clip_rec_playhead(durationText(playhead_)) : putgd::strings::record::review_window::clip_time_2());
+    if (excluded) {
+        time_->setText(QStringLiteral("— / %1").arg(durationText(kept_.outputDuration())));
+        clipTime_->show();
+        clipTime_->setText(putgd::strings::record::review_window::rec_playhead_excluded(durationText(playhead_)));
+    } else {
+        time_->setText(QStringLiteral("%1 / %2").arg(durationText(output), durationText(kept_.outputDuration())));
+        clipTime_->show();
+        clipTime_->setText(differs ? putgd::strings::record::review_window::clip_rec_playhead(durationText(playhead_)) : putgd::strings::record::review_window::clip_time_2());
+    }
     time_->setToolTip(putgd::strings::record::review_window::edited_clip_time_length_original(durationText(playhead_), durationText(options_.durationUs)));
     time_->setAccessibleDescription(time_->text() + (excluded ? putgd::strings::record::review_window::excluded_from_output() : QString()));
     play_->setIcon(Ui::icon(playing_ ? "pause" : "play"));
@@ -2707,7 +2847,7 @@ void ReviewWindow::refreshTransport() {
     timelineZoom_->setText(zoom <= 1 ? putgd::strings::record::review_window::fit() : QStringLiteral("%1×").arg(zoom));
 }
 void ReviewWindow::refreshFooter() {
-    if (!format_) return;
+    if (!format_ || !formatBox_) return;
     format_->setText(QStringLiteral("%1 · %2").arg(formatShort(config_.format), audioSummary()));
     format_->setToolTip(formatLabel(config_.format, config_.codec) + "\n" + formatHint(config_.format, config_.codec));
     format_->setAccessibleDescription(format_->text() + "\n" + format_->toolTip());
@@ -2720,10 +2860,42 @@ void ReviewWindow::refreshFooter() {
             action->setText(value[0] == "gif" ? putgd::strings::record::review_window::animated_gif_limits(seconds, edge) : putgd::strings::record::review_window::animated_webp_limits(seconds, edge));
         }
     }
+    {
+        const QSignalBlocker block(formatBox_);
+        for (int i = 0; i < formatBox_->count(); ++i) {
+            const auto value = formatBox_->itemData(i).toStringList();
+            if (value.value(0) == "gif" || value.value(0) == "webp") {
+                const qint64 seconds = animationMaxUs_ > 0 ? animationMaxUs_ / secondUs : 60;
+                const int edge = animationMaxEdge_ > 0 ? animationMaxEdge_ : 1280;
+                const QString capped = value[0] == "gif" ? putgd::strings::record::review_window::animated_gif_limits(seconds, edge) : putgd::strings::record::review_window::animated_webp_limits(seconds, edge);
+                formatBox_->setItemData(i, capped, FormatBox::TitleRole);
+                formatBox_->setItemText(i, capped);
+            }
+            if (value.value(0) == config_.format && value.value(1) == config_.codec) formatBox_->setCurrentIndex(i);
+        }
+    }
     includeAudio_->setVisible(options_.audioRecorded && !config_.silent());
-    includeAudio_->blockSignals(true);
-    includeAudio_->setChecked(audioIntent_);
-    includeAudio_->blockSignals(false);
+    {
+        const QSignalBlocker block(includeAudio_);
+        includeAudio_->setChecked(audioIntent_);
+    }
+    if (audioCheck_) {
+        const QSignalBlocker block(audioCheck_);
+        audioCheck_->setVisible(options_.audioRecorded);
+        audioCheck_->setChecked(!config_.silent() && audioIntent_);
+        if (!exporting_) {
+            audioCheck_->setEnabled(!config_.silent());
+            audioCheck_->setToolTip(config_.silent() ? putgd::strings::record::review_window::audio_unavailable_for_silent_format(formatShort(config_.format)) : audioName());
+        }
+    }
+    if (draftState_) {
+        if (const auto size = uploadSize()) {
+            const QString summary = ByteSize::fileSummary(size->bytes);
+            draftState_->setText(size->estimated ? putgd::strings::record::review_window::not_uploaded_estimated_size(summary) : putgd::strings::record::review_window::not_uploaded_size(summary));
+        } else {
+            draftState_->setText(putgd::strings::record::review_window::not_uploaded());
+        }
+    }
     // A format the recording's own destination refuses goes where it sends other uploads, said here as it changes.
     const auto* followed = followedChoice();
     const auto destinationName = followed ? followed->label : options_.destination;
@@ -2749,6 +2921,95 @@ void ReviewWindow::refreshFooter() {
     save_->setEnabled(!exporting_ && !placing_);
     upload_->setToolTip(placing_ ? putgd::strings::record::review_window::place_cancel_the_cover_first() : putgd::strings::record::review_window::upload_edited_clip_ctrl_enter());
     refreshUploadCheck();
+    if (encrypt_) {
+        const auto* active = activeChoice();
+        const bool hideEncrypt = encryptUnsupported_ || (active && !active->encrypt && !options_.upload.isEmpty() && active->profileId != options_.upload.value("profileId").toString());
+        encrypt_->setVisible(!options_.encrypt.isEmpty() && !hideEncrypt);
+        encrypt_->setIcon(Ui::icon(encrypt_->isChecked() ? QStringLiteral("lock") : QStringLiteral("lock-open")));
+    }
+    layoutFooter();
+}
+void ReviewWindow::layoutFooter() {
+    if (!footerGrid_ || !footer_ || !actionsHost_) return;
+    std::function<void(QLayout*)> clearLayout = [&](QLayout* lay) {
+        while (auto* item = lay->takeAt(0)) {
+            if (auto* sub = item->layout()) clearLayout(sub);
+            delete item;
+        }
+    };
+    clearLayout(footerGrid_);
+    for (int c = 0; c < 12; ++c) footerGrid_->setColumnStretch(c, 0);
+
+    const bool showAudio = audioCheck_ && !audioCheck_->isHidden();
+    const bool showChoice = destinationChoice_ && !destinationChoice_->isHidden();
+    const bool showDestMenu = destinationMenu_ && !destinationMenu_->isHidden();
+    const bool showEncrypt = encrypt_ && !encrypt_->isHidden();
+
+    QList<QWidget*> singleLeft{cancel_, footerSep_, draftState_};
+    QList<QWidget*> singleRight;
+    if (showAudio) singleRight << audioCheck_;
+    singleRight << formatBox_ << save_;
+    if (showChoice) singleRight << destinationChoice_;
+    else if (showDestMenu) singleRight << destinationMenu_;
+    if (showEncrypt) singleRight << encrypt_;
+    singleRight << upload_;
+
+    const int gap = footerGrid_->horizontalSpacing();
+    int singleW = 2 * reviewSpace(Ui::Space::l) + reviewSpace(Ui::Space::m) + reviewSpace(Ui::Space::xs);
+    for (auto* w : singleLeft) singleW += w->sizeHint().width() + gap;
+    for (auto* w : singleRight) singleW += w->sizeHint().width() + gap;
+    const int avail = width() > 0 ? width() : defaultSize().width();
+    const bool twoRows = singleW > avail;
+
+    cancel_->setProperty("uiFlush", twoRows);
+    cancel_->style()->unpolish(cancel_);
+    cancel_->style()->polish(cancel_);
+    footerSep_->setVisible(!twoRows);
+
+    if (!twoRows) {
+        auto* row = new QHBoxLayout;
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(gap);
+        row->addWidget(cancel_, 0, Qt::AlignVCenter);
+        row->addWidget(footerSep_, 0, Qt::AlignVCenter);
+        row->addWidget(draftState_, 0, Qt::AlignVCenter);
+        row->addStretch(1);
+        for (auto* w : singleRight) {
+            if (w == upload_) row->addSpacing(reviewSpace(Ui::Space::xs));
+            row->addWidget(w, 0, Qt::AlignVCenter);
+        }
+        footerGrid_->addLayout(row, 0, 0);
+        footer_->setFixedHeight(footerHeight(this));
+    } else {
+        // 2-row responsive footer (150% text or narrow widths):
+        // Two flush-aligned QHBoxLayouts keep every widget a direct child of reviewActions with symmetric inset.
+        auto* row0 = new QHBoxLayout;
+        row0->setContentsMargins(0, 0, 0, 0);
+        row0->setSpacing(gap);
+        row0->addWidget(draftState_, 0, Qt::AlignVCenter);
+        row0->addStretch(1);
+        if (showAudio) row0->addWidget(audioCheck_, 0, Qt::AlignVCenter);
+        row0->addWidget(formatBox_, 0, Qt::AlignVCenter);
+
+        auto* row1 = new QHBoxLayout;
+        row1->setContentsMargins(0, 0, 0, 0);
+        row1->setSpacing(gap);
+        row1->addWidget(cancel_, 0, Qt::AlignVCenter);
+        row1->addStretch(1);
+        row1->addWidget(save_, 0, Qt::AlignVCenter);
+        if (showChoice) row1->addWidget(destinationChoice_, 0, Qt::AlignVCenter);
+        else if (showDestMenu) row1->addWidget(destinationMenu_, 0, Qt::AlignVCenter);
+        if (showEncrypt) row1->addWidget(encrypt_, 0, Qt::AlignVCenter);
+        row1->addSpacing(reviewSpace(Ui::Space::xs));
+        row1->addWidget(upload_, 0, Qt::AlignVCenter);
+
+        footerGrid_->addLayout(row0, 0, 0);
+        footerGrid_->addLayout(row1, 1, 0);
+
+        const int rowH = textControlHeight(upload_) + 4;
+        footer_->setFixedHeight(2 * rowH + footerGrid_->verticalSpacing() + 2 * (reviewSpace(Ui::Space::s) + 2));
+    }
+    placeBanners();
 }
 // ---- the destination check before Upload ----
 std::optional<ReviewWindow::UploadSize> ReviewWindow::uploadSize() const {
@@ -3067,34 +3328,24 @@ void ReviewWindow::refreshStatus() {
     refreshBanners();
 }
 void ReviewWindow::refreshFold() {
-    if (!panel_) return;
-    const auto limit = foldBelow();
-    const bool fold = width() < limit.width() || height() < limit.height();
-    auto* host = findChild<QWidget*>("reviewPanelHost");
-    if (fold == folded_ && host->isHidden() == fold) return;
-    folded_ = fold;
-    if (!fold && overlay_->isOpen()) overlay_->dismiss();
-    host->setVisible(!fold);
-    editsToggle_->setVisible(fold);
+    folded_ = true;
 }
 void ReviewWindow::placeOverlayInset() {
-    if (!overlay_->isOpen()) { view_->setRightInset(0); placeBanners(); return; }
-    const int left = view_->mapFrom(this, overlay_->geometry().topLeft()).x();
-    view_->setRightInset(std::max(0, view_->width() - left + reviewSpace(Ui::Space::s)));
+    view_->setRightInset(0);
     placeBanners();
 }
-// The banners along the viewer's top edge: the strip the picture leaves free
-// holds one; more stack down over the picture, never moving it (D9).
+// Zero-shift floating banners over the viewer (D9): status/notice along the top edge.
 void ReviewWindow::placeBanners() {
-    if (!bannerArea_ || !view_) return;
+    if (!view_) return;
     const QPoint at = view_->mapTo(this, QPoint());
-    const int width = std::max(0, view_->width() - view_->rightInset());
-    auto* layout = bannerArea_->layout();
-    layout->activate();
-    const int wanted = layout->hasHeightForWidth() ? layout->totalHeightForWidth(width) : bannerArea_->sizeHint().height();
-    bannerArea_->setGeometry(at.x(), at.y(), width, std::min(wanted, view_->height()));
-    bannerArea_->raise();
-    if (overlay_ && overlay_->isOpen()) overlay_->raise();
+    const int width = std::max(0, view_->width());
+    if (bannerArea_ && !bannerArea_->isHidden()) {
+        auto* layout = bannerArea_->layout();
+        layout->activate();
+        const int wanted = layout->hasHeightForWidth() ? layout->totalHeightForWidth(width) : bannerArea_->sizeHint().height();
+        bannerArea_->setGeometry(at.x(), at.y(), width, std::min(wanted, view_->height()));
+        bannerArea_->raise();
+    }
 }
 void ReviewWindow::requestTiles() {
     const auto times = timeline_->tileTimes();
@@ -3110,6 +3361,8 @@ void ReviewWindow::requestTiles() {
 void ReviewWindow::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
     refreshFold();
+    layoutFooter();
+    refreshBanners();
     placeOverlayInset();
     refreshTools();
 }
@@ -3237,7 +3490,7 @@ QJsonObject ReviewWindow::inspect() const {
     timeline["ruler"] = rect(timeline_->rulerRect().translated(timelineAt));
     auto panel = panel_->inspect();
     panel["folded"] = folded_;
-    panel["overlayOpen"] = overlay_->isOpen();
+    panel["overlayOpen"] = railOpen_;
     return QJsonObject{
         {"visible", isVisible()}, {"size", QJsonArray{width(), height()}}, {"minimumSize", QJsonArray{minimumSizeHint().expandedTo(minimumSize()).width(), minimumSizeHint().expandedTo(minimumSize()).height()}},
         {"scheme", Theme::name(Theme::scheme())}, {"exporting", exporting_},
@@ -3271,7 +3524,7 @@ QJsonObject ReviewWindow::inspect() const {
         {"warning", blurApplies() ? QJsonValue(blurBanner_->text()) : QJsonValue(QJsonValue::Null)}, {"folded", folded_},
         {"armed", view_->armed().isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(view_->armed())},
         {"blurGuidance", QJsonObject{{"visible", blurBanner_->isVisibleTo(this)}, {"text", blurBanner_->text()}}},
-        {"tools", QJsonObject{{"cut", cut_->isEnabled()}, {"undo", undo_->isEnabled()}, {"redo", redo_->isEnabled()}, {"pictureZoom", pictureZoom_->text()}, {"editsToggle", editsToggle_->isVisibleTo(this)}}},
+        {"tools", QJsonObject{{"cut", cut_->isEnabled()}, {"undo", undo_->isEnabled()}, {"redo", redo_->isEnabled()}, {"pictureZoom", view_->actualSize() ? QStringLiteral("100%") : pictureZoom_->text()}, {"editsToggle", editsToggle_->isVisibleTo(this)}}},
         {"panel", panel}, {"timeline", timeline},
         {"savedCopy", QJsonObject{{"path", savedPath_}, {"revision", double(savedRevision_)}, {"current", !savedPath_.isEmpty() && savedCurrent()}, {"showInFolder", lastShowInFolder_}}},
         {"errorDetails", QJsonObject{{"visible", errorDetails_->isVisibleTo(this)}, {"drive", QJsonObject{{"action", "showAdvice"}}}}},
@@ -3706,7 +3959,6 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     if (action == "skimEnd") { timeline_->skimAt(std::nullopt); return done(); }
     if (action == "panel") {
         if (!params["open"].isBool()) return invalid(putgd::strings::record::review_window::panel_takes_open());
-        if (!folded_) return state(putgd::strings::record::review_window::the_edits_panel_is_shown());
         setPanelOpen(params["open"].toBool());
         return done();
     }
@@ -3820,6 +4072,19 @@ void ReviewWindow::showNote(const QString& text, int ms) {
 // else the blur warning, else a note (what just happened, the arrows' owner).
 // A frame error comes first while placement waits for that frame (R18); a
 // lower message waits for the row instead of being squeezed in.
+void ReviewWindow::dockToolBanners(bool toViewer) {
+    if (toolBannersInViewer_ == toViewer || !toolMessages_ || !viewerToolBand_) return;
+    toolBannersInViewer_ = toViewer;
+    auto* from = static_cast<QHBoxLayout*>(toViewer ? toolMessages_->layout() : viewerToolBand_->layout());
+    auto* to = static_cast<QHBoxLayout*>(toViewer ? viewerToolBand_->layout() : toolMessages_->layout());
+    auto* destParent = toViewer ? viewerToolBand_ : toolMessages_;
+    for (ViewerBanner* b : {toolNote_, placeBanner_, blurBanner_, frameError_}) {
+        if (!b) continue;
+        from->removeWidget(b);
+        b->setParent(destParent);
+        to->insertWidget(to->count() - 1, b);
+    }
+}
 void ReviewWindow::refreshNote() {
     if (!toolNote_) return;
     QString note = transientNote_;
@@ -3837,16 +4102,22 @@ void ReviewWindow::refreshNote() {
     const bool error = !frameError_->text().isEmpty();
     const bool showError = error && (!placing_ || waiting);
     const bool showPlace = placing_ && !showError;
-    // Notes come before the blur warning (Q13); the warning isn't repeated
-    // while the side panel shows it beside the selected blur.
-    const bool panelShowsBlur = !placing_ && selectedMask() && (!folded_ || (overlay_ && overlay_->isOpen()));
     const bool showNote = !note.isEmpty() && !showPlace && !showError;
-    const bool showBlur = blurApplies() && !panelShowsBlur && !showPlace && !showError && !showNote;
+    const bool showBlur = blurApplies() && !showPlace && !showError && !showNote;
+    ViewerBanner* active = showError ? frameError_ : showPlace ? placeBanner_ : showNote ? toolNote_ : showBlur ? blurBanner_ : nullptr;
+    toolNote_->setText(note);
+    const int avail = toolMessages_ ? toolMessages_->width() - 2 * reviewSpace(Ui::Space::s) : 0;
+    const bool toViewer = active && avail > 0 && active->sizeHint().width() > avail;
+    dockToolBanners(toViewer);
+    if (toolMessages_) {
+        const bool inBar = active && !toViewer;
+        toolMessages_->layout()->setContentsMargins(inBar ? reviewSpace(Ui::Space::m) : 0, 0, inBar ? reviewSpace(Ui::Space::m) : 0, 0);
+    }
     placeBanner_->setVisible(showPlace);
     frameError_->setVisible(showError);
     blurBanner_->setVisible(showBlur);
-    toolNote_->setText(note);
     toolNote_->setVisible(showNote);
+    if (viewerToolBand_) viewerToolBand_->setVisible(toViewer);
 }
 bool ReviewWindow::blurApplies() const {
     const auto* mask = selectedMask();
@@ -4066,7 +4337,7 @@ void ReviewWindow::hideEvent(QHideEvent* e) {
         saveWait_.stop();
         if (discard_) answerDiscard(false);
         if (adviceDialog_) { adviceDialog_->close(); adviceDialog_.clear(); }
-        if (overlay_->isOpen()) overlay_->dismiss();
+        if (railOpen_) setPanelOpen(false);
     }
     QWidget::hideEvent(e);
 }
@@ -4103,7 +4374,7 @@ bool ReviewWindow::eventFilter(QObject* watched, QEvent* event) {
     if (event->type() == QEvent::MouseButtonPress) {
         auto* target = qobject_cast<QWidget*>(watched);
         auto* focus = focusWidget();
-        if (target && target->window() == this && focus && textField(focus) && panel_->isAncestorOf(focus) && target != focus && !focus->isAncestorOf(target) && !(focus->parentWidget() && focus->parentWidget()->isAncestorOf(target) && qobject_cast<QAbstractSpinBox*>(focus))) {
+        if (target && target->window() == this && focus && textField(focus) && (panel_->isAncestorOf(focus) || panel_->inspectorWidget()->isAncestorOf(focus)) && target != focus && !focus->isAncestorOf(target) && !(focus->parentWidget() && focus->parentWidget()->isAncestorOf(target) && qobject_cast<QAbstractSpinBox*>(focus))) {
             panel_->commitFields();
             timeline_->setFocus(Qt::MouseFocusReason);
         }

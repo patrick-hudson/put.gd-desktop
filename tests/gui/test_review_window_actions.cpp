@@ -302,7 +302,9 @@ private slots:
     }
     // #1613: the cover edges and the view controls change the state their widgets do.
     void agentViewControlsMatchTheirWidgets() {
-        ReviewWindow window(options(), config());
+        auto o = options();
+        o.canvas = QSize(1920, 1080);
+        ReviewWindow window(o, config());
         QSignalSpy spy(&window, &ReviewWindow::editProposed);
         window.show();
         QVERIFY(putgd::test::waitForWindowExposed(&window));
@@ -339,7 +341,7 @@ private slots:
         QCOMPARE(window.drive({{"action", "timelineZoom"}, {"level", top + 1}}).code, QString("invalid_request"));
         window.drive({{"action", "timelineFit"}});
         auto* view = window.findChild<FrameView*>("frame");
-        QImage frame(1280, 720, QImage::Format_RGB32);
+        QImage frame(1920, 1080, QImage::Format_RGB32);
         frame.fill(Qt::gray);
         view->setFrame(frame, 0);
         QCOMPARE(window.drive({{"action", "viewerPan"}, {"dx", 5}, {"dy", 5}}).code, QString("recording_state"));
@@ -362,21 +364,24 @@ private slots:
         QCOMPARE(window.drive({{"action", "skim"}, {"time", 3000000}}).code, QString("recording_state"));
         QVERIFY(window.drive({{"action", "setSkimming"}, {"on", true}}).state["timeline"].toObject()["skimming"].toBool());
     }
-    // #1613: the Edits panel is beside the viewer at 1440×900 and folds below ~1180×720;
-    // `panel` is the Edits toggle and is refused while nothing is folded.
+    // The Edits rail starts collapsed at all window sizes and toggles via
+    // editsToggle or `panel` without shifting the timeline.
     void agentCanFoldAndOpenTheEditsPanel() {
         ReviewWindow window(options(), config());
         window.show();
         QVERIFY(putgd::test::waitForWindowExposed(&window));
         QVERIFY(window.drive({{"action", "resize"}, {"width", 1440}, {"height", 900}}).code.isEmpty());
-        QVERIFY(!window.inspect()["folded"].toBool());
-        QCOMPARE(window.drive({{"action", "panel"}, {"open", true}}).code, QString("recording_state"));
+        QVERIFY(window.inspect()["folded"].toBool());
+        const auto openedWide = window.drive({{"action", "panel"}, {"open", true}}).state;
+        QVERIFY(openedWide["panel"].toObject()["overlayOpen"].toBool());
+        QVERIFY(window.findChild<QToolButton*>("editsToggle")->isChecked());
+        QVERIFY(!window.drive({{"action", "panel"}, {"open", false}}).state["panel"].toObject()["overlayOpen"].toBool());
         QVERIFY(window.drive({{"action", "resize"}, {"width", 1000}, {"height", 680}}).state["folded"].toBool());
         const auto opened = window.drive({{"action", "panel"}, {"open", true}}).state;
         QVERIFY(opened["panel"].toObject()["overlayOpen"].toBool());
         QVERIFY(window.findChild<QToolButton*>("editsToggle")->isChecked());
         QVERIFY(!window.drive({{"action", "panel"}, {"open", false}}).state["panel"].toObject()["overlayOpen"].toBool());
-        QVERIFY(!window.drive({{"action", "resize"}, {"width", 1440}, {"height", 900}}).state["folded"].toBool());
+        QVERIFY(window.drive({{"action", "resize"}, {"width", 1440}, {"height", 900}}).state["folded"].toBool());
         QCOMPARE(window.drive({{"action", "resize"}, {"width", 10}, {"height", 900}}).code, QString("invalid_request"));
     }
     // U1: Ctrl+Enter uploads only once the resident accepted the change just

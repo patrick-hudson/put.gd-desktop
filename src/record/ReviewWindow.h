@@ -20,22 +20,27 @@
 
 class QAction;
 class QActionGroup;
+class QCheckBox;
 class QComboBox;
+class QGridLayout;
 class QHBoxLayout;
 class QLabel;
 class QMenu;
 class QMessageBox;
+class QProgressBar;
 class QPushButton;
+class QStackedWidget;
 class QVBoxLayout;
 class QThread;
 class QToolButton;
 namespace putgd { class FileDialog; }
-namespace putgd::Ui { class WindowHeader; class Banner; }
+namespace putgd::Ui { class WindowHeader; class Banner; class SegmentTrack; }
 
 namespace putgd::record {
 class EditsOverlay;
 class Filmstrip;
 class FilmstripTimeline;
+class FormatBox;
 class FrameSkimmer;
 class ReviewPanel;
 class ViewerBanner;
@@ -261,6 +266,7 @@ public:
     // applied; an older config is ignored. False when ignored.
     bool setConfig(const RecordingConfig&, quint64 seq = 0);
     void setExporting(bool exporting, const QString& label);
+    void setExportProgress(double fraction);
     void setSavedCopy(const QString& path, quint64 revision, const RecordingConfig& config);
     QSize minimumSizeHint() const override;
     // An operational error above the viewer, kept until dismissed or a new edit.
@@ -315,6 +321,7 @@ signals:
     // #2079: the Encrypt toggle changed; the resident applies it when the upload starts.
     void encryptToggled(bool on);
     void retryExportRequested();
+    void cancelExportRequested();
     void saveCopyRequested(const QString& path, quint64 revision);
     void cancelRequested();
 protected:
@@ -362,6 +369,7 @@ private:
     void refreshTransport();
     void refreshTools();
     void refreshFooter();
+    void layoutFooter();
     void refreshPanel();
     void refreshBanners();
     void refreshFold();
@@ -560,9 +568,16 @@ private:
     QSize availableReviewSize() const;
     void showAdvice();
     QPointer<QWidget> adviceDialog_;
-    bool initialFitDone_ = false, folded_ = false;
+    bool initialFitDone_ = false, folded_ = true, railOpen_ = false;
     Ui::WindowHeader* header_ = nullptr;
-    QWidget *toolRow_ = nullptr, *transport_ = nullptr, *footer_ = nullptr, *statusRow_ = nullptr;
+    QWidget *toolRow_ = nullptr, *workbench_ = nullptr, *transport_ = nullptr, *footer_ = nullptr, *actionsHost_ = nullptr, *statusRow_ = nullptr;
+    QWidget* footerSep_ = nullptr;
+    QGridLayout* footerGrid_ = nullptr;
+    QStackedWidget* inspectorStack_ = nullptr;
+    QWidget* exportBar_ = nullptr;
+    QLabel* exportLabel_ = nullptr;
+    QProgressBar* exportProgress_ = nullptr;
+    QPushButton* exportCancelBtn_ = nullptr;
     QVBoxLayout* statusLines_ = nullptr;
     FrameView* view_ = nullptr;
     FilmstripTimeline* timeline_ = nullptr;
@@ -573,8 +588,11 @@ private:
     FrameSkimmer* frames_ = nullptr;  // the playhead's frames (its own decoder)
     QString playbackDecoder_;         // diagnostic label of the last/active playback decoder
     QTimer tileTimer_;
-    QLabel *notice_ = nullptr, *time_ = nullptr, *clipTime_ = nullptr, *silent_ = nullptr;
+    QLabel *notice_ = nullptr, *time_ = nullptr, *clipTime_ = nullptr, *silent_ = nullptr, *draftState_ = nullptr;
     QWidget* noticeBand_ = nullptr;
+    QWidget* viewerToolBand_ = nullptr;
+    bool toolBannersInViewer_ = false;
+    void dockToolBanners(bool toViewer);
     ViewerBanner *placeBanner_ = nullptr, *blurBanner_ = nullptr, *frameError_ = nullptr, *toolNote_ = nullptr;
     QWidget* toolMessages_ = nullptr;
     QList<StatusEntry> shownStatus_;
@@ -585,10 +603,13 @@ private:
     QString messageCode_;
     bool messageNamesStep_ = false;
     QPointer<QMessageBox> discard_;
-    QToolButton *select_ = nullptr, *cut_ = nullptr, *redact_ = nullptr, *blur_ = nullptr, *undo_ = nullptr, *redo_ = nullptr, *pictureZoom_ = nullptr, *editsToggle_ = nullptr;
+    QToolButton *select_ = nullptr, *cut_ = nullptr, *redact_ = nullptr, *blur_ = nullptr, *undo_ = nullptr, *redo_ = nullptr, *pictureZoom_ = nullptr, *pictureZoomActual_ = nullptr, *editsToggle_ = nullptr;
+    Ui::SegmentTrack* pictureZoomTrack_ = nullptr;
     QToolButton *play_ = nullptr, *previousFrame_ = nullptr, *nextFrame_ = nullptr, *timelineZoom_ = nullptr, *skimToggle_ = nullptr, *snapToggle_ = nullptr, *playSpeed_ = nullptr;
     QMenu* timelineZoomMenu_ = nullptr;
     QWidget* bannerArea_ = nullptr;
+    QCheckBox* audioCheck_ = nullptr;
+    FormatBox* formatBox_ = nullptr;
     QToolButton *format_ = nullptr, *destinationMenu_ = nullptr;
     QMenu *speedMenu_ = nullptr, *formatMenu_ = nullptr;
     QActionGroup *speeds_ = nullptr, *formats_ = nullptr;
