@@ -434,7 +434,7 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     `minOverlapRows` (48 px) up to `min(H / 2, max(sliverRows, 128))` px without
     subsampling (skipped when that upper bound is at most `minOverlapRows`), requiring
     `bandsKept >= 0.92`, `cellsKept >= 0.90`, `>= minEvidenceRows` agreeing rows,
-    non-repeating moving tiles (`!repeatingMatch`), and no rival peak. The tracker never
+    non-repeating moving tiles (`!repeatingMatch`), and no unresolved rival peak. The tracker never
     stacks zero-overlap cards by guessing.
   - Rows already marked dynamic do not accumulate `wandering_` hits (unless detected as a
     fixed overlay or boxed in above and below by pinned chrome with no page motion inside),
@@ -621,13 +621,13 @@ extension only when a slow source has delivered exactly one frame so far, and al
 bounded by the 90 s `toTopLimitMs` deadline). A mask is committed only when consecutive
 frames show no vertical scroll shift (`looksLikeVerticalScroll`), every individual masked
 band column independently retains at least 6 unmasked vertically-textured unchanged rows
-in the interior `[H/8, 7*H/8)`, and every contiguous run of masked columns retains at
-least `minEvidenceRows` (16) distinct interior rows. Once upward steps have moved the
-page, only bands that actually settled to new content during upward scrolling count as
-evidence; before any upward movement, unmasked rows strictly above an upper-half mask
-(`firstMasked < H / 2`) are excluded — so neither flat margins, independent static
-sidebars (even with a blinking badge) nor fixed top/bottom chrome can vouch for a
-blinded scrolling column. Active upward steps and the final fresh frame also check
+in `[max(H/8, firstMasked), 7*H/8)` (always excluding unproved rows above the mask), and
+every contiguous run of masked columns retains at least `minEvidenceRows` (16) distinct
+qualifying interior rows. Once upward steps have moved the page, only bands whose current
+content arrived via a nonzero vertical displacement (`findVerticalShift`) and was not
+subsequently overwritten count as evidence — so neither flat margins, independent static
+sidebars (even with a blinking badge), late chrome overlays nor fixed top/bottom chrome
+can vouch for a blinded scrolling column. Active upward steps and the final fresh frame also check
 `looksLikeVerticalScroll` even while a mask is active, and normal upward wheel steps
 and the final fresh frame still prove the top (#2510). The image then starts again with the
 screen at the top; `topReached` says whether the top was proved. Moving the mouse or Done
