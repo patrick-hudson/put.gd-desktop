@@ -9,7 +9,9 @@ albums go there instead.
 Imgur no longer gives out API keys, so put.gd uploads the way a person does: through imgur.com's
 own upload page, in **your installed browser**, run in the background for each upload and closed
 afterwards. This isn't an official Imgur API. Imgur may change that page or object to it, and
-uploads can then stop working until put.gd is updated. The Imgur panel in Destinations says so.
+uploads can then stop working until put.gd is updated. The Imgur panel in Destinations opens with
+a warning that says so: **Imgur may stop working without notice**. Expect this destination to be
+less reliable than the others.
 
 | | Anonymous | Signed in |
 | --- | --- | --- |
@@ -66,8 +68,8 @@ browser found."
 
 ## Setting up Imgur
 
-Go to **Destinations → Add destination → Image hosts → Imgur**. The panel's first line says what
-Imgur takes: "Takes PNG, JPEG and GIF images: up to 20 MB (GIFs 200 MB) anonymously, 50 MB (GIFs
+Go to **Destinations → Add destination → Image hosts → Imgur**. The panel opens with the warning
+**Imgur may stop working without notice**. Below it, a line says what Imgur takes: "Takes PNG, JPEG and GIF images: up to 20 MB (GIFs 200 MB) anonymously, 50 MB (GIFs
 400 MB) signed in."
 
 1. Under **Account**, choose **Anonymous** ("No Imgur account. put.gd can delete each upload from
@@ -86,13 +88,10 @@ Imgur takes: "Takes PNG, JPEG and GIF images: up to 20 MB (GIFs 200 MB) anonymou
    such as one you unpacked yourself.
 4. Under **Other uploads**, choose where everything Imgur doesn't take goes, or keep
    **Don't upload** ([below](#other-uploads)).
-5. Under **How uploads reach Imgur**, select **Test upload and link**. It uploads a small test
+5. Under **Check and test**, select **Test upload and link**. It uploads a small test
    image, fetches it back by its link, then deletes it and its album. **Check browser** only
    opens Imgur's upload page in the browser, out of sight, and says whether it's ready and
-   signed in. Nothing is uploaded. The card also says what this way of uploading can't promise:
-   "put.gd uploads through imgur.com's own upload page in your browser, not an official Imgur
-   API. Imgur may change that page or object to it, and uploads can stop working until put.gd
-   is updated."
+   signed in. Nothing is uploaded.
 
 The signed-in profile keeps Imgur's sign-in cookie on disk, in a folder only you can read
 (mode 0700): `~/.local/share/putgd/imgur/<destination>/<chromium or firefox>/`, or for a Snap or
