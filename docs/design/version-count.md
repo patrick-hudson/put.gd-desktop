@@ -108,11 +108,14 @@ The server side lives in put.gd-site (`api/version_count.py`, `infra/version-cou
 CloudFront's `/api/v1/*` behavior on the app.put.gd distribution, through origin access control,
 to a Lambda function URL with IAM auth, and DynamoDB counters.
 
-- POST checks the body as above and that the version is a release: no newer than its channel's
-  feed (`app.put.gd/update/v1/<channel>.json`, cached 10 minutes), or, when the feed can't be
-  read, dated no later than tomorrow. A version the feed doesn't list yet gets 422, so the install
-  tries again within the hour and is counted once it does.
-- Each flag is a separate atomic `ADD`; the combination of flags in one request is never stored.
+- POST checks the body as above and that the version is a release: dated no later than tomorrow
+  and no newer than its channel's feed (`app.put.gd/update/v1/<channel>.json`, read at most every
+  10 minutes; a failed read keeps the last version read). A version the feed doesn't list yet gets
+  422, and a function that has never read the feed answers 503; either way the install tries again
+  within the hour and is counted once it can be.
+- Each flag is a separate counter, so the combination of flags in one request is never stored. All
+  the counters one count touches are added in one DynamoDB transaction: a failed write adds
+  nothing, and the install's retry counts it once.
 
 | Key (`pk` / `sk`) | Counters | Kept |
 | --- | --- | --- |
@@ -131,10 +134,17 @@ to a Lambda function URL with IAM auth, and DynamoDB counters.
   permission and there is no log group, so nothing the runtime or the code writes is stored, not
   even the platform's START and REPORT lines or an error's traceback.
 - The `/api/v1/*` behavior has no origin request policy, so no viewer header, cookie or query
-  string is forwarded. CloudFront still adds `X-Forwarded-For` to every origin request, so the
+  string is forwarded. Origin access control reads the app's `x-amz-content-sha256` itself to
+  sign the POST; CloudFront refuses that header in an origin request policy (put.gd-site #49). CloudFront still adds `X-Forwarded-For` to every origin request, so the
   address is in the function's memory during the request. The function reads only the method and
   the body.
-- `tools/test_version_count.py` in put.gd-site fails CI when any of this changes.
+- `tools/test_version_count.py` in put.gd-site fails CI when any of this changes. Its checks are
+  tested against broken copies too: a logs policy attached to the role, any other attachment, an
+  origin request policy or a different cache policy on the behavior, and the event read whole or
+  through a partial path.
+- Checked live on 2026-12-10 after the apply: no log group exists for the function after real
+  calls, CloudFront logging is off, there are no log deliveries, real-time logs or WAF, and the
+  function URL refuses an unsigned call with 403.
 
 ## Known gaps in the numbers
 
