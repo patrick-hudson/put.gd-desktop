@@ -3,27 +3,16 @@
 put.gd uploads to Dropbox through the Dropbox API v2 (`dropbox`, #2359). Requests run in a
 dedicated helper process, `putgd-dropbox-worker`, using public-client browser OAuth2 sign-in with
 PKCE (`S256`, no app secret). Official builds use put.gd's App folder application (`/Apps/put.gd`),
-so Dropbox restricts every file operation to that dedicated folder. When you supply a custom App
-key, you must configure your Dropbox app with **App folder** access (not Full Dropbox); put.gd
-validates App key syntax but does not query the app's Dropbox access type, and files go into that
-custom app's own App folder.
+so Dropbox restricts every file operation to that dedicated folder.
+You can also use your own App key; see
+[Advanced: your own App key](#advanced-your-own-app-key).
 
 ## Setting it up
 
 1. Open put.gd and go to **Destinations → Add destination → Cloud drives → Dropbox**.
-2. **App key:**
-   - Official builds with a compiled-in Dropbox App key let you select **Sign in with Dropbox…**
-     directly. To use your own Dropbox App Console public-client App key instead, expand
-     **Use your own App key** in the Account card.
-   - Development or source builds without a built-in App key ask for a Dropbox App Console
-     **App folder** App key under **Credentials**:
-     - In the Dropbox App Console, create an app with **App folder** access, register all four
-       exact redirect URIs (`http://127.0.0.1:45821/callback`, `http://127.0.0.1:45822/callback`,
-       `http://127.0.0.1:45823/callback`, and `http://127.0.0.1:45824/callback`), and enable the
-       five required permissions (`account_info.read`, `files.metadata.read`, `files.content.write`,
-       `sharing.read`, and `sharing.write`).
-     - Enter the App key in the masked **App key** field, then choose **Save to keychain**
-       (default) or **Use for this session**. No App secret is used or accepted.
+2. **App key:** official builds have one built in, so go straight to the next step. Development
+   or source builds without one need your own; see
+   [Advanced: your own App key](#advanced-your-own-app-key).
 3. Select **Sign in with Dropbox…**. put.gd opens Dropbox's authorization page in your default
    browser with a one-time PKCE verifier (`S256`), `token_access_type=offline`, and an exact-match
    loopback callback (`http://127.0.0.1:45821/callback` through `45824/callback`, choosing the
@@ -41,27 +30,7 @@ custom app's own App folder.
    - **Keep private (upload only)**: uploads the file into your App folder without creating a share
      link and leaves the clipboard unchanged.
 6. Press **Test upload and link** (shown as **Test upload** when **Keep private** is selected).
-   When **Create a share link** is selected, put.gd uploads a synthetic file, creates and verifies
-   a public share link, checks anonymous reachability without signing in, attempts to revoke the
-   test share link (only after positive link-identity verification), and attempts atomic
-   `parent_rev` deletion of the test file (returning `shareTested: true`, `shareVerified`,
-   `publicReachable`, and `cleanupStatus`, plus `shareCleanupStatus: "unconfirmed"` if link
-   identity could not be verified—including `shared_link_already_exists` recovery when no listed
-   link passes identity verification—if the share-revocation checkpoint failed, or if revoking the
-   test share link failed). When **Keep
-   private** is selected, the test skips share-link creation and anonymous link probing (returning
-   `shareTested: false`, `shareVerified: false`, `publicReachable: true` as a skipped-check
-   sentinel, and `cleanupStatus`), and Settings reports only that upload and cleanup passed.
-   A failure before the synthetic upload begins (such as an initial checkpoint failure) leaves no
-   remote file and omits `cleanupStatus` (as well as `shareTested` and `shareVerified`). An early
-   failure before cleanup returns `publicReachable: false` (omitting `shareTested` and
-   `shareVerified`) with `cleanupStatus: "unknown"` if the upload or receipt construction failed,
-   or `cleanupStatus: "unconfirmed"` if the post-upload checkpoint failed. Once the synthetic file
-   is uploaded and reaches cleanup, `cleanupStatus` reports `"removed"` or `"missing"` when
-   cleanup and its final durable checkpoint succeed (including when a sharing-policy failure still
-   cleans up the test file cleanly), or `"unconfirmed"` when the cleanup-intent checkpoint fails,
-   remote deletion fails, or the final durable checkpoint fails (even after a successful remote
-   delete)—in which case check your Dropbox App folder for any remaining `putgd-test-*` file.
+   It uploads a small test file, checks its link, and removes both; [test results in detail](#test-results-in-detail) lists what it reports.
 
 ## Scope, accounts and signing out
 
@@ -142,6 +111,53 @@ custom app's own App folder.
 - **Encrypted links and albums:** Dropbox serves shared links through Dropbox's viewer rather than
   raw static HTML/JS hosting, so [encrypted links](../design/encrypted-links.md) and albums are not
   available on Dropbox destinations.
+
+## Advanced: your own App key
+
+Official builds use put.gd's built-in App key, so most people never need this. Use your own on a
+development or source build without a built-in App key, or to upload into your own Dropbox app's
+App folder.
+
+When you supply a custom App key, you must configure your Dropbox app with **App folder** access
+(not Full Dropbox); put.gd validates App key syntax but does not query the app's Dropbox access
+type, and files go into that custom app's own App folder.
+
+- Official builds with a compiled-in Dropbox App key let you select **Sign in with Dropbox…**
+  directly. To use your own Dropbox App Console public-client App key instead, expand
+  **Use your own App key** in the Account card.
+- Development or source builds without a built-in App key ask for a Dropbox App Console
+  **App folder** App key under **Credentials**:
+  - In the Dropbox App Console, create an app with **App folder** access, register all four
+    exact redirect URIs (`http://127.0.0.1:45821/callback`, `http://127.0.0.1:45822/callback`,
+    `http://127.0.0.1:45823/callback`, and `http://127.0.0.1:45824/callback`), and enable the
+    five required permissions (`account_info.read`, `files.metadata.read`, `files.content.write`,
+    `sharing.read`, and `sharing.write`).
+  - Enter the App key in the masked **App key** field, then choose **Save to keychain**
+    (default) or **Use for this session**. No App secret is used or accepted.
+
+## Test results in detail
+
+When **Create a share link** is selected, put.gd uploads a synthetic file, creates and verifies
+a public share link, checks anonymous reachability without signing in, attempts to revoke the
+test share link (only after positive link-identity verification), and attempts atomic
+`parent_rev` deletion of the test file (returning `shareTested: true`, `shareVerified`,
+`publicReachable`, and `cleanupStatus`, plus `shareCleanupStatus: "unconfirmed"` if link
+identity could not be verified—including `shared_link_already_exists` recovery when no listed
+link passes identity verification—if the share-revocation checkpoint failed, or if revoking the
+test share link failed). When **Keep
+private** is selected, the test skips share-link creation and anonymous link probing (returning
+`shareTested: false`, `shareVerified: false`, `publicReachable: true` as a skipped-check
+sentinel, and `cleanupStatus`), and Settings reports only that upload and cleanup passed.
+A failure before the synthetic upload begins (such as an initial checkpoint failure) leaves no
+remote file and omits `cleanupStatus` (as well as `shareTested` and `shareVerified`). An early
+failure before cleanup returns `publicReachable: false` (omitting `shareTested` and
+`shareVerified`) with `cleanupStatus: "unknown"` if the upload or receipt construction failed,
+or `cleanupStatus: "unconfirmed"` if the post-upload checkpoint failed. Once the synthetic file
+is uploaded and reaches cleanup, `cleanupStatus` reports `"removed"` or `"missing"` when
+cleanup and its final durable checkpoint succeed (including when a sharing-policy failure still
+cleans up the test file cleanly), or `"unconfirmed"` when the cleanup-intent checkpoint fails,
+remote deletion fails, or the final durable checkpoint fails (even after a successful remote
+delete)—in which case check your Dropbox App folder for any remaining `putgd-test-*` file.
 
 ## Agents
 

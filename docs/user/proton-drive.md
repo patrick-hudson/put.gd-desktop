@@ -23,7 +23,7 @@ the official CLI/account foundation for authentication. It does not reimplement
 Proton cryptography. This replaces the initial CLI-only candidate.
 
 In Destinations, add a Proton Drive destination. Non-secret edits save automatically.
-Choose Connect account and finish sign-in in the browser. Authentication stays in the desktop secret service
+Choose **Connect Proton Drive…** and finish sign-in in the browser. Authentication stays in the desktop secret service
 under put.gd's own namespace; it does not use the official Drive CLI's session.
 Choose a top-level folder in My files or explicitly create a new put.gd folder,
 and the selection saves automatically. Settings retain its display name alongside

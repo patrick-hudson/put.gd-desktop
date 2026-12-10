@@ -8,15 +8,9 @@ access files and folders that put.gd itself creates or opens.
 ## Setting it up
 
 1. Open put.gd and go to **Destinations → Add destination → Cloud drives → Google Drive**.
-2. **OAuth client:**
-   - Official builds with a compiled-in Desktop OAuth client let you select **Sign in with Google…**
-     directly. To use your own Google Cloud Console Desktop OAuth client instead, expand
-     **Use your own OAuth client** in the Account card.
-   - Development or source builds without a built-in OAuth client ask for a Google Cloud Console
-     **Desktop app** OAuth client JSON (`"installed"`) under **Credentials**: paste the JSON into
-     the masked **OAuth client JSON** field or select **Import JSON file…**, then choose
-     **Save to keychain** (default) or **Use for this session**. Web application and Service
-     Account JSON files are rejected.
+2. **OAuth client:** official builds have one built in, so go straight to the next step.
+   Development or source builds without one need your own; see
+   [Advanced: your own OAuth client](#advanced-your-own-oauth-client).
 3. Select **Sign in with Google…**. put.gd opens Google's sign-in page in your default browser with
    a one-time PKCE verifier and loopback callback (`http://127.0.0.1:<port>/callback`). After you
    approve the `drive.file` permission, put.gd stores your OAuth refresh/access tokens in the
@@ -104,6 +98,21 @@ access files and folders that put.gd itself creates or opens.
 - **Encrypted links and albums:** Google Drive serves previews through Drive's viewer rather than
   raw static HTML/JS hosting, so [encrypted links](../design/encrypted-links.md) and albums are not
   available on Google Drive destinations.
+
+## Advanced: your own OAuth client
+
+Official builds use put.gd's built-in Desktop OAuth client, so most people never need this. Use
+your own on a development or source build without a built-in client, or to sign in through your
+own Google Cloud project.
+
+- Official builds with a compiled-in Desktop OAuth client let you select **Sign in with Google…**
+  directly. To use your own Google Cloud Console Desktop OAuth client instead, expand
+  **Use your own OAuth client** in the Account card.
+- Development or source builds without a built-in OAuth client ask for a Google Cloud Console
+  **Desktop app** OAuth client JSON (`"installed"`) under **Credentials**: paste the JSON into
+  the masked **OAuth client JSON** field or select **Import JSON file…**, then choose
+  **Save to keychain** (default) or **Use for this session**. Web application and Service
+  Account JSON files are rejected.
 
 ## Agents
 
