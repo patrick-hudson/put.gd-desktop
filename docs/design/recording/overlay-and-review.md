@@ -155,9 +155,9 @@ design was agreed by a council in the
      during local save exports.
   4. **Full-width filmstrip timeline** (`FilmstripTimeline`): always spans 100%
      of the window width.
-  5. **Docked upload-limit strip + responsive delivery footer**: Over-limit
-     upload warnings dock directly above the footer (never over the video) with
-     a secondary upload action button. The footer holds **Discard…**, a vertical
+  5. **Docked upload-check strip + responsive delivery footer**: Destination
+     compatibility and size-limit warnings dock directly above the footer
+     (never over the video) with a secondary upload action button. The footer holds **Discard…**, a vertical
      hairline, **Not uploaded · ~size**, a top-level **System audio** checkbox
      (when recorded), a closed **MP4 (H.264)** / **MP4 (H.265)** / **WebM** /
      **GIF** / **WebP** `FormatBox`, **Save a copy…**, destination selector,
@@ -298,8 +298,8 @@ switcher ("Project archive · Shared link", or "· Private upload") · optional
 accepted the last change it closes the window). At narrow or 150% text widths,
 the footer switches cleanly to two flush-aligned rows (`Not uploaded` + audio +
 format above `Discard…` + `Save a copy…` + destination + `Encrypt` + `Upload`).
-Over-limit upload warnings dock directly above the footer with a secondary
-upload action button rather than overlaying the video frame.
+Destination compatibility and size-limit warnings dock directly above the footer
+with a secondary upload action button rather than overlaying the video frame.
 
 The audio checkbox controls whether the export carries the captured sound:
 turning it off removes captured system audio or microphone from the export, and
