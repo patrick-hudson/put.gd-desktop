@@ -2,7 +2,7 @@
 
 Most problems have a fix in the app. Start with these:
 
-1. Open **Settings → Error log**. Each error has its full message and a button for what to do next.
+1. Open **Settings → Error log**. Select an error to read its full message and use any next-step buttons it offers.
 2. For a failed upload, select it in History and use the action it offers, such as **Retry upload** or **Finish share link**. To sign in to a cloud drive again, open it in **Destinations**.
 3. Find the symptom in the table below. Capture and upload problems come first.
 
