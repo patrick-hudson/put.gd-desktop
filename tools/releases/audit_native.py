@@ -20,6 +20,19 @@ except ModuleNotFoundError:
 RESIDENT_FORBIDDEN_NEEDED = re.compile(r"^lib(Qt6Network|ssl|crypto|gtk)")
 # The interface helper reaches the resident over a native Unix socket (#1161).
 UI_FORBIDDEN_NEEDED = re.compile(r"^libQt6Network")
+# Test-only hooks compiled out of release builds (PUTGD_TESTING_HOOKS /
+# PUTGD_ENABLE_UNVERIFIED_TEST_MODEL, or removed).
+FORBIDDEN_TEST_HOOKS = (
+    b"PUTGD_TEST_EDITOR_COPY_DEADLINE_MS",
+    b"PUTGD_TEST_SENSITIVE_DECISION_MS",
+    b"PUTGD_TEST_FALSE_ALARM_DELAY_MS",
+    b"PUTGD_RECORD_REVIEW_DELAY_MS",
+    b"PUTGD_RECORD_PIPEWIRE_UNTHROTTLED_CAPS",
+    b"PUTGD_SCROLL_WATCH",
+    b"PUTGD_UPDATE_SYSTEM_ROOT",
+    b"PUTGD_VERSION_COUNT_URL",
+    b"--unverified-test-model",
+)
 PROGRAMS = ("putgd", "putgd-cli", "putgd-ui", "putgd-capture", "putgd-s3-worker", "putgd-b2-worker", "putgd-http-worker", "putgd-webdav-worker", "putgd-sftp-worker", "putgd-gcs-worker", "putgd-gdrive-worker", "putgd-dropbox-worker", "putgd-uguu-worker", "putgd-catbox-worker", "putgd-imgur-worker", "putgd-launcher", "putgd-ocr")
 SDK_LICENSES = ("aws-sdk-LICENSE", "aws-crt-cpp-LICENSE", *(
     "aws-crt-cpp-crt-" + name + "-LICENSE" for name in (
@@ -114,6 +127,16 @@ def validate_inventory(root: Path, expected_manifest: dict | None = None, *, req
         mode = stat.S_IMODE((root / "usr/bin" / name).stat().st_mode)
         if mode != 0o755:
             raise ValueError(f"Executable mode must be 0755: {name} ({mode:04o})")
+    for name in programs:
+        if name == "putgd-launcher":
+            continue
+        data = (root / "usr/bin" / name).read_bytes()
+        # The test-only crash trigger (#124) is compiled out of every release build.
+        if b"PUTGD_TEST_CRASH" in data:
+            raise ValueError(f"Release binary contains the test-only crash trigger: {name}")
+        for hook in FORBIDDEN_TEST_HOOKS:
+            if hook in data:
+                raise ValueError(f"Release binary contains test-only hook {hook.decode()}: {name}")
     manifest = json.loads((root / "usr/share/putgd/build-info.json").read_text())
     if expected_manifest is not None and manifest != expected_manifest:
         raise ValueError("Build manifest mismatch against the release build")
@@ -211,9 +234,6 @@ def audit_tree(root: Path, expected_manifest=None, *, require_kde=False, require
             raise ValueError(f"Native executable is not PIE: {name}")
         if "GNU_RELRO" not in segments or not re.search(r"BIND_NOW|FLAGS.*\bNOW\b", dynamic):
             raise ValueError(f"Native executable lacks full RELRO: {name}")
-        # The test-only crash trigger (#124) is compiled out of every release build.
-        if b"PUTGD_TEST_CRASH" in path.read_bytes():
-            raise ValueError(f"Release binary contains the test-only crash trigger: {name}")
         # The crash handler's exported pthread_create gives every thread an
         # alternate signal stack, so worker stack overflows are recorded (#156).
         if name != "putgd-cli" and not re.search(r"^\s*\d+:\s+\S+\s+\d+\s+FUNC\s+GLOBAL\s+\S+\s+\d+\s+pthread_create(@|\s|$)",

@@ -285,6 +285,14 @@ class NativeInventoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "test-only crash trigger: putgd-ui"):
                 audit.audit_tree(self.root, self.manifest)
 
+    def test_test_only_hooks_rejected_in_release_binaries(self):
+        for hook in audit.FORBIDDEN_TEST_HOOKS:
+            with self.subTest(hook=hook.decode()):
+                self.write("usr/bin/putgd-ui", f"binary {hook.decode()}", 0o755)
+                with self.assertRaisesRegex(ValueError, f"test-only hook {hook.decode()}: putgd-ui"):
+                    audit.validate_inventory(self.root, self.manifest)
+                self.write("usr/bin/putgd-ui", "binary", 0o755)
+
     def test_crash_handled_programs_export_their_thread_wrapper(self):
         # Without it, threads have no alternate signal stack (#156). The CLI has no crash handler.
         def commands(argv, *, env=None):

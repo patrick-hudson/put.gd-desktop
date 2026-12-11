@@ -164,7 +164,6 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  QTimer falseAlarmDeadline;falseAlarmDeadline.setSingleShot(true);falseAlarmDeadline.setInterval(60000);
  // An agent's decision waits this long; then the capture is treated as Cancel.
  QTimer decisionDeadline;decisionDeadline.setSingleShot(true);decisionDeadline.setInterval(5*60*1000);
- if(const auto test=qEnvironmentVariableIntValue("PUTGD_TEST_SENSITIVE_DECISION_MS");test>=100&&test<5*60*1000)decisionDeadline.setInterval(test);
  const auto build=QJsonDocument::fromJson(buildManifestJson()).object();
  // Only startup is time limited; a legitimate edit may stay open indefinitely.
  QTimer deadline;deadline.setSingleShot(true);deadline.start(10000);
@@ -228,8 +227,6 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  bool copyPending=false;std::function<void(QJsonObject,QString,QString)> copyReply;QJsonObject copyInfo;QString copyId;
  // A copy the resident never answers fails here, so the window never stays busy.
  QTimer copyDeadline;copyDeadline.setSingleShot(true);copyDeadline.setInterval(30000);
- // Tests may only shorten it.
- if(const auto test=qEnvironmentVariableIntValue("PUTGD_TEST_EDITOR_COPY_DEADLINE_MS");test>=100&&test<30000)copyDeadline.setInterval(test);
  const auto copyFailed=[&](const QString& code,const QString& reason){
   copyPending=false;copyDeadline.stop();copyId.clear();files.discardCopy();window->showCopyFailed(reason);
   if(auto reply=std::exchange(copyReply,{}))reply({},code,putgd::strings::editor::image_editor::couldnt_copy_the_image(reason));
@@ -312,8 +309,12 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   const QString from=deciding?QStringLiteral("prompt"):QStringLiteral("editor");input.reportedFrom=from;
   const int directory=files.duplicateDirectory();
   if(directory<0){falseAlarmFailed("image_job_io",putgd::strings::editor::image_editor::the_editors_staging_isnt_available());return true;}
+#ifdef PUTGD_TESTING_HOOKS
   // Tests may slow the preparation down, to cancel the capture while a report is still being prepared (N5).
   const int delayMs=std::clamp(qEnvironmentVariableIntValue("PUTGD_TEST_FALSE_ALARM_DELAY_MS"),0,60000);
+#else
+  const int delayMs=0;
+#endif
   auto cancel=std::make_shared<std::atomic_bool>(false);falseAlarmCancel=cancel;
   falseAlarmWorker=QThread::create([prepared,image,input,directory,delayMs,cancel]{
    if(delayMs)QThread::msleep(ulong(delayMs));

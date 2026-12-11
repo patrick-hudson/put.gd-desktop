@@ -918,10 +918,7 @@ void ScrollCapture::raiseAutoSurfaces() {
         job_->pointerArmed.store(false);
         emit event(QJsonObject{{"event", "pointerWatch"}, {"on", true}});
     }
-    // PUTGD_SCROLL_WATCH=0 leaves the watch out (lab diagnostics: what the
-    // watch costs a compositor; the user's motion during a wheel step is then
-    // seen as on GNOME).
-    if (surfaceMode() == SurfaceMode::LayerShell && job_->rest && qEnvironmentVariable("PUTGD_SCROLL_WATCH") != QLatin1String("0")) {
+    if (surfaceMode() == SurfaceMode::LayerShell && job_->rest) {
         // The wheel points as the session finds them (ScrollSession::wheelPoints),
         // in desktop logical pixels: the entry just inside the edge the pointer
         // rests beyond, and the three park points.
