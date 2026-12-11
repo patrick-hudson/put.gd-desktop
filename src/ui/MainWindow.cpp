@@ -113,7 +113,7 @@ public:using QToolButton::QToolButton;
   const auto label=property("inlineOutput").toString();
   const int required=QFontMetrics(Ui::font(Ui::Type::technical)).horizontalAdvance(label)+
    space(Space::m)+iconSize().width()+space(Space::s)+Ui::scaled(Ui::Metric::splitArrow)+space(Space::s);
-  return {qBound(Ui::scaled(206),required,Ui::scaled(280)),fontMetrics().height()+QFontMetrics(Ui::font(Ui::Type::technical)).height()+space(Space::m)};
+  return {qBound(Ui::scaled(206),required+space(Space::xs),Ui::scaled(316)),fontMetrics().height()+QFontMetrics(Ui::font(Ui::Type::technical)).height()+space(Space::m)};
  }
  // Compact toolbar targets retain the supported History row count.
  QSize sizeHint()const override{if(property("inlineOutput").isValid())return captureSize();auto size=QToolButton::sizeHint();if(window()->height()<Ui::scaled(720))size.setHeight(qMax(Ui::Metric::iconTarget,qMax(iconSize().height(),fontMetrics().height()+space(Space::s))));return size;}
@@ -139,7 +139,20 @@ protected:
   const int h=fontMetrics().height(),meta=QFontMetrics(small).height(),top=(height()-h-meta)/2;
   p.drawText(QRect(x,top,room,h),Qt::AlignLeft|Qt::AlignVCenter,fontMetrics().elidedText(text(),Qt::ElideRight,room));
   p.setFont(small);p.setPen(property("captureUnavailable").toBool()?colors.warning:colors.textSecondary);
-  p.drawText(QRect(x,top+h,room,meta),Qt::AlignLeft|Qt::AlignVCenter,p.fontMetrics().elidedText(property("inlineOutput").toString(),Qt::ElideRight,room));
+  const auto metrics=p.fontMetrics();
+  auto output=property("inlineOutput").toString();
+  const auto destination=property("outputDestination").toString();
+  if(metrics.horizontalAdvance(output)>room&&!destination.isEmpty()){
+   // The destination is the only variable-length part. Leave the sharing
+   // mode and local retention intact, even with a very long profile name.
+   const auto start=output.size()-destination.size()-(property("keepsLocal").toBool()?
+      putgd::strings::core::command_text::destination_with_local_copy(QString{}).size():0);
+   if(start>=0&&output.mid(start,destination.size())==destination){
+    const int space=room-metrics.horizontalAdvance(QString(output).remove(start,destination.size()));
+    output.replace(start,destination.size(),metrics.elidedText(destination,Qt::ElideMiddle,qMax(0,space)));
+   }
+  }
+  p.drawText(QRect(x,top+h,room,meta),Qt::AlignLeft|Qt::AlignVCenter,metrics.elidedText(output,Qt::ElideMiddle,room));
  }
  void keyPressEvent(QKeyEvent* event)override{
   const bool menuKey=event->key()==Qt::Key_Menu||event->key()==Qt::Key_F4||(event->key()==Qt::Key_F10&&event->modifiers()==Qt::ShiftModifier)||(event->key()==Qt::Key_Down&&(event->modifiers()&Qt::AltModifier));
@@ -304,8 +317,12 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
   auto* row=new QWidget(header);row->setObjectName("silverCommands");
   auto* bar=new QGridLayout(row);bar->setContentsMargins(0,0,0,0);bar->setSpacing(space(Space::xs));
   bar->addWidget(tabs_,0,0);bar->setColumnStretch(1,1);
+  auto* commands=new QWidget(row);
+  commands->setObjectName("silverActions");
+  auto* actions=new QHBoxLayout(commands);
+  actions->setContentsMargins(0,0,0,0);actions->setSpacing(space(Space::xs));
+  bar->addWidget(commands,0,2);
   auto* capture=findChild<QMenu*>("captureRegionMenu");capture->addSeparator();capture->setToolTipsVisible(true);
-  int column=2;
   for(auto* button:std::as_const(actionButtons_)){
    const auto id=button->property("captureAction").toString();
    if(id=="region")button->setProperty("inlineOutput",QString{});
@@ -316,7 +333,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
     connect(capture,&QMenu::aboutToShow,scope,[scope,button]{scope->setToolTip(button->toolTip());scope->setEnabled(button->isEnabled());});
     continue;
    }
-   button->setProperty("uiTight",true);bar->addWidget(button,0,column++);button->show();
+   button->setProperty("uiTight",true);actions->addWidget(button);button->show();
   }
   header->setLeading(row);
  }
@@ -474,6 +491,7 @@ SettingsWindow* MainWindow::settings(){
  connect(settings_,&SettingsWindow::actionRequested,this,&MainWindow::actionRequested);
  connect(settings_,&SettingsWindow::quitRequested,this,&MainWindow::quitRequested);
  connect(settings_,&SettingsWindow::destinationsRequested,this,[this]{navigate("destinations");});
+ connect(settings_,&SettingsWindow::localCopiesRequested,this,&MainWindow::showLocalCopySettings);
  connect(settings_,&SettingsWindow::destinationSettingsRequested,this,&MainWindow::showDestination);
  connect(settings_,&SettingsWindow::historyItemRequested,this,[this](const QString& historyId){navigate("history");history_->showItem(historyId);});
  emit settingsCreated(settings_);
@@ -535,30 +553,44 @@ void MainWindow::fitBand(){
   if(row){
    auto* bar=static_cast<QGridLayout*>(row->layout());
    auto* header=findChild<Ui::WindowHeader*>("windowHeader");
-   const int room=width()-Ui::scaled(186);
-   QList<QToolButton*> buttons;
-   for(auto* button:std::as_const(actionButtons_))if(button->parentWidget()==row)buttons<<button;
-   const auto fit=[&](int count){
-    int total=0;
+   auto* commands=findChild<QWidget*>("silverActions");
+   auto* chrome=findChild<QWidget*>("mainChrome");
+   const auto buttons=commands->findChildren<QToolButton*>("captureActionButton",Qt::FindDirectChildrenOnly);
+   const int gap=commands->layout()->spacing();
+   const int nav=tabs_->sizeHint().width()+bar->spacing()*2;
+   // Only the top row owes space to the window controls. The second row can
+   // use the whole width without pushing the title buttons between rows.
+   int controls=header->layout()->contentsMargins().left()+header->layout()->contentsMargins().right()+32;
+   for(auto* tool:header->findChildren<QToolButton*>())
+    if(!tool->isHidden()&&!row->isAncestorOf(tool))controls+=tool->sizeHint().width()+4;
+   auto fit=[&](int count){
+    int total=gap*qMax(0,int(buttons.size())-1);
     for(auto* button:buttons){
-     const auto mode=--count>=0||button==buttons.first()?Qt::ToolButtonTextBesideIcon:Qt::ToolButtonIconOnly;
+     const auto mode=count-->0?Qt::ToolButtonTextBesideIcon:Qt::ToolButtonIconOnly;
      if(button->toolButtonStyle()!=mode)button->setToolButtonStyle(mode);
-     total+=button->sizeHint().width()+bar->spacing();
+     total+=button->sizeHint().width();
     }
     return total;
    };
-   const int nav=tabs_->sizeHint().width()+space(Space::l);
-   const bool wrap=fit(1)+nav>room;
-   // Keep labels for as many direct commands as will actually fit.
-   const int budget=room-(wrap?0:nav);
+   const bool wrap=fit(1)+nav+controls>width();
+   const int inset=space(Space::l);
+   const int budget=width()-(wrap?2*inset:nav+controls);
    for(int count=int(buttons.size());count>0;--count)if(fit(count)<=budget)break;
    if(!row->property("stacked").isValid()||row->property("stacked").toBool()!=wrap){
     row->setProperty("stacked",wrap);
-    bar->addWidget(tabs_,0,0,1,wrap?8:1,Qt::AlignLeft);
-    int column=2;for(auto* button:buttons)bar->addWidget(button,wrap?1:0,column++);
+    QPointer<QWidget> focused=commands->focusWidget();
+    const bool restore=focused&&focused->hasFocus();
+    if(wrap){
+     commands->layout()->setContentsMargins(inset,0,inset,space(Space::s));
+     static_cast<QVBoxLayout*>(chrome->layout())->addWidget(commands,0,Qt::AlignLeft);
+    }else{
+     commands->layout()->setContentsMargins(0,0,0,0);
+     bar->addWidget(commands,0,2);
+    }
+    commands->show();
+    if(restore)focused->setFocus(Qt::OtherFocusReason);
    }
-   const int h=qMax(tabs_->sizeHint().height(),buttons.first()->sizeHint().height());
-   header->setFixedHeight(h+space(Space::l)+(wrap?tabs_->sizeHint().height()+bar->spacing():0));
+   header->setFixedHeight(qMax(tabs_->sizeHint().height(),wrap?Ui::scaled(32):commands->sizeHint().height())+inset);
   }
   fittingBand_=false;return;
  }
@@ -641,11 +673,20 @@ void MainWindow::refreshCommands(){
   const auto route=Settings::effectiveAction(document,action);const auto key=commandtext::hotkeyText(shownHotkey(session_.diagnostics(),action,route["shortcut"].toString()));
   const auto output=routed?unavailableOutput(document,action):QString{};const auto source=unavailableSource(session_.diagnostics(),action);
   const bool ownOutput=route["destination"]!=defaults["destination"]||route["profileId"]!=defaults["profileId"]||route["publicationMode"]!=defaults["publicationMode"];
-  button->setEnabled(true);button->setProperty("captureUnavailable",!(output.isEmpty()?source:output).isEmpty());button->setProperty("captureBadge",!source.isEmpty()||(!output.isEmpty()&&ownOutput));
+  button->setEnabled(true);button->setProperty("captureUnavailable",!(output.isEmpty()?source:output).isEmpty());const bool exception=routed&&ownOutput&&!output.isEmpty()&&unavailableOutput(document,"region").isEmpty();
+  button->setProperty("captureBadge",Theme::silver()?exception:!source.isEmpty()||(!output.isEmpty()&&ownOutput));
   if(action=="region"&&Theme::silver()){
    const int delay=document["preferences"].toObject()["captureDelaySeconds"].toInt();
    const auto countdown=delay>0?commandtext::delayChoice(delay)+QStringLiteral(" · "):QString{};
-   button->setProperty("inlineOutput",countdown+commandtext::outputName(document,route));
+   const auto full=commandtext::outputName(document,route);
+   QString destination;
+   if(route["destination"]=="upload")for(const auto& entry:document["profiles"].toArray()){
+    const auto profile=entry.toObject();
+    if(profile["id"]==route["profileId"]){destination=profile["label"].toString();break;}
+   }
+   button->setProperty("inlineOutput",countdown+full);
+   button->setProperty("outputDestination",destination);
+   button->setProperty("keepsLocal",document["archive"].toObject()["keepUploads"].toBool());
    button->updateGeometry();button->update();fitBand();
   }
   if(action=="region")Ui::role(button,"lead");button->setIcon(Ui::icon(button->property("glyph").toString()));

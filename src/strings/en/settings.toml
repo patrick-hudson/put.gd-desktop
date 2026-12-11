@@ -7623,3 +7623,19 @@ context = "Settings → General → Command line: inline status when running wit
 [settings.settings_window.command_line_error]
 text = "Couldn't update commands in ~/.local/bin."
 context = "Settings → General → Command line: fallback inline error when updating ~/.local/bin failed without a specific message."
+
+[settings.settings_window.start_destinations]
+text = "Where should captures go?"
+context = "Heading when the user has no upload destinations."
+
+[settings.settings_window.destination_choice]
+text = "Connect storage to upload captures and share links, or keep files on this computer."
+context = "Choice between cloud storage and local copies."
+
+[settings.settings_window.local_copy_settings]
+text = "Local copy settings"
+context = "Opens Save & share with the local copy control focused."
+
+[settings.settings_window.expiring_access]
+text = "Expiring links"
+context = "Destination summary for signed or authorized links."

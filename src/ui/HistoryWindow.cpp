@@ -1378,7 +1378,12 @@ bar->addWidget(selectionNote_,1);
  auto* privacyRow=new QHBoxLayout(privacy);
  privacyRow->setContentsMargins(0,space(Space::xs),0,0);privacyRow->setSpacing(space(Space::s));
  auto* lock=new QLabel(privacy);const int glyphSize=Ui::scaled(Ui::Metric::icon);
- lock->setPixmap(Ui::icon("lock").pixmap(glyphSize,glyphSize));privacyRow->addWidget(lock);
+ lock->setObjectName("historyPrivacyLock");
+ const auto refreshLock=[lock,glyphSize]{
+  lock->setPixmap(Ui::icon("lock",Theme::current().text).pixmap(glyphSize,glyphSize));
+ };
+ connect(&Theme::Notifier::instance(),&Theme::Notifier::changed,lock,refreshLock);
+ refreshLock();privacyRow->addWidget(lock);
  privacyRow->addWidget(Ui::label(strings::history::model::encrypted(),"sectionTitle",privacy),1);
  inspect->addWidget(privacy);
  consequence_=new QLabel(inspector);

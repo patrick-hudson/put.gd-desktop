@@ -131,6 +131,7 @@ signals:
  void quitRequested();
  // Capture's "Add a destination…" when none exists: the main window shows Destinations.
  void destinationsRequested();
+ void localCopiesRequested();
  // The Error log's Open destination settings and Show in History (#1753).
  void destinationSettingsRequested(const QString& profileId);
  void historyItemRequested(const QString& historyId);

@@ -139,6 +139,8 @@ void field(QPainter* p, const QRectF& rect, const QStyleOption* option, const QW
     const bool enabled = option->state & QStyle::State_Enabled;
     const bool locked = lockedLook(option, widget);
     QColor stroke = enabled ? controlOutline() : locked ? t().borderStrong : controlStroke();
+    if (Theme::silver() && Theme::scheme() == Theme::Scheme::Light && enabled && widget && widget->property("uiFullWidth").toBool())
+        stroke = t().textMuted.lighter(135);
     if (widget && widget->property("invalid").toBool()) stroke = t().danger;
     else if (focused && enabled) stroke = t().accent;
     else if (enabled && (option->state & QStyle::State_MouseOver)) stroke = t().textMuted;
