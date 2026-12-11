@@ -139,8 +139,11 @@ to a Lambda function URL with IAM auth, and DynamoDB counters.
 | `W#2026-W50` / `stable` or `nightly` | `active` (when `week`), `new` | 400 days |
 | `M#2026-12` / `stable` or `nightly` | `active` (when `month`), `kept`, `new` | 400 days |
 
-- GET returns completed days, weeks and months only, never the current ones, so no number shows
-  when a count arrived. CloudFront caches it for 5 minutes.
+- `GET /api/v1/version-count` returns the current in-progress UTC day, ISO week and UTC month
+  (`inProgress: true`) alongside recent completed periods (`inProgress: false`: 7 completed days,
+  2 completed weeks and 3 completed months). Zero and non-positive counters are omitted, and rows
+  with no positive counters are filtered out. CloudFront caches GET for 15 minutes
+  (`Cache-Control: public, max-age=900`; `POST` stays `no-store`).
 
 ### No IP address is stored
 
@@ -175,5 +178,8 @@ They are lower bounds and approximate:
 - Anyone can send counts by script: with no identifier and no address there is nothing to rate
   limit on. The version check and the concurrency cap bound the damage.
 - With so few installs, anyone who posts their version publicly can be matched to a count of one
-  on a given day. Nothing more can be learned: no ID, address, time or combination of answers is
-  stored.
+  on a given day, and comparing consecutive snapshots of an in-progress day (with `generatedAt`)
+  can bracket when a rare version's count arrived — up to the 15-minute edge cache lifetime, or
+  finer when separate CloudFront cache misses produce closer snapshots (on top of the app's
+  random 5–45 minute startup delay). Beyond that arrival window, no identifier, IP address,
+  arrival timestamp or combination of answers is stored.
