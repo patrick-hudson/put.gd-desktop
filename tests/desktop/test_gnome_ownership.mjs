@@ -521,13 +521,23 @@ print('PASS recording bar placement prefers below, above, another monitor, then 
     assert.deepEqual(await settle(bridge(extension, 'ShowRecordingFrameAsync', [frame('ready')])), {version: 1, bar: {placed: true, outside: true, rect: [600, 670, 400, 40]}});
     assert.equal(above, true);
     assert.deepEqual([...handlers.values()].sort(), ['size-changed', 'unmanaged', 'unmanaging']);
-    assert.equal(context.Main.uiGroup.get_children().length - before, 8);
-    await settle(bridge(extension, 'ShowRecordingFrameAsync', [frame('recording')]));
-    const actors = context.Main.uiGroup.get_children().slice(before);
-    // Ring (8) and dim strips (7: the bar is cut out of the bottom strip).
-    assert.equal(actors.length, 15);
-    assert.equal(actors.every(a => a.reactive === false && !overlap([a.x, a.y, a.width, a.height], area) &&
+    // Ready already dims outside the area (#2521): dim strips (7, with the bar cut out) and ring (8).
+    const readyActors = context.Main.uiGroup.get_children().slice(before);
+    assert.equal(readyActors.length, 15);
+    assert.equal(readyActors.every(a => a.reactive === false && !overlap([a.x, a.y, a.width, a.height], area) &&
         !overlap([a.x, a.y, a.width, a.height], [600, 670, 400, 40])), true);
+    // Resizing the bar in ready (e.g. toggling microphone or GIF) recuts the dim cutout.
+    size = [700, 40]; resized();
+    assert.equal(context.Main.uiGroup.get_children().slice(before).every(a => !overlap([a.x, a.y, a.width, a.height], [600, 670, 700, 40])), true);
+    size = [400, 40]; resized();
+    for (const state of ['recording', 'paused']) {
+        await settle(bridge(extension, 'ShowRecordingFrameAsync', [frame(state)]));
+        const actors = context.Main.uiGroup.get_children().slice(before);
+        // Ring (8) and dim strips (7: the bar is cut out of the bottom strip).
+        assert.equal(actors.length, 15);
+        assert.equal(actors.every(a => a.reactive === false && !overlap([a.x, a.y, a.width, a.height], area) &&
+            !overlap([a.x, a.y, a.width, a.height], [600, 670, 400, 40])), true);
+    }
     // Record widens the bar: the Shell places it again from its right edge's monitor, still below the area.
     size = [700, 40]; resized();
     assert.deepEqual(moved, [600, 670]);
@@ -673,6 +683,8 @@ print('PASS recording bar placement prefers below, above, another monitor, then 
     // A placed bar that is unmanaged is no longer followed: a late size change moves nothing.
     reset();
     assert.deepEqual((await settle(show())).bar, {placed: true, outside: true, rect: [600, 670, 400, 40]});
+    // Scroll capture in ready stays undimmed: 1 beat pixel + 8 ring segments.
+    assert.equal(context.Main.uiGroup.get_children().length - before, 9);
     assert.deepEqual([moves, handlers.size, beats().length], [1, 3, 1]);
     const resized = [...handlers.values()].find(entry => entry.signal === 'size-changed').handler;
     unmanage();

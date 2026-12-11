@@ -5,9 +5,12 @@
 #include "record/Overlays.h"
 #include <QApplication>
 #include <QCheckBox>
+#include <QGuiApplication>
+#include <QImage>
 #include <QJsonArray>
 #include <QLabel>
 #include <QPushButton>
+#include <QScreen>
 #include <QSignalSpy>
 #include <QTimer>
 #include <QtTest>
@@ -205,6 +208,73 @@ private slots:
         bar.setRetained(61234567);
         QCOMPARE(bar.shownUs(), qint64(61234567));
         QCOMPARE(time->text(), QStringLiteral("1:01.234"));
+    }
+    // #2521: region recording dims outside the selected rectangle from ready on,
+    // while scroll capture's default showBounds stays undimmed, and hideAll clears
+    // every surface and resets the dimmed state.
+    void boundsOverlayDimsImmediatelyWhenRequestedAndResetsOnHide() {
+        QScreen* screen = QGuiApplication::primaryScreen();
+        QVERIFY(screen);
+        const QRect screenGeom = screen->geometry();
+        const QRect area(screenGeom.x() + 80, screenGeom.y() + 60, std::max(100, screenGeom.width() - 160), std::max(100, screenGeom.height() - 120));
+        auto boundsWidgets = [] {
+            QList<QWidget*> out;
+            for (QWidget* w : QApplication::topLevelWidgets())
+                if (w->objectName() == QLatin1String("putgd-record-bounds")) out.append(w);
+            return out;
+        };
+        auto renderPixel = [](QWidget* w) {
+            QImage img(std::max(1, std::min(w->width(), 8)), std::max(1, std::min(w->height(), 8)), QImage::Format_ARGB32_Premultiplied);
+            img.fill(Qt::transparent);
+            w->render(&img, QPoint(), QRegion(0, 0, img.width(), img.height()), QWidget::DrawWindowBackground);
+            return img.pixelColor(0, 0);
+        };
+        BoundsOverlay bounds;
+        QVERIFY(!bounds.isDimmed());
+        // Ready-state dimmed bounds (recording).
+        bounds.showBounds(area, true);
+        QVERIFY(bounds.isDimmed());
+        QCOMPARE(bounds.rect(), area);
+        const auto dimmedWidgets = boundsWidgets();
+        QCOMPARE(dimmedWidgets.size(), 12);  // 4 dim strips + 8 ring segments
+        int dimStrips = 0;
+        for (QWidget* w : dimmedWidgets) {
+            QVERIFY(w->isVisible());
+            QVERIFY(w->windowFlags().testFlag(Qt::WindowTransparentForInput));
+            QVERIFY(!w->geometry().intersects(area));
+            if (w->width() > 3 && w->height() > 3) {
+                ++dimStrips;
+                const QColor c = renderPixel(w);
+                QCOMPARE(c.red(), 0);
+                QCOMPARE(c.green(), 0);
+                QCOMPARE(c.blue(), 0);
+                QCOMPARE(c.alpha(), 110);
+            }
+        }
+        QCOMPARE(dimStrips, 4);
+        // hideAll removes every overlay surface and resets dimmed_.
+        bounds.hideAll();
+        QApplication::processEvents();
+        QVERIFY(!bounds.isDimmed());
+        QVERIFY(bounds.rect().isEmpty());
+        QCOMPARE(boundsWidgets().size(), 0);
+        // Default showBounds stays undimmed (scroll capture) until setDimmed(true).
+        bounds.showBounds(area);
+        QVERIFY(!bounds.isDimmed());
+        QList<QWidget*> strips;
+        for (QWidget* w : boundsWidgets()) {
+            if (w->width() > 3 && w->height() > 3) {
+                strips.append(w);
+                QCOMPARE(renderPixel(w).alpha(), 0);
+            }
+        }
+        QCOMPARE(strips.size(), 4);
+        bounds.setDimmed(true);
+        QVERIFY(bounds.isDimmed());
+        for (QWidget* w : strips) QCOMPARE(renderPixel(w).alpha(), 110);
+        bounds.hideAll();
+        QApplication::processEvents();
+        QCOMPARE(boundsWidgets().size(), 0);
     }
 };
 QTEST_MAIN(BarPlacement)

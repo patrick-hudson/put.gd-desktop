@@ -289,7 +289,7 @@ void RecordingService::transition(Session& s, RecordingState state, const QStrin
     // Click highlights (#1364) follow the capture: on at Record, kept across a pause, off once it stops.
     if (state == RecordingState::Recording) watchClicks(s);
     else if (state != RecordingState::Paused) unwatchClicks();
-    // The shell's ring stays through start; dimming covers recording, pause and the stop.
+    // The shell's ring and dim stay from ready through recording, pause and stop.
     if (s.shellFrame && shell_ && (state == RecordingState::Recording || state == RecordingState::Paused)) shell_->showFrame(shellFrame(s, state), [](Error, QJsonObject) {});
     else if (s.shellFrame && state != RecordingState::Ready && state != RecordingState::Starting && state != RecordingState::Stopping) closeShell(s);
     host_.observe(s.op);

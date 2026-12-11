@@ -74,21 +74,21 @@ private:
     bool dragging_ = false, finished_ = false;
 };
 
-// The ready bounds (a ring just outside the recorded rectangle) and, while
-// recording, four dim strips covering everything outside it. Every window is
-// transparent for input, bypasses the window manager (X11) or is an overlay
-// layer surface (KDE Wayland) and stays on top; none of them overlaps the
-// recorded pixels, so the capture never sees them. Rectangles are X11 root
-// pixels or, on Wayland, logical desktop pixels. On KDE Wayland the strips
-// exist, clear, from the ready ring on, so they map before the control bar
-// and stay below it (#127).
+// The bounds (a ring just outside the recorded rectangle) and four dim strips
+// covering everything outside it. Every window is transparent for input,
+// bypasses the window manager (X11) or is an overlay layer surface (KDE
+// Wayland) and stays on top; none of them overlaps the recorded pixels, so the
+// capture never sees them. Rectangles are X11 root pixels or, on Wayland,
+// logical desktop pixels. The dim strips map before the ring and before the
+// control bar, so the ring and controls stay above them (#127, #599).
 class BoundsOverlay final : public QObject {
     Q_OBJECT
 public:
     explicit BoundsOverlay(QObject* parent = nullptr);
     ~BoundsOverlay() override;
-    void showBounds(const QRect& rootRect);
+    void showBounds(const QRect& rootRect, bool dimmed = false);
     void setDimmed(bool dimmed);
+    bool isDimmed() const { return dimmed_; }
     // A clear one-pixel surface at `at`, committed again on every beat(): damage
     // on its output that changes no pixel. KWin's region stream delivers a
     // repaint reliably only when more damage follows it, so the scroll capture

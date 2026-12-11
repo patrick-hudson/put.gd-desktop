@@ -753,10 +753,10 @@ void RecordSession::finishPrepare(Reply reply) {
         resolved_ = resolved;
         enterPhase(HelperPhase::Ready);
     }
-    // X11 and KDE Wayland draw the ready ring themselves; on other Wayland
-    // desktops the resident's shell (the GNOME extension) draws it.
+    // X11 and KDE Wayland draw the ready ring and outside dim themselves; on
+    // other Wayland desktops the resident's shell (the GNOME extension) draws them.
     const auto mode = surfaceMode();
-    if (target_.kind != "desktop" && (!portalTarget_ || (mode == SurfaceMode::LayerShell && target_.kind != "window"))) bounds_.showBounds(resolved_.rect);
+    if (target_.kind != "desktop" && (!portalTarget_ || (mode == SurfaceMode::LayerShell && target_.kind != "window"))) bounds_.showBounds(resolved_.rect, true);
     ControlBar::Options options;
     options.targetLabel = targetLabel();
     for (const auto& value : capabilities_["formats"].toArray()) options.formats.append(value.toString());
@@ -900,7 +900,6 @@ void RecordSession::begin(Reply reply) {
     if (options.microphone) levelTimer_.start();
     startClicks();
     if (pipeline_.microphoneLost() && bar_) bar_->setMicrophoneLost(pipeline_.microphoneLostReason());
-    bounds_.setDimmed(true);
     showBar("recording");
     progress_.start();
     reply({}, pipeline_.status());
