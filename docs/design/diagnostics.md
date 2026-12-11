@@ -379,9 +379,12 @@ PUTGD_TEST_CRASH=putgd-ui:abort:2000 ./build/dev/putgd           # the UI helper
 PUTGD_TEST_CRASH=putgd-record:overflow:1000:worker ./build/dev/putgd   # a stack overflow on a recorder thread
 ```
 
-Configuring a release build with the trigger fails, and the native package audit
-(`tools/releases/audit_native.py`) rejects any packaged binary that contains
-`PUTGD_TEST_CRASH`. `tests/unit/test_crash_handler.cpp` crashes a child process
+Configuring a release build with the trigger fails, and the package audits
+(`tools/releases/audit_native.py`, also run for AppImage via `validate_inventory`) reject
+any packaged binary that contains `PUTGD_TEST_CRASH` or any `BUILD_TESTING`-only test hook
+(`PUTGD_TESTING_HOOKS` / `PUTGD_ENABLE_UNVERIFIED_TEST_MODEL`: `PUTGD_TEST_FALSE_ALARM_DELAY_MS`,
+`PUTGD_RECORD_REVIEW_DELAY_MS`, `PUTGD_UPDATE_SYSTEM_ROOT`, `PUTGD_VERSION_COUNT_URL`,
+`--unverified-test-model`, as well as removed test/lab hooks). `tests/unit/test_crash_handler.cpp` crashes a child process
 with each path (file, stderr, a library loaded later, the trigger) and symbolizes
 its frames. It also overflows the main thread, a `std::thread`, a `QThread` and a
 thread that a dlopen'd library starts, and checks that every thread gets its
@@ -575,6 +578,11 @@ by retention` and `False alarm reports cleared`.
 their pictures or text: `directory`, `reports` (newest first, each with `name`,
 `created`, `bytes`, `operationId`, `reportedFrom`, `found` and `covered`), `count`,
 `bytes` and `retention` (`days` and `bytes`).
+
+In test builds (`PUTGD_TESTING_HOOKS`, `BUILD_TESTING=ON` with an empty `PUTGD_RELEASE_TAG`),
+`PUTGD_TEST_FALSE_ALARM_DELAY_MS` (clamped to `0–60000` ms) delays false-alarm report
+preparation in `putgd-ui` so integration tests can cancel a capture mid-report; release
+builds compile it out.
 
 ### An exception to the diagnostics rules
 

@@ -349,11 +349,18 @@ clip, the two ends first, and prints one JSON line: `tiles`, `tile` (the tile si
 [Thumbnails and skimming](overlay-and-review.md#thumbnails-and-skimming) are rechecked on a
 build.
 `PUTGD_RECORD_EXPORT_ENCODERS=<comma list>` replaces the encoder preference
-order for such timing runs; `putgd-record --motion CLIP [SAMPLES]` prints the
+order for such timing runs; `putgd-record --preview CLIP US OUT_PNG` renders a single
+preview frame at `US` microseconds (max edge 1280 px) to `OUT_PNG`; `putgd-record --motion CLIP [SAMPLES]` prints the
 mean frame difference between frames sampled across a clip (about 0.01 for a
 still picture), so a recording test can require that it captured movement.
+`putgd-record --click-check CLIP FROM_MS,TO_MS,X,Y...` checks pixel changes near each
+`(X, Y)` coordinate across `[FROM_MS, TO_MS]` against the first frame of that span and
+prints one JSON object (for pointer-arrival and click-ring verification).
 `putgd-record --microphones [DEVICE]` prints the inputs a recording can narrate
 from, as `recording.microphones` returns them.
+In test builds (`PUTGD_TESTING_HOOKS`, `BUILD_TESTING=ON` with an empty `PUTGD_RELEASE_TAG`),
+`PUTGD_RECORD_REVIEW_DELAY_MS` delays review preview frame requests (used by the UI catalog
+to hold a loading state); release builds compile it out.
 For system audio and the microphone, `putgd-record --av-marker OUT.mkv SECONDS [--moving]` writes a
 synthetic marker clip (MJPEG and PCM in Matroska, built-in FFmpeg encoders
 only): black 1280×720 frames with a white flash and a 1 kHz tone burst, both

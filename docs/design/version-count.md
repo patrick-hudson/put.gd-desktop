@@ -113,6 +113,9 @@ No lab, CI or Tier 1 run may add to the public numbers.
 - Every lab launcher starts put.gd with `PUTGD_VERSION_COUNT=0` (`lab.py`'s `guest_session`, the
   surface driver's start and relaunch, `lab_resident.start_resident`), and the surface driver
   seeds `versionCount: false`.
+- In test builds (`PUTGD_TESTING_HOOKS`, `BUILD_TESTING=ON` with an empty `PUTGD_RELEASE_TAG`),
+  `PUTGD_VERSION_COUNT_URL` replaces the `https://app.put.gd/api/v1/` prefix for local tests
+  (`https`, or `http` on loopback); release builds compile it out.
 
 ## The server
 

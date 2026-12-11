@@ -128,7 +128,8 @@ Per-user files:
 The DEB, RPM and Arch packages install the same menu files under `/usr/share` (including
 `/usr/share/folio/plugins/putgd/manifest.json`), and their Nautilus, Caja and (where provided) Peony plugins return both items.
 
-The AppImage's stable launcher (`putgd-upload`), icon copy (`putgd.svg`),
+The AppImage's stable launcher (`putgd-upload`, which passes the icon path to
+notifications via `PUTGD_UPLOAD_ICON`), icon copy (`putgd.svg`),
 ownership record (`<installation>.owned`), version stamp
 (`<installation>.stamp`) and watch problem record (`<installation>.problem`)
 live in `<dataRoot>/file-manager/`. The launcher finds the current AppImage the
@@ -316,12 +317,15 @@ AppRun's `--upload` fast path). That short-lived client:
    exists.
 2. **Leaves the file manager's cgroup** when it was started from a
    D-Bus-activated file manager's transient `.service`, by re-running under
-   `systemd-run --user --scope`, so closing the file manager can't stop it.
+   `systemd-run --user --scope` (marking the re-exec with `PUTGD_UPLOAD_SCOPED`
+   and reporting startup over `PUTGD_UPLOAD_STARTED_FD`), so closing the file
+   manager can't stop it.
    The AppImage's launcher does this on the host before the image mounts.
 3. **Hands the selection to the resident.** Without one, it starts put.gd once
    (an exclusive start lock in `$XDG_RUNTIME_DIR/putgd/start.lock`) in its own
    scope, from `$HOME`, so it never keeps a USB stick busy or lives in the file
-   manager's cgroup. A resident started this way doesn't open Settings when
+   manager's cgroup. It sets `PUTGD_STARTED_FOR_UPLOAD=1` so a resident started
+   this way doesn't open Settings when
    there is no tray. Every `systemd-run` call passes
    `--expand-environment=no`, so a file named `${USER}.txt` stays itself.
 4. **Waits until put.gd holds its own copy** (the operation leaves `accepted`

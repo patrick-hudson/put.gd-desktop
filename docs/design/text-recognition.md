@@ -128,7 +128,10 @@ compatible ONNX Runtime shared library (requesting ONNX Runtime C API v21 via
 `putgd::ocr::kOrtApiVersion`), prints compact JSON
 `{available, version, library, error}` and exits `0` when found or `1` otherwise.
 `--engine tesseract|paddle` and `--model-dir <path>` select the backend before confinement
-(never in the bootstrap frame). `--version` is not supported.
+(never in the bootstrap frame). Development/test builds (`BUILD_TESTING=ON` with an empty
+`PUTGD_RELEASE_TAG`) also accept `--unverified-test-model` so confinement tests can exercise
+synthetic tiny ONNX models; release builds compile it out and the release audit rejects it.
+`--version` is not supported.
 
 ### How data moves
 

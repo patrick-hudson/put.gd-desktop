@@ -564,7 +564,8 @@ process per request ([imgur.md](../user/imgur.md)).
 ## SFTP
 
 The `sftp` provider (#1871) uses the user's own OpenSSH client as its transport and speaks
-SFTP version 3 over it in `putgd-sftp-worker`. It links no SSH library, so `~/.ssh/config`
+SFTP version 3 over it in `putgd-sftp-worker` (invoked by the resident with `--session`, or
+`--version-json` for package audits). It links no SSH library, so `~/.ssh/config`
 (aliases, ProxyJump, `IdentityFile`, `IdentityAgent`, FIDO keys, crypto policy) applies as in
 a terminal, and the packages depend on the OpenSSH client instead of bundling one. The
 resident links only the settings rules (`SftpCommon`) and the provider; the worker is the
@@ -619,7 +620,8 @@ server's SFTP status text: messages are put.gd's own words, the SFTP status name
 **Askpass.** ssh closes inherited descriptors, so a secret can't travel on a pipe. Before each
 connection the worker opens a Unix socket in a new 0700 directory under `$XDG_RUNTIME_DIR`
 (else the temporary directory), with a 32-byte random token, and sets `SSH_ASKPASS` to
-`putgd-sftp-askpass`, `SSH_ASKPASS_REQUIRE=force` and the socket and token variables. The
+`putgd-sftp-askpass`, `SSH_ASKPASS_REQUIRE=force`, `PUTGD_SFTP_ASKPASS_SOCKET`, and
+`PUTGD_SFTP_ASKPASS_TOKEN`. The
 askpass sends the token, ssh's `SSH_ASKPASS_PROMPT` kind and the prompt, one line each; the
 worker checks the peer's UID, compares the token in constant time and answers `ok` and the
 secret, or nothing. A secret goes only to the ssh process the worker started: the asking
