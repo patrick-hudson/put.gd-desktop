@@ -155,8 +155,7 @@ design was agreed by a council in the
      and folded `Radius: N px` fallbacks at narrow/150% widths) and swaps
      in-place to a determinate progress bar with **Cancel** (`cancelExport`)
      during local save exports.
-  4. **Full-width filmstrip timeline** (`FilmstripTimeline`): always spans 100%
-     of the window width.
+  4. **Expandable full-width filmstrip timeline** (`TimelineDivider` + `FilmstripTimeline`): always spans 100% of the window width, with a themed 10 px draggable divider along its top edge so the user can drag the timeline upward (or double-click / use keyboard arrows) to trade vertical space with the stage while keeping the stage at least 180 px tall.
   5. **Docked upload-check strip + responsive delivery footer**: Destination
      compatibility and size-limit warnings dock directly above the footer
      (never over the video) with a secondary upload action button. The footer holds **Discard…**, a vertical
@@ -174,10 +173,13 @@ design was agreed by a council in the
 The tool row has the image editor's tools and keys: Select **V** · Cut **C** ·
 Redact **X** · Blur **B** · Undo · Redo, then the tool row's one message (below),
 **Fit · n%** (Fit or 100 %; at 100 % the picture pans by drag and arrows, one
-source pixel per device pixel) and the Edits toggle when folded. Selecting an
-existing cover activates Select. Cut is enabled only with a time selection, and
-not while a cover is being placed. Save a copy and Upload are disabled until the
-box is placed or cancelled.
+source pixel per device pixel) and the Edits toggle when folded. Redact and Blur
+stay sticky after placing a cover so consecutive redactions can be drawn without
+re-clicking the toolbar (Select **V**, clicking the active Redact/Blur button
+again, or **Esc** exits back to Select; selecting an existing cover keeps the
+armed tool ready). Cut is enabled whenever time is selected; choosing Cut (**C**)
+cancels placement and makes the cut. Save a copy and Upload remain usable while
+Redact or Blur is armed (blocked only during an active pointer drag).
 
 The viewer shows the frame at the playhead, or the skim frame while the pointer
 skims the paused timeline, with the covers active at that time drawn over it. A
@@ -217,12 +219,18 @@ preview never plays the audio.
   so labels never blink under it); a filmstrip of about 72 px thumbnails; the trim
   brackets in the accent colour with the part outside dimmed.
 - **Cuts** are hatched in place with a "Cut · n s" chip (a scissors glyph when the
-  chip does not fit). **Covers** have their own track under the filmstrip: two lanes,
-  each at least 20 px tall, of named bars that fill the lane (the selected cover in
-  the accent colour with grips, idle ones neutral), names elided, a "+n" chip in its
-  own reserved space at the lower lane's right end for covers past the second lane
-  (it opens the Edits list at the first hidden cover), and "No covers yet" when
-  empty. The selected cover's span is also tinted 20 % accent with a 3 px base line.
+  chip does not fit). **Covers** have their own expandable track under the filmstrip:
+  covers pack greedily into as many lanes (`0..totalLanes-1`, each 20 px tall with
+  subtle divider hairlines) as overlapping spans require, starting at two visible
+  lanes at the compact default height and growing dynamically as the user drags the
+  top divider upward. Named bars fill their lane (the selected cover in the accent
+  colour with grips, idle ones neutral, names elided), and `"No covers yet"` shows
+  when empty. When more lanes exist than the current height fits, vertical scrolling
+  (mouse wheel/trackpad over the lanes plus a right-margin scrollbar disjoint from
+  cover edge grips) navigates every lane, and a non-evicting `"+n"` chip sits in
+  the bottom-right footer row alongside the zoom overview track (opening the Edits
+  list at the first off-screen cover) without ever evicting visible lane bars.
+  The selected cover's span is also tinted 20 % accent with a 3 px base line.
 - A **time selection** is a dashed, accent-outlined range. A time selection and a
   selected edit never exist together.
 - The **playhead** has a cap on the ruler and a two-tone stroke that runs down
@@ -562,17 +570,25 @@ playhead.
   shown frame keeps the old place covered under a dotted outline that marks it pending.
   The committed preview replaces it once the edit is answered. An answer that arrives
   mid-drag does not move the box unless that cover itself changed.
-- **Placement.** X or B arms a cover (crosshair; a busy cursor while the frame it will be
-  drawn on is still loading). Placing by pointer or by Enter waits for the frame at the
-  placement time, including after a seek, so you never draw on the wrong frame; the
-  `placeMask` and `addMask` actions are not held by it. A drag may start up to
-  8 px outside the picture and is clamped to it. What the drag will make is previewed as
-  it goes, and the release makes exactly that: a drag under 8 × 8 view px is a click and
-  places the default box, about 20 % × 8 % of the frame, centred at the press (kept in the
-  frame) and selected with its handles; a larger drag, a thin one included (for example
-  100 × 5 px over a line of text), creates the drawn box, at least 2 source pixels each
-  way. A placement keeps its time span: a seek click or clearing the selection does not
-  change it, only a range gesture does.
+- **Placement.** X or B arms Redact or Blur sticky (crosshair on open frame; a busy
+  cursor while the frame it will be drawn on is still loading), matching the image
+  editor (`#2536`). Placing a cover keeps the tool armed so consecutive covers can
+  be drawn immediately; clicking **Select** (**V**), clicking the active Redact/Blur
+  button again, or pressing **Esc** when idle returns to Select. While armed,
+  pressing an existing cover's handles or body still selects, moves or resizes that
+  cover without disarming (hold **Ctrl** to force drawing a new cover over an
+  existing one). Placing by pointer or by Enter waits for the frame at the placement
+  time, including after a seek, so you never draw on the wrong frame; the `placeMask`
+  and `addMask` actions are not held by it. A drag may start up to 8 px outside the
+  picture and is clamped to it. What the drag will make is previewed as it goes,
+  and the release makes exactly that: a plain click or accidental micro-drag under
+  4 px on either axis (or under 6 × 6 view px) on open frame creates nothing (a plain
+  click below the drag dead zone clears any cover selection; a rejected micro-drag
+  leaves selection unchanged), preventing stray covers while sticky; a larger drag
+  creates the drawn box, at least 2 source pixels each way.
+  Pressing **Esc** mid-drag cancels only that drag regardless of which child widget
+  holds focus, keeping the tool armed. A placement keeps its time span: a seek click
+  or clearing the selection does not change it, only a range gesture does.
 - **Keyboard.** After a click on a cover, or Tab into the viewer, the arrows belong to the
   viewer and the tool row says "Arrows move the box · Esc for frames". They move the
   selected cover 1 px (10 px with Ctrl), Shift+arrows resize it from the bottom-right,
@@ -603,15 +619,15 @@ button or row takes Space and Enter as its own activation.
 | Home, End | the selected cover's first or last kept frame, else the first or last kept frame of the clip |
 | I, O | the trim's start or end at the playhead: the start is the frame on screen, the end is after it. They set the export's in and out; `[` and `]` mark a range |
 | Shift+I, Shift+O | the selected cover's start or end at the playhead, the same way |
-| `[`, `]` | the time selection's start or end at the playhead, always a time selection whatever is selected (a cover's times are Shift+I and Shift+O, a cut's edges are dragged); with no selection the other end is the trim's start or end; not while placing |
+| `[`, `]` | the time selection's start or end at the playhead, always a time selection whatever is selected (a cover's times are Shift+I and Shift+O, a cut's edges are dragged); with no selection the other end is the trim's start or end (also updates a sticky cover placement's span) |
 | V, C, X, B | Select (cancels a placement), Cut, Redact, Blur |
-| Delete, Backspace | from any focus but a text field (an Edits row handles its own first), not while placing: cut a time selection, else remove the selected cover; with a cut selected it only says "Delete doesn't restore a cut — use Restore or Ctrl+Z". In the Edits list, see [Contextual inspector and Edits rail](#contextual-inspector-and-edits-rail) |
+| Delete, Backspace | from any focus but a text field (an Edits row handles its own first), blocked only mid-drag: cut a time selection (when not armed), else remove the selected cover (keeping Redact/Blur armed); with a cut selected it only says "Delete doesn't restore a cut — use Restore or Ctrl+Z". In the Edits list, see [Contextual inspector and Edits rail](#contextual-inspector-and-edits-rail) |
 | S, N | skimming and snapping on or off |
 | `=` or `+`, `-`, Shift+Z | zoom the timeline in, out, or to Fit |
 | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | undo, redo (see "Undo and redo" below) |
 | Enter | presses a focused button or row; while placing, places a centred cover (half the frame's width and height), waiting up to 1 s if the frame it is drawn on is still loading (if the frame has not arrived by then, or failed, it places nothing); a field keeps it. It **never uploads** unless the Upload button itself has focus |
-| Ctrl+Enter | uploads, from anywhere; not with a menu open, and not while a cover is being placed, a drag is in progress, an export runs or the window closes (see "What blocks a new Upload press") |
-| Esc | cancels a drag, else a placement, else clears the selection; in the picture it also takes back a nudge, gives the arrows back, then deselects |
+| Ctrl+Enter | uploads, from anywhere; not with a menu open, and not while a drag is in progress, an export runs or the window closes (see "What blocks a new Upload press") |
+| Esc | cancels an active drag (from any focused child, keeping a sticky cover tool armed), else disarms Redact/Blur back to Select, else clears the selection; in the picture it also takes back a nudge, gives the arrows back, then deselects |
 | Arrows, in the viewer once it has them | move the selected cover, Shift+arrows resize it, at 100 % pan |
 
 ### Tool-row messages
@@ -675,8 +691,8 @@ These were weighed and left as they are:
   which. An agent's `addMask` does the same, so with nothing selected it covers the whole
   recording. The viewer then pauses on the playhead frame if that lies in the selection's
   kept footage, else on the first kept frame in it, else (all excluded) on its first
-  source frame marked "Excluded from output". Dragging a box, or clicking for a default
-  one, places it ([Covers on the picture](#covers-on-the-picture)); one command
+  source frame marked "Excluded from output". Dragging a box places it
+  ([Covers on the picture](#covers-on-the-picture)); a plain click creates nothing. One command
   creates the cover's rectangle and span. Selecting a cover seeks to its first visible
   frame only when the playhead is outside its span, and only from the Edits list or a key (a
   press on its timeline bar selects it and leaves the playhead); one wholly outside the kept footage
@@ -717,9 +733,12 @@ These were weighed and left as they are:
 - **Undo and redo** run in the resident: one step per committed gesture (a run of
   nudges is one), covering trim, cuts and covers only. Every undo or redo is a new
   revision (see [the edit model](session-contract.md#time-geometry-and-the-edit-model)).
-  Ctrl+Z while placing cancels the placement, while a keyboard nudge is pending it
-  drops the nudge, during a timeline or picture drag it cancels only that drag, and
-  during the blur strength's 350 ms wait it takes back only that step. A step the
+  Ctrl+Z while a keyboard nudge is pending drops the nudge (Redo also cancels any
+  pending nudge before redoing), during a timeline, divider or picture drag it
+  cancels only that drag, during the blur strength's 350 ms wait it takes back only
+  that step, and otherwise undoes/redoes directly (even while sticky Redact/Blur is
+  armed, keeping the tool armed unless the restored edit selects a cut, which
+  disarms placement). A step the
   resident answers says what it changed in the tool row ("Undid: Cut 0:13.0–0:19.5"),
   selects the item it brought back and scrolls it into view; the playhead stays.
 - **Commit and upload.** A timeline drag, or a move or resize on the picture, proposes its
@@ -738,9 +757,9 @@ These were weighed and left as they are:
   chosen copy is already waiting. Two different things
   can stop an upload:
   - **What blocks a new Upload press** (Upload, Ctrl+Enter, Enter on the focused Upload
-    button): a cover being placed, a
-    drag in progress (its edit has not been proposed), an export running or the window
-    closing. Pressing does nothing then.
+    button): a drag in progress (its edit has not been proposed), an export running or
+    the window closing. Pressing does nothing then. Having sticky Redact or Blur armed
+    does not block Upload or Save a copy (pressing Upload disarms placement and proceeds).
   - **What cancels an Upload that is already waiting** (`inspect` shows `uploadWaiting`):
     only a change to what it would export. That is the edit's revision moving for anything
     other than the awaited answers (a later edit, undo or redo, by the user or an agent); the
@@ -760,7 +779,7 @@ These were weighed and left as they are:
   hover, `inspect`, `dismissStatus`, a raise and a saved-copy push do **not** cancel it. A
   second Upload while one waits does nothing and says "Upload already waiting for your last
   change to be saved." (the notice clears when the upload is sent), and appears only when the
-  press gets past the guard above: a new press is blocked while placing, mid-drag, during an
+  press gets past the guard above: a new press is blocked mid-drag, during an
   export and while the window is closing, and says nothing then. When it is cancelled the
   status line reads "Upload cancelled: … Press Upload again." on a line of its own above
   any other status line (so the row can hold two lines). It is not a dialog, has no
@@ -796,8 +815,8 @@ These were weighed and left as they are:
   need the output unchanged:** if the output changed since, it is refused with
   `recording_config` and no Try again, with "Press Upload again" for an Upload and "Press
   Save a copy again" for a copy. A failed **Save a copy…** is retried with its stored output
-  at the current revision. Try again is refused while a cover is being placed, and blocked
-  while a change or gesture is still unanswered.
+  at the current revision. Try again is refused while an active drag is in progress, and blocked
+  while a change or gesture is still unanswered. An armed Redact or Blur tool does not block it.
 - **Held keys.** The first Enter press can place or press a focused button, as the Enter
   rules above say, and on a focused Edits row it activates the row. An **auto-repeated**
   Enter is ignored, so a held key acts once and never uploads on repeat, and Ctrl+Enter

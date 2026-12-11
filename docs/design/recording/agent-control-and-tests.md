@@ -55,17 +55,17 @@ anyway. These are `setIn`, `setOut`,
   `useSolidCover`, `selectMask` with an unknown ID, and `setMaskIn`, `setMaskOut`,
   `setIn`, `setOut` when the edge would cross the other, or `setOut`, `setMaskOut` and
   `setCoverEdgeToPlayhead` with `edge: end` when no frame is shown for the playhead).
-- `recording_state`: the window's state refuses the action. A cover being placed
-  (`selectRange`, `cut`, `redo`, `markSelection`, `setCutEdge`, `saveCopyDialog`, `retryExport`), a
-  change or gesture still unanswered or a window state that blocks the retry (`retryExport`; with
-  no failed export in the window it is `invalid_request`, and `recording_state` only when the
+- `recording_state`: the window's state refuses the action. A cover tool being armed
+  (`setCutEdge`), an active pointer drag or a change/gesture still unanswered (`retryExport`,
+  `saveCopyDialog`; with
+  no failed export in the window `retryExport` is `invalid_request`, and `recording_state` only when the
   resident itself lacks the failed request), a refusal detected or a chosen copy already
   waiting (`saveCopyDialog`), no time selection
   (`cut`), no selected cover (`seekCoverStart`, `seekCoverEnd`, `setCoverEdge`,
   `setCoverEdgeToPlayhead`, `coverKind`, `retimeCover`), nothing to undo, redo or step
   through, no placement to cancel, an excluded cover (`seekCoverStart`, `seekCoverEnd`),
   playing or skimming turned off (`skim`), every cover already shown in the lanes
-  (`moreCovers`), the timeline at Fit (`scrollTimeline`), a timeline drag in progress
+  (`moreCovers`, `scrollLanes`), the timeline at Fit (`scrollTimeline`), a timeline drag in progress
   (`timelineZoom`, `timelineFit`, `zoomIn`, `zoomOut`, which the timeline ignores then), the frame at the
   playhead not shown yet (`setCutEdge` with `edge: end`), a panel that is not folded (`panel`), the picture at Fit (`viewerPan`), an
   export running, the discard confirmation or the **Save a copy…** chooser open.
@@ -110,11 +110,11 @@ anyway. These are `setIn`, `setOut`,
 | `adjustCut` | `cutId`, `start`, `end` | drags a cut's edges |
 | `restoreCut` | `cutId` | Restore |
 | `playAcross` | `cutId` | plays from 1 s of kept footage before the cut |
-| `undo`, `redo` | | the resident's history (Ctrl+Z, Ctrl+Shift+Z); `undo` while placing a cover cancels the placement, `redo` then is refused; nothing to step is `recording_state` |
-| `armRedact`, `armBlur` | | X and B: commit a pending nudge, then arm a cover for the time selection, or for the whole recording |
-| `placeMask` | exactly one of `rect` or `at` `[x, y]` | while a cover is armed, `rect` draws its box as a drag does (one `addMask`) and `at` is a click: it places the default box (about 20 % × 8 % of the frame, kept inside it) centred on that canvas point; otherwise `rect` moves or resizes the selected cover. `at` needs a cover armed and takes two whole numbers inside the canvas (`invalid_request`) |
-| `cancelPlacement` | | Esc, or the banner's Cancel |
-| `addMask` | `kind` blur or solid, optional `rect` | arms and places in one step: the box (default: centred, half the frame) over the time selection, **or over the whole recording when nothing is selected** (the same as X and B; widening the trim later never uncovers anything) |
+| `undo`, `redo` | | the resident's history (Ctrl+Z, Ctrl+Shift+Z); both cancel any uncommitted keyboard nudge first (Ctrl+Z stops there; Redo proceeds after cancelling the nudge). Both work directly while sticky Redact/Blur is armed and keep the tool armed unless the undone/redone step restores and selects a cut (selecting a cut disarms placement); nothing to step is `recording_state` |
+| `armRedact`, `armBlur` | | X and B: commit a pending nudge, then arm a sticky cover tool for the time selection, or for the whole recording (stays armed across consecutive `placeMask` calls until `cancelPlacement` or another tool) |
+| `placeMask` | exactly one of `rect` or `at` `[x, y]` | while a cover tool is armed, `rect` draws its box as a drag does (one `addMask`, keeping the tool armed) and `at` places the default box (about 20 % × 8 % of the frame, kept inside it) centred on that canvas point; otherwise `rect` moves or resizes the selected cover. `at` needs a cover armed and takes two whole numbers inside the canvas (`invalid_request`) |
+| `cancelPlacement` | | Esc, Select (**V**), re-clicking the active Redact/Blur button, or the banner's Cancel |
+| `addMask` | `kind` blur or solid, optional `rect` | arms and places in one step: the box (default: centred, half the frame) over the time selection, **or over the whole recording when nothing is selected** (the same as X and B; widening the trim later never uncovers anything). Disarms afterward if no cover tool was already armed |
 | `selectMask` | `maskId`, or null to clear | selects a cover |
 | `selectEdit` | `kind` cut, cover or trim, `editId` (none for a trim) | selects a row of the Edits list |
 | `nextEdit`, `previousEdit` | | Alt+→ and Alt+← |
@@ -134,8 +134,10 @@ anyway. These are `setIn`, `setOut`,
 | `retimeCover` | `start`, `end` | slides or retimes the selected cover, as dragging its bar's body does: one edit (`updateMask`) and one undo step; `start < end` within the recording (`invalid_request`), a selected cover needed (`recording_state`) |
 | `setCutEdge` | `cutId`, `edge` start or end | the cut's **Set to playhead** (Starts or Ends): the frame on screen is the cut's first frame for `start` (falling back to the playhead's time when no frame can be resolved) and its last for `end` (which needs a resolved frame after the window's decode attempt), as for a cover; `invalid_request` for an unknown cut or edge, `recording_state` while a cover is being placed or when the frame is not shown yet (`end`) |
 | `scrollTimeline` | `start` | scrolls the zoomed timeline's view to start at that source time, clamped to the duration minus the visible span's length (read the result in `timeline.visible.start`), as dragging the overview track does, and suspends playback's follow until playback restarts or the playhead is back in view; `start` within the recording (`invalid_request`), `recording_state` at Fit |
-| `moreCovers` | | the "+n" chip: the Edits list, scrolled to the first cover the lanes hide; `recording_state` when none is hidden |
-| `markSelection` | `edge` start or end | `[` and `]`: the time selection's start or end at the playhead, whatever is selected; `recording_state` while a cover is being placed |
+| `timelineHeight` | **exactly one** integer: `height` (`1`–`16000` px) or `lanes` (`2`–`64`) | expands or collapses the timeline vertically as dragging the top divider does, clamped between the compact minimum height and the maximum height that leaves at least 180 px for the video stage (`invalid_request` if both or neither are given, or if out of range) |
+| `scrollLanes` | `offset` (integer `0`–`100000` px) | scrolls the cover lanes vertically when `timeline.maxLaneScroll > 0` (`recording_state` when all lanes already fit; `invalid_request` when `offset` is missing or outside `0`–`100000`) |
+| `moreCovers` | | the "+n" chip in the timeline footer: opens the Edits list scrolled to the first cover currently off-screen; `recording_state` when none is hidden |
+| `markSelection` | `edge` start or end | `[` and `]`: the time selection's start or end at the playhead, whatever is selected (including while Redact/Blur is armed) |
 | `editPoint` | `delta` 1 or −1 | Up and Down: the playhead to the next or previous edit point (a trim end, the kept side of a cut boundary, a cover edge); nothing happens when there is none |
 | `viewerZoom` | `mode` fit or actual | Fit or 100 % (source pixels) |
 | `viewerPan` | `dx`, `dy` (source pixels) | pans at 100 %; `recording_state` at Fit |
@@ -148,7 +150,7 @@ anyway. These are `setIn`, `setOut`,
 | `saveCopyDialog`, `closeFileDialog` | | opens **Save a copy…** as the button does, or closes it as a cancel. `saveCopyDialog` commits typed changes first, like the press; it is `recording_state` when it detects a refusal ("No copy was saved: a change wasn't applied. Check the edits, then save again.") or when a chosen copy is already waiting for the last change to be saved |
 | `dismissStatus`, `showAdvice` | | clears the status line, or opens an error's details |
 | `showInFolder`, `copyPath`, `dismissSavedCopy` | | the saved-copy result's actions |
-| `retryExport` | | Try again. It has **two layers of outcome, and an agent checks both**. The window's guard answers first: `invalid_request` when the window has no Try again to press (nothing failed there), `recording_state` while a cover is being placed or a change or gesture is still unanswered. Then the resident answers: `recording_state` when it has no failed request, `recording_stale` (an Upload whose edit changed since: "Press Upload to upload them"), `recording_config` (the output changed since: "Press Upload again" for an Upload, "Press Save a copy again" for a copy; both need the output unchanged), or the export-start reply (`state: exporting`, `pending`) as `recording.saveCopy` and `recording.upload` reply. It exports with **the output and revision the failed press stored**: a failed Upload at its own revision, a failed **Save a copy…** with the same path at the current revision. The agent then polls `lastExport`; if the retried request was an **Upload that hands off, `lastExport` disappears with the session, so follow it with `operation.inspect`**. A retried Upload **publishes** |
+| `retryExport` | | Try again. It has **two layers of outcome, and an agent checks both**. The window's guard answers first: `invalid_request` when the window has no Try again to press (nothing failed there), `recording_state` while a change or gesture is still unanswered or an active drag is in progress (having sticky Redact/Blur armed does not block it). Then the resident answers: `recording_state` when it has no failed request, `recording_stale` (an Upload whose edit changed since: "Press Upload to upload them"), `recording_config` (the output changed since: "Press Upload again" for an Upload, "Press Save a copy again" for a copy; both need the output unchanged), or the export-start reply (`state: exporting`, `pending`) as `recording.saveCopy` and `recording.upload` reply. It exports with **the output and revision the failed press stored**: a failed Upload at its own revision, a failed **Save a copy…** with the same path at the current revision. The agent then polls `lastExport`; if the retried request was an **Upload that hands off, `lastExport` disappears with the session, so follow it with `operation.inspect`**. A retried Upload **publishes** |
 | `retryPreview` | | decodes the playhead frame again |
 | `discard`, `keepReviewing`, `confirmDiscard` | | Discard… asks; the other two answer it. `confirmDiscard` ends the session, so its reply can time out after the recording was discarded: verify with `operation.inspect` (the operation ends `cancelled`) |
 
@@ -164,7 +166,7 @@ removed: those controls no longer exist.
 | `selection` | the time selection `{start, end, lengthUs}`, or `null`. **The shape changed in #1613:** it was `{kind, id, span?}` for any selection in the first redesign builds, and it now holds the time selection only; a selected cut, cover or trim is `selectedEdit` |
 | `selectedEdit` | `{kind: cut\|cover\|trim, id}`, or `null`. A selected trim has `id: null`; its row in `edits` has `id: ""` |
 | `edits` | the Edits list in source order: `{kind, id, name, span {start, end}, selected}` |
-| `cuts`, `masks` | each with `id`, span and its rectangle on the timeline (`timeline`); masks also `name` and `kind` |
+| `cuts`, `masks` | each with `id`, span and its rectangle on the timeline (`timeline`); masks also include `name`, `kind` and assigned zero-based `lane` |
 | `trim` | `{start, end}` |
 | `playhead` | `{sourceUs, outputUs}`; `playheadUs` and `outputPlayheadUs` remain |
 | `outsideKeptPart` | true while the playhead is on footage the export drops (a cut, or outside the trim) |
@@ -177,9 +179,9 @@ removed: those controls no longer exist.
 | `folded` | whether the right panel is folded into the Edits overlay |
 | `panel` | `{mode: empty\|selection\|cover\|cut\|edits, title, rows, buttons, folded, overlayOpen}`: the panel's state, its heading (`"Edits"` in `edits` mode, otherwise the panel's own title text), the Edits rows (the same as `edits`) and the visible buttons with their enabled state |
 | `size` | the window's `[width, height]` |
-| `timeline` | `zoom`, `zoomLevels` (the levels `timelineZoom` accepts; 1 is Fit), `visible {start, end}`, `selection {start, end}` or `null`, `selectedEdit {kind, id}` (empty strings when nothing is selected), `skim {time, exact}` or `null`, `snapping` and `skimming` (booleans), `hover {kind, id}` or `null` (the part under the pointer: `trim-start`, `trim-end`, `selection-start`, `selection-end`, `cut`, `cut-start`, `cut-end`, `cover`, `cover-start`, `cover-end`, `playhead`, `more` or `overview`), `pending {kind trim\|cut\|cover, id, start, end}` or `null` (a released drag painted where it was dropped until the resident answers; it clears when the timeline starts easing back, after 1 s), `lanes`, `hiddenCovers`, `tiles {shown, placeholders}`, and the rectangles `rect`, `strip` and `ruler` (window coordinates) |
+| `timeline` | `zoom`, `zoomLevels` (the levels `timelineZoom` accepts; 1 is Fit), `visible {start, end}`, `selection {start, end}` or `null`, `selectedEdit {kind, id}` (empty strings when nothing is selected), `skim {time, exact}` or `null`, `snapping` and `skimming` (booleans), `hover {kind, id}` or `null` (the part under the pointer: `trim-start`, `trim-end`, `selection-start`, `selection-end`, `cut`, `cut-start`, `cut-end`, `cover`, `cover-start`, `cover-end`, `playhead`, `more`, `overview` or `lane-scroll`), `pending {kind trim\|cut\|cover, id, start, end}` or `null` (a released drag painted where it was dropped until the resident answers; it clears when the timeline starts easing back, after 1 s), `lanes` (populated lanes currently visible), `totalLanes`, `visibleLanes` (lane capacity at current height), `laneScroll`, `maxLaneScroll`, `height`, `minHeight`, `maxHeight`, `divider` (draggable divider rect in window coordinates), `hiddenCovers`, `tiles {shown, placeholders}`, and the rectangles `rect`, `strip` and `ruler` (window coordinates) |
 | `lastRefusal` | `null`, or `{code, message, revision, proposal}` for the latest edit the resident refused |
-| `uploadWaiting` | true while an Upload waits for the resident to answer every proposal. It is cancelled only when what it would export changes: the revision moves other than for the awaited answers, the output changes (even with the revision unchanged), any refusal received while it waits (including one for a later proposal), a trim or cover change the window refuses locally, or 2 s without an answer. A drag or placement started after it do not cancel it; a new press is blocked only while placing or mid-drag. Input, dialogs, menus, hover, `inspect`, `dismissStatus`, a raise and a saved-copy push do not cancel it (see [Commit and upload](overlay-and-review.md#interaction-rules)) |
+| `uploadWaiting` | true while an Upload waits for the resident to answer every proposal. It is cancelled only when what it would export changes: the revision moves other than for the awaited answers, the output changes (even with the revision unchanged), any refusal received while it waits (including one for a later proposal), a trim or cover change the window refuses locally, or 2 s without an answer. A drag or placement started after it do not cancel it; a new press is blocked only mid-drag (not while sticky Redact/Blur is merely armed). Input, dialogs, menus, hover, `inspect`, `dismissStatus`, a raise and a saved-copy push do not cancel it (see [Commit and upload](overlay-and-review.md#interaction-rules)) |
 | `upload` | the check before Upload: `checked` (false without an upload destination), `profileId` and `destination` (where Upload goes), `chosen` (the switcher chose it), `bytes` and `estimated` (the size the check uses: exact from a saved copy or a refused export of this revision and output, else an estimate for MP4 and WebM, else null), `warning` (the text above Upload, or null), `code`, `action` (**Upload to … instead**, or null), `blocked` (an exact size or a type keeps Upload to that destination off), `uploadEnabled`, `switcherShown` and `choices` `[{profileId, label, active, eligible, reason?, maximumBytes?}]` |
 | `playbackQueuedEnd` | true when the latest playback run played to the end and queued its last frame (so an agent can tell a finished run from a stopped one) |
 | `preview` | `{error, stale, frameTimeUs, shownUs, frameSize [w, h], skimSize [w, h], edgePreviewUs, edgeHeld}`: the shown frame's error, whether it is an earlier frame, `frameTimeUs` (the **requested** time while paused; `null` before the first frame), `shownUs` (the time of the picture actually shown for the current playhead, `null` when none was decoded for it), the frame's size in pixels (at 100 % the source size) and the size of the skim picture in the viewer (`[0, 0]` when not skimming); `edgePreviewUs` is the **requested** preview time of a dragged bracket or edge (it may precede the decoded frame's own time), held until the proposal is answered (`null` otherwise), and `edgeHeld` is true while that held frame waits for the answer; it expires after 1.5 s |
@@ -273,6 +275,9 @@ lifecycle walk-throughs, A/V sync tones) is left to desktop acceptance.
   list keeps its fit after an edit (`overlayListKeepsItsFitAfterAnEdit`), and that a refused cut time shows the cut again
   (`aRefusedCutTimeShowsTheCutAgain`).
 - `gui_review_window_*` (`tests/gui/test_review_window_actions.cpp`) covers the window's
+  action and safety contracts, including sticky Redact/Blur placement, micro-drag
+  refusal, mid-drag Escape, non-evicting multi-lane layout, upward divider expansion,
+  and vertical lane scrolling (`#2536`, `#2538`).
   wiring: a cut lands the playhead before the seam, a cover spans the selection on whole
   frames, undo follows the resident's history and the length limit counts kept time; and
   the feel rules: plain Enter never uploads (`plainEnterNeverUploads`), the keys work from
