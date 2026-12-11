@@ -362,6 +362,23 @@ and a split that holds while a section opens and across a resize.
 
 ## Navigation and window behavior
 
+### Silver
+
+The [optional Silver layout](appearance.md#silver-layout) puts navigation and
+the most frequent actions in the header. **Capture region** carries its output
+summary. Its menu includes the other capture scopes, output and delay. The
+secondary actions are **Edit**, **Record**, **Copy text**, **Upload** and
+**Album**. Keep each menu arrow close to its label with a separate click
+target. Give Capture region extra space before Edit. A thin line separates
+the command group from right-hand window controls when they share a row.
+
+As width decreases, the secondary actions lose their labels in groups before
+the commands move to a second row. The window controls stay with navigation.
+The header replaces the command and status bands. Brief feedback floats over
+the work area and leaves the layout still.
+
+### Default layout
+
 The main header has the application menu and name on the left, one centered
 History–Destinations–Settings segmented control, and window controls on the
 right. Each page can have a sidebar for its own categories. A sidebar takes the
@@ -436,6 +453,8 @@ The status band holds **Capture output: …** (hidden on Settings → Save & sha
 the page shows it) and **Capture delay: …**, which shows on every page, never
 elides and takes the lead accent while a delay is set. When the band is short of
 room, "Settings save automatically" hides first, then the output summary elides.
+
+### Document windows
 
 The image editor uses the shared document header with its title and truthful
 upload state. Recording review keeps the desktop title bar to preserve frame
@@ -564,12 +583,26 @@ completed feedback on an unrelated page.
 
 ## Feature composition and boundaries
 
-**History.** All items, Images, Recordings and Other files are content categories.
+**History.** List is the initial view. Silver keeps the category menu, search,
+filters and view switcher above List, Gallery and Filmstrip. Choosing a view
+in Silver saves its name in `$XDG_STATE_HOME/putgd/history.ini` (normally
+`~/.local/state/putgd/history.ini`). Selection, search and filters stay in
+the in-memory session checkpoint. A live checkpoint takes precedence over the
+saved view when the window reopens.
+
+Filmstrip places the current preview above a keyboard-navigable strip of
+thumbnails. Space enlarges it in place. Left and Right still move the
+selection and Esc returns to the strip. Silver can decode an eligible saved
+PNG or JPEG in the background after verifying the bytes against the recorded
+SHA-256. A thumbnail fallback is labeled **Stored preview** in Filmstrip.
+Browsing never fetches an original from a destination.
+
+All items, Images, Recordings and Other files are content categories.
 Other files includes clipboard text and arbitrary files; its aggregate filter
 uses the new `history.list` category value `text+other`, matching stored `text`
 and `other` rows. All other category values, including `files`, retain exact
 matching; no stored category is renamed. Item, Output and Created
-describe list columns. Capture output in the sidebar describes saved routing for
+describe list columns. In the default layout, Capture output in the sidebar describes saved routing for
 future captures. It is not a destination filter or an active-transfer indicator.
 
 Retain list and gallery views, search, filters, paging, multi-selection,
