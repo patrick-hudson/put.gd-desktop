@@ -7568,3 +7568,58 @@ context = "Settings → General → Updates: the full list of what the version c
 [settings.settings_window.sends_app_put_gd_this]
 text = "Sends app.put.gd this version once a day for the public totals at app.put.gd/versions (default: on). Nothing that identifies you or this computer is sent."
 context = "Settings help text for the anonymous version count switch."
+
+[settings.settings_window.command_line]
+text = "Command line"
+context = "Settings → General: section heading for AppImage putgd and putgd-cli command shims in ~/.local/bin."
+
+[settings.settings_window.command_line_intro]
+text = "Run putgd and putgd-cli from a terminal or script using ~/.local/bin."
+context = "Settings → General → Command line: section description shown for AppImage installs."
+
+[settings.settings_window.command_line_tools]
+text = "Command line tools"
+context = "Settings → General → Command line: row label for the AppImage PATH shim switch."
+
+[settings.settings_window.add_putgd_and_putgd_cli]
+text = "Add putgd and putgd-cli to ~/.local/bin"
+context = "Settings → General → Command line: checkbox label that manages putgd and putgd-cli shims in ~/.local/bin."
+
+[settings.settings_window.command_line_tools_help]
+text = "Installs managed putgd and putgd-cli commands in ~/.local/bin pointing at this AppImage (default: on). Backs off when a system package is installed and never overwrites files you created or edited."
+context = "Settings help popover text for the Command line tools toggle."
+
+[settings.settings_window.command_line_ready]
+text = "putgd and putgd-cli are ready in ~/.local/bin."
+context = "Settings → General → Command line: inline status when managed shims are active and ~/.local/bin is in PATH."
+
+[settings.settings_window.command_line_not_in_path]
+text = "Commands written to ~/.local/bin, which is not in your PATH. Add ~/.local/bin to PATH in your shell profile to run putgd and putgd-cli by name."
+context = "Settings → General → Command line: inline warning when managed shims are written but ~/.local/bin is not in PATH."
+
+[settings.settings_window.command_line_native_installed]
+text = "Skipped because a system package is installed at %{path}."
+params = {path = "path"}
+context = "Settings → General → Command line: inline status when a native system install (such as /usr/bin/putgd) takes precedence."
+
+[settings.settings_window.command_line_conflict]
+text = "Skipped %{commands} in ~/.local/bin because a file put.gd does not manage is already there."
+params = {commands = "string"}
+context = "Settings → General → Command line: inline warning when a user-owned or edited file blocks shim creation. commands is a formatted list such as putgd-cli or putgd and putgd-cli."
+
+[settings.settings_window.command_line_disabled]
+text = "Off. Managed commands removed from ~/.local/bin."
+context = "Settings → General → Command line: inline status when the toggle is off and managed shims were removed."
+
+[settings.settings_window.command_line_disabled_preserved]
+text = "Off. Kept %{commands} in ~/.local/bin because it was edited."
+params = {commands = "string"}
+context = "Settings → General → Command line: inline status when the toggle is off and an edited shim was preserved. commands is a formatted list of command names."
+
+[settings.settings_window.command_line_isolated]
+text = "Skipped in this isolated session."
+context = "Settings → General → Command line: inline status when running with custom XDG folders so ~/.local/bin is untouched."
+
+[settings.settings_window.command_line_error]
+text = "Couldn't update commands in ~/.local/bin."
+context = "Settings → General → Command line: fallback inline error when updating ~/.local/bin failed without a specific message."

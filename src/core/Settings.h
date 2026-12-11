@@ -121,6 +121,9 @@ struct Settings {
     // preferences.fileManagerMenu (#1105): the AppImage's per-user menu entries;
     // DEB and RPM entries are system files and always on.
     bool fileManagerMenu = true;
+    // preferences.commandLineTools (#2530): the AppImage's managed putgd and putgd-cli
+    // shims in ~/.local/bin; native packages already install /usr/bin/putgd and putgd-cli.
+    bool commandLineTools = true;
     // preferences.unhingedMode (#1937): heavy work (text recognition, recording
     // encode, video posters, History previews) uses every CPU instead of a share,
     // at normal priority. Memory guards stay, scaled to the RAM available. Off by default.

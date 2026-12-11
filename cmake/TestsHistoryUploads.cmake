@@ -25,6 +25,10 @@ if(BUILD_TESTING)
  add_executable(test_login_startup tests/unit/test_login_startup.cpp)
  target_link_libraries(test_login_startup PRIVATE putgd_app Qt6::Test)
  add_test(NAME login_startup_contract COMMAND test_login_startup)
+ # #2530: AppImage CLI PATH integration safety invariants.
+ add_executable(test_command_line_tools tests/unit/test_command_line_tools.cpp)
+ target_link_libraries(test_command_line_tools PRIVATE putgd_app Qt6::Test)
+ add_test(NAME command_line_tools_contract COMMAND test_command_line_tools)
  # #1105: per-user file-manager entries, the COSMIC merge and the generated scripts.
  add_executable(test_file_manager_integration tests/unit/test_file_manager_integration.cpp)
  target_link_libraries(test_file_manager_integration PRIVATE putgd_app Qt6::Test)

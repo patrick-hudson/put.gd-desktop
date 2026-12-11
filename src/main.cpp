@@ -26,6 +26,7 @@
 #include "app/LogService.h"
 #include "app/FalseAlarmReports.h"
 #include "app/LoginStartup.h"
+#include "app/CommandLineTools.h"
 #include "app/FileManagerIntegration.h"
 #include "app/FileManagerWatch.h"
 #include "app/ResidentSession.h"
@@ -534,7 +535,7 @@ int main(int argc,char* argv[]) {
    QJsonObject out;b2->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;});return out;
   },[finished](putgd::Error error,QJsonObject result){finished(result,error);});
  };
- QJsonObject loginStatus,fileManagerStatus,encryptedEntryStatus;
+ QJsonObject loginStatus,fileManagerStatus,encryptedEntryStatus,commandLineToolsStatus;
  // Each destination's last check (#1692): what a Test found, new credentials, and what
  // uploads found, kept in the data folder so Settings shows it after a restart.
  putgd::DestinationStatus destinationStatus(dataRoot+"/destination-status.json",settings);
@@ -1088,8 +1089,9 @@ int main(int argc,char* argv[]) {
   if(!copied)tray.notifyFailure({"imgur_handoff_not_copied",putgd::strings::resident::main::put_gd_opened_imgur_com(),{}});
  });
  server.setDiagnosticsNotifications([&](const QJsonObject& result){tray.notifyDiagnosticsSaved(result);},[&](const QString& path){return putgd::TrayController::revealPackage(path,bundles.saved(path));});
- const auto fullDiagnostics=[&]{auto diagnostics=operations.diagnostics();diagnostics["loginStartup"]=loginStatus;{auto menu=fileManagerStatus;menu["encryptedEntry"]=encryptedEntryStatus;diagnostics["fileManagerMenu"]=menu;}diagnostics["loginSession"]=sessionWatch.status();diagnostics["shortcuts"]=source->capabilities()["shortcuts"];diagnostics["ui"]=ui.status();diagnostics["trayAvailable"]=tray.available();diagnostics["trayTint"]=tray.trayTint();diagnostics["trayIcon"]=tray.trayIconState();diagnostics["trayMenu"]=tray.trayMenuState();diagnostics["update"]=updates.status();return diagnostics;};
+ const auto fullDiagnostics=[&]{auto diagnostics=operations.diagnostics();diagnostics["loginStartup"]=loginStatus;{auto menu=fileManagerStatus;menu["encryptedEntry"]=encryptedEntryStatus;diagnostics["fileManagerMenu"]=menu;}diagnostics["commandLineTools"]=commandLineToolsStatus;diagnostics["loginSession"]=sessionWatch.status();diagnostics["shortcuts"]=source->capabilities()["shortcuts"];diagnostics["ui"]=ui.status();diagnostics["trayAvailable"]=tray.available();diagnostics["trayTint"]=tray.trayTint();diagnostics["trayIcon"]=tray.trayIconState();diagnostics["trayMenu"]=tray.trayMenuState();diagnostics["update"]=updates.status();return diagnostics;};
  server.setUiDiagnostics(fullDiagnostics);
+ server.setCommandLineToolsDiagnostics([&]{return commandLineToolsStatus;});
  bundles.setDiagnostics(fullDiagnostics);
  // environment.json's session-side facts: no pixels, only geometry scale.
  bundles.setEnvironment([&]{
@@ -1175,6 +1177,49 @@ int main(int argc,char* argv[]) {
  QObject::connect(&fileManagerSystem,&putgd::FileManagerWatch::changed,&app,configureFileManagers);
  QObject::connect(&settings,&putgd::SettingsService::accepted,&app,[&,menu=std::make_shared<bool>(settings.snapshot().fileManagerMenu)]{const bool enabled=settings.snapshot().fileManagerMenu;if(std::exchange(*menu,enabled)!=enabled)configureFileManagers();});
  QObject::connect(&updates,&putgd::UpdateService::imageReplaced,&app,configureFileManagers);
+ // AppImage CLI PATH integration (#2530): manages putgd and putgd-cli shims in ~/.local/bin.
+ // Skips headless/isolated runs, backs off when a native install exists, and never overwrites
+ // user-owned or edited files.
+ const auto commandLineMutex=std::make_shared<std::mutex>();
+ const auto commandLineGeneration=std::make_shared<std::atomic_ullong>(0);
+ const auto configureCommandLineTools=[&] {
+  const auto installation=putgd::host::installationClass();
+  if(installation=="system"&&QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath()!=QStringLiteral("/usr/bin/putgd"))return;
+  const auto ticket=++*commandLineGeneration;
+  putgd::CommandLineToolsContext context;
+  context.home=QDir::homePath();
+  context.dataHome=QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+  context.configHome=QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+  context.dataRoot=dataRoot;
+  context.installation=installation;
+  context.enabled=settings.snapshot().commandLineTools;
+  context.isolated=putgd::CommandLineTools::isIsolatedSession(context.home,qEnvironmentVariable("XDG_CONFIG_HOME"),qEnvironmentVariable("XDG_DATA_HOME"));
+  context.allowIsolated=qEnvironmentVariable("PUTGD_CLI_PATH_ALLOW_ISOLATED")==QStringLiteral("1");
+  context.pathEnv=qEnvironmentVariable("PATH");
+  context.pathEnvSet=qEnvironmentVariableIsSet("PATH");
+  if(installation=="appimage")context.appImage=qEnvironmentVariable("APPIMAGE");
+  operations.background([context,commandLineMutex,commandLineGeneration,ticket](putgd::Error& error){
+   std::lock_guard lock(*commandLineMutex);
+   if(ticket!=commandLineGeneration->load())return QJsonObject{};
+   const auto result=putgd::CommandLineTools::apply(context);
+   error=result.error;
+   return result.toJson();
+  },[&,commandLineGeneration,ticket](putgd::Error error,QJsonObject result){
+   if(ticket!=commandLineGeneration->load())return;
+   commandLineToolsStatus=result;
+   if(error)commandLineToolsStatus["error"]=error.toJson();
+   putgd::logging::write(putgd::logApp(),error?QtWarningMsg:QtInfoMsg,"Command line tools applied",commandLineToolsStatus);
+   refreshSettingsDiagnostics();
+  });
+ };
+ configureCommandLineTools();
+ QObject::connect(&fileManagerSystem,&putgd::FileManagerWatch::changed,&app,configureCommandLineTools);
+ QObject::connect(&settings,&putgd::SettingsService::accepted,&app,[&,cli=std::make_shared<bool>(settings.snapshot().commandLineTools)]{
+  const bool enabled=settings.snapshot().commandLineTools;
+  const auto state=commandLineToolsStatus["state"].toString();
+  if(std::exchange(*cli,enabled)!=enabled||state=="conflict"||state=="native_installed"||state=="error")configureCommandLineTools();
+ });
+ QObject::connect(&updates,&putgd::UpdateService::imageReplaced,&app,configureCommandLineTools);
  // #2136: the marker that hides Upload encrypted with put.gd follows the destination Upload with
  // put.gd goes to, at start and on every settings change; the file managers read it at each menu.
  // The menus read <XDG data home>/putgd, never a legacy data root StorageLocations may still use.

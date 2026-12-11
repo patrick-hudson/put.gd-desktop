@@ -150,6 +150,57 @@ while :; do sleep 0.05; done
         self.assertEqual(foreign.read_text(), "[Desktop Entry]\nName=user entry\n")
         self.assertEqual((self.host_data / "applications/putgd-ui.desktop").read_text(), "distro entry\n")
 
+    def test_cli_flag_and_argv0_dispatch_headless(self):
+        self.mount_windowed_helpers()
+        # Even on KDE/Wayland with a broken kbuildsycoca6, CLI dispatch must stay
+        # headless: direct exec of usr/bin/putgd-cli, zero desktop entries, no supervisor.
+        self.write(self.root / "bin/kbuildsycoca6", "#!/bin/sh\nexit 99\n")
+        cli_receipt = self.root / "cli-receipt"
+        self.write(self.app / "usr/bin/putgd-cli", """#!/bin/sh
+printf 'pid=%s\nld=%s\nhost_ld=%s\nca=%s\n' "$$" "$LD_LIBRARY_PATH" "${PUTGD_HOST_LD_LIBRARY_PATH-}" "${PUTGD_CA_BUNDLE-}" > "$PG_CLI_RECEIPT"
+printf 'arg=%s\n' "$@" >> "$PG_CLI_RECEIPT"
+exit 0
+""")
+        self.write(self.app / "usr/bin/putgd-launcher", """#!/bin/sh
+printf 'launcher:%s\n' "$@" > "$PG_TEST_RECEIPT"
+exit 0
+""")
+        ca_bundle = self.root / "ca.pem"
+        ca_bundle.write_text("synthetic-ca\n")
+        base_env = dict(self.env, WAYLAND_DISPLAY="wayland-0", LD_LIBRARY_PATH="/host/lib",
+                        SSL_CERT_FILE=str(ca_bundle), PG_CLI_RECEIPT=str(cli_receipt))
+
+        # 1. Explicit --cli flag strips --cli and execs putgd-cli directly.
+        proc = subprocess.Popen([str(APP_RUN), "--cli", "--version", "arg with spaces"], env=base_env)
+        self.assertEqual(proc.wait(timeout=10), 0)
+        text = cli_receipt.read_text()
+        self.assertIn(f"pid={proc.pid}\n", text)
+        self.assertIn(f"ld={self.app}/usr/lib:{self.app}/usr/lib/putgd:/host/lib\n", text)
+        self.assertIn("host_ld=/host/lib\n", text)
+        self.assertIn(f"ca={ca_bundle}\n", text)
+        self.assertIn("arg=--version\narg=arg with spaces\n", text)
+        self.assertEqual(self.entries(), [])
+        self.assertFalse(self.receipt.exists())
+
+        # 2. ARGV0 basename putgd-cli execs putgd-cli directly without consuming arguments.
+        cli_receipt.unlink()
+        argv0_env = dict(base_env, ARGV0="/home/alice/.local/bin/putgd-cli")
+        proc2 = subprocess.Popen([str(APP_RUN), "diagnostics"], env=argv0_env)
+        self.assertEqual(proc2.wait(timeout=10), 0)
+        text2 = cli_receipt.read_text()
+        self.assertIn(f"pid={proc2.pid}\n", text2)
+        self.assertIn("arg=diagnostics\n", text2)
+        self.assertEqual(self.entries(), [])
+        self.assertFalse(self.receipt.exists())
+
+        # 3. ARGV0 basename putgd dispatches through putgd-launcher, not putgd-cli.
+        cli_receipt.unlink()
+        putgd_env = dict(base_env, ARGV0="/home/alice/.local/bin/putgd")
+        completed = subprocess.run([str(APP_RUN), "--version"], env=putgd_env, timeout=10)
+        self.assertEqual(completed.returncode, 0)
+        self.assertEqual(self.receipt.read_text(), "launcher:--version\n")
+        self.assertFalse(cli_receipt.exists())
+
 
 class DeploymentRejectionTest(unittest.TestCase):
     """Reject unsafe assembly receipts; synthetic subprocess data is no ELF proof."""

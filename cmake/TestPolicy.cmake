@@ -22,7 +22,7 @@ endforeach()
 # and the flaky-test tracker issue (tools/ci/ctest_retry.py). A new test is
 # `integration` unless it is added here.
 set(PUTGD_UNIT_TESTS
-  archive_contract
+  archive_contract command_line_tools_contract
   export_av_sync_contract history_contract http_uploader_rules ip_address_contract
   json_ref_lifetime_contract login_startup_contract
   payload_contract poster_contract public_url r2_settings sftp_rules gcs_rules gdrive_rules dropbox_rules uguu_rules catbox_rules imgur_rules qr_code_contract quick_redact_contract
