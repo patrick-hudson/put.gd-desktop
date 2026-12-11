@@ -32,6 +32,7 @@ public:
  // Share as one page (#2179): page.* methods and ui.snapshot's pageDraft.
  void setPageService(PageService* pages) {pages_=pages;}
  void setUiDiagnostics(std::function<QJsonObject()> callback) {uiDiagnostics_=std::move(callback);}
+ void setCommandLineToolsDiagnostics(std::function<QJsonObject()> callback) {commandLineToolsDiagnostics_=std::move(callback);}
  void setUiQuit(std::function<void()> callback) {uiQuit_=std::move(callback);}
  void setUiViewState(std::function<QJsonObject()> callback) {uiViewState_=std::move(callback);}
  static QString defaultRuntimeDirectory();
@@ -63,7 +64,7 @@ private:
  std::function<void(const QString&,std::function<void(Error)>)> uiActivation_;
  std::function<void(const QString&,const QJsonObject&,JsonReply)> uiCommand_;
  std::function<void(const QJsonObject&,JsonReply)> uploaderImport_;
- std::function<QJsonObject()> uiDiagnostics_,uiViewState_;
+ std::function<QJsonObject()> uiDiagnostics_,commandLineToolsDiagnostics_,uiViewState_;
  std::function<void()> uiQuit_;
  std::function<void(const QJsonObject&)> diagnosticsSaved_;
  std::function<Error(const QString&)> revealPackage_;

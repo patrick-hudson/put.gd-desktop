@@ -58,6 +58,17 @@ for bundle in ${SSL_CERT_FILE:+"$SSL_CERT_FILE"} /etc/ssl/certs/ca-certificates.
         break
     fi
 done
+# Headless CLI dispatch (#2530): skip desktop/KWin entries, host libva probing,
+# and supervisor overhead when invoked as putgd-cli (via ARGV0) or with --cli.
+argv0_name=${ARGV0:-}
+argv0_name=${argv0_name##*/}
+if [ "$argv0_name" = putgd-cli ]; then
+    exec "$appdir/usr/bin/putgd-cli" "$@"
+fi
+if [ "${1-}" = --cli ]; then
+    shift
+    exec "$appdir/usr/bin/putgd-cli" "$@"
+fi
 host_has_library() {
     for tool in ldconfig /sbin/ldconfig /usr/sbin/ldconfig; do
         if command -v "$tool" >/dev/null 2>&1; then

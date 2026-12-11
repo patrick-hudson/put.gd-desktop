@@ -980,7 +980,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  else if(method=="capabilities")reply({},operations_.capabilities());
  else if(method=="desktop.setup")reply({},operations_.desktopSetup());
  else if(method=="desktop.setup.recheck")operations_.recheckDesktopSetup([reply](QJsonObject result){reply({},result);});
- else if(method=="diagnostics")reply({},operations_.diagnostics());
+ else if(method=="diagnostics"){auto d=operations_.diagnostics();if(commandLineToolsDiagnostics_)if(const auto cli=commandLineToolsDiagnostics_();!cli.isEmpty())d["commandLineTools"]=cli;reply({},d);}
  // The daily update check (#293): its state, and a check now.
  else if(method=="update.status"){if(updates_)reply({},updates_->status());else reply({"update_check_unavailable",putgd::strings::resident::local_server::resident_does_not_check_updates(),{}},{});}
  else if(method=="update.check"){if(updates_)updates_->check(reply);else reply({"update_check_unavailable",putgd::strings::resident::local_server::resident_does_not_check_updates(),{}},{});}

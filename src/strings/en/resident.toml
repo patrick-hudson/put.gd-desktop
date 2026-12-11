@@ -3675,3 +3675,42 @@ context = "recording.saveCopy refusal for agents: extension is the recording for
 text = "%{reason} Or upload it without encryption."
 params = {reason = "string"}
 context = "A capture that asks to encrypt where its destination never can (#2464), refused before the selector opens: reason is why the destination can't encrypt (a sentence), then the way on."
+
+[resident.command_line_tools.appimage_not_found]
+text = "put.gd: AppImage not found at %{path}"
+params = {path = "path"}
+translate = false
+context = "Error printed by managed putgd and putgd-cli AppImage shims in ~/.local/bin when the recorded AppImage path is missing or not executable. Part of the shim's bytes, recognized by SHA-256."
+
+[resident.command_line_tools.needs_absolute_paths]
+text = "Command line tools need absolute home, data and bin folder paths."
+context = "Error when CommandLineTools::apply receives a missing or non-absolute path."
+
+[resident.command_line_tools.needs_running_appimage]
+text = "Command line tools need an accessible running AppImage file."
+context = "Error when CommandLineTools::apply cannot find or verify the running AppImage file at $APPIMAGE."
+
+[resident.command_line_tools.cannot_create_bin_dir]
+text = "Couldn't create %{path}."
+params = {path = "path"}
+context = "Error when CommandLineTools::apply cannot create ~/.local/bin. path is the bin folder path."
+
+[resident.command_line_tools.bin_dir_unavailable]
+text = "%{path} is not a folder owned by your user."
+params = {path = "path"}
+context = "Error when ~/.local/bin is not a user-owned directory. path is the bin folder path."
+
+[resident.command_line_tools.cannot_write_command_shim]
+text = "Couldn't write %{command} at %{path}."
+params = {command = "code", path = "path"}
+context = "Error when writing a managed command shim fails. command is putgd or putgd-cli; path is the shim path."
+
+[resident.command_line_tools.cannot_remove_command_shim]
+text = "Couldn't remove %{command} at %{path}."
+params = {command = "code", path = "path"}
+context = "Error when removing a managed command shim fails. command is putgd or putgd-cli; path is the shim path."
+
+[resident.command_line_tools.cannot_update_record]
+text = "Couldn't update put.gd's command line tools record at %{path}."
+params = {path = "path"}
+context = "Error when saving or removing cli-path/appimage.owned fails. path is the record file path."

@@ -1583,6 +1583,10 @@ context = "Message text from src/core/Settings.cpp."
 text = "The file manager menu setting must be true or false."
 context = "Message text from src/core/Settings.cpp."
 
+[core.settings.the_command_line_tools_setting]
+text = "The command line tools setting must be true or false."
+context = "Validation error for preferences.commandLineTools in src/core/Settings.cpp."
+
 [core.settings.the_order_must_be_a]
 text = "The order must be a list of destination IDs."
 context = "Message text from src/core/Settings.cpp."

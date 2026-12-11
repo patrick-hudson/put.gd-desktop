@@ -898,6 +898,7 @@ QString settingHelp(const QString& path,const QString& objectName){
   {"uncleanExit",putgd::strings::settings::settings_window::most_recent_unexpected_exit_detected()},
   {"unhingedMode",putgd::strings::settings::settings_window::uses_all_cpu_cores_at()},
   {"fileManagerMenu",putgd::strings::settings::settings_window::adds_upload_with_put_gd()},
+  {"commandLineTools",putgd::strings::settings::settings_window::command_line_tools_help()},
   {"fileManagerFolders",putgd::strings::settings::settings_window::how_upload_with_put_gd()},
   {"regionSelectionMode",putgd::strings::settings::settings_window::live_desktop_keeps_the_screen()},
   {"captureDelaySeconds",putgd::strings::settings::settings_window::countdown_before_screenshots_copy_text()},
@@ -1093,6 +1094,14 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  setting(fileManager,putgd::strings::settings::settings_window::file_manager_menu(),fileManagerMenu_,"/preferences/fileManagerMenu",appImage?QString{}:putgd::strings::settings::settings_window::always_on_because_the_installed());
  fileManagerMenu_->setEnabled(appImage);
  fileManagerFolders_=choices(this,"fileManagerFolders",{});fileManagerFolders_->addItem(putgd::strings::settings::settings_window::upload_as_a_zip(),"zip");fileManagerFolders_->addItem(putgd::strings::settings::settings_window::upload_each_file(),"files");setting(fileManager,putgd::strings::settings::settings_window::folders(),fileManagerFolders_,"/preferences/fileManagerFolders");
+ // Command line (#2530): AppImage only. Manages putgd and putgd-cli shims in ~/.local/bin.
+ auto* commandLine=section(general,putgd::strings::settings::settings_window::command_line(),putgd::strings::settings::settings_window::command_line_intro());
+ commandLineTools_=new PreferenceCheck(putgd::strings::settings::settings_window::add_putgd_and_putgd_cli());commandLineTools_->setObjectName("commandLineTools");
+ auto* commandLineRow=setting(commandLine,putgd::strings::settings::settings_window::command_line_tools(),commandLineTools_,"/preferences/commandLineTools");
+ commandLineToolsStatus_=new PreferenceCaption({});commandLineToolsStatus_->setObjectName("commandLineToolsStatus");commandLineToolsStatus_->setProperty("preferenceNote",true);commandLineToolsStatus_->setWordWrap(true);Ui::role(commandLineToolsStatus_,"muted");qobject_cast<QVBoxLayout*>(commandLineRow->layout())->addWidget(commandLineToolsStatus_);commandLineToolsStatus_->hide();
+ commandLineTools_->setEnabled(appImage);
+ commandLineSection_=PreferenceRows::sectionFor(commandLine);
+ commandLineSection_->setVisible(appImage);
  // Updates (#293): the daily check, its channel and the last result. The
  // resident runs the check; this page shows it and starts Check now.
  auto* updatesForm=section(general,putgd::strings::settings::settings_window::updates_2(),putgd::strings::settings::settings_window::nothing_installs_automatically());updatesIntro_=qobject_cast<QLabel*>(PreferenceRows::sectionFor(updatesForm)->layout()->itemAt(1)->widget());updatesIntro_->setObjectName("updatesIntro");
@@ -2584,7 +2593,7 @@ void SettingsWindow::refreshDiagnostics(){
  refreshRecordingInputs();
  // The installed languages or the engine's state changed while Settings is open.
  if(!loading_&&settings_.diagnostics()["capabilities"].toObject()["text"].toObject()!=textCapabilities_)showTextLanguages();
- refreshLoggingStatus();refreshUpdateStatus();const auto data=settings_.diagnostics();const auto source=data["capabilities"].toObject()["source"].toObject();const auto capture=source["capture"].toObject();const auto shortcuts=data.contains("shortcuts")?data["shortcuts"].toObject():source["shortcuts"].toObject();
+ refreshLoggingStatus();refreshUpdateStatus();refreshCommandLineToolsStatus();const auto data=settings_.diagnostics();const auto source=data["capabilities"].toObject()["source"].toObject();const auto capture=source["capture"].toObject();const auto shortcuts=data.contains("shortcuts")?data["shortcuts"].toObject():source["shortcuts"].toObject();
  const auto availability=[](const QJsonValue& value){const auto state=value.isObject()?value.toObject().value("available"):value;return state.isBool()?QString(state.toBool()?putgd::strings::settings::settings_window::available_2():putgd::strings::settings::settings_window::unavailable_2()):putgd::strings::settings::settings_window::not_reported();};
  const auto set=[this](const QString& key,const QString& value){capabilities_->findChild<QLabel*>("desktopSupport"+title(key))->setText(value);};
  const auto adapter=source["adapter"].toString();const QHash<QString,QString> adapters{{"gnome-wayland",putgd::strings::settings::settings_window::gnome_wayland()},{"kde-wayland",putgd::strings::settings::settings_window::kde_plasma_wayland()},{"budgie-wayland",putgd::strings::settings::settings_window::budgie_wayland()},{"wayland-data-control",putgd::strings::settings::settings_window::wayland_limited()},{"x11","X11"},{"x11-core","X11"},{"cinnamon-x11",putgd::strings::settings::settings_window::cinnamon_x11()},{"cinnamon-core-x11",putgd::strings::settings::settings_window::cinnamon_x11()},{"portal",putgd::strings::settings::settings_window::desktop_portal()}};set("integration",adapters.value(adapter,adapter.isEmpty()?putgd::strings::settings::settings_window::not_reported():adapter));for(const auto& action:QStringList{"region","window","desktop"})set(action,availability(capture.contains(action)?capture[action]:source[action]));QString shortcutState=availability(shortcuts);if(shortcuts["available"].toBool())for(const auto& binding:shortcuts["bindings"].toObject())if(binding.toObject()["state"]=="pending"){shortcutState=putgd::strings::settings::settings_window::waiting_confirmation();break;}set("shortcuts",shortcutState);set("tray",availability(data["trayAvailable"]));shortcuts_->setCommandReadiness(data["capabilities"].toObject());shortcuts_->setStatus(shortcuts);
@@ -2616,7 +2625,7 @@ void SettingsWindow::populate(){
  captureProfile_->setCurrentIndex(captureProfile_->findData(base["destination"]=="local"?QString{}:base["profileId"].toString()));captureSharing_->setCurrentIndex(captureSharing_->findData(base["publicationMode"].toString("default")));
  bool exceptions=false;for(auto* inherit:std::as_const(useCaptureDefault_))exceptions|=!inherit->isChecked();captureExceptions_->setChecked(exceptions);
  shortcuts_->setActions(actions);auto archive=draft_["archive"].toObject();root_->setText(archive["root"].toString());keep_->setChecked(archive["keepUploads"].toBool());for(auto it=folders_.begin();it!=folders_.end();++it)it.value()->setText(archive["folders"].toObject()[it.key()].toString());if(auto* toggle=findChild<QToolButton*>("categoryFoldersToggle")){bool overrides=false;for(auto* field:std::as_const(folders_))overrides|=!field->text().isEmpty();toggle->setChecked(overrides);}
- naming_->setCurrentIndex(naming_->findData(draft_["naming"].toObject()["mode"].toString()));const auto effective=Settings::fromValidated(draft_);const QHash<QString,QString> formats{{"fileTemplate",effective.fileTemplate},{"captureTemplate",effective.captureTemplate},{"imageTemplate",effective.imageTemplate},{"textTemplate",effective.textTemplate}};for(auto it=templates_.begin();it!=templates_.end();++it)it.value()->setText(formats.value(it.key()));collision_->setCurrentIndex(collision_->findData(draft_["naming"].toObject()["collisionPolicy"].toString()));randomStyle_->setCurrentIndex(randomStyle_->findData(effective.randomName.style));randomLength_->setValue(effective.randomName.length);randomUppercase_->setChecked(effective.randomName.uppercase);randomDigits_->setChecked(effective.randomName.digits);showRandomNameRows();auto prefs=draft_["preferences"].toObject();uploadClipboard_->setCurrentIndex(uploadClipboard_->findData(effective.uploadClipboardBehavior));linkFormat_->setCurrentIndex(linkFormat_->findData(effective.linkFormat));if(textEngine_){const QSignalBlocker block(textEngine_);textEngine_->setCurrentIndex(qMax(0,textEngine_->findData(effective.textRecognitionEngine)));}showTextLanguages();{const auto joined=[](const QStringList& lines){return lines.join(QChar(0x0A));};quickRedactTerms_->setPlainText(joined(effective.quickRedactTerms));quickRedactPatterns_->setPlainText(joined(effective.quickRedactPatterns));}styleDraft_=effective.captureStyle;styleCustom_=styleDraft_.presetId()=="custom";syncCaptureStyle();sensitiveCheck_->setChecked(effective.sensitiveTextCheck);for(auto it=sensitiveKinds_.begin();it!=sensitiveKinds_.end();++it)it.value()->setCurrentIndex(it.value()->findData(effective.sensitiveTextCover.contains(it.key())?QStringLiteral("redact"):effective.sensitiveTextCategories.contains(it.key())?QStringLiteral("warn"):QStringLiteral("off")));showSensitiveCheck();regionSelection_->setCurrentIndex(regionSelection_->findData(effective.regionSelectionMode));captureDelay_->setCurrentIndex(captureDelay_->findData(effective.captureDelaySeconds));captureDelayShortcuts_->setChecked(effective.captureDelayShortcuts);fileManagerFolders_->setCurrentIndex(fileManagerFolders_->findData(effective.fileManagerFolders));fileManagerMenu_->setChecked(effective.fileManagerMenu||!fileManagerMenu_->isEnabled());recordingFrameRate_->setCurrentIndex(recordingFrameRate_->findData(effective.recordingFrameRate));{int chosen=recordingMicrophone_->findData(effective.recordingMicrophoneDevice);if(chosen<0){recordingMicrophone_->addItem(putgd::strings::settings::settings_window::microphone_not_connected(effective.recordingMicrophoneDevice),effective.recordingMicrophoneDevice);chosen=recordingMicrophone_->count()-1;}recordingMicrophone_->setCurrentIndex(chosen);}scrollHeight_->setValue(effective.scrollCaptureMaxHeight);scrollFromTop_->setChecked(effective.scrollCaptureFromTop);scrollAutoScroll_->setChecked(effective.scrollCaptureAutoScroll);recordingClicks_->setChecked(effective.recordingClickHighlights);unhinged_->setChecked(effective.unhingedMode);appearance_->setCurrentIndex(appearance_->findData(effective.appearanceTheme));notifications_->setChecked(prefs["notifications"].toBool());login_->setChecked(prefs["launchAtLogin"].toBool());debugLogging_->setChecked(prefs["diagnostics"].toObject()["debugLogging"].toBool());unlockAtStartup_->setChecked(effective.unlockCredentialsAtStartup);checkUpdates_->setChecked(effective.checkForUpdates);sendVersionCount_->setChecked(effective.sendVersionCount);updateChannelSetting_=effective.updateChannel;updateChannelShown_.clear();showUpdateChannel();
+ naming_->setCurrentIndex(naming_->findData(draft_["naming"].toObject()["mode"].toString()));const auto effective=Settings::fromValidated(draft_);const QHash<QString,QString> formats{{"fileTemplate",effective.fileTemplate},{"captureTemplate",effective.captureTemplate},{"imageTemplate",effective.imageTemplate},{"textTemplate",effective.textTemplate}};for(auto it=templates_.begin();it!=templates_.end();++it)it.value()->setText(formats.value(it.key()));collision_->setCurrentIndex(collision_->findData(draft_["naming"].toObject()["collisionPolicy"].toString()));randomStyle_->setCurrentIndex(randomStyle_->findData(effective.randomName.style));randomLength_->setValue(effective.randomName.length);randomUppercase_->setChecked(effective.randomName.uppercase);randomDigits_->setChecked(effective.randomName.digits);showRandomNameRows();auto prefs=draft_["preferences"].toObject();uploadClipboard_->setCurrentIndex(uploadClipboard_->findData(effective.uploadClipboardBehavior));linkFormat_->setCurrentIndex(linkFormat_->findData(effective.linkFormat));if(textEngine_){const QSignalBlocker block(textEngine_);textEngine_->setCurrentIndex(qMax(0,textEngine_->findData(effective.textRecognitionEngine)));}showTextLanguages();{const auto joined=[](const QStringList& lines){return lines.join(QChar(0x0A));};quickRedactTerms_->setPlainText(joined(effective.quickRedactTerms));quickRedactPatterns_->setPlainText(joined(effective.quickRedactPatterns));}styleDraft_=effective.captureStyle;styleCustom_=styleDraft_.presetId()=="custom";syncCaptureStyle();sensitiveCheck_->setChecked(effective.sensitiveTextCheck);for(auto it=sensitiveKinds_.begin();it!=sensitiveKinds_.end();++it)it.value()->setCurrentIndex(it.value()->findData(effective.sensitiveTextCover.contains(it.key())?QStringLiteral("redact"):effective.sensitiveTextCategories.contains(it.key())?QStringLiteral("warn"):QStringLiteral("off")));showSensitiveCheck();regionSelection_->setCurrentIndex(regionSelection_->findData(effective.regionSelectionMode));captureDelay_->setCurrentIndex(captureDelay_->findData(effective.captureDelaySeconds));captureDelayShortcuts_->setChecked(effective.captureDelayShortcuts);fileManagerFolders_->setCurrentIndex(fileManagerFolders_->findData(effective.fileManagerFolders));fileManagerMenu_->setChecked(effective.fileManagerMenu||!fileManagerMenu_->isEnabled());commandLineTools_->setChecked(effective.commandLineTools||!commandLineTools_->isEnabled());recordingFrameRate_->setCurrentIndex(recordingFrameRate_->findData(effective.recordingFrameRate));{int chosen=recordingMicrophone_->findData(effective.recordingMicrophoneDevice);if(chosen<0){recordingMicrophone_->addItem(putgd::strings::settings::settings_window::microphone_not_connected(effective.recordingMicrophoneDevice),effective.recordingMicrophoneDevice);chosen=recordingMicrophone_->count()-1;}recordingMicrophone_->setCurrentIndex(chosen);}scrollHeight_->setValue(effective.scrollCaptureMaxHeight);scrollFromTop_->setChecked(effective.scrollCaptureFromTop);scrollAutoScroll_->setChecked(effective.scrollCaptureAutoScroll);recordingClicks_->setChecked(effective.recordingClickHighlights);unhinged_->setChecked(effective.unhingedMode);appearance_->setCurrentIndex(appearance_->findData(effective.appearanceTheme));notifications_->setChecked(prefs["notifications"].toBool());login_->setChecked(prefs["launchAtLogin"].toBool());debugLogging_->setChecked(prefs["diagnostics"].toObject()["debugLogging"].toBool());unlockAtStartup_->setChecked(effective.unlockCredentialsAtStartup);checkUpdates_->setChecked(effective.checkForUpdates);sendVersionCount_->setChecked(effective.sendVersionCount);updateChannelSetting_=effective.updateChannel;updateChannelShown_.clear();showUpdateChannel();
  for(auto it=numbers_.begin();it!=numbers_.end();++it){QJsonValue value=draft_["limits"].toObject().contains(it.key())?draft_["limits"].toObject().value(it.key()):draft_["retention"].toObject().value(it.key());if(it.key()=="pendingImageBytes"&&value.isUndefined())value=effective.limits.pendingImageBytes;it.value()->setText(value.isNull()?QString{}:value.isString()?QStringLiteral("Auto"):ByteSize::exact(value.toInteger(),displayUnit(it.key())));}
  updateCaptureInheritance();loading_=false;updateResourceLimits();
 }
@@ -2733,6 +2742,7 @@ QJsonObject SettingsWindow::candidate() const {
  // Both are absent from an untouched config; the menu switch is the AppImage's alone.
  if(preferences.contains("fileManagerFolders")||fileManagerFolders_->currentData()!="zip")preferences["fileManagerFolders"]=fileManagerFolders_->currentData().toString();
  if(fileManagerMenu_->isEnabled()&&(preferences.contains("fileManagerMenu")||!fileManagerMenu_->isChecked()))preferences["fileManagerMenu"]=fileManagerMenu_->isChecked();
+ if(commandLineTools_->isEnabled()&&(preferences.contains("commandLineTools")||!commandLineTools_->isChecked()))preferences["commandLineTools"]=commandLineTools_->isChecked();
  // An untouched config keeps neither capture delay key: no delay, shortcuts immediate.
  if(preferences.contains("captureDelaySeconds")||captureDelay_->currentData().toInt()!=0)preferences["captureDelaySeconds"]=captureDelay_->currentData().toInt();
  if(preferences.contains("captureDelayShortcuts")||captureDelayShortcuts_->isChecked())preferences["captureDelayShortcuts"]=captureDelayShortcuts_->isChecked();
@@ -3087,6 +3097,61 @@ void SettingsWindow::clearLogs(std::function<void(Error,QJsonObject)> done){
 }
 // The dialog remembers a chosen folder in preferences.diagnostics.packageFolder; an
 // empty folder clears it, so packages go to <archive root>/diagnostics again.
+void SettingsWindow::refreshCommandLineToolsStatus(){
+ if(!commandLineToolsStatus_||!commandLineSection_)return;
+ const auto cli=settings_.diagnostics()["commandLineTools"].toObject();
+ const auto state=cli["state"].toString();
+ if(!commandLineSection_->isVisible()){
+  // Stay hidden on non-AppImage installs; reveal if diagnostics reports an AppImage state (e.g. in tests).
+  if(state.isEmpty()||state=="not_appimage")return;
+  commandLineSection_->setVisible(true);
+  commandLineTools_->setEnabled(true);
+  const QSignalBlocker block(commandLineTools_);
+  commandLineTools_->setChecked(Settings::fromValidated(draft_).commandLineTools);
+ }
+ if(state.isEmpty()||state=="not_appimage"){commandLineToolsStatus_->hide();return;}
+ const auto joinNames=[](const QJsonArray& arr){
+  QStringList names;for(const auto& item:arr)if(item.isString()&&!item.toString().isEmpty())names.append(item.toString());
+  return putgd::strings::list(names,putgd::strings::Conjunction::And);
+ };
+ QString text;
+ const char* role="muted";
+ if(state=="active"){
+  if(cli["inPath"].toBool(true)){
+   text=putgd::strings::settings::settings_window::command_line_ready();
+  }else{
+   text=putgd::strings::settings::settings_window::command_line_not_in_path();
+   role="warning";
+  }
+ }else if(state=="native_installed"){
+  const auto nativePaths=cli["nativePaths"].toArray();
+  const auto firstPath=nativePaths.isEmpty()?QStringLiteral("/usr/bin/putgd"):nativePaths.first().toString();
+  text=putgd::strings::settings::settings_window::command_line_native_installed(firstPath);
+  role="warning";
+ }else if(state=="conflict"){
+  const auto names=joinNames(cli["conflictNames"].toArray());
+  text=putgd::strings::settings::settings_window::command_line_conflict(names.isEmpty()?QStringLiteral("putgd"):names);
+  role="warning";
+ }else if(state=="disabled"){
+  const auto preserved=joinNames(cli["preservedNames"].toArray());
+  if(!preserved.isEmpty()){
+   text=putgd::strings::settings::settings_window::command_line_disabled_preserved(preserved);
+   role="warning";
+  }else{
+   text=putgd::strings::settings::settings_window::command_line_disabled();
+  }
+ }else if(state=="skipped_isolated"){
+  text=putgd::strings::settings::settings_window::command_line_isolated();
+ }else if(state=="error"){
+  const auto message=cli["error"].toObject()["message"].toString();
+  text=message.isEmpty()?putgd::strings::settings::settings_window::command_line_error():message;
+  role="error";
+ }
+ Ui::role(commandLineToolsStatus_,role);
+ commandLineToolsStatus_->setText(text);
+ commandLineToolsStatus_->setVisible(!text.isEmpty());
+ static_cast<PreferenceCaption*>(commandLineToolsStatus_)->refreshHeight();
+}
 void SettingsWindow::choosePackageFolder(const QString& folder){
  auto preferences=draft_["preferences"].toObject();auto diagnostics=preferences["diagnostics"].toObject();
  diagnostics["debugLogging"]=debugLogging_->isChecked();diagnostics["packageFolder"]=folder.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(folder);
