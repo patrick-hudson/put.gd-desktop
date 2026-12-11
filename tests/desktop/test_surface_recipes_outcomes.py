@@ -338,6 +338,132 @@ class FileManagerUpload(unittest.TestCase):
         # 3x scaled word box (540, 174, 198, 18) -> centre (639, 183) -> 1x (213, 61) + window origin (12, 38)
         ctx.click_at.assert_called_once_with(12 + 213, 38 + 61, button='right', head=0)
 
+    def test_file_manager_window_uses_ocr_unambiguous_tag_alphabet(self):
+        mapped = '0123456789abcdef'.translate(outcomes._FILE_TAG_ALPHABET)
+        self.assertEqual(len(mapped), 16)
+        self.assertEqual(len(set(mapped)), 16)
+        self.assertFalse(set(mapped) & set('015689bcegijlnoqsuvz'))
+        ctx = self.context()
+        ctx.keys = Mock()
+        scope = SimpleNamespace(root='/synthetic', token='d0a540fc' + '0' * 24, write=Mock(), launch=Mock(), defer=Mock())
+        with patch.object(outcomes.history, '_wait_window'):
+            _, name, digests, _ = outcomes._file_manager_window(ctx, scope, dict(process='folio', command=['folio']), 3)
+        self.assertEqual(name, 'fm-dham4hfx-1.txt')
+        self.assertEqual(sorted(digests), ['fm-dham4hfx-1.txt', 'fm-dham4hfx-2.txt', 'fm-dham4hfx-3.txt'])
+        scope.launch.assert_called_once_with(['folio', '/synthetic/fm-dham4hfx'], name='file-manager')
+
+    def test_prepare_drawn_file_gives_dark_selected_and_unselected_rows_full_contrast(self):
+        dark = Image.new('RGB', (120, 60), (26, 27, 38))
+        draw = ImageDraw.Draw(dark)
+        draw.rectangle((10, 8, 110, 26), fill=(43, 51, 75))
+        draw.rectangle((20, 14, 40, 20), fill=(122, 161, 245))
+        draw.rectangle((20, 38, 40, 44), fill=(168, 176, 211))
+        prepared, is_dark = outcomes._prepare_drawn_file(dark)
+        self.assertTrue(is_dark)
+        self.assertEqual(prepared.size, (360, 180))
+        self.assertEqual(prepared.getpixel((6, 6)), 255)
+        self.assertEqual(prepared.getpixel((45, 36)), 255)
+        self.assertLessEqual(prepared.getpixel((90, 51)), 10)
+        self.assertEqual(prepared.getpixel((90, 123)), 0)
+
+        light = Image.new('RGB', (120, 60), (248, 248, 248))
+        ImageDraw.Draw(light).rectangle((20, 14, 40, 20), fill=(20, 20, 20))
+        prepared_light, is_dark_light = outcomes._prepare_drawn_file(light)
+        self.assertFalse(is_dark_light)
+        self.assertGreaterEqual(prepared_light.getpixel((6, 6)), 240)
+        self.assertLessEqual(prepared_light.getpixel((90, 51)), 30)
+
+    def test_drawn_file_prefers_secondary_dark_exact_match_over_primary_lookalike(self):
+        header = 'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n'
+        ctx = self.context('wayland')
+        ctx.geometry = Mock(return_value=dict(x=12, y=38, width=1256, height=750, head=0, pid=7,
+                                              screen_x=0, screen_y=0, scale=1))
+        ctx.target = SimpleNamespace(capture_image=lambda head: Image.new('RGB', (1280, 800), (26, 27, 38)))
+        # First curve yields a lookalike misread; second dark curve yields an exact match at a different box.
+        tsv_fuzzy = header + '5\t1\t1\t1\t2\t1\t300\t120\t180\t18\t0\tfm-doa540fc-1.txt\n'
+        tsv_exact = header + '5\t1\t1\t1\t2\t1\t540\t174\t198\t18\t0\tfm-d0a540fc-1.txt\n'
+        ctx.shell = Mock(side_effect=[dict(returncode=0, stdout=tsv_fuzzy), dict(returncode=0, stdout=tsv_exact)])
+        written = set()
+        def exclusive_write(path, data):
+            self.assertNotIn(path, written)
+            written.add(path)
+        scope = SimpleNamespace(root='/synthetic', write=Mock(side_effect=exclusive_write))
+        _, point = outcomes._drawn_file(ctx, scope, 'role', 'fm-d0a540fc-1.txt', {'process': 'folio', 'files': 'drawn'})
+        self.assertEqual(len(written), 2)
+        self.assertEqual(point, (12 + 213, 38 + 61))
+
+        # When neither curve yields an exact match, the unique lookalike fallback still locates the row.
+        tsv_miss = header + '5\t1\t1\t1\t2\t1\t300\t120\t180\t18\t0\tfm-d0a540fc-2.txt\n'
+        ctx.shell = Mock(side_effect=[dict(returncode=0, stdout=tsv_fuzzy), dict(returncode=0, stdout=tsv_miss)])
+        _, point = outcomes._drawn_file(ctx, scope, 'role', 'fm-d0a540fc-1.txt', {'process': 'folio', 'files': 'drawn'})
+        self.assertEqual(point, (12 + 130, 38 + 43))
+
+        # Two curves agreeing on the same drawn row (overlapping boxes) merge cleanly to one row.
+        tsv_fuzzy_same_row = header + '5\t1\t1\t1\t2\t1\t301\t121\t179\t18\t0\tfm-dda540fc-1.txt\n'
+        ctx.shell = Mock(side_effect=[dict(returncode=0, stdout=tsv_fuzzy), dict(returncode=0, stdout=tsv_fuzzy_same_row)])
+        _, point = outcomes._drawn_file(ctx, scope, 'role', 'fm-d0a540fc-1.txt', {'process': 'folio', 'files': 'drawn'})
+        self.assertEqual(point, (12 + 130, 38 + 43))
+
+        # Conflicting fuzzy hits on different rows across the two curves must be rejected.
+        tsv_row_a = header + '5\t1\t1\t1\t2\t1\t726\t255\t476\t42\t0\tfm-hhr4rfuw-1.txt\n'
+        tsv_row_b = header + '5\t1\t1\t1\t3\t1\t726\t351\t476\t42\t0\tfm-hhr4rfwu-1.txt\n'
+        ctx.shell = Mock(side_effect=[dict(returncode=0, stdout=tsv_row_a), dict(returncode=0, stdout=tsv_row_b)])
+        with self.assertRaisesRegex(RecipeFailed, 'the file is visible in folio'):
+            outcomes._drawn_file(ctx, scope, 'role', 'fm-hhr4rfww-1.txt', {'process': 'folio', 'files': 'drawn'})
+
+        # An ambiguous first curve (two fuzzy rows) must still be rejected even if the second curve sees only one.
+        tsv_ambiguous = tsv_row_a + '5\t1\t1\t1\t3\t1\t726\t351\t476\t42\t0\tfm-hhr4rfwu-1.txt\n'
+        ctx.shell = Mock(side_effect=[dict(returncode=0, stdout=tsv_ambiguous), dict(returncode=0, stdout=tsv_row_a)])
+        with self.assertRaisesRegex(RecipeFailed, 'the file is visible in folio'):
+            outcomes._drawn_file(ctx, scope, 'role', 'fm-hhr4rfww-1.txt', {'process': 'folio', 'files': 'drawn'})
+
+    def test_drawn_file_word_matches_slashed_zero_lookalikes_without_weakening_rejection(self):
+        header = 'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n'
+
+        def row(text, left=726, top=255, width=476, height=42, line=2):
+            return f'5\t1\t1\t1\t{line}\t1\t{left}\t{top}\t{width}\t{height}\t0\t{text}\n'
+
+        target = 'fm-d0a540fc-1.txt'
+        # Exact match wins even when a lookalike token appears earlier.
+        tsv = header + row('fm-doa540fc-1.txt', top=100, line=1) + row(target, top=255, line=2)
+        self.assertEqual(outcomes._exact_word(tsv, target), (964, 276))
+
+        # Single and bounded multi-glyph monospace confusions (e.g. slashed 0 -> o/d/e/6/8/9, 5 -> s, 1 -> l, w -> u).
+        for wanted, ocr_word in (
+                (target, 'fm-doa540fc-1.txt'),
+                (target, 'fm-dda540fc-1.txt'),
+                (target, 'fm-d8a540fc-1.txt'),
+                (target, 'fm-d6a540fc-1.txt'),
+                (target, 'fm-d9a540fc-1.txt'),
+                (target, 'fm-dea540fc-1.txt'),
+                (target, 'fm-deas4dfc-1.txt'),
+                (target, 'fm-ddas4dfc-1.txt'),
+                (target, 'fm-d0a540fc-l.txt'),
+                ('fm-hhr4rfww-1.txt', 'fm-hhr4rfuw-1.txt')):
+            with self.subTest(accept=ocr_word):
+                tsv = header + row('fm-d0a540fc', top=72, line=1) + row(ocr_word, top=255, line=2) + row('fm-d0a540fc-2.txt', top=351, line=3)
+                self.assertEqual(outcomes._exact_word(tsv, wanted), (964, 276))
+
+        # Missing file, breadcrumb only, wrong sibling index, wrong extension, non-lookalike diff,
+        # reversed direction, too many diffs, short stem, malformed boxes, and ambiguous fuzzy hits fail.
+        for label, tsv_rows, wanted in (
+                ('empty', '', target),
+                ('breadcrumb_only', row('fm-d0a540fc'), target),
+                ('wrong_sibling_2', row('fm-d0a540fc-2.txt'), target),
+                ('wrong_sibling_3', row('fm-d0a540fc-3.txt'), target),
+                ('wrong_extension', row('fm-d0a540fc-1.png'), target),
+                ('non_lookalike_diff', row('fm-d0a540fd-1.txt'), target),
+                ('different_tag', row('fm-deadbeef-1.txt'), target),
+                ('reverse_direction_d_to_0', row('fm-d0a540fc-1.txt'), 'fm-dda540fc-1.txt'),
+                ('reverse_direction_o_to_0', row('fm-d0a540fc-1.txt'), 'fm-doa540fc-1.txt'),
+                ('reverse_direction_u_to_w', row('fm-hhr4rfww-1.txt'), 'fm-hhr4rfuw-1.txt'),
+                ('too_many_lookalikes', row('fm-dddddddd-1.txt'), 'fm-00000000-1.txt'),
+                ('short_stem_rejects_fuzzy', row('d.txt'), '0.txt'),
+                ('zero_width_box', row(target, width=0), target),
+                ('ambiguous_fuzzy_hits', row('fm-doa540fc-1.txt', top=255, line=1) + row('fm-dda540fc-1.txt', top=351, line=2), target)):
+            with self.subTest(reject=label):
+                self.assertIsNone(outcomes._exact_word(header + tsv_rows, wanted))
+
     def test_a_desktop_without_a_file_manager_is_blocked_not_green(self):
         ctx = self.context()
         with self.assertRaises(RecipeBlocked):

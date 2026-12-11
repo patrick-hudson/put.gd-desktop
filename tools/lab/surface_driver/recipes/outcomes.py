@@ -563,6 +563,25 @@ def edit_upload(ctx):
         ctx.expect(edited_pixels(Image.open(io.BytesIO(data)), original), 'solid redaction and annotations occupy the drawn image coordinates')
 
 
+# Bijection of the 16 hex digits onto visually distinct lowercase characters
+# (no 0/1/5/6/8/9/b/c/e/g/i/j/l/n/o/q/s/u/v/z lookalike pairs) so drawn-file OCR stays exact.
+_FILE_TAG_ALPHABET = str.maketrans('0123456789abcdef', 'hk234mp7rwatxdyf')
+
+# Directional monospace OCR lookalikes used only as a bounded fallback when exact
+# matching misses a drawn filename (e.g. Folio's slashed zero '0' read as 'o'/'d').
+_OCR_LOOKALIKES = {
+    '0': frozenset('0oOdDe689bB'),
+    '5': frozenset('5sS'),
+    '1': frozenset('1lIi'),
+    'w': frozenset('wuv'),
+}
+
+# Dark-theme luminance transfer curves (background floor, foreground span):
+# (60, 100) gives blue/colored selected rows (L~51 bg, L~159 fg) crisp black-on-white
+# contrast; (80, 120) uses lighter strokes that keep tight glyphs open when needed.
+_DARK_FILE_CURVES = ((60, 100), (80, 120))
+
+
 def _file_manager_window(ctx, scope, manager, count=1):
     """The desktop's own file manager, in the private family, on `count` synthetic files.
 
@@ -570,7 +589,7 @@ def _file_manager_window(ctx, scope, manager, count=1):
     only at start, and it would run the entry outside the private family.
     Returns the first file's name and the SHA-256 of every file, by name.
     """
-    label = 'fm-' + scope.token[:8]
+    label = 'fm-' + scope.token[:8].translate(_FILE_TAG_ALPHABET)
     digests = {}
     for index in range(count):
         name = label + ('.txt' if count == 1 else '-' + str(index + 1) + '.txt')
@@ -623,45 +642,136 @@ def _node_point(ctx, role, node):
     return box, tuple(round((value - box.get(origin, 0)) * scale) for value, origin in zip(point, ('screen_x', 'screen_y')))
 
 
-def _exact_word(tsv, word):
-    """(x, y) of an exact single-word token in tesseract's TSV, or None."""
+def _tsv_words(tsv):
+    """Yield (token, (left, top, width, height)) for every valid non-empty word box in TSV."""
     for row in tsv.splitlines()[1:]:
         columns = row.split('\t')
-        if len(columns) == 12 and columns[11].strip() == word:
+        if len(columns) != 12:
+            continue
+        token = columns[11].strip()
+        if not token:
+            continue
+        try:
             left, top, width, height = map(int, columns[6:10])
-            return left + width // 2, top + height // 2
-    return None
+        except ValueError:
+            continue
+        if width > 0 and height > 0:
+            yield token, (left, top, width, height)
+
+
+def _box_center(box):
+    left, top, width, height = box
+    return left + width // 2, top + height // 2
+
+
+def _boxes_overlap(first, second):
+    l1, t1, w1, h1 = first
+    l2, t2, w2, h2 = second
+    return l1 < l2 + w2 and l2 < l1 + w1 and t1 < t2 + h2 and t2 < t1 + h1
+
+
+def _drawn_file_match(token, word):
+    """True when `token` matches `word` allowing only bounded directional monospace lookalikes."""
+    if len(token) != len(word):
+        return False
+    dot = word.rfind('.')
+    stem_len = dot if dot > 0 else len(word)
+    if token[stem_len:] != word[stem_len:]:
+        return False
+    mismatches = 0
+    for expected, actual in zip(word[:stem_len], token[:stem_len]):
+        if actual == expected:
+            continue
+        if actual not in _OCR_LOOKALIKES.get(expected, ()):
+            return False
+        mismatches += 1
+    exact_stem = stem_len - mismatches
+    return exact_stem >= 4 and mismatches <= min(3, stem_len // 3)
+
+
+def _unique_fuzzy_center(tsvs, word):
+    """Return (cx, cy) iff lookalike matches across `tsvs` agree on one drawn token."""
+    boxes = []
+    for tsv in tsvs:
+        hits = [box for token, box in _tsv_words(tsv) if _drawn_file_match(token, word)]
+        if len(hits) > 1:
+            return None
+        boxes.extend(hits)
+    if not boxes:
+        return None
+    if not all(_boxes_overlap(a, b) for index, a in enumerate(boxes) for b in boxes[index + 1:]):
+        return None
+    return _box_center(boxes[0])
+
+
+def _exact_word(tsv, word, *, allow_lookalikes=True):
+    """(x, y) of a single-word filename token in tesseract's TSV, or None.
+
+    Prefers an exact match; when `allow_lookalikes` is true, falls back to a unique
+    bounded directional lookalike match so monospace glyph confusions (such as Folio's
+    slashed zero) do not flake while missing, wrong, truncated, or ambiguous tokens
+    stay rejected.
+    """
+    for token, box in _tsv_words(tsv):
+        if token == word:
+            return _box_center(box)
+    return _unique_fuzzy_center([tsv], word) if allow_lookalikes else None
+
+
+def _prepare_drawn_file(image, *, dark_curve=_DARK_FILE_CURVES[0]):
+    """Scale and contrast-normalize a file-manager window crop for Tesseract OCR.
+
+    Returns (prepared_image, is_dark).
+    """
+    Image, _, _ = image_modules()
+    gray = image.convert('L')
+    scaled = gray.resize((gray.width * 3, gray.height * 3), Image.Resampling.BICUBIC)
+    histogram = scaled.histogram()
+    dark = sum(histogram[:128]) >= sum(histogram[128:])
+    if not dark:
+        return scaled, False
+    floor, span = dark_curve
+    return scaled.point(lambda v: 255 if v <= floor else max(0, 255 - int((v - floor) * 255 / span))), True
 
 
 def _drawn_file(ctx, scope, role, name, manager):
     """Read a drawn file row on screen when a file manager exports no row names to AT-SPI (Folio)."""
-    Image, _, _ = image_modules()
     box = ctx.geometry(role)
     scale = _head_scale(ctx, box)
     x0, y0 = (round((box[k] - box.get(origin, 0)) * scale) for k, origin in (('x', 'screen_x'), ('y', 'screen_y')))
     w0, h0 = (round(box[k] * scale) for k in ('width', 'height'))
     tag = uuid.uuid4().hex[:8]
     attempts = []
+    whitelist = ''.join(sorted(set('abcdefghijklmnopqrstuvwxyz0123456789-._') | set(name)))
 
-    def read_file():
-        crop = ctx.target.capture_image(box.get('head', 0)).convert('L').crop((x0, y0, x0 + w0, y0 + h0))
-        scaled = crop.resize((w0 * 3, h0 * 3), Image.Resampling.BICUBIC)
-        histogram = scaled.histogram()
-        dark = sum(histogram[:128]) >= sum(histogram[128:])
-        # Selected rows in dark themes sit on a raised dark tint that Otsu merges into a box;
-        # lifting dark backgrounds to white and inverting keeps selected and plain names readable.
-        prepared = scaled.point(lambda v: 255 if v <= 80 else max(0, 255 - int((v - 80) * 255 / 120))) if dark else scaled
+    def ocr(prepared):
         stream = io.BytesIO()
         prepared.save(stream, format='PNG')
         attempts.append(None)
         path = scope.root + '/file-' + tag + '-' + str(len(attempts)) + '.png'
         scope.write(path, stream.getvalue())
-        whitelist = ''.join(sorted(set('abcdefghijklmnopqrstuvwxyz0123456789-._') | set(name)))
         read = ctx.shell('tesseract ' + shlex.quote(path) + ' - --psm 6 -c '
                          + shlex.quote('tessedit_char_whitelist=' + whitelist) + ' tsv')
         if read['returncode']:
             ctx.blocked('tesseract could not read the drawn file list')
-        return _exact_word(read['stdout'], name)
+        return read['stdout']
+
+    def read_file():
+        crop = ctx.target.capture_image(box.get('head', 0)).crop((x0, y0, x0 + w0, y0 + h0))
+        prepared, dark = _prepare_drawn_file(crop, dark_curve=_DARK_FILE_CURVES[0])
+        tsvs = [ocr(prepared)]
+        exact = _exact_word(tsvs[0], name, allow_lookalikes=False)
+        if exact is not None:
+            return exact
+        if dark:
+            for curve in _DARK_FILE_CURVES[1:]:
+                alt, _ = _prepare_drawn_file(crop, dark_curve=curve)
+                tsv = ocr(alt)
+                exact = _exact_word(tsv, name, allow_lookalikes=False)
+                if exact is not None:
+                    return exact
+                tsvs.append(tsv)
+        return _unique_fuzzy_center(tsvs, name)
 
     line = ctx.wait(read_file, 'the file is visible in ' + manager['process'], timeout=30)
     return box, (x0 + line[0] // 3, y0 + line[1] // 3)
