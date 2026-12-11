@@ -59,8 +59,11 @@ if(PUTGD_CRASH_TRIGGER AND (CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo|M
   message(FATAL_ERROR "The test-only crash trigger is never compiled into release builds")
 endif()
 # Test-only hooks read by unit, integration and UI-catalog tests: compiled only
-# when BUILD_TESTING is ON and never in a tagged release build.
-if(BUILD_TESTING AND PUTGD_RELEASE_TAG STREQUAL "")
+# when BUILD_TESTING is ON. Tagged release builds always configure with BUILD_TESTING=OFF.
+if(BUILD_TESTING AND NOT PUTGD_RELEASE_TAG STREQUAL "")
+  message(FATAL_ERROR "Tagged release builds must configure with BUILD_TESTING=OFF")
+endif()
+if(BUILD_TESTING)
   target_compile_definitions(putgd_build_options INTERFACE PUTGD_TESTING_HOOKS=1)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

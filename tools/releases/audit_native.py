@@ -127,16 +127,6 @@ def validate_inventory(root: Path, expected_manifest: dict | None = None, *, req
         mode = stat.S_IMODE((root / "usr/bin" / name).stat().st_mode)
         if mode != 0o755:
             raise ValueError(f"Executable mode must be 0755: {name} ({mode:04o})")
-    for name in programs:
-        if name == "putgd-launcher":
-            continue
-        data = (root / "usr/bin" / name).read_bytes()
-        # The test-only crash trigger (#124) is compiled out of every release build.
-        if b"PUTGD_TEST_CRASH" in data:
-            raise ValueError(f"Release binary contains the test-only crash trigger: {name}")
-        for hook in FORBIDDEN_TEST_HOOKS:
-            if hook in data:
-                raise ValueError(f"Release binary contains test-only hook {hook.decode()}: {name}")
     manifest = json.loads((root / "usr/share/putgd/build-info.json").read_text())
     if expected_manifest is not None and manifest != expected_manifest:
         raise ValueError("Build manifest mismatch against the release build")
@@ -177,6 +167,35 @@ def validate_inventory(root: Path, expected_manifest: dict | None = None, *, req
         recorded.add(ort["file"])
     if any(path.name not in recorded for path in private.iterdir() if path.is_file()):
         raise ValueError("Unrecorded private runtime library")
+    checked_binaries: list[tuple[Path, str]] = []
+    seen_binaries: set[Path] = set()
+    for name in programs:
+        if name == "putgd-launcher":
+            continue
+        binary = root / "usr/bin" / name
+        seen_binaries.add(binary)
+        checked_binaries.append((binary, name))
+    for relative in keeper:
+        binary = root / relative
+        if binary not in seen_binaries:
+            seen_binaries.add(binary)
+            checked_binaries.append((binary, relative))
+    for binary in sorted(private.iterdir()):
+        if binary.is_file() and not binary.is_symlink() and binary not in seen_binaries:
+            seen_binaries.add(binary)
+            checked_binaries.append((binary, str(binary.relative_to(root))))
+    for binary in sorted(files_in_tree(root)):
+        if binary not in seen_binaries:
+            seen_binaries.add(binary)
+            checked_binaries.append((binary, str(binary.relative_to(root))))
+    for binary, label in checked_binaries:
+        data = binary.read_bytes()
+        # The test-only crash trigger (#124) is compiled out of every release build.
+        if b"PUTGD_TEST_CRASH" in data:
+            raise ValueError(f"Release binary contains the test-only crash trigger: {label}")
+        for hook in FORBIDDEN_TEST_HOOKS:
+            if hook in data:
+                raise ValueError(f"Release binary contains test-only hook {hook.decode()}: {label}")
     return {**({"proton": proton} if proton else {}), **({"onnxRuntime": ort} if ort else {}), "manifest": manifest, "programs": programs, "keeper": keeper,
             "privateLibraryDirectory": str(private.relative_to(root)),
             "runtimeModule": module,
