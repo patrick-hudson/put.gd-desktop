@@ -1606,26 +1606,27 @@ void HistoryWindow::updateInspectorLayout(){if(!split_)return;updateFooterLayout
  // made narrower keeps the wider slot, leaving a strip beside the pane and squeezing the list.
  if(!compact_&&!details&&!inspectorScroll_->isHidden()){const auto sizes=split_->sizes();const int at=split_->indexOf(inspectorScroll_);if(at>=0&&at<sizes.size()&&sizes[at]!=paneWidth){int other=0;for(int i=0;i<sizes.size();++i)if(i!=at)other+=sizes[i];auto updated=sizes;updated[at]=paneWidth;for(int i=0;i<updated.size();++i)if(i!=at)updated[i]=qMax(0,other+sizes[at]-paneWidth);split_->setSizes(updated);}}inspectorScroll_->setMaximumHeight(QWIDGETSIZE_MAX);
  // Spend the viewport left after the measured title, outcome and actions on the image.
- auto* inspect=singleInspector_->layout();// The details' own scroll bar takes part of the pane when it shows: size the text and preview for the
+ auto* inspect=singleInspector_->layout();
+ const int margin=space(Theme::silver()?Space::xl:Space::l);
+ const int gap=space(Theme::silver()&&filmMode_?Space::m:Space::s);
+ inspect->setContentsMargins(margin,margin,margin,margin);
+ inspect->setSpacing(gap);
+ // The details' own scroll bar takes part of the pane when it shows: size the text and preview for the
  // room left beside it, so nothing is cut off (#2258).
  // (an overlay scroll bar that floats over the content takes no room).
  const int scrollBar=inspectorScroll_->style()->styleHint(QStyle::SH_ScrollBar_Transient,nullptr,inspectorScroll_->verticalScrollBar())?0:inspectorScroll_->style()->pixelMetric(QStyle::PM_ScrollBarExtent,nullptr,inspectorScroll_->verticalScrollBar());
- const int textWidth=qMax(1,(compact_?split_->width():paneWidth)-scrollBar-2*space(Space::l));int facts=2*space(Space::l),below=0;bool past=false;
- for(int i=0;i<inspect->count();++i){auto* item=inspect->itemAt(i);if(item->widget()==preview_||item->isEmpty())continue;const int height=(item->hasHeightForWidth()?item->heightForWidth(textWidth):item->sizeHint().height())+space(Space::s);(past?below:facts)+=height;if(item->layout()==actions_)past=true;}
+ const int textWidth=qMax(1,(compact_?split_->width():paneWidth)-scrollBar-2*margin);int facts=2*margin,below=0;bool past=false;
+ for(int i=0;i<inspect->count();++i){auto* item=inspect->itemAt(i);if(item->widget()==preview_||item->isEmpty())continue;const int height=(item->hasHeightForWidth()?item->heightForWidth(textWidth):item->sizeHint().height())+gap;(past?below:facts)+=height;if(item->layout()==actions_)past=true;}
  const int viewport=inspectorScroll_->isVisible()?inspectorScroll_->viewport()->height():split_->height(),previewHeight=qBound(48,viewport-facts,180);
  // A wider pane's preview grows with it, while the file's facts below still fit when the pane can hold
  // them. In Silver the actions and file details have priority over preview size.
  const int floor=Theme::silver()?112:180;
- const int previewCap=qMax(Theme::silver()?floor:260,qMin(textWidth*3/4,viewport-facts-below-(Theme::silver()?space(Space::xxl):0)));const bool ready=!static_cast<HistoryPreview*>(preview_)->image.isNull();preview_->setMinimumHeight(compact_?previewHeight:floor);preview_->setMaximumHeight(compact_?previewHeight:previewCap);static_cast<HistoryPreview*>(preview_)->setThumbnail(compact_&&previewHeight<120);
+ const int previewCap=qMax(Theme::silver()?floor:260,qMin(textWidth*3/4,viewport-facts-below));const bool ready=!static_cast<HistoryPreview*>(preview_)->image.isNull();preview_->setMinimumHeight(compact_?previewHeight:floor);preview_->setMaximumHeight(compact_?previewHeight:previewCap);static_cast<HistoryPreview*>(preview_)->setThumbnail(compact_&&previewHeight<120);
  const auto* picture=static_cast<HistoryPreview*>(preview_);preview_->setMinimumWidth(0);preview_->setMaximumWidth(QWIDGETSIZE_MAX);inspect->setAlignment(preview_,{});if(ready&&!picture->thumbnail){const int inset=2*preview_->margin(),height=compact_?previewHeight:qBound(floor,viewport-facts,previewCap);const auto fitted=picture->image.size().scaled(QSize(qMax(1,textWidth-inset),height-inset),Qt::KeepAspectRatio);preview_->setFixedSize(fitted+QSize(inset,inset));inspect->setAlignment(preview_,Qt::AlignLeft);}
  // Centred at a natural size, but never taller than the viewport left after the title, outcome and actions.
  if(compact_&&ready&&!picture->thumbnail){const int inset=2*preview_->margin(),side=qMax(1,std::min({textWidth-inset,picture->image.width(),Ui::scaled(480)})),height=qMax(1,qMin(Ui::scaled(480),qMax(48,viewport-facts))-inset);const auto fitted=picture->image.size().scaled(QSize(side,height),Qt::KeepAspectRatio);preview_->setFixedSize(fitted+QSize(inset,inset));inspect->setAlignment(preview_,Qt::AlignHCenter);}
  const bool missing=previewErrors_.value(currentDetail_.value("id").toString()).code=="preview_source_missing",galleryCard=gallery&&detailsOpen_&&!compact_&&single&&table_->isVisibleTo(this)&&table_->viewport()->rect().intersects(table_->visualRect(table_->currentIndex()));
  static_cast<HistoryPreview*>(preview_)->updateExpand();preview_->setVisible(!filmMode_&&!missing&&!galleryCard&&!HistoryModel::isPage(currentDetail_)&&(ready||(!currentDetail_.isEmpty()&&(currentDetail_.value("category")=="images"||video(currentDetail_))))&&previewErrors_.value(currentDetail_.value("id").toString()).code!="preview_unsupported");
- if(auto* box=singleInspector_->layout()){
-  const int margin=space(Theme::silver()?Space::xl:Space::l);
-  box->setContentsMargins(margin,margin,margin,margin);box->setSpacing(space(Theme::silver()?Space::m:Space::s));
- }
  // Hide the old navigation before showing its replacement; Qt otherwise grows the window briefly.
  split_->setStretchFactor(0,1);split_->setStretchFactor(1,0);detailsBack_->setText(detailsFromGallery_?strings::history::window::back_to_gallery():strings::history::window::back_to_list());detailsBack_->setToolTip(detailsFromGallery_?strings::history::window::back_to_gallery_esc():strings::history::window::back_to_list_esc());if(!back)detailsBack_->hide();if(back)detailsBack_->show();
  const bool showingFilm=filmMode_&&model_->rowCount()>0;
