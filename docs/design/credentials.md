@@ -293,8 +293,9 @@ A diagnostics package reduces each credential reference to its `mode` and never
 includes keychain data ([diagnostics.md](diagnostics.md#diagnostics-package)). Keys do live in memory and the SDK client until drained/destructed;
 this implementation does not promise locked or securely wiped process memory.
 
-The resident also keeps the last Backblaze B2 account authorization in memory (#2382). Every B2
-request runs in a new `putgd-b2-worker`; a worker that finishes its request without an error
+The resident also keeps the last Backblaze B2 account authorization in memory (#2382). B2
+requests run in `putgd-b2-worker` (kept for the length of an upload operation, #2397, and
+one-shot outside one); a worker that finishes its request without an error
 returns the authorization it used: the token, API and download addresses, account ID, bucket ID,
 bucket type and the key's allowed capabilities. The resident gives it, on stdin with the keys, to
 the next worker for the same profile, credential reference, key, API address and bucket, which

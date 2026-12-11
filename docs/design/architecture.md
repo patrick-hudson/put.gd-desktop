@@ -219,15 +219,36 @@ It is sent up to twice more (#2051). Uploads and parts get no SDK resend; the ad
 reconciles its own bounded attempts. A crashed, timed-out or abnormal
 worker never authorizes blind replay of a possible mutation. See [S3](../user/s3.md).
 
-`putgd-b2-worker` performs B2 HTTP in a fresh process per request, `putgd-gcs-worker`
-performs Google Cloud Storage JSON API and OpenSSL V4/JWT signing work in a fresh process
-per request (#2339), `putgd-dropbox-worker` performs Dropbox API v2 and public-client OAuth2
-PKCE work in a fresh process per request (#2359), `putgd-gdrive-worker` performs Google Drive API v3 and RFC 8252 OAuth2
-PKCE work in a fresh process per request (#2346), `putgd-catbox-worker` performs the one request of a Catbox or
-Litterbox destination, `putgd-imgur-worker` drives the user's installed browser through imgur.com's
-upload page for the one request of an Imgur destination (the browser runs in its own process group,
-killed with the request; [storage providers](storage-providers.md#imgur)), `putgd-http-worker` performs the one request of a custom HTTP uploader, `putgd-webdav-worker`
-the one request of a Nextcloud or WebDAV destination (#1872), and `putgd-sftp-worker`
+`putgd-b2-worker` performs B2 HTTP, `putgd-gcs-worker` performs Google Cloud
+Storage JSON API and OpenSSL V4/JWT signing work (#2339), `putgd-dropbox-worker`
+performs Dropbox API v2 and public-client OAuth2 PKCE work (#2359),
+`putgd-gdrive-worker` performs Google Drive API v3 and RFC 8252 OAuth2 PKCE work
+(#2346), and `putgd-webdav-worker` performs Nextcloud and WebDAV HTTP (#1872).
+While an upload operation runs (`StorageProvider::openSession`), each of these
+five providers keeps its worker process (`--session`) and persistent
+`QNetworkAccessManager` (`NoCookies`) warm in a bounded destination- and
+credential-scoped pool (`worker::SessionPool`) across the operation's name check,
+upload and follow-up calls, reusing open connections (and, in `putgd-gcs-worker`,
+an account-scoped in-memory OAuth2 access token cleansed on clear and exit) (#2397).
+Bootstrap verifies the build manifest and a per-process nonce; each kept call
+requires an `activated` acknowledgement before execution and counts only once the
+worker reports `idle` while still alive. A call that a reused worker never
+acknowledged runs once more on a fresh worker if neither cancelled nor stopped by
+Quit. Workers asked to cancel, returning an uncertain failure, or failing a
+protocol check are not re-parked; Dropbox and Google Drive evict matching idle
+workers (and prevent pre-eviction in-flight workers from parking back) on sign-out
+and live-session clearing, Nextcloud and WebDAV do the same on sign-out, and B2
+and GCS bind each pooled worker to the active credential identity so a credential
+change retires mismatched idle workers while any kept worker exits when the
+operation's last session ends. Ending the operation's last session synchronously
+shuts down and reaps its idle workers. Calls outside an upload operation (and setup,
+sign-in/sign-out, folder creation, and Test connection) run one-shot (`--stdio`).
+`putgd-catbox-worker` performs the one request of a Catbox or Litterbox
+destination, `putgd-imgur-worker` drives the user's installed browser through
+imgur.com's upload page for the one request of an Imgur destination (the browser
+runs in its own process group, killed with the request;
+[storage providers](storage-providers.md#imgur)), `putgd-http-worker` performs
+the one request of a custom HTTP uploader, and `putgd-sftp-worker`
 runs the user's own `ssh` and keeps that connection for a destination's requests
 (see [storage providers](storage-providers.md#sftp)). Proton uses the
 privately packaged `putgd-proton-runtime`, with account operations serialized by
