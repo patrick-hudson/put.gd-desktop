@@ -884,7 +884,16 @@ const QRegularExpression& accelerator() {
 }
 }
 
+static bool attachedChevron(const QWidget* widget) {
+    return widget && widget->property("uiAttachedChevron").toBool();
+}
+
+static int splitLabelPadding(const QWidget* widget, int inset) {
+    return attachedChevron(widget) ? 0 : std::max(inset, space(Space::s));
+}
+
 static int splitArrowWidth(const QWidget* widget) {
+    if (attachedChevron(widget)) return scaled(24);
     return scaled(Theme::silver() && widget && widget->property("captureAction").isValid() ? 26 : Metric::splitArrow);
 }
 
@@ -948,7 +957,7 @@ QSize Style::sizeFromContents(ContentsType type, const QStyleOption* option, con
         if (split) {
             const int inset = name == "link" || name == "version" || (widget && widget->property("uiTight").toBool()) ? int(Space::xs) : int(Space::m);
             const int label = int(std::ceil(QFontMetricsF(f).horizontalAdvance(QString(tool->text).remove(accelerator())))) + (icon ? tool->iconSize.width() + 8 : 0);
-            w = label + (flushButton(widget) ? 0 : inset) + std::max(inset, space(Space::s)) + splitArrowWidth(widget) + 2;
+            w = label + (flushButton(widget) ? 0 : inset) + splitLabelPadding(widget, inset) + splitArrowWidth(widget) + 2;
         }
         else if (menu) w += scaled(Metric::splitZone) - scaled(6);
         if (!split && flushButton(widget)) w -= 14;
@@ -1384,7 +1393,7 @@ void Style::drawControl(ControlElement element, const QStyleOption* option, QPai
         const bool textShown = tool->toolButtonStyle != Qt::ToolButtonIconOnly && !tool->text.isEmpty();
         const bool iconShown = tool->toolButtonStyle != Qt::ToolButtonTextOnly && !tool->icon.isNull();
         const int inset = name == "textAction" ? int(Space::s) : name == "link" || name == "version" || (widget && widget->property("uiTight").toBool()) ? int(Space::xs) : int(Space::m);
-        const int trailing = tool->features & QStyleOptionToolButton::MenuButtonPopup ? std::max(inset, space(Space::s)) : inset;
+        const int trailing = tool->features & QStyleOptionToolButton::MenuButtonPopup ? splitLabelPadding(widget, inset) : inset;
         QRect body = textShown ? option->rect.adjusted(inset, 0, -trailing, 0) : option->rect;
         if (flushButton(widget)) { body.setLeft(option->rect.left()); if (name == "textAction") body.setRight(option->rect.right()); }
         drawButtonLabel(option, textShown ? tool->text : QString(), iconShown ? tool->icon : QIcon(), tool->iconSize, p, widget, body);
@@ -1731,11 +1740,18 @@ void Style::drawComplexControl(ComplexControl control, const QStyleOptionComplex
         drawControl(CE_ToolButtonLabel, &label, p, widget);
         if (split) {
             const auto menu = subControlRect(CC_ToolButton, tool, SC_ToolButtonMenu, widget);
-            p->save();
-            p->setPen(mix(look.fill.isValid() && look.fill.alpha() ? look.fill : c.surfaceRaised, look.text, 0.25));
-            p->drawLine(menu.left(), menu.top() + 9, menu.left(), menu.bottom() - 9);
-            p->restore();
-            paintChevron(*p, QRectF(menu).center() + QPointF(0, 0.5), scaled(8), Qt::DownArrow, look.text);
+            QPointF centre = QRectF(menu).center() + QPointF(0, 0.5);
+            if (attachedChevron(widget)) {
+                // Retain the full menu target. Put the spare room after the
+                // arrow so it reads with its label, even with a crowded bar.
+                centre.rx() += scaled(3) * (tool->direction == Qt::RightToLeft ? 1 : -1);
+            } else {
+                p->save();
+                p->setPen(mix(look.fill.isValid() && look.fill.alpha() ? look.fill : c.surfaceRaised, look.text, 0.25));
+                p->drawLine(menu.left(), menu.top() + 9, menu.left(), menu.bottom() - 9);
+                p->restore();
+            }
+            paintChevron(*p, centre, scaled(8), Qt::DownArrow, look.text);
         } else if (chevron) {
             paintChevron(*p, QPointF(option->rect.right() - scaled(Metric::splitZone) / 2.0 + 2, option->rect.center().y() + 0.5), scaled(8), Qt::DownArrow, look.text);
         }
@@ -3082,11 +3098,17 @@ void WindowHeader::contextMenuEvent(QContextMenuEvent* event) {
     event->accept();
 }
 void WindowHeader::paintEvent(QPaintEvent*) {
-    if (property("uiChromePlane").toBool()) return;
     QPainter p(this);
-    p.fillRect(rect(), t().bg);
     p.setPen(t().border);
-    p.drawLine(0, height() - 1, width(), height() - 1);
+    if (!property("uiChromePlane").toBool()) {
+        p.fillRect(rect(), t().bg);
+        p.drawLine(0, height() - 1, width(), height() - 1);
+    }
+    if (property("separateWindowButtons").toBool() && rightButtons_ && rightButtons_->isVisible()) {
+        const int x = rightButtons_->mapTo(this, QPoint()).x() - row_->spacing();
+        const int half = space(Space::m);
+        p.drawLine(x, height()/2 - half, x, height()/2 + half);
+    }
 }
 WindowHeader* WindowHeader::install(QWidget* window, QBoxLayout* rootLayout, QMenu* menu, Density density) {
     if (customFrame()) {

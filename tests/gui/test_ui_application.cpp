@@ -14,6 +14,8 @@
 #include <QPushButton>
 #include "ui/Theme.h"
 #include <QToolButton>
+#include <QStyleOptionToolButton>
+#include "ui/Ui.h"
 #include <QtTest>
 #include "fixtures/Waits.h"
 using namespace putgd;using namespace putgd::test;
@@ -32,6 +34,33 @@ private slots:
   // The synthetic rejection keeps the fixture from capturing anything.
   fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject&){if(method!="action.invoke")return;++invoked;mainVisible=window->isVisible();aboutVisible=about->isVisible();savedAtInvocation=settings.document()["archive"].toObject()["root"].toString();fixture.client.failOnce[method]={"fixture_capture_rejected","Synthetic rejection",{}};};
   auto* button=railButton(window,action);QVERIFY(button);button->click();PUTGD_TRY_COMPARE(invoked,1);QCOMPARE(savedAtInvocation,output);QCOMPARE(mainVisible,action=="clipboard");QCOMPARE(aboutVisible,action=="clipboard");
+ }
+ void silverKeepsTheMenuTargetsBesideTheirActions(){
+  if(!Theme::silver())return;
+  QTemporaryDir dir;
+  SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  QVERIFY(settings.save(Settings::developmentTemplate(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(settings,secrets);
+  MainWindow window(fixture.session);window.show();
+  auto* capture=railButton(&window,"region");auto* edit=railButton(&window,"edit");
+  QVERIFY(capture&&edit);
+  for(int width:{1440,1060,1440}){
+   window.resize(width,800);
+   PUTGD_TRY_VERIFY(edit->geometry().left()-capture->geometry().right()-1>=Ui::space(Ui::Space::m));
+   for(const auto& id:{"edit","text","clipboard","album"}){
+    auto* button=railButton(&window,id);
+    QVERIFY(button&&button->isVisible()&&button->menu());
+    QStyleOptionToolButton option;
+    option.initFrom(button);
+    option.features=QStyleOptionToolButton::MenuButtonPopup|QStyleOptionToolButton::HasMenu;
+    option.subControls=QStyle::SC_ToolButton|QStyle::SC_ToolButtonMenu;
+    auto* style=button->style();
+    const auto arrow=style->subControlRect(QStyle::CC_ToolButton,&option,QStyle::SC_ToolButtonMenu,button);
+    QVERIFY(arrow.width()>=Ui::scaled(24));
+    QCOMPARE(style->hitTestComplexControl(QStyle::CC_ToolButton,&option,arrow.center(),button),QStyle::SC_ToolButtonMenu);
+    QCOMPARE(style->hitTestComplexControl(QStyle::CC_ToolButton,&option,QPoint(arrow.left()-1,arrow.center().y()),button),QStyle::SC_ToolButton);
+   }
+  }
  }
  // Council 2026-12-02 (amendment 2): Make an album carries the unfinished album's item count, "•" for typed text
  // only, and nothing for an empty draft. A wrong count hides an album someone left unshared, or invents one.

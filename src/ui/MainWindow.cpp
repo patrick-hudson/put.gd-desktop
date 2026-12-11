@@ -103,6 +103,10 @@ public:
  QSize sizeHint()const override{auto size=QPushButton::sizeHint();size.setWidth(qMax(size.width(),qCeil(QFontMetricsF(font()).horizontalAdvance(text()))+(icon().isNull()?0:iconSize().width()+8)+8));return size;}
  QSize minimumSizeHint()const override{return sizeHint();}
 };
+// The secondary buttons include their own clickable padding. Only the
+// bordered capture button needs extra separation from the next action.
+int captureGap(){return space(Space::m);}
+
 // An action-bar button. A split button (Capture region, Capture region & edit)
 // opens its ▾ menu from the keyboard (Alt+Down, F4, the Menu key or Shift+F10)
 // with its first row focused, and on a right-click; no other button has a
@@ -317,17 +321,23 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
   band_->hide();
   auto* row=new QWidget(header);row->setObjectName("silverCommands");
   auto* bar=new QGridLayout(row);bar->setContentsMargins(0,0,0,0);bar->setSpacing(space(Space::xs));
-  bar->addWidget(tabs_,0,0);bar->setColumnStretch(1,1);
+  bar->addWidget(tabs_,0,0);
+  // Share spare drag space on both sides of the commands.
+  bar->setColumnStretch(1,1);
+  bar->setColumnStretch(3,1);
   auto* commands=new QWidget(row);
   commands->setObjectName("silverActions");
   auto* actions=new QHBoxLayout(commands);
-  actions->setContentsMargins(0,0,0,0);actions->setSpacing(space(Space::xs));
+  actions->setContentsMargins(0,0,0,0);actions->setSpacing(0);
   bar->addWidget(commands,0,2);
   auto* capture=findChild<QMenu*>("captureRegionMenu");capture->addSeparator();capture->setToolTipsVisible(true);
   for(auto* button:std::as_const(actionButtons_)){
    const auto id=button->property("captureAction").toString();
    if(id=="region")button->setProperty("inlineOutput",QString{});
-   else if(names.contains(id))button->setText(names.value(id));
+   else if(names.contains(id)){
+    button->setText(names.value(id));
+    if(button->menu())button->setProperty("uiAttachedChevron",true);
+   }
    else{
     auto* scope=capture->addAction(button->icon(),button->accessibleName());
     connect(scope,&QAction::triggered,button,&QToolButton::click);
@@ -335,6 +345,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
     continue;
    }
    button->setProperty("uiTight",true);actions->addWidget(button);button->show();
+   if(id=="region")actions->addSpacing(captureGap());
   }
   header->setLeading(row);
   header->installEventFilter(this);
@@ -558,7 +569,6 @@ void MainWindow::fitBand(){
    auto* commands=findChild<QWidget*>("silverActions");
    auto* chrome=findChild<QWidget*>("mainChrome");
    const auto buttons=commands->findChildren<QToolButton*>("captureActionButton",Qt::FindDirectChildrenOnly);
-   const int gap=commands->layout()->spacing();
    const int nav=tabs_->sizeHint().width()+bar->spacing()*2;
    // Only the top row owes space to the window controls. The second row can
    // use the whole width without pushing the title buttons between rows.
@@ -566,7 +576,7 @@ void MainWindow::fitBand(){
    for(auto* tool:header->findChildren<QToolButton*>())
     if(!tool->isHidden()&&!row->isAncestorOf(tool))controls+=tool->sizeHint().width()+4;
    auto fit=[&](int count){
-    int total=gap*qMax(0,int(buttons.size())-1);
+    int total=captureGap();
     for(auto* button:buttons){
      const auto mode=count-->0?Qt::ToolButtonTextBesideIcon:Qt::ToolButtonIconOnly;
      if(button->toolButtonStyle()!=mode)button->setToolButtonStyle(mode);
@@ -581,11 +591,13 @@ void MainWindow::fitBand(){
    if(fit(int(buttons.size()))>budget&&fit(3)>budget)fit(1);
    if(!row->property("stacked").isValid()||row->property("stacked").toBool()!=wrap){
     row->setProperty("stacked",wrap);
+    header->setProperty("separateWindowButtons",!wrap);
+    header->update();
     QPointer<QWidget> focused=commands->focusWidget();
     const bool restore=focused&&focused->hasFocus();
     if(wrap){
      commands->layout()->setContentsMargins(inset,0,inset,space(Space::s));
-     static_cast<QVBoxLayout*>(chrome->layout())->addWidget(commands,0,Qt::AlignLeft);
+     static_cast<QVBoxLayout*>(chrome->layout())->addWidget(commands,0,Qt::AlignHCenter);
     }else{
      commands->layout()->setContentsMargins(0,0,0,0);
      bar->addWidget(commands,0,2);
