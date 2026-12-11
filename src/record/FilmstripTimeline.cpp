@@ -87,7 +87,7 @@ constexpr int kPixelZoomStep = 60; // trackpad pixels per zoom level with Ctrl
 // mock's pixel sizes (ruler 22, lane 13, at normal text) as the floor.
 struct Metrics {
     QFont ruler, caption, bar, chip, flag, hint;
-    int rulerHeight = 0, laneHeight = 0, chipHeight = 0, flagHeight = 0;
+    int rulerHeight = 0, laneHeight = 0, chipHeight = 0, flagHeight = 0, footerHeight = 0;
     int stripY = 0, lanesTop = 0, lanesHeight = 0, height = 0;
 };
 const Metrics& metrics() {
@@ -112,10 +112,11 @@ const Metrics& metrics() {
     l.laneHeight = std::max(Ui::scaled(20), QFontMetrics(l.bar).tightBoundingRect(QStringLiteral("Redaction Blur 0123456789")).height() + 8);
     l.chipHeight = std::max(Ui::scaled(24), QFontMetrics(l.chip).height() + 8);
     l.flagHeight = std::max(Ui::scaled(17), QFontMetrics(l.flag).height() + 2);
+    l.footerHeight = std::max(kOverviewHeight, l.laneHeight - 2);
     l.stripY = kTop + l.rulerHeight + kRulerGap;
     l.lanesTop = l.stripY + kStripHeight + kLanesGap;
     l.lanesHeight = 2 * l.laneHeight + 4;
-    l.height = l.lanesTop + l.lanesHeight + kOverviewGap + kOverviewHeight + kBottom;
+    l.height = l.lanesTop + l.lanesHeight + kOverviewGap + l.footerHeight + kBottom;
     cached = l;
     return cached;
 }
@@ -275,6 +276,7 @@ public:
             if (part.kind == QLatin1String("playhead")) return putgd::strings::record::filmstrip_timeline::drag_to_scrub();
             if (part.kind == QLatin1String("cover")) return putgd::strings::record::filmstrip_timeline::drag_to_move_it_in();
             if (part.kind == QLatin1String("overview")) return putgd::strings::record::filmstrip_timeline::drag_to_scroll_the_timeline();
+            if (part.kind == QLatin1String("lane-scroll")) return putgd::strings::record::filmstrip_timeline::drag_to_scroll_cover_lanes();
             if (part.kind == QLatin1String("more")) return putgd::strings::record::filmstrip_timeline::opens_the_edits_list();
         }
         return {};
@@ -287,7 +289,7 @@ public:
     }
     QAccessible::Role role() const override {
         const auto kind = current().kind;
-        if (kind == QLatin1String("overview")) return QAccessible::ScrollBar;
+        if (kind == QLatin1String("overview") || kind == QLatin1String("lane-scroll")) return QAccessible::ScrollBar;
         if (kind == QLatin1String("more")) return QAccessible::Button;
         return kind.startsWith(QLatin1String("trim")) || kind == QLatin1String("playhead") || kind.endsWith(QLatin1String("-start")) || kind.endsWith(QLatin1String("-end")) ? QAccessible::Grip : QAccessible::ListItem;
     }
@@ -478,8 +480,16 @@ void FilmstripTimeline::selectLocally(const QString& kind, const QString& id) {
     selectedKind_ = kind;
     selectedId_ = kind.isEmpty() ? QString() : id;
     if (!kind.isEmpty()) selection_.reset();
-    // The lanes stay as they are; only a hidden cover being selected is promoted (R13).
-    if (kind == "cover") for (int i = 0; i < edit_.masks.size(); ++i) if (edit_.masks[i].id == id && coverLane_.value(i, -1) < 0) layoutCovers();
+    // Selecting a shown cover keeps the lanes as they are; a scrolled-off cover scrolls into view (R13, #2538).
+    if (kind == "cover") {
+        for (int i = 0; i < edit_.masks.size(); ++i) {
+            if (edit_.masks[i].id == id) {
+                const int lane = coverLane_.value(i, -1);
+                if (lane >= 0 && !laneVisible(lane)) ensureLaneVisible(lane);
+                break;
+            }
+        }
+    }
     update();
 }
 void FilmstripTimeline::setSnapping(bool on) {
@@ -642,14 +652,97 @@ double FilmstripTimeline::viewStart() const { return paintLive_ && zoomLive() ? 
 double FilmstripTimeline::viewLength() const { return paintLive_ && zoomLive() ? liveLength_ : double(visibleLength()); }
 int FilmstripTimeline::stripLeft() const { return kMargin; }
 int FilmstripTimeline::stripWidth() const { return std::max(1, width() - 2 * kMargin); }
+int FilmstripTimeline::defaultHeight() const { return metrics().height; }
+int FilmstripTimeline::laneHeight() const { return metrics().laneHeight; }
+int FilmstripTimeline::heightForLanes(int lanes) const {
+    const auto& L = metrics();
+    return L.lanesTop + std::max(2, lanes) * L.laneHeight + 4 + kOverviewGap + L.footerHeight + kBottom;
+}
+void FilmstripTimeline::setTimelineHeight(int px) {
+    const int clamped = std::max(metrics().height, px);
+    if (customHeight_ == clamped && height() == clamped) return;
+    customHeight_ = clamped;
+    setFixedHeight(clamped);
+    updateGeometry();
+    const int beforeScroll = laneScrollPx_;
+    laneScrollPx_ = std::clamp(laneScrollPx_, 0, maxLaneScroll());
+    refreshCoverVisibility();
+    if (laneScrollPx_ != beforeScroll) emit laneScrollChanged();
+    if (drag_ == Drag::None && lastMove_) updateHover(*lastMove_);
+    update();
+}
+int FilmstripTimeline::lanesHeight() const {
+    const auto& L = metrics();
+    const int targetH = customHeight_ > 0 ? customHeight_ : height();
+    return std::max(L.lanesHeight, targetH - L.lanesTop - kOverviewGap - L.footerHeight - kBottom);
+}
+int FilmstripTimeline::visibleLaneCount() const {
+    return std::max(2, (lanesHeight() - 4) / metrics().laneHeight);
+}
+int FilmstripTimeline::maxLaneScroll() const {
+    return std::max(0, totalLanes_ * metrics().laneHeight + 4 - lanesHeight());
+}
+void FilmstripTimeline::setLaneScroll(int px) {
+    const int clamped = std::clamp(px, 0, maxLaneScroll());
+    if (clamped == laneScrollPx_) return;
+    laneScrollPx_ = clamped;
+    refreshCoverVisibility();
+    if (drag_ == Drag::None && lastMove_) updateHover(*lastMove_);
+    update();
+    emit laneScrollChanged();
+}
+void FilmstripTimeline::ensureLaneVisible(int lane) {
+    if (lane < 0) return;
+    const int lh = metrics().laneHeight;
+    const int avail = std::max(lh, lanesHeight() - 4);
+    const int laneTop = lane * lh;
+    const int laneBottom = laneTop + lh;
+    if (laneTop < laneScrollPx_) setLaneScroll(laneTop);
+    else if (laneBottom > laneScrollPx_ + avail) setLaneScroll(laneBottom - avail);
+}
+bool FilmstripTimeline::laneVisible(int lane) const {
+    if (lane < 0) return false;
+    const auto lanes = coversRect();
+    const auto row = laneRect(lane).adjusted(0, 1, 0, -1);
+    const auto vis = row.intersected(lanes);
+    return vis.height() >= std::max(1, row.height() / 2);
+}
+int FilmstripTimeline::coverLane(const QString& id) const {
+    for (int i = 0; i < edit_.masks.size(); ++i) if (edit_.masks[i].id == id) return coverLane_.value(i, -1);
+    return -1;
+}
 QRect FilmstripTimeline::rulerRect() const { return QRect(stripLeft(), kTop, stripWidth(), metrics().rulerHeight); }
 QRect FilmstripTimeline::stripRect() const { return QRect(stripLeft(), metrics().stripY, stripWidth(), kStripHeight); }
-QRect FilmstripTimeline::coversRect() const { return QRect(stripLeft(), metrics().lanesTop, stripWidth(), metrics().lanesHeight); }
+QRect FilmstripTimeline::coversRect() const { return QRect(stripLeft(), metrics().lanesTop, stripWidth(), lanesHeight()); }
 // A lane's whole row (a bar's hit area); the bar fills it minus 1 px above and below.
-QRect FilmstripTimeline::laneRect(int lane) const { return QRect(stripLeft(), metrics().lanesTop + 2 + lane * metrics().laneHeight, stripWidth(), metrics().laneHeight); }
+QRect FilmstripTimeline::laneRect(int lane) const { return QRect(stripLeft(), metrics().lanesTop + 2 + lane * metrics().laneHeight - laneScrollPx_, stripWidth(), metrics().laneHeight); }
+QRect FilmstripTimeline::footerRect() const {
+    return QRect(stripLeft(), coversRect().bottom() + 1 + kOverviewGap, stripWidth(), metrics().footerHeight);
+}
+QRect FilmstripTimeline::laneScrollTrackRect() const {
+    if (maxLaneScroll() <= 0) return {};
+    const auto lanes = coversRect();
+    const int x = std::max(lanes.right() + 6, width() - 10);
+    return QRect(x, lanes.top() + 2, 6, std::max(0, lanes.height() - 4));
+}
+QRect FilmstripTimeline::laneScrollThumbRect() const {
+    const auto track = laneScrollTrackRect();
+    const int maxScroll = maxLaneScroll();
+    if (track.isNull() || maxScroll <= 0 || track.height() <= 0) return {};
+    const int contentH = std::max(1, totalLanes_ * metrics().laneHeight + 4);
+    const int thumbH = std::clamp(int(std::lround(double(lanesHeight()) * track.height() / contentH)), 16, track.height());
+    const int travel = std::max(0, track.height() - thumbH);
+    const int top = track.top() + (travel > 0 ? int(std::lround(double(laneScrollPx_) * travel / maxScroll)) : 0);
+    return QRect(track.left(), top, track.width(), thumbH);
+}
 QRect FilmstripTimeline::overviewRect() const {
     if (zoom_ <= 1) return {};
-    return QRect(stripLeft(), metrics().lanesTop + metrics().lanesHeight + kOverviewGap, stripWidth(), kOverviewHeight);
+    const auto footer = footerRect();
+    const auto more = moreRect();
+    const int right = more.isNull() ? footer.right() + 1 : more.left() - 8;
+    const int w = std::max(0, right - footer.left());
+    if (w < kOverviewThumb) return {};
+    return QRect(footer.left(), footer.top() + (footer.height() - kOverviewHeight) / 2, w, kOverviewHeight);
 }
 QRect FilmstripTimeline::overviewThumb() const {
     const auto track = overviewRect();
@@ -837,58 +930,51 @@ QList<qint64> FilmstripTimeline::tileTimes() const {
 }
 
 // ---- covers ----
-// Two lanes, first fit by start; the selected cover always gets a lane. With
-// covers hidden, the "+n" chip takes the lower lane's right end: a bar there
-// (or its edge zone) under the chip would be covered, so that lane stops short
-// of it and such a cover counts as hidden too (T17).
+// Dynamic N-lane greedy interval packing by start time (#2538): every cover
+// receives a stable lane 0..totalLanes_-1, and visible lanes stay populated
+// without ever evicting bars for an overflow indicator.
 void FilmstripTimeline::layoutCovers() {
     const auto& masks = edit_.masks;
     coverLane_ = QList<int>(masks.size(), -1);
     QList<int> order(masks.size());
     for (int i = 0; i < masks.size(); ++i) order[i] = i;
     std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return masks[a].start < masks[b].start; });
-    std::optional<qint64> blockedFrom;  // the lower lane is closed from here to the view's end
-    const auto place = [&](int selectedFirst) {
-        QList<QPair<qint64, qint64>> used[2];
-        coverLane_.fill(-1);
-        const qint64 viewEnd = visibleSpan().end;
-        const auto tryPlace = [&](int i) {
-            const qint64 a = masks[i].start, b = std::max(masks[i].end, a + 1);
-            for (int lane = 0; lane < 2; ++lane) {
-                if (lane == 1 && blockedFrom && a <= viewEnd && b > *blockedFrom) continue;
-                const bool free = std::none_of(used[lane].cbegin(), used[lane].cend(), [&](const auto& u) { return a < u.second && u.first < b; });
-                if (free) { used[lane].append({a, b}); coverLane_[i] = lane; return; }
-            }
-        };
-        if (selectedFirst >= 0) tryPlace(selectedFirst);
-        for (const int i : order) if (i != selectedFirst) tryPlace(i);
-    };
-    int selected = -1;
-    if (selectedKind_ == "cover") for (int i = 0; i < masks.size(); ++i) if (masks[i].id == selectedId_) selected = i;
-    const auto run = [&] {
-        place(-1);
-        if (selected >= 0 && coverLane_[selected] < 0) place(selected);
-        hiddenCovers_ = int(std::count(coverLane_.cbegin(), coverLane_.cend(), -1));
-    };
-    run();
-    // The chip's width follows its count; two passes settle it.
-    for (int pass = 0; pass < 3 && hiddenCovers_ > 0; ++pass) {
-        const auto chip = moreRect();
-        const qint64 from = std::max<qint64>(0, timeAt(chip.left() - kEdgeZone - 2));
-        if (blockedFrom == from) break;
-        blockedFrom = from;
-        run();
+    QList<QList<QPair<qint64, qint64>>> used;
+    for (const int i : order) {
+        const qint64 a = masks[i].start, b = std::max(masks[i].end, a + 1);
+        int placed = -1;
+        for (int lane = 0; lane < used.size(); ++lane) {
+            const bool free = std::none_of(used[lane].cbegin(), used[lane].cend(), [&](const auto& u) { return a < u.second && u.first < b; });
+            if (free) { placed = lane; break; }
+        }
+        if (placed < 0) { placed = int(used.size()); used.emplaceBack(); }
+        used[placed].append({a, b});
+        coverLane_[i] = placed;
     }
-    lanesUsed_ = 0;
-    for (const int lane : coverLane_) if (lane >= 0) lanesUsed_ = std::max(lanesUsed_, lane + 1);
+    totalLanes_ = int(used.size());
+    laneScrollPx_ = std::clamp(laneScrollPx_, 0, maxLaneScroll());
+    refreshCoverVisibility();
+}
+void FilmstripTimeline::refreshCoverVisibility() {
+    QSet<int> visiblePopulated;
+    int hidden = 0;
+    for (int i = 0; i < edit_.masks.size(); ++i) {
+        const int lane = coverLane_.value(i, -1);
+        if (laneVisible(lane)) visiblePopulated.insert(lane);
+        else ++hidden;
+    }
+    lanesUsed_ = int(visiblePopulated.size());
+    hiddenCovers_ = hidden;
 }
 QRect FilmstripTimeline::coverBarRect(const QString& id) const {
+    const auto lanes = coversRect();
     for (int i = 0; i < edit_.masks.size(); ++i) {
         if (edit_.masks[i].id != id) continue;
-        if (coverLane_.value(i, -1) < 0) return {};
-        const auto lane = laneRect(coverLane_[i]).adjusted(0, 1, 0, -1);
+        const int lane = coverLane_.value(i, -1);
+        if (!laneVisible(lane)) return {};
+        const auto row = laneRect(lane).adjusted(0, 1, 0, -1).intersected(lanes);
         const int left = xFor(edit_.masks[i].start);
-        return QRect(left, lane.top(), std::max(3, xFor(edit_.masks[i].end) - left), lane.height());
+        return QRect(left, row.top(), std::max(3, xFor(edit_.masks[i].end) - left), row.height());
     }
     return {};
 }
@@ -903,17 +989,18 @@ QRect FilmstripTimeline::trimHandleRect(bool start) const {
     const int x = xFor(start ? edit_.trimStart : edit_.exportEnd(duration_));
     return QRect(start ? x - kBracketWidth : x, metrics().stripY - 2, kBracketWidth, kStripHeight + 4);
 }
-// The "+n" chip's own space at the right end of the lower lane.
+// The "+n" chip sits in the bottom-right footer strip below the covers track so
+// it never overlaps or evicts any visible lane bar or edge grip (#2538).
 QRect FilmstripTimeline::moreRect() const {
     if (hiddenCovers_ <= 0) return {};
     const QFontMetrics fm(metrics().bar);
     const int w = fm.horizontalAdvance(QStringLiteral("+%1").arg(hiddenCovers_)) + 12;
-    const auto lane = laneRect(1).adjusted(0, 1, 0, -1);
-    return QRect(lane.right() + 1 - w - 2, lane.top(), w, lane.height());
+    const auto footer = footerRect();
+    return QRect(footer.right() + 1 - w, footer.top(), w, footer.height());
 }
 
 // ---- size ----
-QSize FilmstripTimeline::sizeHint() const { return {480, metrics().height}; }
+QSize FilmstripTimeline::sizeHint() const { return {480, customHeight_ > 0 ? std::max(metrics().height, customHeight_) : metrics().height}; }
 QSize FilmstripTimeline::minimumSizeHint() const { return {240, metrics().height}; }
 
 // ---- hit geometry: one list for hover, cursor, press and parts (A1, A2, A12) ----
@@ -992,19 +1079,28 @@ QList<FilmstripTimeline::Zone> FilmstripTimeline::zones() const {
         const bool selected = selectedKind_ == "cut" && selectedId_ == cut.id;
         item(xFor(live.start), xFor(live.end), strip.top(), gapMid, Target::CutStart, Target::CutEnd, Target::Cut, cut.id, selected, shown(live.start), shown(live.end));
     }
-    // A bar's hit area is its whole lane row (the upper lane's reaches up to the gap's middle).
+    // A bar's hit area is its visible lane row inside coversRect() (the topmost
+    // visible lane reaches up to the gap's middle).
     const auto lanes = coversRect();
     for (int i = 0; i < edit_.masks.size(); ++i) {
         const int lane = coverLane_.value(i, -1);
-        if (lane < 0) continue;
+        if (!laneVisible(lane)) continue;
         const auto& mask = edit_.masks[i];
         const auto live = shownCover(mask);
         if (live.end < span.start || live.start > span.end) continue;
         const auto row = laneRect(lane);
-        const int top = lane == 0 ? gapMid : row.top(), bottom = lane == 1 ? lanes.bottom() + 1 : row.bottom() + 1;
+        const auto clipped = row.intersected(lanes);
+        if (clipped.isEmpty()) continue;
+        const int top = row.top() <= lanes.top() + 2 ? gapMid : clipped.top();
+        const int bottom = clipped.bottom() >= lanes.bottom() - 2 ? lanes.bottom() + 1 : clipped.bottom() + 1;
         const double a = xFor(live.start), b = std::max<double>(xFor(live.end), a + 3);
         const bool selected = selectedKind_ == "cover" && selectedId_ == mask.id;
         item(a, b, top, bottom, Target::CoverStart, Target::CoverEnd, Target::Cover, mask.id, selected, shown(live.start), shown(live.end));
+    }
+    if (const auto scrollTrack = laneScrollTrackRect(); !scrollTrack.isNull()) {
+        // Disjoint from CoverEnd's 8 px outside reach (lanes.right() + 8 <= width() - 12).
+        const int left = std::max(lanes.right() + 9, scrollTrack.left() - 2);
+        list.append({Target::LaneScroll, {}, QRect(left, scrollTrack.top(), std::max(scrollTrack.width(), width() - left), scrollTrack.height()), 0, 0});
     }
     if (const auto more = moreRect(); !more.isNull()) list.append({Target::More, {}, more, 0, 0});
     if (const auto track = overviewRect(); !track.isNull()) {
@@ -1050,10 +1146,10 @@ FilmstripTimeline::Hit FilmstripTimeline::hitAt(QPointF pos) const {
         }
         return hit(*best);
     }
-    // (2) The playhead's cap, (3) a cut or cover body, then the overview track.
+    // (2) The playhead's cap, (3) a cut or cover body, then scrollbars (lane scroll, overview track).
     for (const auto& z : list) if (z.target == Target::Playhead && inside(z)) return hit(z);
     for (const auto& z : list) if ((z.target == Target::Cut || z.target == Target::Cover) && inside(z)) return hit(z);
-    for (const auto& z : list) if (z.target == Target::Overview && inside(z)) return hit(z);
+    for (const auto& z : list) if ((z.target == Target::LaneScroll || z.target == Target::Overview) && inside(z)) return hit(z);
     // (4) Empty ruler, strip or lane; the gap between strip and lanes splits at its middle.
     const auto strip = stripRect();
     const int gapMid = (strip.bottom() + 1 + metrics().lanesTop) / 2;
@@ -1085,6 +1181,7 @@ QString FilmstripTimeline::kindOf(Target target) {
     case Target::More: return QStringLiteral("more");
     case Target::Cut: return QStringLiteral("cut");
     case Target::Cover: return QStringLiteral("cover");
+    case Target::LaneScroll: return QStringLiteral("lane-scroll");
     case Target::Overview: return QStringLiteral("overview");
     case Target::None: case Target::Ruler: case Target::Strip: case Target::Lane: break;
     }
@@ -1118,7 +1215,13 @@ QJsonObject FilmstripTimeline::inspect() const {
             {"hover", hover},
             {"pending", pending},
             {"lanes", lanesUsed_},
+            {"totalLanes", totalLanes_},
+            {"visibleLanes", visibleLaneCount()},
             {"hiddenCovers", hiddenCovers_},
+            {"laneScroll", laneScrollPx_},
+            {"maxLaneScroll", maxLaneScroll()},
+            {"height", height()},
+            {"minHeight", defaultHeight()},
             {"tiles", QJsonObject{{"shown", shown}, {"placeholders", placeholders}}}};
 }
 QList<FilmstripTimeline::Part> FilmstripTimeline::parts() const {
@@ -1145,10 +1248,11 @@ QList<FilmstripTimeline::Part> FilmstripTimeline::parts() const {
         case Target::CoverEnd: if (const auto* m = maskFor(z.id)) name = putgd::strings::record::filmstrip_timeline::name_end_edge_end(names_->name(*m), clock(m->end)); break;
         case Target::More: {
             QStringList hidden;
-            for (int i = 0; i < edit_.masks.size(); ++i) if (coverLane_.value(i, -1) < 0) hidden << names_->name(edit_.masks[i]);
+            for (int i = 0; i < edit_.masks.size(); ++i) if (!laneVisible(coverLane_.value(i, -1))) hidden << names_->name(edit_.masks[i]);
             name = putgd::strings::record::filmstrip_timeline::more_covers_not_shown(hiddenCovers_, putgd::strings::list(hidden, putgd::strings::Conjunction::None));
             break;
         }
+        case Target::LaneScroll: name = putgd::strings::record::filmstrip_timeline::cover_lanes_scrollbar(); break;
         case Target::Overview: { const auto span = visibleSpan(); name = putgd::strings::record::filmstrip_timeline::visible_part_of_the_timeline(spanText(span.start, span.end)); break; }
         case Target::None: case Target::Ruler: case Target::Strip: case Target::Lane: continue;
         }
@@ -1340,7 +1444,8 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
         p.fillRect(QRectF(bx + 6.5 - grip / 2, strip.center().y() - 8.5, grip, 18), c.onAccent);
     }
 
-    // Covers track; the "+n" chip keeps its own space at the lower lane's right end.
+    // Covers track: arbitrary N lanes, vertically scrollable when totalLanes_ > visibleLaneCount();
+    // the "+n" chip sits in the bottom-right footer strip so no lane is ever evicted (#2538).
     {
         const auto lanes = coversRect();
         const auto more = moreRect();
@@ -1348,17 +1453,25 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
         if (edit_.masks.isEmpty()) {
             Ui::paintText(p, QRectF(lanes.left() + 10, lanes.top(), lanes.width() - 20, lanes.height()), putgd::strings::record::filmstrip_timeline::no_covers_yet(), c.hint, L.hint, Qt::AlignLeft | Qt::AlignVCenter);
         } else {
+            p.save();
+            p.setClipPath(Ui::roundedClip(&p, QRectF(lanes), 4));
+            // Subtle horizontal lane guides when expanded or stacked past one lane.
+            const int guideCount = std::max(totalLanes_, visibleLaneCount());
+            const QColor guideLine = withAlpha(pal.text, dark() ? 16 : 18);
+            for (int lane = 1; lane < guideCount; ++lane) {
+                const int y = laneRect(lane).top();
+                if (y > lanes.top() && y < lanes.bottom()) p.fillRect(QRect(lanes.left() + 4, y, std::max(0, lanes.width() - 8), 1), guideLine);
+            }
             for (int i = 0; i < edit_.masks.size(); ++i) {
-                if (coverLane_.value(i, -1) < 0) continue;
+                const int laneIdx = coverLane_.value(i, -1);
+                if (laneIdx < 0) continue;
                 const auto& mask = edit_.masks[i];
                 const bool selected = selectedKind_ == "cover" && selectedId_ == mask.id;
                 const auto live = liveCover(mask);
-                const auto lane = laneRect(coverLane_[i]).adjusted(0, 1, 0, -1);
+                const auto lane = laneRect(laneIdx).adjusted(0, 1, 0, -1);
+                if (lane.bottom() < lanes.top() || lane.top() > lanes.bottom()) continue;
                 const double a = xAt(live.start), b = std::max(xAt(live.end), a + 3);
                 if (b < lanes.left() || a > lanes.right()) continue;
-                p.save();
-                p.setClipPath(Ui::roundedClip(&p, QRectF(lanes), 4));
-                if (coverLane_[i] == 1 && !more.isNull()) p.setClipRect(QRectF(lanes.left(), lanes.top(), more.left() - 3 - lanes.left(), lanes.height()), Qt::IntersectClip);
                 const QRectF bar(a, lane.top(), b - a, lane.height());
                 const bool lit = hovered(Target::Cover, mask.id) || (drag_ == Drag::CoverSlide && dragId_ == mask.id) || (linkedKind_ == "cover" && linkedId_ == mask.id);
                 Ui::paintRoundedBox(&p, bar, selected ? (lit ? c.accentHover : c.accent) : (lit ? c.idleBarHover : c.idleBar), {}, 3);
@@ -1374,13 +1487,19 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
                     p.setBrush(ink);
                     p.drawRect(QRectF(start ? bar.left() + 2 : bar.right() - 2 - w, bar.top() + 3, w, bar.height() - 6));
                 }
-                p.restore();
             }
+            p.restore();
             if (!more.isNull()) {
                 const QString label = QStringLiteral("+%1").arg(hiddenCovers_);
                 Ui::paintRoundedBox(&p, QRectF(more), hovered(Target::More) ? c.moreHover : c.more, {}, 3);
                 Ui::paintText(p, QRectF(more), label, pal.textSecondary, L.bar, Qt::AlignCenter, Qt::ElideNone);
             }
+        }
+        // Vertical scrollbar in the right margin whenever more lanes exist than fit.
+        if (const auto scrollTrack = laneScrollTrackRect(); !scrollTrack.isNull()) {
+            Ui::paintRoundedBox(&p, QRectF(scrollTrack), c.lane, {}, scrollTrack.width() / 2.0);
+            const auto thumb = laneScrollThumbRect();
+            Ui::paintRoundedBox(&p, QRectF(thumb), hovered(Target::LaneScroll) || drag_ == Drag::LaneScroll ? c.thumbHover : c.thumb, {}, thumb.width() / 2.0);
         }
     }
 
@@ -1432,7 +1551,7 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
     // from the widest text so it never jitters. Above the strip beside the
     // dragged edge (never over it); over the playhead while scrubbing; just
     // above the Covers track near the pointer for a cover's edge or slide.
-    if (armed_ && drag_ != Drag::None && drag_ != Drag::Overview) {
+    if (armed_ && drag_ != Drag::None && drag_ != Drag::Overview && drag_ != Drag::LaneScroll) {
         QString text, widestText;
         double x = 0, y = kTop - 2;
         int side = 0;  // -1: the flag ends left of x, 1: it starts right of it, 0: centred
@@ -1557,6 +1676,7 @@ void FilmstripTimeline::updateHover(QPointF pos) {
     case Target::Strip: setCursor(Qt::IBeamCursor); break;  // a drag there selects, playing or not (R14)
     case Target::Cover: setCursor(selectedKind_ == "cover" && selectedId_ == hit.id ? Qt::OpenHandCursor : Qt::PointingHandCursor); break;
     case Target::Cut: case Target::More: setCursor(Qt::PointingHandCursor); break;
+    case Target::LaneScroll: setCursor(laneScrollThumbRect().contains(pos.toPoint()) ? Qt::OpenHandCursor : Qt::ArrowCursor); break;
     case Target::Overview: setCursor(overviewThumb().contains(pos.toPoint()) ? Qt::OpenHandCursor : Qt::ArrowCursor); break;
     default: setCursor(Qt::ArrowCursor); break;
     }
@@ -1673,6 +1793,7 @@ void FilmstripTimeline::beginDrag(Drag drag, const QString& id, QPointF pos) {
     armed_ = false;
     deferredSelect_ = selectFromCut_ = false;
     pressScroll_ = scrollUs_;
+    pressLaneScroll_ = laneScrollPx_;
     preKind_ = selectedKind_;
     preId_ = selectedId_;
     preSelection_ = selection_;
@@ -1681,12 +1802,26 @@ void FilmstripTimeline::beginDrag(Drag drag, const QString& id, QPointF pos) {
     snapGuide_.reset();
     snapLock_.reset();
     originScroll_ = scrollUs_;
+    originLaneScroll_ = laneScrollPx_;
     originStart_ = originEnd_ = 0;
     switch (drag) {
     case Drag::TrimStart: case Drag::TrimEnd: { const auto trim = shownTrim(); originStart_ = trim.start; originEnd_ = trim.end; break; }
     case Drag::CutStart: case Drag::CutEnd: for (const auto& cut : edit_.cuts) if (cut.id == id) { const auto live = shownCut(cut); originStart_ = live.start; originEnd_ = live.end; } break;
     case Drag::CoverStart: case Drag::CoverEnd: case Drag::CoverSlide: for (const auto& mask : edit_.masks) if (mask.id == id) { const auto live = shownCover(mask); originStart_ = live.start; originEnd_ = live.end; } break;
     case Drag::SelectionStart: case Drag::SelectionEnd: if (selection_) originStart_ = selection_->start, originEnd_ = selection_->end; break;
+    case Drag::LaneScroll: {
+        const auto track = laneScrollTrackRect();
+        const auto thumb = laneScrollThumbRect();
+        const int maxScroll = maxLaneScroll();
+        if (!thumb.contains(pos.toPoint()) && track.height() > thumb.height() && maxScroll > 0) {
+            const double ratio = std::clamp((pos.y() - track.top() - thumb.height() / 2.0) / double(track.height() - thumb.height()), 0.0, 1.0);
+            setLaneScroll(int(std::lround(ratio * maxScroll)));
+            originLaneScroll_ = laneScrollPx_;
+        }
+        armed_ = true;
+        setCursor(Qt::ClosedHandCursor);
+        break;
+    }
     case Drag::Overview: {
         // A press beside the thumb centres the view there; the drag carries on from it.
         const auto track = overviewRect();
@@ -1729,7 +1864,7 @@ qint64 FilmstripTimeline::snapToTargets(qint64 us, bool bypass, std::optional<qi
     const bool coverDrag = drag_ == Drag::CoverStart || drag_ == Drag::CoverEnd || drag_ == Drag::CoverSlide;
     for (int i = 0; i < edit_.masks.size(); ++i) {
         const auto& mask = edit_.masks[i];
-        if (coverLane_.value(i, -1) < 0 || (coverDrag && mask.id == dragId_)) continue;
+        if (!laneVisible(coverLane_.value(i, -1)) || (coverDrag && mask.id == dragId_)) continue;
         targets << mask.start << mask.end;
     }
     const bool selectionDrag = drag_ == Drag::Select || drag_ == Drag::SelectionStart || drag_ == Drag::SelectionEnd;
@@ -1773,6 +1908,13 @@ void FilmstripTimeline::updateDrag(QPointF pos, Qt::KeyboardModifiers modifiers)
     dragPos_ = pos;
     dragModifiers_ = modifiers;
     const auto strip = stripRect();
+    if (drag_ == Drag::LaneScroll) {
+        const auto track = laneScrollTrackRect();
+        const auto thumb = laneScrollThumbRect();
+        const int travel = track.height() - thumb.height();
+        if (travel > 0) setLaneScroll(originLaneScroll_ + int(std::lround((pos.y() - pressPos_.y()) * double(maxLaneScroll()) / travel)));
+        return;
+    }
     if (drag_ == Drag::Overview) {
         const auto track = overviewRect();
         if (track.width() > 0) setScroll(originScroll_ + qint64(std::llround((pos.x() - pressPos_.x()) * double(duration_) / track.width())));
@@ -1828,7 +1970,7 @@ void FilmstripTimeline::updateDrag(QPointF pos, Qt::KeyboardModifiers modifiers)
         if (dragEnd_ != t) snapGuide_.reset();
     };
     switch (drag_) {
-    case Drag::None: case Drag::Strip: case Drag::Overview: return;
+    case Drag::None: case Drag::Strip: case Drag::Overview: case Drag::LaneScroll: return;
     case Drag::Scrub: emit seekRequested(snapToTargets(timeAt(clampedX), bypass)); break;
     // Once armed, a cap drag is absolute like a ruler scrub: the playhead goes to the pointer's time (F4).
     case Drag::Playhead: emit seekRequested(inView(snapToTargets(timeAt(clampedX), bypass))); break;  // in view while autoscrolling (G4)
@@ -1885,7 +2027,7 @@ void FilmstripTimeline::updateDrag(QPointF pos, Qt::KeyboardModifiers modifiers)
     update();
 }
 void FilmstripTimeline::autoscrollTick() {
-    if (drag_ == Drag::None || drag_ == Drag::Overview || !armed_ || zoom_ <= 1) { autoscroll_.stop(); return; }
+    if (drag_ == Drag::None || drag_ == Drag::Overview || drag_ == Drag::LaneScroll || !armed_ || zoom_ <= 1) { autoscroll_.stop(); return; }
     // Entry waits kAutoscrollDelayMs, so a drag that only passes the zone does not scroll.
     if (autoscrollEntered_.elapsed() < kAutoscrollDelayMs) { autoscrollClock_.restart(); return; }
     const auto strip = stripRect();
@@ -1938,8 +2080,9 @@ void FilmstripTimeline::cancelDrag() {
         if (playhead_ != prePlayhead_) emit seekRequested(prePlayhead_);
     }
     restoring_ = false;
-    // ...and the view comes back as it was before the press, autoscroll or overview drag included (R12).
+    // ...and the view comes back as it was before the press, autoscroll or overview/lane-scroll drag included (R12).
     setScroll(pressScroll_);
+    if (drag == Drag::LaneScroll) setLaneScroll(pressLaneScroll_);
     // A press that held playback gives it back as it was: playing.
     if (std::exchange(pressHeldPlayback_, false)) emit playbackReleased(true);
     update();
@@ -2043,6 +2186,7 @@ void FilmstripTimeline::mousePressEvent(QMouseEvent* e) {
         beginDrag(Drag::CoverSlide, hit.id, pos);
         pressSelected_ = select("cover", hit.id);
         return;
+    case Target::LaneScroll: beginDrag(Drag::LaneScroll, {}, pos); return;
     case Target::Overview: beginDrag(Drag::Overview, {}, pos); return;
     case Target::Ruler:
         // Seeks on press; a drag scrubs. The selection stays (A14). Playing, the
@@ -2202,7 +2346,7 @@ void FilmstripTimeline::mouseReleaseEvent(QMouseEvent* e) {
         if (drag == Drag::Playhead && std::abs(pressPos_.x() - xFor(prePlayhead_)) > kPlayheadClickSlop) emit seekRequested(timeAt(std::clamp<double>(pressPos_.x(), stripRect().left(), stripRect().right() + 1)));
         if (held) emit playbackReleased(true);
         break;
-    case Drag::Overview: case Drag::None: break;
+    case Drag::Overview: case Drag::LaneScroll: case Drag::None: break;
     }
     updateHover(e->position());
 }
@@ -2264,6 +2408,24 @@ void FilmstripTimeline::wheelEvent(QWheelEvent* e) {
         e->accept();
         return;
     }
+    // Vertical lane scrolling over the covers track when more lanes exist than fit (#2538).
+    const int maxLane = maxLaneScroll();
+    const bool overCovers = maxLane > 0 && !(e->modifiers() & Qt::ShiftModifier)
+        && (coversRect().contains(e->position().toPoint()) || laneScrollTrackRect().adjusted(-2, 0, 10, 0).contains(e->position().toPoint()));
+    if (overCovers) {
+        if (trackpad) {
+            if (std::abs(pixels.y()) >= std::abs(pixels.x()) && pixels.y() != 0) {
+                setLaneScroll(laneScrollPx_ - pixels.y());
+                e->accept();
+                return;
+            }
+        } else if (angle.y() != 0) {
+            const int stepPx = int(std::lround(double(angle.y()) / 120.0 * double(metrics().laneHeight)));
+            if (stepPx != 0) setLaneScroll(laneScrollPx_ - stepPx);
+            e->accept();
+            return;
+        }
+    }
     if (zoom_ <= 1) { e->ignore(); return; }
     // Above Fit, the wheel and Shift+wheel scroll a tenth of the visible span a
     // notch; a trackpad scrolls by its pixels along the axis it latched after
@@ -2313,6 +2475,7 @@ bool FilmstripTimeline::event(QEvent* e) {
 void FilmstripTimeline::resizeEvent(QResizeEvent* e) {
     QWidget::resizeEvent(e);
     setScroll(scrollUs_);
+    laneScrollPx_ = std::clamp(laneScrollPx_, 0, maxLaneScroll());
     layoutCovers();
     emit visibleSpanChanged();
 }

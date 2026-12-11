@@ -43,6 +43,7 @@ class FilmstripTimeline;
 class FormatBox;
 class FrameSkimmer;
 class ReviewPanel;
+class TimelineDivider;
 class ViewerBanner;
 
 // Paints the frame at the playhead (or the skim position) scaled to fit, or at
@@ -172,6 +173,7 @@ protected:
     void mouseMoveEvent(QMouseEvent*) override;
     void mouseReleaseEvent(QMouseEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
+    void keyReleaseEvent(QKeyEvent*) override;
     void focusInEvent(QFocusEvent*) override;
     void focusOutEvent(QFocusEvent*) override;
     void resizeEvent(QResizeEvent*) override;
@@ -186,7 +188,7 @@ private:
     void announce();
     struct Target { enum class Kind { None, Handle, Body } kind = Kind::None; QString id; int handle = -1; };
     Target targetAt(const QPointF&) const;
-    void updateHover(const QPointF&);
+    void updateHover(const QPointF&, std::optional<Qt::KeyboardModifiers> modifiers = std::nullopt);
     void beginLive(const QString& id);
     const QImage& livePicture();
     void applyDrag(const QPointF&);
@@ -203,7 +205,8 @@ private:
     int rightInset_ = 0;
     QPointF pan_;  // at 100 %: the source point at the area's centre, minus the source centre
     enum class Drag { None, Create, Move, Resize, Pan } drag_ = Drag::None;
-    QPointF anchor_, current_, panFrom_, pressAt_;
+    QPointF anchor_, current_, panFrom_, pressAt_, lastHover_;
+    bool hasLastHover_ = false;
     QRect original_;
     QString dragId_;
     int handle_ = -1, hoveredHandle_ = -1;
@@ -375,6 +378,11 @@ private:
     void refreshBanners();
     void refreshFold();
     void placeOverlayInset();
+    int minTimelineHeight() const;
+    int maxTimelineHeight() const;
+    void setTimelineHeight(int px);
+    void clampTimelineHeight();
+    void toggleTimelineExpanded();
     // Discard, the close button and the drive's discard ask before anything is
     // lost; recording.cancel (an agent's explicit cancel) never asks.
     void askDiscard();
@@ -581,7 +589,9 @@ private:
     QPushButton* exportCancelBtn_ = nullptr;
     QVBoxLayout* statusLines_ = nullptr;
     FrameView* view_ = nullptr;
+    TimelineDivider* timelineDivider_ = nullptr;
     FilmstripTimeline* timeline_ = nullptr;
+    int wantedTimelineHeight_ = 0;
     ReviewPanel* panel_ = nullptr;
     EditsOverlay* overlay_ = nullptr;
     Filmstrip* filmstrip_ = nullptr;

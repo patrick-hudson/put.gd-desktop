@@ -3347,3 +3347,31 @@ context = "The review timeline's drag readout in whole frames: amount is the sig
 text = "%{amount} s"
 params = {amount = "string"}
 context = "The review panel's duration in seconds, one decimal: amount is the number, already formatted (\"3.2 s\")."
+
+[record.filmstrip_timeline.cover_lanes_scrollbar]
+text = "Cover lanes scrollbar"
+context = "Accessible name for the review timeline's vertical cover-lanes scrollbar."
+
+[record.filmstrip_timeline.drag_to_scroll_cover_lanes]
+text = "Drag to scroll cover lanes"
+context = "Accessible description for the review timeline's vertical cover-lanes scrollbar."
+
+[record.review_window.resize_timeline_height]
+text = "Resize timeline height"
+context = "Accessible name for the draggable divider above the review timeline."
+
+[record.review_window.drag_to_resize_timeline_lanes]
+text = "Drag to expand or collapse cover lanes (double-click to toggle)"
+context = "Tooltip and accessible description for the draggable divider above the review timeline."
+
+[record.review_window.timelineheight_takes_height_or_lanes]
+text = "timelineHeight takes height (pixels) or lanes (at least 2)"
+context = "Validation error from recording.review timelineHeight in src/record/ReviewWindow.cpp."
+
+[record.review_window.scrolllanes_takes_offset_in_pixels]
+text = "scrollLanes takes offset in pixels"
+context = "Validation error from recording.review scrollLanes in src/record/ReviewWindow.cpp."
+
+[record.review_window.all_cover_lanes_are_already_visible]
+text = "All cover lanes are already visible"
+context = "State error from recording.review scrollLanes when no vertical lane scrolling is needed."
