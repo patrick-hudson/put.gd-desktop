@@ -208,8 +208,12 @@ QString VideoDecoder::open(const AVStream* track, const HwDecodeHooks& hooks) {
 
     if (hooks_.mode == HwDecodeMode::Auto) {
         if (hwPixFmtFor(decoder, AV_HWDEVICE_TYPE_VAAPI) != AV_PIX_FMT_NONE) {
-            for (const QString& node : vaapiRenderNodes()) {
-                candidates_.push_back({int(AV_HWDEVICE_TYPE_VAAPI), node, false});
+            if (isNvidiaVaapiDriverName(qEnvironmentVariable("LIBVA_DRIVER_NAME"))) {
+                debugLog(QStringLiteral("hwdecode: skipping vaapi (LIBVA_DRIVER_NAME=nvidia)"));
+            } else {
+                for (const QString& node : vaapiRenderNodes()) {
+                    candidates_.push_back({int(AV_HWDEVICE_TYPE_VAAPI), node, false});
+                }
             }
         }
         if (hwPixFmtFor(decoder, AV_HWDEVICE_TYPE_CUDA) != AV_PIX_FMT_NONE) {
