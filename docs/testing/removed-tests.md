@@ -14,6 +14,17 @@ acceptance evidence. Anything else had to justify the time it cost.
 The removals are accepted risk. A regression they let through gets fixed when it
 appears, and the fix decides whether a test comes back.
 
+## Third round
+
+In December 2026 a third round cut low-signal suites, internal CI/script tests,
+and PR-time catalog renders against the same bar while keeping safety checks
+that guard against data loss, credential leaks, wrong publication, or broken
+acceptance admission.
+
+| Pull request | Lines removed | What went | What no longer gets caught |
+| --- | ---: | --- | --- |
+| [#2534](https://github.com/patrick-hudson/put.gd-desktop/pull/2534) | 10,231 removed, 263 added (57 files deleted, 24 modified) | **A1 (nightly stress sweeps):** CTest registrations `gui_page_composer_interleavings_sweep`, `pages_draft_file_1000_nightly`, and `pages_draft_file_10000_nightly` (all 15 `sweepRegressions` seeds were moved into the deterministic `gui_page_composer_interleavings` run, and manual env-var sweeps remain runnable). **A2 (style, copy, lint, and UI-pinning):** `tests/ci/{test_strings,test_docs,test_themed_dialogs,test_rounded_corners,test_settings_paths,test_stable_keys,test_wheel_input,test_layers,test_renovate_config,test_catalog_references,test_image_diff}.py`, `tests/unit/{test_strings_tools.py,test_fonts.cpp,test_dialog_attachment.cpp,test_preview_size.cpp,test_bar_placement.cpp}`, `tests/gui/test_theme.cpp` (`gui_theme_contrast`), and `tests/integration/test_config_schema.py`. **B1 (UI catalog off PR/push CI):** `ui_catalog_render_1..6` and `ui_catalog_render` CTests, PR/push catalog rendering, `Check the surface map against the UI catalog` on PR/push CI, and `catalog` path selection in `tools/ci/changes.py` (`putgd-ui-catalog` stays buildable and `nightly.yml`'s `ui-catalog` job plus tagged stable runs in `ci.yml` still render the exact-build catalog and run `surface_map.py check` and `gate.py check-catalog`; `tools/lab/nightly_desktops.py` accepts a passing `UI catalog` job on `nightly.yml` even when an independent Nightly job fails). **A3 (CI, maintenance, and perf-harness script tests):** `tests/ci/{test_flake_tools,test_install_packages,test_stress_weekly,test_cache_prune,test_cache_report,test_ci_images,test_contracts_runner,test_hosted_apt_mirrors,test_sdk_cache,test_appimage_packages,test_s3_fixture}.py`, `tests/maintenance/test_refresh_pins.py`, `tests/performance/{test_observe_cold_family,test_bench_ui_process,test_wait_proton_helpers,text/test_score,text/test_harness}.py`, the `Cold-family observer contracts` CI step / `observer` group, and `PublishTests`, `RaceTests`, `RecoveryTests`, `LinkAndFetchTests`, and `PartialCloneTests` in `tests/maintenance/test_evidence.py` (`test_archive_evidence.py` stays intact and `test_evidence.py` keeps secret-scanner refusal, token confinement, and redacted-error checks). **A5 (non-safety release helper and audit tests):** `tests/releases/{test_changelog,test_appstream_catalog,test_debug_symbols,test_http_retry,test_check_source_build,test_native_proof_command,test_repository_files,test_native_metadata,test_appimage_root_entry,test_file_manager_plugins_audit,debug_fixture}.py`, `tests/unit/{test_proton_p6_evidence,test_appimage_diagnostics,test_proton_package_audit}.py`, draft-upload bookkeeping and layout inventory in `tests/releases/test_support_assets.py` (keeps immutability, corrupt-local-input, conflicting-remote-bytes, identity, and publication-channel checks), and version/soname checks in `tests/releases/test_arch.py` (keeps `test_database_binds_package_and_rejects_other_bytes`). **A6 (orphaned, manual-render, and low-signal C++ tests):** `tests/unit/{test_capture_delay,test_release_link,test_allocator_policy,test_record_identity,test_record_runtime}.cpp`, `tests/gui/{render_filmstrip_timeline,review_panel_render}.cpp`, `tests/integration/test_version.cpp`, and helper-pipe/sequence cases in `tests/integration/test_ui_control.cpp` (`test_ui_split_services.cpp` and `test_kwin_transfer.cpp` stay intact; `test_ui_control.cpp` keeps bounded-frame and partial-write checks). | Automatic nightly discovery of new random interleaving seeds or 1,000/10,000-set draft growth outside manual runs. Automated CI enforcement of string-catalog literals, doc links, themed dialogs, rounded corners, settings paths, stable keys, wheel-safe controls, module layers, Renovate config, config schema, bundled font lookup, dialog attachment, preview sizing, and contrast ratios. In `test_bar_placement.cpp`, the privacy check that hot-plugging a microphone never turns microphone recording on without user consent (`aMicrophoneIsRecordedOnlyWhenAskedFor`), the live recording-bar discard confirmation (`cancelAsksOnlyOnceRecording`; post-recording review discard confirmation still runs in `tests/gui/test_review_window_actions.cpp`), bar placement, timer tick cadence, and bounds-overlay dimming checks. Pull-request detection of UI catalog render, surface-map, or `secret-states.json` pin drift (caught on the next `nightly.yml` or stable release run, and the live gate still fails closed). In `test_evidence.py`, protections against overwriting occupied `fetch` destinations, deleting already-published evidence files missing from a re-published source, unintended amendments without `--amend`, publishing symlinks or `.git` metadata, file/directory name swaps, foreign clone directories/remotes, unpushed-commit recovery after push failure, and concurrent-publish conflict or partial-clone blob exclusion — carrying data-loss or unintended-publication risk if `tools/maintenance/evidence.py` regresses. Unit tests of internal CI, cache, package-mirror, pin-refresh, observer, benchmark, release-metadata, changelog, debug-symbol, HTTP-retry, and Proton audit scripts, delayed-capture lock/permission unit cases, release-link/allocator/record-identity/runtime unit checks, and `version_integration` (`--version` manifest wiring). |
+
 ## What went in the first round
 
 Each pull request's diff shows the exact tests it removed.
@@ -104,8 +115,9 @@ check that matters:
 | `gui_tray` | `failuresStayBadgedUntilAcknowledged` | A failed upload losing its mark on the tray icon |
 
 It also brought back seven contrast-ratio checks from `gui_theme` as
-`gui_theme_contrast`. That test carries the CTest label `nightly`: it runs on
-pushes to `nightly` and not on pull requests. See [ci.md](../release/ci.md).
+`gui_theme_contrast`, labelled `nightly` so it ran on pushes to `nightly` and
+not on pull requests; [#2534](https://github.com/patrick-hudson/put.gd-desktop/pull/2534)
+later removed `gui_theme_contrast` in the [third round](#third-round).
 The rest of `gui_application`, `gui_tray` and `gui_theme` stays removed.
 
 The second round closed eight `flaky-test` issues. #1402
@@ -135,17 +147,23 @@ removed the test; see [capture monitor, delay and repeat](../design/capture-dela
 
 ## Also changed in CI
 
-[#1336](https://github.com/patrick-hudson/put.gd-desktop/pull/1336) runs
-`ui_catalog_render` on a pull request only when a changed path can alter the
-catalog. See [ci.md](../release/ci.md). Every push to `nightly` still renders it.
-An incomplete render, surface map mismatch or secret-state mismatch that a pull
-request skips therefore fails the render or its checks on the next nightly push.
-A secret-state mismatch also makes the live gate fail closed until it is fixed.
+[#1336](https://github.com/patrick-hudson/put.gd-desktop/pull/1336) ran
+`ui_catalog_render` on a pull request only when a changed path could alter the
+catalog. [#2534](https://github.com/patrick-hudson/put.gd-desktop/pull/2534)
+moved catalog rendering and its surface-map and secret-state checks off pull
+request and push CI altogether: `putgd-ui-catalog` remains buildable in `dev`,
+while `nightly.yml`'s `ui-catalog` job (and tagged stable release runs in
+`ci.yml`) render the exact-build catalog with `tools/ci/check_catalog_render.py --sharded`
+and run `surface_map.py check` and `tools/lab/surface_driver/gate.py check-catalog`.
+See [ci.md](../release/ci.md).
+An incomplete render, surface map mismatch or secret-state mismatch therefore
+fails on the next nightly or stable release run, and a secret-state mismatch
+still makes the live gate fail closed until it is fixed.
 Purely visual changes are not compared at any stage.
 
 ## If a regression shows up
 
-Find the row that covers it, in either round or under "Flaky checks removed later". To bring a test back, take it from
+Find the row that covers it, in any round or under "Flaky checks removed later". To bring a test back, take it from
 the pull request that removed it, with `git revert` for a whole batch or by
 copying the one function. Most second-round removals are functions or rows in
 files that still exist; copy those from the pull request's parent commit. Fix any flakiness before it returns, and keep it only if it meets
