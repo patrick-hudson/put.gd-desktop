@@ -62,7 +62,7 @@ public:HistoryWindow(UiSession&,QWidget* parent=nullptr);void refresh();QJsonObj
  static QMessageBox* forgetKeyConfirmation(QWidget* parent);
 // The active operations History last read (operation.recent); activityChanged follows them.
  QJsonArray activeOperations()const;
-signals:void viewStateChanged();void activityChanged();
+signals:void viewChosen(const QString& mode);void viewStateChanged();void activityChanged();
  // Open error log on History's error notice: the entry {id}, or the newest about {historyId, kind} (#1753).
  void errorLogRequested(const QJsonObject& target);
  // Open destination settings for a file whose destination's credentials aren't loaded.
@@ -104,6 +104,7 @@ private:
  // #190: ask the resident for a selected image's or video's missing preview,
  // once the selection has settled, one request at a time.
  void requestPreview();bool previewMissing(const QJsonObject& detail)const;
+ void chooseView(const QString& mode);
  void updateSummary();void updateInspectorLayout();void setGridMode(bool,bool film=false);
  void updateStage();
  bool filmMode_=false,storedPreview_=true;

@@ -1,3 +1,4 @@
+#include "core/SilverUi.h"
 #include "EditorJob.h"
 #include "putgd/strings/core.h"
 #include "DestinationRules.h"
@@ -447,10 +448,10 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
   }
   protocolFailed=true;
  });
- const auto inherited=QProcessEnvironment::systemEnvironment();
- if(inherited.value("QT_QPA_PLATFORM").isEmpty()&&inherited.value("DISPLAY").isEmpty()&&inherited.value("WAYLAND_DISPLAY").isEmpty()){
-  auto environment=inherited;environment.insert("QT_QPA_PLATFORM","offscreen");process.setProcessEnvironment(environment);
- }
+ auto environment=silverui::helperEnvironment();
+ if(environment.value("QT_QPA_PLATFORM").isEmpty()&&environment.value("DISPLAY").isEmpty()&&environment.value("WAYLAND_DISPLAY").isEmpty())
+  environment.insert("QT_QPA_PLATFORM","offscreen");
+ process.setProcessEnvironment(environment);
  process.start(helperPath_,{"--edit-image"});
  QString error;
  if(!process.waitForStarted(5000)){error="editor_start";helperOutput.failedToStart(process.errorString());}

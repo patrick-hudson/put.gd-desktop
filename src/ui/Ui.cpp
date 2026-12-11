@@ -3268,8 +3268,9 @@ private:
         const int inset = space(Space::l);
         const int width = qMin(qMax(1, area.width() - 2*inset), qBound(scaled(220), sizeHint().width(), scaled(520)));
         const int height = layout()->hasHeightForWidth() ? layout()->heightForWidth(width) : sizeHint().height();
-        const int left = anchor.isValid() ? area.left() + (area.width()-width)/2 : area.right() + 1 - width - inset;
-        const int top = anchor.isValid() ? qMax(area.top(),area.bottom()-height-2*inset) : area.top()+inset;
+        const int left = area.left() + (area.width()-width)/2;
+        const int bottomGap = anchor.isValid() ? 2*inset : inset;
+        const int top = qMax(area.top(),area.bottom()+1-height-bottomGap);
         setGeometry(left, top, width, height);
         show();
         raise();

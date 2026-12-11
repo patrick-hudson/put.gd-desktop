@@ -111,7 +111,7 @@ class CommandButton final:public QToolButton {
 public:using QToolButton::QToolButton;
  QSize captureSize()const{
   const auto label=property("inlineOutput").toString();
-  const int required=QFontMetrics(Ui::font(Ui::Type::technical)).horizontalAdvance(label)+
+  const int required=qMax(fontMetrics().horizontalAdvance(text()),QFontMetrics(Ui::font(Ui::Type::technical)).horizontalAdvance(label))+
    space(Space::m)+iconSize().width()+space(Space::s)+Ui::scaled(Ui::Metric::splitArrow)+space(Space::s);
   return {qBound(Ui::scaled(206),required+space(Space::xs),Ui::scaled(316)),fontMetrics().height()+QFontMetrics(Ui::font(Ui::Type::technical)).height()+space(Space::m)};
  }
@@ -126,7 +126,7 @@ protected:
   const QRect arrow=style()->subControlRect(QStyle::CC_ToolButton,&opt,QStyle::SC_ToolButtonMenu,this);
   const auto& colors=Theme::current();
   QPainter p(this);
-  const auto edge=hasFocus()?colors.accent:colors.borderStrong;
+  const auto edge=Ui::keyboardFocus(this)?colors.accent:colors.borderStrong;
   Ui::paintRoundedBox(&p,QRectF(rect()).adjusted(1,1,-1,-1),isDown()?colors.selected:underMouse()?colors.surfaceRaised:colors.bg,edge,8);
   const int left=space(Space::m),side=iconSize().width(),split=arrow.left();
   icon().paint(&p,QRect(left,(height()-side)/2,side,side));
@@ -137,6 +137,7 @@ protected:
   const int x=left+side+space(Space::s),room=split-x-space(Space::xs);
   const QFont small=Ui::font(Ui::Type::technical);
   const int h=fontMetrics().height(),meta=QFontMetrics(small).height(),top=(height()-h-meta)/2;
+  p.setPen(colors.text);
   p.drawText(QRect(x,top,room,h),Qt::AlignLeft|Qt::AlignVCenter,fontMetrics().elidedText(text(),Qt::ElideRight,room));
   p.setFont(small);p.setPen(property("captureUnavailable").toBool()?colors.warning:colors.textSecondary);
   const auto metrics=p.fontMetrics();

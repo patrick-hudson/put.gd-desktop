@@ -348,6 +348,10 @@ QImage symbol(const QString& name,const QColor& color,int scale,const QColor& se
   if(name=="up"||name=="down"){p.translate(12,12);p.rotate(name=="up"?90:-90);p.translate(-12,-12);}
   line(color);p.drawLine(QPointF(7,12),QPointF(20,12));
   line(color);QPainterPath head;head.moveTo(11,5);head.lineTo(4,12);head.lineTo(11,19);p.drawPath(head);
+ } else if(name=="check") {
+  QPainterPath tick;tick.moveTo(4,12);tick.lineTo(10,18);tick.lineTo(20,6);p.drawPath(tick);
+ } else if(name=="folder") {
+  p.drawPath(folder());
  } else if(name=="folder-new"||name=="save") {
   p.drawPath(folder());p.drawLine(12,10,12,17);
   if(name=="save"){p.drawLine(8,13,12,17);p.drawLine(12,17,16,13);}else p.drawLine(8,13,16,13);

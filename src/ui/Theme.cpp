@@ -1,3 +1,4 @@
+#include "core/SilverUi.h"
 #include "Theme.h"
 #include <algorithm>
 #include <atomic>
@@ -57,8 +58,7 @@ double channel(double c){return c<=0.03928?c/12.92:std::pow((c+0.055)/1.055,2.4)
 double luminance(const QColor& c){return 0.2126*channel(c.redF())+0.7152*channel(c.greenF())+0.0722*channel(c.blueF());}
 }
 bool silver(){
- static const bool enabled=qEnvironmentVariableIntValue("PUTGD_SILVER")==1;
- return enabled;
+ return silverui::enabled;
 }
 const Palette& palette(Scheme scheme){
  const auto& base=scheme==Scheme::Light?light:dark;

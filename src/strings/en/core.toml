@@ -1607,6 +1607,10 @@ context = "Message text from src/core/Settings.cpp."
 text = "The recording microphone toggle is true or false."
 context = "Message text from src/core/Settings.cpp."
 
+[core.settings.silver_ui_boolean]
+text = "Enable Silver UI must be true or false."
+context = "Validation of the optional preferences.silverUi boolean."
+
 [core.settings.unhinged_mode_is]
 text = "Unhinged mode is true or false."
 context = "Message text from src/core/Settings.cpp."

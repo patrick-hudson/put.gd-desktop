@@ -1,7 +1,31 @@
 #include "SettingsGuiFixture.h"
+#include "ui/Theme.h"
+#include "ui/ViewState.h"
 class SettingsGui:public SettingsGuiFixture {
  Q_OBJECT
 private slots:
+ void silverPreferenceSavesWithoutRestylingTheRunningWindow(){
+  QTemporaryDir dir;
+  const auto path=dir.filePath("config.json");
+  auto validate=[](auto,auto){return Error{};};
+  SettingsService service(path,validate);
+  QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  const bool started=Theme::silver();
+  MainWindow window(fixture.session);window.navigate("settings");window.show();
+  window.settings()->showPage("Advanced");
+  auto* toggle=window.findChild<QCheckBox*>("silverUi");
+  QVERIFY(toggle);PUTGD_TRY_VERIFY(toggle->isVisible());
+  QVERIFY(!toggle->isChecked());
+  for(bool enabled:{true,false}){
+   QTest::keyClick(toggle,Qt::Key_Space);
+   PUTGD_TRY_COMPARE(service.snapshot().silverUi,enabled);
+   SettingsService reopened(path,validate);
+   QCOMPARE(reopened.snapshot().silverUi,enabled);
+   QCOMPARE(Theme::silver(),started);
+   QVERIFY(!validateUiState({{"schemaVersion",1},{"settings",window.settings()->saveViewState()}}));
+  }
+ }
  // #158: a diagnostics package (logs and history) is uploaded only when Upload is
  // ticked for that save; the box never starts ticked, so a plain Save stays local.
  // History retention's Forever choice is known by the state the choice leaves, never by the words in the field.

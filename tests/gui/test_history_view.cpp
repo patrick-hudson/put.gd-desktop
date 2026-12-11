@@ -107,10 +107,18 @@ private slots:
   auto* list=view.findChild<QListView*>("historyList");
   QVERIFY(strip);QCOMPARE(strip->selectionModel(),list->selectionModel());
   PUTGD_TRY_COMPARE(strip->model()->rowCount(),2);
+  QCOMPARE(view.historyState()["view"].toString(),QString("list"));
+  auto* controls=view.findChild<QWidget*>("historyHeader");QVERIFY(controls);
+  const int top=controls->mapTo(&view,QPoint()).y();
   const auto change=[&](QString name){
    view.command({{"action","setView"},{"view",name}},[](Error error,QJsonObject){QVERIFY(!error);});
    QCOMPARE(view.historyState()["view"].toString(),name);
-   QVERIFY(!validateUiState({{"schemaVersion",1},{"history",view.saveViewState()}}));
+   const auto state=view.saveViewState();
+   QVERIFY(!validateUiState({{"schemaVersion",1},{"history",state}}));
+   PUTGD_TRY_COMPARE(controls->mapTo(&view,QPoint()).y(),top);
+   HistoryWindow restored(fixture.session);
+   QVERIFY(restored.restoreViewState(state));
+   QCOMPARE(restored.historyState()["view"].toString(),name);
   };
   change("filmstrip");PUTGD_TRY_VERIFY(strip->isVisible());
   PUTGD_TRY_COMPARE(view.historyState()["previewSource"].toString(),QString("local"));
@@ -132,7 +140,9 @@ private slots:
   QTest::keyClick(enlarged,Qt::Key_Escape);
   PUTGD_TRY_VERIFY(strip->isVisible()&&strip->hasFocus());
   QCOMPARE(strip->currentIndex().row(),1);
-  QTest::keyClick(strip,Qt::Key_Space);
+  auto* stage=view.findChild<QPushButton*>("historyStage");QVERIFY(stage);
+  QTest::keyClick(stage,Qt::Key_Return);
+  PUTGD_TRY_VERIFY(view.historyState()["previewExpanded"].toBool());
   view.command({{"action","closePreview"}},[](Error e,QJsonObject){QVERIFY(!e);});
   QVERIFY(!view.historyState()["previewExpanded"].toBool());
   change("gallery");QCOMPARE(list->currentIndex().row(),1);

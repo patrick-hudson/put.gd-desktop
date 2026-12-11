@@ -41,8 +41,8 @@ private:
  const qr::Matrix& matrix_;
 };
 }
-QrCodeWindow::QrCodeWindow(const QString& historyId,const QString& name,const QString& url,Actions actions,QWidget* parent):QDialog(parent),historyId_(historyId),name_(name),actions_(std::move(actions)) {
- setObjectName("historyQrCode");setAttribute(Qt::WA_DeleteOnClose);setWindowTitle(putgd::strings::core::window::title(putgd::strings::ui::qr_code_window::title(name)));Ui::styleWindow(*this);
+QrCodeWindow::QrCodeWindow(const QString& historyId,const QString& name,const QString& url,Actions actions,QWidget* parent):Ui::ViewerDialog(parent,strings::ui::qr_code_window::title(name)),historyId_(historyId),name_(name),actions_(std::move(actions)) {
+ setObjectName("historyQrCode");setAttribute(Qt::WA_DeleteOnClose);
  // This viewer is non-modal. Restore the opener on Escape without taking
  // focus back from an unrelated window the user switched to.
  if(parent){
@@ -57,10 +57,7 @@ QrCodeWindow::QrCodeWindow(const QString& historyId,const QString& name,const QS
   });
  }
  const auto error=qr::encode(url.toUtf8(),matrix_);
- auto* frame=new QVBoxLayout(this);frame->setContentsMargins(0,0,0,0);frame->setSpacing(0);
- Ui::WindowHeader::install(this,frame,nullptr,Ui::WindowHeader::Density::Compact)->setDocument(putgd::strings::ui::qr_code_window::title(name));
- auto* box=new QVBoxLayout;frame->addLayout(box,1);box->setContentsMargins(space(Space::l),space(Space::l),space(Space::l),space(Space::l));box->setSpacing(space(Space::m));
-
+ auto* box=contentLayout();
  code_=new QrCodeView(matrix_,this);code_->setObjectName("historyQrImage");box->addWidget(code_,1);
  // The link the code holds, in full, so it can be checked before scanning.
  auto* link=Ui::label(url,"meta",this);link->setObjectName("historyQrLink");link->setWordWrap(true);link->setTextInteractionFlags(Qt::TextSelectableByMouse);link->setMaximumWidth(qr::windowArea);box->addWidget(link);

@@ -7,6 +7,7 @@
 #include "HistoryDrag.h"
 #include "FileDialog.h"
 #include "QrCodeWindow.h"
+#include "ViewerDialog.h"
 #include "core/QrImage.h"
 #include "ViewState.h"
 #include "Ui.h"
@@ -1244,7 +1245,7 @@ HistoryWindow::HistoryWindow(UiSession& session,QWidget* parent):RetainedWindow(
  filmButton_->setIcon(Ui::icon("view-strip"));filmButton_->setCheckable(true);
  filmButton_->setAccessibleName(strings::history::window::filmstrip_view());
  filmButton_->setToolTip(filmButton_->accessibleName());
- connect(filmButton_,&QToolButton::clicked,this,[this]{setDetailsOpen(false);setGridMode(false,true);});
+ connect(filmButton_,&QToolButton::clicked,this,[this]{chooseView("filmstrip");});
  for(auto* b:{listButton,grid_,filmButton_}){b->setFocusPolicy(Qt::StrongFocus);b->setToolButtonStyle(Qt::ToolButtonIconOnly);b->setIconSize(QSize(Ui::scaled(Ui::Metric::icon),Ui::scaled(Ui::Metric::icon)));Ui::focusTooltips(b);views->addButton(b);}header->addWidget(views,0,4);
  filmButton_->setVisible(Theme::silver());
  auto* category=Ui::toolButton({},"history","quiet",headingGroup);
@@ -1275,7 +1276,7 @@ HistoryWindow::HistoryWindow(UiSession& session,QWidget* parent):RetainedWindow(
  // The details pane's switch: pressed while details are on.
  detailsToggle_=Ui::toolButton({},"panel-right","quiet",this);detailsToggle_->setObjectName("historyDetailsToggle");detailsToggle_->setCheckable(true);detailsToggle_->setChecked(true);detailsToggle_->setIconSize(QSize(Ui::scaled(Ui::Metric::icon),Ui::scaled(Ui::Metric::icon)));detailsToggle_->setFixedSize(Ui::scaled(Ui::Metric::control),Ui::scaled(Ui::Metric::control));Ui::focusTooltips(detailsToggle_);header->addWidget(detailsToggle_,0,5);connect(detailsToggle_,&QToolButton::clicked,this,[this]{toggleDetails();});
  layout->addWidget(headerBar);
- connect(listButton,&QToolButton::clicked,this,[this]{setDetailsOpen(false);setGridMode(false);});connect(grid_,&QToolButton::clicked,this,[this]{setDetailsOpen(false);setGridMode(true);});
+ connect(listButton,&QToolButton::clicked,this,[this]{chooseView("list");});connect(grid_,&QToolButton::clicked,this,[this]{chooseView("gallery");});
  // Active filters as chips, aligned with the heading; at most two lines.
  filterChips_=new HistoryChipRow(headerBar);filterChips_->setObjectName("historyFilterChips");filterChips_->setContentsMargins(space(Space::xxl),0,space(Space::l),space(Space::s));filterChips_->setAccessibleName(strings::history::window::active_filters());filterChips_->hide();
  auto* advanced=new QWidget(this);advanced->setObjectName("historyFiltersPanel");auto* advancedBox=new QVBoxLayout(advanced);advancedBox->setContentsMargins(space(Space::l),0,space(Space::l),space(Space::m));advancedBox->setSpacing(space(Space::s));auto* filters=new QGridLayout;filters->setContentsMargins(0,0,0,0);filters->setAlignment(Qt::AlignTop);filters->setHorizontalSpacing(space(Space::s));filters->setVerticalSpacing(space(Space::s));const QStringList keys{"from","to","mime","profileId","uploadStatus","localStatus","remoteStatus"};const QStringList labels{strings::history::window::from_date(),strings::history::window::through_date(),strings::history::window::file_type(),strings::history::window::destination(),strings::history::window::upload_state(),strings::history::window::local_copy_state(),strings::history::window::remote_file_state()};
@@ -1548,7 +1549,7 @@ bar->addWidget(selectionNote_,1);
  for(auto* b:findChildren<QPushButton*>())if(b->accessibleName().isEmpty())b->setAccessibleName(b->text());
  // Pixmaps and property values follow a scheme switch (#60).
  connect(&Theme::Notifier::instance(),&Theme::Notifier::changed,this,[this]{const auto rows=table_->selectionModel()->selectedRows();if(rows.size()==1){const auto shown=model_->record(rows.first().row());outcomeSaid_=HistoryModel::saidKeys(setHistoryOutcome(outcome_,shown),shown);}updateSummary();columns_->update();});
- connect(table_->verticalScrollBar(),&QScrollBar::valueChanged,this,[this]{if(grid_->isChecked()&&detailsOpen_)updateInspectorLayout();});split_->installEventFilter(this);status_->installEventFilter(this);savedCopy_->installEventFilter(this);setGridMode(false,Theme::silver());refresh();
+ connect(table_->verticalScrollBar(),&QScrollBar::valueChanged,this,[this]{if(grid_->isChecked()&&detailsOpen_)updateInspectorLayout();});split_->installEventFilter(this);status_->installEventFilter(this);savedCopy_->installEventFilter(this);setGridMode(false);refresh();
  // The scroll areas take no focus (#2248), so Tab from outside one into a control it holds would leave
  // that control scrolled out of sight: bring it into view on every focus move but a click.
  // #2261: it stays in sight while it keeps the focus and the pane is laid out again under it (the
@@ -1567,6 +1568,11 @@ void HistoryWindow::updateHeading(){if(!heading_)return;auto* upload=findChild<Q
  updateFooterLayout();}}
 // A wheel step defaults to the first item's height. Keep the list's, its first row
 // under a day heading: a gallery tile would move about 2.4 times as far.
+void HistoryWindow::chooseView(const QString& mode){
+ setDetailsOpen(false);
+ setGridMode(mode=="gallery",mode=="filmstrip");
+ emit viewChosen(mode);
+}
 void HistoryWindow::setGridMode(bool grid,bool film){
  leaveStage();
  filmMode_=film;
@@ -1574,17 +1580,8 @@ void HistoryWindow::setGridMode(bool grid,bool film){
  if(film)filmButton_->show();
  findChild<QWidget*>("historySidebar")->setVisible(!film&&!Theme::silver());
  findChild<QToolButton*>("historyCategoryMenu")->setVisible(film||Theme::silver());
- auto* header=findChild<QWidget*>("historyHeader");
- auto* content=findChild<QWidget*>("historyContent");
- auto* column=findChild<QWidget*>("historyListColumn");
- auto* columnBox=static_cast<QVBoxLayout*>(column->layout());
- if(Theme::silver()){
-  if(header->parentWidget()!=column){columnBox->addWidget(header);header->show();}
- }else if(film&&header->parentWidget()!=column){
-  columnBox->insertWidget(columnBox->indexOf(strip_),header);header->show();
- }else if(!film&&header->parentWidget()!=content){
-  static_cast<QVBoxLayout*>(content->layout())->insertWidget(0,header);header->show();
- }
+ // The controls belong to historyContent above the splitter. Changing the
+ // browser or opening compact details never moves them between layouts.
  grid_->setChecked(grid);findChild<QToolButton*>("historyListMode")->setChecked(!grid&&!film);
  if(film&&!table_->selectionModel()->hasSelection()&&model_->rowCount())table_->setCurrentIndex(model_->index(0));
  if(table_->currentIndex().isValid())(film?static_cast<QListView*>(strip_):table_)->scrollTo(table_->currentIndex());
@@ -1630,15 +1627,7 @@ void HistoryWindow::updateInspectorLayout(){if(!split_)return;updateFooterLayout
   box->setContentsMargins(margin,margin,margin,margin);box->setSpacing(space(Theme::silver()?Space::m:Space::s));
  }
  // Hide the old navigation before showing its replacement; Qt otherwise grows the window briefly.
- split_->setStretchFactor(0,1);split_->setStretchFactor(1,0);detailsBack_->setText(detailsFromGallery_?strings::history::window::back_to_gallery():strings::history::window::back_to_list());detailsBack_->setToolTip(detailsFromGallery_?strings::history::window::back_to_gallery_esc():strings::history::window::back_to_list_esc());if(!back)detailsBack_->hide();if(back)detailsBack_->show();const bool wasDetails=findChild<QWidget*>("historyListColumn")->isHidden();
- if((Theme::silver()||filmMode_)&&details!=wasDetails){
-  auto* header=findChild<QWidget*>("historyHeader");
-  auto* column=findChild<QWidget*>("historyListColumn");auto* box=static_cast<QVBoxLayout*>(column->layout());
-  if(details)static_cast<QVBoxLayout*>(findChild<QWidget*>("historyContent")->layout())->insertWidget(0,header);
-  else if(Theme::silver())box->addWidget(header);
-  else box->insertWidget(box->indexOf(strip_),header);
-  header->show();
- }
+ split_->setStretchFactor(0,1);split_->setStretchFactor(1,0);detailsBack_->setText(detailsFromGallery_?strings::history::window::back_to_gallery():strings::history::window::back_to_list());detailsBack_->setToolTip(detailsFromGallery_?strings::history::window::back_to_gallery_esc():strings::history::window::back_to_list_esc());if(!back)detailsBack_->hide();if(back)detailsBack_->show();
  const bool showingFilm=filmMode_&&model_->rowCount()>0;
  if(Theme::silver()&&(!showingFilm||details))status_->setProperty("feedbackArea",QRect{});
  const bool initialFocus=showingFilm&&strip_->isHidden()&&isVisible()&&!window()->focusWidget();
@@ -2075,7 +2064,7 @@ void HistoryWindow::updateActions(){
  }
  bool first=true;for(auto* widget:row){const bool flush=Theme::silver()?widget->property("silverFirstColumn").toBool():first&&!widget->isHidden();if(shown&&widget->property("uiFlush").toBool()!=flush){widget->setProperty("uiFlush",flush);QEvent changed(QEvent::StyleChange);QCoreApplication::sendEvent(widget,&changed);widget->updateGeometry();widget->update();}if(!widget->isHidden())first=false;}browserAction_->setVisible(!first);QCoreApplication::postEvent(browserAction_,new QEvent(QEvent::LayoutRequest));int position=0;if(!browserAction_->isHidden())actions_->addWidget(browserAction_,position++,0);
  for(auto* button:{share_,revoke_,inspectLink_,cancel_})if(!button->isHidden())actions_->addWidget(button,position++,0,Qt::AlignLeft);
- findChild<QWidget*>("historyLinkRule")->setVisible(!link_->parentWidget()->isHidden());updateInspectorLayout();
+ updateInspectorLayout();
 }
 void HistoryWindow::openBrowser(const QString& url){
  browserFeedback_->hide();const auto selection=selectionRequest_;host::openLink(QUrl(url),[g=QPointer<HistoryWindow>(this),selection](const QJsonObject& result){if(!g||g->selectionRequest_!=selection)return;if(!result["opened"].toBool()){g->browserFeedback_->setText(strings::history::window::couldnt_open_the_browser_copy());g->browserFeedback_->show();if(g->inspectorScroll_->isHidden())g->localError("share_link","browser_unavailable",g->browserFeedback_->text(),g->currentDetail_.value("id").toString());}});
@@ -2334,7 +2323,8 @@ void HistoryWindow::updateStage(){
  linkBar->setProperty("standalone",standalone);copy_->setProperty("standalone",standalone);
  if(!data.isEmpty())link_->setVisible(!secret&&data.value("linkAvailable").toBool());
  consequence_->setText(message);
- consequence_->setVisible((Theme::silver()||filmMode_)&&!message.isEmpty());
+ consequence_->setVisible(silver&&!message.isEmpty());
+ findChild<QWidget*>("historyLinkRule")->setVisible(!linkBar->isHidden()||!consequence_->isHidden()||secret);
  const int count=table_->selectionModel()->selectedRows().size();
  const auto* picture=static_cast<HistoryPreview*>(preview_);
  const auto hint=!count?labels::stage_empty():count>1?labels::stage_selection():
@@ -2459,22 +2449,13 @@ bool HistoryWindow::expandPreview(){
   emit viewStateChanged();
   return true;
  }
- // dialog-frame: the expanded preview is a resizable viewer window, not a question.
- class Viewer final:public QDialog {
- public:
-  using QDialog::QDialog;
-  void paintEvent(QPaintEvent* event)override{
-   QDialog::paintEvent(event);
-   if(!Ui::WindowHeader::customFrame())return;
-   QPainter p(this);p.setPen(Theme::current().borderStrong);p.drawRect(rect().adjusted(0,0,-1,-1));
-  }
- };
- auto* dialog=new Viewer(this);expandedPreview_=dialog;dialog->setObjectName("historyExpandedPreview");dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setWindowTitle(putgd::strings::core::window::title(strings::history::window::preview_title(currentDetail_.value("name").toString())));dialog->setWindowModality(Qt::WindowModal);Ui::styleWindow(*dialog);
- auto* frame=new QVBoxLayout(dialog);frame->setContentsMargins(0,0,0,0);frame->setSpacing(0);
- auto* header=Ui::WindowHeader::install(dialog,frame,nullptr,Ui::WindowHeader::Density::Compact);
- if(Ui::WindowHeader::customFrame())frame->setContentsMargins(1,1,1,1);
- header->setDocument(strings::history::window::preview_title(currentDetail_["name"].toString()));
- auto* box=new QVBoxLayout;frame->addLayout(box,1);box->setContentsMargins(space(Space::l),space(Space::l),space(Space::l),space(Space::l));box->setSpacing(space(Space::m));
+ auto* dialog=new Ui::ViewerDialog(this,strings::history::window::preview_title(currentDetail_["name"].toString()));
+ expandedPreview_=dialog;
+ dialog->setObjectName("historyExpandedPreview");
+ dialog->setAttribute(Qt::WA_DeleteOnClose);
+ dialog->setWindowModality(Qt::WindowModal);
+ auto* header=dialog->header();
+ auto* box=dialog->contentLayout();
  auto* picture=new HistoryPreview(dialog);picture->setObjectName("historyExpandedImage");picture->setAccessibleName(strings::history::window::expanded_preview_of(currentDetail_.value("name").toString()));picture->setAlignment(Qt::AlignCenter);picture->setMinimumSize(120,120);picture->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Ignored);Ui::role(picture,"well");picture->setImage(source->image,source->recording);box->addWidget(picture,1);
  auto* close=new QPushButton(strings::history::window::close_preview(),dialog);close->setObjectName("closeHistoryPreview");close->setVisible(!Ui::WindowHeader::customFrame());close->setDefault(!close->isHidden());box->addWidget(close,0,Qt::AlignRight);connect(close,&QPushButton::clicked,dialog,&QDialog::accept);
  const QPointer<QWidget> returnFocus=preview_;connect(dialog,&QDialog::finished,this,[this,returnFocus]{QTimer::singleShot(0,this,[this,returnFocus]{if(!isVisible())return;auto* target=returnFocus&&returnFocus->isVisible()?returnFocus.data():preview_;if(target->isVisible()){window()->activateWindow();target->setFocus(Qt::OtherFocusReason);}});emit viewStateChanged();});
@@ -2684,11 +2665,9 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
  auto* scroll=new QScrollArea(dialog);scroll->setObjectName("deleteConfirmationTargets");scroll->setAccessibleName(strings::history::deletion::targets_name());scroll->setWidget(list);scroll->setWidgetResizable(true);scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);scroll->setFrameShape(QFrame::NoFrame);Ui::transparentView(scroll);
  scroll->setMinimumHeight(0);box->addWidget(Ui::rule(dialog));box->addWidget(scroll,1);box->addWidget(Ui::rule(dialog));
  auto* toggle=new QToolButton(dialog);toggle->setObjectName("deleteConfirmationDetailsExpanded");toggle->setText(strings::history::deletion::technical());Ui::disclosure(toggle);toggle->setProperty("uiFlush",true);toggle->setAccessibleName(strings::history::deletion::technical_name());box->addWidget(toggle,0,Qt::AlignLeft);
- // dialog-frame: the receipt is a resizable text viewer beside the confirmation.
- auto* detailsDialog=new QDialog(dialog);detailsDialog->setWindowTitle(putgd::strings::core::window::title(strings::history::deletion::technical_title()));Ui::styleWindow(*detailsDialog);
- auto* receiptFrame=new QVBoxLayout(detailsDialog);receiptFrame->setContentsMargins(0,0,0,0);receiptFrame->setSpacing(0);
- Ui::WindowHeader::install(detailsDialog,receiptFrame,nullptr,Ui::WindowHeader::Density::Compact)->setDocument(strings::history::deletion::technical_title());
- auto* detailsBox=new QVBoxLayout;receiptFrame->addLayout(detailsBox,1);auto* details=new QPlainTextEdit(QString::fromUtf8(QJsonDocument(preparation).toJson(QJsonDocument::Indented)),detailsDialog);details->setObjectName("deleteConfirmationDetails");details->setReadOnly(true);details->setLineWrapMode(QPlainTextEdit::NoWrap);Ui::role(details,"diagnostics");details->setAccessibleName(strings::history::deletion::receipt_name());detailsBox->addWidget(details);auto* copyDetails=new QPushButton(strings::history::deletion::copy_technical(),detailsDialog);copyDetails->setObjectName("copyDeletionTechnicalDetails");detailsBox->addWidget(copyDetails);QObject::connect(copyDetails,&QPushButton::clicked,details,[details]{QApplication::clipboard()->setText(details->toPlainText());});detailsDialog->resize(Ui::scaled(520),Ui::scaled(320));
+ auto* detailsDialog=new Ui::ViewerDialog(dialog,strings::history::deletion::technical_title());
+ auto* detailsBox=detailsDialog->contentLayout();
+ auto* details=new QPlainTextEdit(QString::fromUtf8(QJsonDocument(preparation).toJson(QJsonDocument::Indented)),detailsDialog);details->setObjectName("deleteConfirmationDetails");details->setReadOnly(true);details->setLineWrapMode(QPlainTextEdit::NoWrap);Ui::role(details,"diagnostics");details->setAccessibleName(strings::history::deletion::receipt_name());detailsBox->addWidget(details);auto* copyDetails=new QPushButton(strings::history::deletion::copy_technical(),detailsDialog);copyDetails->setObjectName("copyDeletionTechnicalDetails");detailsBox->addWidget(copyDetails);QObject::connect(copyDetails,&QPushButton::clicked,details,[details]{QApplication::clipboard()->setText(details->toPlainText());});detailsDialog->resize(Ui::scaled(520),Ui::scaled(320));
  QObject::connect(toggle,&QToolButton::toggled,detailsDialog,[detailsDialog](bool on){detailsDialog->setVisible(on);});QObject::connect(detailsDialog,&QDialog::finished,toggle,[toggle]{
   toggle->setChecked(false);
   QTimer::singleShot(0,toggle,[toggle]{
@@ -2797,7 +2776,7 @@ QJsonObject HistoryWindow::saveViewState()const{
 }
 bool HistoryWindow::restoreViewState(const QJsonObject& state){
  if(validateUiState({{"schemaVersion",1},{"history",state}}))return false;
- const QSignalBlocker stateSignals(this);savedPath_=state["savedPath"].toString();savedFolderResult_={};updateSavedCopy();searchTimer_->stop();const auto box=state["geometry"].toArray();setGeometry(box[0].toInt(),box[1].toInt(),box[2].toInt(),box[3].toInt());const auto f=state["filters"].toObject();findChild<QLineEdit*>("historySearch")->setText(f["search"].toString());for(const auto& key:QStringList{"from","to","mime","profileId","uploadStatus","localStatus","remoteStatus"})findChild<QLineEdit*>("historyFilter"+key)->setText(f[key].toString());allFilters_->setChecked(state["filtersExpanded"].toBool());detailsWanted_=!state.contains("detailsWanted")||state["detailsWanted"].toBool();findChild<QToolButton*>("historyManagementExpanded")->setChecked(false);findChild<QToolButton*>("historyReceiptExpanded")->setChecked(state["receiptExpanded"].toBool());const bool film=state["filmstrip"].toBool(Theme::silver()&&!state.contains("gridMode"));
+ const QSignalBlocker stateSignals(this);savedPath_=state["savedPath"].toString();savedFolderResult_={};updateSavedCopy();searchTimer_->stop();const auto box=state["geometry"].toArray();setGeometry(box[0].toInt(),box[1].toInt(),box[2].toInt(),box[3].toInt());const auto f=state["filters"].toObject();findChild<QLineEdit*>("historySearch")->setText(f["search"].toString());for(const auto& key:QStringList{"from","to","mime","profileId","uploadStatus","localStatus","remoteStatus"})findChild<QLineEdit*>("historyFilter"+key)->setText(f[key].toString());allFilters_->setChecked(state["filtersExpanded"].toBool());detailsWanted_=!state.contains("detailsWanted")||state["detailsWanted"].toBool();findChild<QToolButton*>("historyManagementExpanded")->setChecked(false);findChild<QToolButton*>("historyReceiptExpanded")->setChecked(state["receiptExpanded"].toBool());const bool film=state["filmstrip"].toBool();
  setGridMode(!film&&(state["gridMode"].toBool()||(state["detailsFromGallery"].toBool()&&state["detailsOpen"].toBool())),film);detailsFromGallery_=state["detailsFromGallery"].toBool();restoreDetailsOpen_=state["detailsOpen"].toBool();galleryScroll_=state["galleryScroll"].toInt();listScroll_=state["listScroll"].toInt();restoreScroll_=true;showCancelled_->setChecked(state["showCancelled"].toBool());restoreSelection_.clear();for(auto id:state["selectedIds"].toArray())restoreSelection_.append(id.toString());selectedItemId_=state["selectedItemId"].toString();restoringSelection_=true;deletionId_=state["deletionId"].toString();if(!deletionId_.isEmpty()){deletionTimer_->start();pollDeletion();}sharingId_=state["sharingId"].toString();sharingStopped_=false;sharingFeedback_.clear();sharingTimer_->stop();if(!sharingId_.isEmpty()){sharingTimer_->start();pollSharing();}
  const auto data=state["query"].toObject();UiHistoryQuery q;q.limit=data["limit"].toInt(50);q.offset=data["offset"].toInt();q.search=data["search"].toString();q.category=data["category"].toString();q.mime=data["mime"].toString();q.profileId=data["profileId"].toString();q.uploadStatus=data["uploadStatus"].toString();q.localStatus=data["localStatus"].toString();q.remoteStatus=data["remoteStatus"].toString();q.from=data["from"].toString();q.to=data["to"].toString();{restoringCategory_=true;int row=0;for(int i=0;i<categories_->count();++i)if(categories_->item(i)->data(Qt::UserRole).toString()==q.category)row=i;categories_->setCurrentRow(q.category.isEmpty()&&f["uploadStatus"]=="failed"?5:row);restoringCategory_=false;}if(data["search"]!=f["search"]||data["mime"]!=f["mime"]||data["profileId"]!=f["profileId"]||data["uploadStatus"]!=f["uploadStatus"]||data["localStatus"]!=f["localStatus"]||data["remoteStatus"]!=f["remoteStatus"]||data["from"]!=f["from"]||data["to"]!=f["to"])q.offset=0;q.search=f["search"].toString();q.mime=f["mime"].toString();q.profileId=f["profileId"].toString();q.uploadStatus=f["uploadStatus"].toString();q.localStatus=f["localStatus"].toString();q.remoteStatus=f["remoteStatus"].toString();q.from=f["from"].toString();q.to=f["to"].toString();searchTimer_->stop();updateHeading();model_->setQuery(q);return true;
 }
@@ -2864,7 +2843,7 @@ void HistoryWindow::command(const QJsonObject& params,std::function<void(Error,Q
   setFilter(key,action=="setFilter"?params["value"].toString():QString{});
  }
  else if(action=="showCategory"){const auto category=params["category"].toString();int row=0;for(int i=0;i<categories_->count();++i)if(categories_->item(i)->flags()!=Qt::NoItemFlags&&categories_->item(i)->data(Qt::UserRole).toString()==(category=="all"?QString{}:category)){row=i;break;}categories_->setCurrentRow(row);}
- else if(action=="setView"){setDetailsOpen(false);setGridMode(params["view"]=="gallery",params["view"]=="filmstrip");}
+ else if(action=="setView"){chooseView(params["view"].toString());}
  else if(action=="finishShareLink"){const auto rows=table_->selectionModel()->selectedRows();if(rows.size()!=1||!HistoryModel::finishShareLink(model_->record(rows.first().row()))){reply({"history_selection_invalid",strings::history::window::select_one_row_that_offers(),{}},historyState());return;}if(!finishShareLink()){reply({"history_busy",strings::history::window::wait_the_current_share_link(),{}},historyState());return;}}
  else if(action=="copySelectedLinks"){if(table_->selectionModel()->selectedRows().size()<2||selectedLinkIds().isEmpty()){reply({"history_selection_invalid",strings::history::window::select_two_more_rows_with(),{}},historyState());return;}copySelectedLinks();}
  // #2180: Copy as Markdown, from the row menu (one row) or the selection's menu (several).

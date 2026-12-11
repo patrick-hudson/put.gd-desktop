@@ -36,6 +36,12 @@ public:
     std::function<void(int)> step;
 protected:
     void keyPressEvent(QKeyEvent* e) override {
+        if ((e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) &&
+            !(e->modifiers() & ~Qt::KeypadModifier)) {
+            if (!e->isAutoRepeat()) click();
+            e->accept();
+            return;
+        }
         if (step && e->modifiers() == Qt::NoModifier && (e->key() == Qt::Key_Left || e->key() == Qt::Key_Right)) {
             step(e->key() == Qt::Key_Left ? -1 : 1);
             e->accept();
@@ -47,30 +53,30 @@ protected:
         const auto& t = Theme::current();
         QPainter painter(this);
         painter.fillRect(rect(), t.well);
-        painter.setPen(t.textSecondary);
-        if (image_.isNull()) {
-            painter.drawText(rect(), Qt::AlignCenter | Qt::TextWordWrap, message_);
-            return;
-        }
-        painter.setFont(Ui::font(Ui::Type::technical));
         const int pad = Ui::space(Ui::Space::l);
-        const int bar = painter.fontMetrics().height() + pad;
+        const auto caption = Ui::font(Ui::Type::technical);
+        const int bar = QFontMetrics(caption).height() + pad;
         const QRect room = rect().adjusted(pad, pad, -pad, -bar);
-        if (room.isEmpty()) return;
-        auto size = image_.size();
-        if (size.width() > room.width() || size.height() > room.height())
-            size.scale(room.size(), Qt::KeepAspectRatio);
-        QRect frame(QPoint(), size);
-        frame.moveCenter(room.center());
-        painter.setRenderHint(QPainter::SmoothPixmapTransform);
-        painter.drawImage(frame, image_);
+        if (!room.isEmpty() && image_.isNull()) {
+            painter.setPen(t.textSecondary);
+            painter.drawText(room, Qt::AlignCenter | Qt::TextWordWrap, message_);
+        } else if (!room.isEmpty()) {
+            auto size = image_.size();
+            if (size.width() > room.width() || size.height() > room.height())
+                size.scale(room.size(), Qt::KeepAspectRatio);
+            QRect frame(QPoint(), size);
+            frame.moveCenter(room.center());
+            painter.setRenderHint(QPainter::SmoothPixmapTransform);
+            painter.drawImage(frame, image_);
+        }
+        painter.setFont(caption);
         painter.setPen(t.textMuted);
         const QRect footer(pad, height() - bar, width() - pad * 2, bar);
         const auto help = property("expanded").toBool() ? strings::history::window::stage_return() : strings::history::window::stage_help();
-        const auto stored = stored_ ? strings::history::window::stored_preview() : QString{};
+        const auto stored = stored_ && !image_.isNull() ? strings::history::window::stored_preview() : QString{};
         const auto metrics = painter.fontMetrics();
         painter.drawText(footer, Qt::AlignLeft | Qt::AlignVCenter, metrics.elidedText(stored, Qt::ElideRight, footer.width()));
-        if (metrics.horizontalAdvance(stored) + pad + metrics.horizontalAdvance(help) <= footer.width())
+        if (isEnabled() && metrics.horizontalAdvance(stored) + pad + metrics.horizontalAdvance(help) <= footer.width())
             painter.drawText(footer, Qt::AlignRight | Qt::AlignVCenter, help);
         if (Ui::keyboardFocus(this)) Ui::paintRoundedBox(&painter, QRectF(rect()).adjusted(2,2,-2,-2), {}, t.accent, 5);
     }

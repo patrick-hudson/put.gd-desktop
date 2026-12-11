@@ -1,4 +1,5 @@
 #include "core/SettingsService.h"
+#include "core/SilverUi.h"
 #include "core/CommandText.h"
 #include "core/TextJobProtocol.h"
 #include "core/CpuShare.h"
@@ -117,6 +118,29 @@ private slots:
         preferences.remove("editorRecentColors");preferences["unlockCredentialsAtStartup"]="yes";doc["preferences"]=preferences;QVERIFY(putgd::Settings::validate(doc,validator));
     }
     // #1937: Unhinged mode is off unless set, and with it off every share is today's.
+    void silverUiIsOptInAndAnExplicitEnvironmentWins() {
+        auto doc=putgd::Settings::developmentTemplate();
+        const auto validator=[](const QString&,const QJsonObject&){return putgd::Error{};};
+        QVERIFY(!putgd::Settings::fromValidated(doc).silverUi);
+        auto preferences=doc["preferences"].toObject();
+        for(bool choice:{true,false}){
+            preferences["silverUi"]=choice;
+            doc["preferences"]=preferences;
+            QVERIFY(!putgd::Settings::validate(doc,validator));
+            const auto saved=putgd::Settings::fromValidated(doc).silverUi;
+            QCOMPARE(saved,choice);
+            QCOMPARE(putgd::silverui::resolve(saved,{}),choice);
+            QCOMPARE(putgd::silverui::resolve(saved,"invalid"),choice);
+            QVERIFY(putgd::silverui::resolve(saved,"1"));
+            QVERIFY(!putgd::silverui::resolve(saved,"0"));
+        }
+        for(const auto& bad:{QJsonValue(1),QJsonValue("true"),QJsonValue(QJsonValue::Null)}){
+            preferences["silverUi"]=bad;
+            doc["preferences"]=preferences;
+            QCOMPARE(putgd::Settings::validate(doc,validator).details["path"].toString(),QString("/preferences/silverUi"));
+        }
+    }
+
     void unhingedModeIsOffByDefaultAndLiftsEachCpuShare() {
         auto doc=putgd::Settings::developmentTemplate();auto validator=[](const QString&,const QJsonObject&){return putgd::Error{};};
         QVERIFY(!doc["preferences"].toObject().contains("unhingedMode"));QVERIFY(!putgd::Settings::fromValidated(doc).unhingedMode);
