@@ -54,6 +54,7 @@ public:
     void setEdit(const RecordingEdit&);
     // A pointer drag (scrub, select or an edge) is in progress.
     bool dragging() const { return drag_ != Drag::None; }
+    void cancelDrag();
     void setPlayhead(qint64 sourceUs);
     qint64 duration() const { return duration_; }
     qint64 playhead() const { return playhead_; }
@@ -284,7 +285,6 @@ private:
     // Drags.
     void beginDrag(Drag, const QString& id, QPointF pos);
     void updateDrag(QPointF pos, Qt::KeyboardModifiers);
-    void cancelDrag();
     void autoscrollTick();
     bool edgeDrag() const;
     qint64 snapToTargets(qint64 us, bool bypass, std::optional<qint64> second = std::nullopt);

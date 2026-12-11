@@ -1442,8 +1442,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     timelineDivider_->requestHeight = [this](int px) { setTimelineHeight(px); };
     timelineDivider_->stepLanes = [this](int delta) {
         if (!timeline_) return;
-        const int base = wantedTimelineHeight_ > 0 ? wantedTimelineHeight_ : timeline_->height();
-        setTimelineHeight(base + delta * timeline_->laneHeight());
+        setTimelineHeight(timeline_->height() + delta * timeline_->laneHeight());
     };
     timelineDivider_->toggleExpanded = [this] { toggleTimelineExpanded(); };
     timelineDivider_->collapseToMin = [this] { setTimelineHeight(minTimelineHeight()); };
@@ -2413,7 +2412,11 @@ void ReviewWindow::propose(const QJsonArray& commands) {
 void ReviewWindow::undoRedo(bool undo) {
     if (exporting_) return;
     // The first Ctrl+Z during a nudge not yet proposed takes back only the nudge (D6).
-    if (undo && view_->nudging()) { view_->cancelNudge(); return; }
+    // Redo also cancels any pending nudge so its 350 ms timer cannot overwrite the redone box.
+    if (view_->nudging()) {
+        view_->cancelNudge();
+        if (undo) return;
+    }
     if (undo ? !edit_.canUndo : !edit_.canRedo) return;
     stopPlayback();
     propose(QJsonArray{QJsonObject{{"op", undo ? "undo" : "redo"}}});
@@ -4270,8 +4273,7 @@ bool ReviewWindow::cancelDrags() {
     if (timelineDivider_ && timelineDivider_->dragging()) { timelineDivider_->cancelDrag(); return true; }
     if (view_->cancelGesture()) return true;
     if (!timeline_->dragging()) return false;
-    QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
-    QApplication::sendEvent(timeline_, &escape);
+    timeline_->cancelDrag();
     return true;
 }
 void ReviewWindow::stopPlaceWait() {
@@ -4624,7 +4626,8 @@ bool ReviewWindow::eventFilter(QObject* watched, QEvent* event) {
     // (the Edits list handles its own rows; a field keeps its own keys).
     if (event->type() == QEvent::KeyPress && (watched == view_ || watched == timeline_)) {
         const auto* key = static_cast<QKeyEvent*>(event);
-        if ((key->key() == Qt::Key_Delete || key->key() == Qt::Key_Backspace) && !(key->modifiers() & ~Qt::KeypadModifier) && !exporting_ && !view_->dragging()) {
+        if ((key->key() == Qt::Key_Delete || key->key() == Qt::Key_Backspace) && !(key->modifiers() & ~Qt::KeypadModifier) && !exporting_) {
+            if (view_->dragging() || timeline_->dragging() || (timelineDivider_ && timelineDivider_->dragging())) return true;
             if (timeSelection_ && !placing_) { cutSelection(); return true; }
             if (selectedMask()) { stopPlayback(); removeSelectedCover(); return true; }
             // Delete never restores a cut, and says so (W10).
@@ -4659,7 +4662,8 @@ void ReviewWindow::keyPressEvent(QKeyEvent* e) {
     case Qt::Key_V: if (plain) { cancelPlacement(); return; } break;
     // Delete / Backspace from any focus but a field (a row handles its own first, P14).
     case Qt::Key_Delete: case Qt::Key_Backspace:
-        if (plain && !view_->dragging()) {
+        if (plain) {
+            if (view_->dragging() || timeline_->dragging() || (timelineDivider_ && timelineDivider_->dragging())) return;
             if (timeSelection_ && !placing_) { cutSelection(); return; }
             if (selectedMask()) { stopPlayback(); removeSelectedCover(); return; }
             if (selectedKind_ == "cut") showNote(putgd::strings::record::review_window::doesnt_restore_a_cut_use(), 2000);

@@ -701,11 +701,23 @@ private slots:
         QCOMPARE(proposed(proposals)["op"].toString(), QString("removeMask"));
         QCOMPARE(window.inspect()["armed"].toString(), QString("solid"));
 
-        // Undo works directly while Redact is armed.
+        // Undo works directly while Redact is armed; Redo cancels a pending
+        // keyboard nudge so the 350 ms timer cannot overwrite the redone box.
         QVERIFY(window.drive({{"action", "undo"}}).code.isEmpty());
         QCOMPARE(proposals.size(), 5);
         QCOMPARE(proposed(proposals)["op"].toString(), QString("undo"));
         QCOMPARE(window.inspect()["armed"].toString(), QString("solid"));
+        edit.revision = 4;
+        edit.canRedo = true;
+        window.setEdit(edit, answer(5));
+        window.drive({{"action", "selectMask"}, {"maskId", "m1"}});
+        view->setFocus(Qt::TabFocusReason);
+        QTest::keyClick(view, Qt::Key_Right);  // starts pending 350 ms keyboard nudge
+        QVERIFY(window.drive({{"action", "redo"}}).code.isEmpty());
+        QCOMPARE(proposals.size(), 6);
+        QCOMPARE(proposed(proposals)["op"].toString(), QString("redo"));
+        QTest::qWait(450);
+        QCOMPARE(proposals.size(), 6);  // no delayed updateMask from cancelled nudge
 
         // Escape when not dragging exits placement mode back to Select.
         QTest::keyClick(&window, Qt::Key_Escape);
@@ -815,14 +827,54 @@ private slots:
         }
         for (int i = 1; i < bars.size(); ++i) QVERIFY2(bars[i].top() > bars[i - 1].bottom(), "lanes must not overlap");
 
-        // Hit-testing & edge-dragging on lane 4 (m5's right edge) proposes updateMask cleanly.
+        // Delete is blocked during active timeline and divider drags (even when Redact is armed).
+        window.drive({{"action", "armRedact"}});
+        window.drive({{"action", "selectMask"}, {"maskId", "m5"}});
         const QRect m5Bar = tl->coverBarRect("m5");
         const QPoint m5Right(m5Bar.right(), m5Bar.center().y());
+        QTest::mousePress(tl, Qt::LeftButton, {}, m5Right);
+        QMouseEvent tlMove(QEvent::MouseMove, QPointF(m5Right - QPoint(20, 0)), tl->mapToGlobal(QPointF(m5Right - QPoint(20, 0))), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(tl, &tlMove);
+        QVERIFY(tl->dragging());
+        QTest::keyClick(tl, Qt::Key_Delete);
+        QTest::keyClick(&window, Qt::Key_Delete);
+        QCOMPARE(proposals.size(), 0);
+        QTest::keyClick(&window, Qt::Key_Escape);
+        QVERIFY(!tl->dragging());
+        QMouseEvent tlRelease(QEvent::MouseButtonRelease, QPointF(m5Right - QPoint(20, 0)), tl->mapToGlobal(QPointF(m5Right - QPoint(20, 0))), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(tl, &tlRelease);
+
+        const QPoint divMid = divider->rect().center();
+        const QPointF divGlobal = divider->mapToGlobal(QPointF(divMid));
+        QMouseEvent divPress(QEvent::MouseButtonPress, QPointF(divMid), divGlobal, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(divider, &divPress);
+        QMouseEvent divMove(QEvent::MouseMove, QPointF(divMid) - QPointF(0, 12), divGlobal - QPointF(0, 12), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(divider, &divMove);
+        QTest::keyClick(divider, Qt::Key_Delete);
+        QTest::keyClick(&window, Qt::Key_Delete);
+        QCOMPARE(proposals.size(), 0);
+        QTest::keyClick(&window, Qt::Key_Escape);
+        QMouseEvent divRelease(QEvent::MouseButtonRelease, QPointF(divMid) - QPointF(0, 12), divGlobal - QPointF(0, 12), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(divider, &divRelease);
+        window.drive({{"action", "cancelPlacement"}});
+
+        // Hit-testing & edge-dragging on lane 4 (m5's right edge) proposes updateMask cleanly.
         drag(tl, m5Right, m5Right - QPoint(80, 0));
         QCOMPARE(proposals.size(), 1);
         QCOMPARE(proposed(proposals)["op"].toString(), QString("updateMask"));
         QCOMPARE(proposed(proposals)["maskId"].toString(), QString("m5"));
         QVERIFY(proposed(proposals)["mask"].toObject()["end"].toDouble() < double(duration));
+
+        // End followed by Down on the divider with 64 overlapping covers shrinks visibly on the first Down press.
+        edit.revision = 4;
+        edit.masks.clear();
+        for (int i = 0; i < 64; ++i) edit.masks.append(mask(QStringLiteral("c%1").arg(i + 1), "solid", 0, duration));
+        window.setEdit(edit);
+        divider->setFocus(Qt::TabFocusReason);
+        QTest::keyClick(divider, Qt::Key_End);
+        const int maxExpandedH = tl->height();
+        QTest::keyClick(divider, Qt::Key_Down);
+        QVERIFY2(tl->height() < maxExpandedH, qPrintable(QStringLiteral("expected Down after End to shrink from %1, got %2").arg(maxExpandedH).arg(tl->height())));
 
         // Shrinking the window clamps timeline height so the video stage stays >= 180 px.
         window.resize(1280, 560);
