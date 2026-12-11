@@ -110,11 +110,13 @@ QString withoutGeneratedValues(Fixture& f,const QString& id,QJsonObject operatio
   within(item,"artifact",[&](QJsonObject& a){
    // The journal is what inspect() reads too, so the artifact id must also be the v4 UUID ArtifactStore makes.
    if(generatedUuid(known.artifact.id))mask(a,"id",known.artifact.id);
-   QFile file(known.artifact.path);
-   if(file.open(QIODevice::ReadOnly)){const auto bytes=file.readAll();mask(a,"bytes",double(bytes.size()));mask(a,"sha256",QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex()));}
+   if(!known.artifact.path.isEmpty()){
+    QFile file(known.artifact.path);
+    if(file.open(QIODevice::ReadOnly)){const auto bytes=file.readAll();mask(a,"bytes",double(bytes.size()));mask(a,"sha256",QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex()));}
+   }
    mask(a,"previewPath",f.dir.filePath("data/artifacts/../previews/")+known.artifact.id+".png");
   });
-  mask(item,"publicationId",issued.publicationId);mask(item,"concurrencyToken",issued.concurrencyToken);
+  mask(item,"publicationId",issued.publicationId);mask(item,"concurrencyToken",issued.concurrencyToken);mask(item,"link",issued.directUrl);
   within(item,"objectReference",[&](QJsonObject& r){mask(r,"fileId",OpaqueProvider::fileId(known.candidate));});
   within(item,"receipt",[&](QJsonObject& r){
    mask(r,"publicationId",issued.publicationId);mask(r,"concurrencyToken",issued.concurrencyToken);mask(r,"directUrl",issued.directUrl);
@@ -180,6 +182,40 @@ private slots:
  void initTestCase(){
   QVERIFY(applyResidentAllocatorPolicy());
   if(!QFileInfo(QCoreApplication::applicationDirPath()+"/putgd-ocr").isExecutable())QSKIP("putgd-ocr is not built here");
+ }
+ // #1889: an issued v4 UUID link containing "1111" or "4111" is masked out of fixtureTextIn(),
+ // while an intentional leak in any field (or an unissued link) still fails the check.
+ void fixtureTextInMasksIssuedLinkButCatchesLeaks(){
+  Fixture f(page({"clean"}),false);PUTGD_TRY_VERIFY(f.operations->ready());
+  const QString opId=QStringLiteral("11114111-1111-4111-8111-111111114111");
+  const QString pubId=QStringLiteral("8b681111-4111-447a-8462-87962b784620");
+  const QString artId=QStringLiteral("d34b3e21-1111-4740-8a07-5ca3a5cdf1ea");
+  QVERIFY(generatedUuid(opId));QVERIFY(generatedUuid(pubId));QVERIFY(generatedUuid(artId));
+  const QString candidate=QStringLiteral("previewed.png");
+  const QString fileId=OpaqueProvider::fileId(candidate);
+  const QString directUrl=QStringLiteral("https://example.invalid/direct?file=")+pubId+QStringLiteral("#unrelated");
+  StorageReceipt issued;
+  issued.destination={"opaque","test",f.settings->revision(),{{"workspace","fixture-workspace"}},{{"mode","session"},{"reference",QJsonValue::Null}}};
+  issued.publicationId=pubId;issued.concurrencyToken=QStringLiteral("opaque-token!")+pubId;
+  issued.directUrl=directUrl;issued.objectReference={{"format",1},{"fileId",fileId},{"revisionId",QStringLiteral("opaque-version!")+pubId}};
+  {QMutexLocker lock(&f.provider->mutex);f.provider->objects.insert(fileId,issued);}
+  Operation op;op.id=opId;op.action=QStringLiteral("region");op.restore(OperationState::Completed);
+  op.settings=f.settings->snapshot();op.settingsRevision=f.settings->revision();
+  op.destination=issued.destination;
+  OperationItem item;item.artifact.id=artId;item.artifact.name=candidate;item.candidate=candidate;
+  item.publicationId=pubId;item.uploadStatus=QStringLiteral("uploaded");item.receipt=issued;item.objectReference={{"format",1},{"fileId",fileId}};
+  op.items.append(item);
+  {HistoryStore journal(f.operations->databasePath());QVERIFY(!journal.saveOperation(op));}
+  const auto clean=op.publicJson();
+  QCOMPARE(clean["items"].toArray()[0].toObject()["link"].toString(),directUrl);
+  {const auto leak=fixtureTextIn(f,opId,clean);QVERIFY2(leak.isEmpty(),qPrintable(leak));}
+  auto leakedNote=clean;leakedNote["note"]=QStringLiteral("Card 4111 1111 1111 1111");
+  QVERIFY(!fixtureTextIn(f,opId,leakedNote).isEmpty());
+  auto leakedKey=clean;leakedKey["note"]=QStringLiteral("AKIAIOSFODNN7EXAMPLE");
+  QVERIFY(!fixtureTextIn(f,opId,leakedKey).isEmpty());
+  auto unissuedLink=clean;auto items=unissuedLink["items"].toArray();auto first=items[0].toObject();
+  first["link"]=QStringLiteral("https://example.invalid/direct?file=1111");items[0]=first;unissuedLink["items"]=items;
+  QVERIFY(!fixtureTextIn(f,opId,unissuedLink).isEmpty());
  }
  // Nothing found: the upload goes ahead with no decision and no findings.
  void aCleanCaptureUploadsWithoutAsking(){
