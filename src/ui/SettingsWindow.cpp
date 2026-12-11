@@ -1098,7 +1098,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  auto* commandLine=section(general,putgd::strings::settings::settings_window::command_line(),putgd::strings::settings::settings_window::command_line_intro());
  commandLineTools_=new PreferenceCheck(putgd::strings::settings::settings_window::add_putgd_and_putgd_cli());commandLineTools_->setObjectName("commandLineTools");
  auto* commandLineRow=setting(commandLine,putgd::strings::settings::settings_window::command_line_tools(),commandLineTools_,"/preferences/commandLineTools");
- commandLineToolsStatus_=new PreferenceCaption({});commandLineToolsStatus_->setObjectName("commandLineToolsStatus");commandLineToolsStatus_->setWordWrap(true);Ui::role(commandLineToolsStatus_,"muted");qobject_cast<QVBoxLayout*>(commandLineRow->layout())->addWidget(commandLineToolsStatus_);commandLineToolsStatus_->hide();
+ commandLineToolsStatus_=new PreferenceCaption({});commandLineToolsStatus_->setObjectName("commandLineToolsStatus");commandLineToolsStatus_->setProperty("preferenceNote",true);commandLineToolsStatus_->setWordWrap(true);Ui::role(commandLineToolsStatus_,"muted");qobject_cast<QVBoxLayout*>(commandLineRow->layout())->addWidget(commandLineToolsStatus_);commandLineToolsStatus_->hide();
  commandLineTools_->setEnabled(appImage);
  commandLineSection_=PreferenceRows::sectionFor(commandLine);
  commandLineSection_->setVisible(appImage);
