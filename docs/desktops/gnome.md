@@ -228,9 +228,11 @@ Recording protocol 1 (`recordingVersion: 1` in `Hello`) serves screen
 recording, which must not show its own surfaces on GNOME. `SelectArea(id)`
 runs the same St selector as a region screenshot and answers only the
 logical rectangle (no capture); `Release(id)` cancels it. `ShowRecordingFrame`
-takes `{rect, kind, state: ready|recording|paused, pid}` and draws the ready
-ring and, while recording or paused, dim strips as non-reactive Shell actors
-outside the rectangle, and moves the recording helper's control bar (window
+takes `{rect, kind, state: ready|recording|paused, pid}` and draws the bounds
+ring and, from `ready` through `recording` and `paused` (scrolling capture
+frames with `beat: true` keep their own `ready` behavior), dim strips with a
+hole for the bar as non-reactive Shell actors outside the rectangle, and moves
+the recording helper's control bar (window
 title `put.gd recording controls`) out of the rectangle with
 `move_frame`/`make_above`. The bar is accepted only when its process's parent
 (from `/proc/PID/stat`) is the authenticated resident, so a request cannot move

@@ -319,14 +319,15 @@ share was ever opened.
 open selector of either kind as a drag would; `recording.cancel` closes it.
 
 The **ready ring** (3 px white, dark hairline, just outside the rectangle),
-the **dimming** of everything else while recording or paused and the
-**control bar** follow the X11 rules where the compositor allows them:
+the **dimming** of everything outside from `ready` through `recording` and
+`paused` and the **control bar** follow the X11 rules where the compositor
+allows them:
 
 - KDE: the ring and the dim strips are input-transparent overlay layer
   surfaces (split per output). KWin stacks overlay surfaces in the order they
-  map and `raise()` doesn't reorder them, so the strips are created clear
-  with the ready ring, before the bar, and Record only darkens them; strips
-  mapped at Record covered the bar until #127. The bar is an overlay layer surface placed
+  map and `raise()` doesn't reorder them, so the dim strips map first, then the
+  ring, then the control bar; both the outline and the controls stay bright
+  above the dim from `ready` through `recording` and `paused` (#127, #2521). The bar is an overlay layer surface placed
   by the X11 rules: below the rectangle, else above it, else at the top or
   bottom of another output, else inside its bottom-right corner, where it
   collapses to the handle from Record on, and placed again on its output when
@@ -338,13 +339,16 @@ the **dimming** of everything else while recording or paused and the
   D-Bus); KWin 6.3 does not, and the portal path never does.
 - GNOME: once the helper reports `overlayPlacement: compositor`, the resident
   calls the extension's `ShowRecordingFrame {rect, kind, state, pid}`: the
-  Shell draws the ring and, while recording or paused, dim strips with a hole
-  for the bar as non-reactive actors outside the area, and moves the helper's
+  Shell draws the ring and, from `ready` through `recording` and `paused`, dim
+  strips with a hole for the bar as non-reactive actors outside the area
+  (scrolling capture frames with `beat: true` keep their own `ready` behavior),
+  and moves the helper's
   bar window (title `put.gd recording controls`, accepted only when its
   process is a direct child of the authenticated resident) below or above
   the area, onto another monitor, or, failing all, inside the corner. The
   extension follows the bar window's size changes and places it again with
-  that first decision, so a widened bar stays on its monitor. A bar left
+  that first decision, so a widened bar stays on its monitor and its cutout
+  follows. A bar left
   inside makes the resident report `handle` and send the helper
   `overlay {handle: true}`: from Record on the bar is the dot-and-Stop handle,
   which the extension keeps in the corner.
