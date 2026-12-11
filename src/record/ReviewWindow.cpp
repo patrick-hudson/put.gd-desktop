@@ -3872,6 +3872,7 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
         return done();
     }
     if (action == "dismissStatus") {
+        if (message_.text.isEmpty() && !noticeBand_->isHidden()) setNotice({});
         message_ = {};  // the upload notice stays until Upload is pressed again
         if (adviceDialog_) { adviceDialog_->close(); adviceDialog_.clear(); }
         refreshAll();

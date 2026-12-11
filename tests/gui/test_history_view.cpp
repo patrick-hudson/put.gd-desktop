@@ -2,6 +2,7 @@
 // confirmed targets. Layout, copy and view states are left to acceptance and
 // the rendered catalog, except a layout that puts a control out of reach.
 #include <QSplitter>
+#include <QVBoxLayout>
 #include <QAccessible>
 #include <QDateTime>
 #include <QJsonDocument>
@@ -54,6 +55,28 @@ class HistoryGui:public QObject {
  static QDialog* deletionDialog(){for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QDialog*>(widget);dialog&&dialog->isVisible()&&dialog->objectName()=="confirmAction"&&dialog->windowTitle()=="Delete from destination — put.gd")return dialog;return nullptr;}
  static void selectRow(QListView* view,int row){view->selectionModel()->select(view->model()->index(row,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);view->setCurrentIndex(view->model()->index(row,0));}
 private slots:
+ void feedbackDoesNotMoveTheWorkArea(){
+  QWidget area;
+  area.resize(720,460);
+  auto* box=new QVBoxLayout(&area);
+  auto* work=new QPushButton(&area);
+  box->addWidget(work);
+  auto* message=Ui::floatingFeedback(&area);
+  area.show();
+  PUTGD_TRY_VERIFY(work->isVisible());
+  const auto position=work->geometry();
+  Ui::feedback(message,strings::history::window::stored_link_copied());
+  auto* dismiss=area.findChild<QToolButton*>("dismissFeedback");
+  PUTGD_TRY_VERIFY(dismiss&&dismiss->isVisible());
+  QCOMPARE(work->geometry(),position);
+  dismiss->click();
+  QVERIFY(!message->isVisible());
+  Ui::feedback(message,strings::history::window::stored_link_copied());
+  PUTGD_TRY_VERIFY(message->isVisible());
+  Ui::feedback(message,{});
+  QVERIFY(!message->isVisible());
+  QCOMPARE(work->geometry(),position);
+ }
  void filmstripKeepsSelectionAndVerifiesRetainedBytes(){
   QTemporaryDir d;SettingsService settings(d.filePath("config.json"));
   QVERIFY(settings.save(configuration(d.path(),true),{}));
@@ -95,9 +118,25 @@ private slots:
   PUTGD_TRY_COMPARE(view.historyState()["previewSource"].toString(),QString("thumbnail"));
   QCOMPARE(strip->currentIndex().row(),1);
   QTest::keyClick(strip,Qt::Key_Space);PUTGD_TRY_VERIFY(view.historyState()["previewExpanded"].toBool());
+  QVERIFY(!QApplication::activeModalWidget());
+  QVERIFY(!strip->isVisible());
+  auto* enlarged=view.findChild<QPushButton*>("historyEnlargedStage");
+  QVERIFY(enlarged&&enlarged->isVisible());
+  QTest::keyClick(enlarged,Qt::Key_Escape);
+  PUTGD_TRY_VERIFY(strip->isVisible()&&strip->hasFocus());
+  QCOMPARE(strip->currentIndex().row(),1);
+  QTest::keyClick(strip,Qt::Key_Space);
   view.command({{"action","closePreview"}},[](Error e,QJsonObject){QVERIFY(!e);});
+  QVERIFY(!view.historyState()["previewExpanded"].toBool());
   change("gallery");QCOMPARE(list->currentIndex().row(),1);
   change("list");QVERIFY(!strip->isVisible());QCOMPARE(list->currentIndex().row(),1);
+  PUTGD_TRY_VERIFY(view.historyState()["canExpandPreview"].toBool());
+  view.command({{"action","expandPreview"}},[](Error e,QJsonObject){QVERIFY(!e);});
+  auto* viewer=view.findChild<QDialog*>("historyExpandedPreview");
+  QVERIFY(viewer&&viewer->isVisible());
+  QCOMPARE(viewer->windowFlags().testFlag(Qt::FramelessWindowHint),Ui::WindowHeader::customFrame());
+  QCOMPARE(viewer->findChildren<QWidget*>("documentName").size(),1);
+  QTest::keyClick(viewer,Qt::Key_Escape);
   change("filmstrip");QCOMPARE(strip->currentIndex().row(),1);
  }
 

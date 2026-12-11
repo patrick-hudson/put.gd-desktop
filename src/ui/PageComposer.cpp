@@ -469,6 +469,7 @@ PageComposer::PageComposer(UiSession& session,QWidget* parent):QWidget(parent,Qt
  notesScroll_=new QScrollArea(surface);notesScroll_->setObjectName("pageNotesScroll");notesScroll_->setFrameShape(QFrame::NoFrame);notesScroll_->setWidgetResizable(true);Ui::transparentView(notesScroll_);notesScroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
  notesBox_=new QWidget(notesScroll_);notesBox_->setObjectName("pageNotes");notesLayout_=new QVBoxLayout(notesBox_);notesLayout_->setContentsMargins(0,0,0,0);notesLayout_->setSpacing(space(Space::xs));notesScroll_->setWidget(notesBox_);notesBox_->setAutoFillBackground(false);notesScroll_->hide();
  surfaceBox->addWidget(notesScroll_);
+ if(Theme::silver())receipt_=Ui::floatingFeedback(surface);
  saveDelay_=new QTimer(this);saveDelay_->setSingleShot(true);saveDelay_->setInterval(400);connect(saveDelay_,&QTimer::timeout,this,[this]{save();});
  addingDelay_=new QTimer(this);addingDelay_->setSingleShot(true);addingDelay_->setInterval(400);connect(addingDelay_,&QTimer::timeout,this,[this]{if(adding_>0){addingShown_=true;updateLines();updateBand();}});
  markTimer_=new QTimer(this);markTimer_->setSingleShot(true);markTimer_->setInterval(2500);connect(markTimer_,&QTimer::timeout,this,[this]{marked_.clear();for(auto* row:rowWidgets_)row->setMarked(false);});
@@ -601,6 +602,7 @@ QString PageComposer::changedText(const Adopted& adopted,const QString& then)con
  return adopted.kept&&adopted.lost.isEmpty()?putgd::strings::ui::page_composer::changed_kept_then(then):putgd::strings::ui::page_composer::changed_then(then);
 }
 void PageComposer::showAdded(const QJsonObject& answer){
+ if(receipt_)Ui::feedback(receipt_,{});
  const int added=answer.value("added").toInt();
  // What the add left out, and what didn't fit, is said whatever draft the answer carries (#2280 Sol): History hands
  // these notices to the window, so nothing else tells the person their selection went in only in part.
@@ -631,7 +633,10 @@ void PageComposer::showAdded(const QJsonObject& answer){
   for(int i=0;i<int(rows.size());++i)(i<before?earlier_:fresh)<<rowIdOf(rows.at(i).toObject(),i);}
  int first=-1;addLines_.clear();marked_.clear();
  if(added>0){
-  Line line{putgd::strings::ui::page_composer::added_total(added,count)};if(!earlier_.isEmpty()){line.action="replaceEarlier";line.actionLabel=putgd::strings::ui::page_composer::replace_the_earlier_size(earlier_.size());}line.error=false;line.blocks=false;addLines_<<line;
+  Line line{putgd::strings::ui::page_composer::added_total(added,count)};if(!earlier_.isEmpty()){line.action="replaceEarlier";line.actionLabel=putgd::strings::ui::page_composer::replace_the_earlier_size(earlier_.size());}line.error=false;line.blocks=false;
+  // Partial adds and Replace are still actionable after the highlight fades.
+  if(receipt_&&line.action.isEmpty()&&notices.isEmpty())Ui::success(receipt_,line.text);
+  else addLines_<<line;
   const auto shown=draft_.value("rows").toArray();
   for(int i=0;i<count&&i<int(shown.size());++i)if(fresh.contains(rowIdOf(shown.at(i).toObject(),i))){if(first<0)first=i;marked_.insert(i);rowWidgets_[i]->setMarked(true);}if(live_)markTimer_->start();
  }
@@ -641,7 +646,7 @@ void PageComposer::showAdded(const QJsonObject& answer){
 }
 void PageComposer::showReturned(){status_=putgd::strings::ui::page_composer::nothing_was_shared();statusError_=false;load();updateLines();updateBand();}
 void PageComposer::setStatus(const QString& text,bool error){status_=text;statusError_=error;updateLines();updateBand();}
-void PageComposer::clearAddStatus(){addLines_.clear();status_.clear();lostCaptions_.clear();}
+void PageComposer::clearAddStatus(){if(receipt_)Ui::feedback(receipt_,{});addLines_.clear();status_.clear();lostCaptions_.clear();}
 void PageComposer::scrollToRow(int row){if(row>=0&&row<rowWidgets_.size()){list_->layout()->activate();scroll_->ensureWidgetVisible(rowWidgets_[row],0,Ui::scaled(24));}}
 void PageComposer::syncRows(){
  const auto rows=draft_.value("rows").toArray();

@@ -172,7 +172,7 @@ private:
  bool ask(const QString& topic,const QString& text,const QString& action);
  UiSession& session_;
  Ui::WindowHeader* header_=nullptr;QVBoxLayout* top_=nullptr;
- QLineEdit* title_=nullptr;QLabel* keeps_=nullptr;
+ QLineEdit* title_=nullptr;QLabel* keeps_=nullptr;QLabel* receipt_=nullptr;
  // "Unfinished album · not shared yet" and the header's Add images… (council 2026-12-02).
  QLabel* unfinished_=nullptr;QPushButton* addImages_=nullptr;void updateUnfinished();
  // Adds of images on their way (adding_), the last one's count, and whether "Adding N images…" shows yet.
