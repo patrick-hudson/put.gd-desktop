@@ -379,12 +379,13 @@ PUTGD_TEST_CRASH=putgd-ui:abort:2000 ./build/dev/putgd           # the UI helper
 PUTGD_TEST_CRASH=putgd-record:overflow:1000:worker ./build/dev/putgd   # a stack overflow on a recorder thread
 ```
 
-Configuring a release build with the trigger fails, and the package audits
-(`tools/releases/audit_native.py`, also run for AppImage via `validate_inventory`) reject
-any packaged binary that contains `PUTGD_TEST_CRASH` or any `BUILD_TESTING`-only test hook
-(`PUTGD_TESTING_HOOKS` / `PUTGD_ENABLE_UNVERIFIED_TEST_MODEL`: `PUTGD_TEST_FALSE_ALARM_DELAY_MS`,
-`PUTGD_RECORD_REVIEW_DELAY_MS`, `PUTGD_UPDATE_SYSTEM_ROOT`, `PUTGD_VERSION_COUNT_URL`,
-`--unverified-test-model`, as well as removed test/lab hooks). `tests/unit/test_crash_handler.cpp` crashes a child process
+Configuring a release build with the trigger fails (and tagged release builds refuse
+`BUILD_TESTING=ON`), and the package audits (`tools/releases/audit_native.py`, also run for
+AppImage via `validate_inventory`) reject any packaged executable, private runtime library
+or ELF file that contains `PUTGD_TEST_CRASH` or any listed `BUILD_TESTING`-only or removed
+test hook (`PUTGD_TESTING_HOOKS` / `PUTGD_ENABLE_UNVERIFIED_TEST_MODEL`:
+`PUTGD_TEST_FALSE_ALARM_DELAY_MS`, `PUTGD_RECORD_REVIEW_DELAY_MS`, `PUTGD_UPDATE_SYSTEM_ROOT`,
+`PUTGD_VERSION_COUNT_URL`, `--unverified-test-model`, as well as removed test/lab hooks). `tests/unit/test_crash_handler.cpp` crashes a child process
 with each path (file, stderr, a library loaded later, the trigger) and symbolizes
 its frames. It also overflows the main thread, a `std::thread`, a `QThread` and a
 thread that a dlopen'd library starts, and checks that every thread gets its
