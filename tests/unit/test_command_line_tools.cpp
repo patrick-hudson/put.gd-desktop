@@ -4,6 +4,7 @@
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <sys/stat.h>
 
 using namespace putgd;
 
@@ -83,6 +84,26 @@ private slots:
   QCOMPARE(res.state, QStringLiteral("conflict"));
   QVERIFY(QFileInfo(userCli).isSymLink());
   QCOMPARE(QFileInfo(userCli).symLinkTarget(), symlinkTarget);
+
+  // FIFO at a shim path must be rejected immediately without blocking and left untouched.
+  QVERIFY(QFile::remove(userCli));
+  QCOMPARE(::mkfifo(QFile::encodeName(userCli).constData(), 0600), 0);
+  res = CommandLineTools::apply(ctx);
+  QCOMPARE(res.state, QStringLiteral("conflict"));
+  struct stat fifoStat{};
+  QCOMPARE(::lstat(QFile::encodeName(userCli).constData(), &fifoStat), 0);
+  QVERIFY(S_ISFIFO(fifoStat.st_mode));
+
+  // FIFO at the ownership-record path must also never block readRecord or writeFileAtomic.
+  QVERIFY(QFile::remove(userCli));
+  const auto record = CommandLineTools::recordPath(dataRoot);
+  QVERIFY(QDir().mkpath(QFileInfo(record).path()));
+  QFile::remove(record);
+  QCOMPARE(::mkfifo(QFile::encodeName(record).constData(), 0600), 0);
+  res = CommandLineTools::apply(ctx);
+  QCOMPARE(res.state, QStringLiteral("error"));
+  QCOMPARE(::lstat(QFile::encodeName(record).constData(), &fifoStat), 0);
+  QVERIFY(S_ISFIFO(fifoStat.st_mode));
  }
 
  void nativeInstallBacksOffAndRetiresManagedShims() {

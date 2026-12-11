@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <cerrno>
+#include <cstdio>
 
 namespace putgd {
 namespace {
@@ -62,7 +63,7 @@ Identity inspectPath(const QString& path) {
 QByteArray readSmallRegular(const QString& path, bool* ok = nullptr) {
  if (ok) *ok = false;
  const auto encoded = QFile::encodeName(path);
- const int fd = ::open(encoded.constData(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+ const int fd = ::open(encoded.constData(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
  if (fd < 0) return {};
  struct stat s{};
  if (::fstat(fd, &s) != 0 || !S_ISREG(s.st_mode) || s.st_uid != ::getuid() ||
@@ -232,17 +233,13 @@ bool writeFileAtomic(const QString& path, const QByteArray& bytes, mode_t mode,
    return false;
   }
   if (linkErr == EPERM || linkErr == EOPNOTSUPP || linkErr == ENOSYS) {
-   struct stat cur{};
-   if (::fstatat(dirfd, leafBytes.constData(), &cur, AT_SYMLINK_NOFOLLOW) == 0) {
-    if (conflict) *conflict = true;
-    ::unlinkat(dirfd, tmpName.constData(), 0);
-    ::close(dirfd);
-    return false;
-   }
-   if (errno == ENOENT && ::renameat(dirfd, tmpName.constData(), dirfd, leafBytes.constData()) == 0) {
+#ifdef RENAME_NOREPLACE
+   if (::renameat2(dirfd, tmpName.constData(), dirfd, leafBytes.constData(), RENAME_NOREPLACE) == 0) {
     ::close(dirfd);
     return true;
    }
+   if (errno == EEXIST && conflict) *conflict = true;
+#endif
   }
   ::unlinkat(dirfd, tmpName.constData(), 0);
   ::close(dirfd);
