@@ -173,7 +173,7 @@ QWidget* UiApplicationController::view(const QString& name){
     auto* history=main_->history();
     if(!saved_.contains("history")){
      const auto mode=layout->value("view").toString();
-     if(mode=="gallery"||mode=="filmstrip")history->command({{"action","setView"},{"view",mode}},[](Error,QJsonObject){});
+     if(mode=="gallery"||mode=="filmstrip")history->chooseView(mode);
     }
     connect(history,&HistoryWindow::viewChosen,layout,[layout](const QString& mode){layout->setValue("view",mode);});
    }

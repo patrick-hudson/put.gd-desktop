@@ -34,6 +34,7 @@ public:HistoryWindow(UiSession&,QWidget* parent=nullptr);void refresh();QJsonObj
  // savedCopyVisible alongside the page state (historyState).
  void command(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  QJsonObject historyState()const;
+ void chooseView(const QString& mode);
  // history.qr show (#1428): the resident refreshed the link and asks for its
  // window; params historyId, url. The reply is the window's state.
  void showQrCode(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
@@ -104,7 +105,6 @@ private:
  // #190: ask the resident for a selected image's or video's missing preview,
  // once the selection has settled, one request at a time.
  void requestPreview();bool previewMissing(const QJsonObject& detail)const;
- void chooseView(const QString& mode);
  void updateSummary();void updateInspectorLayout();void setGridMode(bool,bool film=false);
  void updateStage();
  bool filmMode_=false,storedPreview_=true;

@@ -1634,7 +1634,9 @@ void HistoryWindow::updateInspectorLayout(){if(!split_)return;updateFooterLayout
  list_->setVisible(!details&&!showingFilm);stage_->setVisible(showingFilm);strip_->setVisible(showingFilm);
  if(initialFocus)strip_->setFocus(Qt::OtherFocusReason);
  updateStage();
- findChild<QWidget*>("historyListColumn")->setVisible(!details);
+ auto* listColumn=findChild<QWidget*>("historyListColumn");
+ const bool wasDetails=listColumn->isHidden();
+ listColumn->setVisible(!details);
  // The wide list shows details whenever they are wanted and something is selected;
  // the gallery and the compact window open them on request.
  const bool shown=selected>0&&(compact_?details:gallery?detailsOpen_:detailsWanted_);
