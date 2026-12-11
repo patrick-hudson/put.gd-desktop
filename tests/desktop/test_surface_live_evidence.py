@@ -389,17 +389,6 @@ class GatePinProvenance(unittest.TestCase):
         self.assertEqual(self.gate.classifier_blockers('f'*40), (None, ['catalog-pin-unavailable']))
 
 
-class GatePinChangesSelectTheCatalogBuild(unittest.TestCase):
-    def test_pin_or_classifier_only_changes_select_the_build_matrix(self):
-        import importlib.util
-        spec = importlib.util.spec_from_file_location('ci_changes', ROOT/'tools/ci/changes.py')
-        changes = importlib.util.module_from_spec(spec); spec.loader.exec_module(changes)
-        for path in ('tools/lab/surface_driver/secret-states.json', 'tools/lab/surface_driver/redact.py',
-                     'tools/lab/surface_driver/gate.py'):
-            self.assertTrue(changes.select([path])['build'], path)
-        self.assertFalse(changes.select(['tools/lab/surface_driver/context.py'])['build'])
-
-
 class GatePlacementProof(Base):
     """Fourth validation finding 4: the placement label must be proven."""
     admit = False

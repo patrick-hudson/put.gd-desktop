@@ -173,7 +173,10 @@ class Workflows(unittest.TestCase):
         self.assertIn('artifact-ids: ${{ needs.plan.outputs.package_artifact_ids }}', publish)
         self.assertIn('artifact-ids: ${{ needs.plan.outputs.sources_artifact_id }}', publish)
         self.assertNotIn('pattern:', publish.split('Download the push-CI run', 1)[1])
-        self.assertIn("if: ${{ !cancelled() && needs.publish.result == 'success' }}", job(nightly, 'surface-map'))
+        self.assertIn("if: ${{ !cancelled() && needs.publish.result == 'success' && needs.ui-catalog.result == 'success' }}",
+                      job(nightly, 'surface-map'))
+        self.assertIn("if: needs.plan.outputs.skip == 'false'", job(nightly, 'ui-catalog'))
+        self.assertNotIn('ui-catalog', publish.split('runs-on:', 1)[0])
         notify = publish.split('- name: Notify put.gd-site\n', 1)[1].split('      - name:', 1)[0]
         self.assertIn('SITE_DISPATCH_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}', notify)
         self.assertIn('if [ -z "$SITE_DISPATCH_TOKEN" ]', notify)

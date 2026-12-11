@@ -50,7 +50,6 @@ jobs:
       actions: read
     outputs:
       build: ${{ steps.select.outputs.build }}
-      catalog: ${{ steps.select.outputs.catalog }}
       packages: ${{ steps.select.outputs.packages }}
       sanitizers: ${{ steps.select.outputs.sanitizers }}
       pipewire: ${{ steps.select.outputs.pipewire }}
@@ -124,9 +123,6 @@ jobs:
           firefox --version
           google-chrome --version
           python3 tests/encrypt/browser_vectors.py --timeout 240
-      - name: Cold-family observer contracts
-        if: always()
-        run: python3 tools/ci/contracts.py observer
       - name: Replay saved live-S3 numeric evidence
         if: always()
         run: python3 tools/ci/contracts.py evidence
@@ -247,9 +243,7 @@ jobs:
         run: |
           echo "CCACHE_BUILD_START=$(date +%s)" >> "$GITHUB_ENV"
           ccache --zero-stats
-          # Render selected PR inputs and every full run for nightly consumers.
           cmake --preset dev -DPUTGD_BUNDLE_PROTON=ON -DPUTGD_TEST_TIMEOUT_SCALE=3 \
-            -DPUTGD_UI_CATALOG_RENDER=${{ matrix.distribution == '26.04' && needs.changes.outputs.catalog == 'true' && 'ON' || 'OFF' }} \
             -DPUTGD_AWS_SOURCE_DIR="$PWD/build/sdk/share/putgd-ci/aws-sdk-source-licenses" \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build --preset dev --parallel "$(nproc)"
@@ -277,7 +271,7 @@ jobs:
       - name: Test
         # Wait budgets scale with PUTGD_TEST_TIME_SCALE (tests/fixtures/Waits.h).
         # A failed integration test is retried once and reported; unit tests never are.
-        # Tests labelled `nightly` (gui_theme_contrast) run on pushes, not pull requests.
+        # Tests labelled `nightly` run on pushes, not pull requests.
         env:
           PUTGD_TEST_TIME_SCALE: '3'
           PUTGD_CI_JOB: linux (${{ matrix.distribution }})
@@ -305,25 +299,27 @@ jobs:
         with:
           path: build/dev/Testing/Temporary/CTestCostData.txt
           key: ctest-cost-linux-${{ matrix.distribution }}-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Check the surface map against the UI catalog
-        # ui_catalog_render rendered every window, menu, editor, review and overlay
-        # state offscreen, with each capture's controls and key bindings
-        # (tools/lab/surface_map). The nightly workflow publishes the map
-        # rendered from this artifact to map.put.gd.
-        if: matrix.distribution == '26.04' && needs.changes.outputs.catalog == 'true'
+      - name: Render and check the UI catalog
+        # Staged stable releases (release.yml) render and retain an exact-build
+        # catalog for desktop acceptance (tools/lab/surface_driver/gate.py).
+        # Nightlies render theirs in nightly.yml's ui-catalog job; pull requests
+        # and pushes to nightly skip catalog rendering.
+        if: matrix.distribution == '26.04' && inputs.release_tag != '' && !inputs.reuse_source_ci
         run: |
+          runuser -u putgd-ci -- python3 tools/ci/check_catalog_render.py \
+            --catalog "$PWD/build/dev/putgd-ui-catalog" --scheme dark \
+            --output "$PWD/build/dev/ui-catalog/dark" --sharded
           python3 tools/lab/surface_map/surface_map.py check --catalog build/dev/ui-catalog/dark
           # The surface driver's live gate admits only catalogs whose secret-control
           # states equal this pin; a UI change must update it in the same commit.
           python3 -m tools.lab.surface_driver.gate check-catalog build/dev/ui-catalog/dark
       - name: Preserve the UI catalog
-        if: matrix.distribution == '26.04' && needs.changes.outputs.catalog == 'true'
+        if: matrix.distribution == '26.04' && inputs.release_tag != '' && !inputs.reuse_source_ci
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ui-catalog
           path: build/dev/ui-catalog/dark
           if-no-files-found: error
-          # As long as source-ci-provenance: a nightly that reuses this run reads it.
           retention-days: 90
       - name: Preserve structured test reports
         if: always()

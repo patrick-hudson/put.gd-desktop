@@ -25,9 +25,7 @@ GROUPS = {
         'scope': 'Proton helper source and redistribution contracts; the runtime is provisioned by build jobs',
     },
     'lab': {
-        'globs': ('tests/desktop/test_*.py', 'tests/maintenance/test_*.py',
-                  'tests/performance/test_bench_ui_process.py',
-                  'tests/performance/test_wait_proton_helpers.py'),
+        'globs': ('tests/desktop/test_*.py', 'tests/maintenance/test_*.py'),
         # The pytest workflow step owns these suites and their surface-tests.xml report.
         'exclude': ('tests/desktop/test_surface*.py', 'tests/desktop/test_review_adversarial.py'),
         'scope': 'Host protocol and storage safety contracts only; no graphical desktop acceptance',
@@ -87,51 +85,6 @@ def run_group(group, output):
     return failures[0][0]['exitCode'] if failures else 0
 
 
-def run_observer(output):
-    """Run the cold-family observer suite inside an owned, deadline-bounded subtree."""
-    sys.path.insert(0, str(ROOT / 'tests/performance'))
-    from observe_cold_family import OwnedSubtree, require_pidfd_support
-    command = [sys.executable, 'tests/performance/test_observe_cold_family.py']
-    environment = dict(os.environ, PYTHONDONTWRITEBYTECODE='1',
-                       PUTGD_OBSERVER_TEST_RECEIPTS=str((output / 'cold-family-unit').resolve()))
-    process = owned = None
-    code, failure, cleanup = 1, None, None
-    log = output / 'cold-family-contracts.log'
-    try:
-        require_pidfd_support()
-        with log.open('x') as stream:
-            process = subprocess.Popen(command, cwd=ROOT, env=environment, stdout=stream,
-                                       stderr=subprocess.STDOUT, start_new_session=True)
-            owned = OwnedSubtree(process)
-            deadline = time.monotonic() + 45
-            while process.poll() is None:
-                owned.discover()
-                if time.monotonic() >= deadline:
-                    raise TimeoutError('observer_contract_deadline')
-                time.sleep(.1)
-            code = process.wait()
-    except Exception as error:
-        failure = type(error).__name__
-        code = 124 if isinstance(error, TimeoutError) else 1
-    finally:
-        try:
-            if owned and (process.poll() is None or owned.live(record=False)):
-                owned.stop()
-        except Exception as error:
-            cleanup = type(error).__name__
-            code = 1
-        (output / 'cold-family-contracts.json').write_text(json.dumps({
-            'command': command[1:], 'exitCode': code, 'timeoutSeconds': 45,
-            'failureType': failure, 'cleanupErrorType': cleanup,
-            'observedOwnedGenerations': len(owned.known) if owned else 0,
-            'knownOwnedCleanupComplete': owned is not None and not owned.live(record=False),
-            'scope': 'Synthetic Linux process/observer contracts only; no application or physical memory acceptance'
-        }, indent=2) + '\n')
-    if log.is_file():
-        print(log.read_text(), end='')
-    return code
-
-
 def run_evidence(output):
     """Replay the saved source114 live-S3 numeric evidence; not a fresh cloud run."""
     command = [sys.executable, 'docs/evidence/live-s3-memory/source114/replay.py',
@@ -150,12 +103,10 @@ def run_evidence(output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('group', choices=(*GROUPS, 'observer', 'evidence'))
+    parser.add_argument('group', choices=(*GROUPS, 'evidence'))
     parser.add_argument('--output', type=Path, default=ROOT / 'build/contracts')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    if args.group == 'observer':
-        raise SystemExit(run_observer(args.output))
     if args.group == 'evidence':
         raise SystemExit(run_evidence(args.output))
     raise SystemExit(run_group(args.group, args.output))

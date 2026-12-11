@@ -382,23 +382,30 @@ def release_assets(github, tag, out, rows, *, release=None):
     return identity
 
 
-def ci_passed(github, run):
+def job_passed(github, run, name):
     jobs = github.api(f'repos/{github.repo}/actions/runs/{run["id"]}/jobs?per_page=100')['jobs']
-    return any(job['name'] == 'ci / CI' and job['conclusion'] == 'success' for job in jobs)
+    return any(job['name'] == name and job['conclusion'] == 'success' for job in jobs)
 
 
 def catalog(github, build, out, staged=False):
-    """Find a successful producer with the exact build, including reused source CI.
+    """Find a verified UI catalog producer for the exact build.
 
     A staged draft's Release run can still fail after staging, in its draft audit;
-    its catalog counts when that run's CI job passed.
+    its catalog counts when that run's `ci / CI` job passed. A Nightly run can
+    fail in an independent job (`sanitizers` or `stable-scan`); its catalog counts
+    when its `UI catalog` job passed.
     """
-    status = '' if staged else '&status=success'
-    runs = github.api(f'repos/{github.repo}/actions/runs?head_sha={build}{status}&per_page=100')['workflow_runs']
+    runs = github.api(f'repos/{github.repo}/actions/runs?head_sha={build}&per_page=100')['workflow_runs']
     for run in runs:
         artifacts = github.api(f'repos/{github.repo}/actions/runs/{run["id"]}/artifacts?per_page=100')['artifacts']
-        if any(a['name'] == 'ui-catalog' and not a['expired'] for a in artifacts) \
-                and (run.get('conclusion') == 'success' or staged and ci_passed(github, run)):
+        if not any(a['name'] == 'ui-catalog' and not a['expired'] for a in artifacts):
+            continue
+        admitted = run.get('conclusion') == 'success'
+        if not admitted and staged:
+            admitted = job_passed(github, run, 'ci / CI')
+        elif not admitted and run.get('path') == '.github/workflows/nightly.yml':
+            admitted = job_passed(github, run, 'UI catalog')
+        if admitted:
             github.gh('run', 'download', str(run['id']), '--repo', github.repo,
                       '--name', 'ui-catalog', '--dir', str(out))
             manifest = json.loads((out/'manifest.json').read_text())

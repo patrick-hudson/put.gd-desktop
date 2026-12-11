@@ -207,49 +207,107 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
 
+  ui-catalog:
+    # Exact-build offscreen UI catalog for this nightly tag: feeds map.put.gd
+    # and tools/lab/surface_driver/gate.py live admission (clean commit +
+    # secret-states.json pin). Never gates publication.
+    name: UI catalog
+    needs: [plan, images]
+    if: needs.plan.outputs.skip == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read  # the CI image
+    container:
+      image: ${{ fromJSON(needs.images.outputs.images)['linux-26.04'] }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.plan.outputs.tag }}
+      - name: Trust container checkout for build identity
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          echo "CCACHE_DIR=$GITHUB_WORKSPACE/build/ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          echo "CCACHE_MAXSIZE=1G" >> "$GITHUB_ENV"
+      - name: Identify exact dependency cache environment
+        id: sdk-key
+        run: python3 tools/ci/sdk_cache.py key --contract tools/ci/provision-linux-sdk.sh
+      - name: Restore verified dependency prefix
+        id: sdk-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/sdk
+            build/sdk-cache.json
+          key: ${{ steps.sdk-key.outputs.key }}
+      - name: Verify restored dependency prefix
+        if: steps.sdk-cache.outputs.cache-hit == 'true'
+        run: python3 tools/ci/sdk_cache.py verify --key '${{ steps.sdk-key.outputs.key }}'
+      - name: Provision pinned AWS SDK
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 30
+        run: |
+          PUTGD_SDK_JOBS="$(nproc)" bash tools/ci/provision-linux-sdk.sh
+          python3 tools/ci/sdk_cache.py seal --key '${{ steps.sdk-key.outputs.key }}'
+      - name: Restore compiler cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/ccache
+          key: ccache-linux-26.04-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-linux-26.04-
+      - name: Build UI catalog generator
+        run: |
+          cmake --preset dev \
+            -DPUTGD_AWS_SOURCE_DIR="$PWD/build/sdk/share/putgd-ci/aws-sdk-source-licenses" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build --preset dev --target putgd-ui-catalog --parallel "$(nproc)"
+      - name: Render and check the UI catalog
+        run: |
+          chown -R putgd-ci:putgd-ci build/dev
+          runuser -u putgd-ci -- python3 tools/ci/check_catalog_render.py \
+            --catalog "$PWD/build/dev/putgd-ui-catalog" --scheme dark \
+            --output "$PWD/build/dev/ui-catalog/dark" --sharded
+          python3 tools/lab/surface_map/surface_map.py check --catalog build/dev/ui-catalog/dark
+          python3 -m tools.lab.surface_driver.gate check-catalog build/dev/ui-catalog/dark
+      - name: Preserve the UI catalog
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-catalog
+          path: build/dev/ui-catalog/dark
+          if-no-files-found: error
+          retention-days: 90
+
   surface-map:
     # map.put.gd: every surface and interaction of this nightly, coloured by the
     # acceptance coverage recorded under tools/lab/surface_map/coverage. Rendered
-    # from the linux (26.04) job's UI catalog; never gates publication.
-    needs: [plan, ci, publish]
-    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    # from the ui-catalog job's exact-build catalog; never gates publication.
+    needs: [plan, publish, ui-catalog]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.ui-catalog.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
-      actions: read  # the reused source-CI run's ui-catalog artifact
       id-token: write  # assume the putgd-map-publish role through OIDC
     env:
       TAG: ${{ needs.plan.outputs.tag }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.tag }}
       - name: Download this run's UI catalog
-        # Absent when the nightly reused verified source CI or push-CI packages: the linux job did not run.
-        id: catalog
-        continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ui-catalog
           path: build/ui-catalog
-      - name: Download the reused source-CI provenance
-        if: steps.catalog.outcome != 'success'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: source-ci-provenance
-          path: build/provenance
-      - name: Download the UI catalog from the reused source-CI run
-        if: steps.catalog.outcome != 'success'
-        run: |
-          run_id="$(python3 -c 'import json,sys; p=json.load(open(sys.argv[1]))["producer"]; print(p["runId"] if p else "")' build/provenance/reused-ci.json)"
-          if [ -z "$run_id" ]; then
-            echo "::error::No ui-catalog in this run and no reused source-CI run to take it from."
-            exit 1
-          fi
-          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name ui-catalog --dir build/ui-catalog
-          echo "UI catalog taken from reused source-CI run $run_id." >> "$GITHUB_STEP_SUMMARY"
       - name: Render the surface map
         run: |
           python3 tools/lab/surface_map/surface_map.py build --catalog build/ui-catalog \

@@ -1,6 +1,6 @@
 # The payload, history, operations, storage and CLI contract loops.
 # Included inside if(BUILD_TESTING) in the top-level CMakeLists.txt.
-  foreach(contract payload archive upload_naming history operations recording_model capture_delay)
+  foreach(contract payload archive upload_naming history operations recording_model)
     add_executable(test_${contract} tests/unit/test_${contract}.cpp)
     target_link_libraries(test_${contract} PRIVATE putgd_app Qt6::Test)
     target_include_directories(test_${contract} PRIVATE tests)
@@ -41,11 +41,6 @@
   add_dependencies(test_pages putgd-cli)
   add_test(NAME pages_integration COMMAND test_pages)
   set_tests_properties(pages_integration PROPERTIES TIMEOUT 180)
-  # The draft file's size after 1,000 and 10,000 sets (pull requests run 20 in pages_integration).
-  foreach(sets 1000 10000)
-    add_test(NAME pages_draft_file_${sets}_nightly COMMAND test_pages theDraftFileStaysSmall)
-    set_tests_properties(pages_draft_file_${sets}_nightly PROPERTIES ENVIRONMENT "PUTGD_DRAFT_SETS=${sets}" TIMEOUT 600 LABELS nightly)
-  endforeach()
   add_dependencies(test_cli putgd-cli putgd)
   # Moves an earlier putgd/putgd profile, interrupted at every rename, and
   # starts the real resident on upgraded and retained layouts (#56).

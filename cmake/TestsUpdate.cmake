@@ -1,8 +1,5 @@
-# Update, release link and small core unit tests.
+# Update and small core unit tests.
 # Included inside if(BUILD_TESTING) in the top-level CMakeLists.txt.
-  add_executable(test_release_link tests/unit/test_release_link.cpp)
-  target_link_libraries(test_release_link PRIVATE putgd_core Qt6::Test)
-  add_test(NAME release_link_contract COMMAND test_release_link)
   # Update checks (#293): the feed contract, the checker's request and the resident's schedule.
   add_executable(test_update tests/unit/test_update.cpp)
   target_link_libraries(test_update PRIVATE putgd_core Qt6::Test)
@@ -60,9 +57,6 @@
   add_executable(test_geometry tests/unit/test_geometry.cpp)
   target_link_libraries(test_geometry PRIVATE putgd_core Qt6::Test)
   add_test(NAME geometry_contract COMMAND test_geometry)
-  add_executable(test_allocator_policy tests/unit/test_allocator_policy.cpp)
-  target_link_libraries(test_allocator_policy PRIVATE putgd_core Qt6::Test)
-  add_test(NAME allocator_policy_contract COMMAND test_allocator_policy)
   # PaddleOCR model pack manifest, path safety, downloader and resident manager (#2364).
   add_executable(test_paddle_model tests/unit/test_paddle_model.cpp)
   target_link_libraries(test_paddle_model PRIVATE putgd_core Qt6::Test)

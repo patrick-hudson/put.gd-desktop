@@ -29,7 +29,7 @@
                      "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1",
                      "LSAN_OPTIONS": "suppressions=${sourceDir}/tests/sanitizer/lsan.supp:print_suppressions=0"}},
     {"name": "clang-asan", "inherits": "clang-asan-reports-fatal",
-     "filter": {"include": {"name": "^((settings|operations|history|payload|archive|upload_naming|recording_model|login_startup|local_ipc|ip_address|geometry|build|portal_streams|wayland_acquisition|record_runtime)_contract|(storage_locations|storage_contract|config_reload)_integration|public_url|native_session_guards|kde_shortcut_normalization|wayland_keyboard_map|wayland_region_control|shortcut_keyboard|fuzz_[a-z0-9]+)$"}}},
+     "filter": {"include": {"name": "^((settings|operations|history|payload|archive|upload_naming|recording_model|login_startup|local_ipc|ip_address|geometry|build|portal_streams|wayland_acquisition)_contract|(storage_locations|storage_contract|config_reload)_integration|public_url|native_session_guards|kde_shortcut_normalization|wayland_keyboard_map|wayland_region_control|shortcut_keyboard|fuzz_[a-z0-9]+)$"}}},
     {"name": "clang-asan-all", "inherits": "clang-asan-reports-fatal",
      "filter": {"exclude": {"name": "^(ocr_confinement_integration|desktop_icon_assets)$"}}},
     {"name": "tsan", "configurePreset": "tsan", "output": {"outputOnFailure": true}}

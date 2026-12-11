@@ -1891,19 +1891,25 @@ with n.controller_shutdown(workers):
         self.assertTrue(ctx._probe.call_args.args[1]['raise'])
         ctx.target.pointer.assert_not_called()
 
-    def catalog_run(self, *, staged, conclusion, ci, status_filter):
+    def catalog_run(self, *, staged, conclusion, ci, status_filter, ui_catalog=None, workflow_path=None):
         class Runs:
             repo = 'owner/repo'
             def __init__(self):
                 self.downloaded = False
             def api(self, path):
                 if '/jobs' in path:
-                    return dict(jobs=[dict(name='ci / packages / sbom', conclusion='success'),
-                                      dict(name='ci / CI', conclusion=ci)])
+                    jobs = [dict(name='ci / packages / sbom', conclusion='success'),
+                            dict(name='ci / CI', conclusion=ci)]
+                    if ui_catalog is not None:
+                        jobs.append(dict(name='UI catalog', conclusion=ui_catalog))
+                    return dict(jobs=jobs)
                 if '/artifacts' in path:
                     return dict(artifacts=[dict(name='ui-catalog', expired=False)])
                 status_filter.append('status=success' in path)
-                return dict(workflow_runs=[dict(id=7, conclusion=conclusion)])
+                run = dict(id=7, conclusion=conclusion)
+                if workflow_path is not None:
+                    run['path'] = workflow_path
+                return dict(workflow_runs=[run])
             def gh(self, *args):
                 self.downloaded = True
                 (Path(args[args.index('--dir')+1])/'manifest.json').write_text(
@@ -1921,12 +1927,21 @@ with n.controller_shutdown(workers):
         with self.assertRaisesRegex(RuntimeError, 'no exact-build UI catalog'):
             self.catalog_run(staged=True, conclusion=None, ci='cancelled', status_filter=[])
 
-    def test_nightly_catalog_still_requires_a_successful_run(self):
+    def test_nightly_catalog_accepts_a_failed_nightly_run_only_when_ui_catalog_passed(self):
         filters = []
         self.assertEqual(self.catalog_run(staged=False, conclusion='success', ci='success', status_filter=filters), (7, True))
-        self.assertEqual(filters, [True])
+        self.assertEqual(filters, [False])
+        self.assertEqual(self.catalog_run(staged=False, conclusion='failure', ci='success',
+                                          ui_catalog='success', workflow_path='.github/workflows/nightly.yml',
+                                          status_filter=[]), (7, True))
         with self.assertRaisesRegex(RuntimeError, 'no exact-build UI catalog'):
             self.catalog_run(staged=False, conclusion='failure', ci='success', status_filter=[])
+        with self.assertRaisesRegex(RuntimeError, 'no exact-build UI catalog'):
+            self.catalog_run(staged=False, conclusion='failure', ci='success',
+                             ui_catalog='failure', workflow_path='.github/workflows/nightly.yml', status_filter=[])
+        with self.assertRaisesRegex(RuntimeError, 'no exact-build UI catalog'):
+            self.catalog_run(staged=False, conclusion='failure', ci='success',
+                             ui_catalog='success', workflow_path='.github/workflows/ci.yml', status_filter=[])
 
     def rpm_install(self, root, *, failure=False, desktop_changed=False, verify_failure=False):
         from tools.lab import nightly_desktop_guest as guest
