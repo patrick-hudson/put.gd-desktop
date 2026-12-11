@@ -582,9 +582,10 @@ playhead.
   and `addMask` actions are not held by it. A drag may start up to 8 px outside the
   picture and is clamped to it. What the drag will make is previewed as it goes,
   and the release makes exactly that: a plain click or accidental micro-drag under
-  4 px on either axis (or under 6 × 6 view px) on open frame creates nothing (it only
-  clears the cover selection if one was selected), preventing stray covers while
-  sticky; a larger drag creates the drawn box, at least 2 source pixels each way.
+  4 px on either axis (or under 6 × 6 view px) on open frame creates nothing (a plain
+  click below the drag dead zone clears any cover selection; a rejected micro-drag
+  leaves selection unchanged), preventing stray covers while sticky; a larger drag
+  creates the drawn box, at least 2 source pixels each way.
   Pressing **Esc** mid-drag cancels only that drag regardless of which child widget
   holds focus, keeping the tool armed. A placement keeps its time span: a seek click
   or clearing the selection does not change it, only a range gesture does.
@@ -690,8 +691,8 @@ These were weighed and left as they are:
   which. An agent's `addMask` does the same, so with nothing selected it covers the whole
   recording. The viewer then pauses on the playhead frame if that lies in the selection's
   kept footage, else on the first kept frame in it, else (all excluded) on its first
-  source frame marked "Excluded from output". Dragging a box, or clicking for a default
-  one, places it ([Covers on the picture](#covers-on-the-picture)); one command
+  source frame marked "Excluded from output". Dragging a box places it
+  ([Covers on the picture](#covers-on-the-picture)); a plain click creates nothing. One command
   creates the cover's rectangle and span. Selecting a cover seeks to its first visible
   frame only when the playhead is outside its span, and only from the Edits list or a key (a
   press on its timeline bar selects it and leaves the playhead); one wholly outside the kept footage
@@ -778,7 +779,7 @@ These were weighed and left as they are:
   hover, `inspect`, `dismissStatus`, a raise and a saved-copy push do **not** cancel it. A
   second Upload while one waits does nothing and says "Upload already waiting for your last
   change to be saved." (the notice clears when the upload is sent), and appears only when the
-  press gets past the guard above: a new press is blocked while placing, mid-drag, during an
+  press gets past the guard above: a new press is blocked mid-drag, during an
   export and while the window is closing, and says nothing then. When it is cancelled the
   status line reads "Upload cancelled: … Press Upload again." on a line of its own above
   any other status line (so the row can hold two lines). It is not a dialog, has no
@@ -814,8 +815,8 @@ These were weighed and left as they are:
   need the output unchanged:** if the output changed since, it is refused with
   `recording_config` and no Try again, with "Press Upload again" for an Upload and "Press
   Save a copy again" for a copy. A failed **Save a copy…** is retried with its stored output
-  at the current revision. Try again is refused while a cover is being placed, and blocked
-  while a change or gesture is still unanswered.
+  at the current revision. Try again is refused while an active drag is in progress, and blocked
+  while a change or gesture is still unanswered. An armed Redact or Blur tool does not block it.
 - **Held keys.** The first Enter press can place or press a focused button, as the Enter
   rules above say, and on a focused Edits row it activates the row. An **auto-repeated**
   Enter is ignored, so a held key acts once and never uploads on repeat, and Ctrl+Enter
