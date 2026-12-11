@@ -1,9 +1,12 @@
 // Backblaze B2 native destination (#282) against the offline b2api v3 oracle.
 #include "storage/b2/B2Provider.h"
+#include "storage/worker/ProviderExchange.h"
+#include "core/BuildInfo.h"
 #include "fixtures/U2Fixtures.h"
 #include "fixtures/ChildProcesses.h"
 #include "fixtures/Waits.h"
 #include "fixtures/HttpControl.h"
+#include <csignal>
 #include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QFile>
@@ -579,6 +582,234 @@ private slots:
         altered.publicationId = "someone-else";
         QCOMPARE(f.remove(altered).status, QString("changed"));
         QVERIFY(f.events("b2_delete_file_version").isEmpty());
+    }
+    // #2397 supervision contract: wrong build/nonce rejection, result without idle discarded
+    // (no silent wrong outcome), cancel/timeout kills worker without reuse, dead idle worker
+    // replaced once, and scope/eviction isolation prevents cross-account reuse.
+    void keptSessionSupervisionContract() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto writeHelper = [&](const QString& name, const QByteArray& body) -> QString {
+            const auto path = dir.filePath(name);
+            QFile file(path);
+            if (!file.open(QIODevice::WriteOnly) || file.write(body) != body.size()) return {};
+            file.close();
+            if (!QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner)) return {};
+            return path;
+        };
+        const QByteArray script =
+            "#!/usr/bin/env python3\n"
+            "import json, os, sys, time\n"
+            "mode = sys.argv[0].rsplit('/', 1)[-1]\n"
+            "boot = json.loads(sys.stdin.readline())\n"
+            "nonce = boot['nonce']\n"
+            "build = boot['build']\n"
+            "if mode == 'wrong_build':\n"
+            "    build = dict(build, version='0.0.0-wrong')\n"
+            "elif mode == 'wrong_nonce_ready':\n"
+            "    nonce = '00000000-0000-0000-0000-000000000000'\n"
+            "sys.stdout.write(json.dumps({'event':'ready','schemaVersion':1,'nonce':nonce,'build':build}) + '\\n')\n"
+            "sys.stdout.flush()\n"
+            "for raw in sys.stdin:\n"
+            "    msg = json.loads(raw)\n"
+            "    if msg.get('event') == 'shutdown':\n"
+            "        sys.exit(0)\n"
+            "    if 'method' not in msg:\n"
+            "        continue\n"
+            "    seq = msg['seq']\n"
+            "    act_nonce = 'wrong' if msg.get('fault') == 'wrong_nonce_activated' else boot['nonce']\n"
+            "    sys.stdout.write(json.dumps({'event':'activated','nonce':act_nonce,'seq':seq,'method':msg['method']}) + '\\n')\n"
+            "    sys.stdout.flush()\n"
+            "    fault = msg.get('fault', '')\n"
+            "    if fault == 'hang':\n"
+            "        time.sleep(30)\n"
+            "        sys.exit(0)\n"
+            "    sys.stdout.write(json.dumps({'nonce':boot['nonce'],'seq':seq,'ok':True,'result':{'pid':os.getpid(),'seq':seq}}) + '\\n')\n"
+            "    sys.stdout.flush()\n"
+            "    if fault == 'exit_before_idle':\n"
+            "        sys.exit(0)\n"
+            "    ack = json.loads(sys.stdin.readline())\n"
+            "    if ack.get('event') == 'resultAck':\n"
+            "        sys.stdout.write(json.dumps({'event':'idle','nonce':boot['nonce'],'seq':seq}) + '\\n')\n"
+            "        sys.stdout.flush()\n";
+        const auto goodHelper = writeHelper("good_helper", script);
+        const auto wrongBuildHelper = writeHelper("wrong_build", script);
+        const auto wrongNonceHelper = writeHelper("wrong_nonce_ready", script);
+        QVERIFY(!goodHelper.isEmpty() && !wrongBuildHelper.isEmpty() && !wrongNonceHelper.isEmpty());
+
+        const worker::ExchangePolicy policy{"test", "Test", "Test", "test_transport_unknown",
+                                            "install", "stalled", "missing", {}, true, true};
+        worker::SessionPool pool(4, {2000, 2000, 300, 500, 300, 1000});
+        std::atomic_bool stopping{false};
+
+        // 1. Wrong build manifest and wrong bootstrap nonce are rejected with uncertain == false.
+        {
+            const auto session = pool.openSession("scope-boot");
+            Error e;
+            bool uncertain = true;
+            QVERIFY(pool.exchange(wrongBuildHelper, "upload", {{"schemaVersion", 1}, {"method", "upload"}}, 1000,
+                                  policy, stopping, e, &uncertain, "scope-boot", "id-1", "ev-1", true).isEmpty());
+            QCOMPARE(e.code, QString("test_worker_start"));
+            QCOMPARE(e.details["reason"].toString(), QString("wrong_build"));
+            QVERIFY(!uncertain);
+            QCOMPARE(pool.retainedWorkers(), 0);
+
+            e = {};
+            uncertain = true;
+            QVERIFY(pool.exchange(wrongNonceHelper, "upload", {{"schemaVersion", 1}, {"method", "upload"}}, 1000,
+                                  policy, stopping, e, &uncertain, "scope-boot", "id-1", "ev-1", true).isEmpty());
+            QCOMPARE(e.code, QString("test_worker_start"));
+            QCOMPARE(e.details["reason"].toString(), QString("wrong_nonce"));
+            QVERIFY(!uncertain);
+            QCOMPARE(pool.retainedWorkers(), 0);
+        }
+
+        // 2. Result without idle is discarded (no silent wrong outcome); wrong nonce on activated rejected.
+        {
+            const auto session = pool.openSession("scope-fault");
+            Error e;
+            bool uncertain = false;
+            const auto noIdle = pool.exchange(goodHelper, "upload",
+                                              {{"schemaVersion", 1}, {"method", "upload"}, {"fault", "exit_before_idle"}},
+                                              1000, policy, stopping, e, &uncertain, "scope-fault", "id-1", "ev-1", true);
+            QVERIFY(noIdle.isEmpty());
+            QCOMPARE(e.code, QString("test_transport_unknown"));
+            QCOMPARE(e.details["reason"].toString(), QString("no_idle"));
+            QVERIFY(uncertain);
+            QCOMPARE(pool.retainedWorkers(), 0);
+
+            e = {};
+            uncertain = false;
+            QVERIFY(pool.exchange(goodHelper, "upload",
+                                  {{"schemaVersion", 1}, {"method", "upload"}, {"fault", "wrong_nonce_activated"}},
+                                  1000, policy, stopping, e, &uncertain, "scope-fault", "id-1", "ev-1", true).isEmpty());
+            QCOMPARE(e.code, QString("test_protocol"));
+            QVERIFY(uncertain);
+            QCOMPARE(pool.retainedWorkers(), 0);
+        }
+
+        // 3. Timeout/stall and cancel kill the worker cleanly and never park it.
+        {
+            const auto session = pool.openSession("scope-hang");
+            Error e;
+            bool uncertain = false;
+            QVERIFY(pool.exchange(goodHelper, "upload", {{"schemaVersion", 1}, {"method", "upload"}, {"fault", "hang"}},
+                                  1000, policy, stopping, e, &uncertain, "scope-hang", "id-1", "ev-1", true).isEmpty());
+            QCOMPARE(e.code, QString("test_transport_unknown"));
+            QCOMPARE(e.details["reason"].toString(), QString("deadline"));
+            QVERIFY(uncertain);
+            QCOMPARE(pool.retainedWorkers(), 0);
+
+            auto cancel = std::make_shared<std::atomic_bool>(true);
+            e = {};
+            uncertain = false;
+            QVERIFY(pool.exchange(goodHelper, "upload", {{"schemaVersion", 1}, {"method", "upload"}, {"fault", "hang"}},
+                                  1000, policy, stopping, e, &uncertain, "scope-hang", "id-1", "ev-1", true, cancel).isEmpty());
+            QCOMPARE(e.code, QString("cancelled"));
+            QVERIFY(!uncertain);
+            QCOMPARE(pool.retainedWorkers(), 0);
+
+            auto lateCancel = std::make_shared<std::atomic_bool>(false);
+            std::thread trigger([lateCancel] {
+                std::this_thread::sleep_for(std::chrono::milliseconds(80));
+                lateCancel->store(true);
+            });
+            e = {};
+            uncertain = false;
+            QVERIFY(pool.exchange(goodHelper, "upload", {{"schemaVersion", 1}, {"method", "upload"}, {"fault", "hang"}},
+                                  1000, policy, stopping, e, &uncertain, "scope-hang", "id-1", "ev-1", true, lateCancel).isEmpty());
+            trigger.join();
+            QCOMPARE(e.code, QString("test_transport_unknown"));
+            QCOMPARE(e.details["reason"].toString(), QString("cancelled"));
+            QVERIFY(uncertain);
+            QCOMPARE(pool.retainedWorkers(), 0);
+        }
+
+        // 4. Valid reuse, dead idle recovery, scope/identity isolation, eviction, and clean exit on session close.
+        qint64 pidA = 0, pidB = 0;
+        {
+            const auto sessA = pool.openSession("scope-A");
+            const auto sessB = pool.openSession("scope-B");
+            Error e;
+            const auto r1 = pool.exchange(goodHelper, "checkName", {{"schemaVersion", 1}, {"method", "checkName"}},
+                                          1000, policy, stopping, e, nullptr, "scope-A", "id-A1", "ev-A", true);
+            QVERIFY(!e);
+            pidA = qint64(r1["result"].toObject()["pid"].toDouble());
+            QVERIFY(pidA > 0 && test::processAlive(pidA));
+
+            const auto r2 = pool.exchange(goodHelper, "upload", {{"schemaVersion", 1}, {"method", "upload"}},
+                                          1000, policy, stopping, e, nullptr, "scope-A", "id-A1", "ev-A", true);
+            QVERIFY(!e);
+            QCOMPARE(qint64(r2["result"].toObject()["pid"].toDouble()), pidA);
+
+            const auto rB = pool.exchange(goodHelper, "checkName", {{"schemaVersion", 1}, {"method", "checkName"}},
+                                          1000, policy, stopping, e, nullptr, "scope-B", "id-B1", "ev-B", true);
+            QVERIFY(!e);
+            pidB = qint64(rB["result"].toObject()["pid"].toDouble());
+            QVERIFY(pidB > 0 && pidB != pidA);
+            QCOMPARE(pool.retainedWorkers(), 2);
+
+            // Dead idle worker is replaced transparently on the next call.
+            QCOMPARE(::kill(pid_t(pidA), SIGKILL), 0);
+            PUTGD_TRY_VERIFY_WITH_TIMEOUT(!test::processAlive(pidA), 5000);
+            const auto r3 = pool.exchange(goodHelper, "upload", {{"schemaVersion", 1}, {"method", "upload"}},
+                                          1000, policy, stopping, e, nullptr, "scope-A", "id-A1", "ev-A", true);
+            QVERIFY(!e);
+            const auto replacedA = qint64(r3["result"].toObject()["pid"].toDouble());
+            QVERIFY(replacedA > 0 && replacedA != pidA && replacedA != pidB);
+
+            // Identity change under the same scope retires the old worker and starts a new one.
+            const auto r4 = pool.exchange(goodHelper, "upload", {{"schemaVersion", 1}, {"method", "upload"}},
+                                          1000, policy, stopping, e, nullptr, "scope-A", "id-A2", "ev-A", true);
+            QVERIFY(!e);
+            const auto switchedA = qint64(r4["result"].toObject()["pid"].toDouble());
+            QVERIFY(switchedA > 0 && switchedA != replacedA);
+            QVERIFY(!test::processAlive(replacedA));
+
+            // Evicting ev-A shuts down only A's worker while B stays warm.
+            pool.evict("ev-A");
+            QVERIFY(!test::processAlive(switchedA));
+            QVERIFY(test::processAlive(pidB));
+            QCOMPARE(pool.retainedWorkers(), 1);
+        }
+        // Releasing sessions synchronously shuts down and reaps all remaining workers.
+        QVERIFY(!test::processAlive(pidB));
+        QCOMPARE(pool.retainedWorkers(), 0);
+    }
+    // #2397: openSession keeps one putgd-b2-worker across checkName, upload and stat, replaces
+    // one that dies while idle, isolates distinct keys/profiles, and exits before the session ends.
+    void sessionKeepsOneWorkerUntilItEnds() {
+        B2Fixture f;
+        f.reset();
+        const auto workers = [] { return test::childProcesses("putgd-b2-worker"); };
+        {
+            const auto session = f.provider.openSession(f.destination);
+            const auto request = f.request("kept.txt", "kept bytes");
+            const auto kept = workers();
+            QCOMPARE(kept.size(), 1);
+            QCOMPARE(f.provider.diagnostics()["retainedHelpers"].toInt(), 1);
+            const auto uploaded = f.upload(request);
+            QCOMPARE(uploaded.status, QString("uploaded"));
+            QCOMPARE(workers(), kept);
+            const auto stat = f.await<StatResult>([&](auto cb) { f.provider.stat(uploaded.receipt, cb); });
+            QCOMPARE(stat.status, QString("own"));
+            QCOMPARE(workers(), kept);
+            // A kept worker that dies while idle is replaced transparently on the next call.
+            QCOMPARE(::kill(pid_t(kept.first()), SIGKILL), 0);
+            PUTGD_TRY_VERIFY_WITH_TIMEOUT(!test::processAlive(kept.first()), 5000);
+            const auto again = f.await<StatResult>([&](auto cb) { f.provider.stat(uploaded.receipt, cb); });
+            QCOMPARE(again.status, QString("own"));
+            const auto replaced = workers();
+            QCOMPARE(replaced.size(), 1);
+            QVERIFY(replaced != kept);
+        }
+        QVERIFY(workers().isEmpty());
+        QCOMPARE(f.provider.diagnostics()["retainedHelpers"].toInt(), 0);
+        // Outside a session, requests stay one-shot.
+        const auto oneShot = f.request("one-shot.txt", "one shot");
+        QCOMPARE(oneShot.condition, QString("absent"));
+        QVERIFY(workers().isEmpty());
+        QCOMPARE(f.provider.diagnostics()["retainedHelpers"].toInt(), 0);
     }
 };
 QTEST_GUILESS_MAIN(B2Test)

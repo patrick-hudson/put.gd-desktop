@@ -1,6 +1,7 @@
 #include "GDriveProvider.h"
 #include "storage/worker/ProviderExchange.h"
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QEventLoop>
@@ -108,7 +109,20 @@ GDriveProvider::~GDriveProvider() { shutdown(); }
 
 void GDriveProvider::shutdown() {
     stopping_ = true;
+    pool_.shutdown();
     coord_->cv.notify_all();
+}
+
+QString GDriveProvider::sessionScope(const Destination& destination) {
+    const auto material = QJsonDocument(QJsonObject{
+        {"profile", destination.profileId},
+        {"credentials", destination.credentialReference},
+        {"apiUrl", gdrive::canonicalApiUrl(destination.settings)}}).toJson(QJsonDocument::Compact);
+    return QString::fromLatin1(QCryptographicHash::hash(material, QCryptographicHash::Sha256).toHex());
+}
+
+std::shared_ptr<void> GDriveProvider::openSession(const Destination& destination) {
+    return pool_.openSession(sessionScope(destination));
 }
 
 Error GDriveProvider::detachProfileInDocument(QJsonObject& document, const QString& profileId,
@@ -155,7 +169,7 @@ QString GDriveProvider::defaultPublicationMode(const Destination& destination) c
 }
 
 QJsonObject GDriveProvider::diagnostics() const {
-    return {{"activeHelpers", active_.load()}, {"protocolVersion", 1}, {"builtInOAuthClient", gdrive::hasBuiltInOAuthClient()}};
+    return {{"activeHelpers", active_.load()}, {"retainedHelpers", pool_.retainedWorkers()}, {"protocolVersion", 1}, {"builtInOAuthClient", gdrive::hasBuiltInOAuthClient()}};
 }
 
 ProviderCapabilities GDriveProvider::capabilities(const Destination&) const {
@@ -222,16 +236,19 @@ bool GDriveProvider::pendingMatchesSession(const PendingRotation& pending, const
 }
 
 void GDriveProvider::clearLiveSession(const QString& key, std::optional<quint64> expectedGen) {
-    std::lock_guard lock(cacheMutex_);
-    if (!expectedGen) {
-        liveSessions_.remove(key);
-        pendingRotations_.remove(key);
-        return;
+    {
+        std::lock_guard lock(cacheMutex_);
+        if (!expectedGen) {
+            liveSessions_.remove(key);
+            pendingRotations_.remove(key);
+        } else {
+            if (const auto it = liveSessions_.find(key); it != liveSessions_.end() && it->generation == *expectedGen)
+                liveSessions_.erase(it);
+            if (const auto pit = pendingRotations_.find(key); pit != pendingRotations_.end() && pit->baseGeneration == *expectedGen)
+                pendingRotations_.erase(pit);
+        }
     }
-    if (const auto it = liveSessions_.find(key); it != liveSessions_.end() && it->generation == *expectedGen)
-        liveSessions_.erase(it);
-    if (const auto pit = pendingRotations_.find(key); pit != pendingRotations_.end() && pit->baseGeneration == *expectedGen)
-        pendingRotations_.erase(pit);
+    pool_.evict(key);
 }
 
 bool GDriveProvider::hasPendingRotation(const QString& key, const gdrive::OAuthSession& cachedSession) const {
@@ -311,6 +328,7 @@ std::shared_ptr<void> GDriveProvider::enterSignOut(const QString& key) {
         ++table->map[key].signOutCount;
     }
     table->cv.notify_all();
+    pool_.evict(key);
     return std::shared_ptr<void>(nullptr, [table = std::move(table), key](void*) {
         {
             std::lock_guard lock(table->mutex);
@@ -562,7 +580,9 @@ QJsonObject GDriveProvider::invokeWorker(const QString& method, const Destinatio
                                          Error& error, bool* uncertain, std::shared_ptr<std::atomic_bool> cancellation,
                                          std::function<void(const UploadProgress&)> progress,
                                          DurableCheckpoint checkpoint, std::shared_ptr<std::atomic_bool> kill,
-                                         std::function<void(const QJsonObject&)> notice) {
+                                         std::function<void(const QJsonObject&)> notice,
+                                         const QString& scopeKey, const QString& workerIdentity,
+                                         const QString& evictionKey, bool allowKeep) {
     if (uncertain) *uncertain = false;
     if (stopping_.load()) {
         error = {QStringLiteral("operation_cancelled"), putgd::strings::storage::common::put_gd_is_closing_so(), {}};
@@ -594,8 +614,9 @@ QJsonObject GDriveProvider::invokeWorker(const QString& method, const Destinatio
                                   ? 7LL * 60 * 1000
                                   : qMax(destination.settings["requestTimeoutMs"].toInt(600000),
                                          qMax(destination.settings["connectTimeoutMs"].toInt(10000), 30000));
-    const auto final = worker::exchange(workerPath(), method, std::move(params), perRequest, policy, stopping_, error,
-                                        uncertain, cancellation, progress, checkpoint, kill, {}, std::move(notice));
+    const auto final = pool_.exchange(workerPath(), method, std::move(params), perRequest, policy, stopping_, error,
+                                      uncertain, scopeKey, workerIdentity, evictionKey, allowKeep,
+                                      cancellation, progress, checkpoint, kill, {}, std::move(notice));
     if (error) return {};
     if (!final["ok"].toBool()) {
         error = parseError(final["error"].toObject());
@@ -825,8 +846,19 @@ QJsonObject GDriveProvider::call(const QString& method, const Destination& desti
         reqParams["credentials"] = QJsonObject{
             {gdrive::oauthClientKey(), activeClientJson},
             {gdrive::oauthSessionKey(), gdrive::serializeOAuthSession(activeSession)}};
+        const auto scopeKey = sessionScope(destination);
+        const auto identityMaterial = QJsonDocument(QJsonObject{
+            {"profile", credDest.profileId},
+            {"credentials", credDest.credentialReference},
+            {"apiOrigin", expectedOrigin},
+            {"accountId", activeSession.accountId},
+            {"clientId", activeSession.clientId}}).toJson(QJsonDocument::Compact);
+        const auto workerIdentity = QString::fromLatin1(QCryptographicHash::hash(identityMaterial, QCryptographicHash::Sha256).toHex());
+        const bool allowKeep = !QStringList{QStringLiteral("signIn"), QStringLiteral("signOut"),
+                                            QStringLiteral("refreshToken"), QStringLiteral("inspectAccount"),
+                                            QStringLiteral("createFolder"), QStringLiteral("testDestination")}.contains(method);
         return invokeWorker(method, destination, std::move(reqParams), error, uncertain, cancellation, progress,
-                            std::move(activeCheckpoint), kill);
+                            std::move(activeCheckpoint), kill, {}, scopeKey, workerIdentity, key, allowKeep);
     };
 
     bool checkpointed = false;

@@ -18,7 +18,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
+#include <QNetworkCookieJar>
 #include <QNetworkReply>
+#include <openssl/crypto.h>
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QThread>
@@ -237,16 +239,66 @@ RangeParseStatus parseConfirmedOffset(const QString& rangeHeader, qint64 maxConf
     return RangeParseStatus::Valid;
 }
 
+class NoCookies final : public QNetworkCookieJar {
+public:
+    bool setCookiesFromUrl(const QList<QNetworkCookie>&, const QUrl&) override { return false; }
+};
+
+struct SessionTokenCache {
+    QByteArray accountDigest;
+    QString tokenUri;
+    QString accessToken;
+    QDateTime expiresAt;
+    ~SessionTokenCache() { clear(); }
+    void clear() {
+        if (!accessToken.isEmpty()) {
+            OPENSSL_cleanse(accessToken.data(), size_t(accessToken.size()) * sizeof(QChar));
+            accessToken.clear();
+        }
+        accountDigest.clear();
+        tokenUri.clear();
+        expiresAt = {};
+    }
+    static QByteArray digestFor(const ServiceAccount& account) {
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        hash.addData(account.clientEmail.toUtf8());
+        hash.addData(QByteArrayView("\0", 1));
+        hash.addData(account.privateKeyPem.toUtf8());
+        hash.addData(QByteArrayView("\0", 1));
+        hash.addData(account.tokenUri.toUtf8());
+        return hash.result();
+    }
+};
+
 class Client {
 public:
-    Client(QJsonObject settings, ServiceAccount account)
-        : settings_(std::move(settings)), account_(std::move(account)) {
-        nam_.setRedirectPolicy(QNetworkRequest::ManualRedirectPolicy);
+    Client(QNetworkAccessManager& nam, QJsonObject settings, ServiceAccount account, SessionTokenCache* tokenCache = nullptr)
+        : settings_(std::move(settings)), account_(std::move(account)), nam_(nam), tokenCache_(tokenCache) {
+        if (tokenCache_) {
+            accountDigest_ = SessionTokenCache::digestFor(account_);
+            const auto now = QDateTime::currentDateTimeUtc();
+            if (tokenCache_->accountDigest == accountDigest_ &&
+                tokenCache_->tokenUri == account_.tokenUri &&
+                !tokenCache_->accessToken.isEmpty() &&
+                tokenCache_->expiresAt.isValid() &&
+                now.secsTo(tokenCache_->expiresAt) > 60) {
+                accessToken_ = tokenCache_->accessToken;
+                tokenExpiresAt_ = tokenCache_->expiresAt;
+            } else {
+                tokenCache_->clear();
+            }
+        }
     }
     ~Client() {
-        account_.privateKeyPem.fill(QChar('\0'));
-        account_.clientEmail.fill(QChar('\0'));
-        accessToken_.fill(QChar('\0'));
+        if (!account_.privateKeyPem.isEmpty())
+            OPENSSL_cleanse(account_.privateKeyPem.data(), size_t(account_.privateKeyPem.size()) * sizeof(QChar));
+        if (!account_.clientEmail.isEmpty())
+            OPENSSL_cleanse(account_.clientEmail.data(), size_t(account_.clientEmail.size()) * sizeof(QChar));
+        if (!accessToken_.isEmpty())
+            OPENSSL_cleanse(accessToken_.data(), size_t(accessToken_.size()) * sizeof(QChar));
+        account_.privateKeyPem.clear();
+        account_.clientEmail.clear();
+        accessToken_.clear();
     }
 
     const ServiceAccount& account() const { return account_; }
@@ -361,16 +413,29 @@ public:
                      {{"Content-Type", "application/x-www-form-urlencoded"}}, form);
             if (r.aborted || r.ok() || !(r.transport || r.status == 429 || r.status >= 500)) break;
         }
-        if (!r.ok()) return failure(r, QStringLiteral("authorize"));
+        if (!r.ok()) {
+            if (tokenCache_) tokenCache_->clear();
+            return failure(r, QStringLiteral("authorize"));
+        }
         const QString token = r.json["access_token"].toString();
         const qint64 expiresIn = qMax<qint64>(60, qint64(r.json["expires_in"].toDouble(3600)));
-        if (token.isEmpty())
+        if (token.isEmpty()) {
+            if (tokenCache_) tokenCache_->clear();
             return {QStringLiteral("gcs_protocol"),
                     putgd::strings::storage::gcs_worker_main::google_oauth2_returned_an_incomplete(),
                     {{"requestStage", QStringLiteral("authorize")}}};
-        accessToken_.fill(QChar('\0'));
+        }
+        if (!accessToken_.isEmpty())
+            OPENSSL_cleanse(accessToken_.data(), size_t(accessToken_.size()) * sizeof(QChar));
         accessToken_ = token;
         tokenExpiresAt_ = QDateTime::currentDateTimeUtc().addSecs(expiresIn);
+        if (tokenCache_) {
+            tokenCache_->clear();
+            tokenCache_->accountDigest = accountDigest_;
+            tokenCache_->tokenUri = account_.tokenUri;
+            tokenCache_->accessToken = accessToken_;
+            tokenCache_->expiresAt = tokenExpiresAt_;
+        }
         return {};
     }
 
@@ -457,17 +522,19 @@ private:
     ServiceAccount account_;
     QString accessToken_;
     QDateTime tokenExpiresAt_;
-    QNetworkAccessManager nam_;
+    QNetworkAccessManager& nam_;
+    SessionTokenCache* tokenCache_ = nullptr;
+    QByteArray accountDigest_;
 };
 
 class Worker {
 public:
-    Worker(const QJsonObject& request, ServiceAccount account)
+    Worker(QNetworkAccessManager& nam, const QJsonObject& request, ServiceAccount account, SessionTokenCache* tokenCache = nullptr)
         : request_(request),
           destination_(Destination::fromJson(request["destination"].toObject())),
           policy_{qint64(request["policy"].toObject()["resumableThresholdBytes"].toDouble(double(UploadPolicy{}.resumableThresholdBytes))),
                   qint64(request["policy"].toObject()["chunkBytes"].toDouble(double(UploadPolicy{}.chunkBytes)))},
-          client_(destination_.settings, std::move(account)) {
+          client_(nam, destination_.settings, std::move(account), tokenCache) {
         request_.remove("credentials");
     }
 
@@ -1422,25 +1489,36 @@ private:
 }
 
 int main(int argc, char** argv) {
-    return putgd::gcs::stdio.run(argc, argv, "putgd-gcs-worker", putgd::buildManifestJson(), putgd::useHostCaBundle,
-        [](QJsonObject& request, putgd::Error& error, bool& uncertain) {
-            const auto destination = request["destination"].toObject();
-            const auto settings = destination["settings"].toObject();
-            const auto apiUrl = settings["apiUrl"].toString();
-            const auto creds = request["credentials"].toObject();
-            auto json = creds[putgd::gcs::serviceAccountKey()].toString();
-            request.remove("credentials");
-            if (auto e = putgd::gcs::validateSettings(settings); e) {
+    return putgd::gcs::stdio.runSession(argc, argv, "putgd-gcs-worker", putgd::buildManifestJson(), putgd::useHostCaBundle,
+        [](const putgd::worker::Stdio::Serve& serve) {
+            QNetworkAccessManager nam;
+            nam.setCookieJar(new putgd::gcs::NoCookies);
+            nam.setRedirectPolicy(QNetworkRequest::ManualRedirectPolicy);
+            putgd::gcs::SessionTokenCache tokenCache;
+            serve([&](QJsonObject& request, putgd::Error& error, bool& uncertain) {
+                putgd::gcs::cancelShielded = false;
+                const auto method = request["method"].toString();
+                const auto destination = request["destination"].toObject();
+                const auto settings = destination["settings"].toObject();
+                const auto apiUrl = settings["apiUrl"].toString();
+                const auto creds = request["credentials"].toObject();
+                auto json = creds[putgd::gcs::serviceAccountKey()].toString();
+                request.remove("credentials");
+                if (auto e = putgd::gcs::validateSettings(settings); e) {
+                    json.fill(QChar('\0'));
+                    error = std::move(e);
+                    request = {};
+                    return QJsonObject{};
+                }
+                const auto parsed = putgd::gcs::parseServiceAccountJson(json, putgd::gcs::isLoopbackUrl(apiUrl), &error);
                 json.fill(QChar('\0'));
-                error = std::move(e);
+                if (!parsed) { request = {}; return QJsonObject{}; }
+                putgd::gcs::Worker worker(nam, request, *parsed,
+                                          method == QLatin1String("testDestination") ? nullptr : &tokenCache);
                 request = {};
-                return QJsonObject{};
-            }
-            const auto parsed = putgd::gcs::parseServiceAccountJson(json, putgd::gcs::isLoopbackUrl(apiUrl), &error);
-            json.fill(QChar('\0'));
-            if (!parsed) { request = {}; return QJsonObject{}; }
-            putgd::gcs::Worker worker(request, *parsed);
-            request = {};
-            return worker.run(error, uncertain);
+                auto result = worker.run(error, uncertain);
+                if (error) tokenCache.clear();
+                return result;
+            });
         });
 }

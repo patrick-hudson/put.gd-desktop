@@ -739,6 +739,64 @@ private slots:
             QCOMPARE(err.code, QString("cancelled"));
         }
     }
+
+    // #2397: openSession keeps one putgd-gcs-worker and its OAuth2 access token across checkName,
+    // upload and stat, exits cleanly when the session ends, and never shares workers across accounts.
+    void sessionKeepsWorkerAndCachesTokenWithoutAccountBleed() {
+        GcsFixture f;
+        f.reset();
+        const auto workers = [] { return test::childProcesses("putgd-gcs-worker"); };
+        const auto tokenEvents = [&] {
+            int count = 0;
+            for (const auto& e : f.state()["events"].toArray())
+                if (e.toObject()["call"].toString() == QLatin1String("token")) ++count;
+            return count;
+        };
+        {
+            const auto session = f.provider.openSession(f.destination);
+            const auto req = f.request("kept-gcs.txt", "gcs kept payload");
+            const auto kept = workers();
+            QCOMPARE(kept.size(), 1);
+            QCOMPARE(f.provider.diagnostics()["retainedHelpers"].toInt(), 1);
+            QCOMPARE(tokenEvents(), 1);
+
+            const auto uploaded = f.upload(req);
+            QCOMPARE(uploaded.status, QString("uploaded"));
+            QCOMPARE(workers(), kept);
+            QCOMPARE(tokenEvents(), 1); // Token reused inside the kept worker!
+
+            const auto st = f.await<StatResult>([&](auto cb) { f.provider.stat(uploaded.receipt, cb); });
+            QCOMPARE(st.status, QString("own"));
+            QCOMPARE(workers(), kept);
+            QCOMPARE(tokenEvents(), 1);
+
+            // Second destination with a different service account must NOT reuse the first worker or token.
+            auto destB = f.destination;
+            destB.profileId = QStringLiteral("gcs-fixture-b");
+            const QJsonObject saB{
+                {"type", QStringLiteral("service_account")},
+                {"client_email", QStringLiteral("second-account@synthetic-project.iam.gserviceaccount.com")},
+                {"private_key", f.keyPair.privatePem},
+                {"token_uri", f.base + QStringLiteral("/token")},
+            };
+            Credentials credB;
+            credB.values.insert(gcs::serviceAccountKey(), QString::fromUtf8(QJsonDocument(saB).toJson(QJsonDocument::Compact)));
+            f.credentials.setSession(destB.profileId, credB);
+            const auto sessB = f.provider.openSession(destB);
+            const auto checkB = f.await<NameCheck>([&](auto cb) { f.provider.checkName(destB, QStringLiteral("other.txt"), cb); });
+            QCOMPARE(checkB.status, QString("absent"));
+            QCOMPARE(workers().size(), 2);
+            QCOMPARE(tokenEvents(), 2);
+        }
+        QVERIFY(workers().isEmpty());
+        QCOMPARE(f.provider.diagnostics()["retainedHelpers"].toInt(), 0);
+
+        // Outside a session, requests stay one-shot.
+        const auto oneShot = f.request("one-shot-gcs.txt", "one shot");
+        QCOMPARE(oneShot.condition, QString("absent"));
+        QVERIFY(workers().isEmpty());
+        QCOMPARE(f.provider.diagnostics()["retainedHelpers"].toInt(), 0);
+    }
 };
 
 QTEST_GUILESS_MAIN(GcsIntegrationTest)

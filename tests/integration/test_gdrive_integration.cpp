@@ -6,6 +6,7 @@
 #include "core/HistoryStore.h"
 #include "core/Settings.h"
 #include "core/SettingsService.h"
+#include "fixtures/ChildProcesses.h"
 #include "fixtures/U2Fixtures.h"
 #include "fixtures/Waits.h"
 #include "secrets/CredentialStore.h"
@@ -1920,6 +1921,95 @@ private slots:
             QVERIFY2(!checkB.error, qPrintable(checkB.error.code + ": " + checkB.error.message));
             QCOMPARE(checkB.status, QStringLiteral("absent"));
         }
+    }
+
+    // #2397: openSession keeps one putgd-gdrive-worker across checkName, upload and share,
+    // handles 401 refresh + refresh-token rotation without stale token bleed, evicts on sign-out,
+    // and exits cleanly when the session ends.
+    void sessionKeepsWorkerAndHandlesRotationAndSignOut() {
+        MockGDriveServer server;
+        QVERIFY(server.start());
+        CredentialStore store;
+        GDriveProvider provider(store);
+        const auto dest = makeDest(server.url(), rootFolderId, QStringLiteral("acct-perm-001"));
+        seedCredentials(store, server, dest);
+        const auto workers = [] { return test::childProcesses("putgd-gdrive-worker"); };
+
+        QTemporaryDir tmp;
+        const Artifact art = writeTempArtifact(tmp, QStringLiteral("kept-gd.png"), "gdrive kept payload", QStringLiteral("image/png"));
+        {
+            const auto session = provider.openSession(dest);
+            NameCheck nc;
+            provider.checkName(dest, QStringLiteral("kept-gd.png"), [&](NameCheck c) { nc = c; });
+            QVERIFY2(!nc.error, qPrintable(nc.error.code + ": " + nc.error.message));
+            QCOMPARE(nc.status, QStringLiteral("absent"));
+            const auto kept = workers();
+            QCOMPARE(kept.size(), 1);
+            QCOMPARE(provider.diagnostics()["retainedHelpers"].toInt(), 1);
+
+            UploadRequest req;
+            req.destination = dest;
+            req.artifact = art;
+            req.candidate = QStringLiteral("kept-gd.png");
+            req.publicationId = QStringLiteral("pub-gd-kept");
+            req.condition = QStringLiteral("absent");
+            req.objectReference = nc.objectReference;
+            req.cancellation = std::make_shared<std::atomic_bool>(false);
+            req.checkpoint = [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); };
+            UploadResult up;
+            provider.upload(req, [&](UploadResult r) { up = r; });
+            QVERIFY2(up.status == QLatin1String("uploaded"), qPrintable(up.error.code + ": " + up.error.message));
+            QCOMPARE(workers(), kept);
+
+            ShareResult sh;
+            ShareRequest sreq{QStringLiteral("sh-gd-kept"), QStringLiteral("create"), up.receipt, {}, {},
+                              std::make_shared<std::atomic_bool>(false)};
+            provider.share(sreq, [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+                           [&](ShareResult r) { sh = r; });
+            QVERIFY2(sh.status == QLatin1String("shared"), qPrintable(sh.error.code + ": " + sh.error.message));
+            QCOMPARE(workers(), kept);
+
+            // Force 401 expiry + refresh-token rotation mid-session: retry must use rotated token without bleed.
+            const auto beforeCred = store.cached(dest.profileId, dest.credentialReference);
+            QVERIFY(beforeCred.has_value());
+            const auto beforeSess = parseOAuthSessionJson(beforeCred->values.value(oauthSessionKey()));
+            QVERIFY(beforeSess.has_value());
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                     {{"failNextAuthOnce", true}, {"rotateRefreshNext", true}}));
+            StatResult st;
+            provider.stat(up.receipt, [&](StatResult r) { st = r; });
+            QVERIFY2(st.status == QLatin1String("own"), qPrintable(st.error.code + ": " + st.error.message));
+            QCOMPARE(workers(), kept);
+            const auto afterCred = store.cached(dest.profileId, dest.credentialReference);
+            QVERIFY(afterCred.has_value());
+            const auto afterSess = parseOAuthSessionJson(afterCred->values.value(oauthSessionKey()));
+            QVERIFY(afterSess.has_value());
+            QVERIFY(afterSess->refreshToken != beforeSess->refreshToken);
+
+            // Sign-out immediately evicts the kept worker even while the session handle is still alive.
+            const GDriveProvider::Background bg = [](std::function<QJsonObject(Error&)> work,
+                                                     std::function<void(Error, QJsonObject)> done) {
+                Error e;
+                auto r = work(e);
+                done(e, r);
+            };
+            Error signOutErr;
+            provider.setup(QStringLiteral("signOut"), dest, {}, bg,
+                           [&](Error e, QJsonObject) { signOutErr = e; }, {}, {});
+            QVERIFY2(!signOutErr, qPrintable(signOutErr.code + ": " + signOutErr.message));
+            QVERIFY(workers().isEmpty());
+            QCOMPARE(provider.diagnostics()["retainedHelpers"].toInt(), 0);
+        }
+        QVERIFY(workers().isEmpty());
+        QCOMPARE(provider.diagnostics()["retainedHelpers"].toInt(), 0);
+
+        // Outside a session, requests stay one-shot.
+        seedCredentials(store, server, dest);
+        NameCheck oneShot;
+        provider.checkName(dest, QStringLiteral("oneshot-gd.png"), [&](NameCheck c) { oneShot = c; });
+        QVERIFY(!oneShot.error);
+        QVERIFY(workers().isEmpty());
+        QCOMPARE(provider.diagnostics()["retainedHelpers"].toInt(), 0);
     }
 
 };

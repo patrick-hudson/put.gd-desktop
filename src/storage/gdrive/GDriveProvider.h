@@ -2,6 +2,7 @@
 #include "GDriveCommon.h"
 #include "core/StorageProvider.h"
 #include "secrets/CredentialStore.h"
+#include "storage/worker/ProviderExchange.h"
 #include <QHash>
 #include <atomic>
 #include <condition_variable>
@@ -36,6 +37,7 @@ public:
     void remove(const DeleteRequest&, DurableCheckpoint, std::function<void(DeleteResult)>) override;
     void share(const ShareRequest&, DurableCheckpoint, std::function<void(ShareResult)>) override;
     void abandonUpload(const Destination&, const QJsonObject& journal, std::function<void(Error)>) override;
+    std::shared_ptr<void> openSession(const Destination&) override;
     void unlockLinkCredentials(const StorageReceipt&, std::function<void(Error)>) override;
     void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>,
                          std::shared_ptr<std::atomic_bool> cancellation = {});
@@ -100,6 +102,7 @@ private:
     };
 
     static QString credentialKey(const Destination& destination);
+    static QString sessionScope(const Destination& destination);
     static bool pendingMatchesSession(const PendingRotation& pending, const gdrive::OAuthSession& cachedSession);
     void clearLiveSession(const QString& key, std::optional<quint64> expectedGen = std::nullopt);
     bool hasPendingRotation(const QString& key, const gdrive::OAuthSession& cachedSession) const;
@@ -117,7 +120,9 @@ private:
                              bool* uncertain = nullptr, std::shared_ptr<std::atomic_bool> cancellation = {},
                              std::function<void(const UploadProgress&)> progress = {},
                              DurableCheckpoint checkpoint = {}, std::shared_ptr<std::atomic_bool> kill = {},
-                             std::function<void(const QJsonObject&)> notice = {});
+                             std::function<void(const QJsonObject&)> notice = {},
+                             const QString& scopeKey = {}, const QString& workerIdentity = {},
+                             const QString& evictionKey = {}, bool allowKeep = false);
 
     QJsonObject call(const QString& method, const Destination&, QJsonObject params, Error&,
                      bool* uncertain = nullptr, std::shared_ptr<std::atomic_bool> cancellation = {},
@@ -126,6 +131,7 @@ private:
 
     CredentialStore& credentials_;
     gdrive::UploadPolicy policy_;
+    worker::SessionPool pool_{4};
     CurrentReferenceLookup currentReference_;
     mutable std::mutex cacheMutex_;
     std::shared_ptr<CoordTable> coord_ = std::make_shared<CoordTable>();

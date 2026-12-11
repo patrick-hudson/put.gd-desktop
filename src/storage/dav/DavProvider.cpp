@@ -1,8 +1,10 @@
 #include "DavProvider.h"
 #include "storage/worker/ProviderExchange.h"
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
+#include <QJsonDocument>
 #include <QPointer>
 #include <future>
 #include "putgd/strings/storage.h"
@@ -23,7 +25,25 @@ QString label(const QString& id) { return id == dav::nextcloudId ? QStringLitera
 }
 DavProvider::DavProvider(CredentialStore& credentials, QString providerId, qint64 chunkThresholdBytes, qint64 chunkBytes)
     : credentials_(credentials), id_(std::move(providerId)), chunkThreshold_(chunkThresholdBytes), chunkBytes_(chunkBytes) {}
-DavProvider::~DavProvider() { stopping_ = true; }
+DavProvider::~DavProvider() { stopping_ = true; pool_.shutdown(); }
+QString DavProvider::sessionScope(const Destination& destination) const {
+    const auto material = QJsonDocument(QJsonObject{
+        {"provider", id_},
+        {"profile", destination.profileId},
+        {"credentials", destination.credentialReference},
+        {"base", dav::bindingBase(destination.settings, id_)}}).toJson(QJsonDocument::Compact);
+    return QString::fromLatin1(QCryptographicHash::hash(material, QCryptographicHash::Sha256).toHex());
+}
+QString DavProvider::evictionKeyFor(const Destination& destination) const {
+    const auto material = QJsonDocument(QJsonObject{
+        {"provider", id_},
+        {"profile", destination.profileId},
+        {"credentials", destination.credentialReference}}).toJson(QJsonDocument::Compact);
+    return QString::fromLatin1(QCryptographicHash::hash(material, QCryptographicHash::Sha256).toHex());
+}
+std::shared_ptr<void> DavProvider::openSession(const Destination& destination) {
+    return pool_.openSession(sessionScope(destination));
+}
 QString DavProvider::workerPath() {
     const auto app = QDir::cleanPath(QCoreApplication::applicationDirPath());
 #ifdef PUTGD_DAV_BUILD_APP_DIR
@@ -31,7 +51,7 @@ QString DavProvider::workerPath() {
 #endif
     return QDir(app).absoluteFilePath("putgd-webdav-worker");
 }
-QJsonObject DavProvider::diagnostics() const { return {{"activeHelpers", active_.load()}, {"protocolVersion", 1}}; }
+QJsonObject DavProvider::diagnostics() const { return {{"activeHelpers", active_.load()}, {"retainedHelpers", pool_.retainedWorkers()}, {"protocolVersion", 1}}; }
 ProviderCapabilities DavProvider::capabilities(const Destination&) const {
     ProviderCapabilities caps;
     caps.conditionalCreate = true;   // PUT with If-None-Match: *
@@ -137,8 +157,25 @@ QJsonObject DavProvider::call(const QString& method, const Destination& destinat
     // Sign-in waits for the browser (up to 20 minutes) without output; assembling a large chunked
     // upload sends a heartbeat while the server works.
     const qint64 perRequest = method == "signIn" ? 7 * 60 * 1000 : 5 * 60 * 1000;
-    const auto final = worker::exchange(workerPath(), method, std::move(params), perRequest, policy, stopping_, error, uncertain, cancellation, progress,
-                                        checkpoint, kill, {}, std::move(notice));
+    const bool allowKeep = given == nullptr && needsCredentials && sendsCredentials &&
+                           !QStringList{"signIn", "signOut", "inspectAccount", "createFolder", "testDestination"}.contains(method);
+    QString scopeKey, workerIdentity, evictionKey;
+    if (allowKeep) {
+        scopeKey = sessionScope(destination);
+        evictionKey = evictionKeyFor(destination);
+        QCryptographicHash idHash(QCryptographicHash::Sha256);
+        idHash.addData(scopeKey.toUtf8());
+        idHash.addData(QByteArrayView("\0", 1));
+        idHash.addData(params["binding"].toObject()["userId"].toString().toUtf8());
+        idHash.addData(QByteArrayView("\0", 1));
+        idHash.addData(credential->accessKey.toUtf8());
+        idHash.addData(QByteArrayView(":", 1));
+        idHash.addData(credential->secretKey.toUtf8());
+        workerIdentity = QString::fromLatin1(idHash.result().toHex());
+    }
+    const auto final = pool_.exchange(workerPath(), method, std::move(params), perRequest, policy, stopping_, error, uncertain,
+                                      scopeKey, workerIdentity, evictionKey, allowKeep,
+                                      cancellation, progress, checkpoint, kill, {}, std::move(notice));
     if (error) return {};
     if (!final["ok"].toBool()) {
         error = parseError(final["error"].toObject());
@@ -336,6 +373,7 @@ void DavProvider::setup(const QString& kind, const Destination& destination, con
         return;
     }
     if (kind == "signOut") {
+        pool_.evict(evictionKeyFor(destination));
         // A keychain entry not read yet is read first, so its app password can be revoked.
         const auto proceed = [this, store, destination, nextcloud, background, reply]() {
             const auto loaded = store->cached(destination.profileId, destination.credentialReference);

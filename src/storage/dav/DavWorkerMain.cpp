@@ -184,9 +184,10 @@ Error tlsError(const Reply& r, const QUrl& url) {
 
 class Client {
 public:
-    Client(QString user, QString password, bool allowInsecure) : user_(std::move(user)), password_(std::move(password)), allowInsecure_(allowInsecure) {
-        nam_.setCookieJar(new NoCookies);
-    }
+    Client(QString user, QString password, bool allowInsecure)
+        : user_(std::move(user)), password_(std::move(password)), allowInsecure_(allowInsecure) {}
+    Client(QNetworkAccessManager& shared, QString user, QString password, bool allowInsecure)
+        : sharedNam_(&shared), user_(std::move(user)), password_(std::move(password)), allowInsecure_(allowInsecure) {}
     ~Client() { password_.fill(QChar('\0')); }
     bool anonymous() const { return user_.isEmpty(); }
     // One request, no redirect followed. A request carrying file data (`body` with
@@ -216,12 +217,13 @@ public:
             body = empty.get();
         }
         QNetworkReply* reply = nullptr;
+        auto& manager = nam();
         if (body) {
             body->open(QIODevice::ReadOnly);
             request.setHeader(QNetworkRequest::ContentLengthHeader, body->length());
             request.setAttribute(QNetworkRequest::DoNotBufferUploadDataAttribute, true);
-            reply = nam_.sendCustomRequest(request, verb, body);
-        } else reply = nam_.sendCustomRequest(request, verb);
+            reply = manager.sendCustomRequest(request, verb, body);
+        } else reply = manager.sendCustomRequest(request, verb);
         QEventLoop loop;
         bool connected = false;
         QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
@@ -303,7 +305,16 @@ public:
         return out;
     }
 private:
-    QNetworkAccessManager nam_;
+    QNetworkAccessManager& nam() {
+        if (sharedNam_) return *sharedNam_;
+        if (!ownedNam_) {
+            ownedNam_ = std::make_unique<QNetworkAccessManager>();
+            ownedNam_->setCookieJar(new NoCookies);
+        }
+        return *ownedNam_;
+    }
+    QNetworkAccessManager* sharedNam_ = nullptr;
+    std::unique_ptr<QNetworkAccessManager> ownedNam_;
     QString user_, password_;
     bool allowInsecure_;
 };
@@ -373,9 +384,9 @@ enum class Content { Same, Different, Unknown };
 
 class Worker {
 public:
-    explicit Worker(const QJsonObject& request)
+    Worker(QNetworkAccessManager& nam, const QJsonObject& request)
         : request_(request), destination_(Destination::fromJson(request["destination"].toObject())), provider_(destination_.providerId),
-          client_(request["credentials"].toObject()["user"].toString(), request["credentials"].toObject()["password"].toString(),
+          client_(nam, request["credentials"].toObject()["user"].toString(), request["credentials"].toObject()["password"].toString(),
                   destination_.settings["allowInsecureHttp"].toBool()),
           anonymous_({}, {}, destination_.settings["allowInsecureHttp"].toBool()) {
         request_.remove("credentials");
@@ -1414,10 +1425,14 @@ private:
 }
 
 int main(int argc, char** argv) {
-    return putgd::dav::stdio.run(argc, argv, "putgd-webdav-worker", putgd::buildManifestJson(), putgd::useHostCaBundle,
-        [](QJsonObject& request, putgd::Error& error, bool& uncertain) {
-            putgd::dav::Worker worker(request);
-            request = {};
-            return worker.run(error, uncertain);
+    return putgd::dav::stdio.runSession(argc, argv, "putgd-webdav-worker", putgd::buildManifestJson(), putgd::useHostCaBundle,
+        [](const putgd::worker::Stdio::Serve& serve) {
+            QNetworkAccessManager nam;
+            nam.setCookieJar(new putgd::dav::NoCookies);
+            serve([&](QJsonObject& request, putgd::Error& error, bool& uncertain) {
+                putgd::dav::Worker worker(nam, request);
+                request = {};
+                return worker.run(error, uncertain);
+            });
         });
 }

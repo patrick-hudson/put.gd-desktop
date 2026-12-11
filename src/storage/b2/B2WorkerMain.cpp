@@ -24,6 +24,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
+#include <QNetworkCookieJar>
 #include <QNetworkReply>
 #include <QTemporaryDir>
 #include <QThread>
@@ -108,16 +109,23 @@ struct Session {
     QJsonObject allowed;
 };
 
+class NoCookies final : public QNetworkCookieJar {
+public:
+    bool setCookiesFromUrl(const QList<QNetworkCookie>&, const QUrl&) override { return false; }
+};
+
 class Client {
 public:
-    Client(QJsonObject settings, QJsonObject credentials) : settings_(std::move(settings)), credentials_(std::move(credentials)) {
-        nam_.setRedirectPolicy(QNetworkRequest::NoLessSafeRedirectPolicy);
-    }
+    Client(QNetworkAccessManager& nam, QJsonObject settings, QJsonObject credentials)
+        : settings_(std::move(settings)), credentials_(std::move(credentials)), nam_(nam) {}
     ~Client() {
-        // Overwrite the copied key before release.
+        // Overwrite the copied key and token before release.
         auto key = credentials_["applicationKey"].toString();
         key.fill(QChar('\0'));
+        auto keyId = credentials_["keyId"].toString();
+        keyId.fill(QChar('\0'));
         credentials_ = {};
+        session.token.fill(QChar('\0'));
     }
     Session session;
     // An authorization an earlier worker made for this key and bucket, kept by the resident in
@@ -308,7 +316,7 @@ public:
     QJsonObject settings_;
 private:
     QJsonObject credentials_;
-    QNetworkAccessManager nam_;
+    QNetworkAccessManager& nam_;
     std::mutex sessionMutex_;
 };
 
@@ -341,8 +349,8 @@ std::optional<Hashes> hashFile(const QString& path, qint64 offset = 0, qint64 le
 
 class Worker {
 public:
-    Worker(const QJsonObject& request) : request_(request), destination_(Destination::fromJson(request["destination"].toObject())),
-          client_(destination_.settings, request["credentials"].toObject()), seed_(request["session"].toObject()) { request_.remove("credentials"); request_.remove("session"); }
+    Worker(QNetworkAccessManager& nam, const QJsonObject& request) : request_(request), destination_(Destination::fromJson(request["destination"].toObject())),
+          client_(nam, destination_.settings, request["credentials"].toObject()), seed_(request["session"].toObject()) { request_.remove("credentials"); request_.remove("session"); }
     // A result that worked carries the worker's authorization as "session"; the resident takes
     // it out before anything else reads the result, and keeps it only in memory.
     QJsonObject run(Error& error, bool& uncertain) {
@@ -993,10 +1001,15 @@ private:
 
 int main(int argc, char** argv) {
     putgd::b2::stdio.maximumLanes = putgd::b2::maximumPartLanes;
-    return putgd::b2::stdio.run(argc, argv, "putgd-b2-worker", putgd::buildManifestJson(), putgd::useHostCaBundle,
-        [](QJsonObject& request, putgd::Error& error, bool& uncertain) {
-            putgd::b2::Worker worker(request);
-            request = {};
-            return worker.run(error, uncertain);
+    return putgd::b2::stdio.runSession(argc, argv, "putgd-b2-worker", putgd::buildManifestJson(), putgd::useHostCaBundle,
+        [](const putgd::worker::Stdio::Serve& serve) {
+            QNetworkAccessManager nam;
+            nam.setCookieJar(new putgd::b2::NoCookies);
+            nam.setRedirectPolicy(QNetworkRequest::NoLessSafeRedirectPolicy);
+            serve([&](QJsonObject& request, putgd::Error& error, bool& uncertain) {
+                putgd::b2::Worker worker(nam, request);
+                request = {};
+                return worker.run(error, uncertain);
+            });
         });
 }

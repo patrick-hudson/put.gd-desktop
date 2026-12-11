@@ -29,10 +29,10 @@ public:
   if(pid_>0&&!reaped_)while(::waitpid(pid_,&status_,0)<0&&errno==EINTR){}
   shut(in_);shut(out_);
  }
- bool start(const QString& program,const QStringList& arguments,const QProcessEnvironment& environment){
+ bool start(const QString& program,const QStringList& arguments,const QProcessEnvironment& environment,int* startErrno=nullptr){
   int request[2],answer[2];
-  if(::pipe2(request,O_CLOEXEC)!=0)return false;
-  if(::pipe2(answer,O_CLOEXEC)!=0){::close(request[0]);::close(request[1]);return false;}
+  if(::pipe2(request,O_CLOEXEC)!=0){if(startErrno)*startErrno=errno;return false;}
+  if(::pipe2(answer,O_CLOEXEC)!=0){if(startErrno)*startErrno=errno;::close(request[0]);::close(request[1]);return false;}
   QList<QByteArray> words{QFile::encodeName(program)},variables;
   for(const auto& argument:arguments)words.append(argument.toLocal8Bit());
   for(const auto& variable:environment.toStringList())variables.append(variable.toLocal8Bit());
@@ -53,7 +53,7 @@ public:
   const int failed=::posix_spawn(&pid,argv[0],&files,&attributes,argv.data(),envp.data());
   posix_spawn_file_actions_destroy(&files);posix_spawnattr_destroy(&attributes);
   ::close(request[0]);::close(answer[1]);
-  if(failed){::close(request[1]);::close(answer[0]);return false;}
+  if(failed){if(startErrno)*startErrno=failed;::close(request[1]);::close(answer[0]);return false;}
   pid_=pid;in_=request[1];out_=answer[0];
   ::fcntl(in_,F_SETFL,::fcntl(in_,F_GETFL)|O_NONBLOCK);
   ::fcntl(out_,F_SETFL,::fcntl(out_,F_GETFL)|O_NONBLOCK);
