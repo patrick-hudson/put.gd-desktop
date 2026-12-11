@@ -177,9 +177,9 @@ source pixel per device pixel) and the Edits toggle when folded. Redact and Blur
 stay sticky after placing a cover so consecutive redactions can be drawn without
 re-clicking the toolbar (Select **V**, clicking the active Redact/Blur button
 again, or **Esc** exits back to Select; selecting an existing cover keeps the
-armed tool ready). Cut is enabled only with a time selection, and not while a
-cover tool is armed. Save a copy and Upload remain usable while Redact or Blur
-is armed (blocked only during an active pointer drag).
+armed tool ready). Cut is enabled whenever time is selected; choosing Cut (**C**)
+cancels placement and makes the cut. Save a copy and Upload remain usable while
+Redact or Blur is armed (blocked only during an active pointer drag).
 
 The viewer shows the frame at the playhead, or the skim frame while the pointer
 skims the paused timeline, with the covers active at that time drawn over it. A
@@ -618,7 +618,7 @@ button or row takes Space and Enter as its own activation.
 | Home, End | the selected cover's first or last kept frame, else the first or last kept frame of the clip |
 | I, O | the trim's start or end at the playhead: the start is the frame on screen, the end is after it. They set the export's in and out; `[` and `]` mark a range |
 | Shift+I, Shift+O | the selected cover's start or end at the playhead, the same way |
-| `[`, `]` | the time selection's start or end at the playhead, always a time selection whatever is selected (a cover's times are Shift+I and Shift+O, a cut's edges are dragged); with no selection the other end is the trim's start or end; not while placing |
+| `[`, `]` | the time selection's start or end at the playhead, always a time selection whatever is selected (a cover's times are Shift+I and Shift+O, a cut's edges are dragged); with no selection the other end is the trim's start or end (also updates a sticky cover placement's span) |
 | V, C, X, B | Select (cancels a placement), Cut, Redact, Blur |
 | Delete, Backspace | from any focus but a text field (an Edits row handles its own first), blocked only mid-drag: cut a time selection (when not armed), else remove the selected cover (keeping Redact/Blur armed); with a cut selected it only says "Delete doesn't restore a cut — use Restore or Ctrl+Z". In the Edits list, see [Contextual inspector and Edits rail](#contextual-inspector-and-edits-rail) |
 | S, N | skimming and snapping on or off |
@@ -732,10 +732,12 @@ These were weighed and left as they are:
 - **Undo and redo** run in the resident: one step per committed gesture (a run of
   nudges is one), covering trim, cuts and covers only. Every undo or redo is a new
   revision (see [the edit model](session-contract.md#time-geometry-and-the-edit-model)).
-  Ctrl+Z while a keyboard nudge is pending drops the nudge, during a timeline,
-  divider or picture drag it cancels only that drag, during the blur strength's
-  350 ms wait it takes back only that step, and otherwise undoes directly (even
-  while sticky Redact/Blur is armed, keeping the tool armed). A step the
+  Ctrl+Z while a keyboard nudge is pending drops the nudge (Redo also cancels any
+  pending nudge before redoing), during a timeline, divider or picture drag it
+  cancels only that drag, during the blur strength's 350 ms wait it takes back only
+  that step, and otherwise undoes/redoes directly (even while sticky Redact/Blur is
+  armed, keeping the tool armed unless the restored edit selects a cut, which
+  disarms placement). A step the
   resident answers says what it changed in the tool row ("Undid: Cut 0:13.0–0:19.5"),
   selects the item it brought back and scrolls it into view; the playhead stays.
 - **Commit and upload.** A timeline drag, or a move or resize on the picture, proposes its
