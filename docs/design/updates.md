@@ -452,7 +452,9 @@ because FUSE mounts don't work inside `bwrap`. AppImageLauncher's updater uses t
 `PUTGD_UPDATE_FEED_URL` replaces `https://app.put.gd/update/v1/` for tests and the lab;
 `PUTGD_UPDATE_RELEASE_URL` replaces `https://github.com/patrick-hudson/put.gd-desktop/releases/download/`
 and `PUTGD_UPDATE_MIRROR_URL` replaces `https://pkg.put.gd/releases/` for the install. Each must
-be `https`, or `http` on a loopback address.
+be `https`, or `http` on a loopback address. In test builds (`PUTGD_TESTING_HOOKS`,
+`BUILD_TESTING=ON` with an empty `PUTGD_RELEASE_TAG`), `PUTGD_UPDATE_SYSTEM_ROOT` prefixes
+the system package-repository paths read by `systemAction`; release builds compile it out.
 
 ## Feed contract v1
 
