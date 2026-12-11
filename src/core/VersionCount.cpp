@@ -61,6 +61,11 @@ bool disabledByEnvironment() {
 }
 bool disabledOnThisComputer(const QString& path) {return QFileInfo::exists(path);}
 QUrl endpoint(Error& error) {
+#ifdef PUTGD_TESTING_HOOKS
  return update::located("PUTGD_VERSION_COUNT_URL",QStringLiteral("https://app.put.gd/api/v1/"),QStringLiteral("version-count"),"version_count_unavailable",error);
+#else
+ Q_UNUSED(error);
+ return QUrl(QStringLiteral("https://app.put.gd/api/v1/version-count"));
+#endif
 }
 }

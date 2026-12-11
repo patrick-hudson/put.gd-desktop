@@ -40,9 +40,11 @@ public:
  QString engine() const {return engine_;}
  void setModelDirectory(QString directory) {modelDirectory_=std::move(directory);}
  QString modelDirectory() const {return modelDirectory_;}
+#ifdef PUTGD_TESTING_HOOKS
  // Test-only seam allowing synthetic tiny ONNX models in confinement tests
- // (only recognized by putgd-ocr when built with BUILD_TESTING=ON; Sol S1).
+ // (only compiled when BUILD_TESTING=ON and PUTGD_RELEASE_TAG is empty; Sol S1).
  void setAllowUnverifiedModelForTesting(bool allow) {allowUnverifiedModelForTesting_=allow;}
+#endif
  // A job is running in this process.
  static bool busy();
  // `image` is any format of at most 24 megapixels; the caller applies the crop
@@ -56,6 +58,8 @@ private:
  QStringList dataDirectories_;
  QString engine_;
  QString modelDirectory_;
+#ifdef PUTGD_TESTING_HOOKS
  bool allowUnverifiedModelForTesting_=false;
+#endif
 };
 }

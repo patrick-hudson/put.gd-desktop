@@ -125,7 +125,12 @@ QJsonObject systemAction(const QString& target,const QString& root,const QString
 }
 QJsonObject systemAction(const QString& target) {
  const auto choice=softwareUpdater(qEnvironmentVariable("XDG_CURRENT_DESKTOP"),[](const QString& program){return QStandardPaths::findExecutable(program);});
- return systemAction(target,qEnvironmentVariable("PUTGD_UPDATE_SYSTEM_ROOT"),packageRepository(),choice);
+#ifdef PUTGD_TESTING_HOOKS
+ const auto root=qEnvironmentVariable("PUTGD_UPDATE_SYSTEM_ROOT");
+#else
+ const QString root;
+#endif
+ return systemAction(target,root,packageRepository(),choice);
 }
 bool openSoftwareUpdates(const QJsonObject& action) {
  const auto updater=action["updater"].toObject();

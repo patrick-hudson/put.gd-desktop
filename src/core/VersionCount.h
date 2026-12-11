@@ -51,8 +51,8 @@ bool disabledByEnvironment();
 // of a computer, for administrators and the lab's builders and guests.
 inline constexpr auto machineSwitch="/etc/putgd/version-count-off";
 bool disabledOnThisComputer(const QString& path=QString::fromLatin1(machineSwitch));
-// https://app.put.gd/api/v1/version-count; PUTGD_VERSION_COUNT_URL replaces
-// the https://app.put.gd/api/v1/ prefix for tests (https, or http on loopback).
+// https://app.put.gd/api/v1/version-count; when built with BUILD_TESTING=ON,
+// PUTGD_VERSION_COUNT_URL replaces the prefix for tests (https, or http on loopback).
 QUrl endpoint(Error&);
 }
 }

@@ -58,6 +58,14 @@ option(PUTGD_CRASH_TRIGGER "Development builds: PUTGD_TEST_CRASH crashes a chose
 if(PUTGD_CRASH_TRIGGER AND (CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo|MinSizeRel)$" OR NOT PUTGD_RELEASE_TAG STREQUAL ""))
   message(FATAL_ERROR "The test-only crash trigger is never compiled into release builds")
 endif()
+# Test-only hooks read by unit, integration and UI-catalog tests: compiled only
+# when BUILD_TESTING is ON. Tagged release builds always configure with BUILD_TESTING=OFF.
+if(BUILD_TESTING AND NOT PUTGD_RELEASE_TAG STREQUAL "")
+  message(FATAL_ERROR "Tagged release builds must configure with BUILD_TESTING=OFF")
+endif()
+if(BUILD_TESTING)
+  target_compile_definitions(putgd_build_options INTERFACE PUTGD_TESTING_HOOKS=1)
+endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_library(putgd_crash OBJECT src/core/CrashHandler.cpp)
   set_target_properties(putgd_crash PROPERTIES POSITION_INDEPENDENT_CODE ON)

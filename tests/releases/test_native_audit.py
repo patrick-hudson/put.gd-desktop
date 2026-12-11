@@ -285,6 +285,49 @@ class NativeInventoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "test-only crash trigger: putgd-ui"):
                 audit.audit_tree(self.root, self.manifest)
 
+    def test_test_only_hooks_rejected_in_release_binaries(self):
+        for hook in audit.FORBIDDEN_TEST_HOOKS:
+            with self.subTest(hook=hook.decode()):
+                self.write("usr/bin/putgd-ui", f"binary {hook.decode()}", 0o755)
+                with self.assertRaisesRegex(ValueError, f"test-only hook {hook.decode()}: putgd-ui"):
+                    audit.validate_inventory(self.root, self.manifest)
+                self.write("usr/bin/putgd-ui", "binary", 0o755)
+
+    def test_test_only_hooks_rejected_in_keeper_private_module_and_extra_elfs(self):
+        # Keeper executable (putgd-sftp-askpass).
+        self.write("usr/bin/putgd-sftp-askpass", "binary PUTGD_TEST_CRASH", 0o755)
+        with self.assertRaisesRegex(ValueError, "test-only crash trigger: usr/bin/putgd-sftp-askpass"):
+            audit.validate_inventory(self.root, self.manifest)
+        self.write("usr/bin/putgd-sftp-askpass", "binary PUTGD_VERSION_COUNT_URL", 0o755)
+        with self.assertRaisesRegex(ValueError, "test-only hook PUTGD_VERSION_COUNT_URL: usr/bin/putgd-sftp-askpass"):
+            audit.validate_inventory(self.root, self.manifest)
+        self.write("usr/bin/putgd-sftp-askpass", "binary", 0o755)
+
+        # Private S3 module (with matching runtime manifest digest).
+        manifest_path = self.root / "usr/share/putgd/aws-runtime-manifest.json"
+        runtime = json.loads(manifest_path.read_text())
+        module_path = next(self.root.glob("usr/lib*/**/putgd/" + runtime["module"]["file"]))
+        module_rel = str(module_path.relative_to(self.root))
+        for marker, pattern in (("PUTGD_TEST_CRASH", "test-only crash trigger"),
+                                ("PUTGD_VERSION_COUNT_URL", "test-only hook PUTGD_VERSION_COUNT_URL")):
+            self.write(module_rel, f"module {marker}")
+            runtime["module"]["sha256"] = audit.sha256(self.root / module_rel)
+            manifest_path.write_text(json.dumps(runtime))
+            with self.assertRaisesRegex(ValueError, f"{pattern}: {module_rel}"):
+                audit.validate_inventory(self.root, self.manifest)
+        self.write(module_rel, "module")
+        runtime["module"]["sha256"] = audit.sha256(self.root / module_rel)
+        manifest_path.write_text(json.dumps(runtime))
+
+        # Any other shipped ELF (such as a file-manager plugin shared library).
+        plugin_rel = "usr/lib/nautilus/extensions-4/libputgd-nautilus.so"
+        plugin_path = self.root / plugin_rel
+        plugin_path.parent.mkdir(parents=True, exist_ok=True)
+        plugin_path.write_bytes(b"\x7fELF plugin PUTGD_TEST_FALSE_ALARM_DELAY_MS")
+        with self.assertRaisesRegex(ValueError, f"test-only hook PUTGD_TEST_FALSE_ALARM_DELAY_MS: {plugin_rel}"):
+            audit.validate_inventory(self.root, self.manifest)
+        plugin_path.unlink()
+
     def test_crash_handled_programs_export_their_thread_wrapper(self):
         # Without it, threads have no alternate signal stack (#156). The CLI has no crash handler.
         def commands(argv, *, env=None):

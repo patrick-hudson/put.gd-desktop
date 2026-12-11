@@ -1971,7 +1971,11 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     placeWaitTimer_.setInterval(100);
     connect(&placeWaitTimer_, &QTimer::timeout, this, [this] { if (view_->placeWaiting()) { loadingFrame_ = true; refreshNote(); } });
     frameTimer_.setSingleShot(true);
+#ifdef PUTGD_TESTING_HOOKS
     frameTimer_.setInterval(std::max(0, qEnvironmentVariableIntValue("PUTGD_RECORD_REVIEW_DELAY_MS")));
+#else
+    frameTimer_.setInterval(0);
+#endif
     connect(&frameTimer_, &QTimer::timeout, this, &ReviewWindow::askFrame);
     setConfig(config);
     setEdit({});
