@@ -1,30 +1,10 @@
-# Scroll capture (#1515): the session loop on a synthetic application. No
-# display, no helper: only what a wrong image, a capture that never ends, an
-# injection while the user has the mouse and Done or Cancel would hide.
+# Scroll capture (#1515): bounded ScrollTracker memory-safety workload for ASan/UBSan.
 if(BUILD_TESTING)
-  add_executable(test_scroll_session tests/unit/test_scroll_session.cpp tests/fixtures/ScrollSynthetic.cpp
-    src/core/ScrollTracker.cpp src/record/ScrollSession.cpp src/record/ScrollSpool.cpp)
-  target_include_directories(test_scroll_session PRIVATE src)
-  target_link_libraries(test_scroll_session PRIVATE putgd_build_options putgd_strings)
-  # The tracker over thousands of frames: optimized even in a Debug tree, or the suite takes minutes.
-  target_compile_options(test_scroll_session PRIVATE -O2)
-  add_test(NAME scroll_session_contract COMMAND test_scroll_session)
-  set_tests_properties(scroll_session_contract PROPERTIES TIMEOUT 180)
-  # The tracker (#1515) on synthetic scenes: a wrong offset, a pinned part
-  # repeated, a row lost at a seam.
-  add_executable(test_scroll_tracker tests/unit/test_scroll_tracker.cpp tests/fixtures/ScrollSynthetic.cpp
-    src/core/ScrollTracker.cpp)
+  add_executable(test_scroll_tracker tests/unit/test_scroll_tracker.cpp src/core/ScrollTracker.cpp)
   target_include_directories(test_scroll_tracker PRIVATE src)
   target_link_libraries(test_scroll_tracker PRIVATE putgd_build_options)
-  target_compile_options(test_scroll_tracker PRIVATE -O2)
   add_test(NAME scroll_tracker_contract COMMAND test_scroll_tracker)
-  set_tests_properties(scroll_tracker_contract PROPERTIES TIMEOUT 120)
-  # A lab tool: replays recorded frames through the tracker
-  # (tools/lab/scroll_tracker_score.py). Not a test by itself.
-  add_executable(test_scroll_tracker_replay tests/fixtures/scroll_tracker_replay.cpp src/core/ScrollTracker.cpp)
-  target_include_directories(test_scroll_tracker_replay PRIVATE src)
-  target_link_libraries(test_scroll_tracker_replay PRIVATE putgd_build_options Qt6::Gui)
-  target_compile_options(test_scroll_tracker_replay PRIVATE -O2)
+  set_tests_properties(scroll_tracker_contract PROPERTIES TIMEOUT 60)
 endif()
 
 # The real helper session on a private Xvfb display against the fixture

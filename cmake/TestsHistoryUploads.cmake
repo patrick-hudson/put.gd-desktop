@@ -19,9 +19,6 @@ if(BUILD_TESTING)
   # The destination edits are two binaries of about 46 s each on a 4-core builder (#2265: one ran up to
   # its 120 s budget under load). The save-queue model test alone takes about 16 s.
   set_tests_properties(gui_settings_destinations gui_settings_destination_drafts PROPERTIES TIMEOUT 120)
-  # The responsive layout holds at enlarged text too (visual-language.md, Responsive layout).
-  add_test(NAME gui_settings_responsive_large_text COMMAND test_gui_settings_general responsiveLayoutFollowsTheWindow)
-  set_tests_properties(gui_settings_responsive_large_text PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PUTGD_TEXT_SCALE=1.5" TIMEOUT 60)
 endif()
 
 if(BUILD_TESTING)

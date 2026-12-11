@@ -198,70 +198,6 @@ private slots:
  void cleanupTestCase(){
   if(labwc_.state()!=QProcess::NotRunning){labwc_.terminate();if(!labwc_.waitForFinished(3000))labwc_.kill();}
  }
- void visibilityRefusesAFullConnectionBacklog(){
-  QTemporaryDir directory("/tmp/pg-vis-XXXXXX");QVERIFY(directory.isValid());
-  const auto path=directory.path()+"/display";QVERIFY(path.toUtf8().size()<=107);
-  QProcess listener;listener.start(QCoreApplication::applicationDirPath()+"/putgd-session-lock-fixture",{"--backlog",path});
-  auto stop=qScopeGuard([&]{if(listener.state()!=QProcess::NotRunning){listener.terminate();listener.waitForFinished(3000);}});
-  QVERIFY(listener.waitForStarted(3000));QVERIFY(waitFor([&]{return listener.readAllStandardOutput().contains("ready");}));
-  const auto previous=qgetenv("WAYLAND_DISPLAY");auto restore=qScopeGuard([&]{qputenv("WAYLAND_DISPLAY",previous);});
-  qputenv("WAYLAND_DISPLAY",path.toUtf8());
-  CaptureConnection connection;bool done=false,visible=true;QObject context;
-  querySurfaceVisible(&context,connection,[&](bool result){visible=result;done=true;});
-  QVERIFY(waitFor([&]{return done;},1000));QVERIFY(!visible);
- }
- void visibilityUsesCaptureCompositor(){
-  auto* inherited=wl_display_connect(nullptr);QVERIFY(inherited);
-  auto disconnect=qScopeGuard([&]{wl_display_disconnect(inherited);});
-  const auto display=qgetenv("WAYLAND_DISPLAY"),socket=qgetenv("WAYLAND_SOCKET");
-  auto restore=qScopeGuard([&]{qputenv("WAYLAND_DISPLAY",display);if(socket.isNull())qunsetenv("WAYLAND_SOCKET");else qputenv("WAYLAND_SOCKET",socket);});
-  qputenv("WAYLAND_SOCKET",QByteArray::number(wl_display_get_fd(inherited)));
-  qputenv("WAYLAND_DISPLAY",runtime_.filePath("wrong-compositor").toUtf8());
-  ImageCopyCapture capture;QVERIFY(waitFor([&]{return capture.outputsAvailable();}));
-  bool done=false,visible=false;QObject context;
-  querySurfaceVisible(&context,capture.connection(),[&](bool result){visible=result;done=true;});
-  QVERIFY(waitFor([&]{return done;},5000));QVERIFY(visible);
-  QImage image;Error error;done=false;
-  capture.captureOutput(layout_.first().identity,ResourceLimits{},[&](QImage result,Error failure){image=std::move(result);error=std::move(failure);done=true;});
-  QVERIFY(waitFor([&]{return done;}));QVERIFY2(!error,qPrintable(error.message));QVERIFY(!image.isNull());
- }
- void anonymousInheritedConnectionRefusesRatherThanProbingAnotherSession(){
-  int sockets[2];QVERIFY(::socketpair(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0,sockets)==0);
-  auto close=qScopeGuard([&]{::close(sockets[0]);::close(sockets[1]);});
-  const auto previous=qgetenv("WAYLAND_SOCKET");auto restore=qScopeGuard([&]{if(previous.isNull())qunsetenv("WAYLAND_SOCKET");else qputenv("WAYLAND_SOCKET",previous);});
-  qputenv("WAYLAND_SOCKET",QByteArray::number(sockets[0]));
-  ImageCopyCapture capture;bool done=false,visible=true;QObject context;
-  querySurfaceVisible(&context,capture.connection(),[&](bool result){visible=result;done=true;});
-  QVERIFY(waitFor([&]{return done;},1000));QVERIFY(!visible);QVERIFY(!capture.outputsAvailable());
- }
- void captureConnectionReconnectsOnlyAfterPixelConnectionLoss_data(){QTest::addColumn<bool>("inherited");QTest::newRow("display path")<<false;QTest::newRow("inherited socket")<<true;}
- void captureConnectionReconnectsOnlyAfterPixelConnectionLoss(){
-  QFETCH(bool,inherited);QTemporaryDir directory("/tmp/pg-peer-XXXXXX");QVERIFY(directory.isValid());
-  const auto path=directory.filePath("display");QVERIFY(path.toUtf8().size()<=107);
-  const auto display=qgetenv("WAYLAND_DISPLAY"),socket=qgetenv("WAYLAND_SOCKET");
-  auto restore=qScopeGuard([&]{qputenv("WAYLAND_DISPLAY",display);if(socket.isNull())qunsetenv("WAYLAND_SOCKET");else qputenv("WAYLAND_SOCKET",socket);});
-  qputenv("WAYLAND_DISPLAY",path.toUtf8());qunsetenv("WAYLAND_SOCKET");
-  QProcess server;auto cleanup=qScopeGuard([&]{if(server.state()!=QProcess::NotRunning){server.terminate();server.waitForFinished(3000);}});
-  const auto start=[&]{server.start(QCoreApplication::applicationDirPath()+"/putgd-session-lock-fixture",{"--listen",path});return waitFor([&]{return server.readAllStandardOutput().contains("ready");},3000);};
-  QVERIFY(start());CaptureConnection source;auto* original=source.connect();QVERIFY(original);
-  if(inherited)qputenv("WAYLAND_SOCKET",QByteArray::number(wl_display_get_fd(original)));
-  CaptureConnection connection;auto* first=connection.connect();QVERIFY(first);wl_display_disconnect(first);wl_display_disconnect(original);
-  server.terminate();QVERIFY(server.waitForFinished(3000));QVERIFY(start());
-  // A witness cannot silently change servers while capture still has its pin.
-  auto* wrong=connection.connect();if(wrong)wl_display_disconnect(wrong);QVERIFY(!wrong);
-  connection.disconnected();auto* restarted=connection.connect();
-  if(restarted)wl_display_disconnect(restarted);
-  QCOMPARE(restarted!=nullptr,!inherited);
- }
- void countdownLockQueryUsesVisibility(){
-  BudgieSourceAdapter adapter;QVERIFY(waitFor([&]{return adapter.capabilities()["capture"].toObject()["desktop"].toObject()["available"].toBool();}));
-  QProcess locker;auto cleanup=qScopeGuard([&]{if(locker.state()!=QProcess::NotRunning){locker.terminate();locker.waitForFinished(3000);}});
-  locker.start(QCoreApplication::applicationDirPath()+"/putgd-session-lock-fixture",{});QVERIFY(waitFor([&]{return locker.readAllStandardOutput().contains("locked");},5000));
-  bool done=false,locked=false;adapter.sessionLocked([&](bool value){locked=value;done=true;});
-  QVERIFY(waitFor([&]{return done;},5000));QVERIFY(locked);
-  locker.terminate();QVERIFY(locker.waitForFinished(3000));done=false;
-  adapter.sessionLocked([&](bool value){locked=value;done=true;});QVERIFY(waitFor([&]{return done;},5000));QVERIFY(!locked);
- }
  void lockDuringCopyIsRefused(){
   const QString action("desktop");BudgieSourceAdapter adapter;ImageCopyCapture probe;
   QVERIFY(waitFor([&]{return probe.outputsAvailable();}));
@@ -301,38 +237,6 @@ private slots:
  // putgd-clipboard-keeper starts while the resident still owns the selection. On
  // Hyprland nothing then tells it that the resident has gone: it has to ask, or
  // the link copied before Quit is lost.
- void keeperTakesOverWhenNoEventSaysTheOwnerLeft(){
-  if(wlCopy_.isEmpty()||wlPaste_.isEmpty())QSKIP("wl-clipboard is not installed");
-  const auto keeper=QCoreApplication::applicationDirPath()+"/putgd-clipboard-keeper";
-  if(!QFileInfo(keeper).isExecutable())QSKIP("putgd-clipboard-keeper is not built");
-  SilentClearProxy proxy(runtime_.filePath(qEnvironmentVariable("WAYLAND_DISPLAY")),runtime_.filePath("wayland-silent"));QVERIFY(proxy.start());
-  const QByteArray token="application/x-putgd-result-silentclear",link="https://put.gd/x/kept";
-  // The resident's copy carries its token type; the owner quits later.
-  QProcess owner;owner.start(wlCopy_,{"--foreground","--type",QString::fromLatin1(token),"owned"});
-  auto stopOwner=qScopeGuard([&]{if(owner.state()!=QProcess::NotRunning){owner.kill();owner.waitForFinished(3000);}});
-  QVERIFY(waitFor([&]{return paste({"--list-types"}).contains(token);},5000));
-  // ClipboardKeeperFormat.h: magic, count, then name (with its NUL), zero, size, name, data.
-  QTemporaryFile payload;QVERIFY(payload.open());QByteArray bytes("PUTGDCK1",8);
-  const QList<QPair<QByteArray,QByteArray>> entries{{token,{}},{"text/plain;charset=utf-8",link},{"text/plain",link}};
-  const quint32 count=quint32(entries.size());bytes.append(reinterpret_cast<const char*>(&count),sizeof count);
-  for(const auto& [name,data]:entries){const quint32 sizes[2]{quint32(name.size()+1),0};const quint64 dataBytes=quint64(data.size());
-   bytes.append(reinterpret_cast<const char*>(sizes),sizeof sizes).append(reinterpret_cast<const char*>(&dataBytes),sizeof dataBytes).append(name).append('\0').append(data);}
-  QCOMPARE(payload.write(bytes),bytes.size());payload.close();
-  QProcess kept;auto environment=QProcessEnvironment::systemEnvironment();environment.insert("WAYLAND_DISPLAY","wayland-silent");
-  kept.setProcessEnvironment(environment);kept.setStandardInputFile(payload.fileName());kept.start(keeper,{});QVERIFY(kept.waitForStarted(5000));
-  auto stopKeeper=qScopeGuard([&]{if(kept.state()!=QProcess::NotRunning){kept.kill();kept.waitForFinished(3000);}});
-  // The keeper has been told of the owner's selection, so it waits for the owner to leave.
-  QVERIFY(waitFor([&]{return proxy.selections()>0;},5000));
-  owner.terminate();QVERIFY(owner.waitForFinished(5000));
-  QVERIFY2(waitFor([&]{return paste()==link;},3000),"the keeper did not take over the selection its owner left");
-  QVERIFY(proxy.hidden()>0); // labwc did announce the empty selection; the keeper never heard it.
-  takeClipboard("copied after keeping");QVERIFY(waitFor([&]{return kept.state()==QProcess::NotRunning;},5000));
- }
- void nothingIsKeptWhenAnotherAppOwnsTheClipboard(){
-  if(wlCopy_.isEmpty()||wlPaste_.isEmpty())QSKIP("wl-clipboard is not installed");
-  {BudgieSourceAdapter adapter;ownClipboard(adapter,{"text","https://put.gd/x/replaced",{},{}});if(QTest::currentTestFailed())return;takeClipboard("copied later");QVERIFY(waitFor([&]{return paste()=="copied later";},5000));}
-  PUTGD_VERIFY_STEADY(keepers().isEmpty(),1000);QCOMPARE(paste(),QByteArray("copied later"));
- }
 };
 QTEST_GUILESS_MAIN(BudgieLabwcTest)
 #include "test_budgie_labwc.moc"

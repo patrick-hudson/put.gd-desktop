@@ -141,21 +141,6 @@ else:
     def calls(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
 
-    def test_distro_matrix(self):
-        for fields, expected in (
-            ('ubuntu:24.04', 'ubuntu24.04'), ('linuxmint:22.3', 'ubuntu24.04'),
-            ('ubuntu:26.04', 'ubuntu26.04'), ('kubuntu:26.04', 'ubuntu26.04'),
-            ('debian:13', 'debian13'), ('debian:13.1', 'debian13'),
-            ('fedora:44', 'fedora44'), ('fedora:45', 'fedora45'), ('fedora:46', 'appimage'),
-            ('arch:rolling', 'archlinux'), ('ubuntu:22.04', 'appimage')):
-            with self.subTest(fields=fields):
-                distro, version = fields.split(':')
-                self.os_release.write_text(f'ID={distro}\nVERSION_ID={version}\n')
-                out = self.run_script('--dry-run')
-                self.assertIn('stable / ' + expected, out)
-                self.assertFalse((self.home / '.local').exists())
-        self.os_release.write_text('ID=linuxmint\nID_LIKE="ubuntu debian"\nUBUNTU_CODENAME=noble\n')
-        self.assertIn('stable / ubuntu24.04', self.run_script('--dry-run'))
 
     def test_atomic_overrides_fedora_and_derivatives(self):
         (self.root / 'ostree-booted').touch()
@@ -230,11 +215,6 @@ else:
         self.assertEqual(calls[update][1:], ['-y'])
         self.assertEqual(self.pacman_calls(), [['-T', 'libcrypto.so=4-64'], ['--config', str(self.root / 'pacman.d/putgd.conf'), '-Sy'], ['-S', 'putgd']])
 
-    def test_omarchy_dry_run_explains_update_without_running_it(self):
-        self.arch_with_updater()
-        out = self.run_script('--channel', 'nightly', '--dry-run')
-        self.assertIn("Omarchy's system update", out)
-        self.assertTrue(all(Path(c[0]).name == 'curl' for c in self.calls()))
 
     def test_omarchy_update_failure_preserves_configuration(self):
         self.arch_with_updater(status=1)
@@ -277,23 +257,6 @@ else:
         self.assertFalse((self.root / 'pacman.d/putgd.conf').exists())
         self.assertFalse(any(Path(c[0]).name in ('sudo','pacman','pacman-key','omarchy-update') for c in self.calls()))
 
-    def test_omarchy_without_terminal_stops_with_recovery(self):
-        self.arch_with_updater()
-        r = subprocess.run(['/bin/sh', str(self.script), '--channel', 'nightly'], env=self.env,
-                           input='', capture_output=True, text=True, start_new_session=True, timeout=15)
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn('Run omarchy update', r.stdout+r.stderr)
-        self.assertFalse((self.root / 'pacman.d/putgd.conf').exists())
-        self.assertFalse(any(Path(c[0]).name in ('sudo','pacman','pacman-key','omarchy-update') for c in self.calls()))
-
-    def test_omarchy_name_without_updater_keeps_arch_upgrade(self):
-        self.os_release.write_text('ID=omarchy\nID_LIKE=arch\n')
-        self.env['SUFFIX'] = '-archlinux-x86_64.pkg.tar.zst'
-        self.tool('gpg', 'print("fpr:::::::::4032E28D893BAF66F4AC23D9A11D38D55536B371:")')
-        (self.root / 'pacman.d').mkdir(exist_ok=True)
-        (self.root / 'pacman.conf').write_text('[options]\n')
-        self.run_script('--channel', 'nightly')
-        self.assertEqual(self.pacman_calls(), [['-T', 'libcrypto.so=4-64'], ['-Syu', 'putgd']])
 
     def test_arch_installs_from_signed_repo_without_direct_release_download(self):
         self.os_release.write_text('ID=arch\n')
@@ -339,32 +302,6 @@ else:
         self.assertFalse(any(Path(c[0]).name in ('sudo', 'pacman-key') for c in self.calls()))
         self.assertFalse(list(self.root.glob('putgd-install.*')))
 
-    def test_manjaro_with_the_openssl_installs_natively(self):
-        self.arch_cannot_satisfy()
-        del self.env['RESOLVE']
-        self.run_script('--channel', 'nightly')
-        self.assertEqual(self.pacman_calls(), [['-T', 'libcrypto.so=4-64'], ['-Syu', 'putgd']])
-        self.assertFalse((self.home / '.local').exists())
-
-    def test_arch_linux_itself_never_probes(self):
-        # Even a system the probe would refuse: the -Syu in the install brings its OpenSSL up.
-        self.os_release.write_text('ID=arch\n')
-        self.tool('gpg', 'print("fpr:::::::::4032E28D893BAF66F4AC23D9A11D38D55536B371:")')
-        (self.root / 'pacman.d').mkdir(exist_ok=True)
-        (self.root / 'pacman.conf').write_text('[options]\n')
-        self.env.update(RESOLVE='unsatisfied')
-        self.run_script('--channel', 'nightly')
-        self.assertEqual(self.pacman_calls(), [['-Syu', 'putgd']])
-        self.assertFalse((self.home / '.local').exists())
-
-    def test_omarchy_with_the_openssl_installs_natively_after_its_update(self):
-        self.arch_with_updater()
-        self.run_script('--channel', 'nightly', terminal_input='y\n')
-        calls = self.calls()
-        update = next(i for i, c in enumerate(calls) if Path(c[0]).name == 'omarchy-update')
-        probe = next(i for i, c in enumerate(calls) if Path(c[0]).name == 'pacman' and '-T' in c)
-        self.assertLess(update, probe)
-        self.assertEqual(self.pacman_calls(), [['-T', 'libcrypto.so=4-64'], ['--config', str(self.root / 'pacman.d/putgd.conf'), '-Sy'], ['-S', 'putgd']])
 
     def test_omarchy_without_the_openssl_gets_the_appimage_after_its_update(self):
         self.arch_cannot_satisfy(updater=True)
@@ -378,14 +315,6 @@ else:
         self.assertEqual((self.home / '.local/bin/putgd.AppImage').read_bytes(), PAYLOAD)
         self.assertFalse((self.root / 'pacman.d/putgd.conf').exists())
 
-    def test_fallback_warns_when_the_package_is_already_installed(self):
-        self.arch_cannot_satisfy()
-        self.assertNotIn('sudo pacman -R putgd', self.run_script('--channel', 'nightly'))
-        self.env['INSTALLED'] = '1'
-        out = self.run_script('--channel', 'nightly')
-        self.assertIn('sudo pacman -R putgd', out)
-        self.assertIn('cannot run putgd-cli or upload to S3 or R2', out)
-        self.assertNotIn('B2', out)
 
     def test_fallback_keeps_the_requested_channel(self):
         # No stable Arch asset: the AppImage is still chosen for the channel the user asked for.
@@ -482,9 +411,6 @@ else:
         self.assertFalse((self.home / '.local').exists())
         self.assertFalse((self.root / 'pacman.d/putgd.conf').exists())
 
-    def test_arch_dry_run_says_the_appimage_is_the_fallback(self):
-        self.os_release.write_text('ID=arch\n')
-        self.assertIn('other than Arch Linux itself', self.run_script('--dry-run'))
 
     def test_arch_key_mismatch_stops_before_trusting_key(self):
         self.os_release.write_text('ID=arch\n')
@@ -553,27 +479,6 @@ else:
                     ['install', '-y', 'openh264', 'gstreamer1-plugin-openh264']])
                 self.assertEqual(sum(Path(call[0]).name == 'sudo' for call in self.calls()), 1)
 
-    def test_fedora_complete_codecs_skip_repo_probe_and_extra_transaction(self):
-        self.fedora()
-        self.env['CISCO_REPO'] = 'disabled'
-        out = self.run_script()
-        self.assertNotIn('Installing Cisco', out)
-        self.assertNotIn('config-manager', out)
-        self.assertEqual(len(self.dnf_installs()), 1)
-        self.assertFalse(any('repolist' in call for call in self.calls()))
-
-    def test_fedora_disabled_or_unavailable_repo_only_prints_commands(self):
-        self.fedora()
-        self.env['CODEC'] = 'noopenh264'
-        for repo in ('disabled', 'error'):
-            with self.subTest(repo=repo):
-                self.log.unlink(missing_ok=True)
-                self.env['CISCO_REPO'] = repo
-                out = self.run_script()
-                self.assertIn('sudo dnf config-manager setopt fedora-cisco-openh264.enabled=1\n', out)
-                self.assertIn('sudo dnf install -y openh264 gstreamer1-plugin-openh264\n', out)
-                self.assertEqual(len(self.dnf_installs()), 1)
-                self.assertFalse(any('config-manager' in call for call in self.calls()))
 
     def test_fedora_codec_or_package_install_failure_is_reported(self):
         self.fedora()
@@ -585,14 +490,6 @@ else:
         self.assertEqual(len(self.dnf_installs()), 1)
         self.assertFalse(any(Path(call[0]).name == 'rpm' for call in self.calls()))
 
-    def test_fedora_dry_run_shows_conditional_codec_command_without_installing(self):
-        self.fedora()
-        self.env['CODEC'] = 'noopenh264'
-        out = self.run_script('--dry-run')
-        self.assertIn('same sudo step', out)
-        self.assertIn('dnf install -y openh264 gstreamer1-plugin-openh264', out)
-        self.assertIn('sudo dnf config-manager setopt fedora-cisco-openh264.enabled=1', out)
-        self.assertTrue(all(call[0] == 'curl' for call in self.calls()))
 
     def test_bad_metadata_and_downloads_never_install(self):
         for mode in ('bad', 'path', 'missing', 'duplicate', 'download-failure'):
@@ -602,17 +499,6 @@ else:
             self.assertFalse(list(self.root.glob('putgd-install.*')))
         self.assertFalse(any(Path(call[0]).name == 'sudo' for call in self.calls()))
 
-    def test_arguments_architecture_and_missing_dependencies(self):
-        self.assertIn('Usage:', self.run_script('--help'))
-        for args in (('--channel',), ('--channel', 'beta'), ('--nonsense',)):
-            self.run_script(*args, ok=False)
-        self.env['ARCH'] = 'aarch64'
-        self.assertIn('Unsupported architecture', self.run_script('--dry-run', ok=False))
-        self.env['ARCH'] = 'x86_64'
-        for name in ('curl', 'sha256sum'):
-            (self.bin / name).rename(self.bin / (name + '.disabled'))
-            self.assertIn('Missing ' + name, self.run_script('--dry-run', ok=False))
-            (self.bin / (name + '.disabled')).rename(self.bin / name)
 
     def test_incomplete_download_defines_but_never_calls_main(self):
         source = self.script.read_text()

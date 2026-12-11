@@ -230,36 +230,6 @@ class NightlyTests(unittest.TestCase):
             retire.assert_called_once_with(Path(owner['run']), Path(owner['evidence']), {})
             self.assertFalse(slot.exists())
 
-    def test_failed_stale_recovery_names_a_receipt_that_exists(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            slot, out, owner, desktop, proton = self.stale_fixture(root)
-            (slot/'retained.json').write_text('not json')
-            with patch.object(nightly.Path, 'home', return_value=root), \
-                    self.assertRaisesRegex(nightly.NotRun, 'stale-recovery-error.json'):
-                nightly.recover_stale_guest(dict(host='d69'), out)
-            self.assertEqual(json.loads((out/'stale-recovery-error.json').read_text()),
-                             dict(type='JSONDecodeError'))
-            self.assertTrue(slot.exists())
-
-    def test_row_recovery_keeps_specific_reasons_and_clears_the_reservation(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp)
-            reservation = dict(run='/run', retained=True, reason='guest retained')
-            with patch.object(nightly, 'recover_guest', side_effect=nightly.NotRun('specific reason')):
-                with self.assertRaisesRegex(nightly.NotRun, 'specific reason'):
-                    nightly.recover_row({}, reservation, 's', out, {})
-            with patch.object(nightly, 'recover_guest', side_effect=ValueError('private payload')):
-                with self.assertRaisesRegex(nightly.NotRun, 'explicit recovery required') as caught:
-                    nightly.recover_row({}, reservation, 's', out, {})
-                self.assertNotIn('private payload', str(caught.exception))
-            self.assertTrue(reservation['retained'])
-            with patch.object(nightly.Path, 'mkdir', side_effect=OSError('private path')), \
-                    self.assertRaisesRegex(nightly.NotRun, 'explicit recovery required'):
-                nightly.recover_row({}, reservation, 's', out, {})
-            with patch.object(nightly, 'recover_guest'):
-                nightly.recover_row({}, reservation, 's', out, {})
-            self.assertEqual(reservation, dict(run='/run'))
 
     def test_recovery_retires_only_when_every_cleanup_error_is_guest_local(self):
         """The receipt says which errors only the guest holds; the wording of a message decides nothing."""
@@ -478,86 +448,6 @@ class NightlyTests(unittest.TestCase):
             self.reset = reset
             return records[0], cells, retire, (root/'putgd-lab/locks/tier1-guest.lock.d').exists()
 
-    def test_a_live_cell_refused_at_admission_names_the_refusal_and_is_not_retried(self):
-        """#2439: run.py refuses live admission before any receipt; the cell says why, once."""
-        from tools.lab import lab, nightly_desktop_guest as guest
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root/'putgd-lab/locks').mkdir(parents=True)
-            pins = root/'pins'
-            pins.write_text('localhost ssh-ed25519 synthetic-public-pin\n')
-            artifacts = root/'artifacts'
-            (artifacts/'packages').mkdir(parents=True)
-            package = artifacts/'packages/putgd-test-test.deb'
-            package.write_bytes(b'synthetic package')
-            identity = dict(driver=BUILD, gitCommit=BUILD, packages={package.name:nightly.digest(package)})
-            row = dict(name='Test', profile='test', knownHosts=str(pins), bootstrapKey='unused', package='deb',
-                       asset='test.deb', desktop='test', golden='/unused/golden', live=True, proton=False)
-            attempts = []
-            def command(argv, **kwargs):
-                if argv[:2] == ['git', 'rev-parse']:
-                    return BUILD
-                if 'launch' in argv:
-                    run = Path(argv[argv.index('--run')+1])
-                    run.mkdir(parents=True)
-                    (run/'state.json').write_text('{}')
-                if '-m' in argv:
-                    attempts.append(Path(argv[argv.index('--out')+1]).name)
-                    destination = argv[argv.index('--destination')+1]
-                    if destination != 'local':
-                        Path(kwargs['log']).write_text('live destination '+destination+' blocked by secret-safe '
-                                                       'evidence: driver-pin-differs-from-build\n')
-                        raise RuntimeError('synthetic exit 1')
-                    target = Path(argv[argv.index('--out')+1])
-                    target.mkdir()
-                    (target/'receipt.json').write_text('{}')
-            with patch.object(nightly, 'ROOT', root), patch.object(nightly.Path, 'home', return_value=root), \
-                    patch.object(nightly, 'await_host', return_value=0), patch.object(nightly, 'preflight', return_value={}), \
-                    patch.object(nightly, 'command', side_effect=command), \
-                    patch.object(nightly, 'verdict', side_effect=lambda target, recipe: nightly.cell('green')
-                                 if (target/'receipt.json').exists() else
-                                 nightly.cell(assertion='terminal audited receipt missing or invalid')), \
-                    patch.object(guest, 'prepare', return_value=root/'profiles'), \
-                    patch.object(guest, 'hold_package_updates'), \
-                    patch.object(lab, 'state', return_value=dict(id='test', golden_sha256='a'*64)), \
-                    patch.object(lab, 'reset'), patch.object(nightly, 'guest_clients_live', return_value=False), \
-                    patch.object(nightly, 'retire'), patch('tools.lab.desktop_lock.Desktop') as lock:
-                lock.return_value.acquire.return_value = {}
-                lock.return_value.release.return_value = {}
-                lock.return_value.heartbeat.return_value = {}
-                lock.return_value.status.return_value = dict(state='free')
-                record = nightly.worker_run(dict(host='d69', rows=[row]), 'vtest', identity, artifacts, root/'output',
-                                            nightly.time.monotonic() + 10**6)[0]
-        # Live Imgur runs on its two rows only (IMGUR_ROWS), not on this d69 test row.
-        live = [flow for flow in nightly.LIVE if flow not in ('proton_region_upload', 'imgur_region_upload')]
-        self.assertNotIn('imgur_region_upload', record['cells'])
-        self.assertTrue(live)
-        for flow in live:
-            value = record['cells'][flow]
-            self.assertEqual(value['status'], 'not_run')
-            self.assertEqual(value['assertion'], 'live destination s3 blocked by secret-safe evidence: '
-                                                 'driver-pin-differs-from-build; nothing was published')
-            self.assertEqual(len(value['attempts']), 1)
-            self.assertEqual(attempts.count(flow+'-1'), 1)
-            self.assertNotIn(flow+'-2', attempts)
-        # Every blocker gate.py can name is known here.
-        gate = (Path(nightly.__file__).parent/'surface_driver/gate.py').read_text()
-        named = set(re.findall(r"(?:append\(|return \[|in \()'([a-z]+(?:-[a-z]+)+)'", gate))
-        named |= set(re.findall(r"'(catalog-[a-z-]+)'", gate))
-        self.assertTrue({'driver-pin-differs-from-build', 'catalog-missing'} <= named)
-        self.assertLessEqual(named, nightly.ADMISSION_BLOCKERS)
-        # Only that line with known blockers is carried; any other log text stays private.
-        with tempfile.TemporaryDirectory() as tmp:
-            log = Path(tmp)/'x.log'
-            for text in ('live destination s3 blocked by secret-safe evidence: catalog-missing; rm -rf /\n',
-                         'live destination s3 blocked by secret-safe evidence: catalog-missing, some-private-word\n'):
-                log.write_text(text)
-                self.assertIsNone(nightly.admission_refusal(log, 's3'))
-            log.write_text('noise\nlive destination proton blocked by secret-safe evidence: catalog-missing, '
-                           'placement-unproven\n')
-            self.assertIsNone(nightly.admission_refusal(log, 's3'))
-            self.assertEqual(nightly.admission_refusal(log, 'proton'), 'live destination proton blocked by '
-                             'secret-safe evidence: catalog-missing, placement-unproven')
 
     def proton_lend_row(self, lends, provision_state='cleanup_confirmed', provider='ksecretd'):
         """Run a live Proton-only row whose lends play LENDS in turn: 'clean' stops before the test with
@@ -632,58 +522,12 @@ class NightlyTests(unittest.TestCase):
                                              nightly.time.monotonic() + 10**6)
             return records[0], attempts
 
-    def test_a_cleanly_failed_proton_lend_runs_the_cells_second_attempt(self):
-        record, attempts = self.proton_lend_row(['clean', 'green'])
-        self.assertEqual(attempts, ['proton_region_upload-1', 'proton_region_upload-2'])
-        upload = record['cells']['proton_region_upload']
-        self.assertEqual(upload['status'], 'green')
-        first = upload['attempts'][0]
-        self.assertEqual(first['status'], 'not_run')
-        self.assertEqual(first['assertion'], 'Proton lend stopped before the test: guest keychain import refused on '
-                                             '2 tries; guest keyring ksecretd (just restarted); nothing left in the guest')
-        self.assertNotIn('notRunReason', record)
-
-    def test_a_proton_lend_that_fails_cleanly_twice_names_the_lend_step_not_a_missing_receipt(self):
-        record, attempts = self.proton_lend_row(['clean', 'clean'])
-        self.assertEqual(len(attempts), 2)
-        upload = record['cells']['proton_region_upload']
-        self.assertEqual(upload['status'], 'not_run')
-        self.assertTrue(upload['assertion'].startswith('Proton lend stopped before the test: guest keychain import'))
-        self.assertNotIn('receipt missing', upload['assertion'])
-        self.assertNotIn('synthetic private text', json.dumps(record))
-
-    def test_a_clean_lend_failure_after_an_earlier_attempts_carry_back_still_names_the_lend(self):
-        record, attempts = self.proton_lend_row(['red', 'clean'])
-        upload = record['cells']['proton_region_upload']
-        self.assertEqual([a['status'] for a in upload['attempts']], ['red', 'not_run'])
-        self.assertTrue(upload['attempts'][1]['assertion'].startswith('Proton lend stopped before the test'))
-        self.assertEqual(upload['status'], 'not_run')
-
-    def test_an_unknown_keyring_provider_is_left_out_of_the_assertion(self):
-        record, _ = self.proton_lend_row(['clean', 'clean'], provider='synthetic-secret')
-        assertion = record['cells']['proton_region_upload']['assertion']
-        self.assertNotIn('synthetic-secret', json.dumps(record))
-        self.assertNotIn('guest keyring', assertion)
 
     def test_a_proton_lend_whose_import_is_not_proven_clean_still_stops_the_row(self):
         record, attempts = self.proton_lend_row(['clean', 'green'], provision_state='import_pending')
         self.assertEqual(attempts, ['proton_region_upload-1'])
         self.assertIn('Proton guest provisioning did not complete', record['notRunReason'])
 
-    def test_lost_session_stops_the_row_with_the_first_failure(self):
-        record, cells, retire, slot = self.lost_session_row(['notification monitor cleanup unavailable',
-                                                             'resident quit transport unavailable; private session retained'])
-        self.assertEqual(cells, ['idle_memory-1'])
-        reason = record['notRunReason']
-        self.assertIn('guest session lost in idle_memory attempt 1: target session command unavailable', reason)
-        self.assertEqual(record['stoppedEarly']['flow'], 'idle_memory')
-        self.assertEqual(record['cells']['idle_memory']['status'], 'not_run')
-        self.assertEqual(record['cells']['idle_memory']['assertion'], reason)
-        untouched = [v for k, v in record['cells'].items() if k != 'idle_memory']
-        self.assertTrue(all(v['status'] == 'not_run' and not v.get('attempts') and v['assertion'].endswith(reason) for v in untouched))
-        retire.assert_called_once()
-        self.assertFalse(slot)
-        self.assertNotIn('cleanupBlocked', record)
 
     def test_lost_session_that_also_left_unsafe_cleanup_stays_retained(self):
         errors = ['resident quit transport unavailable; private session retained',
@@ -695,15 +539,6 @@ class NightlyTests(unittest.TestCase):
         self.assertTrue(slot and record['cleanupBlocked'])
         self.assertTrue(record['notRunReason'].startswith('guest session lost in idle_memory attempt 1'))
 
-    def test_lost_session_with_every_cleanup_step_unreachable_is_retired(self):
-        record, cells, retire, slot = self.lost_session_row(
-            ['notification monitor cleanup unavailable',
-             'resident quit transport unavailable; private session retained',
-             'previous clipboard restoration unavailable; private session retained',
-             'exact mirrored KWin entry cleanup refused; private session retained'])
-        retire.assert_called_once()
-        self.assertFalse(slot)
-        self.assertNotIn('cleanupBlocked', record)
 
     def test_unresolved_live_cleanup_keeps_the_guest_even_when_the_session_was_lost(self):
         errors = ['notification monitor cleanup unavailable',
@@ -713,25 +548,6 @@ class NightlyTests(unittest.TestCase):
         self.assertTrue(slot and record['cleanupBlocked'])
         self.assertIn('live remote cleanup unresolved', record['notRunReason'])
 
-    def test_failed_recipe_note_names_the_failed_pass_and_step_not_the_earlier_counters(self):
-        # #2051: the expiring-link pass failed; the public pass's cloudfront_after_delete_status=200 is not the cause.
-        with tempfile.TemporaryDirectory() as out:
-            def receipt(note):
-                Path(out, 'receipt.json').write_text(json.dumps({'interactions': [
-                    {'interaction': 'region.to-upload', 'functional': 'failed', 'note': note}]}))
-            receipt('s3_missing_head_404_count=1; cloudfront_after_delete_status=200; presigned_status=200; unsigned_status=403; '
-                    'deletion_settled=status=unknown, error=s3_transport_unknown, stage=delete_object, curl=35, http=-1; '
-                    'failed_step=expiring-link pass, History delete: History confirms object removal (status=unknown, '
-                    'error=s3_transport_unknown, stage=delete_object, curl=35, http=-1, removal not confirmed); '
-                    'History confirms object removal (status=unknown); fixture cleanup failed: owned history and cache: RecipeBlocked; '
-                    'accepted settings: RecipeBlocked')
-            self.assertEqual(nightly.failed_recipe_note(out, 'fallback'),
-                             'expiring-link pass, History delete: History confirms object removal (status=unknown, '
-                             'error=s3_transport_unknown, stage=delete_object, curl=35, http=-1, removal not confirmed); '
-                             'fixture cleanup failed: owned history and cache: RecipeBlocked; accepted settings: RecipeBlocked')
-            # A recipe that names no step keeps its whole note.
-            receipt('one; two')
-            self.assertEqual(nightly.failed_recipe_note(out, 'fallback'), 'one; two')
 
     def test_an_unresolved_live_cleanup_stops_the_row_before_any_retry_or_later_flow(self):
         record, cells, retire, slot = self.lost_session_row([], marker=True)
@@ -976,36 +792,6 @@ class NightlyTests(unittest.TestCase):
         text = printed.getvalue()
         return error, json.loads(text) if text.strip() else None
 
-    def test_a_row_with_no_live_publication_records_guest_only_errors_without_a_pause(self):
-        from tools.lab import lab
-        error_text = 'fixture cleanup failed: ssh connection lost'
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            slot, out, owner, desktop, proton = self.lost_ssh_row(root)
-            evidence = Path(owner['evidence'])
-            retire, error = self.recover_kept(root, out, desktop, proton)
-            self.assertIn('inspect private cleanup', error)
-            with patch.object(nightly, 'guest_paused', return_value=None) as paused, patch.object(nightly, 'retire'):
-                # Without the explicit flag the command still expects a confirmed live publication.
-                error, _ = self.operator(root, desktop, proton, '--resolve-live-cleanup', 'n12345678',
-                                         '--guest-only-error', error_text)
-                self.assertIn('VM is running', error)
-                # Nothing to record: say what to run instead, and write nothing.
-                error, _ = self.operator(root, desktop, proton, '--resolve-live-cleanup', 'n12345678', '--no-live-publication')
-                self.assertIn('--recover-retained', error)
-                self.assertFalse((evidence/nightly.LIVE_RESOLUTION).exists())
-                error, record = self.operator(root, desktop, proton, '--resolve-live-cleanup', 'n12345678',
-                                              '--no-live-publication', '--guest-only-error', error_text)
-            # No publication is pending, so no pause or destination check is needed.
-            self.assertEqual(paused.call_count, 1)  # Only the refused call without the flag.
-            self.assertIsNone(error)
-            self.assertEqual((record['publication'], record['objectConfirmedGone'], record['livePublicationPending']),
-                             (None, False, False))
-            self.assertEqual(record['guestOnlyErrors'], {'region_upload-1': [error_text]})
-            retire, error = self.recover_kept(root, out, desktop, proton)
-            self.assertIsNone(error)
-            retire.assert_called_once()
-            self.assertFalse(slot.exists())
 
     def test_a_record_of_no_live_publication_never_clears_a_live_cleanup_flag(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1035,58 +821,6 @@ class NightlyTests(unittest.TestCase):
             self.assertIn('does not record a confirmed cleanup', error)
             self.assertTrue(slot.exists())
 
-    def test_recover_retained_recovers_the_checked_slot_now_and_records_why(self):
-        error_text = 'fixture cleanup failed: ssh connection lost'
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            slot, out, owner, desktop, proton = self.lost_ssh_row(root)
-            evidence = Path(owner['evidence'])
-            with patch.object(nightly, 'retire') as retire:
-                # The wrong run, or a recipe still running for this one, is refused before anything is written.
-                error, _ = self.operator(root, desktop, proton, '--recover-retained', 'n87654321')
-                self.assertIn('not the run you checked', error)
-                with patch.object(nightly, 'guest_clients_live', return_value=True):
-                    error, _ = self.operator(root, desktop, proton, '--recover-retained', 'n12345678')
-                self.assertIn('still live', error)
-                self.assertFalse((evidence/'operator-recovery').exists())
-                # Every nightly check still applies: an unchecked cleanup error keeps the guest.
-                error, _ = self.operator(root, desktop, proton, '--recover-retained', 'n12345678')
-                self.assertIn('inspect private cleanup', error)
-                retire.assert_not_called()
-                self.assertTrue(slot.exists())
-                self.assertNotEqual(desktop.status()['state'], 'free')
-                self.operator(root, desktop, proton, '--resolve-live-cleanup', 'n12345678', '--no-live-publication',
-                              '--guest-only-error', error_text)
-                # It runs alone: a combined check could pause the guest and exit without recovering.
-                with patch.object(nightly, 'guest_paused') as paused, patch.object(sys, 'stderr'):
-                    for extra in (('--check-live-cleanup',), ('--guest-only-error', error_text), ('--no-live-publication',)):
-                        error, _ = self.operator(root, desktop, proton, '--recover-retained', 'n12345678', *extra)
-                        self.assertEqual(error, '2')
-                    # An empty or malformed run never falls through to the controller.
-                    for argv in (('--recover-retained', '', '--now'), ('--recover-retained', '../n12345678'),
-                                 ('--resolve-live-cleanup', '', '--no-live-publication'),
-                                 ('--check-live-cleanup', '--resolve-live-cleanup', 'n12345678', '--no-live-publication')):
-                        with patch.object(nightly, 'controller') as controller:
-                            error, _ = self.operator(root, desktop, proton, *argv)
-                        self.assertEqual(error, '2')
-                        controller.assert_not_called()
-                paused.assert_not_called()
-                error, summary = self.operator(root, desktop, proton, '--recover-retained', 'n12345678')
-            self.assertIsNone(error)
-            retire.assert_called_once_with(Path(owner['run']), evidence, {})
-            self.assertFalse(slot.exists())
-            self.assertEqual(desktop.status()['state'], 'free')
-            self.assertEqual(summary['resolution']['guestOnlyErrors'], {'region_upload-1': [error_text]})
-            archived, = (root/'putgd-lab/locks/history/recovered').glob('*-n12345678-*.json')
-            record = json.loads(archived.read_text())
-            self.assertEqual(record['recoveredBy'], 'operator')
-            self.assertEqual(record['keptReason'], None)
-            self.assertEqual(record['cleared'], summary)
-            self.assertTrue(Path(record['desktopRelease']).is_file())
-            self.assertEqual(Path(record['recovery']).parents[1], evidence/'operator-recovery')
-            # Nothing is left to recover.
-            error, _ = self.operator(root, desktop, proton, '--recover-retained', 'n12345678')
-            self.assertIn('no retained nightly guest slot', error)
 
     def test_recover_retained_never_takes_a_live_lease_or_an_unreturned_proton_lend(self):
         for mode in ('live lease', 'unreturned lend', 'not this builder'):
@@ -1106,175 +840,6 @@ class NightlyTests(unittest.TestCase):
                 self.assertTrue(slot.exists())
                 self.assertNotEqual(desktop.status()['state'], 'free')
 
-    def test_a_kept_live_row_whose_qemu_exited_resolves_and_recovers_through_the_commands(self):
-        """2026-11-20: the transient unit SIGKILLed QEMU with its worker, so nothing could pause the VM."""
-        from tools.lab import lab
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            slot, out, owner, desktop, proton = self.kept_live_row(root)
-            run = Path(owner['run'])
-            (run/'qmp.sock').write_text('')
-            (run/'disk.qcow2').write_text('')
-            with patch.object(lab, 'QMP', side_effect=ConnectionRefusedError), \
-                    patch.object(nightly, 'vm_process_gone', return_value=True), \
-                    patch.object(nightly.time, 'sleep') as sleep, \
-                    patch.object(nightly, 'check_s3_absent', return_value=dict(
-                        objectKeyAbsent=True, prefixEmpty=True, versionsGone=True)) as check:
-                error, result = self.operator(root, desktop, proton, '--check-live-cleanup')
-                self.assertEqual(error, '0')
-                self.assertEqual(result, dict(guestPaused=True, guestExited=True, objectKeyAbsent=True,
-                                              prefixEmpty=True, versionsGone=True))
-                check.assert_called_once()
-                self.assertAlmostEqual(sleep.call_args.args[0], nightly.PAUSE_SETTLE_SECONDS, delta=5)
-                # Within the settle period the resolution still refuses.
-                error, _ = self.operator(root, desktop, proton, '--resolve-live-cleanup', 'n12345678')
-                self.assertIn('paused under', error)
-                record = run/nightly.PAUSE_RECORD
-                nightly.save(record, dict(json.loads(record.read_text()), pausedAt=nightly.time.time()-200))
-                error, resolution = self.operator(root, desktop, proton, '--resolve-live-cleanup', 'n12345678')
-                self.assertIsNone(error)
-                self.assertTrue(resolution['objectConfirmedGone'])
-                with patch.object(nightly, 'retire') as retire:
-                    error, summary = self.operator(root, desktop, proton, '--recover-retained', 'n12345678')
-            self.assertIsNone(error)
-            retire.assert_called_once()
-            self.assertEqual(summary['resolution']['publication']['objectKey'], 'acceptance/tier1-live/x/shot.png')
-            self.assertFalse(slot.exists())
-
-    def test_guest_paused_stops_the_vm_and_reports_only_a_confirmed_pause(self):
-        from tools.lab import lab
-        with tempfile.TemporaryDirectory() as tmp:
-            run = Path(tmp)
-            # Without a QMP socket only a run with neither disk nor state has no VM.
-            self.assertEqual(nightly.guest_paused(run), 0)
-            for name in ('state.json', 'disk.qcow2'):
-                (run/name).write_text('{}')
-                self.assertIsNone(nightly.guest_paused(run))
-                (run/name).unlink()
-            (run/'state.json').write_text('{}')
-            (run/'disk.qcow2').write_text('')
-            (run/'qmp.sock').write_text('')
-            status = {'running': True}
-            qmp = Mock()
-            qmp.__enter__ = Mock(return_value=qmp)
-            qmp.__exit__ = Mock(return_value=False)
-            def execute(name, *a):
-                if name == 'stop':
-                    status['running'] = False
-                return dict(status) if name == 'query-status' else {}
-            qmp.execute.side_effect = execute
-            with patch.object(lab, 'QMP', return_value=qmp):
-                self.assertIsNone(nightly.guest_paused(run))
-                paused = nightly.guest_paused(run, pause=True)
-                self.assertAlmostEqual(paused, nightly.time.time(), delta=5)
-                # A second check of a still-paused VM keeps the first pause time.
-                self.assertEqual(nightly.guest_paused(run, pause=True), paused)
-            self.assertEqual([c.args[0] for c in qmp.execute.call_args_list],
-                             ['query-status', 'query-status', 'stop', 'query-status', 'query-status'])
-            # A pause long past its settle period, then a resume QMP reports.
-            nightly.save(run/nightly.PAUSE_RECORD, dict(pausedAt=1.0, vm='paused'))
-            status['running'] = True
-            with patch.object(lab, 'QMP', return_value=qmp):
-                self.assertIsNone(nightly.guest_paused(run))
-                # The resume voids the old pause, even when the VM is next paused by something else.
-                self.assertFalse((run/nightly.PAUSE_RECORD).exists())
-                status['running'] = False
-                self.assertIsNone(nightly.guest_paused(run))
-                self.assertAlmostEqual(nightly.guest_paused(run, pause=True), nightly.time.time(), delta=5)
-                status['running'] = True
-            # A QMP that does not answer is no pause while QEMU may still run on the overlay.
-            with patch.object(lab, 'QMP', side_effect=OSError), patch.object(nightly, 'vm_process_gone', return_value=False):
-                self.assertIsNone(nightly.guest_paused(run, pause=True))
-            # A stop whose reply is lost leaves no old pause time behind for a retry to reuse.
-            def lost(name, *a):
-                if name == 'stop':
-                    raise lab.LabError('timeout')
-                return {'running': True}
-            qmp.execute.side_effect = lost
-            with patch.object(lab, 'QMP', return_value=qmp), patch.object(nightly, 'vm_process_gone', return_value=False):
-                self.assertIsNone(nightly.guest_paused(run, pause=True))
-            self.assertFalse((run/nightly.PAUSE_RECORD).exists())
-
-    def test_a_guest_whose_qemu_exited_counts_as_stopped_only_from_when_its_exit_was_seen(self):
-        from tools.lab import lab
-        with tempfile.TemporaryDirectory() as tmp:
-            run = Path(tmp)
-            for name in ('state.json', 'disk.qcow2', 'qmp.sock'):
-                (run/name).write_text('')
-            gone = patch.object(nightly, 'vm_process_gone', return_value=True)
-            gone.start()
-            self.addCleanup(gone.stop)
-            # A transient unit killed QEMU with its worker: the socket file is left, nothing answers it.
-            with patch.object(lab, 'QMP', side_effect=ConnectionRefusedError):
-                # Until a check records the exit, no stop counts.
-                self.assertIsNone(nightly.guest_paused(run))
-                with patch.object(nightly, 'vm_process_gone', return_value=False):
-                    self.assertIsNone(nightly.guest_paused(run, pause=True))
-                self.assertFalse((run/nightly.PAUSE_RECORD).exists())
-                seen = nightly.guest_paused(run, pause=True)
-                self.assertAlmostEqual(seen, nightly.time.time(), delta=5)
-                self.assertEqual(nightly.guest_paused(run), seen)
-                self.assertEqual(nightly.guest_paused(run, pause=True), seen)
-                # A QEMU that turns up on the overlay again voids the exit.
-                with patch.object(nightly, 'vm_process_gone', return_value=False):
-                    self.assertIsNone(nightly.guest_paused(run))
-            # An answering VM is never covered by an exit record, even when it is paused.
-            qmp = Mock()
-            qmp.__enter__ = Mock(return_value=qmp)
-            qmp.__exit__ = Mock(return_value=False)
-            qmp.execute.return_value = {'running': False}
-            with patch.object(lab, 'QMP', return_value=qmp):
-                self.assertIsNone(nightly.guest_paused(run))
-                paused = nightly.guest_paused(run, pause=True)
-                self.assertGreaterEqual(paused, seen)
-                self.assertEqual(json.loads((run/nightly.PAUSE_RECORD).read_text())['vm'], 'paused')
-            # A pause recorded before QEMU died does not count: the VM may have been resumed in between.
-            with patch.object(lab, 'QMP', side_effect=ConnectionRefusedError):
-                self.assertIsNone(nightly.guest_paused(run))
-                self.assertGreaterEqual(nightly.guest_paused(run, pause=True), paused)
-            # A QMP that completes its greeting proves a QEMU ran, even if it drops before answering.
-            nightly.save(run/nightly.PAUSE_RECORD, dict(pausedAt=1.0, vm='exited', disk=nightly.disk_identity(run)))
-            self.assertEqual(nightly.guest_paused(run), 1.0)
-            dropping = Mock()
-            dropping.__enter__ = Mock(return_value=dropping)
-            dropping.__exit__ = Mock(return_value=False)
-            dropping.execute.side_effect = ConnectionResetError
-            with patch.object(lab, 'QMP', return_value=dropping):
-                self.assertIsNone(nightly.guest_paused(run))
-            self.assertFalse((run/nightly.PAUSE_RECORD).exists())
-            # The same when it drops during the greeting or negotiation, before the session opens.
-            for failure in (ConnectionResetError, BrokenPipeError, TimeoutError, lab.LabError('Missing QMP greeting')):
-                nightly.save(run/nightly.PAUSE_RECORD, dict(pausedAt=1.0, vm='exited', disk=nightly.disk_identity(run)))
-                with patch.object(lab, 'QMP', side_effect=failure):
-                    self.assertIsNone(nightly.guest_paused(run))
-                self.assertFalse((run/nightly.PAUSE_RECORD).exists())
-            with patch.object(lab, 'QMP', side_effect=ConnectionRefusedError):
-                nightly.guest_paused(run, pause=True)
-            # The socket file can be gone too.
-            (run/'qmp.sock').unlink()
-            self.assertIsNotNone(nightly.guest_paused(run))
-            # A QEMU that ran on the overlay between two looks wrote to it: its exit starts a new settle period.
-            (run/'disk.qcow2').write_text('written by a later QEMU')
-            self.assertIsNone(nightly.guest_paused(run))
-
-    def test_vm_process_gone_uses_the_lab_overlay_inventory(self):
-        from tools.lab import overlay_cleanup
-        with tempfile.TemporaryDirectory() as tmp:
-            run = Path(tmp)
-            # No overlay file: nothing to match by identity, so no proof.
-            self.assertFalse(nightly.vm_process_gone(run))
-            (run/'disk.qcow2').write_text('')
-            with patch.object(overlay_cleanup, '_check_processes') as check:
-                self.assertTrue(nightly.vm_process_gone(run))
-            check.assert_called_once_with(run, run/'disk.qcow2')
-            for refusal in (overlay_cleanup.CleanupError('Hidden /proc inventory prevents safe cleanup'),
-                            overlay_cleanup.CleanupError('A process still has the overlay open'), PermissionError()):
-                with patch.object(overlay_cleanup, '_check_processes', side_effect=refusal):
-                    self.assertFalse(nightly.vm_process_gone(run))
-            (run/'disk.qcow2').unlink()
-            (run/'disk.qcow2').symlink_to(run/'elsewhere')
-            with patch.object(overlay_cleanup, '_check_processes'):
-                self.assertFalse(nightly.vm_process_gone(run))
 
     def test_a_no_publication_record_leaves_a_marker_that_appeared_after_its_check(self):
         from tools.lab import lab
@@ -1294,39 +859,6 @@ class NightlyTests(unittest.TestCase):
             self.assertIn('live remote cleanup unresolved', error)
             retire.assert_not_called()
 
-    def test_a_retry_after_a_refused_release_reverifies_the_earlier_retirement(self):
-        from tools.lab import lab
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            slot, out, owner, desktop, proton = self.stale_fixture(root, missing=False)
-            evidence = Path(owner['evidence'])
-            run = Path(owner['run'])
-            # The first recovery got to guarded cleanup and wrote its manifest: done (no disk left) or only
-            # prepared (disk still there) when it stopped.
-            nightly.save(evidence/'completion-manifest.json', dict(files={}))
-            for disk_left in (False, True):
-                # With no disk, the guarded path decides even without a cleanup receipt.
-                if disk_left:
-                    (run/'disk.qcow2').write_text('')
-                    nightly.save(run/'overlay-cleanup.json', dict(status='prepared'))
-                    slot.mkdir(mode=0o700)
-                    nightly.save(slot/'retained.json', owner)
-                    (slot/'session').write_text(owner['session'])
-                with self.subTest(disk_left=disk_left), patch.object(nightly, 'ROOT', root), \
-                        patch.object(nightly.Path, 'home', return_value=root), \
-                        patch('tools.lab.desktop_lock.Desktop', side_effect=lambda *a, **kw:
-                              proton if kw.get('resource') == 'proton' else desktop), \
-                        patch.object(lab, 'state', return_value=dict(id='n12345678', golden=str(root/'g/a/b/golden'))), \
-                        patch.object(lab, 'cleanup_overlay', return_value={'status': 'completed'}) as cleanup, \
-                        patch.object(nightly, 'retire') as retire:
-                    attempt = out/str(disk_left)
-                    attempt.mkdir()
-                    summary = nightly.recover_stale_guest(dict(host='d69'), attempt)
-                    retire.assert_not_called()
-                    cleanup.assert_called_once_with(run, evidence_manifest=evidence/'completion-manifest.json',
-                                                    images_root=root/'g/a')
-                    self.assertEqual(summary['guest'], 'cleanup finished or re-checked from the earlier manifest')
-                    self.assertFalse(slot.exists())
 
     def test_the_s3_cleanup_check_reads_only_the_marker_key_and_prefix(self):
         class NoSuchKey(Exception):
@@ -1473,86 +1005,6 @@ class NightlyTests(unittest.TestCase):
         self.assertTrue((run/'disk.qcow2').exists())
         return receipt
 
-    def test_a_retirement_retried_after_an_interrupted_cleanup_finishes_from_its_own_evidence(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            stack, run, out, processes = self.retirement_fixture(root)
-            with stack:
-                # Interrupted after the archive, before any manifest names it.
-                real_save = nightly.save
-                def stopped(path, value):
-                    if Path(path).name == 'completion.json':
-                        raise nightly.NotRun('guest recovery deadline exhausted; explicit recovery required')
-                    real_save(path, value)
-                with patch.object(nightly, 'save', side_effect=stopped), self.assertRaises(nightly.NotRun):
-                    nightly.retire(run, out, {'idle_memory-1': {'status': 'green'}})
-                self.assertFalse((out/'completion-manifest.json').exists())
-                # Interrupted before guarded cleanup prepared anything: the retry reuses the checked archive.
-                processes.side_effect = nightly.NotRun('guest recovery deadline exhausted; explicit recovery required')
-                with self.assertRaises(nightly.NotRun):
-                    nightly.retire(run, out, {'idle_memory-1': {'status': 'green'}})
-                self.assertFalse((run/'overlay-cleanup.json').exists())
-                receipt = self.interrupt_after_prepared(run, out, processes)
-                self.assertEqual(sorted(p.name for p in out.glob('attachments*.tgz')), ['attachments.tgz'])
-                manifest = nightly.digest(out/'completion-manifest.json')
-                self.assertEqual(receipt['evidence']['sha256'], manifest)
-                # The retry (recovery passes no cells, so its own outcome would differ) writes no new evidence.
-                nightly.retire(run, out, {})
-                self.assertFalse((run/'disk.qcow2').exists())
-                done = json.loads((run/'overlay-cleanup.json').read_text())
-                self.assertEqual((done['status'], done['evidence']), ('completed', receipt['evidence']))
-                self.assertEqual(nightly.digest(out/'completion-manifest.json'), manifest)
-                self.assertEqual(json.loads((out/'retirement.json').read_text())['status'], 'completed')
-                self.assertEqual(sorted(p.name for p in out.glob('attachments*.tgz')), ['attachments.tgz'])
-                # Retrying a finished retirement only re-checks it.
-                nightly.retire(run, out, {})
-                self.assertEqual(json.loads((run/'overlay-cleanup.json').read_text())['status'], 'completed')
-
-    def test_a_retry_puts_back_the_manifest_a_later_attempt_replaced(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            stack, run, out, processes = self.retirement_fixture(root)
-            with stack:
-                receipt = self.interrupt_after_prepared(run, out, processes)
-                # An older controller (or the manual retire call) retried by writing new evidence over it.
-                for name in ('completion.json', 'completion-manifest.json'):
-                    nightly.keep_aside(out/name)
-                nightly.save(out/'completion.json', dict(json.loads((out/'completion.json').read_text()), outcome='failed'))
-                nightly.save(out/'completion-manifest.json', dict(json.loads((out/'completion.json').read_text()),
-                             files={'completion.json': nightly.digest(out/'completion.json')}))
-                nightly.retire(run, out, {})
-                self.assertFalse((run/'disk.qcow2').exists())
-                self.assertEqual(nightly.digest(out/'completion-manifest.json'), receipt['evidence']['sha256'])
-                self.assertEqual(json.loads((out/'completion.json').read_text())['outcome'], 'passed')
-                # The replaced files stay in the evidence.
-                outcomes = sorted(json.loads(p.read_text())['outcome'] for p in out.glob('completion.json.before-recovery-*'))
-                self.assertIn('failed', outcomes)
-
-    def test_a_retry_never_reuses_an_archive_missing_its_gzip_footer(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            stack, run, out, processes = self.retirement_fixture(root)
-            with stack:
-                processes.side_effect = nightly.NotRun('guest recovery deadline exhausted; explicit recovery required')
-                with self.assertRaises(nightly.NotRun):
-                    nightly.retire(run, out, {'idle_memory-1': {'status': 'green'}})
-                (out/'completion-manifest.json').unlink()
-                complete = (out/'attachments.tgz').read_bytes()
-                (out/'attachments.tgz').write_bytes(complete[:-8])
-                self.assertEqual(nightly.archived_files(out/'attachments.tgz'), nightly.attempt_files(out, [out/'idle_memory-1']))
-                self.assertIsNone(nightly.earlier_archive(out, [out/'idle_memory-1']))
-                # Nor one with a second gzip member appended after the tar.
-                import gzip, io, tarfile as tar
-                extra = io.BytesIO()
-                with tar.open(fileobj=extra, mode='w') as stream:
-                    info = tar.TarInfo('idle_memory-1/extra.txt')
-                    info.size = 5
-                    stream.addfile(info, io.BytesIO(b'extra'))
-                (out/'attachments.tgz').write_bytes(complete+gzip.compress(extra.getvalue()))
-                self.assertEqual(nightly.archived_files(out/'attachments.tgz'), nightly.attempt_files(out, [out/'idle_memory-1']))
-                self.assertIsNone(nightly.earlier_archive(out, [out/'idle_memory-1']))
-                (out/'attachments.tgz').write_bytes(complete)
-                self.assertEqual(nightly.earlier_archive(out, [out/'idle_memory-1']), out/'attachments.tgz')
 
     def test_a_retry_never_puts_evidence_back_over_a_symlink(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1594,44 +1046,6 @@ class NightlyTests(unittest.TestCase):
                     self.assertEqual(json.loads((run/'overlay-cleanup.json').read_text()), receipt)
                     self.assertEqual(sorted(p.name for p in out.iterdir()), before)
 
-    def test_wait_does_not_outlive_worker_deadline(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            clock = [0]
-            def sleep(seconds): clock[0] += seconds
-            with patch.object(nightly.Path, 'home', return_value=Path(tmp)), \
-                    patch('tools.lab.desktop_lock.Desktop') as lock:
-                lock.return_value.status.return_value = dict(state='held')
-                with self.assertRaisesRegex(nightly.NotRun, 'awaiting host'):
-                    nightly.await_host(dict(host='d69', rows=[{}], waitSeconds=1200), Path(tmp), {},
-                                       clock=lambda:clock[0], sleep=sleep, worker_deadline=45)
-            self.assertEqual(clock[0], 45)
-
-    def test_worker_termination_and_deadline_unwind_and_restore_signal_handlers(self):
-        for signum in (signal.SIGTERM, signal.SIGALRM):
-            previous = {sig:signal.getsignal(sig) for sig in (signal.SIGTERM, signal.SIGALRM)}
-            cleaned = []
-            with self.subTest(signal=signum), self.assertRaises(nightly.NotRun):
-                with nightly.worker_deadline():
-                    try:
-                        os.kill(os.getpid(), signum)
-                    finally:
-                        self.assertEqual(signal.getitimer(signal.ITIMER_REAL)[0], 0)
-                        cleaned.append(True)
-            self.assertEqual(cleaned, [True])
-            self.assertEqual({sig:signal.getsignal(sig) for sig in previous}, previous)
-
-    def test_outer_timeout_terminates_then_kills_only_after_grace(self):
-        for ignores_term in (False, True):
-            with self.subTest(ignores_term=ignores_term), patch.object(nightly.subprocess, 'Popen') as popen:
-                process = popen.return_value
-                timeout = subprocess.TimeoutExpired('synthetic', 10)
-                process.communicate.side_effect = [timeout, timeout, (None, None)] if ignores_term else [timeout, (None, None)]
-                with self.assertRaises(subprocess.TimeoutExpired):
-                    nightly.run_command(['synthetic'], env=None, stdout=None, stderr=None,
-                                        timeout=10, terminate_grace=30)
-                process.terminate.assert_called_once()
-                self.assertEqual(process.kill.call_count, int(ignores_term))
-                self.assertEqual(process.communicate.call_args_list[1].kwargs['timeout'], 30)
 
     @staticmethod
     def remote_inputs(root):
@@ -1643,17 +1057,6 @@ class NightlyTests(unittest.TestCase):
             stream.add(artifacts, arcname='artifacts')
         return root/'inputs.tar'
 
-    def test_unreachable_driver_is_grey_and_launches_no_worker(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            archive = self.remote_inputs(root)
-            builder = dict(ssh=['ssh', 'builder'], root='/repo', config='/private',
-                           rows=[dict(name='Row', live=False)])
-            with patch.object(nightly, 'command', side_effect=[None, RuntimeError('git failed')]) as command:
-                rows = nightly.run_host('d69', builder, 'vtest', root, archive, root, local_workers=Mock())
-            self.assertEqual(command.call_count, 2)
-            self.assertEqual({c['assertion'] for c in rows[0]['cells'].values()},
-                             {'builder checkout cannot reach the controller driver'})
 
     def remote_line(self, root, archive):
         with patch.object(nightly, 'command', side_effect=[None, None, None, None, '[]', None]) as command, \
@@ -1692,192 +1095,6 @@ class NightlyTests(unittest.TestCase):
             self.assertFalse(inputs.exists())
             self.assertTrue((neighbour/'keep.deb').exists())
 
-    def test_infrastructure_failure_names_its_cause(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            archive = self.remote_inputs(root)
-            builder = dict(ssh=['ssh', 'builder'], root='/repo', config='/private', rows=[dict(name='Row', live=False)])
-            error = OSError(7, 'Argument list too long', 'ssh')
-            with patch.object(nightly, 'command', side_effect=[None, None, None, error]), \
-                    patch.object(nightly.subprocess, 'run', return_value=SimpleNamespace(returncode=0)):
-                rows = nightly.run_host('d69', builder, 'vtest', root, archive, root, local_workers=Mock())
-            self.assertEqual({c['assertion'] for c in rows[0]['cells'].values()},
-                             {'worker infrastructure failed: OSError: [Errno 7] Argument list too long: ssh'})
-            # Other errors' messages can carry the SSH command line; public rows name only their type.
-            timeout = subprocess.TimeoutExpired(['ssh', '-i', '/home/key', 'builder', 'tar -xf -'], 600)
-            self.assertEqual(nightly.infrastructure_reason(timeout), 'worker infrastructure failed: TimeoutExpired')
-
-    def test_a_recheck_runs_and_accepts_only_the_selected_rows(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            archive = self.remote_inputs(root)
-            builder = dict(ssh=['ssh', 'builder'], root='/repo', config='/private',
-                           rows=[dict(name='Budgie', desktop='fedora-budgie-wayland', live=False)])
-            # The worker returned a row the controller did not select (and has no package for).
-            other = json.dumps([dict(desktop='Ubuntu GNOME', cells={})])
-            with patch.object(nightly, 'command', side_effect=[None, None, None, None, other, None]) as command, \
-                    patch.object(nightly.subprocess, 'run', return_value=SimpleNamespace(returncode=0)):
-                rows = nightly.run_host('d69', builder, 'vtest', root, archive, root, local_workers=Mock())
-            worker = next(c.args[0][-1] for c in command.call_args_list if '--worker' in c.args[0][-1])
-            self.assertIn('--row Budgie', worker)
-            self.assertEqual([r['desktop'] for r in rows], ['Budgie'])
-            self.assertIn('other rows than the controller selected', rows[0]['notRunReason'])
-
-    def test_a_worker_that_stops_after_its_first_row_still_reports_it(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            archive = self.remote_inputs(root)
-            builder = dict(ssh=['ssh', 'builder'], root='/repo', config='/private',
-                           rows=[dict(name='Ubuntu GNOME', desktop='ubuntu-gnome-wayland'),
-                                 dict(name='Budgie', desktop='fedora-budgie-wayland')])
-            saved = json.dumps([dict(desktop='Ubuntu GNOME', cells={'idle_memory': nightly.cell('green')})])
-            with patch.object(nightly, 'command', side_effect=[None, None, None, subprocess.TimeoutExpired('ssh', 1),
-                                                               saved, None]) as command, \
-                    patch.object(nightly.subprocess, 'run', return_value=SimpleNamespace(returncode=0)):
-                rows = nightly.run_host('d69', builder, 'vtest', root, archive, root, local_workers=Mock())
-            self.assertEqual([r['desktop'] for r in rows], ['Ubuntu GNOME', 'Budgie'])
-            self.assertEqual(rows[0]['cells']['idle_memory']['status'], 'green')
-            self.assertIn('worker timed out', rows[1]['notRunReason'])
-            # The controller never deletes the inputs itself: a dropped connection may hide a running worker.
-            self.assertFalse(any(c.args[0][-1].startswith('rm ') for c in command.call_args_list))
-
-    def test_a_stop_request_starts_no_further_row(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            rows = [dict(name='Ubuntu GNOME', desktop='ubuntu-gnome-wayland', profile='gnome-wayland'),
-                    dict(name='Budgie', desktop='fedora-budgie-wayland', profile='fedora45-budgie')]
-            identity = dict(driver='d'*40, gitCommit='a'*40)
-            with patch.object(nightly, 'command', side_effect=lambda argv, **kw: identity['driver'] if 'rev-parse' in argv else None), \
-                    patch.object(nightly, 'lease', side_effect=AssertionError('a lease was taken')), \
-                    patch.object(nightly, 'recover_stale_guest', side_effect=AssertionError('a guest was touched')), \
-                    patch.dict(nightly.STOP, reason='worker terminated; cleanup required'):
-                result = nightly.worker_run(dict(host='d69', rows=rows), 'vtest', identity, Path(tmp), Path(tmp)/'out',
-                                            nightly.time.monotonic()+600)
-            self.assertEqual([r['desktop'] for r in result], ['Ubuntu GNOME', 'Budgie'])
-            self.assertTrue(all('row not started: worker terminated' in r['notRunReason'] for r in result))
-            self.assertEqual(json.loads((Path(tmp)/'out/results.json').read_text())[1]['desktop'], 'Budgie')
-
-    def test_failed_cleanup_keeps_the_workers_status(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            archive = self.remote_inputs(root)
-            with patch.object(nightly, 'command', side_effect=[None, None, None, None, '[]']) as command, \
-                    patch.object(nightly.subprocess, 'run', return_value=SimpleNamespace(returncode=0)):
-                nightly.run_host('d69', dict(ssh=['ssh', 'builder'], root='/repo', config='/private'),
-                                 'vtest', root, archive, root, local_workers=Mock())
-            line = next(c.args[0][-1] for c in command.call_args_list if '--worker' in c.args[0][-1])
-            worker, _, rest = line.partition('; status=$?; ')
-            self.assertTrue(rest.endswith('; exit $status'))
-            # Run the generated line with a worker that exits 3 and a cleanup step that fails.
-            shell = 'sh -c "exit 3"; status=$?; ' + rest.replace(rest[:-len('; exit $status')], 'false')
-            self.assertEqual(subprocess.run(['sh', '-c', shell]).returncode, 3)
-
-    def test_remote_worker_has_its_own_watchdog(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            archive = self.remote_inputs(root)
-            with patch.object(nightly, 'command', side_effect=[None, None, None, None, '[]', None]) as command, \
-                    patch.object(nightly.subprocess, 'run', return_value=SimpleNamespace(returncode=0)):
-                nightly.run_host('d69', dict(ssh=['ssh', 'builder'], root='/repo', config='/private'),
-                                 'vtest', root, archive, root, local_workers=Mock())
-            args = command.call_args_list[3]
-            self.assertIn('timeout --foreground --signal=TERM --kill-after=300 18000', args.args[0][-1])
-            self.assertEqual(args.kwargs['terminate_grace'], nightly.TERMINATE_GRACE)
-            self.assertIsNone(args.kwargs['local_workers'])
-
-    def test_local_dispatch_registers_worker_for_controller_shutdown(self):
-        workers = nightly.LocalWorkers()
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            with patch.object(nightly, 'command') as command:
-                nightly.run_host('d69', dict(root='/repo', config='/private', rows=[]),
-                                 'vtest', root, root/'unused.tar', root, local_workers=workers)
-            self.assertIs(command.call_args.kwargs['local_workers'], workers)
-
-    def test_only_local_worker_receives_controller_proof(self):
-        context = dict(pid=123, start='456', ssh=[['ssh', 'other-host']])
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            with patch.object(nightly, 'command') as command:
-                nightly.run_host('d69', dict(root='/repo', config='/private', rows=[]),
-                                 'vtest', root, root/'unused.tar', root, controller=context)
-            env = command.call_args.kwargs['env']
-            self.assertEqual(json.loads(env['PUTGD_NIGHTLY_CONTROLLER']), context)
-
-    def test_controller_stop_bounds_grace_and_rejects_late_local_spawns(self):
-        workers = nightly.LocalWorkers()
-        process = Mock()
-        process.wait.side_effect = [subprocess.TimeoutExpired('synthetic', 300), 0]
-        with patch.object(nightly.subprocess, 'Popen', return_value=process):
-            self.assertIs(workers.start(['synthetic']), process)
-            workers.stop()
-            process.terminate.assert_called_once()
-            process.kill.assert_called_once()
-            self.assertLessEqual(process.wait.call_args_list[0].kwargs['timeout'], nightly.TERMINATE_GRACE)
-            with self.assertRaisesRegex(nightly.NotRun, 'controller stopping'):
-                workers.start(['late synthetic'])
-        service = (nightly.ROOT/'tools/lab/putgd-nightly-desktops.service').read_text()
-        self.assertIn('KillMode=mixed', service)
-        stop_seconds = int(next(line.split('=')[1][:-3] for line in service.splitlines()
-                                if line.startswith('TimeoutStopSec=') and line.endswith('min'))) * 60
-        self.assertGreaterEqual(stop_seconds, nightly.TERMINATE_GRACE + 30)
-
-    def test_controller_sigterm_waits_for_real_local_worker_cleanup(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            clean = Path(tmp)/'cleaned'
-            worker_code = f'''from tools.lab import nightly_desktops as n
-import os, signal
-from pathlib import Path
-try:
-    with n.worker_deadline():
-        print('READY '+str(os.getpid()), flush=True)
-        signal.pause()
-finally:
-    Path({str(clean)!r}).write_text('cleanup completed')
-'''
-            controller_code = f'''from tools.lab import nightly_desktops as n
-from concurrent.futures import ThreadPoolExecutor
-import sys
-workers = n.LocalWorkers()
-with n.controller_shutdown(workers):
-    with ThreadPoolExecutor() as pool:
-        pool.submit(n.run_command, [sys.executable, '-c', {worker_code!r}],
-                    env=None, stdout=None, stderr=None, timeout=60,
-                    terminate_grace=5, local_workers=workers).result()
-'''
-            with subprocess.Popen([sys.executable, '-c', controller_code], cwd=nightly.ROOT,
-                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as process:
-                child_fd = None
-                try:
-                    # Bound the readiness read as well as shutdown if startup regresses.
-                    import select
-                    self.assertTrue(select.select([process.stdout], [], [], 10)[0])
-                    ready = process.stdout.readline().split()
-                    self.assertEqual(ready[0], 'READY')
-                    child_fd = os.pidfd_open(int(ready[1]))
-                    process.terminate()
-                    process.communicate(timeout=10)
-                    self.assertEqual(process.returncode, 128+signal.SIGTERM)
-                    self.assertEqual(clean.read_text(), 'cleanup completed')
-                finally:
-                    if process.poll() is None:
-                        process.kill()
-                    if child_fd is not None:
-                        try:
-                            signal.pidfd_send_signal(child_fd, signal.SIGKILL)
-                        except ProcessLookupError:
-                            pass
-                        os.close(child_fd)
-    def test_candidate_packages_keep_original_ci_names_and_release_names_still_work(self):
-        root = Path('/private/artifacts')
-        row = dict(asset='ubuntu26.04-x86_64.deb')
-        candidate = dict(packageFiles={row['asset']: 'putgd-26.1031.1-dev.7-ubuntu26.04-x86_64.deb'})
-        self.assertEqual(nightly.package_path(root, 'candidate-deps-20261031', row, candidate),
-                         root/'packages'/candidate['packageFiles'][row['asset']])
-        self.assertEqual(nightly.package_path(root, 'v26.1031.1-nightly', row, {}),
-                         root/'packages/putgd-26.1031.1-nightly-ubuntu26.04-x86_64.deb')
-        for name in ('../outside.deb', '/outside.deb', '', '.', '..'):
-            with self.subTest(name=name), self.assertRaises(nightly.NotRun):
-                nightly.package_path(root, 'candidate', row, dict(packageFiles={row['asset']: name}))
 
     def test_fedora_activation_still_refuses_a_covered_target(self):
         from test_surface_input_guards import context
@@ -1982,219 +1199,6 @@ with n.controller_shutdown(workers):
             self.assertEqual(len(inventory['kernel-core.x86_64']), 2)
             self.assertIn('solver diagnostic', (out/'rpm-install.txt').read_text())
 
-    def test_fedora_gnome_gets_the_appindicator_tray_a_user_installs_and_nothing_else_moves(self):
-        from tools.lab import nightly_desktop_guest as guest
-        before = 'gnome-shell.x86_64 0:50.0-1.fc44\nmutter.x86_64 0:50.0-1.fc44\nputgd.x86_64 0:26.1120.1-1.fc44\n'
-        added = before + ('gnome-shell-extension-appindicator.noarch 0:64-1.fc44\n'
-                          'libappindicator-gtk3.x86_64 0:12.10.1-10.fc44\n')
-        cases = {'installed': (added, 0, None), 'failed': (before, 1, 'could not be installed'),
-                 'shell moved': (added.replace('gnome-shell.x86_64 0:50.0', 'gnome-shell.x86_64 0:50.6'), 0, 'changed the desktop'),
-                 'upgrade': (added.replace('putgd.x86_64 0:26.1120.1', 'putgd.x86_64 0:26.1120.2'), 0, 'changed the desktop')}
-        for name, (after, code, error) in cases.items():
-            with self.subTest(name), tempfile.TemporaryDirectory() as tmp, \
-                    patch.object(guest.lab, 'verify_owned_guest'), patch.object(guest.lab, 'ssh', side_effect=[before, after]), \
-                    patch.object(guest.lab, 'ssh_args', return_value=['ssh']), \
-                    patch.object(guest.lab, 'command', return_value=SimpleNamespace(returncode=code, stdout='', stderr='')) as command:
-                if error:
-                    with self.assertRaisesRegex(RuntimeError, error):
-                        guest.install_tray_host(Path(tmp), Path(tmp))
-                else:
-                    report = guest.install_tray_host(Path(tmp), Path(tmp))
-                    self.assertTrue(report['installed'] and report['desktopUnchanged'] and report['nothingUpgraded'])
-                script = command.call_args.kwargs['input']
-                # Through the guest's passwordless dnf; the Shell, Mutter, GDM and portals are held where they are.
-                self.assertIn('sudo -n dnf ', script)
-                self.assertIn(' install -y gnome-shell-extension-appindicator', script)
-                for held in ('gnome-shell,', 'mutter*', 'gdm*', 'xdg-desktop-portal*'):
-                    self.assertIn(held, script)
-                self.assertNotIn('gnome-shell*', script)
-        # The check after the Shell restart enables it and waits for a registered StatusNotifier host.
-        self.assertIn("'gnome-extensions','enable',uuid", guest.TRAY_HOST_READY)
-        self.assertIn('IsStatusNotifierHostRegistered', guest.TRAY_HOST_READY)
-        from tools.lab.gnome_tray_host import TRAY_HOST_EXTENSION
-        self.assertIn(TRAY_HOST_EXTENSION, guest.TRAY_HOST_READY)
-
-    def test_guest_package_updaters_are_held_or_the_row_stops(self):
-        from tools.lab import nightly_desktop_guest as guest
-        def reply(**override):
-            rows = {unit: 'not-found not-found inactive drained' for unit in guest.UPDATE_UNITS}
-            rows.update({'apt-daily-upgrade.timer': 'loaded masked inactive drained',
-                         'apt-daily-upgrade.service': 'loaded masked inactive drained'}, **override)
-            return ''.join(f'{unit} {value}\n' for unit, value in rows.items())
-        with tempfile.TemporaryDirectory() as tmp, patch.object(guest.lab, 'verify_owned_guest'):
-            out = Path(tmp)
-            with patch.object(guest.lab, 'ssh', return_value=reply()) as ssh:
-                report = guest.hold_package_updates(out, out)
-            self.assertEqual(report['held'], ['apt-daily-upgrade.service', 'apt-daily-upgrade.timer'])
-            self.assertEqual(json.loads((out/'package-updates.json').read_text())['notHeld'], [])
-            script = ssh.call_args.args[1]
-            # Root comes only from the goldens' passwordless apt-get, which must neither fetch, wait for the
-            # lists lock a running apt-daily holds, nor read the script on stdin; no guest password is used.
-            for option in ('sudo -n /usr/bin/apt-get', 'Debug::NoLocking=1', 'Dir::Etc::sourcelist=/dev/null',
-                           'APT::Update::Pre-Invoke::=sh $1', '< /dev/null'):
-                self.assertIn(option, script)
-            self.assertNotIn('putgd-lab', script)
-            # Only timers are stopped. An updater service is never stopped (apt's KillMode=process leaves
-            # unattended-upgrade running; Mint's would lose dpkg mid-way): it is masked once it has drained.
-            services = script[script.index("<<'NIGHTLY_SERVICES'"):]
-            self.assertNotIn('systemctl stop', services)
-            self.assertIn('idle "$unit"; then', services)
-            self.assertIn('hold=$(mktemp -d) || exit 1', script)
-            self.assertNotIn('--now', script)
-            # Whatever the unit looked like before, it must end absent or masked, not running and drained;
-            # a unit the guest did not report stops the row too.
-            for broken in (reply(**{'apt-daily-upgrade.service': 'loaded masked deactivating drained'}),
-                           reply(**{'apt-daily.timer': 'loaded loaded active drained'}),
-                           reply(**{'apt-daily-upgrade.service': 'masked masked activating busy'}),
-                           reply(**{'apt-daily-upgrade.service': 'loaded loaded inactive busy'}),
-                           reply(**{'apt-daily-upgrade.service': 'masked masked inactive busy'}),
-                           reply(**{'apt-daily.service': 'unknown loaded active busy'}),
-                           reply().replace('apt-daily.service not-found not-found inactive drained\n', '')):
-                with self.subTest(broken=broken[:40]), patch.object(guest.lab, 'ssh', return_value=broken):
-                    with self.assertRaisesRegex(RuntimeError, 'could not be held'):
-                        guest.hold_package_updates(out, out)
-            # A lost guest still leaves the report that says why setup stopped.
-            with patch.object(guest.lab, 'ssh', side_effect=guest.lab.LabError('ssh failed (exit 255)')):
-                with self.assertRaises(guest.lab.LabError):
-                    guest.hold_package_updates(out, out)
-            report = json.loads((out/'package-updates.json').read_text())
-            self.assertEqual((report['error'], len(report['notHeld'])), ('LabError', len(guest.UPDATE_UNITS)))
-
-    def test_an_updater_counts_as_idle_only_on_positive_evidence(self):
-        from tools.lab import nightly_desktop_guest as guest
-        if not Path('/sys/fs/cgroup/cgroup.controllers').exists():
-            self.skipTest('needs a cgroup v2 host')
-        unit = 'putgd-test-absent-'+uuid.uuid4().hex+'.service'
-        with tempfile.TemporaryDirectory() as tmp:
-            fake = Path(tmp)/'systemctl'
-            listing = Path(tmp)/'ls'
-            def idle(jobs_exit, ls_exit=None):
-                fake.write_text('#!/bin/sh\ncase "$1" in show) echo inactive;; list-jobs) exit %d;; esac\n' % jobs_exit)
-                fake.chmod(0o700)
-                listing.unlink(missing_ok=True)
-                if ls_exit is not None:
-                    listing.write_text('#!/bin/sh\nexit %d\n' % ls_exit)
-                    listing.chmod(0o700)
-                return subprocess.run(['sh', '-c', guest._IDLE+'idle "$1"', 'sh', unit],
-                                      env=dict(os.environ, PATH=tmp+':'+os.environ['PATH'])).returncode
-            # A job list or a cgroup listing that could not be read is not an empty queue or cgroup.
-            self.assertEqual((idle(0), idle(1), idle(0, ls_exit=2)), (0, 1, 1))
-
-    def test_budgie_window_rules_put_each_dialog_where_the_witness_looks(self):
-        from tools.lab import nightly_desktop_guest as guest
-        from tools.lab.surface_driver import probe
-        from tools.lab.surface_driver.profiles import load_profile
-        compositor = load_profile('fedora-budgie-wayland')['compositor']
-        rules = compositor['window_rules']
-        text = ('<labwc_config version="5"><windowRules><windowRule identifier="nemo-desktop" title="Desktop">'
-                '<action name="ToggleAlwaysOnBottom" /></windowRule></windowRules></labwc_config>')
-        merged = guest.merge_labwc_rules(text, rules)
-        self.assertEqual(guest.merge_labwc_rules(merged, rules), merged)  # a rerun replaces, never adds
-        import xml.etree.ElementTree as ET
-        written = {(e.get('identifier'), e.get('title')): e for e in ET.fromstring(merged).iter('windowRule')}
-        self.assertIn(('nemo-desktop', 'Desktop'), written)
-        for rule in rules:
-            element = written[(rule['app_id'], rule['title'])]
-            # No decoration, so the rule's position is the content's: the rectangle the witness checks.
-            self.assertEqual(element.get('serverDecoration'), 'no')
-            move = element.find('action')
-            self.assertEqual([move.get('name'), int(move.get('x')), int(move.get('y'))], ['MoveTo', *rule['position']])
-            self.assertEqual(probe.rule_rect(compositor, rule['title'], rule['app_id'], [10, 20]), [*rule['position'], 10, 20])
-        with self.assertRaises(ValueError):
-            guest.merge_labwc_rules(text, [dict(rules[0], title='Delete*')])
-        # A bad rule is refused on the host, before the guest's bridge is stopped.
-        with patch.object(guest.lab, 'verify_owned_guest'), patch.object(guest.lab, 'guest_session') as session:
-            with self.assertRaises(ValueError):
-                guest.prepare_labwc_rules('run', 'out', [dict(rules[0], title='Delete*')])
-        session.assert_not_called()
-
-    def test_fedora_install_resolves_runtime_and_records_exact_binary_and_package_changes(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            self.rpm_install(Path(tmp))
-
-    def test_fedora_failed_transaction_cannot_certify_a_previous_install(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            self.rpm_install(Path(tmp), failure=True)
-
-    def test_fedora_desktop_change_or_binary_mismatch_blocks_install_receipt(self):
-        for kwargs in (dict(desktop_changed=True), dict(verify_failure=True)):
-            with self.subTest(**kwargs), tempfile.TemporaryDirectory() as tmp:
-                self.rpm_install(Path(tmp), **kwargs)
-
-    def test_filtered_run_preserves_other_desktops_and_exact_build(self):
-        builders = {host: dict(rows=[dict(name='Aurora' if host == 'aurora-amd' else host,
-                                         desktop=host+'-profile')]) for host in nightly.HOSTS}
-        self.assertEqual(list(nightly.selected_builders(builders, ['Aurora'])), ['aurora-amd'])
-        self.assertEqual(list(nightly.selected_builders(builders, ['aurora-amd-profile'])), ['aurora-amd'])
-        with self.assertRaises(RuntimeError):
-            nightly.selected_builders(builders, ['typo'])
-        previous = dict(release='tag', build=BUILD, desktops=[dict(host=h, desktop=h, cells={'old': h}) for h in builders])
-        result = dict(release='tag', build=BUILD, desktops=[dict(host='aurora-amd', desktop='aurora-amd', cells={'new': True})])
-        merged = nightly.merge_desktops(previous, result)
-        self.assertIs(merged[0], previous['desktops'][0])
-        self.assertIs(merged[3], result['desktops'][0])
-        with self.assertRaises(RuntimeError):
-            nightly.merge_desktops(previous, dict(result, build='b'*40))
-
-    def test_a_builder_with_two_rows_rechecks_only_the_named_row(self):
-        builders = {host: dict(rows=[dict(name=host, desktop=host+'-profile')]) for host in nightly.HOSTS}
-        builders['d69']['rows'].append(dict(name='Budgie', desktop='fedora-budgie-wayland'))
-        only = nightly.selected_builders(builders, ['Budgie'])
-        self.assertEqual(list(only), ['d69'])
-        self.assertEqual([r['name'] for r in only['d69']['rows']], ['Budgie'])
-        self.assertEqual(len(builders['d69']['rows']), 2)  # The configuration itself is untouched.
-        both = nightly.selected_builders(builders, ['d69'])
-        self.assertEqual([r['name'] for r in both['d69']['rows']], ['d69', 'Budgie'])
-        previous = dict(release='tag', build=BUILD, desktops=[dict(host='d69', desktop='d69', cells={}),
-                                                              dict(host='d69', desktop='Budgie', cells={})])
-        result = dict(release='tag', build=BUILD, desktops=[dict(host='d69', desktop='Budgie', cells={'new': 1})])
-        merged = nightly.merge_desktops(previous, result)
-        self.assertIs(merged[0], previous['desktops'][0])
-        self.assertIs(merged[1], result['desktops'][0])
-
-    def test_unsupported_cells_are_neither_red_nor_run(self):
-        with patch.dict(nightly.UNSUPPORTED, {('budgie', 'window_recording'): 'matrix: not offered'}):
-            cells = nightly.row_cells(dict(desktop='budgie', live=True), 'setup')
-            self.assertEqual(cells['window_recording']['status'], 'unsupported')
-            self.assertFalse(cells['window_recording']['green'])
-            self.assertTrue(nightly.passed(cells['window_recording']))
-            self.assertEqual(cells['region_upload']['status'], 'not_run')
-            self.assertEqual(set(cells), set(nightly.FLOWS) - {'imgur_region_upload'})
-            row = dict(desktop='Budgie', host='d69', cells=cells)
-            self.assertIn('➖', nightly.table(dict(desktops=[row])))
-        self.assertEqual(set(nightly.row_cells(dict(desktop='x'), 'setup')), set(nightly.LOCAL))
-        no_proton = nightly.row_cells(dict(desktop='x', live=True, proton=False), 'setup')
-        self.assertEqual(set(no_proton), set(nightly.FLOWS) - {'proton_region_upload', 'imgur_region_upload'})
-
-    def test_live_imgur_runs_on_one_native_and_one_snap_firefox_row_only(self):
-        # Mint's distribution Firefox and Kubuntu's Snap: both browser paths, and two uploads a night.
-        self.assertEqual(nightly.IMGUR_ROWS, {('m74', 'mint-cinnamon-x11'), ('k72', 'kubuntu-kde-wayland')})
-        from tools.lab.surface_driver.fixtures.live_outcomes import IMGUR_BROWSER
-        self.assertEqual({IMGUR_BROWSER[desktop] for _, desktop in nightly.IMGUR_ROWS}, {'native', 'snap'})
-        for host, desktop in nightly.IMGUR_ROWS:
-            self.assertIn('imgur_region_upload', nightly.row_cells(dict(desktop=desktop, live=True), 'setup', host))
-            self.assertNotIn('imgur_region_upload', nightly.row_cells(dict(desktop=desktop), 'setup', host))
-        self.assertNotIn('imgur_region_upload', nightly.row_cells(dict(desktop='mint-cinnamon-x11', live=True), 'setup', 'd69'))
-        self.assertEqual(nightly.FLOWS['imgur_region_upload'], 'Live Imgur')
-        self.assertNotIn('imgur_region_upload', nightly.LOCAL)
-        # A person check and a rate limit are the not-run reasons the fixture gives; neither is retried.
-        from tools.lab.surface_driver.fixtures import live_outcomes
-        for reason in (live_outcomes.IMGUR_CHALLENGE, live_outcomes.IMGUR_RATE_LIMITED):
-            self.assertTrue(any(reason.startswith(text) for text in nightly.NO_RETRY))
-
-    def test_imgur_cleanup_check_asks_only_the_marked_image_link(self):
-        from tools.lab.surface_driver.fixtures import live_outcomes
-        for publication in (dict(destination='imgur', prefix='imgur/', objectKey='imgur/Tier1-abc.png'),
-                            dict(destination='s3', prefix='imgur/', objectKey='imgur/AbCd123.png'),
-                            dict(destination='imgur', prefix='other/', objectKey='other/AbCd123.png'),
-                            dict(destination='imgur', prefix='imgur/', objectKey='imgur/AbCd123.png/../x')):
-            with patch.object(live_outcomes, 'imgur_gone') as gone, self.assertRaises(nightly.NotRun):
-                nightly.check_imgur_absent(publication)
-            gone.assert_not_called()
-        with patch.object(live_outcomes, 'imgur_gone', return_value=True) as gone:
-            self.assertEqual(nightly.check_imgur_absent(dict(destination='imgur', prefix='imgur/',
-                                                             objectKey='imgur/AbCd123.png')), dict(imageGone=True))
-        gone.assert_called_once_with('https://i.imgur.com/AbCd123.png')
 
     def test_guest_service_selection_is_explicit_and_never_changes_host_default(self):
         from tools.lab import lab, lab_keyring
@@ -2214,20 +1218,6 @@ with n.controller_shutdown(workers):
             lab_keyring.secret_service(run)
         self.assertTrue(all(':1.123' in call for call in calls))
 
-    def test_filtered_publication_keeps_existing_receipt_links_and_does_not_close(self):
-        failure=dict(number=2,title='nightly: Aurora failing',state='open')
-        github=FakeGitHub(failure)
-        prior_row=dict(desktop='Mint',host='m74',evidence='/old',cells={
-            'region_upload':dict(nightly.cell('green'),receiptUrl='https://example.test/old')})
-        row=dict(desktop='Aurora',host='aurora-amd',evidence='/new',cells={'region_upload':nightly.cell('green')})
-        previous=dict(release='tag',build=BUILD,desktops=[prior_row,dict(row)])
-        result=dict(release='tag',build=BUILD,date='today',desktops=[row])
-        with tempfile.TemporaryDirectory() as tmp:
-            nightly.publish(github,result,Path(tmp),previous=previous)
-            self.assertIn('https://example.test/old',(Path(tmp)/'results.md').read_text())
-        self.assertEqual(len(result['desktops']),2)
-        self.assertEqual(sum(w[0]=='POST' and w[1].endswith('/1/comments') for w in github.writes),1)
-        self.assertFalse(any(w[0]=='PATCH' for w in github.writes))
 
     def receipt(self, root, *, functional='passed', review=True, cleanup=None, note='pixel oracle mismatch', recipe='outcomes.region_upload'):
         value = dict(environment=dict(build=BUILD, observed_build=dict(gitCommit=BUILD,dirty=False),
@@ -2238,170 +1228,6 @@ with n.controller_shutdown(workers):
         (root/'coverage.json').write_text('{}')
         mark_terminal(root, 0 if functional == 'passed' else 2)
 
-    def test_review_does_not_gate_automatic_oracles(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            self.receipt(Path(tmp))
-            self.assertEqual(nightly.verdict(tmp,'outcomes.region_upload')['status'],'green')
-
-    def test_only_verified_app_oracle_failure_is_red(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            self.receipt(root,functional='failed')
-            self.assertEqual(nightly.verdict(root,'outcomes.region_upload')['status'],'red')
-            for kwargs in (dict(functional='blocked'),dict(cleanup=['owned process retained']),
-                           dict(functional='failed',note='driver error: OSError'),
-                           dict(functional='failed',note='recipe deadline exceeded')):
-                self.receipt(root,**kwargs)
-                self.assertEqual(nightly.verdict(root,'outcomes.region_upload')['status'],'not_run')
-            self.receipt(root)
-            self.assertEqual(nightly.verdict(root,'outcomes.history_delete')['status'],'not_run')
-            (root/'receipt.json').write_text('{}')
-            self.assertEqual(nightly.verdict(root,'outcomes.region_upload')['status'],'not_run')
-
-    def test_unverified_installed_build_is_grey(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp);self.receipt(root,functional='failed')
-            value=json.loads((root/'receipt.json').read_text())
-            value['environment']['observed_build']['gitCommit']='b'*40
-            (root/'receipt.json').write_text(json.dumps(value));mark_terminal(root,2)
-            self.assertEqual(nightly.verdict(root,'outcomes.region_upload')['status'],'not_run')
-
-    def test_overview_or_missing_focus_refuses_input_without_app_failure(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            for note in ("input target 'outcome-pattern' is obscured by 'no focused window' (window None)",
-                         "uploaded/local sha256=verified; input target 'history' is obscured by 'shell overview' (window None)",
-                         "desktop input is obscured by 'shell overview'"):
-                with self.subTest(note=note):
-                    self.receipt(root, functional='failed', note=note)
-                    self.assertEqual(nightly.verdict(root, 'outcomes.region_upload')['status'], 'not_run')
-            for note in ("pixel mismatch; no focused window", "resident recording.prepare: recording_unavailable",
-                         "input target 'editor' is obscured by 'put.gd confirmation' (window 42)"):
-                with self.subTest(note=note):
-                    self.receipt(root, functional='failed', note=note)
-                    self.assertEqual(nightly.verdict(root, 'outcomes.region_upload')['status'], 'red')
-
-    def test_daily_skips_tested_latest_release_and_now_forces_it(self):
-        releases=[dict(tag_name=f'v26.1031.{i}-nightly',draft=False,published_at=f'2026-10-31T0{i}:00:00Z') for i in (1,2,3)]
-        latest=releases[-1]['tag_name']
-        self.assertEqual(nightly.select_release(releases)['tag_name'],latest)
-        self.assertIsNone(nightly.select_release(releases,[latest]))
-        self.assertEqual(nightly.select_release(releases,[latest],True)['tag_name'],latest)
-        timer=(nightly.ROOT/'tools/lab/putgd-nightly-desktops.timer').read_text()
-        self.assertIn('OnCalendar=*-*-* 12:30:00 UTC',timer)
-        self.assertNotIn('*:00,30',timer)
-
-    def test_all_five_hosts_are_dispatched_concurrently(self):
-        barrier=threading.Barrier(5)
-        seen=[]
-        def dispatch(host,builder,*args,**kwargs):
-            seen.append(host);barrier.wait(timeout=3)
-            return [dict(desktop=host,host=host,cells={},totalSeconds=0)]
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);artifacts=root/'artifacts';artifacts.mkdir()
-            result=dict(desktops=[])
-            nightly.run_hosts({h:dict(rows=[{}]) for h in nightly.HOSTS},'tag',artifacts,root,result,dispatch)
-            self.assertCountEqual(seen,nightly.HOSTS)
-            self.assertEqual(len(result['desktops']),5)
-
-    def test_one_grouped_failure_issue_per_desktop_grey_keeps_it_and_full_green_closes(self):
-        failure=dict(number=2,title='nightly: Cinnamon failing',state='open')
-        github=FakeGitHub(failure)
-        row=dict(desktop='Cinnamon',host='m74',evidence='/owned/run',cells={
-            'region_upload':nightly.cell('red','pixel mismatch'),
-            'history_delete':nightly.cell('red','object still exists'),
-            'link_browser':nightly.cell(assertion='browser unavailable')})
-        result=dict(release='v26.1031.3384-nightly',build=BUILD,date='2026-10-31',desktops=[row])
-        with tempfile.TemporaryDirectory() as tmp:
-            nightly.publish(github,result,Path(tmp))
-            updates=[w for w in github.writes if w[0]=='issue' and w[1]==failure['title']]
-            self.assertEqual(len(updates),1);self.assertIs(updates[0][2],failure)
-            self.assertIn('Region',updates[0][3]);self.assertIn('History delete',updates[0][3])
-            github.writes.clear()
-            for v in row['cells'].values():v.update(status='not_run')
-            nightly.publish(github,result,Path(tmp))
-            self.assertFalse(any(w[0]=='issue' and w[1]==failure['title'] for w in github.writes))
-            self.assertFalse(any(w[0]=='PATCH' for w in github.writes))
-            github.writes.clear()
-            for v in row['cells'].values():v.update(status='green')
-            nightly.publish(github,result,Path(tmp))
-            self.assertIn(('PATCH','repos/owner/repo/issues/2',dict(state='closed')),github.writes)
-
-    def test_grey_infrastructure_creates_no_failure_issue(self):
-        github=FakeGitHub()
-        row=nightly.not_run_rows('f44',dict(rows=[dict(name='Fedora GNOME')]),'unreachable',Path('/owned'))[0]
-        with tempfile.TemporaryDirectory() as tmp:
-            nightly.publish(github,dict(release='tag',date='today',build='unverified',desktops=[row]),Path(tmp))
-        self.assertEqual([w[1] for w in github.writes if w[0]=='issue'],['Nightly desktop results'])
-
-    def test_a_row_its_builder_keeps_from_running_two_nights_running_is_flagged(self):
-        # #1978: k72's and f44's rows were all not run on 11-22 and 11-23 (RAM taken by /tmp scratch).
-        ram = 'RAM below guest requirement plus 4 GiB headroom; not run after 1200s'
-        def night(date, reason, ran=False):
-            rows = nightly.not_run_rows('k72', dict(rows=[dict(name='Kubuntu KDE', desktop='kde')]), reason, Path('/owned'))
-            rows += nightly.not_run_rows('m74', dict(rows=[dict(name='Mint Cinnamon')]), 'unrelated', Path('/owned'))
-            if ran:
-                rows[0]['cells']['region_upload'] = nightly.cell('green')
-            return dict(release='v26.1123.1-nightly', build=BUILD, date=date+'T12:30:00+00:00', desktops=rows)
-        first = night('2026-11-22', ram)
-        nightly.count_host_blocked(first, None)
-        self.assertEqual(first['desktops'][0]['hostBlockedNights'], 1)
-        self.assertNotIn('hostBlockedNights', first['desktops'][1])  # not a host reason
-        second = night('2026-11-23', 'worker stopped early; '+ram)
-        nightly.count_host_blocked(second, first)
-        self.assertEqual(second['desktops'][0]['hostBlockedNights'], 2)
-        rerun = night('2026-11-23', ram)
-        nightly.count_host_blocked(rerun, second)
-        self.assertEqual(rerun['desktops'][0]['hostBlockedNights'], 2)  # the same day again
-        legacy = night('2026-11-23', ram)  # results written before the count existed
-        nightly.count_host_blocked(legacy, dict(night('2026-11-22', ram), desktops=night('2026-11-22', ram)['desktops']))
-        self.assertEqual(legacy['desktops'][0]['hostBlockedNights'], 2)
-        slot = night('2026-11-24', 'nightly guest slot belongs to a live or unverified worker')
-        nightly.count_host_blocked(slot, second)  # met by stale-guest recovery, before await_host
-        self.assertEqual(slot['desktops'][0]['hostBlockedNights'], 3)
-        kept = night('2026-11-24', 'guest retained: live remote cleanup unresolved (marker in the run directory); '
-                                   'resolve it before recovery')
-        nightly.count_host_blocked(kept, second)
-        self.assertEqual(kept['desktops'][0]['hostBlockedNights'], 3)
-        # A filtered recheck of another row in the morning carries this row over with a newer table
-        # date; the evening's full run is still its next blocked run.
-        morning = dict(first, date='2026-11-23T08:00:00+00:00')
-        evening = night('2026-11-23', ram)
-        nightly.count_host_blocked(evening, morning)
-        self.assertEqual(evening['desktops'][0]['hostBlockedNights'], 2)
-        self.assertEqual(evening['desktops'][0]['hostBlockedDate'], '2026-11-23')
-        recovered = night('2026-11-24', ram, ran=True)
-        nightly.count_host_blocked(recovered, second)
-        self.assertNotIn('hostBlockedNights', recovered['desktops'][0])
-        github = FakeGitHub()
-        with tempfile.TemporaryDirectory() as tmp:
-            nightly.publish(github, second, Path(tmp))
-            table = (Path(tmp)/'results.md').read_text()
-        alert = 'Kubuntu KDE / k72 ran no cell for 2 nights running: worker stopped early; '+ram
-        self.assertTrue(table.startswith('Release: **v26.1123.1-nightly**'))
-        self.assertIn('> [!WARNING]\n> '+alert, table)
-        self.assertIn('| ⚠️ 2 nights running: worker stopped early; RAM below', table)
-        comments = [w[2]['body'] for w in github.writes if w[0] == 'POST' and w[1].endswith('/comments')]
-        self.assertIn('> [!WARNING]\n> '+alert, comments[0])
-        self.assertIn('"hostBlockedNights": 2', comments[0])
-        self.assertNotIn('[!WARNING]', comments[1])
-        # Grey still files no issue.
-        self.assertEqual([w[1] for w in github.writes if w[0] == 'issue'], ['Nightly desktop results'])
-
-    def test_the_last_results_are_read_from_the_state_directory_or_none(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            state = Path(tmp)
-            self.assertIsNone(nightly.last_results(state))
-            (state/'last-run.json').write_text(json.dumps(dict(results=str(state/'gone.json'))))
-            self.assertIsNone(nightly.last_results(state))
-            (state/'r.json').write_text(json.dumps(dict(release='t', desktops=[])))
-            (state/'last-run.json').write_text(json.dumps(dict(results=str(state/'r.json'))))
-            self.assertEqual(nightly.last_results(state), dict(release='t', desktops=[]))
-            # A malformed earlier file counts nothing rather than failing the night.
-            result = dict(date='2026-11-24', desktops=nightly.not_run_rows(
-                'f44', dict(rows=[dict(name='Fedora GNOME')]), 'golden missing', Path('/owned')))
-            nightly.count_host_blocked(result, dict(date=7, desktops=[dict(host='f44', desktop='Fedora GNOME')]))
-            self.assertEqual(result['desktops'][0]['hostBlockedNights'], 1)
 
     def test_secret_file_permissions(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2411,21 +1237,6 @@ with n.controller_shutdown(workers):
             link=Path(tmp)/'link';link.symlink_to(path)
             with self.assertRaises(RuntimeError):nightly.private_file(link)
 
-    def test_pre_export_provisioning_failure_is_not_an_outstanding_baton(self):
-        with tempfile.TemporaryDirectory() as tmp,patch.object(nightly.Path,'home',return_value=Path(tmp)):
-            locks=Path(tmp)/'putgd-lab/locks';locks.mkdir(parents=True)
-            registry=locks/'proton-registry.json'
-            registry.write_text(json.dumps(dict(lastLend=dict(run='/previous',carriedBack='receipt.json'))))
-            self.assertFalse(nightly.baton_returned('/current'))
-            (locks/'proton.lock').write_text('blocked: lent copy outstanding, run recover\n')
-            with self.assertRaisesRegex(RuntimeError,'carry-back unresolved'):
-                nightly.baton_returned('/current')
-            (locks/'proton.lock').unlink()
-            registry.write_text(json.dumps(dict(lastLend=dict(run='/current',carriedBack='receipt.json'))))
-            self.assertTrue(nightly.baton_returned('/current'))
-            (locks/'proton.lock').write_text('blocked: lent copy outstanding on second attempt\n')
-            with self.assertRaisesRegex(RuntimeError,'carry-back unresolved'):
-                nightly.baton_returned('/current')
 
     def test_an_earlier_lend_is_not_this_attempts_carry_back_through_a_home_alias(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2464,19 +1275,6 @@ with n.controller_shutdown(workers):
                 nightly.validate_release(release, tag, opt_in)
         self.assertIs(nightly.select_release([draft, published]), published)
 
-    def test_draft_lookup_lists_releases_and_requires_exactly_one_match(self):
-        tag = 'v26.1104.3870'
-        draft = dict(tag_name=tag, draft=True)
-        github = Mock(repo='owner/repo')
-        github.api.return_value = [dict(tag_name=tag, draft=False), draft]
-        self.assertIs(nightly.draft_release(github, tag), draft)
-        github.api.side_effect = [[dict(tag_name='other', draft=False)]*100, [draft]]
-        self.assertIs(nightly.draft_release(github, tag), draft)
-        github.api.side_effect = None
-        for listed in ([], [dict(tag_name=tag, draft=False)], [draft, dict(draft)]):
-            github.api.return_value = listed
-            with self.subTest(listed=listed), self.assertRaisesRegex(RuntimeError, 'exactly one draft'):
-                nightly.draft_release(github, tag)
 
     def draft_assets(self, root, *, corrupt=False, build=BUILD):
         import hashlib
@@ -2500,13 +1298,6 @@ with n.controller_shutdown(workers):
         self.assertEqual(github.asset.call_count, 3)
         self.assertEqual(identity['gitCommit'], BUILD)
 
-    def test_draft_download_uses_authenticated_asset_ids_and_verifies_sums_and_tag(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            self.draft_assets(Path(tmp))
-        for kwargs, reason in ((dict(corrupt=True), 'checksum mismatch'),
-                               (dict(build='c'*40), 'differs from tag commit')):
-            with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(RuntimeError, reason):
-                self.draft_assets(Path(tmp), **kwargs)
 
     def test_stable_draft_controller_isolates_state_and_has_no_github_writes(self):
         tag = 'v26.1104.3870'

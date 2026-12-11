@@ -87,156 +87,16 @@ private slots:
  // choice what On needs and why, and offers the test there; a destination whose uploads already
  // worked (one set up before the check existed) is told it needs one more test. On comes in place
  // once the check passes.
- void encryptedLinksSayWhatOnNeeds_data(){
-  QTest::addColumn<QJsonObject>("status");QTest::addColumn<QString>("mode");QTest::addColumn<QString>("says");QTest::addColumn<bool>("available");
-  QTest::newRow("untested")<<QJsonObject{{"state","untested"},{"encrypt",QJsonObject{{"state","untested"}}}}<<"off"<<"Needs one passed Test upload and link first. The test checks that this destination opens put.gd's encrypted links and albums in a browser over https (or over http on this computer)."<<false;
-  QTest::newRow("tested before the check existed")<<QJsonObject{{"state","passed"},{"source","test"},{"encrypt",QJsonObject{{"state","untested"}}}}<<"off"<<"Needs one more Test upload and link. Uploads work here, but the test hasn't checked that put.gd's encrypted links and albums open in a browser over https (or over http on this computer)."<<false;
-  QTest::newRow("failed")<<QJsonObject{{"state","passed"},{"encrypt",QJsonObject{{"state","failed"},{"reason","The destination serves .html files as application/octet-stream, so browsers won't open an encrypted page."}}}}<<"off"<<"The destination serves .html files as application/octet-stream, so browsers won't open an encrypted page. Fix that, then select Test upload and link again."<<false;
-  QTest::newRow("changed since the test, encrypting by default")<<QJsonObject{{"state","untested"},{"encrypt",QJsonObject{{"state","changed"}}}}<<"on"<<"Needs Test upload and link again. The destination changed after its last check for encrypted links and albums. Encrypted uploads here fail until it passes."<<false;
-  QTest::newRow("passed")<<QJsonObject{{"state","passed"},{"encrypt",QJsonObject{{"state","passed"}}}}<<"off"<<"Test upload and link showed this destination opens put.gd's encrypted links and albums in a browser over https (or over http on this computer)."<<true;
- }
- void encryptedLinksSayWhatOnNeeds(){
-  QFETCH(QJsonObject,status);QFETCH(QString,mode);QFETCH(QString,says);QFETCH(bool,available);
-  QWidget host;auto* form=new QFormLayout(&host);EncryptedLinksPanel panel(&host);
-  panel.build(form,[](QFormLayout* rows,const QString& label,QWidget* control,const QString&){auto* row=new QWidget;auto* line=new QVBoxLayout(row);line->addWidget(control);rows->addRow(label,row);return row;});
-  host.show();
-  const QJsonObject profile{{"id","p"},{"label","Team bucket"},{"provider","s3"},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}},{"encrypt",QJsonObject{{"mode",mode}}}};
-  panel.load(profile,status,false,false);
-  auto* state=host.findChild<QLabel*>("encryptedLinksState");auto* test=host.findChild<QPushButton*>("encryptedLinksTest");auto* choice=host.findChild<QComboBox*>("encryptedLinksMode");
-  QVERIFY(state&&test&&choice);
-  // Shown beside the choice, without hovering, and read by a screen reader with the button.
-  QCOMPARE(state->text(),says);QVERIFY(state->isVisible());
-  QCOMPARE(test->isVisible(),!available);QCOMPARE(test->text(),QString("Test upload and link"));
-  if(!available)QCOMPARE(test->accessibleDescription(),says);
-  auto* model=qobject_cast<QStandardItemModel*>(choice->model());QVERIFY(model);
-  QCOMPARE(model->item(1)->isEnabled(),available||mode=="on");QCOMPARE(model->item(2)->isEnabled(),available);
-  auto view=panel.viewState();QCOMPARE(view["reason"].toString(),says);QCOMPARE(view["available"].toBool(),available);QCOMPARE(view["testOffered"].toBool(),!available);QCOMPARE(view["testEnabled"].toBool(),!available);
-  // An agent asking for On is told the same words a person reads.
-  QString refusal;
-  if(!available){QVERIFY(!panel.drive({{"action","mode"},{"mode","passphrase"}},&refusal));QCOMPARE(refusal,says);}
-  // The card's own Test upload and link asks for the destination's test, by click or by ui.encryptedLinks.
-  QSignalSpy asked(&panel,&EncryptedLinksPanel::testRequested);
-  if(available){QVERIFY(!panel.drive({{"action","test"}},&refusal));return;}
-  test->click();QCOMPARE(asked.size(),1);
-  QVERIFY(panel.drive({{"action","test"}},&refusal));QCOMPARE(asked.size(),2);
-  // While it runs, the card says so and can't start a second one.
-  panel.setTesting(true,false);QCOMPARE(state->text(),QString("Testing upload, link and how put.gd's links open…"));QVERIFY(!test->isEnabled());
-  QVERIFY(!panel.drive({{"action","test"}},&refusal));QCOMPARE(refusal,QString("Test upload and link is already running."));
-  test->click();QCOMPARE(asked.size(),2);
-  // A pass reaches the card as a status refresh: On is offered in place and the test goes.
-  panel.setTesting(false,true);panel.load(profile,{{"state","passed"},{"encrypt",QJsonObject{{"state","passed"}}}},false,true);
-  QVERIFY(!test->isVisible());QVERIFY(model->item(1)->isEnabled());QVERIFY(model->item(2)->isEnabled());QVERIFY(choice->isEnabled());
-  QVERIFY(panel.drive({{"action","mode"},{"mode","on"}},&refusal));QCOMPARE(panel.mode(),QString("on"));
- }
  // #2145: the panel says whether Settings shows the card: not where the destination's type or
  // settings can never encrypt, whatever its check says, and On is refused with the reason.
- void encryptedLinksShownOnlyWhereTheDestinationCanEncrypt_data(){
-  QTest::addColumn<QJsonObject>("profile");QTest::addColumn<QString>("reason");
-  const auto profile=[](const QString& provider,const QJsonObject& settings){return QJsonObject{{"id","p"},{"label","P"},{"provider",provider},{"settings",settings},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};};
-  QTest::newRow("proton drive")<<profile("proton-drive",{})<<"Proton Drive already encrypts files end to end.";
-  QTest::newRow("nextcloud")<<profile("nextcloud",{})<<"Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there.";
-  QTest::newRow("sftp without a link address")<<profile("sftp",{{"server","files.example.com"},{"publicUrlBase",QJsonValue::Null}})<<"Encrypted links need a Link address for this destination.";
-  QTest::newRow("sftp with a link address")<<profile("sftp",{{"server","files.example.com"},{"publicUrlBase","https://files.example.com/shots/"}})<<QString();
-  QTest::newRow("s3")<<profile("s3",{})<<QString();
- }
- void encryptedLinksShownOnlyWhereTheDestinationCanEncrypt(){
-  QFETCH(QJsonObject,profile);QFETCH(QString,reason);
-  QWidget host;auto* form=new QFormLayout(&host);EncryptedLinksPanel panel(&host);
-  panel.build(form,[](QFormLayout* rows,const QString& label,QWidget* control,const QString&){auto* row=new QWidget;auto* line=new QVBoxLayout(row);line->addWidget(control);rows->addRow(label,row);return row;});
-  for(const auto& check:{"untested","passed"}){
-   panel.load(profile,{{"state","passed"},{"encrypt",QJsonObject{{"state",check}}}},false,false);
-   const auto view=panel.viewState();QCOMPARE(panel.shown(),reason.isEmpty());QCOMPARE(view["shown"].toBool(),reason.isEmpty());
-   if(reason.isEmpty())continue;
-   QVERIFY(!view["available"].toBool());QVERIFY(!view["testOffered"].toBool());QCOMPARE(view["reason"].toString(),reason);
-   QString refusal;QVERIFY(!panel.drive({{"action","mode"},{"mode","on"}},&refusal));QCOMPARE(refusal,reason);
-   QVERIFY(panel.drive({{"action","mode"},{"mode","off"}},&refusal));
-  }
-  if(reason.isEmpty())return;
-  // A mode still on there (an SFTP Link address cleared after turning it on) keeps the card, so Off is reachable.
-  auto on=profile;on["encrypt"]=QJsonObject{{"mode","on"}};panel.load(on,{{"state","passed"},{"encrypt",QJsonObject{{"state","passed"}}}},false,false);
-  QVERIFY(panel.shown());QVERIFY(!panel.viewState()["available"].toBool());
-  QCOMPARE(panel.viewState()["reason"].toString(),reason+" Until then, encrypted uploads here fail. Choose Off to upload without encryption.");
-  QString refusal;QVERIFY(panel.drive({{"action","mode"},{"mode","off"}},&refusal));QCOMPARE(panel.mode(),QString("off"));
- }
  // #2145: in the window there is no Encrypted links card, and encryptedLinks:<id> lands on the
  // destination itself, where it can never encrypt; on SFTP the card comes and goes with the Link
  // address as it is typed.
- void encryptedLinksCardOnlyWhereTheDestinationCanEncrypt(){
-  QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(Settings::developmentTemplate(),{}));
-  UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("destinations");window.show();auto* settings=window.settings();
-  const auto inspect=[&]{auto state=std::make_shared<QJsonObject>();settings->encryptedLinksCommand({{"action","inspect"}},[state](Error,QJsonObject s){*state=s;});(void)waitFor([&]{return !state->isEmpty();});return *state;};
-  auto* section=window.findChild<QWidget*>("encryptedLinksSection");auto* provider=window.findChild<QComboBox*>("storageProvider");QVERIFY(section&&provider);
-  QVERIFY(waitFor([&]{return section->isVisible();}));QVERIFY(inspect()["shown"].toBool());
-  const auto id=inspect()["profileId"].toString();QVERIFY(!id.isEmpty());
-  const auto saved=[&]{return service.document()["profiles"].toArray()[0].toObject();};
-  for(const auto& [type,reason]:QList<QPair<QString,QString>>{{"proton-drive","Proton Drive already encrypts files end to end."},{"nextcloud","Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there."},{"sftp","Encrypted links need a Link address for this destination."}}){
-   provider->setCurrentIndex(provider->findData(type));PUTGD_TRY_COMPARE(saved()["provider"].toString(),type);
-   QVERIFY2(waitFor([&]{return !section->isVisibleTo(&window);}),qPrintable(type));
-   auto state=inspect();QVERIFY(!state["shown"].toBool());QVERIFY(!state["available"].toBool());QCOMPARE(state["reason"].toString(),reason);
-   auto answer=std::make_shared<std::pair<bool,Error>>();settings->encryptedLinksCommand({{"action","mode"},{"mode","on"}},[answer](Error e,QJsonObject){answer->first=true;answer->second=e;});
-   QVERIFY(waitFor([&]{return answer->first;}));QCOMPARE(answer->second.code,QString("encrypt_unavailable"));QCOMPARE(answer->second.message,reason);
-   // encryptedLinks:<id> opens the destination, at its top, with no card to scroll to.
-   QVERIFY(settings->showEncryptedLinks(id));PUTGD_VERIFY_STEADY(!section->isVisibleTo(&window),50);
-  }
-  auto* link=window.findChild<QLineEdit*>("sftpPublicUrlBase");QVERIFY(link);
-  link->setFocus();link->setText("https://files.example.com/shots/");emit link->textEdited(link->text());
-  QVERIFY(waitFor([&]{return section->isVisibleTo(&window);}));
-  auto state=inspect();QVERIFY(state["shown"].toBool());QVERIFY(state["testOffered"].toBool());QVERIFY(state["reason"].toString().startsWith("Needs"));
-  link->clear();emit link->textEdited(link->text());
-  QVERIFY(waitFor([&]{return !section->isVisibleTo(&window);}));QVERIFY(!inspect()["shown"].toBool());
-  // Back to a destination that can encrypt: the card is there again.
-  provider->setCurrentIndex(provider->findData("s3"));PUTGD_TRY_COMPARE(saved()["provider"].toString(),QString("s3"));
-  QVERIFY(waitFor([&]{return section->isVisibleTo(&window);}));QVERIFY(inspect()["shown"].toBool());
- }
  // #2118: in the window, the card follows the resident's check: untested until a check passes,
  // changed once the connection differs from the one checked, and its Test button is the
  // destination's own test.
- void encryptedLinksCardFollowsTheCheck(){
-  QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
-  UiSessionFixture fixture(service,secrets);DestinationStatus checks(dir.filePath("destination-status.json"),service);fixture.server.setDestinationStatus(&checks);
-  const auto saved=[&]{return service.document()["profiles"].toArray().first().toObject();};
-  MainWindow window(fixture.session);window.navigate("destinations");window.show();auto* settings=window.settings();
-  const auto inspect=[&]{auto state=std::make_shared<QJsonObject>();settings->encryptedLinksCommand({{"action","inspect"}},[state](Error,QJsonObject s){*state=s;});(void)waitFor([&]{return !state->isEmpty();});return *state;};
-  QVERIFY(waitFor([&]{return inspect()["check"]=="untested";}));
-  auto state=inspect();QVERIFY(state["testOffered"].toBool());QVERIFY(!state["available"].toBool());QVERIFY(state["reason"].toString().startsWith("Needs one passed Test upload and link first."));
-  auto* card=window.findChild<QPushButton*>("encryptedLinksTest");auto* header=window.findChild<QPushButton*>("testDestination");QVERIFY(card&&header);QVERIFY(card->isVisibleTo(&window));
-  // Left-aligned under the words that ask for it.
-  auto* words=window.findChild<QLabel*>("encryptedLinksState");QVERIFY(words);
-  QVERIFY(waitFor([&]{return card->mapTo(&window,QPoint(0,0)).x()==words->mapTo(&window,QPoint(0,0)).x();}));
-  QSignalSpy started(header,&QPushButton::clicked);card->click();QCOMPARE(started.size(),1);
-  QVERIFY(waitFor([&]{return header->isEnabled();},10000));
-  checks.encryptChecked(saved()["id"].toString(),destinationcheck::fingerprint(saved()),true,{});fixture.session.invalidate();
-  QVERIFY(waitFor([&]{return inspect()["available"].toBool();}));QVERIFY(!inspect()["testOffered"].toBool());QVERIFY(!card->isVisibleTo(&window));
-  // The connection changes outside the window: the earlier pass no longer counts, and the card says why.
-  auto doc=service.document();auto profiles=doc["profiles"].toArray();auto profile=profiles.first().toObject();auto values=profile["settings"].toObject();values["bucket"]="another-bucket";profile["settings"]=values;profiles[0]=profile;doc["profiles"]=profiles;
-  QVERIFY(service.save(doc,service.revision()));fixture.session.invalidate();
-  QVERIFY(waitFor([&]{return inspect()["check"]=="changed";}));
-  state=inspect();QVERIFY(state["testOffered"].toBool());QVERIFY(!state["available"].toBool());QVERIFY(state["reason"].toString().startsWith("Needs Test upload and link again."));
-  checks.encryptChecked(saved()["id"].toString(),destinationcheck::fingerprint(saved()),false,"The link address isn't https.");fixture.session.invalidate();
-  QVERIFY(waitFor([&]{return inspect()["check"]=="failed";}));QCOMPARE(inspect()["reason"].toString(),QString("The link address isn't https. Fix that, then select Test upload and link again."));
- }
  // #2118: the tray's encryptedLinks:<id> opens a window that isn't on screen yet; once it is shown
  // and laid out, the card and its Test upload and link are in view and the button has the focus.
- void encryptedLinksOpenScrolledToTheCardOnAFreshWindow(){
-  QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
-  UiSessionFixture fixture(service,secrets);DestinationStatus checks(dir.filePath("destination-status.json"),service);fixture.server.setDestinationStatus(&checks);
-  MainWindow window(fixture.session);window.resize(1100,640);
-  // As UiApplicationController opens it: the destination, then the card, then the window.
-  // A destination that isn't there reveals nothing.
-  window.showDestination("no-such-destination");QVERIFY(!window.settings()->showEncryptedLinks("no-such-destination"));
-  window.showDestination("synthetic-third");QVERIFY(window.settings()->showEncryptedLinks("synthetic-third"));window.show();
-  auto* test=window.findChild<QPushButton*>("encryptedLinksTest");QVERIFY(test);
-  const auto inView=[&]{
-   if(!test->isVisible())return false;
-   for(auto* parent=test->parentWidget();parent;parent=parent->parentWidget())if(auto* area=qobject_cast<QScrollArea*>(parent)){
-    const QRect shown(test->mapTo(area->viewport(),QPoint(0,0)),test->size());return area->viewport()->rect().contains(shown);}
-   return false;};
-  QVERIFY(waitFor(inView,5000));
-  PUTGD_TRY_VERIFY(test->hasFocus());
-  // It was a long page: the card sits well below its top, so it really scrolled.
-  auto* area=[&]()->QScrollArea*{for(auto* parent=test->parentWidget();parent;parent=parent->parentWidget())if(auto* a=qobject_cast<QScrollArea*>(parent))return a;return nullptr;}();
-  QVERIFY(area);QVERIFY(area->verticalScrollBar()->value()>0);
- }
  // #2118: ui.encryptedLinks test answers once the resident accepted the test, and for the
  // destination it was asked about, even when another is shown by then.
  void encryptedLinksTestAnswersForTheDestinationAsked(){

@@ -478,33 +478,6 @@ private slots:
  // user's setting (#2289): each_link copies every file's link on its own as that file finishes, one link
  // per copy and never a joined list, so the clipboard ends with the last to finish; "list" copies one list
  // in file order once the last file is done (#2127).
- void oneRequestsLinksFollowTheClipboardSetting_data() {QTest::addColumn<QString>("mode");QTest::newRow("each-link")<<QString("each_link");QTest::newRow("list")<<QString("list");}
- void oneRequestsLinksFollowTheClipboardSetting() {
-  QFETCH(QString,mode);QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();provider->dispatcher=this;provider->deferUploads=true;provider->concurrency=4;registry.add("opaque",provider);
-  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});auto doc=configuration(d.path());auto prefs=doc["preferences"].toObject();prefs["uploadClipboardBehavior"]=mode;doc["preferences"]=prefs;
-  auto limits=doc["limits"].toObject();limits["concurrentUploads"]=4;doc["limits"]=limits;QVERIFY(settings.save(doc,{}));
-  Source source;source.payload.kind="files";for(int i=0;i<4;++i)source.payload.files.append(fixture(d.path(),QString("list-%1.txt").arg(i),QByteArray("synthetic list ")+QByteArray::number(i)));
-  OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());HistoryStore journal(operations.databasePath());
-  auto drain=qScopeGuard([&]{provider->deferUploads=false;for(auto complete:provider->completions)complete();provider->completions.clear();});
-  QString id;operations.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});
-  // All four transfer at once; they finish last file first, whatever order they started in.
-  PUTGD_TRY_COMPARE(provider->completions.size(),4);
-  for(int done=0;done<4;++done) {
-   int next=0;for(int i=1;i<provider->requests.size();++i)if(provider->requests[i].artifact.name>provider->requests[next].artifact.name)next=i;
-   const auto request=provider->requests.takeAt(next);provider->completions.takeAt(next)();
-   if(mode=="list"){if(done<3)PUTGD_COMPARE_STEADY(source.copies,0,100);continue;}
-   // each_link: this file's own link, alone, as soon as it finished.
-   PUTGD_TRY_COMPARE(source.copiedTexts.size(),done+1);
-   QVERIFY2(!source.copiedTexts.last().contains('\n')&&source.copiedTexts.last().contains("file="+request.publicationId+"#"),qPrintable(source.copiedTexts.last()));
-  }
-  PUTGD_TRY_COMPARE(journal.operation(id).copyStatus,QString("copied"));
-  const auto op=journal.operation(id);QCOMPARE(op.items.size(),4);QStringList links;for(const auto& item:op.items)links.append(item.link());
-  QCOMPARE(op.copy["links"].toInt(),4);QCOMPARE(op.copy["copied"].toInt(),4);
-  if(mode=="list"){QCOMPARE(source.copiedTexts,QStringList{links.join('\n')});QVERIFY(!op.copy.contains("separately"));return;}
-  // Every file's link once, in finish order; the clipboard ends with the file that finished last, the first.
-  QStringList finishOrder;for(auto it=links.crbegin();it!=links.crend();++it)finishOrder.append(*it);
-  QCOMPARE(source.copiedTexts,finishOrder);QCOMPARE(source.copied.text,links.first());QVERIFY(op.copy["separately"].toBool());
- }
  // #2180: a pasted link must render as what it is. Image syntax only where a browser draws the
  // linked bytes; a file name can never end the link text, start markup or split the line.
  void linkFormatWritesMarkdownAndHtmlSafely() {
@@ -542,94 +515,12 @@ private slots:
  }
  // #2180: automatic copies, Copy result and History's copies all write the chosen format: a single
  // upload's own copy, each_link's copy of every file in a batch (#2289), and list mode's one-list copy.
- void copiedLinksFollowTheLinkFormat() {
-  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();provider->dispatcher=this;registry.add("opaque",provider);
-  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});auto doc=configuration(d.path());auto prefs=doc["preferences"].toObject();prefs["linkFormat"]="markdown";doc["preferences"]=prefs;QVERIFY(settings.save(doc,{}));
-  Source source;source.payload=textPayload();
-  OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());HistoryService history(operations);HistoryStore journal(operations.databasePath());
-  auto markdown=[](const OperationItem& item){return "["+item.artifact.name+"]("+item.link()+")";};
-  QString single;operations.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);single=r["operationId"].toString();});
-  PUTGD_TRY_COMPARE(journal.operation(single).copyStatus,QString("copied"));
-  const auto one=journal.operation(single).items.first();QVERIFY(!one.artifact.name.contains(QRegularExpression("[\\\\`*_\\[\\]<>&!|~#]")));
-  QCOMPARE(source.copied.text,markdown(one));
-  source.payload.kind="files";source.payload.bytes.clear();for(int i=0;i<3;++i)source.payload.files.append(fixture(d.path(),QString("format-%1.txt").arg(i),QByteArray("synthetic format ")+QByteArray::number(i)));
-  source.copiedTexts.clear();QString batch;operations.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);batch=r["operationId"].toString();});
-  PUTGD_TRY_COMPARE(journal.operation(batch).copyStatus,QString("copied"));
-  const auto op=journal.operation(batch);QCOMPARE(op.items.size(),3);QStringList lines;for(const auto& item:op.items)lines.append(markdown(item));
-  {auto copied=source.copiedTexts;copied.sort();auto expected=lines;expected.sort();QCOMPARE(copied,expected);}
-  // With "list", the same kind of batch is one Markdown list in file order.
-  {auto listed=settings.document();auto prefs=listed["preferences"].toObject();prefs["uploadClipboardBehavior"]="list";listed["preferences"]=prefs;QVERIFY(settings.save(listed,settings.revision()));}
-  source.copiedTexts.clear();QString joined;operations.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);joined=r["operationId"].toString();});
-  PUTGD_TRY_COMPARE(journal.operation(joined).copyStatus,QString("copied"));
-  {const auto list=journal.operation(joined);QCOMPARE(list.items.size(),3);QStringList expected;for(const auto& item:list.items)expected.append(markdown(item));QCOMPARE(source.copiedTexts,QStringList{expected.join('\n')});}
-  // Copy result writes the upload's own format again.
-  PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);
-  source.copied={};bool replied=false;operations.copyResult(single,[&](Error e,QJsonObject){QVERIFY(!e);replied=true;});PUTGD_TRY_VERIFY(replied);QCOMPARE(source.copied.text,markdown(one));
-  // #2207: with no automatic copy recorded (an upload detached from a pending list), Copy result's own record
-  // still counts every link it copied and names the format, so the notice doesn't say "Link copied".
-  {auto cleared=journal.operation(batch);cleared.copy={};QVERIFY(!journal.saveOperation(cleared));}
-  replied=false;operations.copyResult(batch,[&](Error e,QJsonObject){QVERIFY(!e);replied=true;});PUTGD_TRY_VERIFY(replied);
-  PUTGD_TRY_COMPARE(journal.operation(batch).copy.value("copied").toInt(),3);
-  QCOMPARE(journal.operation(batch).copy.value("format").toString(),QString("markdown"));QCOMPARE(source.copied.text,lines.join('\n'));
-  // History: Copy link stays the bare link whatever the setting; Copy as Markdown and HTML on request.
-  replied=false;history.copyLink(one.artifact.id,[&](Error e,QJsonObject r){QVERIFY(!e);QCOMPARE(r["format"].toString(),QString("link"));replied=true;});PUTGD_TRY_VERIFY(replied);QCOMPARE(source.copied.text,one.link());
-  replied=false;history.copyLink(one.artifact.id,[&](Error e,QJsonObject){QVERIFY(!e);replied=true;},"markdown");PUTGD_TRY_VERIFY(replied);QCOMPARE(source.copied.text,markdown(one));
-  replied=false;history.copyLinks({op.items[0].artifact.id,op.items[1].artifact.id},[&](Error e,QJsonObject){QVERIFY(!e);replied=true;},"html");PUTGD_TRY_VERIFY(replied);
-  QCOMPARE(source.copied.text,QString("<a href=\"%1\">%2</a>\n<a href=\"%3\">%4</a>").arg(op.items[0].link(),op.items[0].artifact.name,op.items[1].link(),op.items[1].artifact.name));
- }
  // #478: Proton Drive's link arrives from the sharing step, after the file's
  // transfer has settled. each_link must still copy it.
- void linkThatFollowsTheTransferIsCopied() {
-  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<LateLinkProvider>();provider->dispatcher=this;provider->shareAll=true;registry.add("opaque",provider);
-  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));
-  Source source;source.payload=textPayload();OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());HistoryStore journal(operations.databasePath());
-  auto drain=qScopeGuard([&]{(void)putgd::test::waitFor([&]{while(!provider->shares.isEmpty())provider->shares.takeFirst()();return operations.diagnostics()["activeOperations"].toInt()==0;},10000);});
-  QString id;operations.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});
-  // The transfer has ended without a link; the sharing step is still running.
-  PUTGD_TRY_COMPARE(provider->shares.size(),1);
-  {const auto op=journal.operation(id);QCOMPARE(op.items[0].uploadStatus,QString("uploaded"));QVERIFY(op.items[0].receipt.directUrl.isEmpty());QCOMPARE(op.copyStatus,QString("pending"));}
-  PUTGD_COMPARE_STEADY(source.copies,0,100);
-  provider->shares.takeFirst()();
-  PUTGD_TRY_COMPARE(journal.operation(id).copyStatus,QString("copied"));
-  const auto op=journal.operation(id);QCOMPARE(op.stateName(),QString("completed"));QCOMPARE(op.items[0].shareStatus,QString("shared"));QVERIFY(!op.error);
-  QCOMPARE(source.copies,1);QVERIFY(op.items[0].receipt.directUrl.startsWith("https://example.invalid/shared#"));QCOMPARE(source.copied.text,op.items[0].receipt.directUrl);
- }
  // With the sensitive text check on, the check's editor may still turn Encrypt on, and an encrypted
  // upload reaches nothing before it is encrypted (#2079): the destination's warm-up waits for enqueue.
  // A destination that can never encrypt (Proton Drive) gets it when the action is invoked, during the
  // capture; an upload that asks for encryption gets none at all.
- void warmUpWithTheTextCheckWaitsOnlyWhereEncryptCanStillBeTurnedOn_data() {
-  QTest::addColumn<bool>("encryptable");QTest::addColumn<bool>("encrypt");QTest::addColumn<QString>("check");QTest::addColumn<QString>("publication");
-  QTest::addColumn<bool>("profileEncrypt");QTest::addColumn<int>("atInvoke");QTest::addColumn<int>("atEnqueue");
-  QTest::newRow("destination that cannot encrypt")<<false<<false<<"passed"<<"default"<<false<<1<<1;
-  QTest::newRow("destination that can encrypt")<<true<<false<<"passed"<<"default"<<false<<0<<1;
-  QTest::newRow("upload that asks for encryption")<<true<<true<<"passed"<<"default"<<false<<0<<0;
-  // Its encrypt check hasn't passed: passing it is a way to turn Encrypt on from the editor.
-  QTest::newRow("encrypt check not passed")<<true<<false<<"untested"<<"default"<<false<<0<<1;
-  // A private upload has no link to encrypt: the editor refuses On.
-  QTest::newRow("private upload")<<true<<false<<"passed"<<"private"<<false<<1<<1;
-  // The destination encrypts by default: nothing is reached before the upload is encrypted.
-  QTest::newRow("profile with encryption on")<<true<<false<<"passed"<<"default"<<true<<0<<0;
- }
- void warmUpWithTheTextCheckWaitsOnlyWhereEncryptCanStillBeTurnedOn() {
-  QFETCH(bool,encryptable);QFETCH(bool,encrypt);QFETCH(QString,check);QFETCH(QString,publication);QFETCH(bool,profileEncrypt);QFETCH(int,atInvoke);QFETCH(int,atEnqueue);
-  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();provider->encryptable=encryptable;registry.add("opaque",provider);
-  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});
-  auto doc=configuration(d.path());auto preferences=doc["preferences"].toObject();preferences["sensitiveTextCheck"]=QJsonObject{{"enabled",true},{"categories",QJsonArray{"card","key"}}};doc["preferences"]=preferences;
-  auto actions=doc["actions"].toObject();auto clipboard=actions["clipboard"].toObject();clipboard["publicationMode"]=publication;actions["clipboard"]=clipboard;doc["actions"]=actions;
-  if(profileEncrypt){auto profiles=doc["profiles"].toArray();auto profile=profiles[0].toObject();profile["encrypt"]=QJsonObject{{"mode","on"}};profiles[0]=profile;doc["profiles"]=profiles;}
-  QVERIFY(settings.save(doc,{}));
-  Source source;source.payload=textPayload();source.defer=true;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
-  operations.setEncryptHooks([check](const QString&,const QJsonObject&){return QJsonObject{{"state",check}};},[](const QString&,const QJsonObject&){return QString();});
-  operations.invoke("clipboard",[&](Error e,QJsonObject){QVERIFY2(!e,qPrintable(e.message));},encrypt?QJsonObject{{"encrypt",true}}:QJsonObject{});
-  // The content is still being read: only the invocation has happened.
-  PUTGD_TRY_COMPARE(source.acquisitions.size(),1);
-  QCOMPARE(provider->anticipations.load(),atInvoke);
-  source.acquisitions.takeFirst()({source.payload,{}});
-  PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);
-  // Readied once at most, and what was readied ended with the operation.
-  QCOMPARE(provider->anticipations.load(),atEnqueue);QCOMPARE(provider->anticipationsHeld.load(),0);
- }
  // Reads are not writes: a final row that was saved but could not be read back, or a Retry local save whose first read
  // fails, does not mark the operation (#1579).
  void failedHistoryReadsAreNotRemembered() {

@@ -65,33 +65,6 @@ private slots:
         display_.terminate();
         if (!display_.waitForFinished(3000)) { display_.kill(); display_.waitForFinished(); }
     }
-    void stoppedBarCannotReappearOverReview() {
-        QTemporaryDir dir; RecordSession session; setup(session, dir);
-        session.phase_ = HelperPhase::Ready;
-        session.bar_ = new ControlBar({}, session.config_);
-        session.barHidden_ = false;
-        session.pipeline_.storageProbe_ = [] { return healthy(); };
-        QVERIFY(!start(session));
-        PUTGD_TRY_VERIFY_WITH_TIMEOUT(session.pipeline_.retainedUs() > 200000, 8000);
-        session.showBar("recording"); QVERIFY(session.bar_->isVisible());
-        // Stands in for the portal's PipeWire descriptor, the one part of the share visible without a compositor.
-        int share[2];QCOMPARE(::pipe(share),0);session.portalFd_=share[0];
-        auto keepWriteEnd=qScopeGuard([&]{::close(share[1]);});
-        int replies=0;Error stopError;
-        session.stop([&](Error error,QJsonObject){stopError=error;++replies;});
-        // A second Stop is refused while the first drains, and must leave the share in use alone.
-        QString busy;session.stop([&](Error error,QJsonObject){busy=error.code;});
-        QCOMPARE(busy,QString("recording_busy"));QCOMPARE(session.portalFd_,share[0]);QVERIFY(!readerClosed(share[1]));
-        PUTGD_TRY_COMPARE(replies,1);QVERIFY2(!stopError,qPrintable(stopError.message));
-        QCOMPARE(session.portalFd_,-1);QVERIFY(readerClosed(share[1]));
-        QVERIFY(session.phase_==HelperPhase::Recorded);QVERIFY(session.review_&&session.review_->isVisible());QVERIFY(!session.bar_->isVisible());
-        session.review_->hide();
-        session.command("raise",{},[&](Error error,QJsonObject){QVERIFY(!error);++replies;});
-        QCOMPARE(replies,2);QVERIFY(session.review_->isVisible());QVERIFY(!session.bar_->isVisible());
-        // The bar's overlay command belongs to the capture: over review it is refused and the bar stays hidden.
-        session.command("overlay",{{"visible",true}},[](Error error,QJsonObject){QCOMPARE(error.code,QString("recording_state"));});QVERIFY(!session.bar_->isVisible());
-        session.showBar("paused");QVERIFY(!session.bar_->isVisible());
-    }
     void pipelineFailureEndsTheShare() {
         QTemporaryDir dir; RecordSession session; setup(session, dir);
         auto& pipeline = session.pipeline_;

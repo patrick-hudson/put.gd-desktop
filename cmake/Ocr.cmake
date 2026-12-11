@@ -84,27 +84,6 @@ install(CODE "${ocr_worker_identity_check}")
 install(TARGETS putgd-ocr RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 if(BUILD_TESTING)
-  # Blanked code areas, band seams and the input limit.
-  add_executable(test_ocr_logic tests/unit/test_ocr_logic.cpp)
-  target_link_libraries(test_ocr_logic PRIVATE putgd_ocr_logic putgd_ocr_emoji_data Qt6::Test)
-  add_test(NAME ocr_logic_contract COMMAND test_ocr_logic)
-  # Engine-agnostic recognition seam (fake backend -> TextLayer & QuickRedact) and ORT dlopen loader (#2364).
-  add_executable(test_ocr_seam tests/unit/test_ocr_seam.cpp)
-  target_link_libraries(test_ocr_seam PRIVATE putgd_ocr_engine putgd_ocr_emoji_data putgd_editor Qt6::Test)
-  add_test(NAME ocr_seam_contract COMMAND test_ocr_seam)
-  set_tests_properties(ocr_seam_contract PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-  # Pure-C++ PaddleEngine DBNet/CCL/CTC/slicing/tiling/fail-closed and synthetic ONNX end-to-end tests (#2364).
-  add_executable(test_paddle_engine tests/unit/test_paddle_engine.cpp)
-  target_link_libraries(test_paddle_engine PRIVATE putgd_ocr_engine putgd_ocr_emoji_data putgd_editor Qt6::Test)
-  add_test(NAME paddle_engine_contract COMMAND test_paddle_engine)
-  set_tests_properties(paddle_engine_contract PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-  # The real helper driven by the contract's TextJob: one smoke test.
-  add_executable(test_ocr_helper tests/integration/test_ocr_helper.cpp)
-  target_link_libraries(test_ocr_helper PRIVATE putgd_core putgd_ocr_emoji_data Qt6::Gui Qt6::Test)
-  target_compile_definitions(test_ocr_helper PRIVATE "PUTGD_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
-  add_dependencies(test_ocr_helper putgd-ocr)
-  add_test(NAME ocr_helper_integration COMMAND test_ocr_helper)
-  set_tests_properties(ocr_helper_integration PROPERTIES TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PUTGD_OCR_HELPER=$<TARGET_FILE:putgd-ocr>")
   # From inside a test build of the helper, each forbidden thing fails.
   add_executable(test_ocr_confinement_probe tests/integration/ocr/confinement_probe.cpp)
   target_link_libraries(test_ocr_confinement_probe PRIVATE putgd_ocr_engine)

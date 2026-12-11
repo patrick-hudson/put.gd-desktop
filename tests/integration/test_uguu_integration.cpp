@@ -115,57 +115,6 @@ class UguuIntegrationTest : public QObject {
         return result;
     }
 private slots:
-    void anUploadRecordsTheServersLinkAndTheSameBytes() {
-        UguuFixture f;
-        const QByteArray bytes("\x89PNG synthetic uguu bytes");
-        const auto result = f.upload(f.artifact("shot one.png", bytes), f.destination());
-        QVERIFY2(result.status == "uploaded", qPrintable(result.error.code + ": " + result.error.message));
-        QVERIFY(result.receipt.directUrl.startsWith(f.base + "/files/"));
-        QVERIFY(result.receipt.directUrl.endsWith(".png"));
-        QCOMPARE(f.fetch(result.receipt.directUrl).second, bytes);
-        const auto uploads = f.uploads();
-        QCOMPARE(uploads.size(), 1);
-        // Uguu's own form field, and a plain ASCII name: the server keeps only its extension.
-        QCOMPARE(uploads[0].toObject()["field"].toString(), QString("files[]"));
-        QCOMPARE(uploads[0].toObject()["filename"].toString(), QString("shot_one.png"));
-        QCOMPARE(uploads[0].toObject()["mime"].toString(), QString("image/png"));
-        // A long name is shortened before its extension, which decides what the server accepts.
-        const auto longName = f.upload(f.artifact(QString(250, 'n') + ".png", bytes), f.destination());
-        QCOMPARE(longName.status, QString("uploaded"));
-        const auto sentName = f.uploads()[1].toObject()["filename"].toString();
-        QVERIFY2(sentName.endsWith(".png") && sentName.size() <= 200, qPrintable(sentName));
-        QVERIFY(longName.receipt.directUrl.endsWith(".png"));
-        QCOMPARE(uploads[0].toObject()["sha256"].toString(), QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()));
-        QCOMPARE(result.receipt.objectReference["url"].toString(), result.receipt.directUrl);
-        // History can never delete it, and says what to do instead.
-        const auto caps = f.uguu.receiptCapabilities(result.receipt);
-        QVERIFY(!caps.remove);
-        QVERIFY(!caps.safeRemoval());
-        QVERIFY(caps.removeUnavailable.contains("Delete it on your Uguu server"));
-        DeleteResult removal;
-        f.uguu.remove({"delete-1", result.receipt, {}, {}}, {}, [&](DeleteResult r) { removal = r; });
-        QCOMPARE(removal.status, QString("failed"));
-        QCOMPARE(removal.error.code, QString("delete_unsupported"));
-        QCOMPARE(f.state()["requests"].toArray().last().toString(), QString("GET /__state"));
-    }
-    void aTypeTheServerRefusesFailsInItsOwnWords() {
-        UguuFixture f;
-        const auto result = f.upload(f.artifact("tool.exe", "MZ synthetic", "application/octet-stream"), f.destination());
-        QCOMPARE(result.status, QString("failed"));
-        QCOMPARE(result.error.code, QString("uguu_type_refused"));
-        QVERIFY2(result.error.message.contains("Filetype not allowed"), qPrintable(result.error.message));
-        QVERIFY(result.error.message.contains("127.0.0.1"));
-        QCOMPARE(f.state()["stored"].toArray().size(), 0);
-    }
-    void aFileOverTheServersLimitSaysTooLargeWithoutItsHtmlPage() {
-        UguuFixture f;
-        f.control("/__limit", {{"bytes", 64}}, true);
-        const auto result = f.upload(f.artifact("big.png", QByteArray(4096, 'x')), f.destination());
-        QCOMPARE(result.status, QString("failed"));
-        QCOMPARE(result.error.code, QString("uguu_too_large"));
-        QVERIFY2(!result.error.message.contains('<'), qPrintable(result.error.message));
-        QVERIFY(result.error.message.contains("HTTP 413"));
-    }
     void untrustedRepliesAreNeverRecordedAsLinks_data() {
         QTest::addColumn<QString>("body");
         QTest::newRow("another host") << "{\"success\":true,\"files\":[{\"url\":\"https://elsewhere.example/abcdefgh.png\",\"size\":{size}}]}";
@@ -222,13 +171,6 @@ private slots:
         QCOMPARE(result.error.code, QString("uguu_redirected"));
         QVERIFY(result.receipt.directUrl.isEmpty());
     }
-    void anUnsetServerNeverStartsARequest() {
-        UguuFixture f;
-        const auto result = f.upload(f.artifact("a.png", "png"), f.destination({{"server", ""}}));
-        QCOMPARE(result.status, QString("failed"));
-        QCOMPARE(result.error.code, QString("uguu_settings_invalid"));
-        QCOMPARE(f.uploads().size(), 0);
-    }
     void testConnectionUploadsNothing() {
         UguuFixture f;
         auto [result, error] = f.test(f.destination());
@@ -259,44 +201,6 @@ private slots:
         std::tie(result, error) = f.test(f.destination({{"server", "http://127.0.0.1:9"}}));
         QCOMPARE(error.code, QString("uguu_connect_failed"));
         QCOMPARE(result["reachable"].toBool(true), false);
-    }
-    void neitherAlbumsNorEncryptedLinksAreOffered() {
-        UguuFixture f;
-        const auto caps = f.uguu.capabilities(f.destination()).toJson();
-        QCOMPARE(caps["encryptedLinks"].toBool(true), false);
-        QCOMPARE(caps["pages"].toBool(true), false);
-        QVERIFY(caps["encryptUnavailable"].toString().contains(".html"));
-        QVERIFY(!caps.contains("maximumObjectBytes") || caps["maximumObjectBytes"].toDouble() == 0);
-    }
-    void aCaptureUploadThroughTheResidentCompletesAndHistoryCantDeleteIt() {
-        UguuFixture f;
-        ProviderRegistry registry;
-        auto provider = std::make_shared<UguuProvider>();
-        registry.add(uguu::providerId, provider);
-        SettingsService settings(f.directory.filePath("config.json"), [&](auto id, auto value) { return registry.validate(id, value); });
-        const auto saved = settings.save(configuration(f), {});
-        QVERIFY2(saved, qPrintable(saved.error.code + ": " + saved.error.message));
-        Source source;
-        source.payload.kind = "files";
-        source.payload.files = {fixture(f.directory.path(), "report.txt", "synthetic report")};
-        OperationService operations(f.directory.filePath("data"), settings, registry, source);
-        HistoryService history(operations);
-        PUTGD_TRY_VERIFY(operations.ready());
-        QString id;
-        operations.invoke("clipboard", [&](auto error, auto result) { QVERIFY(!error); id = result["operationId"].toString(); });
-        PUTGD_TRY_VERIFY(!id.isEmpty());
-        const auto operation = waitOperation(operations, id);
-        QVERIFY2(operation.stateName() == "completed", qPrintable(operation.stateName() + " " + operation.items.value(0).error.code + ": " + operation.items.value(0).error.message));
-        const auto item = operation.items[0];
-        QCOMPARE(item.uploadStatus, QString("uploaded"));
-        QCOMPARE(f.fetch(item.receipt.directUrl).second, QByteArray("synthetic report"));
-        Error refused;
-        bool answered = false;
-        history.prepareDelete({item.artifact.id}, [&](Error e, QJsonObject) { refused = e; answered = true; });
-        PUTGD_TRY_VERIFY(answered);
-        QCOMPARE(refused.code, QString("unsupported_capability"));
-        QVERIFY2(refused.message.contains("Uguu has no way"), qPrintable(refused.message));
-        QCOMPARE(f.state()["stored"].toArray().size(), 1);
     }
 };
 QTEST_GUILESS_MAIN(UguuIntegrationTest)

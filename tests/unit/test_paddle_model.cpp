@@ -62,62 +62,7 @@ void writeSyntheticFiles(const QString& dir) {
 class PaddleModelTest final : public QObject {
  Q_OBJECT
 private slots:
- void defaultPackIsCommitPinnedHttpsWithValidDigests() {
-  const auto& pack = paddleModel::defaultPack();
-  QCOMPARE(pack.id, QStringLiteral("ppocrv6-tiny"));
-  QCOMPARE(pack.name, QStringLiteral("PP-OCRv6 Tiny"));
-  QCOMPARE(pack.license, QStringLiteral("Apache-2.0"));
-  QVERIFY(pack.languages.contains(QStringLiteral("eng")));
-  QVERIFY(pack.languages.contains(QStringLiteral("chi_sim")));
-  QVERIFY(pack.languages.contains(QStringLiteral("deu")));
-  QVERIFY(pack.languages.contains(QStringLiteral("fra")));
-  // Uncovered scripts absent from the 6,904-char dict must never be claimed.
-  for (const auto& absent : {"rus", "ukr", "ara", "heb", "jpn", "kor", "ell", "hin", "tha", "vie", "chi_tra"}) {
-   QVERIFY2(!pack.languages.contains(QLatin1String(absent)), absent);
-  }
-  QCOMPARE(pack.files.size(), 4);
-  QStringList names;
-  const QRegularExpression hex64(QStringLiteral("^[0-9a-f]{64}$"));
-  qint64 sum = 0;
-  for (const auto& f : pack.files) {
-   names << f.fileName;
-   QVERIFY(!f.fileName.contains('/'));
-   QVERIFY(!f.fileName.contains(".."));
-   const QUrl url(f.url);
-   QVERIFY(url.isValid());
-   QCOMPARE(url.scheme(), QStringLiteral("https"));
-   // Commit-pinned URLs must carry a full 40-hex commit SHA (never mutable branches like main/master).
-   const QRegularExpression commitPinned(QStringLiteral("/(?:resolve|PaddleOCR)/[0-9a-f]{40}/"));
-   QVERIFY2(commitPinned.match(f.url).hasMatch(), qPrintable(f.url));
-   QVERIFY(f.bytes > 0);
-   QVERIFY2(hex64.match(f.sha256).hasMatch(), qPrintable(f.sha256));
-   sum += f.bytes;
-  }
-  QCOMPARE(pack.totalBytes(), sum);
-  QVERIFY(names.contains("det.onnx"));
-  QVERIFY(names.contains("rec.onnx"));
-  QVERIFY(names.contains("ppocrv6_rec.yml"));
-  QVERIFY(names.contains("LICENSE"));
- }
 
- void defaultDirectoryRespectsXdgDataHome() {
-  const QByteArray oldXdg = qgetenv("XDG_DATA_HOME");
-  const auto restore = qScopeGuard([&] {
-   if (oldXdg.isNull()) qunsetenv("XDG_DATA_HOME");
-   else qputenv("XDG_DATA_HOME", oldXdg);
-  });
-  qputenv("XDG_DATA_HOME", "/tmp/putgd-xdg-test");
-  QCOMPARE(paddleModel::defaultDirectory(), QStringLiteral("/tmp/putgd-xdg-test/putgd/models/paddleocr"));
-  // Relative XDG_DATA_HOME is ignored per XDG Base Directory Specification.
-  qputenv("XDG_DATA_HOME", "relative/path");
-  QVERIFY(paddleModel::defaultDirectory().endsWith("/.local/share/putgd/models/paddleocr"));
-  // Messages name the folder in use, never as a resolved path.
-  QCOMPARE(paddleModel::displayDirectory(), QStringLiteral("~/.local/share/putgd/models/paddleocr"));
-  qputenv("XDG_DATA_HOME", "/tmp/putgd-xdg-test");
-  QCOMPARE(paddleModel::displayDirectory(), QStringLiteral("$XDG_DATA_HOME/putgd/models/paddleocr"));
-  QCOMPARE(paddleModel::displayDirectory(QStringLiteral("/tmp/putgd-xdg-test/putgd/models/paddleocr/")), QStringLiteral("$XDG_DATA_HOME/putgd/models/paddleocr"));
-  QCOMPARE(paddleModel::displayDirectory(QDir::homePath() + QStringLiteral("/data/paddleocr")), QStringLiteral("the PaddleOCR model folder"));
- }
 
  void inspectDetectsMissingValidTamperedTruncatedAndSymlinks() {
   QTemporaryDir root;

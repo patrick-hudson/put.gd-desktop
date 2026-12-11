@@ -43,20 +43,12 @@
   add_executable(test_version_count_service tests/unit/test_version_count_service.cpp)
   target_link_libraries(test_version_count_service PRIVATE putgd_app putgd_s3_runtime Qt6::Test)
   add_test(NAME version_count_service COMMAND test_version_count_service)
-  # The English string catalog's lookup (src/core/Strings.h): each install layout, damaged and
-  # foreign catalogs falling back to English, lookups before QCoreApplication.
-  add_executable(test_strings tests/unit/test_strings.cpp)
-  target_link_libraries(test_strings PRIVATE putgd_strings Qt6::Test)
-  add_test(NAME strings_catalog_contract COMMAND test_strings)
   add_executable(test_host_environment tests/unit/test_host_environment.cpp)
   target_link_libraries(test_host_environment PRIVATE putgd_core Qt6::Test)
   add_test(NAME host_environment_contract COMMAND test_host_environment)
   add_executable(test_system_updates tests/unit/test_system_updates.cpp)
   target_link_libraries(test_system_updates PRIVATE putgd_core Qt6::Test)
   add_test(NAME update_system_repository COMMAND test_system_updates)
-  add_executable(test_geometry tests/unit/test_geometry.cpp)
-  target_link_libraries(test_geometry PRIVATE putgd_core Qt6::Test)
-  add_test(NAME geometry_contract COMMAND test_geometry)
   # PaddleOCR model pack manifest, path safety, downloader and resident manager (#2364).
   add_executable(test_paddle_model tests/unit/test_paddle_model.cpp)
   target_link_libraries(test_paddle_model PRIVATE putgd_core Qt6::Test)

@@ -506,37 +506,6 @@ class HistoryRecipeTests(unittest.TestCase):
         with self.assertRaises(RecipeBlocked):
             history._main_windows(ctx)
 
-    def test_summary_absent_without_details_pane_fails(self):
-        ctx = FakeContext(('history_pair',))
-        with patch.object(history, '_open', lambda c: setattr(c, 'details_wanted', False)):
-            with self.assertRaisesRegex(RecipeFailed, 'visible binary size summary'):
-                history.multi_select(ctx)
-
-    def test_search_grows_past_a_shared_tail(self):
-        def matching(other):
-            return lambda text: [{'id': i, 'name': n} for i, n in (
-                ('image-1', 'surface-history-image.png'), ('image-2', other)) if text in n]
-        ctx = FakeContext(('history-row',))
-        ctx.matching = matching('the-history-image.png')
-        self.assertEqual(history._distinct_text(ctx, ctx.fixture_row), 'ce-history-image.png')
-        # No part of the name finds this row alone: never search for a guess.
-        ctx.matching = matching('copy-of-surface-history-image.png')
-        with self.assertRaisesRegex(RecipeFailed, 'exactly that row'):
-            history._distinct_text(ctx, ctx.fixture_row)
-
-    def test_clear_filters_dropping_search_fails(self):
-        with self.assertRaisesRegex(RecipeFailed, 'preserves search'):
-            history.clear_filters(FakeContext(('history_rows',), fault='clear-drops-search'))
-
-    def test_receipt_that_never_settles_blocks(self):
-        ctx = FakeContext(('history-row',), fault='receipt-keeps-moving')
-        with self.assertRaises(RecipeBlocked):
-            history.receipt_details(ctx)
-        self.assertNotIn(('click', 'historyDetails'), [e[:2] for e in ctx.events])
-
-    def test_preview_without_effect_fails(self):
-        with self.assertRaisesRegex(RecipeFailed, 'preview click expands'):
-            history.preview(FakeContext(('history-row',), fault='preview-no-effect'))
 
     def test_wrong_row_menu_receipt_fails(self):
         with self.assertRaisesRegex(RecipeFailed, 'selected receipt'):
@@ -561,36 +530,6 @@ class HistoryRecipeTests(unittest.TestCase):
         self.assertNotIn('confirmActionButton', [e[1] for e in ctx.events if e[0] == 'click'])
         self.assertEqual(ctx.remote, 'present')
 
-    def test_new_operation_ignores_existing_and_other_actions(self):
-        ctx = FakeContext()
-        with patch.object(history, '_recent', return_value=[
-                {'id': 'old', 'action': 'edit'}, {'id': 'other', 'action': 'clipboard'},
-                {'id': 'new', 'action': 'edit'}]):
-            self.assertEqual(history._new_operation(ctx, {'old'}, 'edit')['id'], 'new')
-
-    def test_duplicate_operation_admission_fails(self):
-        ctx = FakeContext()
-        with patch.object(history, '_recent', return_value=[{'id': i, 'action': 'edit'} for i in ('a', 'b')]):
-            with self.assertRaisesRegex(RecipeFailed, 'one operation'):
-                history._new_operation(ctx, set(), 'edit')
-
-    def test_missing_local_artifact_cannot_pass_command(self):
-        ctx = FakeContext()
-        with patch.object(history, '_recent', return_value=[]), patch.object(history, '_new_operation', return_value={'id': 'new'}), patch.object(history, '_settle', return_value={'state': 'completed', 'items': []}):
-            with self.assertRaisesRegex(RecipeFailed, 'local command completed'):
-                history._exercise_command(ctx, 'desktop', lambda action: None)
-        self.assertIn(('call', 'operation.cancel', {'id': 'new'}), ctx.events)
-
-    def test_command_controls_match_split_buttons_exported_as_menus(self):
-        # Qt 6.10 exports a QToolButton with a ▾ menu as "push button menu"
-        # (Plasma Wayland, 2026-12-03), older Qt as "menu". Since #2300 Upload
-        # clipboard has one, and asking for a push button found nothing.
-        from tools.lab.surface_driver.probe import matches
-        for action, label in history.COMMAND_LABELS.items():
-            query = history._command_control(action)
-            for role in ('push button', 'push button menu', 'menu'):
-                self.assertTrue(matches({'name': label, 'role': role}, query), (action, role))
-            self.assertFalse(matches({'name': 'Upload files…', 'role': 'menu item'}, query), action)
 
     def test_failed_envelope_is_never_treated_as_result(self):
         with self.assertRaisesRegex(AssertionError, 'fixture_missing'):

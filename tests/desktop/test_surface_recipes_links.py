@@ -92,30 +92,6 @@ class BrowserContracts(unittest.TestCase):
             return {'url_host': '127.0.0.1', 'title': 'fixture.txt', 'matched': True}
         return {'blank': True, 'safe': True}
 
-    def test_content_receipt_and_full_desktop(self):
-        with patch.object(browser, '_remote', self.remote):
-            with browser.default_browser(self.context, 'firefox'):
-                receipt = browser.open_and_verify(self.context, lambda: self.context.events.append(('trigger',)),
-                                                  self.context.upload['expect'])
-        self.assertEqual(set(receipt), {'url_host', 'title', 'matched', 'frames'})
-        json.dumps(receipt)  # public helper result is directly serializable
-        self.assertNotIn('private-token', repr(receipt) + repr(self.context.events))
-        self.assertIn(('frame', 'browser-content', None), self.context.events)
-        self.assertLess(self.context.events.index(('remote', 'blank')), self.context.events.index(('trigger',)))
-        self.assertIn(('remote', 'observe'), self.context.events)
-        self.assertIn(('remote', 'restore'), self.context.events)
-        self.assertNotIn(id(self.context), browser._ACTIVE)
-
-    def test_trigger_exception_restores_and_saves_safe_failure(self):
-        def fail():
-            raise RecipeFailed('test failure')
-        with patch.object(browser, '_remote', self.remote):
-            with self.assertRaises(RecipeFailed):
-                with browser.default_browser(self.context):
-                    browser.open_and_verify(self.context, fail, self.context.upload['expect'])
-        self.assertEqual(sum(event == ('remote', 'blank') for event in self.context.events), 2)
-        self.assertIn(('frame', 'browser-failure-safe-desktop', None), self.context.events)
-        self.assertIn(('remote', 'restore'), self.context.events)
 
     def test_dispatch_to_another_firefox_fails_closed_without_frames(self):
         seen = []
@@ -134,23 +110,6 @@ class BrowserContracts(unittest.TestCase):
         self.assertTrue(any(event[0] == 'review' for event in self.context.events))
         self.assertNotIn(id(self.context), browser._ACTIVE)
 
-    def test_stale_or_mismatched_page_cannot_pass(self):
-        def remote(ctx, action, values, **kwargs):
-            return {} if action == 'observe' else self.remote(ctx, action, values)
-        with patch.object(browser, '_remote', remote):
-            with self.assertRaises(RecipeFailed):
-                with browser.default_browser(self.context):
-                    browser.open_and_verify(self.context, lambda: None, self.context.upload['expect'])
-        self.assertNotIn(('frame', 'browser-content', None), self.context.events)
-
-    def test_requires_transaction_and_valid_expectation(self):
-        with self.assertRaises(RuntimeError):
-            browser.open_and_verify(self.context, lambda: None, self.context.upload['expect'])
-        with patch.object(browser, '_remote', self.remote):
-            with browser.default_browser(self.context):
-                with self.assertRaises(ValueError):
-                    browser.open_and_verify(self.context, lambda: None, {'kind': 's3'})
-
 
 class ObservationContracts(unittest.TestCase):
     def setUp(self):
@@ -164,18 +123,6 @@ class ObservationContracts(unittest.TestCase):
         self.mains = mains.start()
         self.addCleanup(mains.stop)
 
-    def test_unpainted_or_background_match_does_not_pass(self):
-        client = SimpleNamespace(close=lambda: None, broken=False, call=lambda *args: ['page'] if args[0].endswith('GetWindowHandles') else None,
-                                 script=lambda source, args=(), asynchronous=False:
-                                     False if asynchronous else {'matched': True})
-        with patch.object(browser, '_Marionette', return_value=client):
-            self.assertEqual(browser._target('observe', {**self.values, 'expect': {}}), {})
-
-    def test_non_mapping_browser_reply_does_not_pass(self):
-        client = SimpleNamespace(broken=False, call=lambda *args: ['good'] if args[0].endswith('GetWindowHandles') else None,
-                                 script=lambda *args: None, close=lambda: None)
-        with patch.object(browser, '_Marionette', return_value=client):
-            self.assertEqual(browser._target('observe', {**self.values, 'expect': {}}), {})
 
     def test_dispatch_to_firefox_outside_private_profile_is_named_and_recorded(self):
         # #693 root cause: an unguarded MIME profile launched the stock

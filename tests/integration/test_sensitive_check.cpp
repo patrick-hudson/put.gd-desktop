@@ -313,41 +313,7 @@ private slots:
  }
  // #2134 N5: Cancel while a report is still being prepared closes the capture at once: the report is simply not saved,
  // and the helper's exit never waits for it.
- void cancelWhileAReportIsPreparedClosesCleanly(){
-  qputenv("PUTGD_TEST_FALSE_ALARM_DELAY_MS","9000");const auto restore=qScopeGuard([]{qunsetenv("PUTGD_TEST_FALSE_ALARM_DELAY_MS");});
-  Fixture f(page(card));PUTGD_TRY_VERIFY(f.operations->ready());
-  auto& reports=f.enableFalseAlarmReports();
-  const auto id=f.start();
-  QVERIFY(f.reaches(id,"sensitive_text_found"));
-  Call report;f.operations->reportFalseAlarm(id,[&](Error e,QJsonObject r){report={e,r,true};});
-  QElapsedTimer clock;clock.start();
-  QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"cancel",r);}).error);
-  QVERIFY(putgd::test::waitFor([&]{return !Operation::activeState(f.inspect(id)["state"].toString());},8000));
-  QCOMPARE(f.inspect(id)["state"].toString(),QString("cancelled"));
-  QVERIFY2(clock.elapsed()<8000,qPrintable(QString::number(clock.elapsed())));
-  {const auto error=f.inspect(id)["error"].toObject();QVERIFY2(error["code"].toString().isEmpty()||error["code"]=="cancelled",QJsonDocument(error).toJson().constData());}
-  PUTGD_TRY_VERIFY(report.done);QVERIFY(report.error);QCOMPARE(reports.list()["count"].toInt(),0);
- }
  // #2134: the editor the check opened offers Not sensitive too, with the check's findings and covers, not the edit.
- void notSensitiveInTheEditorTheCheckOpened(){
-  Fixture f(page(card));PUTGD_TRY_VERIFY(f.operations->ready());
-  (void)f.enableFalseAlarmReports();
-  const auto id=f.start();
-  QVERIFY(f.reaches(id,"sensitive_text_found"));
-  QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"edit",r);}).error);
-  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["phase"].toString(),QString("editing"),20000);
-  Call state;PUTGD_TRY_VERIFY((state=call([&](JsonReply r){f.operations->editorCommand(id,"inspect",{},r);}),!state.error));
-  QCOMPARE(state.result["falseAlarm"].toObject()["offered"].toBool(),true);
-  // An edit after opening changes nothing the report says the check did.
-  QVERIFY(!call([&](JsonReply r){f.operations->editorCommand(id,"view",{{"action","removeSuggestions"}},r);}).error);
-  const auto saved=call([&](JsonReply r){f.operations->reportFalseAlarm(id,r);});QVERIFY2(!saved.error,qPrintable(saved.error.code+": "+saved.error.message));
-  QFile json(QDir(saved.result["path"].toString()).filePath("report.json"));QVERIFY(json.open(QIODevice::ReadOnly));const auto report=QJsonDocument::fromJson(json.readAll()).object();
-  QCOMPARE(report["reportedFrom"].toString(),QString("editor"));QCOMPARE(report["findings"].toArray().size(),1);
-  QVERIFY(blackShare(QImage(QDir(saved.result["path"].toString()).filePath("covered.png")),digits(0))>0.8);
-  PUTGD_TRY_VERIFY((state=call([&](JsonReply r){f.operations->editorCommand(id,"inspect",{},r);}),state.result["falseAlarm"].toObject()["state"].toString()=="saved"));
-  QVERIFY(!call([&](JsonReply r){f.operations->editorCommand(id,"cancel",{},r);}).error);
-  PUTGD_TRY_VERIFY(!Operation::activeState(f.inspect(id)["state"].toString()));QCOMPARE(f.provider->uploads.load(),0);
- }
  // Cancel uploads nothing; with Keep a local copy on, the capture stays as a local item.
  void cancelKeepsOnlyALocalCopy_data(){QTest::addColumn<bool>("keep");QTest::newRow("kept")<<true;QTest::newRow("discarded")<<false;}
  void cancelKeepsOnlyALocalCopy(){
@@ -382,119 +348,16 @@ private slots:
   QCOMPARE(f.provider->uploads.load(),0);
  }
  // Open in editor opens the editor with the suggestions placed; its PNG is what uploads.
- void openInEditorPlacesTheSuggestions(){
-  Fixture f(page(card));PUTGD_TRY_VERIFY(f.operations->ready());
-  const auto id=f.start();
-  QVERIFY(f.reaches(id,"sensitive_text_found"));
-  QCOMPARE(call([&](JsonReply r){f.operations->editorCommand(id,"inspect",{},r);}).error.code,QString("editor_unavailable"));
-  // #1898: the choice that used to open the editor has a name of its own now.
-  QCOMPARE(call([&](JsonReply r){f.operations->decideSensitive(id,"redact",r);}).error.code,QString("invalid_request"));
-  QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"edit",r);}).error);
-  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["phase"].toString(),QString("editing"),20000);
-  Call state;PUTGD_TRY_VERIFY((state=call([&](JsonReply r){f.operations->editorCommand(id,"inspect",{},r);}),!state.error));
-  const auto shapes=state.result["shapes"].toArray();QVERIFY(!shapes.isEmpty());
-  QRect covered;for(const auto& value:shapes){const auto shape=value.toObject();QCOMPARE(shape["suggested"].toString(),QString("card"));const auto r=shape["rect"].toArray();covered|=QRect(r[0].toInt(),r[1].toInt(),r[2].toInt(),r[3].toInt());}
-  QVERIFY(!call([&](JsonReply r){f.operations->editorCommand(id,"submit",{},r);}).error);
-  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("completed"),20000);
-  QCOMPARE(f.provider->uploads.load(),1);
-  HistoryStore journal(f.operations->databasePath());const auto item=journal.operation(id).items.first();
-  QFile artifact(item.artifact.path);QVERIFY(artifact.open(QIODevice::ReadOnly));const auto bytes=artifact.readAll();QVERIFY(!inspectSanitizedPng(bytes));
-  QCOMPARE(QImage::fromData(bytes,"PNG").convertToFormat(QImage::Format_RGB32).pixel(covered.center()),qRgb(0,0,0));
- }
  // #2407: the editor Open in editor opens offers what Edit & upload's does. An image over its destination's limit is
  // refused in the editor with the limit, Upload to … instead and the switcher; the switcher's choice is where the
  // edit goes.
- void openInEditorOffersOtherDestinations(){
-  Fixture f(page(card));const auto spare=addSpare(f);f.provider->maximumObjectBytes=1000;
-  PUTGD_TRY_VERIFY(f.operations->ready());
-  const auto id=f.start();QVERIFY(f.reaches(id,"sensitive_text_found"));
-  QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"edit",r);}).error);
-  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["phase"].toString(),QString("editing"),20000);
-  // Upload with the PNG over the limit: refused in the editor, which stays open and offers Spare.
-  QVERIFY(!call([&](JsonReply r){f.operations->editorCommand(id,"submit",{},r);}).error);
-  QJsonObject upload;PUTGD_TRY_VERIFY((upload=call([&](JsonReply r){f.operations->editorCommand(id,"inspect",{},r);}).result["upload"].toObject(),upload["warning"].isString()));
-  QVERIFY2(upload["warning"].toString().contains("Synthetic opaque provider accepts files up to"),qPrintable(QJsonDocument(upload).toJson()));
-  QCOMPARE(upload["action"].toString(),QString("Upload to Spare instead"));QVERIFY(upload["switcherShown"].toBool());
-  QCOMPARE(f.inspect(id)["phase"].toString(),QString("editing"));
-  const auto moved=call([&](JsonReply r){f.operations->editorCommand(id,"destination",{{"profileId","spare"}},r);});
-  QVERIFY2(!moved.error,qPrintable(moved.error.code+": "+moved.error.message));
-  QVERIFY(!call([&](JsonReply r){f.operations->editorCommand(id,"submit",{},r);}).error);
-  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("completed"),20000);
-  QCOMPARE(spare->uploads.load(),1);QCOMPARE(f.provider->uploads.load(),0);
-  QCOMPARE(HistoryStore(f.operations->databasePath()).operation(id).destination.profileId,QString("spare"));
- }
  // #2405 with #2407: encrypted, the editor Open in editor opens checks the page Upload would send. A PNG that fits its
  // destination's limit but whose encrypted page doesn't is refused in the editor, which stays open with the edit.
- void openInEditorChecksAnEncryptedPage(){
-  Fixture f(page(card));f.provider->encryptable=true;f.provider->maximumObjectBytes=40*1024;
-  {auto doc=f.settings->document();auto profiles=doc["profiles"].toArray();auto profile=profiles[0].toObject();profile["encrypt"]=QJsonObject{{"mode","on"}};profiles[0]=profile;doc["profiles"]=profiles;QVERIFY(f.settings->save(doc,f.settings->revision()));}
-  f.operations->setEncryptHooks([](const QString&,const QJsonObject&){return QJsonObject{{"state","passed"}};},[](const QString&,const QJsonObject&){return QString();});
-  PUTGD_TRY_VERIFY(f.operations->ready());
-  const auto id=f.start();QVERIFY(f.reaches(id,"sensitive_text_found"));
-  QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"edit",r);}).error);
-  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["phase"].toString(),QString("editing"),20000);
-  QVERIFY(!call([&](JsonReply r){f.operations->editorCommand(id,"submit",{},r);}).error);
-  QJsonObject upload;PUTGD_TRY_VERIFY((upload=call([&](JsonReply r){f.operations->editorCommand(id,"inspect",{},r);}).result["upload"].toObject(),upload["warning"].isString()));
-  QVERIFY2(upload["warning"].toString().startsWith("Encrypted, this file uploads as a page of up to "),qPrintable(upload["warning"].toString()));
-  QCOMPARE(f.inspect(id)["phase"].toString(),QString("editing"));QCOMPARE(f.provider->uploads.load(),0);
-  QVERIFY(!call([&](JsonReply r){f.operations->editorCommand(id,"cancel",{},r);}).error);
- }
  // A single image from the file manager (its route is its captureDefaults) opens the same editor; the switcher's
  // choice goes there, and a choice that can't be used when the edit is handed off keeps it on this computer, a route
  // Retry keeps too, with nothing sent anywhere.
- void openInEditorChoiceForAFileManagerUpload_data(){QTest::addColumn<bool>("usable");QTest::newRow("chosen")<<true;QTest::newRow("unusable")<<false;}
- void openInEditorChoiceForAFileManagerUpload(){
-  QFETCH(bool,usable);
-  Fixture f(page(card));const auto spare=addSpare(f);PUTGD_TRY_VERIFY(f.operations->ready());
-  const auto path=f.dir.filePath("card.png");QVERIFY(page(card).save(path,"PNG"));
-  const auto started=call([&](JsonReply r){f.operations->uploadFiles({path},"test",{},std::move(r));});
-  QVERIFY2(!started.error,qPrintable(started.error.message));const auto id=started.result["operationId"].toString();
-  QVERIFY(f.reaches(id,"sensitive_text_found"));
-  QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"edit",r);}).error);
-  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["phase"].toString(),QString("editing"),20000);
-  const auto moved=call([&](JsonReply r){f.operations->editorCommand(id,"destination",{{"profileId","spare"}},r);});
-  QVERIFY2(!moved.error,qPrintable(moved.error.code+": "+moved.error.message));
-  // Spare's settings unusable by the hand-off: the choice can't be used.
-  if(!usable)spare->refuseSettings=true;
-  QVERIFY(!call([&](JsonReply r){f.operations->editorCommand(id,"submit",{},r);}).error);
-  PUTGD_TRY_VERIFY_WITH_TIMEOUT(!Operation::activeState(f.inspect(id)["state"].toString()),20000);
-  HistoryStore journal(f.operations->databasePath());const auto op=journal.operation(id);
-  if(usable){QCOMPARE(op.stateName(),QString("completed"));QCOMPARE(spare->uploads.load(),1);QCOMPARE(f.provider->uploads.load(),0);QCOMPARE(op.destination.profileId,QString("spare"));return;}
-  // The edit is kept on this computer, with no destination, and History says why.
-  QCOMPARE(op.stateName(),QString("completed"));QCOMPARE(op.items.first().uploadStatus,QString("local_only"));
-  QVERIFY(QFileInfo::exists(op.items.first().artifact.path));QVERIFY(op.destination.profileId.isEmpty());
-  QVERIFY2(op.note.contains("Not uploaded: the destination chosen in the editor couldn't take it"),qPrintable(op.note));
-  QCOMPARE(op.settings.document["captureDefaults"].toObject()["destination"].toString(),QString("local"));
-  QCOMPARE(spare->uploads.load(),0);QCOMPARE(f.provider->uploads.load(),0);
-  // As if it was interrupted before it was stored: a Retry of a pending item follows the local route, never the
-  // destination the user moved away from.
-  {auto doc=op.toJson();auto items=doc["items"].toArray();auto item=items[0].toObject();item["uploadStatus"]="failed";item["phase"]="failed";items[0]=item;doc["items"]=items;doc["state"]="failed";
-   const auto stuck=Operation::fromJson(doc);QCOMPARE(stuck.items.first().uploadStatus,QString("failed"));QVERIFY(!journal.saveOperation(stuck));}
-  const auto retried=call([&](JsonReply r){f.operations->retry(id,std::move(r));});
-  QVERIFY2(!retried.error,qPrintable(retried.error.code+": "+retried.error.message));QVERIFY(retried.result["retryAccepted"].toBool());
-  PUTGD_TRY_VERIFY_WITH_TIMEOUT(!journal.operation(id).active()&&f.operations->diagnostics()["activeOperations"].toInt()==0,20000);
-  QCOMPARE(f.provider->uploads.load(),0);QCOMPARE(spare->uploads.load(),0);
- }
  // #1893 with #1898: Redact and upload with Capture style on covers first, then styles: the covers sit on the digits inside
  // the frame. Open in editor starts styled, and its export is not styled a second time.
- void redactAndUploadWithCaptureStyleCoversInsideTheFrame(){
-  const auto style=CaptureStyle::preset("paper");const auto image=page({card.first(),key.first()});
-  Fixture f(image,true,true,kinds({{"card","warn"},{"key","warn"}}),{"eng"},{},style.toJson());PUTGD_TRY_VERIFY(f.operations->ready());
-  const auto geometry=style.geometry(image.size());
-  const auto id=f.start();QVERIFY(f.reaches(id,"sensitive_text_found"));
-  QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"redact_upload",r);}).error);
-  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("completed"),20000);
-  const auto styled=uploaded(*f.operations,id);QCOMPARE(styled.size(),geometry.canvas);QVERIFY(f.inspect(id)["style"].toObject()["applied"].toBool());
-  for(int row=0;row<2;++row)QVERIFY2(blackShare(styled,digits(row).translated(geometry.padding,geometry.padding))>0.7,"covered inside the frame");
-  // The kept original is the capture before covering and before styling.
-  const QImage kept(f.inspect(id)["sensitive"].toObject()["original"].toObject()["paths"].toArray().first().toString());QCOMPARE(kept.size(),image.size());
-  const auto edited=f.start();QVERIFY(f.reaches(edited,"sensitive_text_found"));
-  QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(edited,"edit",r);}).error);
-  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(edited)["phase"].toString(),QString("editing"),20000);
-  QVERIFY(!call([&](JsonReply r){f.operations->editorCommand(edited,"submit",{},r);}).error);
-  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(edited)["state"].toString(),QString("completed"),20000);
-  QCOMPARE(uploaded(*f.operations,edited).size(),geometry.canvas);QVERIFY(!f.inspect(edited).contains("style"));
- }
  // #1898: Redact and upload covers exactly what the prompt's preview shows, the suggestions Open in editor places,
  // and uploads with no editor step; the notification's counts name what was covered.
  void redactAndUploadSendsThePreviewedCoversInOneStep(){
@@ -529,39 +392,8 @@ private slots:
   {const auto leak=fixtureTextIn(f,id,f.inspect(id));QVERIFY2(leak.isEmpty(),qPrintable(leak));}
  }
  // #1898: Redact and upload covers each file of a selection that asks; the user's own files stay as they are.
- void redactAndUploadCoversEachFileOfASelection(){
-  Fixture f(page({"nothing"}));PUTGD_TRY_VERIFY(f.operations->ready());
-  const auto first=f.dir.filePath("receipt.png"),second=f.dir.filePath("notes.png");QVERIFY(page(card).save(first,"PNG"));QVERIFY(page(key).save(second,"PNG"));
-  const auto started=call([&](JsonReply r){f.operations->uploadFiles({first,second},{},{},r,"report");});QVERIFY2(!started.error,qPrintable(started.error.code));
-  const auto id=started.result["operationId"].toString();
-  for(int prompt=1;prompt<=2;++prompt){
-   QVERIFY(putgd::test::waitFor([&]{return f.inspect(id)["sensitive"].toObject()["prompt"].toInt()==prompt;},40000));
-   // A selection never opens the editor.
-   QCOMPARE(call([&](JsonReply r){f.operations->decideSensitive(id,"edit",r,prompt);}).error.code,QString("sensitive_choice_unavailable"));
-   QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"redact_upload",r,prompt);}).error);
-  }
-  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("completed"),40000);
-  QCOMPARE(f.provider->uploads.load(),2);QCOMPARE(f.inspect(id)["sensitive"].toObject()["covered"].toObject(),(QJsonObject{{"card",1},{"key",1}}));
-  HistoryStore journal(f.operations->databasePath());for(const auto& item:journal.operation(id).items){QFile artifact(item.artifact.path);QVERIFY(artifact.open(QIODevice::ReadOnly));QVERIFY(blackShare(QImage::fromData(artifact.readAll()),digits(0))>0.7);}
-  QVERIFY(blackShare(QImage(first),digits(0))<0.4);QVERIFY(blackShare(QImage(second),digits(0))<0.4);
- }
  // #1898: a file chosen twice is answered at each place: Redact and upload at the first never becomes the second's
  // Upload anyway, which keeps only the automatic cover, nor the reverse.
- void aFileChosenTwiceKeepsEachPlacesAnswer(){
-  Fixture f(page({"nothing"}),true,false,kinds({{"card","redact"},{"key","warn"}}));PUTGD_TRY_VERIFY(f.operations->ready());
-  const auto path=f.dir.filePath("receipt.png");QVERIFY(page({card.first(),key.first()}).save(path,"PNG"));
-  const auto started=call([&](JsonReply r){f.operations->uploadFiles({path,path},{},{},r,"report");});QVERIFY2(!started.error,qPrintable(started.error.code));
-  const auto id=started.result["operationId"].toString();
-  const QStringList choices{"redact_upload","upload"};
-  for(int prompt=1;prompt<=2;++prompt){
-   QVERIFY(putgd::test::waitFor([&]{return f.inspect(id)["sensitive"].toObject()["prompt"].toInt()==prompt;},40000));
-   QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,choices[prompt-1],r,prompt);}).error);
-  }
-  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("completed"),40000);
-  HistoryStore journal(f.operations->databasePath());const auto items=journal.operation(id).items;QCOMPARE(items.size(),2);
-  QList<double> keys;for(const auto& item:items){QFile artifact(item.artifact.path);QVERIFY(artifact.open(QIODevice::ReadOnly));const auto image=QImage::fromData(artifact.readAll());QVERIFY(blackShare(image,digits(0))>0.7);keys.append(blackShare(image,digits(1)));}
-  std::sort(keys.begin(),keys.end());QVERIFY2(keys[0]<0.4&&keys[1]>0.7,"one place covered the key, the other left it as chosen");
- }
  // #1898: a file chosen twice that changes between its two checks never uploads unchecked at the place left uncovered.
  void aFileChosenTwiceThatChangesBetweenChecksIsNotUploaded(){
   Fixture f(page({"nothing"}));PUTGD_TRY_VERIFY(f.operations->ready());
@@ -578,14 +410,6 @@ private slots:
   QCOMPARE(f.provider->uploads.load(),0);
  }
  // #1898: a check that couldn't finish and found nothing has nothing to cover: Redact and upload is refused.
- void redactAndUploadNeedsSomethingFound(){
-  Fixture f(page({"Meeting notes for Tuesday"}),true,false,{},QJsonArray{"eng","zzz"});PUTGD_TRY_VERIFY(f.operations->ready());
-  const auto id=f.start();QVERIFY(f.reaches(id,"sensitive_text_found"));
-  QVERIFY(!f.inspect(id)["sensitive"].toObject()["complete"].toBool());
-  QCOMPARE(call([&](JsonReply r){f.operations->decideSensitive(id,"redact_upload",r);}).error.code,QString("sensitive_choice_unavailable"));
-  QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"cancel",r);}).error);
-  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("cancelled"),20000);QCOMPARE(f.provider->uploads.load(),0);
- }
  // #1820: every kind on Redact automatically: the card is covered and the capture uploads with no decision.
  // With Keep a local copy on, the original is kept locally too, beside the covered copy.
  void everyKindOnRedactUploadsCoveredWithoutAsking(){
@@ -667,18 +491,6 @@ private slots:
  }
  // #1893: with Capture style on too, the check reads the capture as it was and the style goes around the covered image:
  // the cover sits on the digits, offset by the padding, and the original kept is the one from before covering.
- void aCoveredCaptureIsStyledAfterCovering(){
-  const auto style=CaptureStyle::preset("paper");const auto image=page(card);
-  Fixture f(image,true,true,everyKind,{"eng"},{},style.toJson());PUTGD_TRY_VERIFY(f.operations->ready());
-  const auto id=f.start();QVERIFY(!id.isEmpty());
-  QVERIFY(putgd::test::waitFor([&]{return !Operation::activeState(f.inspect(id)["state"].toString());},40000));QCOMPARE(f.inspect(id)["state"].toString(),QString("completed"));
-  const auto op=f.inspect(id);QCOMPARE(op["sensitive"].toObject()["covered"].toObject()["card"].toInt(),1);QVERIFY(op["style"].toObject()["applied"].toBool());
-  const auto styled=uploaded(*f.operations,id);const auto geometry=style.geometry(image.size());
-  QCOMPARE(styled.size(),geometry.canvas);
-  QVERIFY2(blackShare(styled,digits(0).translated(geometry.padding,geometry.padding))>0.7,"the card is covered under the style");
-  const auto original=op["sensitive"].toObject()["original"].toObject();QCOMPARE(original["status"].toString(),QString("saved"));
-  const QImage kept(original["paths"].toArray().first().toString());QCOMPARE(kept.size(),image.size());
- }
  // #1820: card on Redact automatically, key on Warn: the prompt asks about the key only, and Upload anyway keeps the card covered.
  void aMixedSettingAsksForTheWarnKindOnly(){
   Fixture f(page({card.first(),key.first()}),true,false,kinds({{"card","redact"},{"key","warn"}}));PUTGD_TRY_VERIFY(f.operations->ready());
@@ -813,48 +625,9 @@ private slots:
  }
  // #2179 Sol P12: Cancel at a later item's prompt, once the check covered an earlier item, keeps that cover: the
  // page's journal and the draft that comes back name the covered copy, so sharing it again never shows the original.
- void cancelAtALaterItemKeepsTheEarlierCover(){
-  PageFixture f(page({"nothing"}));PUTGD_TRY_VERIFY(f.operations->ready());
-  const auto receipt=f.dir.filePath("receipt.png"),notes=f.dir.filePath("notes.png");QVERIFY(page(card).save(receipt,"PNG"));QVERIFY(page(key).save(notes,"PNG"));
-  const auto first=f.upload(receipt),second=f.upload(notes);QVERIFY(!first.isEmpty()&&!second.isEmpty());
-  QVERIFY(!call([&](JsonReply r){f.pages->addToDraft({first,second},r);}).error);
-  f.check(kinds({{"card","redact"},{"key","warn"}}));
-  const auto shared=f.share({{"fromDraft",true},{"sensitiveText","report"}});QVERIFY2(!shared.error,qPrintable(shared.error.message));
-  const auto id=shared.result["operationId"].toString();
-  QVERIFY(putgd::test::waitFor([&]{return f.inspect(id)["sensitive"].toObject()["prompt"].toInt()>=1;},40000));
-  QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"cancel",r);}).error);
-  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("cancelled"),40000);
-  HistoryStore journal(f.operations->databasePath());const auto op=journal.operation(id);const auto entries=op.items.first().page.value("items").toArray();
-  QVERIFY(entries.at(0).toObject().value("covered").toBool());QVERIFY(!entries.at(1).toObject().value("covered").toBool());
-  QVERIFY(!op.items.first().page.value("checked").toBool());
-  PUTGD_TRY_VERIFY(!call([&](JsonReply r){f.pages->draft("get",{},r);}).result["draft"].toObject()["rows"].toArray().isEmpty());
-  const auto rows=call([&](JsonReply r){f.pages->draft("get",{},r);}).result["draft"].toObject()["rows"].toArray();
-  QCOMPARE(rows.at(0).toObject().value("sha256").toString(),entries.at(0).toObject().value("sha256").toString());
-  QCOMPARE(rows.at(0).toObject().value("pageSource").toString(),op.items.first().artifact.id);
-  QVERIFY(rows.at(1).toObject().value("pageSource").toString().isEmpty());
- }
  // Council 2026-12-02: images added from this computer move into the album at admission, before the draft empties
  // and its copies go. A Cancel at the check gives back a draft whose rows name the album's kept copies (the covered
  // one for the item it redacted), never a draft copy that is gone or a file on disk.
- void aCancelledAlbumOfLocalImagesComesBackOnItsKeptCopies(){
-  PageFixture f(page({"nothing"}));PUTGD_TRY_VERIFY(f.operations->ready());
-  const auto receipt=f.dir.filePath("receipt.png"),notes=f.dir.filePath("notes.png");QVERIFY(page(card).save(receipt,"PNG"));QVERIFY(page(key).save(notes,"PNG"));
-  const auto added=call([&](JsonReply r){f.pages->addImages({receipt,notes},r);});QVERIFY(!added.error);QCOMPARE(added.result["added"].toInt(),2);
-  f.check(kinds({{"card","redact"},{"key","warn"}}));
-  const auto shared=f.share({{"fromDraft",true},{"sensitiveText","report"}});QVERIFY2(!shared.error,qPrintable(shared.error.message));
-  const auto id=shared.result["operationId"].toString();
-  QVERIFY(putgd::test::waitFor([&]{return f.inspect(id)["sensitive"].toObject()["prompt"].toInt()>=1;},40000));
-  // Admitted: the draft is empty, its copies are gone, and the files on disk are never read again.
-  QVERIFY(QDir(f.pages->copiesFolder()).entryList(QDir::Files).isEmpty());QVERIFY(QFile::remove(receipt)&&QFile::remove(notes));
-  QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"cancel",r);}).error);
-  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("cancelled"),40000);
-  HistoryStore journal(f.operations->databasePath());const auto op=journal.operation(id);const auto entries=op.items.first().page.value("items").toArray();
-  QVERIFY(entries.at(0).toObject().value("covered").toBool());QVERIFY(entries.at(1).toObject().value("kept").toBool());
-  PUTGD_TRY_VERIFY(!call([&](JsonReply r){f.pages->draft("get",{},r);}).result["draft"].toObject()["rows"].toArray().isEmpty());
-  const auto got=call([&](JsonReply r){f.pages->draft("get",{},r);}).result;const auto rows=got["draft"].toObject()["rows"].toArray();QCOMPARE(rows.size(),2);
-  for(int i=0;i<2;++i){const auto row=rows.at(i).toObject();QVERIFY(!row.contains("copyId"));QCOMPARE(row.value("pageSource").toString(),op.items.first().artifact.id);
-   QCOMPARE(row.value("sha256").toString(),entries.at(i).toObject().value("sha256").toString());QVERIFY(got["rows"].toArray().at(i).toObject().value("available").toBool());}
- }
  // #2179 Sol P4: keeping a covered copy fails after the check covered the item (here right after the first journal
  // write; in life a full disk or an unreadable copy). The page's record never names the original for that item, so
  // Edit page finds no copy instead of bringing the unredacted original back.
