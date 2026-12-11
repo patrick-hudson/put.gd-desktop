@@ -178,5 +178,7 @@ They are lower bounds and approximate:
 - Anyone can send counts by script: with no identifier and no address there is nothing to rate
   limit on. The version check and the concurrency cap bound the damage.
 - With so few installs, anyone who posts their version publicly can be matched to a count of one
-  on a given day. Nothing more can be learned: no ID, address, time or combination of answers is
-  stored.
+  on a given day, and comparing consecutive snapshots of an in-progress day (with `generatedAt`)
+  can bracket when a rare version's count arrived to a 15-minute cache window (on top of the
+  app's random 5–45 minute startup delay). Beyond that coarse arrival window, no identifier, IP
+  address, arrival timestamp or combination of answers is stored.
