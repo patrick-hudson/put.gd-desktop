@@ -139,8 +139,11 @@ to a Lambda function URL with IAM auth, and DynamoDB counters.
 | `W#2026-W50` / `stable` or `nightly` | `active` (when `week`), `new` | 400 days |
 | `M#2026-12` / `stable` or `nightly` | `active` (when `month`), `kept`, `new` | 400 days |
 
-- GET returns completed days, weeks and months only, never the current ones, so no number shows
-  when a count arrived. CloudFront caches it for 5 minutes.
+- `GET /api/v1/version-count` returns the current in-progress UTC day, ISO week and UTC month
+  (`inProgress: true`) alongside recent completed periods (`inProgress: false`: 7 completed days,
+  2 completed weeks and 3 completed months). Zero and non-positive counters are omitted, and rows
+  with no positive counters are filtered out. CloudFront caches GET for 15 minutes
+  (`Cache-Control: public, max-age=900`; `POST` stays `no-store`).
 
 ### No IP address is stored
 
