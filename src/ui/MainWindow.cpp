@@ -336,6 +336,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
    button->setProperty("uiTight",true);actions->addWidget(button);button->show();
   }
   header->setLeading(row);
+  header->installEventFilter(this);
  }
  connect(&session_,&UiSession::pageDraftChanged,this,&MainWindow::refreshCommands);
  connect(&session_,&UiSession::accepted,this,&MainWindow::refreshCommands);
@@ -456,8 +457,8 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  explanation_=new QLabel(putgd::strings::ui::main_window::settings_save_automatically());explanation_->setObjectName("autosaveExplanation");Ui::role(explanation_,"meta");statusRow->addWidget(explanation_);
  // Autosave describes the Destinations and Settings pages, not History.
  connect(tabs_,&QTabBar::currentChanged,this,[this]{updateSaveStatus();});
- saveStatus_=Theme::silver()?Ui::floatingFeedback(center):new QLabel;saveStatus_->setObjectName("autosaveStatus");saveStatus_->setAccessibleName(putgd::strings::ui::main_window::settings_save_status());saveStatus_->setTextFormat(Qt::PlainText);Ui::role(saveStatus_,"meta");if(!Theme::silver())statusRow->addWidget(saveStatus_);
- for(auto* widget:QWidgetList{explanation_,saveStatus_,updateLink_,version_,versionGroup})widget->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Preferred);
+ saveStatus_=Theme::silver()?Ui::floatingFeedback(pages_):new QLabel;saveStatus_->setObjectName("autosaveStatus");saveStatus_->setAccessibleName(putgd::strings::ui::main_window::settings_save_status());saveStatus_->setTextFormat(Qt::PlainText);Ui::role(saveStatus_,"meta");if(!Theme::silver())statusRow->addWidget(saveStatus_);
+ for(auto* widget:QWidgetList{explanation_,saveStatus_,updateLink_,version_,versionGroup})if(widget!=saveStatus_||!Theme::silver())widget->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Preferred);
  statusRow->addWidget(updateLink_);statusRow->addWidget(version_);statusRow->addWidget(versionGroup);
  for(auto* control:QList<QWidget*>{destination_,delay_,version_,versionLink_,updateLink_,explanation_,saveStatus_}){control->setProperty("uiStatus",true);Ui::role(control,control->property("visualRole").toByteArray().constData());}
  connect(&session_,&UiSession::accepted,this,[this,updateDestination]{updateDestination();updateSaveStatus();});
@@ -575,7 +576,8 @@ void MainWindow::fitBand(){
    const bool wrap=fit(1)+nav+controls>width();
    const int inset=space(Space::l);
    const int budget=width()-(wrap?2*inset:nav+controls);
-   for(int count=int(buttons.size());count>0;--count)if(fit(count)<=budget)break;
+   // Keep Edit and Record together, then collapse the remaining secondary labels as a group.
+   if(fit(int(buttons.size()))>budget&&fit(3)>budget)fit(1);
    if(!row->property("stacked").isValid()||row->property("stacked").toBool()!=wrap){
     row->setProperty("stacked",wrap);
     QPointer<QWidget> focused=commands->focusWidget();
@@ -789,6 +791,8 @@ QString MainWindow::droppedImage(const QMimeData* data){
 bool MainWindow::eventFilter(QObject* watched,QEvent* event){
  if(watched==outputWarningText_&&(event->type()==QEvent::Move||event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::FontChange))if(auto* glyph=outputWarning_->findChild<QLabel*>("commandOutputWarningGlyph"))glyph->move(outputWarning_->layout()->contentsMargins().left(),outputWarningText_->y()+(outputWarningText_->fontMetrics().lineSpacing()-glyph->height())/2);
  if(watched->objectName()=="appVersionBrowserFeedback"&&(event->type()==QEvent::ShowToParent||event->type()==QEvent::HideToParent))static_cast<QWidget*>(watched)->parentWidget()->setVisible(event->type()==QEvent::ShowToParent);
+ if(Theme::silver()&&(event->type()==QEvent::FontChange||event->type()==QEvent::StyleChange)&&watched->objectName()=="windowHeader")
+  QTimer::singleShot(0,this,&MainWindow::fitBand);
  if((watched==this||watched==band_)&&event->type()==QEvent::Resize)fitBand();
  // Refit after Qt finishes the layout/font event, never inside its geometry update.
  if(watched->objectName()=="statusContent"&&(event->type()==QEvent::Resize||event->type()==QEvent::LayoutRequest||event->type()==QEvent::FontChange||event->type()==QEvent::StyleChange)&&!statusFitPending_){statusFitPending_=true;QTimer::singleShot(0,this,[this]{updateSaveStatus();statusFitPending_=false;});}

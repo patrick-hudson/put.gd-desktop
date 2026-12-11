@@ -3830,9 +3830,10 @@ context = "Darkroom History view."
 text = "Local only · No upload"
 context = "Darkroom History view."
 
-[history.window.link_shared]
-text = "Copy the share link created by the destination."
-context = "Darkroom History view."
+[history.window.failed_shortcut]
+text = "Failed (%{count})"
+params = {count = "string"}
+context = "History shortcut to the failed uploads category."
 
 [history.window.link_missing]
 text = "No share link available"

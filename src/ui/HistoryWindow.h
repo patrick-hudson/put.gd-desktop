@@ -112,6 +112,10 @@ private:
  QPointer<QWidget> previewReturn_;
  void leaveStage();
  HistoryStrip* strip_=nullptr;
+ QWidget* quickRow_=nullptr;
+ Ui::ElidedLabel* quickTitle_=nullptr;
+ QPushButton* quickAction_=nullptr;
+ QPushButton* failedShortcut_=nullptr;
  QToolButton* filmButton_=nullptr;
  QLabel* consequence_=nullptr;
  void applyFilters();void showRowMenu(const QModelIndex&,const QPoint&,bool overflow=false,bool collective=false);void primaryAction(const QModelIndex&);void operationAction(const QString&,const QJsonObject& extra={});bool finishShareLink();QStringList finishableIds()const;void copyHistoryLink(const QJsonObject& record,const QString& format=QStringLiteral("link"));void updateActivity();void updateActivityLayout();void exportLocal(bool);void editAgain(const QJsonObject& record);static bool editable(const QJsonObject& record);void saveDiagnostics(const QString& operationId,std::function<void(Error,QJsonObject)> done={});bool diagnosticsAvailable(int row)const;

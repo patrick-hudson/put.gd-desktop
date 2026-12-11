@@ -884,6 +884,10 @@ const QRegularExpression& accelerator() {
 }
 }
 
+static int splitArrowWidth(const QWidget* widget) {
+    return scaled(Theme::silver() && widget && widget->property("captureAction").isValid() ? 26 : Metric::splitArrow);
+}
+
 QSize Style::sizeFromContents(ContentsType type, const QStyleOption* option, const QSize& contents, const QWidget* widget) const {
     const bool compact = compactControl(widget);
     const int height = scaled(compact ? Metric::controlCompact : Metric::control);
@@ -935,7 +939,7 @@ QSize Style::sizeFromContents(ContentsType type, const QStyleOption* option, con
         }
         if (!text) {
             const int side = std::max(compact ? height : scaled(Metric::iconTarget), (icon ? tool->iconSize.height() : scaled(16)) + padding);
-            return {side + (split ? scaled(Metric::splitArrow) : 0), side};
+            return {side + (split ? splitArrowWidth(widget) : 0), side};
         }
         const QFont f = buttonFont(widget, option);
         const QFontMetrics metrics(f);
@@ -944,7 +948,7 @@ QSize Style::sizeFromContents(ContentsType type, const QStyleOption* option, con
         if (split) {
             const int inset = name == "link" || name == "version" || (widget && widget->property("uiTight").toBool()) ? int(Space::xs) : int(Space::m);
             const int label = int(std::ceil(QFontMetricsF(f).horizontalAdvance(QString(tool->text).remove(accelerator())))) + (icon ? tool->iconSize.width() + 8 : 0);
-            w = label + (flushButton(widget) ? 0 : inset) + std::max(inset, space(Space::s)) + scaled(Metric::splitArrow) + 2;
+            w = label + (flushButton(widget) ? 0 : inset) + std::max(inset, space(Space::s)) + splitArrowWidth(widget) + 2;
         }
         else if (menu) w += scaled(Metric::splitZone) - scaled(6);
         if (!split && flushButton(widget)) w -= 14;
@@ -1113,8 +1117,8 @@ QRect Style::subControlRect(ComplexControl control, const QStyleOptionComplex* o
     case CC_ToolButton: {
         const auto* tool = qstyleoption_cast<const QStyleOptionToolButton*>(option);
         if (!tool || !(tool->features & QStyleOptionToolButton::MenuButtonPopup)) break;
-        if (sub == SC_ToolButtonMenu) return visualRect(option->direction, r, QRect(r.right() - scaled(Metric::splitArrow) + 1, r.top(), scaled(Metric::splitArrow), r.height()));
-        if (sub == SC_ToolButton) return visualRect(option->direction, r, r.adjusted(0, 0, -scaled(Metric::splitArrow), 0));
+        if (sub == SC_ToolButtonMenu) return visualRect(option->direction, r, QRect(r.right() - splitArrowWidth(widget) + 1, r.top(), splitArrowWidth(widget), r.height()));
+        if (sub == SC_ToolButton) return visualRect(option->direction, r, r.adjusted(0, 0, -splitArrowWidth(widget), 0));
         break;
     }
     default: break;
@@ -1868,6 +1872,10 @@ Surface::Surface(const char* role, Qt::Edges hairlines, QWidget* parent) : QWidg
 void Surface::paintEvent(QPaintEvent*) {
     QPainter p(this);
     const auto& c = t();
+    if (property("floatingNotice").toBool()) {
+        rounded(&p, rect(), c.surface, c.borderStrong, Metric::containerRadius);
+        return;
+    }
     if (property("preferenceCard").toBool()) {
         rounded(&p, rect(), Theme::preferenceCard(), Theme::preferenceBorder(), Metric::containerRadius);
         int previous = -1;
@@ -2938,7 +2946,7 @@ void WindowHeader::setLeading(QWidget* content) {
         if (leadingContent_) { leading_->layout()->removeWidget(leadingContent_); leadingContent_->hide(); }
         leadingContent_ = content;
         if (content) {
-            static_cast<QHBoxLayout*>(leading_->layout())->insertWidget(1, content, 1);
+            static_cast<QHBoxLayout*>(leading_->layout())->insertWidget(leading_->layout()->indexOf(menu_) + 1, content, 1);
             content->show();
         } else name_->show();
     }
@@ -3214,6 +3222,7 @@ public:
             else feedback(message, {});
         });
         area->installEventFilter(this);
+        message->installEventFilter(this);
     }
 
     void present() {
@@ -3221,6 +3230,7 @@ public:
         const auto tone = message->property("feedbackTone").toString();
         receipt->setTone(tone == "error" ? Banner::Tone::Error : tone == "success" ? Banner::Tone::Success : Banner::Tone::Info);
         receipt->setVisible(!message->isHidden());
+        if (!message->isHidden()) receipt->announce(message->text());
         if (!message->isHidden() && tone != "error" && !message->property("inProgress").toBool()) expiry.start();
         place();
     }
@@ -3230,6 +3240,9 @@ private:
     Banner* const receipt;
     QTimer expiry;
     bool eventFilter(QObject* source, QEvent* event) override {
+        if (source == message && event->type() == QEvent::DynamicPropertyChange &&
+            static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName() == "feedbackArea" && isVisible())
+            QTimer::singleShot(0, this, &FeedbackLayer::place);
         if (source == parentWidget() && event->type() == QEvent::Hide && expiry.isActive()) feedback(message, {});
         if (event->type() == QEvent::Resize || event->type() == QEvent::ShowToParent || event->type() == QEvent::HideToParent)
             QTimer::singleShot(0, this, &FeedbackLayer::place);
@@ -3243,12 +3256,15 @@ private:
         bool any = false;
         for (int i = 0; i < layout()->count(); ++i) any |= !layout()->itemAt(i)->widget()->isHidden();
         if (!any) { hide(); return; }
-        const auto area = parentWidget()->contentsRect();
+        auto area = parentWidget()->contentsRect();
+        const auto anchor = message->property("feedbackArea").toRect().intersected(area);
+        if (anchor.isValid()) area = anchor;
         const int inset = space(Space::l);
         const int width = qMin(qMax(1, area.width() - 2*inset), qBound(scaled(220), sizeHint().width(), scaled(520)));
         const int height = layout()->hasHeightForWidth() ? layout()->heightForWidth(width) : sizeHint().height();
-        const int left = message->property("alignLeading").toBool() ? area.left() + inset : area.right() + 1 - width - inset;
-        setGeometry(left, area.top() + inset, width, height);
+        const int left = anchor.isValid() ? area.left() + (area.width()-width)/2 : area.right() + 1 - width - inset;
+        const int top = anchor.isValid() ? qMax(area.top(),area.bottom()-height-2*inset) : area.top()+inset;
+        setGeometry(left, top, width, height);
         show();
         raise();
     }

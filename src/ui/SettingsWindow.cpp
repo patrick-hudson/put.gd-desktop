@@ -2340,7 +2340,7 @@ void SettingsWindow::status(const Error& error){
  if(e.code=="config_missing"&&settings_.revision().isEmpty()){Ui::feedback(status_,Theme::silver()?QString{}:putgd::strings::settings::settings_window::changes_save_automatically_when_valid());placeConflictBanners();return;}
  if(settingsReceipt_){
   Ui::feedback(status_,e.message,bool(e));
-  Ui::feedback(settingsReceipt_,e?QString{}:putgd::strings::settings::settings_window::done());
+  Ui::feedback(settingsReceipt_,{});
   Ui::feedback(destinationReceipt_,{});
  }else Ui::feedback(status_,e?e.message:putgd::strings::settings::settings_window::done(),bool(e));
  placeConflictBanners();

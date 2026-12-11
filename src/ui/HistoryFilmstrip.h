@@ -6,7 +6,6 @@
 #include "Ui.h"
 #include "putgd/strings/history.h"
 #include <QKeyEvent>
-#include <QDateTime>
 #include <QStyle>
 #include <functional>
 #include <QListView>
@@ -30,11 +29,20 @@ public:
         image_ = image;
         message_ = message;
         stored_ = stored;
-        setEnabled(!image.isNull());
+        setEnabled(!image.isNull() || property("expanded").toBool());
         setAccessibleDescription(message);
         update();
     }
+    std::function<void(int)> step;
 protected:
+    void keyPressEvent(QKeyEvent* e) override {
+        if (step && e->modifiers() == Qt::NoModifier && (e->key() == Qt::Key_Left || e->key() == Qt::Key_Right)) {
+            step(e->key() == Qt::Key_Left ? -1 : 1);
+            e->accept();
+            return;
+        }
+        QPushButton::keyPressEvent(e);
+    }
     void paintEvent(QPaintEvent*) override {
         const auto& t = Theme::current();
         QPainter painter(this);
@@ -49,16 +57,22 @@ protected:
         const int bar = painter.fontMetrics().height() + pad;
         const QRect room = rect().adjusted(pad, pad, -pad, -bar);
         if (room.isEmpty()) return;
-        const auto size = image_.size().scaled(room.size(), Qt::KeepAspectRatio);
+        auto size = image_.size();
+        if (size.width() > room.width() || size.height() > room.height())
+            size.scale(room.size(), Qt::KeepAspectRatio);
         QRect frame(QPoint(), size);
         frame.moveCenter(room.center());
         painter.setRenderHint(QPainter::SmoothPixmapTransform);
         painter.drawImage(frame, image_);
         painter.setPen(t.textMuted);
         const QRect footer(pad, height() - bar, width() - pad * 2, bar);
-        if (stored_) painter.drawText(footer, Qt::AlignLeft | Qt::AlignVCenter, strings::history::window::stored_preview());
-        painter.drawText(footer, Qt::AlignRight | Qt::AlignVCenter, property("expanded").toBool() ? strings::history::window::stage_return() : strings::history::window::stage_help());
-        if (hasFocus()) Ui::paintRoundedBox(&painter, QRectF(rect()).adjusted(2,2,-2,-2), {}, t.accent, 5);
+        const auto help = property("expanded").toBool() ? strings::history::window::stage_return() : strings::history::window::stage_help();
+        const auto stored = stored_ ? strings::history::window::stored_preview() : QString{};
+        const auto metrics = painter.fontMetrics();
+        painter.drawText(footer, Qt::AlignLeft | Qt::AlignVCenter, metrics.elidedText(stored, Qt::ElideRight, footer.width()));
+        if (metrics.horizontalAdvance(stored) + pad + metrics.horizontalAdvance(help) <= footer.width())
+            painter.drawText(footer, Qt::AlignRight | Qt::AlignVCenter, help);
+        if (Ui::keyboardFocus(this)) Ui::paintRoundedBox(&painter, QRectF(rect()).adjusted(2,2,-2,-2), {}, t.accent, 5);
     }
 private:
     QImage image_;
@@ -100,16 +114,14 @@ public:
         if (failed || record["encrypted"].toBool()) {
             const int side = Ui::scaled(22);
             const QRect badge(picture.right()-side-2,picture.top()+3,side,side);
-            Ui::paintRoundedBox(p,badge,t.surface,{},4);
-            Ui::icon(failed ? "failed-uploads" : "lock").paint(p,badge.adjusted(3,3,-3,-3));
+            Ui::paintRoundedBox(p,badge,failed ? t.dangerSurface : Theme::mediaScrim(),{},4);
+            Ui::icon(failed ? "failed-uploads" : "lock", failed ? t.danger : Theme::onMedia()).paint(p,badge.adjusted(3,3,-3,-3));
         }
         p->setFont(Ui::font(Ui::Type::technical));
         p->setPen(failed ? t.danger : selected ? t.accent : t.textSecondary);
-        const auto time = QDateTime::fromString(record["created"].toString(), Qt::ISODateWithMs).toLocalTime();
-        const auto clock = time.isValid() ? time.toString("HH:mm:ss") : index.data(HistoryModel::CreatedRole).toString();
-        const auto caption = QStringLiteral("%1   %2").arg(index.row()+1,2,10,QChar('0')).arg(clock);
+        const auto caption = record["name"].toString(index.data(HistoryModel::CreatedRole).toString());
         p->drawText(frame.adjusted(0,box.height(),0,0), Qt::AlignCenter,
-                    p->fontMetrics().elidedText(caption, Qt::ElideLeft, frame.width()));
+                    p->fontMetrics().elidedText(caption, Qt::ElideMiddle, frame.width()));
         if (option.state & QStyle::State_HasFocus)
             Ui::paintRoundedBox(p,box.adjusted(-3,-3,3,3),{},t.text,8);
         p->restore();
@@ -130,13 +142,21 @@ public:
         setHorizontalScrollMode(ScrollPerPixel);
         setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         setItemDelegate(new HistoryFrame(this));
-        setFixedHeight(HistoryFrame::cell().height()+style()->pixelMetric(QStyle::PM_ScrollBarExtent)+4);
+        fitHeight();
         setMouseTracking(true);
         setContextMenuPolicy(Qt::CustomContextMenu);
     }
     std::function<void(const QModelIndex&)> dragOut;
     std::function<void()> enlarge;
 protected:
+    void changeEvent(QEvent* event) override {
+        QListView::changeEvent(event);
+        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) {
+            fitHeight();
+            doItemsLayout();
+        }
+    }
+    void fitHeight() { setFixedHeight(HistoryFrame::cell().height()+style()->pixelMetric(QStyle::PM_ScrollBarExtent)+4); }
     void mousePressEvent(QMouseEvent* event) override {
         pressed_ = indexAt(event->pos());
         QListView::mousePressEvent(event);

@@ -122,6 +122,13 @@ private slots:
   QVERIFY(!strip->isVisible());
   auto* enlarged=view.findChild<QPushButton*>("historyEnlargedStage");
   QVERIFY(enlarged&&enlarged->isVisible());
+  QTest::keyClick(enlarged,Qt::Key_Left);
+  PUTGD_TRY_COMPARE(view.historyState()["previewSource"].toString(),QString("local"));
+  QCOMPARE(strip->currentIndex().row(),0);
+  QVERIFY(enlarged->isVisible());
+  QTest::keyClick(enlarged,Qt::Key_Right);
+  PUTGD_TRY_COMPARE(view.historyState()["previewSource"].toString(),QString("thumbnail"));
+  QVERIFY(enlarged->isVisible());
   QTest::keyClick(enlarged,Qt::Key_Escape);
   PUTGD_TRY_VERIFY(strip->isVisible()&&strip->hasFocus());
   QCOMPARE(strip->currentIndex().row(),1);
