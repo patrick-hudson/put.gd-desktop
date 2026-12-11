@@ -173,6 +173,61 @@ private slots:
   QVERIFY(!QFileInfo::exists(CommandLineTools::recordPath(dataRoot)));
  }
 
+ void replacementSymlinkTargetSurvivesDisableAndNativeBackOff() {
+  QTemporaryDir temp;
+  QVERIFY(temp.isValid());
+  const auto home = temp.filePath("home");
+  const auto binDir = home + "/.local/bin";
+  const auto dataRoot = home + "/.local/share/putgd";
+  const auto sysBin = temp.filePath("sysbin");
+  const auto appImage = makeExecutable(home + "/Applications/putgd.AppImage");
+
+  CommandLineToolsContext ctx;
+  ctx.home = home;
+  ctx.dataRoot = dataRoot;
+  ctx.installation = QStringLiteral("appimage");
+  ctx.appImage = appImage;
+  ctx.pathEnv = binDir + ":" + sysBin;
+  ctx.pathEnvSet = true;
+  ctx.systemBinDirs = {sysBin};
+
+  // Case 1: disable after moving putgd-cli elsewhere and symlinking the shim path to it.
+  auto res = CommandLineTools::apply(ctx);
+  QCOMPARE(res.state, QStringLiteral("active"));
+  const auto movedCli = temp.filePath("moved/putgd-cli-copy");
+  QVERIFY(QDir().mkpath(QFileInfo(movedCli).path()));
+  QVERIFY(QFile::rename(binDir + "/putgd-cli", movedCli));
+  QVERIFY(QFile::link(movedCli, binDir + "/putgd-cli"));
+
+  ctx.enabled = false;
+  res = CommandLineTools::apply(ctx);
+  QCOMPARE(res.state, QStringLiteral("disabled"));
+  QVERIFY(!QFileInfo::exists(binDir + "/putgd"));
+  QVERIFY(QFileInfo(binDir + "/putgd-cli").isSymLink());
+  QCOMPARE(QFileInfo(binDir + "/putgd-cli").symLinkTarget(), movedCli);
+  QVERIFY(QFileInfo::exists(movedCli));
+  QCOMPARE(res.preservedNames, QStringList{QStringLiteral("putgd-cli")});
+
+  // Case 2: native install back-off after moving putgd-cli elsewhere and symlinking it.
+  QVERIFY(QFile::remove(binDir + "/putgd-cli"));
+  QVERIFY(QFile::remove(movedCli));
+  ctx.enabled = true;
+  res = CommandLineTools::apply(ctx);
+  QCOMPARE(res.state, QStringLiteral("active"));
+  QVERIFY(QFile::rename(binDir + "/putgd-cli", movedCli));
+  QVERIFY(QFile::link(movedCli, binDir + "/putgd-cli"));
+
+  const auto nativePutgd = makeExecutable(sysBin + "/putgd");
+  res = CommandLineTools::apply(ctx);
+  QCOMPARE(res.state, QStringLiteral("native_installed"));
+  QCOMPARE(res.nativePaths, QStringList{nativePutgd});
+  QVERIFY(!QFileInfo::exists(binDir + "/putgd"));
+  QVERIFY(QFileInfo(binDir + "/putgd-cli").isSymLink());
+  QCOMPARE(QFileInfo(binDir + "/putgd-cli").symLinkTarget(), movedCli);
+  QVERIFY(QFileInfo::exists(movedCli));
+  QCOMPARE(res.preservedNames, QStringList{QStringLiteral("putgd-cli")});
+ }
+
  void homeVarHomeCanonicalizationRefreshPathAndIsolation() {
   QTemporaryDir temp;
   QVERIFY(temp.isValid());

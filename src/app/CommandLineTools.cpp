@@ -188,13 +188,24 @@ QStringList detectNativeInstalls(const CommandLineToolsContext& c, const QString
  return found;
 }
 
+QString canonicalParentFilePath(const QString& path) {
+ if (path.isEmpty() || !QDir::isAbsolutePath(path)) return {};
+ const auto clean = QDir::cleanPath(path);
+ const QFileInfo info(clean);
+ const auto leaf = info.fileName();
+ if (leaf.isEmpty()) return {};
+ const auto parent = CommandLineTools::canonicalPath(info.path());
+ if (parent.isEmpty()) return {};
+ return parent.endsWith('/') ? (parent + leaf) : (parent + '/' + leaf);
+}
+
 bool retireManagedShims(const Record& previous, const QString& canonicalBinDir,
                         CommandLineToolsResult& result, Record& remaining, Error& error) {
  bool allOk = true;
  for (const auto& name : CommandLineTools::commandNames()) {
   if (!previous.shims.contains(name)) continue;
   const auto recorded = previous.shims.value(name);
-  QString candidate = CommandLineTools::canonicalPath(recorded.path);
+  QString candidate = canonicalParentFilePath(recorded.path);
   if (candidate.isEmpty() || !inspectPath(candidate).exists) {
    const auto fallback = canonicalBinDir + '/' + name;
    if (inspectPath(fallback).exists) candidate = fallback;
@@ -453,7 +464,7 @@ CommandLineToolsResult CommandLineTools::apply(const CommandLineToolsContext& c)
    const auto currentHash = readOk ? bytesHash(current) : QString{};
    const auto recorded = previous.shims.value(name);
    const bool matchesRecorded = !recorded.hash.isEmpty() && currentHash == recorded.hash &&
-                                canonicalPath(recorded.path) == shimPath;
+                                canonicalParentFilePath(recorded.path) == shimPath;
    const bool matchesWanted = currentHash == wantedHash;
    if (!readOk || !hasShimMarkers(current, name) || (!matchesRecorded && !matchesWanted)) {
     result.conflicts << shimPath;
