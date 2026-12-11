@@ -5,6 +5,7 @@
 #include "B2Common.h"
 #include "core/StorageProvider.h"
 #include "secrets/CredentialStore.h"
+#include "storage/worker/ProviderExchange.h"
 #include <atomic>
 namespace putgd {
 // Backblaze B2 through its native API (#282). Every request runs in its own
@@ -32,18 +33,21 @@ public:
     void reconcile(const UploadRequest&, std::function<void(StatResult)>) override;
     void remove(const DeleteRequest&, DurableCheckpoint, std::function<void(DeleteResult)>) override;
     void abandonUpload(const Destination&, const QJsonObject& journal, std::function<void(Error)>) override;
+    std::shared_ptr<void> openSession(const Destination&) override;
     // Explicit setup: a synthetic upload, a fetch through the link put.gd would hand
     // out, guarded removal by version ID and a large-file start/cancel probe.
     void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>);
     // The worker executable: the installed sibling, or the build tree's.
     static QString workerPath();
 private:
+    static QString sessionScope(const Destination&);
     QJsonObject call(const QString& method, const Destination&, QJsonObject params, Error&, bool* uncertain = nullptr,
                      std::shared_ptr<std::atomic_bool> cancellation = {}, std::function<void(const UploadProgress&)> progress = {},
                      DurableCheckpoint checkpoint = {}, std::shared_ptr<std::atomic_bool> kill = {},
                      std::function<int()> lanes = {});
     CredentialStore& credentials_;
     b2::UploadPolicy policy_;
+    worker::SessionPool pool_{8};
     std::atomic_int active_{0};
     std::atomic_bool stopping_{false};
     // The last B2 authorization (token, API address, bucket ID) per key and bucket, in memory

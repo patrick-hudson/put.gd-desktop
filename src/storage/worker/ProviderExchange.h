@@ -48,4 +48,48 @@ QJsonObject exchange(const QString& program, const QString& method, QJsonObject 
                      // `notice`, when set, hears a helper's {"event":"signIn",...} line (a
                      // Nextcloud Login Flow v2 page to open, #1872); without it such a line is malformed.
                      std::function<void(const QJsonObject&)> notice = {});
+
+// Internal timing bounds for deterministic supervision tests. Zero uses production defaults.
+struct SessionLimits {
+    qint64 bootstrapMs = 0;
+    qint64 activationMs = 0;
+    qint64 cancelGraceMs = 0;
+    qint64 idleConfirmMs = 0;
+    qint64 silenceMs = 0;
+    qint64 shutdownGraceMs = 0;
+};
+
+// Keeps `--session` worker processes warm across an operation's calls (#2397), scoped by
+// destination/account identity. Calls outside an open session stay one-shot (`exchange`).
+// A kept result counts only after the worker confirms `idle`; releasing the last session
+// handle for a scope shuts down and reaps every idle worker before returning.
+class SessionPool {
+public:
+    explicit SessionPool(int maxIdlePerScope = 8, SessionLimits limits = {});
+    ~SessionPool();
+    SessionPool(const SessionPool&) = delete;
+    SessionPool& operator=(const SessionPool&) = delete;
+
+    std::shared_ptr<void> openSession(const QString& scopeKey);
+    // Retires idle workers for `evictionKey` (or all idle workers when empty) and prevents
+    // any earlier in-flight worker for that key from being parked back into the pool.
+    void evict(const QString& evictionKey = {});
+    // Closes the pool and shuts down/reaps all idle workers synchronously.
+    void shutdown();
+    int retainedWorkers() const;
+
+    QJsonObject exchange(const QString& program, const QString& method, QJsonObject params, qint64 perRequest,
+                         const ExchangePolicy& policy, std::atomic_bool& stopping, Error& error, bool* uncertain,
+                         const QString& scopeKey, const QString& workerIdentity, const QString& evictionKey,
+                         bool allowKeep,
+                         std::shared_ptr<std::atomic_bool> cancellation = {},
+                         std::function<void(const UploadProgress&)> progress = {},
+                         DurableCheckpoint checkpoint = {},
+                         std::shared_ptr<std::atomic_bool> kill = {},
+                         std::function<int()> lanes = {},
+                         std::function<void(const QJsonObject&)> notice = {});
+private:
+    struct State;
+    std::shared_ptr<State> state_;
+};
 }

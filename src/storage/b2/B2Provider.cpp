@@ -19,7 +19,18 @@ bool definite(const QString& code) {
 }
 }
 B2Provider::B2Provider(CredentialStore& credentials, b2::UploadPolicy policy) : credentials_(credentials), policy_(policy) {}
-B2Provider::~B2Provider() { stopping_ = true; }
+B2Provider::~B2Provider() { stopping_ = true; pool_.shutdown(); }
+QString B2Provider::sessionScope(const Destination& destination) {
+    const auto material = QJsonDocument(QJsonObject{
+        {"profile", destination.profileId},
+        {"credentials", destination.credentialReference},
+        {"apiUrl", destination.settings["apiUrl"]},
+        {"bucket", destination.settings["bucket"]}}).toJson(QJsonDocument::Compact);
+    return QString::fromLatin1(QCryptographicHash::hash(material, QCryptographicHash::Sha256).toHex());
+}
+std::shared_ptr<void> B2Provider::openSession(const Destination& destination) {
+    return pool_.openSession(sessionScope(destination));
+}
 QString B2Provider::workerPath() {
     const auto app = QDir::cleanPath(QCoreApplication::applicationDirPath());
 #ifdef PUTGD_B2_BUILD_APP_DIR
@@ -27,7 +38,7 @@ QString B2Provider::workerPath() {
 #endif
     return QDir(app).absoluteFilePath("putgd-b2-worker");
 }
-QJsonObject B2Provider::diagnostics() const { return {{"activeHelpers", active_.load()}, {"protocolVersion", 1}}; }
+QJsonObject B2Provider::diagnostics() const { return {{"activeHelpers", active_.load()}, {"retainedHelpers", pool_.retainedWorkers()}, {"protocolVersion", 1}}; }
 ProviderCapabilities B2Provider::capabilities(const Destination& destination) const {
     ProviderCapabilities caps;
     // No conditional create in B2: the worker checks the name's versions before the
@@ -91,8 +102,15 @@ QJsonObject B2Provider::call(const QString& method, const Destination& destinati
     // while one of its requests may still be inside that limit.
     const auto perRequest = qMax(destination.settings["requestTimeoutMs"].toInt(600000), qMax(destination.settings["connectTimeoutMs"].toInt(10000), 30000));
     const auto sentSession = params.value("session").toObject();
-    const auto final = worker::exchange(workerPath(), method, std::move(params), perRequest,
-                                        policy, stopping_, error, uncertain, cancellation, progress, checkpoint, kill, std::move(lanes));
+    const auto scopeKey = sessionScope(destination);
+    const auto workerIdentity = QString::fromLatin1(QCryptographicHash::hash(sessionKey.toUtf8(), QCryptographicHash::Sha256).toHex());
+    const auto evictionKey = QString::fromLatin1(QCryptographicHash::hash(
+        (destination.profileId + '\n' + QJsonDocument(destination.credentialReference).toJson(QJsonDocument::Compact)).toUtf8(),
+        QCryptographicHash::Sha256).toHex());
+    const bool allowKeep = method != QLatin1String("testDestination");
+    const auto final = pool_.exchange(workerPath(), method, std::move(params), perRequest,
+                                      policy, stopping_, error, uncertain, scopeKey, workerIdentity, evictionKey,
+                                      allowKeep, cancellation, progress, checkpoint, kill, std::move(lanes));
     auto result = final["result"].toObject();
     const auto session = result.take("session").toObject();
     {

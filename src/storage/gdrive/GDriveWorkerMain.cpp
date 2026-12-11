@@ -19,6 +19,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
+#include <QNetworkCookieJar>
 #include <QNetworkReply>
 #include <QRegularExpression>
 #include <QTcpServer>
@@ -521,11 +522,17 @@ bool refreshAccessToken(QNetworkAccessManager& nam, const OAuthClient& client, O
     return true;
 }
 
+class NoCookies final : public QNetworkCookieJar {
+public:
+    bool setCookiesFromUrl(const QList<QNetworkCookie>&, const QUrl&) override { return false; }
+};
+
 // Helper for authenticated Drive API requests. On HTTP 401, records authExpired so
 // GDriveProvider performs a single serialized refresh under its per-credential mutex
 // and retries once, rather than refreshing independently inside the worker.
 struct DriveClient {
-    QNetworkAccessManager nam;
+    explicit DriveClient(QNetworkAccessManager& manager) : nam(manager) {}
+    QNetworkAccessManager& nam;
     QJsonObject settings;
     OAuthClient client;
     OAuthSession session;
@@ -1036,7 +1043,9 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     }
 
     // Exchange authorization code + PKCE code_verifier for OAuth tokens.
-    DriveClient dc;
+    QNetworkAccessManager signInNam;
+    signInNam.setCookieJar(new NoCookies);
+    DriveClient dc(signInNam);
     dc.settings = destination.settings;
     dc.client = client;
     dc.connectTimeoutMs = destination.settings["connectTimeoutMs"].toInt(10000);
@@ -2453,13 +2462,14 @@ QJsonObject handleTestDestination(DriveClient& dc, const Destination& destinatio
         {"resumable", resumableResult}});
 }
 
-QJsonObject dispatch(QJsonObject& request, Error& error, bool& uncertain) {
+QJsonObject dispatch(QNetworkAccessManager& nam, QJsonObject& request, Error& error, bool& uncertain) {
+    cancelShielded = false;
     const QString method = request["method"].toString();
     if (method == QLatin1String("signIn")) return handleSignIn(request, error, uncertain);
     if (method == QLatin1String("refreshToken")) return handleRefreshToken(request, error);
     if (method == QLatin1String("signOut")) return handleSignOut(request, error);
 
-    DriveClient dc;
+    DriveClient dc(nam);
     Destination destination;
     if (!initDriveClient(request, dc, destination, error)) return {};
     struct Wipe { DriveClient& d; ~Wipe() { cleanseClient(d.client); cleanseSession(d.session); } } wipe{dc};
@@ -2482,6 +2492,12 @@ QJsonObject dispatch(QJsonObject& request, Error& error, bool& uncertain) {
 }
 
 int main(int argc, char** argv) {
-    return putgd::gdrive::stdio.run(argc, argv, "putgd-gdrive-worker", putgd::buildManifestJson(),
-                                    putgd::useHostCaBundle, putgd::gdrive::dispatch);
+    return putgd::gdrive::stdio.runSession(argc, argv, "putgd-gdrive-worker", putgd::buildManifestJson(),
+                                           putgd::useHostCaBundle, [](const putgd::worker::Stdio::Serve& serve) {
+                                               QNetworkAccessManager nam;
+                                               nam.setCookieJar(new putgd::gdrive::NoCookies);
+                                               serve([&](QJsonObject& request, putgd::Error& error, bool& uncertain) {
+                                                   return putgd::gdrive::dispatch(nam, request, error, uncertain);
+                                               });
+                                           });
 }

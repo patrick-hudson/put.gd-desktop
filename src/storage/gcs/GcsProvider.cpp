@@ -1,7 +1,9 @@
 #include "GcsProvider.h"
 #include "storage/worker/ProviderExchange.h"
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
+#include <QJsonDocument>
 #include "putgd/strings/storage.h"
 
 namespace putgd {
@@ -23,7 +25,20 @@ GcsProvider::GcsProvider(CredentialStore& credentials, gcs::UploadPolicy policy)
 
 GcsProvider::~GcsProvider() { shutdown(); }
 
-void GcsProvider::shutdown() { stopping_ = true; }
+void GcsProvider::shutdown() { stopping_ = true; pool_.shutdown(); }
+
+QString GcsProvider::sessionScope(const Destination& destination) {
+    const auto material = QJsonDocument(QJsonObject{
+        {"profile", destination.profileId},
+        {"credentials", destination.credentialReference},
+        {"apiUrl", gcs::canonicalApiUrl(destination.settings)},
+        {"bucket", destination.settings["bucket"]}}).toJson(QJsonDocument::Compact);
+    return QString::fromLatin1(QCryptographicHash::hash(material, QCryptographicHash::Sha256).toHex());
+}
+
+std::shared_ptr<void> GcsProvider::openSession(const Destination& destination) {
+    return pool_.openSession(sessionScope(destination));
+}
 
 QString GcsProvider::workerPath() {
     const auto app = QDir::cleanPath(QCoreApplication::applicationDirPath());
@@ -34,7 +49,7 @@ QString GcsProvider::workerPath() {
 }
 
 QJsonObject GcsProvider::diagnostics() const {
-    return {{"activeHelpers", active_.load()}, {"protocolVersion", 1}};
+    return {{"activeHelpers", active_.load()}, {"retainedHelpers", pool_.retainedWorkers()}, {"protocolVersion", 1}};
 }
 
 ProviderCapabilities GcsProvider::capabilities(const Destination& destination) const {
@@ -103,8 +118,17 @@ QJsonObject GcsProvider::call(const QString& method, const Destination& destinat
         {QStringLiteral("upload"), QStringLiteral("remove"), QStringLiteral("testDestination")}, mutation, true};
     const auto perRequest = qMax(destination.settings["requestTimeoutMs"].toInt(600000),
                                  qMax(destination.settings["connectTimeoutMs"].toInt(10000), 30000));
-    const auto final = worker::exchange(workerPath(), method, std::move(params), perRequest,
-                                        policy, stopping_, error, uncertain, cancellation, progress, checkpoint, kill);
+    const auto scopeKey = sessionScope(destination);
+    const auto workerIdentity = QString::fromLatin1(QCryptographicHash::hash(
+        (scopeKey + QLatin1Char('\0') + serviceAccountJson).toUtf8(), QCryptographicHash::Sha256).toHex());
+    const auto evictionKey = QString::fromLatin1(QCryptographicHash::hash(
+        (destination.profileId + QLatin1Char('\0') +
+         QString::fromUtf8(QJsonDocument(destination.credentialReference).toJson(QJsonDocument::Compact))).toUtf8(),
+        QCryptographicHash::Sha256).toHex());
+    const bool allowKeep = method != QLatin1String("testDestination");
+    const auto final = pool_.exchange(workerPath(), method, std::move(params), perRequest,
+                                      policy, stopping_, error, uncertain, scopeKey, workerIdentity, evictionKey,
+                                      allowKeep, cancellation, progress, checkpoint, kill);
     if (error) return {};
     if (!final["ok"].toBool()) {
         error = parseError(final["error"].toObject());

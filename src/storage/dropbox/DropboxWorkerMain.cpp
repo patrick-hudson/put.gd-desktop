@@ -19,6 +19,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
+#include <QNetworkCookieJar>
 #include <QNetworkReply>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -519,8 +520,14 @@ bool refreshAccessToken(QNetworkAccessManager& nam, const QString& appKey, OAuth
     return true;
 }
 
+class NoCookies final : public QNetworkCookieJar {
+public:
+    bool setCookiesFromUrl(const QList<QNetworkCookie>&, const QUrl&) override { return false; }
+};
+
 struct DropboxClient {
-    QNetworkAccessManager nam;
+    explicit DropboxClient(QNetworkAccessManager& manager) : nam(manager) {}
+    QNetworkAccessManager& nam;
     QJsonObject settings;
     QString appKey;
     OAuthSession session;
@@ -1073,7 +1080,9 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     }
 
     // Exchange authorization code + PKCE code_verifier for OAuth tokens (public client, NO client_secret).
-    DropboxClient dc;
+    QNetworkAccessManager signInNam;
+    signInNam.setCookieJar(new NoCookies);
+    DropboxClient dc(signInNam);
     dc.settings = destination.settings;
     dc.appKey = appKey;
     dc.connectTimeoutMs = destination.settings["connectTimeoutMs"].toInt(10000);
@@ -2523,13 +2532,14 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
     return attachUpdatedSession(dc, testOut);
 }
 
-QJsonObject dispatch(QJsonObject& request, Error& error, bool& uncertain) {
+QJsonObject dispatch(QNetworkAccessManager& nam, QJsonObject& request, Error& error, bool& uncertain) {
+    cancelShielded = false;
     const QString method = request["method"].toString();
     if (method == QLatin1String("signIn")) return handleSignIn(request, error, uncertain);
     if (method == QLatin1String("refreshToken")) return handleRefreshToken(request, error);
     if (method == QLatin1String("signOut")) return handleSignOut(request, error);
 
-    DropboxClient dc;
+    DropboxClient dc(nam);
     Destination destination;
     if (!initDropboxClient(request, dc, destination, error)) return {};
     struct Wipe { DropboxClient& d; ~Wipe() { cleanse(d.appKey); cleanseSession(d.session); } } wipe{dc};
@@ -2551,6 +2561,12 @@ QJsonObject dispatch(QJsonObject& request, Error& error, bool& uncertain) {
 }
 
 int main(int argc, char** argv) {
-    return putgd::dropbox::stdio.run(argc, argv, "putgd-dropbox-worker", putgd::buildManifestJson(),
-                                     putgd::useHostCaBundle, putgd::dropbox::dispatch);
+    return putgd::dropbox::stdio.runSession(argc, argv, "putgd-dropbox-worker", putgd::buildManifestJson(),
+                                            putgd::useHostCaBundle, [](const putgd::worker::Stdio::Serve& serve) {
+                                                QNetworkAccessManager nam;
+                                                nam.setCookieJar(new putgd::dropbox::NoCookies);
+                                                serve([&](QJsonObject& request, putgd::Error& error, bool& uncertain) {
+                                                    return putgd::dropbox::dispatch(nam, request, error, uncertain);
+                                                });
+                                            });
 }

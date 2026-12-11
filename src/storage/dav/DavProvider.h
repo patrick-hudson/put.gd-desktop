@@ -2,6 +2,7 @@
 #include "DavCommon.h"
 #include "core/StorageProvider.h"
 #include "secrets/CredentialStore.h"
+#include "storage/worker/ProviderExchange.h"
 #include <atomic>
 namespace putgd {
 // Nextcloud and plain WebDAV (#1872): one instance per destination type. Every request
@@ -30,6 +31,7 @@ public:
     void remove(const DeleteRequest&, DurableCheckpoint, std::function<void(DeleteResult)>) override;
     void share(const ShareRequest&, DurableCheckpoint, std::function<void(ShareResult)>) override;
     void abandonUpload(const Destination&, const QJsonObject& journal, std::function<void(Error)>) override;
+    std::shared_ptr<void> openSession(const Destination&) override;
     // Explicit setup: a synthetic upload, its link fetched anonymously and compared, and
     // removal with If-Match. Blocks; run it on a worker thread.
     void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>);
@@ -51,6 +53,8 @@ public:
     // The worker executable: the installed sibling, or the build tree's.
     static QString workerPath();
 private:
+    QString sessionScope(const Destination&) const;
+    QString evictionKeyFor(const Destination&) const;
     QJsonObject call(const QString& method, const Destination&, QJsonObject params, Error&, bool* uncertain = nullptr,
                      std::shared_ptr<std::atomic_bool> cancellation = {}, std::function<void(const UploadProgress&)> progress = {},
                      DurableCheckpoint checkpoint = {}, std::shared_ptr<std::atomic_bool> kill = {},
@@ -58,6 +62,7 @@ private:
     CredentialStore& credentials_;
     QString id_;
     qint64 chunkThreshold_, chunkBytes_;
+    worker::SessionPool pool_{4};
     std::atomic_int active_{0};
     std::atomic_bool stopping_{false};
 };

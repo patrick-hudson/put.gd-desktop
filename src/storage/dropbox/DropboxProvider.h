@@ -2,6 +2,7 @@
 #include "DropboxCommon.h"
 #include "core/StorageProvider.h"
 #include "secrets/CredentialStore.h"
+#include "storage/worker/ProviderExchange.h"
 #include <QHash>
 #include <atomic>
 #include <condition_variable>
@@ -37,6 +38,7 @@ public:
     void remove(const DeleteRequest&, DurableCheckpoint, std::function<void(DeleteResult)>) override;
     void share(const ShareRequest&, DurableCheckpoint, std::function<void(ShareResult)>) override;
     void abandonUpload(const Destination&, const QJsonObject& journal, std::function<void(Error)>) override;
+    std::shared_ptr<void> openSession(const Destination&) override;
     void unlockLinkCredentials(const StorageReceipt&, std::function<void(Error)>) override;
     void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>,
                          std::shared_ptr<std::atomic_bool> cancellation = {});
@@ -112,6 +114,7 @@ private:
     };
 
     static QString credentialKey(const Destination& destination);
+    static QString sessionScope(const Destination& destination);
     bool validateAppKeyForSession(const QString& appKeyOverride, const dropbox::OAuthSession& session, Error& err) const;
     static bool pendingMatchesSession(const PendingRotation& pending, const dropbox::OAuthSession& cachedSession);
     void clearLiveSession(const QString& key, std::optional<quint64> expectedGen = std::nullopt);
@@ -132,7 +135,9 @@ private:
                              bool* uncertain = nullptr, std::shared_ptr<std::atomic_bool> cancellation = {},
                              std::function<void(const UploadProgress&)> progress = {},
                              DurableCheckpoint checkpoint = {}, std::shared_ptr<std::atomic_bool> kill = {},
-                             std::function<void(const QJsonObject&)> notice = {});
+                             std::function<void(const QJsonObject&)> notice = {},
+                             const QString& scopeKey = {}, const QString& workerIdentity = {},
+                             const QString& evictionKey = {}, bool allowKeep = false);
 
     QJsonObject call(const QString& method, const Destination&, QJsonObject params, Error&,
                      bool* uncertain = nullptr, std::shared_ptr<std::atomic_bool> cancellation = {},
@@ -141,6 +146,7 @@ private:
 
     CredentialStore& credentials_;
     dropbox::UploadPolicy policy_;
+    worker::SessionPool pool_{4};
     CurrentReferenceLookup currentReference_;
     std::function<void(const QString& method)> beforeWorkerLaunchHook_;
     std::function<void(const QString& method)> afterWorkerAdmissionHook_;
