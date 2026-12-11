@@ -34,9 +34,6 @@
 class SettingsGui:public SettingsGuiFixture {
  Q_OBJECT
 private slots:
- // #2149: while the Proton helper works for the shown destination, the strip at the top of its
- // page runs and says what it is loading; it ends with the answer, a failure or another
- // destination, and agents read the same state through ui.protonDestination.
  // #26, #2117: the wheel over safety-relevant closed controls scrolls the pane and never
  // changes encryption, provider, ACL, or link-mode values.
  void closedControlsLeaveTheWheelToThePane(){
@@ -54,12 +51,17 @@ private slots:
   QVERIFY(page&&page->maximum()>0);page->setValue(page->minimum());
   putgd::test::wheelOver(encrypted,-120);
   QCOMPARE(encrypted->currentData().toString(),QString("off"));QVERIFY(page->value()>page->minimum());
-  for(const auto* name:{"storageProvider","s3AclMode","s3LinkMode"}){
-   auto* combo=window.findChild<QComboBox*>(name);if(!combo||!combo->isEnabled())continue;
+  for(const auto* name:{"storageProvider","s3AclMode","b2LinkMode"}){
+   auto* combo=window.findChild<QComboBox*>(name);
+   QVERIFY2(combo&&combo->isEnabled()&&combo->count()>=2,name);
    const int before=combo->currentIndex();
    putgd::test::wheelOver(combo,-120);
    QCOMPARE(combo->currentIndex(),before);
   }
+  auto* linkDays=window.findChild<QSpinBox*>("b2LinkDays");QVERIFY(linkDays);
+  const int beforeDays=linkDays->value();
+  putgd::test::wheelOver(linkDays,-120);
+  QCOMPARE(linkDays->value(),beforeDays);
  }
  // Moving a destination keeps its unstored credential input and every action's route.
  void reorderingDestinationsKeepsSelectionEditsAndRouting(){
