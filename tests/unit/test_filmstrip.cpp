@@ -1,5 +1,7 @@
 #include "record/Filmstrip.h"
 #include "record/ClipExporter.h"
+#include "record/VaapiFrames.h"
+#include <QDir>
 #include <QElapsedTimer>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -559,6 +561,123 @@ private slots:
                 if (i < 2) QVERIFY2(!hwSeq.decoder().endsWith(QLatin1String("/software")), qPrintable(hwSeq.decoder()));
                 else QVERIFY2(hwSeq.decoder().endsWith(QLatin1String("/software")), qPrintable(hwSeq.decoder()));
             }
+        }
+    }
+
+    // #2520: VA-API enumeration skips NVIDIA DRM render nodes (vendor 0x10de or
+    // DRIVER=nvidia in sysfs) while keeping Intel (0x8086), AMD (0x1002), and
+    // nodes without sysfs metadata, and skips all VA-API nodes when
+    // LIBVA_DRIVER_NAME=nvidia.
+    void vaapiRenderNodesFiltersNvidiaAndRespectsEnv() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString devDri = root.filePath(QStringLiteral("dev/dri"));
+        const QString sysDrm = root.filePath(QStringLiteral("sys/class/drm"));
+        QVERIFY(QDir().mkpath(devDri));
+        QVERIFY(QDir().mkpath(sysDrm));
+
+        auto touchFile = [](const QString& path, const QByteArray& content) {
+            QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            if (!content.isEmpty()) QCOMPARE(f.write(content), content.size());
+        };
+        auto addNode = [&](int minor, const QByteArray& vendor, const QByteArray& uevent) {
+            const QString name = QStringLiteral("renderD%1").arg(minor);
+            touchFile(QStringLiteral("%1/%2").arg(devDri, name), {});
+            if (!vendor.isEmpty())
+                touchFile(QStringLiteral("%1/%2/device/vendor").arg(sysDrm, name), vendor);
+            if (!uevent.isEmpty())
+                touchFile(QStringLiteral("%1/%2/device/uevent").arg(sysDrm, name), uevent);
+        };
+
+        // Hybrid layout: Intel (128), NVIDIA vendor+driver (129), AMD (130),
+        // NVIDIA uppercase vendor only (131), NVIDIA uevent only (132),
+        // missing sysfs metadata (133).
+        addNode(128, "0x8086\n", "DRIVER=i915\nPCI_ID=8086:3E9B\n");
+        addNode(129, "0x10de\n", "DRIVER=nvidia\nPCI_ID=10DE:1FB8\n");
+        addNode(130, "0x1002\n", "DRIVER=amdgpu\nPCI_ID=1002:15BF\n");
+        addNode(131, "0x10DE\n", {});
+        addNode(132, {}, "PCI_CLASS=30200\nDRIVER=NVIDIA\n");
+        addNode(133, {}, {});
+
+        const QStringList expected{
+            devDri + QStringLiteral("/renderD128"),
+            devDri + QStringLiteral("/renderD130"),
+            devDri + QStringLiteral("/renderD133"),
+        };
+        QCOMPARE(vaapiRenderNodes(devDri, sysDrm, {}), expected);
+        QCOMPARE(vaapiRenderNodes(devDri, sysDrm, QStringLiteral("iHD")), expected);
+        QVERIFY(!isNvidiaDrmNode(QString(), sysDrm));
+        QVERIFY(isNvidiaDrmNode(devDri + QStringLiteral("/renderD129"), sysDrm));
+        QVERIFY(isNvidiaDrmNode(devDri + QStringLiteral("/renderD131"), sysDrm));
+        QVERIFY(isNvidiaDrmNode(devDri + QStringLiteral("/renderD132"), sysDrm));
+        QVERIFY(!isNvidiaDrmNode(devDri + QStringLiteral("/renderD128"), sysDrm));
+        QVERIFY(!isNvidiaDrmNode(devDri + QStringLiteral("/renderD130"), sysDrm));
+        QVERIFY(!isNvidiaDrmNode(devDri + QStringLiteral("/renderD133"), sysDrm));
+
+        // LIBVA_DRIVER_NAME=nvidia (case-insensitive, trimmed) skips all VA-API nodes.
+        QVERIFY(vaapiRenderNodes(devDri, sysDrm, QStringLiteral("nvidia")).isEmpty());
+        QVERIFY(vaapiRenderNodes(devDri, sysDrm, QStringLiteral("  NVIDIA \n")).isEmpty());
+
+        // openVaapiFramesFromNodes tries only filtered non-NVIDIA nodes (never nullptr/empty).
+        QStringList attempted;
+        AVBufferRef* dev = nullptr;
+        AVBufferRef* frames = nullptr;
+        const bool opened = openVaapiFramesFromNodes(
+            vaapiRenderNodes(devDri, sysDrm, {}), QSize(320, 240), 4, dev, frames,
+            [&](AVBufferRef**, const QString& node) {
+                attempted.append(node);
+                return AVERROR(ENODEV);
+            });
+        QVERIFY(!opened);
+        QCOMPARE(dev, nullptr);
+        QCOMPARE(frames, nullptr);
+        QCOMPARE(attempted, expected);
+
+        // Single-GPU NVIDIA layout: vaapiRenderNodes() is empty and openVaapiFramesFromNodes
+        // never attempts any device (no default nullptr fallback).
+        QTemporaryDir nvidiaOnly;
+        QVERIFY(nvidiaOnly.isValid());
+        const QString nvDev = nvidiaOnly.filePath(QStringLiteral("dev/dri"));
+        const QString nvSys = nvidiaOnly.filePath(QStringLiteral("sys/class/drm"));
+        touchFile(nvDev + QStringLiteral("/renderD128"), {});
+        touchFile(nvSys + QStringLiteral("/renderD128/device/vendor"), "0x10de\n");
+        touchFile(nvSys + QStringLiteral("/renderD128/device/uevent"), "DRIVER=nvidia\n");
+        QVERIFY(vaapiRenderNodes(nvDev, nvSys, {}).isEmpty());
+        QStringList nvAttempted;
+        QVERIFY(!openVaapiFramesFromNodes(
+            vaapiRenderNodes(nvDev, nvSys, {}), QSize(320, 240), 4, dev, frames,
+            [&](AVBufferRef**, const QString& node) {
+                nvAttempted.append(node);
+                return AVERROR(ENODEV);
+            }));
+        QVERIFY(nvAttempted.isEmpty());
+
+        // Real env path: LIBVA_DRIVER_NAME=nvidia makes vaapiRenderNodes() empty,
+        // openVaapiFrames() fail immediately without touching libva, and FrameSkimmer
+        // decode cleanly without using VA-API.
+        const bool hadVa = qEnvironmentVariableIsSet("LIBVA_DRIVER_NAME");
+        const QByteArray oldVa = qgetenv("LIBVA_DRIVER_NAME");
+        qputenv("LIBVA_DRIVER_NAME", "nvidia");
+        auto restore = qScopeGuard([&] {
+            if (hadVa) qputenv("LIBVA_DRIVER_NAME", oldVa);
+            else qunsetenv("LIBVA_DRIVER_NAME");
+        });
+        QVERIFY(vaapiRenderNodes().isEmpty());
+        QVERIFY(!openVaapiFrames(QSize(320, 240), 4, dev, frames));
+        QCOMPARE(dev, nullptr);
+        QCOMPARE(frames, nullptr);
+        {
+            FrameSkimmer skimmer;
+            QSignalSpy ready(&skimmer, &FrameSkimmer::frameReady);
+            QSignalSpy failed(&skimmer, &FrameSkimmer::failed);
+            skimmer.open(clip_, {width, height});
+            const qint64 at = std::llround(45 * 1e6 / fps);
+            skimmer.request(at, {}, 64);
+            PUTGD_TRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, 10000);
+            QCOMPARE(failed.count(), 0);
+            QVERIFY2(!skimmer.decoder().endsWith(QLatin1String("/vaapi")), qPrintable(skimmer.decoder()));
         }
     }
 };
