@@ -115,8 +115,9 @@ check that matters:
 | `gui_tray` | `failuresStayBadgedUntilAcknowledged` | A failed upload losing its mark on the tray icon |
 
 It also brought back seven contrast-ratio checks from `gui_theme` as
-`gui_theme_contrast`. That test carries the CTest label `nightly`: it runs on
-pushes to `nightly` and not on pull requests. See [ci.md](../release/ci.md).
+`gui_theme_contrast`, labelled `nightly` so it ran on pushes to `nightly` and
+not on pull requests; [#2534](https://github.com/patrick-hudson/put.gd-desktop/pull/2534)
+later removed `gui_theme_contrast` in the [third round](#third-round).
 The rest of `gui_application`, `gui_tray` and `gui_theme` stays removed.
 
 The second round closed eight `flaky-test` issues. #1402
