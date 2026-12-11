@@ -317,7 +317,24 @@ public:
 protected:
  void paintEvent(QPaintEvent*)override{const auto area=contentsRect();auto laidOut=document(area.width());QPainter painter(this);painter.translate(area.topLeft());QAbstractTextDocumentLayout::PaintContext context;context.palette=palette();context.palette.setColor(QPalette::Text,palette().color(foregroundRole()));context.clip=QRectF(0,0,area.width(),area.height());laidOut->documentLayout()->draw(&painter,context);}
 private:
- std::unique_ptr<QTextDocument> document(int width)const{auto d=std::make_unique<QTextDocument>();d->setDocumentMargin(0);d->setDefaultFont(font());QTextOption option;option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);option.setAlignment(alignment());d->setDefaultTextOption(option);d->setPlainText(text());d->setTextWidth(qMax(1,width));return d;}
+ std::unique_ptr<QTextDocument> document(int width)const{
+  auto d=std::make_unique<QTextDocument>();
+  d->setDocumentMargin(0);
+  d->setDefaultFont(font());
+  QTextOption option;
+  option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+  option.setAlignment(alignment());
+  d->setDefaultTextOption(option);
+  // Qt treats a hyphen before digits as a minus sign. Give a timestamped
+  // filename break opportunities between fields, never inside a number.
+  // Only the painted copy changes, so clipboard and accessibility keep the name.
+  auto display=text();
+  if(Theme::silver()&&!display.contains(' ')&&display.contains('-'))
+   display.replace(QLatin1Char('-'),QStringLiteral("-\u200b"));
+  d->setPlainText(display);
+  d->setTextWidth(qMax(1,width));
+  return d;
+ }
 };
 // #2179: a page item's caption in the inspector, elided to two lines; the label keeps the whole text
 // (tooltip and accessible name), and line breaks in it are kept.
@@ -1680,13 +1697,15 @@ void HistoryWindow::updateFooterLayout(){
   failedShortcut_->setVisible(failed>0&&categories_->currentRow()!=5&&available>Ui::scaled(740));
  }
  if(tight())filtersToggle_->setToolButtonStyle(Qt::ToolButtonIconOnly);
+ // An extra shortcut must not push the whole toolbar onto a second line.
+ if(Theme::silver()&&tight())failedShortcut_->hide();
  const int required=180+controlWidth()+int(controls.size())*gap;
  const bool details=compact_&&detailsOpen_,selecting=selectionHeader()&&!details,wrap=!selecting&&required>available;auto* heading=findChild<QWidget*>("historyHeadingGroup");
  // The count note gives way before the heading takes a row of its own: it elides in what is left, never below
  // an ellipsis, and the whole heading group carries its text as a tooltip.
- const int ellipsis=heading->layout()->spacing()+count_->fontMetrics().horizontalAdvance(QChar(0x2026))+2;
+ const int ellipsis=docked?0:heading->layout()->spacing()+count_->fontMetrics().horizontalAdvance(QChar(0x2026))+2;
  count_->setVisible(!docked||(available>Ui::scaled(760)&&failedShortcut_->isHidden()));
- const bool headingRow=!selecting&&available<required+(Theme::silver()?heading->minimumSizeHint().width():heading_->minimumSizeHint().width())+ellipsis+space(Space::l),noteElides=!headingRow&&available<required+heading->minimumSizeHint().width()+space(Space::l);if(noteElides)count_->setMinimumWidth(ellipsis-heading->layout()->spacing());const int toolRow=headingRow&&!details?1:0;
+ const bool headingRow=!selecting&&available<required+(Theme::silver()?heading->minimumSizeHint().width():heading_->minimumSizeHint().width())+ellipsis+space(Space::l),noteElides=!headingRow&&available<required+heading->minimumSizeHint().width()+space(Space::l);if(noteElides&&!docked)count_->setMinimumWidth(ellipsis-heading->layout()->spacing());const int toolRow=headingRow&&!details?1:0;
  // A heading on its own row needs room for its text, rather than a control target.
  heading->setFixedHeight(headingRow?qMax(Ui::Metric::control,heading->layout()->totalMinimumSize().height()):Ui::scaled(Ui::Metric::control));
  while(auto* item=tools->takeAt(0))delete item;for(int i=0;i<7;++i)tools->setColumnStretch(i,0);
