@@ -235,10 +235,13 @@ requires an `activated` acknowledgement before execution and counts only once th
 worker reports `idle` while still alive. A call that a reused worker never
 acknowledged runs once more on a fresh worker if neither cancelled nor stopped by
 Quit. Workers asked to cancel, returning an uncertain failure, or failing a
-protocol check are not re-parked; signing out or clearing credentials evicts
-matching idle workers immediately and prevents pre-eviction in-flight workers
-from parking back; and ending the operation's last session synchronously shuts
-down and reaps its idle workers. Calls outside an upload operation (and setup,
+protocol check are not re-parked; Dropbox and Google Drive evict matching idle
+workers (and prevent pre-eviction in-flight workers from parking back) on sign-out
+and live-session clearing, Nextcloud and WebDAV do the same on sign-out, and B2
+and GCS bind each pooled worker to the active credential identity so a credential
+change retires mismatched idle workers while any kept worker exits when the
+operation's last session ends. Ending the operation's last session synchronously
+shuts down and reaps its idle workers. Calls outside an upload operation (and setup,
 sign-in/sign-out, folder creation, and Test connection) run one-shot (`--stdio`).
 `putgd-catbox-worker` performs the one request of a Catbox or Litterbox
 destination, `putgd-imgur-worker` drives the user's installed browser through
