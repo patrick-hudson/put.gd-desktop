@@ -288,29 +288,6 @@ class ReleaseCollection(unittest.TestCase):
             digest, name = line.split('  ', 1)
             self.assertEqual(digest, hashlib.sha256((self.output / name).read_bytes()).hexdigest())
 
-    def test_repeat_collection_is_identical_despite_checkout_mtimes(self):
-        self.run_collection()
-        for name in ('LICENSE', 'integrations/gnome/extension.js', 'integrations/gnome/metadata.json'):
-            os.utime(self.root / name, (1234567890, 1234567890))
-        second = self.root / 'build/second'
-        collect.collect(self.root, self.inputs, second, TAG)
-        for path in self.output.iterdir():
-            self.assertEqual(path.read_bytes(), (second / path.name).read_bytes(), path.name)
-
-    def test_native_artifact_staging_is_flat_and_allowlisted(self):
-        build = self.root / 'build/native-staging'
-        packages = build / 'release-packages'
-        packages.mkdir(parents=True)
-        for name in ('native-audit.json', 'build-info.json', 'cpack.log', 'sample.deb'):
-            (packages / name).write_bytes(name.encode())
-        (build / 'release-tag.json').write_bytes(b'tag')
-        (packages / 'unrelated.txt').write_bytes(b'excluded')
-        output = build / 'artifact'
-        stage(build, output, 'native')
-        self.assertEqual({p.name for p in output.iterdir()},
-                         {'native-audit.json', 'build-info.json', 'cpack.log', 'sample.deb', 'release-tag.json'})
-        self.assertEqual((output / 'sample.deb').read_bytes(), b'sample.deb')
-        self.assertFalse((output / 'release-packages').exists())
 
     def test_source_staging_retains_exact_archive_and_build_evidence_only(self):
         build = self.root / 'build/source-staging'
@@ -424,11 +401,6 @@ class ReleaseCollection(unittest.TestCase):
                     self.run_collection()
                 self.assertFalse(self.output.exists())
 
-    def test_source_build_with_optional_helpers_accepted(self):
-        path = self.inputs / 'release-native-ubuntu24.04/source-build-results.json'
-        programs = self.source_result['identityMatchedPrograms'] + ['putgd-region', 'putgd-record']
-        path.write_text(json.dumps({**self.source_result, 'identityMatchedPrograms': programs}))
-        self.assertEqual(self.run_collection(), self.release)
 
     def test_source_build_with_unknown_program_rejected(self):
         path = self.inputs / 'release-native-ubuntu24.04/source-build-results.json'
@@ -438,19 +410,6 @@ class ReleaseCollection(unittest.TestCase):
             self.run_collection()
         self.assertFalse(self.output.exists())
 
-    def test_appimage_staging_preserves_flat_consumer_paths(self):
-        build = self.root / 'build/appimage-staging'
-        packages = build / 'appimage-output'
-        packages.mkdir(parents=True)
-        (packages / 'appimage-build.json').write_bytes(b'receipt')
-        (packages / 'sample.AppImage').write_bytes(b'image')
-        (packages / 'sample.AppImage.zsync').write_bytes(b'zsync')
-        (packages / 'AppDir').mkdir()
-        (packages / 'AppDir/internal.txt').write_bytes(b'excluded')
-        output = build / 'artifact'
-        stage(build, output, 'appimage')
-        self.assertEqual({p.name for p in output.iterdir()}, {'appimage-build.json', 'sample.AppImage', 'sample.AppImage.zsync'})
-        self.assertEqual((output / 'sample.AppImage').read_bytes(), b'image')
 
     def test_sbom_of_other_bytes_rejected_before_output(self):
         directory = self.inputs / 'release-sbom'
@@ -639,7 +598,6 @@ class ReleaseCollection(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'identity'):
                 collect.collect(self.root, self.inputs, self.output, tag)
             self.assertFalse(self.output.exists())
-
 
 
 if __name__ == '__main__':

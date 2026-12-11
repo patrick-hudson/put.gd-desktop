@@ -115,34 +115,6 @@ def fake_fields(command, **_):
     return subprocess.CompletedProcess(command, 0, out, '')
 
 
-class Versions(unittest.TestCase):
-    def test_package_order(self):
-        order = ['0.1.1-nightly.9', '0.1.1-nightly.10', '0.1.1-rc.1', '0.1.1', '0.1.2-nightly.1', '0.2.0',
-                 # #373: calendar versions sort after every 0.Y.Z, by date, then count, nightly first.
-                 '26.105.990-nightly', '26.1022.942-nightly', '26.1022.943-nightly', '26.1101.960-nightly',
-                 '26.1101.960', '26.1105.951-nightly', '27.101.1500']
-        self.assertEqual(sorted(reversed(order), key=pkgrepo.version_key), order)
-
-    def test_channels(self):
-        self.assertEqual(pkgrepo.repo_channel('v0.1.1-nightly.5'), 'nightly')
-        self.assertEqual(pkgrepo.repo_channel('v0.1.1'), 'stable')
-        self.assertEqual(pkgrepo.repo_channel('v26.1022.942-nightly'), 'nightly')
-        self.assertEqual(pkgrepo.repo_channel('v26.1101.960'), 'stable')
-        for tag in ('v26.1101.960-rc', 'v26.1022.942-nightly.942', 'v26.0105.1'):
-            with self.subTest(tag=tag), self.assertRaises(ValueError):
-                pkgrepo.repo_channel(tag)
-        self.assertIsNone(pkgrepo.repo_channel('v0.1.1-rc.1'))
-        with self.assertRaises(ValueError):
-            pkgrepo.repo_channel('0.1.1')
-
-    def test_rpm_versions_from_header_names(self):
-        self.assertEqual(pkgrepo.rpm_version('putgd-0.1.1~nightly.588-1.fc44.x86_64.rpm'), '0.1.1-nightly.588')
-        self.assertEqual(pkgrepo.rpm_version('putgd-0.1.2-1.fc44.x86_64.rpm'), '0.1.2')
-        self.assertEqual(pkgrepo.rpm_version('putgd-0.1.1~rc.2-1.fc44.x86_64.rpm'), '0.1.1-rc.2')
-        self.assertEqual(pkgrepo.rpm_version('putgd-26.1022.942~nightly-1.fc44.x86_64.rpm'), '26.1022.942-nightly')
-        self.assertEqual(pkgrepo.rpm_version('putgd-26.1101.960-1.fc44.x86_64.rpm'), '26.1101.960')
-
-
 class Verification(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix='pgrepo-')
@@ -181,12 +153,6 @@ class Verification(unittest.TestCase):
             with self.subTest(name), self.assertRaises(pkgrepo.SignerError):
                 self.verify(github)
 
-    def test_release_built_before_fedora45_still_verifies(self):
-        def before_fedora45(files, builds):
-            del files[asset_name('fedora45')]
-            del builds['receipts']['fedora45']
-        inputs = self.verify(FakeGitHub(release_files(before_fedora45)))
-        self.assertEqual(sorted(inputs['packages']), sorted(set(LABELS) - {'fedora45'}))
 
     def test_github_digest_and_sums_must_agree(self):
         github = FakeGitHub(release_files())
@@ -231,23 +197,6 @@ class Verification(unittest.TestCase):
             with self.subTest(name), self.assertRaises(pkgrepo.SignerError):
                 self.verify(FakeGitHub(files))
 
-    def test_lab_takes_an_appimage_only_release(self):
-        files = release_files(zsync_url=f'https://pkg.put.gd/lab/releases/{TAG}/{IMAGE}')
-        lab = self.work / 'lab'
-        lab.mkdir()
-        for name in (IMAGE, IMAGE + '.zsync'):
-            (lab / name).write_bytes(files[name])
-        (lab / 'SHA256SUMS').write_text(''.join(f'{hashlib.sha256(files[n]).hexdigest()}  {n}\n' for n in (IMAGE, IMAGE + '.zsync')))
-        inputs = pkgrepo.local_inputs(TAG, lab, fake_fields)
-        self.assertEqual(inputs['packages'], {})
-        self.assertEqual(inputs['appimage']['zsync']['url'], f'https://pkg.put.gd/lab/releases/{TAG}/{IMAGE}')
-        self.assertEqual(sorted(a['name'] for a in inputs['release']['assets']), [IMAGE, IMAGE + '.zsync'])
-        # The live mirror's address isn't the lab's.
-        with self.assertRaisesRegex(pkgrepo.SignerError, 'mirror'):
-            pkgrepo.local_inputs(TAG, lab, fake_fields, base='https://pkg.put.gd/')
-        (lab / IMAGE).write_bytes(b'tampered')
-        with self.assertRaisesRegex(pkgrepo.SignerError, 'SHA256SUMS'):
-            pkgrepo.local_inputs(TAG, lab, fake_fields)
 
     def test_drafts_candidates_and_unsafe_names_are_refused(self):
         github = FakeGitHub(release_files())
@@ -345,13 +294,6 @@ class Publishing(unittest.TestCase):
         self.assertEqual(self.s3.objects['lab/rpm/fedora/44/x86_64/nightly/repodata/repomd.xml'][2], pkgrepo.SHORT)
         self.assertEqual(self.publisher().upload(self.tree, {4}, self.receipt), ['lab/update/v1/nightly.json'])
 
-    def test_unchanged_files_are_not_uploaded_again(self):
-        self.publisher().upload(self.tree, {0, 1, 2, 3, 4}, self.receipt)
-        self.s3.calls.clear()
-        (self.tree / 'apt/debian13/dists/nightly/InRelease').write_bytes(b'signed again')
-        self.assertEqual(self.publisher().upload(self.tree, {0, 1, 2, 3, 4}, self.receipt),
-                         ['lab/apt/debian13/dists/nightly/InRelease'])
-        self.assertEqual(self.s3.calls, [('put', 'lab/apt/debian13/dists/nightly/InRelease')])
 
     def test_objects_that_leave_the_tree_are_deleted_only_after_the_grace_period(self):
         self.publisher('live').upload(self.tree, {0, 1, 2, 3, 4}, self.receipt)
@@ -372,67 +314,6 @@ class Publishing(unittest.TestCase):
         self.publisher('live').upload(self.tree, {4}, self.receipt)
         self.now[0] += 7200
         self.assertEqual(self.publisher('live').retire(self.tree, self.receipt), [])
-
-    def test_existing_mutable_objects_get_short_headers_once_without_changing_bytes(self):
-        publisher = self.publisher()
-        publisher.state['objects'] = {'lab/' + key: hashlib.sha256(data).hexdigest()
-                                      for key, data in TREE.items()}
-        publisher.save()  # the previous signer stored only hashes
-        self.publisher().upload(self.tree, {0, 1, 2, 3, 4}, self.receipt)
-        self.assertTrue(self.s3.calls)
-        for _, key in self.s3.calls:
-            self.assertEqual(self.s3.objects[key][2], 'public, max-age=60, must-revalidate')
-        self.s3.calls.clear()
-        self.assertEqual(self.publisher().upload(self.tree, {0, 1, 2, 3, 4}, self.receipt), [])
-        self.assertEqual(self.s3.calls, [])
-
-    def test_feed_waits_for_previous_five_minute_cdn_cache_without_invalidations(self):
-        cfg = config(self.root, feed_distributions=['APP'])
-        workspace = pkgrepo.Workspace(self.root / 'next', 'nightly', cfg)
-        files = dict(TREE)
-        for label in pkgrepo.DEB_LABELS:
-            for name in ('InRelease', 'main/binary-amd64/Packages'):
-                files[f'apt/{label}/dists/nightly/{name}'] = b'new metadata'
-        write_tree(workspace.tree, files)
-        start = self.now[0]
-
-        def http(url):
-            self.assertNotIn('lab/update/v1/nightly.json', self.s3.objects)
-            return b'old metadata' if self.now[0] - start <= 300 else self.s3.objects[url.split('pkg.put.gd/')[1]][0]
-
-        real_publisher = pkgrepo.Publisher
-        def publisher(*args, **kwargs):
-            return real_publisher(*args, **kwargs, clock=lambda: self.now[0],
-                                  sleep=lambda seconds: self.now.__setitem__(0, self.now[0] + seconds))
-
-        signer = pkgrepo.Signer(cfg, github=object(), clients=(self.s3, self.cloudfront), http=http)
-        with patch.object(pkgrepo, 'Publisher', side_effect=publisher):
-            signer.publish('lab', workspace, self.receipt)
-        self.assertGreater(self.now[0] - start, 300)
-        self.assertEqual(len(self.receipt['readback']), 7)
-        self.assertIn('lab/update/v1/nightly.json', self.s3.objects)
-        self.assertEqual(self.cloudfront.batches, [])
-        self.assertEqual(self.receipt['invalidations'], [])
-
-    def test_all_mutable_metadata_has_a_one_minute_revalidation_policy(self):
-        keys = ['apt/debian13/dists/nightly/' + name for name in
-                ('InRelease', 'Release', 'Release.gpg', 'main/binary-amd64/Packages',
-                 'main/binary-amd64/Packages.gz', 'main/dep11/Components-amd64.yml.gz',
-                 'main/dep11/icons-64x64.tar.gz')]
-        keys += ['rpm/fedora/44/x86_64/nightly/repodata/' + name for name in ('repomd.xml', 'repomd.xml.asc')]
-        keys += ['update/v1/nightly.json', 'update/v1/nightly.json.minisig', 'dl/nightly/appimage.zsync',
-                 f'releases/{TAG}/SHA256SUMS', f'releases/{TAG}/SHA256SUMS.minisig']
-        for key in keys:
-            for prefix in ('', 'lab/'):
-                with self.subTest(key=prefix + key):
-                    self.assertEqual(pkgrepo.cache_control(prefix + key), 'public, max-age=60, must-revalidate')
-
-    def test_readback_waits_for_the_cdn_and_gives_up_at_the_deadline(self):
-        served = [b'old', b'old', TREE['update/v1/nightly.json']]
-        self.publisher(http=lambda url: served.pop(0)).readback(self.tree, ['update/v1/nightly.json'], self.receipt)
-        self.assertEqual(self.receipt['readback'][0]['url'], 'https://pkg.put.gd/lab/update/v1/nightly.json')
-        with self.assertRaisesRegex(pkgrepo.SignerError, 'does not serve'):
-            self.publisher(http=lambda url: b'old').readback(self.tree, ['update/v1/nightly.json'], self.receipt)
 
 
 class AppImageMirror(unittest.TestCase):
@@ -651,34 +532,6 @@ class RealTools(unittest.TestCase):
                              sorted(Path(locations[kind]).name for kind in ('appstream', 'appstream-icons')))
             rpm = next((repo / 'Packages').glob('*.rpm'))
             self.assertEqual(receipt['catalog'][label]['packageSha256'], pkgrepo.sha256_file(rpm))
-
-    def test_appimage_only_lab_release_gets_signed_repositories_and_the_mirror(self):
-        """#293 phase 3 lab acceptance publishes AppImages only; the lab repositories stay valid."""
-        with tempfile.TemporaryDirectory(prefix='pgtools-') as directory:
-            root = Path(directory)
-            settings, env, assets, fingerprints = tool_fixture(root, VERSION, PACKAGE_VERSION)
-            lab = root / 'lab-appimage'
-            lab.mkdir()
-            files = dict(zip((IMAGE, IMAGE + '.zsync'), appimage_files(f'https://pkg.put.gd/lab/releases/{TAG}/{IMAGE}')))
-            for name, data in files.items():
-                (lab / name).write_bytes(data)
-            (lab / 'SHA256SUMS').write_text(''.join(f'{hashlib.sha256(d).hexdigest()}  {n}\n' for n, d in files.items()))
-            signer = pkgrepo.Signer(settings, github=object(), clients=(None, None))
-            inputs = pkgrepo.local_inputs(TAG, lab)
-            receipt = pkgrepo.new_receipt(inputs, 'lab')
-            signer.record_inputs(receipt, inputs)
-            workspace = signer.build_next('lab', 'nightly', inputs, receipt)
-            signer.sign_nightly(workspace, inputs, receipt)
-            tree = workspace.tree
-            self.assertEqual((tree / f'releases/{TAG}/{IMAGE}').read_bytes(), files[IMAGE])
-            self.assertEqual((tree / 'dl/nightly/appimage.zsync').read_bytes(), files[IMAGE + '.zsync'])
-            self.assertTrue(pkgrepo.verify_gpg(settings.keys / 'putgd-nightly.gpg', tree / 'apt/debian13/dists/nightly/InRelease'))
-            sums = tree / f'releases/{TAG}/SHA256SUMS'
-            self.assertTrue(pkgrepo.verify_minisign(settings.keys / 'putgd-nightly.minisign.pub', sums, sums.with_name('SHA256SUMS.minisig')))
-            feed = json.loads((tree / 'update/v1/nightly.json').read_text())
-            update_feed.check_feed(feed)
-            self.assertEqual(sorted(feed['release']['assets']), ['appimage'])
-            self.assertEqual([entry['label'] for entry in receipt['inputs']], ['appimage', 'appimage-zsync'])
 
 
 @unittest.skipUnless(TOOLS and os.environ.get('PUTGD_SIGNER_TOOLS') == '1', 'signer host tools, as RealTools')

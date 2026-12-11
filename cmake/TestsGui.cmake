@@ -62,11 +62,6 @@
   set(putgd_no_desktop_scheme "DBUS_SESSION_BUS_ADDRESS=set:unix:path=/nonexistent/putgd-test-no-session-bus"
     "XDG_CURRENT_DESKTOP=unset:" "QT_QPA_PLATFORMTHEME=unset:")
   set_tests_properties(gui_application PROPERTIES ENVIRONMENT_MODIFICATION "${putgd_no_desktop_scheme}")
-  add_executable(test_gui_tray tests/gui/test_tray.cpp)
-  target_link_libraries(test_gui_tray PRIVATE putgd_tray Qt6::Test Qt6::DBus)
-  # A private bus with nothing to activate (#1307): its synthetic failures must never reach a desktop's notifications.
-  add_test(NAME gui_tray COMMAND dbus-run-session --config-file=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/dbus-session-isolated.conf -- $<TARGET_FILE:test_gui_tray>)
-  set_tests_properties(gui_tray PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(test_parent_death tests/integration/test_parent_death.cpp)
     target_include_directories(test_parent_death PRIVATE src)

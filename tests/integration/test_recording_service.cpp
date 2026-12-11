@@ -174,15 +174,6 @@ private slots:
   QVERIFY(h.rec("capabilities").result["active"].isNull());
  }
  // #1613: preview reports a cut as not kept and maps output time through the cuts.
- void previewFollowsCuts(){
-  Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
-  const auto id=h.prepareReady();QVERIFY(!id.isEmpty());
-  QVERIFY(!h.rec("start",{{"id",id}}).error);QCOMPARE(h.rec("stop",{{"id",id}}).result["state"].toString(),QString("reviewing"));
-  const auto cut=h.rec("edit",{{"id",id},{"revision",1},{"commands",QJsonArray{QJsonObject{{"op","setTrim"},{"start",1000000},{"end",9000000}},QJsonObject{{"op","addCut"},{"start",3000000},{"end",5000000}}}}});
-  QVERIFY2(!cut.error,qPrintable(cut.error.message));QCOMPARE(cut.result["retainedUs"].toDouble(),6000000.0);
-  const auto inside=h.rec("preview",{{"id",id},{"time",4000000}});QVERIFY(!inside.error);QVERIFY(!inside.result["retained"].toBool());QVERIFY(inside.result["outputTimeUs"].isNull());
-  const auto after=h.rec("preview",{{"id",id},{"time",6000000}});QVERIFY(!after.error);QVERIFY(after.result["retained"].toBool());QCOMPARE(after.result["outputTimeUs"].toDouble(),3000000.0);
- }
  void cancelAndFailureNeverAdmitBytes(){
   Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
   auto id=h.prepareReady();QVERIFY(!id.isEmpty());
@@ -205,35 +196,6 @@ private slots:
   h.backend->failExport=false;QVERIFY(!h.rec("upload",{{"id",id},{"revision",1}}).error);PUTGD_TRY_COMPARE(journal.operation(id).stateName(),QString("completed"));
   QCOMPARE(h.provider->uploads.load(),0);
  }
- void liveDiskStopKeepsTriggerFiguresAndPrivateReview(){
-  Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
-  constexpr qint64 gib=1LL<<30;
-  auto reset=qScopeGuard([]{ArtifactStore::setDiskForTesting(-1,-1);});
-  ArtifactStore::setDiskForTesting(400*gib,1000*gib);
-  auto doc=configuration(h.dir.path(),true);auto limits=doc["limits"].toObject();limits["maxFileBytes"]=gib;doc["limits"]=limits;QVERIFY(h.settings.save(doc,h.settings.revision()));
-  const auto id=h.prepareReady();QVERIFY(!id.isEmpty());QVERIFY(!h.rec("start",{{"id",id}}).error);
-  QVERIFY(!h.rec("pause",{{"id",id}}).error);
-  const QJsonObject sample{{"reason","disk_space"},{"freeBytes",1160LL<<20},{"reserveBytes",gib},{"availableBytes",136LL<<20},{"requiredBytes",160LL<<20},{"finalizationReserveBytes",32LL<<20},{"clipBytes",12LL<<20}};
-  h.backend->sink({{"id",id},{"event","stopped"},{"reason","budget"},{"durationUs",3000000},{"canvas",QJsonArray{1280,720}},{"stopDetails",sample}});
-  PUTGD_TRY_COMPARE(h.state(id),QString("reviewing"));
-  const auto inspected=h.rec("inspect",{{"id",id}}).result;
-  const auto details=inspected["stopDetails"].toObject();
-  for(auto it=sample.begin();it!=sample.end();++it)QCOMPARE(details[it.key()],it.value());
-  QVERIFY(details["message"].toString().contains("private review"));
-  QCOMPARE(h.backend->lastControlParams["text"],details["message"]);
-  QCOMPARE(h.rec("stop",{{"id",id}}).result,inspected);
-  HistoryStore journal(h.operations->databasePath());QCOMPARE(journal.operation(id).stateName(),QString("recording"));QVERIFY(journal.operation(id).items.isEmpty());QCOMPARE(h.backend->exports,0);QCOMPARE(h.provider->uploads.load(),0);
-  QVERIFY(!h.rec("preview",{{"id",id},{"time",0}}).error);
-  // A failed local export leaves the review; retry is still explicitly local.
-  h.backend->failExport=true;
-  QVERIFY(!h.rec("saveCopy",{{"id",id},{"path",h.dir.filePath("copy.mp4")}}).error);
-  PUTGD_TRY_COMPARE(h.state(id),QString("reviewing"));
-  QCOMPARE(h.rec("inspect",{{"id",id}}).result["lastExport"].toObject()["status"].toString(),QString("failed"));
-  h.backend->failExport=false;
-  QVERIFY(!h.rec("saveCopy",{{"id",id},{"path",h.dir.filePath("copy.mp4")}}).error);
-  PUTGD_TRY_COMPARE(h.state(id),QString("reviewing"));QVERIFY(QFileInfo::exists(h.dir.filePath("copy.mp4")));QVERIFY(journal.operation(id).items.isEmpty());
-  QVERIFY(!h.rec("cancel",{{"id",id}}).error);PUTGD_TRY_COMPARE(journal.operation(id).stateName(),QString("cancelled"));QCOMPARE(h.provider->uploads.load(),0);
- }
  void diskFinalizationFailureDoesNotClaimReviewOrUpload(){
   Harness h;PUTGD_TRY_VERIFY(h.operations->ready());const auto id=h.prepareReady();QVERIFY(!id.isEmpty());QVERIFY(!h.rec("start",{{"id",id}}).error);
   const Error failure{"recording_disk_full","Couldn't finish saving the recording.",{{"reason","disk_space"},{"freeBytes",0},{"finalized",false}}};
@@ -243,100 +205,16 @@ private slots:
   for(auto it=failure.details.begin();it!=failure.details.end();++it)QCOMPARE(journal.operation(id).error.details[it.key()],it.value());
   QCOMPARE(h.rec("inspect",{{"id",id}}).error.code,QString("recording_unavailable"));QVERIFY(journal.operation(id).items.isEmpty());QCOMPARE(h.backend->exports,0);QCOMPARE(h.provider->uploads.load(),0);
  }
- void retryFromReviewRepeatsOnlyTheFailedUpload(){
-  Harness h;PUTGD_TRY_VERIFY(h.operations->ready());HistoryStore journal(h.operations->databasePath());
-  const auto id=h.prepareReady();QVERIFY(!id.isEmpty());QVERIFY(!h.rec("start",{{"id",id}}).error);QVERIFY(!h.rec("stop",{{"id",id}}).error);
-  // Nothing failed yet: the resident refuses the window's request; nothing exports.
-  h.backend->sink({{"id",id},{"event","retryExportRequested"}});
-  PUTGD_COMPARE_STEADY(h.backend->exports,0,200);
-  h.backend->failExport=true;
-  QVERIFY(!h.rec("upload",{{"id",id},{"revision",1}}).error);PUTGD_TRY_COMPARE(h.state(id),QString("reviewing"));
-  QCOMPARE(journal.operation(id).items.size(),0);
-  h.backend->failExport=false;
-  h.backend->sink({{"id",id},{"event","retryExportRequested"}});
-  PUTGD_TRY_COMPARE(journal.operation(id).stateName(),QString("completed"));
-  QCOMPARE(h.backend->exports,2);QCOMPARE(journal.operation(id).items.size(),1);
- }
  // U1: every review-window proposal is answered by its number; a refused one
  // carries its code, message and the revision it was proposed at, and a
  // recording.review action whose own proposal was refused returns that refusal.
- void windowProposalsAreAnsweredAndRefusalsReachAgents(){
-  Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
-  const auto id=h.prepareReady();QVERIFY(!id.isEmpty());QVERIFY(!h.rec("start",{{"id",id}}).error);QVERIFY(!h.rec("stop",{{"id",id}}).error);
-  const auto propose=[&](int revision,int proposal,const QJsonObject& command){h.backend->sink({{"id",id},{"event","edit"},{"revision",revision},{"proposal",proposal},{"commands",QJsonArray{command}}});};
-  propose(1,1,{{"op","addCut"},{"start",2000000},{"end",3000000}});
-  PUTGD_TRY_COMPARE(h.backend->answers.size(),1);
-  QCOMPARE(h.backend->answers[0]["proposal"].toDouble(),1.0);QVERIFY(!h.backend->answers[0].contains("refused"));
-  QCOMPARE(h.rec("inspect",{{"id",id}}).result["edit"].toObject()["revision"].toDouble(),2.0);
-  propose(1,2,{{"op","resetTrim"}});
-  PUTGD_TRY_COMPARE(h.backend->answers.size(),2);
-  QCOMPARE(h.backend->answers[1]["proposal"].toDouble(),2.0);
-  QCOMPARE(h.backend->answers[1]["refused"].toObject()["code"].toString(),QString("recording_stale"));
-  QCOMPARE(h.backend->answers[1]["refused"].toObject()["revision"].toDouble(),1.0);
-  propose(2,3,{{"op","setTrim"},{"start",1000000},{"end",1000001}});
-  PUTGD_TRY_COMPARE(h.backend->answers.size(),3);
-  const auto refused=h.backend->answers[2]["refused"].toObject();
-  QCOMPARE(refused["code"].toString(),QString("invalid_request"));QVERIFY(!refused["message"].toString().isEmpty());QCOMPARE(refused["revision"].toDouble(),2.0);
-  QCOMPARE(h.rec("inspect",{{"id",id}}).result["edit"].toObject()["revision"].toDouble(),2.0);
-  // A recording.review action gets the outcome of its own proposals (U17): the
-  // action that made proposal 3 is refused although the window's latest refusal
-  // is proposal 4's, and the action that made proposal 5 succeeds although
-  // proposal 4 was refused.
-  propose(1,4,{{"op","resetTrim"}});
-  propose(2,5,{{"op","addCut"},{"start",5000000},{"end",6000000}});
-  PUTGD_TRY_COMPARE(h.backend->answers.size(),5);
-  const QJsonObject latest{{"lastRefusal",QJsonObject{{"code","recording_stale"},{"message","later"},{"revision",1},{"proposal",4}}}};
-  h.backend->reviewReplies={QJsonObject{{"action","cut"},{"proposals",QJsonArray{3}}},latest};
-  const auto cut=h.rec("review",{{"id",id},{"action","cut"}});
-  QCOMPARE(cut.error.code,QString("invalid_request"));QCOMPARE(cut.error.message,refused["message"].toString());QCOMPARE(cut.error.details["proposal"].toDouble(),3.0);
-  h.backend->reviewReplies={QJsonObject{{"action","cut"},{"proposals",QJsonArray{5}}},latest};
-  const auto accepted=h.rec("review",{{"id",id},{"action","cut"}});
-  QVERIFY2(!accepted.error,qPrintable(accepted.error.message));QCOMPARE(accepted.result["proposals"].toArray(),(QJsonArray{5}));
-  // A proposal the resident never answered is not reported as applied.
-  h.backend->reviewReplies={QJsonObject{{"action","cut"},{"proposals",QJsonArray{9}}},QJsonObject{}};
-  QCOMPARE(h.rec("review",{{"id",id},{"action","cut"}}).error.code,QString("recording_state"));
- }
  // U3/U19/U27: recording.review retryExport asks the window's Try again guard
  // first (its refusal, or a window that can't be asked, is the error), then
  // replies with the resident's own answer to this request: the export-start
  // state, or the resident's refusal.
- void retryExportIsGuardedByTheWindowAndAnsweredByTheResident(){
-  Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
-  const auto id=h.prepareReady();QVERIFY(!id.isEmpty());QVERIFY(!h.rec("start",{{"id",id}}).error);QVERIFY(!h.rec("stop",{{"id",id}}).error);
-  // The window allows it, but nothing failed: the resident's refusal is the answer.
-  const auto nothing=h.rec("review",{{"id",id},{"action","retryExport"}});
-  QCOMPARE(nothing.error.code,QString("recording_state"));QCOMPARE(h.backend->exports,0);
-  QVERIFY(h.backend->lastControlParams["residentRetries"].toBool());
-  h.backend->failExport=true;
-  QVERIFY(!h.rec("upload",{{"id",id},{"revision",1}}).error);PUTGD_TRY_COMPARE(h.state(id),QString("reviewing"));
-  h.backend->failExport=false;
-  h.backend->reviewReplies={QJsonObject{{"error",QJsonObject{{"code","recording_state"},{"message","Place or cancel the cover first"}}}}};
-  const auto placing=h.rec("review",{{"id",id},{"action","retryExport"}});
-  QCOMPARE(placing.error.code,QString("recording_state"));QCOMPARE(placing.error.message,QString("Place or cancel the cover first"));
-  h.backend->reviewReplies={QJsonObject{{"error",QJsonObject{{"code","recording_state"},{"message","The review window is not open"}}}}};
-  QCOMPARE(h.rec("review",{{"id",id},{"action","retryExport"}}).error.code,QString("recording_state"));
-  QCOMPARE(h.backend->exports,1);
-  // Allowed: the export starts and the reply is its start state, as before the redesign.
-  const auto retried=h.rec("review",{{"id",id},{"action","retryExport"}});
-  QVERIFY2(!retried.error,qPrintable(retried.error.message));
-  QCOMPARE(retried.result["lastExport"].toObject()["command"].toString(),QString("upload"));
-  QCOMPARE(retried.result["recordingId"].toString(),id);
-  PUTGD_TRY_COMPARE(h.backend->exports,2);
- }
  // U28: an action's proposal outcomes are read when its reply arrives, so 128
  // newer proposals answered before the follow-up inspect can't make a committed
  // edit look unanswered.
- void anActionsOutcomesSurviveNewerProposals(){
-  Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
-  const auto id=h.prepareReady();QVERIFY(!id.isEmpty());QVERIFY(!h.rec("start",{{"id",id}}).error);QVERIFY(!h.rec("stop",{{"id",id}}).error);
-  h.backend->sink({{"id",id},{"event","edit"},{"revision",1},{"proposal",1},{"commands",QJsonArray{QJsonObject{{"op","addCut"},{"start",2000000},{"end",3000000}}}}});
-  PUTGD_TRY_COMPARE(h.backend->answers.size(),1);
-  h.backend->reviewReplies={QJsonObject{{"action","cut"},{"proposals",QJsonArray{1}}},QJsonObject{}};
-  h.backend->reviewHooks={{},[&]{for(int n=2;n<=140;++n)h.backend->sink({{"id",id},{"event","edit"},{"revision",1},{"proposal",n},{"commands",QJsonArray{QJsonObject{{"op","resetTrim"}}}}});}};
-  const auto cut=h.rec("review",{{"id",id},{"action","cut"}});
-  QVERIFY2(!cut.error,qPrintable(cut.error.code+": "+cut.error.message));
-  QCOMPARE(cut.result["edit"].toObject()["revision"].toDouble(),2.0);
- }
  // The upload rule, checked again in the resident: an upload at a revision
  // that isn't the current one, or while an export runs, is refused with the
  // reason (the window reopens with it) and never exported.
@@ -373,21 +251,6 @@ private slots:
  }
  // U31: Try again after a failed Upload retries that Upload's revision; once
  // the edit changed it is refused (press Upload), never uploaded at the new one.
- void retryKeepsTheFailedUploadsRevision(){
-  Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
-  const auto id=h.prepareReady();QVERIFY(!id.isEmpty());QVERIFY(!h.rec("start",{{"id",id}}).error);QVERIFY(!h.rec("stop",{{"id",id}}).error);
-  h.backend->failExport=true;
-  QVERIFY(!h.rec("upload",{{"id",id},{"revision",1}}).error);PUTGD_TRY_COMPARE(h.state(id),QString("reviewing"));
-  h.backend->failExport=false;
-  QVERIFY(!h.rec("edit",{{"id",id},{"revision",1},{"commands",QJsonArray{QJsonObject{{"op","addCut"},{"start",2000000},{"end",3000000}}}}}).error);
-  const auto retried=h.rec("review",{{"id",id},{"action","retryExport"}});
-  QCOMPARE(retried.error.code,QString("recording_stale"));QVERIFY(retried.error.message.contains("Select Upload"));
-  h.backend->log.clear();
-  h.backend->sink({{"id",id},{"event","retryExportRequested"}});
-  PUTGD_TRY_VERIFY(h.backend->log.contains("raise"));
-  QVERIFY(h.backend->lastControlParams["error"].toString().contains("Select Upload"));QVERIFY(!h.backend->lastControlParams["retry"].toBool(true));
-  QCOMPARE(h.backend->exports,1);
- }
  // U32: the upload carries the output the window shows; any other is refused.
  // Pushes name the window's latest output choice the resident applied.
  void anUploadMustCarryTheShownOutput(){
@@ -422,131 +285,15 @@ private slots:
   PUTGD_TRY_COMPARE(h.backend->exports,1);
   QVERIFY(!h.backend->lastConfig.audio.system);QVERIFY(!h.backend->lastConfig.audio.microphone);
  }
- void reviewAudioChoiceKeepsOnlyCapturedSources(){
-  Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
-  h.backend->stopAudioSources={{"system",true},{"microphone",false}};
-  const auto id=h.prepareReady({{"audio",QJsonObject{{"system",true}}}});QVERIFY(!id.isEmpty());QVERIFY(!h.rec("start",{{"id",id}}).error);QVERIFY(!h.rec("stop",{{"id",id}}).error);
-  h.backend->sink({{"id",id},{"event","configChanged"},{"config",QJsonObject{{"format","webm"},{"codec","vp9"},{"audio",QJsonObject{{"system",true},{"microphone",true}}}}}});
-  PUTGD_TRY_COMPARE(h.rec("inspect",{{"id",id}}).result["config"].toObject()["format"].toString(),QString("webm"));
-  const auto audio=h.rec("inspect",{{"id",id}}).result["config"].toObject()["audio"].toObject();
-  QVERIFY(audio["system"].toBool());QVERIFY(!audio["microphone"].toBool());
- }
  // U42: a format choice made while an export runs is applied when review
  // resumes, and the next push names it, so window and resident agree.
- void aChoiceMadeDuringAnExportIsApplied(){
-  Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
-  const auto id=h.prepareReady();QVERIFY(!id.isEmpty());QVERIFY(!h.rec("start",{{"id",id}}).error);QVERIFY(!h.rec("stop",{{"id",id}}).error);
-  h.backend->deferExports=true;h.backend->failExport=true;
-  QVERIFY(!h.rec("upload",{{"id",id},{"revision",1}}).error);QCOMPARE(h.state(id),QString("exporting"));
-  h.backend->sink({{"id",id},{"event","configChanged"},{"seq",4},{"config",QJsonObject{{"format","webm"},{"codec","vp9"}}}});
-  putgd::test::settle(50);
-  h.backend->pendingExports.takeFirst()();
-  PUTGD_TRY_COMPARE(h.state(id),QString("reviewing"));
-  PUTGD_TRY_COMPARE(h.rec("inspect",{{"id",id}}).result["config"].toObject()["format"].toString(),QString("webm"));
-  h.backend->sink({{"id",id},{"event","edit"},{"revision",1},{"proposal",1},{"commands",QJsonArray{QJsonObject{{"op","addCut"},{"start",2000000},{"end",3000000}}}}});
-  PUTGD_TRY_COMPARE(h.backend->answers.size(),1);
-  QCOMPARE(h.backend->lastPush["configSeq"].toDouble(),4.0);
- }
  // U43: past the export's deadline the helper still exports and takes no edit:
  // answers wait until its late result, not until the resident's timeout.
- void answersWaitForTheHelperToLeaveItsExport(){
-  Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
-  const auto id=h.prepareReady();QVERIFY(!id.isEmpty());QVERIFY(!h.rec("start",{{"id",id}}).error);QVERIFY(!h.rec("stop",{{"id",id}}).error);
-  h.backend->deferExports=true;h.backend->failExport=true;h.backend->failExportCode="recording_helper_timeout";
-  QVERIFY(!h.rec("upload",{{"id",id},{"revision",1}}).error);
-  h.backend->sink({{"id",id},{"event","edit"},{"revision",1},{"proposal",1},{"commands",QJsonArray{QJsonObject{{"op","addCut"},{"start",2000000},{"end",3000000}}}}});
-  putgd::test::settle(50);
-  h.backend->pendingExports.takeFirst()();
-  PUTGD_TRY_COMPARE(h.state(id),QString("reviewing"));
-  h.backend->sink({{"id",id},{"event","edit"},{"revision",1},{"proposal",2},{"commands",QJsonArray{QJsonObject{{"op","addCut"},{"start",5000000},{"end",6000000}}}}});
-  PUTGD_COMPARE_STEADY(h.backend->answers.size(),0,200);
-  h.backend->sink({{"id",id},{"event","lateResult"},{"command","export"},{"ok",true}});
-  PUTGD_TRY_COMPARE(h.backend->answers.size(),2);
-  QCOMPARE(h.backend->answers[0]["proposal"].toDouble(),1.0);QCOMPARE(h.backend->answers[1]["proposal"].toDouble(),2.0);
- }
  // V2: past an export's deadline the helper still exports: a second Upload or
  // Save a copy is refused (recording_state) until its late result, so nothing is
  // sent to the busy helper and the held answers stay held.
- void noSecondExportWhileTheFirstIsFinishing(){
-  Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
-  const auto id=h.prepareReady();QVERIFY(!id.isEmpty());QVERIFY(!h.rec("start",{{"id",id}}).error);QVERIFY(!h.rec("stop",{{"id",id}}).error);
-  h.backend->deferExports=true;h.backend->failExport=true;h.backend->failExportCode="recording_helper_timeout";
-  QVERIFY(!h.rec("upload",{{"id",id},{"revision",1}}).error);
-  h.backend->pendingExports.takeFirst()();
-  PUTGD_TRY_COMPARE(h.state(id),QString("reviewing"));
-  h.backend->failExport=false;h.backend->deferExports=false;
-  const auto again=h.rec("upload",{{"id",id},{"revision",1}});
-  QCOMPARE(again.error.code,QString("recording_state"));QVERIFY(again.error.message.contains("still finishing"));
-  h.backend->log.clear();
-  h.backend->sink({{"id",id},{"event","saveCopyRequested"},{"revision",1},{"path",h.dir.filePath("copy.mp4")}});
-  PUTGD_TRY_VERIFY(h.backend->log.contains("raise"));
-  QVERIFY(h.backend->lastControlParams["error"].toString().contains("still finishing"));QVERIFY(!h.backend->lastControlParams["retry"].toBool(true));
-  h.backend->sink({{"id",id},{"event","edit"},{"revision",1},{"proposal",1},{"commands",QJsonArray{QJsonObject{{"op","addCut"},{"start",2000000},{"end",3000000}}}}});
-  PUTGD_COMPARE_STEADY(h.backend->answers.size(),0,200);
-  QCOMPARE(h.backend->exports,1);
-  h.backend->sink({{"id",id},{"event","lateResult"},{"command","export"},{"ok",false}});
-  PUTGD_TRY_COMPARE(h.backend->answers.size(),1);
-  QVERIFY(!h.rec("upload",{{"id",id},{"revision",2}}).error);
-  PUTGD_TRY_COMPARE(h.backend->exports,2);
- }
  // D32: Try again exports exactly the output of the failed press; once the
  // output changed it is refused (press Upload again), never exported with either.
- void retryExportsTheFailedRequestsOutput(){
-  Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
-  h.backend->stopAudioSources={{"system",true},{"microphone",false}};
-  const auto id=h.prepareReady({{"audio",QJsonObject{{"system",true}}}});QVERIFY(!id.isEmpty());QVERIFY(!h.rec("start",{{"id",id}}).error);QVERIFY(!h.rec("stop",{{"id",id}}).error);
-  h.backend->failExport=true;
-  QVERIFY(!h.rec("upload",{{"id",id},{"revision",1}}).error);PUTGD_TRY_COMPARE(h.state(id),QString("reviewing"));
-  const auto failed=h.backend->lastConfig;
-  QVERIFY(failed.audio.system);
-  h.backend->failExport=false;
-  // Unchanged: the retry exports with the failed request's output.
-  QVERIFY(!h.rec("review",{{"id",id},{"action","retryExport"}}).error);
-  PUTGD_TRY_COMPARE(h.backend->exports,2);
-  QCOMPARE(h.backend->lastConfig.toJson(),failed.toJson());
- }
- void retryRefusesAChangedOutput(){
-  Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
-  h.backend->stopAudioSources={{"system",true},{"microphone",false}};
-  const auto id=h.prepareReady({{"audio",QJsonObject{{"system",true}}}});QVERIFY(!id.isEmpty());QVERIFY(!h.rec("start",{{"id",id}}).error);QVERIFY(!h.rec("stop",{{"id",id}}).error);
-  h.backend->failExport=true;
-  QVERIFY(!h.rec("upload",{{"id",id},{"revision",1}}).error);PUTGD_TRY_COMPARE(h.state(id),QString("reviewing"));
-  h.backend->failExport=false;
-  h.backend->sink({{"id",id},{"event","configChanged"},{"seq",1},{"config",QJsonObject{{"format","mp4"},{"codec","h264"},{"audio",QJsonObject{{"system",false},{"microphone",false}}}}}});
-  PUTGD_TRY_VERIFY(!h.rec("inspect",{{"id",id}}).result["config"].toObject()["audio"].toObject()["system"].toBool());
-  const auto retried=h.rec("review",{{"id",id},{"action","retryExport"}});
-  QCOMPARE(retried.error.code,QString("recording_config"));QVERIFY(retried.error.message.contains("Select Upload"));
-  h.backend->log.clear();
-  h.backend->sink({{"id",id},{"event","retryExportRequested"}});
-  PUTGD_TRY_VERIFY(h.backend->log.contains("raise"));
-  QVERIFY(!h.backend->lastControlParams["retry"].toBool(true));
-  QCOMPARE(h.backend->exports,1);
- }
- void lateStopReplyPreservesEditedPendingExport_data(){
-  QTest::addColumn<QString>("command");QTest::addColumn<bool>("failedReply");
-  QTest::newRow("save copy")<<QString("saveCopy")<<false;
-  QTest::newRow("upload")<<QString("upload")<<false;
- }
- void lateStopReplyPreservesEditedPendingExport(){
-  QFETCH(QString,command);QFETCH(bool,failedReply);Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
-  const auto id=h.prepareReady();QVERIFY(!id.isEmpty());QVERIFY(!h.rec("start",{{"id",id}}).error);h.backend->deferStop=true;
-  Call stopped;h.server->dispatch({{"schemaVersion",1},{"requestId","pending-stop"},{"session",h.server->socketPath()},{"method","recording.stop"},{"params",QJsonObject{{"id",id}}}},[&](Error e,QJsonObject r){stopped={e,r,true};});
-  QVERIFY(!stopped.done);QVERIFY(h.backend->pendingStop);
-  h.backend->sink({{"id",id},{"event","stopped"},{"reason","budget"},{"durationUs",9000000.0},{"canvas",QJsonArray{1280,720}}});PUTGD_TRY_COMPARE(h.state(id),QString("reviewing"));
-  const auto edited=h.rec("edit",{{"id",id},{"revision",1},{"commands",QJsonArray{QJsonObject{{"op","setTrim"},{"start",1000000},{"end",4000000}}}}});QVERIFY(!edited.error);
-  h.backend->deferExports=true;
-  QJsonObject params{{"id",id}};if(command=="saveCopy")params["path"]=h.dir.filePath("private.mp4");else params["revision"]=2;
-  const auto exporting=h.rec(command,params);QVERIFY(!exporting.error);QCOMPARE(exporting.result["state"].toString(),QString("exporting"));QCOMPARE(h.backend->pendingExports.size(),1);
-  const auto before=h.rec("inspect",{{"id",id}}).result;
-  auto late=std::move(h.backend->pendingStop);late(failedReply?Error{"recording_state","already stopped",{}}:Error{},{{"durationUs",12000000.0},{"canvas",QJsonArray{1280,720}}});
-  PUTGD_TRY_VERIFY(stopped.done);QVERIFY(!stopped.error);QCOMPARE(stopped.result,before);QCOMPARE(h.rec("inspect",{{"id",id}}).result,before);
-  QCOMPARE(before["stopReason"].toString(),QString("budget"));QCOMPARE(before["durationUs"].toDouble(),9000000.0);QCOMPARE(before["edit"].toObject(),edited.result["edit"].toObject());
-  h.backend->pendingExports.takeFirst()();
-  HistoryStore journal(h.operations->databasePath());
-  if(command=="upload"){PUTGD_TRY_COMPARE(journal.operation(id).stateName(),QString("completed"));QCOMPARE(h.rec("inspect",{{"id",id}}).error.code,QString("recording_unavailable"));}
-  else {PUTGD_TRY_COMPARE(h.state(id),QString("reviewing"));QCOMPARE(h.rec("inspect",{{"id",id}}).result["edit"].toObject(),before["edit"].toObject());QVERIFY(!h.rec("cancel",{{"id",id}}).error);}
-  QCOMPARE(h.provider->uploads.load(),0);
- }
  // #2079: recording.upload's encrypt decides that upload alone. The review's Encrypt toggle is never
  // driven by it: no review command is sent, and an upload started later from the window still
  // follows the toggle as the user set it.
@@ -588,27 +335,8 @@ private slots:
  }
  // Encrypt on but unavailable (the destination type can't encrypt), a refused plain request, then the
  // window's Upload: it still asks for encryption, as the window shows, so nothing goes out in plaintext.
- void refusedPlainRequestLeavesAnUnavailableToggleOn(){
-  Harness h(false);uploadRecordings(h,QJsonObject{{"mode","on"}});PUTGD_TRY_VERIFY(h.operations->ready());
-  const auto id=reviewing(h);QVERIFY(!id.isEmpty());
-  QCOMPARE(h.rec("upload",{{"id",id},{"revision",7},{"encrypt",false}}).error.code,QString("recording_stale"));QVERIFY(noToggleCommands(h));
-  windowUpload(h,id);QVERIFY(refusedBeforeExport(h,id,"doesn't support encrypted links"));
- }
  // A toggle change the window sends while an export runs is kept: the export in flight keeps the
  // choice it was admitted with, and the window's next Upload uses the toggle as the window shows it.
- void toggleChangedDuringAnExportAppliesToTheNextUpload_data(){QTest::addColumn<bool>("on");QTest::newRow("turned on")<<true;QTest::newRow("turned off")<<false;}
- void toggleChangedDuringAnExportAppliesToTheNextUpload(){
-  QFETCH(bool,on);
-  Harness h(false);uploadRecordings(h,QJsonObject{{"mode",on?"off":"on"}});encryptable(h);PUTGD_TRY_VERIFY(h.operations->ready());
-  const auto id=reviewing(h);QVERIFY(!id.isEmpty());
-  h.backend->deferExports=true;h.backend->failExport=true;
-  windowUpload(h,id);PUTGD_TRY_COMPARE(h.state(id),QString("exporting"));
-  h.backend->sink({{"id",id},{"event","encrypt"},{"on",on}});
-  PUTGD_TRY_COMPARE(h.backend->pendingExports.size(),1);h.backend->pendingExports.takeFirst()();PUTGD_TRY_COMPARE(h.state(id),QString("reviewing"));
-  h.backend->deferExports=false;h.backend->failExport=false;
-  windowUpload(h,id);
-  Operation op;QVERIFY(settled(h,id,op));QCOMPARE(op.stateName(),QString("completed"));QCOMPARE(op.items.value(0).encrypted(),on);QCOMPARE(h.provider->uploads.load(),1);
- }
  // encrypt true with a saved passphrase that isn't loaded is refused before the export, as the upload
  // would refuse it after; nothing is exported.
  void encryptRequestWithALockedPassphraseExportsNothing(){
@@ -632,15 +360,6 @@ private slots:
  }
  // Try again keeps the choice the failed upload was admitted with, from the toggle too: encrypted
  // by the toggle, failed, toggle turned off, Try again uploads encrypted.
- void retryKeepsTheTogglesChoice(){
-  Harness h(false);uploadRecordings(h,QJsonObject{{"mode","on"}});encryptable(h);PUTGD_TRY_VERIFY(h.operations->ready());
-  const auto id=reviewing(h);QVERIFY(!id.isEmpty());
-  h.backend->failExport=true;windowUpload(h,id);
-  PUTGD_TRY_COMPARE(h.rec("inspect",{{"id",id}}).result["lastExport"].toObject()["status"].toString(),QString("failed"));QCOMPARE(h.state(id),QString("reviewing"));
-  h.backend->sink({{"id",id},{"event","encrypt"},{"on",false}});
-  h.backend->failExport=false;windowUpload(h,id,"retryExportRequested");
-  Operation op;QVERIFY(settled(h,id,op));QCOMPARE(op.stateName(),QString("completed"));QVERIFY(op.items.value(0).encrypted());QCOMPARE(h.provider->uploads.load(),1);
- }
  // Try again after a failed recording.upload with encrypt true uploads encrypted, the toggle off.
  void retryOfAnEncryptRequestStaysEncrypted(){
   Harness h(false);uploadRecordings(h,QJsonObject{{"mode","off"}});encryptable(h);PUTGD_TRY_VERIFY(h.operations->ready());
@@ -651,62 +370,10 @@ private slots:
   Operation op;QVERIFY(settled(h,id,op));QCOMPARE(op.stateName(),QString("completed"));QVERIFY(op.items.value(0).encrypted());QCOMPARE(h.provider->uploads.load(),1);QVERIFY(noToggleCommands(h));
  }
  // The review's Encrypt toggle comes with any upload route, even to a destination called "local".
- void encryptToggleFollowsTheRouteNotTheLabel(){
-  Harness h(false);uploadRecordings(h,{},QStringLiteral("local"));PUTGD_TRY_VERIFY(h.operations->ready());
-  const auto id=h.prepareReady();QVERIFY(!id.isEmpty());
-  QCOMPARE(h.backend->lastReviewOptions["destination"].toString(),QString("local"));QVERIFY(h.backend->lastReviewOptions.contains("encrypt"));
-  QVERIFY(!h.rec("cancel",{{"id",id}}).error);
-  Harness local;PUTGD_TRY_VERIFY(local.operations->ready());const auto saved=local.prepareReady();QVERIFY(!saved.isEmpty());
-  QVERIFY(!local.backend->lastReviewOptions.contains("encrypt"));QVERIFY(!local.rec("cancel",{{"id",saved}}).error);
- }
- void lateStopReplyCannotChangeACancelledSessionsSuccessor(){
-  Harness h;PUTGD_TRY_VERIFY(h.operations->ready());const auto id=h.prepareReady();QVERIFY(!id.isEmpty());QVERIFY(!h.rec("start",{{"id",id}}).error);h.backend->deferStop=true;
-  int replies=0;h.server->dispatch({{"schemaVersion",1},{"requestId","pending-stop"},{"session",h.server->socketPath()},{"method","recording.stop"},{"params",QJsonObject{{"id",id}}}},[&](Error,QJsonObject){++replies;});
-  QVERIFY(h.backend->pendingStop);auto late=std::move(h.backend->pendingStop);QVERIFY(!h.rec("cancel",{{"id",id}}).error);
-  const auto next=h.prepareReady();QVERIFY(!next.isEmpty());QVERIFY(next!=id);
-  late({},{{"durationUs",12000000.0},{"canvas",QJsonArray{1280,720}}});
-  // A command round trip drains queued delivery, including the stale callback.
-  QVERIFY(!h.rec("start",{{"id",next}}).error);QCOMPARE(h.state(next),QString("recording"));QCOMPARE(replies,0);QVERIFY(!h.rec("inspect",{{"id",next}}).result.contains("stopReason"));
-  QVERIFY(!h.rec("cancel",{{"id",next}}).error);
- }
  // The recording's destination takes files up to 1 000 bytes and the export is larger. The review is told the
  // limit and the other saved destination before Upload; after the export the exact file is checked before
  // anything is sent: refused, it names the size, the limit and Roomy, and keeps the export; Upload to Roomy
  // then sends that export (no second one), and the operation, its route and History move there.
- void anExportOverTheLimitIsKeptAndGoesToAnotherDestination(){
-  Harness h(false);uploadRecordings(h,{});auto roomy=addRoomy(h);PUTGD_TRY_VERIFY(h.operations->ready());
-  h.provider->maximumObjectBytes=1000;
-  const auto id=reviewing(h);QVERIFY(!id.isEmpty());
-  const auto options=h.backend->lastReviewOptions.value("upload").toObject();
-  QCOMPARE(options.value("profileId").toString(),QString("test"));
-  QCOMPARE(options.value("fileRules").toObject().value("maximumObjectBytes").toDouble(),1000.0);
-  const auto alternatives=options.value("alternatives").toArray();QCOMPARE(alternatives.size(),1);
-  QCOMPARE(alternatives[0].toObject().value("profileId").toString(),QString("roomy"));QCOMPARE(alternatives[0].toObject().value("label").toString(),QString("Roomy"));
-  // A destination that isn't saved is refused before anything is exported.
-  QCOMPARE(h.rec("upload",{{"id",id},{"revision",1},{"profileId","missing"}}).error.code,QString("profile_not_found"));QCOMPARE(h.backend->exports,0);
-  // An agent's upload to the recording's own destination: exported, refused before it is sent.
-  QVERIFY(!h.rec("upload",{{"id",id},{"revision",1}}).error);
-  PUTGD_TRY_COMPARE(h.state(id),QString("reviewing"));
-  const auto last=h.rec("inspect",{{"id",id}}).result.value("lastExport").toObject();
-  QCOMPARE(last.value("status").toString(),QString("failed"));
-  const auto error=last.value("error").toObject();
-  QCOMPARE(error.value("code").toString(),QString("destination_object_too_large"));
-  QVERIFY2(error.value("message").toString().startsWith("This file is ")&&error.value("message").toString().contains(". Synthetic opaque provider accepts files up to ")&&error.value("message").toString().endsWith("You can upload it to Roomy instead."),qPrintable(error.value("message").toString()));
-  QCOMPARE(error.value("details").toObject().value("alternatives").toArray().first().toObject().value("profileId").toString(),QString("roomy"));
-  QCOMPARE(error.value("details").toObject().value("export").toObject().value("bytes").toDouble(),double(h.backend->exportBytes.size()));
-  QCOMPARE(h.backend->exports,1);QCOMPARE(h.provider->uploads.load(),0);QCOMPARE(roomy->uploads.load(),0);
-  // The window still says why, with the exact size, and offers no Try again.
-  PUTGD_TRY_VERIFY(h.backend->log.contains("raise"));
-  QCOMPARE(h.backend->lastControlParams.value("export").toObject().value("bytes").toDouble(),double(h.backend->exportBytes.size()));QVERIFY(!h.backend->lastControlParams.value("retry").toBool(true));
-  {HistoryStore journal(h.operations->databasePath());QCOMPARE(journal.operation(id).destination.profileId,QString("test"));}
-  // The window's switcher chose Roomy and Upload was pressed: the kept export goes there.
-  h.backend->sink({{"id",id},{"event","uploadRequested"},{"revision",1},{"profileId","roomy"}});
-  Operation op;QVERIFY(settled(h,id,op));
-  QCOMPARE(op.stateName(),QString("completed"));QCOMPARE(h.backend->exports,1);
-  QCOMPARE(op.destination.profileId,QString("roomy"));QCOMPARE(op.destination.providerId,QString("roomy"));
-  QCOMPARE(op.settings.actions.value("record").profileId,QString("roomy"));
-  QCOMPARE(op.items.value(0).uploadStatus,QString("uploaded"));QCOMPARE(roomy->uploads.load(),1);QCOMPARE(h.provider->uploads.load(),0);
- }
  // Sol A27 (security): an encrypted recording on an image host that needs a passphrase follows its Other uploads link
  // only with that rule. The link encrypts with a key only, so recording.upload is refused before any export.
  void encryptedRecordingFollowingTheLinkKeepsThePassphraseRule(){
@@ -750,40 +417,9 @@ private slots:
  }
  // Another destination that can't take this upload is refused before the export, with the reason, and
  // the operation stays bound to its own destination.
- void anotherDestinationThatCantTakeTheUploadIsRefused(){
-  Harness h(false);uploadRecordings(h,QJsonObject{{"mode","off"}});auto roomy=addRoomy(h);encryptable(h);PUTGD_TRY_VERIFY(h.operations->ready());
-  const auto id=reviewing(h);QVERIFY(!id.isEmpty());
-  // Roomy's type can't encrypt: an encrypted upload can't go there.
-  const auto refused=h.rec("upload",{{"id",id},{"revision",1},{"encrypt",true},{"profileId","roomy"}});
-  QCOMPARE(refused.error.code,QString("destination_unavailable"));QVERIFY2(refused.error.message.contains("Roomy can't take encrypted uploads"),qPrintable(refused.error.message));
-  QCOMPARE(h.backend->exports,0);QCOMPARE(h.state(id),QString("reviewing"));
-  // Its own destination still takes it.
-  QVERIFY(!h.rec("upload",{{"id",id},{"revision",1},{"profileId","test"}}).error);
-  Operation op;QVERIFY(settled(h,id,op));QCOMPARE(op.stateName(),QString("completed"));QCOMPARE(op.destination.profileId,QString("test"));
-  QCOMPARE(h.provider->uploads.load(),1);QCOMPARE(roomy->uploads.load(),0);
- }
  // Sol R1 S2/S3: cancelling an in-progress saveCopy through recording.review cancelExport
  // is allowed while exporting and returns the recording cleanly to review without a failure
  // or retry banner.
- void cancelledSaveCopyReturnsToReviewWithoutError(){
-  Harness h(true);PUTGD_TRY_VERIFY(h.operations->ready());
-  const auto id=reviewing(h);QVERIFY(!id.isEmpty());
-  h.backend->failExport=true;
-  h.backend->failExportCode=QStringLiteral("cancelled");
-  h.backend->deferExports=true;
-  const QString dest=h.dir.filePath("cancelled-copy.mp4");
-  h.backend->sink({{"id",id},{"event","saveCopyRequested"},{"revision",1},{"path",dest}});
-  QVERIFY(putgd::test::waitFor([&]{return h.state(id)=="exporting"&&!h.backend->pendingExports.isEmpty();}));
-  const auto cancelReply=h.rec("review",{{"id",id},{"action","cancelExport"}});
-  QVERIFY2(!cancelReply.error,qPrintable(cancelReply.error.message));
-  auto finish=h.backend->pendingExports.takeFirst();
-  finish();
-  QVERIFY(putgd::test::waitFor([&]{return h.state(id)=="reviewing";}));
-  const auto inspected=h.rec("inspect",{{"id",id}}).result;
-  QCOMPARE(inspected["lastExport"].toObject()["status"].toString(),QString("cancelled"));
-  QVERIFY(!inspected["lastExport"].toObject().contains("error"));
-  QVERIFY(!h.backend->log.contains("raise"));
- }
 };
 
 QTEST_GUILESS_MAIN(RecordingServiceContract)

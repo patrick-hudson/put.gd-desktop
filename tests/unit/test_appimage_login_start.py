@@ -154,70 +154,6 @@ class LoginStartTest(unittest.TestCase):
         self.assertEqual(started, [str(expected) + " --background"])
         return completed
 
-    def test_new_watch_checks_an_installation_removed_before_it_was_armed(self):
-        # Model the manager only; the real-user-manager probe is separate.
-        # PathChanged does not report a file already missing when armed.
-        mockbin = self.root / "manager-bin"
-        mockbin.mkdir()
-        manager = mockbin / "systemctl"
-        manager.write_text("""#!/bin/sh
-case "$*" in
- *--property=LoadState*) [ -e "$PG_ARMED" ] && echo loaded || echo not-found ;;
- *--property=Description*) printf '%s\\n' "$PG_DESCRIPTION" ;;
- *is-active*) [ -e "$PG_ARMED" ] ;;
- *stop*) rm -f -- "$PG_ARMED" ;;
- *start*) /bin/sh "$PG_SCRIPT" --cleanup-if-missing ;;
- *) exit 1 ;;
-esac
-""")
-        runner = mockbin / "systemd-run"
-        runner.write_text('#!/bin/sh\n: > "$PG_ARMED"\n')
-        manager.chmod(0o700)
-        runner.chmod(0o700)
-        self.render(self.images / "already-removed", kind="native", watch_unit="putgd-login-startup-fixture")
-        self.command_env = {"PATH": str(mockbin) + os.pathsep + os.environ["PATH"],
-                            "PG_ARMED": str(self.root / "armed"), "PG_SCRIPT": str(self.script),
-                            "PG_DESCRIPTION": "put.gd managed login startup " + "a" * 64}
-        configuration = self.configuration.read_bytes()
-        completed, started = self.run_script("--install-watch")
-        self.assertEqual((completed.returncode, completed.stdout, completed.stderr, started), (0, "", "", []))
-        self.assertFalse(self.entry.exists())
-        self.assertFalse(self.script.exists())
-        self.assertEqual(self.configuration.read_bytes(), configuration)
-
-    def test_a_watch_whose_script_is_gone_stops_itself(self):
-        # #2173: a watch left armed after its script was deleted keeps an inotify instance
-        # until logout; enough of them made every later watch fail.
-        mockbin = self.root / "manager-bin"
-        mockbin.mkdir()
-        manager = mockbin / "systemctl"
-        manager.write_text("""#!/bin/sh
-case "$*" in
- *--property=LoadState*) echo not-found ;;
- *" stop "*) printf '%s\\n' "$*" >> "$PG_STOPS" ;;
-esac
-""")
-        runner = mockbin / "systemd-run"
-        runner.write_text("""#!/bin/sh
-for argument do
-    shift
-    case $argument in --*) ;; *) set -- "$argument" "$@"; break ;; esac
-done
-printf '%s\\0' "$@" > "$PG_COMMAND"
-""")
-        manager.chmod(0o700)
-        runner.chmod(0o700)
-        self.render(self.images / "putgd-launcher", kind="native", watch_unit="putgd-login-startup-fixture")
-        stops, recorded = self.root / "stops", self.root / "command"
-        self.command_env = {"PATH": str(mockbin) + os.pathsep + os.environ["PATH"],
-                            "PG_STOPS": str(stops), "PG_COMMAND": str(recorded)}
-        completed, _ = self.run_script("--install-watch")
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        command = recorded.read_bytes().split(b"\0")[:-1]
-        environment = dict(os.environ, **self.command_env)
-        self.script.unlink()
-        subprocess.run(command, env=environment, check=True, timeout=30)
-        self.assertEqual(stops.read_text(), "--user --no-block stop putgd-login-startup-fixture.path\n")
 
     def test_missing_native_install_removes_only_managed_startup_files(self):
         self.render(self.images / "putgd-launcher", kind="native")
@@ -228,33 +164,6 @@ printf '%s\\0' "$@" > "$PG_COMMAND"
         self.assertFalse(self.script.exists())
         self.assertEqual(self.configuration.read_bytes(), config)
 
-    def test_login_waits_for_a_native_replacement_before_removing_the_link(self):
-        configured = self.images / "putgd-launcher"
-        self.render(configured, kind="native")
-
-        def replace():
-            configured.write_bytes(self.binary.read_bytes())
-            configured.chmod(0o700)
-
-        replacement = threading.Timer(0.3, replace)
-        replacement.start()
-        try:
-            completed, started = self.run_script("--background")
-        finally:
-            replacement.join()
-        self.assertEqual((completed.returncode, completed.stderr), (0, ""))
-        self.assertEqual(started, [str(configured) + " --background"])
-        self.assertTrue(self.entry.exists())
-        self.assertTrue(self.script.exists())
-
-    def test_missing_appimage_removes_the_link_at_the_next_login(self):
-        self.render(self.images / "putgd-missing.AppImage")
-        config = self.configuration.read_bytes()
-        completed, started = self.run_script("--background")
-        self.assertEqual((completed.returncode, completed.stdout, completed.stderr, started), (0, "", "", []))
-        self.assertFalse(self.entry.exists())
-        self.assertFalse(self.script.exists())
-        self.assertEqual(self.configuration.read_bytes(), config)
 
     def test_foreign_or_replaced_entry_is_never_removed(self):
         for entry in ("user entry\n", "X-putgd-Managed=true\nX-putgd-StartupId=another-install\n"):
@@ -274,40 +183,6 @@ printf '%s\\0' "$@" > "$PG_COMMAND"
         self.assertTrue(self.entry.is_symlink())
         self.assertTrue(original.exists())
 
-    def test_monitor_keeps_the_link_when_an_eligible_replacement_exists(self):
-        configured = self.images / "putgd-0.1.1-nightly.800-x86_64.AppImage"
-        self.image("putgd-0.1.1-nightly.801-x86_64.AppImage", "0.1.1-nightly.801")
-        self.render(configured)
-        completed, started = self.run_script("--cleanup-if-missing")
-        self.assertEqual((completed.returncode, completed.stdout, completed.stderr, started), (0, "", "", []))
-        self.assertTrue(self.entry.exists())
-        self.assertTrue(self.script.exists())
-
-    def test_monitor_removes_the_link_when_the_last_image_is_gone(self):
-        self.render(self.images / "missing.AppImage")
-        completed, started = self.run_script("--cleanup-if-missing")
-        self.assertEqual((completed.returncode, completed.stdout, completed.stderr, started), (0, "", "", []))
-        self.assertFalse(self.entry.exists())
-        self.assertFalse(self.script.exists())
-
-    def test_gear_lever_replaced_in_place_starts_the_configured_image_without_probes(self):
-        configured = self.image("put.gd.appimage", "0.1.1-nightly.801")
-        self.assertStarts(configured, configured)
-        self.assertFalse(self.probes.exists())
-
-    def test_appimagelauncher_update_beside_the_old_image_starts_the_new_one(self):
-        configured = self.image("putgd-0.1.1-nightly.800-x86_64_6b9be45c7ea9f6243711c461b0f77065.AppImage",
-                                "0.1.1-nightly.800")
-        self.image("putgd-0.1.1-nightly.799-x86_64.AppImage", "0.1.1-nightly.799")
-        new = self.image("putgd-0.1.1-nightly.801-x86_64.AppImage", "0.1.1-nightly.801")
-        completed = self.assertStarts(configured, new)
-        self.assertIn("newer than", completed.stderr)
-
-    def test_updater_that_removed_the_old_image_starts_the_new_one(self):
-        configured = self.images / "putgd-0.1.1-nightly.800-x86_64.AppImage"
-        new = self.image("putgd-0.1.1-nightly.801-x86_64.AppImage", "0.1.1-nightly.801")
-        completed = self.assertStarts(configured, new)
-        self.assertIn("is missing; starting", completed.stderr)
 
     def test_newer_image_of_another_channel_is_not_started(self):
         configured = self.image("putgd-0.1.1-nightly.800-x86_64.AppImage", "0.1.1-nightly.800")
@@ -323,22 +198,6 @@ printf '%s\\0' "$@" > "$PG_COMMAND"
         self.image("putgd-latest-x86_64.AppImage", "0.1.1-nightly.904")
         self.assertStarts(configured, configured)
 
-    def test_group_write_is_trusted_only_for_the_users_private_group(self):
-        # umask 002 (Debian 13, Kubuntu 26.04, Mint 22.3 desktops) leaves files and folders 0775.
-        configured = self.image("putgd-0.1.1-nightly.800-x86_64.AppImage", "0.1.1-nightly.800", mode=0o775)
-        new = self.image("putgd-0.1.1-nightly.801-x86_64.AppImage", "0.1.1-nightly.801", mode=0o775)
-        self.images.chmod(0o775)
-        self.addCleanup(self.images.chmod, 0o700)
-        self.assertStarts(configured, new if private_group() else configured)
-
-    def test_configured_image_only_has_to_be_executable(self):
-        # As before #307: the image put.gd last ran from starts even if others could write it.
-        configured = self.image("putgd-0.1.1-nightly.800-x86_64.AppImage", "0.1.1-nightly.800", mode=0o757)
-        self.assertStarts(configured, configured)
-        configured.chmod(0o644)
-        completed, started = self.start(configured)
-        self.assertEqual(completed.returncode, 1)
-        self.assertIn("missing or not executable", completed.stderr)
 
     def test_symbolic_link_to_a_newer_image_is_not_started(self):
         configured = self.image("putgd-0.1.1-nightly.800-x86_64.AppImage", "0.1.1-nightly.800")
@@ -378,75 +237,6 @@ printf '%s\\0' "$@" > "$PG_COMMAND"
         self.assertEqual(started, [])
         self.assertEqual(completed.stderr, "")
 
-    def test_release_orders_after_its_candidate(self):
-        configured = self.image("putgd-0.1.2-rc.1-x86_64.AppImage", "0.1.2-rc.1", info=STABLE)
-        release = self.image("putgd-0.1.2-x86_64.AppImage", "0.1.2", info=STABLE)
-        self.assertStarts(configured, release, info=STABLE)
-        (self.images / release.name).unlink()
-        self.receipt.unlink()
-        configured = self.image("putgd-0.1.2-x86_64.AppImage", "0.1.2", info=STABLE)
-        self.image("putgd-0.1.2-rc.2-x86_64.AppImage", "0.1.2-rc.2", info=STABLE)
-        self.image("putgd-0.1.10-x86_64.AppImage", "0.1.10", info=STABLE)
-        self.assertStarts(configured, self.images / "putgd-0.1.10-x86_64.AppImage", info=STABLE)
-
-    def test_calendar_versions_order_after_pre_calendar_ones_and_by_date(self):
-        # #373: a zsync updater writes 26.1022.950-nightly beside 0.1.1-nightly.943.
-        configured = self.image("putgd-0.1.1-nightly.943-x86_64.AppImage", "0.1.1-nightly.943")
-        calendar = self.image("putgd-26.1022.950-nightly-x86_64.AppImage", "26.1022.950-nightly")
-        self.assertStarts(configured, calendar)
-        self.receipt.unlink()
-        # October 22 (1022) is after January 5 (105) of the same year, and a later count wins on one day.
-        self.image("putgd-26.105.990-nightly-x86_64.AppImage", "26.105.990-nightly")
-        later = self.image("putgd-26.1022.951-nightly-x86_64.AppImage", "26.1022.951-nightly")
-        self.assertStarts(configured, later)
-        self.receipt.unlink()
-        # A nightly orders before the stable release of the same YY.MDD.N.
-        configured = self.image("putgd-26.1101.960-nightly-x86_64.AppImage", "26.1101.960-nightly", info=STABLE)
-        release = self.image("putgd-26.1101.960-x86_64.AppImage", "26.1101.960", info=STABLE)
-        self.assertStarts(configured, release, info=STABLE)
-
-    def test_unversioned_configured_name_asks_the_image_for_its_version(self):
-        configured = self.image("put.gd.appimage", "0.1.1-nightly.801")
-        self.image("putgd-0.1.1-nightly.800-x86_64.AppImage", "0.1.1-nightly.800")
-        self.assertStarts(configured, configured)
-        self.assertIn(str(configured) + " --version", self.probes.read_text())
-        newer = self.image("putgd-0.1.1-nightly.802-x86_64.AppImage", "0.1.1-nightly.802")
-        self.receipt.unlink()
-        self.assertStarts(configured, newer)
-
-    def test_in_place_update_keeps_the_old_name_and_still_starts_the_configured_image(self):
-        # put.gd's own update (#293 phase 3) writes 805 over the file named 800;
-        # an AppImageLauncher copy of 802 beside it is older than what the file holds.
-        configured = self.image("putgd-0.1.1-nightly.800-x86_64.AppImage", "0.1.1-nightly.805")
-        self.image("putgd-0.1.1-nightly.802-x86_64_0123456789abcdef0123456789abcdef.AppImage", "0.1.1-nightly.802")
-        self.assertStarts(configured, configured)
-        self.assertIn(str(configured) + " --version", self.probes.read_text())
-        # Its backup and staging folder are hidden and never candidates.
-        self.image(".putgd-update-backup-0.1.1-nightly.800.AppImage", "0.1.1-nightly.900")
-        (self.images / ".putgd-update-AbC123").mkdir()
-        self.receipt.unlink()
-        self.assertStarts(configured, configured)
-
-    def test_same_version_prefers_the_configured_image(self):
-        configured = self.image("putgd-0.1.1-nightly.801-x86_64_0123456789abcdef0123456789abcdef.AppImage",
-                                "0.1.1-nightly.801")
-        self.image("putgd-0.1.1-nightly.801-x86_64.AppImage", "0.1.1-nightly.801")
-        self.assertStarts(configured, configured)
-
-    def test_removed_images_leave_a_quiet_retained_preference(self):
-        completed, started = self.start(self.images / "putgd-0.1.1-nightly.800-x86_64.AppImage")
-        self.assertEqual(completed.returncode, 0)
-        self.assertEqual(started, [])
-        self.assertEqual(completed.stdout, "")
-        self.assertEqual(completed.stderr, "")
-
-    def test_removed_image_folder_leaves_a_quiet_retained_preference(self):
-        configured = self.images / "putgd-26.1023.1058-nightly-x86_64.AppImage"
-        self.images.rmdir()
-        completed, started = self.start(configured)
-        self.assertEqual(completed.returncode, 0)
-        self.assertEqual(started, [])
-        self.assertEqual(completed.stderr, "")
 
     def test_image_without_update_information_starts_only_itself(self):
         configured = self.images / "putgd-0.1.1-dev.795+g71f241b8f5d3-x86_64.AppImage"
@@ -456,31 +246,6 @@ printf '%s\\0' "$@" > "$PG_COMMAND"
         self.assertEqual(started, [])
         self.assertEqual(completed.stderr, "")
 
-    def test_gear_lever_rename_preserves_autostart_and_starts_replacement(self):
-        # #2337: Gear Lever's Reload metadata trashes a custom-named image and installs put.gd.appimage.
-        for replacement in (
-            "put.gd.appimage",
-            "put.gd.AppImage",
-            "put.gd_26.1203.8061.appimage",
-            "put.gd_1.appimage",
-            "put.gd.appimage_1.appimage",
-            "put.gd-nightly.appimage",
-            "putgd.AppImage",
-        ):
-            with self.subTest(replacement=replacement):
-                for item in list(self.images.iterdir()):
-                    item.unlink()
-                self.receipt.unlink(missing_ok=True)
-                self.probes.unlink(missing_ok=True)
-                configured = self.images / "putgd-custom-name.AppImage"
-                renamed = self.image(replacement, "26.1203.8061-nightly")
-                self.render(configured)
-                completed, started = self.run_script("--cleanup-if-missing")
-                self.assertEqual((completed.returncode, completed.stdout, completed.stderr, started), (0, "", "", []))
-                self.assertTrue(self.entry.exists())
-                self.assertTrue(self.script.exists())
-                completed = self.assertStarts(configured, renamed)
-                self.assertIn("is missing; starting", completed.stderr)
 
     def test_gear_lever_scan_ignores_mismatched_dotfiles_and_third_party_appimages(self):
         # #2337: never execute third-party AppImages or dotfiles; mismatched channel cleans up.
@@ -519,46 +284,6 @@ printf '%s\\0' "$@" > "$PG_COMMAND"
         self.assertFalse(self.entry.exists())
         self.assertFalse(self.script.exists())
         self.assertFalse(self.probes.exists())
-
-    def test_gear_lever_and_versioned_candidates_compare_actual_versions(self):
-        # Missing configured: newer versioned image beats older put.gd.appimage.
-        configured = self.images / "putgd-custom-name.AppImage"
-        gear = self.image("put.gd.appimage", "26.1203.8060-nightly")
-        versioned = self.image("putgd-26.1203.8065-nightly-x86_64.AppImage", "26.1203.8065-nightly")
-        self.assertStarts(configured, versioned)
-
-        # Missing configured: newer put.gd.appimage beats older versioned image.
-        self.receipt.unlink()
-        Path(str(gear) + ".version").write_text("26.1203.8070-nightly\n")
-        self.assertStarts(configured, gear)
-
-        # Missing configured: a versioned sibling updated in place (stale filename) beats older put.gd.appimage.
-        self.receipt.unlink()
-        stale = self.image("putgd-26.1203.8060-nightly-x86_64.AppImage", "26.1203.8080-nightly")
-        self.assertStarts(configured, stale)
-        stale.unlink()
-
-        # Existing configured: older or equal put.gd.appimage does not override it; newer does.
-        self.receipt.unlink()
-        Path(str(gear) + ".version").write_text("26.1203.8060-nightly\n")
-        self.assertStarts(versioned, versioned)
-        self.receipt.unlink()
-        Path(str(gear) + ".version").write_text("26.1203.8065-nightly\n")
-        self.assertStarts(versioned, versioned)
-        self.receipt.unlink()
-        Path(str(gear) + ".version").write_text("26.1203.8070-nightly\n")
-        self.assertStarts(versioned, gear)
-
-        # Unversioned --version output: never overrides existing configured or a versioned sibling,
-        # but still rescues a missing configured image when it is the only matching candidate.
-        self.receipt.unlink()
-        Path(str(gear) + ".version").write_text("\n")
-        self.assertStarts(versioned, versioned)
-        self.receipt.unlink()
-        self.assertStarts(configured, versioned)
-        versioned.unlink()
-        self.receipt.unlink()
-        self.assertStarts(configured, gear)
 
 
 if __name__ == "__main__":

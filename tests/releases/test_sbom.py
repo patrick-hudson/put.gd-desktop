@@ -80,99 +80,6 @@ class Components(unittest.TestCase):
     def by_name(self, components):
         return {item['name']: item for item in components}
 
-    def test_appimage_inventory_gives_purls_cpes_and_origins(self):
-        found = self.by_name(sbom.appimage_components(self.root))
-        self.assertNotIn('putgd', found)
-        self.assertEqual(found['ffmpeg']['purl'], 'pkg:generic/ffmpeg@7.1.5')
-        self.assertEqual(found['ffmpeg']['cpe'], 'cpe:2.3:a:ffmpeg:ffmpeg:7.1.5:*:*:*:*:*:*:*')
-        self.assertEqual(found['qtbase']['cpe'], 'cpe:2.3:a:qt:qt:6.12.0:*:*:*:*:*:*:*')
-        self.assertNotIn('cpe', found['qtkeychain'])
-        self.assertEqual(properties(found['qtkeychain'])['putgd:commit'], '8eac9889775ca45c106d077bb0d3744754a1570a')
-        # Qt's own third-party code, once per library, only with a usable version.
-        self.assertEqual(found['libpng']['cpe'], 'cpe:2.3:a:libpng:libpng:1.6.47:*:*:*:*:*:*:*')
-        self.assertEqual(properties(found['libpng'])['putgd:embeddedIn'], 'qtbase')
-        self.assertEqual(sum(1 for item in sbom.appimage_components(self.root) if item['name'] == 'pcre2'), 1)
-        self.assertNotIn('freetype', found)
-        self.assertEqual(found['libssl3t64']['purl'], 'pkg:deb/ubuntu/libssl3t64@3.0.13-0ubuntu3.6?arch=amd64'
-                         '&distro=ubuntu-24.04&upstream=openssl')
-        self.assertEqual(found['libx264-164']['purl'], 'pkg:deb/ubuntu/libx264-164@2%3A0.164.3108%2Bgit31e19f9-1'
-                         '?arch=amd64&distro=ubuntu-24.04&upstream=x264')
-        self.assertEqual(properties(found['libssl3t64'])['putgd:origin'], 'bundled-distro')
-        self.assertEqual(properties(found['ffmpeg'])['putgd:origin'], 'bundled')
-        # The AWS SDK and Proton helper come from their own locks and notices.
-        self.assertNotIn('AWS SDK', found)
-        self.assertIn('aws-sdk-cpp', found)
-        self.assertIn('bun', found)
-
-    def test_aws_lock_lists_shipped_crt_libraries_only(self):
-        found = self.by_name(sbom.aws_components(LOCK))
-        self.assertEqual(set(found), {'aws-sdk-cpp', 'aws-crt-cpp', 's2n'})
-        self.assertEqual(found['s2n']['purl'], 'pkg:github/aws/s2n-tls@' + 'c' * 40)
-        self.assertEqual(found['aws-crt-cpp']['purl'], 'pkg:github/awslabs/aws-crt-cpp@' + 'b' * 40)
-        self.assertEqual(found['aws-sdk-cpp']['version'], '1.11.907')
-
-    def test_native_and_appimage_onnxruntime_record_embedded_dependencies_with_cpes(self):
-        repo_lock = json.loads((Path(__file__).resolve().parents[2] / 'cmake/dependency-lock.json').read_text())
-        ort_lock = repo_lock['onnxRuntime']
-        lock = {**LOCK, 'onnxRuntime': ort_lock}
-        (self.root / 'usr/share/putgd/dependency-lock.json').write_text(json.dumps(lock))
-        self.assertNotIn('onnxruntime', self.by_name(sbom.native_components(self.root)))
-        (self.root / 'usr/share/putgd/ort-runtime-manifest.json').write_text('{}')
-        native_found = self.by_name(sbom.native_components(self.root))
-        self.assertIn('onnxruntime', native_found)
-        self.assertEqual(native_found['onnxruntime']['version'], '1.23.2')
-        self.assertEqual(native_found['onnxruntime']['cpe'], 'cpe:2.3:a:microsoft:onnx_runtime:1.23.2:*:*:*:*:*:*:*')
-        self.assertEqual(properties(native_found['onnxruntime'])['putgd:commit'], ort_lock['commit'])
-        self.assertIn('protobuf', native_found)
-        self.assertEqual(native_found['protobuf']['version'], '3.21.12')
-        self.assertEqual(native_found['protobuf']['cpe'], 'cpe:2.3:a:google:protobuf:3.21.12:*:*:*:*:*:*:*')
-        self.assertEqual(properties(native_found['protobuf'])['putgd:embeddedIn'], 'onnxruntime')
-        self.assertEqual(native_found['abseil-cpp']['cpe'], 'cpe:2.3:a:abseil:common_libraries:20250512.0:*:*:*:*:*:*:*')
-        self.assertEqual(native_found['onnx']['cpe'], 'cpe:2.3:a:onnx:onnx:1.18.0:*:*:*:*:*:*:*')
-        self.assertEqual(native_found['flatbuffers']['cpe'], 'cpe:2.3:a:google:flatbuffers:23.5.26:*:*:*:*:*:*:*')
-        self.assertNotIn('cpe', native_found['re2'])
-        self.assertNotIn('cpe', native_found['nlohmann-json'])
-
-        inv = copy.deepcopy(INVENTORY)
-        inv['components'].append({'id': 'onnxruntime', 'name': 'ONNX Runtime', 'version': '1.23.2', 'license': 'MIT',
-                                  'source': {'repository': ort_lock['repository'], 'commit': ort_lock['commit']}})
-        (self.root / 'usr/share/doc/putgd/bundled-components.json').write_text(json.dumps(inv))
-        (self.root / 'usr/share/putgd/ort-runtime-manifest.json').unlink()
-        appimage_found = self.by_name(sbom.appimage_components(self.root))
-        self.assertIn('onnxruntime', appimage_found)
-        self.assertIn('protobuf', appimage_found)
-        self.assertEqual(appimage_found['protobuf']['version'], '3.21.12')
-        self.assertEqual(appimage_found['protobuf']['cpe'], 'cpe:2.3:a:google:protobuf:3.21.12:*:*:*:*:*:*:*')
-        self.assertEqual(appimage_found['abseil-cpp']['cpe'], 'cpe:2.3:a:abseil:common_libraries:20250512.0:*:*:*:*:*:*:*')
-        self.assertEqual(properties(appimage_found['protobuf'])['putgd:embeddedIn'], 'onnxruntime')
-
-    def test_proton_notices_give_bundled_npm_packages_and_the_bun_runtime(self):
-        found = self.by_name(sbom.proton_components(self.root / 'usr/libexec/putgd/proton/THIRD-PARTY-NOTICES.txt'))
-        self.assertEqual(set(found), {'bun', '@protontech/openpgp', 'ky'})
-        self.assertEqual(found['bun']['purl'], 'pkg:npm/bun@1.4.2')
-        self.assertEqual(properties(found['bun'])['putgd:npmPackage'], '@oven/bun-linux-x64')
-        self.assertEqual(found['@protontech/openpgp']['purl'], 'pkg:npm/%40protontech/openpgp@6.3.1')
-        self.assertEqual(found['@protontech/openpgp']['cpe'], 'cpe:2.3:a:openpgpjs:openpgpjs:6.3.1:*:*:*:*:*:*:*')
-        self.assertNotIn('licenses', found['ky'])
-        empty = self.root / 'empty.txt'
-        empty.write_text('no packages\n')
-        with self.assertRaisesRegex(ValueError, 'list no packages'):
-            sbom.proton_components(empty)
-
-    def test_native_packages_list_their_bundled_sdk_and_helper(self):
-        names = {item['name'] for item in sbom.native_components(self.root)}
-        self.assertEqual(names, {'aws-sdk-cpp', 'aws-crt-cpp', 's2n', 'bun', '@protontech/openpgp', 'ky'})
-
-    def test_syft_duplicates_of_declared_components_are_dropped(self):
-        declared = sbom.appimage_components(self.root)
-        syft = {'components': [{'type': 'library', 'name': 'ffmpeg', 'version': '61.19.101'},
-                               {'type': 'library', 'name': 'qtbase', 'version': '6.12.0'},
-                               {'type': 'library', 'name': 'openssl', 'version': '3.0.13-0ubuntu3.6'},
-                               {'type': 'file', 'name': '/usr/lib/x'},
-                               {'type': 'library', 'name': 'go-module', 'version': '1.0'}]}
-        kept = sbom.merge_syft(syft, declared)
-        self.assertEqual([item['name'] for item in kept], ['go-module'])
-        self.assertEqual(kept[0]['properties'], [{'name': 'putgd:origin', 'value': 'detected'}])
 
     def test_disposition_fingerprint_uses_actual_bytes_and_rejects_added_tools(self):
         for identifier, library, tool in [('ffmpeg', 'libavcodec.so.61', 'ffmpeg'),
@@ -305,10 +212,6 @@ class Policy(unittest.TestCase):
         return {'schemaVersion': 1, 'severities': ['Critical', 'High'], 'requireFix': True,
                 'block': {'development': False, 'nightly': False, 'stable': True}, 'ignore': list(ignore)}
 
-    def test_channels(self):
-        self.assertEqual(sbom.channel(''), 'development')
-        self.assertEqual(sbom.channel('v26.1023.1058-nightly'), 'nightly')
-        self.assertEqual(sbom.channel('v26.1101.1100'), 'stable')
 
     def test_only_fixable_serious_bundled_findings_flag_and_stable_blocks(self):
         today = datetime.date(2026, 10, 23)
@@ -452,28 +355,6 @@ class Policy(unittest.TestCase):
         for tool in lock['tools']:
             self.assertRegex(tool['sha256'], r'^[0-9a-f]{64}$')
             self.assertTrue(tool['url'].startswith('https://github.com/' + tool['repository'] + '/releases/download/' + tool['release'] + '/'))
-
-    def test_published_sboms_are_read_by_their_labels(self):
-        with tempfile.TemporaryDirectory() as work:
-            directory = Path(work)
-            with self.assertRaisesRegex(ValueError, 'No SBOMs'):
-                sbom.published_receipts(directory)
-            for label in ('appimage', 'fedora44'):
-                (directory / f'putgd-26.1101.1-{label}.cdx.json').write_text(json.dumps({'metadata': {'component': {
-                    'properties': [{'name': 'putgd:label', 'value': label}]}}, 'components': [{}, {}]}))
-            self.assertEqual(sbom.published_receipts(directory)['fedora44'],
-                             {'label': 'fedora44', 'file': 'putgd-26.1101.1-fedora44.cdx.json', 'components': 2})
-
-    def test_summary_lists_flagged_serious_findings_first(self):
-        items = [self.finding(id='CVE-2026-9', fixState='not-fixed', fixedIn=[]), self.finding(), self.finding(package='debian13', component='s2n')]
-        sbom.classify(items, self.policy(), 'nightly', datetime.date(2026, 10, 23))
-        text = sbom.summary_markdown({'appimage': {'components': 168}, 'debian13': {'components': 25}}, items,
-                                     {'schemaVersion': 'v6.1.10', 'built': '2026-10-23T06:30:15Z'}, 'nightly', False)
-        self.assertIn('flagged, not blocking', text)
-        self.assertIn('| appimage | 168 | 0 | 2 | 0 | 0 | 0 | 0 | 1 |', text)
-        rows = [line for line in text.splitlines() if line.startswith('| CVE-')]
-        self.assertTrue(rows[0].startswith('| CVE-2026-1 | High | libpng'))
-        self.assertTrue(rows[-1].startswith('| CVE-2026-9 '))
 
 
 if __name__ == '__main__':

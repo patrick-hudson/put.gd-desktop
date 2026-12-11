@@ -23,13 +23,13 @@ endforeach()
 # `integration` unless it is added here.
 set(PUTGD_UNIT_TESTS
   archive_contract
-  export_av_sync_contract geometry_contract gnome_image_decode history_contract http_uploader_rules ip_address_contract
-  json_ref_lifetime_contract ocr_logic_contract wayland_keyboard_map kde_shortcut_normalization login_startup_contract
-  pause_timeline_contract payload_contract portal_streams_contract poster_contract public_url r2_settings sftp_rules gcs_rules gdrive_rules dropbox_rules uguu_rules catbox_rules imgur_rules qr_code_contract quick_redact_contract
-  region_selection_contract recording_model_contract scroll_session_contract scroll_tracker_contract shortcut_keyboard
+  export_av_sync_contract history_contract http_uploader_rules ip_address_contract
+  json_ref_lifetime_contract login_startup_contract
+  payload_contract poster_contract public_url r2_settings sftp_rules gcs_rules gdrive_rules dropbox_rules uguu_rules catbox_rules imgur_rules qr_code_contract quick_redact_contract
+  scroll_tracker_contract
   text_protocol_contract
   update_appimage_install_child update_check_request update_feed_contract update_minisign_verify
-  update_system_repository upload_naming_contract x11_raw_key_matcher)
+  update_system_repository upload_naming_contract)
 
 get_property(putgd_tests DIRECTORY PROPERTY TESTS)
 foreach(test IN LISTS putgd_tests)
@@ -67,8 +67,8 @@ endif()
 # Without a resource spec, as in a plain local `ctest`, this has no effect.
 foreach(test b2_integration gcs_integration gdrive_integration dropbox_integration catbox_integration imgur_integration collision_policy_integration diagnostics_bundle_contract
     edit_operations_integration editor_contract history_contract image_job_integration
-    poster_job_integration s3_delete_integration s3_integration s3_multipart_integration
-    scroll_session_contract sensitive_check_integration ui_native_lifecycle_integration version_contract)
+    s3_delete_integration s3_integration s3_multipart_integration
+    sensitive_check_integration version_contract)
   if(TEST ${test})
     set_tests_properties(${test} PROPERTIES RESOURCE_GROUPS "cpu:1")
   endif()

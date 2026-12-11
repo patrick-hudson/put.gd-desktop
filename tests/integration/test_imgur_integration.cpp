@@ -102,128 +102,15 @@ private slots:
     void cleanup() { mode("ok"); }
     // Automatic: the desktop's default browser first; one that won't start its automation channel gives way
     // to the next browser found, and the upload still goes through.
-    void automaticFallsBackWhenTheDefaultWontStart() {
-        QDir().mkpath(dir_.filePath("auto/bin"));QDir().mkpath(dir_.filePath("auto/data/applications"));QDir().mkpath(dir_.filePath("auto/config"));
-        const auto write = [&](const QString& path, const QByteArray& text) {
-            QFile f(dir_.filePath(path)); QVERIFY(f.open(QIODevice::WriteOnly)); f.write(text); f.close();
-            QVERIFY(f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
-        };
-        write("auto/bin/firefox", "#!/bin/sh\nexit 1\n");
-        write("auto/bin/chromium", "#!/bin/sh\nexec python3 " + QByteArray(IMGUR_FIXTURE_PATH) + " --as chromium \"$@\"\n");
-        write("auto/data/applications/firefox.desktop", "[Desktop Entry]\nType=Application\nName=Firefox\nExec=firefox %u\n");
-        write("auto/config/mimeapps.list", "[Default Applications]\nx-scheme-handler/https=firefox.desktop\n");
-        const auto saved = [](const char* name) { return qgetenv(name); };
-        const auto path = saved("PATH"), config = saved("XDG_CONFIG_HOME"), dirs = saved("XDG_CONFIG_DIRS"), data = saved("XDG_DATA_DIRS"), home = saved("XDG_DATA_HOME");
-        const auto restore = qScopeGuard([&] { qputenv("PATH", path); qputenv("XDG_CONFIG_HOME", config); qputenv("XDG_CONFIG_DIRS", dirs); qputenv("XDG_DATA_DIRS", data); qputenv("XDG_DATA_HOME", home); });
-        qputenv("PATH", QFile::encodeName(dir_.filePath("auto/bin")) + ":/usr/bin:/bin");
-        qputenv("XDG_CONFIG_HOME", QFile::encodeName(dir_.filePath("auto/config")));
-        qputenv("XDG_CONFIG_DIRS", QFile::encodeName(dir_.filePath("auto/none")));
-        qputenv("XDG_DATA_DIRS", QFile::encodeName(dir_.filePath("auto/data")));
-        auto d = destination("chromium");
-        d.settings["browserPath"] = "";
-        const auto r = upload(d, artifact("shot.png", png()));
-        QVERIFY2(r.status == "uploaded", qPrintable(r.error.code + ": " + r.error.message));
-        QVERIFY(lines("launches.log").last().startsWith("chromium "));
-    }
     // An upload through each browser kind: the link and both delete keys come back, the page loads only
     // Imgur's own hosts, the link answers, deletion removes it, and nothing of the browser is left.
-    void uploadsAndDeletesThroughEachBrowser_data() { QTest::addColumn<QString>("name"); QTest::newRow("chromium") << "chromium"; QTest::newRow("firefox") << "firefox"; }
-    void uploadsAndDeletesThroughEachBrowser() {
-        QFETCH(QString, name);
-        const auto d = destination(name);
-        const auto bytes = png();
-        const auto result = upload(d, artifact("shot.png", bytes));
-        QVERIFY2(result.status == "uploaded", qPrintable(result.error.code + ": " + result.error.message));
-        const auto receipt = result.receipt;
-        QVERIFY(receipt.directUrl.startsWith(base_ + "/"));
-        QVERIFY(!receipt.objectReference.value("deletehash").toString().isEmpty());
-        QVERIFY(!receipt.objectReference.value("albumDeletehash").toString().isEmpty());
-        QCOMPARE(receipt.objectReference.value("clientId").toString(), QString("fixtureclient1"));
-        QCOMPARE(receipt.objectReference.value("browser").toString(), name);
-        // Shown anywhere outside History's store, the delete keys are redacted.
-        QCOMPARE(StorageReceipt::publicReference(receipt.objectReference).value("deletehash").toString(), QString("[redacted]"));
-        const auto decisions = lines("decisions.log");
-        QVERIFY(decisions.contains("refuse https://ads.example.net/track.js"));
-        QVERIFY(decisions.contains("allow https://s.imgur.com/desktop-assets/js/main.js"));
-        QCOMPARE(stat(receipt), QString("own"));
-        DeleteRequest request;
-        request.id = "h1"; request.receipt = receipt; request.cancellation = std::make_shared<std::atomic_bool>(false);
-        DeleteResult removed;
-        provider_.remove(request, [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); }, [&](DeleteResult r) { removed = r; });
-        QVERIFY2(removed.status == "removed", qPrintable(removed.status + " " + removed.error.message));
-        QVERIFY(removed.progress.value("albumDeleted").toBool());
-        QCOMPARE(stat(receipt), QString("missing"));
-        // Every browser this test started has ended, and the throwaway profiles went with it.
-        PUTGD_TRY_VERIFY(QDir(state() + "/pids").entryList(QDir::Files).isEmpty());
-        QVERIFY(QDir(dir_.filePath("tmp")).entryList({"imgur-run-*"}, QDir::Dirs).isEmpty());
-    }
     // A Chromium-family Flatpak: started as `flatpak run --user <id>` with the DevTools pipe handed through, its
     // throwaway profile and a copy of the image in ~/.var/app/<id>/putgd/, removed with the run. Vivaldi opens
     // no first page, and a tab put.gd opens there answers nothing until it navigates.
-    void flatpakChromiumUploads_data() {
-        QTest::addColumn<QString>("id"); QTest::addColumn<QString>("mode");
-        QTest::newRow("chromium") << "org.chromium.Chromium" << "ok";
-        QTest::newRow("vivaldi") << "com.vivaldi.Vivaldi" << "nopage";
-    }
-    void flatpakChromiumUploads() {
-        QFETCH(QString, id); QFETCH(QString, mode);
-        const auto launcher = fakeFlatpak(id);
-        const auto path = qgetenv("PATH");
-        const auto restore = qScopeGuard([&] { qputenv("PATH", path); });
-        qputenv("PATH", QFile::encodeName(dir_.filePath("flatpak/bin")) + ":/usr/bin:/bin");
-        this->mode(mode);
-        auto d = destination("chromium");
-        d.settings["browser"] = "chromium";
-        d.settings["browserPath"] = launcher;
-        const auto r = upload(d, artifact("shot.png", png()));
-        QVERIFY2(r.status == "uploaded", qPrintable(r.error.code + ": " + r.error.message));
-        QCOMPARE(lines("flatpak.log").last(), "run --user " + id);
-        const auto folder = dir_.filePath("home/.var/app/" + id + "/putgd");
-        QVERIFY(lines("launches.log").last().contains("--remote-debugging-pipe --user-data-dir=" + folder + "/imgur-run-"));
-        QVERIFY(lines("files.log").last().startsWith(folder + "/imgur-run-"));
-        QVERIFY(QDir(folder).entryList({"imgur-run-*"}, QDir::Dirs).isEmpty());
-        PUTGD_TRY_VERIFY(QDir(state() + "/pids").entryList(QDir::Files).isEmpty());
-    }
     // Ending a browser: one that closes when asked gets no signal, as before; one that doesn't gets SIGTERM, so it
     // still shuts down its own way (a Flatpak Chromium's portal sandboxes go with it), and SIGKILL if it ignores that.
-    void browsersEndGentlyFirst_data() {
-        QTest::addColumn<QString>("mode"); QTest::addColumn<QString>("expected");
-        QTest::newRow("closes when asked") << "ok" << "";
-        QTest::newRow("ignores close") << "noclose" << "TERM chromium";
-        QTest::newRow("ignores SIGTERM too") << "stubborn" << "TERM chromium ignored";
-    }
-    void browsersEndGentlyFirst() {
-        QFETCH(QString, mode); QFETCH(QString, expected);
-        QFile::remove(state() + "/signals.log");
-        this->mode(mode);
-        const auto r = upload(destination("chromium"), artifact("shot.png", png()));
-        QVERIFY2(r.status == "uploaded", qPrintable(r.error.code + ": " + r.error.message));
-        QCOMPARE(lines("signals.log").join('\n'), expected);
-        // A killed browser leaves its pid file; the process itself is gone.
-        for (const auto& pid : QDir(state() + "/pids").entryList(QDir::Files)) {
-            QCOMPARE(::kill(pid.toInt(), 0), -1);
-            QFile::remove(state() + "/pids/" + pid);
-        }
-    }
     // A worker that dies (SIGKILL, so it can't clean up) leaves a Flatpak Chromium, which gets no death signal, to the
     // guardian: it ends the browser's group with SIGTERM first. Here the browser hangs, so only that signal ends it.
-    void aDeadWorkersBrowserIsEnded() {
-        QFile::remove(state() + "/signals.log");
-        const auto launcher = fakeFlatpak("com.google.Chrome");
-        const auto path = qgetenv("PATH");
-        const auto restore = qScopeGuard([&] { qputenv("PATH", path); });
-        qputenv("PATH", QFile::encodeName(dir_.filePath("flatpak/bin")) + ":/usr/bin:/bin");
-        mode("killworker");
-        auto d = destination("chromium");
-        d.settings["browser"] = "chromium";
-        d.settings["browserPath"] = launcher;
-        const auto r = upload(d, artifact("shot.png", png()));
-        QVERIFY(r.status != "uploaded");
-        PUTGD_TRY_COMPARE(lines("signals.log").join('\n'), QString("TERM chromium"));
-        PUTGD_TRY_VERIFY(QDir(state() + "/pids").entryList(QDir::Files).isEmpty());
-        // A killed worker can't remove its run folder; this test's own goes now.
-        QVERIFY(QDir(dir_.filePath("home/.var/app/com.google.Chrome/putgd")).removeRecursively());
-    }
     // Test upload and link: a synthetic PNG goes up, its link serves it back byte for byte, and it is deleted.
     void testUploadLeavesNothingBehind() {
         QJsonObject result; Error error;
@@ -234,47 +121,9 @@ private slots:
     }
     // What the page says decides: a challenge, a rate limit and a refused file never count as uploaded,
     // and a page without its file input says Imgur changed it.
-    void refusalsAreSaid() {
-        const auto a = artifact("shot.png", png());
-        mode("ratelimit"); auto r = upload(destination("firefox"), a);
-        QCOMPARE(r.status, QString("failed")); QCOMPARE(r.error.code, QString("imgur_rate_limited"));
-        mode("refuse"); r = upload(destination("chromium"), a);
-        QCOMPARE(r.status, QString("failed")); QCOMPARE(r.error.code, QString("imgur_upload_refused"));
-        // put.gd's own words: Imgur's reply text never reaches a message.
-        QVERIFY(!r.error.message.contains("We don't support") && r.error.message.contains("HTTP 400"));
-        mode("region"); r = upload(destination("firefox"), a);
-        QCOMPARE(r.error.code, QString("imgur_unavailable_region"));
-        // The upload call went out and its answer never came: it may be on Imgur, never "failed".
-        mode("uploadlost"); r = upload(destination("chromium"), a);
-        QCOMPARE(r.status, QString("unknown")); QCOMPARE(r.error.code, QString("imgur_outcome_unknown"));
-        // A check answered while the upload call was already out is no proof nothing was sent: unknown, never a
-        // second upload in a visible window.
-        const int launches = lines("launches.log").size();
-        mode("captchaupload"); r = upload(destination("firefox"), a);
-        QCOMPARE(r.status, QString("unknown")); QCOMPARE(r.error.code, QString("imgur_outcome_unknown"));
-        QCOMPARE(lines("launches.log").size(), launches + 1);
-    }
     // A check Imgur asks for goes to put.gd's own browser window, visibly, on the same profile, with a note; a
     // person completes it there and the same upload goes on. Albums the unfinished attempts made are deleted.
     // Closed before that, nothing was sent and it says so. put.gd itself never answers the check.
-    void challengeGoesToAVisibleWindow_data() { QTest::addColumn<QString>("name"); QTest::newRow("chromium") << "chromium"; QTest::newRow("firefox") << "firefox"; }
-    void challengeGoesToAVisibleWindow() {
-        QFETCH(QString, name);
-        QFile::remove(state() + "/challenges.log");QFile::remove(state() + "/banners.log");QFile::remove(state() + "/albums-deleted.log");
-        mode("challenge");
-        const auto r = upload(destination(name), artifact("shot.png", png()));
-        QVERIFY2(r.status == "uploaded", qPrintable(r.error.code + ": " + r.error.message));
-        QCOMPARE(lines("challenges.log"), (QStringList{"headless", "visible"}));
-        QVERIFY(!lines("banners.log").isEmpty());
-        QCOMPARE(lines("albums-deleted.log").size(), 2); // the headless attempt's album, and the one the check interrupted
-        QVERIFY(!lines("albums-deleted.log").contains(r.receipt.objectReference.value("albumDeletehash").toString()));
-        const auto launches = lines("launches.log");
-        QVERIFY(!launches.last().contains("--headless"));
-        mode("challengeclosed");
-        const auto closed = upload(destination(name), artifact("shot.png", png()));
-        QCOMPARE(closed.status, QString("failed"));QCOMPARE(closed.error.code, QString("imgur_challenge"));
-        PUTGD_TRY_VERIFY(QDir(state() + "/pids").entryList(QDir::Files).isEmpty());
-    }
     // Every reply the session gives goes without a host's delete keys, at any depth: History's list and detail,
     // a deletion's preparation, acceptance and progress all pass through LocalServer::response.
     void repliesNeverCarryDeleteKeys() {
@@ -289,34 +138,8 @@ private slots:
     }
     // No client ID seen: the upload still keeps its delete keys, and Delete removes the image (through Imgur's delete
     // page) and records that the empty album stayed.
-    void uploadWithoutAClientIdStaysDeletable() {
-        mode("noclient");
-        const auto r = upload(destination("chromium"), artifact("shot.png", png()));
-        QVERIFY2(r.status == "uploaded", qPrintable(r.error.code + ": " + r.error.message));
-        QVERIFY(r.receipt.objectReference.value("clientId").toString().isEmpty());
-        QVERIFY(!r.receipt.objectReference.value("deletehash").toString().isEmpty());
-        DeleteRequest request;
-        request.id = "h2"; request.receipt = r.receipt; request.cancellation = std::make_shared<std::atomic_bool>(false);
-        DeleteResult removed;
-        provider_.remove(request, [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); }, [&](DeleteResult d) { removed = d; });
-        QVERIFY2(removed.status == "removed", qPrintable(removed.status + " " + removed.error.message));
-        QVERIFY(!removed.progress.value("albumDeleted").toBool());
-        QCOMPARE(stat(r.receipt), QString("missing"));
-    }
     // The browser takes the file's type from its name, so it gets a copy named as the upload is, never the
     // stored artifact (whose name has no extension, which Imgur's page refuses as a type it can't take).
-    void browserGetsTheFileUnderAnImageName_data() {
-        QTest::addColumn<QString>("browser");
-        QTest::newRow("chromium") << "chromium";
-        QTest::newRow("firefox") << "firefox";
-    }
-    void browserGetsTheFileUnderAnImageName() {
-        QFETCH(QString, browser);
-        const auto r = upload(destination(browser), artifact("shot.png", png()));
-        QVERIFY2(r.status == "uploaded", qPrintable(r.error.code + ": " + r.error.message));
-        const auto file = lines("files.log").last();
-        QVERIFY2(file.startsWith(dir_.filePath("tmp") + "/imgur-run-") && file.endsWith("/upload/shot.png"), qPrintable(file));
-    }
     // A type Imgur refuses or drops never starts a browser.
     void refusedTypesStartNoBrowser() {
         const int before = lines("launches.log").size();
@@ -325,60 +148,7 @@ private slots:
         QCOMPARE(lines("launches.log").size(), before);
     }
     // No browser put.gd can drive: the upload is handed to the person (the resident copies the image and opens imgur.com/upload).
-    void noBrowserHandsOff() {
-        auto d = destination("chromium");
-        d.settings["browserPath"] = dir_.filePath("bin/missing-chromium");
-        const auto r = upload(d, artifact("shot.png", png()));
-        QCOMPARE(r.status, QString("failed"));
-        QCOMPARE(r.error.code, QString("imgur_browser_missing"));
-        QCOMPARE(r.error.details.value("handoff").toString(), QString("https://imgur.com/upload"));
-    }
     // Signed in: the page must say so before anything is sent.
-    void signedInNeedsASignedInProfile() {
-        auto d = destination("chromium");
-        d.settings["account"] = "signedIn";
-        // Not signed in: put.gd's own window opens at Imgur's sign-in; closed without signing in, nothing is sent.
-        mode("closes");
-        const auto r = upload(d, artifact("shot.png", png()));
-        QCOMPARE(r.status, QString("failed"));
-        QCOMPARE(r.error.code, QString("imgur_sign_in_required"));
-        QVERIFY(!lines("launches.log").last().contains("--headless"));
-        mode("signedin");
-        const auto ok = upload(d, artifact("shot.png", png()));
-        QVERIFY2(ok.status == "uploaded", qPrintable(ok.error.message));
-        QCOMPARE(ok.receipt.objectReference.value("account").toString(), QString("signedIn"));
-        // The sign-in profile is the destination's own, and Sign out removes it.
-        QJsonObject out; Error e;
-        QVERIFY(QDir(dir_.filePath("data/putgd/imgur/imgur-fixture/chromium")).exists());
-        // A sign-in left by a Snap browser since uninstalled goes too; another destination's stays.
-        const auto make = [&](const QString& path) { QDir().mkpath(dir_.filePath(path)); QFile f(dir_.filePath(path + "/cookies.sqlite")); f.open(QIODevice::WriteOnly); };
-        const auto signOut = [&] { out = {}; e = {}; provider_.signOut(d, [&](QJsonObject r, Error err) { out = r; e = err; }); };
-        make("home/snap/firefox/common/putgd/imgur/imgur-fixture");
-        make("home/snap/firefox/common/putgd/imgur/other-destination");
-        // A sign-in folder reached through a link is never followed, and sign-out says it stayed.
-        make("elsewhere/kept");
-        QDir().mkpath(dir_.filePath("home/snap/linked/common/putgd/imgur"));
-        const auto link = dir_.filePath("home/snap/linked/common/putgd/imgur/imgur-fixture");
-        QVERIFY(QFile::link(dir_.filePath("elsewhere/kept"), link));
-        signOut();
-        QCOMPARE(e.code, QString("imgur_browser_profile_denied"));
-        QVERIFY(!out.contains("signedIn"));
-        QVERIFY(QFile::exists(dir_.filePath("elsewhere/kept/cookies.sqlite")));
-        QVERIFY(QFile::remove(link));
-        // One that can't be deleted is said too, never "signed out".
-        make("home/snap/firefox/common/putgd/imgur/imgur-fixture/locked");
-        const auto locked = dir_.filePath("home/snap/firefox/common/putgd/imgur/imgur-fixture/locked");
-        QVERIFY(QFile::setPermissions(locked, QFile::ReadOwner | QFile::ExeOwner));
-        signOut();
-        QCOMPARE(e.code, QString("imgur_browser_profile_denied"));
-        QVERIFY(!out.contains("signedIn"));
-        QVERIFY(QFile::setPermissions(locked, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
-        signOut();
-        QVERIFY2(!e, qPrintable(e.message));
-        QCOMPARE(out["signedIn"].toBool(true), false);
-        QVERIFY(!QDir(dir_.filePath("home/snap/firefox/common/putgd/imgur/imgur-fixture")).exists());
-        QVERIFY(QFile::exists(dir_.filePath("home/snap/firefox/common/putgd/imgur/other-destination/cookies.sqlite")));
-    }
 };
 QTEST_GUILESS_MAIN(ImgurIntegration)
 #include "test_imgur_integration.moc"

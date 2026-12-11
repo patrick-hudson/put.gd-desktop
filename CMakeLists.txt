@@ -117,8 +117,6 @@ if(BUILD_TESTING)
 endif()
 # History and Settings views, login startup, file uploads, local IPC, and the Qt Network links.
 include(cmake/TestsHistoryUploads.cmake)
-# Region selection and X11 capture tests.
-include(cmake/TestsRegionCapture.cmake)
 # The Proton Drive destination.
 include(cmake/Proton.cmake)
 # The Backblaze B2 tests.

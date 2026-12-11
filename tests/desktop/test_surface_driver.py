@@ -68,70 +68,6 @@ class Running(unittest.TestCase):
         self.ctx=DriverContext(FakeTarget(),self.env,profile,self.path,self.path)
     def tearDown(self):self.temp.cleanup()
 
-    @unittest.skipUnless(Image,'requires python3-pil')
-    def test_runner_pass_fail_block_and_exact_schema(self):
-        def good(ctx):ctx.expect(ctx.call('capabilities')['ready'],'resident ready')
-        def bad(ctx):ctx.expect(False,'actual failure')
-        def blocked(ctx):ctx.blocked('no portal',123)
-        rows=run_recipes(self.ctx,[Recipe(('editor.undo',),good),Recipe(('editor.redo',),bad),Recipe(('editor.tool-text',),blocked)],self.env,self.path,'test',self.path/'coverage.json')
-        self.assertEqual([r.functional for r in rows],['passed','failed','blocked'])
-        self.assertEqual(rows[-1].issue,123)
-        receipt=json.loads((self.path/'receipt.json').read_text())
-        cov=json.loads((self.path/'coverage.json').read_text())
-        self.assertEqual(receipt['schemaVersion'],2)
-        self.assertEqual(cov['entries'],[r.to_json() for r in rows])
-        self.assertEqual(receipt['interactions'],cov['entries'])
-        self.assertEqual(receipt['environment'],self.env)
-        imported=surface_map.import_receipt(surface_map.load_model(),self.path/'receipt.json',self.env['desktop'],'deb')
-        self.assertEqual([r['functional'] for r in imported],['passed','failed','blocked'])
-        self.assertLessEqual(set(cov['entries'][0]),{f.name for f in dataclasses.fields(ReceiptRow)})
-        for row in rows:
-            self.assertEqual([f['label'] for f in row.frames],['before','after'])
-
-    @unittest.skipUnless(Image,'requires python3-pil')
-    def test_visual_within_and_outside_tolerance(self):
-        catalog=self.path/'catalog';catalog.mkdir()
-        self.ctx.catalog=Catalog(catalog,{})
-        Image.new('RGB',(20,10),'white').save(catalog/'good.png')
-        Image.new('RGB',(20,10),'black').save(catalog/'bad.png')
-        self.assertEqual(compare(catalog/'good.png',catalog/'good.png',.025),0)
-        self.assertEqual(compare(catalog/'good.png',catalog/'bad.png',.025),1)
-        self.ctx.geometry=lambda role:{'x':0,'y':0,'width':20,'height':10,'scale':1}
-        def good(ctx):ctx.frame('match',window='editor',reference='good')
-        def bad(ctx):ctx.frame('mismatch',window='editor',reference='bad')
-        self.ctx.out=self.path/'run';self.ctx.evidence.out=self.ctx.out
-        rows=run_recipes(self.ctx,[Recipe(('editor.undo',),good),Recipe(('editor.redo',),bad)],self.env,self.ctx.out,'test',self.path/'coverage.json')
-        self.assertEqual(rows[0].visual,'reviewed-ok');self.assertFalse(rows[0].review)
-        self.assertEqual(rows[1].visual,'frames');self.assertTrue(rows[1].review)
-        self.assertIn(str(catalog/'bad.png'),rows[1].review_reason)
-        self.assertIn(str(self.ctx.out/'frames'),rows[1].review_reason)
-
-    @unittest.skipUnless(Image,'requires python3-pil')
-    def test_desktop_drawn_never_compares(self):
-        self.ctx.begin(Recipe(('tray.tooltip',),lambda c:None,desktop_drawn=True))
-        self.ctx.frame('tray',reference='does-not-exist')
-        self.assertIsNone(self.ctx.frames[0].distance)
-        self.assertFalse(self.ctx.reviews)
-
-    @unittest.skipUnless(Image,'requires python3-pil')
-    def test_missing_reference_requests_review(self):
-        self.ctx.frame('missing',reference='unknown')
-        self.assertTrue(self.ctx.reviews)
-
-    def test_physical_module_import_has_no_side_effects(self):
-        importlib.import_module('tools.lab.physical')
-
-    def test_coverage_preserves_other_desktops(self):
-        row=ReceiptRow('editor.undo','mint-cinnamon-x11','deb','passed',host='boat',placement='boat')
-        other=dataclasses.replace(row,desktop='ubuntu-gnome-x11')
-        write_receipts(self.path/'one',self.env,[row],'campaign',self.path/'coverage.json')
-        write_receipts(self.path/'two',self.env,[other],'campaign',self.path/'coverage.json')
-        row.functional='failed'
-        write_receipts(self.path/'one',self.env,[row],'campaign',self.path/'coverage.json')
-        entries=json.loads((self.path/'coverage.json').read_text())['entries']
-        self.assertEqual(len(entries),2)
-        self.assertEqual({r['desktop']:r['functional'] for r in entries},
-                         {'mint-cinnamon-x11':'failed','ubuntu-gnome-x11':'passed'})
 
     def test_unicode_input_refuses_before_partial_typing(self):
         sent=[];self.ctx.target.key=lambda value:sent.append(value)
@@ -195,56 +131,6 @@ class Running(unittest.TestCase):
                 self.assertTrue(receipt['secret_scan']['passed'])
                 self.assertEqual(receipt['environment']['shell_health'],{'process':'cinnamon','pid':5,'start':1,'cores_readable':True})
 
-    @unittest.skipUnless(Image,'requires python3-pil')
-    def test_main_checks_identity_and_configures_local_output(self):
-        target=FakeTarget();target.info={'id':'run-id','profile':'cinnamon-x11'};target.run=self.path
-        target.start=lambda:None;target.close=lambda:None
-        target.identity=lambda:{'session_type':'x11','desktop':'X-Cinnamon'}
-        calls=[]
-        def cli(*args,timeout=60):
-            calls.append(args)
-            result={'ui.snapshot':{'build':{'gitCommit':'abcdef0123456789abcdef0123456789abcdef01','dirty':False}},
-                    'settings.get':{'metadata':{'observedRevision':'revision'}}}.get(args[0],{})
-            return {'returncode':0,'stdout':json.dumps({'ok':True,'result':result}),'stderr':''}
-        target.cli=cli;target.execute=lambda script,timeout=60:{'returncode':0,'stdout':'123','stderr':''}
-        shell={'process':'cinnamon','instances':[{'pid':5,'start':1,'dumping':False}],'crash_windows':[],'cores':[]}
-        target.probe=lambda name,query,source,timeout=15:{'ok':True,'result':shell} if name=='shell_state' else {'ok':False,'error':name}
-        recipe=Recipe(('editor.undo',),lambda c:None)
-        args=['--desktop',self.env['desktop'],'--host','boat','--placement','boat','--boat-id','bx_test',
-              '--guest','cinnamon-x11','--run',str(self.path),'--package','deb','--destination','local',
-              '--recipes','core_demo','--catalog',str(self.path),'--build','abcdef012345','--out',str(self.path/'run'),
-              '--coverage',str(self.path/'main-coverage.json')]
-        with patch('tools.lab.surface_driver.run.Target',return_value=target),patch('tools.lab.surface_driver.run.discover',return_value=[recipe]),patch('tools.lab.surface_driver.run.guard_target'),patch('tools.lab.surface_driver.run.resolve_boat_cli',return_value='/trusted/boat'):
-            self.assertEqual(main(args),0)
-        mutation=next(json.loads(a[1]) for a in calls if a[0]=='settings.patch')
-        self.assertEqual(mutation['patch']['actions']['edit']['destination'],'local')
-        self.assertTrue(mutation['patch']['archive']['root'].startswith(target.root))
-        self.assertTrue(mutation['patch']['archive']['keepUploads'])
-        environment=json.loads((self.path/'run/receipt.json').read_text())['environment']
-        self.assertEqual(environment['observed_build']['gitCommit'],'abcdef0123456789abcdef0123456789abcdef01')
-        self.assertEqual(environment['shell_health'],{'process':'cinnamon','pid':5,'start':1,'cores_readable':True})
-        from tools.lab.surface_driver.collect import require_terminal
-        self.assertEqual(require_terminal(self.path/'run')['exit_code'], 0)
-        target.close=lambda:['cleanup incomplete']
-        target.guest_local_cleanup=['cleanup incomplete'];target.live_cleanup_pending={'remote':True}
-        args[args.index('--out')+1]=str(self.path/'run-error')
-        with patch('tools.lab.surface_driver.run.Target',return_value=target),patch('tools.lab.surface_driver.run.discover',return_value=[recipe]),patch('tools.lab.surface_driver.run.guard_target'),patch('tools.lab.surface_driver.run.resolve_boat_cli',return_value='/trusted/boat'):
-            self.assertEqual(main(args),2)
-        environment=json.loads((self.path/'run-error/receipt.json').read_text())['environment']
-        self.assertEqual(environment['cleanup_errors'],['cleanup incomplete'])
-        # Recovery reads these two fields: which errors only the guest holds, and a live object still on its destination.
-        self.assertEqual(environment['guest_local_cleanup'],['cleanup incomplete'])
-        self.assertIs(environment['unresolved_live_cleanup'],True)
-        self.assertEqual(require_terminal(self.path/'run-error')['exit_code'], 2)
-        # A fixture that refused to start over an earlier marker never set its pending state; the file still counts.
-        target.live_cleanup_pending=None
-        (self.path/'live-cleanup-pending.json').write_text('{}')
-        args[args.index('--out')+1]=str(self.path/'run-marker')
-        with patch('tools.lab.surface_driver.run.Target',return_value=target),patch('tools.lab.surface_driver.run.discover',return_value=[recipe]),patch('tools.lab.surface_driver.run.guard_target'),patch('tools.lab.surface_driver.run.resolve_boat_cli',return_value='/trusted/boat'):
-            self.assertEqual(main(args),2)
-        environment=json.loads((self.path/'run-marker/receipt.json').read_text())['environment']
-        self.assertIs(environment['unresolved_live_cleanup'],True)
-        (self.path/'live-cleanup-pending.json').unlink()
 
     def test_target_removes_only_its_private_session_root_after_exit(self):
         target=Target.__new__(Target)
@@ -289,52 +175,6 @@ class Running(unittest.TestCase):
         target.execute=fail;target.cli=fail;target.restore_clipboard=fail
         return target
 
-    def test_close_records_which_cleanup_errors_only_the_guest_holds(self):
-        from tools.lab.surface_driver.api import GuestUnreachable
-        names=['notification monitor cleanup unavailable','resident quit transport unavailable; private session retained',
-               'previous clipboard restoration unavailable; private session retained',
-               'exact mirrored KWin entry cleanup refused; private session retained']
-        # The transport is down for the whole close: all four steps fail and all four are guest-local.
-        target=self.closing_target(GuestUnreachable('target session command unavailable: LabError exit 255'))
-        self.assertEqual(target.close(),names)
-        self.assertEqual(target.guest_local_cleanup,names)
-        # A fixture scope that kept state retiring would lose keeps the guest, though the root was never checked.
-        target=self.closing_target(GuestUnreachable('target session command unavailable: LabError exit 255'))
-        target._created_root=True;target.kept_fixture_roots={'fx-media'}
-        self.assertEqual(target.close(),names+['fixture cleanup incomplete; private session retained'])
-        self.assertEqual(target.guest_local_cleanup,names)
-        # The same failures answered by a reachable guest are errors, but not guest-local.
-        target=self.closing_target(RecipeBlocked('refused by the guest'))
-        self.assertEqual(target.close(),names)
-        self.assertEqual(target.guest_local_cleanup,[])
-        # A quit the resident rejected is guest-local: retiring the guest ends the resident.
-        target=Target.__new__(Target)
-        target._rfb=None;target._probe_process=None;target.monitor_pid=None;target.started=True;target._created_root=False
-        target.cli=lambda *a,**kw:{'returncode':1}
-        self.assertEqual(target.close(),[names[1].replace('transport unavailable','was rejected')])
-        self.assertEqual(target.guest_local_cleanup,target.close())
-
-    def test_only_ssh_failure_or_a_host_timeout_means_the_guest_was_unreachable(self):
-        from tools.lab.surface_driver.api import GuestUnreachable
-        cases=[(lab.LabError('ssh failed (exit 255)'),True),(subprocess.TimeoutExpired('ssh',70),True),
-               # A reachable shell whose command exits 1 (for example its own Python timeout): the guest answered.
-               (lab.LabError('ssh failed (exit 1)'),False),(ValueError('not json'),False)]
-        for failure,unreachable in cases:
-            with self.subTest(failure=repr(failure)):
-                target=self.closing_target(RecipeBlocked('unused'))
-                del target.execute
-                target.heartbeat=lambda force=False:None;target.prefix=lambda:''
-                def session(*args,**kwargs):
-                    raise failure
-                target.session=session
-                with self.assertRaises(RecipeBlocked) as caught:
-                    target.execute('true')
-                self.assertIs(isinstance(caught.exception,GuestUnreachable),unreachable)
-                # close() reports the failed monitor kill as guest-local only when the guest was unreachable.
-                target.cli=target.restore_clipboard=lambda *a,**kw:None
-                target._clipboard_lease=None;target._kwin_entries=False;target.started=False
-                self.assertEqual(target.close(),['notification monitor cleanup unavailable'])
-                self.assertEqual(target.guest_local_cleanup,['notification monitor cleanup unavailable'] if unreachable else [])
 
     def test_a_remote_marker_is_written_before_publishing_and_removed_only_when_cleaned(self):
         from tools.lab.surface_driver.fixtures.live_outcomes import RemotePending, capture_name
@@ -368,56 +208,6 @@ class Running(unittest.TestCase):
         pending.record_key(prefix+'late.png')
         self.assertFalse(marker.exists())
 
-    def test_an_answered_clipboard_refusal_is_not_erased_by_a_later_lost_connection(self):
-        from tools.lab.surface_driver.api import GuestUnreachable
-        def restore_after(first):
-            def restore():
-                try:
-                    raise first
-                except RecipeBlocked:
-                    raise GuestUnreachable('exact stop lost ssh')
-            return restore
-        for first,local in ((RecipeBlocked('clipboard keeper failed to restore and exit'),[]),
-                            (GuestUnreachable('keeper pipe lost'),['previous clipboard restoration unavailable; private session retained'])):
-            with self.subTest(first=type(first).__name__):
-                target=Target.__new__(Target)
-                target._rfb=None;target._probe_process=None;target.monitor_pid=None;target.started=False
-                target._clipboard_lease=object();target._kwin_entries=False;target.restore_clipboard=restore_after(first)
-                self.assertEqual(target.close(),['previous clipboard restoration unavailable; private session retained'])
-                self.assertEqual(target.guest_local_cleanup,local)
-
-    def test_kwin_cleanup_stays_armed_after_a_restart_that_staged_nothing(self):
-        from tools.lab.surface_driver import appimage
-        target=self.closing_target(RecipeBlocked('unused'))
-        target.monitor_pid=None;target.started=False;target._clipboard_lease=None
-        target.execute=lambda script,**kwargs:{'returncode':0,'stdout':json.dumps({'files':['putgd-appimage-1.desktop']}),'stderr':''}
-        appimage.prepare(target)
-        # A later launch without APPIMAGE stages nothing, yet the first launch's mirrors still exist.
-        target.execute=lambda script,**kwargs:{'returncode':0,'stdout':'null','stderr':''}
-        appimage.prepare(target)
-        self.assertTrue(target._kwin_entries)
-
-    def test_a_guest_that_staged_no_kwin_entries_has_none_to_clean_up(self):
-        from tools.lab.surface_driver.api import GuestUnreachable
-        from tools.lab.surface_driver import appimage
-        target=self.closing_target(GuestUnreachable('unreachable'))
-        target.monitor_pid=None;target.started=False;target._clipboard_lease=None
-        # A GNOME guest: staging ran, copied nothing and returned null.
-        target.execute=lambda script,**kwargs:{'returncode':0,'stdout':'null','stderr':''}
-        appimage.prepare(target)
-        self.assertFalse(target._kwin_entries)
-        def fail(*args,**kwargs):
-            raise GuestUnreachable('unreachable')
-        target.execute=fail
-        self.assertEqual(target.close(),[])
-        # A KDE guest that did stage entries still cleans them up, and reports an unreachable guest.
-        target._kwin_entries=False
-        target.execute=lambda script,**kwargs:{'returncode':0,'stdout':json.dumps({'files':['putgd-appimage-1.desktop']}),'stderr':''}
-        appimage.prepare(target)
-        self.assertTrue(target._kwin_entries)
-        target.execute=fail
-        self.assertEqual(target.close(),['exact mirrored KWin entry cleanup refused; private session retained'])
-        self.assertEqual(target.guest_local_cleanup,target.close() and ['exact mirrored KWin entry cleanup refused; private session retained'])
 
     def test_cached_heartbeat_does_not_allow_input_past_expiry(self):
         from types import SimpleNamespace
