@@ -315,6 +315,7 @@ private:
  QHash<QString,QString> r2BucketFrom_;
  // Another S3-compatible service's region and endpoint, kept while Amazon S3 is picked (#1699).
  QPair<QString,QString> s3OtherService_;
+ QLabel *settingsReceipt_=nullptr,*destinationReceipt_=nullptr;
  QLabel *status_=nullptr,*metadata_=nullptr;QWidget* capabilities_=nullptr;
  ShortcutEditor* shortcuts_;QHash<QString,QComboBox*> actionProfiles_;QHash<QString,QLineEdit*> folders_,s3_,numbers_,templates_;
  QComboBox *providerType_=nullptr,*protonFolder_=nullptr;QSpinBox* protonExpiration_=nullptr;QDoubleSpinBox* protonTimeout_=nullptr;

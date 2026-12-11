@@ -509,6 +509,7 @@ void styleForm(QFormLayout*);
 void alignChoices(QWidget* owner,const QList<QFormLayout*>& family);
 void alignFormValue(QLabel* caption,QLabel* value);
 void role(QWidget*,const char*);
+QLabel* floatingFeedback(QWidget* area,const QList<QWidget*>& companions = {});
 void feedback(QLabel*,const QString&,bool error=false);
 void success(QLabel*,const QString&);
 QToolButton* helpButton(const QString& title,const QString& description,QWidget* control,QWidget* parent);

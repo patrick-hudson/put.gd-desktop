@@ -57,7 +57,7 @@ protected:
         painter.setPen(t.textMuted);
         const QRect footer(pad, height() - bar, width() - pad * 2, bar);
         if (stored_) painter.drawText(footer, Qt::AlignLeft | Qt::AlignVCenter, strings::history::window::stored_preview());
-        painter.drawText(footer, Qt::AlignRight | Qt::AlignVCenter, strings::history::window::stage_help());
+        painter.drawText(footer, Qt::AlignRight | Qt::AlignVCenter, property("expanded").toBool() ? strings::history::window::stage_return() : strings::history::window::stage_help());
         if (hasFocus()) Ui::paintRoundedBox(&painter, QRectF(rect()).adjusted(2,2,-2,-2), {}, t.accent, 5);
     }
 private:

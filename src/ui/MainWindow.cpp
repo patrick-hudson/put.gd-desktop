@@ -323,7 +323,19 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  connect(&session_,&UiSession::pageDraftChanged,this,&MainWindow::refreshCommands);
  connect(&session_,&UiSession::accepted,this,&MainWindow::refreshCommands);
  connect(helpAction,&QAction::triggered,this,[this,actionHelp]{Ui::showHelp(putgd::strings::ui::main_window::how_capture_actions_work(),actionHelp,this);});
- outputWarning_=new Ui::Surface("surface",Qt::BottomEdge,center);outputWarning_->setObjectName("commandOutputWarning");auto* warningRow=new QHBoxLayout(outputWarning_);warningRow->setContentsMargins(space(Space::l),space(Space::s),space(Space::m),space(Space::s));warningRow->setSpacing(space(Space::m));outputWarningText_=new QLabel(outputWarning_);outputWarningText_->setObjectName("commandOutputWarningText");outputWarningText_->setTextFormat(Qt::PlainText);outputWarningText_->setWordWrap(true);outputWarningText_->installEventFilter(this);Ui::role(outputWarningText_,"body");auto* warningGlyph=new QLabel(outputWarning_);warningGlyph->setObjectName("commandOutputWarningGlyph");auto refreshGlyph=[warningGlyph]{const int size=Ui::scaled(18);warningGlyph->setFixedSize(size,size);warningGlyph->setPixmap(Ui::icon("alert",Theme::current().warning).pixmap(size,size));};connect(&Theme::Notifier::instance(),&Theme::Notifier::changed,warningGlyph,refreshGlyph);refreshGlyph();warningRow->addSpacing(warningGlyph->width()+space(Space::m));warningRow->addWidget(outputWarningText_,1,Qt::AlignVCenter);auto* chooseOutput=new QPushButton(putgd::strings::ui::main_window::change_output(),outputWarning_);chooseOutput->setObjectName("chooseCommandOutput");chooseOutput->setToolTip(putgd::strings::ui::main_window::open_settings_save_share_to());warningRow->addWidget(chooseOutput);connect(chooseOutput,&QPushButton::clicked,this,[this]{navigate("settings");QStringList affected;for(const auto& action:Settings::presentationOrder())if(!unavailableOutput(session_.document(),action).isEmpty())affected<<action;settings_->showCaptureSettings(affected);});layout->addWidget(outputWarning_);connect(&session_,&UiSession::accepted,this,&MainWindow::updateAvailability);updateAvailability();
+ outputWarning_=new Ui::Surface("surface",Qt::BottomEdge,center);outputWarning_->setObjectName("commandOutputWarning");auto* warningRow=new QHBoxLayout(outputWarning_);warningRow->setContentsMargins(space(Space::l),space(Space::s),space(Space::m),space(Space::s));warningRow->setSpacing(space(Space::m));outputWarningText_=new QLabel(outputWarning_);outputWarningText_->setObjectName("commandOutputWarningText");outputWarningText_->setTextFormat(Qt::PlainText);outputWarningText_->setWordWrap(true);outputWarningText_->installEventFilter(this);Ui::role(outputWarningText_,"body");auto* warningGlyph=new QLabel(outputWarning_);warningGlyph->setObjectName("commandOutputWarningGlyph");auto refreshGlyph=[warningGlyph]{const int size=Ui::scaled(18);warningGlyph->setFixedSize(size,size);warningGlyph->setPixmap(Ui::icon("alert",Theme::current().warning).pixmap(size,size));};connect(&Theme::Notifier::instance(),&Theme::Notifier::changed,warningGlyph,refreshGlyph);refreshGlyph();warningRow->addSpacing(warningGlyph->width()+space(Space::m));warningRow->addWidget(outputWarningText_,1,Qt::AlignVCenter);auto* chooseOutput=new QPushButton(putgd::strings::ui::main_window::change_output(),outputWarning_);chooseOutput->setObjectName("chooseCommandOutput");chooseOutput->setToolTip(putgd::strings::ui::main_window::open_settings_save_share_to());warningRow->addWidget(chooseOutput);connect(chooseOutput,&QPushButton::clicked,this,[this]{navigate("settings");QStringList affected;for(const auto& action:Settings::presentationOrder())if(!unavailableOutput(session_.document(),action).isEmpty())affected<<action;settings_->showCaptureSettings(affected);});if(Theme::silver()){
+  auto* dismiss=Ui::toolButton({},{},"quiet",outputWarning_);
+  dismiss->setObjectName("dismissCommandOutputWarning");
+  dismiss->setIcon(Ui::chromeIcon("close"));
+  dismiss->setAccessibleName(putgd::strings::ui::main_window::dismiss());
+  dismiss->setToolTip(dismiss->accessibleName());
+  warningRow->addWidget(dismiss);
+  connect(dismiss,&QToolButton::clicked,this,[this]{
+   outputWarning_->setProperty("dismissed",true);
+   outputWarning_->hide();
+  });
+ }
+ layout->addWidget(outputWarning_);connect(&session_,&UiSession::accepted,this,&MainWindow::updateAvailability);updateAvailability();
  // Edit an image file… whose chooser could not open: the reason under the band
  // that holds the action, with Try again. A cancel shows nothing.
  chooserFailure_=new Ui::Surface("surface",Qt::BottomEdge,center);chooserFailure_->setObjectName("editImageChooserFailure");{auto* row=new QHBoxLayout(chooserFailure_);row->setContentsMargins(space(Space::l),space(Space::s),space(Space::m),space(Space::s));row->setSpacing(space(Space::m));
@@ -361,6 +373,13 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
   }
   auto* hotkeys=delays->addAction(commandtext::hotkeysImmediate());hotkeys->setObjectName("captureDelayHotkeys");hotkeys->setEnabled(false);hotkeys->setProperty("visualRole","information");}
  statusRow->addWidget(delay_);
+ if(Theme::silver()){
+  auto* capture=findChild<QMenu*>("captureRegionMenu");
+  capture->addSeparator();
+  capture->addMenu(outputMenu);
+  capture->addMenu(delay_->menu());
+  statusBar()->hide();
+ }
  // When the output summary is hidden (Settings → Save & share), the remaining status
  // items stay together at the right instead of spreading across the band.
  statusRow->addStretch(0);updateAvailability();
@@ -390,9 +409,22 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
   updateLink_->setAccessibleName(putgd::strings::ui::main_window::update_name(result["latest"].toString()));updateLink_->setVisible(available);updateSaveStatus();
  };
  connect(&session_,&UiSession::statusChanged,this,updateAvailable);updateAvailable();
+ if(Theme::silver()){
+  auto* build=new QAction(menu);
+  menu->insertAction(updatesAction,build);
+  connect(build,&QAction::triggered,versionLink_,&QPushButton::click);
+  connect(menu,&QMenu::aboutToShow,this,[this,build,updatesAction]{
+   const auto release=releaseLink(session_.build());
+   build->setText(putgd::strings::ui::main_window::version_name(release.version));
+   build->setVisible(!release.version.isEmpty());
+   build->setEnabled(!release.url.isEmpty());
+   updatesAction->setText(updateLink_->isHidden()?putgd::strings::ui::main_window::check_updates():updateLink_->text());
+  });
+ }
  auto updateDestination=[this]{
   // The words the tray's Capture output submenu uses (commandtext::outputSummary).
   const auto summary=commandtext::outputSummary(session_.document());
+  if(Theme::silver())destination_->menu()->setTitle(QString(summary.band).replace('&',QStringLiteral("&&")));
   fitBand();destination_->setProperty("fullOutputSummary",summary.band);updateOutputSummary();
   auto* rows=destination_->menu()->findChild<QAction*>("captureOutputRows");rows->setProperty("outputRows",summary.rows);{QVariantList parts;for(const auto& part:summary.parts)parts.append(QStringList{part.names}+part.segments);rows->setProperty("outputParts",parts);}rows->setProperty("outputExceptions",summary.exceptions);rows->setText(summary.rows.join("\n"));populateOutputRows(destination_->menu());
   destination_->setAccessibleName(summary.band);destination_->setAccessibleDescription(summary.rows.join("\n"));destination_->setToolTip(summary.rows.join("\n"));updateDelay();updateSaveStatus();
@@ -407,7 +439,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  explanation_=new QLabel(putgd::strings::ui::main_window::settings_save_automatically());explanation_->setObjectName("autosaveExplanation");Ui::role(explanation_,"meta");statusRow->addWidget(explanation_);
  // Autosave describes the Destinations and Settings pages, not History.
  connect(tabs_,&QTabBar::currentChanged,this,[this]{updateSaveStatus();});
- saveStatus_=new QLabel;saveStatus_->setObjectName("autosaveStatus");saveStatus_->setAccessibleName(putgd::strings::ui::main_window::settings_save_status());saveStatus_->setTextFormat(Qt::PlainText);Ui::role(saveStatus_,"meta");statusRow->addWidget(saveStatus_);
+ saveStatus_=Theme::silver()?Ui::floatingFeedback(center):new QLabel;saveStatus_->setObjectName("autosaveStatus");saveStatus_->setAccessibleName(putgd::strings::ui::main_window::settings_save_status());saveStatus_->setTextFormat(Qt::PlainText);Ui::role(saveStatus_,"meta");if(!Theme::silver())statusRow->addWidget(saveStatus_);
  for(auto* widget:QWidgetList{explanation_,saveStatus_,updateLink_,version_,versionGroup})widget->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Preferred);
  statusRow->addWidget(updateLink_);statusRow->addWidget(version_);statusRow->addWidget(versionGroup);
  for(auto* control:QList<QWidget*>{destination_,delay_,version_,versionLink_,updateLink_,explanation_,saveStatus_}){control->setProperty("uiStatus",true);Ui::role(control,control->property("visualRole").toByteArray().constData());}
@@ -456,7 +488,14 @@ void MainWindow::updateOutputSummary(){
 void MainWindow::updateSaveStatus(){
  if(!saveStatus_||!explanation_)return;
  const auto text=settings_?settings_->autosaveText():QString();const bool unsaved=settings_&&settings_->changesUnsaved();
- const auto feedback=unsaved?putgd::strings::ui::main_window::changes_not_saved():text;
+ const auto feedback=Theme::silver()?(unsaved?QString{}:text):unsaved?putgd::strings::ui::main_window::changes_not_saved():text;
+ if(Theme::silver()){
+  if(saveStatus_->property("lastPrompt").toString()!=feedback){
+   saveStatus_->setProperty("lastPrompt",feedback);
+   Ui::feedback(saveStatus_,feedback);
+  }
+  return;
+ }
  // Council 22: the page's banner carries the warning; this line stays in the band's secondary ink.
  if(saveStatus_->text()!=feedback||saveStatus_->property("feedbackTone").toString()!="neutral")Ui::feedback(saveStatus_,feedback);
  saveStatus_->setToolTip(unsaved?text:QString());saveStatus_->setAccessibleDescription(unsaved?text:QString());
@@ -555,6 +594,7 @@ void MainWindow::updateDelay(){
  if(!delay_)return;
  const auto preferences=session_.document()["preferences"].toObject();const int delay=preferences["captureDelaySeconds"].toInt();const bool hotkeys=preferences["captureDelayShortcuts"].toBool();
  const auto title=commandtext::delayTitle(delay);
+ if(Theme::silver())delay_->menu()->setTitle(title);
  if(delay_->text()!=title)delay_->setText(title);
  // A set delay is the lead role's accent, so it is not missed; none is a quiet status control.
  if(delay_->property("delaySet")!=QVariant(delay>0)||!delay_->property("delaySet").isValid()){delay_->setProperty("delaySet",delay>0);delay_->setProperty("uiStatus",delay==0);Ui::role(delay_,delay>0?"lead":"quiet");}
@@ -603,7 +643,9 @@ void MainWindow::refreshCommands(){
   const bool ownOutput=route["destination"]!=defaults["destination"]||route["profileId"]!=defaults["profileId"]||route["publicationMode"]!=defaults["publicationMode"];
   button->setEnabled(true);button->setProperty("captureUnavailable",!(output.isEmpty()?source:output).isEmpty());button->setProperty("captureBadge",!source.isEmpty()||(!output.isEmpty()&&ownOutput));
   if(action=="region"&&Theme::silver()){
-   button->setProperty("inlineOutput",commandtext::outputName(document,route));
+   const int delay=document["preferences"].toObject()["captureDelaySeconds"].toInt();
+   const auto countdown=delay>0?commandtext::delayChoice(delay)+QStringLiteral(" · "):QString{};
+   button->setProperty("inlineOutput",countdown+commandtext::outputName(document,route));
    button->updateGeometry();button->update();fitBand();
   }
   if(action=="region")Ui::role(button,"lead");button->setIcon(Ui::icon(button->property("glyph").toString()));
@@ -627,14 +669,14 @@ void MainWindow::refreshCommands(){
 }
 void MainWindow::updateAvailability(){
  QStringList unavailable,reasons;int routed=0;bool onlyNoOutput=true;for(auto* button:actionButtons_){if(!Settings::presentationOrder().contains(button->property("captureAction").toString()))continue;++routed;const auto gap=outputGap(session_.document(),button->property("captureAction").toString());if(gap==OutputGap::None)continue;onlyNoOutput&=gap==OutputGap::NoOutput;const auto reason=outputGapText(gap);unavailable<<button->accessibleName();if(!reasons.contains(reason))reasons<<reason;}
- const auto message=unavailable.isEmpty()?QString{}:unavailable.size()==routed?reasons.join(" "):putgd::strings::ui::main_window::choose_output_for(putgd::strings::list(unavailable,putgd::strings::Conjunction::None));outputWarningText_->setText(message);outputWarningText_->setAccessibleDescription(putgd::strings::ui::main_window::output_warning_description(message));auto* recovery=findChild<QWidget*>("actionRecoveryNotification");// #2151: Save & share shows the same no-output warning under Destination, so the band hides its pill there.
+ const auto message=unavailable.isEmpty()?QString{}:unavailable.size()==routed?reasons.join(" "):putgd::strings::ui::main_window::choose_output_for(putgd::strings::list(unavailable,putgd::strings::Conjunction::None));if(outputWarningText_->text()!=message)outputWarning_->setProperty("dismissed",false);outputWarningText_->setText(message);outputWarningText_->setAccessibleDescription(putgd::strings::ui::main_window::output_warning_description(message));auto* recovery=findChild<QWidget*>("actionRecoveryNotification");// #2151: Save & share shows the same no-output warning under Destination, so the band hides its pill there.
  const bool capture=tabs_&&tabs_->currentIndex()==2&&settings_&&settings_->currentPage()=="Output";// The band's warning and the recovery notice stay unless the page shows every reason inline: only the
  // no-output reason is said under Destination, never a failing action's own output. Read from the
  // accepted document, as the reasons are, so the page's own refresh order never matters.
  const auto document=session_.document();const auto defaults=document.contains("captureDefaults")?document["captureDefaults"].toObject():Settings::effectiveAction(document,"region");
  const bool defaultHasNoOutput=(defaults["destination"]!="upload"||defaults["profileId"].toString().isEmpty())&&!document["archive"].toObject()["keepUploads"].toBool();
  const bool explained=capture&&defaultHasNoOutput&&!reasons.isEmpty()&&!(settings_&&settings_->changesUnsaved())&&onlyNoOutput;
- if(explained&&recovery&&recovery->property("outputRecovery").toBool())recovery->hide();outputWarning_->setVisible(!(settings_&&settings_->changesUnsaved())&&!explained&&!unavailable.isEmpty()&&!(recovery&&!recovery->isHidden()&&recovery->property("outputRecovery").toBool()));if(outputGroup_)outputGroup_->setVisible(!capture);
+ if(explained&&recovery&&recovery->property("outputRecovery").toBool())recovery->hide();outputWarning_->setVisible(!outputWarning_->property("dismissed").toBool()&&!(settings_&&settings_->changesUnsaved())&&!explained&&!unavailable.isEmpty()&&!(recovery&&!recovery->isHidden()&&recovery->property("outputRecovery").toBool()));if(outputGroup_)outputGroup_->setVisible(!capture&&!Theme::silver());
 }
 void MainWindow::showActionFailure(const QString& action,const Error& error){
  const bool output=error.code=="output_required",local=error.code=="archive_failed";

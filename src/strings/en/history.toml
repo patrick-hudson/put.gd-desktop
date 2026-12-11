@@ -3853,3 +3853,7 @@ context = "Darkroom History view."
 [history.window.stage_selection]
 text = "Multiple items selected"
 context = "Darkroom History view."
+
+[history.window.stage_return]
+text = "Space or Esc to return"
+context = "Key hint in the enlarged History filmstrip viewer."

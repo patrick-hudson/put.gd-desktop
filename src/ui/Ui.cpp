@@ -3169,7 +3169,89 @@ void leaveWheelToPane(QWidget* control){
 QComboBox* choiceBox(QWidget* parent){return new ChoiceBox(parent);}
 void role(QWidget* widget,const char* value){widget->setProperty("visualRole",value);widget->style()->unpolish(widget);widget->style()->polish(widget);}
 namespace {
-void setFeedback(QLabel* label,const QString& text,const char* tone){label->setProperty("feedbackTone",tone);label->setText(text);label->setVisible(!text.isEmpty());label->style()->unpolish(label);label->style()->polish(label);}
+// Action receipts are children of the work area, outside its layout. A second
+// receipt replaces the first and restarts the same timer, even for equal text.
+class FeedbackLayer final : public QWidget {
+public:
+    class Message final : public QLabel {
+    public:
+        explicit Message(FeedbackLayer* owner) : QLabel(owner), layer(owner) {}
+        FeedbackLayer* const layer;
+    };
+
+    FeedbackLayer(QWidget* area, const QList<QWidget*>& companions)
+        : QWidget(area), message(new Message(this)), receipt(new Banner(Banner::Tone::Info, {}, this)) {
+        setObjectName("feedbackLayer");
+        auto* stack = new QVBoxLayout(this);
+        stack->setContentsMargins(0,0,0,0);
+        stack->setSpacing(space(Space::s));
+        message->setTextFormat(Qt::PlainText);
+        message->setWordWrap(true);
+        receipt->setContentWidget(message);
+        receipt->setDismissible(true);
+        receipt->dismissButton()->setObjectName("dismissFeedback");
+        connect(receipt->dismissButton(), &QToolButton::clicked, this, [this]{ feedback(message, {}); });
+        stack->addWidget(receipt);
+        message->hide();
+        receipt->hide();
+        for (auto* item : companions) {
+            stack->addWidget(item);
+            item->hide();
+            item->installEventFilter(this);
+        }
+        hide();
+        expiry.setSingleShot(true);
+        expiry.setInterval(3500);
+        connect(&expiry, &QTimer::timeout, this, [this] {
+            if (receipt->underMouse() || receipt->isAncestorOf(QApplication::focusWidget()))
+                expiry.start();
+            else feedback(message, {});
+        });
+        area->installEventFilter(this);
+    }
+
+    void present() {
+        expiry.stop();
+        const auto tone = message->property("feedbackTone").toString();
+        receipt->setTone(tone == "error" ? Banner::Tone::Error : tone == "success" ? Banner::Tone::Success : Banner::Tone::Info);
+        receipt->setVisible(!message->isHidden());
+        if (!message->isHidden() && tone != "error" && !message->property("inProgress").toBool()) expiry.start();
+        place();
+    }
+    Message* const message;
+
+private:
+    Banner* const receipt;
+    QTimer expiry;
+    bool eventFilter(QObject* source, QEvent* event) override {
+        if (source == parentWidget() && event->type() == QEvent::Hide && expiry.isActive()) feedback(message, {});
+        if (event->type() == QEvent::Resize || event->type() == QEvent::ShowToParent || event->type() == QEvent::HideToParent)
+            QTimer::singleShot(0, this, &FeedbackLayer::place);
+        return false;
+    }
+    bool event(QEvent* event) override {
+        if (event->type() == QEvent::LayoutRequest) place();
+        return QWidget::event(event);
+    }
+    void place() {
+        bool any = false;
+        for (int i = 0; i < layout()->count(); ++i) any |= !layout()->itemAt(i)->widget()->isHidden();
+        if (!any) { hide(); return; }
+        const auto area = parentWidget()->contentsRect();
+        const int inset = space(Space::l);
+        const int width = qMin(qMax(1, area.width() - 2*inset), qBound(scaled(220), sizeHint().width(), scaled(520)));
+        const int height = layout()->hasHeightForWidth() ? layout()->heightForWidth(width) : sizeHint().height();
+        setGeometry(area.right() + 1 - width - inset, area.top() + inset, width, height);
+        show();
+        raise();
+    }
+};
+void setFeedback(QLabel* label,const QString& text,const char* tone){label->setProperty("feedbackTone",tone);label->setText(text);label->setVisible(!text.isEmpty());label->style()->unpolish(label);label->style()->polish(label);
+ if(auto* message=dynamic_cast<FeedbackLayer::Message*>(label))message->layer->present();
+}
+}
+QLabel* floatingFeedback(QWidget* area,const QList<QWidget*>& companions){
+ return (new FeedbackLayer(area,companions))->message;
 }
 void feedback(QLabel* label,const QString& text,bool error){setFeedback(label,text,error?"error":"neutral");}
 void success(QLabel* label,const QString& text){setFeedback(label,text,"success");}

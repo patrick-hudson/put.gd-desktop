@@ -1265,6 +1265,8 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     notice_->setAccessibleName(putgd::strings::record::review_window::why_the_recording_stopped());
     auto* noticeBand = new Ui::Banner(Ui::Banner::Tone::Info, {}, bannerArea);
     noticeBand->setContentWidget(notice_);
+    noticeBand->setDismissible(true);
+    connect(noticeBand->dismissButton(), &QToolButton::clicked, this, [this]{ setNotice({}); });
     noticeBand->hide();
     noticeBand_ = noticeBand;
     banners->addWidget(noticeBand);

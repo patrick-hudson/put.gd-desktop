@@ -1977,6 +1977,10 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  // writes or clears; only a successful reload or save does (configurationChanged).
  for(auto** line:{&fileError_,&destinationFileError_}){*line=new QLabel;(*line)->setObjectName(line==&fileError_?"configFileError":"destinationConfigFileError");(*line)->setAccessibleName(putgd::strings::settings::settings_window::configuration_file_status());(*line)->setWordWrap(true);(*line)->setTextFormat(Qt::PlainText);Ui::role(*line,"error");(*line)->hide();}
  showFileError();
+ if(Theme::silver()){
+  settingsReceipt_=Ui::floatingFeedback(this);
+  destinationReceipt_=Ui::floatingFeedback(destinationContent);
+ }
  status_=new QLabel;status_->setObjectName("settingsStatus");status_->setAccessibleName(putgd::strings::settings::settings_window::settings_status());status_->setWordWrap(true);Ui::role(status_,"meta");destinationStatus_=new QLabel;destinationStatus_->setObjectName("destinationStatus");destinationStatus_->setWordWrap(true);destinationStatus_->setAccessibleName(putgd::strings::settings::settings_window::destination_status());Ui::role(destinationStatus_,"muted");
  // Settings' status is a footer under the scrolling page, set off by a hairline.
  QList<SettingsStatusRow*> feedbackRows;QList<QHBoxLayout*> statusRows;for(int i=0;i<2;++i){auto* message=new QWidget;auto* text=new QVBoxLayout(message);text->setContentsMargins(0,0,0,0);text->setSpacing(space(Space::xs));auto* holder=new QWidget;auto* held=new QVBoxLayout(holder);held->setContentsMargins(0,0,0,0);held->addWidget(i?destinationStatus_:status_);text->addWidget(holder);text->addWidget(i?destinationFileError_:fileError_);auto* row=new SettingsStatusRow(message,i==1);row->setObjectName(i?"destinationStatusRow":"settingsStatusRow");feedbackRows.append(row);statusRows.append(row->actions());if(i){destinationContentLayout->addWidget(row);}else layout->addWidget(row);}
@@ -2211,7 +2215,11 @@ void SettingsWindow::status(const Error& error){
  for(auto* label:{status_,destinationStatus_}){if(!label)continue;label->setProperty("setupProgress",{});label->setProperty("errorCode",e?e.code:QString{});label->setProperty("errorField",e?e.details["field"].toString():QString{});label->setToolTip(detail);label->setAccessibleDescription(detail);}
  if(destinationStatus_)Ui::feedback(destinationStatus_,e.message,bool(e));
  if(e.code=="config_missing"&&settings_.revision().isEmpty()){Ui::feedback(status_,putgd::strings::settings::settings_window::changes_save_automatically_when_valid());placeConflictBanners();return;}
- Ui::feedback(status_,e?e.message:putgd::strings::settings::settings_window::done(),bool(e));
+ if(settingsReceipt_){
+  Ui::feedback(status_,e.message,bool(e));
+  Ui::feedback(settingsReceipt_,e?QString{}:putgd::strings::settings::settings_window::done());
+  Ui::feedback(destinationReceipt_,{});
+ }else Ui::feedback(status_,e?e.message:putgd::strings::settings::settings_window::done(),bool(e));
  placeConflictBanners();
 }
 // The adapter's reason a capture kind is unavailable, or empty while it is available or unreported (#1295).
@@ -2681,7 +2689,7 @@ void SettingsWindow::resetDraft(bool reloadFile){
   g->resetting_=false;g->setEnabled(true);g->destinationPage_->setEnabled(true);
   if(error){g->configurationChanged();g->status(error);emit g->viewStateChanged();return;}
   g->refresh();emit g->viewStateChanged();
-  if(reloadFile)Ui::feedback(plain(g->status_),putgd::strings::settings::settings_window::settings_reloaded_from_file());else g->close();
+  if(reloadFile)Ui::feedback(g->settingsReceipt_?g->settingsReceipt_:plain(g->status_),putgd::strings::settings::settings_window::settings_reloaded_from_file());else g->close();
  };
  if(reloadFile)settings_.reloadAsync([finish](Result result){finish(result.error);});
  else settings_.refreshSnapshot(finish);
@@ -3087,7 +3095,7 @@ void SettingsWindow::clearLogs(std::function<void(Error,QJsonObject)> done){
    g->clearLogs_->setEnabled(true);
    if(error)g->status(error);else{
     const int reports=result["removedReports"].toInt();
-    Ui::feedback(plain(g->status_),putgd::strings::settings::settings_window::logs_cleared(result["removedFiles"].toInt(),ByteSize::summary(result["removedBytes"].toInteger()))+(reports>0?QLatin1Char(' ')+putgd::strings::settings::settings_window::reports_removed(reports):QString()));
+    Ui::feedback(g->settingsReceipt_?g->settingsReceipt_:plain(g->status_),putgd::strings::settings::settings_window::logs_cleared(result["removedFiles"].toInt(),ByteSize::summary(result["removedBytes"].toInteger()))+(reports>0?QLatin1Char(' ')+putgd::strings::settings::settings_window::reports_removed(reports):QString()));
    }
    // The log's new figures come with the next snapshot.
    g->settings_.refreshSnapshot([g,done,error,result](Error){if(g)g->refreshLoggingStatus();if(done)done(error,result);});return;
@@ -4762,7 +4770,13 @@ void SettingsWindow::activateDestinations(bool forceRefresh){refreshUploadedCoun
 }
 void SettingsWindow::setupFeedback(const QString& message,bool success){
  for(auto* label:{status_,destinationStatus_}){
-  plain(label);if(success)Ui::success(label,message);else{Ui::feedback(label,message);label->setProperty("setupProgress",true);}
+  plain(label);
+  if(settingsReceipt_){
+   auto* receipt=label==status_?settingsReceipt_:destinationReceipt_;
+   Ui::success(receipt,success?message:QString{});
+   if(success){Ui::feedback(label,{});continue;}
+  }
+  if(success)Ui::success(label,message);else{Ui::feedback(label,message);label->setProperty("setupProgress",true);}
  }
 }
 QString SettingsWindow::setupBlockedReason()const{

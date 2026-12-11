@@ -42,8 +42,10 @@ private:
 QrCodeWindow::QrCodeWindow(const QString& historyId,const QString& name,const QString& url,Actions actions,QWidget* parent):QDialog(parent),historyId_(historyId),name_(name),actions_(std::move(actions)) {
  setObjectName("historyQrCode");setAttribute(Qt::WA_DeleteOnClose);setWindowTitle(putgd::strings::core::window::title(putgd::strings::ui::qr_code_window::title(name)));Ui::styleWindow(*this);
  const auto error=qr::encode(url.toUtf8(),matrix_);
- auto* box=new QVBoxLayout(this);box->setContentsMargins(space(Space::l),space(Space::l),space(Space::l),space(Space::l));box->setSpacing(space(Space::m));
- auto* title=Ui::label(name,"sectionTitle",this);title->setObjectName("historyQrTitle");box->addWidget(title);
+ auto* frame=new QVBoxLayout(this);frame->setContentsMargins(0,0,0,0);frame->setSpacing(0);
+ Ui::WindowHeader::install(this,frame,nullptr,Ui::WindowHeader::Density::Compact)->setDocument(putgd::strings::ui::qr_code_window::title(name));
+ auto* box=new QVBoxLayout;frame->addLayout(box,1);box->setContentsMargins(space(Space::l),space(Space::l),space(Space::l),space(Space::l));box->setSpacing(space(Space::m));
+
  code_=new QrCodeView(matrix_,this);code_->setObjectName("historyQrImage");box->addWidget(code_,1);
  // The link the code holds, in full, so it can be checked before scanning.
  auto* link=Ui::label(url,"meta",this);link->setObjectName("historyQrLink");link->setWordWrap(true);link->setTextInteractionFlags(Qt::TextSelectableByMouse);link->setMaximumWidth(qr::windowArea);box->addWidget(link);

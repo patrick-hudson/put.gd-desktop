@@ -108,6 +108,9 @@ private:
  void updateStage();
  bool filmMode_=false,storedPreview_=true;
  HistoryStage* stage_=nullptr;
+ HistoryStage* enlargedStage_=nullptr;
+ QPointer<QWidget> previewReturn_;
+ void leaveStage();
  HistoryStrip* strip_=nullptr;
  QToolButton* filmButton_=nullptr;
  QLabel* consequence_=nullptr;
