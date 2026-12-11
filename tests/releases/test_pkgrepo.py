@@ -12,11 +12,30 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/releases'))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/releases'))
 import pkgrepo
 import update_feed
 from appimage_fixture import make_appimage, make_zsync
-from test_appstream_catalog import compose_available, fixture_root
+
+
+def fixture_root(root):
+    """The files a real putgd package carries for AppStream: metainfo, desktop file, scalable icon."""
+    metainfo = (ROOT / 'packaging/linux/gd.put.Putgd.metainfo.xml.in').read_text().replace(
+        '@PUTGD_METAINFO_LICENSE@', 'MIT').replace(
+        '@PUTGD_METAINFO_RELEASES@', '  <releases>\n    <release version="26.1022.968~nightly" date="2026-10-22"/>\n  </releases>\n')
+    (root / 'usr/share/metainfo').mkdir(parents=True)
+    (root / 'usr/share/metainfo/gd.put.Putgd.metainfo.xml').write_text(metainfo)
+    (root / 'usr/share/applications').mkdir(parents=True)
+    (root / 'usr/share/applications/putgd.desktop').write_text(
+        (ROOT / 'packaging/linux/app.desktop.in').read_text().replace('@CMAKE_INSTALL_FULL_BINDIR@', '/usr/bin'))
+    (root / 'usr/share/icons/hicolor/scalable/apps').mkdir(parents=True)
+    shutil.copy2(ROOT / 'packaging/linux/putgd.svg', root / 'usr/share/icons/hicolor/scalable/apps/putgd.svg')
+
+
+def compose_available():
+    return (shutil.which('appstreamcli') and shutil.which('dpkg-deb')
+            and subprocess.run(['appstreamcli', 'compose', '--help'], capture_output=True).returncode == 0)
 
 TAG = 'v0.1.1-nightly.600'
 VERSION = '0.1.1-nightly.600'

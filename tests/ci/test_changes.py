@@ -29,16 +29,10 @@ class Selection(unittest.TestCase):
                             'tests/releases/test_publish.py', 'tests/ci/test_changes.py',
                             'tests/performance/observe_cold_family.py', 'tools/mcp/share_mcp/server.py',
                             '.github/renovate.json', '.github/dependabot.yml', 'tools/maintenance/refresh_pins.py',
-                            '.gitleaks.toml', 'tools/git-hooks/hooklib.py'],
+                            '.gitleaks.toml', 'tools/git-hooks/hooklib.py',
+                            'tools/lab/surface_driver/secret-states.json', 'tools/lab/surface_driver/redact.py',
+                            'tools/lab/surface_driver/gate.py', 'tools/lab/surface_driver/context.py'],
                            False, False)
-
-    def test_surface_driver_pin_and_classifier_render_the_catalog(self):
-        # The build matrix's 26.04 job renders the catalog and runs gate check-catalog.
-        for path in ('tools/lab/surface_driver/secret-states.json', 'tools/lab/surface_driver/redact.py',
-                     'tools/lab/surface_driver/gate.py'):
-            with self.subTest(path=path):
-                self.assertSelects([path], True, False)
-        self.assertSelects(['tools/lab/surface_driver/context.py'], False, False)
 
     def test_compiled_or_ctest_inputs_build(self):
         for path in ('src/core/Settings.cpp', 'tests/unit/test_settings.cpp', 'tests/desktop/x11/test_x11.cpp',
@@ -106,27 +100,11 @@ class Selection(unittest.TestCase):
         self.assertSelects([], False, False)
 
 
-class CatalogSelection(unittest.TestCase):
-    def test_unlisted_inputs_skip_catalog_without_skipping_source_builds(self):
-        for path in ('src/storage/s3/S3Driver.cpp', 'src/core/Settings.cpp',
-                     'src/core/RecordingModel.h', 'src/app/OperationService.cpp',
-                     'src/record/RecordingPipeline.cpp', 'src/record/AvSync.cpp',
-                     'schemas/config.schema.json', 'CMakeLists.txt', 'CMakePresets.json',
-                     'tests/fixtures/Waits.h', 'tests/ci/test_catalog_references.py',
-                     'tools/lab/surface_driver/inspect.py', 'tools/lab/surface_driver/context.py',
-                     'some/new/directory/file.txt', 'tools/lab/new_inventory.py',
-                     'tests/unit/test_settings.cpp', 'tools/lab/lab.py', 'docs/ci.md'):
-            with self.subTest(path=path):
-                self.assertFalse(changes.select([path])['catalog'])
-        for path in ('src/core/Settings.cpp', 'src/storage/s3/S3Driver.cpp',
-                     'src/record/RecordingPipeline.cpp', 'some/new/directory/file.txt'):
-            with self.subTest(build=path):
-                self.assertTrue(changes.select([path])['build'])
-
+class FullAndSanitizerSelection(unittest.TestCase):
     def test_unknown_base_keeps_full_selection(self):
         result = changes.select(None)
         self.assertIsNone(result['paths'])
-        for group in ('catalog', 'build', 'packages', 'sanitizers', 'pipewire'):
+        for group in ('build', 'packages', 'sanitizers', 'pipewire'):
             self.assertTrue(result[group], group)
 
     def test_a_manual_run_of_every_sanitizer_test_selects_nothing_else(self):
@@ -137,8 +115,7 @@ class CatalogSelection(unittest.TestCase):
             subprocess.run([sys.executable, str(ROOT / 'tools/ci/changes.py'), '--event', 'workflow_dispatch',
                             '--sanitizers-only'], check=True, capture_output=True,
                            env=dict(environment, GITHUB_OUTPUT=str(output)))
-            self.assertEqual(output.read_text(), 'catalog=false\nbuild=false\npackages=false\nsanitizers=true\n'
-                                                 'pipewire=false\n')
+            self.assertEqual(output.read_text(), 'build=false\npackages=false\nsanitizers=true\npipewire=false\n')
 
 
 class GitDiff(unittest.TestCase):
