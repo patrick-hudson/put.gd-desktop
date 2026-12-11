@@ -676,7 +676,7 @@ void MainWindow::updateAvailability(){
  const auto document=session_.document();const auto defaults=document.contains("captureDefaults")?document["captureDefaults"].toObject():Settings::effectiveAction(document,"region");
  const bool defaultHasNoOutput=(defaults["destination"]!="upload"||defaults["profileId"].toString().isEmpty())&&!document["archive"].toObject()["keepUploads"].toBool();
  const bool explained=capture&&defaultHasNoOutput&&!reasons.isEmpty()&&!(settings_&&settings_->changesUnsaved())&&onlyNoOutput;
- if(explained&&recovery&&recovery->property("outputRecovery").toBool())recovery->hide();outputWarning_->setVisible(!outputWarning_->property("dismissed").toBool()&&!(settings_&&settings_->changesUnsaved())&&!explained&&!unavailable.isEmpty()&&!(recovery&&!recovery->isHidden()&&recovery->property("outputRecovery").toBool()));if(outputGroup_)outputGroup_->setVisible(!capture&&!Theme::silver());
+ if((explained||unavailable.isEmpty())&&recovery&&recovery->property("outputRecovery").toBool())recovery->hide();outputWarning_->setVisible(!outputWarning_->property("dismissed").toBool()&&!(settings_&&settings_->changesUnsaved())&&!explained&&!unavailable.isEmpty()&&!(recovery&&!recovery->isHidden()&&recovery->property("outputRecovery").toBool()));if(outputGroup_)outputGroup_->setVisible(!capture&&!Theme::silver());
 }
 void MainWindow::showActionFailure(const QString& action,const Error& error){
  const bool output=error.code=="output_required",local=error.code=="archive_failed";

@@ -2199,7 +2199,9 @@ void Banner::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     const bool fillOnly = tone_ == Tone::Error || tinted_;
     const QColor fill = fillOnly ? (tone_ == Tone::Error ? colors.dangerSurface : tone_ == Tone::Warning ? colors.warningSurface : tone_ == Tone::Success ? colors.successSurface : colors.surface) : colors.surface;
-    rounded(&painter, rect(), fill, {}, Metric::containerRadius);
+    const bool floating = property("floatingNotice").toBool();
+    rounded(&painter, rect(), floating && !fillOnly ? colors.surfaceRaised : fill,
+            floating ? colors.borderStrong : QColor{}, Metric::containerRadius);
     const int side = scaled(Metric::icon);
     QRect firstRow = content_->geometry();
     int lineHeight = text_->fontMetrics().lineSpacing();
@@ -3187,6 +3189,7 @@ public:
         stack->setSpacing(space(Space::s));
         message->setTextFormat(Qt::PlainText);
         message->setWordWrap(true);
+        receipt->setProperty("floatingNotice", true);
         receipt->setContentWidget(message);
         receipt->setDismissible(true);
         receipt->dismissButton()->setObjectName("dismissFeedback");
@@ -3195,6 +3198,7 @@ public:
         message->hide();
         receipt->hide();
         for (auto* item : companions) {
+            item->setProperty("floatingNotice", true);
             stack->addWidget(item);
             item->hide();
             item->installEventFilter(this);
@@ -3241,7 +3245,8 @@ private:
         const int inset = space(Space::l);
         const int width = qMin(qMax(1, area.width() - 2*inset), qBound(scaled(220), sizeHint().width(), scaled(520)));
         const int height = layout()->hasHeightForWidth() ? layout()->heightForWidth(width) : sizeHint().height();
-        setGeometry(area.right() + 1 - width - inset, area.top() + inset, width, height);
+        const int left = message->property("alignLeading").toBool() ? area.left() + inset : area.right() + 1 - width - inset;
+        setGeometry(left, area.top() + inset, width, height);
         show();
         raise();
     }

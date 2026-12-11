@@ -1438,7 +1438,7 @@ bar->addWidget(selectionNote_,1);
  footer->addWidget(previous);footer->addWidget(next);connect(previous,&QPushButton::clicked,this,[this]{goToPage(model_->query().offset/qMax(1,model_->query().limit));});connect(next,&QPushButton::clicked,this,[this]{goToPage(model_->query().offset/qMax(1,model_->query().limit)+2);});
  for(const auto& [key,step]:{std::pair<int,int>{Qt::Key_Left,-1},{Qt::Key_Right,1}}){auto* page=new QAction(this);page->setObjectName(step<0?"historyPreviousPage":"historyNextPage");page->setShortcut(QKeySequence(Qt::ALT|key));page->setShortcutContext(Qt::WidgetWithChildrenShortcut);addAction(page);connect(page,&QAction::triggered,this,[this,step]{if(!footerRow_->isHidden())goToPage(model_->query().offset/qMax(1,model_->query().limit)+1+step);});}auto* managementToggle=new QToolButton(this);managementToggle->setObjectName("historyManagementExpanded");managementToggle->setText(strings::history::window::manage());managementToggle->setIcon(Ui::chromeIcon("more"));managementToggle->setToolButtonStyle(Qt::ToolButtonTextOnly);managementToggle->setProperty("visualRole","quiet");managementToggle->setAutoRaise(true);managementToggle->setProperty("uiDisclosure",true);managementToggle->setCheckable(true);managementToggle->setAccessibleName(strings::history::window::manage_history());managementToggle->setToolTip(strings::history::window::clear_history_temporary_files());header->addWidget(managementToggle,0,5);listColumnBox->addWidget(footerRow_);footerBox->addWidget(selectionBar_);
 
- // An error shows here briefly with a link to its entry in Settings → Error log, then clears (#1753).
+ // Errors stay accessible through Settings → Error log after dismissal (#1753).
  errorNotice_=new Ui::Banner(Ui::Banner::Tone::Error,{},this);errorNotice_->setObjectName("historyErrorNotice");errorNotice_->textLabel()->setObjectName("historyErrorNoticeText");errorNotice_->setAction(strings::history::window::open_error_log());errorNotice_->actionButton()->setObjectName("historyOpenErrorLog");errorNotice_->setDismissible(true,strings::history::window::dismiss_error());errorNotice_->dismissButton()->setObjectName("historyDismissErrorNotice");footerBox->addWidget(errorNotice_);errorNotice_->hide();errorNotice_->installEventFilter(this);
  errorNoticeTimer_=new QTimer(this);errorNoticeTimer_->setSingleShot(true);errorNoticeTimer_->setInterval(errorNoticeMs);connect(errorNoticeTimer_,&QTimer::timeout,this,&HistoryWindow::dismissNotice);
  connect(errorNotice_->actionButton(),&QPushButton::clicked,this,[this]{const auto target=errorNoticeTarget_;dismissNotice();emit errorLogRequested(target);});
@@ -1580,6 +1580,7 @@ void HistoryWindow::updateInspectorLayout(){if(!split_)return;updateFooterLayout
   header->show();
  }
  const bool showingFilm=filmMode_&&model_->rowCount()>0;
+ status_->setProperty("alignLeading",showingFilm&&!details);
  const bool initialFocus=showingFilm&&strip_->isHidden()&&isVisible()&&!window()->focusWidget();
  list_->setVisible(!details&&!showingFilm);stage_->setVisible(showingFilm);strip_->setVisible(showingFilm);
  if(initialFocus)strip_->setFocus(Qt::OtherFocusReason);
@@ -2009,7 +2010,9 @@ void HistoryWindow::openBrowser(const QString& url){
 void HistoryWindow::operationAction(const QString& method,const QJsonObject& extra){if(model_->busy())return;const auto rows=table_->selectionModel()->selectedRows();if(rows.size()!=1)return;const auto selected=model_->record(rows.first().row());const auto id=selected["operationId"].toString();if(id.isEmpty())return;auto params=extra;params["id"]=id;
  // #2287: Cancel on one file of a running batch stops only that file; the others go on.
  if(method=="operation.cancel"&&selected.value("item").isObject())params["itemId"]=selected["id"].toString();
- const bool oneFile=params.contains("itemId");const bool links=extra["scope"]=="sharing";session_.request(method,params,this,[g=QPointer<HistoryWindow>(this),method,links,id,oneFile](Error e,QJsonObject result){if(g&&method=="operation.cancel"&&e.code=="operation_inactive"){Ui::feedback(g->status_,strings::history::window::that_upload_had_already_finished(),false);g->refresh();return;}if(g){const auto message=method=="operation.cancel"?HistoryModel::cancelFeedback(oneFile):method=="operation.retry"&&links?strings::history::window::finish_link_requested():method=="operation.retry"?strings::history::window::upload_retry_requested():method=="operation.retryLocalSave"?strings::history::window::local_save_retry_requested():result["copyStatus"]=="copied"?strings::history::window::copied_to_clipboard():strings::history::window::nothing_was_copied_to_the();const bool copyFailed=method=="operation.copy"&&result["copyStatus"]!="copied";const auto reason=result["error"].toObject()["message"].toString();const auto copyFailure=reason.isEmpty()?strings::history::window::nothing_was_copied():strings::history::window::nothing_was_copied_because(reason);if(e)g->notify(e);else if(copyFailed&&QStringList{"failed","partial"}.contains(result["copyStatus"].toString()))g->showError(copyFailure,QJsonObject{{"operationId",id},{"kind","copy"}});else if(copyFailed)g->notice(copyFailure);else Ui::feedback(g->status_,Theme::silver()&&method!="operation.copy"?QString{}:message);g->refresh();}});}
+ const bool oneFile=params.contains("itemId");const bool links=extra["scope"]=="sharing";session_.request(method,params,this,[g=QPointer<HistoryWindow>(this),method,links,id,oneFile](Error e,QJsonObject result){if(g&&method=="operation.cancel"&&e.code=="operation_inactive"){Ui::feedback(g->status_,strings::history::window::that_upload_had_already_finished(),false);g->refresh();return;}if(g){const auto message=method=="operation.cancel"?HistoryModel::cancelFeedback(oneFile):method=="operation.retry"&&links?strings::history::window::finish_link_requested():method=="operation.retry"?strings::history::window::upload_retry_requested():method=="operation.retryLocalSave"?strings::history::window::local_save_retry_requested():result["copyStatus"]=="copied"?strings::history::window::copied_to_clipboard():strings::history::window::nothing_was_copied_to_the();const bool copyFailed=method=="operation.copy"&&result["copyStatus"]!="copied";const auto reason=result["error"].toObject()["message"].toString();const auto copyFailure=reason.isEmpty()?strings::history::window::nothing_was_copied():strings::history::window::nothing_was_copied_because(reason);if(e)g->notify(e);else if(copyFailed&&QStringList{"failed","partial"}.contains(result["copyStatus"].toString()))g->showError(copyFailure,QJsonObject{{"operationId",id},{"kind","copy"}});else if(copyFailed)g->notice(copyFailure);else if(!Theme::silver()||method=="operation.copy")Ui::feedback(g->status_,message);
+ // Retry and cancellation are requests. The row and inspector own their outcome.
+ g->refresh();}});}
 // #1496: the link-only retry. The resident refuses it if any file still needs its upload.
 bool HistoryWindow::finishShareLink(){if(sharingAccepting_||sharingTimer_->isActive()){notice(strings::history::window::wait_the_current_share_link());return false;}operationAction("operation.retry",{{"scope","sharing"}});return true;}
 QStringList HistoryWindow::finishableIds()const{QStringList ids;for(int row=0;row<model_->rowCount();++row){const auto r=model_->record(row);if(!HistoryModel::finishShareLink(r))continue;auto files=r["records"].toArray();if(files.isEmpty())files.append(r);for(const auto& v:std::as_const(files))if(v.toObject()["linkFinishable"].toBool())ids.append(v.toObject()["id"].toString());}return ids;}
@@ -2022,7 +2025,10 @@ void HistoryWindow::copyHistoryLink(const QJsonObject& record,const QString& for
   const bool needsUnlock=e.code=="credential_setup_required"&&keychain;
   g->unlockLinkItemId_=needsUnlock?id:QString{};g->unlockLinkFormat_=markdown?QStringLiteral("markdown"):QString{};
   if(auto* unlock=g->findChild<QPushButton*>("historyUnlockLinkCredentials")){unlock->setEnabled(true);unlock->setVisible(needsUnlock);}
-  g->notify(e,!result["copied"].toBool()?strings::history::window::the_link_was_not_copied():markdown?strings::history::window::link_copied_as_markdown():strings::history::window::stored_link_copied());
+  const bool copied=result["copied"].toBool();
+  const auto message=!copied?strings::history::window::the_link_was_not_copied():markdown?strings::history::window::link_copied_as_markdown():strings::history::window::stored_link_copied();
+  if(Theme::silver()&&copied&&!e)Ui::success(g->status_,message);
+  else g->notify(e,message);
   if(needsUnlock)g->openSelectedDetails();else if(!e)g->loadSelectedItem();
  });
 }
@@ -2822,8 +2828,8 @@ void HistoryWindow::showError(const QString& text,const QJsonObject& target){
  if(text.isEmpty()||!isVisible())return;
  ++noticeSerial_;
  errorNoticeTarget_=target;errorNotice_->setTone(Ui::Banner::Tone::Error);errorNotice_->setText(text);errorNotice_->setAction(target.isEmpty()?QString{}:strings::history::window::open_error_log());
- // The footer line keeps item and progress notes only; an error never stays there.
- if(status_->property("feedbackTone").toString()=="error")Ui::feedback(status_,{});
+ // Supersede a previous failure before announcing its replacement.
+ if(Theme::silver()||status_->property("feedbackTone").toString()=="error")Ui::feedback(status_,{});
  errorNotice_->show();errorNotice_->announce(text);if(Theme::silver())errorNoticeTimer_->stop();else errorNoticeTimer_->start();updateFooterLayout();
 }
 void HistoryWindow::notice(const QString& text){
