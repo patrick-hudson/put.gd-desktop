@@ -633,7 +633,9 @@ squeezed in, and nothing is truncated to an unreadable fragment at 1440 px. In o
 These were weighed and left as they are:
 
 - Review decoding (filmstrip thumbnails, playhead and hover skimming, and playback) tries
-  VA-API and then NVDEC/CUDA when present. Each displayed frame is scaled on the GPU
+  VA-API on non-NVIDIA DRM render nodes (skipping vendor `0x10de` / `DRIVER=nvidia` and
+  `LIBVA_DRIVER_NAME=nvidia` so `nvidia-vaapi-driver` is never loaded via libva; #2520)
+  and then NVDEC/CUDA when present. Each displayed frame is scaled on the GPU
   (`scale_vaapi` or `scale_cuda`, when available) before the copy to system memory, and
   playback and skimming scale straight to preview size rather than full resolution. put.gd
   switches to multi-threaded software decode on missing devices, unsupported profiles, open

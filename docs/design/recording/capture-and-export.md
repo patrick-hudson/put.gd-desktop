@@ -124,9 +124,12 @@ and AMD GPUs through libva), then `libx264` (`veryfast`, CRF 23) and
 (`faster`, CRF 26); WebM uses `libvpx-vp9` (`realtime` deadline, `cpu-used`
 5, row threads); GIF is a two-pass `palettegen`/`paletteuse`; WebP is
 `libwebp_anim`. NVENC is opened with `p4`/`hq`, VBR and a constant quality
-target (26 for H.264, 28 for HEVC). VA-API opens a device on the default
-render node, then `/dev/dri/renderD128`… in turn (the display GPU may be an
-NVIDIA card without a VA driver), allocates an NV12 surface pool, uploads
+target (26 for H.264, 28 for HEVC). VA-API iterates existing non-NVIDIA
+`/dev/dri/renderD128`… render nodes in turn (skipping PCI vendor `0x10de` or
+`DRIVER=nvidia` in sysfs and skipping VA-API altogether when
+`LIBVA_DRIVER_NAME=nvidia`, without passing a default `nullptr` node, so
+`nvidia-vaapi-driver` is never loaded via libva while native NVENC and
+CUDA/NVDEC handle NVIDIA GPUs; #2520), allocates an NV12 surface pool, uploads
 each filtered frame with `av_hwframe_transfer_data` and encodes with constant
 QP (24 for H.264, 26 for HEVC), the one rate control every VA driver offers;
 AMD's `radeonsi` and Intel's `iHD` share this path, with no B-frames. An
