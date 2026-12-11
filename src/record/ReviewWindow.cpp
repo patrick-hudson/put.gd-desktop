@@ -4611,13 +4611,19 @@ bool ReviewWindow::eventFilter(QObject* watched, QEvent* event) {
             timeline_->setFocus(Qt::MouseFocusReason);
         }
     }
-    // Escape during any active drag cancels only that drag regardless of which
-    // child currently holds keyboard focus (#2536, #2538).
+    // Escape during any active drag cancels only that drag, and Delete/Backspace
+    // are suppressed during any active drag regardless of which child widget
+    // (including an Edits row) currently holds keyboard focus (#2536, #2538).
     if (event->type() == QEvent::KeyPress) {
         const auto* key = static_cast<QKeyEvent*>(event);
         auto* target = qobject_cast<QWidget*>(watched);
-        if (key->key() == Qt::Key_Escape && !(key->modifiers() & ~Qt::KeypadModifier) && target && target->window() == this && cancelDrags()) {
-            return true;
+        const bool plain = !(key->modifiers() & ~Qt::KeypadModifier);
+        if (plain && target && target->window() == this) {
+            if (key->key() == Qt::Key_Escape && cancelDrags()) return true;
+            if ((key->key() == Qt::Key_Delete || key->key() == Qt::Key_Backspace)
+                && (view_->dragging() || timeline_->dragging() || (timelineDivider_ && timelineDivider_->dragging()))) {
+                return true;
+            }
         }
     }
     if (watched == view_ && (event->type() == QEvent::Resize || event->type() == QEvent::Move)) placeBanners();

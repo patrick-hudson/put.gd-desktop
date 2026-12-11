@@ -844,18 +844,31 @@ private slots:
         QMouseEvent tlRelease(QEvent::MouseButtonRelease, QPointF(m5Right - QPoint(20, 0)), tl->mapToGlobal(QPointF(m5Right - QPoint(20, 0))), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
         QApplication::sendEvent(tl, &tlRelease);
 
+        // Also verify Delete/Backspace are blocked when an Edits row retains keyboard focus during a divider drag.
+        QVERIFY(window.drive({{"action", "panel"}, {"open", true}}).code.isEmpty());
+        auto* panel = window.findChild<ReviewPanel*>();
+        QVERIFY(panel);
+        auto* coverRow = panel->rowFor(QStringLiteral("cover"), QStringLiteral("m5"));
+        QVERIFY(coverRow);
+        coverRow->setFocus(Qt::TabFocusReason);
+        QVERIFY(coverRow->hasFocus());
+
         const QPoint divMid = divider->rect().center();
         const QPointF divGlobal = divider->mapToGlobal(QPointF(divMid));
         QMouseEvent divPress(QEvent::MouseButtonPress, QPointF(divMid), divGlobal, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(divider, &divPress);
         QMouseEvent divMove(QEvent::MouseMove, QPointF(divMid) - QPointF(0, 12), divGlobal - QPointF(0, 12), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(divider, &divMove);
+        QVERIFY(coverRow->hasFocus());
+        QTest::keyClick(coverRow, Qt::Key_Delete);
+        QTest::keyClick(coverRow, Qt::Key_Backspace);
         QTest::keyClick(divider, Qt::Key_Delete);
         QTest::keyClick(&window, Qt::Key_Delete);
         QCOMPARE(proposals.size(), 0);
         QTest::keyClick(&window, Qt::Key_Escape);
         QMouseEvent divRelease(QEvent::MouseButtonRelease, QPointF(divMid) - QPointF(0, 12), divGlobal - QPointF(0, 12), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
         QApplication::sendEvent(divider, &divRelease);
+        QVERIFY(window.drive({{"action", "panel"}, {"open", false}}).code.isEmpty());
         window.drive({{"action", "cancelPlacement"}});
 
         // Hit-testing & edge-dragging on lane 4 (m5's right edge) proposes updateMask cleanly.
