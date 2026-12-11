@@ -2698,6 +2698,7 @@ void SettingsWindow::resetDraft(bool reloadFile){
 void SettingsWindow::rebuildProfiles(int selected,const QString& defaultProfile,bool keepEditor){const auto captureProfile=captureProfile_->currentData().toString();const bool previous=loading_;loading_=true;const auto profiles=draft_["profiles"].toArray();profileIndex_=-1;profile_->clear();for(auto p:profiles)profile_->addItem(p.toObject()["label"].toString(),p.toObject()["id"].toString());profile_->setCurrentIndex(selected);if(keepEditor&&selected>=0&&selected<profiles.size()&&profiles[selected].toObject()["id"].toString()==profileId_->text())profileIndex_=selected;else loadProfile();for(auto* combo:actionProfiles_){auto id=combo->currentData().toString();combo->clear();combo->addItem(putgd::strings::settings::settings_window::no_destination(),QString{});for(auto p:profiles)combo->addItem(p.toObject()["label"].toString(),p.toObject()["id"].toString());int index=combo->findData(id.isEmpty()?defaultProfile:id);combo->setCurrentIndex(index<0?0:index);}captureProfile_->setCurrentIndex(captureProfile_->findData(captureProfile.isEmpty()?defaultProfile:captureProfile));if(!defaultProfile.isEmpty()){captureDefaultsEnabled_=true;captureRoutingEdited_=true;}updateCaptureInheritance();loading_=previous;}
 void SettingsWindow::loadProfile(){
  const auto shownProfile=profileId_->text();
+ if(destinationReceipt_)Ui::feedback(destinationReceipt_,{});
  credentialStorageNotice_->hide();if(destinationStatus_&&!conflict_)Ui::feedback(plain(destinationStatus_),{});bool previous=loading_;loading_=true;profileIndex_=profile_->currentIndex();auto profiles=draft_["profiles"].toArray();auto p=profileIndex_>=0&&profileIndex_<profiles.size()?profiles[profileIndex_].toObject():QJsonObject{};profileId_->setText(p["id"].toString());profileLabel_->setText(p["label"].toString());const auto s=p["settings"].toObject();bool s3=p["provider"]=="s3";const bool b2=p["provider"]=="backblaze-b2";const bool r2=p["provider"]==r2::providerId;const bool gcsDest=p["provider"]==gcs::providerId;const bool gdriveDest=p["provider"]==gdrive::providerId;const bool dropboxDest=p["provider"]==dropbox::providerId;const bool uguuDest=UguuPanel::handles(p["provider"].toString());const bool imgurDest=ImgurPanel::handles(p["provider"].toString());const bool catboxDest=CatboxPanel::handles(p["provider"].toString());const bool storage=s3||b2||r2||gcsDest;const bool http=p["provider"]==CustomUploaderPanel::provider();const bool dav=dav::isDav(p["provider"].toString());
  // #1872: another destination's sign-in, notice and Create folder offer do not follow it.
  if(shownProfile!=p["id"].toString()){dav_->setSignIn(DavDestinationPanel::SignIn::Idle);dav_->setFolderMissing(false);dav_->setNotice({});dav_->setAppPasswordShown(false);dav_->showProblem({},{});davSignInSetup_.clear();}
@@ -4768,6 +4769,12 @@ void SettingsWindow::activateDestinations(bool forceRefresh){refreshUploadedCoun
  if(!forceRefresh&&requestedFolders_.contains(key))return;
  requestedFolders_.insert(key);beginSetup("inspectAccount");
 }
+// All destination editors expose the same feedback shown in the work area.
+// Prefer an active error or progress line over an earlier successful test.
+static QString destinationFeedback(const QLabel* status,const QLabel* receipt){
+ if(status&&!status->text().isEmpty())return status->text();
+ return receipt&&!receipt->isHidden()?receipt->text():QString{};
+}
 void SettingsWindow::setupFeedback(const QString& message,bool success){
  for(auto* label:{status_,destinationStatus_}){
   plain(label);
@@ -4851,7 +4858,7 @@ void SettingsWindow::uploaderCommand(const QJsonObject& params,std::function<voi
  const auto answer=[this,reply](Error error){
   auto state=uploader_->state();state["profileId"]=profileId_->text();state["label"]=profileLabel_->text();
   state["storeEnabled"]=findControl<QPushButton*>("storeCredentials")->isEnabled();state["storeBlocked"]=setupBlockedReason();
-  state["saved"]=!selectedDestinationChanged()&&!savePending();state["status"]=destinationStatus_?destinationStatus_->text():QString{};
+  state["saved"]=!selectedDestinationChanged()&&!savePending();state["status"]=destinationFeedback(destinationStatus_,destinationReceipt_);
   state["storedHint"]=credentialHint_->text();
   reply(error,state);
  };
@@ -4915,7 +4922,7 @@ void SettingsWindow::uguuCommand(const QJsonObject& params,std::function<void(Er
  state["credentialsShown"]=shown(credentialForm_?credentialForm_->parentWidget():nullptr);
  state["testShown"]=usable(findControl<QPushButton*>("testDestination"));
  state["saved"]=!selectedDestinationChanged()&&!savePending();state["setupRunning"]=setupAccepting_>0||!setupJobs_.isEmpty();
- state["status"]=destinationStatus_?destinationStatus_->text():QString();
+ state["status"]=destinationFeedback(destinationStatus_,destinationReceipt_);
  reply({},state);
 }
 void SettingsWindow::sftpCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
@@ -4962,7 +4969,7 @@ void SettingsWindow::sftpCommand(const QJsonObject& params,std::function<void(Er
  auto state=sftpPanel_->state();
  state["profileId"]=profileId_->text();state["label"]=profileLabel_->text();state["provider"]=providerType_->currentData().toString();
  state["saved"]=!selectedDestinationChanged()&&!savePending();state["setupRunning"]=setupAccepting_>0||!setupJobs_.isEmpty();
- state["status"]=destinationStatus_?destinationStatus_->text():QString();
+ state["status"]=destinationFeedback(destinationStatus_,destinationReceipt_);
  reply({},state);
 }
 // ui.gcsDestination (#2339): the Google Cloud Storage form as a person uses it.
@@ -5014,7 +5021,7 @@ void SettingsWindow::gcsCommand(const QJsonObject& params,std::function<void(Err
  state["advancedOpen"]=findControl<QToolButton*>("advancedSettings")->isChecked();
  state["exampleLink"]=linkExample_?linkExample_->text():QString();
  state["saved"]=!selectedDestinationChanged()&&!savePending();state["setupRunning"]=setupAccepting_>0||!setupJobs_.isEmpty();
- state["status"]=destinationStatus_?destinationStatus_->text():QString();
+ state["status"]=destinationFeedback(destinationStatus_,destinationReceipt_);
  reply({},state);
 }
 // ui.catboxDestination: the Catbox and Litterbox form as a person uses it. Settings values and
@@ -5061,7 +5068,7 @@ void SettingsWindow::catboxCommand(const QJsonObject& params,std::function<void(
  state["profileId"]=profileId_->text();state["label"]=profileLabel_->text();
  state["credentialsShown"]=shown(credentialForm_?credentialForm_->parentWidget():nullptr);
  state["saved"]=!selectedDestinationChanged()&&!savePending();state["setupRunning"]=setupAccepting_>0||!setupJobs_.isEmpty();
- state["status"]=destinationStatus_?destinationStatus_->text():QString();
+ state["status"]=destinationFeedback(destinationStatus_,destinationReceipt_);
  reply({},state);
 }
 // ui.protonDestination (#2149): the Proton page as shown. Reading it changes nothing on screen.
@@ -5072,7 +5079,7 @@ void SettingsWindow::protonCommand(const QJsonObject& params,std::function<void(
  QJsonObject loading=protonLoading_->state();loading["kind"]=protonLoadingKind_.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(protonLoadingKind_);
  reply({},{{"profileId",profileId_->text()},{"label",profileLabel_->text()},{"provider",providerType_->currentData().toString()},{"shown",proton&&protonPanel_->isVisible()},
   {"connected",proton&&!protonAccountUid_.isEmpty()},{"account",proton?protonAccount_->text():QString()},{"folder",proton?protonFolder_->currentText():QString()},
-  {"loading",loading},{"setupRunning",setupAccepting_>0||!setupJobs_.isEmpty()},{"status",destinationStatus_?destinationStatus_->text():QString()}});
+  {"loading",loading},{"setupRunning",setupAccepting_>0||!setupJobs_.isEmpty()},{"status",destinationFeedback(destinationStatus_,destinationReceipt_)}});
 }
 void SettingsWindow::r2Command(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
  const auto action=params["action"].toString();

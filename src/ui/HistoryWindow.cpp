@@ -1456,7 +1456,7 @@ bar->addWidget(selectionNote_,1);
  status_->setTextFormat(Qt::PlainText);
  status_->setAccessibleName(strings::history::window::history_status());
  status_->setWordWrap(true);
- Ui::role(status_,"status");
+ Ui::role(status_,Theme::silver()?"body":"status");
  status_->hide();
  auto* management=new QMenu(this);management->setObjectName("historyManagementMenu");managementToggle->setMenu(management);managementToggle->setPopupMode(QToolButton::DelayedPopup);auto* clear=management->addAction(strings::history::window::clear_history_records());auto* cache=management->addAction(strings::history::window::clear_temporary_files());connect(managementToggle,&QToolButton::toggled,this,[management,managementToggle](bool on){if(on)management->popup(managementToggle->mapToGlobal(QPoint(0,managementToggle->height())));else management->hide();});connect(management,&QMenu::aboutToHide,this,[managementToggle]{managementToggle->setChecked(false);});layout->addWidget(footerBar);
  sharingTimer_=new QTimer(this);sharingTimer_->setInterval(500);connect(sharingTimer_,&QTimer::timeout,this,&HistoryWindow::pollSharing);deletionTimer_=new QTimer(this);deletionTimer_->setInterval(500);connect(deletionTimer_,&QTimer::timeout,this,&HistoryWindow::pollDeletion);
