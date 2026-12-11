@@ -6,13 +6,15 @@ Part of [Screen recording](../recording.md).
 
 `prepare` for a region without a rect shows a translucent drag surface on every
 screen ("Drag to choose the area to record. Esc cancels.", on a label in the
-interface's scheme, as is the size shown while dragging); release keeps the
-bounds and nothing records yet. The ready state draws a 3 px white ring with a
-dark hairline just outside the recorded rectangle (never over its pixels).
-While recording, four translucent strips dim everything outside the
-rectangle; ring and strips are transparent for input, bypass the window
-manager and stay on top, so the desktop inside and outside stays usable and
-the capture never sees them.
+interface's scheme, as is the size shown while dragging; no scrim during drag,
+#629). Releasing keeps the bounds and nothing records yet. From the `ready`
+state through `recording` and `paused`, four translucent strips dim everything
+outside the rectangle and a 3 px white ring with a dark hairline sits just
+outside it (never over its pixels). The dim strips map before the ring and
+before the control bar so the outline and controls stay bright above the dim;
+ring and strips are transparent for input, bypass the window manager and stay on
+top, so the desktop inside and outside stays usable and the capture never sees
+them.
 
 `ximagesrc` records every visible pixel of the area, so the control bar is
 placed where it is not recorded (`src/record/BarPlacement.cpp`, shared with
