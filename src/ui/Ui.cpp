@@ -2954,6 +2954,12 @@ void WindowHeader::setLeading(QWidget* content) {
 }
 void WindowHeader::setDocument(const QString& name, const QString& state) {
     if (!docName_) {
+        // Muffin refuses to maximize an X11 dialog, even when Qt reports
+        // WindowMaximized. A resizable document viewer is a normal window.
+        // Keep the QDialog owner, modality, Escape and finished semantics.
+        if (customFrame() && window_->windowType() == Qt::Dialog && !window_->isVisible() &&
+            QGuiApplication::platformName() == QLatin1String("xcb"))
+            window_->setWindowFlags((window_->windowFlags() & ~Qt::WindowFlags(Qt::WindowType_Mask)) | Qt::Window);
         auto* block = new QWidget(this);
         block->setObjectName(QStringLiteral("documentTitle"));
         auto* lines = new QVBoxLayout(block);
