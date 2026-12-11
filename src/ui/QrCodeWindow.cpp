@@ -1,4 +1,6 @@
 #include "QrCodeWindow.h"
+#include <QApplication>
+#include <QTimer>
 #include <QFileInfo>
 #include "FileDialog.h"
 #include "Ui.h"
@@ -41,6 +43,19 @@ private:
 }
 QrCodeWindow::QrCodeWindow(const QString& historyId,const QString& name,const QString& url,Actions actions,QWidget* parent):QDialog(parent),historyId_(historyId),name_(name),actions_(std::move(actions)) {
  setObjectName("historyQrCode");setAttribute(Qt::WA_DeleteOnClose);setWindowTitle(putgd::strings::core::window::title(putgd::strings::ui::qr_code_window::title(name)));Ui::styleWindow(*this);
+ // This viewer is non-modal. Restore the opener on Escape without taking
+ // focus back from an unrelated window the user switched to.
+ if(parent){
+  const QPointer<QWidget> opener=parent->window()->focusWidget();
+  connect(this,&QDialog::finished,parent,[parent,opener]{
+   QTimer::singleShot(0,parent,[parent,opener]{
+    if(!parent->isVisible()||!opener||!opener->isVisible())return;
+    if(auto* active=QApplication::activeWindow();active&&active!=parent->window())return;
+    parent->window()->activateWindow();
+    opener->setFocus(Qt::OtherFocusReason);
+   });
+  });
+ }
  const auto error=qr::encode(url.toUtf8(),matrix_);
  auto* frame=new QVBoxLayout(this);frame->setContentsMargins(0,0,0,0);frame->setSpacing(0);
  Ui::WindowHeader::install(this,frame,nullptr,Ui::WindowHeader::Density::Compact)->setDocument(putgd::strings::ui::qr_code_window::title(name));

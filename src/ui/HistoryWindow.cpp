@@ -2670,7 +2670,14 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
  auto* receiptFrame=new QVBoxLayout(detailsDialog);receiptFrame->setContentsMargins(0,0,0,0);receiptFrame->setSpacing(0);
  Ui::WindowHeader::install(detailsDialog,receiptFrame,nullptr,Ui::WindowHeader::Density::Compact)->setDocument(strings::history::deletion::technical_title());
  auto* detailsBox=new QVBoxLayout;receiptFrame->addLayout(detailsBox,1);auto* details=new QPlainTextEdit(QString::fromUtf8(QJsonDocument(preparation).toJson(QJsonDocument::Indented)),detailsDialog);details->setObjectName("deleteConfirmationDetails");details->setReadOnly(true);details->setLineWrapMode(QPlainTextEdit::NoWrap);Ui::role(details,"diagnostics");details->setAccessibleName(strings::history::deletion::receipt_name());detailsBox->addWidget(details);auto* copyDetails=new QPushButton(strings::history::deletion::copy_technical(),detailsDialog);copyDetails->setObjectName("copyDeletionTechnicalDetails");detailsBox->addWidget(copyDetails);QObject::connect(copyDetails,&QPushButton::clicked,details,[details]{QApplication::clipboard()->setText(details->toPlainText());});detailsDialog->resize(Ui::scaled(520),Ui::scaled(320));
- QObject::connect(toggle,&QToolButton::toggled,detailsDialog,[detailsDialog](bool on){detailsDialog->setVisible(on);});QObject::connect(detailsDialog,&QDialog::finished,toggle,[toggle]{toggle->setChecked(false);});
+ QObject::connect(toggle,&QToolButton::toggled,detailsDialog,[detailsDialog](bool on){detailsDialog->setVisible(on);});QObject::connect(detailsDialog,&QDialog::finished,toggle,[toggle]{
+  toggle->setChecked(false);
+  QTimer::singleShot(0,toggle,[toggle]{
+   if(!toggle->isVisible())return;
+   toggle->window()->activateWindow();
+   toggle->setFocus(Qt::OtherFocusReason);
+  });
+ });
  auto* buttons=new QHBoxLayout;buttons->setSpacing(space(Space::s));buttons->addStretch();auto* cancel=new QPushButton(unsupported?strings::history::deletion::close():strings::history::deletion::cancel(),dialog);cancel->setObjectName("confirmCancel");cancel->setAutoDefault(true);cancel->setDefault(true);buttons->addWidget(cancel);QPushButton* action=nullptr;if(!unsupported){action=new QPushButton(pageCount&&targets.size()==1?strings::history::deletion::delete_album():pageCount?strings::history::deletion::delete_items(targets.size()):strings::history::deletion::delete_files(targets.size()),dialog);action->setObjectName("confirmActionButton");action->setAccessibleName(action->text());action->setAutoDefault(false);Ui::role(action,"danger");buttons->addWidget(action);}box->addLayout(buttons);
  QObject::connect(cancel,&QPushButton::clicked,dialog,&QDialog::reject);if(action)QObject::connect(action,&QPushButton::clicked,dialog,&QDialog::accept);
  if(!forgettable.isEmpty()){

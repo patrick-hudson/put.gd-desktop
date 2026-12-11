@@ -1,8 +1,28 @@
 #include "SettingsGuiFixture.h"
+#include "ui/Theme.h"
 #include <algorithm>
 class SettingsGui:public SettingsGuiFixture {
  Q_OBJECT
 private slots:
+ void appearanceControlsFollowOneBoundChoice(){
+  QTemporaryDir dir;
+  SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  MainWindow window(fixture.session);window.navigate("settings");window.show();
+  auto* setting=window.findChild<QComboBox*>("appearanceTheme");
+  QVERIFY(setting);
+  if(!Theme::silver()){QVERIFY(!setting->isHidden());return;}
+  QVERIFY(setting->isHidden());
+  auto* dark=window.findChild<QRadioButton*>("schemeCard_dark");
+  auto* light=window.findChild<QRadioButton*>("schemeCard_light");
+  QVERIFY(dark&&light&&dark->isVisible()&&light->isVisible());
+  dark->setFocus();QTest::keyClick(dark,Qt::Key_Space);
+  QCOMPARE(setting->currentData().toString(),QString("dark"));
+  setting->setCurrentIndex(setting->findData("light"));
+  QVERIFY(light->isChecked()&&!dark->isChecked());
+  PUTGD_TRY_COMPARE(service.document()["preferences"].toObject()["appearance"].toObject()["theme"].toString(),QString("light"));
+ }
  // Opening Settings on an existing configuration (mixed providers, an action
  // routed to a non-default destination) rewrites nothing: routes stay as saved.
  void openingExistingConfigurationPreservesExactFileAndRoutes(){
