@@ -12,6 +12,7 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
+#include "ui/Theme.h"
 #include <QToolButton>
 #include <QtTest>
 #include "fixtures/Waits.h"
@@ -41,7 +42,7 @@ private slots:
   const auto badge=[&]{return album->property("countBadge").toString();};
   QCOMPARE(badge(),QString());
   draft(4,true);QCOMPARE(badge(),QString("4"));QVERIFY2(album->toolTip().contains("Unfinished album: 4 items, not shared yet. Select to continue it."),qPrintable(album->toolTip()));QVERIFY(album->accessibleDescription().contains("4 items"));
-  QCOMPARE(album->accessibleName(),QString("Make an album"));QCOMPARE(album->text(),QString("Make an album"));
+  QCOMPARE(album->accessibleName(),QString("Make an album"));QCOMPARE(album->text(),Theme::silver()?QString("Album"):QString("Make an album"));
   draft(1,false);QCOMPARE(badge(),QString("1"));QVERIFY(album->toolTip().contains("Unfinished album: 1 item,"));
   draft(0,true);QCOMPARE(badge(),QString("•"));QVERIFY(album->toolTip().contains("Unfinished album"));
   draft(0,false);QCOMPARE(badge(),QString());QVERIFY(!album->toolTip().contains("Unfinished"));

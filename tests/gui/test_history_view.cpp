@@ -21,6 +21,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include "ui/HistoryDrag.h"
+#include "ui/ViewState.h"
 #include "ui/HistoryModel.h"
 #include "ui/HistoryWindow.h"
 #include "ui/Ui.h"
@@ -53,6 +54,52 @@ class HistoryGui:public QObject {
  static QDialog* deletionDialog(){for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QDialog*>(widget);dialog&&dialog->isVisible()&&dialog->objectName()=="confirmAction"&&dialog->windowTitle()=="Delete from destination — put.gd")return dialog;return nullptr;}
  static void selectRow(QListView* view,int row){view->selectionModel()->select(view->model()->index(row,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);view->setCurrentIndex(view->model()->index(row,0));}
 private slots:
+ void filmstripKeepsSelectionAndVerifiesRetainedBytes(){
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));
+  QVERIFY(settings.save(configuration(d.path(),true),{}));
+  ProviderRegistry registry;Source source;
+  OperationService operations(d.filePath("data"),settings,registry,source);
+  PUTGD_TRY_VERIFY(operations.ready());
+  {
+   HistoryStore ledger(operations.databasePath());
+   for(int i=0;i<2;++i){
+    Operation op;op.id=QString("frame%1").arg(i);op.action="region";
+    op.created=QDateTime::currentDateTimeUtc().addSecs(-i).toString(Qt::ISODateWithMs);
+    op.restore(OperationState::Completed);op.settings=settings.snapshot();
+    OperationItem item;auto& file=item.artifact;
+    file.id=QString("item%1").arg(i);file.name=file.id+".png";file.mime="image/png";file.category="images";
+    item.uploadStatus="local_only";item.local.status="saved";item.local.path=d.filePath(file.name);
+    QImage image(640,360,QImage::Format_RGB32);image.fill(Qt::blue);QVERIFY(image.save(item.local.path));
+    QFile original(item.local.path);QVERIFY(original.open(QIODevice::ReadOnly));file.bytes=original.size();
+    file.sha256=QString::fromLatin1(QCryptographicHash::hash(original.readAll(),QCryptographicHash::Sha256).toHex());
+    original.close();file.previewPath=d.filePath(file.id+"-thumb.png");
+    QVERIFY(image.scaled(120,68).save(file.previewPath));
+    if(i){image.fill(Qt::red);QVERIFY(image.save(item.local.path));}
+    op.items.append(item);QVERIFY(!ledger.saveOperation(op));
+   }
+  }
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);
+  HistoryWindow view(fixture.session);view.resize(1280,800);view.show();
+  auto* strip=view.findChild<QListView*>("historyFilmstrip");
+  auto* list=view.findChild<QListView*>("historyList");
+  QVERIFY(strip);QCOMPARE(strip->selectionModel(),list->selectionModel());
+  PUTGD_TRY_COMPARE(strip->model()->rowCount(),2);
+  const auto change=[&](QString name){
+   view.command({{"action","setView"},{"view",name}},[](Error error,QJsonObject){QVERIFY(!error);});
+   QCOMPARE(view.historyState()["view"].toString(),name);
+   QVERIFY(!validateUiState({{"schemaVersion",1},{"history",view.saveViewState()}}));
+  };
+  change("filmstrip");PUTGD_TRY_VERIFY(strip->isVisible());
+  PUTGD_TRY_COMPARE(view.historyState()["previewSource"].toString(),QString("local"));
+  strip->setFocus();QTest::keyClick(strip,Qt::Key_Right);
+  PUTGD_TRY_COMPARE(view.historyState()["previewSource"].toString(),QString("thumbnail"));
+  QCOMPARE(strip->currentIndex().row(),1);
+  QTest::keyClick(strip,Qt::Key_Space);PUTGD_TRY_VERIFY(view.historyState()["previewExpanded"].toBool());
+  view.command({{"action","closePreview"}},[](Error e,QJsonObject){QVERIFY(!e);});
+  change("gallery");QCOMPARE(list->currentIndex().row(),1);
+  change("list");QVERIFY(!strip->isVisible());QCOMPARE(list->currentIndex().row(),1);
+  change("filmstrip");QCOMPARE(strip->currentIndex().row(),1);
+ }
 
  // A journal whose recovery failed says why, not "waiting to initialize" forever (#1576).
  void failedJournalRecoveryShowsItsError(){

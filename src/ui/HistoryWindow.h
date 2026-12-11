@@ -9,6 +9,7 @@
 class QTextDocument;class QGridLayout;class QCheckBox;class QDialog;class QMessageBox;class QSplitter;class QListWidget;class QVBoxLayout;class QScrollArea;class QStackedWidget;class QResizeEvent;class QListView;class QLabel;class QPushButton;class QPlainTextEdit;class QTimer;class QAction;class QLineEdit;class QComboBox;class QProgressBar;class QToolButton;
 namespace putgd {
 class FileDialog;class QrCodeWindow;namespace Ui { class ElidedLabel;class Banner; }
+class HistoryStrip;class HistoryStage;
 class HistoryWindow final:public RetainedWindow {
  Q_OBJECT
 public:HistoryWindow(UiSession&,QWidget* parent=nullptr);void refresh();QJsonObject saveViewState()const;bool restoreViewState(const QJsonObject&);void releasePreview();
@@ -103,7 +104,14 @@ private:
  // #190: ask the resident for a selected image's or video's missing preview,
  // once the selection has settled, one request at a time.
  void requestPreview();bool previewMissing(const QJsonObject& detail)const;
- void updateSummary();void updateInspectorLayout();void setGridMode(bool);void applyFilters();void showRowMenu(const QModelIndex&,const QPoint&,bool overflow=false,bool collective=false);void primaryAction(const QModelIndex&);void operationAction(const QString&,const QJsonObject& extra={});bool finishShareLink();QStringList finishableIds()const;void copyHistoryLink(const QJsonObject& record,const QString& format=QStringLiteral("link"));void updateActivity();void updateActivityLayout();void exportLocal(bool);void editAgain(const QJsonObject& record);static bool editable(const QJsonObject& record);void saveDiagnostics(const QString& operationId,std::function<void(Error,QJsonObject)> done={});bool diagnosticsAvailable(int row)const;
+ void updateSummary();void updateInspectorLayout();void setGridMode(bool,bool film=false);
+ void updateStage();
+ bool filmMode_=false,storedPreview_=true;
+ HistoryStage* stage_=nullptr;
+ HistoryStrip* strip_=nullptr;
+ QToolButton* filmButton_=nullptr;
+ QLabel* consequence_=nullptr;
+ void applyFilters();void showRowMenu(const QModelIndex&,const QPoint&,bool overflow=false,bool collective=false);void primaryAction(const QModelIndex&);void operationAction(const QString&,const QJsonObject& extra={});bool finishShareLink();QStringList finishableIds()const;void copyHistoryLink(const QJsonObject& record,const QString& format=QStringLiteral("link"));void updateActivity();void updateActivityLayout();void exportLocal(bool);void editAgain(const QJsonObject& record);static bool editable(const QJsonObject& record);void saveDiagnostics(const QString& operationId,std::function<void(Error,QJsonObject)> done={});bool diagnosticsAvailable(int row)const;
  void changeSharing(const QString&);void startSharing(const QString& action,const QString& historyId);void pollSharing();void selectionChanged();void loadSelectedItem();void prepareDelete();void prepareDelete(const QStringList& ids,int skipped);void pollDeletion();QStringList selectedIds()const;QJsonObject selectedRecord()const;QString destinationLabel(const QJsonObject&)const;
  // #2182: the rows a drag from the History list carries, the pressed row (the current
  // one when pressed is -1) first, and the drag itself.

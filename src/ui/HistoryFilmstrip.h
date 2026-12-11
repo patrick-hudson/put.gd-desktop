@@ -1,0 +1,156 @@
+#pragma once
+
+#include "HistoryModel.h"
+#include "RoundedBox.h"
+#include "Theme.h"
+#include "Ui.h"
+#include "putgd/strings/history.h"
+#include <QKeyEvent>
+#include <QDateTime>
+#include <QStyle>
+#include <functional>
+#include <QListView>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPushButton>
+#include <QStyledItemDelegate>
+
+namespace putgd {
+
+// The stage is an ordinary accessible button. Painting the shared image directly
+// avoids allocating a scaled pixmap for each intermediate splitter position.
+class HistoryStage final : public QPushButton {
+public:
+    explicit HistoryStage(QWidget* parent) : QPushButton(parent) {
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+        setAccessibleName(strings::history::window::expand_preview());
+        setToolTip(strings::history::window::expand_preview_enter_space());
+    }
+    void showImage(const QImage& image, const QString& message, bool stored) {
+        image_ = image;
+        message_ = message;
+        stored_ = stored;
+        setEnabled(!image.isNull());
+        setAccessibleDescription(message);
+        update();
+    }
+protected:
+    void paintEvent(QPaintEvent*) override {
+        const auto& t = Theme::current();
+        QPainter painter(this);
+        painter.fillRect(rect(), t.well);
+        painter.setPen(t.textSecondary);
+        if (image_.isNull()) {
+            painter.drawText(rect(), Qt::AlignCenter | Qt::TextWordWrap, message_);
+            return;
+        }
+        painter.setFont(Ui::font(Ui::Type::technical));
+        const int pad = Ui::space(Ui::Space::l);
+        const int bar = painter.fontMetrics().height() + pad;
+        const QRect room = rect().adjusted(pad, pad, -pad, -bar);
+        if (room.isEmpty()) return;
+        const auto size = image_.size().scaled(room.size(), Qt::KeepAspectRatio);
+        QRect frame(QPoint(), size);
+        frame.moveCenter(room.center());
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.drawImage(frame, image_);
+        painter.setPen(t.textMuted);
+        const QRect footer(pad, height() - bar, width() - pad * 2, bar);
+        if (stored_) painter.drawText(footer, Qt::AlignLeft | Qt::AlignVCenter, strings::history::window::stored_preview());
+        painter.drawText(footer, Qt::AlignRight | Qt::AlignVCenter, strings::history::window::stage_help());
+        if (hasFocus()) Ui::paintRoundedBox(&painter, QRectF(rect()).adjusted(2,2,-2,-2), {}, t.accent, 5);
+    }
+private:
+    QImage image_;
+    QString message_;
+    bool stored_ = false;
+};
+
+class HistoryFrame final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    static QSize cell() {
+        return {Ui::scaled(128), Ui::scaled(86) + QFontMetrics(Ui::font(Ui::Type::technical)).height()};
+    }
+    QSize sizeHint(const QStyleOptionViewItem&, const QModelIndex&) const override { return cell(); }
+    void paint(QPainter* p, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+        const auto& t = Theme::current();
+        const bool selected = option.state & QStyle::State_Selected;
+        const bool failed = index.data(HistoryModel::FailedRole).toBool();
+        const auto record = index.data(HistoryModel::RecordRole).toJsonObject();
+        const auto image = index.data(HistoryModel::ThumbnailRole).value<QImage>();
+        const QRect frame = option.rect.adjusted(4, 3, -4, 0);
+        const QRect box(frame.left(), frame.top(), frame.width(), Ui::scaled(73));
+        p->save();
+        p->setRenderHint(QPainter::Antialiasing);
+        const auto color = selected ? t.accent : failed ? t.danger : (option.state & QStyle::State_MouseOver) ? t.textMuted : t.border;
+        Ui::paintRoundedBox(p, box, t.well, color, 6, selected ? 2 : 1);
+        const QRect picture = box.adjusted(4,4,-4,-4);
+        if (!image.isNull()) {
+            p->save();
+            p->setClipPath(Ui::roundedClip(p, picture, 3));
+            p->setRenderHint(QPainter::SmoothPixmapTransform);
+            QRect dest(QPoint(), image.size().scaled(picture.size(), Qt::KeepAspectRatio));
+            dest.moveCenter(picture.center());
+            p->drawImage(dest, image);
+            p->restore();
+        } else {
+            Ui::icon(HistoryModel::isPage(record) ? "page-stack" : "text").paint(p, picture, Qt::AlignCenter);
+        }
+        if (failed || record["encrypted"].toBool()) {
+            const int side = Ui::scaled(22);
+            const QRect badge(picture.right()-side-2,picture.top()+3,side,side);
+            Ui::paintRoundedBox(p,badge,t.surface,{},4);
+            Ui::icon(failed ? "failed-uploads" : "lock").paint(p,badge.adjusted(3,3,-3,-3));
+        }
+        p->setFont(Ui::font(Ui::Type::technical));
+        p->setPen(failed ? t.danger : selected ? t.accent : t.textSecondary);
+        const auto time = QDateTime::fromString(record["created"].toString(), Qt::ISODateWithMs).toLocalTime();
+        const auto clock = time.isValid() ? time.toString("HH:mm:ss") : index.data(HistoryModel::CreatedRole).toString();
+        const auto caption = QStringLiteral("%1   %2").arg(index.row()+1,2,10,QChar('0')).arg(clock);
+        p->drawText(frame.adjusted(0,box.height(),0,0), Qt::AlignCenter,
+                    p->fontMetrics().elidedText(caption, Qt::ElideLeft, frame.width()));
+        if (option.state & QStyle::State_HasFocus)
+            Ui::paintRoundedBox(p,box.adjusted(-3,-3,3,3),{},t.text,8);
+        p->restore();
+    }
+};
+
+class HistoryStrip final : public QListView {
+public:
+    explicit HistoryStrip(QWidget* parent) : QListView(parent) {
+        setAccessibleName(strings::history::window::filmstrip_view());
+        setFrameShape(QFrame::NoFrame);
+        Ui::transparentView(this);
+        setFlow(QListView::LeftToRight);
+        setWrapping(false);
+        setUniformItemSizes(true);
+        setSelectionMode(ExtendedSelection);
+        setDragDropMode(DragOnly);
+        setHorizontalScrollMode(ScrollPerPixel);
+        setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        setItemDelegate(new HistoryFrame(this));
+        setFixedHeight(HistoryFrame::cell().height()+style()->pixelMetric(QStyle::PM_ScrollBarExtent)+4);
+        setMouseTracking(true);
+        setContextMenuPolicy(Qt::CustomContextMenu);
+    }
+    std::function<void(const QModelIndex&)> dragOut;
+    std::function<void()> enlarge;
+protected:
+    void mousePressEvent(QMouseEvent* event) override {
+        pressed_ = indexAt(event->pos());
+        QListView::mousePressEvent(event);
+    }
+    void startDrag(Qt::DropActions) override {
+        if (pressed_.isValid()) dragOut(pressed_);
+    }
+    void keyPressEvent(QKeyEvent* e) override {
+        if (e->key() == Qt::Key_Space && e->modifiers() == Qt::NoModifier) {
+            if (!e->isAutoRepeat()) enlarge();
+            e->accept();
+        } else QListView::keyPressEvent(e);
+    }
+private:
+    QPersistentModelIndex pressed_;
+};
+} // namespace putgd

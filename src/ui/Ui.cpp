@@ -2671,6 +2671,8 @@ Segmented::Segmented(QWidget* parent) : QTabBar(parent) {
 }
 QSize Segmented::tabSizeHint(int index) const {
     const QFontMetrics metrics(Ui::labelFont(true));
+    if (Theme::silver() && objectName() == "mainNavigation")
+        return {metrics.horizontalAdvance(tabText(index)) + 30, std::max(scaled(40), metrics.height() + 20)};
     return {std::max(110, metrics.horizontalAdvance(tabText(index)) + 44), std::max(scaled(40), metrics.height() + 20)};
 }
 QSize Segmented::sizeHint() const {
