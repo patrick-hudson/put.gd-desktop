@@ -398,6 +398,25 @@ class FileManagerUpload(unittest.TestCase):
         _, point = outcomes._drawn_file(ctx, scope, 'role', 'fm-d0a540fc-1.txt', {'process': 'folio', 'files': 'drawn'})
         self.assertEqual(point, (12 + 130, 38 + 43))
 
+        # Two curves agreeing on the same drawn row (overlapping boxes) merge cleanly to one row.
+        tsv_fuzzy_same_row = header + '5\t1\t1\t1\t2\t1\t301\t121\t179\t18\t0\tfm-dda540fc-1.txt\n'
+        ctx.shell = Mock(side_effect=[dict(returncode=0, stdout=tsv_fuzzy), dict(returncode=0, stdout=tsv_fuzzy_same_row)])
+        _, point = outcomes._drawn_file(ctx, scope, 'role', 'fm-d0a540fc-1.txt', {'process': 'folio', 'files': 'drawn'})
+        self.assertEqual(point, (12 + 130, 38 + 43))
+
+        # Conflicting fuzzy hits on different rows across the two curves must be rejected.
+        tsv_row_a = header + '5\t1\t1\t1\t2\t1\t726\t255\t476\t42\t0\tfm-hhr4rfuw-1.txt\n'
+        tsv_row_b = header + '5\t1\t1\t1\t3\t1\t726\t351\t476\t42\t0\tfm-hhr4rfwu-1.txt\n'
+        ctx.shell = Mock(side_effect=[dict(returncode=0, stdout=tsv_row_a), dict(returncode=0, stdout=tsv_row_b)])
+        with self.assertRaisesRegex(RecipeFailed, 'the file is visible in folio'):
+            outcomes._drawn_file(ctx, scope, 'role', 'fm-hhr4rfww-1.txt', {'process': 'folio', 'files': 'drawn'})
+
+        # An ambiguous first curve (two fuzzy rows) must still be rejected even if the second curve sees only one.
+        tsv_ambiguous = tsv_row_a + '5\t1\t1\t1\t3\t1\t726\t351\t476\t42\t0\tfm-hhr4rfwu-1.txt\n'
+        ctx.shell = Mock(side_effect=[dict(returncode=0, stdout=tsv_ambiguous), dict(returncode=0, stdout=tsv_row_a)])
+        with self.assertRaisesRegex(RecipeFailed, 'the file is visible in folio'):
+            outcomes._drawn_file(ctx, scope, 'role', 'fm-hhr4rfww-1.txt', {'process': 'folio', 'files': 'drawn'})
+
     def test_drawn_file_word_matches_slashed_zero_lookalikes_without_weakening_rejection(self):
         header = 'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n'
 

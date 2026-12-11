@@ -643,7 +643,7 @@ def _node_point(ctx, role, node):
 
 
 def _tsv_words(tsv):
-    """Yield (token, (cx, cy)) for every valid non-empty word box in tesseract's TSV."""
+    """Yield (token, (left, top, width, height)) for every valid non-empty word box in TSV."""
     for row in tsv.splitlines()[1:]:
         columns = row.split('\t')
         if len(columns) != 12:
@@ -656,7 +656,18 @@ def _tsv_words(tsv):
         except ValueError:
             continue
         if width > 0 and height > 0:
-            yield token, (left + width // 2, top + height // 2)
+            yield token, (left, top, width, height)
+
+
+def _box_center(box):
+    left, top, width, height = box
+    return left + width // 2, top + height // 2
+
+
+def _boxes_overlap(first, second):
+    l1, t1, w1, h1 = first
+    l2, t2, w2, h2 = second
+    return l1 < l2 + w2 and l2 < l1 + w1 and t1 < t2 + h2 and t2 < t1 + h1
 
 
 def _drawn_file_match(token, word):
@@ -678,6 +689,21 @@ def _drawn_file_match(token, word):
     return exact_stem >= 4 and mismatches <= min(3, stem_len // 3)
 
 
+def _unique_fuzzy_center(tsvs, word):
+    """Return (cx, cy) iff lookalike matches across `tsvs` agree on one drawn token."""
+    boxes = []
+    for tsv in tsvs:
+        hits = [box for token, box in _tsv_words(tsv) if _drawn_file_match(token, word)]
+        if len(hits) > 1:
+            return None
+        boxes.extend(hits)
+    if not boxes:
+        return None
+    if not all(_boxes_overlap(a, b) for index, a in enumerate(boxes) for b in boxes[index + 1:]):
+        return None
+    return _box_center(boxes[0])
+
+
 def _exact_word(tsv, word, *, allow_lookalikes=True):
     """(x, y) of a single-word filename token in tesseract's TSV, or None.
 
@@ -686,13 +712,10 @@ def _exact_word(tsv, word, *, allow_lookalikes=True):
     slashed zero) do not flake while missing, wrong, truncated, or ambiguous tokens
     stay rejected.
     """
-    fuzzy = []
-    for token, center in _tsv_words(tsv):
+    for token, box in _tsv_words(tsv):
         if token == word:
-            return center
-        if allow_lookalikes and _drawn_file_match(token, word):
-            fuzzy.append(center)
-    return fuzzy[0] if len(fuzzy) == 1 else None
+            return _box_center(box)
+    return _unique_fuzzy_center([tsv], word) if allow_lookalikes else None
 
 
 def _prepare_drawn_file(image, *, dark_curve=_DARK_FILE_CURVES[0]):
@@ -748,11 +771,7 @@ def _drawn_file(ctx, scope, role, name, manager):
                 if exact is not None:
                     return exact
                 tsvs.append(tsv)
-        for tsv in tsvs:
-            fuzzy = _exact_word(tsv, name, allow_lookalikes=True)
-            if fuzzy is not None:
-                return fuzzy
-        return None
+        return _unique_fuzzy_center(tsvs, name)
 
     line = ctx.wait(read_file, 'the file is visible in ' + manager['process'], timeout=30)
     return box, (x0 + line[0] // 3, y0 + line[1] // 3)
