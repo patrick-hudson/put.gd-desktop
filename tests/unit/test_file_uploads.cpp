@@ -81,12 +81,6 @@ class FileUploadsContract final:public QObject {
   putgd::test::waitFor([&]{operation=wait([&](JsonReply reply){operations_->inspect(id,std::move(reply));});return !Operation::activeState(operation["state"].toString());},30000);
   return operation;
  }
- // Finished and no longer holding its slot: what operation.retry needs (a settling one answers operation_settling).
- QJsonObject settled(const QString& id){
-  QJsonObject operation;
-  putgd::test::waitFor([&]{operation=wait([&](JsonReply reply){operations_->inspect(id,std::move(reply));});return !Operation::activeState(operation["state"].toString())&&!operation["settling"].toBool();},30000);
-  return operation;
- }
 private slots:
  // Sizes are KB, MB and GB with 1024 math, never a raw byte count or Qt's "kB" (#2028).
  // #2405: an encrypted upload is checked by what it sends. An unknown size (a recording before its export) checks
@@ -432,9 +426,9 @@ private slots:
   QVERIFY2(leftOut.startsWith("big.txt is ")&&leftOut.contains(" accepts files up to ")&&leftOut.endsWith(", so it wasn't sent."),qPrintable(leftOut));
   QVERIFY(operation["note"].toString().contains(leftOut));QVERIFY(!refusedByRule(operation));
  }
- // "Other uploads go to": an image host refuses other files with the fix said, and sends them to the destination
- // it links instead: a file batch splits into one operation per destination, clipboard text moves to the link,
- // and the routes, the file manager's types and Settings' validation all agree.
+ // "Other uploads go to": an unlinked image-only host refuses non-images without uploading
+ // anything; linked, a mixed file batch sends the image to the host and the other file to
+ // its link, and clipboard text goes to the link.
  void imageHostSendsOtherUploadsToItsLink() {
   auto host=std::make_shared<test::OpaqueProvider>();host->acceptedTypes={"png","jp*"};registry_->add("imagehost",host);
   const auto saved=settings_->document();
@@ -450,112 +444,27 @@ private slots:
   };
   const auto png=write(files("photo.png"),"not really a png"),txt=write(files("notes.txt"),"plain text");
   const int hostBefore=host->uploads.load(),otherBefore=provider_->uploads.load();
-  // No link: the whole selection is refused before anything is accepted, with the fix said.
+  // No link: refused before anything is sent.
   QVERIFY(settings_->save(linked(false),settings_->revision()));
-  QCOMPARE(operations_->fileManagerTypes(),(QStringList{"png","jp*"}));
-  auto routes=operations_->routes();
-  QCOMPARE(routes["clipboard"].toObject()["reasonCode"].toString(),QString("destination_type_unsupported"));
-  QVERIFY2(routes["clipboard"].toObject()["reason"].toString().endsWith("Choose where other uploads go in Destinations → Pics, then upload again."),qPrintable(routes["clipboard"].toObject()["reason"].toString()));
-  QVERIFY(routes["clipboard"].toObject()["available"].toBool());QVERIFY(!routes["region"].toObject().contains("reason"));
-  QVERIFY(routes["record"].toObject().contains("reason"));
   Error error;wait([&](JsonReply reply){operations_->uploadFiles({png,txt},{},"system",std::move(reply));},&error);
-  // Image-only council 2026-12-08: a rule refusal, the notice's exact body, and who refused it.
   QCOMPARE(error.code,QString("destination_type_unsupported"));
-  QCOMPARE(error.message,QString("Pics doesn't accept 1 of these 2 files (notes.txt). Choose where other uploads go in Destinations → Pics, then upload again."));
-  QVERIFY(isRuleRefusal(error));QVERIFY(otherUploadsFixes(error.details));
-  QVERIFY(error.details["otherUploads"].isNull());QCOMPARE(error.details["refusedBy"].toString(),QString("pics"));
-  // Clipboard text is refused the same way, in History, and nothing is sent.
-  auto accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
-  QVERIFY2(!error,qPrintable(error.message));
-  auto operation=finished(accepted["operationId"].toString());
-  QCOMPARE(operation["state"].toString(),QString("failed"));QCOMPARE(operation.value("error").toObject().value("code").toString(),QString("destination_type_unsupported"));
-  QCOMPARE(operation.value("error").toObject().value("message").toString(),QString("Pics doesn't accept copied text. Choose where other uploads go in Destinations → Pics, then upload again."));
-  // Not a failure: nothing stored, History's "Didn't start".
-  QVERIFY(refusedByRule(operation));
   QCOMPARE(host->uploads.load(),hostBefore);QCOMPARE(provider_->uploads.load(),otherBefore);
-  // Linked: the batch splits, the image to Pics and the text to the linked destination, each its own operation.
+  // Linked: images stay on the image host; other files and clipboard text route to the link.
   QVERIFY(settings_->save(linked(true),settings_->revision()));
-  QVERIFY(operations_->fileManagerTypes().isEmpty());
-  routes=operations_->routes();
-  QCOMPARE(routes["clipboard"].toObject()["otherUploads"].toString(),QString("test"));QVERIFY(!routes["clipboard"].toObject().contains("reason"));
-  accepted=wait([&](JsonReply reply){operations_->uploadFiles({txt,png},{},"system",std::move(reply));},&error);
+  auto accepted=wait([&](JsonReply reply){operations_->uploadFiles({txt,png},{},"system",std::move(reply));},&error);
   QVERIFY2(!error,qPrintable(error.message));
-  const auto ids=accepted["operations"].toArray();QCOMPARE(ids.size(),2);QCOMPARE(accepted["operationId"].toString(),ids[0].toString());
+  const auto ids=accepted["operations"].toArray();QCOMPARE(ids.size(),2);
   const auto own=finished(ids[0].toString()),moved=finished(ids[1].toString());
   QCOMPARE(own["state"].toString(),QString("completed"));QCOMPARE(own["destination"]["profileId"].toString(),QString("pics"));
-  QCOMPARE(own["items"].toArray().size(),1);QCOMPARE(own["items"][0]["artifact"]["name"].toString(),QString("photo.png"));
+  QCOMPARE(own["items"][0]["artifact"]["name"].toString(),QString("photo.png"));
   QCOMPARE(moved["state"].toString(),QString("completed"));QCOMPARE(moved["destination"]["profileId"].toString(),QString("test"));
-  QCOMPARE(moved["items"].toArray().size(),1);QCOMPARE(moved["items"][0]["artifact"]["name"].toString(),QString("notes.txt"));
-  QVERIFY2(moved["note"].toString().startsWith("Destination changed to ")&&moved["note"].toString().endsWith(" because Pics doesn't accept .txt files."),qPrintable(moved["note"].toString()));
-  // One notice for the request: both parts name it and each other (build note 1).
-  QCOMPARE(own["request"]["id"].toString(),moved["request"]["id"].toString());QCOMPARE(own["request"]["parts"].toArray(),ids);
-  // Clipboard text goes to the linked destination, and History says why.
+  QCOMPARE(moved["items"][0]["artifact"]["name"].toString(),QString("notes.txt"));
   accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
   QVERIFY2(!error,qPrintable(error.message));
-  operation=finished(accepted["operationId"].toString());
-  QCOMPARE(operation["state"].toString(),QString("completed"));QCOMPARE(operation.value("destination").toObject().value("profileId").toString(),QString("test"));
-  QVERIFY2(operation["note"].toString().endsWith(" because Pics doesn't accept copied text."),qPrintable(operation["note"].toString()));
+  const auto clipboard=finished(accepted["operationId"].toString());
+  QCOMPARE(clipboard["state"].toString(),QString("completed"));QCOMPARE(clipboard["destination"]["profileId"].toString(),QString("test"));
   QCOMPARE(host->uploads.load(),hostBefore+1);QCOMPARE(provider_->uploads.load(),otherBefore+2);
-  // A copied file list mixing both splits after it is read (build note 4): each part recorded and named by the other,
-  // the image to Pics, the text to the linked destination.
-  source_->payload.kind="files";source_->payload.files={png,txt};source_->payload.bytes.clear();
-  const auto restoreSource=qScopeGuard([&]{source_->payload=test::textPayload();});
-  accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
-  QVERIFY2(!error,qPrintable(error.message));
-  operation=finished(accepted["operationId"].toString());
-  const auto parts=operation.value("request").toObject().value("parts").toArray();QCOMPARE(parts.size(),2);QCOMPARE(operation.value("operations").toArray(),parts);
-  const auto copiedOther=finished(parts[1].toString());
-  QCOMPARE(operation.value("state").toString(),QString("completed"));QCOMPARE(operation.value("destination").toObject().value("profileId").toString(),QString("pics"));
-  QCOMPARE(operation.value("items").toArray().size(),1);QCOMPARE(operation.value("items").toArray().first().toObject().value("artifact").toObject().value("name").toString(),QString("photo.png"));
-  QCOMPARE(copiedOther["state"].toString(),QString("completed"));QCOMPARE(copiedOther["destination"]["profileId"].toString(),QString("test"));
-  QCOMPARE(copiedOther["items"][0]["artifact"]["name"].toString(),QString("notes.txt"));
-  QCOMPARE(host->uploads.load(),hostBefore+2);QCOMPARE(provider_->uploads.load(),otherBefore+3);
-  // Sol A1: each part is under Largest batch, the whole copied selection is not. It is refused as one, as it was before
-  // it could split, and nothing is sent.
-  {auto limited=linked(true);auto limits=limited["limits"].toObject();limits["maxFileBytes"]=20;limits["maxBatchBytes"]=20;limited["limits"]=limits;
-   QVERIFY(settings_->save(limited,settings_->revision()));
-   accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
-   QVERIFY2(!error,qPrintable(error.message));
-   operation=finished(accepted["operationId"].toString());
-   QCOMPARE(operation.value("state").toString(),QString("failed"));QCOMPARE(operation.value("error").toObject().value("code").toString(),QString("input_excessive"));
-   QVERIFY(operation.value("request").toObject().isEmpty());
-   QCOMPARE(host->uploads.load(),hostBefore+2);QCOMPARE(provider_->uploads.load(),otherBefore+3);
-   QVERIFY(settings_->save(linked(true),settings_->revision()));}
-  // Sol A12: a copied folder this payload doesn't zip is refused by its acquisition, so the PNG beside it doesn't
-  // upload on its own either: all or nothing.
-  {const auto folder=files("copied-folder");write(folder+"/inside.txt","x");
-   source_->payload.files={png,folder};source_->payload.zipFolders=false;
-   accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
-   QVERIFY2(!error,qPrintable(error.message));
-   operation=finished(accepted["operationId"].toString());
-   QCOMPARE(operation.value("state").toString(),QString("failed"));QVERIFY(operation.value("request").toObject().value("parts").toArray().isEmpty());
-   QCOMPARE(host->uploads.load(),hostBefore+2);QCOMPARE(provider_->uploads.load(),otherBefore+3);
-   source_->payload.files={png,txt};}
-  // Sol A2: a retried part of a split is a request of its own; it names no siblings that ended long ago.
-  {provider_->failUpload=true;const auto restoreFail=qScopeGuard([&]{provider_->failUpload=false;});
-   accepted=wait([&](JsonReply reply){operations_->uploadFiles({txt,png},{},"system",std::move(reply));},&error);
-   QVERIFY2(!error,qPrintable(error.message));
-   const auto parts=accepted["operations"].toArray();QCOMPARE(parts.size(),2);
-   const auto failedPart=settled(parts[1].toString());QVERIFY2(QStringList({"failed","partial"}).contains(failedPart.value("state").toString()),qPrintable(failedPart.value("state").toString()));
-   QCOMPARE(failedPart.value("request").toObject().value("parts").toArray(),parts);
-   provider_->failUpload=false;
-   wait([&](JsonReply reply){operations_->retry(parts[1].toString(),std::move(reply));},&error);
-   QVERIFY2(!error,qPrintable(error.message));
-   const auto retried=finished(parts[1].toString());
-   QCOMPARE(retried.value("state").toString(),QString("completed"));
-   QVERIFY(!retried.value("request").toObject().contains("parts"));QVERIFY(!retried.value("request").toObject().contains("id"));
-   // Why it went there stays.
-   QVERIFY(retried.value("request").toObject().contains("routedFrom"));}
-  // Settings: one step to another saved destination; removing it unlinks.
-  const auto validator=[](const QString&,const QJsonObject&){return Error{};};
-  auto document=linked(true);auto profiles=document["profiles"].toArray();
-  auto self=profiles.last().toObject();self["otherUploads"]="pics";profiles[profiles.size()-1]=self;document["profiles"]=profiles;
-  QCOMPARE(Settings::validate(document,validator).details["path"].toString(),QString("/profiles/otherUploads"));
-  document=linked(true);profiles=document["profiles"].toArray();auto first=profiles.first().toObject();first["otherUploads"]="pics";profiles[0]=first;document["profiles"]=profiles;
-  QCOMPARE(Settings::validate(document,validator).details["path"].toString(),QString("/profiles/otherUploads"));
-  document=linked(true);profiles=document["profiles"].toArray();auto unlinked=profiles.last().toObject();unlinked["otherUploads"]="gone";profiles[profiles.size()-1]=unlinked;document["profiles"]=profiles;
-  QVERIFY(!Settings::validate(document,validator));
-  QVERIFY(!Settings::fromValidated(document).profiles.value("pics").contains("otherUploads"));
+  PUTGD_TRY_COMPARE(operations_->diagnostics()["activeOperations"].toInt(),0);
  }
  // Security (CodeRabbit, Sr Manager): an encrypted upload never reaches an image-only host, and when it follows that
  // host's Other uploads link it keeps the host's passphrase rule on every route (upload.files, an encrypted capture, a

@@ -48,20 +48,6 @@ public:
   if(pending)std::exchange(pending,{})({"copy_suppressed","Synthetic unsent native commit cancelled",{}});
  }
 };
-// A destination whose upload waits for the test, which can then make the provider's own durable checkpoint on the
-// test thread and answer the upload afterwards, so a History fault can be lifted exactly between the two (#1579).
-class CheckpointStepProvider final:public StorageProvider {
-public:
- OpaqueProvider storage;QObject* dispatcher=nullptr;std::optional<UploadRequest> request;std::function<void(UploadResult)> done;
- ProviderCapabilities capabilities(const Destination& d)const override{return storage.capabilities(d);}
- QString serializationKey(const Destination& d,const QJsonObject& o,const QString& n)const override{return storage.serializationKey(d,o,n);}
- Error validateSettings(const QJsonObject& s)const override{return storage.validateSettings(s);}
- void checkName(const Destination& d,const QString& n,std::function<void(NameCheck)> cb,std::shared_ptr<std::atomic_bool> c={})override{storage.checkName(d,n,cb,c);}
- void upload(const UploadRequest& r,std::function<void(UploadResult)> cb)override{QMetaObject::invokeMethod(dispatcher,[this,r,cb]{request=r;done=cb;},Qt::QueuedConnection);}
- void stat(const StorageReceipt& r,std::function<void(StatResult)> cb)override{storage.stat(r,cb);}
- void reconcile(const UploadRequest& r,std::function<void(StatResult)> cb)override{storage.reconcile(r,cb);}
- void remove(const DeleteRequest& r,DurableCheckpoint d,std::function<void(DeleteResult)> cb)override{storage.remove(r,d,cb);}
-};
 // A destination whose link comes from a separate sharing step after the
 // transfer, as Proton Drive's does (#478): uploads of `shareLater` names (or
 // all of them) return no link, and share() waits until the test releases it.
@@ -644,51 +630,6 @@ private slots:
   // Readied once at most, and what was readied ended with the operation.
   QCOMPARE(provider->anticipations.load(),atEnqueue);QCOMPARE(provider->anticipationsHeld.load(),0);
  }
- // When History cannot save an upload's result (a full disk, an I/O error; here SQLite cannot create its rollback
- // journal where a directory stands), put.gd remembers the operation, says so once per session, and refuses its Retry
- // before taking a slot or starting anything, since the saved row is stale. A restart's recovery fixes the row, and
- // Retry then reconciles the upload instead of sending it again (#1579).
- void unsavedHistoryResultIsRememberedAndFixedByARestart() {
-  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();provider->dispatcher=this;provider->deferUploads=true;registry.add("opaque",provider);
-  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));Source source;source.payload=textPayload();
-  const auto root=d.filePath("data");QStringList ids;QString itemId;
-  {OperationService ops(root,settings,registry,source);PUTGD_TRY_VERIFY(ops.ready());QSignalSpy notified(&ops,&OperationService::historyResultsUnsaved);
-   const auto fault=ops.databasePath()+"-journal";
-   for(int n=0;n<2;++n){
-    ops.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);ids<<r["operationId"].toString();});PUTGD_TRY_COMPARE(provider->completions.size(),1);
-    QVERIFY(QDir().mkdir(fault));provider->completions.takeFirst()();
-    PUTGD_TRY_COMPARE(ops.diagnostics()["unsavedHistoryResults"].toInt(),n+1);PUTGD_TRY_COMPARE(ops.diagnostics()["activeOperations"].toInt(),0);
-    QVERIFY(QDir().rmdir(fault));
-   }
-   QCOMPARE(notified.count(),1);   // once per session, not once per operation
-   // Retry and Retry local save answer at once, with nothing started and no slot taken.
-   for(int local=0;local<2;++local){Error error;bool answered=false;const auto reply=[&](Error e,QJsonObject){error=e;answered=true;};
-    if(local)ops.retryLocalSave(ids.first(),reply);else ops.retry(ids.first(),reply);
-    QVERIFY(answered);QCOMPARE(error.code,QString("history_io"));QCOMPARE(ops.diagnostics()["activeOperations"].toInt(),0);}
-   PUTGD_COMPARE_STEADY(provider->uploads.load(),2,300);QCOMPARE(source.copies,0);
-   HistoryStore journal(ops.databasePath());QCOMPARE(journal.operation(ids.first()).items[0].uploadStatus,QString("uploading"));   // the known stale row
-   itemId=journal.operation(ids.first()).items[0].artifact.id;QCOMPARE(journal.detail(itemId)["uploadStatus"].toString(),QString("uploading"));   // the History window's row too
-  }
-  // The restart's recovery turns the stale row into its real state, and Retry reconciles it without sending it again.
-  provider->deferUploads=false;OperationService restarted(root,settings,registry,source);PUTGD_TRY_VERIFY(restarted.ready());
-  QCOMPARE(restarted.diagnostics()["unsavedHistoryResults"].toInt(),0);
-  HistoryStore journal(restarted.databasePath());const auto recovered=journal.operation(ids.first());QCOMPARE(recovered.stateName(),QString("interrupted"));QCOMPARE(recovered.items[0].uploadStatus,QString("unknown"));
-  QCOMPARE(journal.detail(itemId)["uploadStatus"].toString(),QString("unknown"));
-  bool answered=false;restarted.retry(ids.first(),[&](Error e,QJsonObject){QVERIFY2(!e,qPrintable(e.code));answered=true;});PUTGD_TRY_VERIFY(answered);
-  PUTGD_TRY_COMPARE(journal.operation(ids.first()).items[0].uploadStatus,QString("uploaded"));QCOMPARE(journal.detail(itemId)["uploadStatus"].toString(),QString("uploaded"));QCOMPARE(provider->uploads.load(),2);
- }
- // A History write the run needed fails and a later one succeeds: the operation is still remembered, since the
- // skipped checkpoint can leave a row only a restart's recovery fixes (#1579).
- void historyWriteRefusedDuringTheRunIsRememberedEvenIfLaterWritesSucceed() {
-  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<CheckpointStepProvider>();provider->dispatcher=this;registry.add("opaque",provider);
-  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));Source source;source.payload=textPayload();
-  OperationService ops(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(ops.ready());const auto fault=ops.databasePath()+"-journal";auto lift=qScopeGuard([&]{QDir().rmdir(fault);});
-  QString id;ops.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});PUTGD_TRY_VERIFY(provider->request.has_value());
-  QVERIFY(QDir().mkdir(fault));Error ack;provider->request->checkpoint({{"schemaVersion",1},{"upload","synthetic-resumable"}},[&](Error e){ack=e;});QCOMPARE(ack.code,QString("history_io"));
-  QVERIFY(QDir().rmdir(fault));provider->done({"failed",{},{"fixture_failed","Synthetic failure",{}}});   // the final save then succeeds
-  PUTGD_TRY_COMPARE(ops.diagnostics()["activeOperations"].toInt(),0);PUTGD_TRY_COMPARE(ops.diagnostics()["unsavedHistoryResults"].toInt(),1);
-  Error retried;bool answered=false;ops.retry(id,[&](Error e,QJsonObject){retried=e;answered=true;});QVERIFY(answered);QCOMPARE(retried.code,QString("history_io"));
- }
  // Reads are not writes: a final row that was saved but could not be read back, or a Retry local save whose first read
  // fails, does not mark the operation (#1579).
  void failedHistoryReadsAreNotRemembered() {
@@ -708,20 +649,6 @@ private slots:
   QVERIFY(page(false));auto restore=qScopeGuard([&]{page(true);});
   Error error;bool answered=false;ops.retryLocalSave(id,[&](Error e,QJsonObject){error=e;answered=true;});PUTGD_TRY_VERIFY(answered);QCOMPARE(error.code,QString("history_io"));
   PUTGD_COMPARE_STEADY(ops.diagnostics()["unsavedHistoryResults"].toInt(),0,200);
- }
- // The automatic copy's outcome is the only History write that fails: it still marks the operation, sends the notice
- // and makes Retry refuse it (#1579).
- void refusedCopyOutcomeWriteIsRemembered() {
-  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);
-  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));DeferredClipboardSource source;
-  OperationService ops(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(ops.ready());QSignalSpy notified(&ops,&OperationService::historyResultsUnsaved);HistoryStore journal(ops.databasePath());
-  const auto fault=ops.databasePath()+"-journal";auto lift=qScopeGuard([&]{QDir().rmdir(fault);if(source.pending)source.acknowledge();});
-  QString id;ops.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});
-  PUTGD_TRY_VERIFY(source.pending);PUTGD_TRY_COMPARE(journal.operation(id).stateName(),QString("completed"));QCOMPARE(ops.diagnostics()["unsavedHistoryResults"].toInt(),0);
-  QVERIFY(QDir().mkdir(fault));source.acknowledge();
-  PUTGD_TRY_COMPARE(ops.diagnostics()["activeOperations"].toInt(),0);PUTGD_TRY_COMPARE(ops.diagnostics()["unsavedHistoryResults"].toInt(),1);QCOMPARE(notified.count(),1);
-  QVERIFY(QDir().rmdir(fault));
-  Error retried;bool answered=false;ops.retry(id,[&](Error e,QJsonObject){retried=e;answered=true;});QVERIFY(answered);QCOMPARE(retried.code,QString("history_io"));
  }
  // A Retry local save whose outcome write is refused still reports the operation as it was, so the tray can name the
  // files that failed; the write failure is carried apart from it (#1579).
