@@ -54,6 +54,7 @@ public:
     void setEdit(const RecordingEdit&);
     // A pointer drag (scrub, select or an edge) is in progress.
     bool dragging() const { return drag_ != Drag::None; }
+    void cancelDrag();
     void setPlayhead(qint64 sourceUs);
     qint64 duration() const { return duration_; }
     qint64 playhead() const { return playhead_; }
@@ -124,13 +125,25 @@ public:
     qint64 timeAt(qreal x) const;
     QRect trimHandleRect(bool start) const;
     QRect cutRect(const QString& id) const;
-    QRect coverBarRect(const QString& id) const;  // empty when the bar is in a hidden lane
+    QRect coverBarRect(const QString& id) const;  // empty when the bar is outside the visible lanes
+    int coverLane(const QString& id) const;       // logical lane 0..N-1, or -1 if unknown
     QRect overviewRect() const;  // the overview track; empty at Fit
+    // Dynamic vertical height & N-lane cover track (#2538).
+    int defaultHeight() const;
+    int laneHeight() const;
+    int heightForLanes(int lanes) const;
+    void setTimelineHeight(int px);
+    int visibleLaneCount() const;
+    int totalLaneCount() const { return totalLanes_; }
+    int laneScroll() const { return laneScrollPx_; }
+    int maxLaneScroll() const;
+    void setLaneScroll(int px);
     // {zoom, zoomLevels, visible: {start, end}, selection, selectedEdit: {kind, id},
     //  skim: {time, exact} | null, snapping, skimming, hover: {kind, id} | null,
     //  pending: {kind trim|cut|cover, id, start, end} | null (a released drag
     //  painted where it was dropped until the edit answers it),
-    //  lanes, hiddenCovers, tiles: {shown, placeholders}}
+    //  lanes, totalLanes, visibleLanes, hiddenCovers, laneScroll, maxLaneScroll,
+    //  height, minHeight, tiles: {shown, placeholders}}
     QJsonObject inspect() const;
     // The things a pointer or a screen reader can name, with the hit zones the
     // pointer uses: both trim handles, the playhead, the time selection's
@@ -204,6 +217,7 @@ signals:
     void zoomChanged(int level);
     // The visible span changed (zoom, scroll, resize): request tileTimes().
     void visibleSpanChanged();
+    void laneScrollChanged();
 protected:
     void paintEvent(QPaintEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
@@ -217,10 +231,10 @@ protected:
     bool event(QEvent*) override;  // pinch zoom, window deactivation
 private:
     // What a point hits, in priority order (A1). Empty areas last.
-    enum class Target { None, TrimStart, TrimEnd, SelectionStart, SelectionEnd, CutStart, CutEnd, CoverStart, CoverEnd, Playhead, More, Cut, Cover, Overview, Ruler, Strip, Lane };
+    enum class Target { None, TrimStart, TrimEnd, SelectionStart, SelectionEnd, CutStart, CutEnd, CoverStart, CoverEnd, Playhead, More, Cut, Cover, LaneScroll, Overview, Ruler, Strip, Lane };
     struct Zone { Target target = Target::None; QString id; QRect rect; double edgeX = 0, edgeX2 = 0; };
     struct Hit { Target target = Target::None; QString id; QRect rect; bool operator==(const Hit& o) const { return target == o.target && id == o.id; } };
-    enum class Drag { None, Scrub, Playhead, TrimStart, TrimEnd, CutStart, CutEnd, CoverStart, CoverEnd, CoverSlide, SelectionStart, SelectionEnd, Strip, Select, Overview };
+    enum class Drag { None, Scrub, Playhead, TrimStart, TrimEnd, CutStart, CutEnd, CoverStart, CoverEnd, CoverSlide, SelectionStart, SelectionEnd, Strip, Select, Overview, LaneScroll };
     QList<Zone> zones() const;
     Hit hitAt(QPointF) const;
     static QString kindOf(Target);
@@ -254,6 +268,13 @@ private:
     void viewChanged();
     void revealPlayhead();
     void layoutCovers();
+    void refreshCoverVisibility();
+    bool laneVisible(int lane) const;
+    void ensureLaneVisible(int lane);
+    int lanesHeight() const;
+    QRect footerRect() const;
+    QRect laneScrollTrackRect() const;
+    QRect laneScrollThumbRect() const;
     void selectLocally(const QString& kind, const QString& id);
     void clearSkim(bool silent = false);
     void clearSelections();
@@ -264,7 +285,6 @@ private:
     // Drags.
     void beginDrag(Drag, const QString& id, QPointF pos);
     void updateDrag(QPointF pos, Qt::KeyboardModifiers);
-    void cancelDrag();
     void autoscrollTick();
     bool edgeDrag() const;
     qint64 snapToTargets(qint64 us, bool bypass, std::optional<qint64> second = std::nullopt);
@@ -355,7 +375,9 @@ private:
     mutable bool paintLive_ = false;
     QTimer zoomAnimation_, zoomSettle_;
     QElapsedTimer zoomClock_;
-    QList<int> coverLane_;  // per edit_.masks entry: 0, 1, or -1 when hidden
-    int lanesUsed_ = 0, hiddenCovers_ = 0;
+    QList<int> coverLane_;  // per edit_.masks entry: logical lane 0..N-1
+    int lanesUsed_ = 0, totalLanes_ = 0, hiddenCovers_ = 0;
+    int customHeight_ = 0;
+    int laneScrollPx_ = 0, originLaneScroll_ = 0, pressLaneScroll_ = 0;
 };
 }

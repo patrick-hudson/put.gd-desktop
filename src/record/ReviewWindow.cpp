@@ -261,6 +261,111 @@ private:
     QPushButton* action_ = nullptr;
 };
 
+// #2538: draggable vertical divider along the top edge of the timeline band,
+// trading height between the video stage and the cover lanes track.
+class TimelineDivider final : public QWidget {
+public:
+    explicit TimelineDivider(QWidget* parent) : QWidget(parent) {
+        setObjectName("timelineDivider");
+        setAccessibleName(putgd::strings::record::review_window::resize_timeline_height());
+        setAccessibleDescription(putgd::strings::record::review_window::drag_to_resize_timeline_lanes());
+        setToolTip(putgd::strings::record::review_window::drag_to_resize_timeline_lanes());
+        setCursor(Qt::SplitVCursor);
+        setMouseTracking(true);
+        setFocusPolicy(Qt::TabFocus);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        setFixedHeight(Ui::scaled(10));
+        connect(&Theme::Notifier::instance(), &Theme::Notifier::changed, this, qOverload<>(&QWidget::update));
+    }
+    std::function<int()> currentHeight;
+    std::function<void(int)> requestHeight;
+    std::function<void(int)> stepLanes;
+    std::function<void()> toggleExpanded;
+    std::function<void()> collapseToMin;
+    std::function<void()> expandToFit;
+    bool dragging() const { return dragging_; }
+    void cancelDrag() {
+        if (!dragging_) return;
+        dragging_ = false;
+        if (requestHeight) requestHeight(startHeight_);
+        update();
+    }
+protected:
+    void paintEvent(QPaintEvent*) override {
+        const auto& c = Theme::current();
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.fillRect(rect(), c.bg);
+        if (dragging_) p.fillRect(QRect(0, 0, width(), 1), c.accent);
+        const qreal pillW = Ui::scaled(36), pillH = std::max<qreal>(3.0, Ui::scaled(3));
+        const QRectF pill((width() - pillW) / 2.0, (height() - pillH) / 2.0, pillW, pillH);
+        const QColor fill = dragging_ ? c.accent : hovered_ ? c.textSecondary : c.borderStrong;
+        Ui::paintRoundedBox(&p, pill, fill, {}, pillH / 2.0);
+        if (Ui::keyboardFocus(this)) Ui::paintRoundedBox(&p, rect().adjusted(1, 1, -1, -1), {}, c.accent, 3);
+    }
+    void enterEvent(QEnterEvent* e) override { hovered_ = true; update(); QWidget::enterEvent(e); }
+    void leaveEvent(QEvent* e) override { hovered_ = false; update(); QWidget::leaveEvent(e); }
+    void mousePressEvent(QMouseEvent* e) override {
+        if (e->button() == Qt::RightButton && dragging_) { cancelDrag(); e->accept(); return; }
+        if (e->button() != Qt::LeftButton) { QWidget::mousePressEvent(e); return; }
+        dragging_ = true;
+        startGlobalY_ = e->globalPosition().y();
+        startHeight_ = currentHeight ? currentHeight() : 0;
+        update();
+        e->accept();
+    }
+    void mouseMoveEvent(QMouseEvent* e) override {
+        if (!dragging_) { QWidget::mouseMoveEvent(e); return; }
+        if (!(e->buttons() & Qt::LeftButton)) { cancelDrag(); return; }
+        const int dy = int(std::lround(startGlobalY_ - e->globalPosition().y()));
+        if (requestHeight) requestHeight(startHeight_ + dy);
+        e->accept();
+    }
+    void mouseReleaseEvent(QMouseEvent* e) override {
+        if (e->button() != Qt::LeftButton || !dragging_) { QWidget::mouseReleaseEvent(e); return; }
+        const int dy = int(std::lround(startGlobalY_ - e->globalPosition().y()));
+        dragging_ = false;
+        if (requestHeight) requestHeight(startHeight_ + dy);
+        update();
+        e->accept();
+    }
+    void mouseDoubleClickEvent(QMouseEvent* e) override {
+        if (e->button() != Qt::LeftButton) { QWidget::mouseDoubleClickEvent(e); return; }
+        dragging_ = false;
+        if (toggleExpanded) toggleExpanded();
+        update();
+        e->accept();
+    }
+    void keyPressEvent(QKeyEvent* e) override {
+        if (e->key() == Qt::Key_Escape && dragging_) { cancelDrag(); e->accept(); return; }
+        if (e->key() == Qt::Key_Up) { if (stepLanes) stepLanes(1); e->accept(); return; }
+        if (e->key() == Qt::Key_Down) { if (stepLanes) stepLanes(-1); e->accept(); return; }
+        if (e->key() == Qt::Key_Home) { if (collapseToMin) collapseToMin(); e->accept(); return; }
+        if (e->key() == Qt::Key_End) { if (expandToFit) expandToFit(); e->accept(); return; }
+        if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter || e->key() == Qt::Key_Space) {
+            if (toggleExpanded) toggleExpanded();
+            e->accept();
+            return;
+        }
+        QWidget::keyPressEvent(e);
+    }
+    bool event(QEvent* e) override {
+        if (e->type() == QEvent::ShortcutOverride) {
+            const auto* key = static_cast<QKeyEvent*>(e);
+            const int k = key->key();
+            if (k == Qt::Key_Up || k == Qt::Key_Down || k == Qt::Key_Home || k == Qt::Key_End
+                || k == Qt::Key_Space || k == Qt::Key_Return || k == Qt::Key_Enter
+                || (k == Qt::Key_Escape && dragging_)) e->accept();
+        }
+        if (e->type() == QEvent::WindowDeactivate && dragging_) cancelDrag();
+        return QWidget::event(e);
+    }
+private:
+    bool hovered_ = false, dragging_ = false;
+    qreal startGlobalY_ = 0;
+    int startHeight_ = 0;
+};
+
 // ---- FrameView ----
 
 FrameView::FrameView(QWidget* parent, std::shared_ptr<MaskNames> names) : QWidget(parent), maskNames_(names ? std::move(names) : std::make_shared<MaskNames>()), nudge_(this) {
@@ -549,8 +654,13 @@ FrameView::Target FrameView::targetAt(const QPointF& p) const {
         if (it->id != selected_ && it->start <= timeUs_ && timeUs_ < it->end && toView(it->rect).contains(p)) return {Target::Kind::Body, it->id, -1};
     return {};
 }
-void FrameView::updateHover(const QPointF& p) {
-    const auto target = armed_.isEmpty() && drag_ == Drag::None && !playing_ ? targetAt(p) : Target{};
+void FrameView::updateHover(const QPointF& p, std::optional<Qt::KeyboardModifiers> modifiers) {
+    lastHover_ = p;
+    hasLastHover_ = true;
+    const auto mods = modifiers.value_or(QGuiApplication::keyboardModifiers());
+    // Ctrl forces drawing a new cover even over existing covers or handles (EditorCanvas parity).
+    const bool forceDraw = !armed_.isEmpty() && (mods & Qt::ControlModifier);
+    const auto target = drag_ == Drag::None && !playing_ && !forceDraw ? targetAt(p) : Target{};
     // The last grip under the pointer and when it left it, for a press that
     // arrives late (Q23, Q24). A pointer resting on a grip sends no motion,
     // so the time counts from leaving, never from the last sample there.
@@ -570,9 +680,10 @@ void FrameView::updateHover(const QPointF& p) {
         if (changed) emit hoveredCoverChanged(hovered_);
     }
     if (drag_ != Drag::None) return;
-    if (!armed_.isEmpty()) setCursor(placeWaiting_ ? Qt::BusyCursor : Qt::CrossCursor);
-    else if (target.kind == Target::Kind::Handle) setCursor(resizeCursor(target.handle));
-    else if (target.kind == Target::Kind::Body) setCursor(Qt::SizeAllCursor);
+    if (!armed_.isEmpty() && placeWaiting_) setCursor(Qt::BusyCursor);
+    else if (!forceDraw && target.kind == Target::Kind::Handle) setCursor(resizeCursor(target.handle));
+    else if (!forceDraw && target.kind == Target::Kind::Body) setCursor(Qt::SizeAllCursor);
+    else if (!armed_.isEmpty()) setCursor(Qt::CrossCursor);
     // At 100 % the picture can be grabbed and panned (R30).
     else if (actual_ && imageRect().contains(p.toPoint())) setCursor(Qt::OpenHandCursor);
     else unsetCursor();
@@ -677,13 +788,15 @@ void FrameView::paintEvent(QPaintEvent*) {
         }
     }
     if (drag_ == Drag::Create) {
-        // The cover the release will make (F5): the default box while the
-        // drag is under 8 × 8 px, else the drawn box, clipped to the frame.
-        const auto pending = toView(placementAt(current_)).intersected(target);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(armed_ == "solid" ? QBrush(QColor(0, 0, 0, 200)) : QBrush(QColor(255, 255, 255, 60)));
-        painter.drawRect(pending);
-        dualOutline(painter, pending, mediaAccent, 1.5, Qt::DashLine);
+        // The cover the release will make (F5, #2536): nothing while under the
+        // micro-drag threshold, else the drawn box clipped to the frame.
+        if (const QRect placed = placementAt(current_); !placed.isEmpty()) {
+            const auto pending = toView(placed).intersected(target);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(armed_ == "solid" ? QBrush(QColor(0, 0, 0, 200)) : QBrush(QColor(255, 255, 255, 60)));
+            painter.drawRect(pending);
+            dualOutline(painter, pending, mediaAccent, 1.5, Qt::DashLine);
+        }
     }
     painter.setClipping(false);
     if (Ui::keyboardFocus(this)) { painter.setPen(QPen(Theme::current().accent, 2)); painter.setBrush(Qt::NoBrush); painter.drawRect(QRectF(rect()).adjusted(1, 1, -1, -1)); }
@@ -705,22 +818,18 @@ void FrameView::setPlaceWaiting(bool waiting) {
     placeWaiting_ = waiting;
     if (!armed_.isEmpty()) setCursor(waiting ? Qt::BusyCursor : Qt::CrossCursor);
 }
-// The cover a placing drag from the press to p makes (P12, F5): under 8 × 8
-// view px it is a click and places the default box at the press; anything
-// larger (a thin one too) is the drawn box, clamped to the picture (W22),
-// at least 2 source px each way. Empty when nothing would be made.
+// The cover a placing drag from the press to p makes (#2536, EditorCanvas
+// parity): a click or micro-drag (< 4 view px on either axis, or < 6 px on
+// both) creates nothing, preventing accidental stray covers in sticky mode.
+// Larger drags produce the drawn box clamped to the picture (at least 2 × 2
+// source px). Empty when nothing would be made.
 QRect FrameView::placementAt(const QPointF& p) const {
     const QRectF dragged = QRectF(anchor_, p).normalized();
-    if (dragged.width() < 8 && dragged.height() < 8) {
-        const QRect image = imageRect();
-        const QPointF at(std::clamp<qreal>(anchor_.x(), image.left(), image.right()), std::clamp<qreal>(anchor_.y(), image.top(), image.bottom()));
-        return defaultMaskRectAt(toCanvas(at));
-    }
-    QRect r = QRectF(toCanvas(anchor_), toCanvas(p)).normalized().toAlignedRect().intersected(bounds());
+    if (dragged.width() < 4 || dragged.height() < 4 || (dragged.width() < 6 && dragged.height() < 6)) return {};
     const QRect all = bounds();
-    if (r.width() < 2) { r.setWidth(2); r.moveLeft(std::clamp(r.left(), 0, std::max(0, all.width() - 2))); }
-    if (r.height() < 2) { r.setHeight(2); r.moveTop(std::clamp(r.top(), 0, std::max(0, all.height() - 2))); }
-    return r.width() >= 2 && r.height() >= 2 && all.contains(r) ? r : QRect();
+    if (all.width() < 2 || all.height() < 2) return {};
+    const QRect r = QRectF(toCanvas(anchor_), toCanvas(p)).normalized().toAlignedRect().intersected(all);
+    return r.width() >= 2 && r.height() >= 2 ? r : QRect();
 }
 QRect FrameView::placementPreview() const { return drag_ == Drag::Create ? placementAt(current_) : QRect(); }
 // A click while armed (W6): a box about 20 % × 8 % of the frame centred on the point, kept in the frame.
@@ -749,6 +858,7 @@ bool FrameView::cancelGesture() {
     return true;
 }
 void FrameView::keyPressEvent(QKeyEvent* e) {
+    if (e->key() == Qt::Key_Control && hasLastHover_ && drag_ == Drag::None) updateHover(lastHover_, e->modifiers());
     if (e->key() == Qt::Key_Escape && drag_ != Drag::None) { cancelGesture(); return; }
     // The first Esc during a nudge takes the nudge back; the next one gives the
     // arrows back to the frames (W8); then it deselects.
@@ -798,6 +908,10 @@ void FrameView::keyPressEvent(QKeyEvent* e) {
     nudge_.start();
     update();
 }
+void FrameView::keyReleaseEvent(QKeyEvent* e) {
+    if (e->key() == Qt::Key_Control && hasLastHover_ && drag_ == Drag::None) updateHover(lastHover_, e->modifiers());
+    QWidget::keyReleaseEvent(e);
+}
 void FrameView::commitNudge() {
     if (!nudging_) return;
     nudging_ = false;
@@ -830,23 +944,22 @@ void FrameView::mousePressEvent(QMouseEvent* e) {
     moved_ = false;
     panFrom_ = pan_;
     pressAt_ = p;
-    if (!armed_.isEmpty()) {
-        // Drawing waits for the frame it is drawn on (W6); it may start up to
-        // 8 px beside the picture (W22).
-        if (placeWaiting_ || !imageRect().adjusted(-8, -8, 8, 8).contains(p.toPoint())) return;
-        drag_ = Drag::Create; anchor_ = p; current_ = p; update(); return;
-    }
-    auto target = targetAt(p);
-    // A press on empty picture within 60 ms of the pointer leaving a grip and
-    // within 8 px of where it left (each axis), the timeline's rule (Q10t),
-    // takes that grip: a press that arrives late (a pointer already moving,
-    // emulated middle buttons) still grabs what was under the cursor (Q23,
-    // Q24). A press on a cover or another grip keeps what it hit, and the drag
-    // counts from the real press point, so a press that never moves changes
-    // nothing (r5-neon #6).
-    if (target.kind == Target::Kind::None && gripAt_ && gripLeft_.isValid() && gripLeft_.elapsed() <= 60
-        && std::abs(p.x() - gripAt_->x()) <= 8 && std::abs(p.y() - gripAt_->y()) <= 8) {
-        if (const auto grip = targetAt(*gripAt_); grip.kind == Target::Kind::Handle) target = grip;
+    const bool forceDraw = !armed_.isEmpty() && (e->modifiers() & Qt::ControlModifier);
+    if (!armed_.isEmpty() && placeWaiting_) return;
+    Target target;
+    if (!forceDraw) {
+        target = targetAt(p);
+        // A press on empty picture within 60 ms of the pointer leaving a grip and
+        // within 8 px of where it left (each axis), the timeline's rule (Q10t),
+        // takes that grip: a press that arrives late (a pointer already moving,
+        // emulated middle buttons) still grabs what was under the cursor (Q23,
+        // Q24). A press on a cover or another grip keeps what it hit, and the drag
+        // counts from the real press point, so a press that never moves changes
+        // nothing (r5-neon #6).
+        if (target.kind == Target::Kind::None && gripAt_ && gripLeft_.isValid() && gripLeft_.elapsed() <= 60
+            && std::abs(p.x() - gripAt_->x()) <= 8 && std::abs(p.y() - gripAt_->y()) <= 8) {
+            if (const auto grip = targetAt(*gripAt_); grip.kind == Target::Kind::Handle) target = grip;
+        }
     }
     gripAt_.reset();
     gripLeft_.invalidate();
@@ -867,6 +980,11 @@ void FrameView::mousePressEvent(QMouseEvent* e) {
         update();
         return;
     }
+    if (!armed_.isEmpty()) {
+        // Drawing may start up to 8 px beside the picture (W22).
+        if (!imageRect().adjusted(-8, -8, 8, 8).contains(p.toPoint())) return;
+        drag_ = Drag::Create; anchor_ = p; current_ = p; update(); return;
+    }
     // At 100 % a drag pans; a click there deselects (D8).
     if (actual_) { drag_ = Drag::Pan; anchor_ = p; setCursor(Qt::ClosedHandCursor); return; }
     // A click on empty picture gives the arrows back to the frames.
@@ -879,6 +997,7 @@ void FrameView::mousePressEvent(QMouseEvent* e) {
     }
 }
 void FrameView::leaveEvent(QEvent* e) {
+    hasLastHover_ = false;
     // Leaving the viewer from a grip leaves the grip: the late-press clock starts (R1).
     if (gripAt_ && !gripLeft_.isValid()) gripLeft_.start();
     if (!hovered_.isEmpty()) { hovered_.clear(); emit hoveredCoverChanged({}); }
@@ -913,7 +1032,7 @@ bool FrameView::pastDeadZone(const QPointF& p) const {
 }
 void FrameView::mouseMoveEvent(QMouseEvent* e) {
     const auto p = e->position();
-    updateHover(p);
+    updateHover(p, e->modifiers());
     if (drag_ == Drag::None) return;
     if (!moved_ && !pastDeadZone(p)) return;
     const bool started = !moved_;
@@ -940,10 +1059,18 @@ void FrameView::mouseReleaseEvent(QMouseEvent* e) {
     if (drag_ == Drag::Create) {
         const auto kind = armed_;
         drag_ = Drag::None;
-        update();
-        // Exactly what the preview showed (F5).
+        // Exactly what the preview showed (F5, #2536); a click or micro-drag
+        // creates nothing and a plain click on open frame clears selection.
         Q_UNUSED(previewed);
-        if (const QRect r = placementAt(p); !r.isEmpty()) emit maskCreated(kind, r);
+        if (const QRect r = placementAt(p); !r.isEmpty()) {
+            claimArrows(true);
+            emit maskCreated(kind, r);
+        } else if (!moved) {
+            claimArrows(false);
+            if (!selected_.isEmpty()) { selected_.clear(); announce(); emit maskSelected({}); }
+        }
+        updateHover(p, e->modifiers());
+        update();
         return;
     }
     if (!moved) {
@@ -1309,7 +1436,21 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     wbCol->addWidget(inspectorStack_);
     frame->addWidget(workbench_);
 
-    // Band 4: Full-width FilmstripTimeline (Δx = 0 px when EditsRail opens!).
+    // Band 4: Draggable divider + Full-width FilmstripTimeline (Δx = 0 px when EditsRail opens!).
+    timelineDivider_ = new TimelineDivider(this);
+    timelineDivider_->currentHeight = [this] { return timeline_ ? timeline_->height() : 0; };
+    timelineDivider_->requestHeight = [this](int px) { setTimelineHeight(px); };
+    timelineDivider_->stepLanes = [this](int delta) {
+        if (!timeline_) return;
+        setTimelineHeight(timeline_->height() + delta * timeline_->laneHeight());
+    };
+    timelineDivider_->toggleExpanded = [this] { toggleTimelineExpanded(); };
+    timelineDivider_->collapseToMin = [this] { setTimelineHeight(minTimelineHeight()); };
+    timelineDivider_->expandToFit = [this] {
+        if (!timeline_) return;
+        setTimelineHeight(timeline_->heightForLanes(std::max(4, timeline_->totalLaneCount())));
+    };
+    frame->addWidget(timelineDivider_);
     timeline_ = new FilmstripTimeline(maskNames_, this);
     timeline_->setDuration(options_.durationUs, config_.fps);
     frame->addWidget(timeline_);
@@ -2000,9 +2141,54 @@ QSize ReviewWindow::minimumSizeHint() const {
     if (!footer_ || !layout()) return QWidget::minimumSizeHint();
     // Folded, the panel is the overlay: the viewer column and the footer set the width.
     const int width = std::max({640, footer_->minimumSizeHint().width(), toolRow_->minimumSizeHint().width(), transport_->minimumSizeHint().width()});
-    int height = toolRow_->height() + transport_->height() + timeline_->minimumSizeHint().height() + footer_->height() + 180;
+    int height = toolRow_->height() + transport_->height() + (timelineDivider_ ? timelineDivider_->height() : 0) + timeline_->minimumSizeHint().height() + footer_->height() + 180;
     if (header_->isVisibleTo(this)) height += header_->sizeHint().height();
     return {width, std::max(480, height)};
+}
+int ReviewWindow::minTimelineHeight() const {
+    return timeline_ ? timeline_->defaultHeight() : 168;
+}
+int ReviewWindow::maxTimelineHeight() const {
+    const int minH = minTimelineHeight();
+    if (!timeline_ || !view_) return minH;
+    int chrome = 0;
+    if (header_ && header_->isVisibleTo(this)) chrome += header_->height();
+    if (toolRow_ && toolRow_->isVisibleTo(this) && (!header_ || !header_->isAncestorOf(toolRow_))) chrome += toolRow_->height();
+    if (viewerToolBand_ && viewerToolBand_->isVisibleTo(this)) chrome += viewerToolBand_->height();
+    if (workbench_ && workbench_->isVisibleTo(this)) chrome += workbench_->height();
+    if (timelineDivider_ && timelineDivider_->isVisibleTo(this)) chrome += timelineDivider_->height();
+    if (uploadWarningStrip_ && uploadWarningStrip_->isVisibleTo(this)) chrome += uploadWarningStrip_->height();
+    if (footer_ && footer_->isVisibleTo(this)) chrome += footer_->height();
+    const int minStage = std::max(180, view_->minimumSizeHint().height());
+    const int avail = height() - chrome - minStage;
+    return std::max(minH, avail);
+}
+void ReviewWindow::setTimelineHeight(int px) {
+    if (!timeline_) return;
+    const int minH = minTimelineHeight();
+    const int maxH = maxTimelineHeight();
+    wantedTimelineHeight_ = std::max(minH, px);
+    const int clamped = std::clamp(wantedTimelineHeight_, minH, maxH);
+    timeline_->setTimelineHeight(clamped);
+    if (layout()) layout()->activate();
+    placeBanners();
+}
+void ReviewWindow::clampTimelineHeight() {
+    if (!timeline_ || wantedTimelineHeight_ <= 0) return;
+    const int clamped = std::clamp(wantedTimelineHeight_, minTimelineHeight(), maxTimelineHeight());
+    if (timeline_->height() != clamped) {
+        timeline_->setTimelineHeight(clamped);
+        if (layout()) layout()->activate();
+    }
+}
+void ReviewWindow::toggleTimelineExpanded() {
+    if (!timeline_) return;
+    const int minH = minTimelineHeight();
+    if (timeline_->height() > minH + timeline_->laneHeight() / 2) {
+        setTimelineHeight(minH);
+    } else {
+        setTimelineHeight(timeline_->heightForLanes(std::max(4, timeline_->totalLaneCount())));
+    }
 }
 
 // ---- time ----
@@ -2149,7 +2335,6 @@ void ReviewWindow::selectCover(const QString& id, bool seekToIt) {
     const auto* mask = maskById(id);
     if (!mask) { clearSelection(); return; }
     stopPlayback();
-    if (placing_) cancelPlacement();
     timeSelection_.reset();
     selectedKind_ = QStringLiteral("cover");
     selectedId_ = id;
@@ -2226,10 +2411,12 @@ void ReviewWindow::propose(const QJsonArray& commands) {
 }
 void ReviewWindow::undoRedo(bool undo) {
     if (exporting_) return;
-    // Ctrl+Z while placing cancels the placement.
-    if (placing_) { if (undo) cancelPlacement(); return; }
     // The first Ctrl+Z during a nudge not yet proposed takes back only the nudge (D6).
-    if (view_->nudging()) { view_->cancelNudge(); return; }
+    // Redo also cancels any pending nudge so its 350 ms timer cannot overwrite the redone box.
+    if (view_->nudging()) {
+        view_->cancelNudge();
+        if (undo) return;
+    }
     if (undo ? !edit_.canUndo : !edit_.canRedo) return;
     stopPlayback();
     propose(QJsonArray{QJsonObject{{"op", undo ? "undo" : "redo"}}});
@@ -2267,7 +2454,8 @@ void ReviewWindow::setPanelOpen(bool open) {
     placeBanners();
 }
 void ReviewWindow::cutSelection() {
-    if (!timeSelection_ || exporting_ || placing_) return;
+    if (!timeSelection_ || exporting_) return;
+    if (placing_) cancelPlacement();
     stopPlayback();
     const auto span = *timeSelection_;
     propose(QJsonArray{QJsonObject{{"op", "addCut"}, {"start", double(span.start)}, {"end", double(span.end)}}});
@@ -2281,6 +2469,11 @@ void ReviewWindow::arm(const QString& kind) {
     if (exporting_ || (kind != "solid" && kind != "blur")) return;
     stopPlayback();
     view_->commitNudge();
+    if (placing_ && placing_->kind == kind && !timeSelection_) {
+        view_->setFocus(Qt::OtherFocusReason);
+        refreshAll();
+        return;
+    }
     // The time selection snapped outward to whole frames, or the whole recording.
     Placement placement{kind, {0, options_.durationUs}, true};
     placement.span = placementSpan(kind, placement.whole);
@@ -2311,6 +2504,7 @@ void ReviewWindow::cancelPlacement() {
     placing_.reset();
     stopPlaceWait();
     view_->disarm();
+    timeline_->setFocus(Qt::OtherFocusReason);
     refreshAll();
 }
 void ReviewWindow::placeCover(const QString& kind, const QRect& rect) {
@@ -2318,15 +2512,11 @@ void ReviewWindow::placeCover(const QString& kind, const QRect& rect) {
     const auto span = placing_->span;
     QJsonObject mask{{"kind", kind}, {"rect", QJsonArray{rect.x(), rect.y(), rect.width(), rect.height()}}, {"start", double(span.start)}, {"end", double(span.end)}};
     if (kind == "blur") mask["strength"] = 16;
-    placing_.reset();
+    // #2536: keep Redact / Blur sticky after placing so consecutive covers can
+    // be drawn without re-clicking the toolbar (matching EditorCanvas).
     stopPlaceWait();
-    view_->disarm();
-    timeSelection_.reset();
-    timeline_->setTimeSelection(std::nullopt);
     // One command creates the box and its time; the new cover becomes the selection.
     propose(QJsonArray{QJsonObject{{"op", "addMask"}, {"mask", mask}}});
-    // The arrows step frames again (W8).
-    timeline_->setFocus(Qt::OtherFocusReason);
     refreshAll();
 }
 void ReviewWindow::updateCover(const QString& id, const std::function<void(QJsonObject&)>& change) {
@@ -2599,7 +2789,7 @@ void ReviewWindow::setExporting(bool exporting, const QString& label) {
     if (exporting) { cancelPlacement(); chooser_->cancel(); if (adviceDialog_) { adviceDialog_->close(); adviceDialog_.clear(); } if (railOpen_) setPanelOpen(false); }
     if (exporting && discard_) answerDiscard(false);
     exporting_ = exporting;
-    for (auto* w : std::initializer_list<QWidget*>{toolRow_, transport_, timeline_, view_, panel_, upload_, save_, cancel_, destinationMenu_, destinationChoice_}) w->setEnabled(!exporting);
+    for (auto* w : std::initializer_list<QWidget*>{toolRow_, transport_, timelineDivider_, timeline_, view_, panel_, upload_, save_, cancel_, destinationMenu_, destinationChoice_}) if (w) w->setEnabled(!exporting);
     // Ui::setLocked() styles locked controls; explicitly disable input while exporting (Sol S1).
     if (audioCheck_) {
         audioCheck_->setEnabled(!exporting && !config_.silent());
@@ -2711,8 +2901,8 @@ void ReviewWindow::upload(std::optional<quint64> refusalsAtPress) {
     const quint64 mark = refusalsAtPress.value_or(refusals_);
     // A time or strength still being typed is committed first (P9).
     panel_->commitFields();
-    // Mid-gesture or placing there is a change not yet made: nothing to upload.
-    if (exporting_ || closing_ || placing_ || view_->dragging() || timeline_->dragging()) return;
+    // Mid-gesture there is a change not yet made: nothing to upload.
+    if (exporting_ || closing_ || view_->dragging() || timeline_->dragging() || (timelineDivider_ && timelineDivider_->dragging())) return;
     // Where Upload goes can't take this clip (Ctrl+Enter with the button off): the warning says why.
     if (uploadBlocked()) { uploadWarning_->announce(); return; }
     if (uploadWaiting_) {
@@ -2720,6 +2910,7 @@ void ReviewWindow::upload(std::optional<quint64> refusalsAtPress) {
         refreshStatus();
         return;
     }
+    if (placing_) cancelPlacement();
     stopPlayback();
     view_->commitNudge();
     panel_->flushStrength();
@@ -2814,10 +3005,10 @@ void ReviewWindow::refreshTools() {
     select_->setChecked(!placing_);
     redact_->setChecked(placing_ && placing_->kind == "solid");
     blur_->setChecked(placing_ && placing_->kind == "blur");
-    cut_->setEnabled(idle && timeSelection_.has_value() && !placing_);
+    cut_->setEnabled(idle && timeSelection_.has_value());
     cut_->setToolTip(timeSelection_ ? putgd::strings::record::review_window::cut_selected_time_c() : putgd::strings::record::review_window::select_a_time_range_on());
-    undo_->setEnabled(idle && (edit_.canUndo || placing_));
-    redo_->setEnabled(idle && edit_.canRedo && !placing_);
+    undo_->setEnabled(idle && edit_.canUndo);
+    redo_->setEnabled(idle && edit_.canRedo);
     const QString fitText = putgd::strings::record::review_window::fit_zoom_percent(view_->fitZoomPercent());
     if (pictureZoom_->text() != fitText) {
         pictureZoom_->setText(fitText);
@@ -2926,10 +3117,10 @@ void ReviewWindow::refreshFooter() {
     destinationMenu_->setVisible(!options_.uploadSummary.isEmpty());
     destinationMenu_->setMaximumWidth(destinationMenu_->sizeHint().width());
     destinationMenu_->updateGeometry();
-    // Save and Upload wait while a cover is being placed.
-    upload_->setEnabled(!exporting_ && !placing_);
-    save_->setEnabled(!exporting_ && !placing_);
-    upload_->setToolTip(placing_ ? putgd::strings::record::review_window::place_cancel_the_cover_first() : putgd::strings::record::review_window::upload_edited_clip_ctrl_enter());
+    // Save and Upload stay enabled while sticky Redact/Blur is armed (#2536).
+    upload_->setEnabled(!exporting_);
+    save_->setEnabled(!exporting_);
+    upload_->setToolTip(putgd::strings::record::review_window::upload_edited_clip_ctrl_enter());
     refreshUploadCheck();
     if (encrypt_) {
         const auto* active = activeChoice();
@@ -3019,6 +3210,7 @@ void ReviewWindow::layoutFooter() {
         const int rowH = textControlHeight(upload_) + 4;
         footer_->setFixedHeight(2 * rowH + footerGrid_->verticalSpacing() + 2 * (reviewSpace(Ui::Space::s) + 2));
     }
+    clampTimelineHeight();
     placeBanners();
 }
 // ---- the destination check before Upload ----
@@ -3269,12 +3461,12 @@ void ReviewWindow::refreshStatus() {
         entries = {error == entries.cend() ? entries.first() : *error};
     }
     if (!uploadNotice_.text.isEmpty()) entries.prepend(uploadNotice_);
-    // Try again waits while a cover is being placed, as Save and Upload do.
+    // Try again stays enabled while sticky Redact/Blur is armed (#2536).
     const auto guardRetry = [this] {
         for (auto* button : statusRow_->findChildren<QPushButton*>("statusAction"))
             if (button->property("driveAction").toJsonObject()["action"] == "retryExport") {
-                button->setEnabled(!placing_);
-                button->setToolTip(placing_ ? putgd::strings::record::review_window::place_cancel_the_cover_first() : QString());
+                button->setEnabled(!exporting_);
+                button->setToolTip(QString());
             }
     };
     if (entries == shownStatus_) { guardRetry(); return; }
@@ -3372,6 +3564,7 @@ void ReviewWindow::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
     refreshFold();
     layoutFooter();
+    clampTimelineHeight();
     refreshBanners();
     placeOverlayInset();
     refreshTools();
@@ -3470,7 +3663,7 @@ QJsonObject ReviewWindow::inspect() const {
     const double area = double(std::max(1, width())) * std::max(1, height());
     const QPoint timelineAt = timeline_->mapTo(this, QPoint());
     QJsonArray masks;
-    for (const auto& m : edit_.masks) masks.append(QJsonObject{{"id", m.id}, {"name", maskNames_->name(m)}, {"kind", m.kind}, {"start", double(m.start)}, {"end", double(m.end)}, {"timeline", rect(timeline_->coverBarRect(m.id).translated(timelineAt))}});
+    for (const auto& m : edit_.masks) masks.append(QJsonObject{{"id", m.id}, {"name", maskNames_->name(m)}, {"kind", m.kind}, {"start", double(m.start)}, {"end", double(m.end)}, {"lane", timeline_->coverLane(m.id)}, {"timeline", rect(timeline_->coverBarRect(m.id).translated(timelineAt))}});
     QJsonArray cuts;
     for (const auto& c : edit_.cuts) cuts.append(QJsonObject{{"id", c.id}, {"start", double(c.start)}, {"end", double(c.end)}, {"timeline", rect(timeline_->cutRect(c.id).translated(timelineAt))}});
     // The status lines as shown: each line's words, tone and its actions as drive() calls.
@@ -3498,6 +3691,8 @@ QJsonObject ReviewWindow::inspect() const {
     timeline["rect"] = rect(timeline_->geometry());
     timeline["strip"] = rect(timeline_->stripRect().translated(timelineAt));
     timeline["ruler"] = rect(timeline_->rulerRect().translated(timelineAt));
+    timeline["maxHeight"] = maxTimelineHeight();
+    timeline["divider"] = timelineDivider_ ? rect(timelineDivider_->geometry()) : QJsonArray{0, 0, 0, 0};
     auto panel = panel_->inspect();
     panel["folded"] = folded_;
     panel["overlayOpen"] = railOpen_;
@@ -3631,7 +3826,7 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
         return done();
     }
     if (action == "saveCopyDialog") {
-        if (placing_) return {"recording_state", putgd::strings::record::review_window::place_cancel_the_cover_first(), {}};
+        if (view_->dragging() || timeline_->dragging() || (timelineDivider_ && timelineDivider_->dragging())) return {"recording_state", putgd::strings::record::review_window::wait_until_your_last_change(), {}};
         if (!saveWaitingPath_.isEmpty()) return {"recording_state", putgd::strings::record::review_window::a_chosen_copy_is_waiting(), {}};
         if (!chooseCopy() && !chooser_->isOpen()) return {"recording_state", putgd::strings::record::review_window::couldnt_apply_an_edit_so_2(), {}};
         return done();
@@ -3639,9 +3834,9 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     if (action == "discard") { askDiscard(); return done(); }
     if (action == "retryExport") {
         if (std::none_of(message_.actions.cbegin(), message_.actions.cend(), [](const auto& action) { return action.second["action"] == "retryExport"; })) return invalid(putgd::strings::record::review_window::there_is_no_failed_to());
-        // As Save and Upload: never while a cover is being placed or a change is unanswered.
-        if (placing_) return {"recording_state", putgd::strings::record::review_window::place_cancel_the_cover_first(), {}};
-        if (proposalPending() || view_->nudging() || view_->dragging() || timeline_->dragging()) return {"recording_state", putgd::strings::record::review_window::wait_until_your_last_change(), {}};
+        // As Save and Upload: never while a drag or change is unanswered.
+        if (proposalPending() || view_->nudging() || view_->dragging() || timeline_->dragging() || (timelineDivider_ && timelineDivider_->dragging())) return {"recording_state", putgd::strings::record::review_window::wait_until_your_last_change(), {}};
+        if (placing_) cancelPlacement();
         stopPlayback();
         // residentRetries: the resident asked for the check and retries itself (recording.review).
         if (!params["residentRetries"].toBool()) emit retryExportRequested();
@@ -3708,8 +3903,10 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
         if ((kind != "blur" && kind != "solid") || (params.contains("rect") && r.size() != 4)) return invalid(putgd::strings::record::review_window::addmask_takes_kind_blur_solid());
         const QRect rect = params.contains("rect") ? QRect(r[0].toInt(-1), r[1].toInt(-1), r[2].toInt(-1), r[3].toInt(-1)) : view_->defaultMaskRect();
         if (rect.x() < 0 || rect.y() < 0 || rect.width() < 2 || rect.height() < 2 || (!options_.canvas.isEmpty() && !QRect(QPoint(), options_.canvas).contains(rect))) return invalid(putgd::strings::record::review_window::the_cover_rect_must_lie());
+        const bool wasPlacing = placing_.has_value();
         if (!placing_ || placing_->kind != kind) arm(kind);
         placeCover(kind, rect);
+        if (!wasPlacing) cancelPlacement();
         return done();
     }
     if (action == "selectMask") {
@@ -3789,13 +3986,11 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     if (action == "selectRange") {
         const auto start = whole("start"), end = whole("end");
         if (!withinRecording(start, end)) return invalid(putgd::strings::record::review_window::selectrange_takes_start_end_in());
-        if (placing_) return state(putgd::strings::record::review_window::place_cancel_the_cover_first());
         selectTime(*start, *end);
         return done();
     }
     if (action == "clearSelection") { if (timeSelection_ || !selectedKind_.isEmpty()) clearSelection(); return done(); }
     if (action == "cut") {
-        if (placing_) return state(putgd::strings::record::review_window::place_cancel_the_cover_first());
         if (!timeSelection_) return state(putgd::strings::record::review_window::select_time_on_the_filmstrip());
         cutSelection();
         return done();
@@ -3817,8 +4012,7 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     }
     if (action == "undo" || action == "redo") {
         const bool undo = action == "undo";
-        if (placing_ && !undo) return state(putgd::strings::record::review_window::place_cancel_the_cover_first());
-        if (!placing_ && !(undo ? edit_.canUndo : edit_.canRedo)) return state(undo ? putgd::strings::record::review_window::there_is_nothing_to_undo() : putgd::strings::record::review_window::there_is_nothing_to_redo());
+        if (!(undo ? edit_.canUndo : edit_.canRedo)) return state(undo ? putgd::strings::record::review_window::there_is_nothing_to_undo() : putgd::strings::record::review_window::there_is_nothing_to_redo());
         undoRedo(undo);
         return done();
     }
@@ -3899,7 +4093,6 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     // [ and ]: the time selection's start or end at the playhead.
     if (action == "markSelection") {
         if (params["edge"] != "start" && params["edge"] != "end") return invalid(putgd::strings::record::review_window::markselection_takes_edge_start_end());
-        if (placing_) return state(putgd::strings::record::review_window::place_cancel_the_cover_first());
         takeSkimForKey();
         timeline_->markSelectionEdge(params["edge"] == "start");
         return done();
@@ -3949,6 +4142,29 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
         if (!start || *start < 0 || *start > options_.durationUs) return invalid(putgd::strings::record::review_window::scrolltimeline_takes_start_in_microseconds());
         if (timeline_->zoom() <= 1) return state(putgd::strings::record::review_window::the_timeline_is_at_fit());
         timeline_->scrollTo(*start);
+        return done();
+    }
+    // #2538: expand or collapse the timeline vertically (divider parity).
+    if (action == "timelineHeight") {
+        const bool hasHeight = params.contains("height"), hasLanes = params.contains("lanes");
+        if (hasHeight == hasLanes) return invalid(putgd::strings::record::review_window::timelineheight_takes_height_or_lanes());
+        if (hasHeight) {
+            const auto h = whole("height");
+            if (!h || *h < 1 || *h > 16000) return invalid(putgd::strings::record::review_window::timelineheight_takes_height_or_lanes());
+            setTimelineHeight(int(*h));
+        } else {
+            const auto lanes = whole("lanes");
+            if (!lanes || *lanes < 2 || *lanes > 64) return invalid(putgd::strings::record::review_window::timelineheight_takes_height_or_lanes());
+            setTimelineHeight(timeline_->heightForLanes(int(*lanes)));
+        }
+        return done();
+    }
+    // #2538: scroll cover lanes vertically when more lanes exist than fit.
+    if (action == "scrollLanes") {
+        const auto offset = whole("offset");
+        if (!offset || *offset < 0 || *offset > 100000) return invalid(putgd::strings::record::review_window::scrolllanes_takes_offset_in_pixels());
+        if (timeline_->maxLaneScroll() <= 0) return state(putgd::strings::record::review_window::all_cover_lanes_are_already_visible());
+        timeline_->setLaneScroll(int(*offset));
         return done();
     }
     if (action == "viewerPan") {
@@ -4054,10 +4270,10 @@ void ReviewWindow::endEdgePreview() {
 }
 // W20: Ctrl+Z during a drag cancels only that drag. True when one was cancelled.
 bool ReviewWindow::cancelDrags() {
+    if (timelineDivider_ && timelineDivider_->dragging()) { timelineDivider_->cancelDrag(); return true; }
     if (view_->cancelGesture()) return true;
     if (!timeline_->dragging()) return false;
-    QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
-    QApplication::sendEvent(timeline_, &escape);
+    timeline_->cancelDrag();
     return true;
 }
 void ReviewWindow::stopPlaceWait() {
@@ -4313,7 +4529,8 @@ bool ReviewWindow::chooseCopy(std::optional<quint64> refusalsAtPress) {
     // refusals count from the press on Save, or from now.
     const quint64 mark = refusalsAtPress.value_or(refusals_);
     panel_->commitFields();  // P9
-    if (exporting_ || placing_ || chooser_->isOpen() || !saveWaitingPath_.isEmpty()) return false;
+    if (exporting_ || chooser_->isOpen() || !saveWaitingPath_.isEmpty() || view_->dragging() || timeline_->dragging() || (timelineDivider_ && timelineDivider_->dragging())) return false;
+    if (placing_) cancelPlacement();
     view_->commitNudge();
     panel_->flushStrength();
     if (refusals_ != mark) { showError(putgd::strings::record::review_window::couldnt_apply_an_edit_so_2(), false); return false; }
@@ -4394,6 +4611,21 @@ bool ReviewWindow::eventFilter(QObject* watched, QEvent* event) {
             timeline_->setFocus(Qt::MouseFocusReason);
         }
     }
+    // Escape during any active drag cancels only that drag, and Delete/Backspace
+    // are suppressed during any active drag regardless of which child widget
+    // (including an Edits row) currently holds keyboard focus (#2536, #2538).
+    if (event->type() == QEvent::KeyPress) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        auto* target = qobject_cast<QWidget*>(watched);
+        const bool plain = !(key->modifiers() & ~Qt::KeypadModifier);
+        if (plain && target && target->window() == this) {
+            if (key->key() == Qt::Key_Escape && cancelDrags()) return true;
+            if ((key->key() == Qt::Key_Delete || key->key() == Qt::Key_Backspace)
+                && (view_->dragging() || timeline_->dragging() || (timelineDivider_ && timelineDivider_->dragging()))) {
+                return true;
+            }
+        }
+    }
     if (watched == view_ && (event->type() == QEvent::Resize || event->type() == QEvent::Move)) placeBanners();
     if (watched == bannerArea_ && event->type() == QEvent::LayoutRequest) QMetaObject::invokeMethod(this, &ReviewWindow::placeBanners, Qt::QueuedConnection);
     // Delete and Backspace cut or remove only from the viewer and the timeline
@@ -4401,8 +4633,9 @@ bool ReviewWindow::eventFilter(QObject* watched, QEvent* event) {
     if (event->type() == QEvent::KeyPress && (watched == view_ || watched == timeline_)) {
         const auto* key = static_cast<QKeyEvent*>(event);
         if ((key->key() == Qt::Key_Delete || key->key() == Qt::Key_Backspace) && !(key->modifiers() & ~Qt::KeypadModifier) && !exporting_) {
+            if (view_->dragging() || timeline_->dragging() || (timelineDivider_ && timelineDivider_->dragging())) return true;
             if (timeSelection_ && !placing_) { cutSelection(); return true; }
-            if (selectedMask() && !placing_) { stopPlayback(); removeSelectedCover(); return true; }
+            if (selectedMask()) { stopPlayback(); removeSelectedCover(); return true; }
             // Delete never restores a cut, and says so (W10).
             if (selectedKind_ == "cut") showNote(putgd::strings::record::review_window::doesnt_restore_a_cut_use(), 2000);
             return true;
@@ -4427,6 +4660,7 @@ void ReviewWindow::keyPressEvent(QKeyEvent* e) {
     case Qt::Key_Space: if (plain) { if (playing_) stopPlayback(); else startPlayback(); return; } break;
     case Qt::Key_Escape:
         if (plain) {
+            if (cancelDrags()) return;
             if (placing_) { cancelPlacement(); return; }
             if (timeSelection_ || !selectedKind_.isEmpty()) { clearSelection(); return; }
         }
@@ -4434,8 +4668,9 @@ void ReviewWindow::keyPressEvent(QKeyEvent* e) {
     case Qt::Key_V: if (plain) { cancelPlacement(); return; } break;
     // Delete / Backspace from any focus but a field (a row handles its own first, P14).
     case Qt::Key_Delete: case Qt::Key_Backspace:
-        if (plain && !placing_) {
-            if (timeSelection_) { cutSelection(); return; }
+        if (plain) {
+            if (view_->dragging() || timeline_->dragging() || (timelineDivider_ && timelineDivider_->dragging())) return;
+            if (timeSelection_ && !placing_) { cutSelection(); return; }
             if (selectedMask()) { stopPlayback(); removeSelectedCover(); return; }
             if (selectedKind_ == "cut") showNote(putgd::strings::record::review_window::doesnt_restore_a_cut_use(), 2000);
             return;
@@ -4458,7 +4693,7 @@ void ReviewWindow::keyPressEvent(QKeyEvent* e) {
     // [ and ] mark the time selection at the playhead from any focus but a text field (E4).
     case Qt::Key_BracketLeft: case Qt::Key_BracketRight:
         // They always mark a time selection (Q7); a cover's times are Shift+I / Shift+O.
-        if (plain && !typing && !placing_) { timeline_->markSelectionEdge(e->key() == Qt::Key_BracketLeft); return; }
+        if (plain && !typing) { timeline_->markSelectionEdge(e->key() == Qt::Key_BracketLeft); return; }
         break;
     case Qt::Key_I: case Qt::Key_O:
         if (plain) { stopPlayback(); setTrimAt(e->key() == Qt::Key_I); return; }

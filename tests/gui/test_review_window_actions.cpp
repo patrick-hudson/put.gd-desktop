@@ -605,6 +605,295 @@ private slots:
     // Sol R1 S1/S3/S4: exporting disables FormatBox and System audio, exposes
     // cancelExport via drive() while exporting, and opening EditsRail with a
     // cut selected keeps focus inside the rail so Esc closes the rail.
+
+    // #2536: sticky Redact / Blur stays armed across consecutive placements,
+    // rejects accidental micro-drags, lets handle drags resize without leaving
+    // the tool, supports Escape / Select / active-button exit, and keeps
+    // Delete / Undo / Upload predictable and safe.
+    void stickyRedactAndBlurPlacementAndMicroDragRefusal() {
+        QTemporaryDir dir;
+        const QString clip = dir.filePath("sticky.mkv");
+        QVERIFY(test::gopclip::write(clip, 1, 640, 360));
+        auto o = options();
+        o.workingClip = clip;
+        o.durationUs = 1000000;
+        o.canvas = QSize(640, 360);
+        ReviewWindow window(o, config());
+        QSignalSpy proposals(&window, &ReviewWindow::editProposed), uploads(&window, &ReviewWindow::uploadRequested);
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        window.activateWindow();
+        RecordingEdit edit;
+        edit.revision = 2;
+        edit.canUndo = true;
+        window.setEdit(edit);
+        PUTGD_TRY_VERIFY(!window.inspect()["preview"].toObject()["shownUs"].isNull());
+
+        auto* view = window.findChild<FrameView*>("frame");
+        auto* redactBtn = window.findChild<QToolButton*>("toolRedact");
+        auto* blurBtn = window.findChild<QToolButton*>("toolBlur");
+        auto* selectBtn = window.findChild<QToolButton*>("toolSelect");
+        auto* uploadBtn = window.findChild<QPushButton*>("upload");
+        QVERIFY(view && redactBtn && blurBtn && selectBtn && uploadBtn);
+
+        // Arm Redact via toolbar click; consecutive drags stay armed without re-clicking.
+        redactBtn->click();
+        QCOMPARE(window.inspect()["armed"].toString(), QString("solid"));
+        QVERIFY(redactBtn->isChecked());
+        QVERIFY(uploadBtn->isEnabled());
+        PUTGD_TRY_VERIFY(!window.inspect()["viewer"].toObject()["placeWaiting"].toBool());
+        const QRect img = view->imageRect();
+        QVERIFY(img.width() > 200 && img.height() > 120);
+
+        // Drag 1: places redaction 1 and stays armed in Redact.
+        drag(view, img.topLeft() + QPoint(20, 20), img.topLeft() + QPoint(110, 70));
+        QCOMPARE(proposals.size(), 1);
+        QCOMPARE(proposed(proposals)["op"].toString(), QString("addMask"));
+        QCOMPARE(window.inspect()["armed"].toString(), QString("solid"));
+        QVERIFY(redactBtn->isChecked());
+
+        // Simulate resident accepting cover 1 -> becomes selected while Redact stays armed.
+        edit.revision = 3;
+        auto m1 = mask("m1", "solid", 0, o.durationUs);
+        m1.rect = QRect(40, 40, 200, 120);
+        edit.masks = {m1};
+        window.setEdit(edit, answer(1));
+        QCOMPARE(window.inspect()["selectedMaskId"].toString(), QString("m1"));
+        QCOMPARE(window.inspect()["armed"].toString(), QString("solid"));
+
+        // Drag 2 on open area immediately places redaction 2 without re-clicking Redact.
+        drag(view, img.bottomRight() - QPoint(140, 80), img.bottomRight() - QPoint(30, 20));
+        QCOMPARE(proposals.size(), 2);
+        QCOMPARE(proposed(proposals)["op"].toString(), QString("addMask"));
+        QCOMPARE(window.inspect()["armed"].toString(), QString("solid"));
+
+        // Micro-drags (< 4 px or < 6x6 px) on open area create NO stray micro-cover.
+        const QPoint openPt = img.bottomLeft() + QPoint(20, -20);
+        drag(view, openPt, openPt + QPoint(2, 2));
+        drag(view, openPt, openPt + QPoint(4, 3));
+        QCOMPARE(proposals.size(), 2);
+        QCOMPARE(window.inspect()["armed"].toString(), QString("solid"));
+
+        // Re-select m1 and resize it by its bottom-right handle while Redact is STILL armed!
+        window.drive({{"action", "selectMask"}, {"maskId", "m1"}});
+        QCOMPARE(window.inspect()["armed"].toString(), QString("solid"));
+        const auto grips = view->selectedGeometry()["grips"].toArray();
+        QCOMPARE(grips.size(), 8);
+        const QPoint br(qRound(grips[4].toArray()[0].toDouble()), qRound(grips[4].toArray()[1].toDouble()));
+        drag(view, br, br + QPoint(25, 15));
+        QCOMPARE(proposals.size(), 3);
+        QCOMPARE(proposed(proposals)["op"].toString(), QString("updateMask"));
+        QCOMPARE(window.inspect()["armed"].toString(), QString("solid"));
+
+        // Mid-drag Escape cancels ONLY the in-progress drag and keeps Redact armed.
+        QTest::mousePress(view, Qt::LeftButton, {}, openPt);
+        QMouseEvent move(QEvent::MouseMove, QPointF(openPt + QPoint(40, 30)), view->mapToGlobal(QPointF(openPt + QPoint(40, 30))), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(view, &move);
+        QVERIFY(view->dragging());
+        QTest::keyClick(view, Qt::Key_Escape);
+        QVERIFY(!view->dragging());
+        QCOMPARE(proposals.size(), 3);
+        QCOMPARE(window.inspect()["armed"].toString(), QString("solid"));
+
+        // Delete removes the selected cover while keeping Redact armed.
+        QTest::keyClick(view, Qt::Key_Delete);
+        QCOMPARE(proposals.size(), 4);
+        QCOMPARE(proposed(proposals)["op"].toString(), QString("removeMask"));
+        QCOMPARE(window.inspect()["armed"].toString(), QString("solid"));
+
+        // Undo works directly while Redact is armed; Redo cancels a pending
+        // keyboard nudge so the 350 ms timer cannot overwrite the redone box.
+        QVERIFY(window.drive({{"action", "undo"}}).code.isEmpty());
+        QCOMPARE(proposals.size(), 5);
+        QCOMPARE(proposed(proposals)["op"].toString(), QString("undo"));
+        QCOMPARE(window.inspect()["armed"].toString(), QString("solid"));
+        edit.revision = 4;
+        edit.canRedo = true;
+        window.setEdit(edit, answer(5));
+        window.drive({{"action", "selectMask"}, {"maskId", "m1"}});
+        view->setFocus(Qt::TabFocusReason);
+        QTest::keyClick(view, Qt::Key_Right);  // starts pending 350 ms keyboard nudge
+        QVERIFY(window.drive({{"action", "redo"}}).code.isEmpty());
+        QCOMPARE(proposals.size(), 6);
+        QCOMPARE(proposed(proposals)["op"].toString(), QString("redo"));
+        QTest::qWait(450);
+        QCOMPARE(proposals.size(), 6);  // no delayed updateMask from cancelled nudge
+
+        // Escape when not dragging exits placement mode back to Select.
+        QTest::keyClick(&window, Qt::Key_Escape);
+        QVERIFY(window.inspect()["armed"].isNull());
+        QVERIFY(selectBtn->isChecked());
+
+        // Arm Blur, toggle off by clicking active Blur button again, then arm & exit via Select.
+        blurBtn->click();
+        QCOMPARE(window.inspect()["armed"].toString(), QString("blur"));
+        blurBtn->click();
+        QVERIFY(window.inspect()["armed"].isNull());
+        blurBtn->click();
+        QCOMPARE(window.inspect()["armed"].toString(), QString("blur"));
+        selectBtn->click();
+        QVERIFY(window.inspect()["armed"].isNull());
+        QVERIFY(selectBtn->isChecked());
+        QCOMPARE(uploads.size(), 0);
+    }
+
+    // #2538: 3+ full-clip redactions never evict lane 1 for the +n chip,
+    // dragging the timeline divider expands upward to stack N lanes with full
+    // hit-testing/edge-drag across lanes 0..N-1, and vertical lane scrolling
+    // plus window-resize clamping keep the video stage usable.
+    void multiLaneTimelineNeverEvictsLaneOneAndExpandsUpward() {
+        ReviewWindow window(options(), config());
+        QSignalSpy proposals(&window, &ReviewWindow::editProposed);
+        window.resize(1280, 860);
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        window.activateWindow();
+
+        auto* tl = timeline(window);
+        auto* view = window.findChild<FrameView*>("frame");
+        auto* divider = window.findChild<QWidget*>("timelineDivider");
+        QVERIFY(tl && view && divider);
+
+        // Regression test for #2538: 3 full-clip redactions at compact default height
+        // must keep BOTH visible lanes populated (never evicting lane 1 for +n).
+        RecordingEdit edit;
+        edit.revision = 2;
+        edit.masks = {
+            mask("m1", "solid", 0, duration),
+            mask("m2", "solid", 0, duration),
+            mask("m3", "blur", 0, duration),
+        };
+        window.setEdit(edit);
+        auto tlState = window.inspect()["timeline"].toObject();
+        QCOMPARE(tlState["totalLanes"].toInt(), 3);
+        QCOMPARE(tlState["lanes"].toInt(), 2);
+        QCOMPARE(tlState["hiddenCovers"].toInt(), 1);
+        int visibleBars = 0;
+        QSet<int> ys;
+        for (const char* id : {"m1", "m2", "m3"}) {
+            if (const QRect r = tl->coverBarRect(QString::fromLatin1(id)); !r.isEmpty()) {
+                ++visibleBars;
+                ys.insert(r.top());
+            }
+        }
+        QCOMPARE(visibleBars, 2);
+        QCOMPARE(ys.size(), 2);
+
+        // Add 2 more full-clip redactions (total 5) -> compact still shows 2 full lanes + 3 hidden.
+        edit.revision = 3;
+        edit.masks.append(mask("m4", "solid", 0, duration));
+        edit.masks.append(mask("m5", "blur", 0, duration));
+        window.setEdit(edit);
+        tlState = window.inspect()["timeline"].toObject();
+        QCOMPARE(tlState["totalLanes"].toInt(), 5);
+        QCOMPARE(tlState["lanes"].toInt(), 2);
+        QCOMPARE(tlState["hiddenCovers"].toInt(), 3);
+        QVERIFY(tlState["maxLaneScroll"].toInt() > 0);
+
+        // Vertical lane scrolling works via scrollLanes when overflowing.
+        QVERIFY(window.drive({{"action", "scrollLanes"}, {"offset", 0}}).code.isEmpty());
+        QVERIFY(!tl->coverBarRect("m1").isEmpty());
+        QVERIFY(!tl->coverBarRect("m2").isEmpty());
+        QVERIFY(tl->coverBarRect("m5").isEmpty());
+
+        // Drag the divider upward by 80 px -> timeline grows, stage keeps sane height.
+        const int compactH = tl->height();
+        const QPoint divCenter = divider->rect().center();
+        const QPointF gFrom = divider->mapToGlobal(QPointF(divCenter));
+        const QPointF gTo = gFrom - QPointF(0, 80);
+        QMouseEvent press(QEvent::MouseButtonPress, QPointF(divCenter), gFrom, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(divider, &press);
+        QMouseEvent move(QEvent::MouseMove, QPointF(divCenter) - QPointF(0, 80), gTo, Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(divider, &move);
+        QMouseEvent release(QEvent::MouseButtonRelease, QPointF(divCenter) - QPointF(0, 80), gTo, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(divider, &release);
+        QVERIFY2(tl->height() >= compactH + 70, qPrintable(QStringLiteral("expected expanded height >= %1, got %2").arg(compactH + 70).arg(tl->height())));
+        QVERIFY(view->height() >= 180);
+
+        // Expand to fit all 5 lanes via recording.review timelineHeight -> 5 stacked lines, 0 hidden.
+        QVERIFY(window.drive({{"action", "timelineHeight"}, {"lanes", 5}}).code.isEmpty());
+        tlState = window.inspect()["timeline"].toObject();
+        QCOMPARE(tlState["lanes"].toInt(), 5);
+        QCOMPARE(tlState["totalLanes"].toInt(), 5);
+        QCOMPARE(tlState["hiddenCovers"].toInt(), 0);
+        QCOMPARE(window.drive({{"action", "scrollLanes"}, {"offset", 10}}).code, QString("recording_state"));
+
+        // All 5 cover bars live on 5 distinct non-overlapping rows.
+        QList<QRect> bars;
+        for (const char* id : {"m1", "m2", "m3", "m4", "m5"}) {
+            const QRect r = tl->coverBarRect(QString::fromLatin1(id));
+            QVERIFY2(!r.isEmpty(), id);
+            bars.append(r);
+        }
+        for (int i = 1; i < bars.size(); ++i) QVERIFY2(bars[i].top() > bars[i - 1].bottom(), "lanes must not overlap");
+
+        // Delete is blocked during active timeline and divider drags (even when Redact is armed).
+        window.drive({{"action", "armRedact"}});
+        window.drive({{"action", "selectMask"}, {"maskId", "m5"}});
+        const QRect m5Bar = tl->coverBarRect("m5");
+        const QPoint m5Right(m5Bar.right(), m5Bar.center().y());
+        QTest::mousePress(tl, Qt::LeftButton, {}, m5Right);
+        QMouseEvent tlMove(QEvent::MouseMove, QPointF(m5Right - QPoint(20, 0)), tl->mapToGlobal(QPointF(m5Right - QPoint(20, 0))), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(tl, &tlMove);
+        QVERIFY(tl->dragging());
+        QTest::keyClick(tl, Qt::Key_Delete);
+        QTest::keyClick(&window, Qt::Key_Delete);
+        QCOMPARE(proposals.size(), 0);
+        QTest::keyClick(&window, Qt::Key_Escape);
+        QVERIFY(!tl->dragging());
+        QMouseEvent tlRelease(QEvent::MouseButtonRelease, QPointF(m5Right - QPoint(20, 0)), tl->mapToGlobal(QPointF(m5Right - QPoint(20, 0))), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(tl, &tlRelease);
+
+        // Also verify Delete/Backspace are blocked when an Edits row retains keyboard focus during a divider drag.
+        QVERIFY(window.drive({{"action", "panel"}, {"open", true}}).code.isEmpty());
+        auto* panel = window.findChild<ReviewPanel*>();
+        QVERIFY(panel);
+        auto* coverRow = panel->rowFor(QStringLiteral("cover"), QStringLiteral("m5"));
+        QVERIFY(coverRow);
+        coverRow->setFocus(Qt::TabFocusReason);
+        QVERIFY(coverRow->hasFocus());
+
+        const QPoint divMid = divider->rect().center();
+        const QPointF divGlobal = divider->mapToGlobal(QPointF(divMid));
+        QMouseEvent divPress(QEvent::MouseButtonPress, QPointF(divMid), divGlobal, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(divider, &divPress);
+        QMouseEvent divMove(QEvent::MouseMove, QPointF(divMid) - QPointF(0, 12), divGlobal - QPointF(0, 12), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(divider, &divMove);
+        QVERIFY(coverRow->hasFocus());
+        QTest::keyClick(coverRow, Qt::Key_Delete);
+        QTest::keyClick(coverRow, Qt::Key_Backspace);
+        QTest::keyClick(divider, Qt::Key_Delete);
+        QTest::keyClick(&window, Qt::Key_Delete);
+        QCOMPARE(proposals.size(), 0);
+        QTest::keyClick(&window, Qt::Key_Escape);
+        QMouseEvent divRelease(QEvent::MouseButtonRelease, QPointF(divMid) - QPointF(0, 12), divGlobal - QPointF(0, 12), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(divider, &divRelease);
+        QVERIFY(window.drive({{"action", "panel"}, {"open", false}}).code.isEmpty());
+        window.drive({{"action", "cancelPlacement"}});
+
+        // Hit-testing & edge-dragging on lane 4 (m5's right edge) proposes updateMask cleanly.
+        drag(tl, m5Right, m5Right - QPoint(80, 0));
+        QCOMPARE(proposals.size(), 1);
+        QCOMPARE(proposed(proposals)["op"].toString(), QString("updateMask"));
+        QCOMPARE(proposed(proposals)["maskId"].toString(), QString("m5"));
+        QVERIFY(proposed(proposals)["mask"].toObject()["end"].toDouble() < double(duration));
+
+        // End followed by Down on the divider with 64 overlapping covers shrinks visibly on the first Down press.
+        edit.revision = 4;
+        edit.masks.clear();
+        for (int i = 0; i < 64; ++i) edit.masks.append(mask(QStringLiteral("c%1").arg(i + 1), "solid", 0, duration));
+        window.setEdit(edit);
+        divider->setFocus(Qt::TabFocusReason);
+        QTest::keyClick(divider, Qt::Key_End);
+        const int maxExpandedH = tl->height();
+        QTest::keyClick(divider, Qt::Key_Down);
+        QVERIFY2(tl->height() < maxExpandedH, qPrintable(QStringLiteral("expected Down after End to shrink from %1, got %2").arg(maxExpandedH).arg(tl->height())));
+
+        // Shrinking the window clamps timeline height so the video stage stays >= 180 px.
+        window.resize(1280, 560);
+        QCoreApplication::processEvents();
+        QVERIFY2(view->height() >= 180, qPrintable(QStringLiteral("stage height %1 < 180").arg(view->height())));
+    }
 };
 
 QTEST_MAIN(ReviewWindowTest)
