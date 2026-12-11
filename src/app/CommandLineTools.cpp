@@ -6,19 +6,16 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
-#include <QSaveFile>
+#include <QRandomGenerator>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <cerrno>
 
 namespace putgd {
 namespace {
-constexpr auto programMode = QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner |
-                             QFile::ReadGroup | QFile::ExeGroup | QFile::ReadOther | QFile::ExeOther;
-constexpr auto dataMode = QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup | QFile::ReadOther;
-constexpr auto modeBits = QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner |
-                          QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup |
-                          QFile::ReadOther | QFile::WriteOther | QFile::ExeOther;
+constexpr mode_t programPosixMode = 0755;
+constexpr mode_t dataPosixMode = 0644;
 constexpr qint64 maxManagedBytes = 64 * 1024;
 const QByteArray managedMarker = QByteArrayLiteral("# X-putgd-Managed=true");
 
@@ -30,6 +27,7 @@ struct Identity {
  dev_t device = 0;
  ino_t inode = 0;
  off_t size = -1;
+ mode_t mode = 0;
  timespec modified{};
  bool regular = false;
  bool mine = false;
@@ -40,13 +38,12 @@ struct Identity {
  }
 };
 
-Identity inspectPath(const QString& path) {
- struct stat s{};
+Identity identityFromStat(const struct stat& s) {
  Identity out;
- if (::lstat(QFile::encodeName(path).constData(), &s) != 0) return out;
  out.exists = true;
  out.regular = S_ISREG(s.st_mode);
  out.mine = s.st_uid == ::getuid();
+ out.mode = s.st_mode & 07777;
  if (out.regular) {
   out.device = s.st_dev;
   out.inode = s.st_ino;
@@ -56,18 +53,40 @@ Identity inspectPath(const QString& path) {
  return out;
 }
 
+Identity inspectPath(const QString& path) {
+ struct stat s{};
+ if (::lstat(QFile::encodeName(path).constData(), &s) != 0) return {};
+ return identityFromStat(s);
+}
+
 QByteArray readSmallRegular(const QString& path, bool* ok = nullptr) {
- const auto id = inspectPath(path);
- if (!id.exists || !id.regular || !id.mine || id.size < 0 || id.size > maxManagedBytes) {
-  if (ok) *ok = false;
+ if (ok) *ok = false;
+ const auto encoded = QFile::encodeName(path);
+ const int fd = ::open(encoded.constData(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+ if (fd < 0) return {};
+ struct stat s{};
+ if (::fstat(fd, &s) != 0 || !S_ISREG(s.st_mode) || s.st_uid != ::getuid() ||
+     s.st_size < 0 || s.st_size > maxManagedBytes) {
+  ::close(fd);
   return {};
  }
- QFile file(path);
- const bool opened = file.open(QIODevice::ReadOnly);
- const auto bytes = opened ? file.read(maxManagedBytes + 1) : QByteArray{};
- const bool valid = opened && bytes.size() <= maxManagedBytes && id.same(inspectPath(path));
- if (ok) *ok = valid;
- return valid ? bytes : QByteArray{};
+ QByteArray bytes;
+ bytes.reserve(static_cast<qsizetype>(s.st_size));
+ char buffer[4096];
+ while (bytes.size() <= maxManagedBytes) {
+  const auto n = ::read(fd, buffer, sizeof(buffer));
+  if (n == 0) break;
+  if (n < 0) {
+   if (errno == EINTR) continue;
+   ::close(fd);
+   return {};
+  }
+  bytes.append(buffer, static_cast<qsizetype>(n));
+ }
+ ::close(fd);
+ if (bytes.size() > maxManagedBytes) return {};
+ if (ok) *ok = true;
+ return bytes;
 }
 
 QByteArray shimBytes(const QString& name, const QString& canonicalTarget) {
@@ -142,12 +161,114 @@ QByteArray recordBytes(const Record& record) {
  return text.toUtf8();
 }
 
-bool writeFileAtomic(const QString& path, const QByteArray& bytes, QFile::Permissions mode) {
- if (!QDir().mkpath(QFileInfo(path).path())) return false;
- QSaveFile file(path);
- file.setDirectWriteFallback(false);
- return file.open(QIODevice::WriteOnly) && file.setPermissions(mode) &&
-        file.write(bytes) == bytes.size() && file.commit();
+bool writeFileAtomic(const QString& path, const QByteArray& bytes, mode_t mode,
+                     bool createExclusive = false, bool* conflict = nullptr,
+                     const Identity* expectedBefore = nullptr) {
+ if (conflict) *conflict = false;
+ const QFileInfo info(path);
+ const auto parent = info.path();
+ const auto leaf = info.fileName();
+ if (parent.isEmpty() || leaf.isEmpty() || leaf == QLatin1String(".") ||
+     leaf == QLatin1String("..") || leaf.contains('/')) {
+  return false;
+ }
+ if (!QDir().mkpath(parent)) return false;
+
+ const int dirfd = ::open(QFile::encodeName(parent).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+ if (dirfd < 0) return false;
+ struct stat dirStat{};
+ if (::fstat(dirfd, &dirStat) != 0 || dirStat.st_uid != ::getuid()) {
+  ::close(dirfd);
+  return false;
+ }
+
+ QByteArray tmpName;
+ int fd = -1;
+ for (int attempt = 0; attempt < 16; ++attempt) {
+  const auto token = QString::number(QRandomGenerator::system()->generate64(), 16);
+  tmpName = QFile::encodeName(QStringLiteral(".putgd-tmp-") + token);
+  fd = ::openat(dirfd, tmpName.constData(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+  if (fd >= 0) break;
+  if (errno != EEXIST) break;
+ }
+ if (fd < 0) {
+  ::close(dirfd);
+  return false;
+ }
+
+ const char* ptr = bytes.constData();
+ qsizetype remaining = bytes.size();
+ bool writeOk = true;
+ while (remaining > 0) {
+  const auto n = ::write(fd, ptr, static_cast<size_t>(remaining));
+  if (n < 0) {
+   if (errno == EINTR) continue;
+   writeOk = false;
+   break;
+  }
+  ptr += n;
+  remaining -= n;
+ }
+ const bool chmodOk = writeOk && (::fchmod(fd, mode) == 0);
+ const bool closeOk = (::close(fd) == 0) && chmodOk;
+ if (!closeOk) {
+  ::unlinkat(dirfd, tmpName.constData(), 0);
+  ::close(dirfd);
+  return false;
+ }
+
+ const auto leafBytes = QFile::encodeName(leaf);
+ if (createExclusive) {
+  if (::linkat(dirfd, tmpName.constData(), dirfd, leafBytes.constData(), 0) == 0) {
+   ::unlinkat(dirfd, tmpName.constData(), 0);
+   ::close(dirfd);
+   return true;
+  }
+  const int linkErr = errno;
+  if (linkErr == EEXIST) {
+   if (conflict) *conflict = true;
+   ::unlinkat(dirfd, tmpName.constData(), 0);
+   ::close(dirfd);
+   return false;
+  }
+  if (linkErr == EPERM || linkErr == EOPNOTSUPP || linkErr == ENOSYS) {
+   struct stat cur{};
+   if (::fstatat(dirfd, leafBytes.constData(), &cur, AT_SYMLINK_NOFOLLOW) == 0) {
+    if (conflict) *conflict = true;
+    ::unlinkat(dirfd, tmpName.constData(), 0);
+    ::close(dirfd);
+    return false;
+   }
+   if (errno == ENOENT && ::renameat(dirfd, tmpName.constData(), dirfd, leafBytes.constData()) == 0) {
+    ::close(dirfd);
+    return true;
+   }
+  }
+  ::unlinkat(dirfd, tmpName.constData(), 0);
+  ::close(dirfd);
+  return false;
+ }
+
+ struct stat cur{};
+ const bool existsNow = (::fstatat(dirfd, leafBytes.constData(), &cur, AT_SYMLINK_NOFOLLOW) == 0);
+ if (expectedBefore) {
+  if (!existsNow || !expectedBefore->same(identityFromStat(cur))) {
+   if (conflict) *conflict = true;
+   ::unlinkat(dirfd, tmpName.constData(), 0);
+   ::close(dirfd);
+   return false;
+  }
+ } else if (existsNow && (!S_ISREG(cur.st_mode) || cur.st_uid != ::getuid())) {
+  if (conflict) *conflict = true;
+  ::unlinkat(dirfd, tmpName.constData(), 0);
+  ::close(dirfd);
+  return false;
+ }
+
+ const bool renamed = (::renameat(dirfd, tmpName.constData(), dirfd, leafBytes.constData()) == 0);
+ if (!renamed) ::unlinkat(dirfd, tmpName.constData(), 0);
+ ::close(dirfd);
+ return renamed;
 }
 
 QStringList detectNativeInstalls(const CommandLineToolsContext& c, const QString& canonicalBinDir,
@@ -220,7 +341,40 @@ bool retireManagedShims(const Record& previous, const QString& canonicalBinDir,
    result.preservedNames << name;
    continue;
   }
-  if (!before.same(inspectPath(candidate)) || !QFile::remove(candidate)) {
+  const QFileInfo candInfo(candidate);
+  const int dirfd = ::open(QFile::encodeName(candInfo.path()).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (dirfd < 0) {
+   allOk = false;
+   remaining.shims.insert(name, recorded);
+   if (!error) {
+    error = {"cli_path_io", putgd::strings::resident::command_line_tools::cannot_remove_command_shim(name, candidate),
+             {{"path", candidate}, {"command", name}}};
+   }
+   continue;
+  }
+  const auto leafBytes = QFile::encodeName(candInfo.fileName());
+  struct stat nowStat{};
+  if (::fstatat(dirfd, leafBytes.constData(), &nowStat, AT_SYMLINK_NOFOLLOW) != 0) {
+   const int statErr = errno;
+   ::close(dirfd);
+   if (statErr == ENOENT) continue;
+   allOk = false;
+   remaining.shims.insert(name, recorded);
+   if (!error) {
+    error = {"cli_path_io", putgd::strings::resident::command_line_tools::cannot_remove_command_shim(name, candidate),
+             {{"path", candidate}, {"command", name}}};
+   }
+   continue;
+  }
+  if (!before.same(identityFromStat(nowStat))) {
+   ::close(dirfd);
+   result.preserved << candidate;
+   result.preservedNames << name;
+   continue;
+  }
+  const bool removed = (::unlinkat(dirfd, leafBytes.constData(), 0) == 0);
+  ::close(dirfd);
+  if (!removed) {
    allOk = false;
    remaining.shims.insert(name, recorded);
    if (!error) {
@@ -250,7 +404,7 @@ bool saveOrRemoveRecord(const QString& ownedPath, const Record& next, Error& err
   ::rmdir(QFile::encodeName(QFileInfo(ownedPath).path()).constData());
   return true;
  }
- if (!writeFileAtomic(ownedPath, recordBytes(next), dataMode)) {
+ if (!writeFileAtomic(ownedPath, recordBytes(next), dataPosixMode)) {
   if (!error) {
    error = {"cli_path_io", putgd::strings::resident::command_line_tools::cannot_update_record(ownedPath),
             {{"path", ownedPath}}};
@@ -471,7 +625,7 @@ CommandLineToolsResult CommandLineTools::apply(const CommandLineToolsContext& c)
     result.conflictNames << name;
     continue;
    }
-   if (matchesWanted && (QFileInfo(shimPath).permissions() & modeBits) == programMode) {
+   if (matchesWanted && before.mode == programPosixMode) {
     result.managed << shimPath;
     next.shims.insert(name, {name, wantedHash, shimPath});
     continue;
@@ -483,8 +637,13 @@ CommandLineToolsResult CommandLineTools::apply(const CommandLineToolsContext& c)
    }
   }
 
-  if (!writeFileAtomic(shimPath, wanted, programMode)) {
-   if (!result.error) {
+  bool writeConflict = false;
+  if (!writeFileAtomic(shimPath, wanted, programPosixMode, !before.exists, &writeConflict,
+                       before.exists ? &before : nullptr)) {
+   if (writeConflict) {
+    result.conflicts << shimPath;
+    result.conflictNames << name;
+   } else if (!result.error) {
     result.error = {"cli_path_io", putgd::strings::resident::command_line_tools::cannot_write_command_shim(name, shimPath),
                     {{"path", shimPath}, {"command", name}}};
    }
