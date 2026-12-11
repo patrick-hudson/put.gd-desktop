@@ -1,4 +1,5 @@
 #include "SettingsGuiFixture.h"
+#include "ui/Theme.h"
 #include "fixtures/WheelProbe.h"
 #include "app/DestinationStatus.h"
 #include "core/DestinationCheck.h"
@@ -34,6 +35,21 @@
 class SettingsGui:public SettingsGuiFixture {
  Q_OBJECT
 private slots:
+ void presignedDestinationShowsExpiry(){
+  if(!Theme::silver())return;
+  QTemporaryDir dir;
+  SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto doc=threeDestinations();auto profiles=doc["profiles"].toArray();
+  auto profile=profiles.first().toObject();auto storage=profile["settings"].toObject();
+  storage["linkMode"]="presigned";storage["linkValidityDays"]=7;
+  profile["settings"]=storage;profiles[0]=profile;doc["profiles"]=profiles;
+  QVERIFY(service.save(doc,{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* access=window.findChild<QLabel*>("destinationAccess");
+  QVERIFY(access&&access->isVisible());
+  QCOMPARE(access->text(),QString("Expiring links"));
+ }
  // #26, #2117: the wheel over safety-relevant closed controls scrolls the pane and never
  // changes encryption, provider, ACL, or link-mode values.
  void closedControlsLeaveTheWheelToThePane(){

@@ -4658,7 +4658,7 @@ void SettingsWindow::refreshDestinationList(const QJsonObject& document){
     const bool privateByDefault=(proton||gdriveProfile||dropboxProfile)&&!s["shareByDefault"].toBool(true);
     access->setText(privateByDefault?labels::private_upload():
       !commandtext::givesLinks(profile)?labels::upload_only():
-      mode=="signed"||mode=="authorized"?strings::settings::settings_window::expiring_access():
+      mode=="presigned"||mode=="signed"||mode=="authorized"?strings::settings::settings_window::expiring_access():
       labels::shared_link());
    }
    if(auto* status=findControl<QLabel*>("destinationProviderState")){status->setText(state);findControl<QPushButton*>("addDestinationCredentials")->setVisible(tone==Tone::Credentials);const bool needsSetup=tone!=Tone::Ready;Ui::role(status,needsSetup?"version":"secondary");}defaultButton_->setText(checkState(profile)=="passed"?putgd::strings::settings::settings_window::make():putgd::strings::settings::settings_window::make_2());}}
@@ -5574,9 +5574,12 @@ void SettingsWindow::settingsPageCommand(const QJsonObject& params,std::function
    else if(auto* tool=qobject_cast<QToolButton*>(candidate);tool&&tool->property("uiDisclosure").toBool())kind="disclosure";
    else if(auto* tool=qobject_cast<QToolButton*>(candidate);tool&&tool->menu())kind="menu";else continue;
    control=candidate;break;}
+  // The cards present the same choice. Keep its automation ID and current value across layouts.
+  if(row->objectName()=="appearanceChoices"){control=appearance_;kind="choice";}
   if(!control&&qobject_cast<QToolButton*>(row)&&row->property("uiDisclosure").toBool()){control=row;kind="disclosure";}
   QJsonObject shown{{"kind",kind.isEmpty()?QStringLiteral("note"):kind}};if(!in.isEmpty())shown["in"]=in;
   QString label=row->property("preferenceCaption").toString();
+  if(control==appearance_&&label.isEmpty())label=row->accessibleName();
   if(kind=="check")label=static_cast<QCheckBox*>(control)->text();else if(kind=="disclosure"&&control==row)label=static_cast<QToolButton*>(row)->text();
   else if(auto* caption=qobject_cast<QWidget*>(row->property("preferenceLabel").value<QObject*>());caption&&(label.isEmpty()||kind=="disclosure"))label=text(caption);
   if(control){shown["control"]=control->objectName();shown["enabled"]=control->isEnabled();if(label.isEmpty())label=control->accessibleName();}

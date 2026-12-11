@@ -57,7 +57,7 @@ namespace {
 void orderNavigation(Ui::WindowHeader* header,QWidget* tabs_,const QList<QToolButton*>& actionButtons_,QWidget* band_){
  QWidget* last=header->menuButton();QWidget::setTabOrder(last,tabs_);last=tabs_;for(auto* button:actionButtons_){QWidget::setTabOrder(last,button);last=button;}
  // Preserve each page's internal order, after the persistent commands; chrome is last.
- QList<QWidget*> content;auto* next=last->nextInFocusChain();while(next!=last){if(next!=header->menuButton()&&next!=tabs_&&!header->isAncestorOf(next)&&!band_->isAncestorOf(next)&&next->focusPolicy()!=Qt::NoFocus)content.append(next);next=next->nextInFocusChain();}
+ QList<QWidget*> content;auto* next=last->nextInFocusChain();while(next!=last){if(next!=header->menuButton()&&next!=tabs_&&!header->isAncestorOf(next)&&!band_->isAncestorOf(next)&&!actionButtons_.contains(qobject_cast<QToolButton*>(next))&&next->focusPolicy()!=Qt::NoFocus)content.append(next);next=next->nextInFocusChain();}
  for(auto* control:content){QWidget::setTabOrder(last,control);last=control;}header->chromeAfter(last);
 }
 QString outputSpan(const QString& text,const QFont& font,const QColor& color){return "<span style=\"font-family:'"+font.family()+"';font-size:"+QString::number(font.pixelSize())+"px;font-weight:"+QString::number(font.weight())+";color:"+color.name()+"\">"+text+"</span>";}
@@ -603,6 +603,7 @@ void MainWindow::fitBand(){
      bar->addWidget(commands,0,2);
     }
     commands->show();
+    orderNavigation(header,tabs_,actionButtons_,band_);
     if(restore)focused->setFocus(Qt::OtherFocusReason);
    }
    header->setFixedHeight(qMax(tabs_->sizeHint().height(),wrap?Ui::scaled(32):commands->sizeHint().height())+inset);

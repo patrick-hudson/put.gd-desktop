@@ -450,7 +450,7 @@ public:
   edit=new HistoryChipLabel(key,value,this);row->addWidget(edit);remove=Ui::toolButton({},{},"quiet",this);remove->setIcon(Ui::chromeIcon("close"));remove->setIconSize(QSize(Ui::scaled(12),Ui::scaled(12)));remove->setFixedSize(Ui::scaled(24),Ui::scaled(24));row->addWidget(remove,0,Qt::AlignVCenter);
  }
  QToolButton *edit=nullptr,*remove=nullptr;
-protected:void paintEvent(QPaintEvent*)override{if(property("standalone").toBool())return;QPainter painter(this);Ui::paintRoundedBox(&painter,rect(),Theme::current().surfaceRaised,Ui::controlStroke(),Ui::Metric::radius);}
+protected:void paintEvent(QPaintEvent*)override{QPainter painter(this);Ui::paintRoundedBox(&painter,rect(),Theme::current().surfaceRaised,Ui::controlStroke(),Ui::Metric::radius);}
 };
 // Chips in at most two lines: what does not fit folds into "+N more", which opens
 // the panel of every filter; Clear filters ends the row.
@@ -1533,7 +1533,19 @@ bar->addWidget(selectionNote_,1);
  connect(table_->selectionModel(),&QItemSelectionModel::selectionChanged,this,[this]{if(!restoringSelection_){selectedItemId_.clear();selectionChanged();}});connect(model_,&QAbstractItemModel::modelAboutToBeReset,this,[this]{if(!restoringSelection_)restoreSelection_=selectedIds();restoringSelection_=true;});
  auto* filtering=new QWidget(list_);auto* filteringBox=new QVBoxLayout(filtering);filteringBox->addStretch();auto* busy=new QProgressBar(filtering);busy->setObjectName("historyFilteringProgress");busy->setRange(0,0);busy->setTextVisible(false);busy->setFixedSize(Ui::scaled(120),6);filteringBox->addWidget(busy,0,Qt::AlignHCenter);auto* filteringText=new QLabel(strings::history::window::filtering_history(),filtering);filteringText->setObjectName("historyFiltering");filteringText->setAccessibleName(filteringText->text());filteringText->setAlignment(Qt::AlignCenter);Ui::role(filteringText,"body");filteringBox->addWidget(filteringText);filteringBox->addStretch();list_->addWidget(filtering);
  connect(model_,&HistoryModel::activityChanged,this,&HistoryWindow::updateActivity);connect(model_,&HistoryModel::activityChanged,this,&HistoryWindow::activityChanged);connect(model_,&HistoryModel::countsChanged,this,[this]{updateCountNote();updateCategoryCounts();updatePager();table_->viewport()->update();});
- connect(model_,&HistoryModel::busyChanged,this,[this,filtering](bool busy){if(busy&&!dragNotice_.isEmpty()&&!status_->isHidden()&&statusShows(status_,dragNotice_)){Ui::feedback(status_,{});dragNotice_.clear();}table_->setEnabled(!busy);inspectorScroll_->setEnabled(!busy);table_->setAccessibleDescription(busy?strings::history::window::filtering_description():strings::history::window::press_enter_details_menu_actions_2());setProperty("busy",busy);updateCountNote();updatePager();if(busy){++selectionRequest_;currentDetail_={};selectedDeletion_={};selectionBar_->hide();inspectorScroll_->hide();list_->show();detailsOpen_=false;list_->setCurrentWidget(filtering);if(statusNote()==StatusNote::Instruction)Ui::feedback(status_,{});}else{list_->setCurrentWidget(model_->rowCount()?table_->parentWidget():emptyState_);}emit viewStateChanged();});
+ connect(model_,&HistoryModel::busyChanged,this,[this,filtering](bool busy){if(busy&&!dragNotice_.isEmpty()&&!status_->isHidden()&&statusShows(status_,dragNotice_)){Ui::feedback(status_,{});dragNotice_.clear();}table_->setEnabled(!busy);inspectorScroll_->setEnabled(!busy);table_->setAccessibleDescription(busy?strings::history::window::filtering_description():strings::history::window::press_enter_details_menu_actions_2());setProperty("busy",busy);updateCountNote();updatePager();
+  if(busy){
+   ++selectionRequest_;currentDetail_={};selectedDeletion_={};detailsOpen_=false;
+   if(filmMode_){
+    leaveStage();
+    stage_->hide();strip_->hide();quickRow_->hide();
+    findChild<QWidget*>("historyListColumn")->show();
+   }
+   selectionBar_->hide();inspectorScroll_->hide();list_->show();list_->setCurrentWidget(filtering);
+   if(statusNote()==StatusNote::Instruction)Ui::feedback(status_,{});
+  }else list_->setCurrentWidget(model_->rowCount()?table_->parentWidget():emptyState_);
+  emit viewStateChanged();
+ });
  connect(model_,&HistoryModel::loaded,this,[this]{retryLoading_->hide();findChild<QWidget*>("historyLoadActions")->hide();for(int row=0;row<model_->rowCount();++row){const auto r=model_->record(row);bool selected=restoreSelection_.contains("operation:"+r["operationId"].toString());for(auto v:r["records"].toArray())selected|=restoreSelection_.contains(v.toObject()["id"].toString());if(selected){table_->selectionModel()->select(model_->index(row),QItemSelectionModel::Select|QItemSelectionModel::Rows);if(!table_->currentIndex().isValid())table_->selectionModel()->setCurrentIndex(model_->index(row),QItemSelectionModel::NoUpdate);}}
  if(filmMode_&&model_->rowCount()&&!table_->selectionModel()->hasSelection()&&restoreSelection_.isEmpty())
   table_->selectionModel()->setCurrentIndex(model_->index(0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);
@@ -1629,7 +1641,7 @@ void HistoryWindow::updateInspectorLayout(){if(!split_)return;updateFooterLayout
  static_cast<HistoryPreview*>(preview_)->updateExpand();preview_->setVisible(!filmMode_&&!missing&&!galleryCard&&!HistoryModel::isPage(currentDetail_)&&(ready||(!currentDetail_.isEmpty()&&(currentDetail_.value("category")=="images"||video(currentDetail_))))&&previewErrors_.value(currentDetail_.value("id").toString()).code!="preview_unsupported");
  // Hide the old navigation before showing its replacement; Qt otherwise grows the window briefly.
  split_->setStretchFactor(0,1);split_->setStretchFactor(1,0);detailsBack_->setText(detailsFromGallery_?strings::history::window::back_to_gallery():strings::history::window::back_to_list());detailsBack_->setToolTip(detailsFromGallery_?strings::history::window::back_to_gallery_esc():strings::history::window::back_to_list_esc());if(!back)detailsBack_->hide();if(back)detailsBack_->show();
- const bool showingFilm=filmMode_&&model_->rowCount()>0;
+ const bool showingFilm=filmMode_&&!model_->busy()&&model_->rowCount()>0;
  if(Theme::silver()&&(!showingFilm||details))status_->setProperty("feedbackArea",QRect{});
  const bool initialFocus=showingFilm&&strip_->isHidden()&&isVisible()&&!window()->focusWidget();
  list_->setVisible(!details&&!showingFilm);stage_->setVisible(showingFilm);strip_->setVisible(showingFilm);
@@ -2054,7 +2066,9 @@ void HistoryWindow::updateActions(){
  // #2180 Copy as Markdown when it has a link.
  // #2179: ⋯ shows only with something in it: a page has no Share as one page, and a failed page has no link.
  auto* more=findChild<QToolButton*>("historyInspectorMore");more->setVisible(copyImage_->isEnabled()||saveAs_->isEnabled()||(!currentDetail_.isEmpty()&&!HistoryModel::isPage(currentDetail_))||forgetKey_->isVisible()||currentDetail_.value("linkAvailable").toBool()||currentDetail_.value("linkRefreshable").toBool());
- const QList<QWidget*> row{open_,showQr_,editAsNew_,editAgain_,copyText_,saveDiagnostics_,more};const bool shown=std::any_of(row.begin(),row.end(),[](const QWidget* widget){return !widget->isHidden();});
+ QList<QWidget*> row{open_,showQr_,editAsNew_,editAgain_,copyText_,saveDiagnostics_};
+ if(!Theme::silver())row.append(more); // Silver keeps More in the inspector header.
+ const bool shown=std::any_of(row.begin(),row.end(),[](const QWidget* widget){return !widget->isHidden();});
  if(Theme::silver()){
   auto* grid=static_cast<QGridLayout*>(browserAction_->layout());
   while(auto* item=grid->takeAt(0))delete item;
@@ -2336,7 +2350,7 @@ void HistoryWindow::updateStage(){
  stage_->showImage(image,hint,storedPreview_);
  if(enlargedStage_&&!enlargedStage_->isHidden())
   enlargedStage_->showImage(image,image.isNull()?hint:labels::expanded_preview_of(data["name"].toString()),storedPreview_);
- quickRow_->setVisible(filmMode_&&compact_&&count==1&&!detailsOpen_);
+ quickRow_->setVisible(filmMode_&&!model_->busy()&&compact_&&count==1&&!detailsOpen_);
  if(!quickRow_->isHidden()){
   auto* target=retry_->isHidden()?copy_:retry_;
   const auto name=data["name"].toString(selectedRecord()["name"].toString());

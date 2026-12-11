@@ -155,6 +155,16 @@ private slots:
   QCOMPARE(viewer->findChildren<QWidget*>("documentName").size(),1);
   QTest::keyClick(viewer,Qt::Key_Escape);
   change("filmstrip");QCOMPARE(strip->currentIndex().row(),1);
+  QTest::keyClick(stage,Qt::Key_Return);
+  PUTGD_TRY_VERIFY(enlarged->isVisible());
+  fixture.client.failOnce["history.list"]={"history_io","Synthetic read failure",{}};
+  view.command({{"action","setFilter"},{"key","mime"},{"value","image/png"}},[](Error e,QJsonObject){QVERIFY(!e);});
+  QVERIFY(view.findChild<QLabel*>("historyFiltering")->isVisible());
+  QVERIFY(!enlarged->isVisible()&&!strip->isVisible()&&!stage->isVisible());
+  PUTGD_TRY_VERIFY(view.findChild<QPushButton*>("historyRetryLoading")->isVisible());
+  QVERIFY(!strip->isVisible()&&!stage->isVisible());
+  view.command({{"action","retryLoading"}},[](Error e,QJsonObject){QVERIFY(!e);});
+  PUTGD_TRY_VERIFY(strip->isVisible()&&stage->isVisible());
  }
 
  // A journal whose recovery failed says why, not "waiting to initialize" forever (#1576).
