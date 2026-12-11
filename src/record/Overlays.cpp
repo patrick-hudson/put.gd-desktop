@@ -360,9 +360,14 @@ void BoundsOverlay::add(QList<QWidget*>& into, const QRect& rect, const QColor& 
     into.append(w);
     w->show();
 }
-void BoundsOverlay::showBounds(const QRect& root) {
+void BoundsOverlay::showBounds(const QRect& root, bool dimmed) {
     hideAll();
     rect_ = root;
+    dimmed_ = dimmed;
+    // KWin layer surfaces and Mutter override-redirect windows follow map order
+    // (#127, #599). Map the dim strips before the ring and before the control bar
+    // so the crisp outline and the controls always stay above the dim.
+    if (dimmed_ || surfaceMode() == SurfaceMode::LayerShell || surfaceMode() == SurfaceMode::X11) addDim(dimmed_ ? dimColor : Qt::transparent);
     constexpr int thickness = 3;
     const QRect outer = root.adjusted(-thickness, -thickness, thickness, thickness);
     const QList<QRect> edges{QRect(outer.left(), outer.top(), outer.width(), thickness), QRect(outer.left(), root.bottom() + 1, outer.width(), thickness),
@@ -372,10 +377,6 @@ void BoundsOverlay::showBounds(const QRect& root) {
     const QRect inner = root.adjusted(-1, -1, 1, 1);
     const QList<QRect> lines{QRect(inner.left(), inner.top(), inner.width(), 1), QRect(inner.left(), root.bottom() + 1, inner.width(), 1), QRect(inner.left(), root.top(), 1, root.height()), QRect(root.right() + 1, root.top(), 1, root.height())};
     for (const auto& line : lines) add(ring_, line, QColor(0, 0, 0, 200));
-    // KWin layer surfaces and Mutter override-redirect windows follow map order
-    // (#127, #599). Map clear dim strips before the bar on both paths; Record
-    // only changes their colour and never puts new windows above the controls.
-    if (dimmed_ || surfaceMode() == SurfaceMode::LayerShell || surfaceMode() == SurfaceMode::X11) addDim(dimmed_ ? dimColor : Qt::transparent);
 }
 void BoundsOverlay::addDim(const QColor& color) {
     for (auto* w : dim_) delete w;
@@ -410,6 +411,7 @@ void BoundsOverlay::hideAll() {
     dim_.clear();
     heart_.clear();
     rect_ = {};
+    dimmed_ = false;
 }
 
 ControlBar::ControlBar(const Options& options, const RecordingConfig& config, QWidget* parent) : QWidget(parent, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::X11BypassWindowManagerHint), config_(config), audioIntent_(config.audio.system), microphoneIntent_(config.audio.microphone), options_(options) {

@@ -249,10 +249,11 @@ class BarWindow {
     }
 }
 
-// The ready ring just outside the recorded rectangle and, while recording, dim
-// strips over everything else except the bar. Plain non-reactive Shell actors:
-// input passes through them and none overlaps the recorded pixels, so the area
-// stream never contains them.
+// The bounds ring just outside the recorded rectangle and dim strips over
+// everything else except the bar (from ready through recording and paused;
+// scroll capture frames keep their own beat/state rule). Plain non-reactive
+// Shell actors: input passes through them and none overlaps the recorded
+// pixels, so the area stream never contains them.
 //
 // `beat` (a scroll capture, #1376): Mutter's area stream is driven by damage
 // inside its area. A page that has stopped moving sends nothing, and a newly
@@ -1877,13 +1878,14 @@ export default class PutgdExtension extends Extension {
             // a placement that is still waiting: it must not move the bar or
             // bring the frame and its beat back after they were taken down.
             const epoch = this._frameEpoch;
+            const scroll = frame.beat === true;
             const bar = await this._placeRecordingBar(sender, frame.pid || 0, frame.bar ?? LEGACY_RECORDING_BAR_TITLE, rect, () => {
                 check(this._enabled, 'helper_unavailable', str('gnome.bridge.gnome_extension_disabled'));
                 check(epoch === this._frameEpoch, 'cancelled', str('gnome.bridge.recording_frame_hidden_while_bar'));
-            }, frame.beat === true);  // `beat` comes only with a scroll capture's frame (GnomeAdapter)
+            }, scroll);  // `beat` comes only with a scroll capture's frame (GnomeAdapter)
             check(this._enabled && !Main.sessionMode.isLocked, 'helper_unavailable', str('gnome.bridge.gnome_user_session_unavailable'));
             this._recordingFrame ??= new RecordingFrame();
-            this._recordingFrame.show(rect, frame.kind, frame.state !== 'ready', bar.placed ? bar.rect : null, frame.beat === true);
+            this._recordingFrame.show(rect, frame.kind, !scroll || frame.state !== 'ready', bar.placed ? bar.rect : null, scroll);
             return {version: 1, bar};
         });
     }
