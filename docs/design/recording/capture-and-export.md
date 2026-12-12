@@ -117,7 +117,18 @@ frames), then per-cover `crop→avgblur→avgblur→overlay` (two box passes, as
 draws them; `boxblur` is GPL-only in FFmpeg) or `drawbox` enabled on
 `gte(t,a)*lt(t,b)` over the ticks the cover applies to, and an optional `scale` to
 `maxEdge`. Covers come after `fps` so that every output frame, a repeat inside a gap
-included, is covered on its own. The first encoder that opens comes from a preference list: MP4/H.264 tries
+included, is covered on its own.
+
+Solid covers overwrite pixels before any blur samples them. When there are
+drawings, the helper takes each scrubbed RGB frame from the filter graph, maps
+its output tick back through `KeptSpans::toSource` and paints the active drawings
+in insertion order with QPainter. This happens before scaling, palette processing
+or conversion to the encoder format. Both GIF passes use the same frames.
+Drawing visibility uses the exact source time, without the extra safety margin
+used for private covers. Preview workers use the same painter after covering
+the picture. Only Redact is intended to hide private information.
+
+The first encoder that opens comes from a preference list: MP4/H.264 tries
 `h264_nvenc` (NVIDIA GPU, system-memory frames), then `h264_vaapi` (Intel
 and AMD GPUs through libva), then `libx264` (`veryfast`, CRF 23) and
 `libopenh264`; H.265 tries `hevc_nvenc`, `hevc_vaapi`, then `libx265`

@@ -45,7 +45,7 @@ Upload**, through the same path as a refused gesture, and keeps its own error co
 active export the resident rejects these API calls before `drive()` runs (`recording_state`),
 so that refusal does not cancel a waiting Upload; an Upload cannot be sent during an export
 anyway. These are `setIn`, `setOut`,
-`resetTrim`, `addMask`, `placeMask`, `useSolidCover`, `trimToLimit`, `setMaskIn`, `setMaskOut`,
+`resetTrim`, `placeAnnotation`, `updateAnnotation`, `addMask`, `placeMask`, `useSolidCover`, `trimToLimit`, `setMaskIn`, `setMaskOut`,
 `strength`, `removeMask`, `cut`, `adjustCut`, `restoreCut`, `undo`, `redo`, `setCoverEdge`,
 `setCoverEdgeToPlayhead`, `coverKind`, `setTrim`, `retimeCover` and `setCutEdge`.
 
@@ -93,6 +93,9 @@ anyway. These are `setIn`, `setOut`,
 
 | Action | Fields | What it does |
 | --- | --- | --- |
+| `armAnnotation` | `kind` | Arms a drawing tool for the selected span or the whole recording. Read `annotationKinds` from capabilities. |
+| `placeAnnotation` | `annotation` | Draw with the armed tool. Supply geometry and optional style as in the [edit model](session-contract.md#time-geometry-and-the-edit-model), omitting ID, kind, times and Step number. The new mark becomes selected and the tool stays armed. |
+| `updateAnnotation` | `annotation` | Patch the selected drawing’s geometry, color, size or text. For a stroke, send its points. Use `selectMask`, `retimeCover`, `setCoverEdge`, `setCoverEdgeToPlayhead` and `removeMask` for drawings too. |
 | `inspect` | | the window's state, unchanged (below) |
 | `seek` | `time` | moves the playhead |
 | `play`, `pause` | | Space; `play` cancels a placement first |

@@ -15,11 +15,22 @@ Part of [Screen recording](../recording.md).
   masks use canvas pixels. A topology change during recording ends it with a
   helper failure rather than moving the canvas.
 - `edit` holds one contiguous trim (`trimStart`, `trimEnd` or null for the clip
-  end), up to 64 `cuts` `{id, start, end}` and up to 64 masks `{id, kind: blur|solid,
+  end), up to 64 `cuts` `{id, start, end}` and up to 64 timed overlays in `masks`. Covers use `{id, kind: blur|solid,
   rect: [x,y,w,h], start, end, strength}`. Masks and cuts are stored in source time.
   The wire name for a cover is **mask**; the review window calls blur and solid
-  masks "Blur" and "Redact". A mask's rectangle must be at least 2 × 2 pixels
+  masks "Blur" and "Redact". A cover’s rectangle must be at least 2 × 2 pixels
   (`invalid_request` otherwise).
+- Annotations use the same `addMask`, `updateMask` and `removeMask` commands,
+  IDs and half-open source times. The kinds advertised in `annotationKinds`
+  are `arrow`, `line`, `pen`, `rectangle`, `ellipse`, `highlighter`, `text` and
+  `step`. A drawing keeps its kind on update. `color` is an opaque `#RRGGBB`.
+  Stroke `size` is 1–32 pixels (default 4). Text uses 8–200 pixels (default 28)
+  and a nonempty single line of at most 500 UTF-16 units in `text`.
+  A Step uses a square `rect` 16–256 pixels across and a `number` from 1 to
+  999, assigned on add when omitted. Highlighter and Step omit `size`.
+  Arrow and Line take two ordered `points` in canvas pixels, Pen takes 1–2,000.
+  Each point is `[x,y]`. These three kinds derive their rectangle from the
+  points. Other kinds require `rect`. Raw updates replace the full mark.
 - **Edits snap to the frame grid, in the safe direction.** An edit that arrives through
   `recording.edit` (the review window already sends grid values) has its times snapped to
   the grid of edges round(*k* × 10⁶ / `fps`) µs: a cover or a cut **outward** (start
@@ -127,7 +138,7 @@ All methods go through `putgd-cli` unchanged. `id` is the recording ID.
 | `recording.raise` / `recording.overlay` | `{id}` / `{id, visible}` | overlay control; a hidden bar stays hidden through state changes until `raise` (a full-screen clip without the handle); the recording indicator stays visible |
 | `recording.edit` | `{id, revision, commands[1–100]}` | atomic `setTrim {start, end\|null}`, `resetTrim`, `addMask {mask}`, `updateMask {maskId, mask}`, `removeMask {maskId}`, `addCut {start, end}`, `updateCut {cutId, start, end}`, `removeCut {cutId}`, `undo`, `redo`. `undo` and `redo` are sent alone and take no fields; with nothing to step they are `recording_history_empty`. More than 64 cuts is `invalid_request`, an unknown `cutId` is `recording_cut_unknown`, and a cut that leaves no frame is `recording_cut_empty` (see [the edit model](#time-geometry-and-the-edit-model)). The answer is the session as `inspect` shows it, with `edit.cuts`, `edit.canUndo` and `edit.canRedo` |
 | `recording.preview` | `{id, time, maxEdge? 64–1600}` | one PNG frame (base64 `png`) at clip time with the masks active then (a time outside the trim or inside a cut still renders), plus `retained` (the time is inside the trim and outside every cut), `outputTimeUs` (its place in the output through the kept spans; `null` when not retained) and `revision`; returned only to the requesting client |
-| `recording.review` | `{id, action, time?, speed?, kind?, rect?, maskId?, strength?, format?, codec?, start?, end?, cutId?, editId?, edge?, level?, mode?, dx?, dy?, delta?, open?, width?, height?, on?, at?, profileId?}` | works one review-window control as a user does and answers with the window's state and the resident's edit; `reviewing` only, `inspect` also while `exporting`. Actions, fields and the `inspect` answer: [Review window actions](agent-control-and-tests.md#review-window-actions) |
+| `recording.review` | `{id, action, time?, speed?, kind?, annotation?, rect?, maskId?, strength?, format?, codec?, start?, end?, cutId?, editId?, edge?, level?, mode?, dx?, dy?, delta?, open?, width?, height?, on?, at?, profileId?}` | works one review-window control as a user does and answers with the window's state and the resident's edit; `reviewing` only, `inspect` also while `exporting`. Actions, fields and the `inspect` answer: [Review window actions](agent-control-and-tests.md#review-window-actions) |
 | `recording.saveCopy` | `{id, path, overwrite?}` | exports to an absolute path with the format's extension; no upload. Replies once the export starts with `state: exporting`; poll `inspect` until `reviewing`, then `lastExport.status` is `saved` or `failed` |
 | `recording.upload` | `{id, revision, encrypt?, profileId?}` | the only action that starts a new upload (a failed Upload can be repeated with `recording.review` `retryExport`, which publishes too). Replies once the export starts with `state: exporting` and the linked `operationId`; see "Exports" below. `profileId` sends it to another saved destination instead of the recording's own: one that isn't saved is `profile_not_found`, one that can't take this upload at all or never takes the format is `destination_unavailable` or `destination_type_unsupported`, all before the export. After the export the exact file is checked against the destination's limits before anything is admitted; a refusal sends nothing and keeps the export for an upload to another destination at the same revision and output (see [destination limits](../recording.md#destination-limits-before-upload)) |
 

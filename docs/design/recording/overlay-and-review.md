@@ -137,7 +137,7 @@ design was agreed by a council in the
   sidebar, #2518):
   1. **Unified header & tools** (`Ui::WindowHeader(Density::Compact)` on CSD
      desktops, standalone tool row under `PUTGD_SYSTEM_DECORATIONS=1`):
-     "Review recording", Select **V**, Cut **C**, Redact **X**, Blur **B**, Undo,
+     "Review recording", Select **V**, Cut **C**, Redact **X**, Blur **B**, Annotate, Undo,
      Redo, the free middle message slot, and a `Ui::SegmentTrack` (`Fit · n% | 100%`).
      When Band 1 is too narrow for an active placement prompt or blur warning
      (such as at 150% text scale), the banner moves to a non-overlapping strip
@@ -171,7 +171,7 @@ design was agreed by a council in the
 ### Tool row and viewer
 
 The tool row has the image editor's tools and keys: Select **V** · Cut **C** ·
-Redact **X** · Blur **B** · Undo · Redo, then the tool row's one message (below),
+Redact **X** · Blur **B** · Annotate · Undo · Redo, then the tool row's one message (below),
 **Fit · n%** (Fit or 100 %; at 100 % the picture pans by drag and arrows, one
 source pixel per device pixel) and the Edits toggle when folded. Redact and Blur
 stay sticky after placing a cover so consecutive redactions can be drawn without
@@ -539,6 +539,32 @@ playhead.
   picture becomes the playhead's picture, with no flash of the old frame; then the action
   runs. A skim older than that is dropped and the key acts at the playhead, which is what the
   viewer then shows.
+
+### Drawings on the picture
+
+**Annotate** opens a single menu in the tool row. The active tool stays checked in
+the menu, and the placement prompt names it and its time range. At narrow widths
+the four tools before Annotate use their icons. Choose the same drawing tool
+again, press Esc or use Select to disarm. A switch during a pointer drag cancels
+the unfinished shape. Start playback to leave placement and watch the result.
+
+- Arrow (A) and Line (Shift+L) keep their two ends in drawing order. Drag either
+  end to reshape the mark. Rectangle (R) and Ellipse (E) are picked by their outlines.
+  Pen (P) keeps a smoothed path. Highlighter (H) paints a translucent rectangle.
+- Text (T) opens a single-line field on the picture. Enter commits and keeps Text
+  armed. Esc finishes the label and disarms. Empty input leaves the edit alone.
+  Click the selected label again or use **Edit text** in the inspector to revise it.
+- Step (Shift+N) drops a numbered disc. The resident assigns one more than the
+  highest number present, starting at one. An undo restores the previous set of
+  numbers. Removing a Step leaves the other labels unchanged.
+- Marks use the cover placement span, including the whole-recording default.
+  The same Edits list, lane gestures, Shows from and Until fields, playhead
+  buttons and excluded-state rules apply. The color menu and pixel size replace
+  the cover type switch. Step uses its diameter, Text uses font pixels, and the
+  other strokes use line width. Highlighter only needs a color.
+- Drawings use the still editor's source-pixel geometry and painting, except for
+  the constant translucent video highlighter. Redactions and blurs are processed
+  before drawing. A drawing cannot be converted into a privacy cover or vice versa.
 
 ### Covers on the picture
 
