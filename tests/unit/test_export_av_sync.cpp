@@ -751,6 +751,34 @@ private slots:
         QCOMPARE(colors.value(2200000), QColor(Qt::black));
         QVERIFY(!sources.contains(2600000));
     }
+    void latePlaybackKeepsCurrentOverlayOnHeldPicture() {
+        FrameSequence frames;
+        QVERIFY(!frames.open(frameGap_, 0));
+        const QRect box(0, 0, 64, 40);
+        putgd::RecordingEdit edit;
+        edit.masks = {{"privacy", "solid", box, 1600000, 2300000},
+                      {"mark", "highlighter", box, 1800000, 2200000}};
+        edit.masks.last().mark.color = "#ff0000";
+        qint64 due = 0;
+        QMap<qint64, QColor> colors;
+        // Decoding the next picture takes the clock past each start by
+        // more than the player's 40 ms allowance, but both effects still
+        // have time left on screen before the next change.
+        frames.playSpan(FrameOverlays(edit), gapclip::fps, 0, 2600000, gapclip::width, {gapclip::width, gapclip::height},
+                        [&](qint64 at) { return at + 40000 >= due; },
+                        [&](const QImage& image, qint64 actual, qint64 shown) {
+            if (actual == gapclip::frameUs(gapclip::held)) {
+                colors.insert(shown, image.pixelColor(box.center()));
+                if (shown == 1566667) due = 1700000;
+                if (shown == 1600000) due = 1900000;
+            }
+            return true;
+        });
+        QVERIFY(colors.contains(1600000));
+        QCOMPARE(colors.value(1600000), QColor(Qt::black));
+        QCOMPARE(colors.value(1800000), QColor(100, 0, 0));
+        QCOMPARE(colors.value(2200000), QColor(Qt::black));
+    }
     void drawingEdgesAtFractionalTrimAndCut_data() {
         QTest::addColumn<bool>("animation");
         QTest::newRow("30 fps trim") << false;

@@ -1515,7 +1515,10 @@ void FrameSequence::playSpan(const FrameOverlays& edit, int fps, qint64 from, qi
     const auto holdUntil = [&](qint64 until) {
         while (change != changes.end() && *change < until) {
             const auto at = *change++;
-            if (!held.isNull() && wanted(at) && !show(at)) return false;
+            // A late picture can be dropped, but a late overlay change
+            // still applies until the next change or picture, exclusively.
+            const auto nextAt = change == changes.end() ? until : std::min(*change, until);
+            if (!held.isNull() && (wanted(at) || wanted(nextAt - 1)) && !show(at)) return false;
         }
         return true;
     };
