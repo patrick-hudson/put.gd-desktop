@@ -59,6 +59,7 @@ struct ProviderCapabilities {
  // Share as one page (#2179): why this destination type can never show a put.gd page, in one sentence; empty
  // when it can (the destination's Test check still decides). Separate from encryptUnavailable, which is about encryption.
  QString pageUnavailable=putgd::strings::core::storage_provider::destination_type_cant_show_put();
+ bool previewDownload=false;
  // Whether a recorded object can be deleted without risking another object.
  bool safeRemoval() const {return remove&&!deletionEffect.isEmpty()&&(referenceDelete||(stat&&(conditionalDelete||versionAddressing)));}
  QJsonObject toJson() const;
@@ -140,6 +141,10 @@ bool shareResultMatchesReceipt(const ShareResult&,const StorageReceipt&);
 class StorageProvider {
 public:
  virtual ~StorageProvider()=default;
+ // Explicit recovery only. Write to a fresh path in the caller's private temporary directory.
+ virtual Error downloadPreviewSource(const StorageReceipt&,const Artifact&,std::shared_ptr<std::atomic_bool>){
+  return {"unsupported_capability",putgd::strings::core::storage_provider::preview_download_unavailable(),{}};
+ }
  // Explicit user action only: never called by refreshLink or background history reads.
  virtual void unlockLinkCredentials(const StorageReceipt&,std::function<void(Error)> reply) {reply({"link_refresh_unsupported",putgd::strings::core::storage_provider::no_saved_link_credentials_are(),{}});}
  // Copy Link's renewal of an expiring link. A provider whose renewal runs in a helper

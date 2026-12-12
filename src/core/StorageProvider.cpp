@@ -36,7 +36,7 @@ bool shareResultMatchesReceipt(const ShareResult& result,const StorageReceipt& o
 }
 
 QJsonObject ProviderCapabilities::toJson() const {
- QJsonObject value{{"conditionalCreate",conditionalCreate},{"conditionalReplace",conditionalReplace},{"conditionalDelete",conditionalDelete},{"versionAddressing",versionAddressing},{"stat",stat},{"delete",remove},{"urls",urls},{"maximumNameBytes",maximumNameBytes},{"maximumObjectBytes",maximumObjectBytes>0?QJsonValue(double(maximumObjectBytes)):QJsonValue(QJsonValue::Null)},{"deletionEffect",deletionEffect},{"sharing",sharing},{"privateUploads",privateUploads},{"serverNamesObjects",serverNamesObjects},{"referenceDelete",referenceDelete}};
+ QJsonObject value{{"conditionalCreate",conditionalCreate},{"conditionalReplace",conditionalReplace},{"conditionalDelete",conditionalDelete},{"versionAddressing",versionAddressing},{"stat",stat},{"previewDownload",previewDownload},{"delete",remove},{"urls",urls},{"maximumNameBytes",maximumNameBytes},{"maximumObjectBytes",maximumObjectBytes>0?QJsonValue(double(maximumObjectBytes)):QJsonValue(QJsonValue::Null)},{"deletionEffect",deletionEffect},{"sharing",sharing},{"privateUploads",privateUploads},{"serverNamesObjects",serverNamesObjects},{"referenceDelete",referenceDelete}};
  if(!removeUnavailable.isEmpty())value["removeUnavailable"]=removeUnavailable;
  // #2079: whether this destination type can take an encrypted page (its Test check still decides), and the two-file form.
  value["encryptedLinks"]=encryptUnavailable.isEmpty();value["encryptSplit"]=encryptSplit;if(!encryptUnavailable.isEmpty())value["encryptUnavailable"]=encryptUnavailable;

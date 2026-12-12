@@ -1,8 +1,20 @@
 #pragma once
 #include <QSize>
+#include <atomic>
 #include <QString>
+#include <QUuid>
 
 namespace putgd::preview {
+// One resident owns the History database and its preview files. Tag
+// measurements with the revision at their start, across worker threads.
+inline std::atomic<quint64> storageRevision{0};
+// Source eligibility can change without affecting storage totals.
+inline std::atomic<quint64> sourceRevision{0};
+
+// Accept only a complete History UUID as a cache filename.
+inline bool validId(const QString& id){
+ return id.size()==36&&!QUuid(id).isNull();
+}
 inline constexpr int lowEdge=256, highEdge=1280;
 inline int taskEdge(const QString& task){
  return task=="previewHigh"?highEdge:task=="preview"?lowEdge:0;

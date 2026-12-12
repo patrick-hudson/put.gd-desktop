@@ -1,3 +1,4 @@
+#include <QCryptographicHash>
 #include <QDirIterator>
 #include "fixtures/U2Fixtures.h"
 #include "core/LinkFormat.h"
@@ -77,6 +78,106 @@ public:
 class OperationsTest:public QObject {
  Q_OBJECT
 private slots:
+ void recoverPreviewsOnlyWithConsentAndVerifiedBytes(){
+  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);
+  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});
+  const auto config=configuration(d.path());QVERIFY(settings.save(config,{}));Source source;
+  OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  HistoryService history(operations);HistoryStore journal(operations.databasePath());
+  QByteArray png;QBuffer buffer(&png);QVERIFY(buffer.open(QIODevice::WriteOnly));
+  QImage image(800,400,QImage::Format_RGB32);image.fill(Qt::blue);QVERIFY(image.save(&buffer,"PNG"));buffer.close();
+  Operation op;op.id=QUuid::createUuid().toString(QUuid::WithoutBraces);op.created="2026-01-01T00:00:00.000Z";
+  op.restore(OperationState::Completed);op.settings=settings.snapshot();
+  const auto profile=config["profiles"].toArray().first().toObject();
+  OperationItem item;auto& a=item.artifact;a.id=QUuid::createUuid().toString(QUuid::WithoutBraces);
+  a.category="images";a.name="synthetic.png";a.mime="image/png";a.bytes=png.size();a.sha256=QString::fromLatin1(QCryptographicHash::hash(png,QCryptographicHash::Sha256).toHex());
+  item.uploadStatus="uploaded";item.receipt.destination={"opaque","test","rev",profile["settings"].toObject(),profile["credentials"].toObject()};
+  item.receipt.publicationId="publication";item.receipt.objectReference={{"id","object"}};item.receipt.concurrencyToken="etag";
+  item.local.status="saved";item.local.path=fixture(d.path(),"local.png",png);
+  op.items={item};QVERIFY(!journal.saveOperation(op));
+  int downloads=0;bool mismatch=true;QString temporary,refusal;
+  provider->previewDownload=[&](const Artifact& target){
+   ++downloads;temporary=target.path;if(!refusal.isEmpty())return Error{refusal,"synthetic refusal",{}};QFile file(temporary);auto bytes=png;if(mismatch)bytes[0]='!';
+   if(!file.open(QIODevice::WriteOnly)||file.write(bytes)!=bytes.size())return Error{"io","synthetic",{}};
+   return Error{};
+  };
+  auto request=[&](QJsonObject params){
+   QJsonObject answer;history.previewStorage(params,[&](Error e,QJsonObject result){QVERIFY2(!e,qPrintable(e.code));answer=result;});return answer;
+  };
+  auto status=[&]{return request({{"action","status"}});};
+  auto run=[&](QJsonObject params){
+   request(params);PUTGD_TRY_VERIFY(status()["state"]!="running");QCOMPARE(status()["state"].toString(),QString("done"));
+  };
+  const auto usage=request({{"action","usage"}});
+  QCOMPARE(request({{"action","usage"}})["jobId"],usage["jobId"]);
+  PUTGD_TRY_COMPARE(status()["state"].toString(),QString("done"));
+  QCOMPARE(status()["missing"].toInt(),1);
+  QCOMPARE(downloads,0);
+  // Upload completion affects consent, but the stored byte counts stay valid.
+  op.items[0].uploadStatus="failed";QVERIFY(!journal.saveOperation(op));
+  QCOMPARE(status()["state"].toString(),QString("done"));
+  run({{"action","scan"}});const auto oldTicket=status().value("jobId").toString();QVERIFY(!oldTicket.isEmpty());
+  op.items[0].uploadStatus="uploaded";QVERIFY(!journal.saveOperation(op));
+  QCOMPARE(status()["state"].toString(),QString("stale"));
+  QString denied;
+  history.previewStorage({{"action","restore"},{"jobId",oldTicket},{"allowRemote",true}},
+   [&](Error e,QJsonObject){denied=e.code;});
+  QCOMPARE(denied,QString("preview_scan_required"));
+  // Losing a local file after the scan cannot silently add a download.
+  run({{"action","scan"}});QCOMPARE(status()["local"].toInt(),1);
+  QVERIFY(QFile::remove(item.local.path));
+  run({{"action","restore"},{"jobId",status()["jobId"]},{"allowRemote",true}});
+  QCOMPARE(downloads,0);QCOMPARE(status()["restored"].toInt(),0);
+  QCOMPARE(fixture(d.path(),"local.png",png),item.local.path);
+  run({{"action","scan"}});QCOMPARE(status()["local"].toInt(),1);
+  run({{"action","restore"},{"jobId",status()["jobId"]}});QCOMPARE(status()["restored"].toInt(),1);
+  const auto path=journal.detail(a.id)["previewPath"].toString();QCOMPARE(QImage(path).width(),256);
+  run({{"action","clearDetails"},{"confirm",true}});QVERIFY(QFileInfo::exists(path));
+  run({{"action","scan"}});QCOMPARE(status()["missing"].toInt(),0);
+  // A same-length replacement never becomes a new preview. A corrupt
+  // thumbnail counts as missing, and scan and local-only restore stay offline.
+  auto replacement=png;replacement[0]='!';
+  QCOMPARE(fixture(d.path(),"local.png",replacement),item.local.path);
+  {QFile corrupt(path);QVERIFY(corrupt.open(QIODevice::WriteOnly));corrupt.write("broken");}
+  run({{"action","scan"}});QCOMPARE(status()["remote"].toInt(),1);
+  run({{"action","restore"},{"jobId",status()["jobId"]}});QCOMPARE(downloads,0);
+  QVERIFY(QFile::remove(path));QVERIFY(QFile::remove(item.local.path));
+  run({{"action","refresh"},{"id",a.id},{"allowRemote",true}});QCOMPARE(downloads,1);
+  QVERIFY(!QFileInfo::exists(temporary));QVERIFY(!QFileInfo::exists(path));QCOMPARE(status()["failed"].toInt(),1);
+  mismatch=false;run({{"action","refresh"},{"id",a.id},{"allowRemote",true}});
+  QCOMPARE(downloads,2);QVERIFY(!QFileInfo::exists(temporary));QCOMPARE(QImage(path).width(),256);
+  for(const auto* code:{"credential_setup_required","network_unavailable"}){
+   refusal=code;
+   run({{"action","refresh"},{"id",a.id},{"allowRemote",true}});
+   QCOMPARE(status()["code"].toString(),refusal);QCOMPARE(QImage(path).width(),256);
+  }
+  const auto scan=request({{"action","scan"}});
+  request({{"action","cancel"},{"jobId",scan["jobId"]}});
+  PUTGD_TRY_COMPARE(status()["state"].toString(),QString("cancelled"));
+  QCOMPARE(QImage(path).width(),256);
+  run({{"action","scan"}});QCOMPARE(status()["missing"].toInt(),0);
+  QCOMPARE(journal.list({}).total,1);QCOMPARE(provider->uploads.load(),0);
+  // The old scan ticket cannot restore entries after a clear.
+  const auto ticket=status().value("jobId").toString();QVERIFY(!ticket.isEmpty());
+  QVERIFY(!journal.clear());QVERIFY(!QFileInfo::exists(path));
+  QCOMPARE(status()["state"].toString(),QString("stale"));
+  QVERIFY(!status().contains("missing"));
+  QString reason;
+  history.previewStorage({{"action","restore"},{"jobId",ticket},{"allowRemote",true}},
+    [&](Error e,QJsonObject){reason=e.code;});
+  QCOMPARE(reason,QString("preview_scan_required"));
+  run({{"action","usage"}});QCOMPARE(status()["processed"].toInt(),0);
+  // Change the journal before the queued completion can be delivered.
+  a.id=QUuid::createUuid().toString(QUuid::WithoutBraces);op.id=QUuid::createUuid().toString(QUuid::WithoutBraces);
+  op.items={item};QVERIFY(!journal.saveOperation(op));
+  QCOMPARE(status()["state"].toString(),QString("stale"));
+  request({{"action","usage"}});QVERIFY(!journal.clear());
+  PUTGD_TRY_COMPARE(status()["state"].toString(),QString("stale"));
+  QVERIFY(!status().contains("missing"));
+  run({{"action","usage"}});QCOMPARE(status()["processed"].toInt(),0);
+  QCOMPARE(downloads,4);
+ }
+
  void destinationAndLocalCopiesAreIndependent_data() {
   QTest::addColumn<bool>("destination");QTest::addColumn<bool>("localCopy");QTest::addColumn<bool>("inherit");QTest::addColumn<bool>("unconfiguredUpload");
   // A local-only action never uploads, whether set on the action or inherited, and an
@@ -446,9 +547,11 @@ private slots:
   for(int i=0;i<4;++i){QString id;ops.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});PUTGD_TRY_VERIFY(!id.isEmpty());
    PUTGD_TRY_VERIFY(([&]{HistoryStore store(ops.databasePath());return QStringList({"partial","failed"}).contains(store.operation(id).stateName());})());PUTGD_TRY_COMPARE(ops.diagnostics()["activeOperations"].toInt(),0);ids<<id;}
   HistoryStore store(ops.databasePath());QStringList spools;for(const auto& id:ids)spools<<store.operation(id).items[0].artifact.path;
-  // A preview the user's cache holds is left to Clean artifacts.
-  const auto preview=d.filePath("data/previews/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".png");QVERIFY(QDir().mkpath(QFileInfo(preview).path()));
-  {QFile file(preview);QVERIFY(file.open(QIODevice::WriteOnly));file.write("png");}
+  // Manual cleanup drops the detailed preview and keeps the thumbnail.
+  const auto name=store.operation(ids.first()).items.first().artifact.id+".png";
+  const auto preview=d.filePath("data/previews/detail/"+name),thumbnail=d.filePath("data/previews/"+name);
+  QVERIFY(QDir().mkpath(QFileInfo(preview).path()));
+  for(const auto& path:{preview,thumbnail}){QFile file(path);QVERIFY(file.open(QIODevice::WriteOnly));file.write("png");}
   // Six days on, every failed artifact stays for Retry.
   now=now.addDays(6);ops.cleanupExpired();PUTGD_TRY_VERIFY(passAt(now));
   QCOMPARE(last()["removedOperations"].toInt(),0);QVERIFY(provider->abandoned.isEmpty());for(const auto& spool:spools)QVERIFY(QFile::exists(spool));
@@ -471,7 +574,7 @@ private slots:
   PUTGD_TRY_VERIFY(retryAnswered);QVERIFY2(!retryError,qPrintable(retryError.message));PUTGD_TRY_VERIFY(manualAnswered);
   // The pass ended after the operation it was on; the Retry kept its own artifact.
   QCOMPARE(QFile::exists(spools[ids.indexOf(remaining.first())]),false);QVERIFY(QFile::exists(spools[ids.indexOf(retried)]));
-  QCOMPARE(manual["trigger"].toString(),QString("manual"));QVERIFY(!QFile::exists(preview));
+  QCOMPARE(manual["trigger"].toString(),QString("manual"));QVERIFY(!QFile::exists(preview));QVERIFY(QFile::exists(thumbnail));
   PUTGD_TRY_VERIFY(ops.activeObservations().isEmpty());ops.shutdown();provider->beforeAbandon={};
  }
  // One request with several files (a file manager selection, a folder uploaded file by file) follows the

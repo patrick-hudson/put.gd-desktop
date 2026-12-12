@@ -66,18 +66,22 @@ public:
  Acquisition recover(const QString& operationId) const;
  void discardIncomplete();
  Error remove(const QString& operationId);
- QString preview(const Artifact&,qint64 budget,qint64 maximumPixels,bool highResolution=false);
+ QString preview(const Artifact&,qint64 budget,qint64 maximumPixels,bool highResolution=false,bool keep=true);
  // A video's poster frame (#112) in the same cache, budget and naming as image
  // previews. It decodes a whole process away and takes up to the job deadline,
  // so it runs after the operation ends, never on the upload or result path.
  // allCores: Unhinged mode (#1937), see PosterJob.
- QString poster(const Artifact&,qint64 budget,qint64 maximumPixels,std::shared_ptr<std::atomic_bool> cancelled={},Error* failure=nullptr,bool allCores=false);
+ QString poster(const Artifact&,qint64 budget,qint64 maximumPixels,std::shared_ptr<std::atomic_bool> cancelled={},Error* failure=nullptr,bool allCores=false,bool keep=true);
  // Tests may substitute the poster helper (empty: putgd-record beside the app).
  static void setPosterHelperForTesting(const QString& path);
- void clearPreviews();
+ void clearPreviews(bool everything=false);
+ static void removePreviews(const QString& root,const QStringList& ids);
+ bool restoreThumbnail(const Artifact&,qint64 budget,bool keep);
+ bool adoptPreview(const QString& id,qint64 budget,bool keep,bool high);
+ void trimPreviews(qint64 budget,bool keep);
  qint64 bytes() const;
 private:
- QString cache(const QString& id,const QByteArray& png,qint64 budget);
+ QString cache(const QString& id,const QByteArray& png,qint64 budget,bool keep,bool image,QByteArray small={});
  QString root_;
 };
 }

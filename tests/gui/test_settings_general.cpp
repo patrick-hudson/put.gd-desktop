@@ -7,6 +7,8 @@
 #include "storage/proton/ProtonProvider.h"
 #include "ui/ShortcutEditor.h"
 #include "ui/ViewState.h"
+#include <limits>
+#include "putgd/strings/settings.h"
 #include <QDialog>
 #include <QKeyEvent>
 #include <QRadioButton>
@@ -68,6 +70,79 @@ private slots:
   fixture.session.invalidate();PUTGD_COMPARE_STEADY(writes,0,650);
   QCOMPARE(writes,0);QCOMPARE(service.document(),doc);QCOMPARE(service.revision(),revision);
   QVERIFY(file.open(QIODevice::ReadOnly));QCOMPARE(file.readAll(),bytes);
+ }
+ void storageReusesUnchangedTotalsAndRecountsAfterClear(){
+  namespace labels=putgd::strings::settings::settings_window;
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  PUTGD_TRY_VERIFY(fixture.operations().ready());
+  HistoryStore journal(fixture.operations().databasePath());
+  Operation op;op.id=QUuid::createUuid().toString(QUuid::WithoutBraces);op.created="2026-01-01T00:00:00.000Z";
+  op.restore(OperationState::Completed);op.settings=service.snapshot();
+  OperationItem item;item.artifact.id=QUuid::createUuid().toString(QUuid::WithoutBraces);
+  item.artifact.name="one.png";item.artifact.category="images";item.artifact.mime="image/png";item.uploadStatus="local_only";
+  op.items={item};QVERIFY(!journal.saveOperation(op));
+  int checks=0,other=0;
+  fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject& params){
+   if(method!="history.previews")return;
+   if(params["action"]=="usage")++checks;else if(params["action"]!="status")++other;
+  };
+  MainWindow window(fixture.session);window.navigate("settings");window.show();
+  auto* label=window.findChild<QLabel*>("previewUsage");
+  auto* cancel=window.findChild<QPushButton*>("cancelPreviews");QVERIFY(label&&cancel);
+  auto reopen=[&]{window.settings()->showPage("Capture");window.settings()->showPage("Advanced");};
+  for(int i=0;i<4;++i)reopen();
+  PUTGD_TRY_VERIFY(cancel->isVisible());
+  QCOMPARE(cancel->text(),labels::preview_cancel_check());
+  QCOMPARE(label->text(),labels::preview_check_storage("0"));
+  auto totals=[](const QString& missing){const auto none=ByteSize::fileSummary(0);return labels::preview_usage("0",none,"0",none,missing);};
+  PUTGD_TRY_COMPARE(label->text(),totals("1"));QCOMPARE(checks,1);
+  reopen();PUTGD_VERIFY_STEADY(checks==1,250);
+  window.settings()->showPage("Capture");
+  bool cleared=false;
+  fixture.session.request("history.clear",{},&window,[&](Error e,QJsonObject){cleared=!e;});
+  PUTGD_TRY_VERIFY(cleared);
+  for(int i=0;i<4;++i)reopen();
+  PUTGD_TRY_COMPARE(label->text(),totals("0"));
+  QCOMPARE(checks,2);QCOMPARE(other,0);
+  // A different client can replace the displayed job while Advanced stays open.
+  bool accepted=false;
+  fixture.session.request("history.previews",{{"action","clearDetails"},{"confirm",true}},&window,
+    [&](Error e,QJsonObject){accepted=!e;});
+  PUTGD_TRY_VERIFY(accepted);
+  PUTGD_TRY_COMPARE(checks,3);
+  PUTGD_TRY_COMPARE(label->text(),totals("0"));
+  QCOMPARE(other,1);
+ }
+ void managePreviewStorage(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("Capture"));window.show();
+  auto* keep=window.findChild<QCheckBox*>("keepHistoryThumbnails");
+  auto* manage=window.findChild<QPushButton*>("manageHistoryPreviews");
+  QVERIFY(keep&&keep->isChecked()&&manage);keep->click();
+  PUTGD_TRY_VERIFY(!service.snapshot().keepHistoryThumbnails);
+  manage->click();
+  auto* scan=window.findChild<QPushButton*>("scanPreviews");
+  auto* usage=window.findChild<QLabel*>("previewUsage");
+  auto* remote=window.findChild<QCheckBox*>("downloadPreviews");
+  QVERIFY(scan&&usage&&remote);PUTGD_TRY_VERIFY(scan->isVisible()&&scan->isEnabled()&&!usage->text().isEmpty());
+  QVERIFY(!remote->isChecked());scan->click();PUTGD_TRY_VERIFY(scan->isEnabled());
+  auto* unlimited=window.findChild<QCheckBox*>("unlimitedPreviews");QVERIFY(unlimited);
+  unlimited->click();PUTGD_TRY_COMPARE(service.snapshot().previewCacheBytes,std::numeric_limits<qint64>::max());
+  auto* choice=window.findChild<QComboBox*>("previewCacheChoice");QVERIFY(choice);
+  for(int mb:{0,256,512,1024,2048}){
+   const int index=choice->findData(QString::number(mb));QVERIFY(index>=0);
+   choice->setCurrentIndex(index);choice->activated(index);
+   PUTGD_TRY_COMPARE(service.snapshot().previewCacheBytes,qint64(mb)*1024*1024);
+   QCOMPARE(unlimited->isEnabled(),mb>0);QVERIFY(!unlimited->isChecked());
+  }
+  choice->setCurrentIndex(choice->count()-1);choice->activated(choice->currentIndex());
+  QCOMPARE(choice->currentText(),QString("2048"));
+  choice->setEditText("321");choice->lineEdit()->editingFinished();
+  PUTGD_TRY_COMPARE(service.snapshot().previewCacheBytes,qint64(321)*1024*1024);
  }
  void historyPreviewQualityChangesWithoutEnablingLocalCopies(){
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});

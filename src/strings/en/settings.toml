@@ -2569,7 +2569,7 @@ text = "Different output for some actions"
 context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.disk_limit_cached_history_thumbnails]
-text = "Disk limit for cached History thumbnails, in MB (default: 256 MB). Set to 0 to turn off cached thumbnails. Thumbnails regenerate as needed."
+text = "The rolling cache uses 1,024 MB by default. Set the limit to 0 to stop saving previews. Thumbnails kept with History use separate space."
 context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.disk_limit_files_waiting_to]
@@ -5650,7 +5650,7 @@ text = "History previews"
 context = "Capture settings for cached image previews."
 
 [settings.settings_window.history_preview_hint]
-text = "High keeps more detail on this device, even without a local copy. Larger previews fill the cache sooner. Applies to new previews only."
+text = "Thumbnails stay on this device even without a local copy. High also saves detailed previews until the cache fills. Low saves thumbnails only."
 context = "Explains the privacy and storage tradeoff of History preview quality."
 
 [settings.settings_window.preview_quality]
@@ -7747,3 +7747,130 @@ context = "Advanced settings for new image and video annotations."
 [settings.annotations.reset_video]
 text = "Reset Video"
 context = "Advanced settings for new image and video annotations."
+
+[settings.settings_window.keep_thumbnails]
+text = "Keep thumbnails with History"
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.manage_previews]
+text = "Manage preview storage…"
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_storage]
+text = "History preview storage"
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_budget]
+text = "Rolling cache limit"
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_unlimited]
+text = "No storage limit"
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_privacy]
+text = "Set the limit to 0 to stop saving previews. Clearing previews leaves original files and uploads untouched."
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_scan]
+text = "Regenerate missing previews…"
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_restore]
+text = "Restore previews"
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_remote]
+text = "Download missing originals when needed"
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_cost]
+text = "Downloads use bandwidth and your provider may charge for them. Temporary originals are discarded."
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_check_storage]
+text = "Checking preview storage… %{count} entries checked."
+params = {count = "string"}
+context = "Read-only count of stored History previews."
+
+[settings.settings_window.preview_check_sources]
+text = "Checking for missing previews… %{count} entries checked."
+params = {count = "string"}
+context = "Explicit scan for originals that can supply missing thumbnails."
+
+[settings.settings_window.preview_cancel_check]
+text = "Cancel check"
+context = "Stop counting previews or checking recovery sources."
+
+[settings.settings_window.preview_cancel]
+text = "Cancel recovery"
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_clear]
+text = "Clear detailed previews"
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_all]
+text = "Clear all previews…"
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_warning]
+text = "This also removes thumbnails kept with History. Images without an accessible original may be impossible to restore."
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_details_warning]
+text = "History will keep its thumbnails. Detailed previews may be impossible to restore."
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_usage]
+text = "%{thumbs} thumbnails (%{small}) · %{details} detailed previews (%{large}) · %{missing} missing"
+params = {thumbs = "string", small = "string", details = "string", large = "string", missing = "string"}
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_sources]
+text = "Verified local files: %{local}. Potential downloads: %{remote}. Unavailable: %{missing}."
+params = {local = "string", remote = "string", missing = "string"}
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_work]
+text = "Checked %{count} entries. Restored %{restored}."
+params = {count = "string", restored = "string"}
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_result]
+text = "Restored %{restored}. Failed: %{failed}. Unavailable: %{missing}."
+params = {restored = "string", failed = "string", missing = "string"}
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_stopped]
+text = "Recovery cancelled. Completed previews have been kept."
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_preset]
+text = "%{size} MB"
+params = {size = "string"}
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_gb]
+text = "2 GB"
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_disabled]
+text = "Off"
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_custom]
+text = "Custom"
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_retry]
+text = "Retry missing previews…"
+context = "History preview storage and recovery in settings."
+
+[settings.settings_window.preview_cleanup]
+text = "Clear previews"
+context = "Menu for removing detailed previews or all History previews."
+
+[settings.settings_window.preview_scan_stopped]
+text = "Preview check cancelled."
+context = "A check of the stored previews stopped before it finished."

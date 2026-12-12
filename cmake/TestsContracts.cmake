@@ -1,5 +1,8 @@
 # The payload, history, operations, storage and CLI contract loops.
 # Included inside if(BUILD_TESTING) in the top-level CMakeLists.txt.
+  add_executable(putgd-bench-preview-recovery EXCLUDE_FROM_ALL tests/performance/bench_preview_recovery.cpp)
+  target_include_directories(putgd-bench-preview-recovery PRIVATE tests)
+  target_link_libraries(putgd-bench-preview-recovery PRIVATE putgd_app Qt6::Test)
   foreach(contract payload archive upload_naming history operations)
     add_executable(test_${contract} tests/unit/test_${contract}.cpp)
     target_link_libraries(test_${contract} PRIVATE putgd_app Qt6::Test)

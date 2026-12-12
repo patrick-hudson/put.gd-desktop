@@ -25,6 +25,7 @@ public:
     Error validateSettings(const QJsonObject&) const override;
     void checkName(const Destination&, const QString&, std::function<void(NameCheck)>, std::shared_ptr<std::atomic_bool> cancellation = {}) override;
     void upload(const UploadRequest&, std::function<void(UploadResult)>) override;
+    Error downloadPreviewSource(const StorageReceipt&, const Artifact&, std::shared_ptr<std::atomic_bool>) override;
     void stat(const StorageReceipt&, std::function<void(StatResult)>) override;
     void statForRemoval(const StorageReceipt&, std::shared_ptr<std::atomic_bool> kill, std::function<void(StatResult)>) override;
     void reconcile(const UploadRequest&, std::function<void(StatResult)>) override;

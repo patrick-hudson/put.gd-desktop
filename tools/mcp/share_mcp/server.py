@@ -1147,6 +1147,31 @@ def create_server(adapter: CliAdapter) -> MCPServer:
             params['retry'] = retry
         return await adapter.call('history.preview', params)
 
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=True))
+    async def history_preview_storage(action: str, job_id: str | None = None, id: str | None = None,
+                                      allow_remote: bool = False, confirm: bool = False) -> Json:
+        """Measure History preview storage (usage), scan for recoverable originals (scan), poll status, restore missing thumbnails with the completed scan job_id (restore), refresh one id (refresh), or cancel by job_id. Only allow_remote=True permits downloads, which can cost bandwidth. clearDetails and clearAll require confirm=True. clearAll also removes permanent thumbnails that may be impossible to recover."""
+        if action not in ('usage', 'scan', 'status', 'restore', 'refresh', 'cancel', 'clearDetails', 'clearAll'):
+            return invalid()
+        if (type(allow_remote) is not bool or type(confirm) is not bool
+                or (allow_remote and action not in ('restore', 'refresh'))
+                or confirm != (action in ('clearDetails', 'clearAll'))
+                or (action in ('restore', 'cancel')) != (job_id is not None)
+                or (action == 'refresh') != (id is not None)
+                or (job_id is not None and not identifier(job_id))
+                or (id is not None and not identifier(id))):
+            return invalid()
+        params: Json = {'action': action}
+        if job_id is not None:
+            params['jobId'] = job_id
+        if id is not None:
+            params['id'] = id
+        if allow_remote:
+            params['allowRemote'] = True
+        if confirm:
+            params['confirm'] = True
+        return await adapter.call('history.previews', params)
+
     @server.tool(annotations=effect)
     async def change_history_link(id: str, action: str) -> Json:
         """History's link buttons for one history id: create (Create share link), revoke (Revoke link, without its confirmation) or inspect (Inspect link: reads the file and its link, never makes or removes one). Returns shareOperationId; follow with get_operation(kind='share')."""

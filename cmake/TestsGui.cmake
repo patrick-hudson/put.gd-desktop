@@ -66,3 +66,6 @@
     add_test(NAME ui_child_parent_death COMMAND test_parent_death)
     set_tests_properties(ui_child_parent_death PROPERTIES TIMEOUT 10)
   endif()
+  add_executable(putgd-preview-walkthrough EXCLUDE_FROM_ALL tests/gui/preview_walkthrough.cpp)
+  target_include_directories(putgd-preview-walkthrough PRIVATE tests src)
+  target_link_libraries(putgd-preview-walkthrough PRIVATE putgd_ui_application putgd_app Qt6::Test)

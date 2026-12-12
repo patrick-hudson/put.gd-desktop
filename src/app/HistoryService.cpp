@@ -1,5 +1,6 @@
 #include "HistoryService.h"
 #include "core/LinkFormat.h"
+#include "core/PreviewSize.h"
 #include "core/Log.h"
 #include "core/QrImage.h"
 #include <QFileInfo>
@@ -142,13 +143,23 @@ QJsonObject HistoryService::recordedShare(const StorageReceipt& receipt,const QJ
 }
 HistoryService::HistoryService(OperationService& operations,QObject* parent):QObject(parent),operations_(operations) {
  // Workers read the destinations through currentProfiles(); the accepted settings change here (#1759).
- const auto keepProfiles=[this]{std::lock_guard lock(profilesMutex_);profiles_=operations_.settingsSnapshot().document["profiles"].toArray();};
- keepProfiles();connect(&operations_,&OperationService::settingsAccepted,this,keepProfiles);
+ const auto keepProfiles=[this]{
+  const auto profiles=operations_.settingsSnapshot().document["profiles"].toArray();
+  std::lock_guard lock(profilesMutex_);
+  if(profiles_!=profiles){profiles_=profiles;++preview::sourceRevision;notifyChanged();}
+ };
+ connect(&operations_,&OperationService::initialized,this,&HistoryService::maintainPreviews);
+ connect(&operations_,&OperationService::settingsAccepted,this,&HistoryService::maintainPreviews);
+ if(operations_.ready())maintainPreviews();
+ profiles_=operations_.settingsSnapshot().document["profiles"].toArray();
+ connect(&operations_,&OperationService::settingsAccepted,this,keepProfiles);
  connect(&operations_,&OperationService::sharingStopped,this,&HistoryService::recordStoppedSharing);
  notification_.setSingleShot(true);notification_.setInterval(25);connect(&notification_,&QTimer::timeout,this,&HistoryService::changed);
  retention_.setInterval(60*60*1000);connect(&retention_,&QTimer::timeout,this,&HistoryService::expireConfigured);connect(&operations_,&OperationService::initialized,this,&HistoryService::expireConfigured);retention_.start();if(operations_.ready())expireConfigured();
 }
 HistoryService::~HistoryService() {
+ if(previewCancel_)previewCancel_->store(true);
+ if(migrationCancel_)migrationCancel_->store(true);
  for(const auto& cancelled:std::as_const(active_))cancelled->store(true);
  operations_.shutdown();
 }
@@ -520,7 +531,11 @@ QJsonObject HistoryService::prepare(const QStringList& ids,const QJsonArray& pro
 }
 void HistoryService::prepareDelete(const QStringList& ids,JsonReply reply) {if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}const auto running=QSet<QString>(active_.keyBegin(),active_.keyEnd());operations_.background([this,ids,running](Error& e) {return prepare(ids,currentProfiles(),running,e);},reply);}
 namespace {Error quittingError() {return {"cancelled",putgd::strings::resident::history_service::put_gd_is_quitting_again(),{}};}}
-void HistoryService::stopDeletions() {quitting_->store(true);}
+void HistoryService::stopDeletions() {
+ quitting_->store(true);
+ if(previewCancel_)previewCancel_->store(true);
+ if(migrationCancel_)migrationCancel_->store(true);
+}
 void HistoryService::deleteConfirmed(const QStringList& ids,const QString& acknowledgement,JsonReply reply) {
  if(quitting_->load()) {reply(quittingError(),{});return;}
   const auto running=QSet<QString>(active_.keyBegin(),active_.keyEnd());

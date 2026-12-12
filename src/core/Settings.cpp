@@ -324,7 +324,7 @@ QJsonObject Settings::defaults() {
             {"recordingAnimationEdge", initial.limits.recordingAnimationEdge},
             {"clipboardTextBytes", 16777216.0}, {"imagePixels", 100000000.0}, {"imageBytes", 536870912.0}}},
         {"retention", QJsonObject{{"failedArtifactDays", 7}, {"recentActivityLimit", 100},
-            {"previewCacheBytes", 268435456.0}, {"historyRetentionDays", QJsonValue::Null}}},
+            {"previewCacheBytes", 1073741824.0}, {"historyRetentionDays", QJsonValue::Null}}},
         {"preferences", QJsonObject{{"scrollCaptureMaxHeight",30000},{"scrollCaptureFromTop",false},{"notifications", true}, {"launchAtLogin", false}, {"uploadClipboardBehavior", "each_link"}}}};
 }
 
@@ -541,10 +541,12 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
     }
     const auto retention = doc["retention"].toObject();
     QStringList retentionKeys{"failedArtifactDays", "recentActivityLimit", "previewCacheBytes", "historyRetentionDays"};
-    for (const auto* optional : {"logDays", "logBytes"})
+    for (const auto* optional : {"logDays", "logBytes", "keepHistoryThumbnails", "unlimitedPreviews"})
         if (retention.contains(optional)) retentionKeys.append(optional);
     if (!doc["retention"].isObject() || !keys(retention, retentionKeys) ||
         !integer(retention["failedArtifactDays"], 0, 36500) || !integer(retention["recentActivityLimit"], 1, 10000) ||
+        (retention.contains("keepHistoryThumbnails") && !retention["keepHistoryThumbnails"].isBool()) ||
+        (retention.contains("unlimitedPreviews") && !retention["unlimitedPreviews"].isBool()) ||
         !integer(retention["previewCacheBytes"], 0, 1099511627776LL) ||
         !(retention["historyRetentionDays"].isNull() || integer(retention["historyRetentionDays"], 1, 36500)))
         return invalid("/retention", putgd::strings::core::settings::retention_limits_are_invalid_to());
@@ -803,6 +805,9 @@ Settings Settings::fromValidated(const QJsonObject& original) {
     settings.recentActivityLimit = retention["recentActivityLimit"].toInt();
     settings.highResolutionPreviews = doc["preferences"].toObject()["historyPreviewQuality"] != "low";
     settings.previewCacheBytes = retention["previewCacheBytes"].toInteger();
+    settings.keepHistoryThumbnails = retention["keepHistoryThumbnails"].toBool(true);
+    if (settings.previewCacheBytes && retention["unlimitedPreviews"].toBool())
+        settings.previewCacheBytes = std::numeric_limits<qint64>::max();
     settings.historyRetentionDays = retention["historyRetentionDays"].toInt();
     settings.logDays = retention["logDays"].toInt(14);
     settings.logBytes = retention["logBytes"].toInteger(52428800LL);

@@ -15,6 +15,7 @@
 #include "core/RunMarker.h"
 #include "core/ReleaseLink.h"
 #include <QBuffer>
+#include <QTemporaryDir>
 #include <future>
 #include <QSet>
 #include <QSysInfo>
@@ -162,17 +163,23 @@ constexpr int maximumPreviewVerifyMs=10000;
 static_assert(maximumPreviewWaitMs+maximumPreviewVerifyMs+10000<historyPreviewReplyMs);
 // Regeneration uses a retained artifact or local copy only while its size
 // and SHA-256 still match the stored file.
-Error sameFile(const Artifact& copy,const std::shared_ptr<std::atomic_bool>& cancelled,int deadlineMs) {
+Error sameFile(const Artifact& copy,const std::shared_ptr<std::atomic_bool>& cancelled,int deadlineMs,const QString& snapshot) {
  const Error missing{"preview_source_missing",putgd::strings::resident::operation_service::neither_the_stored_file_nor(),{}};
  const QFileInfo info(copy.path);if(!info.isFile()||info.isSymLink()||info.size()!=copy.bytes||copy.sha256.isEmpty())return missing;
- QFile file(copy.path);if(!file.open(QIODevice::ReadOnly))return missing;
+ qint64 remaining=copy.bytes;
+ QFile file(copy.path),output(snapshot);if(!file.open(QIODevice::ReadOnly))return missing;
+ if(!snapshot.isEmpty()&&!output.open(QIODevice::WriteOnly|QIODevice::Truncate))return missing;
  QCryptographicHash hash(QCryptographicHash::Sha256);QByteArray chunk(1<<20,Qt::Uninitialized);QElapsedTimer clock;clock.start();
  for(;;) {
   if(cancelled->load())return {"cancelled",putgd::strings::resident::operation_service::preview_cancelled(),{}};
   if(clock.elapsed()>deadlineMs)return {"preview_timeout",putgd::strings::resident::operation_service::checking_the_local_file_took(),{}};
   const auto read=file.read(chunk.data(),chunk.size());if(read<0)return missing;if(read==0)break;
+  if(read>remaining)return missing;
+  remaining-=read;
+  if(!snapshot.isEmpty()&&output.write(chunk.constData(),read)!=read)return missing;
   hash.addData(QByteArrayView(chunk.constData(),read));
  }
+ if(remaining||(!snapshot.isEmpty()&&!output.flush()))return missing;
  if(QString::fromLatin1(hash.result().toHex())!=copy.sha256)return {"preview_source_changed",putgd::strings::resident::operation_service::the_local_file_changed_since(),{}};
  return {};
 }
@@ -2822,7 +2829,7 @@ bool OperationService::buildPage(Operation& op,const Job& job,const ProviderCapa
  for(int index=0;index<inputs.size()&&item.artifact.previewPath.isEmpty();++index){
   const auto source=sources[index].toObject();if(!source.value("type").toString().startsWith("image/"))continue;
   Artifact shown;shown.id=item.artifact.id;shown.path=inputs[index].path;shown.mime=source.value("type").toString();shown.category="images";shown.bytes=inputs[index].bytes;
-  item.artifact.previewPath=artifacts.preview(shown,op.settings.previewCacheBytes,op.settings.limits.imagePixels,op.settings.highResolutionPreviews);
+  item.artifact.previewPath=artifacts.preview(shown,op.settings.previewCacheBytes,op.settings.limits.imagePixels,op.settings.highResolutionPreviews,op.settings.keepHistoryThumbnails);
  }
  // #2406: the page is what goes out, so it meets the destination's file rules before it is sent (a Retry builds it again).
  if(auto problem=capabilities.fileProblem(pageName,file.bytes,FileUploads::label(op.settings,op.destination.profileId))){
@@ -2978,9 +2985,9 @@ Operation OperationService::run(Job job) {
   QList<Artifact> images;
   for(const auto& a:std::as_const(acquired.artifacts)) {OperationItem item;item.phase="stored";item.artifact=a;item.publicationId=uuid();op.items.append(item);if(a.category=="images")images.append(a);}
   if(!images.isEmpty()&&op.settings.previewCacheBytes>0){
-   const auto make=[root=root_+"/artifacts",images,budget=op.settings.previewCacheBytes,pixels=op.settings.limits.imagePixels,high=op.settings.highResolutionPreviews]{
+   const auto make=[root=root_+"/artifacts",images,budget=op.settings.previewCacheBytes,pixels=op.settings.limits.imagePixels,high=op.settings.highResolutionPreviews,keep=op.settings.keepHistoryThumbnails]{
     QHash<QString,QString> made;ArtifactStore store(root);
-    for(const auto& image:images)if(const auto path=store.preview(image,budget,pixels,high);!path.isEmpty())made.insert(image.id,path);
+    for(const auto& image:images)if(const auto path=store.preview(image,budget,pixels,high,keep);!path.isEmpty())made.insert(image.id,path);
     return made;
    };
    // With no thread to spare they are made here, before the save, as they always were.
@@ -3533,7 +3540,7 @@ void OperationService::queuePosters(const Operation& op) {
  for(const auto& item:op.items) {
   if(item.artifact.category!="videos"||!item.artifact.previewPath.isEmpty())continue;
   if(std::any_of(posterQueue_.cbegin(),posterQueue_.cend(),[&](const PosterTask& task){return task.itemId==item.artifact.id;}))continue;
-  PosterTask task;task.operationId=op.id;task.itemId=item.artifact.id;task.budget=op.settings.previewCacheBytes;task.maximumPixels=op.settings.limits.imagePixels;task.allCores=op.settings.unhingedMode;task.waiting.start();
+  PosterTask task;task.operationId=op.id;task.itemId=item.artifact.id;task.keep=op.settings.keepHistoryThumbnails;task.budget=op.settings.previewCacheBytes;task.maximumPixels=op.settings.limits.imagePixels;task.allCores=op.settings.unhingedMode;task.waiting.start();
   posterQueue_.append(std::move(task));
  }
  pumpPosters();
@@ -3549,7 +3556,7 @@ void OperationService::makePreview(const QString& id,JsonReply reply,bool retry)
  for(auto& task:posterQueue_)if(task.itemId==id&&task.onDemand){task.replies.append(std::move(reply));return;}
  const auto onDemand=std::count_if(posterQueue_.cbegin(),posterQueue_.cend(),[](const PosterTask& task){return task.onDemand;});
  if(onDemand>=maximumQueuedPreviews){reply({"preview_busy",putgd::strings::resident::operation_service::other_previews_are_still_loading(),{}},{});return;}
- PosterTask task;task.itemId=id;task.onDemand=true;task.highResolution=snapshot.highResolutionPreviews;task.budget=snapshot.previewCacheBytes;task.maximumPixels=snapshot.limits.imagePixels;task.allCores=snapshot.unhingedMode;task.waiting.start();task.replies.append(std::move(reply));
+ PosterTask task;task.itemId=id;task.onDemand=true;task.keep=snapshot.keepHistoryThumbnails;task.highResolution=snapshot.highResolutionPreviews;task.budget=snapshot.previewCacheBytes;task.maximumPixels=snapshot.limits.imagePixels;task.allCores=snapshot.unhingedMode;task.waiting.start();task.replies.append(std::move(reply));
  // Ahead of after-operation posters, behind earlier selections; an
  // after-operation task for the same item becomes this one.
  posterQueue_.removeIf([&](const PosterTask& queued){return queued.itemId==id;});
@@ -3586,25 +3593,27 @@ void OperationService::pumpPosters() {
   if(op.active()){e={"operation_active",putgd::strings::resident::operation_service::the_preview_will_be_ready(),{}};return QJsonObject{};}
   // The retained artifact, or else the local copy when it is still the same file.
   Artifact source=item.artifact;QString from;
-  const QFileInfo stored(source.path);
-  if(stored.isFile()&&!stored.isSymLink()&&stored.size()==source.bytes){if(auto mismatch=sameFile(source,cancelled,maximumPreviewVerifyMs)){e=mismatch;return QJsonObject{};}from="artifact";}
-  else if(item.local.status=="saved"&&!item.local.path.isEmpty()) {
+  const auto hold=ArtifactStore::reserveDisk(root,category=="images"?source.bytes:1);
+  if(!hold){e={"preview_paused",strings::resident::history_service::preview_paused(),{}};return QJsonObject{};}
+  QTemporaryDir temp(root+"/.preview-XXXXXX");
+  if(!temp.isValid()){e={"preview_failed",strings::resident::operation_service::the_image_preview_could_not(),{}};return QJsonObject{};}
+  const auto snapshot=category=="images"?temp.filePath("original"):QString{};
+  e=sameFile(source,cancelled,maximumPreviewVerifyMs,snapshot);
+  if(!e)from="artifact";
+  else if(e.code=="preview_source_missing"&&item.local.status=="saved"&&!item.local.path.isEmpty()){
    source.path=item.local.path;
-   if(auto mismatch=sameFile(source,cancelled,maximumPreviewVerifyMs)){e=mismatch;return QJsonObject{};}
-   from="local";
+   e=sameFile(source,cancelled,maximumPreviewVerifyMs,snapshot);
+   if(!e)from="local";
   }
-  if(from.isEmpty()){e={"preview_source_missing",putgd::strings::resident::operation_service::neither_the_stored_file_nor(),{}};return QJsonObject{};}
+  if(e)return QJsonObject{};
+  if(!snapshot.isEmpty())source.path=snapshot;
   ArtifactStore artifacts(root+"/artifacts");Error failure;QString made;
-  if(category=="videos")made=artifacts.poster(source,task.budget,task.maximumPixels,cancelled,&failure,task.allCores);
-  else if(!cancelled->load()){made=artifacts.preview(source,task.budget,task.maximumPixels,task.highResolution);if(made.isEmpty())failure={"preview_failed",putgd::strings::resident::operation_service::the_image_preview_could_not(),{}};}
+  if(category=="videos")made=artifacts.poster(source,task.budget,task.maximumPixels,cancelled,&failure,task.allCores,task.keep);
+  else if(!cancelled->load()){made=artifacts.preview(source,task.budget,task.maximumPixels,task.highResolution,task.keep);if(made.isEmpty())failure={"preview_failed",putgd::strings::resident::operation_service::the_image_preview_could_not(),{}};}
   else failure={"cancelled",putgd::strings::resident::operation_service::preview_cancelled(),{}};
   if(made.isEmpty()){e=failure;return QJsonObject{};}
   result["state"]="made";result["previewPath"]=made;result["source"]=from;result["elapsedMs"]=double(clock.elapsed());
-  // Another action may have written the operation while the helper decoded,
-  // and a retry may be running it again: add only the preview to a fresh read.
-  auto fresh=store.operation(operationId,&e);if(e||fresh.active()){e={};result["stored"]=false;return result;}
-  QSet<QString> changed;for(auto& entry:fresh.items)if(entry.artifact.id==task.itemId&&entry.artifact.previewPath!=made){entry.artifact.previewPath=made;changed.insert(entry.artifact.id);}
-  if(!changed.isEmpty())e=store.checkpointOperation(fresh,changed);
+  e=store.attachPreview(task.itemId,made);
   result["stored"]=!e;return e?QJsonObject{}:result;
  },[this,task](Error e,QJsonObject result) {
   posterRunning_=false;settlePreview(task,e,result);pumpPosters();
@@ -3617,7 +3626,7 @@ void OperationService::settlePreview(const PosterTask& task,Error e,QJsonObject 
   // A selection that failed is retried only after a restart. An
   // after-operation failure gets one more try when History selects the item,
   // and the transient refusals are never remembered.
-  if(task.onDemand&&!QStringList{"cancelled","preview_busy","operation_active","initializing"}.contains(e.code)){if(previewFailures_.size()>=4096)previewFailures_.clear();previewFailures_.insert(task.itemId,e);}
+  if(task.onDemand&&!QStringList{"cancelled","preview_busy","preview_paused","operation_active","initializing"}.contains(e.code)){if(previewFailures_.size()>=4096)previewFailures_.clear();previewFailures_.insert(task.itemId,e);}
   fields["error"]=logging::errorFields(e);logging::info(logHistory(),"No preview",fields);
  } else {
   for(const auto& key:{"operationId","state","source","elapsedMs","stored"})if(result.contains(key))fields[key]=result[key];

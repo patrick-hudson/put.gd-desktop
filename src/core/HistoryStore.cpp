@@ -1,4 +1,5 @@
 #include "HistoryStore.h"
+#include "PreviewSize.h"
 #include "Log.h"
 #include <QDateTime>
 #include <QDir>
@@ -238,12 +239,14 @@ Error HistoryStore::persistOperation(const Operation& incoming,const ProviderReg
   for(auto& item:op.items)if(forgotten.contains(item.artifact.id)){item.encrypt["key"]=QString();item.encrypt["keyForgotten"]=true;}
  }
  q.prepare("INSERT INTO operations VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data");q.addBindValue(op.id);q.addBindValue(encode(op.toJson()));bool ok=q.exec();
+ bool addedMedia=false;
  for(const auto& item:op.items) {
   if(!ok) break;
   if(changedItems&&!changedItems->contains(item.artifact.id))continue;
   QString identity;bool newlyUploaded=true;QJsonObject remote;
   q.prepare("SELECT data,publication_identity,upload_status FROM item_state WHERE id=?");q.addBindValue(item.artifact.id);if(!q.exec()){ok=false;break;}
-  if(q.next()){identity=q.value(1).toString();newlyUploaded=q.value(2).toString()!="uploaded";remote=decode(q.value(0));}
+  const bool newItem=!q.next();
+  if(!newItem){identity=q.value(1).toString();newlyUploaded=q.value(2).toString()!="uploaded";remote=decode(q.value(0));}
   if(providers&&item.uploadStatus=="uploaded")identity=publicationIdentity(item.receipt,*providers);
   if(!remote.contains("remoteStatus"))remote["remoteStatus"]=item.remoteStatus;
   q.prepare("INSERT INTO item_state VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET remote_status=excluded.remote_status,data=excluded.data,publication_identity=excluded.publication_identity,upload_status=excluded.upload_status");
@@ -251,6 +254,7 @@ Error HistoryStore::persistOperation(const Operation& incoming,const ProviderReg
   if(!q.exec()){ok=false;break;}
   q.prepare("SELECT 1 FROM cleared_history WHERE id=?");q.addBindValue(item.artifact.id);if(!q.exec()){ok=false;break;}const bool cleared=q.next();
   if(!cleared) {
+  if(newItem&&(item.artifact.category=="images"||item.artifact.category=="videos"))addedMedia=true;
   auto data=item.toJson();for(auto it=remote.begin();it!=remote.end();++it)data[it.key()]=it.value();
   if(remote.contains("shareReceipt"))data["receipt"]=remote["shareReceipt"];
   auto artifact=data.take("artifact").toObject();artifact.remove("path");
@@ -268,7 +272,13 @@ Error HistoryStore::persistOperation(const Operation& incoming,const ProviderReg
   }
 
  }
- if(!ok||!db_.commit()) {db_.rollback();return sqlError();}return {};
+ if(!ok||!db_.commit()) {db_.rollback();return sqlError();}
+ if(addedMedia)++preview::storageRevision;
+ // A transition out of an active operation can affect even unchanged items.
+ if(std::any_of(op.items.cbegin(),op.items.cend(),[](const auto& item){
+  return item.artifact.category=="images"||item.artifact.category=="videos";
+ }))++preview::sourceRevision;
+ return {};
 }
 Error HistoryStore::indexPublications(const ProviderRegistry& providers) {
  if(error_)return error_;
@@ -302,7 +312,8 @@ Error HistoryStore::refreshLink(const QString& id,const StorageReceipt& before,c
  QSqlQuery q(db_);q.prepare("SELECT data FROM item_state WHERE id=?");q.addBindValue(id);
  if(!q.exec()||!q.next()){db_.rollback();return sqlError();}
  auto remote=decode(q.value(0));q.finish();remote["shareReceipt"]=after.toJson();
- if(!persistRemote(db_,id,remote)||!db_.commit()){db_.rollback();return sqlError();}return {};
+ if(!persistRemote(db_,id,remote)||!db_.commit()){db_.rollback();return sqlError();}
+ ++preview::sourceRevision;return {};
 }
 Error HistoryStore::recordCopiedLink(const QString& historyId,QString& operationId) {
  operationId.clear();if(error_)return error_;
@@ -426,6 +437,42 @@ QJsonObject HistoryStore::counts(const HistoryQuery& query,const QList<std::pair
  }
  return {{"categories",categories},{"total",double(total)},{"days",dayCounts}};
 }
+// Change only the cache pointer. An upload retry, deletion or sharing update
+// can have committed since the decoder opened the original.
+Error HistoryStore::attachPreview(const QString& id,const QString& path){
+ if(error_)return error_;
+ if(!beginWrite())return sqlError();
+ QSqlQuery q(db_);
+ q.prepare("SELECT h.operation_id,i.key FROM history h JOIN operations o ON h.operation_id=o.id,"
+           "json_each(o.data,'$.items') i WHERE h.id=? AND json_extract(i.value,'$.artifact.id')=h.id");
+ q.addBindValue(id);
+ if(!q.exec()){db_.rollback();return sqlError();}
+ if(!q.next()){
+  db_.rollback();ArtifactStore::removePreviews(root_,{id});
+  return {"history_not_found",putgd::strings::core::history_store::history_record_not_found(),{}};
+ }
+ const auto operation=q.value(0).toString(),key=QStringLiteral("$.items[%1].artifact.previewPath").arg(q.value(1).toInt());
+ q.finish();
+ q.prepare("UPDATE operations SET data=json_set(data,?,?) WHERE id=?");
+ q.addBindValue(key);q.addBindValue(path);q.addBindValue(operation);
+ if(!q.exec()){db_.rollback();return sqlError();}
+ q.prepare("UPDATE history SET data=json_set(data,'$.previewPath',?) WHERE id=?");
+ q.addBindValue(path);q.addBindValue(id);
+ if(!q.exec()||!db_.commit()){db_.rollback();return sqlError();}
+ return {};
+}
+QStringList HistoryStore::previewIds(const QString& after,Error& error,bool imagesOnly) const {
+ if(error_){error=error_;return {};}
+ QSqlQuery q(db_);
+ // Keep category a filter on the ordered id range. A bare category
+ // equality lets SQLite use history_category and sort all remaining
+ // matches again for every 128-row page.
+ q.prepare(imagesOnly?"SELECT id FROM history WHERE id>? AND (category='images') IS TRUE ORDER BY id LIMIT 128":
+                      "SELECT id FROM history WHERE id>? AND (category IN ('images','videos')) IS TRUE ORDER BY id LIMIT 128");
+ q.addBindValue(after.isNull()?QStringLiteral(""):after);
+ if(!q.exec()){error=sqlError();return {};}
+ QStringList ids;while(q.next())ids<<q.value(0).toString();if(q.lastError().isValid())error=sqlError();return ids;
+}
 QJsonObject HistoryStore::detail(const QString& id,Error* error) const {if(error_) {if(error)*error=error_;return {};}
  QSqlQuery q(db_);q.prepare("SELECT data FROM history WHERE id=?");q.addBindValue(id);if(!q.exec()) {if(error)*error=sqlError();return {};}if(!q.next()) {if(error)*error={"history_not_found",putgd::strings::core::history_store::history_record_not_found(),{}};return {};}return relocate(publicRecord(decode(q.value(0))));}
 QJsonArray HistoryStore::recent(int limit,Error* error) const {
@@ -464,8 +511,14 @@ Error HistoryStore::expireBefore(const QString& timestamp) {
  if(!db_.transaction())return sqlError();
  QSqlQuery q(db_);
  const auto where=QStringLiteral(" WHERE upload_status='uploaded' AND created<? AND id NOT IN (SELECT history_id FROM deletion_targets WHERE active=1) AND id NOT IN (SELECT id FROM item_state WHERE json_extract(data,'$.shareStatus') IN ('pending','unknown'))");
+ QStringList removed;
+ q.prepare("SELECT id FROM history"+where);q.addBindValue(timestamp);
+ if(!q.exec()){db_.rollback();return sqlError();}
+ while(q.next())removed.append(q.value(0).toString());
+ q.finish();
  q.prepare("INSERT OR IGNORE INTO cleared_history SELECT id FROM history"+where);q.addBindValue(timestamp);bool ok=q.exec();if(ok) {q.prepare("DELETE FROM history"+where);q.addBindValue(timestamp);ok=q.exec();}
- if(!ok||!db_.commit()) {db_.rollback();return sqlError();}return {};
+ if(!ok||!db_.commit()) {db_.rollback();return sqlError();}
+ ArtifactStore::removePreviews(root_,removed);return {};
 }
 
 Error HistoryStore::clear() {
@@ -473,7 +526,13 @@ Error HistoryStore::clear() {
  if(!db_.transaction())return sqlError();
  QSqlQuery q(db_);
  const auto retained=QStringLiteral(" WHERE id NOT IN (SELECT history_id FROM deletion_targets WHERE active=1) AND id NOT IN (SELECT id FROM item_state WHERE json_extract(data,'$.shareStatus') IN ('pending','unknown'))");
- if(!q.exec("INSERT OR IGNORE INTO cleared_history SELECT id FROM history"+retained)||!q.exec("DELETE FROM history"+retained)||!db_.commit()) {db_.rollback();return sqlError();}return {};
+ QStringList removed;
+ q.prepare("SELECT id FROM history"+retained);
+ if(!q.exec()){db_.rollback();return sqlError();}
+ while(q.next())removed.append(q.value(0).toString());
+ q.finish();
+ if(!q.exec("INSERT OR IGNORE INTO cleared_history SELECT id FROM history"+retained)||!q.exec("DELETE FROM history"+retained)||!db_.commit()) {db_.rollback();return sqlError();}
+ ArtifactStore::removePreviews(root_,removed);return {};
 }
 // Which deletions hold a record in History (#1759), and whether each of them may let it go: not running
 // here, ended in its journal, and the record's item failed, unknown or pending without a request checkpoint
@@ -525,6 +584,7 @@ Error HistoryStore::forget(const QStringList& ids,const QSet<QString>& running,i
  }
  if(!ok||!db_.commit()){db_.rollback();return sqlError();}
  if(removed)*removed=count;
+ ArtifactStore::removePreviews(root_,taken);
  if(removedIds)*removedIds=taken;
  return {};
 }
@@ -545,7 +605,8 @@ Error HistoryStore::saveDeletion(QJsonObject& doc,bool requireRecords) {
  Error refused;
  if(!writeDeletion(doc,requireRecords,&refused)) {db_.rollback();return sqlError();}
  if(refused) {db_.rollback();return refused;}
- if(!db_.commit()) {db_.rollback();return sqlError();}return {};
+ if(!db_.commit()) {db_.rollback();return sqlError();}
+ ++preview::sourceRevision;return {};
 }
 // A deletion's run starts (#1759): the unfinished targets whose records were removed from History
 // only are dropped from this run and listed in "forgotten"; every other unfinished target is
@@ -566,7 +627,7 @@ Error HistoryStore::startDeletion(QJsonObject& doc) {
  q.finish();
  auto proposed=doc;proposed["items"]=kept;if(!forgotten.isEmpty())proposed["forgotten"]=forgotten;
  if(!writeDeletion(proposed,false,nullptr)||!db_.commit()) {db_.rollback();return sqlError();}
- doc=proposed;return {};
+ ++preview::sourceRevision;doc=proposed;return {};
 }
 // Which deletion holds a record (#1773): the one recorded last (deletions.rowid) among the deletions that name it,
 // whatever item_state's deleteOperationId says (a journal written before this rule can name an older one there). A
@@ -665,13 +726,15 @@ Error HistoryStore::saveSharing(const QJsonObject& doc,bool requireRecord) {
  if(QStringList{"shared","private","revoked","changed"}.contains(doc["status"].toString())){if(doc["expiresAt"].isString())remote["shareExpiresAt"]=doc["expiresAt"];else remote.remove("shareExpiresAt");}
  remote["shareIntent"]=intent;remote["shareStatus"]=doc["status"];remote["shareReceipt"]=doc["receipt"];remote["shareOperationId"]=id;remote["shareProgress"]=doc["progress"];
  q.prepare("INSERT INTO sharing_operations VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data");q.addBindValue(id);q.addBindValue(historyId);q.addBindValue(encode(doc));
- if(!q.exec()||!persistRemote(db_,historyId,remote)||!db_.commit()){db_.rollback();return sqlError();}return {};
+ if(!q.exec()||!persistRemote(db_,historyId,remote)||!db_.commit()){db_.rollback();return sqlError();}
+ ++preview::sourceRevision;return {};
 }
 Error HistoryStore::updateRemote(const QString& id,const QString& status,const Error& e) {
  Error error;auto data=detail(id,&error);if(error)return error;
  auto remote=remoteFields(data);remote["remoteStatus"]=status;remote["remoteError"]=e.toJson();
  if(!db_.transaction())return sqlError();
- if(!persistRemote(db_,id,remote)||!db_.commit()){db_.rollback();return sqlError();}return {};
+ if(!persistRemote(db_,id,remote)||!db_.commit()){db_.rollback();return sqlError();}
+ ++preview::sourceRevision;return {};
 }
 Error HistoryStore::forgetEncryptKey(const QString& id) {
  if(error_)return error_;

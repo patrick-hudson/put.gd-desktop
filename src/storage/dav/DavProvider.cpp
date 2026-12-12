@@ -72,6 +72,8 @@ ProviderCapabilities DavProvider::capabilities(const Destination&) const {
 }
 ProviderCapabilities DavProvider::receiptCapabilities(const StorageReceipt& receipt) const {
     auto caps = capabilities(receipt.destination);
+    caps.previewDownload = dav::strongETag(receipt.concurrencyToken) &&
+                           !receipt.objectReference["target"].toString().isEmpty();
     if (receipt.concurrencyToken.isEmpty()) {
         caps.remove = false;
         caps.removeUnavailable = putgd::strings::storage::dav_provider::the_server_reported_no_etag();
@@ -144,7 +146,7 @@ QJsonObject DavProvider::call(const QString& method, const Destination& destinat
     if (method == "upload") { params["chunkThresholdBytes"] = double(chunkThreshold_); params["chunkBytes"] = double(chunkBytes_); }
     ++active_;
     struct Release { std::atomic_int& count; ~Release() { --count; } } release{active_};
-    const bool mutation = !QStringList{"checkName", "stat", "reconcile", "inspectAccount", "signIn"}.contains(method);
+    const bool mutation = !QStringList{"checkName", "stat", "downloadPreviewSource", "reconcile", "inspectAccount", "signIn"}.contains(method);
     const auto helper = label(id_);
     const auto unconfirmed = [&](worker::Unconfirmed how, const QString& upload) {
         return worker::unconfirmedMessage(how, helper, method, mutation, worker::Place::Server, {}, upload);
@@ -205,6 +207,13 @@ void DavProvider::upload(const UploadRequest& request, std::function<void(Upload
     if (status == "uploaded" && !e) { reply({"uploaded", StorageReceipt::fromJson(r["receipt"].toObject()), {}}); return; }
     if (status == "collision") { reply({"collision", {}, e}); return; }
     reply({uncertain || status == "unknown" ? "unknown" : "failed", {}, e ? e : Error{"webdav_failed", putgd::strings::storage::dav_provider::upload_failed(label(id_)), {}}});
+}
+Error DavProvider::downloadPreviewSource(const StorageReceipt& receipt, const Artifact& target, std::shared_ptr<std::atomic_bool> cancel) {
+    Error error;
+    const auto result = call("downloadPreviewSource", receipt.destination, {{"receipt", receipt.toJson()}, {"artifact", target.toJson()}}, error, nullptr, cancel);
+    if (!error && result["status"] != "downloaded")
+        return {"preview_source_changed", strings::core::storage_provider::preview_download_unavailable(), {}};
+    return error;
 }
 void DavProvider::stat(const StorageReceipt& receipt, std::function<void(StatResult)> reply) {
     Error e;

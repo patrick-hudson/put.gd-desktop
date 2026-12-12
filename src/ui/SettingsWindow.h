@@ -336,6 +336,14 @@ private:
  QComboBox* randomStyle_=nullptr;QSpinBox* randomLength_=nullptr;QCheckBox *randomUppercase_=nullptr,*randomDigits_=nullptr;QFormLayout* namingForm_=nullptr;void showRandomNameRows();QToolButton* patternToggle_=nullptr;QWidget *patternRow_=nullptr,*patternPanel_=nullptr;
  QComboBox* historyPreviewQuality_;
  AnnotationPreferences* annotations_=nullptr;
+
+ QCheckBox *keepThumbnails_,*unlimitedPreviews_,*downloadPreviews_;
+ QLabel* previewUsage_;
+ QPushButton *restorePreviews_,*cancelPreviews_,*scanPreviews_;
+ QString previewJob_,previewSummary_;
+ quint64 previewRequestId_=0;
+ bool previewRetry_=false;
+ void previewRequest(QJsonObject params);
  QLineEdit *root_,*profileId_,*profileLabel_,*reference_,*access_,*secret_,*token_;QComboBox *mainCapture_=nullptr,*profile_,*credentialMode_,*acl_,*naming_,*collision_,*addressing_,*regionChoices_,*regionSelection_,*captureDelay_,*recordingFrameRate_,*recordingMicrophone_,*uploadClipboard_,*linkFormat_,*appearance_;QPlainTextEdit* providerJson_;QCheckBox *keep_,*notifications_,*login_,*unlockAtStartup_,*fileManagerMenu_,*commandLineTools_,*recordingClicks_,*captureDelayShortcuts_,*unhinged_,*silverUi_;
  QWidget* commandLineSection_=nullptr;QLabel* commandLineToolsStatus_=nullptr;
  // #1364: Capture → Screen recording's microphone choice and click highlights
