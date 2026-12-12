@@ -71,15 +71,16 @@ documentation PRs, including every recheck.
 | Astra, Claude, other non-Neon models or humans | Gemini 4 Neon | `{"providerInstanceId":"antigravity","model":"gemini-4-neon","options":{"thought_level":"high"}}` |
 | Gemini 4 Neon | GPT-6.1 Sol | `{"providerInstanceId":"codex","model":"gpt-6.1-sol","options":{"reasoningEffort":"high","serviceTier":"default"}}` |
 
-If Neon contributed to a mixed change, use Sol so Neon never reviews its own work.
+Reassess authorship before each round, including fixes made by the coordinator.
+If Neon authored any part of the change, use Sol so Neon never reviews its own work.
+A previous round's model choice does not override this rule.
 Check the task history if authorship is unclear. A review alone does not count as authorship.
 Follow any explicit reviewer override from Patrick. If the selected model is unavailable,
 report the blocker and stop instead of silently switching models.
 
 1. Confirm the selected model in this thread's `orchestrator_capabilities` result.
    Look it up once before the first delegation, then only after an error or a user-named
-   provider change. Keep the selected reviewer model across rounds and record the provider,
-   model and effort.
+   provider change. Record the provider, model, effort and service tier when set for each round.
 2. Every round is a new `delegate_task` with `role: "review"`, `mode: "async"`,
    `isolation: "worktree"`, a new `clientRequestId` and the selected `target`.
    Save the `taskId`. T3 prepares the
@@ -166,7 +167,7 @@ comment (usually the coordinator). Identify the actual reviewer separately.
 
 **<reviewer model> review: approved** (or: **changes still open** / **disputed, needs a decision**)
 
-Reviewed head `<sha>` against `<base>` in <N> rounds with <reviewer model> on <effort>.
+Reviewed head `<sha>` against `<base>` in <N> rounds with <reviewer model> on <effort> (include the service tier when set).
 
 | ID | Severity | Where | Finding | Outcome |
 |---|---|---|---|---|
