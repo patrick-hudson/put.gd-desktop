@@ -31,9 +31,11 @@ simulator and clipboard and cursor helpers.
 
 The suite no longer pins the exact wording of upload refusal lists, the
 three-destination abbreviation, expiry labels, dialog titles or some Settings
-labels. It also drops checks of Qt's internal label name, card ancestry and
-menu order, plus redundant theme and provider-default cases. A wording, layout
-or menu regression can now pass those tests. The suite still checks destructive
+labels. It relaxes checks on helper startup and Proton protocol errors and
+on the album button's label, accessible name and tooltip. It drops the one-line
+confirmation layout check, Qt's internal label name, card ancestry, menu order
+and redundant theme and provider-default cases. Wording, accessibility and
+layout regressions can now pass those tests. The suite still checks destructive
 dialog defaults, public-host disclosures, secret handling, saved routes,
 recording masks and exclusion of audio from cuts.
 

@@ -392,25 +392,19 @@ upload to Catbox could not be deleted.
 
 - `catbox_rules` (`tests/unit/test_catbox_rules.cpp`, unit, no network or files): default
   settings, refusing any `apiUrl` but the service's own or a literal loopback fixture, expiry
-  words, the userhash's form and `namedCredentials`, file names taken from links, quoted reply
+  duration, the userhash's form and `namedCredentials`, file names taken from links, quoted reply
   text kept to one short line, and the file rules (`refusedTypes`, `doc*`, the `gif` limit) by
   name and size.
 - `catbox_integration` (`tests/integration/test_catbox_integration.cpp`, integration, 180 s
   timeout): the production `CatboxProvider` and `putgd-catbox-worker` against the scripted
-  loopback fixture `tests/fixtures/catbox_server.py`, which plays both services. It covers an
-  anonymous upload that carries no userhash and can't be deleted, a userhash upload deleted from
-  History, a refused deletion, each Litterbox expiry sent and recorded, refused types and files
-  over the limit that never start a request, untrusted replies never recorded as links, the real
-  file host as the only one production accepts, a lost reply as unknown and a refusal as a
-  failure, the userhash never reaching a message or a link, a userhash destination with no
-  stored userhash never uploading anonymously, a Test connection that uploads nothing, neither
-  host offering albums or encrypted links, and `capabilities.album` turning off when no saved
-  destination can show an album.
+  loopback fixture `tests/fixtures/catbox_server.py`, which plays both services. The six tests
+  reject untrusted links, restrict production links to the real host, distinguish lost
+  replies from refusals, keep the userhash out of messages and links, refuse anonymous
+  fallback when a saved userhash is missing, and check that Test connection uploads nothing.
 - Settings GUI, catalog and MCP contracts: `catboxAndLitterboxFormsDiscloseAndKeepTheUserhashInside`
   in `gui_settings_destinations` (`tests/gui/test_settings_destinations.cpp`),
-  `addDestinationAndServiceMenusMatchSingleOrderedCatalog` in `gui_settings_destination_drafts`
-  (the **Public file hosts** group), the `settings-catbox`, `settings-catbox-userhash` and
-  `settings-litterbox` captures in `putgd-ui-catalog`, and MCP `drive_catbox_destination` schema
+  the `settings-catbox`, `settings-catbox-userhash` and `settings-litterbox` captures in
+  `putgd-ui-catalog`, and MCP `drive_catbox_destination` schema
   rejection checks in `tests/integration/test_mcp.py`.
 
 ### Destination limit suites
