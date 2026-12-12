@@ -1160,7 +1160,12 @@ class NightlyTests(unittest.TestCase):
             self.catalog_run(staged=False, conclusion='failure', ci='success',
                              ui_catalog='success', workflow_path='.github/workflows/ci.yml', status_filter=[])
 
-    def rpm_install(self, root, *, failure=False, desktop_changed=False, verify_failure=False):
+    def test_budgie_installs_dolphin_runtime_providers_with_the_probes(self):
+        for profile in ('fedora45-budgie', 'fedora-gnome-wayland'):
+            with self.subTest(profile=profile), tempfile.TemporaryDirectory() as tmp:
+                self.rpm_install(Path(tmp), profile=profile)
+
+    def rpm_install(self, root, *, profile, failure=False, desktop_changed=False, verify_failure=False):
         from tools.lab import nightly_desktop_guest as guest
         run, out, package = root/'run', root/'out', root/'published.rpm'
         run.mkdir(); out.mkdir(); package.write_bytes(b'published RPM test input')
@@ -1170,7 +1175,8 @@ class NightlyTests(unittest.TestCase):
         after = before.replace('6.10.2-2', '6.11.2-3')+'putgd.x86_64 0:26.1031.3384~nightly-1.fc44\n'
         if desktop_changed:
             after = after.replace('50.0-1', '50.5-1')
-        with patch.object(guest.lab, 'verify_owned_guest'), patch.object(guest.lab, 'ssh', side_effect=[before, after]), \
+        with patch.object(guest.lab, 'verify_owned_guest', return_value={'profile': profile}), \
+                patch.object(guest.lab, 'ssh', side_effect=[before, after]), \
                 patch.object(guest.lab, 'put'), patch.object(guest.lab, 'ssh_args', return_value=['ssh']), \
                 patch.object(guest.lab, 'command', return_value=SimpleNamespace(
                     returncode=1 if failure else 0, stdout='private transaction', stderr='solver diagnostic')) as command, \
@@ -1191,7 +1197,10 @@ class NightlyTests(unittest.TestCase):
             script = command.call_args.kwargs['input']
             self.assertIn('sudo -n dnf ', script)
             self.assertNotIn('sudo -n rpm', script)
-            for protected in guest.FEDORA_DESKTOP:
+            budgie = profile == 'fedora45-budgie'
+            for package in ('kf6-kconfig', 'kf6-kcoreaddons'):
+                self.assertEqual(package in script.split(), budgie)
+            for protected in (guest.BUDGIE_DESKTOP if budgie else guest.FEDORA_DESKTOP):
                 self.assertIn(protected, script)
             for probe in guest.FEDORA_TOOLS.split():
                 self.assertIn(probe, script)
