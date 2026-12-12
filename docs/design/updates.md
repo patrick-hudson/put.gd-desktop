@@ -462,8 +462,6 @@ the system package-repository paths read by `systemAction`; release builds compi
 `https://pkg.put.gd/update/v1/`), each with a `.minisig`. The package signer publishes
 them after the apt and dnf repositories carry the release, so a DEB or RPM user is never
 told about a version apt or dnf can't fetch yet ([package-repositories.md](../release/package-repositories.md)).
-Until patrick-hudson/put.gd-site#3 is applied, the put.gd-site deploy still publishes
-the app.put.gd copy within about a minute of each release.
 
 ```json
 {
