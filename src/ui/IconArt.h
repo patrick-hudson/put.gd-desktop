@@ -1,6 +1,7 @@
 #pragma once
 #include <QColor>
 #include <QImage>
+#include <QList>
 #include <QString>
 
 namespace putgd::IconArt {
@@ -11,6 +12,8 @@ enum class TrayGlyph {Mark,Turkey,Tree};
 // What one tray frame shows. done adds the bottom-right check badge in the upload tint.
 struct TrayIcon {QColor color;int percent=-1,recording=0;TrayGlyph glyph=TrayGlyph::Mark;bool done=false;};
 QImage liftTray(const TrayIcon& icon,int scale=1);
+// Shared by StatusNotifierItem and the Qt tray fallback.
+QList<int> trayPixelSizes(const TrayIcon& icon);
 // Direct rasterization avoids a second antialiasing pass at small panel sizes.
 QImage liftTrayAtSize(const TrayIcon& icon,int pixels);
 // Software rendering also serves the Core-only StatusNotifier resident.

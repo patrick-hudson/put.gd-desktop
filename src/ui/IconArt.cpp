@@ -134,6 +134,12 @@ QImage canvas(int scale) {
 }
 QImage liftTray(const QColor& color,int percent,int scale,int recording) {return liftTray(TrayIcon{color,percent,recording},scale);}
 QImage liftTray(const TrayIcon& icon,int scale) {auto image=liftTrayAtSize(icon,24*scale);image.setDevicePixelRatio(scale);return image;}
+QList<int> trayPixelSizes(const TrayIcon& icon) {
+ // Keep 24 first for hosts that use the first frame. Plasma can select 22 directly.
+ QList<int> sizes{24,48,72,22};
+ if(icon.glyph==TrayGlyph::Turkey&&!icon.recording&&icon.percent!=-2)sizes.append(16);
+ return sizes;
+}
 QImage liftTrayAtSize(const TrayIcon& icon,int pixels) {
  const qreal scale=pixels/24.0;
  const auto& color=icon.color;const int percent=icon.percent,recording=icon.recording;
