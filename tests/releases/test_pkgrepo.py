@@ -383,6 +383,30 @@ class Metadata(unittest.TestCase):
             import base64
             self.assertEqual(base64.b64decode(body), (KEYS / f'putgd-{channel}.gpg').read_bytes())
 
+    def test_transfer_keeps_signed_v1_links_for_installed_clients(self):
+        for channel, tag in [('stable', 'v26.1201.7501'), ('nightly', 'v26.1212.8641-nightly')]:
+            filename = f'putgd-{tag[1:]}-x86_64.AppImage'
+            github = FakeGitHub({filename: b'image', filename + '.zsync': b'control'})
+            sums = {filename: hashlib.sha256(b'image').hexdigest()}
+            with patch.object(pkgrepo, 'REPOSITORY', 'putgd/put.gd-desktop'):
+                release = github.release(tag)
+            stamp = '2026-12-12T03:00:00Z'
+            document = update_feed.feed(channel, release, sums, stamp)
+            update_feed.check_feed(document)
+            entry = document['release']
+            self.assertEqual(entry['notesUrl'], f'https://github.com/putgd/put.gd-desktop/releases/tag/{tag}')
+            asset = entry['assets']['appimage']
+            self.assertEqual(asset['url'], f'https://github.com/patrick-hudson/put.gd-desktop/releases/download/{tag}/{filename}')
+            self.assertEqual(asset['sha256'], sums[filename])
+            self.assertEqual(asset['zsync'], f'https://app.put.gd/dl/{channel}/appimage.zsync')
+            image = next(a for a in release['assets'] if a['name'] == filename)
+            url = image['browser_download_url']
+            for other in (url.replace('/putgd/', '/putgd-other/'), url.replace(tag, 'other', 1),
+                          url + '.other', url + '?query', url + '#fragment'):
+                image['browser_download_url'] = other
+                result = update_feed.feed(channel, release, sums, stamp)
+                self.assertEqual(result['release']['assets']['appimage']['url'], other)
+
     def test_signer_feed_matches_contract(self):
         github = FakeGitHub(release_files())
         sums = update_feed.parse_sums(release_files()['SHA256SUMS'].decode())
