@@ -150,7 +150,7 @@ Error write(const QString& path) {
 // What an export holds: per video frame its time, the clip frame the bar says
 // it shows, whether each cover is drawn, flash and magenta; burst onsets.
 struct Decoded {
-    struct Frame { qint64 us = 0, durationUs = 0; int source = -1; bool white = false, spanningCovered = false, cutOnlyCovered = false; double chroma = 0; };
+    struct Frame { qint64 us = 0, durationUs = 0; int source = -1; bool white = false, spanningCovered = false, cutOnlyCovered = false; double chroma = 0, coveredY = 0, coveredV = 0; };
     QList<Frame> frames;
     QList<qint64> bursts;  // onset times in the output, µs
     int audioFrameSize = 1024;
@@ -186,6 +186,8 @@ QString measure(const AVFrame* f, qint64 us, qint64 durationUs, Decoded& result,
     int bestX = 0;
     for (int x = 0; x + 8 <= width; ++x) { double d = 0; for (int i = 0; i < 8; ++i) d += std::abs(columns[size_t(x + i)] - background); if (d > best) { best = d; bestX = x; } }
     out.source = int(std::lround((bestX - 8) / 3.0));
+    out.coveredY = mean(0, spanningMask.adjusted(10, 10, -10, -10));
+    out.coveredV = mean(2, spanningMask.adjusted(10, 10, -10, -10));
     out.spanningCovered = mean(0, spanningMask.adjusted(4, 4, -4, -4)) < 50;
     out.cutOnlyCovered = mean(0, cutOnlyMask.adjusted(4, 4, -4, -4)) < 50;
     out.chroma = std::abs(mean(1, QRect(0, 0, width, height)) - 128) + std::abs(mean(2, QRect(0, 0, width, height)) - 128);
@@ -747,6 +749,62 @@ private slots:
     // covered even when the cover starts after the frame's tick, since the
     // file presents it a little late (a 15 fps GIF shows its second frame at
     // 70 ms, not 66.7 ms).
+    void annotationsAfterPrivacy_data() {
+        QTest::addColumn<QString>("format");
+        for (const char* fmt : {"mp4", "webm", "gif"}) QTest::newRow(fmt) << QString::fromLatin1(fmt);
+    }
+    void annotationsAfterPrivacy() {
+        QFETCH(QString, format);
+        ExportRequest req;
+        req.input = cut_;
+        req.output = dir_.filePath("annotations." + format);
+        req.durationUs = cutclip::durationUs;
+        req.canvas = {cutclip::width, cutclip::height};
+        req.config.format = format;
+        req.config.codec = format == "mp4" ? "h264" : format == "webm" ? "vp9" : "";
+        req.config.maxEdge = 320;
+        req.edit.trimStart = 500000;
+        req.edit.trimEnd = 3500000;
+        req.edit.cuts = {{"join", 1500000, 2500000}};
+        for (const auto& kind : putgd::recording::annotationKinds()) {
+            putgd::RecordingMask mark;
+            mark.kind = kind;
+            mark.start = 1000000;
+            mark.end = 3000000;
+            mark.mark.color = "#ff0000";
+            mark.mark.text = "Demo";
+            mark.mark.size = kind == "text" ? 24 : 6;
+            mark.mark.number = 1;
+            mark.rect = kind == "highlighter" ? cutclip::spanningMask : QRect(150, 45, 42, 42);
+            if (mark.twoPoint() || kind == "pen") mark.mark.points = {mark.rect.bottomLeft(), mark.rect.topRight()};
+            req.edit.masks.append(mark);
+        }
+        // Even when added last, the solid must erase the source *before*
+        // the translucent red. Reversing them would leave black throughout.
+        req.edit.masks.append({"privacy", "solid", cutclip::spanningMask, 0, cutclip::durationUs});
+        ExportResult result;
+        std::atomic_bool cancelled{false};
+        const auto error = putgd::record::exportClip(req, result, cancelled);
+        if (error.code == "recording_unsupported") QSKIP(qPrintable(error.message));
+        QVERIFY2(!error, qPrintable(error.message));
+        cutclip::Decoded decoded;
+        const auto failure = cutclip::analyse(req.output, decoded);
+        QVERIFY2(failure.isEmpty(), qPrintable(failure));
+        QVERIFY(decoded.frames.size() > 20);
+        int marked = 0, black = 0;
+        for (const auto& frame : decoded.frames) {
+            const auto t = frame.us - decoded.frames.first().us;
+            QVERIFY2(frame.coveredY < 55, "source pixels survived redaction");
+            if (t >= 550000 && t < 1450000) {
+                QVERIFY2(frame.coveredV > 155, "missing translucent red over the scrubbed area");
+                ++marked;
+            } else if (t < 450000 || t > 1550000) {
+                QVERIFY(frame.coveredV < 140);
+                ++black;
+            }
+        }
+        QVERIFY(marked > 5 && black > 5);
+    }
     void coversFollowTheShownPicture_data() {
         QTest::addColumn<QString>("format");
         QTest::addColumn<qint64>("trimStart");
@@ -1069,5 +1127,5 @@ private slots:
     // lies in the 1.000 s picture's display: that picture is covered, the 1.133 s
     // one is not. Nothing the output-time or capture-time rule covers is lost.
 };
-QTEST_GUILESS_MAIN(ExportAvSync)
+QTEST_MAIN(ExportAvSync)
 #include "test_export_av_sync.moc"

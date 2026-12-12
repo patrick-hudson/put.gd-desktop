@@ -1,3 +1,4 @@
+#include "Annotation.h"
 #include "VaapiFrames.h"
 #include "AdaptiveRate.h"
 #include "ClipExporter.h"
@@ -378,12 +379,15 @@ Error snapToFrames(const QString& path, const recording::KeptSpans& kept, const 
 // stamped in output ticks (driveVideo), so the same chain feeds every format
 // and both GIF passes. The rate filter comes first so that every output frame,
 // a repeat in a frame gap included, is masked on its own (FrameGrid::maskTicks).
-QString baseVideoGraph(const ExportRequest& request, const FrameGrid& grid, qint64 presentUnitUs, const QSize& outputSize) {
+QString baseVideoGraph(const ExportRequest& request, const FrameGrid& grid, qint64 presentUnitUs) {
     // fps holds each frame until the next one's tick and the last one until the
     // source closes at the last tick (driveVideo); trim ends on it exactly.
     QString graph = QStringLiteral("[in]format=rgb24,fps=%1:start_time=0,trim=end_frame=%2").arg(grid.fps).arg(grid.totalTicks);
     int label = 0;
+    // Remove private pixels before any neighbouring pixels can sample them.
+    for (const auto& kind : {QStringLiteral("solid"), QStringLiteral("blur")})
     for (const auto& mask : request.edit.masks) {
+        if (mask.kind != kind) continue;
         // A cover over a cut is one interval; one wholly in a cut or outside the trim has none.
         const auto parts = grid.maskTicks(mask, presentUnitUs);
         if (parts.isEmpty()) continue;
@@ -399,7 +403,6 @@ QString baseVideoGraph(const ExportRequest& request, const FrameGrid& grid, qint
             ++label;
         }
     }
-    if (outputSize != request.canvas) graph += QStringLiteral(",scale=w=%1:h=%2:flags=lanczos").arg(outputSize.width()).arg(outputSize.height());
     return graph;
 }
 struct Encoder {
@@ -681,7 +684,7 @@ Error snapToFrames(const QString& path, const recording::KeptSpans& kept, const 
     // Overlapping parts, and parts within a second of each other, are read in
     // one pass, so no footage is read twice.
     QList<recording::Span> parts, ranges;
-    for (const auto& mask : masks) parts << grid.map.keptParts(mask.start - slack, mask.end + slack);
+    for (const auto& mask : masks) if (!mask.annotation()) parts << grid.map.keptParts(mask.start - slack, mask.end + slack);
     std::sort(parts.begin(), parts.end(), [](const recording::Span& a, const recording::Span& b) { return a.start < b.start; });
     for (const auto& part : std::as_const(parts)) {
         if (!ranges.isEmpty() && part.start <= ranges.last().end + 1000000) ranges.last().end = std::max(ranges.last().end, part.end);
@@ -1020,20 +1023,68 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
     PacketPtr packet(av_packet_alloc());
     // The container's clock: GIF counts centiseconds, the others milliseconds or finer.
     const qint64 presentUnitUs = request.config.format == "gif" ? 10000 : 1000;
-    const auto base = baseVideoGraph(request, grid, presentUnitUs, outputSize);
+    const bool drawing = std::any_of(request.edit.masks.cbegin(), request.edit.masks.cend(),
+                                     [](const RecordingMask& m) { return m.annotation(); });
+    const auto scrubbed = baseVideoGraph(request, grid, presentUnitUs);
+    // With drawings the first graph delivers one sanitized, writable RGB
+    // picture per output tick. The second graph only scales and converts it.
+    // Both GIF passes take this path, including repeats across capture gaps.
+    QString base = drawing ? QStringLiteral("[in]null") : scrubbed;
+    if (outputSize != request.canvas) base += QStringLiteral(",scale=w=%1:h=%2:flags=lanczos").arg(outputSize.width()).arg(outputSize.height());
+    AVCodecContext rgb{};
+    rgb.width = request.canvas.width();
+    rgb.height = request.canvas.height();
+    rgb.pix_fmt = AV_PIX_FMT_BGRA;
+    const auto* source = drawing ? &rgb : input.video;
+    auto runPass = [&](Graph& graph, const std::function<Error(AVFrame*)>& consume) -> Error {
+        if (!drawing) return driveVideo(request.input, graph, grid, cancelled, consume);
+        Graph privacy;
+        if (auto e = privacy.build(scrubbed + ",format=bgra[out]", input.video, {1, fps}, false)) return e;
+        const auto clock = av_buffersink_get_time_base(privacy.sink);
+        FramePtr converted(av_frame_alloc());
+        auto failure = [](int code) { return fail("recording_export_failed", putgd::strings::record::clip_exporter::filtering_failed(), code); };
+        if (!converted) return failure(AVERROR(ENOMEM));
+        auto drain = [&]() -> Error {
+            for (;;) {
+                const int status = av_buffersink_get_frame(graph.sink, converted.get());
+                if (status == AVERROR(EAGAIN) || status == AVERROR_EOF) return {};
+                if (status < 0) return failure(status);
+                if (auto e = consume(converted.get())) return e;
+                av_frame_unref(converted.get());
+            }
+        };
+        auto paint = [&](AVFrame* frame) -> Error {
+            int status = av_frame_make_writable(frame);
+            if (status < 0) return failure(status);
+            frame->pts = av_rescale_q(frame->pts, clock, {1, fps});
+            // Only drawings use the exact kept clock. Privacy covers retain
+            // their conservative source-picture and presentation intervals.
+            const auto at = kept.toSource(av_rescale(frame->pts, 1000000, fps));
+            {
+                QImage image(frame->data[0], frame->width, frame->height, frame->linesize[0], QImage::Format_RGB32);
+                if (image.isNull()) return failure(AVERROR(EINVAL));
+                paintAnnotations(image, request.edit.masks, request.canvas, at);
+            }
+            status = av_buffersrc_add_frame_flags(graph.source, frame, AV_BUFFERSRC_FLAG_KEEP_REF);
+            return status < 0 ? failure(status) : drain();
+        };
+        if (auto e = driveVideo(request.input, privacy, grid, cancelled, paint)) return e;
+        const int status = flushSource(graph.source);
+        return status < 0 && status != AVERROR_EOF ? failure(status) : drain();
+    };
     FramePtr paletteFrame;
     if (request.config.format == "gif") {
         // Pass one builds the palette from the exact frames pass two encodes.
         Graph paletteGraph;
-        if (auto e = paletteGraph.build(base + ",format=rgb24[out]", input.video, {1, fps}, false)) return e;
+        if (auto e = paletteGraph.build(base + ",format=rgb24[out]", source, {1, fps}, false)) return e;
         PaletteStats stats;
         const auto statsTimeBase = av_buffersink_get_time_base(paletteGraph.sink);
-        if (auto e = driveVideo(request.input, paletteGraph, grid, cancelled, [&](AVFrame* frame) { return stats.add(frame, statsTimeBase); })) return e;
+        if (auto e = runPass(paletteGraph, [&](AVFrame* frame) { return stats.add(frame, statsTimeBase); })) return e;
         if (auto e = stats.finish(paletteFrame)) return e;
     }
     Graph graph;
     const auto description = request.config.format == "gif" ? base + "[pv];[pv][pal]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle[out]" : base + tail + "[out]";
-    if (auto e = graph.build(description, input.video, {1, fps}, request.config.format == "gif", paletteFrame.get())) return e;
+    if (auto e = graph.build(description, source, {1, fps}, request.config.format == "gif", paletteFrame.get())) return e;
     if (graph.palette) {
         rc = av_buffersrc_add_frame_flags(graph.palette, paletteFrame.get(), AV_BUFFERSRC_FLAG_KEEP_REF);
         if (rc >= 0) rc = flushSource(graph.palette);
@@ -1050,7 +1101,7 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
         if (progress) progress(std::clamp(double(av_rescale_q(frame->pts, video.context->time_base, microseconds)) / double(outputUs), 0.0, 1.0));
         return encodeFrame(output, video, frame, packet.get());
     };
-    if (auto e = driveVideo(request.input, graph, grid, cancelled, consume)) return e;
+    if (auto e = runPass(graph, consume)) return e;
     if (auto e = encodeFrame(output, video, nullptr, packet.get())) return e;
     if (frames < 1) return {"recording_export_failed", putgd::strings::record::clip_exporter::the_trimmed_clip_produced_no(), {}};
 
@@ -1217,7 +1268,9 @@ Error frameToImage(const AVFrame* chosen, QImage& image) {
 // for, when that differs), drawn the way the export renders them.
 void applyMasks(QImage& image, const RecordingEdit& edit, qint64 frameUs, const QSize& canvas, std::optional<qint64> shownAtUs = std::nullopt) {
     const QRect bounds(QPoint(0, 0), canvas.isEmpty() ? image.size() : canvas);
+    for (const auto& kind : {QStringLiteral("solid"), QStringLiteral("blur")})
     for (const auto& mask : edit.masks) {
+        if (mask.kind != kind) continue;
         const auto active = [&](qint64 t) { return mask.start <= t && t < mask.end; };
         if (!active(frameUs) && !(shownAtUs && active(*shownAtUs))) continue;
         const auto r = mask.rect.intersected(bounds).intersected(image.rect());
@@ -1234,6 +1287,7 @@ QImage fitPreview(const QImage& image, int maxEdge) {
 // The review viewer's live cover (#1613 D4): one cover's effect painted onto a
 // preview-sized picture, its rect and blur strength scaled from canvas pixels.
 void paintCoverPreview(QImage& image, const RecordingMask& mask, const QSize& canvas) {
+    if (mask.annotation()) return;
     const QSize source = canvas.isEmpty() ? image.size() : canvas;
     if (source.isEmpty() || image.isNull()) return;
     const double sx = double(image.width()) / source.width(), sy = double(image.height()) / source.height();
@@ -1244,6 +1298,14 @@ void paintCoverPreview(QImage& image, const RecordingMask& mask, const QSize& ca
     if (image.format() != QImage::Format_RGB32 && image.format() != QImage::Format_ARGB32 && image.format() != QImage::Format_ARGB32_Premultiplied) image = image.convertToFormat(QImage::Format_RGB32);
     const int radius = std::clamp(int(std::lround(std::clamp(mask.strength, 2, 64) * std::min(sx, sy))), 1, std::max(1, std::min(r.width(), r.height()) / 2 - 1));
     boxBlur(image, r, radius);
+}
+void paintReviewOverlays(QImage& image, const RecordingEdit& edit, const QSize& canvas, qint64 frameUs, qint64 requestedUs) {
+    for (const auto& kind : {QStringLiteral("solid"), QStringLiteral("blur")})
+        for (const auto& mask : edit.masks) {
+            const auto active = [&](qint64 t) { return mask.start <= t && t < mask.end; };
+            if (mask.kind == kind && (active(frameUs) || active(requestedUs))) paintCoverPreview(image, mask, canvas);
+        }
+    paintAnnotations(image, edit.masks, canvas, requestedUs);
 }
 Error probeClip(const QString& path, qint64& durationUs, QSize& canvas) {
     Input input;
@@ -1257,6 +1319,7 @@ Error renderPreviewFrame(const AVFrame* frame, const RecordingEdit& edit, qint64
     QImage image;
     if (auto e = frameToImage(frame, image)) return e;
     applyMasks(image, edit, frameUs, canvas, requestedUs);
+    paintAnnotations(image, edit.masks, image.size(), requestedUs.value_or(frameUs));
     out = fitPreview(image, maxEdge);
     return {};
 }
@@ -1487,9 +1550,7 @@ bool FrameSequence::next(const RecordingEdit& edit, int maxEdge, const QSize& ca
         d.resumeAfterPts.reset();
         frameUs = av_rescale_q(pts - d.origin, d.timeBase, microseconds);
         const QSize coverCanvas = canvas.isEmpty() ? full : canvas;
-        for (const auto& mask : edit.masks) {
-            if (mask.start <= frameUs && frameUs < mask.end) paintCoverPreview(image, mask, coverCanvas);
-        }
+        paintReviewOverlays(image, edit, coverCanvas, frameUs, frameUs);
         out = std::move(image);
         if (d.decoder.hardwareTooSlow()) d.fallback("slow_transfer", 0);
         return true;

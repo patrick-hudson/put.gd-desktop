@@ -54,6 +54,84 @@ QJsonObject answer(quint64 proposal, const QString& refusedCode = {}) {
 class ReviewWindowTest : public ReviewWindowFixture {
     Q_OBJECT
 private slots:
+    void annotationHistoryAndValidation() {
+        RecordingEdit edit;
+        RecordingEditHistory history;
+        auto apply = [&](const QJsonObject& command) {
+            return recording::applyEditCommands(edit, {command}, duration, options().canvas, 30, &history);
+        };
+        const QJsonObject step{{"kind", "step"}, {"rect", QJsonArray{90, 45, 40, 40}}, {"start", 0}, {"end", duration}};
+        const QJsonObject add{{"op", "addMask"}, {"mask", step}};
+        QVERIFY(!apply(add));
+        QVERIFY(!apply(add));
+        QCOMPARE(edit.masks.last().mark.number, 2);
+        QVERIFY(!apply({{"op", "undo"}}));
+        QCOMPARE(edit.masks.last().mark.number, 1);
+        QVERIFY(!apply({{"op", "redo"}}));
+        QCOMPARE(edit.masks.last().mark.number, 2);
+        QVERIFY(!apply({{"op", "undo"}}));
+        QVERIFY(!apply(add));
+        QCOMPARE(edit.masks.last().mark.number, 2);
+        QVERIFY(!edit.canRedo);
+        auto bad = step;
+        bad["rect"] = QJsonArray{0, 0, 40, 60};
+        QVERIFY(apply({{"op", "addMask"}, {"mask", bad}}));
+        bad["kind"] = "text";
+        bad["text"] = "line\nbreak";
+        QVERIFY(apply({{"op", "addMask"}, {"mask", bad}}));
+        bad["kind"] = "solid";
+        bad.remove("text");
+        QVERIFY(!apply({{"op", "addMask"}, {"mask", bad}}));
+        const auto before = edit.toJson();
+        QVERIFY(apply({{"op", "updateMask"}, {"maskId", edit.masks.last().id}, {"mask", step}}));
+        QCOMPARE(edit.toJson(), before);
+        QCOMPARE(history.undo.size(), 3);
+    }
+    void stickyDrawingTools() {
+        ReviewWindow window(options(), config());
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        auto* view = window.findChild<FrameView*>();
+        QVERIFY(view);
+        QSignalSpy edits(&window, &ReviewWindow::editProposed);
+        RecordingEdit edit;
+        RecordingEditHistory history;
+        for (const auto& kind : recording::annotationKinds()) {
+            QVERIFY(window.drive({{"action", "selectRange"}, {"start", 1000000}, {"end", 3000000}}).code.isEmpty());
+            QVERIFY(window.drive({{"action", "armAnnotation"}, {"kind", kind}}).code.isEmpty());
+            view->setPlaceWaiting(false);
+            const auto from = view->imageRect().center();
+            const auto to = from + QPoint(115, -70);
+            const auto count = edits.size();
+            if (kind == "text") {
+                QTest::mouseClick(view, Qt::LeftButton, {}, from);
+                auto* label = view->findChild<QLineEdit*>("annotationText");
+                QVERIFY(label);
+                QTest::keyClicks(label, "Check here");
+                QTest::keyClick(label, Qt::Key_Return);
+            } else if (kind == "step") QTest::mouseClick(view, Qt::LeftButton, {}, from);
+            else drag(view, from, to);
+            QCOMPARE(edits.size(), count + 1);
+            const auto command = proposed(edits);
+            const auto object = command["mask"].toObject();
+            QCOMPARE(object["kind"].toString(), kind);
+            QCOMPARE(object["start"].toInteger(), 1000000);
+            QCOMPARE(object["end"].toInteger(), 3000000);
+            QCOMPARE(window.inspect()["armed"].toString(), kind);
+            QVERIFY(!recording::applyEditCommands(edit, {command}, duration, options().canvas, 30, &history));
+            window.setEdit(edit);
+            QVERIFY(!timeline(window)->coverBarRect(edit.masks.last().id).isEmpty());
+            QVERIFY(window.drive({{"action", "updateAnnotation"}, {"annotation", QJsonObject{{"color", "#ffffff"}}}}).code.isEmpty());
+            QCOMPARE(proposed(edits)["mask"].toObject()["color"].toString(), QString("#ffffff"));
+            QVERIFY(window.drive({{"action", "retimeCover"}, {"start", 0}, {"end", 2000000}}).code.isEmpty());
+            QCOMPARE(proposed(edits)["mask"].toObject()["end"].toInteger(), 2000000);
+            QTest::keyClick(&window, Qt::Key_Escape);
+            QVERIFY(window.inspect()["armed"].isNull());
+            edit.masks.clear();
+            window.setEdit(edit);
+        }
+    }
+
     // #1871: a destination that gives no links (SFTP without a Link address) is named
     // "Upload only", never "Shared link".
     // The resident's "raise" carries the export error's code: a failure of the export step gets "Couldn't export the

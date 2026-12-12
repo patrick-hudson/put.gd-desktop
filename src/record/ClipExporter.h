@@ -53,6 +53,7 @@ Error renderPreviewFrame(const AVFrame* frame, const RecordingEdit&, qint64 fram
 // One cover's effect (a redaction's fill or a blur) on a preview-sized picture:
 // the review viewer paints a cover being moved with it (#1613 D4). The rect and
 // strength are in canvas pixels, scaled to the picture. Never used for export.
+void paintReviewOverlays(QImage&, const RecordingEdit&, const QSize& canvas, qint64 frameUs, qint64 requestedUs);
 void paintCoverPreview(QImage& image, const RecordingMask& mask, const QSize& canvas);
 // The working clip's duration and frame size (lab diagnostics and tests).
 Error probeClip(const QString& input, qint64& durationUs, QSize& canvas);

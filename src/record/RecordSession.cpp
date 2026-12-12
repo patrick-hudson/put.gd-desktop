@@ -992,17 +992,10 @@ bool RecordSession::parseEdit(const QJsonObject& json, RecordingEdit& edit) cons
     else if (integer(json["trimEnd"], 0, durationUs_, &end)) edit.trimEnd = end;
     else return false;
     for (const auto& value : json["masks"].toArray()) {
-        const auto m = value.toObject();
+        auto m = value.toObject();
         RecordingMask mask;
-        mask.id = m["id"].toString();
-        mask.kind = m["kind"].toString("blur");
-        const auto r = m["rect"].toArray();
-        if (r.size() != 4) return false;
-        mask.rect = QRect(r[0].toInt(), r[1].toInt(), r[2].toInt(), r[3].toInt());
-        qint64 strength = 16;
-        if (!integer(m["start"], 0, 1LL << 50, &mask.start) || !integer(m["end"], 0, 1LL << 50, &mask.end)) return false;
-        if (m.contains("strength")) integer(m["strength"], 2, 64, &strength);
-        mask.strength = int(strength);
+        mask.id = m.take("id").toString();
+        if (recording::parseMask(m, mask, durationUs_, resolved_.canvas)) return false;
         edit.masks.append(mask);
     }
     // #1613: cuts are optional so an older resident's edit still parses.

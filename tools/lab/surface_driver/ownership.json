@@ -280,6 +280,7 @@
   "region.to-editor": "selectors",
   "region.to-local": "selectors",
   "region.to-upload": "selectors",
+  "review.annotate": "review",
   "review.add-mask": "review",
   "review.advice": "review",
   "review.cut": "review",

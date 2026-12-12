@@ -1,5 +1,5 @@
 #pragma once
-#include "core/RecordingModel.h"
+#include "Annotation.h"
 #include <QHash>
 #include "putgd/strings/record.h"
 
@@ -11,6 +11,11 @@ public:
         for (const auto& mask : masks) {
             if (!numbers_.contains(mask.id)) numbers_.insert(mask.id, next_++);
             const int number = numbers_.value(mask.id);
+            if (mask.annotation()) {
+                names_.insert(mask.id, putgd::strings::record::annotation::name_number(annotationLabel(mask.kind),
+                              mask.kind == "step" ? mask.mark.number : number));
+                continue;
+            }
             names_.insert(mask.id, mask.kind == "solid" ? putgd::strings::record::mask_names::redaction_number(number) : putgd::strings::record::mask_names::blur_number(number));
         }
     }

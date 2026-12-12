@@ -1,3 +1,4 @@
+#include "Annotation.h"
 #include "ReviewWindow.h"
 #include "core/StringsList.h"
 #include "ClipExporter.h"
@@ -439,23 +440,23 @@ QString FrameView::previewErrorText() const {
 void FrameView::resizeEvent(QResizeEvent* e) { QWidget::resizeEvent(e); clampPan(); emit zoomChanged(); }
 void FrameView::setMasks(const QList<RecordingMask>& masks, const QString& selected) {
     // A keyboard nudge not yet proposed keeps its place over the last answer.
-    QRect pending;
-    if (nudging_) for (const auto& m : std::as_const(masks_)) if (m.id == selected_ && m.id == selected) pending = m.rect;
+    std::optional<RecordingMask> pending;
+    if (nudging_) for (const auto& m : std::as_const(masks_)) if (m.id == selected_ && m.id == selected) pending = m;
     // R27: a move or resize in progress keeps its box over an answer that
     // didn't change that cover; if the cover itself changed, the gesture ends.
-    std::optional<QRect> dragged;
+    std::optional<RecordingMask> dragged;
     if ((drag_ == Drag::Move || drag_ == Drag::Resize)) {
         const auto incoming = std::find_if(masks.cbegin(), masks.cend(), [&](const RecordingMask& m) { return m.id == dragId_; });
         const auto current = std::find_if(masks_.cbegin(), masks_.cend(), [&](const RecordingMask& m) { return m.id == dragId_; });
-        if (incoming != masks.cend() && incoming->rect == original_ && current != masks_.cend()) dragged = current->rect;
+        if (incoming != masks.cend() && *incoming == originalMask_ && current != masks_.cend()) dragged = *current;
         else { drag_ = Drag::None; moved_ = false; unsetCursor(); endLive(); }
     }
     if (selected != selected_) commitNudge();
     maskNames_->observe(masks);
     masks_ = masks;
     selected_ = selected;
-    if (!pending.isNull()) for (auto& m : masks_) if (m.id == selected_) m.rect = pending;
-    if (dragged) for (auto& m : masks_) if (m.id == dragId_) m.rect = *dragged;
+    if (pending) for (auto& m : masks_) if (m.id == selected_) m = *pending;
+    if (dragged) for (auto& m : masks_) if (m.id == dragId_) m = *dragged;
     announce();
     update();
 }
@@ -466,7 +467,8 @@ void FrameView::announce() {
         text = putgd::strings::record::review_window::name_selected_width_height_at(maskNames_->name(m), m.rect.width(), m.rect.height(), m.rect.x(), m.rect.y());
         break;
     }
-    if (!armed_.isEmpty()) text = armed_ == "solid" ? putgd::strings::record::review_window::drag_on_the_frame_to() : putgd::strings::record::review_window::drag_on_the_frame_to_2();
+    if (recording::annotationKinds().contains(armed_)) text = annotationLabel(armed_);
+    else if (!armed_.isEmpty()) text = armed_ == "solid" ? putgd::strings::record::review_window::drag_on_the_frame_to() : putgd::strings::record::review_window::drag_on_the_frame_to_2();
     if (!error_.isEmpty()) text.prepend(error_ + QStringLiteral(". "));
     if (accessibleDescription() == text) return;
     setAccessibleDescription(text);
@@ -586,8 +588,7 @@ QJsonObject FrameView::selectedGeometry() const {
         if (mask.id != selected_) continue;
         const auto r = toView(mask.rect);
         QJsonArray grips;
-        const auto points = handlePoints(r);
-        for (int i = 0; i < 8; ++i) grips.append(QJsonArray{points[size_t(i)].x(), points[size_t(i)].y()});
+        for (const auto& point : this->grips(mask)) grips.append(QJsonArray{point.x(), point.y()});
         return QJsonObject{{"box", QJsonArray{r.x(), r.y(), r.width(), r.height()}}, {"grips", grips}};
     }
     return {};
@@ -643,15 +644,33 @@ QRect FrameView::resizedRect(const QRect& r, int handle, const QPoint& d, const 
 // What a press at p would take: the selected cover's handles, then its body,
 // then the body of another cover shown at this frame (topmost first). An
 // unselected cover has no handles: a press never grabs what it can't see.
-FrameView::Target FrameView::targetAt(const QPointF& p) const {
-    for (const auto& mask : std::as_const(masks_)) {
-        if (mask.id != selected_) continue;
-        const auto r = toView(mask.rect);
-        if (const int h = handleAt(r, p); h >= 0) return {Target::Kind::Handle, mask.id, h};
-        if (r.contains(p)) return {Target::Kind::Body, mask.id, -1};
+QList<QPointF> FrameView::grips(const RecordingMask& mask) const {
+    if (mask.twoPoint()) {
+        QList<QPointF> ends;
+        for (const auto& point : mask.mark.points) ends.append(toView(QRect(point, point)).topLeft());
+        return ends;
     }
-    for (auto it = masks_.crbegin(); it != masks_.crend(); ++it)
-        if (it->id != selected_ && it->start <= timeUs_ && timeUs_ < it->end && toView(it->rect).contains(p)) return {Target::Kind::Body, it->id, -1};
+    const auto points = handlePoints(toView(mask.rect));
+    return {points.begin(), points.end()};
+}
+FrameView::Target FrameView::targetAt(const QPointF& p) const {
+    const auto hits = [&](const RecordingMask& mask) {
+        if (!mask.annotation()) return toView(mask.rect).contains(p);
+        return hitsAnnotation(mask, toCanvas(p), 6.0 * source().width() / std::max(1, imageRect().width()));
+    };
+    for (const auto& mask : masks_) {
+        if (mask.id != selected_) continue;
+        if (mask.twoPoint()) {
+            const auto ends = grips(mask);
+            for (int i = 0; i < ends.size(); ++i)
+                if (QLineF(ends[i], p).length() <= 9) return {Target::Kind::Handle, mask.id, i};
+        } else if (const int h = handleAt(toView(mask.rect), p); h >= 0) return {Target::Kind::Handle, mask.id, h};
+        if (hits(mask)) return {Target::Kind::Body, mask.id, -1};
+    }
+    for (bool annotation : {true, false})
+        for (auto it = masks_.crbegin(); it != masks_.crend(); ++it)
+            if (it->annotation() == annotation && it->id != selected_ && it->start <= timeUs_ && timeUs_ < it->end && hits(*it))
+                return {Target::Kind::Body, it->id, -1};
     return {};
 }
 void FrameView::updateHover(const QPointF& p, std::optional<Qt::KeyboardModifiers> modifiers) {
@@ -737,6 +756,14 @@ const QImage& FrameView::livePicture() {
     if (it == masks_.cend()) return frame_;
     const QImage& base = livePending() ? frame_ : uncovered_;
     auto mask = *it;
+    if (mask.annotation() || std::any_of(masks_.cbegin(), masks_.cend(), [](const auto& m) { return m.annotation(); })) {
+        // The decoded base excludes drawings. Composite them together, last,
+        // even when dragging a privacy cover underneath a highlighter.
+        composite_ = base.copy();
+        if (!mask.annotation()) paintCoverPreview(composite_, mask, source());
+        if (!livePending()) paintAnnotations(composite_, masks_, source(), timeUs_);
+        return composite_;
+    }
     // R29: a blur strength still coalescing shows at once.
     if (liveStrength_) mask.strength = *liveStrength_;
     const auto key = std::make_tuple(base.cacheKey(), mask.rect, mask.kind, mask.strength);
@@ -770,24 +797,34 @@ void FrameView::paintEvent(QPaintEvent*) {
         const bool active = mask.start <= at && at < mask.end;
         const bool selected = mask.id == selected_;
         const bool linked = mask.id == hovered_ || mask.id == linkedHover_;
-        if (!active && !selected && !linked) continue;
+        if ((!active || mask.annotation()) && !selected && !linked) continue;
         const auto r = toView(mask.rect);
         const bool hovered = linked && !selected;
-        dualOutline(painter, r, selected ? mediaAccent : active ? QColor(255, 255, 255, hovered ? 255 : 230) : QColor(255, 255, 255, 150), selected || hovered ? 2 : 1, active ? Qt::SolidLine : Qt::DashLine);
+        if (!mask.twoPoint()) dualOutline(painter, r, selected ? mediaAccent : active ? QColor(255, 255, 255, hovered ? 255 : 230) : QColor(255, 255, 255, 150), selected || hovered ? 2 : 1, active ? Qt::SolidLine : Qt::DashLine);
         // The effect is still on its old place until the frame without it arrives.
         if (live && mask.id == liveId_ && livePending()) dualOutline(painter, r.adjusted(-3, -3, 3, 3), QColor(255, 255, 255, 230), 1, Qt::DotLine);
         if (selected) {
             // Handles at the corners and edge middles, each a resize grip; the hovered one grows.
             painter.setPen(QPen(QColor(0, 0, 0, 170), 1));
             painter.setBrush(mediaAccent);
-            const auto points = handlePoints(r);
-            for (int i = 0; i < 8; ++i) {
+            const auto points = grips(mask);
+            for (int i = 0; i < points.size(); ++i) {
                 const qreal side = i == hoveredHandle_ || (drag_ == Drag::Resize && i == handle_) ? handleSize + 2 : handleSize;
-                painter.drawRect(QRectF(points[size_t(i)].x() - side / 2, points[size_t(i)].y() - side / 2, side, side));
+                painter.drawRect(QRectF(points[i].x() - side / 2, points[i].y() - side / 2, side, side));
             }
         }
     }
-    if (drag_ == Drag::Create) {
+    if (drag_ == Drag::Create && recording::annotationKinds().contains(armed_)) {
+        const auto mark = draft(false);
+        if (mark.rect.isValid() && armed_ != "text") {
+            painter.save();
+            painter.setClipRect(target, Qt::IntersectClip);
+            painter.translate(target.topLeft());
+            painter.scale(double(target.width()) / source().width(), double(target.height()) / source().height());
+            paintAnnotation(painter, mark);
+            painter.restore();
+        }
+    } else if (drag_ == Drag::Create) {
         // The cover the release will make (F5, #2536): nothing while under the
         // micro-drag threshold, else the drawn box clipped to the frame.
         if (const QRect placed = placementAt(current_); !placed.isEmpty()) {
@@ -823,6 +860,38 @@ void FrameView::setPlaceWaiting(bool waiting) {
 // both) creates nothing, preventing accidental stray covers in sticky mode.
 // Larger drags produce the drawn box clamped to the picture (at least 2 × 2
 // source px). Empty when nothing would be made.
+QPoint FrameView::canvasPixel(QPointF p) const {
+    const auto pixel = toCanvas(p).toPoint();
+    return {std::clamp(pixel.x(), 0, std::max(0, source().width() - 1)),
+            std::clamp(pixel.y(), 0, std::max(0, source().height() - 1))};
+}
+RecordingMask FrameView::drawing(const QString& kind, QPoint from, QPoint to) const {
+    RecordingMask mask;
+    mask.kind = kind;
+    const auto style = styles_.value(kind);
+    mask.mark.color = style.mark.color.isEmpty() ? (kind == "highlighter" ? QStringLiteral("#facc15") : QStringLiteral("#dc2626")) : style.mark.color;
+    mask.mark.size = style.kind == kind ? style.mark.size : kind == "text" ? 28 : 4;
+    mask.rect = QRect(from, from).united(QRect(to, to));
+    if (mask.twoPoint() || kind == "pen") mask.mark.points = {from, to};
+    if (kind == "step") {
+        const int diameter = std::min({source().width(), source().height(), style.kind == kind ? style.rect.width() : editor::defaultStepPixels});
+        mask.rect = QRect(std::clamp(to.x() - diameter / 2, 0, source().width() - diameter),
+                          std::clamp(to.y() - diameter / 2, 0, source().height() - diameter), diameter, diameter);
+        mask.mark.number = 1;
+        for (const auto& prior : masks_) mask.mark.number = std::max(mask.mark.number, prior.mark.number + 1);
+    }
+    return mask;
+}
+RecordingMask FrameView::draft(bool finish) const {
+    auto mask = drawing(armed_, canvasPixel(anchor_), canvasPixel(current_));
+    if (armed_ == "pen") {
+        mask.mark.points = finish ? editor::smoothStroke(stroke_) : stroke_;
+        mask.rect = annotationShape(mask).box();
+    } else if (mask.twoPoint()) {
+        if (!pastDeadZone(current_) || mask.mark.points.first() == mask.mark.points.last()) mask.rect = {};
+    } else if (armed_ != "step" && armed_ != "text") mask.rect = placementAt(current_);
+    return mask;
+}
 QRect FrameView::placementAt(const QPointF& p) const {
     const QRectF dragged = QRectF(anchor_, p).normalized();
     if (dragged.width() < 4 || dragged.height() < 4 || (dragged.width() < 6 && dragged.height() < 6)) return {};
@@ -846,7 +915,7 @@ QRect FrameView::defaultMaskRectAt(const QPointF& canvasPoint) const {
 // a pan to where it was, a box being drawn is dropped (placing stays armed).
 bool FrameView::cancelGesture() {
     if (drag_ == Drag::None) return false;
-    for (auto& mask : masks_) if ((drag_ == Drag::Move || drag_ == Drag::Resize) && mask.id == dragId_) mask.rect = original_;
+    for (auto& mask : masks_) if ((drag_ == Drag::Move || drag_ == Drag::Resize) && mask.id == dragId_) mask = originalMask_;
     if (drag_ == Drag::Pan) { pan_ = panFrom_; clampPan(); }
     drag_ = Drag::None;
     moved_ = false;
@@ -889,7 +958,7 @@ void FrameView::keyPressEvent(QKeyEvent* e) {
     }
     // The editor's steps: 1 px, 10 px with Ctrl; Shift resizes.
     step *= e->modifiers() & Qt::ControlModifier ? 10 : 1;
-    if (!nudging_) nudgeFrom_ = mask->rect;
+    if (!nudging_) { nudgeFrom_ = mask->rect; nudgeMask_ = *mask; }
     nudging_ = true;
     const QRect all = bounds();
     QRect r = mask->rect;
@@ -901,7 +970,12 @@ void FrameView::keyPressEvent(QKeyEvent* e) {
         r.moveLeft(std::clamp(r.left(), 0, std::max(0, all.width() - r.width())));
         r.moveTop(std::clamp(r.top(), 0, std::max(0, all.height() - r.height())));
     }
-    mask->rect = r;
+    if (mask->twoPoint() && (e->modifiers() & Qt::ShiftModifier)) {
+        const auto end = mask->mark.points.last() + step;
+        if (bounds().contains(end) && end != mask->mark.points.first()) mask->mark.points.last() = end;
+        mask->rect = annotationShape(*mask).box();
+    } else if (mask->annotation()) fitAnnotation(*mask, r, source());
+    else mask->rect = r;
     const QString id = mask->id;
     beginLive(id);
     announce();
@@ -919,6 +993,10 @@ void FrameView::commitNudge() {
     bool changed = false;
     QRect rect;
     QString id;
+    for (const auto& mask : std::as_const(masks_)) if (mask.id == selected_ && mask.annotation() && mask != nudgeMask_) {
+        emit annotationChanged(mask);
+        return;
+    }
     for (const auto& mask : std::as_const(masks_)) if (mask.id == selected_ && mask.rect != nudgeFrom_) { changed = true; rect = mask.rect; id = mask.id; }
     // Unchanged, there is no answer to wait for: the frame on screen is current.
     if (!changed) { endLive(); return; }
@@ -928,7 +1006,7 @@ void FrameView::cancelNudge() {
     if (!nudging_) return;
     nudging_ = false;
     nudge_.stop();
-    for (auto& mask : masks_) if (mask.id == selected_) mask.rect = nudgeFrom_;
+    for (auto& mask : masks_) if (mask.id == selected_) mask = nudgeMask_;
     endLive();
     announce();
     update();
@@ -967,6 +1045,7 @@ void FrameView::mousePressEvent(QMouseEvent* e) {
         const auto it = std::find_if(masks_.cbegin(), masks_.cend(), [&](const RecordingMask& m) { return m.id == target.id; });
         if (it == masks_.cend()) return;
         // Taken before the selection is announced: the window answers it with setMasks.
+        originalMask_ = *it;
         original_ = it->rect;
         dragId_ = target.id;
         handle_ = target.handle;
@@ -983,6 +1062,7 @@ void FrameView::mousePressEvent(QMouseEvent* e) {
     if (!armed_.isEmpty()) {
         // Drawing may start up to 8 px beside the picture (W22).
         if (!imageRect().adjusted(-8, -8, 8, 8).contains(p.toPoint())) return;
+        stroke_ = {canvasPixel(p)};
         drag_ = Drag::Create; anchor_ = p; current_ = p; update(); return;
     }
     // At 100 % a drag pans; a click there deselects (D8).
@@ -1011,7 +1091,15 @@ void FrameView::leaveEvent(QEvent* e) {
 // resized by the pointer's delta from the press. Release applies it at the
 // release point too (W5).
 void FrameView::applyDrag(const QPointF& p) {
-    if (drag_ == Drag::Create) { current_ = p; update(); return; }
+    if (drag_ == Drag::Create) {
+        current_ = p;
+        if (armed_ == "pen" && stroke_.last() != canvasPixel(p)) {
+            stroke_.append(canvasPixel(p));
+            if (stroke_.size() > editor::maximumPenPoints) stroke_ = editor::limitStroke(std::move(stroke_));
+        }
+        update();
+        return;
+    }
     if (drag_ == Drag::Pan) { pan_ = panFrom_ - (p - anchor_) * devicePixelRatioF(); clampPan(); update(); return; }
     const QPointF delta = toCanvas(p) - toCanvas(anchor_);
     auto mask = std::find_if(masks_.begin(), masks_.end(), [&](const RecordingMask& m) { return m.id == dragId_; });
@@ -1019,6 +1107,16 @@ void FrameView::applyDrag(const QPointF& p) {
     const QRect all = bounds();
     if (drag_ == Drag::Move) { QRect moved = original_.translated(delta.toPoint()); moved.moveLeft(std::clamp(moved.left(), 0, std::max(0, all.width() - moved.width()))); moved.moveTop(std::clamp(moved.top(), 0, std::max(0, all.height() - moved.height()))); mask->rect = moved; }
     else mask->rect = resizedRect(original_, handle_, delta.toPoint(), all);
+    if (mask->annotation()) {
+        const auto box = mask->rect;
+        *mask = originalMask_;
+        if (drag_ == Drag::Resize && mask->twoPoint()) {
+            const auto point = mask->mark.points[handle_] + delta.toPoint();
+            const QPoint end(std::clamp(point.x(), 0, all.right()), std::clamp(point.y(), 0, all.bottom()));
+            if (end != mask->mark.points[1 - handle_]) mask->mark.points[handle_] = end;
+            mask->rect = annotationShape(*mask).box();
+        } else fitAnnotation(*mask, box, source());
+    }
     announce();
     update();
 }
@@ -1062,7 +1160,11 @@ void FrameView::mouseReleaseEvent(QMouseEvent* e) {
         // Exactly what the preview showed (F5, #2536); a click or micro-drag
         // creates nothing and a plain click on open frame clears selection.
         Q_UNUSED(previewed);
-        if (const QRect r = placementAt(p); !r.isEmpty()) {
+        if (recording::annotationKinds().contains(kind)) {
+            auto mark = draft(true);
+            if (kind == "text") emit editTextRequested(mark);
+            else if (mark.rect.isValid()) { claimArrows(true); emit annotationPlaced(mark); }
+        } else if (const QRect r = placementAt(p); !r.isEmpty()) {
             claimArrows(true);
             emit maskCreated(kind, r);
         } else if (!moved) {
@@ -1075,12 +1177,22 @@ void FrameView::mouseReleaseEvent(QMouseEvent* e) {
     }
     if (!moved) {
         // A click: nothing changed.
-        for (auto& mask : masks_) if (mask.id == dragId_) mask.rect = original_;
+        for (auto& mask : masks_) if (mask.id == dragId_) mask = originalMask_;
     }
     drag_ = Drag::None;
     const QString id = dragId_;
     QRect rect;
     bool changed = false;
+    if (originalMask_.annotation()) {
+        updateHover(p);
+        for (const auto& mask : std::as_const(masks_)) if (mask.id == id && mask != originalMask_) {
+            emit annotationChanged(mask);
+            return;
+        }
+        endLive();
+        if (!moved && originalMask_.kind == "text" && (pressedSelected_ || armed_ == "text")) emit editTextRequested(originalMask_);
+        return;
+    }
     for (const auto& mask : std::as_const(masks_)) if (mask.id == id && mask.rect != original_) { changed = true; rect = mask.rect; }
     // Unchanged (a click, or back where it started): the frame on screen is current.
     if (!changed) endLive();
@@ -1202,6 +1314,24 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     tools->addWidget(cut_);
     tools->addWidget(redact_);
     tools->addWidget(blur_);
+    const auto annotate = putgd::strings::record::annotation::annotate();
+    annotate_ = tool(annotate, "pen", annotate, annotate, toolRow_);
+    annotate_->setObjectName("toolAnnotate");
+    annotate_->setCheckable(true);
+    annotate_->setPopupMode(QToolButton::InstantPopup);
+    auto* picker = new QMenu(annotate_);
+    picker->setObjectName("annotationTools");
+    annotate_->setMenu(picker);
+    for (const auto& kind : recording::annotationKinds()) {
+        auto* action = picker->addAction(Ui::icon(annotationGlyph(kind)), annotationLabel(kind));
+        action->setData(kind);
+        action->setCheckable(true);
+        connect(action, &QAction::triggered, this, [this, kind] {
+            if (placing_ && placing_->kind == kind) cancelPlacement();
+            else arm(kind);
+        });
+    }
+    tools->addWidget(annotate_);
     separator(toolRow_);
     tools->addWidget(undo_);
     tools->addWidget(redo_);
@@ -1954,6 +2084,29 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
         frameError_->setText(view_->previewErrorText());
         refreshNote();
     });
+    connect(view_, &FrameView::annotationPlaced, this, &ReviewWindow::submitAnnotation);
+    connect(view_, &FrameView::annotationChanged, this, &ReviewWindow::submitAnnotation);
+    connect(view_, &FrameView::editTextRequested, this, &ReviewWindow::editText);
+    connect(panel_, &ReviewPanel::editText, this, [this] {
+        if (const auto* m = selectedMask(); m && m->kind == "text") editText(*m);
+    });
+    connect(panel_, &ReviewPanel::annotationStyle, this, [this](const QString& id, const QString& color, int size) {
+        const auto* current = maskById(id);
+        if (!current || !current->annotation()) return;
+        auto mark = *current;
+        if (!color.isEmpty()) mark.mark.color = color;
+        if (size && mark.kind == "step") {
+            const int d = std::min({size, options_.canvas.width(), options_.canvas.height()});
+            QRect box(0, 0, d, d);
+            box.moveCenter(mark.rect.center());
+            fitAnnotation(mark, box, options_.canvas);
+        } else if (size) {
+            mark.mark.size = size;
+            if (mark.kind == "text") fitText(mark, options_.canvas);
+        }
+        view_->setDrawingStyle(mark);
+        submitAnnotation(mark);
+    });
     connect(view_, &FrameView::maskCreated, this, [this](const QString& kind, const QRect& r) { placeCover(kind, r); });
     connect(view_, &FrameView::maskMoved, this, [this](const QString& id, const QRect& r) {
         const quint64 before = proposalSeq_;
@@ -2071,7 +2224,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     shortcut(QKeySequence(Qt::CTRL | Qt::Key_Y), [this] { if (!cancelDrags()) undoRedo(false); });
     // Ctrl+Enter uploads as the button does; never with a menu open.
     // A held key never repeats into an upload.
-    for (const auto key : {Qt::Key_Return, Qt::Key_Enter}) shortcut(QKeySequence(Qt::CTRL | key), [this] { if (!QApplication::activePopupWidget()) upload(); })->setAutoRepeat(false);
+    for (const auto key : {Qt::Key_Return, Qt::Key_Enter}) shortcut(QKeySequence(Qt::CTRL | key), [this] { if (textEntry_) finishText(); else if (!QApplication::activePopupWidget()) upload(); })->setAutoRepeat(false);
     // An upload waiting for its edit's answer gives up after 2 s and says so.
     uploadWait_.setSingleShot(true);
     uploadWait_.setInterval(2000);
@@ -2468,7 +2621,8 @@ void ReviewWindow::cutSelection() {
     refreshAll();
 }
 void ReviewWindow::arm(const QString& kind) {
-    if (exporting_ || (kind != "solid" && kind != "blur")) return;
+    if (exporting_ || (kind != "solid" && kind != "blur" && !recording::annotationKinds().contains(kind))) return;
+    cancelDrags();
     stopPlayback();
     view_->commitNudge();
     if (placing_ && placing_->kind == kind && !timeSelection_) {
@@ -2503,14 +2657,78 @@ void ReviewWindow::arm(const QString& kind) {
 }
 void ReviewWindow::cancelPlacement() {
     if (!placing_) return;
+    view_->cancelGesture();
     placing_.reset();
     stopPlaceWait();
     view_->disarm();
     timeline_->setFocus(Qt::OtherFocusReason);
     refreshAll();
 }
+void ReviewWindow::editText(RecordingMask mark) {
+    if (exporting_ || textEntry_) return;
+    stopPlayback();
+    textDraft_ = mark;
+    auto* field = new QLineEdit(view_);
+    textEntry_ = field;
+    field->setObjectName("annotationText");
+    field->setAccessibleName(annotationLabel(mark.kind));
+    field->setMaxLength(editor::EditDocument::maximumTextCharacters);
+    field->setText(mark.mark.text);
+    field->selectAll();
+    const auto pos = view_->textPosition(mark.rect);
+    const auto size = QSize(Ui::scaled(280), field->sizeHint().height()).boundedTo(view_->size());
+    field->setGeometry(std::clamp(pos.x(), 0, view_->width() - size.width()),
+                       std::clamp(pos.y(), 0, view_->height() - size.height()), size.width(), size.height());
+    connect(field, &QLineEdit::editingFinished, this, &ReviewWindow::finishText);
+    field->show();
+    field->setFocus(Qt::OtherFocusReason);
+}
+void ReviewWindow::finishText() {
+    if (!textEntry_) return;
+    auto* field = textEntry_.data();
+    textEntry_.clear();
+    auto mark = textDraft_;
+    textDraft_ = {};
+    const QString text = field->text();
+    field->hide();
+    field->deleteLater();
+    if (text.trimmed().isEmpty() || text == mark.mark.text) return;
+    mark.mark.text = text;
+    fitText(mark, options_.canvas);
+    submitAnnotation(mark);
+}
+void ReviewWindow::submitAnnotation(RecordingMask mark) {
+    if (exporting_) return;
+    if (mark.id.isEmpty()) {
+        if (!placing_ || placing_->kind != mark.kind) return;
+        mark.start = placing_->span.start;
+        mark.end = placing_->span.end;
+        auto object = mark.toJson();
+        object.remove("id");
+        // The resident assigns the next number atomically with the add.
+        object.remove("number");
+        stopPlaceWait();
+        propose(QJsonArray{QJsonObject{{"op", "addMask"}, {"mask", object}}});
+        refreshAll();
+    } else {
+        const auto* prior = maskById(mark.id);
+        if (!prior || prior->kind != mark.kind || *prior == mark) return;
+        updateCover(mark.id, [&](QJsonObject& object) {
+            object = mark.toJson();
+            object.remove("id");
+        });
+        if (view_->liveId() == mark.id) { liveProposal_ = proposalSeq_; liveWaitRevision_.reset(); }
+    }
+}
 void ReviewWindow::placeCover(const QString& kind, const QRect& rect) {
     if (!placing_ || exporting_) return;
+    if (recording::annotationKinds().contains(kind)) {
+        const bool click = kind == "step" || kind == "text";
+        auto mark = view_->drawing(kind, click ? rect.center() : rect.topLeft(), click ? rect.center() : rect.bottomRight());
+        if (kind == "text") editText(mark);
+        else submitAnnotation(mark);
+        return;
+    }
     const auto span = placing_->span;
     QJsonObject mask{{"kind", kind}, {"rect", QJsonArray{rect.x(), rect.y(), rect.width(), rect.height()}}, {"start", double(span.start)}, {"end", double(span.end)}};
     if (kind == "blur") mask["strength"] = 16;
@@ -2568,7 +2786,7 @@ void ReviewWindow::askUncovered(const QString& id, qint64 at) {
     auto without = edit_;
     uncoveredTag_ = nextRequestTag();
     without.revision = uncoveredTag_;
-    without.masks.erase(std::remove_if(without.masks.begin(), without.masks.end(), [&](const RecordingMask& m) { return m.id == id; }), without.masks.end());
+    without.masks.erase(std::remove_if(without.masks.begin(), without.masks.end(), [&](const RecordingMask& m) { return m.id == id || m.annotation(); }), without.masks.end());
     uncoveredAsked_ = std::pair<QString, qint64>(id, at);
     skimmer_->request(at, without, viewEdge());
 }
@@ -3004,9 +3222,18 @@ void ReviewWindow::refreshAll() {
 void ReviewWindow::refreshTools() {
     if (!select_) return;
     const bool idle = !exporting_;
+    // Keep the picker named. At narrow widths the four familiar tools
+    // collapse to their glyphs before the zoom labels or title can elide.
+    const bool compact = width() < Ui::scaled(960);
+    for (auto* button : {select_, cut_, redact_, blur_})
+        button->setToolButtonStyle(compact ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
     select_->setChecked(!placing_);
     redact_->setChecked(placing_ && placing_->kind == "solid");
     blur_->setChecked(placing_ && placing_->kind == "blur");
+    const bool drawing = placing_ && recording::annotationKinds().contains(placing_->kind);
+    annotate_->setChecked(drawing);
+    annotate_->setIcon(Ui::icon(drawing ? annotationGlyph(placing_->kind) : QStringLiteral("pen")));
+    for (auto* action : annotate_->menu()->actions()) action->setChecked(drawing && action->data().toString() == placing_->kind);
     cut_->setEnabled(idle && timeSelection_.has_value());
     cut_->setToolTip(timeSelection_ ? putgd::strings::record::review_window::cut_selected_time_c() : putgd::strings::record::review_window::select_a_time_range_on());
     undo_->setEnabled(idle && edit_.canUndo);
@@ -3570,6 +3797,7 @@ void ReviewWindow::resizeEvent(QResizeEvent* event) {
     refreshBanners();
     placeOverlayInset();
     refreshTools();
+    refreshNote();
 }
 void ReviewWindow::showEvent(QShowEvent* event) {
     QWidget::showEvent(event);
@@ -3665,7 +3893,13 @@ QJsonObject ReviewWindow::inspect() const {
     const double area = double(std::max(1, width())) * std::max(1, height());
     const QPoint timelineAt = timeline_->mapTo(this, QPoint());
     QJsonArray masks;
-    for (const auto& m : edit_.masks) masks.append(QJsonObject{{"id", m.id}, {"name", maskNames_->name(m)}, {"kind", m.kind}, {"start", double(m.start)}, {"end", double(m.end)}, {"lane", timeline_->coverLane(m.id)}, {"timeline", rect(timeline_->coverBarRect(m.id).translated(timelineAt))}});
+    for (const auto& m : edit_.masks) {
+        auto item = m.toJson();
+        item["name"] = maskNames_->name(m);
+        item["lane"] = timeline_->coverLane(m.id);
+        item["timeline"] = rect(timeline_->coverBarRect(m.id).translated(timelineAt));
+        masks.append(item);
+    }
     QJsonArray cuts;
     for (const auto& c : edit_.cuts) cuts.append(QJsonObject{{"id", c.id}, {"start", double(c.start)}, {"end", double(c.end)}, {"timeline", rect(timeline_->cutRect(c.id).translated(timelineAt))}});
     // The status lines as shown: each line's words, tone and its actions as drive() calls.
@@ -3766,7 +4000,7 @@ ReviewWindow::DriveResult ReviewWindow::drive(const QJsonObject& params) {
     // An edit-proposing action refused here (bad values, nothing selected, a
     // dialog open, an export running) is a change not applied: like a refused
     // gesture it cancels a waiting Upload (#1635 W2). The error code is kept.
-    static const QSet<QString> edits{"setIn", "setOut", "resetTrim", "addMask", "placeMask", "useSolidCover", "trimToLimit", "setMaskIn", "setMaskOut",
+    static const QSet<QString> edits{"placeAnnotation", "updateAnnotation", "setIn", "setOut", "resetTrim", "addMask", "placeMask", "useSolidCover", "trimToLimit", "setMaskIn", "setMaskOut",
         "strength", "removeMask", "cut", "adjustCut", "restoreCut", "undo", "redo", "setCoverEdge", "setCoverEdgeToPlayhead", "coverKind", "setTrim", "retimeCover", "setCutEdge"};
     if (!result.code.isEmpty() && edits.contains(params["action"].toString())) refuseChange(result.message);
     if (result.code.isEmpty() && proposalSeq_ != before) {
@@ -3898,6 +4132,37 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
         return done(setTrimAt(action == "setIn"));
     }
     if (action == "resetTrim") { stopPlayback(); propose(QJsonArray{QJsonObject{{"op", "resetTrim"}}}); return done(); }
+    if (action == "armAnnotation") {
+        const auto kind = params["kind"].toString();
+        if (!recording::annotationKinds().contains(kind)) return invalid(putgd::strings::record::annotation::invalid());
+        arm(kind);
+        return done();
+    }
+    if (action == "placeAnnotation" || action == "updateAnnotation") {
+        const bool add = action == "placeAnnotation";
+        const auto* selected = selectedMask();
+        const auto fields = params["annotation"].toObject();
+        if (fields.isEmpty() || (add ? !placing_ || !recording::annotationKinds().contains(placing_->kind)
+                                    : !selected || !selected->annotation()))
+            return invalid(putgd::strings::record::annotation::invalid());
+        QJsonObject object = add ? QJsonObject{{"kind", placing_->kind}, {"start", placing_->span.start}, {"end", placing_->span.end}}
+                                 : selected->toJson();
+        object.remove("id");
+        if (fields.contains("points")) object.remove("rect");
+        for (auto it = fields.begin(); it != fields.end(); ++it) {
+            if (it.key() == "kind" || it.key() == "id" || it.key() == "number" || it.key() == "start" || it.key() == "end")
+                return invalid(putgd::strings::record::annotation::invalid());
+            object[it.key()] = it.value();
+        }
+        RecordingMask mark;
+        if (!add) mark.id = selected->id;
+        if (const auto error = recording::parseMask(object, mark, options_.durationUs, options_.canvas)) return invalid(error.message);
+        if (mark.kind == "text") fitText(mark, options_.canvas);
+        stopPlayback();
+        view_->setDrawingStyle(mark);
+        submitAnnotation(mark);
+        return done();
+    }
     if (action == "addMask") {
         // X/B and a drawn box in one step: the cover spans the time selection
         // (whole frames) or the whole recording. Without a rect, the centred box Enter places.
@@ -3919,6 +4184,8 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
         return done();
     }
     if (action == "placeMask") {
+        if ((placing_ && recording::annotationKinds().contains(placing_->kind)) ||
+            (!placing_ && selectedMask() && selectedMask()->annotation())) return invalid(putgd::strings::record::annotation::invalid());
         // While a cover is armed: the box a pointer drag draws (one addMask). Otherwise
         // the selected cover's box, as a pointer drag or the frame's arrow keys set it.
         const auto r = params["rect"].toArray();
@@ -4061,7 +4328,7 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
             return done(setMaskAt(start, mask->id));
         } else {
             const auto kind = params["kind"].toString();
-            if (kind != "solid" && kind != "blur") return invalid(putgd::strings::record::review_window::coverkind_takes_kind_solid_blur());
+            if (mask->annotation() || (kind != "solid" && kind != "blur")) return invalid(putgd::strings::record::review_window::coverkind_takes_kind_solid_blur());
             if (mask->kind != kind) setCoverKind(mask->id, kind);
         }
         return done();
@@ -4327,11 +4594,12 @@ void ReviewWindow::refreshNote() {
     if (placing_) {
         const auto& span = placing_->span;
         // A blur's prompt carries its warning (Q13).
-        const auto what = placing_->kind == "solid" ? putgd::strings::record::review_window::draw_the_redaction() : putgd::strings::record::review_window::draw_the_blur_text_can();
+        const auto what = recording::annotationKinds().contains(placing_->kind) ? annotationLabel(placing_->kind) :
+                          placing_->kind == "solid" ? putgd::strings::record::review_window::draw_the_redaction() : putgd::strings::record::review_window::draw_the_blur_text_can();
         auto text = placing_->whole ? putgd::strings::record::review_window::place_whole_recording(what) : putgd::strings::record::review_window::place_span(what, durationText(span.start), durationText(span.end));
         if (!placeHint_.isEmpty()) text = placeHint_;
         placeBanner_->setText(waiting && loadingFrame_ ? putgd::strings::record::review_window::loading_the_frame_to_draw() : text);
-        placeBanner_->setGlyph(placing_->kind == "solid" ? QStringLiteral("redact") : QStringLiteral("blur"));
+        placeBanner_->setGlyph(annotationGlyph(placing_->kind));
     }
     const bool error = !frameError_->text().isEmpty();
     const bool showError = error && (!placing_ || waiting);
@@ -4341,7 +4609,7 @@ void ReviewWindow::refreshNote() {
     ViewerBanner* active = showError ? frameError_ : showPlace ? placeBanner_ : showNote ? toolNote_ : showBlur ? blurBanner_ : nullptr;
     toolNote_->setText(note);
     const int avail = toolMessages_ ? toolMessages_->width() - 2 * reviewSpace(Ui::Space::s) : 0;
-    const bool toViewer = active && avail > 0 && active->sizeHint().width() > avail;
+    const bool toViewer = active && active->sizeHint().width() > avail;
     dockToolBanners(toViewer);
     if (toolMessages_) {
         const bool inBar = active && !toViewer;
@@ -4577,6 +4845,18 @@ void ReviewWindow::hideEvent(QHideEvent* e) {
     QWidget::hideEvent(e);
 }
 bool ReviewWindow::eventFilter(QObject* watched, QEvent* event) {
+    if (textEntry_) {
+        if (watched == textEntry_ && event->type() == QEvent::KeyPress) {
+            const auto key = static_cast<QKeyEvent*>(event)->key();
+            if (key == Qt::Key_Escape || key == Qt::Key_Return || key == Qt::Key_Enter) {
+                finishText();
+                if (key == Qt::Key_Escape) cancelPlacement();
+                else view_->setFocus(Qt::OtherFocusReason);
+                return true;
+            }
+        }
+        if (event->type() == QEvent::MouseButtonPress && watched != textEntry_) finishText();
+    }
     // W5: a press on Save or Upload commits a typed time (P9, below); its
     // answer can come back before the release clicks the button, so that click
     // counts refusals from the press. A double-click's second press is part
@@ -4654,6 +4934,8 @@ void ReviewWindow::keyPressEvent(QKeyEvent* e) {
     // while one has focus, even a key it passed on (W17).
     const bool typing = textField(focusWidget());
     if (typing && e->key() != Qt::Key_Return && e->key() != Qt::Key_Enter) { QWidget::keyPressEvent(e); return; }
+    if (shift && e->key() == Qt::Key_L) { arm("line"); return; }
+    if (shift && e->key() == Qt::Key_N) { arm("step"); return; }
     // Q10: these act at the skimmed frame when a skim is present.
     static const QSet<int> takesSkim{Qt::Key_I, Qt::Key_O, Qt::Key_BracketLeft, Qt::Key_BracketRight, Qt::Key_L, Qt::Key_J,
         Qt::Key_Left, Qt::Key_Right, Qt::Key_Comma, Qt::Key_Period, Qt::Key_Up, Qt::Key_Down};
@@ -4680,6 +4962,12 @@ void ReviewWindow::keyPressEvent(QKeyEvent* e) {
         }
         break;
     case Qt::Key_C: if (plain) { cutSelection(); return; } break;
+    case Qt::Key_A: if (plain) { arm("arrow"); return; } break;
+    case Qt::Key_R: if (plain) { arm("rectangle"); return; } break;
+    case Qt::Key_E: if (plain) { arm("ellipse"); return; } break;
+    case Qt::Key_P: if (plain) { arm("pen"); return; } break;
+    case Qt::Key_H: if (plain) { arm("highlighter"); return; } break;
+    case Qt::Key_T: if (plain) { arm("text"); return; } break;
     case Qt::Key_X: if (plain) { arm("solid"); return; } break;
     case Qt::Key_B: if (plain) { arm("blur"); return; } break;
     // S skims, N snaps (on by default, remembered for the session).

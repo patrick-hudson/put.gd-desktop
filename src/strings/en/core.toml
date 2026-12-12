@@ -1124,8 +1124,12 @@ context = "Message text from src/core/RecordingModel.cpp."
 text = "Mask commands need a maskId"
 context = "Message text from src/core/RecordingModel.cpp."
 
+[core.recording_model.invalid_annotation]
+text = "Check the annotation’s shape, size, color and text."
+context = "A recording annotation has missing or invalid geometry or style."
+
 [core.recording_model.mask_kind_must_be_blur]
-text = "Mask kind must be blur or solid"
+text = "Choose a redaction, blur or drawing tool"
 context = "Message text from src/core/RecordingModel.cpp."
 
 [core.recording_model.mask_rect_must_lie_inside]
@@ -1248,7 +1252,7 @@ text = "Unknown recording target field"
 context = "Message text from src/core/RecordingModel.cpp."
 
 [core.recording_model.you_can_add_at_most]
-text = "You can add at most 64 covers"
+text = "You can add at most 64 covers and annotations in total"
 context = "Message text from src/core/RecordingModel.cpp."
 
 [core.recording_model.you_can_add_at_most_2]

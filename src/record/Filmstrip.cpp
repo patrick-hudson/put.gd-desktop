@@ -645,10 +645,7 @@ struct FrameSkimmer::Private final : QThread {
         sws_scale(scaler, frame->data, frame->linesize, 0, frame->height, scaled->data, scaled->linesize);
         QImage image(size, QImage::Format_RGB32);
         for (int y = 0; y < size.height(); ++y) std::memcpy(image.scanLine(y), scaled->data[0] + qint64(y) * scaled->linesize[0], size_t(size.width()) * 4);
-        for (const auto& mask : edit.masks) {
-            const auto active = [&](qint64 t) { return mask.start <= t && t < mask.end; };
-            if (active(frameUs) || active(requestedUs)) paintCoverPreview(image, mask, canvas.isEmpty() ? full : canvas);
-        }
+        paintReviewOverlays(image, edit, canvas.isEmpty() ? full : canvas, frameUs, requestedUs);
         out = image;
         return true;
     }

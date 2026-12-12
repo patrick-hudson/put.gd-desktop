@@ -13,6 +13,9 @@
 #include <functional>
 
 namespace putgd::editor {
+inline QList<QColor> annotationPalette() {
+ return {QColor(220,38,38),QColor(245,158,11),QColor(250,204,21),QColor(34,197,94),QColor(59,130,246),QColor(255,255,255),QColor(17,19,23)};
+}
 // One editable mark. All geometry is in source-image pixels, independent of
 // zoom, so redaction maps exactly through crop and display scaling.
 struct Shape {
