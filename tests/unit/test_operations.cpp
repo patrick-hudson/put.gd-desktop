@@ -116,7 +116,7 @@ private slots:
   // Upload completion affects consent, but the stored byte counts stay valid.
   op.items[0].uploadStatus="failed";QVERIFY(!journal.saveOperation(op));
   QCOMPARE(status()["state"].toString(),QString("done"));
-  run({{"action","scan"}});const auto oldTicket=status()["jobId"];
+  run({{"action","scan"}});const auto oldTicket=status().value("jobId").toString();QVERIFY(!oldTicket.isEmpty());
   op.items[0].uploadStatus="uploaded";QVERIFY(!journal.saveOperation(op));
   QCOMPARE(status()["state"].toString(),QString("stale"));
   QString denied;
@@ -158,7 +158,7 @@ private slots:
   run({{"action","scan"}});QCOMPARE(status()["missing"].toInt(),0);
   QCOMPARE(journal.list({}).total,1);QCOMPARE(provider->uploads.load(),0);
   // The old scan ticket cannot restore entries after a clear.
-  const auto ticket=status()["jobId"];
+  const auto ticket=status().value("jobId").toString();QVERIFY(!ticket.isEmpty());
   QVERIFY(!journal.clear());QVERIFY(!QFileInfo::exists(path));
   QCOMPARE(status()["state"].toString(),QString("stale"));
   QVERIFY(!status().contains("missing"));
