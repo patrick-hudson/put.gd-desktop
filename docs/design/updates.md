@@ -450,7 +450,7 @@ because FUSE mounts don't work inside `bwrap`. AppImageLauncher's updater uses t
 | `putgd-cli --send-version-count BODY` | The child mode behind the [anonymous version count](version-count.md): one POST of BODY, one JSON line. `update.status` reports the count's state as `versionCount` |
 
 `PUTGD_UPDATE_FEED_URL` replaces `https://app.put.gd/update/v1/` for tests and the lab;
-`PUTGD_UPDATE_RELEASE_URL` replaces `https://github.com/patrick-hudson/put.gd-desktop/releases/download/`
+`PUTGD_UPDATE_RELEASE_URL` replaces the selected GitHub release download prefix
 and `PUTGD_UPDATE_MIRROR_URL` replaces `https://pkg.put.gd/releases/` for the install. Each must
 be `https`, or `http` on a loopback address. In test builds (`PUTGD_TESTING_HOOKS`,
 `BUILD_TESTING=ON` with an empty `PUTGD_RELEASE_TAG`), `PUTGD_UPDATE_SYSTEM_ROOT` prefixes
@@ -498,7 +498,23 @@ the app.put.gd copy within about a minute of each release.
   nightly feed only nightlies. The tag must be `v` + version. Any other `schema` is
   rejected, and so is a feed over 256 KiB.
 - **Download link:** an asset whose `url` isn't the GitHub release download for that
-  tag and name is replaced by `https://app.put.gd/dl/<channel>/<target>`.
+  tag and filename under either `patrick-hudson/put.gd-desktop` or
+  `putgd/put.gd-desktop` falls back to `https://app.put.gd/dl/<channel>/<target>`.
+  The installer requires an exact match. A release notes link alone cannot authorize a download.
+
+### Repository transfer (#2553)
+
+Older clients check the original asset URL before following a redirect. Keep the original
+owner in v1 asset URLs on both channels, even after GitHub lists the new owner. Leave
+the website's direct downloads and the feed's release notes canonical. Preserve the
+original repository redirect for clients that skip the compatibility release.
+
+Updated clients select `putgd` when the asset matches the organization's exact release
+download or when `notesUrl` exactly matches
+`https://github.com/putgd/put.gd-desktop/releases/tag/<tag>`. They construct links
+from the selected repository, validated tag and filename. This also selects the GitHub
+source for `SHA256SUMS` and the full download fallback. The mirror, channel keys and
+signature checks stay the same.
 
 ## Builds and packages
 
