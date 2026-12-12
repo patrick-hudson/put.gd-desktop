@@ -3450,7 +3450,7 @@ private:QString name_;
 }
 QIcon icon(const QString& name){
  // The brand mark keeps its own colours in every scheme.
- if(name=="brand")return icon(name,Theme::brandAccent());
+ if(name=="brand")return icon(name,Theme::brandGold());
  return QIcon(new ThemedIcon(name));
 }
 QIcon icon(const QString& name,const QColor& color,int percent,int recording){

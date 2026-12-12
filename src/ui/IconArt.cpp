@@ -8,17 +8,20 @@
 
 namespace putgd::IconArt {
 namespace {
-QPainterPath arrow() {
+// The upward arrow is open to the foot of the P. Keep the same silhouette
+// in the launcher and panel, with a wider diagonal opening at 16 px.
+QPainterPath brandMark(bool tiny=false) {
  QPainterPath p;
- p.moveTo(12,2);p.lineTo(20,10);p.lineTo(15,10);p.lineTo(15,16);
- p.lineTo(9,16);p.lineTo(9,10);p.lineTo(4,10);p.closeSubpath();
- return p;
-}
-QPainterPath tray() {
- QPainterPath p;
- p.moveTo(2,13);p.lineTo(6,13);p.lineTo(6,18);p.quadTo(6,19,7,19);
- p.lineTo(17,19);p.quadTo(18,19,18,18);p.lineTo(18,13);p.lineTo(22,13);
- p.lineTo(22,18);p.quadTo(22,23,17,23);p.lineTo(7,23);p.quadTo(2,23,2,18);p.closeSubpath();
+ p.moveTo(3,23);p.lineTo(3,9);p.quadTo(3,2,10,2);p.lineTo(21,2);
+ p.lineTo(21,12);p.quadTo(21,19,14,19);p.lineTo(11,19);
+ if(tiny){
+  p.lineTo(11,16);p.lineTo(14.5,12.5);p.lineTo(14.5,15);p.lineTo(18,15);
+  p.lineTo(18,6);p.lineTo(7.5,6);p.lineTo(7.5,9);p.lineTo(10.5,9);p.lineTo(7.5,12);
+ }else{
+  p.lineTo(11,15);p.lineTo(14,12);p.lineTo(14,15);p.lineTo(17,15);
+  p.lineTo(17,6);p.lineTo(8,6);p.lineTo(8,9);p.lineTo(11,9);p.lineTo(7.5,12.5);
+ }
+ p.lineTo(7.5,18.5);p.closeSubpath();
  return p;
 }
 QPainterPath disc(qreal x,qreal y,qreal radius) {QPainterPath p;p.addEllipse(QPointF(x,y),radius,radius);return p;}
@@ -110,14 +113,19 @@ QPainterPath treeSilhouette() {
  stand.lineTo(17.5,21);stand.quadTo(17.5,23.25,15.25,23.25);stand.lineTo(8.75,23.25);stand.quadTo(6.5,23.25,6.5,21);stand.closeSubpath();
  return tree.united(star).united(stand);
 }
-const QPainterPath& glyphOutline(TrayGlyph glyph) {
- static const QPainterPath mark=arrow().united(tray()),bird=turkeySilhouette(),fir=treeSilhouette();
- return glyph==TrayGlyph::Turkey?bird:glyph==TrayGlyph::Tree?fir:mark;
+const QPainterPath& glyphOutline(TrayGlyph glyph,bool tiny=false,bool badged=false) {
+ static const QPainterPath mark=brandMark(),bird=turkeySilhouette(),fir=treeSilhouette();
+ // Tuck the mark below the recording/error disc so the arrow still has a tip.
+ static const QPainterPath compact=QTransform(.75,0,0,.75,-.75,6).map(mark);
+ static const QPainterPath tinyMark=brandMark(true);
+ if(glyph==TrayGlyph::Turkey)return bird;
+ if(glyph==TrayGlyph::Tree)return fir;
+ if(badged)return compact;
+ return tiny?tinyMark:mark;
 }
-const QPainterPath& glyphShape(TrayGlyph glyph,bool small=false) {
+const QPainterPath& turkeyShape(bool small) {
  static const QPainterPath bird=glyphOutline(TrayGlyph::Turkey).subtracted(turkeyDetails()),tinyBird=smallTurkey(false).subtracted(smallTurkey(true));
- if(small&&glyph==TrayGlyph::Turkey)return tinyBird;
- return glyph==TrayGlyph::Turkey?bird:glyphOutline(glyph);
+ return small?tinyBird:bird;
 }
 QImage canvas(int scale) {
  QImage result(24*scale,24*scale,QImage::Format_ARGB32);
@@ -133,7 +141,10 @@ QImage liftTrayAtSize(const TrayIcon& icon,int pixels) {
  const auto& light=Theme::trayTints(true);const auto& tints=Theme::trayTints(color==light.idle||color==light.capture||color==light.process||color==light.upload||color==light.error);
  const bool failed=percent==-2;
  const auto glyph=failed?tints.error:color;
- const auto shown=failed||recording?TrayGlyph::Mark:icon.glyph;const bool small=pixels==16&&shown==TrayGlyph::Turkey;const auto& shape=glyphShape(shown,small);
+ const auto shown=failed||recording?TrayGlyph::Mark:icon.glyph;
+ const bool small=pixels==16&&shown==TrayGlyph::Turkey;
+ const auto& outline=glyphOutline(shown,pixels==16,failed||recording);
+ const auto& shape=shown==TrayGlyph::Turkey?turkeyShape(small):outline;
  if(percent<0) p.fillPath(shape,glyph);
  else {
   p.fillPath(shape,glyph);
@@ -147,7 +158,7 @@ QImage liftTrayAtSize(const TrayIcon& icon,int pixels) {
  }
  // Thinner on the seasonal art, whose feathers and gap the full contour would close.
  p.setPen(QPen(Theme::trayOutline(),shown==TrayGlyph::Mark?0.65:0.45,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
- p.setBrush(Qt::NoBrush);if(!small)p.drawPath(glyphOutline(shown));
+ p.setBrush(Qt::NoBrush);if(!small)p.drawPath(outline);
  // The done badge: bottom-right, so the seasonal glyph's head or star stays whole,
  // a disc in the upload tint with a check cut out of it.
  if(icon.done){
@@ -171,9 +182,15 @@ QImage liftTrayAtSize(const TrayIcon& icon,int pixels) {
 }
 QImage liftApp(const QColor& color,int scale) {
  auto image=canvas(scale);QPainter p(&image);p.setRenderHint(QPainter::Antialiasing);
- p.setPen(Qt::NoPen);p.setBrush(Theme::brandTile());p.drawPath(Ui::roundedPath(QRectF(0,0,24,24),5));
- p.translate(2.4,2);p.scale(0.8,0.8);
- p.fillPath(tray(),Theme::brandTray());p.fillPath(arrow(),color);
+ p.setPen(Qt::NoPen);p.setBrush(Theme::brandTile());p.drawPath(Ui::roundedPath(QRectF(0,0,24,24),5.5,Ui::AllCorners,0));
+ p.translate(2.4,2.4);p.scale(0.8,0.8);
+ p.fillPath(glyphOutline(TrayGlyph::Mark),color);
+ QPainterPath fold;
+ fold.moveTo(3,12.5);fold.lineTo(7.5,12.5);fold.lineTo(3,17);fold.closeSubpath();
+ p.fillPath(fold,Theme::brandFold());
+ QPainterPath ribbon;
+ ribbon.moveTo(3,23);ribbon.lineTo(3,17);ribbon.lineTo(7.5,12.5);ribbon.lineTo(7.5,18.5);ribbon.closeSubpath();
+ p.fillPath(ribbon,Theme::brandRibbon());
  return image;
 }
 QImage symbol(const QString& name,const QColor& color,int scale,const QColor& secondaryColor) {
