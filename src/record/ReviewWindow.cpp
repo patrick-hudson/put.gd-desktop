@@ -2695,7 +2695,12 @@ void ReviewWindow::editText(RecordingMask mark) {
     const auto size = QSize(Ui::scaled(280), field->sizeHint().height()).boundedTo(view_->size());
     field->setGeometry(std::clamp(pos.x(), 0, view_->width() - size.width()),
                        std::clamp(pos.y(), 0, view_->height() - size.height()), size.width(), size.height());
-    connect(field, &QLineEdit::editingFinished, this, [this, field] { if (textEntry_ == field) finishText(); });
+    // A mouse press takes focus before the widget sees the click. Let the
+    // press below finish the label and consume it on the picture. A context
+    // menu temporarily owns focus while it edits this same field.
+    connect(field, &QLineEdit::editingFinished, this, [this, field] {
+        if (textEntry_ == field && !QApplication::activePopupWidget()) finishText();
+    }, Qt::QueuedConnection);
     field->show();
     field->setFocus(Qt::OtherFocusReason);
 }
@@ -4883,7 +4888,13 @@ bool ReviewWindow::eventFilter(QObject* watched, QEvent* event) {
                 return true;
             }
         }
-        if (event->type() == QEvent::MouseButtonPress && watched != textEntry_) finishText();
+        if (event->type() == QEvent::MouseButtonPress && watched != textEntry_) {
+            auto* target = qobject_cast<QWidget*>(watched);
+            if (target && target->window() == this && !textEntry_->isAncestorOf(target)) {
+                finishText();
+                if (target == view_) return true;
+            }
+        }
     }
     // W5: a press on Save or Upload commits a typed time (P9, below); its
     // answer can come back before the release clicks the button, so that click

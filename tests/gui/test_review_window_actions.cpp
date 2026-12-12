@@ -167,6 +167,16 @@ private slots:
         field->setText("unwanted");
         QTest::keyClick(field, Qt::Key_Escape);
         QCOMPARE(edits.size(), 1);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        button->click();
+        field = view->findChild<QLineEdit*>("annotationText");
+        QVERIFY(field && field->isVisible());
+        QTest::mouseClick(field, Qt::LeftButton);
+        QVERIFY(field->isVisible());
+        QTest::mouseClick(view, Qt::LeftButton, {}, view->imageRect().topLeft() + QPoint(12, 12));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!view->findChild<QLineEdit*>("annotationText"));
+        QCOMPARE(edits.size(), 1);
         QPointer<QSpinBox> size = window.findChild<QSpinBox*>("annotationSize");
         QVERIFY(size);
         size->stepUp();

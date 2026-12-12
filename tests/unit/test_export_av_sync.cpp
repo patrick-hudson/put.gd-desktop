@@ -722,7 +722,13 @@ private slots:
         const auto writtenSixty = plainclip::write(sixty_, 60, 150);
         QVERIFY2(!writtenSixty, qPrintable(writtenSixty.message));
     }
+    void drawingEdgesAtFractionalTrimAndCut_data() {
+        QTest::addColumn<bool>("animation");
+        QTest::newRow("30 fps trim") << false;
+        QTest::newRow("15 fps seam") << true;
+    }
     void drawingEdgesAtFractionalTrimAndCut() {
+        QFETCH(bool, animation);
         ExportRequest req;
         req.input = cut_;
         req.output = dir_.filePath("drawing-edges.mp4");
@@ -735,6 +741,20 @@ private slots:
         req.edit.cuts = {{"join", 66667, 1033333}};
         req.edit.masks.append({"privacy", "solid", cutclip::spanningMask, 0, cutclip::durationUs});
         putgd::RecordingMask mark{"red", "highlighter", cutclip::spanningMask, 1033333, 1066667};
+        int markedTick = 1;
+        if (animation) {
+            // An odd 31 source frames round down to 15 GIF frames. Tick
+            // 15 is already post-cut even though only 1 s has elapsed.
+            req.output = dir_.filePath("drawing-edges.gif");
+            req.config.format = "gif";
+            req.config.codec.clear();
+            req.edit.trimStart = 0;
+            req.edit.trimEnd = 3000000;
+            req.edit.cuts = {{"join", 1033333, 2000000}};
+            mark.start = 2000000;
+            mark.end = 2066667;
+            markedTick = 15;
+        }
         mark.mark.color = "#ff0000";
         req.edit.masks.append(mark);
         ExportResult result;
@@ -745,9 +765,9 @@ private slots:
         cutclip::Decoded decoded;
         const auto failure = cutclip::analyse(req.output, decoded);
         QVERIFY2(failure.isEmpty(), qPrintable(failure));
-        QVERIFY(decoded.frames.size() >= 3);
+        QVERIFY(decoded.frames.size() > markedTick + 1);
         for (qsizetype i = 0; i < decoded.frames.size(); ++i)
-            QCOMPARE(decoded.frames[i].coveredV > 155, i == 1);
+            QCOMPARE(decoded.frames[i].coveredV > 155, i == markedTick);
     }
     void annotationsAfterPrivacy_data() {
         QTest::addColumn<QString>("format");
