@@ -64,6 +64,39 @@ class EditorWindowTest:public QObject {
  Q_OBJECT
  static QImage canvasImage(){QImage image(400,260,QImage::Format_RGB32);image.fill(QColor("#20242c"));return image;}
 private slots:
+ void photoStylesOnlyAffectNewMarks(){
+  EditDocument doc(canvasImage());EditorWindow window(doc);
+  window.setAnnotationDefaults({{"step",QJsonObject{{"color","#228844"},{"size",52}}},
+                                {"arrow",QJsonObject{{"color","#0066cc"},{"size",7}}},
+                                {"blur",QJsonObject{{"size",24},{"pixelate",true}}}});
+  window.selectTool(Tool::Step);
+  QVERIFY(window.canvas().placeMark());
+  QCOMPARE(doc.shapes().last().number,1);
+  QCOMPARE(doc.shapes().last().rect.width(),52);
+  QCOMPARE(doc.shapes().last().color,QColor("#228844"));
+  const auto first=doc.render();
+  window.selectTool(Tool::Arrow);
+  QCOMPARE(doc.render(),first);
+  QVERIFY(window.canvas().placeMark());
+  QCOMPARE(doc.shapes().last().width,7);
+  QCOMPARE(doc.shapes().last().color,QColor("#0066cc"));
+  const auto both=doc.render();
+  QVERIFY(doc.undo());QCOMPARE(doc.render(),first);
+  QVERIFY(doc.redo());QCOMPARE(doc.render(),both);
+  window.selectTool(Tool::Step);
+  QVERIFY(window.canvas().placeMark());
+  QCOMPARE(doc.shapes().last().number,2);
+  window.selectTool(Tool::Blur);
+  QVERIFY(window.canvas().placeMark());
+  QVERIFY(doc.shapes().last().pixelate);
+  QCOMPARE(doc.shapes().last().strength,24);
+  QString code,message;
+  const QJsonObject arrow{{"kind","arrow"},{"from",QJsonArray{20,30}},{"to",QJsonArray{90,60}},{"color","#ffffff"}};
+  window.applyCommands({QJsonObject{{"op","add"},{"shape",arrow}}},code,message);
+  QVERIFY2(code.isEmpty(),qPrintable(message));
+  QCOMPARE(doc.shapes().last().color,QColor(Qt::white));
+  QCOMPARE(doc.shapes().last().width,7);
+ }
  // #2117: the wheel over a toolbar control changes nothing: not its value, and not the canvas
  // beside it, which pans and zooms only under the pointer.
  void toolbarControlsIgnoreTheWheel(){

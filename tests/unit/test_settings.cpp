@@ -30,6 +30,44 @@ class SettingsContract final : public QObject {
         return file.readAll();
     }
 private slots:
+    void independentAnnotationDefaults() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("config.json");
+        putgd::SettingsService service(path);
+        QVERIFY(service.save(putgd::SettingsService::defaults(), {}));
+        QVERIFY(service.snapshot().annotationDefaults.isEmpty());
+        const auto patch = [&](const QString& key, const QJsonValue& profile) {
+            return service.patch({{"preferences", QJsonObject{{"annotationDefaults", QJsonObject{{key, profile}}}}}}, service.revision());
+        };
+        const auto get = [&](const QString& key) { return service.snapshot().annotationDefaults.value(key).toObject(); };
+        const QJsonObject photo{{"step", QJsonObject{{"color", "#228844"}, {"size", 52}}},
+                                {"arrow", QJsonObject{{"color", "#0066cc"}, {"size", 7}}},
+                                {"blur", QJsonObject{{"pixelate", true}}}, {"text", QJsonObject{{"font", "Serif"}}}};
+        QVERIFY(patch("photo", photo));
+        QVERIFY(patch("video", "mirror"));
+        const auto copied = get("video");
+        QCOMPARE(copied["step"], photo["step"]);
+        QCOMPARE(copied["arrow"], photo["arrow"]);
+        QCOMPARE(copied["blur"].toObject(), QJsonObject({{"size", 12}}));
+        QVERIFY(!copied["text"].toObject().contains("font"));
+        QVERIFY(patch("video", QJsonObject{{"step", QJsonObject{{"size", 64}}}}));
+        QCOMPARE(get("photo"), photo);
+        QVERIFY(patch("photo", "mirror"));
+        QCOMPARE(get("photo")["step"].toObject()["size"].toInt(), 64);
+        QCOMPARE(get("photo")["text"].toObject()["font"].toString(), QString("Serif"));
+        QVERIFY(get("photo")["blur"].toObject()["pixelate"].toBool());
+        const auto saved = service.snapshot().annotationDefaults;
+        for (const auto& bad : QList<QJsonObject>{
+                 {{"redact", QJsonObject{{"color", "#ffffff"}}}}, {{"step", QJsonObject{{"size", 15}}}},
+                 {{"arrow", QJsonObject{{"size", 1.5}}}}, {{"pen", QJsonObject{{"color", "#ff000080"}}}},
+                 {{"highlighter", QJsonObject{{"size", 4}}}}, {{"blur", QJsonObject{{"pixelate", true}}}},
+                 {{"text", QJsonObject{{"font", "Serif"}}}}, {{"text", QJsonObject{{"size", 201}}}}})
+            QCOMPARE(patch("video", bad).error.code, QString("config_invalid"));
+        QCOMPARE(putgd::SettingsService(path).snapshot().annotationDefaults, saved);
+        QVERIFY(patch("video", "reset"));
+        QVERIFY(get("video").isEmpty());
+        QCOMPARE(get("photo"), saved["photo"].toObject());
+    }
  // Every surface writes a hotkey through hotkeyText: Shift with a digit or symbol keeps
  // the unshifted key (Ctrl+Shift+1), the form the recorder stores (#504), never Ctrl+!.
  void hotkeyTextKeepsShiftAndTheUnshiftedKey_data() {

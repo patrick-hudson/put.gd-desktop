@@ -936,6 +936,7 @@ void RecordSession::openReview() {
     delete review_;
     ReviewWindow::Options options;
     options.workingClip = workingClip_;
+    options.annotationDefaults = reviewOptions_["annotationDefaults"].toObject();
     options.destination = reviewOptions_["destination"].toString();
     options.sharingMode = reviewOptions_["sharingMode"].toString();
     options.links = reviewOptions_["links"].toBool(false);

@@ -1,4 +1,6 @@
 #include "EditorWindow.h"
+#include "core/AnnotationDefaults.h"
+#include <QSignalBlocker>
 #include "core/StringsList.h"
 #include "core/DestinationRules.h"
 #include "FileDialog.h"
@@ -431,7 +433,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
   if(const auto* shape=doc_.find(canvas_->selected())){
    if(shape->kind==editor::Shape::Kind::Highlight)highlightColor_=shape->color;else if(shape->kind!=editor::Shape::Kind::Redact&&shape->kind!=editor::Shape::Kind::Blur)annotationColor_=shape->color;
    width_->blockSignals(true);textSize_->blockSignals(true);font_->blockSignals(true);strength_->blockSignals(true);
-   width_->setCurrentIndex(std::max(0,width_->findData(shape->width)));textSize_->setValue(shape->fontPixels);strength_->setValue(shape->strength);strengthValue_->setValue(shape->strength);
+   showWidth(shape->width);textSize_->setValue(shape->fontPixels);strength_->setValue(shape->strength);strengthValue_->setValue(shape->strength);
    if(shape->kind==editor::Shape::Kind::Blur)(shape->pixelate?pixelateStyle_:blurStyle_)->setChecked(true);
    if(shape->kind==editor::Shape::Kind::Step)stepPixels_=shape->rect.width();
    if(shape->kind==editor::Shape::Kind::Text)font_->setCurrentFont(shape->fontFamily.isEmpty()?QFont():QFont(shape->fontFamily));
@@ -525,9 +527,41 @@ void EditorWindow::syncCaptureStyle(){
   styleSize_->setText(text);
  }
 }
+void EditorWindow::showWidth(int pixels){
+ if(width_->findData(pixels)<0)width_->addItem(QString::number(pixels)+" "+strings::editor::editor_window::px_unit(),pixels);
+ width_->setCurrentIndex(width_->findData(pixels));
+}
 void EditorWindow::selectTool(Tool tool){
  if(auto* button=toolButtons_.value(int(tool)))button->setChecked(true);
- canvas_->setTool(tool);syncStyle(false);refresh();canvas_->setFocus();
+ canvas_->setTool(tool);
+ const auto key=tool==Tool::Highlight?QStringLiteral("highlighter"):toolNames.value(int(tool));
+ if(!canvas_->selected()&&!annotationDefaults_.isEmpty()&&annotationDefaults::tools.contains(key)){
+  const auto fields=annotationDefaults_[key].toObject();
+  const auto size=fields["size"].toInt(annotationDefaults::initialSize(key,false));
+  editor::ToolStyle style;
+  style.color=QColor(fields["color"].toString(annotationDefaults::initialColor(key)));
+  style.fontFamily=fields["font"].toString();
+  style.pixelate=fields["pixelate"].toBool();
+  if(tool==Tool::Text)style.fontPixels=size;
+  else if(tool==Tool::Blur)style.strength=size;
+  else if(tool==Tool::Step)style.stepPixels=size;
+  else style.width=size;
+  style=sessionStyles_.value(int(tool),style);
+  const QSignalBlocker width(width_),text(textSize_),font(font_),radius(strength_),value(strengthValue_);
+  if(tool==Tool::Highlight)highlightColor_=style.color;
+  else if(tool==Tool::Blur){
+   strength_->setValue(style.strength);strengthValue_->setValue(style.strength);
+   (style.pixelate?pixelateStyle_:blurStyle_)->setChecked(true);
+  }else{
+   annotationColor_=style.color;
+   if(tool==Tool::Step)stepPixels_=style.stepPixels;
+   else if(tool==Tool::Text){
+    textSize_->setValue(style.fontPixels);
+    font_->setCurrentFont(style.fontFamily.isEmpty()?QFont():QFont(style.fontFamily));
+   }else showWidth(style.width);
+  }
+ }
+ syncStyle(false);refresh();canvas_->setFocus();
 }
 
 QToolButton* EditorWindow::makeSwatch(const QColor& color){
@@ -709,6 +743,7 @@ void EditorWindow::syncStyle(bool applyToSelection){
  const bool highlight=canvas_->tool()==Tool::Highlight||(shape&&shape->kind==editor::Shape::Kind::Highlight);
  style.color=highlight?highlightColor_:annotationColor_;style.width=width_->currentData().toInt();style.fontPixels=textSize_->value();style.fontFamily=font_->currentFont().family();style.strength=strength_->value();style.pixelate=pixelateStyle_->isChecked();style.stepPixels=stepPixels_;
  if(shape&&shape->kind==editor::Shape::Kind::Redact)style.color=Qt::black;
+ if(applyToSelection&&!annotationDefaults_.isEmpty())sessionStyles_.insert(int(canvas_->tool()),style);
  canvas_->setStyle(style);if(applyToSelection)canvas_->applyStyleToSelection();
  // An exclusive group cannot uncheck everything, which a color off the palette needs.
  swatchGroup_->setExclusive(false);
@@ -1445,7 +1480,7 @@ bool EditorWindow::parseRedactText(const QJsonObject& entry,QStringList& categor
 QJsonObject EditorWindow::applyCommands(const QJsonArray& commands,QString& code,QString& message){
  if(doc_.inGesture()){code="editor_busy";message=putgd::strings::editor::editor_window::a_mark_is_being_dragged();return {};}
  QJsonArray created;
- if(!editor::Commands::apply(doc_,commands,created,code,message))return {};
+ if(!editor::Commands::apply(doc_,commands,created,code,message,annotationDefaults_))return {};
  documentEdited();
  return {{"created",created},{"state",editor::Commands::state(doc_)}};
 }

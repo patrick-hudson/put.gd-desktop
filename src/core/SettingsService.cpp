@@ -1,5 +1,6 @@
 #include "core/ByteSize.h"
 #include "SettingsService.h"
+#include "AnnotationDefaults.h"
 #include "Log.h"
 #include <QCryptographicHash>
 #include <QDir>
@@ -36,6 +37,23 @@ QJsonObject overlay(const QJsonObject& original, const QJsonObject& patch) {
         if (i.value().isObject()) result[i.key()] = overlay(result[i.key()].toObject(), i.value().toObject());
         else result[i.key()] = i.value();
     }
+    return result;
+}
+// The patch API accepts a one-shot action in place of a single editor profile.
+// Only resolved values enter the saved document, just like the Settings controls.
+QJsonObject applyPatch(const QJsonObject& original, const QJsonObject& patch) {
+    auto result = overlay(original, patch);
+    const auto actions = patch["preferences"].toObject()["annotationDefaults"].toObject();
+    if (actions.size() != 1) return result;
+    const auto editor = actions.begin().key();
+    if (editor != "photo" && editor != "video") return result;
+    auto profiles = original["preferences"].toObject()["annotationDefaults"].toObject();
+    if (actions[editor] == "reset") profiles.remove(editor);
+    else if (actions[editor] == "mirror") annotationDefaults::mirror(profiles, editor == "video");
+    else return result;
+    auto preferences = result["preferences"].toObject();
+    preferences["annotationDefaults"] = profiles;
+    result["preferences"] = preferences;
     return result;
 }
 struct LoadedSettings { QJsonObject candidate; QString revision; Error error; };
@@ -187,7 +205,7 @@ Result SettingsService::save(const QJsonObject& candidate,const QString& expecte
     auto loaded=loadValidated(path_,storedValidator_,credentialValidator_);auto result=acceptLoaded(loaded.candidate,loaded.revision,loaded.error,++sequence_);result.written=true;return result;
 }
 Result SettingsService::patch(const QJsonObject& patchObject, const QString& expectedRevision) {
-    return save(overlay(document(), patchObject), expectedRevision);
+    return save(applyPatch(document(), patchObject), expectedRevision);
 }
 Error SettingsService::validateDocument(const QJsonObject& candidate) const {
     if (auto error = Settings::validate(candidate, storedValidator_ ? storedValidator_ : validator_, credentialValidator_, true)) return error;
@@ -214,6 +232,6 @@ void SettingsService::asyncLoad(const QJsonObject& candidate,const QString& expe
 }
 void SettingsService::reloadAsync(std::function<void(Result)> callback) {asyncLoad({}, {},false,std::move(callback));}
 void SettingsService::saveAsync(const QJsonObject& candidate,const QString& expected,std::function<void(Result)> callback) {asyncLoad(candidate,expected,true,std::move(callback));}
-void SettingsService::patchAsync(const QJsonObject& patch,const QString& expected,std::function<void(Result)> callback) {saveAsync(overlay(document(),patch),expected,std::move(callback));}
+void SettingsService::patchAsync(const QJsonObject& patch,const QString& expected,std::function<void(Result)> callback) {saveAsync(applyPatch(document(),patch),expected,std::move(callback));}
 
 }

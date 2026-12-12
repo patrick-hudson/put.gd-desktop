@@ -111,6 +111,7 @@ public:
  static constexpr int maximumTextCopies=4;
  EditorJob(QString stagingRoot,QString helperPath={},int startupTimeoutMs=20000,int finalizeTimeoutMs=120000,int commandTimeoutMs=8000);
  // Custom colors the editor offers as quick picks; it reports them back.
+ EditorJob& withAnnotationDefaults(QJsonObject defaults){annotationDefaults_=std::move(defaults);return *this;}
  EditorJob& withRecentColors(QStringList colors){recentColors_=std::move(colors);return *this;}
  // An existing image can be edited and saved without a submission output.
  EditorJob& withSubmissionError(Error error){submissionError_=std::move(error);return *this;}
@@ -172,6 +173,7 @@ public:
 private:
  EditorResult supervise(const std::function<bool(QFile&)>& stage,const QString& destination,qint64 outputBytes,const std::shared_ptr<EditorSession>&) const;
  CaptureStyle style_;bool styleStart_=false;qint64 styleMaxPixels_=admissionPixels;
+ QJsonObject annotationDefaults_;
  QString root_,helperPath_,appearance_=QStringLiteral("dark"),textEngine_,textModelDirectory_;QStringList recentColors_,textLanguages_,redactTerms_,redactPatterns_;
  bool allCores_=false;
  Error submissionError_;

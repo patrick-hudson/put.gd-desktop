@@ -135,6 +135,29 @@ private slots:
     }
     void cleanupTestCase() { Ui::WindowHeader::setCustomFrameOverride(0); }
 
+    void videoStylesSeedDrawingAndAllowExplicitOverrides() {
+        auto start = options();
+        start.annotationDefaults = {{"step", QJsonObject{{"size", 48}, {"color", "#009933"}}},
+                                    {"arrow", QJsonObject{{"size", 7}, {"color", "#0066cc"}}}};
+        ReviewWindow window(start, config());
+        auto* view = window.findChild<FrameView*>();
+        QVERIFY(view);
+        const auto step = view->drawing("step", {50, 50}, {50, 50});
+        QCOMPARE(step.rect.width(), 48);
+        QCOMPARE(step.mark.color, QString("#009933"));
+        QCOMPARE(step.mark.number, 1);
+        const auto arrow = view->drawing("arrow", {10, 10}, {80, 60});
+        QCOMPARE(arrow.mark.color, QString("#0066cc"));
+        QCOMPARE(arrow.mark.size, 7);
+        QSignalSpy edits(&window, &ReviewWindow::editProposed);
+        QVERIFY(window.drive({{"action", "armAnnotation"}, {"kind", "arrow"}}).code.isEmpty());
+        const QJsonObject fields{{"points", QJsonArray{QJsonArray{10, 10}, QJsonArray{80, 60}}}, {"color", "#ffffff"}};
+        QVERIFY(window.drive({{"action", "placeAnnotation"}, {"annotation", fields}}).code.isEmpty());
+        QCOMPARE(edits.size(), 1);
+        const auto mask = proposed(edits)["mask"].toObject();
+        QCOMPARE(mask["color"].toString(), QString("#ffffff"));
+        QCOMPARE(mask["size"].toInt(), 7);
+    }
     void annotationHistoryAndValidation() {
         RecordingEdit edit;
         RecordingEditHistory history;

@@ -1,4 +1,5 @@
 #include "Annotation.h"
+#include "core/AnnotationDefaults.h"
 #include "ReviewWindow.h"
 #include "core/StringsList.h"
 #include "ClipExporter.h"
@@ -1451,6 +1452,18 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     banners->addWidget(statusRow_);
     bannerArea->hide();
     view_ = new FrameView(this, maskNames_);
+    if (!annotationDefaults::validEditor(options_.annotationDefaults, true)) options_.annotationDefaults = {};
+    for (const auto& kind : recording::annotationKinds()) {
+        const auto fields = options_.annotationDefaults[kind].toObject();
+        if (fields.isEmpty()) continue;
+        RecordingMask style;
+        style.kind = kind;
+        style.mark.color = fields["color"].toString(annotationDefaults::initialColor(kind));
+        const int size = fields["size"].toInt(annotationDefaults::initialSize(kind, true));
+        if (kind == "step") style.rect = QRect(0, 0, size, size);
+        else style.mark.size = size;
+        view_->setDrawingStyle(style);
+    }
     view_->setObjectName("frame");
     view_->setContentsMargins(reviewSpace(Ui::Space::m), reviewSpace(Ui::Space::xs), reviewSpace(Ui::Space::m), reviewSpace(Ui::Space::xs));
     view_->setCanvas(options.canvas);
@@ -2605,7 +2618,7 @@ void ReviewWindow::retimeCover(const QString& id, qint64 start, qint64 end) {
 }
 // The panel's Redact | Blur choice for a selected cover.
 void ReviewWindow::setCoverKind(const QString& id, const QString& kind) {
-    updateCover(id, [&](QJsonObject& mask) { mask["kind"] = kind; if (kind == "blur" && !mask.contains("strength")) mask["strength"] = 16; });
+    updateCover(id, [&](QJsonObject& mask) { mask["kind"] = kind; if (kind == "blur" && !mask.contains("strength")) mask["strength"] = options_.annotationDefaults["blur"].toObject()["size"].toInt(16); });
 }
 // The Edits toggle: Band 2 Left Pillar-Rail (0 px timeline shift).
 void ReviewWindow::setPanelOpen(bool open) {
@@ -2782,7 +2795,7 @@ void ReviewWindow::placeCover(const QString& kind, const QRect& rect) {
     }
     const auto span = placing_->span;
     QJsonObject mask{{"kind", kind}, {"rect", QJsonArray{rect.x(), rect.y(), rect.width(), rect.height()}}, {"start", double(span.start)}, {"end", double(span.end)}};
-    if (kind == "blur") mask["strength"] = 16;
+    if (kind == "blur") mask["strength"] = options_.annotationDefaults["blur"].toObject()["size"].toInt(16);
     // #2536: keep Redact / Blur sticky after placing so consecutive covers can
     // be drawn without re-clicking the toolbar (matching EditorCanvas).
     stopPlaceWait();
@@ -4204,6 +4217,13 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
         QJsonObject object = add ? QJsonObject{{"kind", placing_->kind}, {"start", placing_->span.start}, {"end", placing_->span.end}}
                                  : selected->toJson();
         object.remove("id");
+        if (add) {
+            const auto kind = placing_->kind;
+            const auto defaults = options_.annotationDefaults[kind].toObject();
+            if (defaults.contains("color")) object["color"] = defaults["color"];
+            // A step's explicit rectangle already specifies its diameter.
+            if (kind != "step" && defaults.contains("size")) object["size"] = defaults["size"];
+        }
         if (fields.contains("points")) object.remove("rect");
         for (auto it = fields.begin(); it != fields.end(); ++it) {
             if (it.key() == "kind" || it.key() == "id" || it.key() == "number" || it.key() == "start" || it.key() == "end")

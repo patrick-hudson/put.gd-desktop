@@ -159,6 +159,7 @@ struct Settings {
     CaptureStyle captureStyle;
     // Most recent first; custom colors picked in the editor.
     static constexpr int maximumRecentColors = 6;
+    QJsonObject annotationDefaults;
     QStringList editorRecentColors;
 
     static QJsonObject defaults();
