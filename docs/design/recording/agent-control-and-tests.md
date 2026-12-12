@@ -78,8 +78,11 @@ anyway. These are `setIn`, `setOut`,
   ("The edit was not answered"). On success the answer lists the proposals the action made
   as `proposals: [n, ...]`, present **only when the action made one**. An action that proposes an edit is `cut`, `adjustCut`,
   `restoreCut`, `setTrim`, `setIn`, `setOut`, `resetTrim`, `trimToLimit`, `addMask`,
-  `placeMask`, `setMaskIn`, `setMaskOut`, `setCoverEdge`, `setCoverEdgeToPlayhead`,
-  `coverKind`, `retimeCover` (an `updateMask`), `setCutEdge` (an `updateCut`), `strength`, `removeMask`, `useSolidCover` (an `updateMask` for a selected blur), `armRedact` and `armBlur` (which commit a pending nudge first), `undo` and `redo`. An error does not mean no
+  `placeMask`, `placeAnnotation`, `updateAnnotation`, `setMaskIn`, `setMaskOut`,
+  `setCoverEdge`, `setCoverEdgeToPlayhead`,
+  `coverKind`, `retimeCover` (an `updateMask`), `setCutEdge` (an `updateCut`), `strength`, `removeMask`, `useSolidCover` (an `updateMask` for a selected blur), `armRedact`, `armBlur` and `armAnnotation` (which commit a pending nudge first), `undo` and `redo`.
+  An action other than `inspect` can also finish a pending text label first.
+  An error does not mean no
   proposal was applied (an action may have made several, applied one by one): **after any
   error, `inspect` again and read the edit and revision before exporting or repeating the
   action.** `lastRefusal` in `inspect` is for display only: it is the latest refusal the
@@ -175,7 +178,7 @@ removed: those controls no longer exist.
 | `outsideKeptPart` | true while the playhead is on footage the export drops (a cut, or outside the trim) |
 | `outputDurationUs` | the kept time |
 | `undo` | `{canUndo, canRedo}` |
-| `viewer` | `{zoom: fit\|actual, percent, pan {x, y}, live, arrowsClaimed, placeWaiting, selectedCover}`. `live` is `null` or `{maskId, pending}` for the cover being moved, resized or nudged (`pending` while the frame without it has not arrived); a blur-strength preview that the panel is still coalescing counts as live too; `arrowsClaimed` is true while the arrow keys belong to the picture; `placeWaiting` is true while a placement waits for its frame; `selectedCover` is `null` or `{box [x, y, w, h], grips [[x, y] × 8]}` in window coordinates, the grips in handle order (top-left, top, top-right, right, bottom-right, bottom, bottom-left, left) |
+| `viewer` | `{zoom: fit\|actual, percent, pan {x, y}, live, arrowsClaimed, placeWaiting, selectedCover}`. `live` is `null` or `{maskId, pending}` for the cover being moved, resized or nudged (`pending` while the frame without it has not arrived); a blur-strength preview that the panel is still coalescing counts as live too; `arrowsClaimed` is true while the arrow keys belong to the picture; `placeWaiting` is true while a placement waits for its frame; `selectedCover` is `null` or `{box [x, y, w, h], grips [[x, y], ...]}` in window coordinates. Arrow and Line return two endpoints in drawing order. Other overlays return eight handles (top-left, top, top-right, right, bottom-right, bottom, bottom-left, left) |
 | `placement` | `null`, or `{kind, start, end, whole, banner}` while a box is being placed |
 | `warning` | the blur banner's text, or `null` |
 | `tools` | `{cut, undo, redo, pictureZoom, editsToggle}`: whether Cut, Undo and Redo are enabled, the toolbar's "Fit · n%" text, and whether the Edits toggle is shown |
