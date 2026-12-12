@@ -1686,7 +1686,9 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
    if(!isVisible()||tabs_->currentIndex()!=pageIndex("Advanced")||previewJob_.isEmpty())return;
    const auto request=previewRequestId_;
    settings_.request("history.previews",{{"action","status"}},this,[this,request](Error e,QJsonObject state){
-    if(!e&&request==previewRequestId_&&state["state"]=="stale")previewRequest({{"action","usage"}});
+    if(e||request!=previewRequestId_)return;
+    if(state["state"]=="stale")previewRequest({{"action","usage"}});
+    else if(state["jobId"].toString()!=previewJob_)previewRequest({{"action","status"}});
    });
   });
  }

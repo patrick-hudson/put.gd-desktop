@@ -1,5 +1,6 @@
 #include "HistoryService.h"
 #include "core/LinkFormat.h"
+#include "core/PreviewSize.h"
 #include "core/Log.h"
 #include "core/QrImage.h"
 #include <QFileInfo>
@@ -142,11 +143,16 @@ QJsonObject HistoryService::recordedShare(const StorageReceipt& receipt,const QJ
 }
 HistoryService::HistoryService(OperationService& operations,QObject* parent):QObject(parent),operations_(operations) {
  // Workers read the destinations through currentProfiles(); the accepted settings change here (#1759).
- const auto keepProfiles=[this]{std::lock_guard lock(profilesMutex_);profiles_=operations_.settingsSnapshot().document["profiles"].toArray();};
+ const auto keepProfiles=[this]{
+  const auto profiles=operations_.settingsSnapshot().document["profiles"].toArray();
+  std::lock_guard lock(profilesMutex_);
+  if(profiles_!=profiles){profiles_=profiles;++preview::sourceRevision;notifyChanged();}
+ };
  connect(&operations_,&OperationService::initialized,this,&HistoryService::maintainPreviews);
  connect(&operations_,&OperationService::settingsAccepted,this,&HistoryService::maintainPreviews);
  if(operations_.ready())maintainPreviews();
- keepProfiles();connect(&operations_,&OperationService::settingsAccepted,this,keepProfiles);
+ profiles_=operations_.settingsSnapshot().document["profiles"].toArray();
+ connect(&operations_,&OperationService::settingsAccepted,this,keepProfiles);
  connect(&operations_,&OperationService::sharingStopped,this,&HistoryService::recordStoppedSharing);
  notification_.setSingleShot(true);notification_.setInterval(25);connect(&notification_,&QTimer::timeout,this,&HistoryService::changed);
  retention_.setInterval(60*60*1000);connect(&retention_,&QTimer::timeout,this,&HistoryService::expireConfigured);connect(&operations_,&OperationService::initialized,this,&HistoryService::expireConfigured);retention_.start();if(operations_.ready())expireConfigured();

@@ -106,6 +106,14 @@ private slots:
   for(int i=0;i<4;++i)reopen();
   PUTGD_TRY_COMPARE(label->text(),totals("0"));
   QCOMPARE(checks,2);QCOMPARE(other,0);
+  // A different client can replace the displayed job while Advanced stays open.
+  bool accepted=false;
+  fixture.session.request("history.previews",{{"action","clearDetails"},{"confirm",true}},&window,
+    [&](Error e,QJsonObject){accepted=!e;});
+  PUTGD_TRY_VERIFY(accepted);
+  PUTGD_TRY_COMPARE(checks,3);
+  PUTGD_TRY_COMPARE(label->text(),totals("0"));
+  QCOMPARE(other,1);
  }
  void managePreviewStorage(){
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});

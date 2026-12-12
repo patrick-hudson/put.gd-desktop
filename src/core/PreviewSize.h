@@ -8,6 +8,8 @@ namespace putgd::preview {
 // One resident owns the History database and its preview files. Tag
 // measurements with the revision at their start, across worker threads.
 inline std::atomic<quint64> storageRevision{0};
+// Source eligibility can change without affecting storage totals.
+inline std::atomic<quint64> sourceRevision{0};
 
 // Accept only a complete History UUID as a cache filename.
 inline bool validId(const QString& id){

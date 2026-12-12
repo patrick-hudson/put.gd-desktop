@@ -85,7 +85,8 @@ private:
  bool previousKeep_=true,previousHigh_=true;
  mutable std::mutex previewStateMutex_;
  QJsonObject previewState_;
- quint64 previewRevision_=0;
+ quint64 previewRevision_=0,sourceRevision_=0;
+ QSet<QString> scannedDownloads_;
  void recordStoppedSharing(QJsonObject,const Error&);
  void runSharing(QJsonObject,std::shared_ptr<std::atomic_bool>);
  void runDelete(QJsonObject,std::shared_ptr<std::atomic_bool>);

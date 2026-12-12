@@ -60,6 +60,7 @@ void HistoryService::maintainPreviews(){
  }
  if(migrationCancel_)migrationCancel_->store(true);
  if(!settings.previewCacheBytes)return;
+ const auto before=preview::storageRevision.load();
  auto cancel=migrationCancel_=std::make_shared<std::atomic_bool>(false);
  operations_.background([path,settings,cancel](Error& error){
   QThread::currentThread()->setPriority(QThread::LowPriority);
@@ -79,7 +80,7 @@ void HistoryService::maintainPreviews(){
   if(complete&&!error&&!cancel->load()&&!marker.exists())marker.open(QIODevice::NewOnly|QIODevice::WriteOnly);
   if(!cancel->load())cache.trimPreviews(settings.previewCacheBytes,settings.keepHistoryThumbnails);
   return QJsonObject{};
- },[](Error,QJsonObject){});
+ },[this,before](Error,QJsonObject){if(preview::storageRevision.load()!=before)notifyChanged();});
 }
 
 void HistoryService::previewStorage(const QJsonObject& params,JsonReply reply){
@@ -90,8 +91,9 @@ void HistoryService::previewStorage(const QJsonObject& params,JsonReply reply){
  QJsonObject previous;
  {std::lock_guard lock(previewStateMutex_);previous=previewState_;}
  const auto revision=preview::storageRevision.load();
+ const auto sources=preview::sourceRevision.load();
  const bool measured=previous["action"]=="usage"||previous["action"]=="scan";
- if(measured&&previewRevision_!=revision&&previous["state"]=="done"){
+ if(measured&&previous["state"]=="done"&&(previewRevision_!=revision||(previous["action"]=="scan"&&sourceRevision_!=sources))){
   // Never expose totals or a restore ticket computed before a History change.
   previous={{"action",previous["action"]},{"jobId",previous["jobId"]},{"state","stale"}};
  }
@@ -110,14 +112,23 @@ void HistoryService::previewStorage(const QJsonObject& params,JsonReply reply){
  if(!clear&&!scan&&settings.previewCacheBytes<=0){
   reply({"previews_disabled",strings::resident::operation_service::thumbnails_are_turned_off_raise(),{}},{});return;
  }
- previewRevision_=revision;
+ previewRevision_=revision;sourceRevision_=sources;
+ // A local original can disappear without a journal update. Never expand
+ // the set of downloads beyond the entries shown by the consent scan.
+ auto downloads=std::make_shared<QSet<QString>>();
+ if(action=="restore"&&params["allowRemote"].toBool())downloads->swap(scannedDownloads_);
+ scannedDownloads_.clear();
+ const auto changed=[revision,sources,checkSources=action=="scan"]{
+  return preview::storageRevision.load()!=revision||(checkSources&&preview::sourceRevision.load()!=sources);
+ };
  auto cancel=previewCancel_=std::make_shared<std::atomic_bool>(false);
  QJsonObject state{{"jobId",QUuid::createUuid().toString(QUuid::WithoutBraces)},{"action",action},{"state","running"},
                    {"processed",0},{"missing",0},{"local",0},{"remote",0},{"unavailable",0},{"restored",0},{"failed",0},
                    {"thumbnailBytes",0},{"detailBytes",0},{"thumbnails",0},{"details",0}};
  {std::lock_guard lock(previewStateMutex_);previewState_=state;}
+ if(action!="usage")notifyChanged();
  const bool remote=params["allowRemote"].toBool();
- operations_.background([this,settings,path,root,action,id,scan,clear,remote,cancel,state,revision](Error& error)mutable{
+ operations_.background([this,settings,path,root,action,id,scan,clear,remote,cancel,state,changed,downloads,sources](Error& error)mutable{
   QThread::currentThread()->setPriority(QThread::LowPriority);
   HistoryStore history(path);ArtifactStore cache(root+"/artifacts");
   if(clear){cache.clearPreviews(action=="clearAll");return state;}
@@ -125,7 +136,7 @@ void HistoryService::previewStorage(const QJsonObject& params,JsonReply reply){
   auto failure=[&](const Error& e){add("failed");state["message"]=e.message;state["code"]=e.code;};
   const Error missing{"preview_source_missing",strings::core::storage_provider::preview_download_unavailable(),{}};
   QString after;
-  const auto stale=[&]{return scan&&preview::storageRevision.load()!=revision;};
+  const auto stale=[&]{return scan&&changed();};
   while(!cancel->load()&&!error&&!stale()){
    const auto ids=id.isEmpty()?history.previewIds(after,error):QStringList{id};
    if(ids.isEmpty())break;
@@ -180,9 +191,11 @@ void HistoryService::previewStorage(const QJsonObject& params,JsonReply reply){
     }
     const auto provider=(local||video||source.bytes>maximumSource)?nullptr:recoveryProvider(*found,operations_.providers(),currentProfiles());
     add(local?"local":provider?"remote":"unavailable");
+    if(action=="scan"&&provider)downloads->insert(itemId);
     if(scan||cancel->load())continue;
     if(!local){
-     if(!provider||!remote){if(!id.isEmpty()||remote)failure(missing);continue;}
+     const bool approved=action=="refresh"||(downloads->contains(itemId)&&preview::sourceRevision.load()==sources);
+     if(!provider||!remote||!approved){if(!id.isEmpty()||remote)failure(missing);continue;}
      if(!snapshot.isEmpty()&&QFileInfo::exists(snapshot))QFile::remove(snapshot);
      source.path=temp->filePath("download");
      e=provider->downloadPreviewSource(found->receipt,source,cancel);
@@ -200,11 +213,12 @@ void HistoryService::previewStorage(const QJsonObject& params,JsonReply reply){
   }
   if(ArtifactStore::diskBudget(root).available()==0)state["message"]=labels::preview_paused();
   return state;
- },[this,cancel,revision,scan](Error error,QJsonObject result){
+ },[this,cancel,changed,scan,downloads](Error error,QJsonObject result){
   result["state"]=error?"failed":cancel->load()?"cancelled":"done";
   if(error){result["message"]=error.message;result["code"]=error.code;}
-  if(scan&&!cancel->load()&&preview::storageRevision.load()!=revision)
+  if(scan&&!error&&!cancel->load()&&changed())
    result={{"jobId",result["jobId"]},{"action",result["action"]},{"state","stale"}};
+  if(result["action"]=="scan"&&result["state"]=="done")scannedDownloads_.swap(*downloads);
   {std::lock_guard lock(previewStateMutex_);previewState_=result;}
   previewCancel_.reset();notifyChanged();
  });

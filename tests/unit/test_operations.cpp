@@ -113,6 +113,22 @@ private slots:
   PUTGD_TRY_COMPARE(status()["state"].toString(),QString("done"));
   QCOMPARE(status()["missing"].toInt(),1);
   QCOMPARE(downloads,0);
+  // Upload completion affects consent, but the stored byte counts stay valid.
+  op.items[0].uploadStatus="failed";QVERIFY(!journal.saveOperation(op));
+  QCOMPARE(status()["state"].toString(),QString("done"));
+  run({{"action","scan"}});const auto oldTicket=status()["jobId"];
+  op.items[0].uploadStatus="uploaded";QVERIFY(!journal.saveOperation(op));
+  QCOMPARE(status()["state"].toString(),QString("stale"));
+  QString denied;
+  history.previewStorage({{"action","restore"},{"jobId",oldTicket},{"allowRemote",true}},
+   [&](Error e,QJsonObject){denied=e.code;});
+  QCOMPARE(denied,QString("preview_scan_required"));
+  // Losing a local file after the scan cannot silently add a download.
+  run({{"action","scan"}});QCOMPARE(status()["local"].toInt(),1);
+  QVERIFY(QFile::remove(item.local.path));
+  run({{"action","restore"},{"jobId",status()["jobId"]},{"allowRemote",true}});
+  QCOMPARE(downloads,0);QCOMPARE(status()["restored"].toInt(),0);
+  QCOMPARE(fixture(d.path(),"local.png",png),item.local.path);
   run({{"action","scan"}});QCOMPARE(status()["local"].toInt(),1);
   run({{"action","restore"},{"jobId",status()["jobId"]}});QCOMPARE(status()["restored"].toInt(),1);
   const auto path=journal.detail(a.id)["previewPath"].toString();QCOMPARE(QImage(path).width(),256);

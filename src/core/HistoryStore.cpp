@@ -274,6 +274,10 @@ Error HistoryStore::persistOperation(const Operation& incoming,const ProviderReg
  }
  if(!ok||!db_.commit()) {db_.rollback();return sqlError();}
  if(addedMedia)++preview::storageRevision;
+ // A transition out of an active operation can affect even unchanged items.
+ if(std::any_of(op.items.cbegin(),op.items.cend(),[](const auto& item){
+  return item.artifact.category=="images"||item.artifact.category=="videos";
+ }))++preview::sourceRevision;
  return {};
 }
 Error HistoryStore::indexPublications(const ProviderRegistry& providers) {
@@ -308,7 +312,8 @@ Error HistoryStore::refreshLink(const QString& id,const StorageReceipt& before,c
  QSqlQuery q(db_);q.prepare("SELECT data FROM item_state WHERE id=?");q.addBindValue(id);
  if(!q.exec()||!q.next()){db_.rollback();return sqlError();}
  auto remote=decode(q.value(0));q.finish();remote["shareReceipt"]=after.toJson();
- if(!persistRemote(db_,id,remote)||!db_.commit()){db_.rollback();return sqlError();}return {};
+ if(!persistRemote(db_,id,remote)||!db_.commit()){db_.rollback();return sqlError();}
+ ++preview::sourceRevision;return {};
 }
 Error HistoryStore::recordCopiedLink(const QString& historyId,QString& operationId) {
  operationId.clear();if(error_)return error_;
@@ -457,6 +462,7 @@ Error HistoryStore::attachPreview(const QString& id,const QString& path){
  return {};
 }
 QStringList HistoryStore::previewIds(const QString& after,Error& error,bool imagesOnly) const {
+ if(error_){error=error_;return {};}
  QSqlQuery q(db_);
  // Keep category a filter on the ordered id range. A bare category
  // equality lets SQLite use history_category and sort all remaining
@@ -599,7 +605,8 @@ Error HistoryStore::saveDeletion(QJsonObject& doc,bool requireRecords) {
  Error refused;
  if(!writeDeletion(doc,requireRecords,&refused)) {db_.rollback();return sqlError();}
  if(refused) {db_.rollback();return refused;}
- if(!db_.commit()) {db_.rollback();return sqlError();}return {};
+ if(!db_.commit()) {db_.rollback();return sqlError();}
+ ++preview::sourceRevision;return {};
 }
 // A deletion's run starts (#1759): the unfinished targets whose records were removed from History
 // only are dropped from this run and listed in "forgotten"; every other unfinished target is
@@ -620,7 +627,7 @@ Error HistoryStore::startDeletion(QJsonObject& doc) {
  q.finish();
  auto proposed=doc;proposed["items"]=kept;if(!forgotten.isEmpty())proposed["forgotten"]=forgotten;
  if(!writeDeletion(proposed,false,nullptr)||!db_.commit()) {db_.rollback();return sqlError();}
- doc=proposed;return {};
+ ++preview::sourceRevision;doc=proposed;return {};
 }
 // Which deletion holds a record (#1773): the one recorded last (deletions.rowid) among the deletions that name it,
 // whatever item_state's deleteOperationId says (a journal written before this rule can name an older one there). A
@@ -719,13 +726,15 @@ Error HistoryStore::saveSharing(const QJsonObject& doc,bool requireRecord) {
  if(QStringList{"shared","private","revoked","changed"}.contains(doc["status"].toString())){if(doc["expiresAt"].isString())remote["shareExpiresAt"]=doc["expiresAt"];else remote.remove("shareExpiresAt");}
  remote["shareIntent"]=intent;remote["shareStatus"]=doc["status"];remote["shareReceipt"]=doc["receipt"];remote["shareOperationId"]=id;remote["shareProgress"]=doc["progress"];
  q.prepare("INSERT INTO sharing_operations VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data");q.addBindValue(id);q.addBindValue(historyId);q.addBindValue(encode(doc));
- if(!q.exec()||!persistRemote(db_,historyId,remote)||!db_.commit()){db_.rollback();return sqlError();}return {};
+ if(!q.exec()||!persistRemote(db_,historyId,remote)||!db_.commit()){db_.rollback();return sqlError();}
+ ++preview::sourceRevision;return {};
 }
 Error HistoryStore::updateRemote(const QString& id,const QString& status,const Error& e) {
  Error error;auto data=detail(id,&error);if(error)return error;
  auto remote=remoteFields(data);remote["remoteStatus"]=status;remote["remoteError"]=e.toJson();
  if(!db_.transaction())return sqlError();
- if(!persistRemote(db_,id,remote)||!db_.commit()){db_.rollback();return sqlError();}return {};
+ if(!persistRemote(db_,id,remote)||!db_.commit()){db_.rollback();return sqlError();}
+ ++preview::sourceRevision;return {};
 }
 Error HistoryStore::forgetEncryptKey(const QString& id) {
  if(error_)return error_;
