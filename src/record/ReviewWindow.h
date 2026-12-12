@@ -486,6 +486,9 @@ private:
     void editText(RecordingMask);
     void finishText(bool cancel = false);
     void submitAnnotation(RecordingMask);
+    struct StyleChange { QString id, color; int size = 0; };
+    QList<StyleChange> pendingStyles_;
+    void flushAnnotationStyle();
     QPointer<QLineEdit> textEntry_;
     RecordingMask textDraft_;
     void placeCover(const QString& kind, const QRect& rect);

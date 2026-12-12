@@ -722,6 +722,35 @@ private slots:
         const auto writtenSixty = plainclip::write(sixty_, 60, 150);
         QVERIFY2(!writtenSixty, qPrintable(writtenSixty.message));
     }
+    void playbackDrawingEdgesOnHeldPictures() {
+        FrameSequence frames;
+        QVERIFY(!frames.open(frameGap_, 0));
+        const QRect box(0, 0, 64, 40);
+        putgd::RecordingEdit edit;
+        edit.masks = {{"at-pts", "solid", box, 33000, 33333},
+                      {"at-grid", "solid", box, 66667, 70000},
+                      {"in-gap", "solid", box, 1700000, 2300000},
+                      {"single", "highlighter", box, 33333, 66667},
+                      {"held", "highlighter", box, 1800000, 2200000}};
+        for (auto& mask : edit.masks) if (mask.annotation()) mask.mark.color = "#ff0000";
+        QMap<qint64, qint64> sources;
+        QMap<qint64, QColor> colors;
+        frames.playSpan(FrameOverlays(edit), gapclip::fps, 0, 2600000, gapclip::width, {gapclip::width, gapclip::height},
+                        [](qint64) { return true; }, [&](const QImage& image, qint64 actual, qint64 shown) {
+            sources.insert(shown, actual);
+            colors.insert(shown, image.pixelColor(box.center()));
+            return true;
+        });
+        QCOMPARE(sources.value(33333), 33000);
+        QCOMPARE(colors.value(33333), QColor(100, 0, 0));
+        QCOMPARE(colors.value(66667), QColor(Qt::black));
+        QCOMPARE(colors.value(1700000), QColor(Qt::black));
+        QCOMPARE(sources.value(1800000), gapclip::frameUs(gapclip::held));
+        QCOMPARE(sources.value(2200000), gapclip::frameUs(gapclip::held));
+        QCOMPARE(colors.value(1800000), QColor(100, 0, 0));
+        QCOMPARE(colors.value(2200000), QColor(Qt::black));
+        QVERIFY(!sources.contains(2600000));
+    }
     void drawingEdgesAtFractionalTrimAndCut_data() {
         QTest::addColumn<bool>("animation");
         QTest::newRow("30 fps trim") << false;

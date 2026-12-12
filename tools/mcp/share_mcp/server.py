@@ -6,6 +6,7 @@ import binascii
 import json
 import math
 import re
+import unicodedata
 from typing import Any
 from uuid import uuid4
 
@@ -168,6 +169,33 @@ def safe_recording_target(target: Any) -> bool:
     if 'rect' in target and not (isinstance(target['rect'], list) and len(target['rect']) == 4 and
                                  all(type(value) is int for value in target['rect'])):
         return False
+    return True
+
+
+def safe_annotation(fields: Any) -> bool:
+    # Only the resident knows the selected tool and canvas. Accept partial
+    # changes, but reject malformed values before starting the CLI.
+    if not isinstance(fields, dict) or not fields or set(fields) - {'rect', 'points', 'color', 'size', 'text'}:
+        return False
+
+    def coordinates(values: Any, count: int) -> bool:
+        return (isinstance(values, list) and len(values) == count and
+                all(type(n) is int and 0 <= n <= 1000000 for n in values))
+
+    if 'rect' in fields and (not coordinates(fields['rect'], 4) or min(fields['rect'][2:]) == 0):
+        return False
+    if 'points' in fields:
+        points = fields['points']
+        if not isinstance(points, list) or not 1 <= len(points) <= 2000 or not all(coordinates(p, 2) for p in points):
+            return False
+    if 'size' in fields and (type(fields['size']) is not int or not 1 <= fields['size'] <= 200):
+        return False
+    if 'color' in fields and (not isinstance(fields['color'], str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', fields['color'])):
+        return False
+    if 'text' in fields:
+        text = fields['text']
+        if not utf16_within(text, 500) or not text.strip() or any(unicodedata.category(c) in {'Cc', 'Zl', 'Zp'} for c in text):
+            return False
     return True
 
 
@@ -955,8 +983,7 @@ def create_server(adapter: CliAdapter) -> MCPServer:
                 return invalid()
             params['offset'] = offset
         if annotation is not None:
-            if (action not in {'placeAnnotation', 'updateAnnotation'} or not isinstance(annotation, dict)
-                    or not annotation or set(annotation) - {'rect', 'points', 'color', 'size', 'text'} or not safe_patch(annotation)):
+            if action not in {'placeAnnotation', 'updateAnnotation'} or not safe_annotation(annotation):
                 return invalid()
             params['annotation'] = annotation
         required = {'armAnnotation': ('kind',), 'placeAnnotation': ('annotation',), 'updateAnnotation': ('annotation',),

@@ -1490,6 +1490,54 @@ Error FrameSequence::seek(const QString& path, qint64 startUs) {
     d_->ended = d_->flushed = false;
     return {};
 }
+void FrameSequence::playSpan(const FrameOverlays& edit, int fps, qint64 from, qint64 end, int maxEdge, const QSize& canvas,
+                             const std::function<bool(qint64)>& wanted, const Present& present) {
+    // Matroska stores 33,333 us as 33 ms. Recover the capture edge only
+    // within half a timestamp tick, retaining the actual PTS for privacy.
+    const qint64 tick = av_rescale_q(1, d_->timeBase, microseconds);
+    const auto reviewTime = [&](qint64 pts) -> qint64 {
+        if (fps <= 0 || tick > 1000) return pts;
+        const qint64 edge = av_rescale(av_rescale(pts, fps, 1000000), 1000000, fps);
+        return std::abs(edge - pts) <= tick / 2 ? edge : pts;
+    };
+    std::set<qint64> changes;
+    for (const auto& mask : edit.masks)
+        for (const auto at : {mask.start, mask.end})
+            if (at > from && at < end) changes.insert(at);
+    auto change = changes.begin();
+    QImage held;
+    qint64 actual = 0;
+    const auto show = [&](qint64 at) {
+        QImage image = held;
+        paintReviewOverlays(image, edit, canvas.isEmpty() ? image.size() : canvas, actual, at);
+        return present(image, actual, at);
+    };
+    const auto holdUntil = [&](qint64 until) {
+        while (change != changes.end() && *change < until) {
+            const auto at = *change++;
+            if (!held.isNull() && wanted(at) && !show(at)) return false;
+        }
+        return true;
+    };
+    const auto convert = [&](qint64 pts) {
+        const auto at = reviewTime(pts);
+        return at >= end || (at >= from && wanted(at));
+    };
+    // Keep the unpainted picture private to the decoder thread. Composite
+    // afresh at each boundary, including gaps before a cut or at EOF.
+    QImage picture;
+    qint64 pts = 0;
+    while (next({}, maxEdge, canvas, picture, pts, nullptr, convert)) {
+        const auto at = reviewTime(pts);
+        if (at >= end) break;
+        if (!holdUntil(at)) return;
+        if (change != changes.end() && *change == at) ++change;
+        held = std::move(picture);
+        actual = pts;
+        if (!show(at)) return;
+    }
+    holdUntil(end);
+}
 bool FrameSequence::next(const FrameOverlays& edit, int maxEdge, const QSize& canvas, QImage& out, qint64& frameUs, Error* error, const std::function<bool(qint64)>& wanted) {
     auto& d = *d_;
     auto report = [&](const Error& e) { if (error) *error = e; d.ended = true; return false; };

@@ -50,6 +50,7 @@ public:
         int fps = 30;
         recording::KeptSpans kept;
         std::optional<recording::Span> timeSelection;
+        bool stylePending = false;
         QString selectedKind, selectedId;  // "trim" | "cut" | "cover" | ""
         // The selected cover's first and last kept covered frame (source
         // time), computed by the window; absent: "Excluded from output".

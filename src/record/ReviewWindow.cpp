@@ -447,7 +447,9 @@ QString FrameView::previewErrorText() const {
 }
 void FrameView::resizeEvent(QResizeEvent* e) { QWidget::resizeEvent(e); clampPan(); emit zoomChanged(); }
 void FrameView::setMasks(const QList<RecordingMask>& masks, const QString& selected) {
-    // A keyboard nudge not yet proposed keeps its place over the last answer.
+    // An annotation nudge submits the entire mark. Keep it only over an
+    // unrelated answer, just like a pointer move or resize.
+    if (nudging_ && nudgeMask_.annotation() && !masks.contains(nudgeMask_)) cancelNudge();
     std::optional<RecordingMask> pending;
     if (nudging_) for (const auto& m : std::as_const(masks_)) if (m.id == selected_ && m.id == selected) pending = m;
     // R27: a move or resize in progress keeps its box over an answer that
@@ -2103,21 +2105,16 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
         if (const auto* m = selectedMask(); m && m->kind == "text") editText(*m);
     });
     connect(panel_, &ReviewPanel::annotationStyle, this, [this](const QString& id, const QString& color, int size) {
-        const auto* current = maskById(id);
-        if (!current || !current->annotation()) return;
-        auto mark = *current;
-        if (!color.isEmpty()) mark.mark.color = color;
-        if (size && mark.kind == "step") {
-            const int d = std::min({size, options_.canvas.width(), options_.canvas.height()});
-            QRect box(0, 0, d, d);
-            box.moveCenter(mark.rect.center());
-            fitAnnotation(mark, box, options_.canvas);
-        } else if (size) {
-            mark.mark.size = size;
-            if (mark.kind == "text") fitText(mark, options_.canvas);
+        cancelUpload();  // A step after Upload changes what would be sent.
+        // At most one revision in flight. Repeated steps replace just the
+        // pending size, even when a colour choice is also waiting.
+        auto it = std::find_if(pendingStyles_.begin(), pendingStyles_.end(), [&](const auto& style) { return style.id == id; });
+        if (it == pendingStyles_.end()) pendingStyles_.append({id, color, size});
+        else {
+            if (size) it->size = size;
+            if (!color.isEmpty()) it->color = color;
         }
-        view_->setDrawingStyle(mark);
-        submitAnnotation(mark);
+        flushAnnotationStyle();
     });
     connect(view_, &FrameView::maskCreated, this, [this](const QString& kind, const QRect& r) { placeCover(kind, r); });
     connect(view_, &FrameView::maskMoved, this, [this](const QString& id, const QRect& r) {
@@ -2720,9 +2717,36 @@ void ReviewWindow::finishText(bool cancel) {
             ch = QLatin1Char(' ');
     }
     if (text.trimmed().isEmpty() || text == mark.mark.text) return;
+    if (!mark.id.isEmpty()) {
+        const auto* current = maskById(mark.id);
+        if (!current || current->kind != "text" || current->mark.text != mark.mark.text) return;
+        mark = *current;  // Preserve concurrent timing, geometry and style changes.
+    }
     mark.mark.text = text;
     fitText(mark, options_.canvas);
     submitAnnotation(mark);
+}
+void ReviewWindow::flushAnnotationStyle() {
+    while (!proposalPending() && !pendingStyles_.isEmpty()) {
+        const auto [id, color, size] = pendingStyles_.takeFirst();
+        const auto* current = maskById(id);
+        if (!current || !current->annotation()) continue;
+        auto mark = *current;
+        if (!color.isEmpty()) mark.mark.color = color;
+        if (size && mark.kind == "step") {
+            const int d = std::min({size, options_.canvas.width(), options_.canvas.height()});
+            QRect box(0, 0, d, d);
+            box.moveCenter(mark.rect.center());
+            fitAnnotation(mark, box, options_.canvas);
+        } else if (size) {
+            mark.mark.size = size;
+            if (mark.kind == "text") fitText(mark, options_.canvas);
+        }
+        view_->setDrawingStyle(mark);
+        submitAnnotation(mark);
+        if (uploadWaiting_) uploadAwaits_ = proposalSeq_;
+        if (chooser_->isOpen() || !saveWaitingPath_.isEmpty()) saveAwaits_ = proposalSeq_;
+    }
 }
 void ReviewWindow::submitAnnotation(RecordingMask mark) {
     if (exporting_) return;
@@ -3001,10 +3025,11 @@ void ReviewWindow::setEdit(const RecordingEdit& edit, const QJsonObject& answer)
         showError(why.isEmpty() ? putgd::strings::record::review_window::that_change_wasnt_applied() : putgd::strings::record::review_window::that_change_wasnt_applied_reason(why), false);
     }
     if (!refused.isEmpty()) {
+        pendingStyles_.clear();
         ++refusals_;
         cancelUpload(putgd::strings::record::review_window::a_change_wasnt_applied());
         cancelSaveCopy(putgd::strings::record::review_window::a_change_wasnt_applied());
-    }
+    } else flushAnnotationStyle();
     trySaveCopy();
     if (tryUpload()) return;
     refreshAll();
@@ -3627,6 +3652,7 @@ void ReviewWindow::refreshPanel() {
     state.timeSelection = timeSelection_;
     state.selectedKind = selectedKind_;
     state.selectedId = selectedId_;
+    state.stylePending = proposalPending();
     if (const auto* mask = selectedMask()) {
         state.coverFirstKept = firstKeptFrame(mask->start, mask->end);
         state.coverLastKept = lastKeptFrame(mask->start, mask->end);
@@ -4743,7 +4769,7 @@ void ReviewWindow::startPlayback(std::optional<qint64> fromUs, bool resume) {
     const auto kept = kept_;
     const double speed = std::max(0.1, speed_);
     const int edge = viewEdge();
-    auto* thread = QThread::create([guard, stop, ended, clip, canvas, edit, kept, start, speed, edge] {
+    auto* thread = QThread::create([guard, stop, ended, clip, canvas, edit, kept, start, speed, edge, fps = config_.fps] {
         QElapsedTimer clock;
         clock.start();
         qint64 heldMs = 0;  // time spent seeking between spans: the clock doesn't run on (R26)
@@ -4774,8 +4800,6 @@ void ReviewWindow::startPlayback(std::optional<qint64> fromUs, bool resume) {
             opened = true;
             publishDecoder();
             heldMs += clock.elapsed() - seekStarted;
-            QImage image;
-            qint64 frameUs = 0;
             // Frames more than a frame behind the clock are decoded but not drawn,
             // unless nothing has been drawn for a quarter second.
             const auto wanted = [&](qint64 at) {
@@ -4783,23 +4807,23 @@ void ReviewWindow::startPlayback(std::optional<qint64> fromUs, bool resume) {
                 const qint64 out = kept.toOutput(at);
                 return out + 40000 >= due() || shownAt < 0 || out - shownAt >= 250000;
             };
-            while (!stop->load() && frames.next(edit, edge, canvas, image, frameUs, nullptr, wanted)) {
+            frames.playSpan(edit, fps, from, span.end, edge, canvas, wanted, [&](const QImage& image, qint64 actual, qint64 frameUs) {
                 publishDecoder();
-                if (frameUs >= span.end) break;
-                if (frameUs < from) continue;  // before the span (or the start): never shown
                 const qint64 out = kept.toOutput(frameUs);
                 while (!stop->load() && due() < out) QThread::msleep(4);
-                if (stop->load()) break;
+                if (stop->load()) return false;
                 shownAt = out;
-                QMetaObject::invokeMethod(guard, [guard, stop, image, frameUs] {
+                QMetaObject::invokeMethod(guard, [guard, stop, image, frameUs, actual] {
                     if (!guard || !guard->playing_ || guard->playStop_ != stop) return;
                     guard->view_->setFrame(image, frameUs);
-                    guard->shownFor_ = guard->shownActual_ = frameUs;
+                    guard->shownFor_ = frameUs;
+                    guard->shownActual_ = actual;
                     guard->playhead_ = frameUs;
                     guard->timeline_->setPlayhead(frameUs);
                     guard->refreshTransport();
                 }, Qt::QueuedConnection);
-            }
+                return !stop->load();
+            });
             if (stop->load()) { reachedEnd = false; break; }
         }
         QMetaObject::invokeMethod(guard, [guard, stop, reachedEnd] {

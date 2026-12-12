@@ -131,6 +131,12 @@ private slots:
             QCOMPARE(frame, blank);
             paintAnnotations(frame, {mark}, canvas, 100);
             QVERIFY2(frame != blank, qPrintable(kind));
+            if (kind == "ellipse" || kind == "rectangle") {
+                mark.rect = QRect(10, 10, 4, 4);
+                frame = blank;
+                paintAnnotations(frame, {mark}, canvas, 100);
+                QCOMPARE(frame.pixelColor(12, 12), QColor(Qt::red));
+            }
             fitAnnotation(mark, QRect(0, 0, 160, 60), canvas);
             QVERIFY(blank.rect().contains(mark.rect));
             if (kind == "step") QCOMPARE(mark.rect.size(), QSize(80, 80));
@@ -155,7 +161,7 @@ private slots:
         QCOMPARE(proposed(edits)["mask"].toObject()["text"].toString(), QString("Two words"));
         RecordingEdit edit;
         QVERIFY(!recording::applyEditCommands(edit, {proposed(edits)}, duration, options().canvas, 30));
-        window.setEdit(edit);
+        window.setEdit(edit, answer(1));
         const auto id = edit.masks[0].id;
         QVERIFY(window.drive({{"action", "selectMask"}, {"maskId", id}}).code.isEmpty());
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
@@ -182,7 +188,7 @@ private slots:
         size->stepUp();
         QCOMPARE(edits.size(), 2);
         QVERIFY(!recording::applyEditCommands(edit, {proposed(edits)}, duration, options().canvas, 30));
-        window.setEdit(edit);
+        window.setEdit(edit, answer(2));
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QVERIFY(size);
         QCOMPARE(size->value(), edit.masks.first().mark.size);
@@ -191,6 +197,80 @@ private slots:
         view->setPlaceWaiting(false);
         QTest::mouseClick(view, Qt::LeftButton, {}, view->imageRect().topLeft() + QPoint(15, 15));
         QCOMPARE(edits.size(), 2);
+    }
+    void annotationStepsWaitForRevisionAndUpload() {
+        ReviewWindow window(options(), config());
+        QSignalSpy edits(&window, &ReviewWindow::editProposed), uploads(&window, &ReviewWindow::uploadRequested);
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        RecordingEdit edit;
+        auto label = mask("label", "text", 0, duration);
+        label.mark.text = "Caption";
+        label.mark.size = 28;
+        label.mark.color = "#ff0000";
+        edit.masks = {label};
+        window.setEdit(edit);
+        auto* size = window.findChild<QSpinBox*>("annotationSize");
+        QVERIFY(size);
+        size->stepUp();
+        size->stepUp();
+        size->stepUp();
+        QCOMPARE(edits.size(), 1);
+        ctrlEnter(window);
+        QVERIFY(!recording::applyEditCommands(edit, {proposed(edits)}, duration, options().canvas, 30));
+        QCOMPARE(edit.masks[0].mark.size, 29);
+        window.setEdit(edit, answer(1));
+        QCOMPARE(uploads.size(), 0);
+        QCOMPARE(edits.size(), 2);
+        QCOMPARE(edits.last()[0].toULongLong(), edit.revision);
+        QCOMPARE(size->value(), 31);
+        QVERIFY(!recording::applyEditCommands(edit, {proposed(edits)}, duration, options().canvas, 30));
+        QCOMPARE(edit.masks[0].mark.size, 31);
+        window.setEdit(edit, answer(2));
+        QCOMPARE(uploads.size(), 1);
+    }
+    void concurrentAnnotationChanges() {
+        ReviewWindow window(options(), config());
+        QSignalSpy edits(&window, &ReviewWindow::editProposed);
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        RecordingEdit edit;
+        auto label = mask("label", "text", 0, duration);
+        label.mark.text = "Original";
+        label.mark.size = 28;
+        label.mark.color = "#ff0000";
+        edit.masks = {label};
+        window.setEdit(edit);
+        auto* view = window.findChild<FrameView*>();
+        view->setFocus(Qt::TabFocusReason);
+        QTest::keyClick(view, Qt::Key_Right);
+        QVERIFY(view->nudging());
+        ++edit.revision;
+        window.setEdit(edit);
+        QVERIFY(view->nudging());
+        edit.masks[0].end = 8000000;
+        ++edit.revision;
+        window.setEdit(edit);
+        QVERIFY(!view->nudging());
+        view->commitNudge();
+        QCOMPARE(edits.size(), 0);
+
+        auto* button = window.findChild<QPushButton*>("editAnnotationText");
+        QVERIFY(button);
+        button->click();
+        auto* field = view->findChild<QLineEdit*>("annotationText");
+        QVERIFY(field);
+        field->setText("Revised");
+        edit.masks[0].mark.color = "#ffcc00";
+        edit.masks[0].end = 7000000;
+        ++edit.revision;
+        window.setEdit(edit);
+        QTest::keyClick(field, Qt::Key_Return);
+        QCOMPARE(edits.size(), 1);
+        const auto updated = proposed(edits)["mask"].toObject();
+        QCOMPARE(updated["text"].toString(), QString("Revised"));
+        QCOMPARE(updated["color"].toString(), QString("#ffcc00"));
+        QCOMPARE(updated["end"].toInteger(), 7000000);
     }
     void stickyDrawingTools() {
         ReviewWindow window(options(), config());

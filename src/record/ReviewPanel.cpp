@@ -592,7 +592,7 @@ void ReviewPanel::updateInPlace() {
             if (auto* size = top_->findChild<QSpinBox*>("annotationSize")) {
                 const int value = mask->kind == "step" ? mask->rect.width() : mask->mark.size;
                 const QSignalBlocker block(size);
-                if (value != size->value()) size->setValue(value);
+                if (!state_.stylePending && value != size->value()) size->setValue(value);
             }
         }
         if (auto* strength = top_->findChild<QSpinBox*>(QStringLiteral("reviewPanelStrength")); strength && !strengthPending_) {

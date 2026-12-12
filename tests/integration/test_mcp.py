@@ -46,6 +46,10 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         for fields in [{'action': 'armAnnotation', 'kind': 'solid'}, {'action': 'placeAnnotation'},
                        {'action': 'updateAnnotation', 'annotation': {'kind': 'blur'}}]:
             await server.call_tool('drive_recording_review', dict(args, **fields))
+        for patch in [{'size': True}, {'size': 0}, {'color': 123}, {'color': '#xyzxyz'},
+                      {'points': [[False, 1]]}, {'points': [0, 1]}, {'rect': [1, 2, 3, '4']},
+                      {'rect': [1, 2, 0, 4]}, {'text': 123}, {'text': 'a\nb'}, {'text': '🙂' * 251}]:
+            await server.call_tool('drive_recording_review', dict(args, action='updateAnnotation', annotation=patch))
         adapter.call.assert_not_awaited()
 
     async def test_invalid_input_never_spawns_cli(self):

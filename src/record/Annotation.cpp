@@ -58,8 +58,18 @@ void paintAnnotation(QPainter& painter, const RecordingMask& mask, const QPainte
         shape.color.setAlpha(100);
         painter.fillRect(mask.rect, shape.color);
     } else {
-        if (shape.kind == editor::Shape::Kind::Ellipse || shape.kind == editor::Shape::Kind::Rectangle)
-            shape.width = std::min({shape.width, mask.rect.width(), mask.rect.height()});
+        // An inset stroke has no centre line left when it consumes the box.
+        if ((shape.kind == editor::Shape::Kind::Ellipse || shape.kind == editor::Shape::Kind::Rectangle)
+            && shape.width >= std::min(mask.rect.width(), mask.rect.height())) {
+            painter.save();
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(shape.color);
+            if (shape.kind == editor::Shape::Kind::Ellipse) painter.drawEllipse(QRectF(mask.rect));
+            else painter.drawRect(QRectF(mask.rect));
+            painter.restore();
+            return;
+        }
         editor::EditDocument::paintAnnotation(painter, shape, label);
     }
 }
