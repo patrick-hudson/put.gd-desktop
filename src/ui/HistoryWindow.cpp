@@ -43,6 +43,7 @@
 #include <QHelpEvent>
 #include <QToolTip>
 #include <QImageReader>
+#include "core/PreviewSize.h"
 #include "PreviewReader.h"
 #include <QJsonDocument>
 #include <QLabel>
@@ -1634,9 +1635,9 @@ void HistoryWindow::updateInspectorLayout(){if(!split_)return;updateFooterLayout
  // them. In Silver the actions and file details have priority over preview size.
  const int floor=Theme::silver()?112:180;
  const int previewCap=qMax(Theme::silver()?floor:260,qMin(textWidth*3/4,viewport-facts-below));const bool ready=!static_cast<HistoryPreview*>(preview_)->image.isNull();preview_->setMinimumHeight(compact_?previewHeight:floor);preview_->setMaximumHeight(compact_?previewHeight:previewCap);static_cast<HistoryPreview*>(preview_)->setThumbnail(compact_&&previewHeight<120);
- const auto* picture=static_cast<HistoryPreview*>(preview_);preview_->setMinimumWidth(0);preview_->setMaximumWidth(QWIDGETSIZE_MAX);inspect->setAlignment(preview_,{});if(ready&&!picture->thumbnail){const int inset=2*preview_->margin(),height=compact_?previewHeight:qBound(floor,viewport-facts,previewCap);const auto fitted=picture->image.size().scaled(QSize(qMax(1,textWidth-inset),height-inset),Qt::KeepAspectRatio);preview_->setFixedSize(fitted+QSize(inset,inset));inspect->setAlignment(preview_,Qt::AlignLeft);}
+ const auto* picture=static_cast<HistoryPreview*>(preview_);preview_->setMinimumWidth(0);preview_->setMaximumWidth(QWIDGETSIZE_MAX);inspect->setAlignment(preview_,{});if(ready&&!picture->thumbnail){const int inset=2*preview_->margin(),height=compact_?previewHeight:qBound(floor,viewport-facts,previewCap);const auto fitted=picture->image.size().scaled(QSize(qMax(1,textWidth-inset),height-inset),Qt::KeepAspectRatio).expandedTo(QSize(1,1));preview_->setFixedSize(fitted+QSize(inset,inset));inspect->setAlignment(preview_,Qt::AlignLeft);}
  // Centred at a natural size, but never taller than the viewport left after the title, outcome and actions.
- if(compact_&&ready&&!picture->thumbnail){const int inset=2*preview_->margin(),side=qMax(1,std::min({textWidth-inset,picture->image.width(),Ui::scaled(480)})),height=qMax(1,qMin(Ui::scaled(480),qMax(48,viewport-facts))-inset);const auto fitted=picture->image.size().scaled(QSize(side,height),Qt::KeepAspectRatio);preview_->setFixedSize(fitted+QSize(inset,inset));inspect->setAlignment(preview_,Qt::AlignHCenter);}
+ if(compact_&&ready&&!picture->thumbnail){const int inset=2*preview_->margin(),side=qMax(1,std::min({textWidth-inset,picture->image.width(),Ui::scaled(480)})),height=qMax(1,qMin(Ui::scaled(480),qMax(48,viewport-facts))-inset);const auto fitted=picture->image.size().scaled(QSize(side,height),Qt::KeepAspectRatio).expandedTo(QSize(1,1));preview_->setFixedSize(fitted+QSize(inset,inset));inspect->setAlignment(preview_,Qt::AlignHCenter);}
  const bool missing=previewErrors_.value(currentDetail_.value("id").toString()).code=="preview_source_missing",galleryCard=gallery&&detailsOpen_&&!compact_&&single&&table_->isVisibleTo(this)&&table_->viewport()->rect().intersects(table_->visualRect(table_->currentIndex()));
  static_cast<HistoryPreview*>(preview_)->updateExpand();preview_->setVisible(!filmMode_&&!missing&&!galleryCard&&!HistoryModel::isPage(currentDetail_)&&(ready||(!currentDetail_.isEmpty()&&(currentDetail_.value("category")=="images"||video(currentDetail_))))&&previewErrors_.value(currentDetail_.value("id").toString()).code!="preview_unsupported");
  // Hide the old navigation before showing its replacement; Qt otherwise grows the window briefly.
@@ -2370,7 +2371,7 @@ void HistoryWindow::startPreview(){
  // replacement file, and a persistent thumbnail is not proof of its identity.
  const auto hash=currentDetail_.value("sha256").toString().toLatin1();
  const bool full=(filmMode_||Theme::silver())&&currentDetail_.value("category")=="images"&&!isVideo&&hash.size()==64&&!original.isEmpty();
- session_.background([path,original,image,cancelled,full,hash](Error&){
+ session_.background([path,original,image,cancelled,full,hash,isVideo](Error&){
   if(full&&!cancelled->load()){
    constexpr int limit=32*1024*1024;
    QFile file(original);
@@ -2383,7 +2384,7 @@ void HistoryWindow::startPreview(){
      QImageReader reader(&source,format);reader.setAutoDetectImageFormat(false);reader.setAutoTransform(true);
      const auto size=reader.size();
      if(*format&&size.isValid()&&qint64(size.width())*size.height()<=16000000&&!cancelled->load()){
-      if(size.width()>2560||size.height()>1600)reader.setScaledSize(size.scaled(2560,1600,Qt::KeepAspectRatio));
+      if(size.width()>2560||size.height()>1600)reader.setScaledSize(size.scaled(2560,1600,Qt::KeepAspectRatio).expandedTo(QSize(1,1)));
       *image=reader.read();
       if(!image->isNull())return QJsonObject{{"width",size.width()},{"height",size.height()},{"original",true}};
      }
@@ -2391,7 +2392,13 @@ void HistoryWindow::startPreview(){
    }
   }
   if(cancelled->load())return QJsonObject{};
-  QFileInfo f(path);if(!f.isFile()||f.size()>8*1024*1024)return QJsonObject{};QImageReader reader(path);preparePreviewReader(reader,path);auto s=reader.size();if(!s.isValid()||qint64(s.width())*s.height()>16000000)return QJsonObject{};reader.setScaledSize(s.scaled(900,540,Qt::KeepAspectRatio));const auto length=reader.text(HistoryModel::durationKey);*image=reader.read();if(!length.isEmpty())image->setText(HistoryModel::durationKey,length);
+  QFileInfo f(path);if(!f.isFile()||f.size()>preview::maxBytes)return QJsonObject{};QImageReader reader(path);preparePreviewReader(reader,path);auto s=reader.size();if(!s.isValid()||qint64(s.width())*s.height()>16000000)return QJsonObject{};
+  // Keep the existing presentation size for old thumbnails and video posters.
+  // Preserve larger image previews for Filmstrip and the expanded viewer.
+  const bool thumbnail=qMax(s.width(),s.height())==preview::lowEdge;
+  const auto target=isVideo||thumbnail?s.scaled(900,540,Qt::KeepAspectRatio).expandedTo(QSize(1,1)):preview::target(s,preview::highEdge);
+  if(target!=s)reader.setScaledSize(target);
+  const auto length=reader.text(HistoryModel::durationKey);*image=reader.read();if(!length.isEmpty())image->setText(HistoryModel::durationKey,length);
   QJsonObject metadata;if(!original.isEmpty()&&QFileInfo(original).isFile()&&QFileInfo(original).size()<=32*1024*1024){QImageReader originalReader(original);preparePreviewReader(originalReader,original);const auto size=originalReader.size();if(size.isValid()){metadata["width"]=size.width();metadata["height"]=size.height();}}return metadata;
  },this,[g=QPointer<HistoryWindow>(this),seq,image,path,itemId,isVideo,cancelled](Error,QJsonObject metadata){if(!g)return;g->previewLoading_=false;
   if(cancelled->load()){g->startPreview();return;}

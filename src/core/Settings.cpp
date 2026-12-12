@@ -553,7 +553,7 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
         return invalid("/retention/logBytes", putgd::strings::core::settings::log_storage_invalid());
     const auto preferences = doc["preferences"].toObject();
     QStringList preferenceKeys{"notifications", "launchAtLogin"};
-    for (const auto* optional : {"scrollCaptureMaxHeight", "scrollCaptureFromTop", "scrollCaptureAutoScroll", "uploadClipboardBehavior", "linkFormat", "mainCaptureAction", "regionSelectionMode", "captureDelaySeconds", "captureDelayShortcuts", "recordingFrameRate", "recordingMicrophone", "recordingMicrophoneDevice", "recordingClickHighlights", "unlockCredentialsAtStartup", "editorRecentColors", "textRecognitionEngine", "textRecognitionLanguages", "quickRedactTerms", "quickRedactPatterns", "sensitiveTextCheck", "captureStyle", "diagnostics", "appearance", "updates", "fileManagerFolders", "fileManagerMenu", "commandLineTools", "unhingedMode", "silverUi"})
+    for (const auto* optional : {"historyPreviewQuality", "scrollCaptureMaxHeight", "scrollCaptureFromTop", "scrollCaptureAutoScroll", "uploadClipboardBehavior", "linkFormat", "mainCaptureAction", "regionSelectionMode", "captureDelaySeconds", "captureDelayShortcuts", "recordingFrameRate", "recordingMicrophone", "recordingMicrophoneDevice", "recordingClickHighlights", "unlockCredentialsAtStartup", "editorRecentColors", "textRecognitionEngine", "textRecognitionLanguages", "quickRedactTerms", "quickRedactPatterns", "sensitiveTextCheck", "captureStyle", "diagnostics", "appearance", "updates", "fileManagerFolders", "fileManagerMenu", "commandLineTools", "unhingedMode", "silverUi"})
         if (preferences.contains(optional)) preferenceKeys.append(optional);
     if (!doc["preferences"].isObject() || !keys(preferences, preferenceKeys) ||
         !preferences["notifications"].isBool() || !preferences["launchAtLogin"].isBool())
@@ -623,6 +623,8 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
         return invalid("/preferences/recordingMicrophoneDevice", putgd::strings::core::settings::the_recording_microphone_must_be());
     if (preferences.contains("recordingClickHighlights") && !preferences["recordingClickHighlights"].isBool())
         return invalid("/preferences/recordingClickHighlights", putgd::strings::core::settings::click_highlights_in_recordings_are());
+    if (preferences.contains("historyPreviewQuality") && !choice(preferences["historyPreviewQuality"], {"low", "high"}))
+        return invalid("/preferences/historyPreviewQuality", putgd::strings::core::settings::choose_preview_quality());
     if (preferences.contains("silverUi") && !preferences["silverUi"].isBool())
         return invalid("/preferences/silverUi", putgd::strings::core::settings::silver_ui_boolean());
     if (preferences.contains("unhingedMode") && !preferences["unhingedMode"].isBool())
@@ -796,6 +798,7 @@ Settings Settings::fromValidated(const QJsonObject& original) {
     const auto retention = doc["retention"].toObject();
     settings.failedArtifactDays = retention["failedArtifactDays"].toInt();
     settings.recentActivityLimit = retention["recentActivityLimit"].toInt();
+    settings.highResolutionPreviews = doc["preferences"].toObject()["historyPreviewQuality"] != "low";
     settings.previewCacheBytes = retention["previewCacheBytes"].toInteger();
     settings.historyRetentionDays = retention["historyRetentionDays"].toInt();
     settings.logDays = retention["logDays"].toInt(14);

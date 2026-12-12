@@ -67,6 +67,7 @@ struct Settings {
     QString recordingTemplate = "Screen-Recording-{yyyy}-{MM}-{dd}-{HH}-{mm}-{ss}.{ext}";
     int failedArtifactDays = 7;
     int recentActivityLimit = 100;
+    bool highResolutionPreviews = true;
     qint64 previewCacheBytes = 268435456LL;
     int historyRetentionDays = 0; // zero means no automatic expiry
     // Persistent log retention (#74); omitted keys use these defaults.

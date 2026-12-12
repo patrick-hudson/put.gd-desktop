@@ -2819,7 +2819,7 @@ bool OperationService::buildPage(Operation& op,const Job& job,const ProviderCapa
  for(int index=0;index<inputs.size()&&item.artifact.previewPath.isEmpty();++index){
   const auto source=sources[index].toObject();if(!source.value("type").toString().startsWith("image/"))continue;
   Artifact shown;shown.id=item.artifact.id;shown.path=inputs[index].path;shown.mime=source.value("type").toString();shown.category="images";shown.bytes=inputs[index].bytes;
-  item.artifact.previewPath=artifacts.preview(shown,op.settings.previewCacheBytes,op.settings.limits.imagePixels);
+  item.artifact.previewPath=artifacts.preview(shown,op.settings.previewCacheBytes,op.settings.limits.imagePixels,op.settings.highResolutionPreviews);
  }
  // #2406: the page is what goes out, so it meets the destination's file rules before it is sent (a Retry builds it again).
  if(auto problem=capabilities.fileProblem(pageName,file.bytes,FileUploads::label(op.settings,op.destination.profileId))){
@@ -2975,9 +2975,9 @@ Operation OperationService::run(Job job) {
   QList<Artifact> images;
   for(const auto& a:std::as_const(acquired.artifacts)) {OperationItem item;item.phase="stored";item.artifact=a;item.publicationId=uuid();op.items.append(item);if(a.category=="images")images.append(a);}
   if(!images.isEmpty()&&op.settings.previewCacheBytes>0){
-   const auto make=[root=root_+"/artifacts",images,budget=op.settings.previewCacheBytes,pixels=op.settings.limits.imagePixels]{
+   const auto make=[root=root_+"/artifacts",images,budget=op.settings.previewCacheBytes,pixels=op.settings.limits.imagePixels,high=op.settings.highResolutionPreviews]{
     QHash<QString,QString> made;ArtifactStore store(root);
-    for(const auto& image:images)if(const auto path=store.preview(image,budget,pixels);!path.isEmpty())made.insert(image.id,path);
+    for(const auto& image:images)if(const auto path=store.preview(image,budget,pixels,high);!path.isEmpty())made.insert(image.id,path);
     return made;
    };
    // With no thread to spare they are made here, before the save, as they always were.
@@ -3546,7 +3546,7 @@ void OperationService::makePreview(const QString& id,JsonReply reply,bool retry)
  for(auto& task:posterQueue_)if(task.itemId==id&&task.onDemand){task.replies.append(std::move(reply));return;}
  const auto onDemand=std::count_if(posterQueue_.cbegin(),posterQueue_.cend(),[](const PosterTask& task){return task.onDemand;});
  if(onDemand>=maximumQueuedPreviews){reply({"preview_busy",putgd::strings::resident::operation_service::other_previews_are_still_loading(),{}},{});return;}
- PosterTask task;task.itemId=id;task.onDemand=true;task.budget=snapshot.previewCacheBytes;task.maximumPixels=snapshot.limits.imagePixels;task.allCores=snapshot.unhingedMode;task.waiting.start();task.replies.append(std::move(reply));
+ PosterTask task;task.itemId=id;task.onDemand=true;task.highResolution=snapshot.highResolutionPreviews;task.budget=snapshot.previewCacheBytes;task.maximumPixels=snapshot.limits.imagePixels;task.allCores=snapshot.unhingedMode;task.waiting.start();task.replies.append(std::move(reply));
  // Ahead of after-operation posters, behind earlier selections; an
  // after-operation task for the same item becomes this one.
  posterQueue_.removeIf([&](const PosterTask& queued){return queued.itemId==id;});
@@ -3593,7 +3593,7 @@ void OperationService::pumpPosters() {
   if(from.isEmpty()){e={"preview_source_missing",putgd::strings::resident::operation_service::neither_the_stored_file_nor(),{}};return QJsonObject{};}
   ArtifactStore artifacts(root+"/artifacts");Error failure;QString made;
   if(category=="videos")made=artifacts.poster(source,task.budget,task.maximumPixels,cancelled,&failure,task.allCores);
-  else if(!cancelled->load()){made=artifacts.preview(source,task.budget,task.maximumPixels);if(made.isEmpty())failure={"preview_failed",putgd::strings::resident::operation_service::the_image_preview_could_not(),{}};}
+  else if(!cancelled->load()){made=artifacts.preview(source,task.budget,task.maximumPixels,task.highResolution);if(made.isEmpty())failure={"preview_failed",putgd::strings::resident::operation_service::the_image_preview_could_not(),{}};}
   else failure={"cancelled",putgd::strings::resident::operation_service::preview_cancelled(),{}};
   if(made.isEmpty()){e=failure;return QJsonObject{};}
   result["state"]="made";result["previewPath"]=made;result["source"]=from;result["elapsedMs"]=double(clock.elapsed());

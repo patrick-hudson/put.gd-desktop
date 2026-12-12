@@ -33,6 +33,21 @@ struct PaddleSwitch {
 class SettingsGui:public SettingsGuiFixture {
  Q_OBJECT
 private slots:
+ void historyPreviewQualityChangesWithoutEnablingLocalCopies(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("Capture"));window.show();
+  auto* quality=window.findChild<QComboBox*>("historyPreviewQuality");QVERIFY(quality);
+  QCOMPARE(quality->currentData().toString(),QString("high"));
+  const auto budget=service.snapshot().previewCacheBytes;
+  for(const QString id:{"low","high"}){
+   quality->setCurrentIndex(quality->findData(id));
+   PUTGD_TRY_COMPARE(service.snapshot().highResolutionPreviews,id=="high");
+   QCOMPARE(service.snapshot().previewCacheBytes,budget);
+   QVERIFY(!service.snapshot().archive.keepUploads);
+  }
+ }
  // Recording routed to its own destination with its own sharing mode: opening the
  // Capture page rewrites nothing, and changing the default keeps that route.
  void recordingOutputPreservesInheritanceAndExplicitRoutes(){
