@@ -645,9 +645,15 @@ choose **Quit put.gd** from the application menu and start put.gd again. Closing
 leaves put.gd running in the tray. To go back, turn off the switch and restart
 put.gd. Silver is off by default.
 
-**Capture region** shows where the next capture goes. Its arrow opens the other
-capture choices, capture output and delay. **Edit**, **Record**, **Copy text**,
-**Upload** and **Album** keep the frequent actions beside it. **Upload** sends
+The main button starts with **Capture region** and shows where the capture
+goes. Choose a different default in **Settings → Capture → Main capture button**.
+The change takes effect as soon as it saves. Use the arrow for a different
+capture just once, or to check the output and delay.
+
+**Edit** sits beside the main button unless you choose **Capture region & edit**
+as your default. In that case, open the arrow and choose **Edit** for the
+other image sources. **Record**, **Copy text**, **Upload** and **Album** stay
+in the header. **Upload** sends
 the clipboard contents. Use its arrow to choose files instead. When space is
 tight, some labels give way to icons. Focus a split button and press Alt+Down
 to open its menu.

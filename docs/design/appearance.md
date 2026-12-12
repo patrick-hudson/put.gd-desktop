@@ -29,7 +29,7 @@ choose **Capture region & edit**, **Capture window**, **Capture monitor**,
 soon as the setting saves. Its second line shows where that action sends the
 capture. The arrow lets you use another action once without changing the default.
 
-If you choose **Capture region & edit**, use the arrow’s **Edit** submenu for
+If you choose **Capture region & edit**, use the arrow's **Edit** submenu for
 a scrolling edit, a clipboard image or a file. Choosing a main button leaves
 the tray, shortcuts and per-action output settings unchanged.
 
