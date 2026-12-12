@@ -30,6 +30,28 @@ static QToolButton* railButton(MainWindow* window,const QString& action){for(aut
 class UiApplicationTest:public QObject {
  Q_OBJECT
 private slots:
+ void trayUploadStartsVisibleAndKeepsRising(){
+  // Some hosts take the first IconPixmap. The replay checks for an exact
+  // opaque upload pixel in every size, even at the 10% starting level.
+  QCOMPARE(IconArt::trayPixelSizes[0],24);
+  for(bool light:{false,true}){
+   const auto& t=Theme::trayTints(light);
+   for(int recording:{0,1,2})for(int size:IconArt::trayPixelSizes){
+    QImage previous;
+    int filled=0;
+    for(int percent:{10,20,30,40,50,75,100}){
+     const auto frame=IconArt::liftTrayAtSize({t.process,percent,recording},size);
+     int pixels=0;
+     for(int y=0;y<size;++y)for(int x=0;x<size;++x)
+      if(frame.pixel(x,y)==t.upload.rgba())++pixels;
+     QVERIFY(pixels>0);
+     QVERIFY(pixels>=filled);
+     QVERIFY(frame!=previous);
+     previous=frame;filled=pixels;
+    }
+   }
+  }
+ }
  void traySuppliesNativePanelFrames(){
   const auto& t=Theme::trayTints(false);
   using G=IconArt::TrayGlyph;

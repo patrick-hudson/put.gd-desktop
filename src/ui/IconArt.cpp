@@ -146,6 +146,24 @@ QImage liftTrayAtSize(const TrayIcon& icon,int pixels) {
  const auto& outline=glyphOutline(shown,pixels==16,failed||recording);
  const auto& shape=shown==TrayGlyph::Turkey?turkeyShape(small):outline;
  if(percent<0) p.fillPath(shape,glyph);
+ else if(shown==TrayGlyph::Mark&&percent>0&&percent<100){
+  // The P ends in a point. At 10% the outline can hide all the green,
+  // especially on the smaller mark under the recording badge. Clear the
+  // point, then meet the ordinary height at 50% without holding a plateau.
+  const auto bounds=shape.boundingRect();
+  const qreal height=bounds.height();
+  // Allow four solid rows plus half the blended edge. Bound that allowance
+  // on tiny frames and account for the thicker scaled outline at high DPI.
+  const qreal start=qBound(height/6,4.5/scale,height*.4);
+  const qreal depth=percent<=10?start*percent/10:
+                    percent<50?start+(height*.5-start)*(percent-10)/40:height*percent/100;
+  // A rectangular clip snaps to whole rows. Blend the advancing edge over
+  // one physical pixel so small changes still show on a 16 px panel.
+  const qreal level=bounds.bottom()-depth;
+  QLinearGradient fill(0,level-.5/scale,0,level+.5/scale);
+  fill.setColorAt(0,glyph);fill.setColorAt(1,tints.upload);
+  p.fillPath(shape,fill);
+ }
  else {
   p.fillPath(shape,glyph);
   const auto bounds=shape.boundingRect();const auto level=bounds.bottom()-bounds.height()*qBound(0,percent,100)/100.0;
