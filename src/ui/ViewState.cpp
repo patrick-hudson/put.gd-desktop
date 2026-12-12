@@ -1,3 +1,4 @@
+#include "core/AnnotationDefaults.h"
 #include "ViewState.h"
 #include <QRegularExpression>
 #include <QJsonArray>
@@ -33,8 +34,6 @@ const QStringList& filterKeys() {static const QStringList value{"search","catego
 bool fields(const QJsonValue& value,const QStringList& allowed){if(!value.isObject())return false;const auto object=value.toObject();for(auto it=object.begin();it!=object.end();++it)if(!allowed.contains(it.key()))return false;return true;}
 bool scalars(const QJsonValue& value,const QStringList& allowed,bool strings=false){if(!fields(value,allowed))return false;const auto object=value.toObject();for(auto v:object)if(strings?!v.isString():(v.isArray()||v.isObject()||v.isUndefined()))return false;return true;}
 bool stringArray(const QJsonValue& value,int maximum=1000);
-// Recent editor colors (a short string list), the diagnostics object (#74, #122)
-// and the appearance object (#60) are the only non-scalar preferences.
 bool appearanceDraft(const QJsonValue& value){
  if(!fields(value,{"theme","accent","overrides"}))return false;
  const auto appearance=value.toObject();const auto overrides=appearance["overrides"];
@@ -61,7 +60,9 @@ bool styleDraft(const QJsonValue& value){
  return scalars(QJsonObject{{"enabled",style["enabled"]},{"padding",style["padding"]},{"corners",style["corners"]},{"shadow",style["shadow"]}},{"enabled","padding","corners","shadow"});
 }
 bool preferencesDraft(const QJsonValue& value){
- auto object=value.toObject();const auto style=object.take("captureStyle");const auto sensitive=object.take("sensitiveTextCheck");const auto colors=object.take("editorRecentColors");const auto diagnostics=object.take("diagnostics");const auto appearance=object.take("appearance");const auto updates=object.take("updates");const auto languages=object.take("textRecognitionLanguages");const auto terms=object.take("quickRedactTerms");const auto patterns=object.take("quickRedactPatterns");
+ auto object=value.toObject();
+ if(!annotationDefaults::valid(object.take("annotationDefaults")))return false;
+ const auto style=object.take("captureStyle");const auto sensitive=object.take("sensitiveTextCheck");const auto colors=object.take("editorRecentColors");const auto diagnostics=object.take("diagnostics");const auto appearance=object.take("appearance");const auto updates=object.take("updates");const auto languages=object.take("textRecognitionLanguages");const auto terms=object.take("quickRedactTerms");const auto patterns=object.take("quickRedactPatterns");
  return value.isObject()&&(languages.isUndefined()||stringArray(languages,3))&&(terms.isUndefined()||stringArray(terms,200))&&(patterns.isUndefined()||stringArray(patterns,50))&&scalars(object,{"historyPreviewQuality", "scrollCaptureMaxHeight","scrollCaptureFromTop","scrollCaptureAutoScroll","notifications","launchAtLogin","uploadClipboardBehavior","linkFormat","mainCaptureAction","regionSelectionMode","captureDelaySeconds","captureDelayShortcuts","recordingFrameRate","recordingMicrophone","recordingMicrophoneDevice","recordingClickHighlights","unlockCredentialsAtStartup","fileManagerFolders","fileManagerMenu","commandLineTools","unhingedMode","silverUi","textRecognitionEngine"})&&(colors.isUndefined()||stringArray(colors,6))
   &&(diagnostics.isUndefined()||scalars(diagnostics,{"debugLogging","packageFolder"}))&&(appearance.isUndefined()||appearanceDraft(appearance))&&(updates.isUndefined()||scalars(updates,{"check","channel"}))&&(sensitive.isUndefined()||sensitiveDraft(sensitive))&&(style.isUndefined()||styleDraft(style));
 }

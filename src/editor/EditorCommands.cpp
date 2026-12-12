@@ -190,7 +190,7 @@ QJsonObject state(const EditDocument& doc){
   {"style",styleJson(doc)},{"exportSize",QJsonArray{doc.exportSize().width(),doc.exportSize().height()}}};
 }
 
-bool apply(EditDocument& doc,const QJsonArray& commands,QJsonArray& created,QString& code,QString& message){
+bool apply(EditDocument& doc,const QJsonArray& commands,QJsonArray& created,QString& code,QString& message,const QJsonObject& defaults){
  created={};
  if(commands.isEmpty()||commands.size()>maximumCommands){code="edit_command_invalid";message=putgd::strings::editor::editor_commands::supply_1_to_100_commands();return false;}
  // The base raster is implicitly shared; only geometry/history are copied.
@@ -202,7 +202,17 @@ bool apply(EditDocument& doc,const QJsonArray& commands,QJsonArray& created,QStr
   int shapeId=0;
   if(op=="add"){
    if(!only(command,{"op","shape"})||!command["shape"].isObject())return stop("edit_command_invalid",putgd::strings::editor::editor_commands::add_needs_only_a_shape());
-   Shape shape;if(!shapeFrom(command["shape"].toObject(),shape,draft,true,failure))return stop(failure.code,failure.message);
+   auto fields=command["shape"].toObject();
+   const auto kind=fields["kind"].toString();
+   const auto style=defaults[kind=="highlight"?QStringLiteral("highlighter"):kind].toObject();
+   auto supply=[&](const QString& key,const QJsonValue& value){
+    if(!value.isUndefined()&&!fields.contains(key))fields[key]=value;
+   };
+   supply("color",style["color"]);
+   supply("font",style["font"]);
+   if(style.contains("pixelate"))supply("style",style["pixelate"].toBool()?"pixelate":"blur");
+   supply(kind=="blur"?"strength":kind=="text"?"fontPixels":kind=="step"?"size":"width",style["size"]);
+   Shape shape;if(!shapeFrom(fields,shape,draft,true,failure))return stop(failure.code,failure.message);
    ids.append(double(draft.add(shape)));
   }else if(op=="update"){
    if(!only(command,{"op","shapeId","shape"})||!integer(command["shapeId"],1,INT_MAX,shapeId)||!command["shape"].isObject())return stop("edit_command_invalid",putgd::strings::editor::editor_commands::update_needs_shapeid_a_shape());

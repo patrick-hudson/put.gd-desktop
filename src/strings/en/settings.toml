@@ -7679,3 +7679,71 @@ context = "Opens Save & share with the local copy control focused."
 [settings.settings_window.expiring_access]
 text = "Expiring links"
 context = "Destination summary for signed or authorized links."
+
+[settings.annotations.heading]
+text = "Annotation defaults"
+context = "Advanced settings for new image and video annotations."
+
+[settings.annotations.description]
+text = "Choose how new marks look in each editor. Existing marks stay as they are."
+context = "Advanced settings for new image and video annotations."
+
+[settings.annotations.sample]
+text = "Aa"
+context = "Advanced settings for new image and video annotations."
+
+[settings.annotations.photo]
+text = "Photo"
+context = "Advanced settings for new image and video annotations."
+
+[settings.annotations.video]
+text = "Video"
+context = "Advanced settings for new image and video annotations."
+
+[settings.annotations.editor]
+text = "Editor"
+context = "Advanced settings for new image and video annotations."
+
+[settings.annotations.tool]
+text = "Tool"
+context = "Advanced settings for new image and video annotations."
+
+[settings.annotations.preview]
+text = "Preview"
+context = "Advanced settings for new image and video annotations."
+
+[settings.annotations.diameter]
+text = "Marker diameter"
+context = "Advanced settings for new image and video annotations."
+
+[settings.annotations.text_size]
+text = "Text size"
+context = "Advanced settings for new image and video annotations."
+
+[settings.annotations.strength]
+text = "Strength"
+context = "Advanced settings for new image and video annotations."
+
+[settings.annotations.to_video]
+text = "Mirror replaces all shared Video defaults with a one-time copy from Photo."
+context = "Advanced settings for new image and video annotations."
+
+[settings.annotations.to_photo]
+text = "Mirror replaces all shared Photo defaults with a one-time copy from Video. Your photo font and blur style stay the same."
+context = "Advanced settings for new image and video annotations."
+
+[settings.annotations.from_photo]
+text = "Mirror from Photo"
+context = "Advanced settings for new image and video annotations."
+
+[settings.annotations.from_video]
+text = "Mirror from Video"
+context = "Advanced settings for new image and video annotations."
+
+[settings.annotations.reset_photo]
+text = "Reset Photo"
+context = "Advanced settings for new image and video annotations."
+
+[settings.annotations.reset_video]
+text = "Reset Video"
+context = "Advanced settings for new image and video annotations."

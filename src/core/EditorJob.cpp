@@ -213,6 +213,7 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
   if(const auto forms=destinationrules::formsFromJson(upload_.value("encryptedForms").toObject());forms.known())upload["encryptedForms"]=destinationrules::toJson(forms);
   request["upload"]=upload;
  }
+ if(!annotationDefaults_.isEmpty())request["annotationDefaults"]=annotationDefaults_;
  request["recentColors"]=QJsonArray::fromStringList(recentColors_.mid(0,Settings::maximumRecentColors));
  request["appearance"]=appearance_=="light"?QStringLiteral("light"):QStringLiteral("dark");
  request["textLanguages"]=QJsonArray::fromStringList(textjob::validLanguages(textLanguages_)?textLanguages_:QStringList{});

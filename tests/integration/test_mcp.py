@@ -322,6 +322,34 @@ class CustomUploaderResidentTests(unittest.IsolatedAsyncioTestCase):
                 found.append(str(path.relative_to(self.root)))
         return found
 
+    async def test_annotation_defaults_round_trips_through_the_resident(self):
+        from jsonschema import Draft202012Validator
+        schema = Path(__file__).resolve().parents[2] / 'schemas/config.schema.json'
+        validator = Draft202012Validator(json.loads(schema.read_text(encoding='utf-8')))
+        parameters = StdioServerParameters(command=sys.executable, args=['-m', 'share_mcp.server', '--cli', self.cli, '--socket', self.socket])
+        async with stdio_client(parameters) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+
+                async def configuration():
+                    response = await session.call_tool('inspect', {})
+                    return response.structured_content['result']['configuration']['result']
+
+                config = await configuration()
+                style = {'step': {'color': '#008877', 'size': 60}, 'arrow': {'size': 7}}
+                for change in ({'photo': style}, {'video': 'mirror'}, {'photo': 'reset'}):
+                    response = await session.call_tool('patch_configuration', {
+                        'patch': {'preferences': {'annotationDefaults': change}},
+                        'expected_revision': config['metadata']['observedRevision'],
+                    })
+                    self.assertTrue(response.structured_content['ok'], response)
+                    config = await configuration()
+                    validator.validate(config['document'])
+                profiles = config['document']['preferences']['annotationDefaults']
+                self.assertNotIn('photo', profiles)
+                self.assertEqual(profiles['video']['step'], style['step'])
+                self.assertEqual(profiles['video']['arrow']['size'], 7)
+
     async def test_silver_preference_round_trips_through_the_resident(self):
         from jsonschema import Draft202012Validator
         schema = Path(__file__).resolve().parents[2] / 'schemas/config.schema.json'

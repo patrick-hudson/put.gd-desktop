@@ -10,6 +10,7 @@
 #include "core/BuildInfo.h"
 #include "editor/EditDocument.h"
 #include "editor/EditorCommands.h"
+#include "core/AnnotationDefaults.h"
 #include "editor/QuickRedact.h"
 #include "editor/FalseAlarmReport.h"
 #include "core/Settings.h"
@@ -141,7 +142,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  std::unique_ptr<editor::EditDocument> document;std::unique_ptr<EditorWindow> window;
  // #1893: the look saved in Settings, and whether this document starts with it (a new capture).
  CaptureStyle savedStyle;bool hasStyle=false,styleStart=false;qint64 styleMaxPixels=0;
- Error submissionError;QString nonce,destination,destinationLabel,sharingMode,textEngine=QStringLiteral("tesseract"),textModelDirectory;bool links=false;QJsonObject encrypt,upload;QStringList recentColors,textLanguages,redactTerms,redactPatterns;bool allCores=false,bootstrapped=false,active=false,terminal=false;qint64 maxPixels=0,outputBytes=0;
+ Error submissionError;QString nonce,destination,destinationLabel,sharingMode,textEngine=QStringLiteral("tesseract"),textModelDirectory;bool links=false;QJsonObject encrypt,upload,photoDefaults;QStringList recentColors,textLanguages,redactTerms,redactPatterns;bool allCores=false,bootstrapped=false,active=false,terminal=false;qint64 maxPixels=0,outputBytes=0;
  // #1804: check mode. The capture is recognized and matched before any window shows;
  // nothing found ends the session at once, anything else asks (or, for an agent, waits for operation.decide).
  bool checkMode=false,checkPrompt=false,checkRedact=false,checking=false,deciding=false;QStringList checkCategories,checkCover;QString checkFile,checkPage;
@@ -635,6 +636,8 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    upload=object["upload"].toObject();if(object.contains("upload")&&(!object["upload"].isObject()||!upload.value("profileId").isString()||!upload.value("alternatives").isArray()||upload.value("alternatives").toArray().size()>20)){fail();return;}
    encrypt=object["encrypt"].toObject();if(object.contains("encrypt")&&(!object["encrypt"].isObject()||!encrypt["available"].isBool()||!encrypt["on"].isBool()||(encrypt.contains("reason")&&!encrypt["reason"].isString())||(encrypt.contains("shown")&&!encrypt["shown"].isBool())||encrypt.size()>3+(encrypt.contains("shown")?1:0))){fail();return;}
    const QUuid id(nonce);
+   if(object.contains("annotationDefaults")&&!annotationDefaults::validEditor(object["annotationDefaults"],false)){fail();return;}
+   photoDefaults=object["annotationDefaults"].toObject();
    if(!recentColorList(object["recentColors"],recentColors)){fail();return;}
    const auto scheme=object["appearance"].toString();
    const auto submission=object["submissionError"].toObject();if(object.contains("submissionError")){if(submission.size()!=2||submission["code"]!="output_required"||!submission["message"].isString()){fail();return;}submissionError={submission["code"].toString(),submission["message"].toString(),{}};}
@@ -682,7 +685,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    // {sensitiveCheck}: whether Check captures for sensitive text is on, so the panel can say this one isn't checked.
    if(object.contains("tooLarge")&&(!object["tooLarge"].isObject()||object["tooLarge"].toObject().size()!=1||!object["tooLarge"].toObject()["sensitiveCheck"].isBool()||checkMode)){fail();return;}
    offerTooLarge=object.contains("tooLarge");tooLargeChecks=object["tooLarge"].toObject()["sensitiveCheck"].toBool();
-   if((object.contains("links")&&!object["links"].isBool())||object.size()!=11+(offerTooLarge?1:0)+(object.contains("links")?1:0)+(object.contains("destinationLabel")?1:0)+(object.contains("sharingMode")?1:0)+(object.contains("encrypt")?1:0)+(object.contains("upload")?1:0)+(object.contains("submissionError")?1:0)+(object.contains("redactTerms")?1:0)+(object.contains("redactPatterns")?1:0)+(object.contains("allCores")?1:0)+(object.contains("textEngine")?1:0)+(object.contains("textModelDirectory")?1:0)+(checkMode?1:0)+(hasStyle?1:0)||(scheme!="dark"&&scheme!="light")||nonce.isEmpty()||id.isNull()||id.toString(QUuid::WithoutBraces)!=nonce||!validEnvelope(object,nonce)||object["build"].toObject()!=build
+   if((object.contains("links")&&!object["links"].isBool())||object.size()!=11+(object.contains("annotationDefaults")?1:0)+(offerTooLarge?1:0)+(object.contains("links")?1:0)+(object.contains("destinationLabel")?1:0)+(object.contains("sharingMode")?1:0)+(object.contains("encrypt")?1:0)+(object.contains("upload")?1:0)+(object.contains("submissionError")?1:0)+(object.contains("redactTerms")?1:0)+(object.contains("redactPatterns")?1:0)+(object.contains("allCores")?1:0)+(object.contains("textEngine")?1:0)+(object.contains("textModelDirectory")?1:0)+(checkMode?1:0)+(hasStyle?1:0)||(scheme!="dark"&&scheme!="light")||nonce.isEmpty()||id.isNull()||id.toString(QUuid::WithoutBraces)!=nonce||!validEnvelope(object,nonce)||object["build"].toObject()!=build
       ||limits.size()!=2||!number(limits["imagePixels"],maxPixels)||maxPixels<1||maxPixels>1000000000LL||!number(limits["outputBytes"],outputBytes)||outputBytes<1||outputBytes>maximumBytes
       ||!object["destination"].isString()||destination.isEmpty()||destination.size()>200||(object.contains("destinationLabel")&&(!object["destinationLabel"].isString()||destinationLabel.size()>200))||(object.contains("sharingMode")&&(!object["sharingMode"].isString()||sharingMode.size()>32))||!object["input"].isObject()||!object["output"].isObject()
       ||!files.open(object["input"].toObject(),object["output"].toObject(),offerTooLarge?maximumBytes:maxPixels*8+64*1024*1024)){fail();return;}
@@ -771,7 +774,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    if(image.isNull()){refuse("source_unsupported");return;}
    // Keep the pinned input descriptor open: final identity checks use it.
    document=std::make_unique<editor::EditDocument>(image);
-   window=std::make_unique<EditorWindow>(*document);window->setRecentColors(recentColors);window->setDestination(destination,destinationLabel,sharingMode,links);window->setEncrypt(encrypt);window->setUploadChoices(upload);
+   window=std::make_unique<EditorWindow>(*document);window->setAnnotationDefaults(photoDefaults);window->setRecentColors(recentColors);window->setDestination(destination,destinationLabel,sharingMode,links);window->setEncrypt(encrypt);window->setUploadChoices(upload);
    // The destination switcher's choice goes to the resident, which applies it when the upload starts.
    QObject::connect(window.get(),&EditorWindow::destinationChosen,&app,[&](const QString& profileId){auto frame=envelope(nonce);frame["profileId"]=profileId;if(control.send("destination",frame).isEmpty())fail();});
    // #2079: each change of the Encrypt toggle tells the resident, which applies it when the upload starts.

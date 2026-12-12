@@ -2417,3 +2417,7 @@ context = "Error when an environment variable that overrides the update server h
 text = "PaddleOCR could not start. Check that ONNX Runtime is installed (%{hint}), or switch to Tesseract."
 params = {hint = "string"}
 context = "Error when PaddleOCR text recognition can't load ONNX Runtime: hint is core.paddle_model's list of packages to install."
+
+[core.settings.invalid_annotation_defaults]
+text = "Check the editor, tool, color and size in annotation defaults."
+context = "Invalid saved annotation styles."

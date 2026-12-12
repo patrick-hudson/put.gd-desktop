@@ -272,7 +272,8 @@ public:
         // label, fileRules, summary, sharingMode, links, encrypt}]}; empty: no rules to check.
         QJsonObject upload;
         // The working clip's size, for the upload size estimate (zero: read from workingClip).
-        qint64 workingBytes = 0; };
+        qint64 workingBytes = 0;
+        QJsonObject annotationDefaults; };
     ReviewWindow(const Options&, const RecordingConfig&, QWidget* parent = nullptr);
     ~ReviewWindow() override;
     // The resident's edit. answer, when this push answers one of the window's

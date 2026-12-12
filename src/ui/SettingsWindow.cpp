@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include "SettingsWindow.h"
+#include "AnnotationPreferences.h"
 #include "core/StringsList.h"
 #include "ErrorLogPage.h"
 #include "CustomUploaderPanel.h"
@@ -1564,6 +1565,13 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   });
  });
  for(const auto& action:Settings::shortcutOrder()){auto* edit=shortcuts_->editors().value(action);bind(edit,"/actions/"+action+"/shortcut");}
+ auto* annotationsForm=section(advancedPage,strings::settings::annotations::heading(),strings::settings::annotations::description());
+ annotations_=new AnnotationPreferences;
+ bind(annotations_,"/preferences/annotationDefaults");
+ annotationsForm->addRow(annotations_);
+ connect(annotations_,&AnnotationPreferences::changed,this,[this]{
+  if(!loading_)queueGlobal("annotationDefaults",{"/preferences/annotationDefaults"},annotations_);
+ });
  auto* interfaceForm=section(advancedPage,strings::settings::settings_window::appearance());
  silverUi_=new PreferenceCheck(strings::settings::settings_window::enable_silver_ui());
  silverUi_->setObjectName("silverUi");
@@ -2783,6 +2791,7 @@ void SettingsWindow::populate(){
  shortcuts_->setActions(actions);auto archive=draft_["archive"].toObject();root_->setText(archive["root"].toString());keep_->setChecked(archive["keepUploads"].toBool());for(auto it=folders_.begin();it!=folders_.end();++it)it.value()->setText(archive["folders"].toObject()[it.key()].toString());if(auto* toggle=findChild<QToolButton*>("categoryFoldersToggle")){bool overrides=false;for(auto* field:std::as_const(folders_))overrides|=!field->text().isEmpty();toggle->setChecked(overrides);}
  naming_->setCurrentIndex(naming_->findData(draft_["naming"].toObject()["mode"].toString()));const auto effective=Settings::fromValidated(draft_);const QHash<QString,QString> formats{{"fileTemplate",effective.fileTemplate},{"captureTemplate",effective.captureTemplate},{"imageTemplate",effective.imageTemplate},{"textTemplate",effective.textTemplate}};for(auto it=templates_.begin();it!=templates_.end();++it)it.value()->setText(formats.value(it.key()));collision_->setCurrentIndex(collision_->findData(draft_["naming"].toObject()["collisionPolicy"].toString()));randomStyle_->setCurrentIndex(randomStyle_->findData(effective.randomName.style));randomLength_->setValue(effective.randomName.length);randomUppercase_->setChecked(effective.randomName.uppercase);randomDigits_->setChecked(effective.randomName.digits);showRandomNameRows();auto prefs=draft_["preferences"].toObject();uploadClipboard_->setCurrentIndex(uploadClipboard_->findData(effective.uploadClipboardBehavior));linkFormat_->setCurrentIndex(linkFormat_->findData(effective.linkFormat));if(textEngine_){const QSignalBlocker block(textEngine_);textEngine_->setCurrentIndex(qMax(0,textEngine_->findData(effective.textRecognitionEngine)));}showTextLanguages();{const auto joined=[](const QStringList& lines){return lines.join(QChar(0x0A));};quickRedactTerms_->setPlainText(joined(effective.quickRedactTerms));quickRedactPatterns_->setPlainText(joined(effective.quickRedactPatterns));}styleDraft_=effective.captureStyle;styleCustom_=styleDraft_.presetId()=="custom";syncCaptureStyle();sensitiveCheck_->setChecked(effective.sensitiveTextCheck);for(auto it=sensitiveKinds_.begin();it!=sensitiveKinds_.end();++it)it.value()->setCurrentIndex(it.value()->findData(effective.sensitiveTextCover.contains(it.key())?QStringLiteral("redact"):effective.sensitiveTextCategories.contains(it.key())?QStringLiteral("warn"):QStringLiteral("off")));showSensitiveCheck();historyPreviewQuality_->setCurrentIndex(historyPreviewQuality_->findData(effective.highResolutionPreviews?"high":"low"));
  if(mainCapture_)mainCapture_->setCurrentIndex(mainCapture_->findData(effective.mainCaptureAction));
+ annotations_->load(effective.annotationDefaults);
  regionSelection_->setCurrentIndex(regionSelection_->findData(effective.regionSelectionMode));captureDelay_->setCurrentIndex(captureDelay_->findData(effective.captureDelaySeconds));captureDelayShortcuts_->setChecked(effective.captureDelayShortcuts);fileManagerFolders_->setCurrentIndex(fileManagerFolders_->findData(effective.fileManagerFolders));fileManagerMenu_->setChecked(effective.fileManagerMenu||!fileManagerMenu_->isEnabled());commandLineTools_->setChecked(effective.commandLineTools||!commandLineTools_->isEnabled());recordingFrameRate_->setCurrentIndex(recordingFrameRate_->findData(effective.recordingFrameRate));{int chosen=recordingMicrophone_->findData(effective.recordingMicrophoneDevice);if(chosen<0){recordingMicrophone_->addItem(putgd::strings::settings::settings_window::microphone_not_connected(effective.recordingMicrophoneDevice),effective.recordingMicrophoneDevice);chosen=recordingMicrophone_->count()-1;}recordingMicrophone_->setCurrentIndex(chosen);}scrollHeight_->setValue(effective.scrollCaptureMaxHeight);scrollFromTop_->setChecked(effective.scrollCaptureFromTop);scrollAutoScroll_->setChecked(effective.scrollCaptureAutoScroll);recordingClicks_->setChecked(effective.recordingClickHighlights);unhinged_->setChecked(effective.unhingedMode);silverUi_->setChecked(effective.silverUi);appearance_->setCurrentIndex(appearance_->findData(effective.appearanceTheme));notifications_->setChecked(prefs["notifications"].toBool());login_->setChecked(prefs["launchAtLogin"].toBool());debugLogging_->setChecked(prefs["diagnostics"].toObject()["debugLogging"].toBool());unlockAtStartup_->setChecked(effective.unlockCredentialsAtStartup);checkUpdates_->setChecked(effective.checkForUpdates);sendVersionCount_->setChecked(effective.sendVersionCount);updateChannelSetting_=effective.updateChannel;updateChannelShown_.clear();showUpdateChannel();
  for(auto it=numbers_.begin();it!=numbers_.end();++it){QJsonValue value=draft_["limits"].toObject().contains(it.key())?draft_["limits"].toObject().value(it.key()):draft_["retention"].toObject().value(it.key());if(it.key()=="pendingImageBytes"&&value.isUndefined())value=effective.limits.pendingImageBytes;it.value()->setText(value.isNull()?QString{}:value.isString()?QStringLiteral("Auto"):ByteSize::exact(value.toInteger(),displayUnit(it.key())));}
  updateCaptureInheritance();loading_=false;updateResourceLimits();
@@ -2945,6 +2954,7 @@ QJsonObject SettingsWindow::candidate() const {
  // #1364: both are absent from an untouched config (the system default input, no rings).
  if(preferences.contains("recordingMicrophoneDevice")||!recordingMicrophone_->currentData().toString().isEmpty())preferences["recordingMicrophoneDevice"]=recordingMicrophone_->currentData().toString();
  if(preferences.contains("recordingClickHighlights")||recordingClicks_->isChecked())preferences["recordingClickHighlights"]=recordingClicks_->isChecked();
+ if(preferences.contains("annotationDefaults")||!annotations_->profiles().isEmpty())preferences["annotationDefaults"]=annotations_->profiles();
  if(preferences.contains("silverUi")||silverUi_->isChecked())preferences["silverUi"]=silverUi_->isChecked();
  if(preferences.contains("unhingedMode")||unhinged_->isChecked())preferences["unhingedMode"]=unhinged_->isChecked();
  // An untouched config keeps no appearance object; it reads as "system".
@@ -5507,7 +5517,7 @@ void SettingsWindow::placeConflictBanners(){
 // #2151: the one table of which Settings page shows each setting, by its configuration path.
 QString SettingsWindow::settingPage(const QString& path){
  const auto group=path.section('/',1,1),key=path.section('/',2,2);
- if(group=="limits"||group=="retention"||path.startsWith("/preferences/diagnostics")||path=="/preferences/unhingedMode"||path=="/preferences/silverUi")return "Advanced";
+ if(group=="limits"||group=="retention"||path.startsWith("/preferences/diagnostics")||path=="/preferences/unhingedMode"||(group=="preferences"&&key=="annotationDefaults")||path=="/preferences/silverUi")return "Advanced";
  if(group=="actions")return path.section('/',3,3)=="shortcut"?QStringLiteral("Shortcuts"):QStringLiteral("Output");
  if(group=="archive"||group=="naming"||group=="captureDefaults"||path=="/preferences/uploadClipboardBehavior"||path=="/preferences/linkFormat")return "Output";
  if(path=="/preferences/historyPreviewQuality")return "Capture";
@@ -5626,6 +5636,26 @@ void SettingsWindow::settingsPageCommand(const QJsonObject& params,std::function
   for(int i=0;i<form->rowCount();++i){
    auto* item=form->itemAt(i,QFormLayout::SpanningRole);if(!item)item=form->itemAt(i,QFormLayout::FieldRole);auto* row=item?item->widget():nullptr;
    if(!row||!row->isVisibleTo(scroll))continue;
+   if(row==annotations_){
+    auto* fields=annotations_->findChild<QFormLayout*>();
+    for(int n=0;n<fields->rowCount();++n){
+     auto* field=fields->itemAt(n,QFormLayout::FieldRole)->widget();
+     if(!field->isVisibleTo(scroll)||qobject_cast<QLabel*>(field))continue;
+     const auto label=text(fields->labelForField(field));
+     const auto* combo=qobject_cast<QComboBox*>(field);
+     const auto* spin=qobject_cast<QSpinBox*>(field);
+     const auto* button=qobject_cast<QPushButton*>(field);
+     if(!combo&&!spin&&!button)continue;
+     const auto value=combo?combo->currentText():spin?spin->text():button->text();
+     rows.append(QJsonObject{{"label",label},{"control",field->objectName()},{"enabled",field->isEnabled()},
+                             {"kind",combo?"choice":spin?"number":"text"},{"value",value}});
+    }
+    QJsonArray buttons;
+    for(const auto& button:describeRow(row,in)["buttons"].toArray())
+     if(button.toObject()["name"]!="annotationColor")buttons.append(button);
+    rows.append(QJsonObject{{"kind","note"},{"label",row->accessibleName()},{"buttons",buttons}});
+    continue;
+   }
    if(row->findChild<QFormLayout*>()){for(auto* nested:row->findChildren<QFormLayout*>())if(nested->parentWidget()&&nested->parentWidget()->isVisibleTo(scroll))readForm(nested,nested->parentWidget()->objectName(),rows);continue;}
    // Spacers (Hotkeys' group gaps) have nothing to read.
    const auto shown=describeRow(row,in);if(shown["kind"]=="note"&&shown["label"].toString().isEmpty()&&!shown.contains("notes"))continue;

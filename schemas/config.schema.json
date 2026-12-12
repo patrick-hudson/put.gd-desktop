@@ -1524,6 +1524,159 @@
           "default": true,
           "description": "Read saved keychain credentials once when put.gd starts. A locked desktop keyring shows its own unlock prompt then; uploads and hotkeys never unlock. Omitted means true."
         },
+        "annotationDefaults": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "photo": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "arrow": {
+                  "$ref": "#/$defs/annotationStroke"
+                },
+                "line": {
+                  "$ref": "#/$defs/annotationStroke"
+                },
+                "pen": {
+                  "$ref": "#/$defs/annotationStroke"
+                },
+                "rectangle": {
+                  "$ref": "#/$defs/annotationStroke"
+                },
+                "ellipse": {
+                  "$ref": "#/$defs/annotationStroke"
+                },
+                "step": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "color": {
+                      "$ref": "#/$defs/annotationColor"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 16,
+                      "maximum": 256
+                    }
+                  }
+                },
+                "highlighter": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "color": {
+                      "$ref": "#/$defs/annotationColor"
+                    }
+                  }
+                },
+                "text": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "color": {
+                      "$ref": "#/$defs/annotationColor"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 8,
+                      "maximum": 200
+                    },
+                    "font": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100,
+                      "pattern": "\\S"
+                    }
+                  }
+                },
+                "blur": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "size": {
+                      "type": "integer",
+                      "minimum": 2,
+                      "maximum": 64
+                    },
+                    "pixelate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            },
+            "video": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "arrow": {
+                  "$ref": "#/$defs/annotationStroke"
+                },
+                "line": {
+                  "$ref": "#/$defs/annotationStroke"
+                },
+                "pen": {
+                  "$ref": "#/$defs/annotationStroke"
+                },
+                "rectangle": {
+                  "$ref": "#/$defs/annotationStroke"
+                },
+                "ellipse": {
+                  "$ref": "#/$defs/annotationStroke"
+                },
+                "step": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "color": {
+                      "$ref": "#/$defs/annotationColor"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 16,
+                      "maximum": 256
+                    }
+                  }
+                },
+                "highlighter": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "color": {
+                      "$ref": "#/$defs/annotationColor"
+                    }
+                  }
+                },
+                "text": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "color": {
+                      "$ref": "#/$defs/annotationColor"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 8,
+                      "maximum": 200
+                    }
+                  }
+                },
+                "blur": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "size": {
+                      "type": "integer",
+                      "minimum": 2,
+                      "maximum": 64
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "editorRecentColors": {
           "type": "array",
           "maxItems": 6,
@@ -1736,6 +1889,25 @@
   "$id": "https://put.gd/schemas/config.schema.json",
   "title": "put.gd non-secret configuration",
   "$defs": {
+    "annotationColor": {
+      "type": "string",
+      "pattern": "^#[a-fA-F0-9]{6}$",
+      "maxLength": 7
+    },
+    "annotationStroke": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "color": {
+          "$ref": "#/$defs/annotationColor"
+        }
+      }
+    },
     "s3Settings": {
       "type": "object",
       "additionalProperties": false,

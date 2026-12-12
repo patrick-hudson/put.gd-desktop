@@ -22,7 +22,7 @@ public:
  void setTool(Tool);
  Tool tool() const {return tool_;}
  // Sets the style of new shapes only; switching tools never edits a shape.
- void setStyle(const ToolStyle&);
+ void setStyle(const ToolStyle&,bool forDrawing=true);
  // Applies the current style to the selected shape as one undoable step.
  void applyStyleToSelection();
  const ToolStyle& style() const {return style_;}
@@ -130,7 +130,8 @@ private:
  bool selecting() const {return tool_==Tool::Select||tool_==Tool::Style;}
  EditDocument& doc_;
  Tool tool_=Tool::Redact;
- ToolStyle style_;
+ // The inspector can show another mark while the drawing tool stays armed.
+ ToolStyle style_,drawingStyle_;
  double scale_=1;QPointF offset_;
  bool fitted_=true,space_=false;
  Drag drag_=Drag::None;int handle_=-1;bool moved_=false;quint64 editOnClick_=0;

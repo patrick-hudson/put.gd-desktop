@@ -1,3 +1,4 @@
+#include "core/AnnotationDefaults.h"
 #include "core/ByteSize.h"
 #include "Settings.h"
 #include "RecordingModel.h"
@@ -553,13 +554,15 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
         return invalid("/retention/logBytes", putgd::strings::core::settings::log_storage_invalid());
     const auto preferences = doc["preferences"].toObject();
     QStringList preferenceKeys{"notifications", "launchAtLogin"};
-    for (const auto* optional : {"historyPreviewQuality", "scrollCaptureMaxHeight", "scrollCaptureFromTop", "scrollCaptureAutoScroll", "uploadClipboardBehavior", "linkFormat", "mainCaptureAction", "regionSelectionMode", "captureDelaySeconds", "captureDelayShortcuts", "recordingFrameRate", "recordingMicrophone", "recordingMicrophoneDevice", "recordingClickHighlights", "unlockCredentialsAtStartup", "editorRecentColors", "textRecognitionEngine", "textRecognitionLanguages", "quickRedactTerms", "quickRedactPatterns", "sensitiveTextCheck", "captureStyle", "diagnostics", "appearance", "updates", "fileManagerFolders", "fileManagerMenu", "commandLineTools", "unhingedMode", "silverUi"})
+    for (const auto* optional : {"annotationDefaults", "historyPreviewQuality", "scrollCaptureMaxHeight", "scrollCaptureFromTop", "scrollCaptureAutoScroll", "uploadClipboardBehavior", "linkFormat", "mainCaptureAction", "regionSelectionMode", "captureDelaySeconds", "captureDelayShortcuts", "recordingFrameRate", "recordingMicrophone", "recordingMicrophoneDevice", "recordingClickHighlights", "unlockCredentialsAtStartup", "editorRecentColors", "textRecognitionEngine", "textRecognitionLanguages", "quickRedactTerms", "quickRedactPatterns", "sensitiveTextCheck", "captureStyle", "diagnostics", "appearance", "updates", "fileManagerFolders", "fileManagerMenu", "commandLineTools", "unhingedMode", "silverUi"})
         if (preferences.contains(optional)) preferenceKeys.append(optional);
     if (!doc["preferences"].isObject() || !keys(preferences, preferenceKeys) ||
         !preferences["notifications"].isBool() || !preferences["launchAtLogin"].isBool())
         return invalid("/preferences", putgd::strings::core::settings::notifications_launch_at_login_must());
     if (preferences.contains("unlockCredentialsAtStartup") && !preferences["unlockCredentialsAtStartup"].isBool())
         return invalid("/preferences/unlockCredentialsAtStartup", putgd::strings::core::settings::unlocking_saved_credentials_at_startup());
+    if (!annotationDefaults::valid(preferences["annotationDefaults"]))
+        return invalid("/preferences/annotationDefaults", strings::core::settings::invalid_annotation_defaults());
     if (preferences.contains("editorRecentColors")) {
         const auto colors = preferences["editorRecentColors"];
         bool valid = colors.isArray() && colors.toArray().size() <= Settings::maximumRecentColors;
@@ -829,6 +832,7 @@ Settings Settings::fromValidated(const QJsonObject& original) {
     settings.fileManagerFolders = doc["preferences"].toObject()["fileManagerFolders"].toString("zip");
     settings.fileManagerMenu = doc["preferences"].toObject()["fileManagerMenu"].toBool(true);
     settings.commandLineTools = doc["preferences"].toObject()["commandLineTools"].toBool(true);
+    settings.annotationDefaults = doc["preferences"].toObject()["annotationDefaults"].toObject();
     for (const auto& color : doc["preferences"].toObject()["editorRecentColors"].toArray()) settings.editorRecentColors.append(color.toString());
     settings.textRecognitionEngine = doc["preferences"].toObject()["textRecognitionEngine"].toString("tesseract");
     for (const auto& language : doc["preferences"].toObject()["textRecognitionLanguages"].toArray()) settings.textRecognitionLanguages.append(language.toString());

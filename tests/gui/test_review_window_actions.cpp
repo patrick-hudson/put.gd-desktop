@@ -135,6 +135,51 @@ private slots:
     }
     void cleanupTestCase() { Ui::WindowHeader::setCustomFrameOverride(0); }
 
+    void videoStylesSeedDrawingAndAllowExplicitOverrides() {
+        auto start = options();
+        start.annotationDefaults = {{"step", QJsonObject{{"size", 48}, {"color", "#009933"}}},
+                                    {"arrow", QJsonObject{{"size", 7}, {"color", "#0066cc"}}}};
+        ReviewWindow window(start, config());
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        auto* view = window.findChild<FrameView*>();
+        QVERIFY(view);
+        const auto step = view->drawing("step", {50, 50}, {50, 50});
+        QCOMPARE(step.rect.width(), 48);
+        QCOMPARE(step.mark.color, QString("#009933"));
+        QCOMPARE(step.mark.number, 1);
+        const auto arrow = view->drawing("arrow", {10, 10}, {80, 60});
+        QCOMPARE(arrow.mark.color, QString("#0066cc"));
+        QCOMPARE(arrow.mark.size, 7);
+        QSignalSpy edits(&window, &ReviewWindow::editProposed);
+        QVERIFY(window.drive({{"action", "armAnnotation"}, {"kind", "arrow"}}).code.isEmpty());
+        const QJsonObject fields{{"points", QJsonArray{QJsonArray{10, 10}, QJsonArray{80, 60}}}, {"color", "#ffffff"}};
+        QVERIFY(window.drive({{"action", "placeAnnotation"}, {"annotation", fields}}).code.isEmpty());
+        QCOMPARE(edits.size(), 1);
+        const auto mask = proposed(edits)["mask"].toObject();
+        QCOMPARE(mask["color"].toString(), QString("#ffffff"));
+        QCOMPARE(mask["size"].toInt(), 7);
+    }
+    void directVideoEditsUseDefaultsOnlyForOmittedFields() {
+        const QJsonObject defaults{{"arrow", QJsonObject{{"color", "#0066cc"}, {"size", 7}}},
+                                   {"blur", QJsonObject{{"size", 22}}}};
+        RecordingEdit edit;
+        auto add = [&](QJsonObject mark) {
+            mark["start"] = 0;
+            mark["end"] = duration;
+            const QJsonObject command{{"op", "addMask"}, {"mask", mark}};
+            return recording::applyEditCommands(edit, {command}, duration, options().canvas, 30, nullptr, defaults);
+        };
+        QVERIFY(!add({{"kind", "arrow"}, {"points", QJsonArray{QJsonArray{10, 10}, QJsonArray{80, 60}}}, {"size", 5}}));
+        QCOMPARE(edit.masks.last().mark.color, QString("#0066cc"));
+        QCOMPARE(edit.masks.last().mark.size, 5);
+        QVERIFY(!add({{"kind", "blur"}, {"rect", QJsonArray{10, 10, 50, 50}}}));
+        QCOMPARE(edit.masks.last().strength, 22);
+        const QJsonObject malformed{{"op", "addMask"}, {"mask", false}};
+        const auto error = recording::applyEditCommands(edit, {malformed}, duration, options().canvas, 30, nullptr, defaults);
+        QCOMPARE(error.code, QString("invalid_request"));
+        QCOMPARE(error.details["field"].toString(), QString("mask"));
+    }
     void annotationHistoryAndValidation() {
         RecordingEdit edit;
         RecordingEditHistory history;

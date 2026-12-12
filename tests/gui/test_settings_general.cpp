@@ -1,3 +1,4 @@
+#include <QSpinBox>
 #include "SettingsGuiFixture.h"
 #include "ui/Theme.h"
 #include "app/DiagnosticsBundle.h"
@@ -146,6 +147,57 @@ private slots:
   QVERIFY(editor.editors().value("window")->text().isEmpty());
   QVERIFY(windowRecord->hasFocus());
   record->click();ready({});editor.hide();QCOMPARE(transitions.size(),16);QCOMPARE(transitions.last(),false);
+ }
+ void annotationPreferencesSaveOnlyTheChosenEditor(){
+  QTemporaryDir dir;
+  const auto path=dir.filePath("config.json");
+  auto validate=[](auto,auto){return Error{};};
+  SettingsService service(path,validate);
+  auto doc=threeDestinations();
+  auto prefs=doc["preferences"].toObject();
+  prefs["annotationDefaults"]=QJsonObject{{"photo",QJsonObject{{"step",QJsonObject{{"color","#2563eb"}}}}}};
+  doc["preferences"]=prefs;
+  QVERIFY(service.save(doc,{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  MainWindow window(fixture.session);window.navigate("settings");window.show();
+  window.settings()->showPage("Advanced");
+  auto* editor=window.findChild<QComboBox*>("annotationEditor");
+  auto* tool=window.findChild<QComboBox*>("annotationTool");
+  auto* size=window.findChild<QSpinBox*>("annotationSize");
+  auto* mirror=window.findChild<QPushButton*>("mirrorAnnotations");
+  auto* reset=window.findChild<QPushButton*>("resetAnnotations");
+  auto* preview=window.findChild<QLabel*>("annotationPreview");
+  QVERIFY(editor&&tool&&size&&mirror&&reset&&preview);
+  PUTGD_TRY_VERIFY(editor->isVisible());
+  const auto stored=[&](const QString& key){return service.snapshot().annotationDefaults.value(key).toObject()["step"].toObject()["size"].toInt();};
+  QJsonObject page;
+  window.settings()->settingsPageCommand({{"action","inspect"},{"page","Advanced"}},[&](Error e,QJsonObject result){QVERIFY(!e);page=result;});
+  QStringList controls;
+  for(const auto& card:page["cards"].toArray())
+   for(const auto& row:card.toObject()["rows"].toArray())controls<<row.toObject()["control"].toString();
+  QVERIFY(controls.contains("annotationEditor")&&controls.contains("annotationSize")&&controls.contains("annotationColor"));
+  const auto before=preview->pixmap().toImage();
+  size->setValue(56);
+  PUTGD_TRY_COMPARE(stored("photo"),56);
+  QVERIFY(before!=preview->pixmap().toImage());
+  editor->setCurrentIndex(1);
+  QCOMPARE(size->value(),40);
+  mirror->click();
+  PUTGD_TRY_COMPARE(stored("video"),56);
+  size->setValue(70);
+  PUTGD_TRY_COMPARE(stored("video"),70);
+  QCOMPARE(stored("photo"),56);
+  editor->setCurrentIndex(0);
+  mirror->click();
+  PUTGD_TRY_COMPARE(stored("photo"),70);
+  reset->click();
+  PUTGD_TRY_COMPARE(stored("photo"),0);
+  QCOMPARE(size->value(),40);
+  QCOMPARE(stored("video"),70);
+  tool->setCurrentIndex(tool->findData("highlighter"));
+  QVERIFY(size->isHidden());
+  QVERIFY(!validateUiState({{"schemaVersion",1},{"settings",window.settings()->saveViewState()}}));
+  QCOMPARE(SettingsService(path,validate).snapshot().annotationDefaults,service.snapshot().annotationDefaults);
  }
  void silverPreferenceSavesWithoutRestylingTheRunningWindow(){
   QTemporaryDir dir;

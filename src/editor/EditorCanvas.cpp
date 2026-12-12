@@ -161,7 +161,7 @@ void EditorCanvas::setTool(Tool tool){
  announce();
 }
 
-void EditorCanvas::setStyle(const ToolStyle& style){style_=style;update();}
+void EditorCanvas::setStyle(const ToolStyle& style,bool forDrawing){style_=style;if(forDrawing)drawingStyle_=style;update();}
 
 void EditorCanvas::applyStyleToSelection(){
  const auto& style=style_;
@@ -517,8 +517,8 @@ void EditorCanvas::mousePressEvent(QMouseEvent* event){
  if(!force)if(const auto hit=grabAt(image)){
   selected_=hit;emit selectionChanged();original_=*doc_.find(hit);drag_=Drag::Move;doc_.beginGesture();update();return;
  }
- Shape shape;shape.kind=kindFor(tool_);shape.color=shape.kind==Shape::Kind::Redact?QColor(Qt::black):style_.color;
- shape.width=style_.width;shape.strength=style_.strength;shape.pixelate=style_.pixelate;shape.fontPixels=style_.fontPixels;shape.fontFamily=style_.fontFamily;
+ Shape shape;shape.kind=kindFor(tool_);shape.color=shape.kind==Shape::Kind::Redact?QColor(Qt::black):drawingStyle_.color;
+ shape.width=drawingStyle_.width;shape.strength=drawingStyle_.strength;shape.pixelate=drawingStyle_.pixelate;shape.fontPixels=drawingStyle_.fontPixels;shape.fontFamily=drawingStyle_.fontFamily;
  // A press in the margin starts the mark at the nearest image edge.
  const auto start=inside(image,doc_.crop());
  const QPoint at(int(std::floor(start.x())),int(std::floor(start.y())));
@@ -527,7 +527,7 @@ void EditorCanvas::mousePressEvent(QMouseEvent* event){
  // A step drops centred on the click with the next number; dragging before
  // release places it, and a step never leaves the image.
  if(shape.kind==Shape::Kind::Step){
-  const int side=std::min({style_.stepPixels,doc_.crop().width(),doc_.crop().height()});shape.number=nextStep_;
+  const int side=std::min({drawingStyle_.stepPixels,doc_.crop().width(),doc_.crop().height()});shape.number=nextStep_;
   shape.rect=QRect(at.x()-side/2,at.y()-side/2,side,side);
   const auto& area=doc_.crop();shape.rect.moveLeft(std::clamp(shape.rect.left(),area.left(),std::max(area.left(),area.right()-side+1)));shape.rect.moveTop(std::clamp(shape.rect.top(),area.top(),std::max(area.top(),area.bottom()-side+1)));
  }
@@ -741,13 +741,13 @@ bool EditorCanvas::selectAdjacent(int step,bool wrap){
 quint64 EditorCanvas::placeMark(){
  if(textEditor_)finishText(true);
  const auto area=doc_.crop();
- if(tool_==Tool::Text){beginText(QPointF(area.left()+area.width()/4.0,area.center().y()-style_.fontPixels/2.0),nullptr);return 0;}
+ if(tool_==Tool::Text){beginText(QPointF(area.left()+area.width()/4.0,area.center().y()-drawingStyle_.fontPixels/2.0),nullptr);return 0;}
  if(!drawingTool())return 0;
- Shape shape;shape.kind=kindFor(tool_);shape.color=shape.kind==Shape::Kind::Redact?QColor(Qt::black):style_.color;
- shape.width=style_.width;shape.strength=style_.strength;shape.pixelate=style_.pixelate;shape.fontPixels=style_.fontPixels;shape.fontFamily=style_.fontFamily;
+ Shape shape;shape.kind=kindFor(tool_);shape.color=shape.kind==Shape::Kind::Redact?QColor(Qt::black):drawingStyle_.color;
+ shape.width=drawingStyle_.width;shape.strength=drawingStyle_.strength;shape.pixelate=drawingStyle_.pixelate;shape.fontPixels=drawingStyle_.fontPixels;shape.fontFamily=drawingStyle_.fontFamily;
  // A quarter of the visible image, centred; another placement steps down and
  // right rather than hiding exactly under the last one. A step is its own size.
- const bool step=shape.kind==Shape::Kind::Step;const int side=std::min({style_.stepPixels,area.width(),area.height()});
+ const bool step=shape.kind==Shape::Kind::Step;const int side=std::min({drawingStyle_.stepPixels,area.width(),area.height()});
  QRect box(QPoint(),step?QSize(side,side):QSize(std::max(1,area.width()/2),std::max(1,area.height()/2)));box.moveCenter(area.center());
  const int offset=step?side+side/4:std::max(8,std::min(area.width(),area.height())/20);
  auto occupied=[&](const QRect& r){for(const auto& other:doc_.shapes())if(other.kind==shape.kind&&(other.twoPoint()?other.from==r.bottomLeft():other.kind==Shape::Kind::Pen?other.box().left()==r.left()&&other.box().center().y()==r.center().y():other.rect==r))return true;return false;};
@@ -851,7 +851,7 @@ void EditorCanvas::cancelCrop(){
 
 Shape EditorCanvas::pendingText() const {
  const auto* existing=doc_.find(textShape_);Shape shape=existing?*existing:Shape{};
- if(!existing){shape.kind=Shape::Kind::Text;shape.color=style_.color;shape.fontPixels=style_.fontPixels;shape.fontFamily=style_.fontFamily;shape.width=style_.width;}
+ if(!existing){shape.kind=Shape::Kind::Text;shape.color=drawingStyle_.color;shape.fontPixels=drawingStyle_.fontPixels;shape.fontFamily=drawingStyle_.fontFamily;shape.width=drawingStyle_.width;}
  shape.text=textEditor_?textEditor_->text().trimmed():QString{};
  const QFontMetrics metrics(textFont(shape.fontFamily,shape.fontPixels));
  shape.rect=QRect(textAnchor_.toPoint(),QSize(metrics.horizontalAdvance(shape.text)+1,metrics.height()));return shape;
@@ -906,7 +906,7 @@ void EditorCanvas::placeTextEditor(){
 
 void EditorCanvas::beginText(const QPointF& image,const Shape* existing){
  textAnchor_=QPointF(std::floor(image.x()),std::floor(image.y()));textShape_=existing?existing->id:0;
- const int pixels=existing?existing->fontPixels:style_.fontPixels;const auto family=existing?existing->fontFamily:style_.fontFamily;
+ const int pixels=existing?existing->fontPixels:drawingStyle_.fontPixels;const auto family=existing?existing->fontFamily:drawingStyle_.fontFamily;
  auto* editor=new QLineEdit(this);editor->setObjectName("annotationText");editor->setMaxLength(EditDocument::maximumTextCharacters);
  editor->setPlaceholderText(putgd::strings::editor::editor_canvas::type_then_press_enter());editor->setAccessibleName(putgd::strings::editor::editor_canvas::annotation_text());
  QFont font=textFont(family,std::clamp(int(std::lround(pixels*scale_)),12,96));editor->setFont(font);
