@@ -214,7 +214,8 @@ def install_rpm(run, package, out):
     # KConfig::copyFrom and KFormat::formatByteSize (#2579).
     tools = FEDORA_TOOLS
     if info.get('profile') == 'fedora45-budgie':
-        tools += ' kf6-kconfig kf6-kcoreaddons'
+        # Bare names leave the golden's already installed 6.31 providers in place.
+        tools += " 'kf6-kconfig >= 6.33' 'kf6-kcoreaddons >= 6.33'"
 
     before = inventory()
     lab.write_json(out/'rpm-before.json', before)

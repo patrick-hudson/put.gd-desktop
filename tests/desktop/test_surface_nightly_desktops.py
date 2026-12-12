@@ -3,6 +3,7 @@ import json
 import os
 import re
 from pathlib import Path
+import shlex
 import signal
 import subprocess
 import sys
@@ -1199,7 +1200,7 @@ class NightlyTests(unittest.TestCase):
             self.assertNotIn('sudo -n rpm', script)
             budgie = profile == 'fedora45-budgie'
             for package in ('kf6-kconfig', 'kf6-kcoreaddons'):
-                self.assertEqual(package in script.split(), budgie)
+                self.assertEqual(package + ' >= 6.33' in shlex.split(script), budgie)
             for protected in (guest.BUDGIE_DESKTOP if budgie else guest.FEDORA_DESKTOP):
                 self.assertIn(protected, script)
             for probe in guest.FEDORA_TOOLS.split():
