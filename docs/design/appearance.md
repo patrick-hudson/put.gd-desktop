@@ -1,5 +1,29 @@
 # Appearance and themes
 
+## Silver layout
+
+Silver is an optional layout with a compact command bar and a monochrome
+palette with gold accents. **Settings → Advanced → Enable Silver UI** stores
+`preferences.silverUi` (default `false`). Quit and restart put.gd to change
+layouts. Closing and reopening a window keeps the layout used by the running
+resident, even when it starts a new UI process.
+
+At launch, `PUTGD_SILVER=1` selects Silver and `PUTGD_SILVER=0` selects the
+default layout. For any other value or an unset variable, the saved preference
+wins. The checkbox always reflects the saved choice.
+
+With the CLI, read `result.metadata.observedRevision` from `settings.get`
+and pass it to `settings.patch` as `expectedRevision`. With MCP, read
+`result.configuration.result.metadata.observedRevision` from `inspect`
+and pass it to `patch_configuration` as `expected_revision`. Use this
+patch to opt in.
+
+```json
+{"preferences": {"silverUi": true}}
+```
+
+## Light and dark schemes
+
 put.gd's windows (dashboard, settings, history, editor, about) come in a dark
 and a light scheme (#60 phase 1). `preferences.appearance.theme` picks one:
 
