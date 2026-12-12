@@ -337,9 +337,10 @@ retain encoded image bytes and bounded incremental transfers until release.
 ## History and destructive actions
 
 History uses indexed SQLite filters and bounded LIMIT/OFFSET pages of 1–200
-records. It does not fetch remote content. Private image/video previews have a
-256-pixel edge and an independently evictable cache; missing previews can be
-regenerated from verified retained bytes. SQL connections belong to their worker
+records. It does not fetch remote content. Private image previews and video
+posters share an independently evictable cache. Image previews keep up to 1280 px
+on the long edge by default or use 256 px on Low. Video posters stay at 256 px.
+Missing previews can be regenerated from verified retained bytes. SQL connections belong to their worker
 threads. Schema upgrades are transactional; invalid legacy data preserves the
 previous schema and records.
 

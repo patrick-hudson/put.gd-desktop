@@ -23,7 +23,7 @@ desktop acceptance beyond the evidence listed at the end.
      resident shows no dialogs of its own.
    - **Edit again** in a History item's inspector or **⋯** menu opens that item's
      retained local copy. It needs **Keep a local copy** to have been on when
-     the item was captured. The 256 px history preview is never edited, and
+     the item was captured. The stored History preview is never edited, and
      put.gd does not download an upload back from its destination. The result
      is a new history item; the original is left unchanged.
 2. The editor opens with the selection fitted to the window. The result goes
