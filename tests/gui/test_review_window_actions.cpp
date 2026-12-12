@@ -175,6 +175,10 @@ private slots:
         QCOMPARE(edit.masks.last().mark.size, 5);
         QVERIFY(!add({{"kind", "blur"}, {"rect", QJsonArray{10, 10, 50, 50}}}));
         QCOMPARE(edit.masks.last().strength, 22);
+        const QJsonObject malformed{{"op", "addMask"}, {"mask", false}};
+        const auto error = recording::applyEditCommands(edit, {malformed}, duration, options().canvas, 30, nullptr, defaults);
+        QCOMPARE(error.code, QString("invalid_request"));
+        QCOMPARE(error.details["field"].toString(), QString("mask"));
     }
     void annotationHistoryAndValidation() {
         RecordingEdit edit;

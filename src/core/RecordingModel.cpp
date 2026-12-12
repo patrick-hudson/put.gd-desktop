@@ -477,6 +477,7 @@ Error applyEditCommands(RecordingEdit& edit, const QJsonArray& commands, qint64 
             if (!knownKeys(command, {"op", "mask"})) return invalid(putgd::strings::core::recording_model::addmask_takes_a_mask(), "commands");
             if (next.masks.size() >= maximumMasks) return invalid(putgd::strings::core::recording_model::you_can_add_at_most(), "mask");
             RecordingMask mask;
+            if (!command["mask"].isObject()) return parseMask(command["mask"], mask, duration, canvas);
             auto fields = command["mask"].toObject();
             annotationDefaults::supplyVideoFields(fields, defaults);
             if (auto error = parseMask(fields, mask, duration, canvas)) return error;
