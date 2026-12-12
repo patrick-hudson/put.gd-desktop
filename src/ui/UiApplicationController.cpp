@@ -1,4 +1,7 @@
 #include "UiApplicationController.h"
+#include "core/Log.h"
+#include "Theme.h"
+#include <QSettings>
 #include "Dialog.h"
 #include "FileDialog.h"
 #include "SettingsWindow.h"
@@ -163,6 +166,17 @@ QWidget* UiApplicationController::view(const QString& name){
    bool active=settingsState["dirty"].toBool()||settingsState["conflict"].toBool()||settingsState["autosaveBlocked"].toBool()||!settingsState["setupJobs"].toArray().isEmpty()||!settingsState["provisionalProfile"].toObject().isEmpty();
    for(const auto& editor:settingsState["profileEditors"].toArray())active|=editor.toObject()["providers"].toObject().size()>1;
    if(active)main_->settings();
+   if(Theme::silver()){
+    // Only the layout survives a resident restart. Searches, item IDs and
+    // selection belong exclusively to the live session checkpoint.
+    auto* layout=new QSettings(logging::stateRoot()+"/history.ini",QSettings::IniFormat,main_.get());
+    auto* history=main_->history();
+    if(!saved_.contains("history")){
+     const auto mode=layout->value("view").toString();
+     if(mode=="gallery"||mode=="filmstrip")history->chooseView(mode);
+    }
+    connect(history,&HistoryWindow::viewChosen,layout,[layout](const QString& mode){layout->setValue("view",mode);});
+   }
    if(saved_.contains("history")&&!main_->history()->restoreViewState(saved_["history"].toObject()))notify({"ui_state_invalid",putgd::strings::ui::ui_application_controller::couldnt_restore_your_saved_history(),{}});
    if(saved_.contains("main"))main_->restoreViewState(saved_["main"].toObject(),name=="editFile");
    main_->installEventFilter(this);connect(main_.get(),&MainWindow::viewStateChanged,this,[this]{dirtyCheckpoint_=true;checkpointDelay_.start();});

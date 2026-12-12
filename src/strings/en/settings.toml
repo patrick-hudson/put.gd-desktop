@@ -4322,6 +4322,14 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Unavailable"
 context = "User text from src/ui/SettingsWindow.cpp."
 
+[settings.settings_window.enable_silver_ui]
+text = "Enable Silver UI"
+context = "Advanced appearance preference for the next launch."
+
+[settings.settings_window.silver_restart]
+text = "Restart put.gd to switch."
+context = "Shown under the Silver UI checkbox. Closing just the window does not restart put.gd."
+
 [settings.settings_window.unhinged_mode]
 text = "Unhinged mode"
 context = "User text from src/ui/SettingsWindow.cpp."
@@ -7623,3 +7631,19 @@ context = "Settings → General → Command line: inline status when running wit
 [settings.settings_window.command_line_error]
 text = "Couldn't update commands in ~/.local/bin."
 context = "Settings → General → Command line: fallback inline error when updating ~/.local/bin failed without a specific message."
+
+[settings.settings_window.start_destinations]
+text = "Where should captures go?"
+context = "Heading when the user has no upload destinations."
+
+[settings.settings_window.destination_choice]
+text = "Connect storage to upload captures and share links, or keep files on this computer."
+context = "Choice between cloud storage and local copies."
+
+[settings.settings_window.local_copy_settings]
+text = "Local copy settings"
+context = "Opens Save & share with the local copy control focused."
+
+[settings.settings_window.expiring_access]
+text = "Expiring links"
+context = "Destination summary for signed or authorized links."

@@ -1265,6 +1265,8 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     notice_->setAccessibleName(putgd::strings::record::review_window::why_the_recording_stopped());
     auto* noticeBand = new Ui::Banner(Ui::Banner::Tone::Info, {}, bannerArea);
     noticeBand->setContentWidget(notice_);
+    noticeBand->setDismissible(true);
+    connect(noticeBand->dismissButton(), &QToolButton::clicked, this, [this]{ setNotice({}); });
     noticeBand->hide();
     noticeBand_ = noticeBand;
     banners->addWidget(noticeBand);
@@ -3870,6 +3872,7 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
         return done();
     }
     if (action == "dismissStatus") {
+        if (message_.text.isEmpty() && !noticeBand_->isHidden()) setNotice({});
         message_ = {};  // the upload notice stays until Upload is pressed again
         if (adviceDialog_) { adviceDialog_->close(); adviceDialog_.clear(); }
         refreshAll();

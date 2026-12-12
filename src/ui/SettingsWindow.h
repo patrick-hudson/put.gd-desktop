@@ -131,6 +131,7 @@ signals:
  void quitRequested();
  // Capture's "Add a destination…" when none exists: the main window shows Destinations.
  void destinationsRequested();
+ void localCopiesRequested();
  // The Error log's Open destination settings and Show in History (#1753).
  void destinationSettingsRequested(const QString& profileId);
  void historyItemRequested(const QString& historyId);
@@ -315,6 +316,7 @@ private:
  QHash<QString,QString> r2BucketFrom_;
  // Another S3-compatible service's region and endpoint, kept while Amazon S3 is picked (#1699).
  QPair<QString,QString> s3OtherService_;
+ QLabel *settingsReceipt_=nullptr,*destinationReceipt_=nullptr;
  QLabel *status_=nullptr,*metadata_=nullptr;QWidget* capabilities_=nullptr;
  ShortcutEditor* shortcuts_;QHash<QString,QComboBox*> actionProfiles_;QHash<QString,QLineEdit*> folders_,s3_,numbers_,templates_;
  QComboBox *providerType_=nullptr,*protonFolder_=nullptr;QSpinBox* protonExpiration_=nullptr;QDoubleSpinBox* protonTimeout_=nullptr;
@@ -331,7 +333,7 @@ private:
  QSpinBox* scrollHeight_; QCheckBox* scrollFromTop_; QCheckBox* scrollAutoScroll_;
  // #1729: Random names style; the rows show only while Random names is selected.
  QComboBox* randomStyle_=nullptr;QSpinBox* randomLength_=nullptr;QCheckBox *randomUppercase_=nullptr,*randomDigits_=nullptr;QFormLayout* namingForm_=nullptr;void showRandomNameRows();QToolButton* patternToggle_=nullptr;QWidget *patternRow_=nullptr,*patternPanel_=nullptr;
- QLineEdit *root_,*profileId_,*profileLabel_,*reference_,*access_,*secret_,*token_;QComboBox *profile_,*credentialMode_,*acl_,*naming_,*collision_,*addressing_,*regionChoices_,*regionSelection_,*captureDelay_,*recordingFrameRate_,*recordingMicrophone_,*uploadClipboard_,*linkFormat_,*appearance_;QPlainTextEdit* providerJson_;QCheckBox *keep_,*notifications_,*login_,*unlockAtStartup_,*fileManagerMenu_,*commandLineTools_,*recordingClicks_,*captureDelayShortcuts_,*unhinged_;
+ QLineEdit *root_,*profileId_,*profileLabel_,*reference_,*access_,*secret_,*token_;QComboBox *profile_,*credentialMode_,*acl_,*naming_,*collision_,*addressing_,*regionChoices_,*regionSelection_,*captureDelay_,*recordingFrameRate_,*recordingMicrophone_,*uploadClipboard_,*linkFormat_,*appearance_;QPlainTextEdit* providerJson_;QCheckBox *keep_,*notifications_,*login_,*unlockAtStartup_,*fileManagerMenu_,*commandLineTools_,*recordingClicks_,*captureDelayShortcuts_,*unhinged_,*silverUi_;
  QWidget* commandLineSection_=nullptr;QLabel* commandLineToolsStatus_=nullptr;
  // #1364: Capture → Screen recording's microphone choice and click highlights
  // ask the resident what the sound server and the desktop offer right now.

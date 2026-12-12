@@ -802,7 +802,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
      ||(action=="setFilter"||action=="removeFilter")!=p.contains("key")||(p.contains("key")&&!filterKeys.contains(p["key"].toString()))
      ||(action=="setFilter")!=p.contains("value")||(p.contains("value")&&(!p["value"].isString()||p["value"].toString().size()>256))
      ||(action=="showCategory")!=p.contains("category")||(p.contains("category")&&!QStringList{"all","images","videos","text+other","failed"}.contains(p["category"].toString()))
-     ||(action=="setView")!=p.contains("view")||(p.contains("view")&&!QStringList{"list","gallery"}.contains(p["view"].toString()))){reply(invalid(),{});return;}
+     ||(action=="setView")!=p.contains("view")||(p.contains("view")&&!QStringList{"list","gallery","filmstrip"}.contains(p["view"].toString()))){reply(invalid(),{});return;}
   for(const auto& id:p["ids"].toArray())if(!id.isString()||id.toString().isEmpty()||id.toString().size()>138){reply(invalid(),{});return;}
   if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
   uiCommand_("history",p,std::move(reply));return;

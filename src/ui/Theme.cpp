@@ -1,3 +1,4 @@
+#include "core/SilverUi.h"
 #include "Theme.h"
 #include <algorithm>
 #include <atomic>
@@ -56,13 +57,36 @@ std::atomic<Scheme> active{Scheme::Dark};
 double channel(double c){return c<=0.03928?c/12.92:std::pow((c+0.055)/1.055,2.4);}
 double luminance(const QColor& c){return 0.2126*channel(c.redF())+0.7152*channel(c.greenF())+0.0722*channel(c.blueF());}
 }
-const Palette& palette(Scheme scheme){return scheme==Scheme::Light?light:dark;}
+bool silver(){
+ return silverui::enabled;
+}
+const Palette& palette(Scheme scheme){
+ const auto& base=scheme==Scheme::Light?light:dark;
+ if(!silver())return base;
+ static const auto carbon=[]{
+  auto p=dark;
+  p.well=QColor(0x101012);p.bg=QColor(0x18181b);p.surface=QColor(0x202023);
+  p.surfaceRaised=QColor(0x2a2a2e);p.selected=QColor(0x343438);
+  p.text=QColor(0xf5f5f5);p.textSecondary=QColor(0xc6c6cb);p.textMuted=QColor(0xaaaab2);
+  p.primary=QColor(0xeaeaec);p.success=QColor(0x93c59b);p.accent=QColor(0xe5bf78);p.link=p.text;
+  p.lead=p.surfaceRaised;p.leadOutline=p.borderStrong;return p;
+ }();
+ static const auto paper=[]{
+  auto p=light;
+  p.well=QColor(0xe5e5e8);p.bg=QColor(0xf6f6f7);p.surface=QColor(0xfdfdfd);
+  p.surfaceRaised=QColor(0xeeeeef);p.selected=QColor(0xe8e8eb);
+  p.text=QColor(0x202024);p.textSecondary=QColor(0x44444b);p.textMuted=QColor(0x606068);
+  p.borderStrong=QColor(0x81818a);p.primary=p.text;p.success=QColor(0x346644);p.accent=QColor(0x855911);p.link=p.text;
+  p.lead=p.surfaceRaised;p.leadOutline=p.borderStrong;return p;
+ }();
+ return scheme==Scheme::Light?paper:carbon;
+}
 const Palette& current(){return palette(active.load());}
 Scheme scheme(){return active.load();}
-QColor preferencePage(){return scheme()==Scheme::Light?QColor(0xF5F5F2):current().bg;}
-QColor preferenceCard(){return scheme()==Scheme::Light?QColor(0xFFFFFF):current().surface;}
-QColor preferenceBorder(){return scheme()==Scheme::Light?QColor(0xE2E1DB):current().border;}
-QColor preferenceSeparator(){return scheme()==Scheme::Light?QColor(0xECEBE6):current().border;}
+QColor preferencePage(){return !silver()&&scheme()==Scheme::Light?QColor(0xF5F5F2):current().bg;}
+QColor preferenceCard(){return !silver()&&scheme()==Scheme::Light?QColor(0xFFFFFF):current().surface;}
+QColor preferenceBorder(){return !silver()&&scheme()==Scheme::Light?QColor(0xE2E1DB):current().border;}
+QColor preferenceSeparator(){return !silver()&&scheme()==Scheme::Light?QColor(0xECEBE6):current().border;}
 QString name(Scheme scheme){return scheme==Scheme::Light?QStringLiteral("light"):QStringLiteral("dark");}
 QJsonObject tokens(Scheme scheme){
  QJsonObject result;const auto& values=palette(scheme);

@@ -348,6 +348,10 @@ QImage symbol(const QString& name,const QColor& color,int scale,const QColor& se
   if(name=="up"||name=="down"){p.translate(12,12);p.rotate(name=="up"?90:-90);p.translate(-12,-12);}
   line(color);p.drawLine(QPointF(7,12),QPointF(20,12));
   line(color);QPainterPath head;head.moveTo(11,5);head.lineTo(4,12);head.lineTo(11,19);p.drawPath(head);
+ } else if(name=="check") {
+  QPainterPath tick;tick.moveTo(4,12);tick.lineTo(10,18);tick.lineTo(20,6);p.drawPath(tick);
+ } else if(name=="folder") {
+  p.drawPath(folder());
  } else if(name=="folder-new"||name=="save") {
   p.drawPath(folder());p.drawLine(12,10,12,17);
   if(name=="save"){p.drawLine(8,13,12,17);p.drawLine(12,17,16,13);}else p.drawLine(8,13,16,13);
@@ -366,6 +370,9 @@ QImage symbol(const QString& name,const QColor& color,int scale,const QColor& se
   QPainterPath far;far.moveTo(11,2.5);far.lineTo(20,2.5);far.quadTo(22,2.5,22,4.5);far.lineTo(22,13.5);p.drawPath(far);
  } else if(name=="eye") {
   QPainterPath eye;eye.moveTo(2,12);eye.cubicTo(7,4,17,4,22,12);eye.cubicTo(17,20,7,20,2,12);eye.closeSubpath();p.drawPath(eye);p.drawEllipse(QPointF(12,12),3,3);
+ } else if(name=="view-strip") {
+  p.drawPath(Ui::roundedPath(QRectF(3,4,18,11),1.8));
+  for(int x:{3,10,17})p.drawLine(x,19,x+4,19);
  } else if(name=="view-list") {
   for(int y:{5,12,19}){p.drawPoint(QPointF(4,y));p.drawLine(9,y,21,y);}
  } else if(name=="view-grid") {

@@ -1481,6 +1481,11 @@
           "default": false,
           "description": "Draw a ring at the pointer on each click in recordings, where the desktop offers the clicks (recording.capabilities reports it). Omitted means off."
         },
+        "silverUi": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable the Silver interface on the next put.gd restart. PUTGD_SILVER=1 or PUTGD_SILVER=0 overrides the saved choice for that run."
+        },
         "unhingedMode": {
           "type": "boolean",
           "default": false,

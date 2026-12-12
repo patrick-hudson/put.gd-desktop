@@ -3801,3 +3801,60 @@ context = "The shown name of an untitled album stored before albums were called 
 [history.window.hide_details_esc]
 text = "Hide details (Esc)"
 context = "Tooltip of History's details toggle while details show: the key that hides them follows in parentheses."
+
+[history.window.filmstrip_view]
+text = "Filmstrip view"
+context = "Darkroom History view."
+
+[history.window.stored_preview]
+text = "Stored preview"
+context = "Darkroom History view."
+
+[history.window.stage_help]
+text = "Space to enlarge"
+context = "Darkroom History view."
+
+[history.window.link_key]
+text = "The full link contains the decryption key."
+context = "Darkroom History view."
+
+[history.window.link_password]
+text = "Share the passphrase separately from the link."
+context = "Darkroom History view."
+
+[history.window.link_private]
+text = "Private upload · No share link"
+context = "Darkroom History view."
+
+[history.window.link_local]
+text = "Local only · No upload"
+context = "Darkroom History view."
+
+[history.window.failed_shortcut]
+text = "Failed (%{count})"
+params = {count = "string"}
+context = "History shortcut to the failed uploads category."
+
+[history.window.link_missing]
+text = "No share link available"
+context = "Darkroom History view."
+
+[history.window.link_key_missing]
+text = "Encryption key forgotten"
+context = "Darkroom History view."
+
+[history.window.stage_empty]
+text = "Select a capture to preview"
+context = "Darkroom History view."
+
+[history.window.stage_unavailable]
+text = "No preview available"
+context = "Darkroom History view."
+
+[history.window.stage_selection]
+text = "Multiple items selected"
+context = "Darkroom History view."
+
+[history.window.stage_return]
+text = "Space or Esc to return"
+context = "Key hint in the enlarged History filmstrip viewer."

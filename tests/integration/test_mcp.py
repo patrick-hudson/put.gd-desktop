@@ -300,6 +300,31 @@ class CustomUploaderResidentTests(unittest.IsolatedAsyncioTestCase):
                 found.append(str(path.relative_to(self.root)))
         return found
 
+    async def test_silver_preference_round_trips_through_the_resident(self):
+        from jsonschema import Draft202012Validator
+        schema = Path(__file__).resolve().parents[2] / 'schemas/config.schema.json'
+        validator = Draft202012Validator(json.loads(schema.read_text(encoding='utf-8')))
+        parameters = StdioServerParameters(command=sys.executable, args=['-m', 'share_mcp.server', '--cli', self.cli, '--socket', self.socket])
+        async with stdio_client(parameters) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+
+                async def configuration():
+                    response = await session.call_tool('inspect', {})
+                    return response.structured_content['result']['configuration']['result']
+
+                config = await configuration()
+                self.assertFalse(config['document']['preferences'].get('silverUi', False))
+                for enabled in (True, False):
+                    response = await session.call_tool('patch_configuration', {
+                        'patch': {'preferences': {'silverUi': enabled}},
+                        'expected_revision': config['metadata']['observedRevision'],
+                    })
+                    self.assertTrue(response.structured_content['ok'], response)
+                    config = await configuration()
+                    validator.validate(config['document'])
+                    self.assertIs(config['document']['preferences']['silverUi'], enabled)
+
     async def test_import_test_upload_retry_delete_and_no_token_on_disk(self):
         sxcu = self.root / 'scripted receiver.sxcu'
         sxcu.write_text(json.dumps({

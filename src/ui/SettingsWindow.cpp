@@ -231,6 +231,61 @@ protected:
  void resizeEvent(QResizeEvent* event)override{QLabel::resizeEvent(event);refreshHeight();}
 };
 // Keep the real checkbox's text and accessibility contract while placing its indicator at the row edge.
+// Real radio buttons keep Tab, arrow navigation and the accessibility roles.
+// The miniature uses the same scheme tokens as the window it represents.
+class SchemeCard final : public QRadioButton {
+public:
+ SchemeCard(QComboBox* setting,int index,QWidget* group)
+     :QRadioButton(setting->itemText(index),group),mode_(setting->itemData(index).toString()){
+  setObjectName("schemeCard_"+mode_);
+  setAccessibleName(text());
+  setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
+  setChecked(setting->currentIndex()==index);
+  connect(this,&QRadioButton::clicked,setting,[setting,index]{setting->setCurrentIndex(index);});
+  connect(setting,&QComboBox::currentIndexChanged,this,[this,index](int value){setChecked(value==index);});
+  connect(&Theme::Notifier::instance(),&Theme::Notifier::changed,this,[this]{update();});
+ }
+ QSize sizeHint()const override{return {Ui::scaled(168),Ui::scaled(70)+fontMetrics().height()};}
+ QSize minimumSizeHint()const override{return {Ui::scaled(90),sizeHint().height()};}
+protected:
+ bool hitButton(const QPoint& p)const override{return rect().contains(p);}
+ void paintEvent(QPaintEvent*)override{
+  QPainter p(this);
+  const auto& colors=Theme::current();
+  const int pad=space(Space::s),line=fontMetrics().height();
+  const auto edge=hasFocus()||isChecked()?colors.accent:underMouse()?colors.textMuted:colors.borderStrong;
+  Ui::paintRoundedBox(&p,QRectF(rect()).adjusted(1,1,-1,-1),colors.surface,edge,8,hasFocus()?2:1);
+  const QRect sample=rect().adjusted(pad,pad,-pad,-2*pad-line);
+  const auto draw=[&](Theme::Scheme scheme,int left,int right){
+   const auto& ink=Theme::palette(scheme);
+   p.save();
+   p.setClipPath(Ui::roundedClip(&p,sample,4));
+   p.setClipRect(QRect(left,0,right-left,height()),Qt::IntersectClip);
+   p.fillRect(sample,ink.well);
+   auto bar=sample;bar.setHeight(sample.height()/4);
+   p.fillRect(bar,ink.surfaceRaised);
+   p.fillRect(bar.left()+pad,bar.center().y()-1,bar.width()/6,2,ink.accent);
+   const int rail=sample.width()/4;
+   p.fillRect(sample.right()-rail+1,bar.bottom()+1,rail,sample.bottom()-bar.bottom(),ink.surface);
+   const int x=sample.right()-rail+4;
+   p.fillRect(x,bar.bottom()+5,rail-8,3,ink.textSecondary);
+   p.fillRect(x,bar.bottom()+11,(rail-8)*2/3,2,ink.textMuted);
+   p.fillRect(x,sample.bottom()-7,rail-8,4,ink.primary);
+   p.restore();
+  };
+  const int split=mode_=="system"?width()/2:mode_=="light"?width():0;
+  draw(Theme::Scheme::Light,0,split);
+  draw(Theme::Scheme::Dark,split,width());
+  const int check=Ui::scaled(15);
+  const QRect caption(pad+2,height()-pad-line,width()-2*pad-check-6,line);
+  p.setPen(isChecked()?colors.text:colors.textSecondary);
+  p.drawText(caption,Qt::AlignVCenter|Qt::AlignLeft,fontMetrics().elidedText(text(),Qt::ElideRight,caption.width()));
+  if(isChecked())Ui::icon("check",colors.accent).paint(&p,QRect(width()-pad-check,caption.center().y()-check/2,check,check));
+ }
+private:
+ QString mode_;
+};
+
 class PreferenceCheck final:public QCheckBox {
 public:
  using QCheckBox::QCheckBox;
@@ -1084,8 +1139,27 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  login_=new PreferenceCheck(putgd::strings::settings::settings_window::launch_at_login());login_->setObjectName("launchAtLogin");setting(preferences,putgd::strings::settings::settings_window::startup(),login_,"/preferences/launchAtLogin");
  unlockAtStartup_=new PreferenceCheck(putgd::strings::settings::settings_window::unlock_saved_credentials_when_put());unlockAtStartup_->setObjectName("unlockCredentialsAtStartup");setting(preferences,putgd::strings::settings::settings_window::credentials_card(),unlockAtStartup_,"/preferences/unlockCredentialsAtStartup");
  notifications_=new PreferenceCheck(putgd::strings::settings::settings_window::show_desktop_notifications());notifications_->setObjectName("notifications");setting(preferences,putgd::strings::settings::settings_window::notifications(),notifications_,"/preferences/notifications",{});
+ if(Theme::silver()){
+  auto* save=Ui::label(strings::settings::settings_window::changes_save_automatically_when_valid(),"muted",this);
+  save->setObjectName("settingsAutosaveHint");
+  save->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Preferred);
+  auto* row=pageTitles["General"];
+  row->addWidget(save,0,Qt::AlignRight|Qt::AlignVCenter);
+  Ui::responsiveColumns(row,row->parentWidget(),480);
+ }
  auto* look=section(general,putgd::strings::settings::settings_window::appearance());
- appearance_=choices(this,"appearanceTheme",{});appearance_->addItem(putgd::strings::settings::settings_window::match_the_desktop(),"system");appearance_->addItem(putgd::strings::settings::settings_window::dark(),"dark");appearance_->addItem(putgd::strings::settings::settings_window::light(),"light");setting(look,putgd::strings::settings::settings_window::theme(),appearance_,"/preferences/appearance/theme");
+ appearance_=choices(this,"appearanceTheme",{});appearance_->addItem(putgd::strings::settings::settings_window::match_the_desktop(),"system");appearance_->addItem(putgd::strings::settings::settings_window::dark(),"dark");appearance_->addItem(putgd::strings::settings::settings_window::light(),"light");
+ if(Theme::silver()){
+  // Keep the bound choice as the one source of truth for preview and autosave.
+  bind(appearance_,"/preferences/appearance/theme");
+  appearance_->hide();
+  auto* cards=new QWidget;
+  cards->setObjectName("appearanceChoices");
+  cards->setAccessibleName(strings::settings::settings_window::theme());
+  auto* row=new QHBoxLayout(cards);row->setContentsMargins(0,0,0,0);row->setSpacing(space(Space::m));
+  for(int i=0;i<appearance_->count();++i)row->addWidget(new SchemeCard(appearance_,i,cards),1);
+  look->addRow(cards);
+ }else setting(look,putgd::strings::settings::settings_window::theme(),appearance_,"/preferences/appearance/theme");
  // "Upload with put.gd" in file managers (#1105). DEB and RPM install system-wide
  // entries that are always on; only the AppImage's per-user entries switch off.
  auto* fileManager=section(general,putgd::strings::settings::settings_window::file_manager(),putgd::strings::settings::settings_window::upload_with_put_gd_upload());
@@ -1475,6 +1549,10 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   });
  });
  for(const auto& action:Settings::shortcutOrder()){auto* edit=shortcuts_->editors().value(action);bind(edit,"/actions/"+action+"/shortcut");}
+ auto* interfaceForm=section(advancedPage,strings::settings::settings_window::appearance());
+ silverUi_=new PreferenceCheck(strings::settings::settings_window::enable_silver_ui());
+ silverUi_->setObjectName("silverUi");
+ setting(interfaceForm,silverUi_->text(),silverUi_,"/preferences/silverUi",strings::settings::settings_window::silver_restart());
  // The reset action stays with the disclosed limits.
  auto* resetAll=new QPushButton(putgd::strings::settings::settings_window::reset_resource_history_limits());resetAll->setObjectName("resetAdvancedDefaults");resetAll->setToolTip(putgd::strings::settings::settings_window::restore_upload_image_memory_cache());
  // One column, like the other pages: two narrow columns crowded labels and values.
@@ -1555,7 +1633,42 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  auto* destinationRail=new Ui::Surface("surface",Qt::RightEdge);destinationRail->setObjectName("destinationRail");destinationRail_=destinationRail;auto* railLayout=new QVBoxLayout(destinationRail);railLayout->setContentsMargins(space(Space::l),space(Space::l),space(Space::l),space(Space::l));railLayout->setSpacing(space(Space::m));auto* destinationList=new DestinationList;destinationList_=destinationList;destinationList_->setObjectName("destinationList");destinationList_->setAccessibleName(putgd::strings::settings::settings_window::destinations());destinationList_->setIconSize(QSize(Ui::scaled(Ui::Metric::icon),Ui::scaled(Ui::Metric::icon)));destinationList_->setWordWrap(false);destinationList_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);railLayout->addWidget(destinationList_,1);auto* add=new QPushButton(Ui::icon("add"),putgd::strings::settings::settings_window::add_destination());addDestination_=add;Ui::role(add,"quiet");add->setProperty("alignLeft",true);add->setProperty("uiNavRow",true);add->setProperty("uiFlush",true);add->setProperty("noChevron",true);add->setProperty("uiIconBase",QSize(16,16));add->setIconSize(QSize(Ui::scaled(16),Ui::scaled(16)));add->setMinimumHeight(Ui::scaled(36));add->setAccessibleName(putgd::strings::settings::settings_window::add_destination());add->setObjectName("addS3Destination");railLayout->addWidget(add);destinationLayout->addWidget(destinationRail);destinationList_->setFrameShape(QFrame::NoFrame);destinationList_->setMouseTracking(true);Ui::transparentView(destinationList_);
  auto* destinationContent=new QWidget;destinationContent->setObjectName("destinationContent");auto* destinationContentLayout=new QVBoxLayout(destinationContent);destinationContentLayout->setContentsMargins(0,0,0,0);destinationContentLayout->setSpacing(0);destinationLayout->addWidget(destinationContent,1);
  auto* destinationBody=new Ui::Surface("preferencePage");auto* pageLayout=new QVBoxLayout(destinationBody);pageLayout->setContentsMargins(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));pageLayout->setSpacing(space(Space::xxl));pageLayout->setAlignment(Qt::AlignTop);auto* destinationScroll=new QScrollArea;destinationScroll->setObjectName("destinationScroll");destinationScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);destinationScroll->setWidgetResizable(true);destinationScroll->setFrameShape(QFrame::NoFrame);destinationScroll->setWidget(destinationBody);destinationContentLayout->addWidget(destinationScroll,1);
- auto* emptyDestinations=new QLabel(putgd::strings::settings::settings_window::no_destinations_yet());emptyDestinations->setObjectName("destinationsEmpty");emptyDestinations->setWordWrap(true);emptyDestinations->setAlignment(Qt::AlignCenter);Ui::role(emptyDestinations,"muted");destinationLayout->addWidget(emptyDestinations,1);
+ auto* emptyDestinations=new QLabel(putgd::strings::settings::settings_window::no_destinations_yet());emptyDestinations->setObjectName("destinationsEmpty");emptyDestinations->setWordWrap(true);emptyDestinations->setAlignment(Qt::AlignCenter);Ui::role(emptyDestinations,"muted");
+ if(Theme::silver()){
+  namespace labels=strings::settings::settings_window;
+  auto* page=new Ui::Surface("preferencePage");
+  page->setObjectName("destinationStart");
+  auto* surround=new QVBoxLayout(page);
+  auto* panel=new QWidget;
+  panel->setMaximumWidth(Ui::scaled(510));
+  auto* column=new QVBoxLayout(panel);
+  column->setSpacing(space(Space::m));
+  column->setContentsMargins(space(Space::xl),space(Space::xl),space(Space::xl),space(Space::xl));
+  auto* mark=new QLabel;
+  const auto paintMark=[mark]{
+   const int side=Ui::scaled(42);
+   mark->setPixmap(Ui::icon("upload",Theme::current().accent).pixmap(side,side));
+  };
+  connect(&Theme::Notifier::instance(),&Theme::Notifier::changed,mark,paintMark);paintMark();
+  column->addWidget(mark,0,Qt::AlignHCenter);
+  emptyDestinations->setText(labels::start_destinations());
+  Ui::role(emptyDestinations,"title");column->addWidget(emptyDestinations);
+  auto* note=Ui::label(labels::destination_choice(),"secondary",panel);
+  note->setWordWrap(true);note->setAlignment(Qt::AlignCenter);column->addWidget(note);
+  auto* choices=new QWidget;
+  choices->setObjectName("firstDestinationActions");
+  auto* buttons=new QHBoxLayout(choices);
+  buttons->setContentsMargins(0,space(Space::m),0,0);
+  buttons->setSpacing(space(Space::s));
+  auto* local=new QPushButton(Ui::icon("folder"),labels::local_copy_settings());
+  local->setObjectName("emptyLocalCopies");
+  connect(local,&QPushButton::clicked,this,&SettingsWindow::localCopiesRequested);
+  buttons->addWidget(local);
+  column->addWidget(choices,0,Qt::AlignHCenter);
+  surround->addWidget(panel,0,Qt::AlignCenter);
+  destinationLayout->addWidget(page,1);
+ }else destinationLayout->addWidget(emptyDestinations,1);
+
  profile_=choices(this,"destinationProfile",{});profile_->hide();profileId_=input(this,"destinationId");profileId_->hide();providerJson_=new QPlainTextEdit(this);providerJson_->setObjectName("providerSettingsJson");providerJson_->hide();
  auto* destinationHeader=new QWidget;destinationHeader->setObjectName("destinationHeader");auto* headerLayout=new QGridLayout(destinationHeader);headerLayout->setContentsMargins(0,0,0,0);headerLayout->setHorizontalSpacing(space(Space::m));headerLayout->setVerticalSpacing(0);headerLayout->setColumnStretch(0,1);headerLayout->setRowMinimumHeight(0,Ui::scaled(Ui::Metric::control));pageLayout->addWidget(destinationHeader);auto* titleLine=new QHBoxLayout;titleLine->setContentsMargins(0,0,0,0);titleLine->setSpacing(space(Space::s));headerLayout->addLayout(titleLine,0,0);
  auto* titleActions=new QHBoxLayout;titleActions->setSpacing(space(Space::s));
@@ -1580,6 +1693,22 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
    header_->setProperty("actionsWrapped",wrap);}
   QWidget* header_;QGridLayout* grid_;QBoxLayout* title_;QBoxLayout* actions_;QWidget* description_;bool wrapped_=false;};
  new HeaderFit(destinationHeader,headerLayout,titleLine,titleActions,description);
+ if(Theme::silver()){
+  auto* overview=new QWidget;
+  auto* row=new QHBoxLayout(overview);
+  row->setContentsMargins(0,space(Space::xs),0,0);row->setSpacing(space(Space::m));
+  auto* location=new Ui::ElidedLabel(overview);
+  location->setObjectName("destinationLocation");
+  location->setElideMode(Qt::ElideMiddle);location->setTextFormat(Qt::PlainText);
+  location->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+  Ui::role(location,"secondary");
+  auto* access=Ui::label({},"strong",overview);access->setObjectName("destinationAccess");
+  row->addWidget(location,1);row->addWidget(access);
+  auto* group=new QWidget;
+  auto* stack=new QVBoxLayout(group);stack->setContentsMargins(0,0,0,0);stack->setSpacing(0);
+  pageLayout->insertWidget(0,group);
+  stack->addWidget(destinationHeader);stack->addWidget(overview);
+ }
  auto* destinationMenu=new QMenu(more);more->setMenu(destinationMenu);auto* rename=destinationMenu->addAction(putgd::strings::settings::settings_window::rename_destination());rename->setObjectName("renameDestination");connect(rename,&QAction::triggered,this,[this]{QTimer::singleShot(0,this,[this]{profileLabel_->setFocus(Qt::ShortcutFocusReason);profileLabel_->selectAll();});});destinationMenu->addSeparator();auto* serviceMenu=destinationMenu->addMenu(putgd::strings::settings::settings_window::storage_service());serviceMenu->setObjectName("storageServiceMenu");auto* services=new QActionGroup(serviceMenu);services->setObjectName("storageServices");services->setExclusive(true);
  const auto populateDestinationMenu=[](QMenu* menu,const auto& addEntry){
   QString currentGroup;bool started=false;
@@ -1899,7 +2028,11 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  // #2118: the card's Test upload and link is the destination's own test, as its header button starts it.
  connect(encryptPanel_,&EncryptedLinksPanel::testRequested,this,[this]{if(auto* test=findControl<QPushButton*>("testDestination");test&&test->isEnabled())test->click();});
  connect(&settings_,&UiSession::destinationStatusChanged,this,[this]{loadEncryptPanel(true);});
- updateProviderVisibility_=[=,this]{for(const auto& update:connectionDefaults)update();const auto provider=providerType_->currentData().toString();for(auto* action:services->actions())action->setChecked(action->data()==provider);const bool s3=provider=="s3";const bool b2=provider=="backblaze-b2";const bool r2=provider==r2::providerId;const bool gcsDest=provider==gcs::providerId;const bool gdriveDest=provider==gdrive::providerId;const bool dropboxDest=provider==dropbox::providerId;const bool catboxDest=CatboxPanel::handles(provider);if(catboxDest)catboxPanel_->setProvider(provider);const bool catboxCredentials=catboxDest&&catboxPanel_->usesUserhash();const bool uguuDest=UguuPanel::handles(provider);const bool imgurDest=ImgurPanel::handles(provider);const bool storage=s3||b2||r2||gcsDest;const bool http=provider==CustomUploaderPanel::provider();const bool sftpDest=provider==SftpPanel::provider();const bool dav=dav::isDav(provider);const bool davCredentials=provider==dav::webdavId||(provider==dav::nextcloudId&&dav_->appPasswordShown());const bool gdriveClientRow=gdriveDest&&gdrivePanel_->needsCustomClientRow();const bool dropboxClientRow=dropboxDest&&dropboxPanel_->needsCustomClientRow();const bool authorized=(b2&&b2LinkMode_->currentData()=="authorized")||((s3||r2)&&b2LinkMode_->currentData()=="presigned")||(gcsDest&&b2LinkMode_->currentData()=="signed");const bool expanded=advanced->isChecked();updateR2Feedback();s3_["publicUrlBase"]->setPlaceholderText(r2?"https://pub-….r2.dev":"https://i.example.com");links->setRowVisible(r2LinkWarning,r2&&!authorized&&s3_["publicUrlBase"]->text().trimmed().isEmpty());advancedCaption->setText(storage?putgd::strings::settings::settings_window::advanced_connection_settings():putgd::strings::settings::settings_window::advanced_link_settings());advanced->setAccessibleName(advancedCaption->text());description->setProperty("compactText",s3?"Amazon S3":r2?"Cloudflare R2":b2?putgd::strings::settings::settings_window::backblaze_b2_native_api():gcsDest?"Google Cloud Storage":gdriveDest?"Google Drive":dropboxDest?"Dropbox":uguuDest?putgd::strings::settings::settings_window::uguu_your_own_server():provider==catbox::catboxId?putgd::strings::settings::settings_window::catbox_file_host():provider==catbox::litterboxId?putgd::strings::settings::settings_window::litterbox_temporary_file_host():imgurDest?putgd::strings::settings::settings_window::imgur_image_host():http?putgd::strings::settings::settings_window::custom_uploader_http():provider==dav::nextcloudId?"Nextcloud":provider==dav::webdavId?"WebDAV":sftpDest?putgd::strings::settings::settings_window::sftp_your_own_server():putgd::strings::settings::settings_window::proton_drive_third_party_integration());description->setProperty("fullText",s3?putgd::strings::settings::settings_window::amazon_s3_compatible_storage():r2?putgd::strings::settings::settings_window::cloudflare_r2_through_its_s3():b2?putgd::strings::settings::settings_window::backblaze_b2_through_its_native():gcsDest?putgd::strings::settings::settings_window::google_cloud_storage_through_its():gdriveDest?putgd::strings::settings::settings_window::gdrive_description():dropboxDest?putgd::strings::settings::settings_window::dropbox_description():uguuDest?putgd::strings::settings::settings_window::your_own_uguu_server_anyone():provider==catbox::catboxId?putgd::strings::settings::settings_window::links_on_catbox_moe_a():provider==catbox::litterboxId?putgd::strings::settings::settings_window::links_on_litterbox_catbox_moe():imgurDest?putgd::strings::settings::settings_window::image_links_on_imgur_com():http?putgd::strings::settings::settings_window::your_own_server_any_sharex():provider==dav::nextcloudId?putgd::strings::settings::settings_window::nextcloud_description():provider==dav::webdavId?putgd::strings::settings::settings_window::webdav_description():sftpDest?putgd::strings::settings::settings_window::your_own_server_over_sftp():putgd::strings::settings::settings_window::third_party_proton_drive_integration());description->setText(description->property("fullText").toString());for(auto* field:{s3_["bucket"],s3_["objectPrefix"]})destinationDetails->setRowVisible(formRow(field),storage);PreferenceRows::sectionFor(destinationDetails)->setVisible(storage);destinationDetails->setRowVisible(formRow(providerType_),false);destinationDetails->setRowVisible(s3ServiceRow,s3);destinationDetails->setRowVisible(r2AccountRow,r2);destinationDetails->setRowVisible(r2JurisdictionRow,r2);destinationDetails->setRowVisible(moveToR2Row,s3&&r2::fromS3Settings(editedProfile()["settings"].toObject()).has_value());destinationDetails->setRowVisible(formRow(regionChoices_),s3);connection->setRowVisible(PreferenceRows::rowFor(endpointHint_),(s3&&!customEndpoint->isChecked())||r2);connection->setRowVisible(customEndpointRow,s3);connection->setRowVisible(formRow(s3_["endpoint"]),s3&&customEndpoint->isChecked());PreferenceRows::sectionFor(links)->setVisible(storage);links->setRowVisible(aclRow,s3&&!authorized);aclHint->setVisible(s3&&!authorized);links->setRowVisible(b2ModeRow,storage);links->setRowVisible(b2DaysRow,authorized);if(b2DaysHint){const auto hint=gcsDest?putgd::strings::settings::settings_window::links_last_1_7_days():s3||r2?putgd::strings::settings::settings_window::links_last_1_7_days_2():putgd::strings::settings::settings_window::links_expire_after_1_7_2();b2DaysHint->setText(hint);b2LinkDays_->setAccessibleDescription(hint);b2LinkDays_->setToolTip(hint);b2LinkDays_->setProperty("settingDescription",hint);}links->setRowVisible(formRow(s3_["publicUrlBase"]),storage&&!authorized);auto* exampleHost=(s3||r2||gcsDest)&&authorized?b2DaysRow:linkDomainRow;if(exampleLine->parentWidget()!=exampleHost){exampleHost->layout()->addWidget(exampleLine);exampleLine->show();}connectionPanel_->setVisible(storage&&expanded);for(auto it=connectionRows.begin();it!=connectionRows.end();++it)connection->setRowVisible(it.value(),s3||(r2&&it.key()!="storageClass")||it.key()=="connectTimeoutMs"||it.key()=="requestTimeoutMs");connection->setRowVisible(gcsStorageClassRow,gcsDest);connection->setRowVisible(addressRow,s3);PreferenceRows::sectionFor(credentialForm)->setVisible(storage||http||dav||sftpDest||gdriveDest||dropboxDest||catboxCredentials);for(auto* row:sftpPanel_->signInRows())credentialForm->setRowVisible(row,sftpDest);for(auto* row:gcsPanel_->credentialRows())credentialForm->setRowVisible(row,gcsDest);for(auto* row:gdrivePanel_->credentialRows())credentialForm->setRowVisible(row,gdriveClientRow);for(auto* row:dropboxPanel_->credentialRows())credentialForm->setRowVisible(row,dropboxClientRow);for(auto* row:catboxPanel_->credentialRows())credentialForm->setRowVisible(row,catboxCredentials);if(credentialHeading)credentialHeading->setText(sftpDest?putgd::strings::settings::settings_window::sign_in():putgd::strings::settings::settings_window::credentials_card());if(credentialCaption)credentialCaption->setText(sftpDest?putgd::strings::settings::settings_window::all_optional_leave_them_empty():putgd::strings::settings::settings_window::credentials_card_hint());relabel(credentialForm,storageRow,sftpDest?putgd::strings::settings::settings_window::keep_secrets_in():putgd::strings::settings::settings_window::credential_storage());credentialMode_->setAccessibleName(sftpDest?putgd::strings::settings::settings_window::keep_secrets_in():putgd::strings::settings::settings_window::credential_storage());credentialForm->setRowVisible(tokenRow,s3);credentialForm->setRowVisible(accessRow,(s3||b2||r2)||davCredentials);credentialForm->setRowVisible(secretRow,(s3||b2||r2)||davCredentials);currentKeyCaption->setText(http||sftpDest?putgd::strings::settings::settings_window::stored_values():gcsDest?putgd::strings::settings::settings_window::service_account():gdriveDest||dropboxDest?putgd::strings::settings::settings_window::oauth_credentials():catboxDest?putgd::strings::settings::settings_window::userhash():dav?putgd::strings::settings::settings_window::stored_login():putgd::strings::settings::settings_window::current_key());uploader_->setVisible(http);sftpPanel_->setVisible(sftpDest);gdrivePanel_->setVisible(gdriveDest);dropboxPanel_->setVisible(dropboxDest);catboxPanel_->setVisible(catboxDest);uguuPanel_->setVisible(uguuDest);imgurPanel_->setVisible(imgurDest);
+ updateProviderVisibility_=[=,this]{for(const auto& update:connectionDefaults)update();const auto provider=providerType_->currentData().toString();for(auto* action:services->actions())action->setChecked(action->data()==provider);const bool s3=provider=="s3";const bool b2=provider=="backblaze-b2";const bool r2=provider==r2::providerId;const bool gcsDest=provider==gcs::providerId;const bool gdriveDest=provider==gdrive::providerId;const bool dropboxDest=provider==dropbox::providerId;const bool catboxDest=CatboxPanel::handles(provider);if(catboxDest)catboxPanel_->setProvider(provider);const bool catboxCredentials=catboxDest&&catboxPanel_->usesUserhash();const bool uguuDest=UguuPanel::handles(provider);const bool imgurDest=ImgurPanel::handles(provider);const bool storage=s3||b2||r2||gcsDest;const bool http=provider==CustomUploaderPanel::provider();const bool sftpDest=provider==SftpPanel::provider();const bool dav=dav::isDav(provider);const bool davCredentials=provider==dav::webdavId||(provider==dav::nextcloudId&&dav_->appPasswordShown());const bool gdriveClientRow=gdriveDest&&gdrivePanel_->needsCustomClientRow();const bool dropboxClientRow=dropboxDest&&dropboxPanel_->needsCustomClientRow();const bool authorized=(b2&&b2LinkMode_->currentData()=="authorized")||((s3||r2)&&b2LinkMode_->currentData()=="presigned")||(gcsDest&&b2LinkMode_->currentData()=="signed");const bool expanded=advanced->isChecked();updateR2Feedback();s3_["publicUrlBase"]->setPlaceholderText(r2?"https://pub-….r2.dev":"https://i.example.com");links->setRowVisible(r2LinkWarning,r2&&!authorized&&s3_["publicUrlBase"]->text().trimmed().isEmpty());advancedCaption->setText(storage?putgd::strings::settings::settings_window::advanced_connection_settings():putgd::strings::settings::settings_window::advanced_link_settings());advanced->setAccessibleName(advancedCaption->text());description->setProperty("compactText",s3?"Amazon S3":r2?"Cloudflare R2":b2?putgd::strings::settings::settings_window::backblaze_b2_native_api():gcsDest?"Google Cloud Storage":gdriveDest?"Google Drive":dropboxDest?"Dropbox":uguuDest?putgd::strings::settings::settings_window::uguu_your_own_server():provider==catbox::catboxId?putgd::strings::settings::settings_window::catbox_file_host():provider==catbox::litterboxId?putgd::strings::settings::settings_window::litterbox_temporary_file_host():imgurDest?putgd::strings::settings::settings_window::imgur_image_host():http?putgd::strings::settings::settings_window::custom_uploader_http():provider==dav::nextcloudId?"Nextcloud":provider==dav::webdavId?"WebDAV":sftpDest?putgd::strings::settings::settings_window::sftp_your_own_server():putgd::strings::settings::settings_window::proton_drive_third_party_integration());description->setProperty("fullText",s3?putgd::strings::settings::settings_window::amazon_s3_compatible_storage():r2?putgd::strings::settings::settings_window::cloudflare_r2_through_its_s3():b2?putgd::strings::settings::settings_window::backblaze_b2_through_its_native():gcsDest?putgd::strings::settings::settings_window::google_cloud_storage_through_its():gdriveDest?putgd::strings::settings::settings_window::gdrive_description():dropboxDest?putgd::strings::settings::settings_window::dropbox_description():uguuDest?putgd::strings::settings::settings_window::your_own_uguu_server_anyone():provider==catbox::catboxId?putgd::strings::settings::settings_window::links_on_catbox_moe_a():provider==catbox::litterboxId?putgd::strings::settings::settings_window::links_on_litterbox_catbox_moe():imgurDest?putgd::strings::settings::settings_window::image_links_on_imgur_com():http?putgd::strings::settings::settings_window::your_own_server_any_sharex():provider==dav::nextcloudId?putgd::strings::settings::settings_window::nextcloud_description():provider==dav::webdavId?putgd::strings::settings::settings_window::webdav_description():sftpDest?putgd::strings::settings::settings_window::your_own_server_over_sftp():putgd::strings::settings::settings_window::third_party_proton_drive_integration());description->setText(description->property("fullText").toString());
+  // For S3 the location already identifies the service. Other providers can
+  // have important disclosures, for example about third-party integrations.
+  description->setVisible(!Theme::silver()||!s3);
+  for(auto* field:{s3_["bucket"],s3_["objectPrefix"]})destinationDetails->setRowVisible(formRow(field),storage);PreferenceRows::sectionFor(destinationDetails)->setVisible(storage);destinationDetails->setRowVisible(formRow(providerType_),false);destinationDetails->setRowVisible(s3ServiceRow,s3);destinationDetails->setRowVisible(r2AccountRow,r2);destinationDetails->setRowVisible(r2JurisdictionRow,r2);destinationDetails->setRowVisible(moveToR2Row,s3&&r2::fromS3Settings(editedProfile()["settings"].toObject()).has_value());destinationDetails->setRowVisible(formRow(regionChoices_),s3);connection->setRowVisible(PreferenceRows::rowFor(endpointHint_),(s3&&!customEndpoint->isChecked())||r2);connection->setRowVisible(customEndpointRow,s3);connection->setRowVisible(formRow(s3_["endpoint"]),s3&&customEndpoint->isChecked());PreferenceRows::sectionFor(links)->setVisible(storage);links->setRowVisible(aclRow,s3&&!authorized);aclHint->setVisible(s3&&!authorized);links->setRowVisible(b2ModeRow,storage);links->setRowVisible(b2DaysRow,authorized);if(b2DaysHint){const auto hint=gcsDest?putgd::strings::settings::settings_window::links_last_1_7_days():s3||r2?putgd::strings::settings::settings_window::links_last_1_7_days_2():putgd::strings::settings::settings_window::links_expire_after_1_7_2();b2DaysHint->setText(hint);b2LinkDays_->setAccessibleDescription(hint);b2LinkDays_->setToolTip(hint);b2LinkDays_->setProperty("settingDescription",hint);}links->setRowVisible(formRow(s3_["publicUrlBase"]),storage&&!authorized);auto* exampleHost=(s3||r2||gcsDest)&&authorized?b2DaysRow:linkDomainRow;if(exampleLine->parentWidget()!=exampleHost){exampleHost->layout()->addWidget(exampleLine);exampleLine->show();}connectionPanel_->setVisible(storage&&expanded);for(auto it=connectionRows.begin();it!=connectionRows.end();++it)connection->setRowVisible(it.value(),s3||(r2&&it.key()!="storageClass")||it.key()=="connectTimeoutMs"||it.key()=="requestTimeoutMs");connection->setRowVisible(gcsStorageClassRow,gcsDest);connection->setRowVisible(addressRow,s3);PreferenceRows::sectionFor(credentialForm)->setVisible(storage||http||dav||sftpDest||gdriveDest||dropboxDest||catboxCredentials);for(auto* row:sftpPanel_->signInRows())credentialForm->setRowVisible(row,sftpDest);for(auto* row:gcsPanel_->credentialRows())credentialForm->setRowVisible(row,gcsDest);for(auto* row:gdrivePanel_->credentialRows())credentialForm->setRowVisible(row,gdriveClientRow);for(auto* row:dropboxPanel_->credentialRows())credentialForm->setRowVisible(row,dropboxClientRow);for(auto* row:catboxPanel_->credentialRows())credentialForm->setRowVisible(row,catboxCredentials);if(credentialHeading)credentialHeading->setText(sftpDest?putgd::strings::settings::settings_window::sign_in():putgd::strings::settings::settings_window::credentials_card());if(credentialCaption)credentialCaption->setText(sftpDest?putgd::strings::settings::settings_window::all_optional_leave_them_empty():putgd::strings::settings::settings_window::credentials_card_hint());relabel(credentialForm,storageRow,sftpDest?putgd::strings::settings::settings_window::keep_secrets_in():putgd::strings::settings::settings_window::credential_storage());credentialMode_->setAccessibleName(sftpDest?putgd::strings::settings::settings_window::keep_secrets_in():putgd::strings::settings::settings_window::credential_storage());credentialForm->setRowVisible(tokenRow,s3);credentialForm->setRowVisible(accessRow,(s3||b2||r2)||davCredentials);credentialForm->setRowVisible(secretRow,(s3||b2||r2)||davCredentials);currentKeyCaption->setText(http||sftpDest?putgd::strings::settings::settings_window::stored_values():gcsDest?putgd::strings::settings::settings_window::service_account():gdriveDest||dropboxDest?putgd::strings::settings::settings_window::oauth_credentials():catboxDest?putgd::strings::settings::settings_window::userhash():dav?putgd::strings::settings::settings_window::stored_login():putgd::strings::settings::settings_window::current_key());uploader_->setVisible(http);sftpPanel_->setVisible(sftpDest);gdrivePanel_->setVisible(gdriveDest);dropboxPanel_->setVisible(dropboxDest);catboxPanel_->setVisible(catboxDest);uguuPanel_->setVisible(uguuDest);imgurPanel_->setVisible(imgurDest);
  // "Other uploads go to" sits under Imgur's Upload with card, or above Credentials for a custom uploader.
  if(otherUploads_->property("inImgur").toBool()!=imgurDest){if(imgurDest){pageLayout->removeWidget(otherUploads_);imgurPanel_->otherUploadsSlot()->addWidget(otherUploads_);}else{imgurPanel_->otherUploadsSlot()->removeWidget(otherUploads_);pageLayout->insertWidget(pageLayout->indexOf(PreferenceRows::sectionFor(credentialForm)),otherUploads_);}otherUploads_->setProperty("inImgur",imgurDest);}
  refreshOtherUploads();dav_->setProvider(dav?provider:dav_->provider());dav_->setVisible(dav);if(dav){findControl<QPushButton*>("storeCredentials")->setVisible(davCredentials);access_->setVisible(davCredentials);secret_->setVisible(davCredentials);}else if(gdriveDest){findControl<QPushButton*>("storeCredentials")->setVisible(gdriveClientRow);}else if(dropboxDest){findControl<QPushButton*>("storeCredentials")->setVisible(dropboxClientRow);}else if(catboxDest){findControl<QPushButton*>("storeCredentials")->setVisible(catboxCredentials);}const auto accessLabel=b2?putgd::strings::settings::settings_window::application_key_id():provider==dav::nextcloudId?putgd::strings::settings::settings_window::login_name():provider==dav::webdavId?putgd::strings::settings::settings_window::user():putgd::strings::settings::settings_window::access_key_id();const auto secretLabel=b2?putgd::strings::settings::settings_window::application_key():provider==dav::nextcloudId?putgd::strings::settings::settings_window::app_password():provider==dav::webdavId?putgd::strings::settings::settings_window::password():putgd::strings::settings::settings_window::secret_access_key();relabel(credentialForm,accessRow,accessLabel);relabel(credentialForm,secretRow,secretLabel);access_->setAccessibleName(accessLabel);secret_->setAccessibleName(secretLabel);secret_->setProperty("secretKind",b2?"b2":provider==dav::nextcloudId?"nextcloud":provider==dav::webdavId?"webdav":"s3");protonPanel_->setVisible(provider=="proton-drive");// The connection test sits in Credentials, Proton's Account card, Uguu's Server card, or, for a Catbox or Litterbox
@@ -1977,6 +2110,10 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  // writes or clears; only a successful reload or save does (configurationChanged).
  for(auto** line:{&fileError_,&destinationFileError_}){*line=new QLabel;(*line)->setObjectName(line==&fileError_?"configFileError":"destinationConfigFileError");(*line)->setAccessibleName(putgd::strings::settings::settings_window::configuration_file_status());(*line)->setWordWrap(true);(*line)->setTextFormat(Qt::PlainText);Ui::role(*line,"error");(*line)->hide();}
  showFileError();
+ if(Theme::silver()){
+  settingsReceipt_=Ui::floatingFeedback(this);
+  destinationReceipt_=Ui::floatingFeedback(destinationContent);
+ }
  status_=new QLabel;status_->setObjectName("settingsStatus");status_->setAccessibleName(putgd::strings::settings::settings_window::settings_status());status_->setWordWrap(true);Ui::role(status_,"meta");destinationStatus_=new QLabel;destinationStatus_->setObjectName("destinationStatus");destinationStatus_->setWordWrap(true);destinationStatus_->setAccessibleName(putgd::strings::settings::settings_window::destination_status());Ui::role(destinationStatus_,"muted");
  // Settings' status is a footer under the scrolling page, set off by a hairline.
  QList<SettingsStatusRow*> feedbackRows;QList<QHBoxLayout*> statusRows;for(int i=0;i<2;++i){auto* message=new QWidget;auto* text=new QVBoxLayout(message);text->setContentsMargins(0,0,0,0);text->setSpacing(space(Space::xs));auto* holder=new QWidget;auto* held=new QVBoxLayout(holder);held->setContentsMargins(0,0,0,0);held->addWidget(i?destinationStatus_:status_);text->addWidget(holder);text->addWidget(i?destinationFileError_:fileError_);auto* row=new SettingsStatusRow(message,i==1);row->setObjectName(i?"destinationStatusRow":"settingsStatusRow");feedbackRows.append(row);statusRows.append(row->actions());if(i){destinationContentLayout->addWidget(row);}else layout->addWidget(row);}
@@ -2210,8 +2347,12 @@ void SettingsWindow::status(const Error& error){
  const auto detail=e?(e.code+(e.details["path"].toString().isEmpty()?QString{}:" · "+e.details["path"].toString())):QString{};
  for(auto* label:{status_,destinationStatus_}){if(!label)continue;label->setProperty("setupProgress",{});label->setProperty("errorCode",e?e.code:QString{});label->setProperty("errorField",e?e.details["field"].toString():QString{});label->setToolTip(detail);label->setAccessibleDescription(detail);}
  if(destinationStatus_)Ui::feedback(destinationStatus_,e.message,bool(e));
- if(e.code=="config_missing"&&settings_.revision().isEmpty()){Ui::feedback(status_,putgd::strings::settings::settings_window::changes_save_automatically_when_valid());placeConflictBanners();return;}
- Ui::feedback(status_,e?e.message:putgd::strings::settings::settings_window::done(),bool(e));
+ if(e.code=="config_missing"&&settings_.revision().isEmpty()){Ui::feedback(status_,Theme::silver()?QString{}:putgd::strings::settings::settings_window::changes_save_automatically_when_valid());placeConflictBanners();return;}
+ if(settingsReceipt_){
+  Ui::feedback(status_,e.message,bool(e));
+  Ui::feedback(settingsReceipt_,{});
+  Ui::feedback(destinationReceipt_,{});
+ }else Ui::feedback(status_,e?e.message:putgd::strings::settings::settings_window::done(),bool(e));
  placeConflictBanners();
 }
 // The adapter's reason a capture kind is unavailable, or empty while it is available or unreported (#1295).
@@ -2625,7 +2766,7 @@ void SettingsWindow::populate(){
  captureProfile_->setCurrentIndex(captureProfile_->findData(base["destination"]=="local"?QString{}:base["profileId"].toString()));captureSharing_->setCurrentIndex(captureSharing_->findData(base["publicationMode"].toString("default")));
  bool exceptions=false;for(auto* inherit:std::as_const(useCaptureDefault_))exceptions|=!inherit->isChecked();captureExceptions_->setChecked(exceptions);
  shortcuts_->setActions(actions);auto archive=draft_["archive"].toObject();root_->setText(archive["root"].toString());keep_->setChecked(archive["keepUploads"].toBool());for(auto it=folders_.begin();it!=folders_.end();++it)it.value()->setText(archive["folders"].toObject()[it.key()].toString());if(auto* toggle=findChild<QToolButton*>("categoryFoldersToggle")){bool overrides=false;for(auto* field:std::as_const(folders_))overrides|=!field->text().isEmpty();toggle->setChecked(overrides);}
- naming_->setCurrentIndex(naming_->findData(draft_["naming"].toObject()["mode"].toString()));const auto effective=Settings::fromValidated(draft_);const QHash<QString,QString> formats{{"fileTemplate",effective.fileTemplate},{"captureTemplate",effective.captureTemplate},{"imageTemplate",effective.imageTemplate},{"textTemplate",effective.textTemplate}};for(auto it=templates_.begin();it!=templates_.end();++it)it.value()->setText(formats.value(it.key()));collision_->setCurrentIndex(collision_->findData(draft_["naming"].toObject()["collisionPolicy"].toString()));randomStyle_->setCurrentIndex(randomStyle_->findData(effective.randomName.style));randomLength_->setValue(effective.randomName.length);randomUppercase_->setChecked(effective.randomName.uppercase);randomDigits_->setChecked(effective.randomName.digits);showRandomNameRows();auto prefs=draft_["preferences"].toObject();uploadClipboard_->setCurrentIndex(uploadClipboard_->findData(effective.uploadClipboardBehavior));linkFormat_->setCurrentIndex(linkFormat_->findData(effective.linkFormat));if(textEngine_){const QSignalBlocker block(textEngine_);textEngine_->setCurrentIndex(qMax(0,textEngine_->findData(effective.textRecognitionEngine)));}showTextLanguages();{const auto joined=[](const QStringList& lines){return lines.join(QChar(0x0A));};quickRedactTerms_->setPlainText(joined(effective.quickRedactTerms));quickRedactPatterns_->setPlainText(joined(effective.quickRedactPatterns));}styleDraft_=effective.captureStyle;styleCustom_=styleDraft_.presetId()=="custom";syncCaptureStyle();sensitiveCheck_->setChecked(effective.sensitiveTextCheck);for(auto it=sensitiveKinds_.begin();it!=sensitiveKinds_.end();++it)it.value()->setCurrentIndex(it.value()->findData(effective.sensitiveTextCover.contains(it.key())?QStringLiteral("redact"):effective.sensitiveTextCategories.contains(it.key())?QStringLiteral("warn"):QStringLiteral("off")));showSensitiveCheck();regionSelection_->setCurrentIndex(regionSelection_->findData(effective.regionSelectionMode));captureDelay_->setCurrentIndex(captureDelay_->findData(effective.captureDelaySeconds));captureDelayShortcuts_->setChecked(effective.captureDelayShortcuts);fileManagerFolders_->setCurrentIndex(fileManagerFolders_->findData(effective.fileManagerFolders));fileManagerMenu_->setChecked(effective.fileManagerMenu||!fileManagerMenu_->isEnabled());commandLineTools_->setChecked(effective.commandLineTools||!commandLineTools_->isEnabled());recordingFrameRate_->setCurrentIndex(recordingFrameRate_->findData(effective.recordingFrameRate));{int chosen=recordingMicrophone_->findData(effective.recordingMicrophoneDevice);if(chosen<0){recordingMicrophone_->addItem(putgd::strings::settings::settings_window::microphone_not_connected(effective.recordingMicrophoneDevice),effective.recordingMicrophoneDevice);chosen=recordingMicrophone_->count()-1;}recordingMicrophone_->setCurrentIndex(chosen);}scrollHeight_->setValue(effective.scrollCaptureMaxHeight);scrollFromTop_->setChecked(effective.scrollCaptureFromTop);scrollAutoScroll_->setChecked(effective.scrollCaptureAutoScroll);recordingClicks_->setChecked(effective.recordingClickHighlights);unhinged_->setChecked(effective.unhingedMode);appearance_->setCurrentIndex(appearance_->findData(effective.appearanceTheme));notifications_->setChecked(prefs["notifications"].toBool());login_->setChecked(prefs["launchAtLogin"].toBool());debugLogging_->setChecked(prefs["diagnostics"].toObject()["debugLogging"].toBool());unlockAtStartup_->setChecked(effective.unlockCredentialsAtStartup);checkUpdates_->setChecked(effective.checkForUpdates);sendVersionCount_->setChecked(effective.sendVersionCount);updateChannelSetting_=effective.updateChannel;updateChannelShown_.clear();showUpdateChannel();
+ naming_->setCurrentIndex(naming_->findData(draft_["naming"].toObject()["mode"].toString()));const auto effective=Settings::fromValidated(draft_);const QHash<QString,QString> formats{{"fileTemplate",effective.fileTemplate},{"captureTemplate",effective.captureTemplate},{"imageTemplate",effective.imageTemplate},{"textTemplate",effective.textTemplate}};for(auto it=templates_.begin();it!=templates_.end();++it)it.value()->setText(formats.value(it.key()));collision_->setCurrentIndex(collision_->findData(draft_["naming"].toObject()["collisionPolicy"].toString()));randomStyle_->setCurrentIndex(randomStyle_->findData(effective.randomName.style));randomLength_->setValue(effective.randomName.length);randomUppercase_->setChecked(effective.randomName.uppercase);randomDigits_->setChecked(effective.randomName.digits);showRandomNameRows();auto prefs=draft_["preferences"].toObject();uploadClipboard_->setCurrentIndex(uploadClipboard_->findData(effective.uploadClipboardBehavior));linkFormat_->setCurrentIndex(linkFormat_->findData(effective.linkFormat));if(textEngine_){const QSignalBlocker block(textEngine_);textEngine_->setCurrentIndex(qMax(0,textEngine_->findData(effective.textRecognitionEngine)));}showTextLanguages();{const auto joined=[](const QStringList& lines){return lines.join(QChar(0x0A));};quickRedactTerms_->setPlainText(joined(effective.quickRedactTerms));quickRedactPatterns_->setPlainText(joined(effective.quickRedactPatterns));}styleDraft_=effective.captureStyle;styleCustom_=styleDraft_.presetId()=="custom";syncCaptureStyle();sensitiveCheck_->setChecked(effective.sensitiveTextCheck);for(auto it=sensitiveKinds_.begin();it!=sensitiveKinds_.end();++it)it.value()->setCurrentIndex(it.value()->findData(effective.sensitiveTextCover.contains(it.key())?QStringLiteral("redact"):effective.sensitiveTextCategories.contains(it.key())?QStringLiteral("warn"):QStringLiteral("off")));showSensitiveCheck();regionSelection_->setCurrentIndex(regionSelection_->findData(effective.regionSelectionMode));captureDelay_->setCurrentIndex(captureDelay_->findData(effective.captureDelaySeconds));captureDelayShortcuts_->setChecked(effective.captureDelayShortcuts);fileManagerFolders_->setCurrentIndex(fileManagerFolders_->findData(effective.fileManagerFolders));fileManagerMenu_->setChecked(effective.fileManagerMenu||!fileManagerMenu_->isEnabled());commandLineTools_->setChecked(effective.commandLineTools||!commandLineTools_->isEnabled());recordingFrameRate_->setCurrentIndex(recordingFrameRate_->findData(effective.recordingFrameRate));{int chosen=recordingMicrophone_->findData(effective.recordingMicrophoneDevice);if(chosen<0){recordingMicrophone_->addItem(putgd::strings::settings::settings_window::microphone_not_connected(effective.recordingMicrophoneDevice),effective.recordingMicrophoneDevice);chosen=recordingMicrophone_->count()-1;}recordingMicrophone_->setCurrentIndex(chosen);}scrollHeight_->setValue(effective.scrollCaptureMaxHeight);scrollFromTop_->setChecked(effective.scrollCaptureFromTop);scrollAutoScroll_->setChecked(effective.scrollCaptureAutoScroll);recordingClicks_->setChecked(effective.recordingClickHighlights);unhinged_->setChecked(effective.unhingedMode);silverUi_->setChecked(effective.silverUi);appearance_->setCurrentIndex(appearance_->findData(effective.appearanceTheme));notifications_->setChecked(prefs["notifications"].toBool());login_->setChecked(prefs["launchAtLogin"].toBool());debugLogging_->setChecked(prefs["diagnostics"].toObject()["debugLogging"].toBool());unlockAtStartup_->setChecked(effective.unlockCredentialsAtStartup);checkUpdates_->setChecked(effective.checkForUpdates);sendVersionCount_->setChecked(effective.sendVersionCount);updateChannelSetting_=effective.updateChannel;updateChannelShown_.clear();showUpdateChannel();
  for(auto it=numbers_.begin();it!=numbers_.end();++it){QJsonValue value=draft_["limits"].toObject().contains(it.key())?draft_["limits"].toObject().value(it.key()):draft_["retention"].toObject().value(it.key());if(it.key()=="pendingImageBytes"&&value.isUndefined())value=effective.limits.pendingImageBytes;it.value()->setText(value.isNull()?QString{}:value.isString()?QStringLiteral("Auto"):ByteSize::exact(value.toInteger(),displayUnit(it.key())));}
  updateCaptureInheritance();loading_=false;updateResourceLimits();
 }
@@ -2681,7 +2822,7 @@ void SettingsWindow::resetDraft(bool reloadFile){
   g->resetting_=false;g->setEnabled(true);g->destinationPage_->setEnabled(true);
   if(error){g->configurationChanged();g->status(error);emit g->viewStateChanged();return;}
   g->refresh();emit g->viewStateChanged();
-  if(reloadFile)Ui::feedback(plain(g->status_),putgd::strings::settings::settings_window::settings_reloaded_from_file());else g->close();
+  if(reloadFile)Ui::feedback(g->settingsReceipt_?g->settingsReceipt_:plain(g->status_),putgd::strings::settings::settings_window::settings_reloaded_from_file());else g->close();
  };
  if(reloadFile)settings_.reloadAsync([finish](Result result){finish(result.error);});
  else settings_.refreshSnapshot(finish);
@@ -2690,6 +2831,7 @@ void SettingsWindow::resetDraft(bool reloadFile){
 void SettingsWindow::rebuildProfiles(int selected,const QString& defaultProfile,bool keepEditor){const auto captureProfile=captureProfile_->currentData().toString();const bool previous=loading_;loading_=true;const auto profiles=draft_["profiles"].toArray();profileIndex_=-1;profile_->clear();for(auto p:profiles)profile_->addItem(p.toObject()["label"].toString(),p.toObject()["id"].toString());profile_->setCurrentIndex(selected);if(keepEditor&&selected>=0&&selected<profiles.size()&&profiles[selected].toObject()["id"].toString()==profileId_->text())profileIndex_=selected;else loadProfile();for(auto* combo:actionProfiles_){auto id=combo->currentData().toString();combo->clear();combo->addItem(putgd::strings::settings::settings_window::no_destination(),QString{});for(auto p:profiles)combo->addItem(p.toObject()["label"].toString(),p.toObject()["id"].toString());int index=combo->findData(id.isEmpty()?defaultProfile:id);combo->setCurrentIndex(index<0?0:index);}captureProfile_->setCurrentIndex(captureProfile_->findData(captureProfile.isEmpty()?defaultProfile:captureProfile));if(!defaultProfile.isEmpty()){captureDefaultsEnabled_=true;captureRoutingEdited_=true;}updateCaptureInheritance();loading_=previous;}
 void SettingsWindow::loadProfile(){
  const auto shownProfile=profileId_->text();
+ if(destinationReceipt_)Ui::feedback(destinationReceipt_,{});
  credentialStorageNotice_->hide();if(destinationStatus_&&!conflict_)Ui::feedback(plain(destinationStatus_),{});bool previous=loading_;loading_=true;profileIndex_=profile_->currentIndex();auto profiles=draft_["profiles"].toArray();auto p=profileIndex_>=0&&profileIndex_<profiles.size()?profiles[profileIndex_].toObject():QJsonObject{};profileId_->setText(p["id"].toString());profileLabel_->setText(p["label"].toString());const auto s=p["settings"].toObject();bool s3=p["provider"]=="s3";const bool b2=p["provider"]=="backblaze-b2";const bool r2=p["provider"]==r2::providerId;const bool gcsDest=p["provider"]==gcs::providerId;const bool gdriveDest=p["provider"]==gdrive::providerId;const bool dropboxDest=p["provider"]==dropbox::providerId;const bool uguuDest=UguuPanel::handles(p["provider"].toString());const bool imgurDest=ImgurPanel::handles(p["provider"].toString());const bool catboxDest=CatboxPanel::handles(p["provider"].toString());const bool storage=s3||b2||r2||gcsDest;const bool http=p["provider"]==CustomUploaderPanel::provider();const bool dav=dav::isDav(p["provider"].toString());
  // #1872: another destination's sign-in, notice and Create folder offer do not follow it.
  if(shownProfile!=p["id"].toString()){dav_->setSignIn(DavDestinationPanel::SignIn::Idle);dav_->setFolderMissing(false);dav_->setNotice({});dav_->setAppPasswordShown(false);dav_->showProblem({},{});davSignInSetup_.clear();}
@@ -2782,6 +2924,7 @@ QJsonObject SettingsWindow::candidate() const {
  // #1364: both are absent from an untouched config (the system default input, no rings).
  if(preferences.contains("recordingMicrophoneDevice")||!recordingMicrophone_->currentData().toString().isEmpty())preferences["recordingMicrophoneDevice"]=recordingMicrophone_->currentData().toString();
  if(preferences.contains("recordingClickHighlights")||recordingClicks_->isChecked())preferences["recordingClickHighlights"]=recordingClicks_->isChecked();
+ if(preferences.contains("silverUi")||silverUi_->isChecked())preferences["silverUi"]=silverUi_->isChecked();
  if(preferences.contains("unhingedMode")||unhinged_->isChecked())preferences["unhingedMode"]=unhinged_->isChecked();
  // An untouched config keeps no appearance object; it reads as "system".
  if(preferences.contains("appearance")||appearance_->currentData()!="system"){auto appearance=preferences["appearance"].toObject();appearance["theme"]=appearance_->currentData().toString();preferences["appearance"]=appearance;}
@@ -3087,7 +3230,7 @@ void SettingsWindow::clearLogs(std::function<void(Error,QJsonObject)> done){
    g->clearLogs_->setEnabled(true);
    if(error)g->status(error);else{
     const int reports=result["removedReports"].toInt();
-    Ui::feedback(plain(g->status_),putgd::strings::settings::settings_window::logs_cleared(result["removedFiles"].toInt(),ByteSize::summary(result["removedBytes"].toInteger()))+(reports>0?QLatin1Char(' ')+putgd::strings::settings::settings_window::reports_removed(reports):QString()));
+    Ui::feedback(g->settingsReceipt_?g->settingsReceipt_:plain(g->status_),putgd::strings::settings::settings_window::logs_cleared(result["removedFiles"].toInt(),ByteSize::summary(result["removedBytes"].toInteger()))+(reports>0?QLatin1Char(' ')+putgd::strings::settings::settings_window::reports_removed(reports):QString()));
    }
    // The log's new figures come with the next snapshot.
    g->settings_.refreshSnapshot([g,done,error,result](Error){if(g)g->refreshLoggingStatus();if(done)done(error,result);});return;
@@ -4474,6 +4617,22 @@ void SettingsWindow::refreshDestinationList(const QJsonObject& document){
  if(!destinationList_)return;
  const QSignalBlocker block(destinationList_);const auto doc=document.isEmpty()?candidate():document;const auto profiles=doc["profiles"].toArray();
  findControl<QWidget*>("destinationContent")->setVisible(!profiles.isEmpty());findControl<QWidget*>("destinationScroll")->setVisible(!profiles.isEmpty());findControl<QLabel*>("destinationsEmpty")->setVisible(profiles.isEmpty());
+ if(Theme::silver()){
+  const bool empty=profiles.isEmpty();
+  auto* start=findControl<QWidget*>("destinationStart");
+  auto* choices=findControl<QWidget*>("firstDestinationActions");
+  auto* target=empty?choices:destinationRail_;
+  if(addDestination_->parentWidget()!=target){
+   // A single Add action keeps its menu, focus behavior and automation ID.
+   auto* box=static_cast<QBoxLayout*>(target->layout());
+   box->insertWidget(empty?0:box->count(),addDestination_);
+   for(const auto* key:{"alignLeft","uiNavRow","uiFlush"})addDestination_->setProperty(key,!empty);
+   Ui::role(addDestination_,empty?"primary":"quiet");
+   addDestination_->show();
+  }
+  start->setVisible(empty);
+  destinationRail_->setVisible(!empty);
+ }
  // Rows are updated in place: rebuilding them here, which runs when a press changes the
  // selection, would drop the view's pressed row, so the drag that follows never starts.
  while(destinationList_->count()>profiles.size())delete destinationList_->takeItem(destinationList_->count()-1);int row=0;const auto actions=doc["actions"].toObject();bool selectedDefault=false;
@@ -4484,7 +4643,25 @@ void SettingsWindow::refreshDestinationList(const QJsonObject& document){
   const auto setup=[&](const QString& text){tone=Tone::Setup;return text;};
   const auto credentials=[&]{tone=Tone::Credentials;return putgd::strings::settings::settings_window::state::needs_credentials();};
   const auto checked=[&](const QString& passed,const QString& testFailed,const QString& uploadFailed,const QString& untested){if(checkState(profile)=="failed")tone=Tone::Setup;return checkText(profile,passed,testFailed,uploadFailed,untested);};
-  QString state=davProfile?(profile["provider"]==dav::nextcloudId?(s["server"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::needs_server()):s["accountName"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::signed_out()):needsCredentials?credentials():checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test())):(s["address"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::needs_folder_address()):needsCredentials?credentials():checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test()))):gdriveProfile?(s["accountId"].toString().isEmpty()&&s["accountName"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::signed_out()):s["folderId"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::choose_folder()):needsCredentials?credentials():checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test())):dropboxProfile?(s["accountId"].toString().isEmpty()&&s["accountName"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::signed_out()):needsCredentials?credentials():checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test())):catboxProfile?(catbox::usesUserhash(profile["provider"].toString(),s)&&needsCredentials?credentials():checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test())):uguuProfile?(s["server"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::needs_server()):checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test())):imgurProfile?checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test()):proton?(s["accountRootUid"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::signed_out()):s["folderUid"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::choose_folder()):checked(putgd::strings::settings::settings_window::state::account_folder_checked(),putgd::strings::settings::settings_window::state::check_failed(),putgd::strings::settings::settings_window::state::needs_checking(),putgd::strings::settings::settings_window::state::configured())):profile["provider"]==CustomUploaderPanel::provider()?(s["requestUrl"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::needs_request_url()):(profile["id"]==profileId_->text()&&uploader_&&(!uploader_->typedSecrets().isEmpty()||!uploader_->missingSecrets().isEmpty()))||(credentialAvailability_.contains(profile["id"].toString())&&!credentialAvailability_.value(profile["id"].toString()))?credentials():checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test())):profile["provider"]==SftpPanel::provider()?(s["server"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::needs_server()):checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test())):(s["bucket"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::needs_bucket()):credentialAvailability_.contains(profile["id"].toString())&&!credentialAvailability_.value(profile["id"].toString())?credentials():checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test()));if(isDefault)state=putgd::strings::settings::settings_window::state::default_state(state);auto* item=row<destinationList_->count()?destinationList_->item(row):new QListWidgetItem(destinationList_);++row;item->setIcon(Ui::icon(proton?"proton":profile["provider"]==CustomUploaderPanel::provider()||profile["provider"]==SftpPanel::provider()||davProfile||gdriveProfile||dropboxProfile||uguuProfile||catboxProfile?"upload":imgurProfile?"image":"bucket"));{const auto chip=OtherUploadsCard::takesOnlySomeTypes(profile)?putgd::strings::settings::settings_window::images_only_2():QString();item->setData(DestinationChipRole,chip);item->setData(Qt::AccessibleDescriptionRole,chip);}item->setText(profile["label"].toString()+"\n"+state);item->setToolTip(profile["label"].toString()+"\n"+state);if(profile["id"]==profileId_->text()){selectedDefault=isDefault;if(auto* status=findControl<QLabel*>("destinationProviderState")){status->setText(state);findControl<QPushButton*>("addDestinationCredentials")->setVisible(tone==Tone::Credentials);const bool needsSetup=tone!=Tone::Ready;Ui::role(status,needsSetup?"version":"secondary");}defaultButton_->setText(checkState(profile)=="passed"?putgd::strings::settings::settings_window::make():putgd::strings::settings::settings_window::make_2());}}
+  QString state=davProfile?(profile["provider"]==dav::nextcloudId?(s["server"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::needs_server()):s["accountName"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::signed_out()):needsCredentials?credentials():checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test())):(s["address"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::needs_folder_address()):needsCredentials?credentials():checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test()))):gdriveProfile?(s["accountId"].toString().isEmpty()&&s["accountName"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::signed_out()):s["folderId"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::choose_folder()):needsCredentials?credentials():checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test())):dropboxProfile?(s["accountId"].toString().isEmpty()&&s["accountName"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::signed_out()):needsCredentials?credentials():checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test())):catboxProfile?(catbox::usesUserhash(profile["provider"].toString(),s)&&needsCredentials?credentials():checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test())):uguuProfile?(s["server"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::needs_server()):checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test())):imgurProfile?checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test()):proton?(s["accountRootUid"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::signed_out()):s["folderUid"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::choose_folder()):checked(putgd::strings::settings::settings_window::state::account_folder_checked(),putgd::strings::settings::settings_window::state::check_failed(),putgd::strings::settings::settings_window::state::needs_checking(),putgd::strings::settings::settings_window::state::configured())):profile["provider"]==CustomUploaderPanel::provider()?(s["requestUrl"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::needs_request_url()):(profile["id"]==profileId_->text()&&uploader_&&(!uploader_->typedSecrets().isEmpty()||!uploader_->missingSecrets().isEmpty()))||(credentialAvailability_.contains(profile["id"].toString())&&!credentialAvailability_.value(profile["id"].toString()))?credentials():checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test())):profile["provider"]==SftpPanel::provider()?(s["server"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::needs_server()):checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test())):(s["bucket"].toString().isEmpty()?setup(putgd::strings::settings::settings_window::state::needs_bucket()):credentialAvailability_.contains(profile["id"].toString())&&!credentialAvailability_.value(profile["id"].toString())?credentials():checked(putgd::strings::settings::settings_window::state::connected(),putgd::strings::settings::settings_window::state::test_failed(),putgd::strings::settings::settings_window::state::needs_testing(),putgd::strings::settings::settings_window::state::ready_to_test()));if(isDefault)state=putgd::strings::settings::settings_window::state::default_state(state);auto* item=row<destinationList_->count()?destinationList_->item(row):new QListWidgetItem(destinationList_);++row;item->setIcon(Ui::icon(proton?"proton":profile["provider"]==CustomUploaderPanel::provider()||profile["provider"]==SftpPanel::provider()||davProfile||gdriveProfile||dropboxProfile||uguuProfile||catboxProfile?"upload":imgurProfile?"image":"bucket"));{const auto chip=OtherUploadsCard::takesOnlySomeTypes(profile)?putgd::strings::settings::settings_window::images_only_2():QString();item->setData(DestinationChipRole,chip);item->setData(Qt::AccessibleDescriptionRole,chip);}item->setText(profile["label"].toString()+"\n"+state);item->setToolTip(profile["label"].toString()+"\n"+state);if(profile["id"]==profileId_->text()){selectedDefault=isDefault;
+   if(Theme::silver()){
+    QString path=s["bucket"].toString();
+    if(!path.isEmpty()&&!s["objectPrefix"].toString().isEmpty())path+="/"+s["objectPrefix"].toString();
+    if(path.isEmpty())path=s["folderName"].toString();
+    if(path.isEmpty())path=s["folder"].toString();
+    const QString where=providerType_->currentText()+(path.isEmpty()?QString{}:QStringLiteral("  /  ")+path);
+    auto* location=findControl<Ui::ElidedLabel*>("destinationLocation");
+    location->setText(where);location->setToolTip(where);
+    namespace labels=strings::core::command_text;
+    auto* access=findControl<QLabel*>("destinationAccess");
+    const auto mode=s["linkMode"].toString();
+    const bool privateByDefault=(proton||gdriveProfile||dropboxProfile)&&!s["shareByDefault"].toBool(true);
+    access->setText(privateByDefault?labels::private_upload():
+      !commandtext::givesLinks(profile)?labels::upload_only():
+      mode=="presigned"||mode=="signed"||mode=="authorized"?strings::settings::settings_window::expiring_access():
+      labels::shared_link());
+   }
+   if(auto* status=findControl<QLabel*>("destinationProviderState")){status->setText(state);findControl<QPushButton*>("addDestinationCredentials")->setVisible(tone==Tone::Credentials);const bool needsSetup=tone!=Tone::Ready;Ui::role(status,needsSetup?"version":"secondary");}defaultButton_->setText(checkState(profile)=="passed"?putgd::strings::settings::settings_window::make():putgd::strings::settings::settings_window::make_2());}}
  destinationList_->setCurrentRow(profileIndex_);const bool has=profileIndex_>=0;if(moveUp_){moveUp_->setEnabled(profileIndex_>0);moveDown_->setEnabled(has&&profileIndex_<int(profiles.size())-1);}defaultButton_->setEnabled(has&&!selectedDefault&&!(providerType_->currentData()=="s3"&&s3_["bucket"]->text().isEmpty()));
  // The sidebar already identifies the default; only offer an action for others.
  defaultButton_->setVisible(has&&!selectedDefault);Ui::setLocked(defaultButton_,false);defaultButton_->setToolTip(selectedDefault?putgd::strings::settings::settings_window::default_destination_tip():putgd::strings::settings::settings_window::use_by_default_tip());
@@ -4760,9 +4937,21 @@ void SettingsWindow::activateDestinations(bool forceRefresh){refreshUploadedCoun
  if(!forceRefresh&&requestedFolders_.contains(key))return;
  requestedFolders_.insert(key);beginSetup("inspectAccount");
 }
+// All destination editors expose the same feedback shown in the work area.
+// Prefer an active error or progress line over an earlier successful test.
+static QString destinationFeedback(const QLabel* status,const QLabel* receipt){
+ if(status&&!status->text().isEmpty())return status->text();
+ return receipt&&!receipt->isHidden()?receipt->text():QString{};
+}
 void SettingsWindow::setupFeedback(const QString& message,bool success){
  for(auto* label:{status_,destinationStatus_}){
-  plain(label);if(success)Ui::success(label,message);else{Ui::feedback(label,message);label->setProperty("setupProgress",true);}
+  plain(label);
+  if(settingsReceipt_){
+   auto* receipt=label==status_?settingsReceipt_:destinationReceipt_;
+   Ui::success(receipt,success?message:QString{});
+   if(success){Ui::feedback(label,{});continue;}
+  }
+  if(success)Ui::success(label,message);else{Ui::feedback(label,message);label->setProperty("setupProgress",true);}
  }
 }
 QString SettingsWindow::setupBlockedReason()const{
@@ -4837,7 +5026,7 @@ void SettingsWindow::uploaderCommand(const QJsonObject& params,std::function<voi
  const auto answer=[this,reply](Error error){
   auto state=uploader_->state();state["profileId"]=profileId_->text();state["label"]=profileLabel_->text();
   state["storeEnabled"]=findControl<QPushButton*>("storeCredentials")->isEnabled();state["storeBlocked"]=setupBlockedReason();
-  state["saved"]=!selectedDestinationChanged()&&!savePending();state["status"]=destinationStatus_?destinationStatus_->text():QString{};
+  state["saved"]=!selectedDestinationChanged()&&!savePending();state["status"]=destinationFeedback(destinationStatus_,destinationReceipt_);
   state["storedHint"]=credentialHint_->text();
   reply(error,state);
  };
@@ -4901,7 +5090,7 @@ void SettingsWindow::uguuCommand(const QJsonObject& params,std::function<void(Er
  state["credentialsShown"]=shown(credentialForm_?credentialForm_->parentWidget():nullptr);
  state["testShown"]=usable(findControl<QPushButton*>("testDestination"));
  state["saved"]=!selectedDestinationChanged()&&!savePending();state["setupRunning"]=setupAccepting_>0||!setupJobs_.isEmpty();
- state["status"]=destinationStatus_?destinationStatus_->text():QString();
+ state["status"]=destinationFeedback(destinationStatus_,destinationReceipt_);
  reply({},state);
 }
 void SettingsWindow::sftpCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
@@ -4948,7 +5137,7 @@ void SettingsWindow::sftpCommand(const QJsonObject& params,std::function<void(Er
  auto state=sftpPanel_->state();
  state["profileId"]=profileId_->text();state["label"]=profileLabel_->text();state["provider"]=providerType_->currentData().toString();
  state["saved"]=!selectedDestinationChanged()&&!savePending();state["setupRunning"]=setupAccepting_>0||!setupJobs_.isEmpty();
- state["status"]=destinationStatus_?destinationStatus_->text():QString();
+ state["status"]=destinationFeedback(destinationStatus_,destinationReceipt_);
  reply({},state);
 }
 // ui.gcsDestination (#2339): the Google Cloud Storage form as a person uses it.
@@ -5000,7 +5189,7 @@ void SettingsWindow::gcsCommand(const QJsonObject& params,std::function<void(Err
  state["advancedOpen"]=findControl<QToolButton*>("advancedSettings")->isChecked();
  state["exampleLink"]=linkExample_?linkExample_->text():QString();
  state["saved"]=!selectedDestinationChanged()&&!savePending();state["setupRunning"]=setupAccepting_>0||!setupJobs_.isEmpty();
- state["status"]=destinationStatus_?destinationStatus_->text():QString();
+ state["status"]=destinationFeedback(destinationStatus_,destinationReceipt_);
  reply({},state);
 }
 // ui.catboxDestination: the Catbox and Litterbox form as a person uses it. Settings values and
@@ -5047,7 +5236,7 @@ void SettingsWindow::catboxCommand(const QJsonObject& params,std::function<void(
  state["profileId"]=profileId_->text();state["label"]=profileLabel_->text();
  state["credentialsShown"]=shown(credentialForm_?credentialForm_->parentWidget():nullptr);
  state["saved"]=!selectedDestinationChanged()&&!savePending();state["setupRunning"]=setupAccepting_>0||!setupJobs_.isEmpty();
- state["status"]=destinationStatus_?destinationStatus_->text():QString();
+ state["status"]=destinationFeedback(destinationStatus_,destinationReceipt_);
  reply({},state);
 }
 // ui.protonDestination (#2149): the Proton page as shown. Reading it changes nothing on screen.
@@ -5058,7 +5247,7 @@ void SettingsWindow::protonCommand(const QJsonObject& params,std::function<void(
  QJsonObject loading=protonLoading_->state();loading["kind"]=protonLoadingKind_.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(protonLoadingKind_);
  reply({},{{"profileId",profileId_->text()},{"label",profileLabel_->text()},{"provider",providerType_->currentData().toString()},{"shown",proton&&protonPanel_->isVisible()},
   {"connected",proton&&!protonAccountUid_.isEmpty()},{"account",proton?protonAccount_->text():QString()},{"folder",proton?protonFolder_->currentText():QString()},
-  {"loading",loading},{"setupRunning",setupAccepting_>0||!setupJobs_.isEmpty()},{"status",destinationStatus_?destinationStatus_->text():QString()}});
+  {"loading",loading},{"setupRunning",setupAccepting_>0||!setupJobs_.isEmpty()},{"status",destinationFeedback(destinationStatus_,destinationReceipt_)}});
 }
 void SettingsWindow::r2Command(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
  const auto action=params["action"].toString();
@@ -5297,7 +5486,7 @@ void SettingsWindow::placeConflictBanners(){
 // #2151: the one table of which Settings page shows each setting, by its configuration path.
 QString SettingsWindow::settingPage(const QString& path){
  const auto group=path.section('/',1,1),key=path.section('/',2,2);
- if(group=="limits"||group=="retention"||path.startsWith("/preferences/diagnostics")||path=="/preferences/unhingedMode")return "Advanced";
+ if(group=="limits"||group=="retention"||path.startsWith("/preferences/diagnostics")||path=="/preferences/unhingedMode"||path=="/preferences/silverUi")return "Advanced";
  if(group=="actions")return path.section('/',3,3)=="shortcut"?QStringLiteral("Shortcuts"):QStringLiteral("Output");
  if(group=="archive"||group=="naming"||group=="captureDefaults"||path=="/preferences/uploadClipboardBehavior"||path=="/preferences/linkFormat")return "Output";
  if(group=="preferences"&&QStringList{"textRecognitionEngine","textRecognitionLanguages","quickRedactTerms","quickRedactPatterns","sensitiveTextCheck"}.contains(key))return "Text";
@@ -5385,9 +5574,12 @@ void SettingsWindow::settingsPageCommand(const QJsonObject& params,std::function
    else if(auto* tool=qobject_cast<QToolButton*>(candidate);tool&&tool->property("uiDisclosure").toBool())kind="disclosure";
    else if(auto* tool=qobject_cast<QToolButton*>(candidate);tool&&tool->menu())kind="menu";else continue;
    control=candidate;break;}
+  // The cards present the same choice. Keep its automation ID and current value across layouts.
+  if(row->objectName()=="appearanceChoices"){control=appearance_;kind="choice";}
   if(!control&&qobject_cast<QToolButton*>(row)&&row->property("uiDisclosure").toBool()){control=row;kind="disclosure";}
   QJsonObject shown{{"kind",kind.isEmpty()?QStringLiteral("note"):kind}};if(!in.isEmpty())shown["in"]=in;
   QString label=row->property("preferenceCaption").toString();
+  if(control==appearance_&&label.isEmpty())label=row->accessibleName();
   if(kind=="check")label=static_cast<QCheckBox*>(control)->text();else if(kind=="disclosure"&&control==row)label=static_cast<QToolButton*>(row)->text();
   else if(auto* caption=qobject_cast<QWidget*>(row->property("preferenceLabel").value<QObject*>());caption&&(label.isEmpty()||kind=="disclosure"))label=text(caption);
   if(control){shown["control"]=control->objectName();shown["enabled"]=control->isEnabled();if(label.isEmpty())label=control->accessibleName();}

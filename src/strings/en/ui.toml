@@ -1937,3 +1937,23 @@ context = "Accessible description of a check box setting, from src/ui/Ui.cpp: it
 [ui.main.allocation_policy_failed]
 text = "Could not apply the editor allocation policy"
 context = "Startup message on standard error from src/ui/main.cpp (putgd-ui)."
+
+[ui.main_window.short_edit]
+text = "Edit"
+context = "Darkroom capture toolbar."
+
+[ui.main_window.short_record]
+text = "Record"
+context = "Darkroom capture toolbar."
+
+[ui.main_window.short_text]
+text = "Copy text"
+context = "Darkroom capture toolbar."
+
+[ui.main_window.short_upload]
+text = "Upload"
+context = "Darkroom capture toolbar."
+
+[ui.main_window.short_album]
+text = "Album"
+context = "Darkroom capture toolbar."

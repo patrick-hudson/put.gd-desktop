@@ -128,6 +128,7 @@ struct Settings {
     // encode, video posters, History previews) uses every CPU instead of a share,
     // at normal priority. Memory guards stay, scaled to the RAM available. Off by default.
     bool unhingedMode = false;
+    bool silverUi = false;
     // preferences.textRecognitionEngine (#2364): "tesseract" (built-in default)
     // or "paddle" (on-demand PP-OCRv6 Tiny via ONNX Runtime in putgd-ocr).
     QString textRecognitionEngine = "tesseract";

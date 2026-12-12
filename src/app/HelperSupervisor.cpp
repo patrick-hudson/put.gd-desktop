@@ -1,3 +1,4 @@
+#include "core/SilverUi.h"
 #include "HelperSupervisor.h"
 #include "core/BuildInfo.h"
 #include <QDateTime>
@@ -187,6 +188,7 @@ void HelperSupervisor::prepare(const QString& id, const QJsonObject& params, int
     // A sentinel request waits for `ready`; the helper's prepare result then answers the caller.
     child_->outstanding.insert("prepare", [this, params, prepareMs, reply = std::move(reply)](Error error, QJsonObject) { if (error) { reply(error, {}); return; } send("prepare", params, prepareMs, reply); });
     startup_.start(startupMs_);
+    process->setProcessEnvironment(silverui::helperEnvironment());
     process->start(helperPath_, {});
 }
 void HelperSupervisor::setAppearance(const QString& scheme) {

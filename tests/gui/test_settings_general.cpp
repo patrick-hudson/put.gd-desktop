@@ -1,8 +1,41 @@
 #include "SettingsGuiFixture.h"
+#include "ui/Theme.h"
 #include <algorithm>
 class SettingsGui:public SettingsGuiFixture {
  Q_OBJECT
 private slots:
+ void appearanceControlsFollowOneBoundChoice(){
+  QTemporaryDir dir;
+  SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  MainWindow window(fixture.session);window.navigate("settings");window.show();
+  auto* setting=window.findChild<QComboBox*>("appearanceTheme");
+  QVERIFY(setting);
+  const auto checkThemeRow=[&]{
+   QJsonObject page,theme;
+   window.settings()->settingsPageCommand({{"action","inspect"},{"page","General"}},[&](Error e,QJsonObject result){QVERIFY(!e);page=result;});
+   for(const auto& card:page["cards"].toArray())
+    for(const auto& row:card.toObject()["rows"].toArray())
+     if(row.toObject()["control"]=="appearanceTheme")theme=row.toObject();
+   QCOMPARE(theme["kind"].toString(),QString("choice"));
+   QCOMPARE(theme["label"].toString(),QString("Theme"));
+   QCOMPARE(theme["value"].toString(),setting->currentText());
+   QVERIFY(theme["enabled"].toBool());
+  };
+  checkThemeRow();
+  if(!Theme::silver()){QVERIFY(!setting->isHidden());return;}
+  QVERIFY(setting->isHidden());
+  auto* dark=window.findChild<QRadioButton*>("schemeCard_dark");
+  auto* light=window.findChild<QRadioButton*>("schemeCard_light");
+  QVERIFY(dark&&light&&dark->isVisible()&&light->isVisible());
+  dark->setFocus();QTest::keyClick(dark,Qt::Key_Space);
+  QCOMPARE(setting->currentData().toString(),QString("dark"));
+  setting->setCurrentIndex(setting->findData("light"));
+  QVERIFY(light->isChecked()&&!dark->isChecked());
+  checkThemeRow();
+  PUTGD_TRY_COMPARE(service.document()["preferences"].toObject()["appearance"].toObject()["theme"].toString(),QString("light"));
+ }
  // Opening Settings on an existing configuration (mixed providers, an action
  // routed to a non-default destination) rewrites nothing: routes stay as saved.
  void openingExistingConfigurationPreservesExactFileAndRoutes(){

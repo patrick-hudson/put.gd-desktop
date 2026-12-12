@@ -1,4 +1,6 @@
 #include "QrCodeWindow.h"
+#include <QApplication>
+#include <QTimer>
 #include <QFileInfo>
 #include "FileDialog.h"
 #include "Ui.h"
@@ -39,11 +41,23 @@ private:
  const qr::Matrix& matrix_;
 };
 }
-QrCodeWindow::QrCodeWindow(const QString& historyId,const QString& name,const QString& url,Actions actions,QWidget* parent):QDialog(parent),historyId_(historyId),name_(name),actions_(std::move(actions)) {
- setObjectName("historyQrCode");setAttribute(Qt::WA_DeleteOnClose);setWindowTitle(putgd::strings::core::window::title(putgd::strings::ui::qr_code_window::title(name)));Ui::styleWindow(*this);
+QrCodeWindow::QrCodeWindow(const QString& historyId,const QString& name,const QString& url,Actions actions,QWidget* parent):Ui::ViewerDialog(parent,strings::ui::qr_code_window::title(name)),historyId_(historyId),name_(name),actions_(std::move(actions)) {
+ setObjectName("historyQrCode");setAttribute(Qt::WA_DeleteOnClose);
+ // This viewer is non-modal. Restore the opener on Escape without taking
+ // focus back from an unrelated window the user switched to.
+ if(parent){
+  const QPointer<QWidget> opener=parent->window()->focusWidget();
+  connect(this,&QDialog::finished,parent,[parent,opener]{
+   QTimer::singleShot(0,parent,[parent,opener]{
+    if(!parent->isVisible()||!opener||!opener->isVisible())return;
+    if(auto* active=QApplication::activeWindow();active&&active!=parent->window())return;
+    parent->window()->activateWindow();
+    opener->setFocus(Qt::OtherFocusReason);
+   });
+  });
+ }
  const auto error=qr::encode(url.toUtf8(),matrix_);
- auto* box=new QVBoxLayout(this);box->setContentsMargins(space(Space::l),space(Space::l),space(Space::l),space(Space::l));box->setSpacing(space(Space::m));
- auto* title=Ui::label(name,"sectionTitle",this);title->setObjectName("historyQrTitle");box->addWidget(title);
+ auto* box=contentLayout();
  code_=new QrCodeView(matrix_,this);code_->setObjectName("historyQrImage");box->addWidget(code_,1);
  // The link the code holds, in full, so it can be checked before scanning.
  auto* link=Ui::label(url,"meta",this);link->setObjectName("historyQrLink");link->setWordWrap(true);link->setTextInteractionFlags(Qt::TextSelectableByMouse);link->setMaximumWidth(qr::windowArea);box->addWidget(link);

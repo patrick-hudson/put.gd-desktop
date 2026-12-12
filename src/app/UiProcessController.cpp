@@ -1,3 +1,4 @@
+#include "core/SilverUi.h"
 #include "UiProcessController.h"
 #include "core/ActivationToken.h"
 #include "core/BuildInfo.h"
@@ -73,6 +74,7 @@ void UiProcessController::launch(){
  if(process_||stopping_||finishing_||pending_.isEmpty())return;
  phase_=Phase::Starting;const auto generation=++processGeneration_;
  auto* child=new QProcess(this);process_=child;
+ child->setProcessEnvironment(silverui::helperEnvironment());
  child->setProcessChannelMode(QProcess::SeparateChannels);
  child->setReadChannel(QProcess::StandardOutput);
  control_=new UiControl(*child,child);
