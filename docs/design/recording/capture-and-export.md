@@ -320,10 +320,11 @@ each cover's kept parts once more, demux only.
 **two instants**: the requested time and the captured time of the picture they show. The
 export also checks display-interval overlap, so the preview can show a later picture
 where the export holds an earlier one, and a held picture in the export can come from
-inside a cut (the picture on screen at that kept time). Playback masks each frame at its
-own time only, so a cover wholly inside a frame gap is not drawn on the still picture
-while playing. That is a limit of the local viewer; the export is the one to check before
-sharing sensitive footage.
+inside a cut (the picture on screen at that kept time). During playback, each kept
+span has its own sequence of pictures. If a drawing or cover starts or ends while a
+picture is held, the worker renders that picture again at the boundary. A cover
+applies if it is active at the stored picture time or at the time being shown.
+Drawings follow the time being shown. Check the export before sharing sensitive footage.
 
 **GIF palette.** A GIF is two passes over the same kept frames. Pass one builds the
 palette from exactly the frames pass two encodes (only kept frames), with

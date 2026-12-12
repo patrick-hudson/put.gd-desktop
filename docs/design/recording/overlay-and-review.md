@@ -895,10 +895,15 @@ checks those too and also display-interval overlap, so a preview can show a late
 where the export holds an earlier one, and a held picture in the export can come from inside
 a cut (see [Covers](capture-and-export.md#kept-spans-cuts-and-frame-gaps)). The preview
 and the export are separate renderers and do not promise the same frame at a given time.
-**Playback masks differently again:** `FrameSequence` decodes frames in order on a worker and masks each frame at
-its own time only, so a cover wholly inside a frame gap is not drawn on the still
-picture while playing. That is a limit of the local viewer. While
-a cover is being dragged the pending area is drawn as a dashed rubber band. Play plays
+
+**Playback.** `FrameSequence` decodes each kept span on a worker. For a picture stored
+at 33 ms in a 30 fps clip, the drawing time is 33,333 µs. The worker recovers that
+frame time only within half a timestamp tick on time bases of 1 ms or finer.
+When a drawing or cover starts or ends between pictures, the worker redraws the
+held picture at that time. It applies covers active at either the stored picture
+time or the time being shown, then paints the drawings active at the latter time.
+
+While a cover is being dragged the pending area is drawn as a dashed rubber band. Play plays
 the kept footage silently from the playhead at the chosen speed and follows edits made
 while it plays (it resumes from the playhead, or pauses there when the edit leaves no
 kept footage ahead of it; zoom, speed and edit restarts resume from the playhead, and only
