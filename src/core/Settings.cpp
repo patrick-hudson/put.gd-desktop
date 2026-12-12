@@ -165,6 +165,7 @@ Error Settings::validateShortcut(const QString& portable) {
     }
     return {};
 }
+QStringList Settings::mainCaptureChoices() { return {"region", "edit", "window", "monitor", "desktop", "scroll"}; }
 QList<int> Settings::captureDelayChoices() { return {0, 3, 5, 10}; }
 bool Settings::delayableAction(const QString& action) { return QStringList{"region", "window", "monitor", "desktop", "repeat", "edit", "text", "copyimage"}.contains(action); }
 bool Settings::delayableEditSource(const QString& source) { return QStringList{"region", "window", "desktop"}.contains(source); }
@@ -552,7 +553,7 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
         return invalid("/retention/logBytes", putgd::strings::core::settings::log_storage_invalid());
     const auto preferences = doc["preferences"].toObject();
     QStringList preferenceKeys{"notifications", "launchAtLogin"};
-    for (const auto* optional : {"scrollCaptureMaxHeight", "scrollCaptureFromTop", "scrollCaptureAutoScroll", "uploadClipboardBehavior", "linkFormat", "regionSelectionMode", "captureDelaySeconds", "captureDelayShortcuts", "recordingFrameRate", "recordingMicrophone", "recordingMicrophoneDevice", "recordingClickHighlights", "unlockCredentialsAtStartup", "editorRecentColors", "textRecognitionEngine", "textRecognitionLanguages", "quickRedactTerms", "quickRedactPatterns", "sensitiveTextCheck", "captureStyle", "diagnostics", "appearance", "updates", "fileManagerFolders", "fileManagerMenu", "commandLineTools", "unhingedMode", "silverUi"})
+    for (const auto* optional : {"scrollCaptureMaxHeight", "scrollCaptureFromTop", "scrollCaptureAutoScroll", "uploadClipboardBehavior", "linkFormat", "mainCaptureAction", "regionSelectionMode", "captureDelaySeconds", "captureDelayShortcuts", "recordingFrameRate", "recordingMicrophone", "recordingMicrophoneDevice", "recordingClickHighlights", "unlockCredentialsAtStartup", "editorRecentColors", "textRecognitionEngine", "textRecognitionLanguages", "quickRedactTerms", "quickRedactPatterns", "sensitiveTextCheck", "captureStyle", "diagnostics", "appearance", "updates", "fileManagerFolders", "fileManagerMenu", "commandLineTools", "unhingedMode", "silverUi"})
         if (preferences.contains(optional)) preferenceKeys.append(optional);
     if (!doc["preferences"].isObject() || !keys(preferences, preferenceKeys) ||
         !preferences["notifications"].isBool() || !preferences["launchAtLogin"].isBool())
@@ -606,6 +607,8 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
     if (preferences.contains("scrollCaptureMaxHeight") && !integer(preferences["scrollCaptureMaxHeight"],2000,60000)) return invalid("/preferences/scrollCaptureMaxHeight", putgd::strings::core::settings::choose_2000_to_60000_pixels());
     if (preferences.contains("scrollCaptureFromTop") && !preferences["scrollCaptureFromTop"].isBool()) return invalid("/preferences/scrollCaptureFromTop", putgd::strings::core::settings::choose());
     if (preferences.contains("scrollCaptureAutoScroll") && !preferences["scrollCaptureAutoScroll"].isBool()) return invalid("/preferences/scrollCaptureAutoScroll", putgd::strings::core::settings::choose());
+    if (preferences.contains("mainCaptureAction") && !choice(preferences["mainCaptureAction"], mainCaptureChoices()))
+        return invalid("/preferences/mainCaptureAction", putgd::strings::core::settings::choose_main_capture());
     if (preferences.contains("regionSelectionMode") && !choice(preferences["regionSelectionMode"], {"live", "screenshot_first"}))
         return invalid("/preferences/regionSelectionMode", putgd::strings::core::settings::choose_live_screenshot_first_region());
     if (preferences.contains("captureDelaySeconds") && !(preferences["captureDelaySeconds"].isDouble() && integer(preferences["captureDelaySeconds"], 0, 10) && captureDelayChoices().contains(preferences["captureDelaySeconds"].toInt())))
@@ -803,6 +806,7 @@ Settings Settings::fromValidated(const QJsonObject& original) {
     settings.scrollCaptureMaxHeight = doc["preferences"].toObject()["scrollCaptureMaxHeight"].toInt(30000);
     settings.scrollCaptureFromTop = doc["preferences"].toObject()["scrollCaptureFromTop"].toBool(false);
     settings.scrollCaptureAutoScroll = doc["preferences"].toObject()["scrollCaptureAutoScroll"].toBool(false);
+    settings.mainCaptureAction = doc["preferences"].toObject()["mainCaptureAction"].toString("region");
     settings.regionSelectionMode = doc["preferences"].toObject()["regionSelectionMode"].toString("live");
     settings.recordingFrameRate = doc["preferences"].toObject()["recordingFrameRate"].toInt(30);
     settings.recordingMicrophone = doc["preferences"].toObject()["recordingMicrophone"].toBool(false);

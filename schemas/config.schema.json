@@ -1435,6 +1435,11 @@
           "default": "link",
           "description": "How automatically copied links and Copy result are written: the bare link, Markdown (an image for pictures a browser shows, otherwise a named link) or HTML (<img> or <a>). Omitted settings use link."
         },
+        "mainCaptureAction": {
+          "enum": ["region", "edit", "window", "monitor", "desktop", "scroll"],
+          "default": "region",
+          "description": "The main capture button in the Silver window header. Each action keeps its own output settings."
+        },
         "regionSelectionMode": {
           "enum": [
             "live",

@@ -2,6 +2,12 @@
 // never photographs a credential the user is typing.
 #include "ui/UiApplicationController.h"
 #include "ui/MainWindow.h"
+#include "ui/SettingsWindow.h"
+#include "core/CommandText.h"
+#include "core/SilverUi.h"
+#include <QScopedValueRollback>
+#include <QComboBox>
+#include <QMenu>
 #include "ui/AboutWindow.h"
 #include "fixtures/ControlDevice.h"
 #include "fixtures/UiSessionFixture.h"
@@ -53,6 +59,49 @@ private slots:
   // The synthetic rejection keeps the fixture from capturing anything.
   fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject&){if(method!="action.invoke")return;++invoked;mainVisible=window->isVisible();aboutVisible=about->isVisible();savedAtInvocation=settings.document()["archive"].toObject()["root"].toString();fixture.client.failOnce[method]={"fixture_capture_rejected","Synthetic rejection",{}};};
   auto* button=railButton(window,action);QVERIFY(button);button->click();PUTGD_TRY_COMPARE(invoked,1);QCOMPARE(savedAtInvocation,output);QCOMPARE(mainVisible,action=="clipboard");QCOMPARE(aboutVisible,action=="clipboard");
+ }
+ void silverMainCaptureFollowsTheSavedChoice(){
+  QScopedValueRollback<bool> silver(silverui::enabled,true);
+  QTemporaryDir dir;
+  SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto doc=Settings::developmentTemplate();
+  auto archive=doc["archive"].toObject();archive["keepUploads"]=true;doc["archive"]=archive;
+  auto actions=doc["actions"].toObject();
+  auto edit=actions["edit"].toObject();edit["destination"]="local";edit["profileId"]=QJsonValue::Null;
+  actions["edit"]=edit;doc["actions"]=actions;
+  QVERIFY(settings.save(doc,{}));
+  CredentialStore secrets;UiSessionFixture fixture(settings,secrets);
+  MainWindow window(fixture.session);window.navigate("settings");window.show();
+  QVERIFY(window.settings()->showPage("Capture"));
+  auto* combo=window.findChild<QComboBox*>("mainCaptureAction");
+  QVERIFY(combo);QCOMPARE(combo->currentData().toString(),QString("region"));
+  QSignalSpy requests(&window,&MainWindow::actionRequested);
+  for(const QString id:{"edit","window","monitor","desktop","scroll","region"}){
+   combo->setCurrentIndex(combo->findData(id));
+   PUTGD_TRY_COMPARE(Settings::fromValidated(settings.document()).mainCaptureAction,id);
+   auto* lead=railButton(&window,id);QVERIFY(lead);
+   PUTGD_TRY_VERIFY(lead->isVisible()&&lead->property("inlineOutput").isValid());
+   QCOMPARE(lead->property("inlineOutput").toString(),commandtext::outputName(settings.document(),Settings::effectiveAction(settings.document(),id)));
+   lead->click();QCOMPARE(requests.size(),1);QCOMPARE(requests.takeFirst().first().toString(),id);
+   QVERIFY(lead->menu());
+   auto* sources=window.findChild<QMenu*>("editSourceMenu");QVERIFY(sources);
+   bool inMenu=false;
+   for(auto* row:lead->menu()->actions())if(row->menu()==sources&&row->isVisible())inMenu=true;
+   QCOMPARE(inMenu,id=="edit");
+   if(id!="edit"){
+    auto* secondary=railButton(&window,"edit");
+    QCOMPARE(secondary->menu(),sources);
+    QVERIFY(secondary->property("uiAttachedChevron").toBool());
+   }
+   int alternatives=0;
+   for(auto* row:lead->menu()->actions()){
+    if(!row->isVisible()||!Settings::mainCaptureChoices().contains(row->data().toString()))continue;
+    QVERIFY(row->data()!=id);++alternatives;
+    row->trigger();QCOMPARE(requests.size(),1);QCOMPARE(requests.takeFirst().first().toString(),row->data().toString());
+   }
+   QCOMPARE(alternatives,5);
+   QCOMPARE(combo->currentData().toString(),id);
+  }
  }
  void silverKeepsTheMenuTargetsBesideTheirActions(){
   if(!Theme::silver())return;

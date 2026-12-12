@@ -1366,6 +1366,10 @@ context = "Message text from src/core/Settings.cpp."
 text = "Choose link, markdown or html for the copied link format."
 context = "Message text from src/core/Settings.cpp."
 
+[core.settings.choose_main_capture]
+text = "Choose a supported action for the main capture button."
+context = "Validation of preferences.mainCaptureAction."
+
 [core.settings.choose_live_screenshot_first_region]
 text = "Choose live or screenshot_first for region selection."
 context = "Message text from src/core/Settings.cpp."

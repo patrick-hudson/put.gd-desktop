@@ -5721,6 +5721,18 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Record screen, from the tray, the dashboard or its hotkey."
 context = "User text from src/ui/SettingsWindow.cpp."
 
+[settings.settings_window.main_capture_button]
+text = "Main capture button"
+context = "Heading in Silver capture settings for the split button in the window header."
+
+[settings.settings_window.main_capture_action]
+text = "Default action"
+context = "The action taken when clicking the main part of the capture button."
+
+[settings.settings_window.main_capture_hint]
+text = "The arrow beside the button opens the other capture options."
+context = "Explains how to choose a different capture just once."
+
 [settings.settings_window.region_selection]
 text = "Region selection"
 context = "User text from src/ui/SettingsWindow.cpp."
