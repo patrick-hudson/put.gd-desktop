@@ -488,7 +488,7 @@ void RecordingService::handleEvent(const QJsonObject& event) {
         if (s.state != RecordingState::Reviewing) refusal = {"recording_state", putgd::strings::resident::recording_service::an_is_running_so_the(), {}};
         else if (!integer(event["revision"], 1, 1LL << 52, &revision) || !event["commands"].isArray()) refusal = invalid(putgd::strings::resident::recording_service::the_edit_proposal_is_malformed());
         else if (quint64(revision) != s.edit.revision) refusal = {"recording_stale", putgd::strings::resident::recording_service::the_edits_changed_before_change(), {{"currentRevision", double(s.edit.revision)}}};
-        else if (auto error = recording::applyEditCommands(s.edit, event["commands"].toArray(), s.duration, s.canvas, s.config.fps, &s.history)) refusal = error;
+        else if (auto error = recording::applyEditCommands(s.edit, event["commands"].toArray(), s.duration, s.canvas, s.config.fps, &s.history, s.op.settings.annotationDefaults.value("video").toObject())) refusal = error;
         else { host_.observe(s.op); emit changed(s.op.id); }
         if (refusal) answer["refused"] = QJsonObject{{"code", refusal.code}, {"message", refusal.message}, {"revision", double(revision)}};
         if (proposal > 0) {
@@ -991,7 +991,7 @@ void RecordingService::commandSession(const QString& command, const QJsonObject&
         qint64 revision = 0;
         if (!integer(params["revision"], 1, 1LL << 52, &revision) || !params["commands"].isArray()) { reply(invalid(putgd::strings::resident::recording_service::edit_takes_the_current_revision()), {}); return; }
         if (quint64(revision) != s.edit.revision) { reply({"recording_stale", putgd::strings::resident::recording_service::the_edit_revision_moved_inspect(), {{"currentRevision", double(s.edit.revision)}}}, {}); return; }
-        if (auto error = recording::applyEditCommands(s.edit, params["commands"].toArray(), s.duration, s.canvas, s.config.fps, &s.history)) { reply(error, {}); return; }
+        if (auto error = recording::applyEditCommands(s.edit, params["commands"].toArray(), s.duration, s.canvas, s.config.fps, &s.history, s.op.settings.annotationDefaults.value("video").toObject())) { reply(error, {}); return; }
         pushEdit(s);
         host_.observe(s.op);
         emit changed(s.op.id);

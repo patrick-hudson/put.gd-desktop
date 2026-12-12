@@ -45,6 +45,18 @@ inline bool valid(const QJsonValue& value){
   if(settings.contains(key)&&!validEditor(settings.take(key),key=="video"))return false;
  return settings.isEmpty();
 }
+// A step's rectangle already determines its diameter. Explicit fields, even
+// invalid ones, must reach validation unchanged.
+inline void supplyVideoFields(QJsonObject& mask,const QJsonObject& profile){
+ const auto kind=mask.value("kind").toString("blur");
+ const auto style=profile[kind].toObject();
+ if(kind=="blur"){
+  if(!mask.contains("strength")&&style.contains("size"))mask["strength"]=style["size"];
+ }else if(kind!="solid"){
+  if(!mask.contains("color")&&style.contains("color"))mask["color"]=style["color"];
+  if(kind!="step"&&kind!="highlighter"&&!mask.contains("size")&&style.contains("size"))mask["size"]=style["size"];
+ }
+}
 // Copy resolved values so different factory defaults (blur strength) also mirror.
 // Keep destination-only choices, including photo font and pixelation.
 inline void mirror(QJsonObject& settings,bool toVideo){

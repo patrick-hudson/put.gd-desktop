@@ -39,8 +39,10 @@ QPixmap sample(bool video, const QString& tool, const QColor& color, int size, c
     shape.width = size;
     const QFontMetrics metrics(editor::textFont(shape.fontFamily, size));
     const QSize text(metrics.horizontalAdvance(shape.text), metrics.height());
-    const int height = std::max(88, (tool == "text" ? text.height() : size) + 20);
-    QImage image(std::max(252, tool == "text" ? text.width() + 20 : 0), height, QImage::Format_RGB32);
+    const int extent = tool == "arrow" ? size * 4 : size;
+    const int height = std::max(88, (tool == "text" ? text.height() : extent) + 20);
+    const int width = std::max(252, (tool == "text" ? text.width() : size) + 20);
+    QImage image(width, height, QImage::Format_RGB32);
     image.fill(QColor("#eef2f7"));
     const auto center = image.rect().center();
     shape.rect = QRect(0, 0, 150, 60);
@@ -98,6 +100,7 @@ AnnotationPreferences::AnnotationPreferences(QWidget* parent) : QWidget(parent) 
     form_->addRow(labels::preview(), preview_);
     color_ = new QPushButton;
     color_->setObjectName("annotationColor");
+    color_->setMaximumWidth(Ui::scaled(252));
     form_->addRow(names::color(), color_);
     effect_ = Ui::choiceBox(this);
     effect_->addItems({names::blur(), names::pixelate()});
@@ -135,7 +138,7 @@ AnnotationPreferences::AnnotationPreferences(QWidget* parent) : QWidget(parent) 
     connect(effect_, &QComboBox::currentIndexChanged, this, [this](int index){ updateField("pixelate", index == 1); });
     connect(font_, &QFontComboBox::currentFontChanged, this, [this](const QFont& font){ updateField("font", font.family()); });
     connect(color_, &QPushButton::clicked, this, [this]{
-        const auto value = Ui::chooseColor(QColor(color_->text()), this, names::custom_color_topic());
+        const auto value = Ui::chooseColor(QColor(fields()["color"].toString(annotationDefaults::initialColor(tool()))), this, names::custom_color_topic());
         if (value.isValid()) updateField("color", value.name());
     });
     connect(mirror_, &QPushButton::clicked, this, [this]{

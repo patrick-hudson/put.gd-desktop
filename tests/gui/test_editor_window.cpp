@@ -77,6 +77,13 @@ private slots:
   const auto first=doc.render();
   window.selectTool(Tool::Arrow);
   QCOMPARE(doc.render(),first);
+  window.canvas().select(doc.shapes().first().id);
+  window.findChild<QToolButton*>("colorSwatchBlue")->click();
+  window.canvas().select(0);
+  QCOMPARE(window.canvas().style().color,QColor("#0066cc"));
+  QCOMPARE(window.canvas().style().width,7);
+  QVERIFY(doc.undo());
+  window.canvas().select(doc.shapes().first().id);
   QVERIFY(window.canvas().placeMark());
   QCOMPARE(doc.shapes().last().width,7);
   QCOMPARE(doc.shapes().last().color,QColor("#0066cc"));

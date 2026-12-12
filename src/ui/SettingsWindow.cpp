@@ -5517,7 +5517,7 @@ void SettingsWindow::placeConflictBanners(){
 // #2151: the one table of which Settings page shows each setting, by its configuration path.
 QString SettingsWindow::settingPage(const QString& path){
  const auto group=path.section('/',1,1),key=path.section('/',2,2);
- if(group=="limits"||group=="retention"||path.startsWith("/preferences/diagnostics")||path=="/preferences/unhingedMode"||path=="/preferences/annotationDefaults"||path=="/preferences/silverUi")return "Advanced";
+ if(group=="limits"||group=="retention"||path.startsWith("/preferences/diagnostics")||path=="/preferences/unhingedMode"||(group=="preferences"&&key=="annotationDefaults")||path=="/preferences/silverUi")return "Advanced";
  if(group=="actions")return path.section('/',3,3)=="shortcut"?QStringLiteral("Shortcuts"):QStringLiteral("Output");
  if(group=="archive"||group=="naming"||group=="captureDefaults"||path=="/preferences/uploadClipboardBehavior"||path=="/preferences/linkFormat")return "Output";
  if(path=="/preferences/historyPreviewQuality")return "Capture";
@@ -5650,8 +5650,10 @@ void SettingsWindow::settingsPageCommand(const QJsonObject& params,std::function
      rows.append(QJsonObject{{"label",label},{"control",field->objectName()},{"enabled",field->isEnabled()},
                              {"kind",combo?"choice":spin?"number":"text"},{"value",value}});
     }
-    auto actions=describeRow(row,in);
-    rows.append(QJsonObject{{"kind","note"},{"label",row->accessibleName()},{"buttons",actions["buttons"]}});
+    QJsonArray buttons;
+    for(const auto& button:describeRow(row,in)["buttons"].toArray())
+     if(button.toObject()["name"]!="annotationColor")buttons.append(button);
+    rows.append(QJsonObject{{"kind","note"},{"label",row->accessibleName()},{"buttons",buttons}});
     continue;
    }
    if(row->findChild<QFormLayout*>()){for(auto* nested:row->findChildren<QFormLayout*>())if(nested->parentWidget()&&nested->parentWidget()->isVisibleTo(scroll))readForm(nested,nested->parentWidget()->objectName(),rows);continue;}

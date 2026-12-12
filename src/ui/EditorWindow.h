@@ -310,6 +310,7 @@ private:
  QJsonObject annotationDefaults_;
  QHash<int,editor::ToolStyle> sessionStyles_;
  void showWidth(int pixels);
+ void restoreDrawingStyle();
  QStringList recentColors_;
  QButtonGroup* swatchGroup_=nullptr;
  QHBoxLayout* recentLayout_=nullptr;

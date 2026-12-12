@@ -4217,13 +4217,7 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
         QJsonObject object = add ? QJsonObject{{"kind", placing_->kind}, {"start", placing_->span.start}, {"end", placing_->span.end}}
                                  : selected->toJson();
         object.remove("id");
-        if (add) {
-            const auto kind = placing_->kind;
-            const auto defaults = options_.annotationDefaults[kind].toObject();
-            if (defaults.contains("color")) object["color"] = defaults["color"];
-            // A step's explicit rectangle already specifies its diameter.
-            if (kind != "step" && defaults.contains("size")) object["size"] = defaults["size"];
-        }
+        if (add) annotationDefaults::supplyVideoFields(object, options_.annotationDefaults);
         if (fields.contains("points")) object.remove("rect");
         for (auto it = fields.begin(); it != fields.end(); ++it) {
             if (it.key() == "kind" || it.key() == "id" || it.key() == "number" || it.key() == "start" || it.key() == "end")

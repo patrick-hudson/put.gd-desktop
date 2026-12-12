@@ -1,4 +1,5 @@
 #include "RecordingModel.h"
+#include "AnnotationDefaults.h"
 #include "KeptSpans.h"
 #include <QHash>
 #include <QJsonArray>
@@ -425,7 +426,7 @@ void syncHistoryFlags(RecordingEdit& edit, const RecordingEditHistory* history) 
     edit.canRedo = history && !history->redo.isEmpty();
 }
 }
-Error applyEditCommands(RecordingEdit& edit, const QJsonArray& commands, qint64 duration, const QSize& canvas, int fps, RecordingEditHistory* history) {
+Error applyEditCommands(RecordingEdit& edit, const QJsonArray& commands, qint64 duration, const QSize& canvas, int fps, RecordingEditHistory* history, const QJsonObject& defaults) {
     if (commands.isEmpty() || commands.size() > maximumEditCommands) return invalid(putgd::strings::core::recording_model::send_1_to_100_edit(), "commands");
     // undo and redo step the history on their own; they never share a batch.
     for (const auto& value : commands) {
@@ -476,7 +477,9 @@ Error applyEditCommands(RecordingEdit& edit, const QJsonArray& commands, qint64 
             if (!knownKeys(command, {"op", "mask"})) return invalid(putgd::strings::core::recording_model::addmask_takes_a_mask(), "commands");
             if (next.masks.size() >= maximumMasks) return invalid(putgd::strings::core::recording_model::you_can_add_at_most(), "mask");
             RecordingMask mask;
-            if (auto error = parseMask(command["mask"], mask, duration, canvas)) return error;
+            auto fields = command["mask"].toObject();
+            annotationDefaults::supplyVideoFields(fields, defaults);
+            if (auto error = parseMask(fields, mask, duration, canvas)) return error;
             if (mask.kind == "step" && !mask.mark.number) {
                 int highest = 0;
                 for (const auto& prior : std::as_const(next.masks)) highest = std::max(highest, prior.mark.number);

@@ -440,7 +440,8 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
    width_->blockSignals(false);textSize_->blockSignals(false);font_->blockSignals(false);strength_->blockSignals(false);
    syncStyle(false);return;
   }
-  refresh();
+  if(!annotationDefaults_.isEmpty()){restoreDrawingStyle();syncStyle(false);}
+  else refresh();
  });
  // Only a change to a style control edits the selected shape.
  connect(width_,&QComboBox::currentIndexChanged,this,[this]{syncStyle(true);});
@@ -534,9 +535,14 @@ void EditorWindow::showWidth(int pixels){
 void EditorWindow::selectTool(Tool tool){
  if(auto* button=toolButtons_.value(int(tool)))button->setChecked(true);
  canvas_->setTool(tool);
+ restoreDrawingStyle();
+ syncStyle(false);refresh();canvas_->setFocus();
+}
+void EditorWindow::restoreDrawingStyle(){
+ const auto tool=canvas_->tool();
  const auto key=tool==Tool::Highlight?QStringLiteral("highlighter"):toolNames.value(int(tool));
  if(!canvas_->selected()&&!annotationDefaults_.isEmpty()&&annotationDefaults::tools.contains(key)){
-  const auto fields=annotationDefaults_[key].toObject();
+  const auto fields=annotationDefaults_.value(key).toObject();
   const auto size=fields["size"].toInt(annotationDefaults::initialSize(key,false));
   editor::ToolStyle style;
   style.color=QColor(fields["color"].toString(annotationDefaults::initialColor(key)));
@@ -561,7 +567,6 @@ void EditorWindow::selectTool(Tool tool){
    }else showWidth(style.width);
   }
  }
- syncStyle(false);refresh();canvas_->setFocus();
 }
 
 QToolButton* EditorWindow::makeSwatch(const QColor& color){
@@ -572,13 +577,13 @@ QToolButton* EditorWindow::makeSwatch(const QColor& color){
 
 void EditorWindow::useColor(const QColor& color){
  const auto* shape=doc_.find(canvas_->selected());
- if(canvas_->tool()==Tool::Highlight||(shape&&shape->kind==editor::Shape::Kind::Highlight))highlightColor_=color;else annotationColor_=color;
+ if(shape?shape->kind==editor::Shape::Kind::Highlight:canvas_->tool()==Tool::Highlight)highlightColor_=color;else annotationColor_=color;
  syncStyle(true);
 }
 
 void EditorWindow::pickCustomColor(){
  const auto* shape=doc_.find(canvas_->selected());
- const bool highlight=canvas_->tool()==Tool::Highlight||(shape&&shape->kind==editor::Shape::Kind::Highlight);
+ const bool highlight=shape?shape->kind==editor::Shape::Kind::Highlight:canvas_->tool()==Tool::Highlight;
  // The dialog's own custom-color grid shows the same recent picks.
  const auto color=Ui::chooseColor(highlight?highlightColor_:annotationColor_,this,putgd::strings::editor::editor_window::custom_color_topic(),recentColors_);
  if(!color.isValid())return;
@@ -740,11 +745,12 @@ void EditorWindow::documentEdited(){canvas_->documentChanged();refresh();}
 void EditorWindow::syncStyle(bool applyToSelection){
  editor::ToolStyle style;
  const auto* shape=doc_.find(canvas_->selected());
- const bool highlight=canvas_->tool()==Tool::Highlight||(shape&&shape->kind==editor::Shape::Kind::Highlight);
+ const bool highlight=shape?shape->kind==editor::Shape::Kind::Highlight:canvas_->tool()==Tool::Highlight;
  style.color=highlight?highlightColor_:annotationColor_;style.width=width_->currentData().toInt();style.fontPixels=textSize_->value();style.fontFamily=font_->currentFont().family();style.strength=strength_->value();style.pixelate=pixelateStyle_->isChecked();style.stepPixels=stepPixels_;
  if(shape&&shape->kind==editor::Shape::Kind::Redact)style.color=Qt::black;
- if(applyToSelection&&!annotationDefaults_.isEmpty())sessionStyles_.insert(int(canvas_->tool()),style);
- canvas_->setStyle(style);if(applyToSelection)canvas_->applyStyleToSelection();
+ const bool ownTool=!shape||editor::Commands::kindName(shape->kind)==toolNames.value(int(canvas_->tool()));
+ if(applyToSelection&&ownTool&&!annotationDefaults_.isEmpty())sessionStyles_.insert(int(canvas_->tool()),style);
+ canvas_->setStyle(style,annotationDefaults_.isEmpty()||!shape||(ownTool&&applyToSelection));if(applyToSelection)canvas_->applyStyleToSelection();
  // An exclusive group cannot uncheck everything, which a color off the palette needs.
  swatchGroup_->setExclusive(false);
  for(auto* swatch:swatches_+recentSwatches_){swatch->blockSignals(true);swatch->setChecked(swatch->property("swatchColor").value<QColor>()==style.color);swatch->blockSignals(false);}

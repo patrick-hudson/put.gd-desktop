@@ -167,7 +167,7 @@ Error parseConfig(const QJsonObject&, RecordingConfig&);
 // on the other stack; nothing to step is recording_history_empty. undo/redo
 // mixed with other commands, or without a history, is invalid_request.
 // canUndo/canRedo are set from the history after every success.
-Error applyEditCommands(RecordingEdit&, const QJsonArray& commands, qint64 durationUs, const QSize& canvas, int fps, RecordingEditHistory* history = nullptr);
+Error applyEditCommands(RecordingEdit&, const QJsonArray& commands, qint64 durationUs, const QSize& canvas, int fps, RecordingEditHistory* history = nullptr, const QJsonObject& defaults = {});
 // A source name for audio.microphoneDevice: a string of at most 256 characters without control characters (empty: the default input).
 bool validMicrophoneDevice(const QJsonValue&);
 // An output's monitor by its name; it is never opened as a microphone.
