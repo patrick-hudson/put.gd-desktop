@@ -699,8 +699,9 @@ support downloading original images, with the same saved profile,
 available credentials and a strong ETag. Videos, other providers, removed destinations
 and encrypted uploads need a local source. Recovery never follows a public share
 link. It checks the original byte count and SHA-256 before decoding and discards
-temporary files. Individual refreshes and batch recovery both accept originals
-up to 32 MiB, subject to the configured image limits.
+temporary files. For individual refreshes and batch recovery, the 32 MiB limit
+applies only to downloads. Local images and downloaded images must fit your
+configured image limits. Larger local videos can still supply a poster.
 
 ### Browsing History
 
