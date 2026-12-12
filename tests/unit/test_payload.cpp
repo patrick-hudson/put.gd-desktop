@@ -3,6 +3,7 @@
 #include <QBuffer>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QDateTime>
 #include <QTemporaryDir>
 #include <QMimeData>
 #include <QFile>
@@ -24,8 +25,8 @@ private slots:
   ResourceLimits limits; limits.clipboardTextBytes=3; QMimeData text; text.setText("long"); QCOMPARE(ClipboardPayload::fromMime(text,limits).error.code,QString("input_excessive"));
  }
  void contentRoutingAndBoundedPrivatePreviews() {
-  QTemporaryDir d;ArtifactStore store(d.filePath("spool"));ClipboardPayload image;image.kind="image";image.image=QImage(512,512,QImage::Format_RGB32);image.image.fill(Qt::red);auto acquired=store.acquire("image",image,ResourceLimits{});QVERIFY(!acquired.error);auto artifact=acquired.artifacts[0];QCOMPARE(artifact.category,QString("images"));const auto preview=store.preview(artifact,4096,1000000);QVERIFY(!preview.isEmpty());QImage thumbnail(preview);QVERIFY(thumbnail.width()<=256);QVERIFY(thumbnail.height()<=256);QVERIFY(store.preview(artifact,0,1000000).isEmpty());QVERIFY(store.preview(artifact,1,1000000).isEmpty());
-  QFile movie(d.filePath("movie.bin"));QVERIFY(movie.open(QIODevice::WriteOnly));movie.write(QByteArray::fromHex("000000186674797069736f6d0000020069736f6d69736f32"));movie.close();ClipboardPayload files;files.kind="files";files.files={movie.fileName()};auto video=store.acquire("video",files,ResourceLimits{});QVERIFY(!video.error);QVERIFY(video.artifacts[0].mime.startsWith("video/"));QCOMPARE(video.artifacts[0].category,QString("videos"));store.clearPreviews();QVERIFY(!QFile::exists(preview));QVERIFY(!store.verify(artifact));
+  QTemporaryDir d;ArtifactStore store(d.filePath("spool"));ClipboardPayload image;image.kind="image";image.image=QImage(512,512,QImage::Format_RGB32);image.image.fill(Qt::red);auto acquired=store.acquire("image",image,ResourceLimits{});QVERIFY(!acquired.error);auto artifact=acquired.artifacts[0];QCOMPARE(artifact.category,QString("images"));const auto preview=store.preview(artifact,4096,1000000);QVERIFY(!preview.isEmpty());QImage thumbnail(preview);QVERIFY(thumbnail.width()<=256);QVERIFY(thumbnail.height()<=256);QVERIFY(store.preview(artifact,0,1000000).isEmpty());QVERIFY(store.preview(artifact,1,1000000,false,false).isEmpty());
+  QFile movie(d.filePath("movie.bin"));QVERIFY(movie.open(QIODevice::WriteOnly));movie.write(QByteArray::fromHex("000000186674797069736f6d0000020069736f6d69736f32"));movie.close();ClipboardPayload files;files.kind="files";files.files={movie.fileName()};auto video=store.acquire("video",files,ResourceLimits{});QVERIFY(!video.error);QVERIFY(video.artifacts[0].mime.startsWith("video/"));QCOMPARE(video.artifacts[0].category,QString("videos"));store.clearPreviews();QVERIFY(QFile::exists(preview));store.clearPreviews(true);QVERIFY(!QFile::exists(preview));QVERIFY(!store.verify(artifact));
  }
  void imageWithItsVerifiedPngIsStoredAsThosePngBytes() {
   // The X11 capture helper's PNG arrives with its decoded pixels; the store keeps those bytes instead of encoding again.
@@ -36,6 +37,45 @@ private slots:
   QFile stored(acquired.artifacts[0].path);QVERIFY(stored.open(QIODevice::ReadOnly));QCOMPARE(stored.readAll(),image.encodedPng);
   QCOMPARE(acquired.artifacts[0].sha256,QString::fromLatin1(QCryptographicHash::hash(image.encodedPng,QCryptographicHash::Sha256).toHex()));
   QCOMPARE(acquired.artifacts[0].mime,QString("image/png"));
+ }
+ void previewLifetimeAndMigration(){
+  QTemporaryDir dir;ArtifactStore store(dir.filePath("artifacts"));
+  Artifact a;a.category="images";a.path=dir.filePath("original");
+  QImage image(600,400,QImage::Format_RGB32);image.fill(Qt::red);QVERIFY(image.save(a.path,"PNG"));
+  QStringList thumbs,details;
+  for(int i=0;i<3;++i){
+   a.id=QUuid::createUuid().toString(QUuid::WithoutBraces);
+   thumbs<<store.preview(a,1000000,240000,true);
+   details<<dir.filePath("previews/detail/"+a.id+".png");
+   QCOMPARE(QImage(details.last()).size(),image.size());
+  }
+  QVERIFY(!QImage(details.first()).isNull());
+  store.trimPreviews(2*QFileInfo(details.last()).size(),true);
+  QVERIFY(!QFileInfo::exists(details.first()));QVERIFY(QFileInfo::exists(details[1]));
+  const auto unrelated=dir.filePath("previews/detail/"+a.id+"-backup.png");
+  QVERIFY(image.save(unrelated,"PNG"));
+  store.clearPreviews();
+  QVERIFY(QFileInfo::exists(unrelated));
+  for(const auto& path:thumbs)QVERIFY(QFileInfo::exists(path));
+  for(const auto& path:details)QVERIFY(!QFileInfo::exists(path));
+  QVERIFY(image.save(thumbs.last(),"PNG"));
+  QVERIFY(store.adoptPreview(a.id,1000000,true,true));
+  QVERIFY(image.save(thumbs[1],"PNG"));
+  QFile legacy(thumbs[1]);QVERIFY(legacy.open(QIODevice::ReadWrite));
+  const auto old=QDateTime::currentDateTimeUtc().addDays(-7);
+  QVERIFY(legacy.setFileTime(old,QFileDevice::FileModificationTime));legacy.close();
+  QVERIFY(store.adoptPreview(QFileInfo(thumbs[1]).completeBaseName(),1000000,false,true));
+  QCOMPARE(QFileInfo(thumbs[1]).lastModified().toMSecsSinceEpoch(),old.toMSecsSinceEpoch());
+  QCOMPARE(QFileInfo(details[1]).lastModified().toMSecsSinceEpoch(),old.toMSecsSinceEpoch());
+  QCOMPARE(QImage(thumbs.last()).width(),256);QCOMPARE(QImage(details.last()).width(),600);
+  ArtifactStore::setDiskForTesting(1,1000000);
+  const auto paused=store.preview(a,1000000,240000,true);
+  ArtifactStore::setDiskForTesting(-1,-1);
+  QVERIFY(paused.isEmpty());QVERIFY(QFileInfo::exists(thumbs.last()));
+  ArtifactStore::removePreviews(dir.path(),{a.id});
+  QVERIFY(!QFileInfo::exists(thumbs.last()));QVERIFY(!QFileInfo::exists(details.last()));
+  store.trimPreviews(1,false);QVERIFY(!QFileInfo::exists(thumbs.first()));
+  QVERIFY(QFileInfo::exists(a.path));
  }
  void highPreviewsRespectBothCodecPathsAndTheCacheLimit() {
   QTemporaryDir dir;ArtifactStore store(dir.filePath("spool"));
@@ -50,15 +90,18 @@ private slots:
    QVERIFY(image.save(artifact.path,format));
    const auto path=store.preview(artifact,16*1024*1024,1600*900,true);
    QVERIFY(older.exists());
-   QCOMPARE(QImage(path).size(),QSize(1280,720));
+   QCOMPARE(QImage(path).size(),QSize(256,144));
+   QCOMPARE(QImage(cache.filePath("detail/"+artifact.id+".png")).size(),QSize(1280,720));
    QVERIFY(store.preview(artifact,0,1600*900,true).isEmpty());
-   QVERIFY(store.preview(artifact,64,1600*900,true).isEmpty());
+   QVERIFY(store.preview(artifact,64,1600*900,true,false).isEmpty());
    QVERIFY(store.preview(artifact,1024*1024,1600*900-1,true).isEmpty());
-   QCOMPARE(QImage(path).size(),QSize(1280,720));
+   QCOMPARE(QImage(path).size(),QSize(256,144));
+   QCOMPARE(QImage(cache.filePath("detail/"+artifact.id+".png")).size(),QSize(1280,720));
    auto small=image.copy(0,0,360,640);small.setText("Comment","synthetic source annotation");
    QVERIFY(small.save(artifact.path,format));
    if(QByteArray(format)=="PNG")QVERIFY(!QImage(artifact.path).textKeys().isEmpty());
-   const QImage cached(store.preview(artifact,16*1024*1024,360*640,true));
+   QVERIFY(!store.preview(artifact,16*1024*1024,360*640,true).isEmpty());
+   const QImage cached(cache.filePath("detail/"+artifact.id+".png"));
    QCOMPARE(cached.size(),QSize(360,640));QVERIFY(cached.textKeys().isEmpty());
    QCOMPARE(cached.pixelColor(0,0),small.pixelColor(0,0));
   }

@@ -133,6 +133,10 @@ private slots:
             "        if self.path == '/__state':\n"
             "            self._send(200, json.dumps({'connections': conns['count']}).encode(), {'Content-Type': 'application/json'})\n"
             "            return\n"
+            "        rec = files.get((self._auth_user(), self.path))\n"
+            "        if rec and self.headers.get('If-Match') == rec['etag']:\n"
+            "            self._send(200, rec['data'])\n"
+            "            return\n"
             "        self._send(404)\n"
             "    def do_PROPFIND(self):\n"
             "        n = int(self.headers.get('Content-Length', '0'))\n"
@@ -167,7 +171,7 @@ private slots:
             "            self._send(412)\n"
             "            return\n"
             "        etag = '\"etag-1\"'\n"
-            "        files[(auth, self.path)] = {'size': len(data), 'etag': etag}\n"
+            "        files[(auth, self.path)] = {'size': len(data), 'etag': etag, 'data': data}\n"
             "        self._send(201, b'', {'ETag': etag})\n"
             "srv = Server(('127.0.0.1', 0), Handler)\n"
             "print(srv.server_address[1], flush=True)\n"
@@ -222,7 +226,22 @@ private slots:
             provider.stat(up.receipt, [&](StatResult r) { st = r; });
             QVERIFY2(st.status == QLatin1String("own"), qPrintable(st.error.code + ": " + st.error.message));
             QCOMPARE(workers(), keptA);
-            // checkName + upload + stat all reused 1 keep-alive TCP connection (plus 1 for /__state check itself).
+            auto target = art;
+            target.path = files_.filePath("downloaded");
+            QVERIFY(provider.receiptCapabilities(up.receipt).previewDownload);
+            const auto download = provider.downloadPreviewSource(up.receipt, target, std::make_shared<std::atomic_bool>(false));
+            QVERIFY2(!download, qPrintable(download.code));
+            QFile recovered(target.path);
+            QVERIFY(recovered.open(QIODevice::ReadOnly));
+            QCOMPARE(recovered.readAll(), QByteArray("webdav kept payload"));
+            auto changed = up.receipt;
+            changed.concurrencyToken = QStringLiteral("unquoted");
+            QVERIFY(!provider.receiptCapabilities(changed).previewDownload);
+            changed.concurrencyToken = QStringLiteral("\"different\"");
+            target.path = files_.filePath("refused");
+            QVERIFY(provider.downloadPreviewSource(changed, target, std::make_shared<std::atomic_bool>(false)));
+            QVERIFY(!QFileInfo::exists(target.path));
+            // checkName + upload + stat + recovery all reused 1 keep-alive TCP connection (plus 1 for /__state check itself).
             const int connsAfterA = connCount();
             QCOMPARE(connsAfterA, 2);
 

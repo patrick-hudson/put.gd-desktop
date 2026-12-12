@@ -1825,7 +1825,7 @@ text = "The text action takes delaySeconds 0, 3, 5 or 10"
 context = "Message text from src/app/OperationService.cpp."
 
 [resident.operation_service.thumbnails_are_turned_off_raise]
-text = "Thumbnails are turned off. Raise Thumbnail cache in Settings → Advanced → Resource limits to turn them on."
+text = "Preview storage is off. Raise the rolling cache limit in Settings → Advanced → History preview storage."
 context = "Message text from src/app/OperationService.cpp."
 
 [resident.operation_service.too_many_actions_are_in]
@@ -3714,3 +3714,15 @@ context = "Error when removing a managed command shim fails. command is putgd or
 text = "Couldn't update put.gd's command line tools record at %{path}."
 params = {path = "path"}
 context = "Error when saving or removing cli-path/appimage.owned fails. path is the record file path."
+
+[resident.history_service.preview_busy]
+text = "A preview task is already running. Wait for it to finish or cancel it first."
+context = "A second preview maintenance task was requested."
+
+[resident.history_service.preview_scan_required]
+text = "Scan for missing previews again before continuing."
+context = "The selected preview scan is no longer current."
+
+[resident.history_service.preview_paused]
+text = "Preview storage is paused because disk space is low. Free some space and retry."
+context = "The disk reserve protects uploads and the desktop."

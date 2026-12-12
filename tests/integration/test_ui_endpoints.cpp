@@ -41,6 +41,25 @@ class UiEndpointsTest : public QObject {
   return QJsonDocument::fromJson(response).object();
  }
 private slots:
+ void previewRequestsRequireExplicitConsent(){
+  Fixture f;QVERIFY(f.saveProfiles());PUTGD_TRY_VERIFY(f.operations.ready());
+  const QList<QJsonObject> invalid{
+   {{"action","clearAll"}},{{"action","clearDetails"},{"confirm",false}},
+   {{"action","scan"},{"allowRemote",true}},{{"action","restore"}},
+   {{"action","refresh"},{"id","fixture"},{"allowRemote","true"}}};
+  for(const auto& params:invalid){
+   QString code;
+   request(f.server,"history.previews",params,[&](Error e,QJsonObject){code=e.code;});
+   PUTGD_TRY_COMPARE(code,QString("invalid_request"));
+  }
+  QJsonObject job;
+  request(f.server,"history.previews",{{"action","scan"}},[&](Error e,QJsonObject result){QVERIFY(!e);job=result;});
+  PUTGD_TRY_VERIFY(!job["jobId"].toString().isEmpty());
+  QString refusal;
+  request(f.server,"history.previews",{{"action","restore"},{"jobId","stale"}},[&](Error e,QJsonObject){refusal=e.code;});
+  PUTGD_TRY_VERIFY(refusal=="preview_busy"||refusal=="preview_scan_required");
+ }
+
  // #2118: an SFTP destination's passed check is the session's only while the session holds its
  // password or key passphrase: a restart forgets it then, and keeps it for the SSH agent or a key
  // file, a secret cleared again, a store that failed, and a switch from keychain to session.

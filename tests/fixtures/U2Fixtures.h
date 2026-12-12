@@ -29,6 +29,10 @@ class OpaqueProvider final:public StorageProvider {
 public:
  mutable QMutex mutex;QHash<QString,StorageReceipt> objects;std::atomic_int uploads{0},deletes{0},checks{0};bool loseReply=false,failUpload=false,allowDelete=true,slowDelete=false,wrongStatDestination=false;QObject* dispatcher=nullptr;
  std::function<void()> capabilitiesGate;
+ std::function<Error(const Artifact&)> previewDownload;
+ Error downloadPreviewSource(const StorageReceipt&,const Artifact& target,std::shared_ptr<std::atomic_bool>)override{
+  return previewDownload(target);
+ }
  bool prepareUploads=false,deferChecks=false;QList<std::function<void()>> checkCompletions;
  // Read on upload worker threads and set by tests: atomic.
  std::atomic_bool deferUploads{false};QList<std::function<void()>> completions;QList<UploadRequest> requests;
@@ -54,7 +58,7 @@ public:
  QHash<QString,QString> deletionResults;std::function<void(const DeleteRequest&)> checkpointObserver;
  static QString fileId(const QString& candidate) {return "opaque:α/%?#:"+QString::fromLatin1(QCryptographicHash::hash(candidate.toUtf8(),QCryptographicHash::Sha256).toHex());}
  bool reportsUploadProgress() const override {return prepareUploads;}
- ProviderCapabilities capabilities(const Destination&) const override {if(capabilitiesGate)capabilitiesGate();ProviderCapabilities c{true,true,true,true,true,allowDelete,true,255,"Remove only the recorded opaque file revision"};c.maximumObjectBytes=maximumObjectBytes;if(encryptable)c.encryptUnavailable.clear();if(pageable)c.pageUnavailable.clear();c.acceptedTypes=acceptedTypes;return c;}
+ ProviderCapabilities capabilities(const Destination&) const override {if(capabilitiesGate)capabilitiesGate();ProviderCapabilities c{true,true,true,true,true,allowDelete,true,255,"Remove only the recorded opaque file revision"};c.previewDownload=bool(previewDownload);c.maximumObjectBytes=maximumObjectBytes;if(encryptable)c.encryptUnavailable.clear();if(pageable)c.pageUnavailable.clear();c.acceptedTypes=acceptedTypes;return c;}
  // #2079: whether this destination type can take an encrypted page (its Test check still decides).
  bool encryptable=false;
  // #2179: whether this destination type can show a put.gd page.

@@ -664,6 +664,19 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   history_.changeSharing(p["id"].toString(),method=="history.share"?"create":method=="history.revokeLink"?"revoke":"inspect",{},std::move(reply));return;
  }
  if(method=="share.inspect") {if(!fields(p,{"id"})||!string(p,"id")){reply(invalid(),{});return;}history_.inspectSharing(p["id"].toString(),std::move(reply));return;}
+ if(method=="history.previews"){
+  const auto action=p["action"].toString();
+  const bool recovery=action=="restore"||action=="refresh",clear=action=="clearDetails"||action=="clearAll";
+  QStringList required{"action"},optional;
+  if(action=="restore"||action=="cancel")required<<"jobId";
+  if(action=="refresh")required<<"id";
+  if(recovery)optional<<"allowRemote";
+  if(clear)required<<"confirm";
+  if(!fields(p,required,optional)||(!recovery&&!clear&&action!="usage"&&action!="status"&&action!="scan"&&action!="cancel")||
+     (clear&&p["confirm"]!=true)||(p.contains("allowRemote")&&!p["allowRemote"].isBool())||
+     (p.contains("id")&&!string(p,"id"))||(p.contains("jobId")&&!string(p,"jobId"))){reply(invalid(),{});return;}
+  history_.previewStorage(p,reply);return;
+ }
  if(method=="history.list") {
   const QStringList allowed{"limit","offset","search","category","mime","profileId","uploadStatus","localStatus","remoteStatus","from","to"};if(!fields(p,{},allowed)) {reply(invalid(),{});return;}
   for(auto it=p.begin();it!=p.end();++it) {if(it.key()=="limit"||it.key()=="offset") {if(!it.value().isDouble()||std::floor(it.value().toDouble())!=it.value().toDouble()||it.value().toDouble()>INT_MAX||it.value().toDouble()<0) {reply(invalid(),{});return;}}else if(!it.value().isString()||it.value().toString().size()>256) {reply(invalid(),{});return;}}

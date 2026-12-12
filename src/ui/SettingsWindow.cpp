@@ -1336,6 +1336,10 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   historyPreviewQuality_->addItem(labels::preview_low(),"low");
   historyPreviewQuality_->addItem(labels::preview_high(),"high");
   setting(previews,labels::preview_quality(),historyPreviewQuality_,"/preferences/historyPreviewQuality");
+  keepThumbnails_=new PreferenceCheck(labels::keep_thumbnails());keepThumbnails_->setObjectName("keepHistoryThumbnails");
+  setting(previews,labels::keep_thumbnails(),keepThumbnails_,"/retention/keepHistoryThumbnails");
+  auto* manage=new QPushButton(labels::manage_previews());manage->setObjectName("manageHistoryPreviews");Ui::role(manage,"quiet");previews->addRow(manage);previews->setAlignment(manage,Qt::AlignLeft);
+  connect(manage,&QPushButton::clicked,this,[this]{showPage("Advanced");revealAndFocus(numbers_.value("previewCacheBytes"));});
  }
  auto* scrollForm=section(capture,putgd::strings::settings::settings_window::scrolling_capture(),putgd::strings::settings::settings_window::select_scrollable_content_capture_a());
  scrollHeight_=Ui::wheelSafe<QSpinBox>(this);scrollHeight_->setObjectName("scrollCaptureMaxHeight");scrollHeight_->setRange(2000,60000);scrollHeight_->setSingleStep(1000);setting(scrollForm,putgd::strings::settings::settings_window::maximum_height_px(),scrollHeight_,"/preferences/scrollCaptureMaxHeight");
@@ -1587,6 +1591,31 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
 const auto showForever=[edit](const std::function<void()>& put){edit->setProperty("settingForever",true);put();edit->setProperty("settingForever",false);edit->setProperty("forever",true);};
 connect(edit,&QLineEdit::textChanged,edit,[edit]{edit->setProperty("forever",edit->property("settingForever").toBool());});connect(combo,&QComboBox::currentIndexChanged,edit,[edit](int index){if(index==0)edit->setProperty("forever",true);});
 connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index){if(index==0)showForever([combo,edit]{combo->setCurrentIndex(0);edit->setText(combo->itemText(0));});else edit->setText(combo->itemData(index).toString());queueEdit(edit);});connect(edit,&QLineEdit::textChanged,combo,[combo,showForever](const QString& value){if(value.isEmpty())showForever([combo]{combo->setCurrentIndex(-1);combo->setCurrentIndex(0);});});}
+  else if(key=="previewCacheBytes"){
+   namespace labels=strings::settings::settings_window;
+   auto* combo=choices(this,"previewCacheChoice",{});combo->setEditable(true);combo->setInsertPolicy(QComboBox::NoInsert);
+   combo->addItem(labels::preview_disabled(),"0");
+   for(int size:{256,512,1024})combo->addItem(labels::preview_preset(QString::number(size)),QString::number(size));
+   combo->addItem(labels::preview_gb(),"2048");combo->addItem(labels::preview_custom(),QString{});
+   combo->setLineEdit(edit);editor=combo;
+   // Qt puts the translated label in the line edit before activated().
+   // Only numeric values participate in autosave. Custom selects the last
+   // value for replacement without making an empty edit.
+   connect(edit,&QLineEdit::textChanged,this,[combo,edit](const QString& text){
+    const bool label=combo->findText(text)>=0;
+    edit->setProperty("presetLabel",label);
+    if(!label&&ByteSize::fromDecimal(text,displayUnit("previewCacheBytes")).isDouble())edit->setProperty("lastNumber",text);
+   });
+   connect(combo,&QComboBox::activated,this,[this,combo,edit](int index){
+    const auto value=combo->itemData(index).toString();
+    if(value.isEmpty()){
+     const QScopedValueRollback quiet(loading_,true);
+     edit->setText(edit->property("lastNumber").toString());edit->setProperty("presetLabel",false);
+     edit->setFocus();edit->selectAll();return;
+    }
+    edit->setText(value);queueEdit(edit);
+   });
+  }
   else if(key=="failedArtifactDays"){auto* combo=choices(this,"failedArtifactChoice",{});combo->addItem(putgd::strings::settings::settings_window::keep_forever(),"0");for(const int days:{1,3,7,14,30,90})combo->addItem(putgd::strings::settings::settings_window::days_count(days),QString::number(days));
    // Retain the numeric binding and agent identity behind the named choice.
    edit->hide();editor=combo;connect(combo,&QComboBox::currentIndexChanged,this,[combo,edit](int index){if(index>=0)edit->setText(combo->itemData(index).toString());});connect(edit,&QLineEdit::textChanged,combo,[combo](const QString& value){bool valid=false;const auto days=value.toLongLong(&valid);if(!valid||days<0)return;const auto stored=QString::number(days);const QSignalBlocker block(combo);int index=combo->findData(stored);if(index<0){combo->addItem(putgd::strings::settings::settings_window::days_count(days),stored);index=combo->count()-1;}combo->setCurrentIndex(index);});}
@@ -1604,10 +1633,66 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  auto* uploads=section(left,putgd::strings::settings::settings_window::uploads());number(uploads,"concurrentUploads",putgd::strings::settings::settings_window::uploads_at_once(),{});number(uploads,"maxFileBytes",putgd::strings::settings::settings_window::largest_file(),putgd::strings::settings::settings_window::unit_gb());number(uploads,"maxBatchBytes",putgd::strings::settings::settings_window::largest_batch(),putgd::strings::settings::settings_window::unit_gb());number(uploads,"pendingArtifactBytes",putgd::strings::settings::settings_window::space_queued_files(),putgd::strings::settings::settings_window::unit_gb());number(uploads,"maxFiles",putgd::strings::settings::settings_window::files_in_a_batch(),{});number(uploads,"pendingOperations",putgd::strings::settings::settings_window::queued_actions(),{});
  uploadReserveHint_=new QLabel;uploadReserveHint_->setObjectName("uploadReserveHint");uploadReserveHint_->setWordWrap(true);Ui::role(uploadReserveHint_,"muted");qobject_cast<QVBoxLayout*>(errors_[numbers_["pendingArtifactBytes"]]->parentWidget()->layout())->insertWidget(1,uploadReserveHint_);
  auto* images=section(left,putgd::strings::settings::settings_window::images_clipboard());number(images,"imageBytes",putgd::strings::settings::settings_window::largest_image(),putgd::strings::settings::settings_window::unit_mb());number(images,"imagePixels",putgd::strings::settings::settings_window::largest_image_size(),putgd::strings::settings::settings_window::unit_megapixels());number(images,"clipboardTextBytes",putgd::strings::settings::settings_window::clipboard_text_limit(),putgd::strings::settings::settings_window::unit_mb());
- auto* memory=section(left,putgd::strings::settings::settings_window::memory_cache());number(memory,"pendingImageBytes",putgd::strings::settings::settings_window::memory_queued_images(),putgd::strings::settings::settings_window::unit_mb());number(memory,"previewCacheBytes",putgd::strings::settings::settings_window::thumbnail_cache(),putgd::strings::settings::settings_window::unit_mb());
+ auto* memory=section(left,putgd::strings::settings::settings_window::memory_cache());number(memory,"pendingImageBytes",putgd::strings::settings::settings_window::memory_queued_images(),putgd::strings::settings::settings_window::unit_mb());
+ {
+  namespace labels=strings::settings::settings_window;
+  auto* storage=section(advancedPage,labels::preview_storage(),labels::preview_privacy());
+  number(storage,"previewCacheBytes",labels::preview_budget(),labels::unit_mb());
+  unlimitedPreviews_=new PreferenceCheck(labels::preview_unlimited());unlimitedPreviews_->setObjectName("unlimitedPreviews");
+  setting(storage,labels::preview_unlimited(),unlimitedPreviews_,"/retention/unlimitedPreviews");
+  connect(numbers_["previewCacheBytes"],&QLineEdit::textChanged,this,[this](const QString& text){
+   const auto value=ByteSize::fromDecimal(text,displayUnit("previewCacheBytes"));
+   if(!value.isDouble())return;
+   unlimitedPreviews_->setEnabled(value.toInteger()>0);
+   if(!value.toInteger()&&!loading_)unlimitedPreviews_->setChecked(false);
+  });
+  previewUsage_=new QLabel;previewUsage_->setObjectName("previewUsage");previewUsage_->setWordWrap(true);previewUsage_->setTextFormat(Qt::PlainText);storage->addRow(previewUsage_);
+  auto* actions=new QWidget;
+  auto* line=new QHBoxLayout(actions);line->setContentsMargins(space(Space::l),space(Space::s),space(Space::l),space(Space::m));line->setSpacing(space(Space::s));
+  auto button=[line](const QString& name,const QString& caption){
+   auto* control=new QPushButton(caption);control->setObjectName(name);line->addWidget(control);return control;
+  };
+  scanPreviews_=button("scanPreviews",labels::preview_scan());
+  downloadPreviews_=new QCheckBox(labels::preview_remote());downloadPreviews_->setObjectName("downloadPreviews");storage->addRow(downloadPreviews_);downloadPreviews_->hide();
+  auto* cost=new QLabel(labels::preview_cost());cost->setWordWrap(true);Ui::role(cost,"muted");storage->addRow(cost);cost->hide();
+  connect(downloadPreviews_,&QCheckBox::toggled,cost,&QWidget::setVisible);
+  restorePreviews_=button("restorePreviews",labels::preview_restore());Ui::role(restorePreviews_,"primary");restorePreviews_->hide();
+  connect(downloadPreviews_,&QCheckBox::toggled,this,[this](bool on){restorePreviews_->setEnabled(on||restorePreviews_->property("hasLocal").toBool());});
+  cancelPreviews_=button("cancelPreviews",labels::preview_cancel());cancelPreviews_->hide();
+  connect(scanPreviews_,&QPushButton::clicked,this,[this]{previewRequest({{"action","scan"}});});
+  connect(restorePreviews_,&QPushButton::clicked,this,[this]{previewRequest({{"action","restore"},{"jobId",previewJob_},{"allowRemote",downloadPreviews_->isChecked()}});});
+  connect(cancelPreviews_,&QPushButton::clicked,this,[this]{previewRequest({{"action","cancel"},{"jobId",previewJob_}});});
+  line->addStretch();
+  auto* clearMenu=Ui::toolButton({}, {},"quiet",actions);clearMenu->setObjectName("previewCleanup");clearMenu->setIcon(Ui::chromeIcon("more"));
+  clearMenu->setAccessibleName(labels::preview_cleanup());clearMenu->setToolTip(labels::preview_cleanup());
+  clearMenu->setPopupMode(QToolButton::InstantPopup);clearMenu->setMenu(new QMenu(clearMenu));line->addWidget(clearMenu);
+  storage->addRow(actions);
+  for(bool all:{false,true}){
+   const auto caption=all?labels::preview_all():labels::preview_clear();
+   auto* clear=clearMenu->menu()->addAction(caption);clear->setObjectName(all?"clearAllPreviews":"clearDetailedPreviews");
+   connect(clear,&QAction::triggered,this,[this,all,caption]{
+    if(Ui::confirm(this,labels::preview_storage(),all?labels::preview_warning():labels::preview_details_warning(),caption,true))
+     previewRequest({{"action",all?"clearAll":"clearDetails"},{"confirm",true}});
+   });
+  }
+  connect(tabs_,&QTabWidget::currentChanged,this,[this](int page){if(page==pageIndex("Advanced"))previewRequest({{"action","status"}});});
+  // A burst of resident notifications needs one cheap status check.
+  // Keep an unchanged completed scan and its explicit consent controls.
+  auto* recheck=new QTimer(this);recheck->setSingleShot(true);
+  connect(&settings_,&UiSession::operationsChanged,this,[this,recheck]{
+   if(isVisible()&&tabs_->currentIndex()==pageIndex("Advanced")&&!recheck->isActive())recheck->start(150);
+  });
+  connect(recheck,&QTimer::timeout,this,[this]{
+   if(!isVisible()||tabs_->currentIndex()!=pageIndex("Advanced")||previewJob_.isEmpty())return;
+   const auto request=previewRequestId_;
+   settings_.request("history.previews",{{"action","status"}},this,[this,request](Error e,QJsonObject state){
+    if(!e&&request==previewRequestId_&&state["state"]=="stale")previewRequest({{"action","usage"}});
+   });
+  });
+ }
  auto* retention=section(right,putgd::strings::settings::settings_window::history());number(retention,"historyRetentionDays",putgd::strings::settings::settings_window::keep_history(),putgd::strings::settings::settings_window::days());number(retention,"failedArtifactDays",putgd::strings::settings::settings_window::keep_files_retry(),putgd::strings::settings::settings_window::days());auto* retryConsequence=PreferenceRows::caption(putgd::strings::settings::settings_window::after_period_local_retry_files());retryConsequence->setObjectName("failedArtifactConsequence");qobject_cast<QVBoxLayout*>(errors_[numbers_["failedArtifactDays"]]->parentWidget()->layout())->addWidget(retryConsequence);number(retention,"recentActivityLimit",putgd::strings::settings::settings_window::items_in_recent_list(),{});retention->addRow(resourceLimitsToggle_);retention->addRow(resourceLimits_);
  resources->addWidget(resetAll,0,Qt::AlignRight);connect(resetAll,&QPushButton::clicked,this,[this]{if(!Ui::confirm(this,putgd::strings::settings::settings_window::reset_limits_to_defaults_topic(),putgd::strings::settings::settings_window::reset_upload_image_clipboard_memory(),putgd::strings::settings::settings_window::reset_limits()))return;// #1704: the reset limits save as one operation.
-  QStringList paths;{const QScopedValueRollback quiet(loading_,true);for(auto* field:std::as_const(numbers_)){field->setText(field->property("defaultText").toString());if(const auto path=field->property("configPath").toString();!path.isEmpty())paths.append(path);}}
+  QStringList paths;{const QScopedValueRollback quiet(loading_,true);unlimitedPreviews_->setChecked(false);paths.append("/retention/unlimitedPreviews");for(auto* field:std::as_const(numbers_)){field->setText(field->property("defaultText").toString());if(const auto path=field->property("configPath").toString();!path.isEmpty())paths.append(path);}}
   for(auto* field:std::as_const(numbers_))inlineError(field,{});queueGlobal("limits",paths,findControl<QPushButton*>("resetAdvancedDefaults"));});
  // #1937: one switch that lifts every CPU share put.gd keeps for heavy work.
  auto* performanceForm=section(right,putgd::strings::settings::settings_window::performance());
@@ -2154,11 +2239,11 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  // A paste is marked for the change it makes, then forgotten.
  const auto pasted=[this](QWidget* control){pasting_=control;QTimer::singleShot(0,this,[this]{pasting_=nullptr;});};
  const auto leftField=[this](QWidget* control){if(control==typingControl_)flushTyping();};
- for(auto* edit:findChildren<QLineEdit*>()){if(edit==access_||edit==secret_||edit==token_||edit==protonPassword_||edit->property("configPath").toString().isEmpty())continue;new TypingWatch(edit,pasted,leftField);connect(edit,&QLineEdit::textChanged,this,[this,edit,typing]{if(loading_)return;dirty();if(!edit->isReadOnly()&&typing(edit))return;
+ for(auto* edit:findChildren<QLineEdit*>()){if(edit==access_||edit==secret_||edit==token_||edit==protonPassword_||edit->property("configPath").toString().isEmpty())continue;new TypingWatch(edit,pasted,leftField);connect(edit,&QLineEdit::textChanged,this,[this,edit,typing]{if(loading_||edit->property("presetLabel").toBool())return;dirty();if(!edit->isReadOnly()&&typing(edit))return;
   // Endpoint follows a Region being typed and saves with it.
   if(edit==s3_.value("endpoint")&&s3_.value("region")&&s3_.value("region")->hasFocus())return;queueEdit(edit);});connect(edit,&QLineEdit::editingFinished,this,[this,edit]{queueEdit(edit);});}
  for(auto* edit:{access_,secret_,token_,protonPassword_})connect(edit,&QLineEdit::textChanged,this,&SettingsWindow::viewStateChanged);
- for(auto* combo:findChildren<QComboBox*>())if(combo!=profile_&&!combo->property("configPath").toString().isEmpty())connect(combo,&QComboBox::currentIndexChanged,this,[this,combo]{queueEdit(combo);});
+ for(auto* combo:findChildren<QComboBox*>())if(combo!=profile_&&combo->objectName()!="previewCacheChoice"&&!combo->property("configPath").toString().isEmpty())connect(combo,&QComboBox::currentIndexChanged,this,[this,combo]{queueEdit(combo);});
  for(auto* box:{quickRedactTerms_,quickRedactPatterns_}){new TypingWatch(box,pasted,leftField);connect(box,&QPlainTextEdit::textChanged,this,[this,box,typing]{if(loading_)return;dirty();if(!typing(box))queueEdit(box);});}
  for(auto* check:findChildren<QCheckBox*>())if(!check->property("configPath").toString().isEmpty())connect(check,&QCheckBox::toggled,this,[this,check]{queueEdit(check);});
  // #237: a picked theme applies at once and saves without the autosave delay,
@@ -2382,7 +2467,7 @@ void SettingsWindow::status(const Error& error){
 static QString captureGap(const QJsonValue& value){const auto status=value.toObject();if(!value.isObject()||status["available"].toBool(true))return {};const auto error=status["error"];const auto message=error.isObject()?error.toObject()["message"].toString():error.toString();return message.isEmpty()?putgd::strings::settings::settings_window::desktop_doesnt_provide_it():message;}
 // #1364: the inputs to choose from and whether this desktop can highlight clicks.
 // Both are asked of the resident; neither opens a device.
-void SettingsWindow::showEvent(QShowEvent* event){RetainedWindow::showEvent(event);refreshRecordingInputs(true);}
+void SettingsWindow::showEvent(QShowEvent* event){RetainedWindow::showEvent(event);refreshRecordingInputs(true);if(tabs_->currentIndex()==pageIndex("Advanced"))previewRequest({{"action","status"}});}
 void SettingsWindow::refreshRecordingInputs(bool force){
  // Every status change comes through here. The sound server is asked only while this page can show
  // the answer and not more often than every ten seconds: each ask runs the recording helper once.
@@ -2789,7 +2874,7 @@ void SettingsWindow::populate(){
  captureProfile_->setCurrentIndex(captureProfile_->findData(base["destination"]=="local"?QString{}:base["profileId"].toString()));captureSharing_->setCurrentIndex(captureSharing_->findData(base["publicationMode"].toString("default")));
  bool exceptions=false;for(auto* inherit:std::as_const(useCaptureDefault_))exceptions|=!inherit->isChecked();captureExceptions_->setChecked(exceptions);
  shortcuts_->setActions(actions);auto archive=draft_["archive"].toObject();root_->setText(archive["root"].toString());keep_->setChecked(archive["keepUploads"].toBool());for(auto it=folders_.begin();it!=folders_.end();++it)it.value()->setText(archive["folders"].toObject()[it.key()].toString());if(auto* toggle=findChild<QToolButton*>("categoryFoldersToggle")){bool overrides=false;for(auto* field:std::as_const(folders_))overrides|=!field->text().isEmpty();toggle->setChecked(overrides);}
- naming_->setCurrentIndex(naming_->findData(draft_["naming"].toObject()["mode"].toString()));const auto effective=Settings::fromValidated(draft_);const QHash<QString,QString> formats{{"fileTemplate",effective.fileTemplate},{"captureTemplate",effective.captureTemplate},{"imageTemplate",effective.imageTemplate},{"textTemplate",effective.textTemplate}};for(auto it=templates_.begin();it!=templates_.end();++it)it.value()->setText(formats.value(it.key()));collision_->setCurrentIndex(collision_->findData(draft_["naming"].toObject()["collisionPolicy"].toString()));randomStyle_->setCurrentIndex(randomStyle_->findData(effective.randomName.style));randomLength_->setValue(effective.randomName.length);randomUppercase_->setChecked(effective.randomName.uppercase);randomDigits_->setChecked(effective.randomName.digits);showRandomNameRows();auto prefs=draft_["preferences"].toObject();uploadClipboard_->setCurrentIndex(uploadClipboard_->findData(effective.uploadClipboardBehavior));linkFormat_->setCurrentIndex(linkFormat_->findData(effective.linkFormat));if(textEngine_){const QSignalBlocker block(textEngine_);textEngine_->setCurrentIndex(qMax(0,textEngine_->findData(effective.textRecognitionEngine)));}showTextLanguages();{const auto joined=[](const QStringList& lines){return lines.join(QChar(0x0A));};quickRedactTerms_->setPlainText(joined(effective.quickRedactTerms));quickRedactPatterns_->setPlainText(joined(effective.quickRedactPatterns));}styleDraft_=effective.captureStyle;styleCustom_=styleDraft_.presetId()=="custom";syncCaptureStyle();sensitiveCheck_->setChecked(effective.sensitiveTextCheck);for(auto it=sensitiveKinds_.begin();it!=sensitiveKinds_.end();++it)it.value()->setCurrentIndex(it.value()->findData(effective.sensitiveTextCover.contains(it.key())?QStringLiteral("redact"):effective.sensitiveTextCategories.contains(it.key())?QStringLiteral("warn"):QStringLiteral("off")));showSensitiveCheck();historyPreviewQuality_->setCurrentIndex(historyPreviewQuality_->findData(effective.highResolutionPreviews?"high":"low"));
+ naming_->setCurrentIndex(naming_->findData(draft_["naming"].toObject()["mode"].toString()));const auto effective=Settings::fromValidated(draft_);const QHash<QString,QString> formats{{"fileTemplate",effective.fileTemplate},{"captureTemplate",effective.captureTemplate},{"imageTemplate",effective.imageTemplate},{"textTemplate",effective.textTemplate}};for(auto it=templates_.begin();it!=templates_.end();++it)it.value()->setText(formats.value(it.key()));collision_->setCurrentIndex(collision_->findData(draft_["naming"].toObject()["collisionPolicy"].toString()));randomStyle_->setCurrentIndex(randomStyle_->findData(effective.randomName.style));randomLength_->setValue(effective.randomName.length);randomUppercase_->setChecked(effective.randomName.uppercase);randomDigits_->setChecked(effective.randomName.digits);showRandomNameRows();auto prefs=draft_["preferences"].toObject();uploadClipboard_->setCurrentIndex(uploadClipboard_->findData(effective.uploadClipboardBehavior));linkFormat_->setCurrentIndex(linkFormat_->findData(effective.linkFormat));if(textEngine_){const QSignalBlocker block(textEngine_);textEngine_->setCurrentIndex(qMax(0,textEngine_->findData(effective.textRecognitionEngine)));}showTextLanguages();{const auto joined=[](const QStringList& lines){return lines.join(QChar(0x0A));};quickRedactTerms_->setPlainText(joined(effective.quickRedactTerms));quickRedactPatterns_->setPlainText(joined(effective.quickRedactPatterns));}styleDraft_=effective.captureStyle;styleCustom_=styleDraft_.presetId()=="custom";syncCaptureStyle();sensitiveCheck_->setChecked(effective.sensitiveTextCheck);for(auto it=sensitiveKinds_.begin();it!=sensitiveKinds_.end();++it)it.value()->setCurrentIndex(it.value()->findData(effective.sensitiveTextCover.contains(it.key())?QStringLiteral("redact"):effective.sensitiveTextCategories.contains(it.key())?QStringLiteral("warn"):QStringLiteral("off")));showSensitiveCheck();keepThumbnails_->setChecked(effective.keepHistoryThumbnails);unlimitedPreviews_->setChecked(effective.previewCacheBytes>0&&draft_["retention"].toObject()["unlimitedPreviews"].toBool());historyPreviewQuality_->setCurrentIndex(historyPreviewQuality_->findData(effective.highResolutionPreviews?"high":"low"));
  if(mainCapture_)mainCapture_->setCurrentIndex(mainCapture_->findData(effective.mainCaptureAction));
  annotations_->load(effective.annotationDefaults);
  regionSelection_->setCurrentIndex(regionSelection_->findData(effective.regionSelectionMode));captureDelay_->setCurrentIndex(captureDelay_->findData(effective.captureDelaySeconds));captureDelayShortcuts_->setChecked(effective.captureDelayShortcuts);fileManagerFolders_->setCurrentIndex(fileManagerFolders_->findData(effective.fileManagerFolders));fileManagerMenu_->setChecked(effective.fileManagerMenu||!fileManagerMenu_->isEnabled());commandLineTools_->setChecked(effective.commandLineTools||!commandLineTools_->isEnabled());recordingFrameRate_->setCurrentIndex(recordingFrameRate_->findData(effective.recordingFrameRate));{int chosen=recordingMicrophone_->findData(effective.recordingMicrophoneDevice);if(chosen<0){recordingMicrophone_->addItem(putgd::strings::settings::settings_window::microphone_not_connected(effective.recordingMicrophoneDevice),effective.recordingMicrophoneDevice);chosen=recordingMicrophone_->count()-1;}recordingMicrophone_->setCurrentIndex(chosen);}scrollHeight_->setValue(effective.scrollCaptureMaxHeight);scrollFromTop_->setChecked(effective.scrollCaptureFromTop);scrollAutoScroll_->setChecked(effective.scrollCaptureAutoScroll);recordingClicks_->setChecked(effective.recordingClickHighlights);unhinged_->setChecked(effective.unhingedMode);silverUi_->setChecked(effective.silverUi);appearance_->setCurrentIndex(appearance_->findData(effective.appearanceTheme));notifications_->setChecked(prefs["notifications"].toBool());login_->setChecked(prefs["launchAtLogin"].toBool());debugLogging_->setChecked(prefs["diagnostics"].toObject()["debugLogging"].toBool());unlockAtStartup_->setChecked(effective.unlockCredentialsAtStartup);checkUpdates_->setChecked(effective.checkForUpdates);sendVersionCount_->setChecked(effective.sendVersionCount);updateChannelSetting_=effective.updateChannel;updateChannelShown_.clear();showUpdateChannel();
@@ -2990,6 +3075,8 @@ QJsonObject SettingsWindow::candidate() const {
   if(it.key()=="pendingImageBytes"&&!limits.contains(it.key())&&value==QJsonValue(effective.limits.pendingImageBytes))continue;
   if(limits.contains(it.key())||it.key()=="pendingImageBytes")limits[it.key()]=value;else retention[it.key()]=value;
  }
+ if(retention.contains("keepHistoryThumbnails")||!keepThumbnails_->isChecked())retention["keepHistoryThumbnails"]=keepThumbnails_->isChecked();
+ if(retention.contains("unlimitedPreviews")||unlimitedPreviews_->isChecked())retention["unlimitedPreviews"]=unlimitedPreviews_->isChecked();
  doc["limits"]=limits;doc["retention"]=retention;return doc;
 }
 bool SettingsWindow::selectedDestinationChanged()const{
@@ -4025,6 +4112,54 @@ void SettingsWindow::maybeRecheckOrtOnTextPage(){
   if(!g)return;
   g->ortRecheckInFlight_=false;
   if(!error)g->settings_.refreshSnapshot([g](Error){if(g)g->showTextLanguages();});
+ });
+}
+void SettingsWindow::previewRequest(QJsonObject params){
+ const auto request=++previewRequestId_;
+ if(params["action"]=="scan"||params["action"]=="restore"||params["action"].toString().startsWith("clear")){previewSummary_.clear();previewRetry_=false;}
+ settings_.request("history.previews",params,this,[this,request](Error error,QJsonObject result){
+  if(request!=previewRequestId_)return;
+  namespace labels=strings::settings::settings_window;
+  if(error){previewUsage_->setText(error.message);return;}
+  const auto state=result["state"].toString(),action=result["action"].toString();
+  const auto number=[&](const QString& key){return QString::number(result.value(key).toInteger());};
+  const auto bytes=[&](const QString& key){return ByteSize::fileSummary(result.value(key).toInteger());};
+  previewJob_=result["jobId"].toString();
+  const bool running=state=="running",scanned=action=="scan"&&state=="done";
+  const bool local=result["local"].toInt()>0,canRestore=scanned&&(local||result["remote"].toInt()>0);
+  const bool checking=action=="usage"||action=="scan";
+  cancelPreviews_->setText(checking?labels::preview_cancel_check():labels::preview_cancel());
+  cancelPreviews_->setVisible(running&&!action.startsWith("clear"));scanPreviews_->setEnabled(!running);scanPreviews_->setVisible(!running&&!canRestore);
+  if(auto* cleanup=findChild<QToolButton*>("previewCleanup"))cleanup->setEnabled(!running);
+  restorePreviews_->setProperty("hasLocal",local);restorePreviews_->setEnabled(local);
+  downloadPreviews_->setChecked(false);downloadPreviews_->setVisible(scanned&&result["remote"].toInt()>0);
+  restorePreviews_->setVisible(canRestore);
+  QStringList lines;
+  scanPreviews_->setText(previewRetry_?labels::preview_retry():labels::preview_scan());
+  if(!previewSummary_.isEmpty())lines<<previewSummary_;
+  if(running){
+   if(action=="usage")lines<<labels::preview_check_storage(number("processed"));
+   else if(action=="scan")lines<<labels::preview_check_sources(number("processed"));
+   else lines<<labels::preview_work(number("processed"),number("restored"));
+   QTimer::singleShot(500,this,[this,request]{if(request==previewRequestId_&&isVisible())previewRequest({{"action","status"}});});
+  }else if((scanned||action=="usage")&&state=="done"){
+   lines<<labels::preview_usage(number("thumbnails"),bytes("thumbnailBytes"),number("details"),bytes("detailBytes"),number("missing"));
+   if(scanned)lines<<labels::preview_sources(number("local"),number("remote"),number("unavailable"));
+  }else if(state.isEmpty()||state=="stale"||(action.startsWith("clear")&&state=="done")){
+   previewRequest({{"action","usage"}});return;
+  }else if(action=="scan"||action=="usage"){
+   if(state=="cancelled")lines<<labels::preview_scan_stopped();
+  }else if(action=="restore"||action=="refresh"){
+   lines.clear();
+   if(state=="cancelled")lines<<labels::preview_stopped();
+   lines<<labels::preview_result(number("restored"),number("failed"),number("unavailable"));
+   if(!result["message"].toString().isEmpty())lines<<result["message"].toString();
+   previewSummary_=lines.join(QChar::LineFeed);
+   previewRetry_=state!="done"||result["failed"].toInt()>0;
+   previewRequest({{"action","usage"}});return;
+  }
+  if(!result["message"].toString().isEmpty())lines<<result["message"].toString();
+  previewUsage_->setText(lines.join(QChar::LineFeed));
  });
 }
 bool SettingsWindow::showPage(const QString& key){
@@ -5517,10 +5652,10 @@ void SettingsWindow::placeConflictBanners(){
 // #2151: the one table of which Settings page shows each setting, by its configuration path.
 QString SettingsWindow::settingPage(const QString& path){
  const auto group=path.section('/',1,1),key=path.section('/',2,2);
+ if(path=="/retention/keepHistoryThumbnails"||path=="/preferences/historyPreviewQuality")return "Capture";
  if(group=="limits"||group=="retention"||path.startsWith("/preferences/diagnostics")||path=="/preferences/unhingedMode"||(group=="preferences"&&key=="annotationDefaults")||path=="/preferences/silverUi")return "Advanced";
  if(group=="actions")return path.section('/',3,3)=="shortcut"?QStringLiteral("Shortcuts"):QStringLiteral("Output");
  if(group=="archive"||group=="naming"||group=="captureDefaults"||path=="/preferences/uploadClipboardBehavior"||path=="/preferences/linkFormat")return "Output";
- if(path=="/preferences/historyPreviewQuality")return "Capture";
  if(group=="preferences"&&QStringList{"textRecognitionEngine","textRecognitionLanguages","quickRedactTerms","quickRedactPatterns","sensitiveTextCheck"}.contains(key))return "Text";
  if(group=="preferences"&&(QStringList{"mainCaptureAction","regionSelectionMode","captureDelaySeconds","captureDelayShortcuts","recordingFrameRate","recordingMicrophoneDevice","recordingClickHighlights","captureStyle"}.contains(key)||key.startsWith("scrollCapture")))return "Capture";
  return "General";

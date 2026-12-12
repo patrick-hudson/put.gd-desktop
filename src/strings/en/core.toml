@@ -2421,3 +2421,7 @@ context = "Error when PaddleOCR text recognition can't load ONNX Runtime: hint i
 [core.settings.invalid_annotation_defaults]
 text = "Check the editor, tool, color and size in annotation defaults."
 context = "Invalid saved annotation styles."
+
+[core.storage_provider.preview_download_unavailable]
+text = "The original is unavailable or has changed at this destination."
+context = "History preview recovery cannot verify the remote object."

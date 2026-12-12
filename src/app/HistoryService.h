@@ -13,6 +13,7 @@ public:
  void detail(const QString&,JsonReply);
  // Makes the item's missing image or video preview (#190); see OperationService::makePreview.
  void preview(const QString&,JsonReply,bool retry=false);
+ void previewStorage(const QJsonObject&,JsonReply);
  void clear(JsonReply);
  // Remove from History only (#1759): these records leave History; the files and any deletion or
  // sharing in progress for them are untouched. Answers {removed}.
@@ -78,6 +79,13 @@ private:
  // Settings with nothing at the same place: destinationRemoved true (#1759).
  static void markRemovedDestinations(QJsonObject& record,const QJsonArray& profiles);
  void expireConfigured();
+ void maintainPreviews();
+ std::shared_ptr<std::atomic_bool> previewCancel_,migrationCancel_;
+ qint64 previousBudget_=-1;
+ bool previousKeep_=true,previousHigh_=true;
+ mutable std::mutex previewStateMutex_;
+ QJsonObject previewState_;
+ quint64 previewRevision_=0;
  void recordStoppedSharing(QJsonObject,const Error&);
  void runSharing(QJsonObject,std::shared_ptr<std::atomic_bool>);
  void runDelete(QJsonObject,std::shared_ptr<std::atomic_bool>);

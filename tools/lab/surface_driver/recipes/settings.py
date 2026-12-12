@@ -814,7 +814,7 @@ def reset_limits(ctx):
                           'pendingImageBytes': 67108864, 'clipboardTextBytes': 16777216,
                           'imagePixels': 100000000, 'imageBytes': 536870912},
                 'retention': {'failedArtifactDays': 7, 'recentActivityLimit': 100,
-                              'previewCacheBytes': 268435456, 'historyRetentionDays': None}}
+                              'previewCacheBytes': 1073741824, 'historyRetentionDays': None}}
     changed = {'limits': {key: (1073741824 if value == 'auto' else max(1, value // 2))
                           for key, value in defaults['limits'].items()},
                'retention': {'failedArtifactDays': 3, 'recentActivityLimit': 23,

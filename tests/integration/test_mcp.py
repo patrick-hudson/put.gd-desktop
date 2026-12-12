@@ -30,6 +30,20 @@ def synthetic_png() -> bytes:
 
 
 class AdapterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_history_preview_consent(self):
+        from unittest.mock import AsyncMock
+        adapter = CliAdapter('/does/not/exist')
+        adapter.call = AsyncMock(return_value={'ok': True})
+        server = create_server(adapter)
+        for params in [{'action': 'clearAll'}, {'action': 'clearDetails'}, {'action': 'restore'},
+                       {'action': 'refresh'}, {'action': 'scan', 'allow_remote': True}]:
+            await server.call_tool('history_preview_storage', params)
+        adapter.call.assert_not_awaited()
+        await server.call_tool('history_preview_storage', {'action': 'restore', 'job_id': 'scan-1'})
+        adapter.call.assert_awaited_with('history.previews', {'action': 'restore', 'jobId': 'scan-1'})
+        await server.call_tool('history_preview_storage', {'action': 'refresh', 'id': 'entry', 'allow_remote': True})
+        adapter.call.assert_awaited_with('history.previews', {'action': 'refresh', 'id': 'entry', 'allowRemote': True})
+
     async def test_review_annotations(self):
         from unittest.mock import AsyncMock
         adapter = CliAdapter('/does/not/exist')
@@ -367,7 +381,8 @@ class CustomUploaderResidentTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(config['document']['preferences'].get('silverUi', False))
                 for enabled, action, quality in ((True, 'edit', 'high'), (False, 'scroll', 'low')):
                     response = await session.call_tool('patch_configuration', {
-                        'patch': {'preferences': {'silverUi': enabled, 'mainCaptureAction': action, 'historyPreviewQuality': quality}},
+                        'patch': {'preferences': {'silverUi': enabled, 'mainCaptureAction': action, 'historyPreviewQuality': quality},
+                                  'retention': {'keepHistoryThumbnails': enabled, 'unlimitedPreviews': not enabled}},
                         'expected_revision': config['metadata']['observedRevision'],
                     })
                     self.assertTrue(response.structured_content['ok'], response)
@@ -377,6 +392,27 @@ class CustomUploaderResidentTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(config['document']['preferences']['historyPreviewQuality'], quality)
 
                     self.assertEqual(config['document']['preferences']['mainCaptureAction'], action)
+                    self.assertIs(config['document']['retention']['keepHistoryThumbnails'], enabled)
+                    self.assertIs(config['document']['retention']['unlimitedPreviews'], not enabled)
+
+                async def previews(action, **params):
+                    reply = await session.call_tool('history_preview_storage', {'action': action, **params})
+                    self.assertTrue(reply.structured_content['ok'], reply)
+                    return reply.structured_content['result']
+
+                async def finished(job):
+                    for _ in range(100):
+                        state = await previews('status')
+                        self.assertEqual(state['jobId'], job['jobId'])
+                        if state['state'] != 'running':
+                            self.assertEqual(state['state'], 'done')
+                            return state
+                        await asyncio.sleep(.05)
+                    self.fail('Preview job did not finish')
+
+                scan = await finished(await previews('scan'))
+                restore = await finished(await previews('restore', job_id=scan['jobId']))
+                self.assertEqual(restore['restored'], 0)
 
     async def test_import_test_upload_retry_delete_and_no_token_on_disk(self):
         sxcu = self.root / 'scripted receiver.sxcu'

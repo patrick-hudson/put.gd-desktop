@@ -83,17 +83,14 @@ Error ArtifactStore::remove(const QString& id) {
  for(const auto& name:directory.entryList(QDir::Files|QDir::Hidden))if(!QUuid(name).isNull()&&!QFile::remove(directory.filePath(name)))return {"artifact_io",putgd::strings::core::artifact_store::couldnt_remove_the_queued_files(),{}};
  QFile::remove(directory.filePath("_manifest.json"));QDir().rmdir(directory.path());return {};
 }
-void ArtifactStore::clearPreviews() {
- QDir cache(root_+"/../previews");
- for(const auto& name:cache.entryList(QDir::Files))if(name.endsWith(".png")&&!QUuid(name.chopped(4)).isNull())QFile::remove(cache.filePath(name));
-}
-QString ArtifactStore::preview(const Artifact& artifact,qint64 budget,qint64 maxPixels,bool highResolution) {
- const auto entryLimit=qMin(budget,preview::maxBytes);
- if(budget<=0||artifact.category!="images")return {};
+namespace { QByteArray thumbnail(const QImage&); }
+QString ArtifactStore::preview(const Artifact& artifact,qint64 budget,qint64 maxPixels,bool highResolution,bool keep) {
+ const auto entryLimit=preview::maxBytes;
+ if(budget<=0||artifact.category!="images"||diskBudget(root_).available()==0)return {};
  // UUID spool files have no suffix. Hint only a signature-proven PNG; keep
  // content detection for other formats, including inaccurate MIME metadata.
  QFile input(artifact.path);if(!input.open(QIODevice::ReadOnly))return {};
- QByteArray png;
+ QByteArray png,small;
 #ifdef Q_OS_UNIX
  const bool useWorker=imageFormatHint(input.peek(8))!="png";
 #else
@@ -111,6 +108,7 @@ QString ArtifactStore::preview(const Artifact& artifact,qint64 budget,qint64 max
   if(target!=size)reader.setScaledSize(target);
   auto image=reader.read();if(image.isNull())return {};
   if(image.size()!=target)image=image.scaled(target,Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
+  if(qMax(image.width(),image.height())>preview::lowEdge){small=thumbnail(image);if(small.isEmpty())return {};}
   QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);QImageWriter writer(&buffer,"png");if(!preview::writePixels(writer,image)||png.size()>entryLimit)return {};
  }else{
   // Generic codecs may render text (SVG), which requires GUI font services.
@@ -118,26 +116,173 @@ QString ArtifactStore::preview(const Artifact& artifact,qint64 budget,qint64 max
   // or plugin caches to a Core resident. Retained upload bytes are unchanged.
   input.close();Error error;png=ImageJob().preview(artifact.path,maxPixels,entryLimit,error,highResolution);if(error||png.isEmpty())return {};
  }
- return cache(artifact.id,png,budget);
+ return cache(artifact.id,png,budget,keep,useWorker,small);
 }
 void ArtifactStore::setPosterHelperForTesting(const QString& path) {std::lock_guard lock(posterHelperMutex);posterHelper=path;}
-QString ArtifactStore::poster(const Artifact& artifact,qint64 budget,qint64 maxPixels,std::shared_ptr<std::atomic_bool> cancelled,Error* failure,bool allCores) {
- if(budget<=0||artifact.category!="videos"||QUuid(artifact.id).isNull())return {};
+QString ArtifactStore::poster(const Artifact& artifact,qint64 budget,qint64 maxPixels,std::shared_ptr<std::atomic_bool> cancelled,Error* failure,bool allCores,bool keep) {
+ if(budget<=0||artifact.category!="videos"||!preview::validId(artifact.id))return {};
  QString helper;{std::lock_guard lock(posterHelperMutex);helper=posterHelper;}
  // A codec or helper this package lacks, or a corrupt, truncated or oversized
  // file, leaves no preview: History then says "Preview unavailable".
- Error error;const auto png=PosterJob(helper,10000,allCores).render(artifact.path,maxPixels,budget,error,std::move(cancelled));
- const auto path=error||png.isEmpty()?QString{}:cache(artifact.id,png,budget);
+ Error error;const auto png=PosterJob(helper,10000,allCores).render(artifact.path,maxPixels,keep?preview::maxBytes:budget,error,std::move(cancelled));
+ const auto path=error||png.isEmpty()?QString{}:cache(artifact.id,png,budget,keep,false);
  if(failure)*failure=error?error:path.isEmpty()?Error{"artifact_io",putgd::strings::core::artifact_store::cannot_store_the_video_preview(),{}}:Error{};
  return path;
 }
-// Least recently written previews go first until the new one fits the budget.
-QString ArtifactStore::cache(const QString& id,const QByteArray& png,qint64 budget) {
- QDir cache(root_+"/../previews");if(!QDir().mkpath(cache.path()))return {};QFile::setPermissions(cache.path(),QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
- qint64 used=0;const auto files=cache.entryInfoList(QDir::Files,QDir::Time|QDir::Reversed);for(const auto& file:files)if(file.suffix()=="png"&&!QUuid(file.completeBaseName()).isNull())used+=file.size();
- for(const auto& file:files)if(used+png.size()>budget&&file.suffix()=="png"&&!QUuid(file.completeBaseName()).isNull()) {if(QFile::remove(file.absoluteFilePath()))used-=file.size();}
- const auto path=cache.filePath(id+".png");QSaveFile output(path);output.setDirectWriteFallback(false);if(!output.open(QIODevice::WriteOnly)||!output.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||output.write(png)!=png.size()||!output.commit())return {};return path;
+namespace {
+// Only the resident writes previews. Rebuild on a root or policy change, then
+// charge replacements and evictions under the same lock as atomic publication.
+std::mutex previewMutex;
+struct PreviewIndex {
+ QString root;
+ bool keep=true;
+ QMap<QPair<qint64,quint64>,QString> order;
+ QHash<QString,QPair<qint64,quint64>> keys;
+ QHash<QString,qint64> sizes;
+ quint64 serial=0;
+ qint64 bytes=0;
+ void forget(const QString& path){
+  if(keys.contains(path))order.remove(keys.take(path));
+  bytes-=sizes.take(path);
+ }
+ void add(const QString& path,qint64 size,qint64 time){
+  forget(path);
+  const auto key=qMakePair(time,++serial);
+  order.insert(key,path);keys.insert(path,key);sizes.insert(path,size);bytes+=size;
+ }
+ void load(const QString& dir,bool permanent){
+  if(root==dir&&keep==permanent)return;
+  *this={};root=dir;keep=permanent;
+  for(const auto& folder:{dir+"/detail",dir}){
+   if((folder==dir&&keep)||QFileInfo(folder).isSymLink())continue;
+   QDirIterator files(folder,{"*.png"},QDir::Files|QDir::NoSymLinks);
+   while(files.hasNext()){
+    const auto info=files.nextFileInfo();
+    if(preview::validId(info.completeBaseName()))add(info.filePath(),info.size(),info.lastModified().toMSecsSinceEpoch());
+   }
+  }
+ }
+ void trim(qint64 budget){
+  auto it=order.begin();
+  while((budget==0||bytes>budget)&&it!=order.end()){
+   const auto path=it.value();++it;
+   if(QFileInfo(QFileInfo(path).path()).isSymLink())continue;
+   if(QFile::remove(path)||!QFileInfo::exists(path)){forget(path);++preview::storageRevision;}
+  }
+ }
+} previewIndex;
+QString previewRoot(const QString& spool){return QDir::cleanPath(spool+"/../previews");}
+bool privateDirectory(const QString& path){
+ return !QFileInfo(path).isSymLink()&&QDir().mkpath(path)&&QFile::setPermissions(path,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
 }
+bool publish(const QString& path,const QByteArray& bytes,bool charged){
+ if(QFileInfo(path).isSymLink())return false;
+ const auto hold=ArtifactStore::reserveDisk(QFileInfo(path).path(),bytes.size());
+ if(!hold)return false;
+ QSaveFile file(path);file.setDirectWriteFallback(false);
+ if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(bytes)!=bytes.size()||!file.commit())return false;
+ ++preview::storageRevision;
+ if(charged)previewIndex.add(path,bytes.size(),QFileInfo(path).lastModified().toMSecsSinceEpoch());
+ return true;
+}
+QByteArray thumbnail(const QImage& image){
+ QByteArray bytes;QBuffer buffer(&bytes);buffer.open(QIODevice::WriteOnly);QImageWriter writer(&buffer,"png");
+ return preview::writePixels(writer,image.scaled(preview::target(image.size(),preview::lowEdge),Qt::IgnoreAspectRatio,Qt::SmoothTransformation))?bytes:QByteArray{};
+}
+}
+void ArtifactStore::trimPreviews(qint64 budget,bool keep){
+ std::lock_guard lock(previewMutex);
+ const auto dir=previewRoot(root_);if(QFileInfo(dir).isSymLink())return;
+ previewIndex.load(dir,keep);previewIndex.trim(budget);
+}
+void ArtifactStore::clearPreviews(bool everything){
+ std::lock_guard lock(previewMutex);
+ const auto dir=previewRoot(root_);if(QFileInfo(dir).isSymLink())return;
+ previewIndex={};previewIndex.load(dir,!everything);previewIndex.trim(0);
+}
+void ArtifactStore::removePreviews(const QString& root,const QStringList& ids){
+ // Removing even a row without a file changes the missing count.
+ if(!ids.isEmpty())++preview::storageRevision;
+ std::lock_guard lock(previewMutex);
+ const auto dir=root+"/previews";if(QFileInfo(dir).isSymLink())return;
+ for(const auto& folder:{dir,dir+"/detail"}){
+  if(QFileInfo(folder).isSymLink())continue;
+  for(const auto& id:ids)if(preview::validId(id)){
+   const auto path=folder+"/"+id+".png";
+   if(QFile::remove(path)||!QFileInfo::exists(path))previewIndex.forget(path);
+  }
+ }
+}
+bool ArtifactStore::restoreThumbnail(const Artifact& cached,qint64 budget,bool keep){
+ if(budget<=0||!preview::validId(cached.id))return false;
+ const auto dir=previewRoot(root_),path=dir+"/"+cached.id+".png";
+ const QFileInfo file(cached.path);
+ if(QFileInfo(dir).isSymLink()||QFileInfo(file.path()).isSymLink()||file.isSymLink()||!file.isFile()||file.size()>preview::maxBytes)return false;
+ QImageReader reader(cached.path,"png");reader.setAutoDetectImageFormat(false);
+ const auto size=reader.size();
+ if(!size.isValid()||qMax(size.width(),size.height())>preview::highEdge)return false;
+ const auto decoded=reader.read();if(decoded.isNull())return false;
+ const auto small=thumbnail(decoded);if(small.isEmpty()||(!keep&&small.size()>budget))return false;
+ std::lock_guard lock(previewMutex);
+ if(!QFileInfo::exists(cached.path)||!privateDirectory(dir))return false;
+ previewIndex.load(dir,keep);
+ if(!publish(path,small,!keep))return false;
+ previewIndex.trim(budget);return QFileInfo::exists(path);
+}
+bool ArtifactStore::adoptPreview(const QString& id,qint64 budget,bool keep,bool high){
+ if(budget<=0||!preview::validId(id))return true;
+ const auto dir=previewRoot(root_),path=dir+"/"+id+".png";
+ const QFileInfo file(path);
+ if(QFileInfo(dir).isSymLink()||file.isSymLink()||!file.isFile()||file.size()>preview::maxBytes)return true;
+ QImageReader reader(path,"png");reader.setAutoDetectImageFormat(false);
+ const auto size=reader.size();
+ if(!size.isValid()||qMax(size.width(),size.height())<=preview::lowEdge||qMax(size.width(),size.height())>preview::highEdge)return true;
+ const auto image=reader.read();if(image.isNull())return true;
+ const auto small=thumbnail(image);if(small.isEmpty())return false;
+ if(!keep&&small.size()>budget)return true;
+ std::lock_guard lock(previewMutex);
+ if(QFileInfo(path).lastModified()!=file.lastModified()||QFileInfo(dir).isSymLink())return true;
+ previewIndex.load(dir,keep);
+ const auto detail=dir+"/detail/"+id+".png";
+ // Preserve the generation time across both atomic replacements, even if
+ // a crash left a detail next to an unconverted legacy file.
+ const auto preserveAge=[&](const QString& name,qint64 bytes){
+  QFile target(name);
+  if(!target.open(QIODevice::ReadWrite)||!target.setFileTime(file.lastModified(),QFileDevice::FileModificationTime))return false;
+  previewIndex.add(name,bytes,file.lastModified().toMSecsSinceEpoch());
+  return true;
+ };
+ if(high){
+  QByteArray bytes;QBuffer buffer(&bytes);buffer.open(QIODevice::WriteOnly);QImageWriter writer(&buffer,"png");
+  if(!preview::writePixels(writer,image))return false;
+  if(bytes.size()<=budget-(keep?0:small.size())&&
+     (!privateDirectory(dir+"/detail")||!publish(detail,bytes,true)||!preserveAge(detail,bytes.size())))return false;
+ }
+ if(!publish(path,small,!keep)||(!keep&&!preserveAge(path,small.size())))return false;
+ previewIndex.trim(budget);
+ return true;
+}
+QString ArtifactStore::cache(const QString& id,const QByteArray& png,qint64 budget,bool keep,bool image,QByteArray small) {
+ if(!preview::validId(id)||png.isEmpty()||budget<=0)return {};
+ if(small.isEmpty())small=png;
+ if(image){
+  QBuffer buffer;buffer.setData(png);if(!buffer.open(QIODevice::ReadOnly))return {};
+  QImageReader reader(&buffer,"png");reader.setAutoDetectImageFormat(false);
+  const auto decoded=reader.read();if(decoded.isNull())return {};
+  if(qMax(decoded.width(),decoded.height())>preview::lowEdge)small=thumbnail(decoded);
+ }
+ if(small.isEmpty()||(!keep&&small.size()>budget))return {};
+ std::lock_guard lock(previewMutex);
+ const auto dir=previewRoot(root_),path=dir+"/"+id+".png",detail=dir+"/detail/"+id+".png";
+ if(!privateDirectory(dir))return {};
+ previewIndex.load(dir,keep);
+ if(!publish(path,small,!keep))return {};
+ if(small!=png&&png.size()<=budget-(keep?0:small.size())&&privateDirectory(dir+"/detail"))publish(detail,png,true);
+ else if(!QFileInfo(dir+"/detail").isSymLink()&&QFile::remove(detail))previewIndex.forget(detail);
+ previewIndex.trim(budget);
+ return QFileInfo::exists(path)?path:QString{};
+}
+
 
 Acquisition ArtifactStore::recover(const QString& operationId) const {
  Acquisition result;if(QUuid(operationId).isNull())return result;

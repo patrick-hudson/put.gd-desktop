@@ -2249,6 +2249,18 @@ void HistoryWindow::showRowMenu(const QModelIndex& i,const QPoint& point,bool ov
  if(editable(row)){auto* edit=menu.addAction(strings::history::window::edit_image(),this,[this,row]{editAgain(row);});edit->setToolTip(strings::history::window::edit_the_saved_copy_earlier());}
  // #1428: one file only; disabled with the reason when it cannot apply.
  if(files.size()==1){const auto file=files.first().toObject();
+  if(!page&&file["category"]=="images"){
+   namespace labels=strings::history::window;
+   const auto path=file["previewPath"].toString();
+   const bool missing=path.isEmpty()||!QFileInfo::exists(path);
+   QImageReader thumbnail(path,"png");thumbnail.setAutoDetectImageFormat(false);
+   const auto size=missing?QSize{}:thumbnail.size();
+   const bool detailed=qMax(size.width(),size.height())==preview::lowEdge&&session_.document()["preferences"].toObject()["historyPreviewQuality"]!="low"&&
+    !QFileInfo::exists(QFileInfo(path).path()+"/detail/"+QFileInfo(path).fileName());
+   auto* action=menu.addAction(missing?labels::restore_preview():detailed?labels::load_detail():labels::refresh_preview(),
+    this,[this,id=file["id"].toString()]{refreshPreview(id);});
+   action->setObjectName("refreshHistoryPreview");
+  }
   if(file["mime"].toString().startsWith("image/")){const auto reason=copyTextUnavailable(file);auto* text=menu.addAction(Ui::icon("copy-text"),strings::history::window::copy_text(),this,[this,file]{copyText(file);});text->setEnabled(reason.isEmpty()&&!textPoll_->isActive());text->setToolTip(reason.isEmpty()?strings::history::window::copy_text_from_image_2():reason);}
   if(file["uploadStatus"]=="uploaded"){const auto reason=qrUnavailable(file);auto* qr=menu.addAction(Ui::icon("qr-code"),strings::history::window::show_qr_code(),this,[this,file]{requestQrCode(file);});qr->setEnabled(reason.isEmpty());qr->setToolTip(reason.isEmpty()?strings::history::window::show_the_link_as_a():reason);}
   menu.setToolTipsVisible(true);}
@@ -2370,7 +2382,7 @@ void HistoryWindow::startPreview(){
  // Verify the exact bytes we decode. A saved pathname can now name a
  // replacement file, and a persistent thumbnail is not proof of its identity.
  const auto hash=currentDetail_.value("sha256").toString().toLatin1();
- const bool full=(filmMode_||Theme::silver())&&currentDetail_.value("category")=="images"&&!isVideo&&hash.size()==64&&!original.isEmpty();
+ const bool full=currentDetail_.value("category")=="images"&&!isVideo&&hash.size()==64&&!original.isEmpty();
  session_.background([path,original,image,cancelled,full,hash,isVideo](Error&){
   if(full&&!cancelled->load()){
    constexpr int limit=32*1024*1024;
@@ -2392,6 +2404,17 @@ void HistoryWindow::startPreview(){
    }
   }
   if(cancelled->load())return QJsonObject{};
+  const QFileInfo entry(path);
+  if(!isVideo&&entry.dir().dirName()=="previews"&&!QFileInfo(entry.path()).isSymLink()){
+   const QFileInfo detail(entry.path()+"/detail/"+entry.fileName());
+   if(detail.isFile()&&!detail.isSymLink()&&!QFileInfo(detail.path()).isSymLink()&&detail.size()<=preview::maxBytes){
+    QImageReader detailed(detail.filePath(),"png");detailed.setAutoDetectImageFormat(false);
+    const auto size=detailed.size();
+    if(size.isValid()&&qMax(size.width(),size.height())<=preview::highEdge){
+     *image=detailed.read();if(!image->isNull())return QJsonObject{};
+    }
+   }
+  }
   QFileInfo f(path);if(!f.isFile()||f.size()>preview::maxBytes)return QJsonObject{};QImageReader reader(path);preparePreviewReader(reader,path);auto s=reader.size();if(!s.isValid()||qint64(s.width())*s.height()>16000000)return QJsonObject{};
   // Keep the existing presentation size for old thumbnails and video posters.
   // Preserve larger image previews for Filmstrip and the expanded viewer.
@@ -2410,6 +2433,31 @@ bool HistoryWindow::previewMissing(const QJsonObject& detail)const{
  const auto category=detail["category"].toString(),id=detail["id"].toString(),path=detail["previewPath"].toString();
  return !id.isEmpty()&&(category=="images"||category=="videos")&&!previewRefused_.contains(id)&&(path.isEmpty()||!QFileInfo(path).isFile());
 }
+void HistoryWindow::refreshPreview(const QString& id,bool remote,const QString& job){
+ namespace labels=strings::history::window;
+ QJsonObject params{{"action","status"}};
+ if(job.isEmpty()){
+  notice(labels::preview_work());
+  params={{"action","refresh"},{"id",id},{"allowRemote",remote}};
+ }
+ session_.request("history.previews",params,this,[this,id,remote,job](Error error,QJsonObject result){
+  if(error){notice(error.message);return;}
+  const auto ticket=result["jobId"].toString();
+  if(ticket.isEmpty()||(!job.isEmpty()&&ticket!=job))return;
+  if(result["state"]=="running"){
+   QTimer::singleShot(300,this,[this,id,remote,ticket]{refreshPreview(id,remote,ticket);});return;
+  }
+  if(!remote&&result["remote"].toInt()){
+   if(!isVisible()||selectedItemId_!=id){dismissNotice();return;}
+   if(Ui::confirm(this,labels::download_preview(),labels::download_notice(),labels::download_once()))refreshPreview(id,true);
+   else dismissNotice();
+   return;
+  }
+  if(!result["restored"].toInt()){notice(result["message"].toString(labels::the_stored_preview_couldnt_be()));return;}
+  previewRefused_.remove(id);previewErrors_.remove(id);model_->releaseThumbnails();
+  shownItemId_.clear();refresh();notice(labels::preview_restored());
+ });
+}
 void HistoryWindow::requestPreview(){
  const auto id=currentDetail_.value("id").toString();if(!isVisible()||!previewRequestId_.isEmpty()||(!previewRetry_&&!previewMissing(currentDetail_)))return;
  previewRequestId_=id;retryPreview_->hide();preview_->setText(strings::history::window::making_a_preview());
@@ -2420,7 +2468,7 @@ void HistoryWindow::requestPreview(){
   if(e){
    // Fail-soft: no status message. A refused item is not asked for again in
    // this window; a busy queue or a running upload may change.
-   if(!QStringList{"preview_busy","operation_active","client_timeout","initializing"}.contains(e.code)){g->previewRefused_.insert(id);g->previewErrors_.insert(id,e);}
+   if(!QStringList{"preview_busy","preview_paused","operation_active","client_timeout","initializing"}.contains(e.code)){g->previewRefused_.insert(id);g->previewErrors_.insert(id,e);}
    if(current&&g->preview_->pixmap().isNull())g->previewFailure(e);
   }else{
    const auto path=result["previewPath"].toString();g->model_->reloadThumbnail(path);

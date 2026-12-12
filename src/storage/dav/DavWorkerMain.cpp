@@ -99,7 +99,7 @@ struct Reply {
     QByteArray body;
     Headers headers;
     bool reached = false;      // the whole request was handed to the transport
-    bool stopped = false, deadline = false;
+    bool stopped = false, deadline = false, oversized = false;
     QString detail;            // bounded transport description, never request data
     QList<QSslError> tls;      // certificate problems the handshake met
     bool tlsFailed = false;    // the secure connection failed, with or without a certificate problem named
@@ -200,7 +200,7 @@ public:
     // 20 s while the request waits, so the resident knows the helper is alive.
     Reply send(const QByteArray& verb, const QUrl& url, Headers headers, OneShot* body = nullptr, bool data = false,
                const std::function<void(qint64)>& sent = {}, int deadlineMs = requestTimeoutMs, const std::function<void(const QByteArray&)>& sink = {},
-               int stallMs = stallTimeoutMs, const std::function<void()>& heartbeat = {}) {
+               int stallMs = stallTimeoutMs, const std::function<void()>& heartbeat = {}, qint64 downloadLimit = -1) {
         Reply out;
         if (!http::transportAllowed(url, allowInsecure_)) { out.detail = putgd::strings::storage::dav_worker_main::plain_http_is_not_allowed(); return out; }
         QNetworkRequest request(url);
@@ -232,7 +232,15 @@ public:
         QObject::connect(reply, &QNetworkReply::requestSent, &loop, [&] { connected = true; });
         QObject::connect(reply, &QNetworkReply::sslErrors, &loop, [&](const QList<QSslError>& errors) { out.tls = errors; });
         QObject::connect(reply, &QNetworkReply::uploadProgress, &loop, [&](qint64 bytes, qint64) { if (bytes > 0) connected = true; if (sent) sent(bytes); });
+        if (downloadLimit >= 0) reply->setReadBufferSize(64 * 1024);
+        qint64 received = 0;
         const auto take = [&](const QByteArray& chunk) {
+            received += chunk.size();
+            if (downloadLimit >= 0 && received > downloadLimit) {
+                out.oversized = true;
+                if (!reply->isFinished()) reply->abort();
+                return;
+            }
             if (sink && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200) sink(chunk);
             else if (out.body.size() < maximumReplyBytes) out.body.append(chunk.left(maximumReplyBytes - out.body.size()));
         };
@@ -404,6 +412,7 @@ public:
         if (method == "createFolder") return createFolder(error);
         if (method == "checkName") return checkName(error);
         if (method == "upload") return upload(error, uncertain);
+        if (method == "downloadPreviewSource") return downloadPreviewSource(error);
         if (method == "stat") return stat(error);
         if (method == "reconcile") return reconcile(error);
         if (method == "remove") return remove(error, uncertain);
@@ -897,6 +906,22 @@ private:
         if (bytes >= 0 && found.bytes >= 0 && found.bytes != bytes) return "foreign";
         // The ETag exactly as recorded: weak and strong are never taken as equal.
         return found.etag == expected.concurrencyToken ? "own" : "foreign";
+    }
+    QJsonObject downloadPreviewSource(Error& error) {
+        const auto expected = StorageReceipt::fromJson(request_["receipt"].toObject());
+        const auto target = Artifact::fromJson(request_["artifact"].toObject());
+        Entry entry;
+        if (target.bytes <= 0 || target.bytes > 32 * 1024 * 1024 || !strongTag(expected.concurrencyToken) ||
+            identity(expected, error, &entry) != "own" || entry.bytes != target.bytes) return {};
+        QFile output(target.path);
+        if (!output.open(QIODevice::NewOnly | QIODevice::WriteOnly, QFile::ReadOwner | QFile::WriteOwner)) return {};
+        const auto url = file(expected.objectReference["name"].toString());
+        const auto r = client_.send("GET", url, {{"If-Match", expected.concurrencyToken.toUtf8()}}, nullptr, false, {}, requestTimeoutMs,
+            [&](const QByteArray& chunk) { output.write(chunk); }, stallTimeoutMs, {}, target.bytes);
+        if (r.oversized) return {};
+        if (r.status != 200) { error = failure(r, url, "stat"); return {}; }
+        if (!output.flush() || output.size() != target.bytes) return {};
+        return {{"status", "downloaded"}};
     }
     QJsonObject stat(Error& error) {
         const auto expected = StorageReceipt::fromJson(request_["receipt"].toObject());

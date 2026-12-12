@@ -68,7 +68,8 @@ struct Settings {
     int failedArtifactDays = 7;
     int recentActivityLimit = 100;
     bool highResolutionPreviews = true;
-    qint64 previewCacheBytes = 268435456LL;
+    qint64 previewCacheBytes = 1073741824LL;
+    bool keepHistoryThumbnails = true;
     int historyRetentionDays = 0; // zero means no automatic expiry
     // Persistent log retention (#74); omitted keys use these defaults.
     int logDays = 14;

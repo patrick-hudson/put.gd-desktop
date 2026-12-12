@@ -1204,7 +1204,7 @@ text = "Deleted from destination"
 context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.deletes_cached_previews_temporary_upload]
-text = "Deletes cached previews and temporary upload files. Failed uploads that still need them can't be retried."
+text = "Deletes detailed previews and temporary upload files. Thumbnails stay with History. Failed uploads that still need them can't be retried."
 context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.deleting_from_destination]
@@ -3858,3 +3858,35 @@ context = "Darkroom History view."
 [history.window.stage_return]
 text = "Space or Esc to return"
 context = "Key hint in the enlarged History filmstrip viewer."
+
+[history.window.refresh_preview]
+text = "Refresh preview"
+context = "History preview storage and recovery in history."
+
+[history.window.restore_preview]
+text = "Restore preview"
+context = "History preview storage and recovery in history."
+
+[history.window.load_detail]
+text = "Load higher-quality preview"
+context = "History preview storage and recovery in history."
+
+[history.window.download_preview]
+text = "Download the original?"
+context = "History preview storage and recovery in history."
+
+[history.window.download_notice]
+text = "No verified local original was found. Downloading uses bandwidth and may incur charges. The temporary original will be discarded."
+context = "History preview storage and recovery in history."
+
+[history.window.download_once]
+text = "Download once"
+context = "History preview storage and recovery in history."
+
+[history.window.preview_restored]
+text = "Preview restored."
+context = "History preview storage and recovery in history."
+
+[history.window.preview_work]
+text = "Restoring preview…"
+context = "History preview storage and recovery in history."

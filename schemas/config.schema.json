@@ -1371,8 +1371,19 @@
           "minimum": 1,
           "maximum": 10000
         },
+        "keepHistoryThumbnails": {
+          "type": "boolean",
+          "default": true,
+          "description": "Keep thumbnails and video posters with History outside the rolling preview limit."
+        },
+        "unlimitedPreviews": {
+          "type": "boolean",
+          "default": false,
+          "description": "Lift the rolling limit while preserving the free disk reserve. Zero previewCacheBytes still disables writes."
+        },
         "previewCacheBytes": {
           "type": "integer",
+          "default": 1073741824,
           "minimum": 0,
           "maximum": 1099511627776
         },

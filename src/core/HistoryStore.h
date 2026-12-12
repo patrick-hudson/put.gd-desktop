@@ -36,6 +36,8 @@ public:
  // encrypted link's key with an address that isn't safe, as every write does. The resident runs it once at startup.
  Error forgetUnsafeKeys();
  Error indexPublications(const ProviderRegistry&);
+ QStringList previewIds(const QString& after,Error&,bool imagesOnly=false) const;
+ Error attachPreview(const QString& id,const QString& path);
  HistoryPage list(const HistoryQuery&) const;
  // History's counts: per-category totals of every stored file (all, images,
  // videos, text+other, failed; failed counts failed and unknown-outcome uploads),
