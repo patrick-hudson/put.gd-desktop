@@ -552,8 +552,10 @@ the unfinished shape. Start playback to leave placement and watch the result.
   end to reshape the mark. Rectangle (R) and Ellipse (E) are picked by their outlines.
   Pen (P) keeps a smoothed path. Highlighter (H) paints a translucent rectangle.
 - Text (T) opens a single-line field on the picture. Enter commits and keeps Text
-  armed. Esc finishes the label and disarms. Empty input leaves the edit alone.
-  Click the selected label again or use **Edit text** in the inspector to revise it.
+  armed. Esc finishes a new label and disarms. When revising an existing
+  label, Esc restores its original text and disarms. Empty input leaves the edit
+  alone. Click the selected label again or use the **T** button (**Edit text**)
+  in the inspector to revise it.
 - Step (Shift+N) drops a numbered disc. The resident assigns one more than the
   highest number present, starting at one. An undo restores the previous set of
   numbers. Removing a Step leaves the other labels unchanged.

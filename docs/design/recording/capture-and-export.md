@@ -121,8 +121,11 @@ included, is covered on its own.
 
 Solid covers overwrite pixels before any blur samples them. When there are
 drawings, the helper takes each scrubbed RGB frame from the filter graph, maps
-its output tick back through `KeptSpans::toSource` and paints the active drawings
-in insertion order with QPainter. This happens before scaling, palette processing
+its output tick to the span that owns it in `FrameGrid` and rounds the source
+frame time once. This keeps the first tick after a cut in the new span. The
+helper resolves Text and Step outlines on the GUI thread before handing the
+edit to a worker. QPainter draws the active annotations in insertion order.
+This happens before scaling, palette processing
 or conversion to the encoder format. Both GIF passes use the same frames.
 Drawing visibility uses the exact source time, without the extra safety margin
 used for private covers. Preview workers use the same painter after covering

@@ -88,7 +88,7 @@ anyway. These are `setIn`, `setOut`,
   frame grid in the safe direction (covers and cuts outward, the trim inward). Review actions
   such as `setCoverEdge` round to the nearest frame first and the resident keeps that edge.
   The answer's `edit` shows the values kept, and an edit that snapping would leave with less than one frame is
-  refused. A mask must be at least 2 × 2 pixels (`invalid_request`). See
+  refused. A privacy cover must be at least 2 × 2 pixels (`invalid_request`). See
   [the edit model](session-contract.md#time-geometry-and-the-edit-model).
 
 | Action | Fields | What it does |
