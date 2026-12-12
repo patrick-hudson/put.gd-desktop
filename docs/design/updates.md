@@ -497,20 +497,24 @@ the app.put.gd copy within about a minute of each release.
 - **Checks the client makes:** a stable feed may name only stable versions and a
   nightly feed only nightlies. The tag must be `v` + version. Any other `schema` is
   rejected, and so is a feed over 256 KiB.
-- **Download link:** an asset whose `url` isn't the GitHub release download for that
-  tag and filename under either `patrick-hudson/put.gd-desktop` or
-  `putgd/put.gd-desktop` falls back to `https://app.put.gd/dl/<channel>/<target>`.
+- **Download link:** the expected asset URL is
+  `https://github.com/<owner>/put.gd-desktop/releases/download/<tag>/<filename>`,
+  where `<owner>` is `patrick-hudson` or `putgd`. If the URL differs, the client
+  falls back to `https://app.put.gd/dl/<channel>/<target>`.
   The installer requires an exact match. A release notes link alone cannot authorize a download.
 
 ### Repository transfer (#2553)
+
+The package signer publishes both live v1 feeds. The website generates local copies
+for checks and does not deploy them.
 
 Older clients check the original asset URL before following a redirect. Keep the original
 owner in v1 asset URLs on both channels, even after GitHub lists the new owner. Leave
 the website's direct downloads and the feed's release notes canonical. Preserve the
 original repository redirect for clients that skip the compatibility release.
 
-Updated clients select `putgd` when the asset matches the organization's exact release
-download or when `notesUrl` exactly matches
+Updated clients select `putgd` when this build's asset matches the organization's exact
+release download or when `notesUrl` exactly matches
 `https://github.com/putgd/put.gd-desktop/releases/tag/<tag>`. They construct links
 from the selected repository, validated tag and filename. This also selects the GitHub
 source for `SHA256SUMS` and the full download fallback. The mirror, channel keys and
