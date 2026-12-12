@@ -365,11 +365,13 @@ and a split that holds while a section opens and across a resize.
 ### Silver
 
 The [optional Silver layout](appearance.md#silver-layout) puts navigation and
-the most frequent actions in the header. **Capture region** carries its output
-summary. Its menu includes the other capture scopes, output and delay. The
-secondary actions are **Edit**, **Record**, **Copy text**, **Upload** and
-**Album**. Keep each menu arrow close to its label with a separate click
-target. Give Capture region extra space before Edit. A thin line separates
+the most frequent actions in the header. The main capture button shows its
+output beneath the action name. It defaults to **Capture region**. Its arrow
+opens the other capture choices, output and delay. Leave extra space between
+the main button and the secondary actions (**Edit**, **Record**, **Copy text**,
+**Upload** and **Album**). When **Capture region & edit** is primary, move
+**Edit** into the main button's menu for its other sources. Keep each arrow
+close to its label with a separate click target. A thin line separates
 the command group from right-hand window controls when they share a row.
 
 As width decreases, the secondary actions lose their labels in groups before
