@@ -259,7 +259,23 @@ private slots:
   auto* retry=window.findChild<QPushButton*>("retryDestinationAutosave");PUTGD_TRY_VERIFY(retry->isVisible()&&methods.contains("ui.snapshot"));
   retry->click();
   if(readFails){
-   fixture.client.failOnce.insert("ui.snapshot",Error{"client_unavailable","Synthetic read failure",{}});QVERIFY(releaseFirst("ui.snapshot"));
+   // A resident notification can invalidate the held read. UiSession discards that
+   // reply and keeps Retry waiting for a fresh snapshot. Force that ordering and
+   // fail reads until the session actually delivers the error (#2575).
+   QVERIFY(!retry->isEnabled());
+   QSignalSpy unavailable(&fixture.session,&UiSession::unavailable);
+   fixture.session.invalidate();
+   const auto failRead=[&]{
+    fixture.client.failOnce.insert("ui.snapshot",Error{"client_unavailable","Synthetic read failure",{}});
+    return releaseFirst("ui.snapshot");
+   };
+   QVERIFY(failRead());
+   QVERIFY(unavailable.isEmpty());
+   QVERIFY(!retry->isEnabled());
+   QVERIFY(putgd::test::waitFor([&]{
+    if(methods.contains("ui.snapshot"))failRead();
+    return !unavailable.isEmpty();
+   }));
    // The removal stays pending: nothing is removed, and Retry saving is offered again.
    PUTGD_TRY_VERIFY(retry->isVisible()&&retry->isEnabled());
    PUTGD_VERIFY_STEADY(profileIds(service.document()).contains("later")&&!methods.contains("settings.save"),500);
