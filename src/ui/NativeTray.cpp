@@ -165,8 +165,7 @@ QByteArray pngBytes(const QImage& source) {
 }
 NativeImages brandIcon(const IconArt::TrayIcon& icon=IconArt::TrayIcon{Theme::trayTints(false).idle}) {
  NativeImages result;
- QList<int> sizes{24,48,72};if(icon.glyph==IconArt::TrayGlyph::Turkey&&!icon.recording&&icon.percent!=-2)sizes.append(16);
- for (int size : sizes) {
+ for (int size : IconArt::trayPixelSizes) {
   const auto image=IconArt::liftTrayAtSize(icon,size);
   NativeImage wire{image.width(), image.height(), QByteArray(image.width() * image.height() * 4, '\0')};
   for (int y = 0; y < image.height(); ++y) for (int x = 0; x < image.width(); ++x) {

@@ -3450,8 +3450,14 @@ private:QString name_;
 }
 QIcon icon(const QString& name){
  // The brand mark keeps its own colours in every scheme.
- if(name=="brand")return icon(name,Theme::brandAccent());
+ if(name=="brand")return icon(name,Theme::brandGold());
  return QIcon(new ThemedIcon(name));
+}
+static QIcon trayPixmaps(const IconArt::TrayIcon& state){
+ QIcon result;
+ for(int size:IconArt::trayPixelSizes)
+  result.addPixmap(QPixmap::fromImage(IconArt::liftTrayAtSize(state,size)));
+ return result;
 }
 QIcon icon(const QString& name,const QColor& color,int percent,int recording){
  static QHash<QString,QIcon> cache;const auto key=name+color.name(QColor::HexArgb);
@@ -3463,16 +3469,14 @@ QIcon icon(const QString& name,const QColor& color,int percent,int recording){
    auto image=IconArt::liftApp(color,scale);image.setDevicePixelRatio(1);
    result.addPixmap(QPixmap::fromImage(image));
   }
- } else for(int scale:{1,2,3}){auto image=progress?IconArt::liftTray(color,percent,scale,recording):IconArt::symbol(name,color,scale);if(name=="tray")image.setDevicePixelRatio(1);result.addPixmap(QPixmap::fromImage(image));}
+ } else if(name=="tray")result=trayPixmaps({color,percent,recording});
+ else for(int scale:{1,2,3})result.addPixmap(QPixmap::fromImage(IconArt::symbol(name,color,scale)));
  if(!progress)cache.insert(key,result);
  return result;
 }
 QIcon trayIcon(const IconArt::TrayIcon& state){
  if(!state.done&&(state.glyph==IconArt::TrayGlyph::Mark||state.recording||state.percent==-2))return icon("tray",state.color,state.percent,state.recording);
- QIcon result;
- if(state.glyph==IconArt::TrayGlyph::Turkey&&!state.recording&&state.percent!=-2){auto image=IconArt::liftTrayAtSize(state,16);image.setDevicePixelRatio(1);result.addPixmap(QPixmap::fromImage(image));}
- for(int scale:{1,2,3}){auto image=IconArt::liftTray(state,scale);image.setDevicePixelRatio(1);result.addPixmap(QPixmap::fromImage(image));}
- return result;
+ return trayPixmaps(state);
 }
 QWidget* header(const QString& title,const QString& subtitle,QWidget* parent){auto* widget=new QWidget(parent);auto* layout=new QVBoxLayout(widget);layout->setContentsMargins(0,0,0,space(Space::xs));layout->setSpacing(space(Space::s));auto* heading=new QLabel(title,widget);role(heading,"title");layout->addWidget(heading);if(!subtitle.isEmpty()){auto* description=new QLabel(subtitle,widget);description->setWordWrap(true);role(description,"subtitle");layout->addWidget(description);}return widget;}
 QFrame* card(const QString& title,const QString& subtitle,QWidget* parent){auto* frame=new QFrame(parent);role(frame,"card");frame->setMaximumWidth(Ui::scaled(720));auto* layout=new QVBoxLayout(frame);layout->setContentsMargins(0,space(Space::xl),0,0);layout->setSpacing(space(Space::s));auto* heading=new QLabel(title,frame);role(heading,"sectionTitle");layout->addWidget(heading);if(!subtitle.isEmpty()){auto* description=new QLabel(subtitle,frame);description->setWordWrap(true);role(description,"subtitle");layout->addWidget(description);}return frame;}

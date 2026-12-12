@@ -24,6 +24,25 @@ static QToolButton* railButton(MainWindow* window,const QString& action){for(aut
 class UiApplicationTest:public QObject {
  Q_OBJECT
 private slots:
+ void traySuppliesNativePanelFrames(){
+  const auto& t=Theme::trayTints(false);
+  using G=IconArt::TrayGlyph;
+  QList<IconArt::TrayIcon> states{{t.idle,-1,1},{t.idle,-1,2},{t.error,-2}};
+  for(auto glyph:{G::Mark,G::Turkey,G::Tree}){
+   states.append({t.idle,-1,0,glyph});
+   states.append({t.process,50,0,glyph});
+   states.append({t.upload,-1,0,glyph,true});
+  }
+  for(const auto& state:states){
+   const auto icon=Ui::trayIcon(state);
+   for(int size:{16,22,24,48,72}){
+    const QSize frame(size,size);
+    QVERIFY(icon.availableSizes().contains(frame));
+    const auto expected=QPixmap::fromImage(IconArt::liftTrayAtSize(state,size));
+    QCOMPARE(icon.pixmap(frame,1.0).toImage(),expected.toImage());
+   }
+  }
+ }
  // A capture started from the rail saves the open edits first and hides every
  // put.gd window for a screen action, so none of them lands in the image.
  void railActionsFlushSettingsAndHideScreenWindowsBeforeDispatch_data(){QTest::addColumn<QString>("action");for(const auto& name:Settings::actionNames())QTest::newRow(qPrintable(name))<<name;}
