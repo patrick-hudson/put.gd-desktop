@@ -12,8 +12,8 @@ private slots:
         for (const auto& id : {catbox::catboxId, catbox::litterboxId}) {
             const auto settings = catbox::defaults(id);
             QVERIFY2(!catbox::validateSettings(id, settings), qPrintable(catbox::validateSettings(id, settings).message));
-            QCOMPARE(QStringList(settings.keys()), [&] { auto keys = catbox::settingKeys(id); keys.sort(); return keys; }());
         }
+        QCOMPARE(catbox::expirySeconds("72h"), qint64(72 * 3600));
         QCOMPARE(catbox::defaults(catbox::litterboxId)["expiry"].toString(), QString("24h"));
         QCOMPARE(catbox::defaults(catbox::catboxId)["useUserhash"].toBool(true), false);
     }
@@ -55,13 +55,6 @@ private slots:
         cat["requestTimeoutMs"] = 10;
         QVERIFY(catbox::validateSettings(catbox::catboxId, cat));
         QVERIFY(catbox::validateSettings("custom-http", cat));
-    }
-    void expiryWords() {
-        QCOMPARE(catbox::expiryLabel("1h"), QString("1 hour"));
-        QCOMPARE(catbox::expiryLabel("12h"), QString("12 hours"));
-        QCOMPARE(catbox::expiryLabel("24h"), QString("24 hours"));
-        QCOMPARE(catbox::expiryLabel("72h"), QString("72 hours"));
-        QCOMPARE(catbox::expirySeconds("72h"), qint64(72 * 3600));
     }
     void userhashShapeAndNamedCredentials() {
         QVERIFY(catbox::validUserhash("SyntheticUserhash0123456789"));

@@ -16,7 +16,4 @@ if(BUILD_TESTING)
   target_link_libraries(dropbox_live_probe PRIVATE putgd_dropbox putgd_app Qt6::Network)
   add_dependencies(dropbox_live_probe putgd-dropbox-worker)
 
-  foreach(area IN LISTS PUTGD_SETTINGS_GUI_AREAS)
-    target_link_libraries(test_gui_settings_${area} PRIVATE putgd_dropbox)
-  endforeach()
 endif()

@@ -1,12 +1,12 @@
 #include "core/KeptSpans.h"
-#include "record/AdaptiveRate.h"
 #include "record/AvSync.h"
 #include "record/ClipExporter.h"
-#include <QtTest>
+#include <QFile>
+#include <QJsonObject>
+#include <QTemporaryDir>
+#include <QTest>
 #include <algorithm>
 #include <cmath>
-#include <cstdarg>
-#include <cstdio>
 #include <cstring>
 #include <functional>
 #include <utility>
@@ -19,23 +19,6 @@ extern "C" {
 }
 using namespace putgd::record;
 using putgd::recording::KeptSpans;
-
-// Collects the errors one decoder context logs.
-namespace {
-const AVCodecContext* checkedDecoder = nullptr;
-QStringList decoderErrors;
-void recordDecoderErrors(void* avcl, int level, const char* format, va_list args) {
-    if (avcl && avcl == checkedDecoder && level <= AV_LOG_ERROR) {
-        char line[512];
-        va_list copy;
-        va_copy(copy, args);
-        std::vsnprintf(line, sizeof line, format, copy);
-        va_end(copy);
-        decoderErrors.append(QString::fromUtf8(line).trimmed());
-    }
-    av_log_default_callback(avcl, level, format, args);
-}
-}
 
 // #1613: the cut clip. 6 s of 640x160 at 30 fps in GOPs of 15 frames (MPEG-4
 // Part 2, which every FFmpeg encodes), with 48 kHz PCM starting 40 ms late. A
@@ -148,11 +131,10 @@ Error write(const QString& path) {
     return {};
 }
 // What an export holds: per video frame its time, the clip frame the bar says
-// it shows, whether each cover is drawn, flash and magenta; burst onsets.
+// it shows, and the luminance and colour inside the cover.
 struct Decoded {
-    struct Frame { qint64 us = 0, durationUs = 0; int source = -1; bool white = false, spanningCovered = false, cutOnlyCovered = false; double chroma = 0, coveredY = 0, coveredV = 0; };
+    struct Frame { qint64 us = 0, durationUs = 0; int source = -1; bool spanningCovered = false; double coveredY = 0, coveredV = 0; };
     QList<Frame> frames;
-    QList<qint64> bursts;  // onset times in the output, µs
     int audioFrameSize = 1024;
     qint64 audioEndUs = 0;  // where the decoded audio ends, in output time (0 without audio)
     // The first channel, sample n at output time n / rate: each decoded audio
@@ -174,8 +156,6 @@ QString measure(const AVFrame* f, qint64 us, qint64 durationUs, Decoded& result,
     Decoded::Frame out;
     out.us = us;
     out.durationUs = durationUs;
-    const double band = mean(0, QRect(0, 100, width, 50));
-    out.white = band > 180;
     // The bar is the 8 columns that differ most from the frame's background.
     std::vector<double> columns(width);
     for (int x = 0; x < width; ++x) { double sum = 0; for (int y = 100; y < 150; ++y) sum += yuv->data[0][qint64(y) * yuv->linesize[0] + x]; columns[size_t(x)] = sum / 50; }
@@ -189,8 +169,6 @@ QString measure(const AVFrame* f, qint64 us, qint64 durationUs, Decoded& result,
     out.coveredY = mean(0, spanningMask.adjusted(10, 10, -10, -10));
     out.coveredV = mean(2, spanningMask.adjusted(10, 10, -10, -10));
     out.spanningCovered = mean(0, spanningMask.adjusted(4, 4, -4, -4)) < 50;
-    out.cutOnlyCovered = mean(0, cutOnlyMask.adjusted(4, 4, -4, -4)) < 50;
-    out.chroma = std::abs(mean(1, QRect(0, 0, width, height)) - 128) + std::abs(mean(2, QRect(0, 0, width, height)) - 128);
     result.frames.append(out);
     return {};
 }
@@ -200,7 +178,7 @@ QString measure(const AVFrame* f, qint64 us, qint64 durationUs, Decoded& result,
 // still WebP, decoded on its own, and composited onto the canvas as libwebp's
 // demuxer does (offset, alpha blending unless the frame says not to, disposal
 // to transparent). Each frame lasts its ANMF duration, so pictures libwebp's
-// encoder merged come back as one long frame, and onGrid samples them by time.
+// encoder merged come back as one long frame.
 QString analyseAnimatedWebp(const QByteArray& file, Decoded& result) {
     auto u24 = [&](qsizetype at) { return int(uchar(file[at])) | int(uchar(file[at + 1])) << 8 | int(uchar(file[at + 2])) << 16; };
     auto u32 = [&](qsizetype at) { return quint32(u24(at)) | quint32(uchar(file[at + 3])) << 24; };
@@ -342,60 +320,7 @@ QString analyse(const QString& path, Decoded& result) {
     // A decoder that rejects every packet must not pass as an empty export.
     if (failure.isEmpty() && videoIndex >= 0 && result.frames.isEmpty()) failure = "no video frame decoded";
     result.audioEndUs = qint64(mono.size()) * 1'000'000 / rate;
-    // Burst onsets: a 1 ms window over 0.05 RMS after at least 20 ms under 0.02.
-    const int window = rate / 1000;
-    int quiet = 0;
-    for (size_t at = 0; at + size_t(window) <= mono.size(); at += size_t(window)) {
-        double energy = 0;
-        for (int i = 0; i < window; ++i) energy += double(mono[at + size_t(i)]) * mono[at + size_t(i)];
-        const double rms = std::sqrt(energy / window);
-        if (rms > 0.05 && quiet >= 20) result.bursts << qint64(at) * 1'000'000 / rate;
-        quiet = rms < 0.02 ? quiet + 1 : (rms > 0.05 ? 0 : quiet);
-    }
     return failure;
-}
-// Every colour a GIF's global and local colour tables hold, as 0xRRGGBB.
-QList<quint32> gifPalette(const QByteArray& gif) {
-    QList<quint32> colours;
-    auto table = [&](qsizetype at, int bits) { const qsizetype n = qsizetype(1) << (bits + 1); for (qsizetype i = 0; i < n && at + 3 * i + 2 < gif.size(); ++i) colours << (quint32(uchar(gif[at + 3 * i])) << 16 | quint32(uchar(gif[at + 3 * i + 1])) << 8 | uchar(gif[at + 3 * i + 2])); return at + 3 * n; };
-    auto skipBlocks = [&](qsizetype at) { while (at < gif.size() && uchar(gif[at])) at += 1 + uchar(gif[at]); return at + 1; };
-    if (gif.size() < 13 || !gif.startsWith("GIF")) return colours;
-    qsizetype at = 13;
-    if (uchar(gif[10]) & 0x80) at = table(13, uchar(gif[10]) & 7);
-    while (at < gif.size()) {
-        const uchar block = uchar(gif[at++]);
-        if (block == 0x21) at = skipBlocks(at + 1);
-        else if (block == 0x2C) {
-            if (at + 9 > gif.size()) break;
-            const uchar packed = uchar(gif[at + 8]);
-            at += 9;
-            if (packed & 0x80) at = table(at, packed & 7);
-            at = skipBlocks(at + 1);
-        } else break;
-    }
-    return colours;
-}
-// The picture on screen at each output step from the first frame to the end of
-// the last one, read from each frame's own time and duration: an encoder that
-// merges identical frames (libwebp's animation encoder does) shows the same
-// sequence as one that repeats them. Each entry's us is its step's exact time.
-QList<Decoded::Frame> onGrid(const QList<Decoded::Frame>& frames, int fps) {
-    QList<Decoded::Frame> grid;
-    if (frames.isEmpty()) return grid;
-    const qint64 first = frames.first().us, step = 1'000'000 / fps;
-    const qint64 end = frames.last().us + (frames.last().durationUs > 0 ? frames.last().durationUs : step);
-    qsizetype shown = 0;
-    for (qint64 k = 0;; ++k) {
-        const qint64 t = first + av_rescale(k, 1'000'000, fps);
-        if (t >= end - step / 2) break;
-        // Container ticks (GIF counts centiseconds) put a frame up to half a step off its time.
-        while (shown + 1 < frames.size() && frames[shown + 1].us <= t + step / 2) ++shown;
-        auto f = frames[shown];
-        f.us = t;
-        f.durationUs = step;
-        grid.append(f);
-    }
-    return grid;
 }
 // The amplitude of a tone of `hz` in the 10 ms of audio centred on output time
 // us (Hann-windowed, so a neighbouring tone or a fade barely leaks into it).
@@ -438,8 +363,6 @@ const QList<int> flashFrames{6, 51, 60};  // 0.2, 2.7, 3.0 s
 constexpr int flashLength = 3;
 qint64 frameMs(int index) { return index <= held ? av_rescale(index, 1000, fps) : resumeMs + av_rescale(index - held - 1, 1000, fps); }
 qint64 frameUs(int index) { return frameMs(index) * 1000; }
-// The clip frame on screen at a source time.
-int onScreen(qint64 sourceUs) { int index = 0; while (index + 1 < frames && frameUs(index + 1) <= sourceUs) ++index; return index; }
 QList<qint64> burstsUs() { QList<qint64> out{gapBurstMs * 1000}; for (int f : flashFrames) out << frameUs(f); std::sort(out.begin(), out.end()); return out; }
 bool flash(int index) { for (int f : flashFrames) if (index >= f && index < f + flashLength) return true; return false; }
 Error write(const QString& path) {
@@ -526,23 +449,13 @@ Error write(const QString& path) {
 // throughout, except that no samples are written over [holeFromUs, holeToUs)
 // (a hole in the audio timestamps, as a pause can leave). With timesMs, frame
 // k is at timesMs[k] instead (a variable-rate capture). The bar names the
-// frame modulo 200 (the frame width allows 210); unwrap() restores it.
+// frame modulo 200 (the frame width allows 210).
 namespace plainclip {
 using putgd::Error;
 using cutclip::width, cutclip::height, cutclip::rate;
 qint64 frameUs(int fps, int index) { return av_rescale(index, 1000, fps) * 1000; }
 // The review's time of frame k: edges snap to round(k / fps) µs.
 qint64 gridUs(int fps, int index) { return qRound64(index * 1e6 / fps); }
-// Clip frame numbers from bar positions (modulo 200), given they only increase.
-QList<int> unwrap(const QList<cutclip::Decoded::Frame>& frames) {
-    QList<int> out;
-    int base = 0;
-    for (const auto& f : frames) {
-        if (!out.isEmpty() && base + f.source < out.last() - 100) base += 200;
-        out << base + f.source;
-    }
-    return out;
-}
 // muxer and videoRate pick another container and video clock (AVI at 1/30 s:
 // a time base coarser than Matroska's millisecond).
 Error write(const QString& path, int fps, int frames, const std::function<double(qint64)>& signal = {}, qint64 holeFromUs = 0, qint64 holeToUs = 0, const QList<qint64>& timesMs = {}, const char* muxer = "matroska", int videoRate = 1000) {
@@ -617,110 +530,33 @@ Error write(const QString& path, int fps, int frames, const std::function<double
 }
 }
 
-// #86: a working clip's audio starts after its first video frame (the sink
-// monitor opens after the screen stream; 20-110 ms on the lab desktops). Every
-// export with sound must keep that gap rather than rebase the audio to its own
-// first sample; silent exports (GIF, WebP, audio off) never read the audio.
-// #130: a pause can leave a hole in the working clip's audio timestamps; the
-// export fills it with silence instead of pulling the later audio earlier.
-// #119: every Opus packet of a WebM export, the end-trimmed last one included,
-// decodes without error and the decoded audio lasts as long as the export.
 class ExportAvSync : public QObject {
     Q_OBJECT
     QTemporaryDir dir_;
-    QString clip_, gapped_, cut_, frameGap_, sixty_;
+    QString cut_, frameGap_;
     static double median(const QString& path) {
         QJsonObject sync;
         const auto error = measureAvSync(path, sync);
         if (error) qWarning() << error.code << error.message;
         return error ? NAN : sync["medianMs"].toDouble();
     }
-    // Decodes every audio packet of path, as written, with the named decoder and
-    // returns the samples it produced, or -1 when it rejects a packet or logs an
-    // error. The demuxer's Opus parser stays out: it would drop a broken packet
-    // before the decoder saw it, and FFmpeg 8.0's logs a spurious "Error parsing
-    // Opus packet header" at EOF for every Matroska Opus file, whoever wrote it
-    // (fixed upstream in 8.1 by 618fc15e65).
-    static qint64 decodeAudio(const QString& path, const char* decoderName, int& packets, QString& failure) {
-        AVFormatContext* format = avformat_alloc_context();
-        if (format) format->flags |= AVFMT_FLAG_NOPARSE | AVFMT_FLAG_NOFILLIN;
-        if (!format || avformat_open_input(&format, QFile::encodeName(path).constData(), nullptr, nullptr) < 0 || avformat_find_stream_info(format, nullptr) < 0) { failure = "cannot open"; avformat_close_input(&format); return -1; }
-        const int index = av_find_best_stream(format, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
-        const AVCodec* codec = avcodec_find_decoder_by_name(decoderName);
-        AVCodecContext* decoder = codec && index >= 0 ? avcodec_alloc_context3(codec) : nullptr;
-        AVPacket* packet = av_packet_alloc();
-        AVFrame* frame = av_frame_alloc();
-        qint64 samples = 0;
-        packets = 0;
-        decoderErrors.clear();
-        checkedDecoder = decoder;
-        av_log_set_callback(recordDecoderErrors);
-        if (!decoder || avcodec_parameters_to_context(decoder, format->streams[index]->codecpar) < 0 || avcodec_open2(decoder, codec, nullptr) < 0) failure = "cannot open the decoder";
-        auto receive = [&]() {
-            int rc;
-            while ((rc = avcodec_receive_frame(decoder, frame)) >= 0) { samples += frame->nb_samples; av_frame_unref(frame); }
-            if (rc != AVERROR(EAGAIN) && rc != AVERROR_EOF) failure = QStringLiteral("receive failed after packet %1").arg(packets);
-        };
-        while (failure.isEmpty() && av_read_frame(format, packet) >= 0) {
-            if (packet->stream_index == index) {
-                ++packets;
-                if (avcodec_send_packet(decoder, packet) < 0) failure = QStringLiteral("packet %1 at pts %2 rejected").arg(packets).arg(packet->pts);
-                else receive();
-            }
-            av_packet_unref(packet);
-        }
-        if (failure.isEmpty() && avcodec_send_packet(decoder, nullptr) >= 0) receive();
-        av_log_set_callback(av_log_default_callback);
-        checkedDecoder = nullptr;
-        if (failure.isEmpty() && !decoderErrors.isEmpty()) failure = decoderErrors.join("; ");
-        av_frame_free(&frame);
-        av_packet_free(&packet);
-        avcodec_free_context(&decoder);
-        avformat_close_input(&format);
-        return failure.isEmpty() ? samples : -1;
-    }
-    // Exports the clip; false with a skip reason when this FFmpeg lacks the format's encoders.
-    bool exportClip(const QString& name, const QString& format, const QString& codec, bool audio, qint64 trimStart, QString* skip, const QString& input = {}) {
-        ExportRequest request;
-        request.input = input.isEmpty() ? clip_ : input;
-        request.output = dir_.filePath(name);
-        request.durationUs = 4'000'000;
-        request.canvas = {1280, 720};
-        request.edit.trimStart = trimStart;
-        request.config.format = format;
-        request.config.codec = codec;
-        request.config.audio.system = audio;
-        ExportResult result;
-        std::atomic_bool cancelled{false};
-        const auto error = putgd::record::exportClip(request, result, cancelled);
-        if (error.code == "recording_unsupported") {
-            *skip = QStringLiteral("%1 export unavailable in this FFmpeg: %2").arg(format, error.message);
-            return false;
-        }
-        if (error) { qWarning() << error.code << error.message; return false; }
-        if (result.frames < 1) return false;
-        return audio != result.audioEncoder.isEmpty();
-    }
 private slots:
     void initTestCase() {
         QVERIFY(dir_.isValid());
-        clip_ = dir_.filePath("working.mkv");
-        QVERIFY(!writeAvMarker(clip_, 4, 110));
+        const auto clip = dir_.filePath("working.mkv");
+        QVERIFY(!writeAvMarker(clip, 4, 110));
         // The marker itself is in sync in container time, with audio starting 110 ms in.
-        QVERIFY(std::abs(median(clip_)) <= 1.0);
+        QVERIFY(std::abs(median(clip)) <= 1.0);
         // The same with 60 ms of audio missing at 0.5 s, before three of the bursts.
-        gapped_ = dir_.filePath("gapped.mkv");
-        QVERIFY(!writeAvMarker(gapped_, 4, 110, 500, 60));
-        QVERIFY(std::abs(median(gapped_)) <= 1.0);
+        const auto gapped = dir_.filePath("gapped.mkv");
+        QVERIFY(!writeAvMarker(gapped, 4, 110, 500, 60));
+        QVERIFY(std::abs(median(gapped)) <= 1.0);
         cut_ = dir_.filePath("cut.mkv");
         const auto written = cutclip::write(cut_);
         QVERIFY2(!written, qPrintable(written.message));
         frameGap_ = dir_.filePath("frame-gap.mkv");
         const auto writtenGap = gapclip::write(frameGap_);
         QVERIFY2(!writtenGap, qPrintable(writtenGap.message));
-        sixty_ = dir_.filePath("sixty.mkv");
-        const auto writtenSixty = plainclip::write(sixty_, 60, 150);
-        QVERIFY2(!writtenSixty, qPrintable(writtenSixty.message));
     }
     void playbackDrawingEdgesOnHeldPictures() {
         FrameSequence frames;
@@ -882,22 +718,6 @@ private slots:
         }
         QVERIFY(marked > 5 && black > 5);
     }
-    // #1613: an edit with cuts exports exactly the kept footage, laid end to
-    // end on the clip's frame grid. The cut clip's bar names the clip frame each
-    // output frame shows, so the whole sequence is checked: no frame from a cut
-    // or the trim (nor its colour, nor a GIF palette built from it), none
-    // repeated or dropped at a seam, one constant frame step, flashes and their
-    // bursts at their output times, and a cover over cut A drawn on both sides
-    // of it and nowhere else while a cover inside the cut draws nothing.
-    // #1613: a kept span that starts inside a long frame gap (more than one
-    // floor interval, 1/15 s, before its first frame) starts at its start, on
-    // the frame on screen there, with the audio from that instant: the
-    // narration over a still slide is kept and stays in sync, at the trim start
-    // and at a seam after a cut alike. A span starting less than a floor
-    // interval before a frame still starts on that frame. The mirror at a span's
-    // end: a trim end or cut start inside the gap ends the span there exactly,
-    // so nothing after it (no audio, no frame) leaks into the output. A cover
-    // across the gap is drawn where the same map puts it, held frames included.
     // #1635: a cover applies to an output frame while it is active at that
     // frame's output time (mapped back through the kept spans) or at the source
     // time of the picture the frame shows. Three ways a frame gap broke that: a

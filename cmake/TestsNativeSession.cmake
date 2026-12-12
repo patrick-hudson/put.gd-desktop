@@ -28,7 +28,6 @@
     set_tests_properties(resident_quit_deletion_integration PROPERTIES ENVIRONMENT "PUTGD_ISOLATED_RESIDENT_TEST=1;PUTGD_TEST_XVFB_DISPLAY=${quit_display}" TIMEOUT 120)
     add_executable(test_x11 tests/desktop/x11/test_x11.cpp)
     target_link_libraries(test_x11 PRIVATE putgd_x11 Qt6::Test Qt6::DBus PkgConfig::PUTGD_XTEST)
-    add_dependencies(test_x11 putgd-ui)
     putgd_xvfb_display(xvfb)
     add_test(NAME x11_isolated COMMAND dbus-run-session -- ${PUTGD_XVFB_RUN} ${xvfb} $<TARGET_FILE:test_x11>)
     set_tests_properties(x11_isolated PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=xcb;XDG_SESSION_TYPE=x11;WAYLAND_DISPLAY=" TIMEOUT 60)

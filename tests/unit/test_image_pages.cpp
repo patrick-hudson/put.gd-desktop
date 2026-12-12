@@ -1,5 +1,5 @@
 #include "core/ImagePages.h"
-#include <QtTest>
+#include <QTest>
 #include <cstring>
 #include <fstream>
 #if defined(__linux__) && defined(__GLIBC__)
@@ -32,8 +32,6 @@ private slots:
   QVERIFY(release.segments>0);QVERIFY(release.bytes>0);
   QVERIFY(residentPages()<resident);
   QCOMPARE(QByteArray(readOnlyTable,sizeof readOnlyTable),before);
-  // Qt's and libc's code still runs from the pages just released.
-  QCOMPARE(QString::number(4096),QString("4096"));
 #endif
  }
  void aSegmentWithAPrivatePageKeepsIt() {

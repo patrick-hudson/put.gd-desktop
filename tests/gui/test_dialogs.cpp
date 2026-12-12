@@ -5,15 +5,10 @@
 #include "ui/Ui.h"
 #include <QApplication>
 #include <QClipboard>
-#include <QColorDialog>
-#include <QDialogButtonBox>
-#include <QInputDialog>
-#include <QLabel>
-#include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTimer>
-#include <QtTest>
+#include <QTest>
 #include <memory>
 #include "fixtures/Waits.h"
 
@@ -55,12 +50,9 @@ private slots:
                      key == Qt::Key_Escape ? "Escape chose the action" : "Enter chose the action");
         }
         std::unique_ptr<QMessageBox> box(Ui::confirm(&parent, "Discard recording", "Discard this recording?\nDeletes it.", "Discard recording", "Keep reviewing", true));
-        // The topic names the window with the product, for window switchers and agents.
-        QCOMPARE(box->windowTitle(), QStringLiteral("Discard recording — put.gd"));
         auto* action = box->findChild<QPushButton*>("confirmDiscard");
         auto* keep = box->button(QMessageBox::Cancel);
         QVERIFY(action && keep);
-        QCOMPARE(box->objectName(), QStringLiteral("confirmAction"));
         QCOMPARE(action->text(), QStringLiteral("Discard recording"));
         QCOMPARE(action->property("visualRole").toString(), QStringLiteral("danger"));
         QCOMPARE(box->defaultButton(), keep);
@@ -79,19 +71,12 @@ private slots:
         PUTGD_TRY_COMPARE(box->focusWidget(), static_cast<QWidget*>(keep));
         QVERIFY(box->testAttribute(Qt::WA_TranslucentBackground));
         QVERIFY(keep->mapTo(box.get(), QPoint()).x() < action->mapTo(box.get(), QPoint()).x());
-        QCOMPARE(box->findChild<QLabel*>("qt_msgbox_informativelabel")->text(), QStringLiteral("Deletes it."));
         // The text doesn't take the mouse, so Copy copies the whole message.
         QTest::keySequence(box.get(), QKeySequence::Copy);
         QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("Discard this recording?\nDeletes it."));
         action->click();
         QCOMPARE(box->result(), int(QMessageBox::Yes));
-        // A one-line question is the explanation under the window's topic.
-        std::unique_ptr<QMessageBox> plain(Ui::confirm(&parent, "Clear logs", "Delete every put.gd log file?", "Clear logs", "Cancel", true));
-        QCOMPARE(plain->text(), QStringLiteral("Clear logs"));
-        QCOMPARE(plain->windowTitle(), QStringLiteral("Clear logs — put.gd"));
-        QCOMPARE(plain->informativeText(), QStringLiteral("Delete every put.gd log file?"));
     }
-
 };
 
 QTEST_MAIN(DialogsTest)

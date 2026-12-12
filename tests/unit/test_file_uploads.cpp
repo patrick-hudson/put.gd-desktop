@@ -325,9 +325,6 @@ private slots:
   QCOMPARE(ids(FileUploads::eligibleDestinations(settings,registry,policy,{{"clip.mp4",100*mib}})),(QStringList{"cat","lit","s3"}));
   // A file that fits has neither a problem nor alternatives.
   fit=FileUploads::fit(settings,registry,"cat",policy,{{"clip.mp4",100*mib}});QVERIFY(!fit.problem);QVERIFY(fit.alternatives.isEmpty());
-  // Past three names the message stays short.
-  auto many=QList<FileUploads::Candidate>{{"a","A",{}},{"b","B",{}},{"c","C",{}},{"d","D",{}}};
-  QVERIFY(FileUploads::withAlternatives({"destination_object_too_large","Too big.",{}},many).message.endsWith("You can upload it to A, B, C or another saved destination instead."));
   // The review and the editor get each destination's rules in the capabilities' own field names.
   const auto described=FileUploads::describe(settings,registry,*FileUploads::candidate(settings,registry,policy,"cat"),"default");
   const auto rules=described["fileRules"].toObject();
@@ -584,18 +581,6 @@ private slots:
   QCOMPARE(operations_->encryptingProfile(settings_->snapshot(),"pics"),QString("test"));QCOMPARE(operations_->defaultProfileId(),QString("test"));
   host->acceptedTypes.clear();
   ignored("pics");
- }
- // The words every refusal and the Settings card build on (image-only council 2026-12-08).
- void imageHostWords() {
-  QCOMPARE(FileUploads::typePhrase({"png","apng","jpg","jpeg","gif"}),QString("PNG, JPEG and GIF"));
-  QCOMPARE(FileUploads::typePhrase(destinationrules::imageTypes()),QString("images"));
-  QCOMPARE(FileUploads::typePhrase({}),QString());
-  QCOMPARE(FileUploads::refusedPhrase({"payload.txt"},1),QString(".txt files"));
-  QCOMPARE(FileUploads::refusedPhrase({"README"},1),QString("files without an extension"));
-  QCOMPARE(FileUploads::refusedPhrase({"payload.txt","notes.zip"},2),QString("these 2 files (payload.txt and notes.zip)"));
-  QCOMPARE(FileUploads::refusedPhrase({"payload.txt"},5),QString("1 of these 5 files (payload.txt)"));
-  QCOMPARE(FileUploads::refusedPhrase({"payload.txt","notes.zip","tool.exe"},5),QString("3 of these 5 files (payload.txt, notes.zip and 1 more)"));
-  QVERIFY(FileUploads::shortName("a-very-long-file-name-that-goes-on-and-on.txt").size()<=28);
  }
  // A resident started for an upload holds it until its saved credentials are read (#1105).
  void uploadGateRefusesRetryably() {

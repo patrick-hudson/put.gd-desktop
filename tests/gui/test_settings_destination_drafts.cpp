@@ -1,26 +1,16 @@
 #include "SettingsGuiFixture.h"
-#include "fixtures/WheelProbe.h"
-#include "app/DestinationStatus.h"
-#include "core/DestinationCheck.h"
-#include <QRegularExpression>
+#include "storage/s3/S3Provider.h"
 #include "storage/s3/R2Provider.h"
 #include "storage/s3/R2Settings.h"
-#include "storage/sftp/SftpProvider.h"
-#include "ui/SftpPanel.h"
-#include "ui/ActivityStrip.h"
-#include <QFormLayout>
-#include <QClipboard>
-#include <QDir>
-#include <QFile>
-#include <QThread>
-#include <QRandomGenerator>
-#include <QContextMenuEvent>
-#include <QMenu>
+#include "storage/http/HttpImport.h"
+#include "storage/http/HttpProvider.h"
+#include "ui/CustomUploaderPanel.h"
+#include "ui/Ui.h"
 #include <QInputDialog>
 #include <QTimer>
 // Removing destinations, restored drafts and checkpoints, routes, and the R2, uploader and help
 // forms: the second half of the destination edits (split from test_settings_destinations.cpp, #2265).
-class SettingsGui:public SettingsGuiFixture {
+class SettingsGui:public QObject {
  Q_OBJECT
 private slots:
  // #1762: removing the default destination leaves no unsaved edits behind, so a change made
@@ -417,10 +407,6 @@ private slots:
   PUTGD_TRY_VERIFY(refused->isVisible()&&refused->text().contains("isn't stored"));
   QCOMPARE(saved()["settings"].toObject()["arguments"].toArray()[1].toObject(),QJsonObject({{"name","token"},{"secret",true}}));
  }
- // #1787: every ⓘ in Settings opens its explanation directly under its own field and a second
- // click hides it, including the boxed rows of Advanced connection settings.
- // #2088: Add destination, Storage service and the backing provider selector share one grouped,
- // alphabetically ordered list; section headers render visibly and keyboard navigation skips them.
 };
 QTEST_MAIN(SettingsGui)
 #include "test_settings_destination_drafts.moc"

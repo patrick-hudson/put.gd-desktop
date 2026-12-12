@@ -9,7 +9,8 @@
 #include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QPainter>
-#include <QtTest>
+#include <QJsonObject>
+#include <QTest>
 #include <ctime>
 #include <tuple>
 using namespace putgd::editor;

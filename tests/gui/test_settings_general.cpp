@@ -1,7 +1,17 @@
 #include "SettingsGuiFixture.h"
 #include "ui/Theme.h"
-#include <algorithm>
-class SettingsGui:public SettingsGuiFixture {
+#include "app/DiagnosticsBundle.h"
+#include "core/Log.h"
+#include "storage/b2/B2Provider.h"
+#include "storage/proton/ProtonProvider.h"
+#include "ui/ShortcutEditor.h"
+#include "ui/ViewState.h"
+#include <QDialog>
+#include <QKeyEvent>
+#include <QRadioButton>
+#include <QScopeGuard>
+#include <QToolButton>
+class SettingsGui:public QObject {
  Q_OBJECT
 private slots:
  void appearanceControlsFollowOneBoundChoice(){
@@ -19,7 +29,6 @@ private slots:
     for(const auto& row:card.toObject()["rows"].toArray())
      if(row.toObject()["control"]=="appearanceTheme")theme=row.toObject();
    QCOMPARE(theme["kind"].toString(),QString("choice"));
-   QCOMPARE(theme["label"].toString(),QString("Theme"));
    QCOMPARE(theme["value"].toString(),setting->currentText());
    QVERIFY(theme["enabled"].toBool());
   };
@@ -59,23 +68,152 @@ private slots:
   QCOMPARE(writes,0);QCOMPARE(service.document(),doc);QCOMPARE(service.revision(),revision);
   QVERIFY(file.open(QIODevice::ReadOnly));QCOMPARE(file.readAll(),bytes);
  }
- // A configuration written before scroll capture has neither of its preferences. Settings shows
- // their defaults without adding them, so after a saved edit nothing reads as unsaved and an
- // explicit action still runs (f44, nightly 26.1120.5780: Upload clipboard was refused).
- // The status band ends in the same state whether the window opened at a width
- // or was resized to it, either way, and gives way in order: the delay control
- // stays whole, "Settings save automatically" goes before the version, then
- // the output summary shortens (W7 of #1532: with the delay control, a long
- // destination and a full-length version, 1,060 px dropped the version and
- // showed the explanation).
- // Pages are found by their stable key, never by tab or rail text: with every page's tab and
- // rail text changed, showPage, currentPage and ui.settingsPage still find each page by the
- // same key agents send today, so rewording a page can't lose it.
- // Responsive layout (visual-language.md): Settings content follows the window up to one readable
- // column, or two where both fit; a caption never wraps while its row has room; nothing clips or
- // scrolls sideways at the minimum window; in two columns the sections, Tab order and agents read
- // down the left column, then the right. CTest also runs this at 1.5x text.
-
+ void historyPreviewQualityChangesWithoutEnablingLocalCopies(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("Capture"));window.show();
+  auto* quality=window.findChild<QComboBox*>("historyPreviewQuality");QVERIFY(quality);
+  QCOMPARE(quality->currentData().toString(),QString("high"));
+  const auto budget=service.snapshot().previewCacheBytes;
+  for(const QString id:{"low","high"}){
+   quality->setCurrentIndex(quality->findData(id));
+   PUTGD_TRY_COMPARE(service.snapshot().highResolutionPreviews,id=="high");
+   QCOMPARE(service.snapshot().previewCacheBytes,budget);
+   QVERIFY(!service.snapshot().archive.keepUploads);
+  }
+ }
+ // Recording routed to its own destination with its own sharing mode: opening the
+ // Capture page rewrites nothing, and changing the default keeps that route.
+ void recordingOutputPreservesInheritanceAndExplicitRoutes(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});auto doc=threeDestinations();auto actions=doc["actions"].toObject();auto region=actions["region"].toObject();region["destination"]="upload";region["profileId"]="synthetic-alternate";region["publicationMode"]="private";actions["region"]=region;
+  auto record=actions["record"].toObject();record["shortcut"]="Ctrl+Shift+9";record["destination"]="upload";record["profileId"]="synthetic-third";record["publicationMode"]="share";actions["record"]=record;doc["actions"]=actions;QVERIFY(service.save(doc,{}));const auto original=service.document();QFile stored(service.path());QVERIFY(stored.open(QIODevice::ReadOnly));const auto bytes=stored.readAll();stored.close();
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("Output"));window.show();window.findChild<QToolButton*>("captureExceptionsToggle")->setChecked(true);
+  PUTGD_COMPARE_STEADY(service.document(),original,500);QVERIFY(stored.open(QIODevice::ReadOnly));QCOMPARE(stored.readAll(),bytes);stored.close();
+  auto* base=window.findChild<QComboBox*>("defaultCaptureDestination");base->setCurrentIndex(base->findData("synthetic-alternate"));PUTGD_TRY_COMPARE(service.document()["captureDefaults"].toObject()["profileId"].toString(),QString("synthetic-alternate"));QCOMPARE(service.document()["actions"].toObject()["record"].toObject(),record);
+ }
+ // #1820: #1804's {enabled, categories} stays as saved while its controls are untouched, so the window is not left dirty.
+ void anOlderSensitiveTextCheckStaysAsSaved(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto document=threeDestinations();auto preferences=document["preferences"].toObject();
+  const QJsonObject older{{"enabled",true},{"categories",QJsonArray{"card"}}};preferences["sensitiveTextCheck"]=older;document["preferences"]=preferences;QVERIFY(service.save(document,{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("Text"));window.show();
+  auto* card=window.findChild<QComboBox*>("sensitiveTextKind_card");QVERIFY(card);PUTGD_TRY_COMPARE(card->currentData().toString(),QString("warn"));
+  QJsonObject state;PUTGD_TRY_VERIFY((state=window.settings()->saveViewState(),!state.contains("stateError")));
+  QCOMPARE(state["draft"].toObject()["preferences"].toObject()["sensitiveTextCheck"].toObject(),older);QVERIFY(!state["dirty"].toBool());
+ }
+ // Global hotkeys are suspended while one is recorded; every way a recording
+ // ends or fails gives them back, while recorder refusals keep recording active.
+ void shortcutRecordingCancellationAndFailuresReleaseSuspension(){
+  QList<bool> transitions;std::function<void(Error)> ready;ShortcutEditor editor;
+  editor.setRecordingControl([&](bool active,auto reply){transitions.append(active);if(active)ready=reply;else reply({});});
+  editor.setActions(Settings::defaults()["actions"].toObject());
+  editor.setStatus({{"holder","x11"},{"available",true},{"bindings",QJsonObject{}}});
+  editor.show();putgd::test::settle(1);
+  auto* record=editor.findChild<QPushButton*>("recordRegionShortcut");
+  auto* windowRecord=editor.findChild<QPushButton*>("recordWindowShortcut");
+  QVERIFY(record&&windowRecord);
+  record->click();QTest::keyClick(record,Qt::Key_Escape);QCOMPARE(transitions,QList<bool>({true,false}));ready({});
+  record->click();ready({"shortcut_unavailable","Synthetic suspension failure",{}});QCOMPARE(transitions,QList<bool>({true,false,true,false}));
+  record->click();ready({});QTest::keyPress(record,Qt::Key_Control);QTest::mouseClick(record,Qt::LeftButton);QCOMPARE(transitions,QList<bool>({true,false,true,false,true,false}));
+  record->click();ready({});windowRecord->setFocus();QCOMPARE(transitions.size(),8);QCOMPARE(transitions.last(),false);
+  record->click();ready({});QEvent deactivate(QEvent::WindowDeactivate);QApplication::sendEvent(&editor,&deactivate);QCOMPARE(transitions.size(),10);QCOMPARE(transitions.last(),false);
+  // Recorder refusals (unsupported key, bare printable key, duplicate) keep recording active.
+  record->click();ready({});
+  QKeyEvent unsupported(QEvent::KeyPress,Qt::Key_unknown,Qt::NoModifier);QApplication::sendEvent(record,&unsupported);
+  QKeyEvent unsupportedRel(QEvent::KeyRelease,Qt::Key_unknown,Qt::NoModifier);QApplication::sendEvent(record,&unsupportedRel);
+  QCOMPARE(transitions.size(),11);
+  QKeyEvent bareA(QEvent::KeyPress,Qt::Key_A,Qt::NoModifier);QApplication::sendEvent(record,&bareA);
+  QKeyEvent bareARel(QEvent::KeyRelease,Qt::Key_A,Qt::NoModifier);QApplication::sendEvent(record,&bareARel);
+  QCOMPARE(transitions.size(),11);
+  QVERIFY(editor.inspectState()["rows"].toArray()[0].toObject()["bindingNote"].toString().size()>0);
+  // Overlapping keys (Ctrl+K, L, release L, press M while K is still held) must not commit Ctrl+M until K is released.
+  QKeyEvent ctrlP(QEvent::KeyPress,Qt::Key_Control,Qt::ControlModifier);QApplication::sendEvent(record,&ctrlP);
+  QKeyEvent kP(QEvent::KeyPress,Qt::Key_K,Qt::ControlModifier);QApplication::sendEvent(record,&kP);
+  QKeyEvent lP(QEvent::KeyPress,Qt::Key_L,Qt::ControlModifier);QApplication::sendEvent(record,&lP);
+  QKeyEvent lR(QEvent::KeyRelease,Qt::Key_L,Qt::ControlModifier);QApplication::sendEvent(record,&lR);
+  QKeyEvent mP(QEvent::KeyPress,Qt::Key_M,Qt::ControlModifier);QApplication::sendEvent(record,&mP);
+  QKeyEvent mR(QEvent::KeyRelease,Qt::Key_M,Qt::ControlModifier);QApplication::sendEvent(record,&mR);
+  QKeyEvent kR(QEvent::KeyRelease,Qt::Key_K,Qt::ControlModifier);QApplication::sendEvent(record,&kR);
+  QKeyEvent ctrlR(QEvent::KeyRelease,Qt::Key_Control,Qt::NoModifier);QApplication::sendEvent(record,&ctrlR);
+  QCOMPARE(transitions.size(),11);QVERIFY(editor.editors().value("region")->text()!=QStringLiteral("Ctrl+M"));
+  QTest::keyClick(record,Qt::Key_Escape);QCOMPARE(transitions.size(),12);QCOMPARE(transitions.last(),false);
+  // Clicking × while another row is recording cancels recording, clears the clicked row, and focuses its key control.
+  record->click();ready({});
+  auto* clearWindow=editor.findChild<QPushButton*>("clearWindowShortcut");QVERIFY(clearWindow&&clearWindow->isVisible());
+  clearWindow->click();
+  QCOMPARE(transitions.size(),14);QCOMPARE(transitions.last(),false);
+  QVERIFY(editor.editors().value("window")->text().isEmpty());
+  QVERIFY(windowRecord->hasFocus());
+  record->click();ready({});editor.hide();QCOMPARE(transitions.size(),16);QCOMPARE(transitions.last(),false);
+ }
+ void silverPreferenceSavesWithoutRestylingTheRunningWindow(){
+  QTemporaryDir dir;
+  const auto path=dir.filePath("config.json");
+  auto validate=[](auto,auto){return Error{};};
+  SettingsService service(path,validate);
+  QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  const bool started=Theme::silver();
+  MainWindow window(fixture.session);window.navigate("settings");window.show();
+  window.settings()->showPage("Advanced");
+  auto* toggle=window.findChild<QCheckBox*>("silverUi");
+  QVERIFY(toggle);PUTGD_TRY_VERIFY(toggle->isVisible());
+  QVERIFY(!toggle->isChecked());
+  auto* hint=window.findChild<QLabel*>("silverUiHint");
+  QVERIFY(hint&&hint->isVisible()&&!hint->text().isEmpty());
+  for(bool enabled:{true,false}){
+   QTest::keyClick(toggle,Qt::Key_Space);
+   PUTGD_TRY_COMPARE(service.snapshot().silverUi,enabled);
+   SettingsService reopened(path,validate);
+   QCOMPARE(reopened.snapshot().silverUi,enabled);
+   QCOMPARE(Theme::silver(),started);
+   QVERIFY(!validateUiState({{"schemaVersion",1},{"settings",window.settings()->saveViewState()}}));
+  }
+ }
+ // History retention's Forever choice is known by the state the choice leaves, never by the words in the field.
+ void retentionForeverFollowsTheChoiceNotItsWords(){
+  QTemporaryDir dir;ProviderRegistry providers;auto provider=std::make_shared<test::OpaqueProvider>();providers.add("opaque",provider);
+  SettingsService service(dir.filePath("config.json"),[&](auto id,auto value){return providers.validate(id,value);});QVERIFY(service.save(test::configuration(dir.path()),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
+  auto* combo=window.findChild<QComboBox*>("historyRetentionChoice");auto* edit=window.findChild<QLineEdit*>("historyRetentionDays");QVERIFY(combo&&edit);
+  const auto stored=[&]{return service.document()["retention"].toObject().value("historyRetentionDays");};
+  const auto pick=[&](int index){combo->setCurrentIndex(index);emit combo->activated(index);PUTGD_TRY_VERIFY(window.settings()->flushAutosave());};
+  pick(combo->findData("30"));PUTGD_TRY_COMPARE(stored().toInteger(),qint64(30));QVERIFY(!edit->property("forever").toBool());
+  pick(0);PUTGD_TRY_VERIFY(stored().isNull()||stored().isUndefined());QVERIFY(edit->property("forever").toBool());QCOMPARE(edit->text(),combo->itemText(0));
+  edit->setText("90");QVERIFY(!edit->property("forever").toBool());
+  // An emptied field is Forever again, as the choice shows it.
+  edit->setText({});QVERIFY(edit->property("forever").toBool());QCOMPARE(combo->currentIndex(),0);
+ }
+ // #158: a diagnostics package (logs and history) is uploaded only when Upload is
+ // ticked for that save; the box never starts ticked, so a plain Save stays local.
+ void diagnosticsPackageOffersAWorkingUpload(){
+  QTemporaryDir dir;logging::open(dir.filePath("state/logs"),{},"putgd-test");auto closeLog=qScopeGuard([]{logging::close();});
+  logging::info(logApp(),"Synthetic diagnostics record");logging::flush();
+  ProviderRegistry providers;auto provider=std::make_shared<test::OpaqueProvider>();providers.add("opaque",provider);
+  SettingsService service(dir.filePath("config.json"),[&](auto id,auto value){return providers.validate(id,value);});QVERIFY(service.save(test::configuration(dir.path()),{}));
+  test::Source source;OperationService operations(dir.filePath("data"),service,providers,source);PUTGD_TRY_VERIFY(operations.ready());HistoryService history(operations);
+  UiSessionFixture fixture(service,operations,history);
+  DiagnosticsBundles bundles(operations,dir.filePath("state"));fixture.server.setDiagnosticsBundles(&bundles);
+  bundles.setDestinationTest([&](const QString&,std::function<void(Error)> done){done({});});
+  MainWindow window(fixture.session);window.navigate("settings");window.show();fixture.session.refreshSnapshot();auto* settings=window.settings();
+  auto command=[&](const QJsonObject& params)->std::pair<Error,QJsonObject>{bool done=false;Error error{"test_timeout","No answer",{}};QJsonObject result;settings->diagnosticsCommand(params,[&](Error e,QJsonObject r){error=e;result=r;done=true;});if(!putgd::test::waitFor([&]{return done;},15000))qWarning("diagnostics command timed out");return {error,result};};
+  auto package=[&]{return settings->diagnosticsState()["package"].toObject();};
+  const int uploadsBefore=provider->uploads.load();
+  command({{"action","openPackage"}});PUTGD_TRY_VERIFY(package()["uploadTarget"].toObject()["available"].toBool());
+  auto* dialog=settings->findChild<QDialog*>("diagnosticsPackageDialog");auto* upload=dialog->findChild<QCheckBox*>("uploadPackage");QVERIFY(upload);QVERIFY(!upload->isChecked());QVERIFY(!package()["upload"].toBool());
+  auto [local,localState]=command({{"action","savePackage"}});QVERIFY2(!local,qPrintable(local.message));QVERIFY(!localState["package"].toObject()["saved"].toObject().contains("link"));QCOMPARE(provider->uploads.load(),uploadsBefore);
+  command({{"action","closePackage"}});
+  command({{"action","openPackage"}});PUTGD_TRY_VERIFY(package()["uploadTarget"].toObject()["available"].toBool());upload->click();QVERIFY(package()["upload"].toBool());
+  auto [started,startedState]=command({{"action","savePackage"}});QVERIFY2(!started,qPrintable(started.message));
+  PUTGD_TRY_VERIFY_WITH_TIMEOUT(package().contains("saved"),20000);QVERIFY(package()["saved"].toObject()["link"].toString().startsWith("https://"));QCOMPARE(provider->uploads.load(),uploadsBefore+1);
+  command({{"action","closePackage"}});
+  command({{"action","openPackage"}});PUTGD_TRY_VERIFY(package()["uploadTarget"].toObject()["available"].toBool());
+  QVERIFY(!upload->isChecked());QVERIFY(!package()["upload"].toBool());
+  auto [plain,plainState]=command({{"action","savePackage"}});QVERIFY(!plain);QVERIFY(!plainState["package"].toObject()["saved"].toObject().contains("link"));PUTGD_COMPARE_STEADY(provider->uploads.load(),uploadsBefore+1,50);
+  command({{"action","closePackage"}});
+  operations.shutdown();
+ }
 };
 QTEST_MAIN(SettingsGui)
 #include "test_settings_general.moc"

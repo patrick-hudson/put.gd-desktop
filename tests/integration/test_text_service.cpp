@@ -57,11 +57,6 @@ struct Resident {
   QString id;Error refused;operations->text().recognize(std::move(request),[&](Error error,QJsonObject result){refused=error;id=result["operationId"].toString();});
   return waitFor([&]{return !id.isEmpty()||refused;})?id:QString();
  }
- // The same through the session entry point, with the refusal when there is one.
- QString recognizeFrom(const QJsonObject& params,Error& refused) {
-  QString id;bool answered=false;operations->recognizeText(params,[&](Error error,QJsonObject result){refused=error;id=result["operationId"].toString();answered=true;});
-  return waitFor([&]{return answered;})?id:QString();
- }
  QJsonObject inspect(const QString& id) {QJsonObject record;operations->text().inspect(id,record);return record;}
  bool ended(const QString& id) {const auto state=inspect(id)["state"].toString();return state=="completed"||state=="failed"||state=="cancelled";}
 };

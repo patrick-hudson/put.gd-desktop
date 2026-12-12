@@ -1,6 +1,8 @@
 #include "record/ClipExporter.h"
 #include "record/Poster.h"
-#include <QtTest>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTest>
 #include <algorithm>
 extern "C" {
 #include <libavcodec/avcodec.h>

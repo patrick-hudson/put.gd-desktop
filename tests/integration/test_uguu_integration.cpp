@@ -1,19 +1,14 @@
 // Uguu: the production provider and putgd-uguu-worker against the scripted loopback Uguu
-// server, and an upload through the real operation and History services. Synthetic payloads
-// only; nothing here reaches a real server.
-#include "fixtures/U2Fixtures.h"
+// server. Synthetic payloads only.
+#include "fixtures/FileHostUpload.h"
 #include "fixtures/HttpControl.h"
 #include "fixtures/Waits.h"
 #include "storage/uguu/UguuProvider.h"
-#include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
-#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
-#include <QUrl>
-#include <QUuid>
 using namespace putgd;
 using namespace putgd::test;
 namespace {
@@ -46,37 +41,8 @@ public:
     void rules(std::initializer_list<QJsonObject> list) { QJsonArray out; for (const auto& rule : list) out.append(rule); control("/__rules", {{"rules", out}}, true); }
     QJsonObject state() { return control("/__state"); }
     QJsonArray uploads() { return state()["uploads"].toArray(); }
-    Artifact artifact(const QString& name, const QByteArray& bytes, const QString& mime = "image/png") {
-        Artifact out;
-        out.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        out.path = fixture(directory.path(), out.id, bytes);
-        out.name = name;
-        out.mime = mime;
-        out.category = mime.startsWith("image/") ? "images" : "files";
-        out.bytes = bytes.size();
-        out.sha256 = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
-        return out;
-    }
-    UploadResult upload(const Artifact& artifact, const Destination& target) {
-        NameCheck check;
-        uguu.checkName(target, artifact.name, [&](NameCheck result) { check = result; });
-        if (check.status != "absent") return {"failed", {}, check.error};
-        UploadRequest request{target, artifact, artifact.name, "publication-" + artifact.id, "absent", check.objectReference, check.concurrencyToken, {}};
-        UploadResult out;
-        uguu.upload(request, [&](UploadResult result) { out = result; });
-        return out;
-    }
-    QPair<int, QByteArray> fetch(const QString& link) {
-        const QUrl url(link);
-        QTcpSocket socket;
-        socket.connectToHost(url.host(), quint16(url.port()));
-        if (!socket.waitForConnected(5000)) return {0, {}};
-        socket.write("GET " + url.toEncoded(QUrl::RemoveScheme | QUrl::RemoveAuthority) + " HTTP/1.1\r\nHost: " + url.authority().toUtf8() + "\r\nConnection: close\r\n\r\n");
-        QByteArray response;
-        while (socket.waitForReadyRead(3000)) response += socket.readAll();
-        response += socket.readAll();
-        const auto boundary = response.indexOf("\r\n\r\n");
-        return {response.mid(9, 3).toInt(), boundary < 0 ? QByteArray() : response.mid(boundary + 4)};
+    UploadResult upload(const QString& name, const QByteArray& bytes, const Destination& target) {
+        return uploadPng(uguu, directory, name, bytes, target);
     }
     QPair<QJsonObject, Error> test(const Destination& target) {
         QJsonObject result;
@@ -88,32 +54,6 @@ public:
 }
 class UguuIntegrationTest : public QObject {
     Q_OBJECT
-    static QJsonObject configuration(UguuFixture& f) {
-        auto doc = putgd::test::configuration(f.directory.path());
-        auto naming = doc["naming"].toObject();
-        naming["mode"] = "original";
-        doc["naming"] = naming;
-        doc["profiles"] = QJsonArray{QJsonObject{{"id", "fixture-profile"}, {"label", "Uguu"}, {"provider", uguu::providerId},
-                                                 {"settings", f.settings()}, {"credentials", QJsonObject{{"mode", "session"}, {"reference", QJsonValue::Null}}}}};
-        auto actions = doc["actions"].toObject();
-        for (const auto& key : Settings::actionNames()) {
-            auto action = actions[key].toObject();
-            action["profileId"] = "fixture-profile";
-            actions[key] = action;
-        }
-        doc["actions"] = actions;
-        return doc;
-    }
-    static Operation waitOperation(OperationService& operations, const QString& id) {
-        Operation result;
-        const bool terminal = waitFor([&] {
-            HistoryStore store(operations.databasePath());
-            result = store.operation(id);
-            return QStringList{"completed", "partial", "failed", "cancelled"}.contains(result.stateName());
-        }, 20000);
-        if (!terminal) QTest::qFail("Operation did not reach a terminal state", __FILE__, __LINE__);
-        return result;
-    }
 private slots:
     void untrustedRepliesAreNeverRecordedAsLinks_data() {
         QTest::addColumn<QString>("body");
@@ -130,7 +70,7 @@ private slots:
         QFETCH(QString, body);
         UguuFixture f;
         f.rules({{{"call", "upload"}, {"status", 200}, {"body", body}, {"store", true}}});
-        const auto result = f.upload(f.artifact("a.png", "png bytes"), f.destination());
+        const auto result = f.upload("a.png", "png bytes", f.destination());
         QCOMPARE(result.status, QString("unknown"));
         QCOMPARE(result.error.code, QString("uguu_response_unusable"));
         QVERIFY(result.receipt.directUrl.isEmpty());
@@ -139,34 +79,34 @@ private slots:
     void aLostReplyIsUnknownAndUguusOwnRefusalIsAFailure() {
         UguuFixture f;
         f.rules({{{"call", "upload"}, {"store", true}, {"drop", true}}});
-        auto result = f.upload(f.artifact("a.png", "png"), f.destination());
+        auto result = f.upload("a.png", "png", f.destination());
         QCOMPARE(result.status, QString("unknown"));
         QCOMPARE(result.error.code, QString("uguu_outcome_unknown"));
         // Uguu answers its rate limit with a 500 and its own JSON: refused, nothing stored.
         f.rules({{{"call", "upload"}, {"status", 500}, {"body", "{\"success\":false,\"errorcode\":500,\"description\":\"Rate limit, please wait 60 seconds before uploading again.\"}"}}});
-        result = f.upload(f.artifact("b.png", "png"), f.destination());
+        result = f.upload("b.png", "png", f.destination());
         QCOMPARE(result.status, QString("failed"));
         QCOMPARE(result.error.code, QString("uguu_rate_limited"));
         QVERIFY(result.error.message.contains("Rate limit, please wait 60 seconds"));
         // Uguu also answers in that JSON after it stored the file ("Failed to change file
         // permissions", HTTP 500): the outcome is unknown, never a plain failure.
         f.rules({{{"call", "upload"}, {"status", 500}, {"store", true}, {"body", "{\"success\":false,\"errorcode\":500,\"description\":\"Failed to change file permissions.\"}"}}});
-        result = f.upload(f.artifact("p.png", "png"), f.destination());
+        result = f.upload("p.png", "png", f.destination());
         QCOMPARE(result.status, QString("unknown"));
         QCOMPARE(result.error.code, QString("uguu_outcome_unknown"));
         QVERIFY(result.error.message.contains("Failed to change file permissions"));
         // A proxy's own "Rate limit" page is not Uguu's refusal: unknown too.
         f.rules({{{"call", "upload"}, {"status", 502}, {"store", true}, {"body", "Rate limit exceeded at the proxy"}, {"contentType", "text/plain"}}});
-        result = f.upload(f.artifact("q.png", "png"), f.destination());
+        result = f.upload("q.png", "png", f.destination());
         QCOMPARE(result.status, QString("unknown"));
         // A gateway that gave up says nothing about what was stored.
         f.rules({{{"call", "upload"}, {"status", 502}, {"body", "<html>Bad Gateway</html>"}, {"contentType", "text/html"}}});
-        result = f.upload(f.artifact("c.png", "png"), f.destination());
+        result = f.upload("c.png", "png", f.destination());
         QCOMPARE(result.status, QString("unknown"));
         // A redirect is never followed. Once the whole file was sent, it says nothing about what
         // the server kept, so the upload is unknown.
         f.rules({{{"call", "upload"}, {"status", 301}, {"body", ""}, {"store", true}}});
-        result = f.upload(f.artifact("d.png", "png"), f.destination());
+        result = f.upload("d.png", "png", f.destination());
         QCOMPARE(result.status, QString("unknown"));
         QCOMPARE(result.error.code, QString("uguu_redirected"));
         QVERIFY(result.receipt.directUrl.isEmpty());

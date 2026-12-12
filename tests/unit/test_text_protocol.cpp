@@ -6,7 +6,7 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QFile>
-#include <QtTest>
+#include <QTest>
 #include <functional>
 
 using namespace putgd;

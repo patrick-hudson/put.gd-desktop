@@ -1,6 +1,8 @@
 #include "storage/gdrive/GDriveCommon.h"
 #include <QJsonDocument>
-#include <QtTest>
+#include <QJsonObject>
+#include <QTest>
+#include <QUrl>
 
 using namespace putgd;
 using namespace putgd::gdrive;

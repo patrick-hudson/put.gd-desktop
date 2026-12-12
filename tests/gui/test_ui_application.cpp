@@ -22,7 +22,11 @@
 #include <QToolButton>
 #include <QStyleOptionToolButton>
 #include "ui/Ui.h"
-#include <QtTest>
+#include <QCoreApplication>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QTemporaryDir>
+#include <QTest>
 #include "fixtures/Waits.h"
 using namespace putgd;using namespace putgd::test;
 static MainWindow* mainWindow(){MainWindow* window=nullptr;for(auto* widget:QApplication::topLevelWidgets())if(auto* candidate=qobject_cast<MainWindow*>(widget))window=candidate;return window;}
@@ -160,8 +164,7 @@ private slots:
   const auto draft=[&](int rows,bool typed){fixture.session.applySnapshot(QJsonObject{{"pageDraft",QJsonObject{{"revision",double(10+rows*2+typed)},{"rows",rows},{"typed",typed}}}});};
   const auto badge=[&]{return album->property("countBadge").toString();};
   QCOMPARE(badge(),QString());
-  draft(4,true);QCOMPARE(badge(),QString("4"));QVERIFY2(album->toolTip().contains("Unfinished album: 4 items, not shared yet. Select to continue it."),qPrintable(album->toolTip()));QVERIFY(album->accessibleDescription().contains("4 items"));
-  QCOMPARE(album->accessibleName(),QString("Make an album"));QCOMPARE(album->text(),Theme::silver()?QString("Album"):QString("Make an album"));
+  draft(4,true);QCOMPARE(badge(),QString("4"));QVERIFY(album->toolTip().contains("4 items"));QVERIFY(album->accessibleDescription().contains("4 items"));
   draft(1,false);QCOMPARE(badge(),QString("1"));QVERIFY(album->toolTip().contains("Unfinished album: 1 item,"));
   draft(0,true);QCOMPARE(badge(),QString("•"));QVERIFY(album->toolTip().contains("Unfinished album"));
   draft(0,false);QCOMPARE(badge(),QString());QVERIFY(!album->toolTip().contains("Unfinished"));

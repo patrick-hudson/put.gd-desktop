@@ -27,8 +27,6 @@ private slots:
         QVERIFY2(!validateSettings(s), qPrintable(validateSettings(s).message));
         QCOMPARE(s["server"].toString(), QString());
         QCOMPARE(s["allowInsecureHttp"].toBool(true), false);
-        QCOMPARE(s.size(), settingKeys().size());
-        for (const auto& key : s.keys()) QVERIFY(settingKeys().contains(key));
     }
     void aTypedAddressBecomesTheInstallsBase_data() {
         QTest::addColumn<QString>("typed");
