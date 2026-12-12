@@ -12,6 +12,8 @@
 #include <QMimeDatabase>
 #include <QImageReader>
 #include "ImageFormat.h"
+#include "PreviewSize.h"
+#include "PreviewImage.h"
 #include "ImageJob.h"
 #include "PosterJob.h"
 #include <QRegularExpression>
@@ -85,7 +87,8 @@ void ArtifactStore::clearPreviews() {
  QDir cache(root_+"/../previews");
  for(const auto& name:cache.entryList(QDir::Files))if(name.endsWith(".png")&&!QUuid(name.chopped(4)).isNull())QFile::remove(cache.filePath(name));
 }
-QString ArtifactStore::preview(const Artifact& artifact,qint64 budget,qint64 maxPixels) {
+QString ArtifactStore::preview(const Artifact& artifact,qint64 budget,qint64 maxPixels,bool highResolution) {
+ const auto entryLimit=qMin(budget,preview::maxBytes);
  if(budget<=0||artifact.category!="images")return {};
  // UUID spool files have no suffix. Hint only a signature-proven PNG; keep
  // content detection for other formats, including inaccurate MIME metadata.
@@ -104,13 +107,16 @@ QString ArtifactStore::preview(const Artifact& artifact,qint64 budget,qint64 max
   if(!hint.isEmpty())reader.setAutoDetectImageFormat(false);
   const auto size=reader.size();
   if(!size.isValid()||qint64(size.width())*size.height()>maxPixels)return {};
-  reader.setScaledSize(size.scaled(256,256,Qt::KeepAspectRatio));auto image=reader.read();if(image.isNull())return {};
-  image=image.scaled(256,256,Qt::KeepAspectRatio,Qt::SmoothTransformation);QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);if(!image.save(&buffer,"PNG")||png.size()>budget)return {};
+  const auto target=preview::target(size,highResolution?preview::highEdge:preview::lowEdge);
+  if(target!=size)reader.setScaledSize(target);
+  auto image=reader.read();if(image.isNull())return {};
+  if(image.size()!=target)image=image.scaled(target,Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
+  QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);QImageWriter writer(&buffer,"png");if(!preview::writePixels(writer,image)||png.size()>entryLimit)return {};
  }else{
   // Generic codecs may render text (SVG), which requires GUI font services.
   // The transient job preserves content sniffing without adding those services
   // or plugin caches to a Core resident. Retained upload bytes are unchanged.
-  input.close();Error error;png=ImageJob().preview(artifact.path,maxPixels,budget,error);if(error||png.isEmpty())return {};
+  input.close();Error error;png=ImageJob().preview(artifact.path,maxPixels,entryLimit,error,highResolution);if(error||png.isEmpty())return {};
  }
  return cache(artifact.id,png,budget);
 }

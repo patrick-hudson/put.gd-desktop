@@ -64,7 +64,7 @@ protected:
             auto size = image_.size();
             if (size.width() > room.width() || size.height() > room.height())
                 size.scale(room.size(), Qt::KeepAspectRatio);
-            QRect frame(QPoint(), size);
+            QRect frame(QPoint(), size.expandedTo(QSize(1, 1)));
             frame.moveCenter(room.center());
             painter.setRenderHint(QPainter::SmoothPixmapTransform);
             painter.drawImage(frame, image_);
@@ -110,7 +110,7 @@ public:
             p->save();
             p->setClipPath(Ui::roundedClip(p, picture, 3));
             p->setRenderHint(QPainter::SmoothPixmapTransform);
-            QRect dest(QPoint(), image.size().scaled(picture.size(), Qt::KeepAspectRatio));
+            QRect dest(QPoint(), image.size().scaled(picture.size(), Qt::KeepAspectRatio).expandedTo(QSize(1, 1)));
             dest.moveCenter(picture.center());
             p->drawImage(dest, image);
             p->restore();

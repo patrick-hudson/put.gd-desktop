@@ -5645,6 +5645,26 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Appearance"
 context = "User text from src/ui/SettingsWindow.cpp."
 
+[settings.settings_window.history_previews]
+text = "History previews"
+context = "Capture settings for cached image previews."
+
+[settings.settings_window.history_preview_hint]
+text = "High keeps more detail on this device, even without a local copy. Larger previews fill the cache sooner. Applies to new previews only."
+context = "Explains the privacy and storage tradeoff of History preview quality."
+
+[settings.settings_window.preview_quality]
+text = "Image quality"
+context = "Resolution of new History previews, independent of upload quality."
+
+[settings.settings_window.preview_low]
+text = "Low · 256 px"
+context = "Maximum length of the longer side of a compact preview."
+
+[settings.settings_window.preview_high]
+text = "High · 1280 px"
+context = "Maximum length of the longer side of a detailed preview."
+
 [settings.settings_window.capture_delay]
 text = "Capture delay"
 context = "User text from src/ui/SettingsWindow.cpp."

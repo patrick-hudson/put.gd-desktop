@@ -1366,6 +1366,10 @@ context = "Message text from src/core/Settings.cpp."
 text = "Choose link, markdown or html for the copied link format."
 context = "Message text from src/core/Settings.cpp."
 
+[core.settings.choose_preview_quality]
+text = "Choose low or high for History image previews."
+context = "Validation of preferences.historyPreviewQuality."
+
 [core.settings.choose_main_capture]
 text = "Choose a supported action for the main capture button."
 context = "Validation of preferences.mainCaptureAction."

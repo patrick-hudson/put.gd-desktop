@@ -672,7 +672,7 @@ void PageComposer::renumber(){
   // A row widget reused for another item drops the old preview at once and shows the type glyph until its own arrives.
   else if(rowWidgets_[i]->setThumbnail({}),!thumbLoading_.contains(path)){
    thumbLoading_.insert(path);auto image=std::make_shared<QImage>();const int side=Ui::scaled(64)*2;
-   session_.background([path,image,side](Error&){QFileInfo file(path);if(!file.isFile()||file.size()>8*1024*1024)return QJsonObject{};QImageReader reader(path);preparePreviewReader(reader,path);const auto s=reader.size();if(!s.isValid()||qint64(s.width())*s.height()>16000000)return QJsonObject{};reader.setScaledSize(s.scaled(side,side,Qt::KeepAspectRatio));*image=reader.read();return QJsonObject{};},
+   session_.background([path,image,side](Error&){QFileInfo file(path);if(!file.isFile()||file.size()>8*1024*1024)return QJsonObject{};QImageReader reader(path);preparePreviewReader(reader,path);const auto s=reader.size();if(!s.isValid()||qint64(s.width())*s.height()>16000000)return QJsonObject{};reader.setScaledSize(s.scaled(side,side,Qt::KeepAspectRatio).expandedTo(QSize(1,1)));*image=reader.read();return QJsonObject{};},
     this,[this,path,image](Error,QJsonObject){thumbLoading_.remove(path);thumbs_.insert(path,*image);const auto list=rows_;for(int r=0;r<rowWidgets_.size()&&r<list.size();++r)if(list.at(r).toObject().value("previewPath").toString()==path)rowWidgets_[r]->setThumbnail(*image);});
   }
  }

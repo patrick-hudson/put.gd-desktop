@@ -1448,6 +1448,11 @@
           "default": "live",
           "description": "How region capture shows the screen while you drag. live keeps the desktop updating (an open menu must close first); screenshot_first captures every monitor before the selector opens and cuts the region from that frozen frame, so open menus are included. Recording region selection is always live. Omitted means live."
         },
+        "historyPreviewQuality": {
+          "enum": ["low", "high"],
+          "default": "high",
+          "description": "Long edge of new cached History image previews. Low uses 256 px and high allows up to 1280 px. Zero previewCacheBytes disables both."
+        },
         "captureDelaySeconds": {
           "enum": [0, 3, 5, 10],
           "default": 0,

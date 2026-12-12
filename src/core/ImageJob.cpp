@@ -1,4 +1,5 @@
 #include "ImageJob.h"
+#include "PreviewSize.h"
 #include "putgd/strings/core.h"
 #include "HelperFiles.h"
 #include "ImageFormat.h"
@@ -100,6 +101,7 @@ QByteArray ImageJob::run(const QString& task,const QByteArray* bytes,const QStri
  }
  if(!output.open(QIODevice::ReadWrite|QIODevice::NewOnly)||!output.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||!snapshot(output,outputIdentity)||!privateFile(outputIdentity,0600)||outputIdentity.st_size!=0){error=failure("image_job_io");return {};}
  if(stopped())return {};
+ const int previewEdge=preview::taskEdge(task);
  const auto nonce=QUuid::createUuid().toString(QUuid::WithoutBraces);
  auto request=envelope(nonce);request["build"]=build();request["task"]=task;
  request["input"]=task=="discover"?QJsonValue(QJsonValue::Null):QJsonValue(descriptor(inputPath,inputIdentity,inputHash));request["output"]=descriptor(outputPath,outputIdentity);
@@ -125,7 +127,7 @@ QByteArray ImageJob::run(const QString& task,const QByteArray* bytes,const QStri
     if(noted&&payload["note"]!="picture_missing"){protocolFailed=true;return;}
     if(payload.size()!=8+(noted?1:0)||!number(payload["bytes"],count)||count<1||count>outputBytes||hash.size()!=64||QByteArray::fromHex(hash.toLatin1()).toHex()!=hash.toLatin1()||!payload["width"].isDouble()||!payload["height"].isDouble()){protocolFailed=true;return;}
     const auto width=payload["width"].toInteger(),height=payload["height"].toInteger();
-    if(payload["width"].toDouble()!=width||payload["height"].toDouble()!=height||width<0||height<0||width>INT_MAX||height>INT_MAX||(task=="discover"?(width!=0||height!=0):(width<1||height<1||(task=="preview"?(width>256||height>256):width>maxPixels/height)))){protocolFailed=true;return;}
+    if(payload["width"].toDouble()!=width||payload["height"].toDouble()!=height||width<0||height<0||width>INT_MAX||height>INT_MAX||(task=="discover"?(width!=0||height!=0):(width<1||height<1||(previewEdge?(width>previewEdge||height>previewEdge):width>maxPixels/height)))){protocolFailed=true;return;}
    }
    result=true;reply=payload;if(control.send("checkpointAccepted",envelope(nonce)).isEmpty())protocolFailed=true;return;
   }
@@ -192,8 +194,8 @@ QImage ImageJob::decode(const QByteArray& input,const ResourceLimits& limits,Err
  if(image.sizeInBytes()>limits.imageBytes){error=failure("input_excessive");return {};}
  if(cancelled&&cancelled->load()){error=failure("cancelled");return {};}return image;
 }
-QByteArray ImageJob::preview(const QString& file,qint64 maxPixels,qint64 budget,Error& error,Cancel cancelled) const {
- return run("preview",nullptr,file,maxPixels,maximumInput,budget,error,cancelled);
+QByteArray ImageJob::preview(const QString& file,qint64 maxPixels,qint64 budget,Error& error,bool highResolution,Cancel cancelled) const {
+ return run(highResolution?"previewHigh":"preview",nullptr,file,maxPixels,maximumInput,qMin(budget,preview::maxBytes),error,cancelled);
 }
 QByteArray ImageJob::style(const QByteArray& png,const CaptureStyle& captureStyle,const ResourceLimits& limits,Error& error,QString* note,Cancel cancelled) const {
  if(note)note->clear();

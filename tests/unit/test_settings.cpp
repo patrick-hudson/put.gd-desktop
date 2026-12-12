@@ -104,6 +104,15 @@ private slots:
   const QJsonObject http{{"providerId","custom-http"},{"profileId","gone"},{"settings",QJsonObject{{"requestUrl","https://up.example.com/upload"}}}};
   QVERIFY(putgd::Settings::profileForDestination(http,{QJsonObject{{"id","z"},{"provider","custom-http"},{"settings",QJsonObject{{"requestUrl","https://up.example.com/upload"}}}}}).isEmpty());
  }
+    void historyPreviewQualityDefaultsToHigh() {
+        auto doc=putgd::Settings::developmentTemplate();
+        auto preferences=doc["preferences"].toObject();
+        preferences.remove("historyPreviewQuality");doc["preferences"]=preferences;
+        QVERIFY(putgd::Settings::fromValidated(doc).highResolutionPreviews);
+        preferences["historyPreviewQuality"]="unknown";doc["preferences"]=preferences;
+        const auto error=putgd::Settings::validate(doc,[](const QString&,const QJsonObject&){return putgd::Error{};});
+        QCOMPARE(error.details["path"].toString(),QString("/preferences/historyPreviewQuality"));
+    }
     void startupUnlockAndRecentColorPreferencesAreOptionalAndBounded() {
         auto doc=putgd::Settings::developmentTemplate();auto validator=[](const QString&,const QJsonObject&){return putgd::Error{};};
         QVERIFY(!putgd::Settings::validate(doc,validator));

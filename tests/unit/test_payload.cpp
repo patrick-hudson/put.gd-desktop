@@ -37,6 +37,32 @@ private slots:
   QCOMPARE(acquired.artifacts[0].sha256,QString::fromLatin1(QCryptographicHash::hash(image.encodedPng,QCryptographicHash::Sha256).toHex()));
   QCOMPARE(acquired.artifacts[0].mime,QString("image/png"));
  }
+ void highPreviewsRespectBothCodecPathsAndTheCacheLimit() {
+  QTemporaryDir dir;ArtifactStore store(dir.filePath("spool"));
+  Artifact artifact;artifact.id=QUuid::createUuid().toString(QUuid::WithoutBraces);
+  artifact.path=dir.filePath(artifact.id);artifact.category="images";
+  // The viewer limit applies to each file, not the whole cache.
+  QDir cache(dir.filePath("previews"));QVERIFY(cache.mkpath("."));
+  QFile older(cache.filePath(QUuid::createUuid().toString(QUuid::WithoutBraces)+".png"));
+  QVERIFY(older.open(QIODevice::WriteOnly));QVERIFY(older.resize(8*1024*1024));older.close();
+  for(const auto* format:{"PNG","BMP"}){
+   QImage image(1600,900,QImage::Format_RGB32);image.fill(Qt::darkCyan);
+   QVERIFY(image.save(artifact.path,format));
+   const auto path=store.preview(artifact,16*1024*1024,1600*900,true);
+   QVERIFY(older.exists());
+   QCOMPARE(QImage(path).size(),QSize(1280,720));
+   QVERIFY(store.preview(artifact,0,1600*900,true).isEmpty());
+   QVERIFY(store.preview(artifact,64,1600*900,true).isEmpty());
+   QVERIFY(store.preview(artifact,1024*1024,1600*900-1,true).isEmpty());
+   QCOMPARE(QImage(path).size(),QSize(1280,720));
+   auto small=image.copy(0,0,360,640);small.setText("Comment","synthetic source annotation");
+   QVERIFY(small.save(artifact.path,format));
+   if(QByteArray(format)=="PNG")QVERIFY(!QImage(artifact.path).textKeys().isEmpty());
+   const QImage cached(store.preview(artifact,16*1024*1024,360*640,true));
+   QCOMPARE(cached.size(),QSize(360,640));QVERIFY(cached.textKeys().isEmpty());
+   QCOMPARE(cached.pixelColor(0,0),small.pixelColor(0,0));
+  }
+ }
  void pngPreviewKeepsBoundsAndPixels() {
   QTemporaryDir d;ArtifactStore store(d.filePath("spool"));ClipboardPayload image;image.kind="image";
   image.image=QImage(512,256,QImage::Format_RGB32);image.image.fill(Qt::red);

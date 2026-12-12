@@ -66,7 +66,7 @@ public:
  Acquisition recover(const QString& operationId) const;
  void discardIncomplete();
  Error remove(const QString& operationId);
- QString preview(const Artifact&,qint64 budget,qint64 maximumPixels);
+ QString preview(const Artifact&,qint64 budget,qint64 maximumPixels,bool highResolution=false);
  // A video's poster frame (#112) in the same cache, budget and naming as image
  // previews. It decodes a whole process away and takes up to the job deadline,
  // so it runs after the operation ends, never on the upload or result path.
