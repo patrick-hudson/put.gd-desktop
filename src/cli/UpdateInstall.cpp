@@ -126,7 +126,8 @@ QJsonObject installUpdate(const update::Build& build,const InstallOptions& optio
  // The release's own list, over TLS from the release, is the authority.
  progress("verifying",{},0,0);
  QNetworkAccessManager network;
- const auto sumsUrl=update::releaseFileUrl(tag,"SHA256SUMS",error);if(error)return {};
+ const auto downloadUrl=check["downloadUrl"].toString();
+ const auto sumsUrl=update::releaseFileUrl(tag,"SHA256SUMS",error,downloadUrl);if(error)return {};
  Transfer sumsTransfer;const auto sums=fetch(network,sumsUrl,maximumSumsBytes,nullptr,nullptr,{},sumsTransfer);
  if(!sumsTransfer.ok){error={"update_sums_unavailable",putgd::strings::cli::update_install::cannot_read_the_releases_sha256sums(),transferDetails(sumsUrl,sumsTransfer)};return {};}
  // The release signer's signature over exactly these bytes, by the release's
@@ -240,7 +241,7 @@ QJsonObject installUpdate(const update::Build& build,const InstallOptions& optio
   QJsonArray attempts;QString lastFailure;
   // The mirror (CloudFront, no redirect) first; GitHub when it lacks the image or fails (#1765).
   for(const auto& source:{QString("mirror"),QString("release")}) {
-   Error urlError;const auto url=source=="release"?update::releaseFileUrl(tag,name,urlError):update::mirrorFileUrl(tag,name,urlError);
+   Error urlError;const auto url=source=="release"?update::releaseFileUrl(tag,name,urlError,downloadUrl):update::mirrorFileUrl(tag,name,urlError);
    if(urlError)continue;
    QFile file(part);
    if(!file.open(QIODevice::WriteOnly|QIODevice::Truncate)){clearStaging();error={"update_image_not_writable",putgd::strings::cli::update_install::cannot_write_the_download_beside(),{{"directory",image.directory}}};return {};}
