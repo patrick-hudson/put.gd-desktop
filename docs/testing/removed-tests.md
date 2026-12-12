@@ -14,6 +14,38 @@ acceptance evidence. Anything else had to justify the time it cost.
 The removals are accepted risk. A regression they let through gets fixed when it
 appears, and the fix decides whether a test comes back.
 
+## Fourth round
+
+[PR #2556](https://github.com/patrick-hudson/put.gd-desktop/pull/2556)
+cut compilation time by sharing the recording helper's session with the storage
+test, sharing review and export code with the tests and UI catalog, and building
+the update request code once for four tests. The helper still builds its own
+desktop overlays. The catalog and offscreen review share a separate overlay
+build without layer shell.
+
+The capture and advanced Settings cases moved into `gui_settings_general`,
+including the shortcut release check restored in #1426. They now share a test
+process and timeout. The two longer destination suites still run separately.
+Unused fixtures left by earlier cuts were removed, including the Proton session
+simulator and clipboard and cursor helpers.
+
+The suite no longer pins the exact wording of upload refusal lists, the
+three-destination abbreviation, expiry labels, dialog titles or some Settings
+labels. It also drops checks of Qt's internal label name, card ancestry and
+menu order, plus redundant theme and provider-default cases. A wording, layout
+or menu regression can now pass those tests. The suite still checks destructive
+dialog defaults, public-host disclosures, secret handling, saved routes,
+recording masks and exclusion of audio from cuts.
+
+On a quiet four-core Debian 13 builder with GCC 14.2 and Qt 6.8.2, the
+recording helper and tests, UI catalog, Settings suites and four update request
+tests rebuilt in 111.17 s, down from 249.76 s. Both runs used the dev preset
+with four jobs and warm prerequisites. Only the group's object files were
+removed before each run. The group went from 188 to 92 compiler commands.
+Their durations in the Ninja log summed to 931.51 s before and 365.90 s
+after. These timings cover that group only. The later Catbox test discovery
+fix was outside the measured group.
+
 ## Third round
 
 In December 2026 a third round cut low-signal suites, internal CI/script tests,

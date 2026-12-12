@@ -188,16 +188,17 @@ compositor certification.
 
 ### Settings GUI area suites
 
-The Settings GUI area suites are six test binaries, each with its own CTest entry: `gui_settings_general`,
-`gui_settings_capture`, `gui_settings_destinations`, `gui_settings_destination_drafts`,
-`gui_settings_credentials` and `gui_settings_advanced`. The destination edits are split
-in two so neither nears its 120 s budget on a 4-core runner (#2265). They keep only the guards against silent, costly
-faults: secrets kept out of the config, saved view state and credential hints;
-destination edits and routes kept apart when destinations are reordered or
-removed; opening Settings never rewriting the config; and a diagnostics package
-uploading only when asked. Shared fixtures live in `tests/gui/SettingsGuiFixture.h`.
-A seventh CTest entry, `gui_settings_responsive_large_text`, reruns the `gui_settings_general`
-binary's responsive layout check at 1.5x text. Run all seven with:
+Four CTest entries cover Settings. `gui_settings_general` includes capture,
+shortcut recording, retention and diagnostics. `gui_settings_credentials`
+checks credential handling. The two destination suites,
+`gui_settings_destinations` and `gui_settings_destination_drafts`, run
+separately to stay within their 120 s budgets on a four-core runner (#2265).
+
+The suites check that secrets stay out of the config, saved view state and
+credential hints, that edits and routes follow the right destination after a
+move or removal, that opening Settings leaves the config unchanged and that
+diagnostics upload only when requested. Shared fixtures live in
+`tests/gui/SettingsGuiFixture.h`. Run all four with
 
 ```sh
 ctest --preset dev -R '^gui_settings_'
