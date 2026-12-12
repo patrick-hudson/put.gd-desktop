@@ -59,15 +59,17 @@ def junit_results(path):
         name = case.get('name')
         status = case.get('status', 'run')
         failure = case.find('failure')
+        skipped = case.find('skipped')
         if failure is not None or status == 'fail':
             outcome = 'failed'
-        elif status in ('notrun', 'disabled') or case.find('skipped') is not None:
+        elif status in ('notrun', 'disabled') or skipped is not None:
             outcome = 'skipped'
         else:
             outcome = 'passed'
         output = case.findtext('system-out') or ''
         details = [match.group(0).rstrip() for match in FAILURE_LINE.finditer(output)][:24] if outcome == 'failed' else []
-        message = failure.get('message', '') if failure is not None else ''
+        reason = failure if failure is not None else skipped
+        message = reason.get('message', '') if reason is not None else ''
         sanitizer = [match.group(0).rstrip() for match in SANITIZER_LINE.finditer(output)][:8] if outcome == 'failed' else []
         results[name] = {'outcome': outcome, 'notRun': status == 'notrun', 'seconds': float(case.get('time') or 0),
                          'message': message, 'details': details, 'sanitizer': sanitizer}
@@ -106,8 +108,11 @@ def main(argv=None):
     failed = sorted(name for name, result in first.items() if result['outcome'] == 'failed')
     retryable = [] if args.no_retry else [name for name in failed if RETRY_LABEL in labels.get(name, [])]
     blocking = [name for name in failed if name not in retryable]
-    # Tests a failed fixture kept from running, rerun with it.
+    # CTest also marks deliberate skips 'notrun'. Exclude only its explicit skip
+    # reasons so a blocked or unexplained non-run still has to pass on retry.
     waiting = sorted(name for name, result in first.items() if retryable and result.get('notRun')
+                     and result['message'] != 'SKIP_REGULAR_EXPRESSION_MATCHED'
+                     and not result['message'].startswith('SKIP_RETURN_CODE=')
                      and RETRY_LABEL in labels.get(name, []))
 
     passes = [{'kind': 'first', 'command': first_command, 'exitCode': first_code, 'seconds': first_seconds}]
