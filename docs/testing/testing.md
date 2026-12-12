@@ -189,7 +189,9 @@ compositor certification.
 ### Settings GUI area suites
 
 Four CTest entries cover Settings. `gui_settings_general` includes capture,
-shortcut recording, retention and diagnostics. `gui_settings_credentials`
+shortcut recording, retention and diagnostics. Its History preview check
+verifies that changing quality leaves the cache budget unchanged and keeps
+local copies off. `gui_settings_credentials`
 checks credential handling. The two destination suites,
 `gui_settings_destinations` and `gui_settings_destination_drafts`, run
 separately to stay within their 120 s budgets on a four-core runner (#2265).
