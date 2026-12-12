@@ -84,7 +84,8 @@ void fitAnnotation(RecordingMask& mask, const QRect& box, const QSize& canvas) {
         fitText(mask, canvas);
     } else if (mask.kind == "step") {
         const int extent = box.width() != from.width() ? box.width() : box.height();
-        const int d = std::clamp(extent, editor::minimumStepPixels, editor::maximumStepPixels);
+        const int d = std::min({canvas.width(), canvas.height(),
+                                std::clamp(extent, editor::minimumStepPixels, editor::maximumStepPixels)});
         mask.rect.setSize(QSize(d, d));
         if (from.right() == box.right()) mask.rect.moveRight(box.right());
         if (from.bottom() == box.bottom()) mask.rect.moveBottom(box.bottom());

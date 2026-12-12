@@ -454,6 +454,7 @@ void FrameView::setMasks(const QList<RecordingMask>& masks, const QString& selec
     if (selected != selected_) commitNudge();
     maskNames_->observe(masks);
     masks_ = masks;
+    composite_ = {};  // Drawings other than the live overlay can also have changed.
     selected_ = selected;
     if (pending) for (auto& m : masks_) if (m.id == selected_) m = *pending;
     if (dragged) for (auto& m : masks_) if (m.id == dragId_) m = *dragged;
@@ -756,20 +757,14 @@ const QImage& FrameView::livePicture() {
     if (it == masks_.cend()) return frame_;
     const QImage& base = livePending() ? frame_ : uncovered_;
     auto mask = *it;
-    if (mask.annotation() || std::any_of(masks_.cbegin(), masks_.cend(), [](const auto& m) { return m.annotation(); })) {
-        // The decoded base excludes drawings. Composite them together, last,
-        // even when dragging a privacy cover underneath a highlighter.
-        composite_ = base.copy();
-        if (!mask.annotation()) paintCoverPreview(composite_, mask, source());
-        if (!livePending()) paintAnnotations(composite_, masks_, source(), timeUs_);
-        return composite_;
-    }
-    // R29: a blur strength still coalescing shows at once.
     if (liveStrength_) mask.strength = *liveStrength_;
-    const auto key = std::make_tuple(base.cacheKey(), mask.rect, mask.kind, mask.strength);
+    const auto key = std::make_tuple(base.cacheKey(), timeUs_, mask);
     if (!composite_.isNull() && compositeKey_ == key) return composite_;
     composite_ = base.copy();
-    paintCoverPreview(composite_, mask, source());
+    if (!mask.annotation()) paintCoverPreview(composite_, mask, source());
+    // Only the worker's uncovered base excludes all drawings. The pending
+    // frame already has them, including any translucent highlighter.
+    if (!livePending()) paintAnnotations(composite_, masks_, source(), timeUs_);
     compositeKey_ = key;
     return composite_;
 }

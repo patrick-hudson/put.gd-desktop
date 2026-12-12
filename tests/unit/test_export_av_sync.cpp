@@ -722,33 +722,6 @@ private slots:
         const auto writtenSixty = plainclip::write(sixty_, 60, 150);
         QVERIFY2(!writtenSixty, qPrintable(writtenSixty.message));
     }
-    // #1613: an edit with cuts exports exactly the kept footage, laid end to
-    // end on the clip's frame grid. The cut clip's bar names the clip frame each
-    // output frame shows, so the whole sequence is checked: no frame from a cut
-    // or the trim (nor its colour, nor a GIF palette built from it), none
-    // repeated or dropped at a seam, one constant frame step, flashes and their
-    // bursts at their output times, and a cover over cut A drawn on both sides
-    // of it and nowhere else while a cover inside the cut draws nothing.
-    // #1613: a kept span that starts inside a long frame gap (more than one
-    // floor interval, 1/15 s, before its first frame) starts at its start, on
-    // the frame on screen there, with the audio from that instant: the
-    // narration over a still slide is kept and stays in sync, at the trim start
-    // and at a seam after a cut alike. A span starting less than a floor
-    // interval before a frame still starts on that frame. The mirror at a span's
-    // end: a trim end or cut start inside the gap ends the span there exactly,
-    // so nothing after it (no audio, no frame) leaks into the output. A cover
-    // across the gap is drawn where the same map puts it, held frames included.
-    // #1635: a cover applies to an output frame while it is active at that
-    // frame's output time (mapped back through the kept spans) or at the source
-    // time of the picture the frame shows. Three ways a frame gap broke that: a
-    // cover wholly inside the gap met no frame, so the still picture played
-    // uncovered under it; a cover inside a cut over the frame a later span opens
-    // on (held across the seam) was dropped with the cut; and a cover ending in
-    // the gap uncovered the still picture it had covered. A frame is covered
-    // for its whole display interval: one whose interval overlaps the cover is
-    // covered even when the cover starts after the frame's tick, since the
-    // file presents it a little late (a 15 fps GIF shows its second frame at
-    // 70 ms, not 66.7 ms).
     void annotationsAfterPrivacy_data() {
         QTest::addColumn<QString>("format");
         for (const char* fmt : {"mp4", "webm", "gif"}) QTest::newRow(fmt) << QString::fromLatin1(fmt);
@@ -805,6 +778,33 @@ private slots:
         }
         QVERIFY(marked > 5 && black > 5);
     }
+    // #1613: an edit with cuts exports exactly the kept footage, laid end to
+    // end on the clip's frame grid. The cut clip's bar names the clip frame each
+    // output frame shows, so the whole sequence is checked: no frame from a cut
+    // or the trim (nor its colour, nor a GIF palette built from it), none
+    // repeated or dropped at a seam, one constant frame step, flashes and their
+    // bursts at their output times, and a cover over cut A drawn on both sides
+    // of it and nowhere else while a cover inside the cut draws nothing.
+    // #1613: a kept span that starts inside a long frame gap (more than one
+    // floor interval, 1/15 s, before its first frame) starts at its start, on
+    // the frame on screen there, with the audio from that instant: the
+    // narration over a still slide is kept and stays in sync, at the trim start
+    // and at a seam after a cut alike. A span starting less than a floor
+    // interval before a frame still starts on that frame. The mirror at a span's
+    // end: a trim end or cut start inside the gap ends the span there exactly,
+    // so nothing after it (no audio, no frame) leaks into the output. A cover
+    // across the gap is drawn where the same map puts it, held frames included.
+    // #1635: a cover applies to an output frame while it is active at that
+    // frame's output time (mapped back through the kept spans) or at the source
+    // time of the picture the frame shows. Three ways a frame gap broke that: a
+    // cover wholly inside the gap met no frame, so the still picture played
+    // uncovered under it; a cover inside a cut over the frame a later span opens
+    // on (held across the seam) was dropped with the cut; and a cover ending in
+    // the gap uncovered the still picture it had covered. A frame is covered
+    // for its whole display interval: one whose interval overlaps the cover is
+    // covered even when the cover starts after the frame's tick, since the
+    // file presents it a little late (a 15 fps GIF shows its second frame at
+    // 70 ms, not 66.7 ms).
     void coversFollowTheShownPicture_data() {
         QTest::addColumn<QString>("format");
         QTest::addColumn<qint64>("trimStart");

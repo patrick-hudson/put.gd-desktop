@@ -228,7 +228,7 @@ private:
     QString liveId_, uncoveredId_;
     QImage uncovered_, composite_;
     qint64 uncoveredUs_ = -1;
-    std::tuple<qint64, QRect, QString, int> compositeKey_;
+    std::tuple<qint64, qint64, RecordingMask> compositeKey_;
     std::optional<int> liveStrength_;
     QString linkedHover_;
     QImage fading_;

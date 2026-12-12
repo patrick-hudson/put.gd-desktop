@@ -1,6 +1,7 @@
 #include "ReviewWindowFixture.h"
 #include "fixtures/GopClip.h"
 #include "record/ClipExporter.h"
+#include "record/Annotation.h"
 #include "record/ReviewPanel.h"
 #include "ui/Ui.h"
 #include "ui/FileDialog.h"
@@ -86,6 +87,55 @@ private slots:
         QVERIFY(apply({{"op", "updateMask"}, {"maskId", edit.masks.last().id}, {"mask", step}}));
         QCOMPARE(edit.toJson(), before);
         QCOMPARE(history.undo.size(), 3);
+    }
+    void liveBlurUnderDrawing() {
+        FrameView view;
+        view.resize(640, 360);
+        QImage image(320, 180, QImage::Format_RGB32);
+        image.fill(Qt::black);
+        QPainter painter(&image);
+        painter.fillRect(160, 0, 160, 180, Qt::white);
+        painter.end();
+        view.setCanvas(image.size());
+        view.setFrame(image, 0);
+        RecordingMask blur{"blur", "blur", QRect(50, 30, 220, 120), 0, duration};
+        RecordingMask highlight{"wash", "highlighter", blur.rect, 0, duration};
+        highlight.mark.color = "#ff0000";
+        view.setMasks({highlight, blur}, blur.id);
+        view.previewStrength(blur.id, 2);
+        view.setUncovered(blur.id, image, 0);
+        const auto weak = view.grab().toImage();
+        view.previewStrength(blur.id, 48);
+        const auto strong = view.grab().toImage();
+        QVERIFY(weak != strong);
+        QCOMPARE(view.grab().toImage(), strong);
+        const auto center = view.imageRect().center();
+        const auto color = strong.pixelColor(center);
+        QVERIFY(color.red() > color.green());
+    }
+    void annotationGeometryAndVisibility() {
+        const QSize canvas(180, 80);
+        for (const auto& kind : recording::annotationKinds()) {
+            RecordingMask mark{"drawing", kind, QRect(25, 15, 40, 40), 100, 200};
+            mark.mark.color = "#ff0000";
+            mark.mark.size = kind == "text" ? 24 : 4;
+            mark.mark.text = "Label";
+            mark.mark.number = 1;
+            if (mark.twoPoint() || kind == "pen") mark.mark.points = {mark.rect.bottomLeft(), mark.rect.topRight()};
+            QImage blank(canvas, QImage::Format_RGB32);
+            blank.fill(Qt::black);
+            auto frame = blank;
+            paintAnnotations(frame, {mark}, canvas, 99);
+            QCOMPARE(frame, blank);
+            paintAnnotations(frame, {mark}, canvas, 200);
+            QCOMPARE(frame, blank);
+            paintAnnotations(frame, {mark}, canvas, 100);
+            QVERIFY2(frame != blank, qPrintable(kind));
+            fitAnnotation(mark, QRect(0, 0, 160, 60), canvas);
+            QVERIFY(blank.rect().contains(mark.rect));
+            if (kind == "step") QCOMPARE(mark.rect.size(), QSize(80, 80));
+            if (mark.twoPoint()) QCOMPARE(mark.mark.points.last(), QPoint(159, 0));
+        }
     }
     void stickyDrawingTools() {
         ReviewWindow window(options(), config());
