@@ -188,16 +188,19 @@ compositor certification.
 
 ### Settings GUI area suites
 
-The Settings GUI area suites are six test binaries, each with its own CTest entry: `gui_settings_general`,
-`gui_settings_capture`, `gui_settings_destinations`, `gui_settings_destination_drafts`,
-`gui_settings_credentials` and `gui_settings_advanced`. The destination edits are split
-in two so neither nears its 120 s budget on a 4-core runner (#2265). They keep only the guards against silent, costly
-faults: secrets kept out of the config, saved view state and credential hints;
-destination edits and routes kept apart when destinations are reordered or
-removed; opening Settings never rewriting the config; and a diagnostics package
-uploading only when asked. Shared fixtures live in `tests/gui/SettingsGuiFixture.h`.
-A seventh CTest entry, `gui_settings_responsive_large_text`, reruns the `gui_settings_general`
-binary's responsive layout check at 1.5x text. Run all seven with:
+Four CTest entries cover Settings. `gui_settings_general` includes capture,
+shortcut recording, retention and diagnostics. Its History preview check
+verifies that changing quality leaves the cache budget unchanged and keeps
+local copies off. `gui_settings_credentials`
+checks credential handling. The two destination suites,
+`gui_settings_destinations` and `gui_settings_destination_drafts`, run
+separately to stay within their 120 s budgets on a four-core runner (#2265).
+
+The suites check that secrets stay out of the config, saved view state and
+credential hints, that edits and routes follow the right destination after a
+move or removal, that opening Settings leaves the config unchanged and that
+diagnostics upload only when requested. Shared fixtures live in
+`tests/gui/SettingsGuiFixture.h`. Run all four with
 
 ```sh
 ctest --preset dev -R '^gui_settings_'
@@ -391,25 +394,19 @@ upload to Catbox could not be deleted.
 
 - `catbox_rules` (`tests/unit/test_catbox_rules.cpp`, unit, no network or files): default
   settings, refusing any `apiUrl` but the service's own or a literal loopback fixture, expiry
-  words, the userhash's form and `namedCredentials`, file names taken from links, quoted reply
+  duration, the userhash's form and `namedCredentials`, file names taken from links, quoted reply
   text kept to one short line, and the file rules (`refusedTypes`, `doc*`, the `gif` limit) by
   name and size.
 - `catbox_integration` (`tests/integration/test_catbox_integration.cpp`, integration, 180 s
   timeout): the production `CatboxProvider` and `putgd-catbox-worker` against the scripted
-  loopback fixture `tests/fixtures/catbox_server.py`, which plays both services. It covers an
-  anonymous upload that carries no userhash and can't be deleted, a userhash upload deleted from
-  History, a refused deletion, each Litterbox expiry sent and recorded, refused types and files
-  over the limit that never start a request, untrusted replies never recorded as links, the real
-  file host as the only one production accepts, a lost reply as unknown and a refusal as a
-  failure, the userhash never reaching a message or a link, a userhash destination with no
-  stored userhash never uploading anonymously, a Test connection that uploads nothing, neither
-  host offering albums or encrypted links, and `capabilities.album` turning off when no saved
-  destination can show an album.
+  loopback fixture `tests/fixtures/catbox_server.py`, which plays both services. The six tests
+  reject untrusted links, restrict production links to the real host, distinguish lost
+  replies from refusals, keep the userhash out of messages and links, refuse anonymous
+  fallback when a saved userhash is missing, and check that Test connection uploads nothing.
 - Settings GUI, catalog and MCP contracts: `catboxAndLitterboxFormsDiscloseAndKeepTheUserhashInside`
   in `gui_settings_destinations` (`tests/gui/test_settings_destinations.cpp`),
-  `addDestinationAndServiceMenusMatchSingleOrderedCatalog` in `gui_settings_destination_drafts`
-  (the **Public file hosts** group), the `settings-catbox`, `settings-catbox-userhash` and
-  `settings-litterbox` captures in `putgd-ui-catalog`, and MCP `drive_catbox_destination` schema
+  the `settings-catbox`, `settings-catbox-userhash` and `settings-litterbox` captures in
+  `putgd-ui-catalog`, and MCP `drive_catbox_destination` schema
   rejection checks in `tests/integration/test_mcp.py`.
 
 ### Destination limit suites
