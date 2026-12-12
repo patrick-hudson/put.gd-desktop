@@ -391,6 +391,7 @@ public:
  ProviderRegistry& providers() {return providers_;}
  // Shared services run SQL, encoding, and file/network work on workers. Each
  // finished worker arms the idle heap reclamation once the resident is ready.
+ // Shutdown suppresses replies and discards new work once the final drain begins.
  void background(std::function<QJsonObject(Error&)>,JsonReply);
  // A timed mutex, so a deletion can stop waiting for it when put.gd quits (#1602).
  std::shared_ptr<std::timed_mutex> objectLock(const Destination&,const QJsonObject&,const QString& candidate);
@@ -639,6 +640,7 @@ private:
  ProviderRegistry& providers_;
  SourceAdapter& source_;
  QList<QThread*> threads_;
+ bool workersClosed_=false;
  QQueue<Job> queue_;
  std::shared_ptr<std::atomic<qint64>> payloadBytes_=std::make_shared<std::atomic<qint64>>(0);
  QHash<QString,std::shared_ptr<std::atomic_bool>> active_;

@@ -295,9 +295,10 @@ private slots:
  // destination's reason, as a destination rule: nothing is read, no operation or History row starts.
  void captureWhereEncryptingCantWorkIsRefusedBeforeCapturing() {
   Fixture f({});f.provider->encryptUnavailable="Catbox serves HTML files as plain text, so an encrypted page can't open there.";
+  PUTGD_TRY_VERIFY(f.operations->ready());
+  HistoryService history(*f.operations);LocalServer server(*f.settings,*f.operations,history);QVERIFY(server.listen(f.dir.filePath("runtime")));
   for(const auto& check:{"untested","passed"}) {
-   f.checkState=check;PUTGD_TRY_VERIFY(f.operations->ready());
-   HistoryService history(*f.operations);LocalServer server(*f.settings,*f.operations,history);QVERIFY(server.listen(f.dir.filePath(QStringLiteral("runtime-")+check)));
+   f.checkState=check;
    for(const auto& action:{"region","window","desktop","edit"}) {
     auto answer=std::make_shared<std::pair<bool,Error>>();
     server.dispatch({{"schemaVersion",1},{"requestId","encrypt-capture"},{"session",server.socketPath()},{"method","action.invoke"},{"params",QJsonObject{{"action",action},{"encrypt",true}}}},[answer](Error e,QJsonObject){answer->first=true;answer->second=e;});

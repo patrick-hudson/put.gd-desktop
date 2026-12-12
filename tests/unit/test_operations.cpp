@@ -78,6 +78,19 @@ public:
 class OperationsTest:public QObject {
  Q_OBJECT
 private slots:
+ void shutdownDiscardsLateBackgroundWork(){
+  QTemporaryDir d;ProviderRegistry registry;registry.add("opaque",std::make_shared<OpaqueProvider>());
+  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});
+  QVERIFY(settings.save(configuration(d.path()),{}));Source source;
+  OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  operations.shutdown();
+  auto called=std::make_shared<std::atomic_bool>(false);
+  operations.background([called](Error&){called->store(true);return QJsonObject{};},
+                        [called](Error,QJsonObject){called->store(true);});
+  // Neither a worker nor a queued completion may retain the captures after shutdown.
+  QCOMPARE(called.use_count(),1L);
+  QVERIFY(!called->load());
+ }
  void recoverPreviewsOnlyWithConsentAndVerifiedBytes(){
   QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);
   SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});
