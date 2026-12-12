@@ -57,6 +57,7 @@ public:
 }
 class CatboxIntegrationTest : public QObject {
     Q_OBJECT
+private slots:
     void untrustedRepliesAreNeverRecordedAsLinks_data() {
         QTest::addColumn<QString>("body");
         QTest::newRow("another host") << QString("https://evil.example/abc123.png");
