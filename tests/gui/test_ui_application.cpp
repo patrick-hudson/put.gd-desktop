@@ -27,8 +27,12 @@ private slots:
  void traySuppliesNativePlasmaFrames(){
   const auto& t=Theme::trayTints(false);
   using G=IconArt::TrayGlyph;
-  const QList<IconArt::TrayIcon> states{{t.idle},{t.process,50},{t.idle,-1,1},{t.error,-2},
-    {t.upload,-1,0,G::Mark,true},{t.idle,-1,0,G::Turkey},{t.idle,-1,0,G::Tree}};
+  QList<IconArt::TrayIcon> states{{t.idle,-1,1},{t.idle,-1,2},{t.error,-2}};
+  for(auto glyph:{G::Mark,G::Turkey,G::Tree}){
+   states.append({t.idle,-1,0,glyph});
+   states.append({t.process,50,0,glyph});
+   states.append({t.upload,-1,0,glyph,true});
+  }
   for(const auto& state:states){
    const auto icon=Ui::trayIcon(state);
    for(int size:{22,24,48,72})QVERIFY(icon.availableSizes().contains(QSize(size,size)));
