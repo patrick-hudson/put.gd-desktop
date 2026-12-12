@@ -3,7 +3,10 @@
 #include "platform/wayland/RegionProtocol.h"
 #include <QCoreApplication>
 #include <QJsonDocument>
-#include <QtTest>
+#include <QJsonObject>
+#include <QPointer>
+#include <QProcess>
+#include <QTest>
 #include <chrono>
 #include <iostream>
 #include <limits>
@@ -13,7 +16,6 @@
 #include <csignal>
 #include <fcntl.h>
 #include <unistd.h>
-#include <QTemporaryFile>
 #include "fixtures/Waits.h"
 
 using namespace putgd;

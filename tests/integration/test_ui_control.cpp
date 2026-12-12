@@ -1,6 +1,7 @@
 #include "ipc/UiControl.h"
 #include <QJsonDocument>
-#include <QtTest>
+#include <QJsonObject>
+#include <QTest>
 #include <cstring>
 using namespace putgd;
 class Duplex final:public QIODevice {

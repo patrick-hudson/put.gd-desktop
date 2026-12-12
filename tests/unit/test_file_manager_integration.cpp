@@ -7,11 +7,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QProcess>
-#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QtEndian>
@@ -24,7 +20,6 @@ using namespace putgd;
 namespace {
 constexpr auto programMode=QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner|QFile::ReadGroup|QFile::ExeGroup|QFile::ReadOther|QFile::ExeOther;
 constexpr auto dataMode=QFile::ReadOwner|QFile::WriteOwner|QFile::ReadGroup|QFile::ReadOther;
-constexpr auto modeBits=programMode|QFile::WriteGroup|QFile::WriteOther;
 const QString script=QStringLiteral("Upload with put.gd");
 const QString encryptedScript=QStringLiteral("Upload encrypted with put.gd"); // #2119
 QByteArray readAll(const QString& path) {QFile file(path);return file.open(QIODevice::ReadOnly)?file.readAll():QByteArray{};}
@@ -33,7 +28,6 @@ void write(const QString& path,const QByteArray& bytes,QFile::Permissions mode=d
  QFile file(path);QVERIFY(file.open(QIODevice::WriteOnly|QIODevice::Truncate));file.write(bytes);file.close();
  QVERIFY(file.setPermissions(mode));
 }
-QFile::Permissions mode(const QString& path) {return QFileInfo(path).permissions()&modeBits;}
 using putgd::test::elfImage;
 const QByteArray updateInformation="zsync|https://app.put.gd/dl/nightly/appimage.zsync";
 // A package's menu file as the DEB/RPM installs it, byte for byte (#2132).
@@ -91,10 +85,6 @@ struct Fixture {
   write(data.filePath(sibling),packaged(sibling));
  }
  void installCosmic() const {write(QDir(context.dataDirs[0]).filePath("applications/com.system76.CosmicFiles.desktop"),"[Desktop Entry]\n");}
- // A plugin as the package installs it: since #2119 it offers both items, PutgdMenu::Upload and
- // PutgdMenu::UploadEncrypted (menu-provider.c); one from before offers only the first (#2138 L3).
- void installPlugin(const QString& relative,const QString& name) const {write(QDir(context.libraryDirs[0]).filePath(relative+"/"+name),QByteArray("\x7f""ELF")+'\0'+"PutgdMenu::Upload"+'\0'+"PutgdMenu::UploadEncrypted"+'\0');}
- void installOlderPlugin(const QString& relative,const QString& name) const {write(QDir(context.libraryDirs[0]).filePath(relative+"/"+name),QByteArray("\x7f""ELF")+'\0'+"PutgdMenu::Upload"+'\0');}
  int run(const QString& file,const QStringList& arguments,const QString& workingDirectory={},const QHash<QString,QString>& environment={}) const {
   QProcess process;auto env=QProcessEnvironment::systemEnvironment();
   env.insert("PATH",context.searchPath+":/usr/bin:/bin");env.remove("CAJA_SCRIPT_SELECTED_URIS");

@@ -8,7 +8,10 @@
 #include "ui/EditorWindow.h"
 #include "ui/QuickRedactRunner.h"
 #include <QJsonDocument>
-#include <QtTest>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QTest>
+#include <QThread>
 #include <atomic>
 #include <QSemaphore>
 #include <QScopeGuard>

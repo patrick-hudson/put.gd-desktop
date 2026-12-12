@@ -1,23 +1,15 @@
-#include <QJsonArray>
 #include "SettingsGuiFixture.h"
+#include "storage/s3/S3Provider.h"
+#include "ui/ViewState.h"
 #include "ui/EncryptedLinksPanel.h"
 #include "app/DestinationStatus.h"
 #include "app/SetupService.h"
 #include "core/DestinationCheck.h"
 #include <QFormLayout>
 #include <QHBoxLayout>
-#include <QLineEdit>
-#include <QComboBox>
-#include <QLabel>
-#include <QPushButton>
-#include <QSignalSpy>
-#include <QStandardItemModel>
-#include <QVBoxLayout>
-#include <QScrollArea>
-#include <QScrollBar>
 // Secrets typed, stored or revealed in Settings never reach the configuration,
 // saved view state, a credential hint reply or another destination.
-class SettingsGui:public SettingsGuiFixture {
+class SettingsGui:public QObject {
  Q_OBJECT
 private slots:
  void destinationsUseFriendlyEnumsAndKeepCredentialsOutOfConfigAndCheckpoint(){
@@ -83,20 +75,6 @@ private slots:
   auto* field=window.findChild<QLineEdit*>("encryptedLinksPassphrase");QVERIFY(field);field->setText("typed but never saved");
   window.settings()->close();QVERIFY(field->text().isEmpty());
  }
- // #2118: until Test upload and link passed the encrypted-page check, the card says beside the
- // choice what On needs and why, and offers the test there; a destination whose uploads already
- // worked (one set up before the check existed) is told it needs one more test. On comes in place
- // once the check passes.
- // #2145: the panel says whether Settings shows the card: not where the destination's type or
- // settings can never encrypt, whatever its check says, and On is refused with the reason.
- // #2145: in the window there is no Encrypted links card, and encryptedLinks:<id> lands on the
- // destination itself, where it can never encrypt; on SFTP the card comes and goes with the Link
- // address as it is typed.
- // #2118: in the window, the card follows the resident's check: untested until a check passes,
- // changed once the connection differs from the one checked, and its Test button is the
- // destination's own test.
- // #2118: the tray's encryptedLinks:<id> opens a window that isn't on screen yet; once it is shown
- // and laid out, the card and its Test upload and link are in view and the button has the focus.
  // #2118: ui.encryptedLinks test answers once the resident accepted the test, and for the
  // destination it was asked about, even when another is shown by then.
  void encryptedLinksTestAnswersForTheDestinationAsked(){

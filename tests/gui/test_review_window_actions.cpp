@@ -1,4 +1,3 @@
-#include "ReviewWindowFixture.h"
 #include "fixtures/GopClip.h"
 #include "record/ClipExporter.h"
 #include "record/Annotation.h"
@@ -6,21 +5,80 @@
 #include "ui/Ui.h"
 #include "ui/FileDialog.h"
 #include "record/Filmstrip.h"
-#include <limits>
-#include <atomic>
-#include <QThread>
+#include "record/FilmstripTimeline.h"
+#include "record/Overlays.h"
+#include "record/ReviewWindow.h"
+#include "ui/Fonts.h"
+#include "ui/Theme.h"
+#include "fixtures/Waits.h"
+#include <QAction>
+#include <QApplication>
+#include <QFileDialog>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPointer>
+#include <QPushButton>
+#include <QSet>
+#include <QShortcut>
+#include <QSpinBox>
+#include <QTemporaryDir>
+#include <QScopeGuard>
+#include <QSignalSpy>
+#include <QToolButton>
 #include <QToolTip>
+#include <optional>
+
+using namespace putgd;
+using namespace putgd::record;
 
 namespace {
+constexpr qint64 duration = 12000000;
+ReviewWindow::Options options() {
+    ReviewWindow::Options o;
+    o.workingClip = QStringLiteral("/nonexistent/putgd-review-test.mkv");
+    o.durationUs = duration;
+    o.destination = "Project archive";
+    o.sharingMode = "share";
+    o.links = true;
+    o.uploadSummary = "Upload to Project archive · Shared link";
+    o.canvas = QSize(1280, 720);
+    o.formats = QStringList{"mp4", "webm", "gif"};
+    o.codecs = QJsonObject{{"mp4", QJsonArray{"h264", "h265"}}, {"webm", QJsonArray{"vp9"}}};
+    return o;
+}
+RecordingConfig config() { RecordingConfig c; c.format = "mp4"; c.codec = "h264"; c.fps = 30; return c; }
+RecordingMask mask(const QString& id, const QString& kind, qint64 start, qint64 end) {
+    RecordingMask m;
+    m.id = id;
+    m.kind = kind;
+    m.rect = QRect(100, 80, 320, 120);
+    m.start = start;
+    m.end = end;
+    return m;
+}
+RecordingEdit twoMasks(quint64 revision = 3) {
+    RecordingEdit e;
+    e.revision = revision;
+    e.masks = {mask("m-blur", "blur", 1000000, 6000000), mask("m-solid", "solid", 4000000, 10000000)};
+    return e;
+}
+// The last proposal's single command.
+QJsonObject proposed(const QSignalSpy& spy) { return spy.last().at(1).toJsonArray().first().toObject(); }
+void drag(QWidget* w, QPoint from, QPoint to) {
+    QTest::mousePress(w, Qt::LeftButton, {}, from);
+    QMouseEvent move(QEvent::MouseMove, QPointF(to), w->mapToGlobal(QPointF(to)), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(w, &move);
+    QTest::mouseRelease(w, Qt::LeftButton, {}, to);
+}
 // Ctrl+Enter, as its window shortcut fires it.
 void ctrlEnter(ReviewWindow& window) {
     for (auto* shortcut : window.findChildren<QShortcut*>())
         if (shortcut->key() == QKeySequence(Qt::CTRL | Qt::Key_Return)) { emit shortcut->activated(); return; }
     QFAIL("no Ctrl+Enter shortcut");
 }
-// A double-click's second press (Qt sends it as MouseButtonDblClick) and its
-// release, after an ordinary click on the same button, with no event-loop
-// turn in between (U1).
 // A left release delivered at once (no event-loop turn), inside the button or at `at`.
 void releaseNow(QWidget* button, std::optional<QPoint> at = std::nullopt) {
     const QPointF p = at ? QPointF(*at) : button->rect().center();
@@ -50,11 +108,33 @@ QJsonObject answer(quint64 proposal, const QString& refusedCode = {}) {
 }
 }
 
-// Discarding a recording is irreversible: it happens only after the explicit
-// confirmation, never from the first click, Escape or the window's close button.
-class ReviewWindowTest : public ReviewWindowFixture {
+class ReviewWindowTest : public QObject {
     Q_OBJECT
+    QFont baselineFont_;
+    Theme::Scheme baselineScheme_;
+    static FilmstripTimeline* timeline(ReviewWindow& w) { return w.findChild<FilmstripTimeline*>("timeline"); }
 private slots:
+    void initTestCase() {
+        // A case must never restore Qt's pre-install font after the app style's lazy
+        // install: later data rows would then measure smaller text.
+        Fonts::load();
+        Ui::install(*qApp);
+        baselineFont_ = QApplication::font();
+        baselineScheme_ = Theme::scheme();
+    }
+    void init() {
+        QApplication::setFont(baselineFont_);
+        Theme::setScheme(baselineScheme_);
+        Ui::WindowHeader::setCustomFrameOverride(1);
+    }
+    void cleanup() {
+        QApplication::setFont(baselineFont_);
+        Theme::setScheme(baselineScheme_);
+        Ui::WindowHeader::setCustomFrameOverride(1);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    }
+    void cleanupTestCase() { Ui::WindowHeader::setCustomFrameOverride(0); }
+
     void annotationHistoryAndValidation() {
         RecordingEdit edit;
         RecordingEditHistory history;
@@ -317,10 +397,8 @@ private slots:
         }
     }
 
-    // #1871: a destination that gives no links (SFTP without a Link address) is named
-    // "Upload only", never "Shared link".
-    // The resident's "raise" carries the export error's code: a failure of the export step gets "Couldn't export the
-    // recording: " unless its message already names the step (namesStep). The message's words decide nothing.
+    // Discarding a recording is irreversible: it happens only after the explicit
+    // confirmation, never from the first click, Escape or the window's close button.
     void discardAsksBeforeTheRecordingGoes() {
         ReviewWindow window(options(), config());
         QSignalSpy cancelled(&window, &ReviewWindow::cancelRequested);
@@ -979,8 +1057,7 @@ private slots:
         QVERIFY(window.drive({{"action", "redo"}}).code.isEmpty());
         QCOMPARE(proposals.size(), 6);
         QCOMPARE(proposed(proposals)["op"].toString(), QString("redo"));
-        QTest::qWait(450);
-        QCOMPARE(proposals.size(), 6);  // no delayed updateMask from cancelled nudge
+        PUTGD_COMPARE_STEADY(proposals.size(), 6, 450);  // no delayed updateMask from cancelled nudge
 
         // Escape when not dragging exits placement mode back to Select.
         QTest::keyClick(&window, Qt::Key_Escape);

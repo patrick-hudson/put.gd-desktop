@@ -1,21 +1,15 @@
 // Catbox and Litterbox: the production provider and putgd-catbox-worker against the scripted
-// loopback stand-in, and History deletion through the real operation and history services.
+// loopback stand-in.
 // Synthetic userhash and payloads only; nothing here reaches the real services.
-#include "fixtures/U2Fixtures.h"
+#include "fixtures/FileHostUpload.h"
 #include "fixtures/HttpControl.h"
 #include "fixtures/Waits.h"
 #include "storage/catbox/CatboxProvider.h"
-#include "storage/http/HttpProvider.h"
-#include <QCryptographicHash>
-#include <QDirIterator>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
-#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
-#include <QUrl>
-#include <QUuid>
 using namespace putgd;
 using namespace putgd::test;
 namespace {
@@ -56,82 +50,13 @@ public:
     void rules(std::initializer_list<QJsonObject> list) { QJsonArray out; for (const auto& rule : list) out.append(rule); control("/__rules", {{"rules", out}}, true); }
     QJsonObject state() { return control("/__state"); }
     QJsonArray uploads() { return state()["uploads"].toArray(); }
-    Artifact artifact(const QString& name, const QByteArray& bytes, const QString& mime = "image/png") {
-        Artifact out;
-        out.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        out.path = fixture(directory.path(), out.id, bytes);
-        out.name = name;
-        out.mime = mime;
-        out.category = mime.startsWith("image/") ? "images" : "files";
-        out.bytes = bytes.size();
-        out.sha256 = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
-        return out;
-    }
-    UploadResult upload(const Artifact& artifact, const Destination& target) {
-        auto& host = provider(target.providerId);
-        NameCheck check;
-        host.checkName(target, artifact.name, [&](NameCheck result) { check = result; });
-        if (check.status != "absent") return {"failed", {}, check.error};
-        UploadRequest request{target, artifact, artifact.name, "publication-" + artifact.id, "absent", check.objectReference, check.concurrencyToken, {}};
-        UploadResult out;
-        host.upload(request, [&](UploadResult result) { out = result; });
-        return out;
-    }
-    QPair<int, QByteArray> fetch(const QString& link) {
-        const QUrl url(link);
-        QTcpSocket socket;
-        socket.connectToHost(url.host(), quint16(url.port()));
-        if (!socket.waitForConnected(5000)) return {0, {}};
-        socket.write("GET " + url.toEncoded(QUrl::RemoveScheme | QUrl::RemoveAuthority) + " HTTP/1.1\r\nHost: " + url.authority().toUtf8() + "\r\nConnection: close\r\n\r\n");
-        QByteArray response;
-        while (socket.waitForReadyRead(3000)) response += socket.readAll();
-        response += socket.readAll();
-        const auto boundary = response.indexOf("\r\n\r\n");
-        return {response.mid(9, 3).toInt(), boundary < 0 ? QByteArray() : response.mid(boundary + 4)};
-    }
-    // Whether the userhash is in any file under `root`: configuration, journals, History, artifacts.
-    bool userhashOnDisk(const QString& root) {
-        QDirIterator files(root, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
-        while (files.hasNext()) {
-            QFile file(files.next());
-            if (file.open(QIODevice::ReadOnly) && file.readAll().contains(userhash.toUtf8())) return true;
-        }
-        return false;
+    UploadResult upload(const QString& name, const QByteArray& bytes, const Destination& target) {
+        return uploadPng(provider(target.providerId), directory, name, bytes, target);
     }
 };
 }
 class CatboxIntegrationTest : public QObject {
     Q_OBJECT
-    static QJsonObject configuration(CatboxFixture& f, const QString& provider, const QJsonObject& extra = {}) {
-        auto doc = putgd::test::configuration(f.directory.path());
-        auto naming = doc["naming"].toObject();
-        naming["mode"] = "original";
-        doc["naming"] = naming;
-        // Keychain mode with no entry: a stored userhash comes only from the session cache the
-        // fixture fills, so the test proves the resident never writes it anywhere.
-        doc["profiles"] = QJsonArray{QJsonObject{{"id", "fixture-profile"}, {"label", catbox::serviceName(provider)}, {"provider", provider},
-                                                 {"settings", f.settings(provider, extra)}, {"credentials", QJsonObject{{"mode", "session"}, {"reference", QJsonValue::Null}}}}};
-        auto actions = doc["actions"].toObject();
-        for (const auto& key : Settings::actionNames()) {
-            auto action = actions[key].toObject();
-            action["profileId"] = "fixture-profile";
-            actions[key] = action;
-        }
-        doc["actions"] = actions;
-        return doc;
-    }
-    static Operation waitOperation(OperationService& operations, const QString& id) {
-        Operation result;
-        const bool terminal = waitFor([&] {
-            HistoryStore store(operations.databasePath());
-            result = store.operation(id);
-            return QStringList{"completed", "partial", "failed", "cancelled"}.contains(result.stateName());
-        }, 20000);
-        if (!terminal) QTest::qFail("Operation did not reach a terminal state", __FILE__, __LINE__);
-        return result;
-    }
-private slots:
-    // A long name is shortened in its stem: the extension sent is the one the rules checked.
     void untrustedRepliesAreNeverRecordedAsLinks_data() {
         QTest::addColumn<QString>("body");
         QTest::newRow("another host") << QString("https://evil.example/abc123.png");
@@ -149,7 +74,7 @@ private slots:
         QFETCH(QString, body);
         CatboxFixture f;
         f.rules({{{"call", "upload"}, {"status", 200}, {"body", body}, {"store", true}}});
-        const auto result = f.upload(f.artifact("a.png", "png"), f.destination(catbox::catboxId));
+        const auto result = f.upload("a.png", "png", f.destination(catbox::catboxId));
         QCOMPARE(result.status, QString("unknown"));
         QCOMPARE(result.error.code, QString("catbox_response_unusable"));
         QVERIFY(result.receipt.directUrl.isEmpty());
@@ -170,16 +95,16 @@ private slots:
     void aLostReplyIsUnknownAndARefusalIsAFailure() {
         CatboxFixture f;
         f.rules({{{"call", "upload"}, {"store", true}, {"drop", true}}});
-        auto result = f.upload(f.artifact("a.png", "png"), f.destination(catbox::catboxId));
+        auto result = f.upload("a.png", "png", f.destination(catbox::catboxId));
         QCOMPARE(result.status, QString("unknown"));
         QCOMPARE(result.error.code, QString("catbox_outcome_unknown"));
         f.rules({{{"call", "upload"}, {"status", 412}, {"body", "File type not allowed."}}});
-        result = f.upload(f.artifact("b.png", "png"), f.destination(catbox::catboxId));
+        result = f.upload("b.png", "png", f.destination(catbox::catboxId));
         QCOMPARE(result.status, QString("failed"));
         QCOMPARE(result.error.code, QString("catbox_request_refused"));
         QVERIFY(result.error.message.contains("File type not allowed."));
         f.rules({{{"call", "upload"}, {"status", 502}}});
-        result = f.upload(f.artifact("c.png", "png"), f.destination(catbox::catboxId));
+        result = f.upload("c.png", "png", f.destination(catbox::catboxId));
         QCOMPARE(result.status, QString("unknown"));
     }
     void theUserhashNeverReachesAMessageOrALink() {
@@ -188,14 +113,14 @@ private slots:
         const auto target = f.destination(catbox::catboxId, {{"useUserhash", true}});
         // A host that repeats the userhash in its refusal.
         f.rules({{{"call", "upload"}, {"status", 412}, {"body", "Bad userhash " + userhash + " for this account"}}});
-        auto result = f.upload(f.artifact("a.png", "png"), target);
+        auto result = f.upload("a.png", "png", target);
         QCOMPARE(result.status, QString("failed"));
         QVERIFY2(!result.error.message.contains(userhash), qPrintable(result.error.message));
         QVERIFY(result.error.message.contains("[userhash]"));
         QVERIFY(!QJsonDocument(result.error.toJson()).toJson().contains(userhash.toUtf8()));
         // Or in a link it answers with.
         f.rules({{{"call", "upload"}, {"status", 200}, {"body", f.base + "/" + userhash + ".png"}, {"store", true}}});
-        result = f.upload(f.artifact("b.png", "png"), target);
+        result = f.upload("b.png", "png", target);
         QCOMPARE(result.status, QString("unknown"));
         QVERIFY(result.receipt.directUrl.isEmpty());
         QVERIFY(!result.error.message.contains(userhash));
@@ -206,7 +131,7 @@ private slots:
     }
     void aUserhashDestinationWithNoStoredUserhashNeverUploadsAnonymously() {
         CatboxFixture f;
-        const auto result = f.upload(f.artifact("a.png", "png"), f.destination(catbox::catboxId, {{"useUserhash", true}}));
+        const auto result = f.upload("a.png", "png", f.destination(catbox::catboxId, {{"useUserhash", true}}));
         QCOMPARE(result.status, QString("failed"));
         QCOMPARE(result.error.code, QString("credential_setup_required"));
         QCOMPARE(f.uploads().size(), 0);
@@ -245,8 +170,6 @@ private slots:
         QCOMPARE(error.code, QString("catbox_connect_failed"));
         QCOMPARE(result["reachable"].toBool(true), false);
     }
- // Albums are offered while one destination can show them; with only Catbox and Litterbox they say why.
- // The answer comes from each provider's pageUnavailable, so a later constrained host fits the same seam.
 };
 QTEST_GUILESS_MAIN(CatboxIntegrationTest)
 #include "test_catbox_integration.moc"

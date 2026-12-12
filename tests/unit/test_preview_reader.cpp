@@ -1,5 +1,5 @@
 #include "ui/PreviewReader.h"
-#include <QtTest>
+#include <QTest>
 #include <QImageReader>
 #include <QTemporaryDir>
 #include <QtEndian>

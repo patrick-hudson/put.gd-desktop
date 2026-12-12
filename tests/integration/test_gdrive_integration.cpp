@@ -19,12 +19,12 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QProcess>
-#include <QTcpSocket>
 #include <QTemporaryDir>
-#include <QThread>
 #include <QTimer>
-#include <QUrlQuery>
-#include <QtTest>
+#include <QCoreApplication>
+#include <QJsonObject>
+#include <QTest>
+#include <QUrl>
 #include <atomic>
 #include <thread>
 
@@ -98,24 +98,6 @@ private:
     int port_ = 0;
     QString url_;
 };
-
-int rawHttpStatus(const QString& host, quint16 port, const QByteArray& rawRequest, QByteArray* bodyOut = nullptr) {
-    QTcpSocket sock;
-    sock.connectToHost(host, port);
-    if (!sock.waitForConnected(3000)) return 0;
-    sock.write(rawRequest);
-    sock.flush();
-    QByteArray resp;
-    while (sock.waitForReadyRead(3000)) resp.append(sock.readAll());
-    const int nl = resp.indexOf("\r\n");
-    if (nl < 0) return 0;
-    const auto parts = resp.left(nl).split(' ');
-    if (bodyOut) {
-        const int sep = resp.indexOf("\r\n\r\n");
-        if (sep >= 0) *bodyOut = resp.mid(sep + 4);
-    }
-    return parts.size() >= 2 ? parts[1].toInt() : 0;
-}
 
 Artifact writeTempArtifact(const QTemporaryDir& dir, const QString& name, const QByteArray& bytes, const QString& mime = QStringLiteral("text/plain")) {
     const QString path = dir.filePath(name);

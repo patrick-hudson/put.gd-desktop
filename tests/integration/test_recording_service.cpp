@@ -4,9 +4,6 @@
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QProcess>
-#include <QScopeGuard>
-#include <QSignalSpy>
 #include "fixtures/Waits.h"
 using namespace putgd;using namespace putgd::test;
 
@@ -27,7 +24,6 @@ struct Harness {
   open();
  }
  void open(){operations=std::make_unique<OperationService>(dir.filePath("data"),settings,registry,source);auto fake=std::make_unique<FakeRecordingBackend>();backend=fake.get();operations->setRecordingBackend(std::move(fake));history=std::make_unique<HistoryService>(*operations);server=std::make_unique<LocalServer>(settings,*operations,*history);}
- void close(){server.reset();history.reset();operations.reset();backend=nullptr;}
  Call rec(const QString& command,const QJsonObject& params={}){return call(*server,"recording."+command,params);}
  QString state(const QString& id){return rec("inspect",{{"id",id}}).result["state"].toString();}
  QString prepareReady(const QJsonObject& extra={}){
@@ -45,14 +41,6 @@ void uploadRecordings(Harness& h,const QJsonObject& encrypt,const QString& label
  auto doc=h.settings.snapshot().document;auto actions=doc["actions"].toObject();auto route=actions["region"].toObject();route["shortcut"]="";actions["record"]=route;doc["actions"]=actions;
  auto profiles=doc["profiles"].toArray();auto profile=profiles[0].toObject();if(!encrypt.isEmpty())profile["encrypt"]=encrypt;if(!label.isEmpty())profile["label"]=label;profiles[0]=profile;doc["profiles"]=profiles;
  if(!h.settings.save(doc,h.settings.revision()))qFatal("configuration rejected");
-}
-// A second saved destination, "Roomy", with no size limit of its own.
-std::shared_ptr<OpaqueProvider> addRoomy(Harness& h){
- auto roomy=std::make_shared<OpaqueProvider>();h.registry.add("roomy",roomy);
- auto doc=h.settings.snapshot().document;auto profiles=doc["profiles"].toArray();auto profile=profiles[0].toObject();
- profile["id"]="roomy";profile["label"]="Roomy";profile["provider"]="roomy";profile.remove("encrypt");profiles.append(profile);doc["profiles"]=profiles;
- if(!h.settings.save(doc,h.settings.revision()))qFatal("configuration rejected");
- return roomy;
 }
 // The test destination can encrypt and passed its check, with this build's putgd-cli doing it.
 void encryptable(Harness& h){

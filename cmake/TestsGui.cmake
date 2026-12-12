@@ -11,8 +11,7 @@
   add_dependencies(putgd-ui-catalog putgd_refresh_build_identity)
   if(TARGET putgd-record)
     # The review window and control bar states (synthetic UI catalog states).
-    target_sources(putgd-ui-catalog PRIVATE src/record/ScrollBar.cpp src/ui/RegionOverlay.cpp src/ui/RegionSelector.h src/record/ReviewWindow.cpp src/record/ReviewPanel.cpp src/record/FilmstripTimeline.cpp src/record/Filmstrip.cpp src/record/Overlays.cpp src/record/BarPlacement.cpp src/record/Annotation.cpp src/record/ClipExporter.cpp src/record/HwDecode.cpp src/record/AvSync.cpp src/record/DebugLog.cpp src/record/record.qrc)
-    target_link_libraries(putgd-ui-catalog PRIVATE putgd_fonts putgd_file_dialog Qt6::DBus PkgConfig::PUTGD_AV PkgConfig::PUTGD_XCB)
+    target_link_libraries(putgd-ui-catalog PRIVATE test_review_window_support Qt6::DBus)
     target_compile_definitions(putgd-ui-catalog PRIVATE PUTGD_CATALOG_REVIEW=1)
   endif()
   # #237: theme switch timing with History (gallery) and Settings open.
@@ -55,8 +54,6 @@
   add_test(NAME gui_dialogs COMMAND test_gui_dialogs)
   # A real desktop's width (1366 px): QMessageBox sizes itself against half the screen.
   set_tests_properties(gui_dialogs PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/offscreen-one-monitor.json" TIMEOUT 60)
-  # Its wide heading is measured at text scale 1, whatever the shell or the system font says.
-  set_tests_properties(gui_dialogs PROPERTIES ENVIRONMENT_MODIFICATION "PUTGD_TEXT_SCALE=set:1")
   # #251: the shell running ctest may carry the user's session bus, desktop
   # name and platform theme; without them the desktop's colour scheme cannot decide these results.
   set(putgd_no_desktop_scheme "DBUS_SESSION_BUS_ADDRESS=set:unix:path=/nonexistent/putgd-test-no-session-bus"

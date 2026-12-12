@@ -6,7 +6,10 @@
 #include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
-#include <QtTest>
+#include <QJsonObject>
+#include <QScopeGuard>
+#include <QTest>
+#include <QTimer>
 #include <poll.h>
 #include <unistd.h>
 

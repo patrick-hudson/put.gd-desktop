@@ -64,14 +64,6 @@ struct Fixture {
  }
  QString start(const QJsonObject& options={}){return call([&](JsonReply r){operations->invoke("region",r,options);}).result["operationId"].toString();}
 };
-// #2407: a second saved destination, Spare, on its own provider.
-std::shared_ptr<OpaqueProvider> addSpare(Fixture& f){
- auto spare=std::make_shared<OpaqueProvider>();f.registry.add("spare",spare);
- auto doc=f.settings->document();auto profiles=doc["profiles"].toArray();
- profiles.append(QJsonObject{{"id","spare"},{"label","Spare"},{"provider","spare"},{"settings",QJsonObject{{"workspace","fixture-workspace"}}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}});
- doc["profiles"]=profiles;if(!f.settings->save(doc,f.settings->revision()))qFatal("spare destination rejected");
- return spare;
-}
 const QStringList card{"Card 4111 1111 1111 1111"};
 const QStringList key{"key AKIAIOSFODNN7EXAMPLE"};
 // The kept original as the operation should name it: one PNG saved directly in the fixture's archive image folder,
