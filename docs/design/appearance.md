@@ -209,6 +209,11 @@ The PNG is encoded directly, so no Qt image plugin is loaded into the resident.
 Every other host keeps the pixmap only
 ([#1294](https://github.com/patrick-hudson/put.gd-desktop/issues/1294)).
 
+The Qt tray icon and the resident's StatusNotifier item offer every glyph at
+24, 48, 72, 22 and 16 physical pixels, in that order. Hosts that use the first
+frame still get 24 px. Plasma can select 22 px and GNOME can select 16 px
+directly, including during uploads and while a badge is visible.
+
 ### Seasonal glyphs
 
 The tray icon follows the local calendar, every year: a turkey from November 1
@@ -216,9 +221,8 @@ to 30, a Christmas tree from December 1 to 31, and the ordinary mark otherwise.
 Both are vector silhouettes in `src/ui/IconArt.cpp`, using the same panel tints
 as the mark. The turkey uses a compact bowl and a rounded optical drawing for
 16 physical pixels, rasterized directly instead of shrinking a larger bitmap.
-The Qt tray icon and the resident's StatusNotifier item offer that frame alongside
-24/48/72 px frames; the host selects the size it needs. The larger turkey frames
-use their own vector silhouette. December's broad, three-tier fir uses a separate
+The larger turkey frames use their own vector silhouette. December's broad,
+three-tier fir uses a separate
 five-point star and a shallow tray-shaped stand, leaving most of the frame for
 the tree. Nothing else about the app icon changes.
 
@@ -238,6 +242,13 @@ head and the tree's star, so the seasonal glyph stays when no top-right badge
 shows. No glyph animates.
 
 ### Activity stages
+
+At the 10% starting level, the green fill on the Folded P reaches past its
+pointed foot and outline, even when recording or pause makes the P smaller.
+The fill rises smoothly from there and reaches the middle at 50%. Above
+that it follows the percentage of the glyph's height. The turkey and tree
+use their full height throughout. This affects only the drawing. The tooltip
+continues to report the transfer's actual progress.
 
 The icon shows one stage at a time, worked out from the active operations'
 own states (`TrayController::stageOf`), and the furthest stage any of them has
