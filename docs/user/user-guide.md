@@ -682,6 +682,9 @@ Choose 256, 512 or 1,024 MB, 2 GB, a custom limit or **No storage limit**.
 An upgrade keeps your saved limit, including a previous 256 MB default. Set it to zero to stop new preview writes.
 Low disk space also pauses writes. Free space before retrying.
 Use **Manage preview storage…** on the Capture page to jump to these controls.
+Opening Advanced checks storage in the background. **Cancel check** stops that
+count. Reopening shows the same check or its saved totals until History or the
+stored previews change. Finding originals requires **Regenerate missing previews…**.
 
 Open the **Clear previews** menu (…). **Clear detailed previews** leaves
 thumbnails in place. **Clear all previews…** removes those too. You may lose your last view of an image
