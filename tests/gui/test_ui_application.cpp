@@ -24,7 +24,7 @@ static QToolButton* railButton(MainWindow* window,const QString& action){for(aut
 class UiApplicationTest:public QObject {
  Q_OBJECT
 private slots:
- void traySuppliesNativePlasmaFrames(){
+ void traySuppliesNativePanelFrames(){
   const auto& t=Theme::trayTints(false);
   using G=IconArt::TrayGlyph;
   QList<IconArt::TrayIcon> states{{t.idle,-1,1},{t.idle,-1,2},{t.error,-2}};
@@ -35,10 +35,12 @@ private slots:
   }
   for(const auto& state:states){
    const auto icon=Ui::trayIcon(state);
-   for(int size:{22,24,48,72})QVERIFY(icon.availableSizes().contains(QSize(size,size)));
-   QCOMPARE(icon.availableSizes().contains(QSize(16,16)),state.glyph==G::Turkey);
-   const auto expected=QPixmap::fromImage(IconArt::liftTrayAtSize(state,22));
-   QCOMPARE(icon.pixmap(QSize(22,22),1.0).toImage(),expected.toImage());
+   for(int size:{16,22,24,48,72}){
+    const QSize frame(size,size);
+    QVERIFY(icon.availableSizes().contains(frame));
+    const auto expected=QPixmap::fromImage(IconArt::liftTrayAtSize(state,size));
+    QCOMPARE(icon.pixmap(frame,1.0).toImage(),expected.toImage());
+   }
   }
  }
  // A capture started from the rail saves the open edits first and hides every

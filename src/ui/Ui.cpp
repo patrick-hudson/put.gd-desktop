@@ -3455,7 +3455,7 @@ QIcon icon(const QString& name){
 }
 static QIcon trayPixmaps(const IconArt::TrayIcon& state){
  QIcon result;
- for(int size:IconArt::trayPixelSizes(state))
+ for(int size:IconArt::trayPixelSizes)
   result.addPixmap(QPixmap::fromImage(IconArt::liftTrayAtSize(state,size)));
  return result;
 }
