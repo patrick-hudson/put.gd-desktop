@@ -83,6 +83,7 @@ private:
 // is rendered again without decoding. A frame is scaled straight to the
 // preview size and its covers painted at that size. Measured on m74 (seek and
 // decode, before direct scaling): 217 ms median, 328 ms p95 at 4K.
+struct FrameOverlays;
 class FrameSkimmer final : public QObject {
     Q_OBJECT
 public:
@@ -90,7 +91,7 @@ public:
     ~FrameSkimmer() override;
     // Opens (or opens again, after a failure) the clip on the worker.
     void open(const QString& clip, const QSize& canvas);
-    void request(qint64 timeUs, const RecordingEdit& edit, int maxEdge);
+    void request(qint64 timeUs, const FrameOverlays& edit, int maxEdge);
     void cancel();
     // The last open() failed; requests are then answered by frameFailed at once.
     bool failedToOpen() const;

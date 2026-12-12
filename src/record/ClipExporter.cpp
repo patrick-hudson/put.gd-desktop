@@ -281,6 +281,22 @@ struct FrameGrid {
             ticks[size_t(i)] = bound[size_t(i)] - firstTick[size_t(i)];
         }
     }
+    // Invert the same per-span layout that driveVideo uses. Adding two
+    // rounded durations can otherwise lose a microsecond at a trim or seam.
+    qint64 drawingTime(qint64 tick, int captureFps) const {
+        const auto it = std::upper_bound(firstTick.begin(), firstTick.end(), tick);
+        const auto i = size_t(std::distance(firstTick.begin(), it) - 1);
+        const auto& span = map.spans()[qsizetype(i)];
+        const auto offset = tick - firstTick[i];
+        // Matroska stores milliseconds. Recover the original frame edge when
+        // it falls within that rounding error and round the sum only once.
+        const auto first = av_rescale(span.start, captureFps, 1000000);
+        const auto edge = av_rescale(first, 1000000, captureFps);
+        const auto at = std::abs(edge - span.start) <= slackUs
+            ? av_rescale(first * fps + offset * captureFps, 1000000, qint64(fps) * captureFps)
+            : span.start + av_rescale(offset, 1000000, fps);
+        return std::min(at, span.end - 1);
+    }
     // The output tick a frame of span i at source time us lands on; past the
     // span's last tick (firstTick + ticks) when it rounds beyond the span.
     qint64 tickOf(qsizetype i, qint64 us) const {
@@ -1025,6 +1041,7 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
     const qint64 presentUnitUs = request.config.format == "gif" ? 10000 : 1000;
     const bool drawing = std::any_of(request.edit.masks.cbegin(), request.edit.masks.cend(),
                                      [](const RecordingMask& m) { return m.annotation(); });
+    const auto labels = drawing && request.labels.isEmpty() ? freezeLabels(request.edit.masks) : request.labels;
     const auto scrubbed = baseVideoGraph(request, grid, presentUnitUs);
     // With drawings the first graph delivers one sanitized, writable RGB
     // picture per output tick. The second graph only scales and converts it.
@@ -1032,8 +1049,8 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
     QString base = drawing ? QStringLiteral("[in]null") : scrubbed;
     if (outputSize != request.canvas) base += QStringLiteral(",scale=w=%1:h=%2:flags=lanczos").arg(outputSize.width()).arg(outputSize.height());
     AVCodecContext rgb{};
-    rgb.width = request.canvas.width();
-    rgb.height = request.canvas.height();
+    rgb.width = input.video->width;
+    rgb.height = input.video->height;
     rgb.pix_fmt = AV_PIX_FMT_BGRA;
     const auto* source = drawing ? &rgb : input.video;
     auto runPass = [&](Graph& graph, const std::function<Error(AVFrame*)>& consume) -> Error {
@@ -1059,11 +1076,11 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
             frame->pts = av_rescale_q(frame->pts, clock, {1, fps});
             // Only drawings use the exact kept clock. Privacy covers retain
             // their conservative source-picture and presentation intervals.
-            const auto at = kept.toSource(av_rescale(frame->pts, 1000000, fps));
+            const auto at = grid.drawingTime(frame->pts, std::max(1, request.config.fps));
             {
                 QImage image(frame->data[0], frame->width, frame->height, frame->linesize[0], QImage::Format_RGB32);
                 if (image.isNull()) return failure(AVERROR(EINVAL));
-                paintAnnotations(image, request.edit.masks, request.canvas, at);
+                paintAnnotations(image, request.edit.masks, request.canvas, at, labels);
             }
             status = av_buffersrc_add_frame_flags(graph.source, frame, AV_BUFFERSRC_FLAG_KEEP_REF);
             return status < 0 ? failure(status) : drain();
@@ -1299,13 +1316,13 @@ void paintCoverPreview(QImage& image, const RecordingMask& mask, const QSize& ca
     const int radius = std::clamp(int(std::lround(std::clamp(mask.strength, 2, 64) * std::min(sx, sy))), 1, std::max(1, std::min(r.width(), r.height()) / 2 - 1));
     boxBlur(image, r, radius);
 }
-void paintReviewOverlays(QImage& image, const RecordingEdit& edit, const QSize& canvas, qint64 frameUs, qint64 requestedUs) {
+void paintReviewOverlays(QImage& image, const FrameOverlays& edit, const QSize& canvas, qint64 frameUs, qint64 requestedUs) {
     for (const auto& kind : {QStringLiteral("solid"), QStringLiteral("blur")})
         for (const auto& mask : edit.masks) {
             const auto active = [&](qint64 t) { return mask.start <= t && t < mask.end; };
             if (mask.kind == kind && (active(frameUs) || active(requestedUs))) paintCoverPreview(image, mask, canvas);
         }
-    paintAnnotations(image, edit.masks, canvas, requestedUs);
+    paintAnnotations(image, edit.masks, canvas, requestedUs, edit.labels);
 }
 Error probeClip(const QString& path, qint64& durationUs, QSize& canvas) {
     Input input;
@@ -1319,7 +1336,7 @@ Error renderPreviewFrame(const AVFrame* frame, const RecordingEdit& edit, qint64
     QImage image;
     if (auto e = frameToImage(frame, image)) return e;
     applyMasks(image, edit, frameUs, canvas, requestedUs);
-    paintAnnotations(image, edit.masks, image.size(), requestedUs.value_or(frameUs));
+    paintAnnotations(image, edit.masks, canvas.isEmpty() ? image.size() : canvas, requestedUs.value_or(frameUs));
     out = fitPreview(image, maxEdge);
     return {};
 }
@@ -1473,7 +1490,7 @@ Error FrameSequence::seek(const QString& path, qint64 startUs) {
     d_->ended = d_->flushed = false;
     return {};
 }
-bool FrameSequence::next(const RecordingEdit& edit, int maxEdge, const QSize& canvas, QImage& out, qint64& frameUs, Error* error, const std::function<bool(qint64)>& wanted) {
+bool FrameSequence::next(const FrameOverlays& edit, int maxEdge, const QSize& canvas, QImage& out, qint64& frameUs, Error* error, const std::function<bool(qint64)>& wanted) {
     auto& d = *d_;
     auto report = [&](const Error& e) { if (error) *error = e; d.ended = true; return false; };
     if (!d.format || !d.decoder.context()) return false;

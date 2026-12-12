@@ -1040,6 +1040,7 @@ void RecordSession::exportClip(const QJsonObject& params, Reply reply) {
     auto configJson = params["config"].toObject();
     for (const auto* key : {"mime", "budgetBytes"}) configJson.remove(key);
     if (!parseEdit(params["edit"].toObject(), request.edit) || request.output.isEmpty() || recording::parseConfig(configJson, request.config)) { reply({"invalid_request", putgd::strings::record::record_session::invalid_request(), {{"namesStep", true}}}, {}); return; }
+    request.labels = freezeLabels(request.edit.masks);
     // The clip's one track holds whatever was captured; an export keeps it or drops it whole.
     const bool keep = effectiveAudio(request.config, audioCaptured_, request.config.audio.any());
     request.config.audio.system = keep && capturedSystem_;

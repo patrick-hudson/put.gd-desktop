@@ -3400,3 +3400,7 @@ context = "An annotation review action was incomplete or malformed."
 [record.annotation.size]
 text = "Size in video pixels"
 context = "Stroke width, font size or step diameter in the recording inspector."
+
+[record.annotation.choose_tool]
+text = "Choose a drawing tool for the recording"
+context = "Tooltip on the Annotate picker in video review."

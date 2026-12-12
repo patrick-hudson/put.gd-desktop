@@ -38,6 +38,29 @@ namespace putgd::record {
 namespace {
 using Ui::Space;
 
+QIcon annotationSwatch(const QColor& color) {
+    QPixmap pixmap(Ui::scaled(18), Ui::scaled(18));
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setBrush(color);
+    painter.setPen(Theme::current().controlOutline);
+    painter.drawEllipse(pixmap.rect().adjusted(1, 1, -1, -1));
+    return QIcon(pixmap);
+}
+void showColor(QToolButton* button, const QString& color) {
+    const QColor selected(color);
+    QString name = color;
+    for (auto* item : button->menu()->actions()) {
+        item->setChecked(item->data().value<QColor>() == selected);
+        if (item->isChecked()) name = item->text();
+    }
+    button->setIcon(annotationSwatch(selected));
+    button->setAccessibleName(putgd::strings::editor::editor_window::color_named(name));
+    button->setToolTip(button->accessibleName());
+}
+
+
 QString clockText(qint64 us) { return durationText(std::max<qint64>(0, us)); }
 QString secondsText(qint64 us) { return putgd::strings::record::review_panel::seconds_short(QString::number(double(us) / 1e6, 'f', 1)); }
 QString spanText(qint64 start, qint64 end) { return putgd::strings::record::review_panel::time_span(clockText(start), clockText(end)); }
@@ -506,10 +529,13 @@ bool ReviewPanel::eventFilter(QObject* watched, QEvent* event) {
         else handBack();
         return true;
     }
-    if (qobject_cast<QSpinBox*>(watched)) {
+    if (auto* spin = qobject_cast<QSpinBox*>(watched)) {
         if (event->type() == QEvent::ShortcutOverride) { event->accept(); return false; }
         if (enter) { QMetaObject::invokeMethod(this, [this] { flushStrength(); }, Qt::QueuedConnection); handBack(); return false; }
-        if (!cancelPendingStrength()) handBack();
+        if (spin->objectName() == "annotationSize") {
+            spin->setValue(spin->value());
+            handBack();
+        } else if (!cancelPendingStrength()) handBack();
         return true;
     }
     return QWidget::eventFilter(watched, event);
@@ -526,8 +552,6 @@ QString ReviewPanel::topStructure(const State& s) const {
     else if (s.selectedKind == "trim" && layoutMode_ == LayoutMode::Workbench) parts << QStringLiteral("trim") << QString::number(s.edit.trimStart) << QString::number(s.edit.exportEnd(s.durationUs));
     else if (s.timeSelection && !s.timeSelection->empty()) parts << QStringLiteral("selection") << QString::number(s.timeSelection->start) << QString::number(s.timeSelection->end) << s.placingKind;
     else parts << QStringLiteral("rest") << s.selectedKind;
-    if (cover != s.edit.masks.cend() && cover->annotation())
-        parts << cover->mark.color << QString::number(cover->kind == "step" ? cover->rect.width() : cover->mark.size);
     const auto& e = s.edit;
     parts << QString::number(e.trimStart > 0 || (e.trimEnd && *e.trimEnd < s.durationUs) || !e.cuts.isEmpty() || !e.masks.isEmpty());
     parts << QString::number(s.durationUs) << QString::number(s.fps);
@@ -561,6 +585,14 @@ void ReviewPanel::updateInPlace() {
                 const bool kept = (start ? state_.coverFirstKept : state_.coverLastKept).has_value();
                 seek->setEnabled(kept);
                 seek->setToolTip(kept ? seek->accessibleDescription() : putgd::strings::record::review_panel::excluded_from_output());
+            }
+        }
+        if (mask->annotation()) {
+            if (auto* color = top_->findChild<QToolButton*>("annotationColor")) showColor(color, mask->mark.color);
+            if (auto* size = top_->findChild<QSpinBox*>("annotationSize")) {
+                const int value = mask->kind == "step" ? mask->rect.width() : mask->mark.size;
+                const QSignalBlocker block(size);
+                if (value != size->value()) size->setValue(value);
             }
         }
         if (auto* strength = top_->findChild<QSpinBox*>(QStringLiteral("reviewPanelStrength")); strength && !strengthPending_) {
@@ -1321,21 +1353,9 @@ void ReviewPanel::buildWorkbenchInspector(QHBoxLayout* h) {
     addSep();
     if (mask.annotation()) {
         namespace labels = putgd::strings::editor::editor_window;
-        auto swatch = [](const QColor& color) {
-            QPixmap pixmap(Ui::scaled(18), Ui::scaled(18));
-            pixmap.fill(Qt::transparent);
-            QPainter painter(&pixmap);
-            painter.setRenderHint(QPainter::Antialiasing);
-            painter.setBrush(color);
-            painter.setPen(Theme::current().controlOutline);
-            painter.drawEllipse(pixmap.rect().adjusted(1, 1, -1, -1));
-            return QIcon(pixmap);
-        };
         auto* color = Ui::toolButton({}, {}, "quiet", top_);
         color->setObjectName("annotationColor");
-        color->setAccessibleName(labels::color_named(mask.mark.color));
-        color->setToolTip(color->accessibleName());
-        color->setIcon(swatch(QColor(mask.mark.color)));
+        color->setFocusPolicy(Qt::TabFocus);
         color->setFixedSize(ctrlHeight, ctrlHeight);
         color->setPopupMode(QToolButton::InstantPopup);
         auto* menu = new QMenu(color);
@@ -1343,14 +1363,18 @@ void ReviewPanel::buildWorkbenchInspector(QHBoxLayout* h) {
         const QStringList names{labels::red(), labels::orange(), labels::yellow(), labels::green(), labels::blue(), labels::white(), labels::black()};
         int index = 0;
         for (const auto& pigment : editor::annotationPalette()) {
-            auto* action = menu->addAction(swatch(pigment), names.at(index++));
+            auto* action = menu->addAction(annotationSwatch(pigment), names.at(index++));
+            action->setCheckable(true);
+            action->setData(pigment);
             connect(action, &QAction::triggered, this, [this, id, pigment] { emit annotationStyle(id, pigment.name(), 0); });
         }
+        showColor(color, mask.mark.color);
         h->addWidget(color, 0, Qt::AlignVCenter);
         const bool step = mask.kind == "step", text = mask.kind == "text";
         if (mask.kind != "highlighter") {
             auto* size = Ui::wheelSafe<QSpinBox>(top_);
             size->setObjectName("annotationSize");
+            size->installEventFilter(this);
             size->setRange(step ? editor::minimumStepPixels : text ? editor::minimumFontPixels : 1,
                            step ? editor::maximumStepPixels : text ? editor::maximumFontPixels : 32);
             size->setValue(step ? mask.rect.width() : mask.mark.size);

@@ -3,9 +3,21 @@
 #include "editor/EditDocument.h"
 
 namespace putgd::record {
+// Resolve font outlines on the GUI thread once for a revision, before
+// passing the implicitly shared paths to playback, skimming or export.
+using LabelPaths = QHash<qsizetype, QPainterPath>;
+LabelPaths freezeLabels(const QList<RecordingMask>& masks);
+struct FrameOverlays {
+    QList<RecordingMask> masks;
+    LabelPaths labels;
+    quint64 revision = 0;
+    FrameOverlays() = default;
+    explicit FrameOverlays(const RecordingEdit& edit)
+        : masks(edit.masks), labels(freezeLabels(masks)), revision(edit.revision) {}
+};
 editor::Shape annotationShape(const RecordingMask&);
-void paintAnnotation(QPainter&, const RecordingMask&);
-void paintAnnotations(QImage&, const QList<RecordingMask>&, const QSize& canvas, qint64 sourceUs);
+void paintAnnotation(QPainter&, const RecordingMask&, const QPainterPath* label = nullptr);
+void paintAnnotations(QImage&, const QList<RecordingMask>&, const QSize& canvas, qint64 sourceUs, const LabelPaths& labels = {});
 void fitAnnotation(RecordingMask&, const QRect&, const QSize& canvas);
 void fitText(RecordingMask&, const QSize& canvas);
 bool hitsAnnotation(const RecordingMask&, QPointF point, qreal tolerance);

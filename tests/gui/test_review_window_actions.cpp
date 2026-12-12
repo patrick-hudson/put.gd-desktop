@@ -137,6 +137,51 @@ private slots:
             if (mark.twoPoint()) QCOMPARE(mark.mark.points.last(), QPoint(159, 0));
         }
     }
+    void annotationInspectorAndTextEntry() {
+        ReviewWindow window(options(), config());
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        auto* view = window.findChild<FrameView*>();
+        QSignalSpy edits(&window, &ReviewWindow::editProposed);
+        QVERIFY(window.drive({{"action", "armAnnotation"}, {"kind", "text"}}).code.isEmpty());
+        view->setPlaceWaiting(false);
+        QTest::mouseClick(view, Qt::LeftButton, {}, view->imageRect().center());
+        auto* field = view->findChild<QLineEdit*>("annotationText");
+        QVERIFY(field && !field->placeholderText().isEmpty());
+        field->setText("Two\twords");
+        QTest::keyClick(field, Qt::Key_Escape);
+        QVERIFY(window.inspect()["armed"].isNull());
+        QCOMPARE(edits.size(), 1);
+        QCOMPARE(proposed(edits)["mask"].toObject()["text"].toString(), QString("Two words"));
+        RecordingEdit edit;
+        QVERIFY(!recording::applyEditCommands(edit, {proposed(edits)}, duration, options().canvas, 30));
+        window.setEdit(edit);
+        const auto id = edit.masks[0].id;
+        QVERIFY(window.drive({{"action", "selectMask"}, {"maskId", id}}).code.isEmpty());
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        auto* button = window.findChild<QPushButton*>("editAnnotationText");
+        QVERIFY(button);
+        button->click();
+        field = view->findChild<QLineEdit*>("annotationText");
+        QVERIFY(field && field->isVisible());
+        field->setText("unwanted");
+        QTest::keyClick(field, Qt::Key_Escape);
+        QCOMPARE(edits.size(), 1);
+        QPointer<QSpinBox> size = window.findChild<QSpinBox*>("annotationSize");
+        QVERIFY(size);
+        size->stepUp();
+        QCOMPARE(edits.size(), 2);
+        QVERIFY(!recording::applyEditCommands(edit, {proposed(edits)}, duration, options().canvas, 30));
+        window.setEdit(edit);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(size);
+        QCOMPARE(size->value(), edit.masks.first().mark.size);
+        QCOMPARE(window.findChild<QToolButton*>("annotationColor")->focusPolicy(), Qt::TabFocus);
+        QVERIFY(window.drive({{"action", "armAnnotation"}, {"kind", "pen"}}).code.isEmpty());
+        view->setPlaceWaiting(false);
+        QTest::mouseClick(view, Qt::LeftButton, {}, view->imageRect().topLeft() + QPoint(15, 15));
+        QCOMPARE(edits.size(), 2);
+    }
     void stickyDrawingTools() {
         ReviewWindow window(options(), config());
         window.show();

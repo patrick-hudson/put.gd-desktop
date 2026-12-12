@@ -64,10 +64,18 @@
 #include <tuple>
 #include <utility>
 #include "putgd/strings/core.h"
+#include "putgd/strings/editor.h"
 #include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
+const QHash<QString, QKeyCombination>& drawingKeys() {
+    static const QHash<QString, QKeyCombination> keys{
+        {"arrow", Qt::Key_A}, {"rectangle", Qt::Key_R}, {"ellipse", Qt::Key_E},
+        {"line", Qt::SHIFT | Qt::Key_L}, {"pen", Qt::Key_P}, {"highlighter", Qt::Key_H},
+        {"text", Qt::Key_T}, {"step", Qt::SHIFT | Qt::Key_N}};
+    return keys;
+}
 constexpr int handleSize = 8;
 constexpr qint64 secondUs = 1000000;
 // Skimming and snapping, remembered for the session (#1613 A7, B4): on until
@@ -664,7 +672,7 @@ FrameView::Target FrameView::targetAt(const QPointF& p) const {
         if (mask.twoPoint()) {
             const auto ends = grips(mask);
             for (int i = 0; i < ends.size(); ++i)
-                if (QLineF(ends[i], p).length() <= 9) return {Target::Kind::Handle, mask.id, i};
+                if (QLineF(ends[i], p).length() <= 9) return {Target::Kind::Handle, mask.id, i, true};
         } else if (const int h = handleAt(toView(mask.rect), p); h >= 0) return {Target::Kind::Handle, mask.id, h};
         if (hits(mask)) return {Target::Kind::Body, mask.id, -1};
     }
@@ -688,9 +696,7 @@ void FrameView::updateHover(const QPointF& p, std::optional<Qt::KeyboardModifier
         if (target.kind == Target::Kind::Handle) { gripAt_ = p; gripLeft_.invalidate(); }
         else if (gripAt_ && !gripLeft_.isValid()) gripLeft_.start();
     }
-    // The outline follows a cover shown at this frame; the selected one is outlined anyway.
-    QString hovered;
-    for (auto it = masks_.crbegin(); it != masks_.crend(); ++it) if ((it->start <= timeUs_ && timeUs_ < it->end) && toView(it->rect).contains(p)) { hovered = it->id; break; }
+    const auto hovered = target.id;
     const int handle = target.kind == Target::Kind::Handle ? target.handle : -1;
     if (hovered_ != hovered || hoveredHandle_ != handle) {
         const bool changed = hovered_ != hovered;
@@ -701,7 +707,7 @@ void FrameView::updateHover(const QPointF& p, std::optional<Qt::KeyboardModifier
     }
     if (drag_ != Drag::None) return;
     if (!armed_.isEmpty() && placeWaiting_) setCursor(Qt::BusyCursor);
-    else if (!forceDraw && target.kind == Target::Kind::Handle) setCursor(resizeCursor(target.handle));
+    else if (!forceDraw && target.kind == Target::Kind::Handle) setCursor(target.endpoint ? Qt::SizeAllCursor : resizeCursor(target.handle));
     else if (!forceDraw && target.kind == Target::Kind::Body) setCursor(Qt::SizeAllCursor);
     else if (!armed_.isEmpty()) setCursor(Qt::CrossCursor);
     // At 100 % the picture can be grabbed and panned (R30).
@@ -797,6 +803,11 @@ void FrameView::paintEvent(QPaintEvent*) {
         const bool hovered = linked && !selected;
         if (!mask.twoPoint()) dualOutline(painter, r, selected ? mediaAccent : active ? QColor(255, 255, 255, hovered ? 255 : 230) : QColor(255, 255, 255, 150), selected || hovered ? 2 : 1, active ? Qt::SolidLine : Qt::DashLine);
         // The effect is still on its old place until the frame without it arrives.
+        if (mask.twoPoint() && hovered) {
+            painter.setPen(QPen(Qt::black, 1));
+            painter.setBrush(Qt::white);
+            for (const auto& point : grips(mask)) painter.drawEllipse(point, 3, 3);
+        }
         if (live && mask.id == liveId_ && livePending()) dualOutline(painter, r.adjusted(-3, -3, 3, 3), QColor(255, 255, 255, 230), 1, Qt::DotLine);
         if (selected) {
             // Handles at the corners and edge middles, each a resize grip; the hovered one grows.
@@ -880,6 +891,7 @@ RecordingMask FrameView::drawing(const QString& kind, QPoint from, QPoint to) co
 RecordingMask FrameView::draft(bool finish) const {
     auto mask = drawing(armed_, canvasPixel(anchor_), canvasPixel(current_));
     if (armed_ == "pen") {
+        if (stroke_.size() < 2) { mask.rect = {}; return mask; }
         mask.mark.points = finish ? editor::smoothStroke(stroke_) : stroke_;
         mask.rect = annotationShape(mask).box();
     } else if (mask.twoPoint()) {
@@ -1047,7 +1059,7 @@ void FrameView::mousePressEvent(QMouseEvent* e) {
         pressedSelected_ = selected_ == target.id;
         drag_ = target.kind == Target::Kind::Handle ? Drag::Resize : Drag::Move;
         anchor_ = p;
-        setCursor(drag_ == Drag::Resize ? resizeCursor(handle_) : Qt::SizeAllCursor);
+        setCursor(drag_ == Drag::Resize && !target.endpoint ? resizeCursor(handle_) : Qt::SizeAllCursor);
         // A click on a cover gives the viewer the arrows (W8).
         claimArrows(true);
         if (!pressedSelected_) { selected_ = target.id; announce(); emit maskSelected(selected_); }
@@ -1159,6 +1171,10 @@ void FrameView::mouseReleaseEvent(QMouseEvent* e) {
             auto mark = draft(true);
             if (kind == "text") emit editTextRequested(mark);
             else if (mark.rect.isValid()) { claimArrows(true); emit annotationPlaced(mark); }
+            else if (!moved) {
+                claimArrows(false);
+                if (!selected_.isEmpty()) { selected_.clear(); announce(); emit maskSelected({}); }
+            }
         } else if (const QRect r = placementAt(p); !r.isEmpty()) {
             claimArrows(true);
             emit maskCreated(kind, r);
@@ -1310,7 +1326,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     tools->addWidget(redact_);
     tools->addWidget(blur_);
     const auto annotate = putgd::strings::record::annotation::annotate();
-    annotate_ = tool(annotate, "pen", annotate, annotate, toolRow_);
+    annotate_ = tool(annotate, "pen", annotate, putgd::strings::record::annotation::choose_tool(), toolRow_);
     annotate_->setObjectName("toolAnnotate");
     annotate_->setCheckable(true);
     annotate_->setPopupMode(QToolButton::InstantPopup);
@@ -1318,7 +1334,8 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     picker->setObjectName("annotationTools");
     annotate_->setMenu(picker);
     for (const auto& kind : recording::annotationKinds()) {
-        auto* action = picker->addAction(Ui::icon(annotationGlyph(kind)), annotationLabel(kind));
+        const auto key = QKeySequence(drawingKeys().value(kind)).toString(QKeySequence::NativeText);
+        auto* action = picker->addAction(Ui::icon(annotationGlyph(kind)), annotationLabel(kind) + QLatin1Char('\t') + key);
         action->setData(kind);
         action->setCheckable(true);
         connect(action, &QAction::triggered, this, [this, kind] {
@@ -2545,6 +2562,7 @@ QList<QPair<QString, QString>> ReviewWindow::editsInOrder() const {
     return order;
 }
 void ReviewWindow::stepEdit(int direction) {
+    finishText();
     const auto order = editsInOrder();
     if (order.isEmpty() || exporting_) return;
     int at = -1;
@@ -2616,6 +2634,7 @@ void ReviewWindow::cutSelection() {
     refreshAll();
 }
 void ReviewWindow::arm(const QString& kind) {
+    finishText();
     if (exporting_ || (kind != "solid" && kind != "blur" && !recording::annotationKinds().contains(kind))) return;
     cancelDrags();
     stopPlayback();
@@ -2651,6 +2670,7 @@ void ReviewWindow::arm(const QString& kind) {
     refreshAll();
 }
 void ReviewWindow::cancelPlacement() {
+    finishText();
     if (!placing_) return;
     view_->cancelGesture();
     placing_.reset();
@@ -2667,6 +2687,7 @@ void ReviewWindow::editText(RecordingMask mark) {
     textEntry_ = field;
     field->setObjectName("annotationText");
     field->setAccessibleName(annotationLabel(mark.kind));
+    field->setPlaceholderText(putgd::strings::editor::editor_canvas::type_then_press_enter());
     field->setMaxLength(editor::EditDocument::maximumTextCharacters);
     field->setText(mark.mark.text);
     field->selectAll();
@@ -2674,19 +2695,25 @@ void ReviewWindow::editText(RecordingMask mark) {
     const auto size = QSize(Ui::scaled(280), field->sizeHint().height()).boundedTo(view_->size());
     field->setGeometry(std::clamp(pos.x(), 0, view_->width() - size.width()),
                        std::clamp(pos.y(), 0, view_->height() - size.height()), size.width(), size.height());
-    connect(field, &QLineEdit::editingFinished, this, &ReviewWindow::finishText);
+    connect(field, &QLineEdit::editingFinished, this, [this, field] { if (textEntry_ == field) finishText(); });
     field->show();
     field->setFocus(Qt::OtherFocusReason);
 }
-void ReviewWindow::finishText() {
+void ReviewWindow::finishText(bool cancel) {
     if (!textEntry_) return;
     auto* field = textEntry_.data();
     textEntry_.clear();
     auto mark = textDraft_;
     textDraft_ = {};
-    const QString text = field->text();
+    QString text = field->text();
     field->hide();
     field->deleteLater();
+    if (cancel) return;
+    for (auto& ch : text) {
+        const auto category = ch.category();
+        if (category == QChar::Other_Control || category == QChar::Separator_Line || category == QChar::Separator_Paragraph)
+            ch = QLatin1Char(' ');
+    }
     if (text.trimmed().isEmpty() || text == mark.mark.text) return;
     mark.mark.text = text;
     fitText(mark, options_.canvas);
@@ -2783,7 +2810,7 @@ void ReviewWindow::askUncovered(const QString& id, qint64 at) {
     without.revision = uncoveredTag_;
     without.masks.erase(std::remove_if(without.masks.begin(), without.masks.end(), [&](const RecordingMask& m) { return m.id == id || m.annotation(); }), without.masks.end());
     uncoveredAsked_ = std::pair<QString, qint64>(id, at);
-    skimmer_->request(at, without, viewEdge());
+    skimmer_->request(at, FrameOverlays(without), viewEdge());
 }
 void ReviewWindow::seekCoverEdge(const QString& id, bool start) {
     const auto* mask = maskById(id);
@@ -2869,6 +2896,7 @@ void ReviewWindow::setEdit(const RecordingEdit& edit, const QJsonObject& answer)
     if (changed && !exporting_) message_ = {};
     maskNames_->observe(edit.masks);
     edit_ = edit;
+    overlays_ = FrameOverlays(edit_);
     kept_ = recording::KeptSpans(edit_, options_.durationUs);
     // The answer to one of this window's proposals: answered in order, refused
     // ones with the reason (the edit is then the resident's unchanged one).
@@ -2998,6 +3026,7 @@ bool ReviewWindow::setConfig(const RecordingConfig& config, quint64 seq) {
     return true;
 }
 void ReviewWindow::setExporting(bool exporting, const QString& label) {
+    if (exporting) finishText(true);
     stopPlayback();
     // #2079: the resident ignores the Encrypt toggle while an export runs, so it can't change then.
     if (encrypt_) encrypt_->setEnabled(!exporting);
@@ -3177,7 +3206,7 @@ qint64 ReviewWindow::skimReach() const {
 }
 void ReviewWindow::askSkimFrame(qint64 at) {
     skimAsked_ = std::pair<qint64, quint64>(at, edit_.revision);
-    skimmer_->request(at, edit_, viewEdge());
+    skimmer_->request(at, overlays_, viewEdge());
 }
 // An exact frame answers every time from its request up to its own time (no
 // frame lies between), unless a cover starts or ends in between: then the
@@ -4010,6 +4039,7 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     const auto invalid = [](const QString& message) { return DriveResult{"invalid_request", message, {}}; };
     auto done = [this](const QString& error = {}) { return error.isEmpty() ? DriveResult{{}, {}, inspect()} : DriveResult{"invalid_request", error, {}}; };
     if (action == "inspect") return done();
+    finishText();
     // #2079: the Encrypt toggle beside Upload, as a click sets it.
     if (action == "encrypt") {
         if (!params["on"].isBool()) return invalid(putgd::strings::record::review_window::encrypt_takes_on());
@@ -4504,8 +4534,8 @@ void ReviewWindow::askFrame() {
         if (!edgeTag_) edgeTag_ = nextRequestTag();
         auto proposed = *edgeEdit_;
         proposed.revision = edgeTag_;
-        frames_->request(at, proposed, ask.edge);
-    } else frames_->request(at, edit_, ask.edge);
+        frames_->request(at, FrameOverlays(proposed), ask.edge);
+    } else frames_->request(at, overlays_, ask.edge);
 }
 void ReviewWindow::beginEdgePreview() {
     // F1: an edge drag shows its edge frame for the whole drag: any skim goes now.
@@ -4673,6 +4703,7 @@ void ReviewWindow::decodeFrameNow() {
     if (!edgePreview_) { shownFor_ = at; shownActual_ = actual; }
 }
 void ReviewWindow::startPlayback(std::optional<qint64> fromUs, bool resume) {
+    finishText();
     if (exporting_ || playing_ || kept_.empty()) return;
     const auto spans = kept_.spans();
     qint64 start = fromUs ? *fromUs : playhead_;
@@ -4703,7 +4734,7 @@ void ReviewWindow::startPlayback(std::optional<qint64> fromUs, bool resume) {
     QPointer<ReviewWindow> guard(this);
     const QString clip = options_.workingClip;
     const QSize canvas = options_.canvas;
-    const auto edit = edit_;
+    const auto edit = overlays_;
     const auto kept = kept_;
     const double speed = std::max(0.1, speed_);
     const int edge = viewEdge();
@@ -4830,6 +4861,7 @@ void ReviewWindow::hideEvent(QHideEvent* e) {
     // Upload, cancel and a stop elsewhere hide the review: its chooser goes too
     // (minimizing is a spontaneous hide and leaves it open).
     if (!e->spontaneous()) {
+        finishText(true);
         chooser_->cancel();
         saveWaitingPath_.clear();
         saveWait_.stop();
@@ -4844,8 +4876,9 @@ bool ReviewWindow::eventFilter(QObject* watched, QEvent* event) {
         if (watched == textEntry_ && event->type() == QEvent::KeyPress) {
             const auto key = static_cast<QKeyEvent*>(event)->key();
             if (key == Qt::Key_Escape || key == Qt::Key_Return || key == Qt::Key_Enter) {
-                finishText();
-                if (key == Qt::Key_Escape) cancelPlacement();
+                // Esc accepts a new caption but reverts edits to an existing one.
+                finishText(key == Qt::Key_Escape && !textDraft_.id.isEmpty());
+                if (key == Qt::Key_Escape && placing_) cancelPlacement();
                 else view_->setFocus(Qt::OtherFocusReason);
                 return true;
             }
@@ -4929,8 +4962,8 @@ void ReviewWindow::keyPressEvent(QKeyEvent* e) {
     // while one has focus, even a key it passed on (W17).
     const bool typing = textField(focusWidget());
     if (typing && e->key() != Qt::Key_Return && e->key() != Qt::Key_Enter) { QWidget::keyPressEvent(e); return; }
-    if (shift && e->key() == Qt::Key_L) { arm("line"); return; }
-    if (shift && e->key() == Qt::Key_N) { arm("step"); return; }
+    const auto kind = drawingKeys().key(e->keyCombination());
+    if (!kind.isEmpty()) { arm(kind); return; }
     // Q10: these act at the skimmed frame when a skim is present.
     static const QSet<int> takesSkim{Qt::Key_I, Qt::Key_O, Qt::Key_BracketLeft, Qt::Key_BracketRight, Qt::Key_L, Qt::Key_J,
         Qt::Key_Left, Qt::Key_Right, Qt::Key_Comma, Qt::Key_Period, Qt::Key_Up, Qt::Key_Down};
@@ -4957,12 +4990,6 @@ void ReviewWindow::keyPressEvent(QKeyEvent* e) {
         }
         break;
     case Qt::Key_C: if (plain) { cutSelection(); return; } break;
-    case Qt::Key_A: if (plain) { arm("arrow"); return; } break;
-    case Qt::Key_R: if (plain) { arm("rectangle"); return; } break;
-    case Qt::Key_E: if (plain) { arm("ellipse"); return; } break;
-    case Qt::Key_P: if (plain) { arm("pen"); return; } break;
-    case Qt::Key_H: if (plain) { arm("highlighter"); return; } break;
-    case Qt::Key_T: if (plain) { arm("text"); return; } break;
     case Qt::Key_X: if (plain) { arm("solid"); return; } break;
     case Qt::Key_B: if (plain) { arm("blur"); return; } break;
     // S skims, N snaps (on by default, remembered for the session).

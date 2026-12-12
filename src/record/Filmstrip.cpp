@@ -498,7 +498,7 @@ struct FrameSkimmer::Private final : QThread {
     HwDecodeHooks decodeHooks;
     QSize canvas;
     qint64 pendingTime = 0;
-    RecordingEdit pendingEdit;
+    FrameOverlays pendingEdit;
     int pendingEdge = 0;
 
     void fail(qint64 requested, quint64 generation, const QString& message, const QString& reason = {}) {
@@ -522,7 +522,7 @@ struct FrameSkimmer::Private final : QThread {
         FramePtr scaled;  // the scaler's padded output, reused while the size holds
         while (true) {
             qint64 time = 0;
-            RecordingEdit edit;
+            FrameOverlays edit;
             int edge = 0;
             QSize canvasSize;
             QString clipPath;
@@ -625,7 +625,7 @@ struct FrameSkimmer::Private final : QThread {
     // as fitPreview sizes it) with the covers active at its time, or at the
     // time it is shown for, painted at that size: a 4K frame is never
     // converted at full size for a 1280 px viewer.
-    static bool renderScaled(SwsContext*& scaler, FramePtr& scaled, const AVFrame* frame, const QSize& sourceSize, const RecordingEdit& edit, qint64 frameUs, qint64 requestedUs, const QSize& canvas, int maxEdge, QImage& out) {
+    static bool renderScaled(SwsContext*& scaler, FramePtr& scaled, const AVFrame* frame, const QSize& sourceSize, const FrameOverlays& edit, qint64 frameUs, qint64 requestedUs, const QSize& canvas, int maxEdge, QImage& out) {
         const QSize full = sourceSize.isValid() ? sourceSize : QSize(frame->width, frame->height);
         const QSize size = recording::outputSize(full, maxEdge);
         if (size.isEmpty()) return false;
@@ -666,7 +666,7 @@ void FrameSkimmer::open(const QString& clip, const QSize& canvas) {
     d_->havePending = false;
     d_->wake.wakeAll();
 }
-void FrameSkimmer::request(qint64 timeUs, const RecordingEdit& edit, int maxEdge) {
+void FrameSkimmer::request(qint64 timeUs, const FrameOverlays& edit, int maxEdge) {
     QMutexLocker lock(&d_->mutex);
     if (d_->openFailed) {
         // The clip could not be opened: every request is answered with why.

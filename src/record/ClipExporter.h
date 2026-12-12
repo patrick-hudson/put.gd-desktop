@@ -1,5 +1,6 @@
 #pragma once
 #include "HwDecode.h"
+#include "Annotation.h"
 #include "core/Error.h"
 #include "core/RecordingModel.h"
 #include <QImage>
@@ -29,6 +30,7 @@ struct ExportRequest {
     QString input;      // the working clip (Matroska, H.264 [+ AAC])
     QString output;     // final file; the extension is informational, the format decides
     RecordingEdit edit;
+    LabelPaths labels;
     RecordingConfig config;
     qint64 durationUs = 0;
     QSize canvas;
@@ -53,7 +55,7 @@ Error renderPreviewFrame(const AVFrame* frame, const RecordingEdit&, qint64 fram
 // One cover's effect (a redaction's fill or a blur) on a preview-sized picture:
 // the review viewer paints a cover being moved with it (#1613 D4). The rect and
 // strength are in canvas pixels, scaled to the picture. Never used for export.
-void paintReviewOverlays(QImage&, const RecordingEdit&, const QSize& canvas, qint64 frameUs, qint64 requestedUs);
+void paintReviewOverlays(QImage&, const FrameOverlays&, const QSize& canvas, qint64 frameUs, qint64 requestedUs);
 void paintCoverPreview(QImage& image, const RecordingMask& mask, const QSize& canvas);
 // The working clip's duration and frame size (lab diagnostics and tests).
 Error probeClip(const QString& input, qint64& durationUs, QSize& canvas);
@@ -71,7 +73,7 @@ public:
     // false at the end of the clip, or on a decode error reported through error.
     // Frames `wanted` declines are decoded (the stream must stay in order) but
     // not converted, masked or scaled, so a late player catches up cheaply.
-    bool next(const RecordingEdit&, int maxEdge, const QSize& canvas, QImage& out, qint64& frameUs, Error* error = nullptr, const std::function<bool(qint64)>& wanted = {});
+    bool next(const FrameOverlays&, int maxEdge, const QSize& canvas, QImage& out, qint64& frameUs, Error* error = nullptr, const std::function<bool(qint64)>& wanted = {});
     // Active decoder diagnostic label (e.g. "h264/vaapi", "h264/software"), or empty before open.
     QString decoder() const;
     void setDecodeHooksForTest(const HwDecodeHooks& hooks);

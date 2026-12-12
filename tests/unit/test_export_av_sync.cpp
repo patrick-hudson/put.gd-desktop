@@ -722,9 +722,36 @@ private slots:
         const auto writtenSixty = plainclip::write(sixty_, 60, 150);
         QVERIFY2(!writtenSixty, qPrintable(writtenSixty.message));
     }
+    void drawingEdgesAtFractionalTrimAndCut() {
+        ExportRequest req;
+        req.input = cut_;
+        req.output = dir_.filePath("drawing-edges.mp4");
+        req.durationUs = cutclip::durationUs;
+        req.canvas = {cutclip::width, cutclip::height};
+        req.edit.trimStart = 33333;
+        req.edit.trimEnd = 1500000;
+        // Exactly one output tick before the cut, despite its rounded
+        // 33334 us span. The next two ticks are source frames 31 and 32.
+        req.edit.cuts = {{"join", 66667, 1033333}};
+        req.edit.masks.append({"privacy", "solid", cutclip::spanningMask, 0, cutclip::durationUs});
+        putgd::RecordingMask mark{"red", "highlighter", cutclip::spanningMask, 1033333, 1066667};
+        mark.mark.color = "#ff0000";
+        req.edit.masks.append(mark);
+        ExportResult result;
+        std::atomic_bool cancelled{false};
+        const auto error = putgd::record::exportClip(req, result, cancelled);
+        if (error.code == "recording_unsupported") QSKIP(qPrintable(error.message));
+        QVERIFY2(!error, qPrintable(error.message));
+        cutclip::Decoded decoded;
+        const auto failure = cutclip::analyse(req.output, decoded);
+        QVERIFY2(failure.isEmpty(), qPrintable(failure));
+        QVERIFY(decoded.frames.size() >= 3);
+        for (qsizetype i = 0; i < decoded.frames.size(); ++i)
+            QCOMPARE(decoded.frames[i].coveredV > 155, i == 1);
+    }
     void annotationsAfterPrivacy_data() {
         QTest::addColumn<QString>("format");
-        for (const char* fmt : {"mp4", "webm", "gif"}) QTest::newRow(fmt) << QString::fromLatin1(fmt);
+        for (const char* fmt : {"mp4", "webm", "gif", "webp"}) QTest::newRow(fmt) << QString::fromLatin1(fmt);
     }
     void annotationsAfterPrivacy() {
         QFETCH(QString, format);

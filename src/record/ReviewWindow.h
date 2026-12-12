@@ -193,7 +193,7 @@ private:
     QRect area() const;
     void clampPan();
     void announce();
-    struct Target { enum class Kind { None, Handle, Body } kind = Kind::None; QString id; int handle = -1; };
+    struct Target { enum class Kind { None, Handle, Body } kind = Kind::None; QString id; int handle = -1; bool endpoint = false; };
     Target targetAt(const QPointF&) const;
     void updateHover(const QPointF&, std::optional<Qt::KeyboardModifiers> modifiers = std::nullopt);
     void beginLive(const QString& id);
@@ -484,7 +484,7 @@ private:
     void arm(const QString& kind);
     void cancelPlacement();
     void editText(RecordingMask);
-    void finishText();
+    void finishText(bool cancel = false);
     void submitAnnotation(RecordingMask);
     QPointer<QLineEdit> textEntry_;
     RecordingMask textDraft_;
@@ -512,6 +512,7 @@ private:
     QString audioName() const;
     QString audioSummary() const;
     RecordingEdit edit_;
+    FrameOverlays overlays_;
     recording::KeptSpans kept_;
     std::shared_ptr<MaskNames> maskNames_ = std::make_shared<MaskNames>();
     qint64 playhead_ = 0;

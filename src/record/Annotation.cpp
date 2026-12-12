@@ -42,7 +42,16 @@ editor::Shape annotationShape(const RecordingMask& mask) {
     }
     return shape;
 }
-void paintAnnotation(QPainter& painter, const RecordingMask& mask) {
+LabelPaths freezeLabels(const QList<RecordingMask>& masks) {
+    LabelPaths paths;
+    for (qsizetype i = 0; i < masks.size(); ++i) {
+        const auto& m = masks[i];
+        if (m.kind == "text") paths.insert(i, editor::textPath(annotationShape(m)));
+        if (m.kind == "step") paths.insert(i, editor::stepLabelPath(annotationShape(m)));
+    }
+    return paths;
+}
+void paintAnnotation(QPainter& painter, const RecordingMask& mask, const QPainterPath* label) {
     auto shape = annotationShape(mask);
     // A video highlighter is a constant translucent wash. Never sample the source.
     if (shape.kind == editor::Shape::Kind::Highlight) {
@@ -51,28 +60,32 @@ void paintAnnotation(QPainter& painter, const RecordingMask& mask) {
     } else {
         if (shape.kind == editor::Shape::Kind::Ellipse || shape.kind == editor::Shape::Kind::Rectangle)
             shape.width = std::min({shape.width, mask.rect.width(), mask.rect.height()});
-        editor::EditDocument::paintAnnotation(painter, shape);
+        editor::EditDocument::paintAnnotation(painter, shape, label);
     }
 }
-void paintAnnotations(QImage& image, const QList<RecordingMask>& masks, const QSize& canvas, qint64 sourceUs) {
+void paintAnnotations(QImage& image, const QList<RecordingMask>& masks, const QSize& canvas, qint64 sourceUs, const LabelPaths& labels) {
     if (canvas.isEmpty()) return;
     QPainter painter;
-    for (const auto& mask : masks) {
+    for (qsizetype i = 0; i < masks.size(); ++i) {
+        const auto& mask = masks[i];
         if (!mask.annotation() || mask.start > sourceUs || mask.end <= sourceUs) continue;
         if (!painter.isActive()) {
             painter.begin(&image);
             painter.scale(double(image.width()) / canvas.width(), double(image.height()) / canvas.height());
         }
-        paintAnnotation(painter, mask);
+        const auto path = labels.constFind(i);
+        paintAnnotation(painter, mask, path == labels.cend() ? nullptr : &path.value());
     }
 }
 void fitText(RecordingMask& mask, const QSize& canvas) {
+    if (canvas.isEmpty()) return;
     const QFontMetrics metrics(editor::textFont({}, mask.mark.size));
     mask.rect.setSize(QSize(std::max(1, metrics.horizontalAdvance(mask.mark.text)), metrics.height()).boundedTo(canvas));
     mask.rect.moveLeft(std::clamp(mask.rect.left(), 0, canvas.width() - mask.rect.width()));
     mask.rect.moveTop(std::clamp(mask.rect.top(), 0, canvas.height() - mask.rect.height()));
 }
 void fitAnnotation(RecordingMask& mask, const QRect& box, const QSize& canvas) {
+    if (canvas.isEmpty() || !box.isValid()) return;
     const auto from = mask.rect;
     mask.rect = box;
     if (!mask.mark.points.isEmpty()) {
@@ -82,6 +95,8 @@ void fitAnnotation(RecordingMask& mask, const QRect& box, const QSize& canvas) {
         const double ratio = box.height() != from.height() ? double(box.height()) / from.height() : double(box.width()) / from.width();
         mask.mark.size = std::clamp(qRound(mask.mark.size * ratio), editor::minimumFontPixels, editor::maximumFontPixels);
         fitText(mask, canvas);
+        if (from.right() == box.right()) mask.rect.moveRight(std::max(mask.rect.width() - 1, box.right()));
+        if (from.bottom() == box.bottom()) mask.rect.moveBottom(std::max(mask.rect.height() - 1, box.bottom()));
     } else if (mask.kind == "step") {
         const int extent = box.width() != from.width() ? box.width() : box.height();
         const int d = std::min({canvas.width(), canvas.height(),
