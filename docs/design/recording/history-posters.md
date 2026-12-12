@@ -48,7 +48,7 @@ an export are in it (`poster_contract` checks a covered quarter). The frame is
 1 s in (half-way into shorter clips); when that frame is flat (black, a fade
 or a solid fill) the helper tries 25% and 50% in, then the first decodable
 frame. Posters share the image previews' cache (`<data>/previews/ID.png`,
-owner-only, `retention.previewCacheBytes`, cleared by cleanup), are recorded
+owner-only, kept with History by default), are recorded
 as the item's `previewPath` and reach `history.list`, `history.detail`, CLI
 `inspect` and MCP like image previews. A missing helper or codec, or a corrupt,
 truncated past its first frame or oversized file, leaves the item without a
