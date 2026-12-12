@@ -1,6 +1,6 @@
-# Sol review loop
+# Independent PR review loop
 
-Every pull request gets an independent code review by OpenAI's Sol before it merges, and the
+Every pull request gets an independent review before it merges, and the
 result goes on the pull request as a comment. CodeRabbit and cubic are rate-limited and often
 skip or stall, so they are optional extras; this loop is the required review. The `sol-loop`
 skill (Claude Code, `~/.claude/skills/sol-loop/`) runs this document.
@@ -14,8 +14,7 @@ back on findings that are wrong.
   coordinator, before each merge. A top-level session that owns its own pull request runs it
   before asking for a merge. A delegated worker does not start reviewers unless its brief says
   to; it hands back and the coordinator runs the loop.
-- One Sol reviewer per pull request per round by default. Sol must not start subagents or
-  other reviewers.
+- Use one reviewer per pull request per round by default. Reviewers must not start subagents.
 - Run in parallel when it saves time and you judge it worth the cost:
   - **Different pull requests:** review several at once, each with its own loop, ledger,
     worktree and comment. Pull requests that touch the same files are merged one at a time,
@@ -61,20 +60,29 @@ back on findings that are wrong.
    groups or tests already run. Don't rerun heavy suites on the workstation; builds and ctest
    run on build servers.
 
-## 2. Start Sol
+## 2. Select and start the reviewer
 
-1. Use the Sol model Patrick has chosen: `gpt-6.1-sol` (provider `codex`) with
-   `reasoningEffort: high`. A newer Sol in the catalog doesn't change the choice; Patrick
-   changes it by naming another model. When Patrick names one, use the id he gave, even before
-   this line is updated. Confirm the model is listed in an `orchestrator_capabilities` result
-   taken in this thread; if it isn't, say so and don't substitute another. T3 allows one
-   capability lookup per thread, and another only after an error or when Patrick names a
-   different provider; take the thread's lookup before its first loop. If `delegate_task`
-   rejects a newly named model, that error permits a fresh lookup. Keep the same model for
-   every round of the loop. Record provider, model and effort.
+Choose the reviewer by who authored the change. The coordinator and the historical
+`sol-loop` name do not determine the reviewer. Apply this to code, website and
+documentation PRs, including every recheck.
+
+| Author | Reviewer | T3 `target` |
+| --- | --- | --- |
+| Astra, Claude, other non-Neon models or humans | Gemini 4 Neon | `{"providerInstanceId":"antigravity","model":"gemini-4-neon","options":{"thought_level":"high"}}` |
+| Gemini 4 Neon | GPT-6.1 Sol | `{"providerInstanceId":"codex","model":"gpt-6.1-sol","options":{"reasoningEffort":"high","serviceTier":"default"}}` |
+
+If Neon contributed to a mixed change, use Sol so Neon never reviews its own work.
+Check the task history if authorship is unclear. A review alone does not count as authorship.
+Follow any explicit reviewer override from Patrick. If the selected model is unavailable,
+report the blocker and stop instead of silently switching models.
+
+1. Confirm the selected model in this thread's `orchestrator_capabilities` result.
+   Look it up once before the first delegation, then only after an error or a user-named
+   provider change. Keep the selected reviewer model across rounds and record the provider,
+   model and effort.
 2. Every round is a new `delegate_task` with `role: "review"`, `mode: "async"`,
-   `isolation: "worktree"`, a new `clientRequestId` and `target: {providerInstanceId: "codex",
-   model: <Sol>, options: {reasoningEffort: "high"}}`. Save the `taskId`. T3 prepares the
+   `isolation: "worktree"`, a new `clientRequestId` and the selected `target`.
+   Save the `taskId`. T3 prepares the
    reviewer's checkout, but from the caller's commit, which may be stale, so the brief has the
    reviewer fetch and move to the reviewed head and check it. Never prepare the reviewer's
    checkout in the shell, and never use `t3_thread_send`, `create_threads` or
@@ -130,7 +138,7 @@ agree just to end the loop.
 Start one only if budget remains and a blocker or should is open, behaviour code changed, or
 the approval doesn't cover the current diff. Send the round 1 brief with the new head, the
 ledger (`fixed: <id> in <sha>`, `disagree: <id> <evidence>`, `declined: <id> <reason>`), and the
-change since the last round. Tell Sol to look only at open ids and changed code and to mark
+change since the last round. Tell the reviewer to look only at open ids and changed code and to mark
 each old id `resolved` or `still open: <reason>`.
 
 ## 5. Stop, comment and merge
@@ -150,15 +158,15 @@ Always post one comment on the pull request when the loop ends, approved or not,
 `gh pr comment <n> --body-file <file>`. Write it in plain English
 ([PR and issue writing](pr-and-issue-writing.md)) and starting with the attribution note from
 [Leaving comments on GitHub](github-comments.md). `<writer model>` is the model posting the
-comment (usually the coordinator, not Sol); `<Sol model>` is the reviewer:
+comment (usually the coordinator). Identify the actual reviewer separately.
 
 ```markdown
 > [!NOTE]
 > 🤖 **<writer model> responding on behalf of Patrick Hudson**
 
-**Sol review: approved** (or: **changes still open** / **disputed, needs a decision**)
+**<reviewer model> review: approved** (or: **changes still open** / **disputed, needs a decision**)
 
-Reviewed head `<sha>` against `<base>` in <N> rounds with <Sol model> on <effort>.
+Reviewed head `<sha>` against `<base>` in <N> rounds with <reviewer model> on <effort>.
 
 | ID | Severity | Where | Finding | Outcome |
 |---|---|---|---|---|
@@ -173,8 +181,8 @@ Reviewed head `<sha>` against `<base>` in <N> rounds with <Sol model> on <effort
 If no findings came back, say so in one line under the heading. If the loop is stuck, give
 both sides of each disputed item.
 
-A pull request merges only when its latest Sol review comment says approved for its current
-head. A push after that comment starts a new loop: take the model from step 2.1, review
+A pull request merges only when the selected reviewer has approved its current head and the
+latest review summary records that approval. A push starts a new loop. Apply section 2, review
 the new commits, and post a new comment.
 Docs-only pull requests start with a single round, plus a short round on any fix.
 

@@ -113,10 +113,11 @@ a title that names the behavior someone would notice (a conventional commit pref
 titles, the symptom on issue titles), one problem each, issues saying what happened, what
 was expected and how to reproduce it, and PR bodies giving **Problem.**, **Change.** and
 **Verification.**
-Before a pull request merges, run the Sol review loop in `docs/automation/sol-review-loop.md`
-(the `sol-loop` skill): an independent Sol review, fixes for what it finds, and a comment on the
-pull request listing each finding and what was done. Merge only when that comment says approved
-for the current head. CodeRabbit and cubic are optional.
+Before a pull request merges, run the independent review loop in `docs/automation/sol-review-loop.md`
+(the `sol-loop` skill). Gemini 4 Neon reviews non-Neon work, including Astra and Claude changes.
+GPT-6.1 Sol reviews Neon-authored work. Apply the same rule to docs and rechecks.
+Address findings and post the reviewer, verdict and outcomes on the pull request.
+Merge only with the selected reviewer's approval on the current head. CodeRabbit and cubic are optional.
 Every comment an agent leaves on GitHub starts with the attribution note in
 `docs/automation/github-comments.md` (the `leaving-pr-comments` skill), except text Patrick
 asks to have posted word for word without attribution.
