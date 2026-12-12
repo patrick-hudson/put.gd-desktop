@@ -6,6 +6,8 @@ image through the normal archive/upload/history pipeline. This document is the
 feature contract and records what has been verified. It does not claim
 desktop acceptance beyond the evidence listed at the end.
 
+Choose [annotation defaults](../user/annotation-defaults.md) for **Photo** in Settings → Advanced.
+
 ## User workflow
 
 1. Invoke **Capture region & edit** from its hotkey, the tray menu or the main
