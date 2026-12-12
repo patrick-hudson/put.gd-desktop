@@ -130,7 +130,7 @@ protected:
   const QRect arrow=style()->subControlRect(QStyle::CC_ToolButton,&opt,QStyle::SC_ToolButtonMenu,this);
   const auto& colors=Theme::current();
   QPainter p(this);
-  const auto edge=Ui::keyboardFocus(this)?colors.accent:colors.borderStrong;
+  const auto edge=(Ui::keyboardFocus(this)||property("dropTarget").toBool())?colors.accent:colors.borderStrong;
   Ui::paintRoundedBox(&p,QRectF(rect()).adjusted(1,1,-1,-1),isDown()?colors.selected:underMouse()?colors.surfaceRaised:colors.bg,edge,8);
   const int left=space(Space::m),side=iconSize().width(),split=arrow.left();
   icon().paint(&p,QRect(left,(height()-side)/2,side,side));
@@ -624,7 +624,8 @@ void MainWindow::fitBand(){
    const int inset=space(Space::l);
    const int budget=width()-(wrap?2*inset:nav+controls);
    // Keep Edit and Record together, then collapse the remaining secondary labels as a group.
-   if(fit(int(buttons.size()))>budget&&fit(3)>budget)fit(1);
+   const int kept=editButton_->property("inlineOutput").isValid()?2:3;
+   if(fit(int(buttons.size()))>budget&&fit(kept)>budget)fit(1);
    if(!row->property("stacked").isValid()||row->property("stacked").toBool()!=wrap){
     row->setProperty("stacked",wrap);
     header->setProperty("separateWindowButtons",!wrap);

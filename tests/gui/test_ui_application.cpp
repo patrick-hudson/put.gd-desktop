@@ -84,6 +84,15 @@ private slots:
    QCOMPARE(lead->property("inlineOutput").toString(),commandtext::outputName(settings.document(),Settings::effectiveAction(settings.document(),id)));
    lead->click();QCOMPARE(requests.size(),1);QCOMPARE(requests.takeFirst().first().toString(),id);
    QVERIFY(lead->menu());
+   auto* sources=window.findChild<QMenu*>("editSourceMenu");QVERIFY(sources);
+   bool inMenu=false;
+   for(auto* row:lead->menu()->actions())if(row->menu()==sources&&row->isVisible())inMenu=true;
+   QCOMPARE(inMenu,id=="edit");
+   if(id!="edit"){
+    auto* secondary=railButton(&window,"edit");
+    QCOMPARE(secondary->menu(),sources);
+    QVERIFY(secondary->property("uiAttachedChevron").toBool());
+   }
    int alternatives=0;
    for(auto* row:lead->menu()->actions()){
     if(!row->isVisible()||!Settings::mainCaptureChoices().contains(row->data().toString()))continue;
