@@ -1,3 +1,5 @@
+#include "Annotation.h"
+#include "putgd/strings/editor.h"
 #include "ReviewPanel.h"
 #include "core/StringsList.h"
 #include "Duration.h"
@@ -35,6 +37,29 @@
 namespace putgd::record {
 namespace {
 using Ui::Space;
+
+QIcon annotationSwatch(const QColor& color) {
+    QPixmap pixmap(Ui::scaled(18), Ui::scaled(18));
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setBrush(color);
+    painter.setPen(Theme::current().controlOutline);
+    painter.drawEllipse(pixmap.rect().adjusted(1, 1, -1, -1));
+    return QIcon(pixmap);
+}
+void showColor(QToolButton* button, const QString& color) {
+    const QColor selected(color);
+    QString name = color;
+    for (auto* item : button->menu()->actions()) {
+        item->setChecked(item->data().value<QColor>() == selected);
+        if (item->isChecked()) name = item->text();
+    }
+    button->setIcon(annotationSwatch(selected));
+    button->setAccessibleName(putgd::strings::editor::editor_window::color_named(name));
+    button->setToolTip(button->accessibleName());
+}
+
 
 QString clockText(qint64 us) { return durationText(std::max<qint64>(0, us)); }
 QString secondsText(qint64 us) { return putgd::strings::record::review_panel::seconds_short(QString::number(double(us) / 1e6, 'f', 1)); }
@@ -399,6 +424,7 @@ void ReviewPanel::commitFields() {
             else field->setText(field->property("shown").toString());
         }
         if (auto* spin = top_->findChild<QSpinBox*>(QStringLiteral("reviewPanelStrength"))) spin->interpretText();
+        if (auto* spin = top_->findChild<QSpinBox*>(QStringLiteral("annotationSize"))) spin->interpretText();
     }
     if (const auto* cut = selectedCut(); cut && top_) {
         const QString id = cut->id;
@@ -459,9 +485,9 @@ bool ReviewPanel::eventFilter(QObject* watched, QEvent* event) {
         const bool nextFoldBlur = w > 0 && w < Ui::scaled(1080);
         auto tier = [&](int width) {
             if (width <= 0) return 0;
-            if (width < Ui::scaled(680)) return 2;
             const auto* cover = selectedCover();
-            const bool isBlur = cover && cover->kind == "blur";
+            if (width < Ui::scaled(cover && cover->annotation() ? 930 : 680)) return 2;
+            const bool isBlur = cover && (cover->kind == "blur" || cover->annotation());
             const int threshold = isBlur ? Ui::scaled(1080) : Ui::scaled(860);
             return width < threshold ? 1 : 0;
         };
@@ -503,10 +529,13 @@ bool ReviewPanel::eventFilter(QObject* watched, QEvent* event) {
         else handBack();
         return true;
     }
-    if (qobject_cast<QSpinBox*>(watched)) {
+    if (auto* spin = qobject_cast<QSpinBox*>(watched)) {
         if (event->type() == QEvent::ShortcutOverride) { event->accept(); return false; }
         if (enter) { QMetaObject::invokeMethod(this, [this] { flushStrength(); }, Qt::QueuedConnection); handBack(); return false; }
-        if (!cancelPendingStrength()) handBack();
+        if (spin->objectName() == "annotationSize") {
+            spin->setValue(spin->value());
+            handBack();
+        } else if (!cancelPendingStrength()) handBack();
         return true;
     }
     return QWidget::eventFilter(watched, event);
@@ -556,6 +585,14 @@ void ReviewPanel::updateInPlace() {
                 const bool kept = (start ? state_.coverFirstKept : state_.coverLastKept).has_value();
                 seek->setEnabled(kept);
                 seek->setToolTip(kept ? seek->accessibleDescription() : putgd::strings::record::review_panel::excluded_from_output());
+            }
+        }
+        if (mask->annotation()) {
+            if (auto* color = top_->findChild<QToolButton*>("annotationColor")) showColor(color, mask->mark.color);
+            if (auto* size = top_->findChild<QSpinBox*>("annotationSize")) {
+                const int value = mask->kind == "step" ? mask->rect.width() : mask->mark.size;
+                const QSignalBlocker block(size);
+                if (!state_.stylePending && value != size->value()) size->setValue(value);
             }
         }
         if (auto* strength = top_->findChild<QSpinBox*>(QStringLiteral("reviewPanelStrength")); strength && !strengthPending_) {
@@ -1139,8 +1176,8 @@ void ReviewPanel::buildWorkbenchInspector(QHBoxLayout* h) {
     };
     const int w = inspectorWidth_ > 0 ? inspectorWidth_ : (inspectorHost_ ? inspectorHost_->width() : 0);
     const auto* activeCover = selectedCover();
-    const bool isBlurCover = activeCover && activeCover->kind == "blur";
-    const int playheadTier = (w <= 0) ? 0 : (w < Ui::scaled(680)) ? 2 : (w < (isBlurCover ? Ui::scaled(1080) : Ui::scaled(860))) ? 1 : 0;
+    const bool isBlurCover = activeCover && (activeCover->kind == "blur" || activeCover->annotation());
+    const int playheadTier = (w <= 0) ? 0 : (w < Ui::scaled(activeCover && activeCover->annotation() ? 930 : 680)) ? 2 : (w < (isBlurCover ? Ui::scaled(1080) : Ui::scaled(860))) ? 1 : 0;
     auto makePlayheadBtn = [&](const QString& objName, const QString& accName, const QString& tip, const QString& compactGlyph) {
         const QString label = playheadTier == 0 ? putgd::strings::record::review_panel::set_to_playhead()
                             : playheadTier == 1 ? putgd::strings::record::review_panel::at_playhead()
@@ -1314,23 +1351,71 @@ void ReviewPanel::buildWorkbenchInspector(QHBoxLayout* h) {
     lbl->setObjectName("reviewPanelTitle");
     h->addWidget(lbl, 0, Qt::AlignVCenter);
     addSep();
-    auto* track = new Ui::SegmentTrack(top_);
-    track->setObjectName("reviewPanelCoverKind");
-    track->setAccessibleName(putgd::strings::record::review_panel::cover_type());
-    for (const bool isBlur : {false, true}) {
-        auto* choice = new QToolButton(track);
-        choice->setObjectName(isBlur ? "reviewPanelCoverBlur" : "reviewPanelCoverRedact");
-        choice->setText(isBlur ? putgd::strings::record::review_panel::blur() : putgd::strings::record::review_panel::redact());
-        choice->setAccessibleName(choice->text());
-        choice->setToolTip(isBlur ? putgd::strings::record::review_panel::blur_the_covered_area() : putgd::strings::record::review_panel::permanently_cover_the_area());
-        choice->setFocusPolicy(Qt::TabFocus);
-        track->addButton(choice);
-        choice->setChecked(isBlur == blur);
-        connect(choice, &QToolButton::toggled, this, [this, id, isBlur](bool on) {
-            if (on && !building_) emit coverKindChanged(id, isBlur ? QStringLiteral("blur") : QStringLiteral("solid"));
-        });
+    if (mask.annotation()) {
+        namespace labels = putgd::strings::editor::editor_window;
+        auto* color = Ui::toolButton({}, {}, "quiet", top_);
+        color->setObjectName("annotationColor");
+        color->setFocusPolicy(Qt::TabFocus);
+        color->setFixedSize(ctrlHeight, ctrlHeight);
+        color->setPopupMode(QToolButton::InstantPopup);
+        auto* menu = new QMenu(color);
+        color->setMenu(menu);
+        const QStringList names{labels::red(), labels::orange(), labels::yellow(), labels::green(), labels::blue(), labels::white(), labels::black()};
+        int index = 0;
+        for (const auto& pigment : editor::annotationPalette()) {
+            auto* action = menu->addAction(annotationSwatch(pigment), names.at(index++));
+            action->setCheckable(true);
+            action->setData(pigment);
+            connect(action, &QAction::triggered, this, [this, id, pigment] { emit annotationStyle(id, pigment.name(), 0); });
+        }
+        showColor(color, mask.mark.color);
+        h->addWidget(color, 0, Qt::AlignVCenter);
+        const bool step = mask.kind == "step", text = mask.kind == "text";
+        if (mask.kind != "highlighter") {
+            auto* size = Ui::wheelSafe<QSpinBox>(top_);
+            size->setObjectName("annotationSize");
+            size->installEventFilter(this);
+            size->setRange(step ? editor::minimumStepPixels : text ? editor::minimumFontPixels : 1,
+                           step ? editor::maximumStepPixels : text ? editor::maximumFontPixels : 32);
+            size->setValue(step ? mask.rect.width() : mask.mark.size);
+            size->setSuffix(QLatin1Char(' ') + labels::px_unit());
+            size->setKeyboardTracking(false);
+            size->setAccessibleName(putgd::strings::record::annotation::size());
+            size->setToolTip(size->accessibleName());
+            size->setFixedHeight(ctrlHeight);
+            size->setMinimumWidth(size->sizeHint().width());
+            connect(size, &QSpinBox::valueChanged, this, [this, id](int value) {
+                if (!building_) emit annotationStyle(id, {}, value);
+            });
+            h->addWidget(size, 0, Qt::AlignVCenter);
+        }
+        if (text) {
+            const auto label = putgd::strings::record::annotation::edit_text();
+            auto* edit = makeButton(top_, {}, QStringLiteral("text"), "quiet", label, QStringLiteral("editAnnotationText"));
+            edit->setToolTip(label);
+            edit->setFixedSize(ctrlHeight, ctrlHeight);
+            connect(edit, &QPushButton::clicked, this, &ReviewPanel::editText);
+            h->addWidget(edit, 0, Qt::AlignVCenter);
+        }
+    } else {
+        auto* track = new Ui::SegmentTrack(top_);
+        track->setObjectName("reviewPanelCoverKind");
+        track->setAccessibleName(putgd::strings::record::review_panel::cover_type());
+        for (const bool isBlur : {false, true}) {
+            auto* choice = new QToolButton(track);
+            choice->setObjectName(isBlur ? "reviewPanelCoverBlur" : "reviewPanelCoverRedact");
+            choice->setText(isBlur ? putgd::strings::record::review_panel::blur() : putgd::strings::record::review_panel::redact());
+            choice->setAccessibleName(choice->text());
+            choice->setToolTip(isBlur ? putgd::strings::record::review_panel::blur_the_covered_area() : putgd::strings::record::review_panel::permanently_cover_the_area());
+            choice->setFocusPolicy(Qt::TabFocus);
+            track->addButton(choice);
+            choice->setChecked(isBlur == blur);
+            connect(choice, &QToolButton::toggled, this, [this, id, isBlur](bool on) {
+                if (on && !building_) emit coverKindChanged(id, isBlur ? QStringLiteral("blur") : QStringLiteral("solid"));
+            });
+        }
+        h->addWidget(track, 0, Qt::AlignVCenter);
     }
-    h->addWidget(track, 0, Qt::AlignVCenter);
     if (blur) {
         addSep();
         const int cur = std::clamp(mask.strength, 2, 64);
@@ -1450,7 +1535,7 @@ void ReviewPanel::buildList(QVBoxLayout* v) {
         items.push_back({QStringLiteral("trim"), {}, putgd::strings::record::review_panel::trim(), QStringLiteral("trim-reset"), e.trimStart, e.exportEnd(state_.durationUs), 0});
     for (const auto& cut : e.cuts) items.push_back({QStringLiteral("cut"), cut.id, putgd::strings::record::review_panel::cut(), QStringLiteral("cut"), cut.start, cut.end, 1});
     for (const auto& mask : e.masks)
-        items.push_back({QStringLiteral("cover"), mask.id, names_->name(mask), mask.kind == "solid" ? QStringLiteral("redact") : QStringLiteral("blur"), mask.start, mask.end, 1});
+        items.push_back({QStringLiteral("cover"), mask.id, names_->name(mask), annotationGlyph(mask.kind), mask.start, mask.end, 1});
     std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.start != b.start ? a.start < b.start : a.order < b.order; });
 
     if (layoutMode_ == LayoutMode::Workbench) {

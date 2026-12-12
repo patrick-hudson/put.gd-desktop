@@ -64,6 +64,17 @@ QJsonObject RecordingConfig::toJson() const {
 QJsonObject RecordingMask::toJson() const {
     QJsonObject o{{"id", id}, {"kind", kind}, {"rect", rectJson(rect)}, {"start", double(start)}, {"end", double(end)}};
     if (kind == "blur") o["strength"] = strength;
+    if (annotation()) {
+        o["color"] = mark.color;
+        if (kind == "step") o["number"] = mark.number;
+        else if (kind != "highlighter") o["size"] = mark.size;
+        if (kind == "text") o["text"] = mark.text;
+        if (!mark.points.isEmpty()) {
+            QJsonArray points;
+            for (const auto& point : mark.points) points.append(QJsonArray{point.x(), point.y()});
+            o["points"] = points;
+        }
+    }
     return o;
 }
 QJsonObject RecordingCut::toJson() const { return {{"id", id}, {"start", double(start)}, {"end", double(end)}}; }
@@ -288,28 +299,82 @@ bool validMicrophoneDevice(const QJsonValue& value) {
     return true;
 }
 bool monitorSourceName(const QString& name) { return name.endsWith(QStringLiteral(".monitor"), Qt::CaseInsensitive) || name == QStringLiteral("@DEFAULT_MONITOR@"); }
-namespace {
-Error validateMask(const QJsonValue& value, RecordingMask& mask, qint64 duration, const QSize& canvas) {
-    if (!value.isObject()) return invalid(putgd::strings::core::recording_model::a_mask_must_be_an(), "mask");
+QStringList annotationKinds() {
+    return {"arrow", "rectangle", "ellipse", "line", "pen", "highlighter", "text", "step"};
+}
+Error parseMask(const QJsonValue& value, RecordingMask& mask, qint64 duration, const QSize& canvas) {
+    using namespace putgd::strings::core::recording_model;
+    if (!value.isObject()) return invalid(a_mask_must_be_an(), "mask");
     const auto object = value.toObject();
-    if (!knownKeys(object, {"kind", "rect", "start", "end", "strength"})) return invalid(putgd::strings::core::recording_model::unknown_mask_field(), "mask");
-    RecordingMask result = mask;
+    RecordingMask result;
+    result.id = mask.id;
     result.kind = object["kind"].toString("blur");
-    if (result.kind != "blur" && result.kind != "solid") return invalid(putgd::strings::core::recording_model::mask_kind_must_be_blur(), "mask.kind");
-    if (!rect(object["rect"], result.rect)) return invalid(putgd::strings::core::recording_model::a_mask_needs_rect_x(), "mask.rect");
+    if ((object.contains("kind") && !object["kind"].isString()) ||
+        (result.annotation() && !annotationKinds().contains(result.kind)))
+        return invalid(mask_kind_must_be_blur(), "mask.kind");
+    if (!integer(object["start"], 0, duration, &result.start) || !integer(object["end"], 0, duration, &result.end) || result.end <= result.start)
+        return invalid(mask_start_end_must_be(), "mask.start");
+    QStringList fields{"kind", "rect", "start", "end"};
+    if (result.annotation()) {
+        auto bad = [] { return invalid(invalid_annotation(), "mask"); };
+        auto& mark = result.mark;
+        fields << "color";
+        const auto kind = result.kind;
+        mark.color = object.contains("color") ? object["color"].toString() :
+                     kind == "highlighter" ? QStringLiteral("#facc15") : QStringLiteral("#dc2626");
+        if (mark.color.size() != 7 || !mark.color.startsWith('#')) return bad();
+        for (const auto c : mark.color.mid(1)) if (!QStringLiteral("0123456789abcdefABCDEF").contains(c)) return bad();
+        if (kind == "pen" || result.twoPoint()) {
+            fields << "points";
+            const auto points = object["points"].toArray();
+            if (points.isEmpty() || points.size() > 2000 || (result.twoPoint() && points.size() != 2)) return bad();
+            for (const auto& entry : points) {
+                const auto pair = entry.toArray();
+                qint64 x, y;
+                if (pair.size() != 2 || !integer(pair[0], 0, 1000000, &x) || !integer(pair[1], 0, 1000000, &y)) return bad();
+                const QPoint point{int(x), int(y)};
+                mark.points.append(point);
+                result.rect |= QRect(point, point);
+            }
+            if (result.twoPoint() && mark.points.first() == mark.points.last()) return bad();
+            QRect box;
+            if (object.contains("rect") && (!rect(object["rect"], box) || box != result.rect)) return bad();
+        } else if (!rect(object["rect"], result.rect)) return bad();
+        if (kind == "step") {
+            fields << "number";
+            if (result.rect.width() != result.rect.height() || result.rect.width() < 16 || result.rect.width() > 256) return bad();
+            if (object.contains("number")) {
+                if (!integer(object["number"], 1, 999)) return bad();
+                mark.number = object["number"].toInt();
+            }
+        } else if (kind != "highlighter") {
+            fields << "size";
+            const bool text = kind == "text";
+            if (object.contains("size") && !integer(object["size"], text ? 8 : 1, text ? 200 : 32)) return bad();
+            mark.size = object["size"].toInt(text ? 28 : 4);
+            if (text) {
+                fields << "text";
+                mark.text = object["text"].toString();
+                if (mark.text.trimmed().isEmpty() || mark.text.size() > 500) return bad();
+                for (const auto c : mark.text) if (c.category() == QChar::Other_Control || c.category() == QChar::Separator_Line || c.category() == QChar::Separator_Paragraph) return bad();
+            }
+        }
+    } else {
+        fields << "strength";
+        if (!rect(object["rect"], result.rect)) return invalid(a_mask_needs_rect_x(), "mask.rect");
+        if (object.contains("strength") && !integer(object["strength"], 2, 64)) return invalid(mask_strength_must_be_2(), "mask.strength");
+        result.strength = object["strength"].toInt(16);
+    }
+    if (!knownKeys(object, fields)) return invalid(unknown_mask_field(), "mask");
     // Preview and export draw nothing narrower or shorter than 2 px (a blur needs a
     // neighbour), so a smaller cover would be accepted and cover nothing.
-    if (result.rect.width() < 2 || result.rect.height() < 2) return invalid(putgd::strings::core::recording_model::a_mask_must_be_at(), "mask.rect");
+    if (!result.annotation() && (result.rect.width() < 2 || result.rect.height() < 2)) return invalid(putgd::strings::core::recording_model::a_mask_must_be_at(), "mask.rect");
     if (!canvas.isEmpty() && (result.rect.x() < 0 || result.rect.y() < 0 || result.rect.right() >= canvas.width() || result.rect.bottom() >= canvas.height()))
         return invalid(putgd::strings::core::recording_model::mask_rect_must_lie_inside(), "mask.rect");
-    if (!integer(object["start"], 0, duration, &result.start) || !integer(object["end"], 0, duration, &result.end) || result.end <= result.start)
-        return invalid(putgd::strings::core::recording_model::mask_start_end_must_be(), "mask.start");
-    qint64 strength = 16;
-    if (object.contains("strength") && !integer(object["strength"], 2, 64, &strength)) return invalid(putgd::strings::core::recording_model::mask_strength_must_be_2(), "mask.strength");
-    result.strength = int(strength);
     mask = result;
     return {};
 }
+namespace {
 // A cut's start and end clamped to the clip; the interval must be nonempty
 // both as sent and once clamped.
 Error validateCutSpan(const QJsonObject& object, qint64 duration, qint64& start, qint64& end) {
@@ -411,7 +476,12 @@ Error applyEditCommands(RecordingEdit& edit, const QJsonArray& commands, qint64 
             if (!knownKeys(command, {"op", "mask"})) return invalid(putgd::strings::core::recording_model::addmask_takes_a_mask(), "commands");
             if (next.masks.size() >= maximumMasks) return invalid(putgd::strings::core::recording_model::you_can_add_at_most(), "mask");
             RecordingMask mask;
-            if (auto error = validateMask(command["mask"], mask, duration, canvas)) return error;
+            if (auto error = parseMask(command["mask"], mask, duration, canvas)) return error;
+            if (mask.kind == "step" && !mask.mark.number) {
+                int highest = 0;
+                for (const auto& prior : std::as_const(next.masks)) highest = std::max(highest, prior.mark.number);
+                mask.mark.number = std::min(999, highest + 1);
+            }
             snapMask(mask);
             mask.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
             next.masks.append(mask);
@@ -421,8 +491,17 @@ Error applyEditCommands(RecordingEdit& edit, const QJsonArray& commands, qint64 
             for (int i = 0; i < next.masks.size(); ++i) if (next.masks[i].id == command["maskId"].toString()) index = i;
             if (index < 0) return {"recording_mask_unknown", putgd::strings::core::recording_model::no_mask_has_id(), {{"maskId", command["maskId"].toString()}}};
             if (op == "removeMask") next.masks.removeAt(index);
-            else if (auto error = validateMask(command["mask"], next.masks[index], duration, canvas)) return error;
-            else snapMask(next.masks[index]);
+            else {
+                auto& current = next.masks[index];
+                auto replacement = current;
+                if (auto error = parseMask(command["mask"], replacement, duration, canvas)) return error;
+                // A style or geometry change must never silently disable a privacy cover.
+                if (current.kind != replacement.kind && (current.annotation() || replacement.annotation()))
+                    return invalid(putgd::strings::core::recording_model::invalid_annotation(), "mask.kind");
+                if (replacement.kind == "step" && !replacement.mark.number) replacement.mark.number = current.mark.number;
+                current = replacement;
+                snapMask(current);
+            }
         } else if (op == "addCut") {
             if (!knownKeys(command, {"op", "start", "end"})) return invalid(putgd::strings::core::recording_model::addcut_takes_start_end(), "commands");
             qint64 start = 0, end = 0;

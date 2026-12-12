@@ -25,6 +25,7 @@ class QComboBox;
 class QGridLayout;
 class QHBoxLayout;
 class QLabel;
+class QLineEdit;
 class QMenu;
 class QMessageBox;
 class QProgressBar;
@@ -95,6 +96,9 @@ public:
     QSize skimSize() const { return skim_.size(); }
     void setCanvas(const QSize& canvas) { canvas_ = canvas; update(); }
     void setMasks(const QList<RecordingMask>& masks, const QString& selected);
+    void setDrawingStyle(const RecordingMask& style) { styles_.insert(style.kind, style); }
+    RecordingMask drawing(const QString& kind, QPoint from, QPoint to) const;
+    QPoint textPosition(const QRect& box) const { return toView(box).topLeft().toPoint(); }
     void armCreate(const QString& kind);
     void disarm();
     const QString& armed() const { return armed_; }
@@ -152,6 +156,9 @@ public:
     static QRect resizedRect(const QRect& r, int handle, const QPoint& delta, const QRect& bounds);
     QSize sizeHint() const override { return {640, 360}; }
 signals:
+    void annotationPlaced(RecordingMask mark);
+    void annotationChanged(RecordingMask mark);
+    void editTextRequested(RecordingMask mark);
     void maskCreated(const QString& kind, const QRect& rect);
     void maskMoved(const QString& id, const QRect& rect);
     void maskSelected(const QString& id);
@@ -186,7 +193,7 @@ private:
     QRect area() const;
     void clampPan();
     void announce();
-    struct Target { enum class Kind { None, Handle, Body } kind = Kind::None; QString id; int handle = -1; };
+    struct Target { enum class Kind { None, Handle, Body } kind = Kind::None; QString id; int handle = -1; bool endpoint = false; };
     Target targetAt(const QPointF&) const;
     void updateHover(const QPointF&, std::optional<Qt::KeyboardModifiers> modifiers = std::nullopt);
     void beginLive(const QString& id);
@@ -208,6 +215,12 @@ private:
     QPointF anchor_, current_, panFrom_, pressAt_, lastHover_;
     bool hasLastHover_ = false;
     QRect original_;
+    RecordingMask originalMask_, nudgeMask_;
+    QList<QPoint> stroke_;
+    QHash<QString, RecordingMask> styles_;
+    QPoint canvasPixel(QPointF p) const;
+    RecordingMask draft(bool finish) const;
+    QList<QPointF> grips(const RecordingMask&) const;
     QString dragId_;
     int handle_ = -1, hoveredHandle_ = -1;
     bool moved_ = false;  // the pointer passed the dead zone
@@ -215,7 +228,7 @@ private:
     QString liveId_, uncoveredId_;
     QImage uncovered_, composite_;
     qint64 uncoveredUs_ = -1;
-    std::tuple<qint64, QRect, QString, int> compositeKey_;
+    std::tuple<qint64, qint64, RecordingMask> compositeKey_;
     std::optional<int> liveStrength_;
     QString linkedHover_;
     QImage fading_;
@@ -470,6 +483,14 @@ private:
     void setPanelOpen(bool open);
     void arm(const QString& kind);
     void cancelPlacement();
+    void editText(RecordingMask);
+    void finishText(bool cancel = false);
+    void submitAnnotation(RecordingMask);
+    struct StyleChange { QString id, color; int size = 0; };
+    QList<StyleChange> pendingStyles_;
+    void flushAnnotationStyle();
+    QPointer<QLineEdit> textEntry_;
+    RecordingMask textDraft_;
     void placeCover(const QString& kind, const QRect& rect);
     void updateCover(const QString& id, const std::function<void(QJsonObject&)>& change);
     void restoreCut(const QString& id);
@@ -494,6 +515,7 @@ private:
     QString audioName() const;
     QString audioSummary() const;
     RecordingEdit edit_;
+    FrameOverlays overlays_;
     recording::KeptSpans kept_;
     std::shared_ptr<MaskNames> maskNames_ = std::make_shared<MaskNames>();
     qint64 playhead_ = 0;
@@ -614,7 +636,7 @@ private:
     QString messageCode_;
     bool messageNamesStep_ = false;
     QPointer<QMessageBox> discard_;
-    QToolButton *select_ = nullptr, *cut_ = nullptr, *redact_ = nullptr, *blur_ = nullptr, *undo_ = nullptr, *redo_ = nullptr, *pictureZoom_ = nullptr, *pictureZoomActual_ = nullptr, *editsToggle_ = nullptr;
+    QToolButton *select_ = nullptr, *cut_ = nullptr, *redact_ = nullptr, *blur_ = nullptr, *annotate_ = nullptr, *undo_ = nullptr, *redo_ = nullptr, *pictureZoom_ = nullptr, *pictureZoomActual_ = nullptr, *editsToggle_ = nullptr;
     Ui::SegmentTrack* pictureZoomTrack_ = nullptr;
     QToolButton *play_ = nullptr, *previousFrame_ = nullptr, *nextFrame_ = nullptr, *timelineZoom_ = nullptr, *skimToggle_ = nullptr, *snapToggle_ = nullptr, *playSpeed_ = nullptr;
     QMenu* timelineZoomMenu_ = nullptr;

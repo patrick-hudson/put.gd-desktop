@@ -579,6 +579,22 @@ def trim(ctx):
     _frame(ctx, 'after')
 
 
+@recipe('review.annotate', needs=('recording',), timeout=CAPTURE_BUDGET)
+def annotate(ctx):
+    rid = _open(ctx)
+    _select_time(ctx, rid, .25, .75)
+    _drive(ctx, rid, 'armAnnotation', kind='arrow')
+    _drive(ctx, rid, 'placeAnnotation', annotation={'points': [[28, 38], [120, 90]]})
+    state = _state(ctx, rid)
+    ctx.expect(state['armed'] == 'arrow' and state['selectedMaskId'], 'placing selects the arrow and stays armed')
+    _drive(ctx, rid, 'updateAnnotation', annotation={'size': 8, 'color': '#3b82f6'})
+    mark = _inspect(ctx, rid)['edit']['masks'][-1]
+    ctx.expect(mark['size'] == 8 and mark['color'] == '#3b82f6', 'annotation style reaches the edit')
+    _frame(ctx, 'arrow', None)
+    ctx.keys('Esc')
+    ctx.wait(lambda: _state(ctx, rid)['armed'] is None, 'Escape disarms the drawing tool')
+
+
 @recipe('review.add-mask', 'review.frame', 'review.mask-disarm', 'review.placement-cancel',
         'review.masks', 'review.mask-in-out', 'review.mask-delete', 'review.key-frame-nudge', needs=('recording',), timeout=EXPORT_BUDGET)
 def masks(ctx):

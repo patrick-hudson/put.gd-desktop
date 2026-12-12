@@ -13,6 +13,9 @@
 #include <functional>
 
 namespace putgd::editor {
+inline QList<QColor> annotationPalette() {
+ return {QColor(220,38,38),QColor(245,158,11),QColor(250,204,21),QColor(34,197,94),QColor(59,130,246),QColor(255,255,255),QColor(17,19,23)};
+}
 // One editable mark. All geometry is in source-image pixels, independent of
 // zoom, so redaction maps exactly through crop and display scaling.
 struct Shape {
@@ -58,6 +61,7 @@ inline QPoint stepCentre(const QRect& square){return square.topLeft()+QPoint(squ
 constexpr int maximumPenPoints=2000;
 // The step label's outline, centred on the circle, in image pixels.
 QPainterPath stepLabelPath(const Shape&);
+QPainterPath textPath(const Shape&);
 // Light smoothing for a hand-drawn stroke: a moving average, then points
 // closer than half a pixel to the simplified line are dropped.
 QList<QPoint> smoothStroke(const QList<QPoint>&);

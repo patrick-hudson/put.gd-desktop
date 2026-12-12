@@ -135,6 +135,7 @@ QJsonObject RecordingService::capabilities() const {
     result["states"] = QJsonArray::fromStringList(recording::states());
     result["timeUnit"] = "microseconds";
     result["maskKinds"] = QJsonArray{"blur", "solid"};
+    result["annotationKinds"] = QJsonArray::fromStringList(recording::annotationKinds());
     result["editCommands"] = QJsonArray{"setTrim", "resetTrim", "addMask", "updateMask", "removeMask", "addCut", "updateCut", "removeCut", "undo", "redo"};
     result["limits"] = QJsonObject{{"animationMaxUs", double(limit.animationMaxUs)}, {"animationMaxEdge", limit.animationMaxEdge},
         {"maxFileBytes", double(settings.limits.maxFileBytes)}, {"maxMasks", recording::maximumMasks}, {"maxCuts", recording::maximumCuts}};

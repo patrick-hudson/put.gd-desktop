@@ -30,6 +30,28 @@ def synthetic_png() -> bytes:
 
 
 class AdapterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_review_annotations(self):
+        from unittest.mock import AsyncMock
+        adapter = CliAdapter('/does/not/exist')
+        adapter.call = AsyncMock(return_value={'ok': True})
+        server = create_server(adapter)
+        args = {'id': 'synthetic-operation'}
+        for action, fields in [('armAnnotation', {'kind': 'highlighter'}),
+                               ('placeAnnotation', {'annotation': {'rect': [20, 10, 60, 32]}}),
+                               ('updateAnnotation', {'annotation': {'color': '#ffcc00'}})]:
+            request = dict(args, action=action, **fields)
+            await server.call_tool('drive_recording_review', request)
+            adapter.call.assert_awaited_with('recording.review', request)
+        adapter.call.reset_mock()
+        for fields in [{'action': 'armAnnotation', 'kind': 'solid'}, {'action': 'placeAnnotation'},
+                       {'action': 'updateAnnotation', 'annotation': {'kind': 'blur'}}]:
+            await server.call_tool('drive_recording_review', dict(args, **fields))
+        for patch in [{'size': True}, {'size': 0}, {'color': 123}, {'color': '#xyzxyz'},
+                      {'points': [[False, 1]]}, {'points': [0, 1]}, {'rect': [1, 2, 3, '4']},
+                      {'rect': [1, 2, 0, 4]}, {'text': 123}, {'text': 'a\nb'}, {'text': '🙂' * 251}]:
+            await server.call_tool('drive_recording_review', dict(args, action='updateAnnotation', annotation=patch))
+        adapter.call.assert_not_awaited()
+
     async def test_invalid_input_never_spawns_cli(self):
         # What an agent must never get through: an action outside the list, a secret
         # written through a configuration patch, a delete without its acknowledgement,

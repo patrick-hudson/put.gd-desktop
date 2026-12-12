@@ -100,6 +100,7 @@
 #include <QWindow>
 #ifdef PUTGD_CATALOG_REVIEW
 #include "record/ReviewWindow.h"
+#include "record/Annotation.h"
 #include "record/FilmstripTimeline.h"
 #include "fixtures/ReviewLayout.h"
 #include "ui/RegionOverlay.h"
@@ -1860,7 +1861,7 @@ int main(int argc,char** argv){
   if(auto* strip=review.findChild<record::FilmstripTimeline*>())strip->setTileSource([&tileImages](qint64 at){return tileImages.value(int(at/4000000)%8);});
   // The frame the resident would decode: the synthetic picture with the covers active at that time.
   RecordingEdit shown;
-  auto frameAt=[&](qint64 at){auto image=syntheticCapture(2);QPainter p(&image);for(const auto& m:shown.masks){if(!(m.start<=at&&at<m.end))continue;if(m.kind=="solid")p.fillRect(m.rect,Qt::black);else p.drawImage(m.rect,image.copy(m.rect).scaled(std::max(1,m.rect.width()/12),std::max(1,m.rect.height()/12)).scaled(m.rect.size(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation));}return image;};
+  auto frameAt=[&](qint64 at){auto image=syntheticCapture(2);QPainter p(&image);for(const auto& m:shown.masks){if(!(m.start<=at&&at<m.end))continue;if(m.annotation())record::paintAnnotation(p,m);else if(m.kind=="solid")p.fillRect(m.rect,Qt::black);else p.drawImage(m.rect,image.copy(m.rect).scaled(std::max(1,m.rect.width()/12),std::max(1,m.rect.height()/12)).scaled(m.rect.size(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation));}return image;};
   auto shot=[&](QWidget& w,const QString& name){if(auto* r=qobject_cast<record::ReviewWindow*>(&w))if(auto* view=r->findChild<record::FrameView*>();view&&view->previewError().isEmpty()){const auto at=qint64(r->inspect()["playheadUs"].toDouble());view->setFrame(frameAt(at),at);}putgd::test::settle(450);app.processEvents();if(auto* r=qobject_cast<record::ReviewWindow*>(&w)){const auto problem=putgd::test::reviewFooterProblem(*r);if(!problem.isEmpty()){qCritical()<<name<<problem;w.grab().save(catalogShard().path(output,name+"-failed.png"));return false;}}if(!checkSteppers(w))return false;const auto image=steadyGrab(w);if(!image.save(catalogShard().path(output,name+".png")))return false;if(!native.step(w,name)||!writeInventory(output,name,w))return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;};
   // Each review state also keeps the window's own state (inspect).
   auto inspected=[&](record::ReviewWindow& r,const QString& name){QSaveFile f(catalogShard().path(output,name+".json"));return f.open(QIODevice::WriteOnly)&&f.write(QJsonDocument(r.inspect()).toJson())>0&&f.commit();};
@@ -1871,6 +1872,14 @@ int main(int argc,char** argv){
   edit.masks={solid,blur};shown=edit;review.setEdit(edit);
   review.drive({{"action","selectMask"},{"maskId","m-solid"}});review.drive({{"action","seek"},{"time",10400000}});
   if(!shot(review,"31-review-edit")||!inspected(review,"31-review-edit"))return 2;
+  {
+   RecordingMask label;label.kind="text";label.id="label";label.rect=QRect(350,150,180,40);label.start=9000000;label.end=12200000;
+   label.mark.text="Check here";label.mark.size=28;label.mark.color="#dc2626";
+   shown.masks.append(label);shown.revision++;review.setEdit(shown);
+   review.drive({{"action","selectMask"},{"maskId","label"}});
+   if(!shot(review,"31c-review-annotation")||!inspected(review,"31c-review-annotation"))return 2;
+   shown=edit;review.setEdit(edit);
+  }
   // The edit picture's insets: placing a redaction over a time selection, and Blur's warning.
   {auto* strip=review.findChild<record::FilmstripTimeline*>();emit strip->timeSelected(8200000,12600000);QTest::keyClick(&review,Qt::Key_X);
    if(!shot(review,"31a-review-placing")||!inspected(review,"31a-review-placing"))return 2;QTest::keyClick(&review,Qt::Key_Escape);

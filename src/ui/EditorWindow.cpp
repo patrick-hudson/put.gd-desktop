@@ -208,7 +208,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  swatchGroup_=new QButtonGroup(this);
  auto* grid=new QGridLayout;grid->setContentsMargins(0,0,0,0);grid->setSpacing(Ui::space(Space::xs));int cell=0;
  const QStringList colorNames{putgd::strings::editor::editor_window::red(),putgd::strings::editor::editor_window::orange(),putgd::strings::editor::editor_window::yellow(),putgd::strings::editor::editor_window::green(),putgd::strings::editor::editor_window::blue(),putgd::strings::editor::editor_window::white(),putgd::strings::editor::editor_window::black()};
- for(const auto& color:{QColor(220,38,38),QColor(245,158,11),QColor(250,204,21),QColor(34,197,94),QColor(59,130,246),QColor(255,255,255),QColor(17,19,23)}){
+ for(const auto& color:editor::annotationPalette()){
   static const char* const colorIds[]{"Red","Orange","Yellow","Green","Blue","White","Black"};auto* swatch=makeSwatch(color);swatch->setObjectName(QStringLiteral("colorSwatch")+QLatin1String(colorIds[cell]));swatch->setAccessibleName(putgd::strings::editor::editor_window::color_named(colorNames[cell]));swatch->setAccessibleDescription(color.name());swatch->setToolTip(putgd::strings::editor::editor_window::color_name_hex(colorNames[cell],color.name()));swatches_.append(swatch);grid->addWidget(swatch,cell/4,cell%4);++cell;
  }
  // The custom picker follows the palette, making two even rows of four rather

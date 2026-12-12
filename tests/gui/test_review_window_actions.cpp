@@ -1,6 +1,7 @@
 #include "ReviewWindowFixture.h"
 #include "fixtures/GopClip.h"
 #include "record/ClipExporter.h"
+#include "record/Annotation.h"
 #include "record/ReviewPanel.h"
 #include "ui/Ui.h"
 #include "ui/FileDialog.h"
@@ -54,6 +55,268 @@ QJsonObject answer(quint64 proposal, const QString& refusedCode = {}) {
 class ReviewWindowTest : public ReviewWindowFixture {
     Q_OBJECT
 private slots:
+    void annotationHistoryAndValidation() {
+        RecordingEdit edit;
+        RecordingEditHistory history;
+        auto apply = [&](const QJsonObject& command) {
+            return recording::applyEditCommands(edit, {command}, duration, options().canvas, 30, &history);
+        };
+        const QJsonObject step{{"kind", "step"}, {"rect", QJsonArray{90, 45, 40, 40}}, {"start", 0}, {"end", duration}};
+        const QJsonObject add{{"op", "addMask"}, {"mask", step}};
+        QVERIFY(!apply(add));
+        QVERIFY(!apply(add));
+        QCOMPARE(edit.masks.last().mark.number, 2);
+        QVERIFY(!apply({{"op", "undo"}}));
+        QCOMPARE(edit.masks.last().mark.number, 1);
+        QVERIFY(!apply({{"op", "redo"}}));
+        QCOMPARE(edit.masks.last().mark.number, 2);
+        QVERIFY(!apply({{"op", "undo"}}));
+        QVERIFY(!apply(add));
+        QCOMPARE(edit.masks.last().mark.number, 2);
+        QVERIFY(!edit.canRedo);
+        auto bad = step;
+        bad["rect"] = QJsonArray{0, 0, 40, 60};
+        QVERIFY(apply({{"op", "addMask"}, {"mask", bad}}));
+        bad["kind"] = "text";
+        bad["text"] = "line\nbreak";
+        QVERIFY(apply({{"op", "addMask"}, {"mask", bad}}));
+        bad["kind"] = "solid";
+        bad.remove("text");
+        QVERIFY(!apply({{"op", "addMask"}, {"mask", bad}}));
+        const auto before = edit.toJson();
+        QVERIFY(apply({{"op", "updateMask"}, {"maskId", edit.masks.last().id}, {"mask", step}}));
+        QCOMPARE(edit.toJson(), before);
+        QCOMPARE(history.undo.size(), 3);
+    }
+    void liveBlurUnderDrawing() {
+        FrameView view;
+        view.resize(640, 360);
+        QImage image(320, 180, QImage::Format_RGB32);
+        image.fill(Qt::black);
+        QPainter painter(&image);
+        painter.fillRect(160, 0, 160, 180, Qt::white);
+        painter.end();
+        view.setCanvas(image.size());
+        view.setFrame(image, 0);
+        RecordingMask blur{"blur", "blur", QRect(50, 30, 220, 120), 0, duration};
+        RecordingMask highlight{"wash", "highlighter", blur.rect, 0, duration};
+        highlight.mark.color = "#ff0000";
+        view.setMasks({highlight, blur}, blur.id);
+        view.previewStrength(blur.id, 2);
+        view.setUncovered(blur.id, image, 0);
+        const auto weak = view.grab().toImage();
+        view.previewStrength(blur.id, 48);
+        const auto strong = view.grab().toImage();
+        QVERIFY(weak != strong);
+        QCOMPARE(view.grab().toImage(), strong);
+        const auto center = view.imageRect().center();
+        const auto color = strong.pixelColor(center);
+        QVERIFY(color.red() > color.green());
+    }
+    void annotationGeometryAndVisibility() {
+        const QSize canvas(180, 80);
+        for (const auto& kind : recording::annotationKinds()) {
+            RecordingMask mark{"drawing", kind, QRect(25, 15, 40, 40), 100, 200};
+            mark.mark.color = "#ff0000";
+            mark.mark.size = kind == "text" ? 24 : 4;
+            mark.mark.text = "Label";
+            mark.mark.number = 1;
+            if (mark.twoPoint() || kind == "pen") mark.mark.points = {mark.rect.bottomLeft(), mark.rect.topRight()};
+            QImage blank(canvas, QImage::Format_RGB32);
+            blank.fill(Qt::black);
+            auto frame = blank;
+            paintAnnotations(frame, {mark}, canvas, 99);
+            QCOMPARE(frame, blank);
+            paintAnnotations(frame, {mark}, canvas, 200);
+            QCOMPARE(frame, blank);
+            paintAnnotations(frame, {mark}, canvas, 100);
+            QVERIFY2(frame != blank, qPrintable(kind));
+            if (kind == "ellipse" || kind == "rectangle") {
+                mark.rect = QRect(10, 10, 4, 4);
+                frame = blank;
+                paintAnnotations(frame, {mark}, canvas, 100);
+                QCOMPARE(frame.pixelColor(12, 12), QColor(Qt::red));
+            }
+            fitAnnotation(mark, QRect(0, 0, 160, 60), canvas);
+            QVERIFY(blank.rect().contains(mark.rect));
+            if (kind == "step") QCOMPARE(mark.rect.size(), QSize(80, 80));
+            if (mark.twoPoint()) QCOMPARE(mark.mark.points.last(), QPoint(159, 0));
+        }
+    }
+    void annotationInspectorAndTextEntry() {
+        ReviewWindow window(options(), config());
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        auto* view = window.findChild<FrameView*>();
+        QSignalSpy edits(&window, &ReviewWindow::editProposed);
+        QVERIFY(window.drive({{"action", "armAnnotation"}, {"kind", "text"}}).code.isEmpty());
+        view->setPlaceWaiting(false);
+        QTest::mouseClick(view, Qt::LeftButton, {}, view->imageRect().center());
+        auto* field = view->findChild<QLineEdit*>("annotationText");
+        QVERIFY(field && !field->placeholderText().isEmpty());
+        field->setText("Two\twords");
+        QTest::keyClick(field, Qt::Key_Escape);
+        QVERIFY(window.inspect()["armed"].isNull());
+        QCOMPARE(edits.size(), 1);
+        QCOMPARE(proposed(edits)["mask"].toObject()["text"].toString(), QString("Two words"));
+        RecordingEdit edit;
+        QVERIFY(!recording::applyEditCommands(edit, {proposed(edits)}, duration, options().canvas, 30));
+        window.setEdit(edit, answer(1));
+        const auto id = edit.masks[0].id;
+        QVERIFY(window.drive({{"action", "selectMask"}, {"maskId", id}}).code.isEmpty());
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        auto* button = window.findChild<QPushButton*>("editAnnotationText");
+        QVERIFY(button);
+        button->click();
+        field = view->findChild<QLineEdit*>("annotationText");
+        QVERIFY(field && field->isVisible());
+        field->setText("unwanted");
+        QTest::keyClick(field, Qt::Key_Escape);
+        QCOMPARE(edits.size(), 1);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        button->click();
+        field = view->findChild<QLineEdit*>("annotationText");
+        QVERIFY(field && field->isVisible());
+        QTest::mouseClick(field, Qt::LeftButton);
+        QVERIFY(field->isVisible());
+        QTest::mouseClick(view, Qt::LeftButton, {}, view->imageRect().topLeft() + QPoint(12, 12));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!view->findChild<QLineEdit*>("annotationText"));
+        QCOMPARE(edits.size(), 1);
+        QPointer<QSpinBox> size = window.findChild<QSpinBox*>("annotationSize");
+        QVERIFY(size);
+        size->stepUp();
+        QCOMPARE(edits.size(), 2);
+        QVERIFY(!recording::applyEditCommands(edit, {proposed(edits)}, duration, options().canvas, 30));
+        window.setEdit(edit, answer(2));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(size);
+        QCOMPARE(size->value(), edit.masks.first().mark.size);
+        QCOMPARE(window.findChild<QToolButton*>("annotationColor")->focusPolicy(), Qt::TabFocus);
+        QVERIFY(window.drive({{"action", "armAnnotation"}, {"kind", "pen"}}).code.isEmpty());
+        view->setPlaceWaiting(false);
+        QTest::mouseClick(view, Qt::LeftButton, {}, view->imageRect().topLeft() + QPoint(15, 15));
+        QCOMPARE(edits.size(), 2);
+    }
+    void annotationStepsWaitForRevisionAndUpload() {
+        ReviewWindow window(options(), config());
+        QSignalSpy edits(&window, &ReviewWindow::editProposed), uploads(&window, &ReviewWindow::uploadRequested);
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        RecordingEdit edit;
+        auto label = mask("label", "text", 0, duration);
+        label.mark.text = "Caption";
+        label.mark.size = 28;
+        label.mark.color = "#ff0000";
+        edit.masks = {label};
+        window.setEdit(edit);
+        auto* size = window.findChild<QSpinBox*>("annotationSize");
+        QVERIFY(size);
+        size->stepUp();
+        size->stepUp();
+        size->stepUp();
+        QCOMPARE(edits.size(), 1);
+        ctrlEnter(window);
+        QVERIFY(!recording::applyEditCommands(edit, {proposed(edits)}, duration, options().canvas, 30));
+        QCOMPARE(edit.masks[0].mark.size, 29);
+        window.setEdit(edit, answer(1));
+        QCOMPARE(uploads.size(), 0);
+        QCOMPARE(edits.size(), 2);
+        QCOMPARE(edits.last()[0].toULongLong(), edit.revision);
+        QCOMPARE(size->value(), 31);
+        QVERIFY(!recording::applyEditCommands(edit, {proposed(edits)}, duration, options().canvas, 30));
+        QCOMPARE(edit.masks[0].mark.size, 31);
+        window.setEdit(edit, answer(2));
+        QCOMPARE(uploads.size(), 1);
+    }
+    void concurrentAnnotationChanges() {
+        ReviewWindow window(options(), config());
+        QSignalSpy edits(&window, &ReviewWindow::editProposed);
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        RecordingEdit edit;
+        auto label = mask("label", "text", 0, duration);
+        label.mark.text = "Original";
+        label.mark.size = 28;
+        label.mark.color = "#ff0000";
+        edit.masks = {label};
+        window.setEdit(edit);
+        auto* view = window.findChild<FrameView*>();
+        view->setFocus(Qt::TabFocusReason);
+        QTest::keyClick(view, Qt::Key_Right);
+        QVERIFY(view->nudging());
+        ++edit.revision;
+        window.setEdit(edit);
+        QVERIFY(view->nudging());
+        edit.masks[0].end = 8000000;
+        ++edit.revision;
+        window.setEdit(edit);
+        QVERIFY(!view->nudging());
+        view->commitNudge();
+        QCOMPARE(edits.size(), 0);
+
+        auto* button = window.findChild<QPushButton*>("editAnnotationText");
+        QVERIFY(button);
+        button->click();
+        auto* field = view->findChild<QLineEdit*>("annotationText");
+        QVERIFY(field);
+        field->setText("Revised");
+        edit.masks[0].mark.color = "#ffcc00";
+        edit.masks[0].end = 7000000;
+        ++edit.revision;
+        window.setEdit(edit);
+        QTest::keyClick(field, Qt::Key_Return);
+        QCOMPARE(edits.size(), 1);
+        const auto updated = proposed(edits)["mask"].toObject();
+        QCOMPARE(updated["text"].toString(), QString("Revised"));
+        QCOMPARE(updated["color"].toString(), QString("#ffcc00"));
+        QCOMPARE(updated["end"].toInteger(), 7000000);
+    }
+    void stickyDrawingTools() {
+        ReviewWindow window(options(), config());
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        auto* view = window.findChild<FrameView*>();
+        QVERIFY(view);
+        QSignalSpy edits(&window, &ReviewWindow::editProposed);
+        RecordingEdit edit;
+        RecordingEditHistory history;
+        for (const auto& kind : recording::annotationKinds()) {
+            QVERIFY(window.drive({{"action", "selectRange"}, {"start", 1000000}, {"end", 3000000}}).code.isEmpty());
+            QVERIFY(window.drive({{"action", "armAnnotation"}, {"kind", kind}}).code.isEmpty());
+            view->setPlaceWaiting(false);
+            const auto from = view->imageRect().center();
+            const auto to = from + QPoint(115, -70);
+            const auto count = edits.size();
+            if (kind == "text") {
+                QTest::mouseClick(view, Qt::LeftButton, {}, from);
+                auto* label = view->findChild<QLineEdit*>("annotationText");
+                QVERIFY(label);
+                QTest::keyClicks(label, "Check here");
+                QTest::keyClick(label, Qt::Key_Return);
+            } else if (kind == "step") QTest::mouseClick(view, Qt::LeftButton, {}, from);
+            else drag(view, from, to);
+            QCOMPARE(edits.size(), count + 1);
+            const auto command = proposed(edits);
+            const auto object = command["mask"].toObject();
+            QCOMPARE(object["kind"].toString(), kind);
+            QCOMPARE(object["start"].toInteger(), 1000000);
+            QCOMPARE(object["end"].toInteger(), 3000000);
+            QCOMPARE(window.inspect()["armed"].toString(), kind);
+            QVERIFY(!recording::applyEditCommands(edit, {command}, duration, options().canvas, 30, &history));
+            window.setEdit(edit);
+            QVERIFY(!timeline(window)->coverBarRect(edit.masks.last().id).isEmpty());
+            QVERIFY(window.drive({{"action", "updateAnnotation"}, {"annotation", QJsonObject{{"color", "#ffffff"}}}}).code.isEmpty());
+            QCOMPARE(proposed(edits)["mask"].toObject()["color"].toString(), QString("#ffffff"));
+            QVERIFY(window.drive({{"action", "retimeCover"}, {"start", 0}, {"end", 2000000}}).code.isEmpty());
+            QCOMPARE(proposed(edits)["mask"].toObject()["end"].toInteger(), 2000000);
+            QTest::keyClick(&window, Qt::Key_Escape);
+            QVERIFY(window.inspect()["armed"].isNull());
+            edit.masks.clear();
+            window.setEdit(edit);
+        }
+    }
+
     // #1871: a destination that gives no links (SFTP without a Link address) is named
     // "Upload only", never "Shared link".
     // The resident's "raise" carries the export error's code: a failure of the export step gets "Couldn't export the

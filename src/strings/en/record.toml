@@ -3375,3 +3375,32 @@ context = "Validation error from recording.review scrollLanes in src/record/Revi
 [record.review_window.all_cover_lanes_are_already_visible]
 text = "All cover lanes are already visible"
 context = "State error from recording.review scrollLanes when no vertical lane scrolling is needed."
+
+[record.annotation.highlighter]
+text = "Highlighter"
+context = "Translucent marker tool in recording review."
+
+[record.annotation.annotate]
+text = "Annotate"
+context = "Recording review menu with eight drawing tools."
+
+[record.annotation.name_number]
+text = "%{name} %{number}"
+params = {name = "string", number = "int"}
+context = "Drawing label in the timeline and Edits list, such as Arrow 2."
+
+[record.annotation.edit_text]
+text = "Edit text"
+context = "Change a label on the video frame."
+
+[record.annotation.invalid]
+text = "Choose a drawing tool and supply valid annotation properties."
+context = "An annotation review action was incomplete or malformed."
+
+[record.annotation.size]
+text = "Size in video pixels"
+context = "Stroke width, font size or step diameter in the recording inspector."
+
+[record.annotation.choose_tool]
+text = "Choose a drawing tool for the recording"
+context = "Tooltip on the Annotate picker in video review."
