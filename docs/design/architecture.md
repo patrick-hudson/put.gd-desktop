@@ -337,14 +337,21 @@ retain encoded image bytes and bounded incremental transfers until release.
 ## History and destructive actions
 
 History uses indexed SQLite filters and bounded LIMIT/OFFSET pages of 1–200
-records. It does not fetch remote content. Private image previews and video
-posters share an independently evictable cache. Image previews keep up to 1280 px
-on the long edge by default or use 256 px on Low. Video posters stay at 256 px.
-Missing previews can be regenerated from verified retained bytes. SQL connections belong to their worker
+records. Browsing never fetches remote content. By default, 256 px thumbnails
+and video posters stay in `previews/` for the lifetime of their History entry.
+High adds image previews up to 1,280 px in `previews/detail/`. The rolling
+`retention.previewCacheBytes` limit covers these and, when
+`retention.keepHistoryThumbnails` is false, thumbnails and posters too.
+Zero disables writes. Otherwise `retention.unlimitedPreviews` lifts the limit
+while preserving the disk reserve. Recovery checks local originals first.
+Only explicit `history.previews` recovery with `allowRemote: true` can download
+an image from WebDAV or Nextcloud. Recovery verifies its size and SHA-256.
+
+SQL connections belong to their worker
 threads. Schema upgrades are transactional; invalid legacy data preserves the
 previous schema and records.
 
-Clearing history neither contacts providers nor removes files. It preserves
+Clearing History removes associated previews and leaves local originals and remote objects alone. It preserves
 pending remote-management identities and uses tombstones so later status writes
 cannot resurrect cleared rows. Remote-management fields remain independent of
 upload, local-save and copy-status updates. Default diagnostics packages exclude

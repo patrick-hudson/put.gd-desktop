@@ -672,19 +672,19 @@ A thumbnail can reveal the contents of a screenshot even if you have no local co
 By default, each entry keeps a thumbnail up to 256 px across its longest side.
 **High** also saves detail up to 1,280 px when the picture is larger.
 **Low** saves only the thumbnail for new previews. Removing a History entry
-or letting it expire removes both sizes.
+or letting it expire removes both sizes. Turn off **Keep thumbnails with History**
+on this page to count thumbnails toward the rolling limit.
 
 In **Settings → Advanced → History preview storage**, the rolling limit starts at
 1,024 MB (1 GiB). When the cache fills, the oldest detailed previews go first.
-Viewing a preview does not change its place in that order. Turn off
-**Keep thumbnails with History** to count thumbnails toward the same limit.
+Viewing a preview does not change its place in that order.
 Choose 256, 512 or 1,024 MB, 2 GB, a custom limit or **No storage limit**.
 An upgrade keeps your saved limit, including a previous 256 MB default. Set it to zero to stop new preview writes.
 Low disk space also pauses writes. Free space before retrying.
 Use **Manage preview storage…** on the Capture page to jump to these controls.
 
-**Clear detailed previews** leaves thumbnails in place.
-**Clear all previews** removes those too. You may lose your last view of an image
+Open the **Clear previews** menu (…). **Clear detailed previews** leaves
+thumbnails in place. **Clear all previews…** removes those too. You may lose your last view of an image
 if you no longer have the original. Neither action removes local files or uploads.
 
 Use an image's menu in List, Gallery or Filmstrip to refresh it, restore a missing
@@ -695,12 +695,12 @@ restore to use verified local files. You can leave Settings while it runs.
 Cancelling keeps completed previews. Scan again to retry what remains.
 
 Downloads are optional and may incur charges. Only WebDAV and Nextcloud currently
-support recovering the original from the destination, with the same saved profile,
-available credentials and a strong ETag. Other providers, removed destinations
+support downloading original images, with the same saved profile,
+available credentials and a strong ETag. Videos, other providers, removed destinations
 and encrypted uploads need a local source. Recovery never follows a public share
 link. It checks the original byte count and SHA-256 before decoding and discards
-temporary files. Batch recovery accepts originals up to 32 MiB subject to the
-configured image limits.
+temporary files. Individual refreshes and batch recovery both accept originals
+up to 32 MiB, subject to the configured image limits.
 
 ### Browsing History
 

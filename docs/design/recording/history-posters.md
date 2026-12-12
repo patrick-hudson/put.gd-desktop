@@ -85,12 +85,13 @@ instead. For `preview_source_missing` the area is hidden and the same hint
 explains what is gone. The refusals are `preview_source_missing` (neither
 file is left), `preview_source_changed` (the local copy differs),
 `preview_unsupported` (not an image or video), `previews_disabled`
-(`retention.previewCacheBytes` is 0), `operation_active`, `preview_busy` and
+(`retention.previewCacheBytes` is 0), `preview_paused` (low disk space),
+`operation_active`, `preview_busy` and
 the decoder's own errors (`poster_failed`, `poster_timeout`,
 `input_excessive`, `poster_helper_missing`, `preview_failed`). A selection
 that failed is not retried automatically: the resident remembers the failure
 until it restarts, and History does not ask again in that window. The
-transient refusals (`preview_busy`, `operation_active`, `initializing`) are
+transient refusals (`preview_paused`, `preview_busy`, `operation_active`, `initializing`) are
 not remembered, so selecting the item again asks again. The
 inspector's **Retry preview** button sends `history.preview {id, retry: true}`,
 which forgets the failure and tries again in the same session; it is not
