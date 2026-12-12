@@ -331,22 +331,57 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
   actions->setContentsMargins(0,0,0,0);actions->setSpacing(0);
   bar->addWidget(commands,0,2);
   auto* capture=findChild<QMenu*>("captureRegionMenu");capture->addSeparator();capture->setToolTipsVisible(true);
+  auto* sources=editButton_->menu();
+
   for(auto* button:std::as_const(actionButtons_)){
    const auto id=button->property("captureAction").toString();
-   if(id=="region")button->setProperty("inlineOutput",QString{});
-   else if(names.contains(id)){
+   if(Settings::mainCaptureChoices().contains(id)){
+    // Promote the real command, keeping its dispatch, shortcut, drop handling and output checks.
+    auto* scope=capture->addAction(button->icon(),QString(button->accessibleName()).replace('&',"&&"));
+    scope->setData(id);
+    connect(scope,&QAction::triggered,button,&QToolButton::click);
+    connect(capture,&QMenu::aboutToShow,scope,[scope,button]{
+     scope->setIcon(button->icon());scope->setToolTip(button->toolTip());scope->setEnabled(button->isEnabled());
+    });
+    if(button!=editButton_){
+     button->setText(button->accessibleName());
+     button->setMenu(capture);button->setPopupMode(QToolButton::MenuButtonPopup);
+    }
+   }
+   if(names.contains(id)){
     button->setText(names.value(id));
     if(button->menu())button->setProperty("uiAttachedChevron",true);
    }
-   else{
-    auto* scope=capture->addAction(button->icon(),button->accessibleName());
-    connect(scope,&QAction::triggered,button,&QToolButton::click);
-    connect(capture,&QMenu::aboutToShow,scope,[scope,button]{scope->setToolTip(button->toolTip());scope->setEnabled(button->isEnabled());});
-    continue;
-   }
    button->setProperty("uiTight",true);actions->addWidget(button);button->show();
-   if(id=="region")actions->addSpacing(captureGap());
   }
+  auto* editSources=capture->addAction(Ui::icon("edit"),labels::short_edit());
+  editSources->setMenu(sources);
+  // The gap follows the visible primary button, including when Edit takes its place.
+  auto* gap=new QWidget(commands);gap->setFixedWidth(captureGap());
+  const auto choosePrimary=[this,actions,gap,capture,sources,editSources]{
+   const auto choice=session_.document()["preferences"].toObject()["mainCaptureAction"].toString("region");
+   const auto primary=Settings::mainCaptureChoices().contains(choice)?choice:QStringLiteral("region");
+   if(capture->property("primary")==primary)return;
+   capture->setProperty("primary",primary);
+   for(auto* row:capture->actions())if(row->data().isValid())row->setVisible(row->data()!=primary);
+   const bool editing=primary=="edit";
+   editSources->setVisible(editing);
+   editButton_->setMenu(editing?capture:sources);
+   editButton_->setProperty("uiAttachedChevron",!editing);
+   editButton_->setText(editing?editButton_->accessibleName():labels::short_edit());
+   actions->removeWidget(gap);
+   actions->insertWidget(actions->indexOf(editButton_)+(editing?1:0),gap);
+   for(auto* button:std::as_const(actionButtons_)){
+    const auto id=button->property("captureAction").toString();
+    if(!Settings::mainCaptureChoices().contains(id))continue;
+    const bool lead=id==primary;
+    button->setProperty("inlineOutput",lead?QVariant(QString{}):QVariant{});
+    Ui::role(button,lead?"lead":"quiet");
+    button->setVisible(lead||button==editButton_);
+   }
+  };
+  choosePrimary();
+  connect(&session_,&UiSession::accepted,this,choosePrimary);
   header->setLeading(row);
   header->installEventFilter(this);
  }
@@ -578,6 +613,7 @@ void MainWindow::fitBand(){
    auto fit=[&](int count){
     int total=captureGap();
     for(auto* button:buttons){
+     if(button->isHidden())continue;
      const auto mode=count-->0?Qt::ToolButtonTextBesideIcon:Qt::ToolButtonIconOnly;
      if(button->toolButtonStyle()!=mode)button->setToolButtonStyle(mode);
      total+=button->sizeHint().width();
@@ -691,9 +727,8 @@ void MainWindow::refreshCommands(){
   const bool ownOutput=route["destination"]!=defaults["destination"]||route["profileId"]!=defaults["profileId"]||route["publicationMode"]!=defaults["publicationMode"];
   button->setEnabled(true);button->setProperty("captureUnavailable",!(output.isEmpty()?source:output).isEmpty());const bool exception=routed&&ownOutput&&!output.isEmpty()&&unavailableOutput(document,"region").isEmpty();
   button->setProperty("captureBadge",Theme::silver()?exception:!source.isEmpty()||(!output.isEmpty()&&ownOutput));
-  if(action=="region"&&Theme::silver()){
-   const int delay=document["preferences"].toObject()["captureDelaySeconds"].toInt();
-   const auto countdown=delay>0?commandtext::delayChoice(delay)+QStringLiteral(" · "):QString{};
+  if(button->property("inlineOutput").isValid()){
+   const auto countdown=delay>0&&Settings::delayableAction(action)?commandtext::delayChoice(delay)+QStringLiteral(" · "):QString{};
    const auto full=commandtext::outputName(document,route);
    QString destination;
    if(route["destination"]=="upload")for(const auto& entry:document["profiles"].toArray()){
@@ -705,7 +740,7 @@ void MainWindow::refreshCommands(){
    button->setProperty("keepsLocal",document["archive"].toObject()["keepUploads"].toBool());
    button->updateGeometry();button->update();fitBand();
   }
-  if(action=="region")Ui::role(button,"lead");button->setIcon(Ui::icon(button->property("glyph").toString()));
+  button->setIcon(Ui::icon(button->property("glyph").toString()));
   // Both gaps, as the tooltip lists them, so a screen reader hears why this action can't run.
   QStringList gapList;if(!output.isEmpty())gapList<<output;if(!source.isEmpty())gapList<<source;const auto gaps=gapList.join(' ');
   auto description=gaps.isEmpty()?explanations_.value(action):(action=="edit"?putgd::strings::ui::main_window::edit_unavailable(gaps):action==Settings::textActionName()&&unavailableSource(session_.diagnostics(),Settings::imageCopyActionName()).isEmpty()?putgd::strings::ui::main_window::text_unavailable(gaps):action=="clipboard"?putgd::strings::ui::main_window::clipboard_unavailable(gaps):putgd::strings::ui::main_window::unavailable_reasons(gaps));

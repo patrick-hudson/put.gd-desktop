@@ -83,6 +83,7 @@ struct Settings {
     // #1515: auto-scroll goes to the top first (auto-scroll only); a capture starts with auto-scroll on.
     bool scrollCaptureFromTop = false;
     bool scrollCaptureAutoScroll = false;
+    QString mainCaptureAction = "region";
     QString regionSelectionMode = "live";
     // preferences.recordingFrameRate (#984): 30 (default) or 60 frames per
     // second for recordings that don't ask for a rate; the recorder may still
@@ -228,6 +229,7 @@ struct Settings {
     // The group an action belongs to (0 to 3); -1 for an unknown one.
     static int actionGroup(const QString& action);
     // Delays a capture can start after, in seconds; 0 is immediate.
+    static QStringList mainCaptureChoices();
     static QList<int> captureDelayChoices();
     // Captures that take delaySeconds: region, window, monitor, desktop, repeat,
     // edit and text. An edit is delayed only when it captures the screen

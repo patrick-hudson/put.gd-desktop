@@ -337,15 +337,16 @@ class CustomUploaderResidentTests(unittest.IsolatedAsyncioTestCase):
 
                 config = await configuration()
                 self.assertFalse(config['document']['preferences'].get('silverUi', False))
-                for enabled in (True, False):
+                for enabled, action in ((True, 'edit'), (False, 'scroll')):
                     response = await session.call_tool('patch_configuration', {
-                        'patch': {'preferences': {'silverUi': enabled}},
+                        'patch': {'preferences': {'silverUi': enabled, 'mainCaptureAction': action}},
                         'expected_revision': config['metadata']['observedRevision'],
                     })
                     self.assertTrue(response.structured_content['ok'], response)
                     config = await configuration()
                     validator.validate(config['document'])
                     self.assertIs(config['document']['preferences']['silverUi'], enabled)
+                    self.assertEqual(config['document']['preferences']['mainCaptureAction'], action)
 
     async def test_import_test_upload_retry_delete_and_no_token_on_disk(self):
         sxcu = self.root / 'scripted receiver.sxcu'

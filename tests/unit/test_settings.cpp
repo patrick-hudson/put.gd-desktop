@@ -117,6 +117,17 @@ private slots:
         QJsonArray seven;for(int i=0;i<7;++i)seven.append(QString("#00000%1").arg(i));preferences["editorRecentColors"]=seven;doc["preferences"]=preferences;QVERIFY(putgd::Settings::validate(doc,validator));
         preferences.remove("editorRecentColors");preferences["unlockCredentialsAtStartup"]="yes";doc["preferences"]=preferences;QVERIFY(putgd::Settings::validate(doc,validator));
     }
+    void mainCaptureActionRejectsNonCaptureCommands() {
+        auto doc=putgd::Settings::developmentTemplate();
+        QCOMPARE(putgd::Settings::fromValidated(doc).mainCaptureAction,QString("region"));
+        auto prefs=doc["preferences"].toObject();
+        for(const auto& bad:QList<QJsonValue>{"clipboard","record",false,QJsonValue::Null}){
+            prefs["mainCaptureAction"]=bad;
+            doc["preferences"]=prefs;
+            const auto error=putgd::Settings::validate(doc,[](auto,auto){return putgd::Error{};});
+            QCOMPARE(error.details["path"].toString(),QString("/preferences/mainCaptureAction"));
+        }
+    }
     // #1937: Unhinged mode is off unless set, and with it off every share is today's.
     void silverUiIsOptInAndAnExplicitEnvironmentWins() {
         auto doc=putgd::Settings::developmentTemplate();
