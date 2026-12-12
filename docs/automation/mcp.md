@@ -184,7 +184,8 @@ and a fresh Upload (`upload_recording`).
 | --- | --- | --- |
 | `time_us` | `time` | `seek`, `skim`, `setCoverEdge` |
 | `speed` | `speed` | `speed` (0.5, 1, 2, 4) |
-| `kind` | `kind` | `addMask`, `coverKind` (blur, solid); `selectEdit` (cut, cover, trim) |
+| `annotation` | `annotation` | `placeAnnotation` uses the armed tool’s kind and time span. `updateAnnotation` changes the selected drawing without needing an armed tool. Supply only the applicable [drawing fields](../design/recording/session-contract.md#time-geometry-and-the-edit-model) from `rect`, `points`, `color`, `size` and `text`. Omit the ID, kind, times and Step number. |
+| `kind` | `kind` | `armAnnotation` (one of `annotationKinds`), `addMask`, `coverKind` (blur, solid); `selectEdit` (cut, cover, trim) |
 | `rect` | `rect` | `addMask`, `placeMask` (`[x, y, w, h]`, canvas pixels) |
 | `at` | `at` | `placeMask` only, instead of `rect` (exactly one of them): `[x, y]` whole canvas pixels, a click while a cover is armed that places the default box centred there |
 | `mask_id` | `maskId` | `selectMask` (omitted: clear) |

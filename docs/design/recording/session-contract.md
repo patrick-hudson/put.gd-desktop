@@ -15,11 +15,22 @@ Part of [Screen recording](../recording.md).
   masks use canvas pixels. A topology change during recording ends it with a
   helper failure rather than moving the canvas.
 - `edit` holds one contiguous trim (`trimStart`, `trimEnd` or null for the clip
-  end), up to 64 `cuts` `{id, start, end}` and up to 64 masks `{id, kind: blur|solid,
+  end), up to 64 `cuts` `{id, start, end}` and up to 64 timed overlays in `masks`. Covers use `{id, kind: blur|solid,
   rect: [x,y,w,h], start, end, strength}`. Masks and cuts are stored in source time.
   The wire name for a cover is **mask**; the review window calls blur and solid
-  masks "Blur" and "Redact". A mask's rectangle must be at least 2 × 2 pixels
+  masks "Blur" and "Redact". A cover’s rectangle must be at least 2 × 2 pixels
   (`invalid_request` otherwise).
+- Annotations use the same `addMask`, `updateMask` and `removeMask` commands,
+  IDs and half-open source times. The kinds advertised in `annotationKinds`
+  are `arrow`, `line`, `pen`, `rectangle`, `ellipse`, `highlighter`, `text` and
+  `step`. A drawing keeps its kind on update. `color` is an opaque `#RRGGBB`.
+  Stroke `size` is 1–32 pixels (default 4). Text uses 8–200 pixels (default 28)
+  and a nonempty single line of at most 500 UTF-16 units in `text`.
+  A Step uses a square `rect` 16–256 pixels across and a `number` from 1 to
+  999, assigned on add when omitted. Highlighter and Step omit `size`.
+  Arrow and Line take two distinct ordered `points` in canvas pixels, Pen takes 1–2,000.
+  Each point is `[x,y]`. These three kinds derive their rectangle from the
+  points. Other kinds require `rect`. Raw updates replace the full mark.
 - **Edits snap to the frame grid, in the safe direction.** An edit that arrives through
   `recording.edit` (the review window already sends grid values) has its times snapped to
   the grid of edges round(*k* × 10⁶ / `fps`) µs: a cover or a cut **outward** (start
@@ -115,7 +126,7 @@ All methods go through `putgd-cli` unchanged. `id` is the recording ID.
 
 | Method | Params | Result / effect |
 | --- | --- | --- |
-| `recording.capabilities` | | availability and reason, target kinds, formats, codecs per format, `audio {system, microphone, microphoneDevice \| microphoneReason, microphoneMessage}` (the microphone as the sound server offers it at that moment), `clickHighlights {available, route, drawnBy, targets, reason?, message?}`, `active` recording ID, limits, `timeUnit`; no capture, no device opened, no prompt |
+| `recording.capabilities` | | availability and reason, target kinds, `maskKinds`, `annotationKinds`, formats, codecs per format, `audio {system, microphone, microphoneDevice \| microphoneReason, microphoneMessage}` (the microphone as the sound server offers it at that moment), `clickHighlights {available, route, drawnBy, targets, reason?, message?}`, `active` recording ID, limits, `timeUnit`; no capture, no device opened, no prompt |
 | `recording.microphones` | `{device?}` | the inputs a recording can narrate from, `devices [{id, label, default}]` (never an output's monitor), `defaultIsMonitor`, and for `device` (omitted: `preferences.recordingMicrophoneDevice`, else the system default input) `available` with `device {id, label}`, or `reason` and `message`; see [Microphone](microphone-and-clicks.md#device). Asks the sound server; opens no device |
 | `recording.windows` | | KDE Plasma, GNOME Wayland and Budgie (labwc 0.20+, Magpie on Mir 2.29+; ext toplevel identifiers, `rect` empty): the windows a `window` target can follow, `windows [{identity, title, appId, rect, active, minimized}]` and `activeExcluded` (the focused window is put.gd's own); put.gd's windows are never listed. `recording_unsupported` elsewhere, `helper_outdated` while an older GNOME extension is loaded ([Window recordings](wayland.md#window-recordings)); no capture, no prompt |
 | `recording.prepare` | `target {kind: monitor\|desktop\|region\|window, identity?, rect?}`, `format mp4\|webm\|gif\|webp`, `codec?`, `fps? (1–60; omitted: preferences.recordingFrameRate)`, `adaptiveFps? (boolean, default true)`, `audio? {system?, microphone?, microphoneDevice?}`, `clickHighlights? (boolean, default false)`, `maxEdge?` | durable intent, then ready bounds/controls and any OS consent; replies at once with `state: preparing`; poll `inspect` for `ready`. A region without `rect` opens the desktop's selector (Escape cancels; `inspect` shows `selecting: true`); the chosen bounds appear in `inspect` as `target.rect`, and `overlayExcluded` / `overlayPlacement` say whether the control bar stayed out of the recorded pixels. Refused with `disk_space_insufficient` (details `freeBytes`, `reserveBytes` for the system reserve, `reservedBytes` for uploads in progress, `availableBytes`, `requiredBytes`, `shortfallBytes`, `hint`) before anything is accepted when free disk above both reservations can't hold three 64 MiB budgets (#213) |
@@ -127,7 +138,7 @@ All methods go through `putgd-cli` unchanged. `id` is the recording ID.
 | `recording.raise` / `recording.overlay` | `{id}` / `{id, visible}` | overlay control; a hidden bar stays hidden through state changes until `raise` (a full-screen clip without the handle); the recording indicator stays visible |
 | `recording.edit` | `{id, revision, commands[1–100]}` | atomic `setTrim {start, end\|null}`, `resetTrim`, `addMask {mask}`, `updateMask {maskId, mask}`, `removeMask {maskId}`, `addCut {start, end}`, `updateCut {cutId, start, end}`, `removeCut {cutId}`, `undo`, `redo`. `undo` and `redo` are sent alone and take no fields; with nothing to step they are `recording_history_empty`. More than 64 cuts is `invalid_request`, an unknown `cutId` is `recording_cut_unknown`, and a cut that leaves no frame is `recording_cut_empty` (see [the edit model](#time-geometry-and-the-edit-model)). The answer is the session as `inspect` shows it, with `edit.cuts`, `edit.canUndo` and `edit.canRedo` |
 | `recording.preview` | `{id, time, maxEdge? 64–1600}` | one PNG frame (base64 `png`) at clip time with the masks active then (a time outside the trim or inside a cut still renders), plus `retained` (the time is inside the trim and outside every cut), `outputTimeUs` (its place in the output through the kept spans; `null` when not retained) and `revision`; returned only to the requesting client |
-| `recording.review` | `{id, action, time?, speed?, kind?, rect?, maskId?, strength?, format?, codec?, start?, end?, cutId?, editId?, edge?, level?, mode?, dx?, dy?, delta?, open?, width?, height?, on?, at?, profileId?}` | works one review-window control as a user does and answers with the window's state and the resident's edit; `reviewing` only, `inspect` also while `exporting`. Actions, fields and the `inspect` answer: [Review window actions](agent-control-and-tests.md#review-window-actions) |
+| `recording.review` | `{id, action, time?, speed?, kind?, annotation?, rect?, maskId?, strength?, format?, codec?, start?, end?, cutId?, editId?, edge?, level?, mode?, dx?, dy?, delta?, open?, width?, height?, on?, at?, profileId?}` | works one review-window control as a user does and answers with the window's state and the resident's edit; `reviewing` only, `inspect` also while `exporting`. Actions, fields and the `inspect` answer: [Review window actions](agent-control-and-tests.md#review-window-actions) |
 | `recording.saveCopy` | `{id, path, overwrite?}` | exports to an absolute path with the format's extension; no upload. Replies once the export starts with `state: exporting`; poll `inspect` until `reviewing`, then `lastExport.status` is `saved` or `failed` |
 | `recording.upload` | `{id, revision, encrypt?, profileId?}` | the only action that starts a new upload (a failed Upload can be repeated with `recording.review` `retryExport`, which publishes too). Replies once the export starts with `state: exporting` and the linked `operationId`; see "Exports" below. `profileId` sends it to another saved destination instead of the recording's own: one that isn't saved is `profile_not_found`, one that can't take this upload at all or never takes the format is `destination_unavailable` or `destination_type_unsupported`, all before the export. After the export the exact file is checked against the destination's limits before anything is admitted; a refusal sends nothing and keeps the export for an upload to another destination at the same revision and output (see [destination limits](../recording.md#destination-limits-before-upload)) |
 

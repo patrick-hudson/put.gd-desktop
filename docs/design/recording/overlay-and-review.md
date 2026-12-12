@@ -137,7 +137,7 @@ design was agreed by a council in the
   sidebar, #2518):
   1. **Unified header & tools** (`Ui::WindowHeader(Density::Compact)` on CSD
      desktops, standalone tool row under `PUTGD_SYSTEM_DECORATIONS=1`):
-     "Review recording", Select **V**, Cut **C**, Redact **X**, Blur **B**, Undo,
+     "Review recording", Select **V**, Cut **C**, Redact **X**, Blur **B**, Annotate, Undo,
      Redo, the free middle message slot, and a `Ui::SegmentTrack` (`Fit · n% | 100%`).
      When Band 1 is too narrow for an active placement prompt or blur warning
      (such as at 150% text scale), the banner moves to a non-overlapping strip
@@ -171,7 +171,7 @@ design was agreed by a council in the
 ### Tool row and viewer
 
 The tool row has the image editor's tools and keys: Select **V** · Cut **C** ·
-Redact **X** · Blur **B** · Undo · Redo, then the tool row's one message (below),
+Redact **X** · Blur **B** · Annotate · Undo · Redo, then the tool row's one message (below),
 **Fit · n%** (Fit or 100 %; at 100 % the picture pans by drag and arrows, one
 source pixel per device pixel) and the Edits toggle when folded. Redact and Blur
 stay sticky after placing a cover so consecutive redactions can be drawn without
@@ -540,6 +540,34 @@ playhead.
   runs. A skim older than that is dropped and the key acts at the playhead, which is what the
   viewer then shows.
 
+### Drawings on the picture
+
+**Annotate** opens a single menu in the tool row. The active tool stays checked in
+the menu, and the placement prompt names it and its time range. At narrow widths
+the four tools before Annotate use their icons. Choose the same drawing tool
+again, press Esc or use Select to disarm. A switch during a pointer drag cancels
+the unfinished shape. Start playback to leave placement and watch the result.
+
+- Arrow (A) and Line (Shift+L) keep their two ends in drawing order. Drag either
+  end to reshape the mark. Rectangle (R) and Ellipse (E) are picked by their outlines.
+  Pen (P) keeps a smoothed path. Highlighter (H) paints a translucent rectangle.
+- Text (T) opens a single-line field on the picture. Enter commits and keeps Text
+  armed. Esc finishes a new label and disarms. When revising an existing
+  label, Esc restores its original text and disarms. Empty input leaves the edit
+  alone. Click the selected label again or use the **T** button (**Edit text**)
+  in the inspector to revise it.
+- Step (Shift+N) drops a numbered disc. The resident assigns one more than the
+  highest number present, starting at one. An undo restores the previous set of
+  numbers. Removing a Step leaves the other labels unchanged.
+- Marks use the cover placement span, including the whole-recording default.
+  The same Edits list, lane gestures, Shows from and Until fields, playhead
+  buttons and excluded-state rules apply. The color menu and pixel size replace
+  the cover type switch. Step uses its diameter, Text uses font pixels, and the
+  other strokes use line width. Highlighter only needs a color.
+- Drawings use the still editor's source-pixel geometry and painting, except for
+  the constant translucent video highlighter. Redactions and blurs are processed
+  before drawing. A drawing cannot be converted into a privacy cover or vice versa.
+
 ### Covers on the picture
 
 - **Select, hover and handles.** Hovering a cover active at the playhead outlines it
@@ -867,10 +895,15 @@ checks those too and also display-interval overlap, so a preview can show a late
 where the export holds an earlier one, and a held picture in the export can come from inside
 a cut (see [Covers](capture-and-export.md#kept-spans-cuts-and-frame-gaps)). The preview
 and the export are separate renderers and do not promise the same frame at a given time.
-**Playback masks differently again:** `FrameSequence` decodes frames in order on a worker and masks each frame at
-its own time only, so a cover wholly inside a frame gap is not drawn on the still
-picture while playing. That is a limit of the local viewer. While
-a cover is being dragged the pending area is drawn as a dashed rubber band. Play plays
+
+**Playback.** `FrameSequence` decodes each kept span on a worker. For a picture stored
+at 33 ms in a 30 fps clip, the drawing time is 33,333 µs. The worker recovers that
+frame time only within half a timestamp tick on time bases of 1 ms or finer.
+When a drawing or cover starts or ends between pictures, the worker redraws the
+held picture at that time. It applies covers active at either the stored picture
+time or the time being shown, then paints the drawings active at the latter time.
+
+While a cover is being dragged the pending area is drawn as a dashed rubber band. Play plays
 the kept footage silently from the playhead at the chosen speed and follows edits made
 while it plays (it resumes from the playhead, or pauses there when the edit leaves no
 kept footage ahead of it; zoom, speed and edit restarts resume from the playhead, and only
