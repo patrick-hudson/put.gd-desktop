@@ -254,6 +254,20 @@ private slots:
   Error error;const auto result=installUpdate(build(),options(),{},error);
   QVERIFY2(!error,qPrintable(error.message));QCOMPARE(read(image()),next_);QVERIFY(QFileInfo::exists(elsewhere));
  }
+ void aTransferredReleaseInstallsThroughTheLegacyRedirects(){
+  ReleaseServer server;publish(server,next_);
+  server.files.remove("/mirror/"+tag.toUtf8()+"/"+name.toUtf8());
+  for(const auto& file:QStringList{"SHA256SUMS",name}){
+   const auto oldPath="/release/"+tag.toUtf8()+"/"+file.toUtf8();
+   const auto newPath="/organization/"+tag.toUtf8()+"/"+file.toUtf8();
+   server.files[newPath]=server.files.take(oldPath);
+   server.redirects[oldPath]=server.base()+newPath;
+  }
+  Error error;installUpdate(build(),options("download"),{},error);
+  QVERIFY2(!error,qPrintable(error.message));QCOMPARE(read(image()),next_);
+  QVERIFY(server.requested("GET /organization/"+tag.toUtf8()+"/SHA256SUMS"));
+  QVERIFY(server.requested("GET /organization/"+tag.toUtf8()+"/"+name.toUtf8()));
+ }
  void aMirrorWithoutTheImageFallsBackToTheRelease(){
   for(const QString mirror:{"missing","short","wrong"}){
    init();

@@ -43,11 +43,11 @@ QUrl feedUrl(const QString& channel,Error&);
 // or user information. Sets error (with code) when the result is not that.
 QUrl located(const char* variable,const QString& defaultBase,const QString& path,const QString& code,Error& error);
 // One file of release TAG (#293 phase 3): the GitHub release download
-// https://github.com/patrick-hudson/put.gd-desktop/releases/download/<tag>/<name>,
+// for the original or putgd owner selected by evaluate()'s downloadUrl,
 // or the signer's copy at https://pkg.put.gd/releases/<tag>/<name>, whose URL
 // does not redirect. PUTGD_UPDATE_RELEASE_URL and PUTGD_UPDATE_MIRROR_URL
 // replace those prefixes for tests and the lab, with feedUrl's rules.
-QUrl releaseFileUrl(const QString& tag,const QString& name,Error&);
+QUrl releaseFileUrl(const QString& tag,const QString& name,Error&,const QString& downloadUrl={});
 QUrl mirrorFileUrl(const QString& tag,const QString& name,Error&);
 
 // Validates feed contract v1 and compares it with the build. The result is
