@@ -27,6 +27,8 @@ the control bar stay outside the recorded area; see "Wayland selection, bounds
 and bar". Desktop acceptance evidence is recorded
 separately in `docs/testing/verification.md` when it exists; nothing here claims it.
 
+Choose [annotation defaults](../user/annotation-defaults.md) for **Video** in Settings → Advanced.
+
 ## Workflow
 
 prepare → ready → start → recording ⇄ paused → stop → **private review**

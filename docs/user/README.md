@@ -24,6 +24,7 @@ Everyday use of the app, its failures and its storage destinations.
 ## Documents
 
 - [User guide](user-guide.md): the main window, outputs, destinations, hotkeys and everyday use.
+- [Annotation defaults](annotation-defaults.md) explains how to choose, copy and reset photo and video styles.
 - [Troubleshooting](troubleshooting.md): start from the production CLI, then work through common problems.
 - [Structured failures and recovery](errors.md): every failure code and what to do about it.
 - [S3 adapter](s3.md): S3 and S3-compatible destinations, addressing, transfers and version safeguards.
