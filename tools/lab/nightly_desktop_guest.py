@@ -209,12 +209,20 @@ def install_rpm(run, package, out):
     def protected(packages):
         return protected_packages(packages, desktop)
 
+    # On Budgie the Qt probe install can advance Dolphin and KIO while the
+    # RPM soname requirements still accept older KF6 libraries missing
+    # KConfig::copyFrom and KFormat::formatByteSize (#2579).
+    tools = FEDORA_TOOLS
+    if info.get('profile') == 'fedora45-budgie':
+        # Bare names leave the golden's already installed 6.31 providers in place.
+        tools += " 'kf6-kconfig >= 6.33' 'kf6-kcoreaddons >= 6.33'"
+
     before = inventory()
     lab.write_json(out/'rpm-before.json', before)
     lab.put(run, str(package), 'putgd-nightly.rpm')
     exclude = shlex.quote('--exclude='+','.join(desktop))
     result = lab.command(lab.ssh_args(run)+['sh', '-s'], check=False, timeout=900,
-        input=f'sudo -n dnf --color=never {exclude} install -y "$HOME/putgd-nightly.rpm" {FEDORA_TOOLS}\n')
+        input=f'sudo -n dnf --color=never {exclude} install -y "$HOME/putgd-nightly.rpm" {tools}\n')
     (out/'rpm-install.txt').write_text(result.stdout+'\n'+result.stderr)
     after = inventory()
     lab.write_json(out/'rpm-after.json', after)
