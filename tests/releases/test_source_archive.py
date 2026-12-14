@@ -145,6 +145,18 @@ class SourceArchive(unittest.TestCase):
         for member in receipt['members']:
             self.assertEqual(member['sha256'], hashlib.sha256(contents[member['path']]).hexdigest())
 
+    def test_exported_appimage_builder_imports_its_helpers(self):
+        for name in source_archive.EXACT_PATHS:
+            if name.startswith('tools/releases/') and name.endswith('.py'):
+                (self.root / name).write_bytes((Path(__file__).resolve().parents[2] / name).read_bytes())
+        self.commit()
+        self.identity = self.current_identity()
+        exported = Path(self.temp.name) / self.archive()['archiveRoot']
+        with tarfile.open(self.output) as archive:
+            archive.extractall(self.temp.name, filter='data')
+        subprocess.run([sys.executable, '-E', '-s', 'tools/releases/portable_appimage.py', '--help'],
+                       cwd=exported, check=True, stdout=subprocess.DEVNULL)
+
     def test_uses_requested_committed_bytes_despite_dirty_or_new_head(self):
         (self.root / 'src/main.cpp').write_text('// a later committed source\n')
         self.commit()
