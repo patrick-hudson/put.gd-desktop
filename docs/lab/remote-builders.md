@@ -846,9 +846,10 @@ not checked.
   ([GNOME rows run with a tray host](#gnome-rows-run-with-a-tray-host)).
 - On a GNOME host, `acquire` and `release` also compare the `putgd@put.gd` version GNOME Shell
   runs with the installed one. After a package upgrade Shell keeps the old extension until you
-  log out and in, and region capture answers `helper_outdated` until then. When they differ,
-  the reply carries a note saying so; run `sudo -n systemctl restart gdm` while you hold the
-  lock, before you test captures. The note never blocks the lock.
+  log out and in. Check the operation's capability. Keep Shell running for an
+  in-session upgrade test. To test the newly installed extension, run
+  `sudo -n systemctl restart gdm` while you hold the
+  lock. A version mismatch never blocks the lock.
 - `acquire` lists what's already on the host, such as an earlier holder's
   processes. Those aren't yours: leave them and tell your coordinator. `status`
   shows who released or broke the lock last.

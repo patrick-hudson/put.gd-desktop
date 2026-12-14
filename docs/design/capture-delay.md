@@ -175,9 +175,8 @@ written to the configuration, the journal or the logs.
 show the countdown. Settings → Advanced → Desktop support details shows a **Monitor
 capture** or **Delayed capture** row when one is unavailable. On GNOME an extension
 loaded before these existed answers `helper_outdated` for them until the next login
-loads the packaged one; window and desktop screenshots keep working meanwhile and a
-region capture is refused as with any older loaded extension
-([GNOME](../desktops/gnome.md)).
+loads a compatible version. Window, desktop and region screenshots have independent
+checks ([GNOME](../desktops/gnome.md)).
 
 ## Errors
 

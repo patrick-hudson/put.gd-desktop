@@ -172,11 +172,10 @@ shows it as `target.identity` and `window {identity, title, appId, rect}`.
   Mutter's window ids, and the helper calls Mutter's `RecordWindow` with
   `window-id` and an embedded cursor. Own windows: the extension's
   `_residentWindow` rule. The extension's `metadata.json` version rose to 19 with
-  this protocol (it is 21 now, with protocol 3 for click highlights): an
-  older extension still loaded after a package upgrade makes a window
-  recording fail `helper_outdated` instead of falling back to the picker, and
-  `recording.windows` answers the same. Its message says to log out and back in,
-  or gives the setup state's own message when a login can't help.
+  this protocol. Recording protocols 2 and 3 support the window list.
+  Check `recording.capabilities.windowList` and `windowListError` for availability.
+  An older extension without this operation returns `helper_outdated` for both
+  the list and window recording. Its message includes the setup step.
 - If the window list is unavailable for another reason (the extension is off,
   KWin scripting failed), the resident logs it and the portal picker chooses
   the window, as it does where the helper has no native path.
@@ -303,16 +302,11 @@ share was ever opened.
 - **GNOME**: clients cannot place surfaces, so the resident asks the put.gd
   Shell extension (recording protocol 1, `SelectArea`) for the rectangle with
   its St selector, then launches the helper with it; `RecordArea` streams
-  that area. Without the extension (or with an older one) a rectless region
-  is refused with `region_unavailable` instead of recording the whole monitor.
-  GNOME Shell runs the extension it loaded at login until the user logs out,
-  so after a package upgrade the old one stays loaded. When the loaded
-  `extensionVersion` (from `Hello`) is below the packaged `metadata.json`
-  version, the resident refuses with `helper_outdated`, "The put.gd GNOME
-  Shell extension was updated; log out and back in to load the new version"
-  (or the setup state's own message when a login can't help, such as a failed
-  update), rather than asking for an extension that is already enabled (#131), and
-  `capabilities` reports `helper.outdated` with both versions.
+  that area. Check `regionSelection` in `recording.capabilities` for this
+  interactive step. It requires extension 17 or later and recording protocol
+  1, 2 or 3. An absent extension gives `region_unavailable`. An older extension
+  that lacks support gives `helper_outdated` with setup guidance. An explicit
+  rectangle bypasses selection. See [GNOME](../../desktops/gnome.md).
 - Elsewhere on Wayland a region needs `target.rect`.
 
 `recording.select {id, rect}` (MCP `select_recording_region`) completes an

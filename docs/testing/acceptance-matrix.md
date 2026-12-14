@@ -200,9 +200,13 @@ Each row must show:
    Capture region ▾ menu (Repeat last region) and the status band's Capture delay
    control, and the two unbound Hotkeys rows; a hotkey capture stays immediate with
    a tray delay chosen.
-8. GNOME with the older extension loaded: `helper_outdated` for monitor, repeat and
-   any delay, the two rows in Desktop support details, window and desktop screenshots
-   still working, and a region capture refused with `helper_outdated` as it was before.
+8. GNOME with a helper lacking capture protocol 2 reports monitor, repeat
+   and delay unavailable. Verify window and desktop screenshots independently.
+   With version 25 loaded, install version 28 without restarting Shell. Check
+   both region modes from the tray and the existing shortcut. Cancel and
+   compare saved pixels with the selected area. Verify Copy image works but
+   its assigned shortcut reports `helper_outdated`. After logging back in,
+   confirm version 28 and use that shortcut.
 
 ## Screen recording rows
 
