@@ -142,8 +142,8 @@
     },
     "zxing": {
       "repository": "https://github.com/zxing-cpp/zxing-cpp.git",
-      "release": "3.2.1",
-      "commit": "f2eb9fdb58d06d0297f6ef739e24dc6253d34f07",
+      "release": "3.2.2",
+      "commit": "16f1d281f280700abb73ea14b16f6af197a98a09",
       "configure": [
         "-DZXING_READERS=ON",
         "-DZXING_WRITERS=OFF",
