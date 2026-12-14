@@ -38,11 +38,11 @@ other unused database clients are not application dependencies.
 
 Build `extra-cmake-modules` and `layer-shell-qt` at the immutable commits in
 `tools.lock.json`, using their own CMake projects and a private install prefix.
-The locked ECM 6.32.0 requires CMake >=3.30; check `cmake --version` before
-provisioning. Ubuntu 24.04's distro CMake 3.28 is too old for this dependency.
-Use a supported builder with CMake >=3.30 already provisioned; do not assemble
-a replacement toolchain. LayerShellQt 6.8.3 requires Qt >=6.11 and ECM >=6.30;
-the locked Qt 6.12.1 and ECM 6.32.0 satisfy those requirements.
+Check `cmake --version` before provisioning. ECM requires CMake >=3.30.
+Ubuntu 24.04's distro CMake 3.28 is too old for this dependency.
+Use a supported builder with CMake >=3.30 already provisioned. Do not assemble
+a replacement toolchain. LayerShellQt requires Qt >=6.11 and ECM >=6.30.
+See `tools.lock.json` for the exact Qt, ECM and LayerShellQt versions.
 
 ```sh
 cmake -S extra-cmake-modules -B build/ecm -G Ninja -DCMAKE_INSTALL_PREFIX="$DEPENDENCY_PREFIX"
