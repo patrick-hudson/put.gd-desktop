@@ -1188,7 +1188,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
  if (errorCode == QLatin1String("helper_outdated")) {
   p.state = QStringLiteral("needs_update");
   p.reason = QStringLiteral("helper_outdated");
-  p.bindingNote = putgd::strings::settings::shortcut_editor::hotkey_needs_the_updated_put();
+  p.bindingNote = entry["message"].toString(putgd::strings::settings::shortcut_editor::hotkey_needs_the_updated_put());
   p.bindingTone = QStringLiteral("warning");
   p.countsAttention = true;
   p.attentionCanFire = false;

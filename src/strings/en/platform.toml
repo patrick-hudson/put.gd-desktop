@@ -454,6 +454,24 @@ context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
 text = "Checking put.gd's GNOME extension."
 context = "User text from src/platform/gnome/GnomeAdapter.cpp."
 
+[platform.gnome_adapter.feature_recovery]
+text = "%{feature} %{recovery}"
+params = {feature = "string", recovery = "string"}
+context = "Unavailable GNOME feature followed by the current setup guidance."
+
+[platform.gnome_adapter.region_unsupported]
+text = "The loaded GNOME extension can’t select a region for this version of put.gd."
+context = "Both live and screenshot-first selectors require compatible protocols."
+
+[platform.gnome_adapter.scroll_unsupported]
+text = "The loaded GNOME extension can’t capture a scrolling region."
+context = "Scrolling capture requires a compatible selector and frame."
+
+[platform.gnome_adapter.shortcut_unsupported]
+text = "The loaded GNOME extension can’t register the hotkey for %{action}."
+params = {action = "string"}
+context = "Hotkey settings for an action added after the last login."
+
 [platform.gnome_adapter.gnome_adapter_closed]
 text = "GNOME adapter closed"
 context = "User text from src/platform/gnome/GnomeAdapter.cpp."
@@ -511,7 +529,7 @@ text = "Recording a region on GNOME needs the put.gd Shell extension."
 context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
 
 [platform.gnome_adapter.recording_a_region_on_gnome_2]
-text = "Recording a region on GNOME needs the put.gd Shell extension with recording support"
+text = "Recording a region on GNOME needs the put.gd Shell extension with recording support."
 context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
 
 [platform.gnome_adapter.the_gnome_extension_cannot_report]
@@ -583,7 +601,7 @@ text = "Update the put.gd GNOME Shell extension to use window capture while put.
 context = "User text from src/platform/gnome/GnomeAdapter.cpp."
 
 [platform.gnome_adapter.update_the_put_gd_gnome_2]
-text = "Update the put.gd GNOME extension to capture one monitor, repeat a region or delay a capture"
+text = "Update the put.gd GNOME extension to capture one monitor, repeat a region or delay a capture."
 context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
 
 [platform.gnome_adapter.update_the_put_gd_gnome_3]
@@ -591,11 +609,11 @@ text = "Update the put.gd GNOME Shell extension to show recording frames."
 context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
 
 [platform.gnome_adapter.update_the_put_gd_gnome_4]
-text = "Update the put.gd GNOME extension to record windows"
+text = "Update the put.gd GNOME extension to record windows."
 context = "User text from src/platform/gnome/GnomeAdapter.cpp."
 
 [platform.gnome_adapter.update_the_put_gd_gnome_5]
-text = "Update the put.gd GNOME extension to highlight clicks"
+text = "Update the put.gd GNOME extension to highlight clicks."
 context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
 
 [platform.gnome_extension_setup.a_copy_of_the_put]
@@ -695,7 +713,7 @@ params = {user_dir = "string"}
 context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
 
 [platform.gnome_extension_setup.the_put_gd_extension_installed]
-text = "The put.gd extension installed on this system (version %{system_version}) is older than this AppImage's (version %{packaged_version}). Update the put.gd package to match."
+text = "The put.gd extension installed on this system (version %{system_version}) is older than put.gd requires (version %{packaged_version}). Update the put.gd package to match."
 params = {system_version = "int", packaged_version = "int"}
 context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
 

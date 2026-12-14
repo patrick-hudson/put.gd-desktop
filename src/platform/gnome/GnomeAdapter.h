@@ -48,6 +48,7 @@ public:
  void showFrame(const QJsonObject&,RecordingShell::Reply) override;
  void hideFrame() override;
  // Recording protocol 2: the extension's RecordingWindows, without put.gd's own.
+ Error windowListError()const override;
  void listWindows(RecordingWindows::Reply) override;
  // Recording protocol 3 (#1364): the extension reports pointer button presses
  // for click highlights, to this resident's bus name only.
@@ -73,20 +74,20 @@ private:
  class ScrollShell final:public RecordingShell {
  public:
   explicit ScrollShell(GnomeAdapter& owner):owner_(owner){}
-  bool selectsRegions()const override{return owner_.ready_&&owner_.helper_["recordingVersion"].toInt()>=1&&owner_.helper_["extensionVersion"].toInt()>=22;}
-  Error regionError()const override{return selectsRegions()?Error{}:owner_.regionError();}
+  bool selectsRegions()const override{return owner_.recordingProtocol(1)&&owner_.helper_["extensionVersion"].toInt()>=22;}
+  Error regionError()const override{return selectsRegions()?Error{}:owner_.recordingShellError(true);}
   void selectRegion(Reply reply)override{owner_.selectRegionImpl(std::move(reply),true);}
   void cancelSelection()override{owner_.cancelSelection();}
   void showFrame(const QJsonObject& frame,Reply reply)override{owner_.showFrameImpl(frame,std::move(reply),true);}
   void hideFrame()override{if(selectsRegions())owner_.call("HideRecordingFrame",{},[](Error,QJsonObject){});}
   // Extension version 24 (#1531): pointer motion while auto-scroll runs.
-  bool watchesPointer()const override{return selectsRegions()&&owner_.helper_["pointerWatchVersion"].toInt()>=1;}
+  bool watchesPointer()const override{return selectsRegions()&&owner_.helper_["extensionVersion"].toInt()>=24&&owner_.helper_["pointerWatchVersion"].toInt()==1;}
   void watchPointer(std::function<void(QJsonObject)> sink)override{owner_.watchPointerImpl(std::move(sink));}
   void unwatchPointer()override{owner_.unwatchPointerImpl();}
  private:GnomeAdapter& owner_;
  } scrollShell_{*this};
  // Why a region cannot be recorded through the Shell right now.
- Error recordingShellError()const;
+ Error recordingShellError(bool scroll=false)const;
  // The per-user GNOME setup (GnomeExtensionSetup): once per Shell, on a worker.
  void evaluateSetup(bool force=false);
  gnome::SetupStatus currentSetup()const;
@@ -99,7 +100,11 @@ private:
  void watchPointerImpl(std::function<void(QJsonObject)>);
  void unwatchPointerImpl();
  using Reply=std::function<void(Error,QJsonObject)>;
- // Capture version 2: monitor, repeat and the countdown need the packaged extension.
+ bool recordingProtocol(int minimum)const;
+ bool supportsShortcut(const QString&)const;
+ QJsonObject shortcutStatus()const;
+ Error featureError(const QString&)const;
+ Error acquisitionError(const QString&)const;
  Error captureVersionError()const;
  // A helper that drops out of a counting request on a locked session is the lock.
  void lockAware(Error,std::function<void(Error)>,int attempt=0);

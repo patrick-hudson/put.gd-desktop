@@ -397,7 +397,7 @@ SetupStatus runExtensionSetup(const SetupInputs& in){
    if(replacing&&(newer||changed))loginNeededForFiles=loginNeededForFiles||loadedPath==userDir;
   }
   details["installedVersion"]=bundledVersion;
- }else if(!in.bundledDir.isEmpty()&&systemVersion<in.packagedVersion){
+ }else if(systemVersion<in.packagedVersion){
   // Never a user copy beside a system one, so an AppImage can't fix this itself.
   details["path"]=userDir;
   details["packagedVersion"]=in.packagedVersion;
@@ -490,11 +490,9 @@ SetupStatus reportedSetup(const SetupStatus& last,bool helperReady,int loadedVer
  // The write failed, so the disk doesn't hold what a connected helper implies.
  if(last.state=="install_failed")return last;
  if(loadedVersion>=packagedVersion)return {"ready",{},{},last.details};
- // A login loads what is on disk. Most states that need the user mean that won't
- // bring the packaged version, so asking for one would send them the wrong way.
- // A failed gsettings read is the exception: the files are in place and the loaded
- // extension proves it is already enabled.
- if(last.needsUser()&&last.state!="login_required"&&last.state!="settings_unavailable")return last;
+ // Only suggest a new login after setup has verified the staged files and settings.
+ // A failed settings read after staging is harmless here: the bridge is already active.
+ if(last.state!="ready"&&last.state!="login_required"&&last.state!="settings_unavailable")return last;
  return {"login_required","gnome_extension_updated",putgd::strings::platform::gnome_extension_setup::the_put_gd_gnome_shell(),
   {{"loaded",loadedVersion},{"packaged",packagedVersion}}};
 }

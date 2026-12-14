@@ -141,7 +141,16 @@ QJsonObject RecordingService::capabilities() const {
         {"maxFileBytes", double(settings.limits.maxFileBytes)}, {"maxMasks", recording::maximumMasks}, {"maxCuts", recording::maximumCuts}};
     result["commands"] = QJsonArray{"windows", "microphones", "prepare", "start", "pause", "resume", "stop", "cancel", "inspect", "select", "raise", "overlay", "audio", "edit", "preview", "review", "saveCopy", "upload"};
     // recording.windows lists the identities a window target takes (KDE, GNOME Wayland).
-    result["windowList"] = windows_ != nullptr;
+    const auto windowError = windows_ ? windows_->windowListError() : Error{};
+    result["windowList"] = windows_ && !windowError;
+    if (windowError) result["windowListError"] = windowError.toJson();
+    // An explicit rectangle does not need interactive selection.
+    if (shell_) {
+        const auto error = shell_->regionError();
+        QJsonObject selection{{"available", !error}};
+        if (error) selection["error"] = error.toJson();
+        result["regionSelection"] = selection;
+    }
     // #1364: whether this desktop can highlight clicks, by which route, and who draws the ring.
     result["clickHighlights"] = clickCapability();
     return result;

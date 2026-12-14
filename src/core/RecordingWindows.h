@@ -17,6 +17,8 @@ public:
     // {windows: [{identity, title, appId, rect: [x, y, w, h], active, minimized}],
     //  activeExcluded: the focused window is put.gd's own}. helper_outdated when
     // the desktop's integration loaded at login predates window recording.
+    // Static support by default. A session bridge can lose this operation independently.
+    virtual Error windowListError() const { return {}; }
     virtual void listWindows(Reply) = 0;
 };
 }
