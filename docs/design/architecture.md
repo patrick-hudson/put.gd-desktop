@@ -52,9 +52,9 @@ Missing required selector-cleanup proof fails closed. See the
 A live selection starts ahead of the operation's two journal saves on every
 route, and returns geometry only. On KDE the region helper runs from a
 `prepare`/`begin` ticket, as `putgd-capture` does on X11. On GNOME the resident
-calls the Shell bridge's `Preview` when `Hello` advertises `previewVersion`, and
-`Acquire` takes up that geometry; an extension loaded before `Preview` existed
-selects through `Acquire` with no logout. Screenshot first keeps its order on all
+calls the Shell bridge's `Preview` before `Acquire` takes up that geometry.
+Both modes need [extension 25 or later](../desktops/gnome.md), capture protocol 2
+and preview protocol 1. Screenshot first keeps its order on all
 of them. Pixels wait for both checkpoints in every case.
 
 On Cinnamon/X11 the crosshair shows at the key press, from the resident, before

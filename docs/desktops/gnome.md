@@ -346,7 +346,7 @@ the helper (`overlay {visible, rect, inside}`), which keeps the bar's rows out o
 GNOME gives put.gd no key for the length of a capture: the `scroll` hotkey pressed again
 finishes it, where one is bound.
 
-**Auto-scroll's pause (#1531, extension version 25).** The packaged extension reports pointer motion during auto-scroll and gives keyboard focus back to the page. Log out and log in once after the update.
+**Auto-scroll's pause (#1531, extension version 25).** The packaged extension reports pointer motion during auto-scroll and gives keyboard focus back to the page. The next login picks up pointer watching from version 24 and focus return from version 25.
 
 Before the pointer watch, the helper saw the pointer only on its
 bar's window. A mouse moved while the helper's pointer was in the page for a wheel step went
@@ -390,11 +390,10 @@ The actor is the only one inside the area, a new frame replaces it and its timer
 ends both. `gnome_ui_ownership_contract` covers the timer.
 
 A scrolling capture needs the extension at version 22 or later (`ScrollShell::selectsRegions` also
-requires recording protocol 1, 2 or 3). An extension loaded before the update (below version 22)
-ignores `beat` and has no `scroll` in its `ACTIONS`: the `scroll` shortcut reports `bound: false` with
-`helper_outdated` until the next login, and every start (tray, main window, CLI, MCP) gets the region
-error (`helper_outdated`, else `region_unavailable`) instead of a capture. Log out and back in once,
-as for any extension update ([Setup](#setup)).
+requires recording protocol 1, 2 or 3). Below version 22, scrolling capture
+and its assigned hotkey report `helper_outdated`. An unassigned key reads
+`disabled`. Follow the [setup guidance](#setup) if you need scrolling capture
+before your next login.
 
 ## Copy image from region
 

@@ -203,7 +203,7 @@ Tips:
 - With the pointer over the page while you scroll, a link's address or a tooltip can end up in the image. Auto-scroll keeps the pointer outside except for each wheel step.
 - put.gd closes its own notifications (including the file-manager notice and the fallback balloon) when a capture starts and holds new ones until it ends. If one cannot be closed the capture does not start (`notification_close_failed`): dismiss it and try again. A notification from another application over the rectangle can end up in the image, so close it first.
 - The region has to lie on one monitor and be at least 64 px each way.
-- GNOME shows its screen-sharing indicator while a capture runs. Clicking it finishes the capture like Done. Scrolling capture needs the put.gd Shell extension at version 22 or later: after an update, log out and back in once, or it reports an error until then.
+- GNOME shows its screen-sharing indicator while a capture runs. Clicking it finishes the capture like Done. Scrolling capture needs extension 22 or later with a compatible recording protocol. If your loaded extension lacks support, follow the setup message to load the update.
 - On Wayland (Plasma, GNOME, Hyprland, Budgie) there is no Esc for a capture: bind a hotkey to **Capture scrolling region** if you want a key that finishes it.
 - On the Ubuntu 24.04 package for KDE Wayland there is no region selector, so the window's button says scrolling capture is unavailable (`region_unavailable`); use the AppImage. A script cannot capture there either: with no selector, scrolling capture is unavailable for every caller, including a rectangle named through `putgd-cli` or MCP.
 - A new capture can start as soon as the image is finished, while it is still waiting to upload.

@@ -335,7 +335,7 @@ says. No PNG has a cursor, ring, bar or notification pixel.
 | Fractional scale, where the desktop has one | every row once, in order, seams at most one pixel |
 | Agent-only run through MCP, both drivers | the same result with no pointer or keyboard from the driver; the PNG found by the returned SHA-256 |
 | The hotkey and a real drag | the bar and ring visible beside the rectangle, an exact PNG |
-| GNOME with the extension loaded before the update | `helper_outdated` on the `scroll` hotkey only; the tray still starts a capture |
+| GNOME with version 25 loaded and version 28 installed | The tray and an assigned `scroll` hotkey start scrolling capture. An assigned `scrolledit` hotkey reports `helper_outdated` until the next login |
 | Live web pages in Firefox and Chromium (search results, the user guide, an encyclopedia article, a documentation page, a long pull request, a reference page longer than the cap, a news front page and a long thread, a question page, an article with a cookie banner), both drivers | every page under the cap whole, with pinned parts once and the bands equal to the browser's own picture outside them; a page over the cap `height_cap` with an exact prefix; never a wrong row ([known limits](../design/scroll-capture.md#known-limits)) |
 | Memory | the resident is back under the idle target after the work drains |
 
