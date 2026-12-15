@@ -155,6 +155,28 @@ class DriverContext(Context):
                 raise RecipeFailed('timeout: '+what)
             time.sleep(min(interval,max(0,deadline-time.monotonic())))
 
+    def _single_guest_display(self):
+        # lab.py records the resolved launch override in heads. Only a single
+        # head without a layout omits that field from the VM state.
+        info = getattr(self.target, 'info', None)
+        if self.target.physical or not isinstance(info, dict) or not isinstance(info.get('vnc_display'), int):
+            return False
+        if 'heads' not in info:
+            return True
+        heads = info['heads']
+        return (isinstance(heads, list) and len(heads) == 1
+                and isinstance(heads[0], dict) and heads[0].get('head') == 0)
+
+    def _history_probe(self, name, query):
+        # Each retry needs a new host display AND a new native accessibility walk.
+        for attempt in range(3):
+            try:
+                return self._probe(name, query, history_display=True)
+            except RecipeBlocked as error:
+                if attempt == 2 or not error.reason.startswith(name + ': HistoryDisplayMiss: '):
+                    raise
+                time.sleep(.2)
+
     def _probe(self, name, query, *, history_display=False):
         self._check_time()
         compositor = self.profile.get('compositor')
@@ -316,12 +338,12 @@ class DriverContext(Context):
                     # MAP_SETTLE. Retry only a miss, never an ambiguous placement.
                     if (window == 'history'
                             and self.profile.get('compositor', {}).get('kind') == 'toplevel-pixels'
-                            and not self.target.physical and len(self.profile.get('screens', [])) <= 1
+                            and self._single_guest_display() and len(self.profile.get('screens', [])) <= 1
                             and str(error).startswith("geometry: RuntimeError: Wayland window cannot be placed on the desktop: "
                                                       "put.gd: the window's pixels are not found on the outputs (")
                             and '; ' not in str(error)):
                         self.note('History placement missed on grim; requesting fresh display reads')
-                        result = self._probe('geometry', query, history_display=True)
+                        result = self._history_probe('geometry', query)
                         self._history_display_pid = result['pid']
                         break
                     # An application that answers too slowly for one walk (Firefox while it closes or
@@ -514,7 +536,7 @@ class DriverContext(Context):
             query.update(selector='text:'+live['name'], role=live['role'], candidates=[])
         owner = self.profile.get('windows', {}).get(window, {}).get('owner', window)
         if owner == 'history' and self._history_display_pid and query['pid'] == self._history_display_pid:
-            return self._probe('control', query, history_display=True)
+            return self._history_probe('control', query)
         return self._probe('control', query)
 
     def click(self, control, window, button='left', offset=None):
@@ -855,7 +877,7 @@ asyncio.run(main())
         if not self.profile.get('at_spi',{}).get('available',False):
             raise RecipeBlocked('AT-SPI: '+self.profile.get('at_spi',{}).get('reason','unavailable in this desktop profile'))
         if self._history_display_pid and query.get('owned') and query.get('pid') == self._history_display_pid:
-            return self._probe('accessible', query, history_display=True)
+            return self._history_probe('accessible', query)
         return self._probe('accessible',query)
 
     def start_notifications(self):
