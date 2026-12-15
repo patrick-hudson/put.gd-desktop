@@ -1384,7 +1384,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   };
   connect(paddleModelDelete_,&QPushButton::clicked,this,requestDeleteModel);
   connect(paddleModelAction_,&QPushButton::clicked,this,[this,requestDeleteModel]{
-   const auto paddle=textCapabilities_["paddle"].toObject();
+   const auto paddle=textCapabilities_.value("paddle").toObject();
    const bool running=paddle["download"].toObject()["running"].toBool();
    const bool installed=paddle["model"].toObject()["installed"].toBool();
    paddleTransientNotice_.clear();
@@ -2518,16 +2518,16 @@ void SettingsWindow::showClickHighlights(const QJsonObject& capability){
 bool SettingsWindow::usesPaddle() const{
  if(!textEngine_)return false;
  const auto engine=textEngine_->currentData().toString();
- return engine==QLatin1String("paddle")||(engine.isEmpty()&&textCapabilities_["paddle"].toObject()["available"].toBool());
+ return engine==QLatin1String("paddle")||(engine.isEmpty()&&textCapabilities_.value("paddle").toObject()["available"].toBool());
 }
 void SettingsWindow::showTextLanguages(){
  if(textLanguages_.isEmpty())return;
  textCapabilities_=settings_.diagnostics()["capabilities"].toObject()["text"].toObject();
- QList<textjob::Language> installed;for(const auto& value:textCapabilities_["languages"].toArray()){const auto language=value.toObject();installed.append({language["id"].toString(),language["kind"].toString(),{},language["bytes"].toInteger()});}
+ QList<textjob::Language> installed;for(const auto& value:textCapabilities_.value("languages").toArray()){const auto language=value.toObject();installed.append({language["id"].toString(),language["kind"].toString(),{},language["bytes"].toInteger()});}
  const bool isPaddle=usesPaddle();
  QStringList paddleLanguages;
  if(isPaddle){
-  const auto packLangs=textCapabilities_["paddle"].toObject()["pack"].toObject()["languages"].toArray();
+  const auto packLangs=textCapabilities_.value("paddle").toObject()["pack"].toObject()["languages"].toArray();
   if(!packLangs.isEmpty()){
    for(const auto& entry:packLangs)if(entry.isString())paddleLanguages.append(entry.toString());
   }else{
@@ -2573,14 +2573,14 @@ void SettingsWindow::showTextLanguages(){
   }
   combo->setCurrentIndex(qMax(0,combo->findData(chosen)));combo->setEnabled(i==0||!saved.value(0).isEmpty());
  }
- const auto tesseractCaps=textCapabilities_.contains("tesseract")?textCapabilities_["tesseract"].toObject():QJsonObject{};
- const bool unavailable=!tesseractCaps.isEmpty()?!tesseractCaps["available"].toBool():(textCapabilities_.contains("available")&&!textCapabilities_["available"].toBool());
- const QString unavailableMessage=!tesseractCaps.isEmpty()?tesseractCaps["error"].toObject()["message"].toString():textCapabilities_["error"].toObject()["message"].toString();
- const QString baseErrorCode=textCapabilities_["error"].toObject()["code"].toString();
+ const auto tesseractCaps=textCapabilities_.value("tesseract").toObject();
+ const bool unavailable=!tesseractCaps.isEmpty()?!tesseractCaps["available"].toBool():(textCapabilities_.contains("available")&&!textCapabilities_.value("available").toBool());
+ const QString unavailableMessage=!tesseractCaps.isEmpty()?tesseractCaps["error"].toObject()["message"].toString():textCapabilities_.value("error").toObject()["message"].toString();
+ const QString baseErrorCode=textCapabilities_.value("error").toObject()["code"].toString();
  const bool commonFailure=baseErrorCode==QLatin1String("text_helper_missing")||baseErrorCode==QLatin1String("helper_sandbox_unavailable");
  if(isPaddle){
   textRecognitionStatus_->setVisible(commonFailure);
-  if(commonFailure)textRecognitionStatus_->setText(putgd::strings::settings::settings_window::recognition_unavailable(textCapabilities_["error"].toObject()["message"].toString()));
+  if(commonFailure)textRecognitionStatus_->setText(putgd::strings::settings::settings_window::recognition_unavailable(textCapabilities_.value("error").toObject()["message"].toString()));
  }else{
   textRecognitionStatus_->setVisible(true);
   textRecognitionStatus_->setText(unavailable?putgd::strings::settings::settings_window::recognition_unavailable(unavailableMessage)
@@ -2594,7 +2594,7 @@ void SettingsWindow::showTextLanguages(){
 void SettingsWindow::showTextEngineStatus(){
  if(!textForm_||!textEngine_||!paddleModelRow_)return;
  const bool isPaddle=textEngine_->currentData()!=QLatin1String("tesseract");
- const auto paddle=textCapabilities_["paddle"].toObject();
+ const auto paddle=textCapabilities_.value("paddle").toObject();
  const auto ort=paddle["ort"].toObject();
  const auto model=paddle["model"].toObject();
  const auto download=paddle["download"].toObject();
@@ -2698,7 +2698,7 @@ void SettingsWindow::showTextEngineStatus(){
 
  QStringList warnings;
  if(!paddleTransientNotice_.isEmpty())warnings.append(paddleTransientNotice_);
- if(textEngine_->currentData().toString().isEmpty()&&!paddle["available"].toBool()&&textCapabilities_["tesseract"].toObject()["available"].toBool())
+ if(textEngine_->currentData().toString().isEmpty()&&!paddle["available"].toBool()&&textCapabilities_.value("tesseract").toObject()["available"].toBool())
   warnings.append(putgd::strings::settings::settings_window::using_tesseract());
  if(!ortAvailable){
   warnings.append(putgd::strings::settings::settings_window::ort_missing(ort["hint"].toString(putgd::strings::settings::settings_window::install_libonnxruntime1_21_debian_libonnxruntime1())));
@@ -2837,10 +2837,10 @@ void SettingsWindow::showSensitiveCheck(){
  // one line inside the checkbox's row; the kinds show only while they can apply. Hiding resets
  // nothing: turning the check back on brings back the saved choices.
  const bool isPaddle=usesPaddle();
- bool unavailable=textCapabilities_.contains("available")&&!textCapabilities_["available"].toBool();
- if(isPaddle&&textCapabilities_.contains("paddle"))unavailable=!textCapabilities_["paddle"].toObject()["available"].toBool();
- else if(!isPaddle&&textCapabilities_.contains("tesseract"))unavailable=!textCapabilities_["tesseract"].toObject()["available"].toBool();
- const QString baseErrorCode=textCapabilities_["error"].toObject()["code"].toString();
+ bool unavailable=textCapabilities_.contains("available")&&!textCapabilities_.value("available").toBool();
+ if(isPaddle&&textCapabilities_.contains("paddle"))unavailable=!textCapabilities_.value("paddle").toObject()["available"].toBool();
+ else if(!isPaddle&&textCapabilities_.contains("tesseract"))unavailable=!textCapabilities_.value("tesseract").toObject()["available"].toBool();
+ const QString baseErrorCode=textCapabilities_.value("error").toObject()["code"].toString();
  if(baseErrorCode==QLatin1String("text_helper_missing")||baseErrorCode==QLatin1String("helper_sandbox_unavailable"))unavailable=true;
  const bool on=sensitiveCheck_->isChecked();
  sensitiveCheck_->setEnabled(!unavailable||on);sensitiveCheck_->setToolTip({});
@@ -4113,7 +4113,7 @@ void SettingsWindow::maybeRecheckOrtOnTextPage(){
  // ORT was previously missing, trigger a bounded async recheck via text.status
  // so installing libonnxruntime takes effect without restarting put.gd.
  if(ortRecheckInFlight_)return;
- const auto ort=textCapabilities_["paddle"].toObject()["ort"].toObject();
+ const auto ort=textCapabilities_.value("paddle").toObject()["ort"].toObject();
  if(ort.isEmpty()||ort["available"].toBool())return;
  ortRecheckInFlight_=true;
  QPointer<SettingsWindow> g(this);

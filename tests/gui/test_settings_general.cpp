@@ -168,6 +168,32 @@ private slots:
   PUTGD_COMPARE_STEADY(service.document(),original,500);QVERIFY(stored.open(QIODevice::ReadOnly));QCOMPARE(stored.readAll(),bytes);stored.close();
   auto* base=window.findChild<QComboBox*>("defaultCaptureDestination");base->setCurrentIndex(base->findData("synthetic-alternate"));PUTGD_TRY_COMPARE(service.document()["captureDefaults"].toObject()["profileId"].toString(),QString("synthetic-alternate"));QCOMPARE(service.document()["actions"].toObject()["record"].toObject(),record);
  }
+ void availabilityWithoutPerEngineDetails_data(){
+  QTest::addColumn<QString>("engine");
+  QTest::newRow("default")<<QString();
+  QTest::newRow("paddle")<<QString("paddle");
+  QTest::newRow("tesseract")<<QString("tesseract");
+ }
+ void availabilityWithoutPerEngineDetails(){
+  QFETCH(QString,engine);
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto doc=threeDestinations();auto prefs=doc["preferences"].toObject();
+  if(!engine.isEmpty())prefs["textRecognitionEngine"]=engine;
+  doc["preferences"]=prefs;QVERIFY(service.save(doc,{}));
+  QJsonObject text{{"available",false}};
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  fixture.server.setUiDiagnostics([&]{return QJsonObject{{"capabilities",QJsonObject{{"text",text}}}};});
+  MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("Text"));window.show();
+  auto* check=window.findChild<QCheckBox*>("sensitiveTextCheck");QVERIFY(check);
+  fixture.session.refreshSnapshot();PUTGD_TRY_VERIFY(!check->isEnabled());
+  text["available"]=true;fixture.session.refreshSnapshot();PUTGD_TRY_VERIFY(check->isEnabled());
+  QVERIFY(!check->isChecked());
+  for(const auto* code:{"text_helper_missing","helper_sandbox_unavailable"}){
+   text["error"]=QJsonObject{{"code",code}};fixture.session.refreshSnapshot();PUTGD_TRY_VERIFY(!check->isEnabled());
+   text.remove("error");fixture.session.refreshSnapshot();PUTGD_TRY_VERIFY(check->isEnabled());
+  }
+  QCOMPARE(service.document()["preferences"].toObject()["textRecognitionEngine"].toString(),engine);
+ }
  // #1820: #1804's {enabled, categories} stays as saved while its controls are untouched, so the window is not left dirty.
  void anOlderSensitiveTextCheckStaysAsSaved(){
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
