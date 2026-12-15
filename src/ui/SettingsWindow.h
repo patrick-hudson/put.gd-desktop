@@ -354,6 +354,7 @@ private:
  // Settings → Text & redaction → Text recognition (#1428, #2364): the recognition engine,
  // optional PaddleOCR model download/delete controls, installed languages and status.
  void showTextLanguages();
+ bool usesPaddle() const;
  void showTextEngineStatus();
  void maybeRecheckOrtOnTextPage();
  // Download model (the button, or a switch to PaddleOCR): the request, with Starting download… until it answers.

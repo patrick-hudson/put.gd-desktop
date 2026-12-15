@@ -31,7 +31,8 @@ OcrModelService::OcrModelService(SettingsService& settings,
       cancelKillTimer_(this) {
  // Packaged helpers always contain the pack. The startup probe checks the
  // embedded digests and can switch to an independently verified user pack.
- bundled_ = modelDirectory.isEmpty() && ocrHelperPath.isEmpty();
+ customModelDir_ = !modelDirectory.isEmpty();
+ bundled_ = !customModelDir_ && ocrHelperPath.isEmpty();
  ortProbeDeadline_.setSingleShot(true);
  ortProbeDeadline_.setInterval(ortProbeTimeoutMs);
  connect(&ortProbeDeadline_, &QTimer::timeout, this, [this] {
@@ -116,8 +117,10 @@ bool OcrModelService::ortAvailable() const {
  return paddleModel::ortLibraryPresent(QFileInfo(ocrHelperPath_).absolutePath());
 }
 
-void OcrModelService::finishOrtProbe(bool available, QString version, QString error) {
- const bool changedState = !ortProbed_ || ortAvailable_ != available || ortVersion_ != version || ortError_ != error;
+void OcrModelService::finishOrtProbe(bool available, QString version, QString error, bool bundled) {
+ const bool useBundle = bundled && !customModelDir_;
+ const bool changedState = bundled_ != useBundle || !ortProbed_ || ortAvailable_ != available || ortVersion_ != version || ortError_ != error;
+ bundled_ = useBundle;
  ortProbed_ = true;
  ortAvailable_ = available;
  ortVersion_ = std::move(version);
@@ -176,11 +179,10 @@ void OcrModelService::probeOrt(bool force, std::function<void()> onDone) {
   ortProbe_ = nullptr;
   proc->deleteLater();
   const auto obj = QJsonDocument::fromJson(output->trimmed()).object();
-  bundled_ = obj["bundled"].toBool();
   const bool avail = obj[QStringLiteral("available")].toBool(false);
   const QString ver = obj[QStringLiteral("version")].toString();
   const QString err = avail ? QString() : obj[QStringLiteral("error")].toString(QStringLiteral("ort_unavailable"));
-  finishOrtProbe(avail, ver, err);
+  finishOrtProbe(avail, ver, err, obj["bundled"].toBool());
  });
  ortProbeDeadline_.start();
  proc->start(ocrHelperPath_, {QStringLiteral("--ort-probe")}, QIODevice::ReadOnly);

@@ -70,7 +70,7 @@ public:
 
  // Test seams.
  void setProgram(QString program, QStringList prefix = {}) { cliProgram_ = std::move(program); prefix_ = std::move(prefix); }
- void setModelDirectory(QString directory) { modelDir_ = std::move(directory); ++verificationGeneration_; verifiedStamps_.clear(); corruptFileStamps_.clear(); }
+ void setModelDirectory(QString directory) { customModelDir_ = true; bundled_ = false; modelDir_ = std::move(directory); ++verificationGeneration_; verifiedStamps_.clear(); corruptFileStamps_.clear(); }
  void setPack(paddleModel::Pack pack) { pack_ = std::move(pack); ++verificationGeneration_; verifiedStamps_.clear(); corruptFileStamps_.clear(); }
  void setOrtStatusForTesting(bool available, QString version = {}, QString error = {});
  void setVerifyLockTimeoutForTesting(int timeoutMs) { verifyLockTimeoutMs_ = timeoutMs; }
@@ -80,7 +80,7 @@ signals:
 
 private:
  void probeOrt(bool force = false, std::function<void()> onDone = {});
- void finishOrtProbe(bool available, QString version, QString error);
+ void finishOrtProbe(bool available, QString version, QString error, bool bundled = false);
  void handleDownloadLine(const QByteArray& line);
  void finishDownload(const QByteArray& lastLine, const Error& fallbackError);
  void enqueueBackgroundVerify(quint64 generation, std::function<void(const paddleModel::Status&)> onDone);
@@ -100,6 +100,7 @@ private:
  QTimer ortProbeDeadline_;
  QElapsedTimer lastOrtProbe_;
  QList<std::function<void()>> ortProbeWaiters_;
+ bool customModelDir_ = false;
  bool bundled_ = false;
  bool ortProbed_ = false;
  bool ortTestingOverride_ = false;

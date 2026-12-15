@@ -269,9 +269,10 @@ private slots:
    QVERIFY2(result.text.contains(QLatin1String("HI"))&&result.text.contains(QLatin1String("O")),qPrintable(result.text));
    QVERIFY(result.words.size()>=2);
   }
-  // Missing or symlink model-dir must fail closed with engine_unavailable.
+  // A missing or symlink user pack must not silently select bundled data.
   {
    putgd::TextJob job(helper);
+   job.setModelDirectory(home_.filePath(QStringLiteral("missing-paddle-models")));
    job.setEngine(QStringLiteral("paddle"));
    putgd::TextJob::Options opts;opts.languages={QStringLiteral("eng")};
    putgd::Error error;

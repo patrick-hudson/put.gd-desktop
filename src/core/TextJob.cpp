@@ -183,7 +183,7 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
  if(error)return {};
  if(childError){
   error=childError;
-  if(effectiveEngine==QLatin1String("paddle")){
+  if(effectiveEngine.isEmpty()||effectiveEngine==QLatin1String("paddle")){
    if(error.code==QLatin1String("engine_unavailable")){
     if(effectiveModelDir.isEmpty()){
      error.details[QStringLiteral("engine")]=QStringLiteral("paddle");

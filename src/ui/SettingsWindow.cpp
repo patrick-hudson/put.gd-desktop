@@ -2515,11 +2515,16 @@ void SettingsWindow::showClickHighlights(const QJsonObject& capability){
  recordingClicksStatus_->setVisible(!available);
  recordingClicks_->setProperty("clickHighlightsAvailable",available);
 }
+bool SettingsWindow::usesPaddle() const{
+ if(!textEngine_)return false;
+ const auto engine=textEngine_->currentData().toString();
+ return engine==QLatin1String("paddle")||(engine.isEmpty()&&textCapabilities_["paddle"].toObject()["available"].toBool());
+}
 void SettingsWindow::showTextLanguages(){
  if(textLanguages_.isEmpty())return;
  textCapabilities_=settings_.diagnostics()["capabilities"].toObject()["text"].toObject();
  QList<textjob::Language> installed;for(const auto& value:textCapabilities_["languages"].toArray()){const auto language=value.toObject();installed.append({language["id"].toString(),language["kind"].toString(),{},language["bytes"].toInteger()});}
- const bool isPaddle=textEngine_&&(textEngine_->currentData()==QLatin1String("paddle")||(textEngine_->currentData().toString().isEmpty()&&textCapabilities_["paddle"].toObject()["available"].toBool()));
+ const bool isPaddle=usesPaddle();
  QStringList paddleLanguages;
  if(isPaddle){
   const auto packLangs=textCapabilities_["paddle"].toObject()["pack"].toObject()["languages"].toArray();
@@ -2618,6 +2623,10 @@ void SettingsWindow::showTextEngineStatus(){
    paddleModelDelete_->setText(putgd::strings::settings::settings_window::delete_user_copy());
    paddleModelDelete_->setAccessibleName(paddleModelDelete_->text());
    paddleModelDelete_->setToolTip(putgd::strings::settings::settings_window::remove_the_downloaded_paddleocr_model());
+  }else{
+   paddleModelDelete_->setText(putgd::strings::settings::settings_window::model());
+   paddleModelDelete_->setAccessibleName(putgd::strings::settings::settings_window::damaged_paddleocr_model());
+   paddleModelDelete_->setToolTip(putgd::strings::settings::settings_window::remove_the_incomplete_damaged_paddleocr());
   }
   paddleModelDelete_->setVisible(canDeleteForRecovery);
   paddleModelDelete_->setEnabled(canDeleteForRecovery);
@@ -2693,7 +2702,7 @@ void SettingsWindow::showTextEngineStatus(){
   warnings.append(putgd::strings::settings::settings_window::using_tesseract());
  if(!ortAvailable){
   warnings.append(putgd::strings::settings::settings_window::ort_missing(ort["hint"].toString(putgd::strings::settings::settings_window::install_libonnxruntime1_21_debian_libonnxruntime1())));
- }else if(modelState==QLatin1String("unsafe")){
+ }else if(!bundled&&modelState==QLatin1String("unsafe")){
   warnings.append(putgd::strings::settings::settings_window::model_symlink(paddleModel::displayDirectory()));
  }else if(dlState==QLatin1String("failed")&&!download["error"].toObject()["message"].toString().isEmpty()){
   warnings.append(putgd::strings::settings::settings_window::download_failed(endSentence(download["error"].toObject()["message"].toString())));
@@ -2720,10 +2729,10 @@ void SettingsWindow::showTextEngineStatus(){
    }
   }
  }
- if(isPaddle&&!uncovered.isEmpty()){
+ if(usesPaddle()&&!uncovered.isEmpty()){
   paddleLanguageNote_->setText(putgd::strings::settings::settings_window::paddle_covers(packName,putgd::strings::list(uncovered,putgd::strings::Conjunction::None)));
   paddleLanguageNote_->show();
- }else if(isPaddle&&automaticMode){
+ }else if(usesPaddle()&&automaticMode){
   const QString locale=localeOverride_.isEmpty()?textjob::systemLocaleName():localeOverride_;
   const auto autoLang=textjob::paddleAutomaticLanguages(locale);
   if(autoLang.uncoveredLocale){
@@ -2827,7 +2836,7 @@ void SettingsWindow::showSensitiveCheck(){
  // check left on can still be turned off. #2151: the four states (check × recognizer) say so in
  // one line inside the checkbox's row; the kinds show only while they can apply. Hiding resets
  // nothing: turning the check back on brings back the saved choices.
- const bool isPaddle=textEngine_&&(textEngine_->currentData()==QLatin1String("paddle")||(textEngine_->currentData().toString().isEmpty()&&textCapabilities_["paddle"].toObject()["available"].toBool()));
+ const bool isPaddle=usesPaddle();
  bool unavailable=textCapabilities_.contains("available")&&!textCapabilities_["available"].toBool();
  if(isPaddle&&textCapabilities_.contains("paddle"))unavailable=!textCapabilities_["paddle"].toObject()["available"].toBool();
  else if(!isPaddle&&textCapabilities_.contains("tesseract"))unavailable=!textCapabilities_["tesseract"].toObject()["available"].toBool();
