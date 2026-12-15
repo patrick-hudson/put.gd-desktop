@@ -823,7 +823,7 @@ Settings Settings::fromValidated(const QJsonObject& original) {
     settings.recordingMicrophone = doc["preferences"].toObject()["recordingMicrophone"].toBool(false);
     settings.recordingMicrophoneDevice = doc["preferences"].toObject()["recordingMicrophoneDevice"].toString();
     settings.recordingClickHighlights = doc["preferences"].toObject()["recordingClickHighlights"].toBool(false);
-    settings.silverUi = doc["preferences"].toObject()["silverUi"].toBool(silverui::defaultEnabled);
+    settings.silverUi = doc["preferences"].toObject()["silverUi"].toBool(Settings::defaultSilverUi);
     settings.unhingedMode = doc["preferences"].toObject()["unhingedMode"].toBool(false);
     settings.captureDelaySeconds = doc["preferences"].toObject()["captureDelaySeconds"].toInt(0);
     settings.captureDelayShortcuts = doc["preferences"].toObject()["captureDelayShortcuts"].toBool(false);

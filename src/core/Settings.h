@@ -1,7 +1,6 @@
 #pragma once
 #include "CaptureStyle.h"
 #include "Error.h"
-#include "SilverUi.h"
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -132,7 +131,8 @@ struct Settings {
     // encode, video posters, History previews) uses every CPU instead of a share,
     // at normal priority. Memory guards stay, scaled to the RAM available. Off by default.
     bool unhingedMode = false;
-    bool silverUi = silverui::defaultEnabled;
+    static constexpr bool defaultSilverUi = true;
+    bool silverUi = defaultSilverUi;
     // preferences.textRecognitionEngine (#2364): "tesseract" (built-in default)
     // or "paddle" (on-demand PP-OCRv6 Tiny via ONNX Runtime in putgd-ocr).
     QString textRecognitionEngine = "tesseract";
