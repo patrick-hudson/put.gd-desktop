@@ -96,6 +96,11 @@
     "release": "1.32.0",
     "commit": "fab30a46491a40f5e4c968b80e8a59acbbb91b53",
     "apiVersion": 21,
+    "headers": {
+      "repository": "https://salsa.debian.org/deeplearning-team/onnxruntime.git",
+      "release": "1.23.2",
+      "commit": "6fb9b818bd07257db3ae988adee1c101c2f4f5f0"
+    },
     "files": [
       {
         "path": "src/ocr/ort/onnxruntime_c_api.h",
