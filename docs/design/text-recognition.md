@@ -2640,7 +2640,7 @@ the house rule.
 | --- | --- | --- |
 | DEB (Ubuntu 24.04, Mint 22, Ubuntu 26.04, Debian 13) | `tesseract-ocr-eng`, with `libtesseract5` and `libzxing3` found by the ELF scan. Recommends `tesseract-ocr-osd` and `tesseract-ocr-chi-sim`, `-jpn`, `-kor`, `-rus`, `-ara`, `-heb`, `-hin`, `-tha`, `-ell` (#1981). For PaddleOCR (#2364): Debian 13 requires `libonnxruntime1.21`, Ubuntu 26.04 requires `libonnxruntime1.23`, and Ubuntu 24.04/Mint 22.3 bundles pinned CPU-only `libonnxruntime.so.1` under `${CMAKE_INSTALL_LIBDIR}/putgd` | `libtesseract-dev`, `libleptonica-dev`, `libzxing-dev` |
 | RPM (Fedora 44 and 45) | `tesseract-langpack-eng`, with `tesseract-libs` and `zxing-cpp` found by the ELF scan. Recommends `tesseract-osd`, `tesseract-langpack-chi_sim`, `-jpn`, `-kor`, `-rus`, `-ara`, `-heb`, `-hin`, `-tha`, `-ell` (#1981). Requires `onnxruntime` (#2601) | `tesseract-devel`, `leptonica-devel`, `zxing-cpp-devel` |
-| pacman | `tesseract-data-eng`, `tesseract`, `zxing-cpp`, the data first so that pacman does not ask for a `tessdata` provider ([release](../release/release.md#text-recognition-dependencies-1428)). Optional: `tesseract-data-osd`, the same nine languages. Requires `onnxruntime-cpu` (#2601) | The same |
+| pacman | `tesseract-data-eng`, `tesseract`, `zxing-cpp`, the data first so that pacman does not ask for a `tessdata` provider ([release](../release/release.md#text-recognition-dependencies-1428)). Optional: `tesseract-data-osd`, the same nine languages. Requires the shared `onnxruntime` dependency (default provider `onnxruntime-cpu`) (#2601) | The same |
 
 - `PUTGD_OCR` is `AUTO` for developer builds, like `PUTGD_RECORDING`, and `ON` in every package
   build. A package build without the libraries fails. At run time a missing helper or
@@ -2683,7 +2683,7 @@ the house rule.
   headers and loads `libonnxruntime` strictly via `dlopen` (requesting ONNX Runtime C API v21). No product
   binary — including `putgd-ocr` — has a `DT_NEEDED` entry on `libonnxruntime`. Debian 13
   requires `libonnxruntime1.21`, Ubuntu 26.04 requires `libonnxruntime1.23`, Fedora 44/45
-  requires `onnxruntime`, and Arch/AUR requires `onnxruntime-cpu`. Because Ubuntu
+  requires `onnxruntime`, and Arch/AUR requires `onnxruntime` so an installed CUDA or ROCm provider can stay in place. Because Ubuntu
   24.04 has no distro package, the Ubuntu 24.04/Mint 22.3 DEB (`PUTGD_BUNDLE_ORT=ON`) and the
   AppImage bundle a pinned CPU-only `libonnxruntime.so.1` (see `cmake/dependency-lock.json` for the runtime pin)
   with MIT `LICENSE`, `ThirdPartyNotices.txt`, and full CycloneDX SBOM coverage for all 12

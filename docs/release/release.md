@@ -378,7 +378,7 @@ These are hard dependencies of every package, because one complete package is th
 | --- | --- | --- |
 | DEB | `tesseract-ocr-eng`, with `libtesseract5` and `libzxing3` found by the ELF dependency scan. Recommends `tesseract-ocr-osd` and the nine script languages (#1981). Requires `libonnxruntime1.21` (Debian 13) or `libonnxruntime1.23` (Ubuntu 26.04) for PaddleOCR (#2601), which `native.py` checks. Ubuntu 24.04/Mint 22.3 bundles pinned CPU-only `libonnxruntime.so.1` privately | `libtesseract-dev`, `libleptonica-dev`, `libzxing-dev` |
 | RPM | `tesseract-langpack-eng`, with `tesseract-libs` and `zxing-cpp` found by the ELF dependency scan. Recommends `tesseract-osd` and the nine script languages (#1981). Requires `onnxruntime` (#2601), which `native.py` checks | `tesseract-devel`, `leptonica-devel`, `zxing-cpp-devel` |
-| pacman and the AUR recipe | `tesseract-data-eng`, `tesseract`, `zxing-cpp`, in that order: with the data first pacman does not ask which of 128 `tessdata` packages to use or add Afrikaans by default. `arch.py` refuses the other order. It also refuses a package whose linked OpenSSL soname differs from `arch_libcrypto` in `packaging/install.sh` (set in its template, `packaging/install.sh.in`), which the installer uses to choose between this package and the AppImage. Requires `onnxruntime-cpu` for PaddleOCR (#2364) | The same |
+| pacman and the AUR recipe | `tesseract-data-eng`, `tesseract`, `zxing-cpp`, in that order: with the data first pacman does not ask which of 128 `tessdata` packages to use or add Afrikaans by default. `arch.py` refuses the other order. It also refuses a package whose linked OpenSSL soname differs from `arch_libcrypto` in `packaging/install.sh` (set in its template, `packaging/install.sh.in`), which the installer uses to choose between this package and the AppImage. Requires the shared `onnxruntime` dependency (default provider `onnxruntime-cpu`) for PaddleOCR (#2364) | The same |
 
 - `PUTGD_OCR` is `AUTO` for developer builds and `ON` in every package configure, the extracted-source
   rebuild included. A package build without the libraries fails. Recording's Recommends are unchanged.
@@ -397,7 +397,7 @@ These are hard dependencies of every package, because one complete package is th
   headers (`src/ocr/ort/`) and loads `libonnxruntime` lazily via `dlopen` (requesting ONNX Runtime C API v21, CPU-only).
   No binary — including `putgd-ocr` — has a `DT_NEEDED` dependency on `libonnxruntime`, and every package
   installs `/usr/share/doc/putgd/onnxruntime-LICENSE`. Debian 13 requires `libonnxruntime1.21`, Ubuntu 26.04
-  requires `libonnxruntime1.23`, Fedora 44/45 requires `onnxruntime`, and Arch/AUR requires `onnxruntime-cpu`. Because Ubuntu 24.04 has no distro package, CI builds pinned CPU-only ONNX Runtime `1.32.0`
+  requires `libonnxruntime1.23`, Fedora 44/45 requires `onnxruntime`, and Arch/AUR requires `onnxruntime` so an installed CUDA or ROCm provider can stay in place. Because Ubuntu 24.04 has no distro package, CI builds pinned CPU-only ONNX Runtime `1.32.0`
   (`cmake/dependency-lock.json`, commit `fab30a46491a40f5e4c968b80e8a59acbbb91b53`, provisioned by
   `tools/releases/provision-ort.py`) and bundles `libonnxruntime.so.1` privately in the Ubuntu 24.04/Mint 22.3
   DEB (`PUTGD_BUNDLE_ORT=ON`, installed under `${CMAKE_INSTALL_LIBDIR}/putgd/libonnxruntime.so.1` with
