@@ -1504,7 +1504,7 @@
         },
         "silverUi": {
           "type": "boolean",
-          "default": false,
+          "default": true,
           "description": "Enable the Silver interface on the next put.gd restart. PUTGD_SILVER=1 or PUTGD_SILVER=0 overrides the saved choice for that run."
         },
         "unhingedMode": {

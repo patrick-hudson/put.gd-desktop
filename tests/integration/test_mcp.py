@@ -378,8 +378,9 @@ class CustomUploaderResidentTests(unittest.IsolatedAsyncioTestCase):
                     return response.structured_content['result']['configuration']['result']
 
                 config = await configuration()
-                self.assertFalse(config['document']['preferences'].get('silverUi', False))
-                for enabled, action, quality in ((True, 'edit', 'high'), (False, 'scroll', 'low')):
+                self.assertNotIn('silverUi', config['document']['preferences'])
+                self.assertIs(validator.schema['properties']['preferences']['properties']['silverUi']['default'], True)
+                for enabled, action, quality in ((False, 'edit', 'high'), (True, 'scroll', 'low')):
                     response = await session.call_tool('patch_configuration', {
                         'patch': {'preferences': {'silverUi': enabled, 'mainCaptureAction': action, 'historyPreviewQuality': quality},
                                   'retention': {'keepHistoryThumbnails': enabled, 'unlimitedPreviews': not enabled}},

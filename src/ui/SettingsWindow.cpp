@@ -3042,7 +3042,7 @@ QJsonObject SettingsWindow::candidate() const {
  if(preferences.contains("recordingMicrophoneDevice")||!recordingMicrophone_->currentData().toString().isEmpty())preferences["recordingMicrophoneDevice"]=recordingMicrophone_->currentData().toString();
  if(preferences.contains("recordingClickHighlights")||recordingClicks_->isChecked())preferences["recordingClickHighlights"]=recordingClicks_->isChecked();
  if(preferences.contains("annotationDefaults")||!annotations_->profiles().isEmpty())preferences["annotationDefaults"]=annotations_->profiles();
- if(preferences.contains("silverUi")||silverUi_->isChecked())preferences["silverUi"]=silverUi_->isChecked();
+ if(preferences.contains("silverUi")||silverUi_->isChecked()!=silverui::defaultEnabled)preferences["silverUi"]=silverUi_->isChecked();
  if(preferences.contains("unhingedMode")||unhinged_->isChecked())preferences["unhingedMode"]=unhinged_->isChecked();
  // An untouched config keeps no appearance object; it reads as "system".
  if(preferences.contains("appearance")||appearance_->currentData()!="system"){auto appearance=preferences["appearance"].toObject();appearance["theme"]=appearance_->currentData().toString();preferences["appearance"]=appearance;}

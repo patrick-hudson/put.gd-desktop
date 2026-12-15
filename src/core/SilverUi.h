@@ -4,6 +4,8 @@
 #include <QProcessEnvironment>
 
 namespace putgd::silverui {
+inline constexpr bool defaultEnabled = true;
+
 inline bool resolve(bool saved, const QByteArray& overrideValue) {
     if (overrideValue == "0") return false;
     if (overrideValue == "1") return true;
@@ -12,7 +14,7 @@ inline bool resolve(bool saved, const QByteArray& overrideValue) {
 
 // Only the resident reads the validated preference, once before starting
 // workers. A UI helper can be relaunched many times during that same run.
-inline bool enabled = resolve(false, qgetenv("PUTGD_SILVER"));
+inline bool enabled = resolve(defaultEnabled, qgetenv("PUTGD_SILVER"));
 
 inline void initialize(bool saved) {
     enabled = resolve(saved, qgetenv("PUTGD_SILVER"));
