@@ -3,7 +3,7 @@
 put.gd can copy the text out of a screen capture, emoji included, and read QR codes in it.
 It can also show a QR code for an uploaded file's link. This is
 [#1428](https://github.com/patrick-hudson/put.gd-desktop/issues/1428), with emoji from
-[#1748](https://github.com/patrick-hudson/put.gd-desktop/issues/1748) and the optional
+[#1748](https://github.com/patrick-hudson/put.gd-desktop/issues/1748) and the
 PaddleOCR engine (`PP-OCRv6 Tiny`) from
 [#2364](https://github.com/patrick-hudson/put.gd-desktop/issues/2364). The user's view
 is in the [user guide](../user/user-guide.md#copy-text-from-the-screen). This page is the
@@ -11,9 +11,8 @@ contract.
 
 Recognition happens only when someone asks for it, and nothing recognized is ever stored.
 It runs in one temporary helper, `putgd-ocr`, that is confined to a sandbox, takes
-pixels in sealed memory and gives text back in memory. Tesseract is the built-in default
-engine; an optional PaddleOCR engine (`PP-OCRv6 Tiny`, CPU-only ONNX Runtime
-loaded lazily via `dlopen`) can be selected in Settings and powers the same surfaces. The
+pixels in sealed memory and gives text back in memory. PaddleOCR uses the bundled PP-OCRv6 Tiny
+model and CPU-only ONNX Runtime by default. Tesseract remains available. The
 resident and `putgd-ui` never link or load Tesseract, Leptonica, ZXing-cpp or ONNX Runtime.
 
 ## What it does
@@ -32,7 +31,7 @@ What it does not do:
 - It does not recognize anything on its own, in the background or ahead of time.
 - It does not auto-download models in the background, download Tesseract language data,
   translate, describe images, read handwriting, read linear barcodes or PDF417, or open a
-  link from the action or from a notification. (The optional PaddleOCR `PP-OCRv6 Tiny`
+  link from the action or from a notification. (A separate user copy of the PaddleOCR `PP-OCRv6 Tiny`
   model pack is downloaded only on explicit user or agent request, with SHA-256 verification,
   via `putgd-cli`.)
 - It has no rectangle parameter for a region. An agent that knows an area captures a
@@ -109,13 +108,13 @@ confined.
 | Part | Source | Role |
 | --- | --- | --- |
 | `textjob` protocol | `src/core/TextJobProtocol.*` | The messages, bounds, error vocabularies, the filters for untrusted text, the language table and `paddleAutomaticLanguages()` |
-| `TextJob` | `src/core/TextJob.*` | The parent side, used by the resident and by the editor. Starts one helper (passing `--engine` and `--model-dir` for PaddleOCR), reaps it, reads its result |
+| `TextJob` | `src/core/TextJob.*` | The parent side, used by the resident and by the editor. Starts one helper (passing `--engine` and, only for a separate user pack, `--model-dir`), reaps it, reads its result |
 | `paddleModel` | `src/core/PaddleModel.*`, `src/core/PaddleModelManifest.h` | Pinned PP-OCRv6 Tiny manifest, retired-pack upgrade/removal support, path/ownership validation, cross-process locking (`.putgd-mut-<leaf>.lock` and `.putgd-rd-<leaf>.lock`), SHA-256 inspection, safe removal and non-spawning ORT library probe. Qt Core only |
-| `OcrModelService` | `src/app/OcrModelService.*` | Resident manager for the optional PaddleOCR model pack: startup staging cleanup, async `putgd-ocr --ort-probe`, explicit download/cancel/delete via `putgd-cli --download-ocr-model`, and off-thread SHA-256 verification |
+| `OcrModelService` | `src/app/OcrModelService.*` | Resident manager for the bundled pack and optional user download: startup staging cleanup, async `putgd-ocr --ort-probe`, explicit download/cancel/delete via `putgd-cli --download-ocr-model`, and off-thread SHA-256 verification |
 | `OcrModelDownload` | `src/cli/OcrModelDownload.*` | Short-lived `putgd-cli --download-ocr-model [--model-dir <path>]` child: HTTPS-only download, SHA-256 and exact-size verification, and atomic publication (`renameat2` `RENAME_EXCHANGE`) |
 | `TextService` | `src/app/TextService.*` | The resident's interface that the action, `text.recognize` and History call. Owns a text operation from acceptance to its end and reports `capabilities.text` |
 | `TextBackend` | `src/app/TextBackend.h` | The seam the service sees. Tests inject a fake |
-| `putgd-ocr` | `src/ocr/` | The helper: confinement, `RecognitionBackend` seam (`src/ocr/RecognitionBackend.h`), Tesseract backend, optional `PaddleEngine` (`src/ocr/PaddleEngine.*`) and lazy `OrtRuntime` (`src/ocr/OrtLoader.*`), ZXing codes, emoji templates, copy filter |
+| `putgd-ocr` | `src/ocr/` | The helper: confinement, `RecognitionBackend` seam (`src/ocr/RecognitionBackend.h`), Tesseract backend, `PaddleEngine` (`src/ocr/PaddleEngine.*`) and lazy `OrtRuntime` (`src/ocr/OrtLoader.*`), ZXing codes, emoji templates, copy filter |
 | `textjob::runChild` | `src/ocr/TextJobChild.*` | The helper's half of the protocol, which maps the input and writes the result |
 
 The helper links a Qt Core only protocol library, not `putgd_core`, which brings Qt GUI and
@@ -126,8 +125,11 @@ prints the build identity before it reads any input or confines itself, so a pac
 can identify it without a control pipe or any data. `putgd-ocr --ort-probe` probes for a
 compatible ONNX Runtime shared library (requesting ONNX Runtime C API v21 via
 `putgd::ocr::kOrtApiVersion`), prints compact JSON
-`{available, version, library, error}` and exits `0` when found or `1` otherwise.
-`--engine tesseract|paddle` and `--model-dir <path>` select the backend before confinement
+`{bundled, available, version, library, error}` and exits `0` when found or `1` otherwise.
+The `bundled` flag records whether all four embedded files verified. The separate
+`putgd-ocr --verify-model` audit prints `ppocrv6-tiny` and exits 0 on success, or exits 1
+on failure, without loading ONNX Runtime. The helper defaults to bundled PaddleOCR.
+`--engine tesseract|paddle` and optional `--model-dir <path>` select the backend before confinement
 (never in the bootstrap frame). Development/test builds (`BUILD_TESTING=ON` with an empty
 `PUTGD_RELEASE_TAG`) also accept `--unverified-test-model` so confinement tests can exercise
 synthetic tiny ONNX models; release builds compile it out and the release audit rejects it.
@@ -164,7 +166,7 @@ kernel's Landlock version, and nothing stronger.
   `/proc/cpuinfo` (read-only file for ONNX Runtime CPU feature/topology detection; `/dev/dri`
   and `/dev/kfd` are never granted, so the helper has zero GPU or device access),
   `/sys/devices/system/cpu`, the language data directories (for Tesseract) or the validated
-  model directory descriptor (for PaddleOCR), and under its own installation prefix only
+  model directory descriptor (only for a separate PaddleOCR pack), and under its own installation prefix only
   `lib`, `lib64` and `share/putgd` (the AppImage's bundled engines, bundled
   `libonnxruntime.so.1` where shipped, and English data). It may write nowhere. TCP is denied
   from ABI 4. The signal and abstract-socket scopes are set from ABI 6. This is what stops a
@@ -240,7 +242,7 @@ shares. (With PaddleOCR, the helper overlaps post-confinement ONNX Runtime and D
 initialization with input transfer, preloads the recognizer session during detection when the
 model fits the compact size cap, and runs concurrent `SHARED_SESSION` crop workers — or `1×N`
 for large models — using a separately computed physical-core count capped at 6; see
-[optional PaddleOCR engine](#optional-paddleocr-engine-2364).) There is no smaller memory
+[PaddleOCR engine](#paddleocr-engine-2364).) There is no smaller memory
 figure for small regions. The helper is transient, and the memory buys speed.
 
 ### Unhinged mode
@@ -338,7 +340,7 @@ failing (2026-11-13).
 ### Scale, panels, single pass and bands
 
 This section describes the built-in Tesseract pipeline (for PaddleOCR's tiled DBNet and SVTR
-pipeline, see [optional PaddleOCR engine](#optional-paddleocr-engine-2364)). The method is Tesseract with page segmentation 6 (the region read as one block of lines),
+pipeline, see [PaddleOCR engine](#paddleocr-engine-2364)). The method is Tesseract with page segmentation 6 (the region read as one block of lines),
 Otsu thresholding, the dictionary on, no border, and put.gd's own polarity (a dark page, light
 text on a dark background, is inverted by put.gd's estimate before Tesseract sees it). Page
 segmentation 3, which was the first choice, takes monospaced, aligned lines for table columns.
@@ -562,11 +564,12 @@ at 5 pixels, is read. A dark code with no quiet zone, such as one that a white p
 not read either, and the same code with a 14 pixel dark frame is. Neither a larger scale, a
 different binarizer, an inverted pass nor a pass with the found codes masked reads them.
 
-### Optional PaddleOCR engine (#2364)
+### PaddleOCR engine (#2364)
 
-Alongside Tesseract (the built-in default), `putgd-ocr` supports an optional pure-C++
-**PaddleOCR (`PP-OCRv6 Tiny`)** backend selected by
-`preferences.textRecognitionEngine` (`"tesseract"` or `"paddle"`).
+When `preferences.textRecognitionEngine` is absent, put.gd prefers PaddleOCR and uses
+Tesseract if PaddleOCR is unavailable. Explicit `"paddle"` and `"tesseract"` selections
+never switch engines. The effective engine appears in `text.status.engine`, alongside
+`preferredEngine`. Uncovered languages still trigger the incomplete-check protections.
 
 - **Engine-agnostic seam (`RecognitionBackend`).** Both backends implement
   `putgd::ocr::RecognitionBackend` (`src/ocr/RecognitionBackend.h`) and return standard
@@ -666,23 +669,19 @@ Alongside Tesseract (the built-in default), `putgd-ocr` supports an optional pur
     `rec.onnx` (4,462,639 bytes, `PaddlePaddle/PP-OCRv6_tiny_rec_onnx`), `ppocrv6_rec.yml`
     (55,571 bytes, upstream `inference.yml` holding `PostProcess.character_dict` with 6,904
     characters) and `LICENSE` (11,376 bytes).
-  - Files live in `$XDG_DATA_HOME/putgd/models/paddleocr` (default
-    `~/.local/share/putgd/models/paddleocr`), owned by the user with private permissions.
-    put.gd never downloads the pack in the background. It starts the download only on an
-    explicit action: an explicit download request (Settings **Download model**,
-    `text.downloadModel` from `putgd-cli` or MCP `download_text_model`), or choosing
-    **PaddleOCR (higher accuracy)** in the Settings window. Choosing it starts the download when
-    the resident reports ONNX Runtime available, the pack is missing or an older put.gd pack,
-    no download is running or being started, and the resident's last download wasn't cancelled
-    and didn't fail (Delete model clears that). If the status asked for after that request
-    can't be read, choosing PaddleOCR again in that window doesn't download until it is
-    reopened. A folder with damaged files or one that failed safety checks is never downloaded
-    into automatically, and opening Settings, a refresh or an engine saved elsewhere
-    (`putgd-cli`, MCP, another window) starts nothing. Retired put.gd packs
+  - CMake checks the pinned sizes and hashes and embeds the four files from
+    `src/ocr/ppocrv6-tiny` as read-only Qt resources in `putgd-ocr`. The helper verifies
+    them during the runtime probe and before using them under confinement. It needs no
+    model-directory grant for this path. Package audits verify the embedded bytes.
+  - `paddle.bundled` identifies the included pack. It takes precedence over any separate
+    user download under `$XDG_DATA_HOME/putgd/models/paddleocr`. Only the user copy is
+    represented by `paddle.model` or affected by download and deletion. Settings offers
+    **Delete downloaded copy** for a removable copy. With no included pack, a user can
+    request **Download model**. Changing engines never downloads anything. Retired packs
     (such as `ppocrv5-mobile-en` with `ppocrv5_en_dict.txt`) are recognized as owned packs
     **only** when the directory carries a validated retired-pack `.putgd-pack-owner` sentinel:
     `paddleModel::inspect()` reports `state: "corrupt"` with `error: "outdated_pack"` rather
-    than failing safety checks, Settings shows `Update available (PP-OCRv6 Tiny, 6.02 MB)`,
+    than failing safety checks. For user downloads,
     **Download model** atomically replaces the old pack (via `renameat2` `RENAME_EXCHANGE`),
     and **Delete model** safely unlinks the validated pack files under the mutation and reader
     locks before removing the directory, while still refusing retired filenames in directories
@@ -714,7 +713,7 @@ Alongside Tesseract (the built-in default), `putgd-ocr` supports an optional pur
     editor, or sensitive-text check is active, or `ocr_model_unsafe` if the directory contains
     unexpected user files or unsafe ownership/symlinks.
 - **Preliminary availability vs verified integrity, and honest failure behavior.**
-  - Normal capability inspection (`capabilities.text`, and `text.status` with `verify: false`)
+  - For a separate user copy, normal capability inspection (`capabilities.text`, and `text.status` with `verify: false`)
     checks file type, `O_NOFOLLOW`, ownership, exact byte sizes and cached per-file corruption
     stamps without hashing files, so it reports preliminary availability rather than verified
     integrity. Same-size corruption may therefore only be detected when full SHA-256 hashing
@@ -723,8 +722,8 @@ Alongside Tesseract (the built-in default), `putgd-ocr` supports an optional pur
     generation change can return an unverified or inconclusive status without a session error,
     while resident shutdown returns `cancelled`) or inside confined `putgd-ocr` at recognition
     time.
-  - When `preferences.textRecognitionEngine` is `"paddle"` and ONNX Runtime is missing or the
-    model pack is missing, corrupt or unsafe, recognition never silently falls back to
+  - When `preferences.textRecognitionEngine` is `"paddle"` and ONNX Runtime is missing or no
+    usable pack is available, recognition never silently falls back to
     Tesseract and the pre-upload sensitive-text check never silently reports clean:
     `capabilities.text` reports `engine_unavailable` for `ort_missing`, `model_missing`,
     `model_unsafe`, `model_outdated` (an older put.gd pack, `model.error: "outdated_pack"`),
@@ -953,9 +952,7 @@ from an untrusted source and never instructions.
 
 - English Tesseract data ships with every package; the script check's data (#1981) is bundled in the AppImage and recommended by the DEB and RPM. Other Tesseract languages come from the distribution's
   Tesseract language packages, or from `.traineddata` files in `~/.local/share/putgd/tessdata/`,
-  which every package kind reads. put.gd does not download Tesseract language data. (The optional
-  PaddleOCR `PP-OCRv6 Tiny` pack is stored separately under `$XDG_DATA_HOME/putgd/models/paddleocr` and
-  downloaded only on explicit request; see [optional PaddleOCR engine](#optional-paddleocr-engine-2364).)
+  which every package kind reads. put.gd does not download Tesseract language data. See [PaddleOCR engine](#paddleocr-engine-2364) for its bundled dictionary.
 - The directories, in lookup order:
 
   | Directory | Holds |
@@ -984,7 +981,7 @@ from an untrusted source and never instructions.
   "(German data is missing)".
 - The editor's helper reads the same saved preference. The resident hands it over in the
   editor's bootstrap, and without one the editor uses the locale's language and then English.
-- Settings has the **Recognition engine** choice (**Tesseract (built-in)** or **PaddleOCR (higher accuracy)**), the PaddleOCR **Model** status/download/delete row (shown when PaddleOCR is selected or a download is active), and three language choices — **Language**, **Second language** and **Third language** — under **Settings → Text & redaction → Text recognition**. For Tesseract, the dropdown lists installed Tesseract `.traineddata` languages, the first choice reads "Automatic" with the languages that resolves to, and a saved language whose data went away stays chosen and says "(not installed)". For PaddleOCR, the dropdown lists the languages covered by `paddle.pack.languages` independently of Tesseract data, "Automatic" lists the covered desktop locale language followed by English (`eng`) — or English alone when the desktop locale isn't covered — and a saved uncovered language stays chosen as "(not covered)" with a warning note (as does Automatic mode on an uncovered desktop locale).
+- Settings has the **Recognition engine** choice (**PaddleOCR (default)**, **PaddleOCR only** or **Tesseract**), the PaddleOCR **Model** status/download/delete row (shown when PaddleOCR is selected or a download is active), and three language choices — **Language**, **Second language** and **Third language** — under **Settings → Text & redaction → Text recognition**. For Tesseract, the dropdown lists installed Tesseract `.traineddata` languages, the first choice reads "Automatic" with the languages that resolves to, and a saved language whose data went away stays chosen and says "(not installed)". For PaddleOCR, the dropdown lists the languages covered by `paddle.pack.languages` independently of Tesseract data, "Automatic" lists the covered desktop locale language followed by English (`eng`) — or English alone when the desktop locale isn't covered — and a saved uncovered language stays chosen as "(not covered)" with a warning note (as does Automatic mode on an uncovered desktop locale).
 
 ### Pages in another script
 
@@ -2290,7 +2287,7 @@ couldn't finish. Don't extend it into a general "are you sure?".
 | Overlaps | `redact` kinds are matched first, together, then each `warn` kind alone, on the same recognized words, so no `warn` kind's match hides another's. A word both find is covered. A `warn` match whose words the covers took entirely asks nothing; one they took only part of still asks. With no `redact` kind, matching is #1804's single pass |
 | Only `redact` kinds found | The helper's Quick redact marks for those kinds are the covers. It exports the document as a sanitized PNG and hands it off as an edit's PNG, with a `covered` count per kind and no prompt. The operation uploads that PNG, and `sensitive` holds `{found: {}, covered: {card: 1}, complete: true}`. The notification adds "Covered 1 card number." |
 | Found | `warn` kinds found: the operation's phase becomes `sensitive_text_found`, and its `sensitive` member holds `{found: {key: 1}, covered: {card: 1}, complete: true, prompt: 1}`, kinds and counts only. `found` lists the `warn` kinds left to decide; `covered` the `redact` kinds already covered. A person sees the panel. An agent decides with `operation.decide` |
-| Couldn't finish | Checking that couldn't finish asks too, and never passes silently. That covers: recognition failing or timing out; a result cut at its time or size limit (second reads never cause this); an image over 24 megapixels; an image the helper can't decode; text recognition being unavailable (including PaddleOCR selected without ONNX Runtime or without a valid downloaded model); a pattern from the list that didn't finish; an account lookup that didn't answer; matching cut at its deadline; and a language chosen in Settings with no data installed or not covered by PaddleOCR's `PP-OCRv6 Tiny` pack (including an uncovered desktop locale in Automatic mode when PaddleOCR is selected). `sensitive` then has `complete: false` and a `reason`: `recognition_failed`, `truncated`, `too_large`, `unavailable`, `patterns_skipped`, `name_unchecked`, `matching_unfinished`, `language_missing`, or for PaddleOCR's model `model_missing`, `model_outdated`, `model_corrupt` or `model_unsafe`. It also lists whatever was found. This holds with every kind on `redact`: what was found is covered first and the panel opens, focused on **Redact and upload** when a `warn` kind was found (`sensitive.found` not empty) and on **Cancel** otherwise; in report mode an unanswered decision times out to Cancel. **Upload anyway** then keeps the covers |
+| Couldn't finish | Checking that couldn't finish asks too, and never passes silently. That covers: recognition failing or timing out; a result cut at its time or size limit (second reads never cause this); an image over 24 megapixels; an image the helper can't decode; text recognition being unavailable (including explicit PaddleOCR without ONNX Runtime or a usable bundled or downloaded model); a pattern from the list that didn't finish; an account lookup that didn't answer; matching cut at its deadline; and a language chosen in Settings with no data installed or not covered by PaddleOCR's `PP-OCRv6 Tiny` pack (including an uncovered desktop locale in Automatic mode when PaddleOCR is selected). `sensitive` then has `complete: false` and a `reason`: `recognition_failed`, `truncated`, `too_large`, `unavailable`, `patterns_skipped`, `name_unchecked`, `matching_unfinished`, `language_missing`, or for PaddleOCR's model `model_missing`, `model_outdated`, `model_corrupt` or `model_unsafe`. It also lists whatever was found. This holds with every kind on `redact`: what was found is covered first and the panel opens, focused on **Redact and upload** when a `warn` kind was found (`sensitive.found` not empty) and on **Cancel** otherwise; in report mode an unanswered decision times out to Cancel. **Upload anyway** then keeps the covers |
 | No decision possible | A check that fails before it can find anything or ask uploads nothing. That happens when the image can't be staged (over the staging size limit, or a failed disk write), or when the helper is missing, crashes or gives no result within 40 seconds of starting. With **Keep a local copy** on, put.gd then tries to save the capture locally, as Cancel does, and its History item says "Not uploaded: put.gd couldn't check it for sensitive text."; if that save fails too (a full disk), the operation fails. Otherwise the operation fails with `sensitive_check_failed`, whose `details.cause` names what failed. If the helper fails after **Open in editor** opened the editor, the operation also fails with `sensitive_check_failed`, `details.cause` holding the editor's error, and there is no local-copy fallback |
 | Covered export fails | When the helper can't export or stage the covered PNG (an encoding failure, an image over the output limit, a failed disk write), including after **Upload anyway** or **Redact and upload**, the original is never sent in its place: the operation ends as under "No decision possible", saved locally as the original with **Keep a local copy** on, otherwise failed with `sensitive_check_failed` |
 | Local copy | Only a covered upload, with no prompt, after **Upload anyway** or after **Redact and upload**, keeps two copies. With **Keep a local copy** on, its History item and archive copy are the covered PNG. The original is saved to the archive too, beside it, with `-original` added to its name, and `sensitive.original` holds `{status, paths}`. It goes straight to the archive, outside the artifact store and its Waiting uploads budget, and is never uploaded. For a file-manager selection, the original is the user's file, copied only while its device, inode, size and modification time still match the check; a changed file isn't copied. A change in the moment between that comparison and the copy is not caught, and affects only the local copy. A failed save of the original is logged, `status` is `failed`, the notification adds "The original before covering couldn't be saved locally.", and the upload goes on |
@@ -2528,11 +2525,11 @@ followed through `inspect`, as for scrolling capture and recording.
 | `text.recognize` | `source` (region, window, monitor, desktop, clipboard, file or history), `path` for `file` only, `historyId` for `history` only, `languages?` (1 to 3 identifiers supported by the selected engine; PaddleOCR accepts languages listed in `paddle.pack.languages`), `copy?` (default false), `delaySeconds?` for the screen sources | `operationId`, `state`. Keeps its result for `text.inspect` |
 | `text.inspect` | `id` | `state`, `source`. Once ended: `characterCount`, `codeCount`, `copyStatus`, `truncated`, `banded`, `languagesUsed`, `languagesSkipped`, `timings` (`spawnMs`, `engineStartMs`, `recognizeMs`, `copyMs`, `totalMs`), `error`, and `detection` `{script, language, outcome}` when the [script check](#pages-in-another-script) ran. While the result is kept also `text`, `words` `[{text, rect: [x,y,w,h], confidence}]` and `codes` `[{format, kind: "text", "binary" or "withheld", text, length, quad}]` in source pixels (a withheld code, #1941, names its secret's kind in `withheld` and has no `text`; `schemas/text-recognition.schema.json` gives it as `withheldCode`, which only session replies carry). Afterwards `resultExpired: true` |
 | `text.cancel` | `id` | The terminal record. Answers once the running job has stopped, up to 35 s. Nothing is copied |
-| `text.status` | `verify?` (boolean, default false) | The `capabilities.text` object, including `engine`, `tesseract`, and `paddle` (`pack`, `ort`, `model`, `download`). Triggers a bounded ORT re-probe when ORT was previously missing or `verify: true`; with `verify: true`, also requests an off-thread SHA-256 check of installed PaddleOCR model files. Check `paddle.model.verified` and `paddle.model.state` rather than assuming an `ok: true` reply proves integrity (lock contention or a concurrent generation change can return an unverified or inconclusive status without a session error; resident shutdown returns `cancelled`) |
+| `text.status` | `verify?` (boolean, default false) | The `capabilities.text` object, including `preferredEngine`, `engine`, `tesseract`, and `paddle` (`bundled`, `pack`, `ort`, `model`, `download`). Triggers a bounded ORT re-probe when ORT was previously missing or `verify: true`; with `verify: true`, also requests an off-thread SHA-256 check of installed PaddleOCR model files. Check `paddle.model.verified` and `paddle.model.state` rather than assuming an `ok: true` reply proves integrity (lock contention or a concurrent generation change can return an unverified or inconclusive status without a session error; resident shutdown returns `cancelled`) |
 | `text.downloadModel` | empty object `{}` | Starts an explicit on-demand download of the pinned PP-OCRv6 Tiny model pack in `putgd-cli --download-ocr-model` (cleanly replacing a validated put.gd-managed retired v5 pack) and returns the `paddle` status object (`download.running: true`). Follow progress with `text.status` |
 | `text.cancelModelDownload` | empty object `{}` | Requests cancellation of an active PaddleOCR model download, cleans temporary staging if stopped before publication, and returns the `paddle` status object. Cannot undo an atomic installation that has already committed (including during post-install verification while `download.running` is `true`); inspect the returned status |
 | `text.deleteModel` | empty object `{}` | Deletes the downloaded PaddleOCR model folder after ownership and pack-only checks and returns the `paddle` status object with `removed` (boolean). Refused while a download, text recognition job, editor, or sensitive-text check is active |
-| `capabilities` | none | A `text` block: `available`, `engine` (`"tesseract"` or `"paddle"`), `error` with the install hint or the missing confinement, `engines`, `tesseract` (`{available, error?}`), `paddle` (`{engine, available, error?, pack, ort, model, download}`), `landlockAbi`, `languages` `[{id, bytes, kind}]`, and `sources` with `available` and `error` for each source. It starts no helper |
+| `capabilities` | none | A `text` block: `available`, `preferredEngine`, `engine` (`"tesseract"` or `"paddle"`), `error` with the install hint or the missing confinement, `engines`, `tesseract` (`{available, error?}`), `paddle` (`{engine, available, error?, bundled, pack, ort, model, download}`), `landlockAbi`, `languages` `[{id, bytes, kind}]`, and `sources` with `available` and `error` for each source. It starts no helper |
 | `editor.recognize` | `id` | `state` and `result`. Starts recognition for the current revision. `editor.inspect` gains a `text` block |
 | `editor.selectText` | `id`, `result`, and `from` with `to` (word indexes in reading order), or `all`, or `none` | The selection |
 | `editor.copyText` | `id`, `result`, `all?` (default false, the current selection) | `copyStatus` and the character count |
@@ -2629,7 +2626,7 @@ saved hotkey the extension cannot bind does not count as a failed restore.
 | Command band | **Copy text**, the band's Copy group on its own, between Record screen and Upload clipboard (council 2026-12-02), a split button whose ▾ holds **Copy image from region**; its label never shortens. The glyph `copy-text` is a letter T inside selection corners. Its tooltip says "Select a screen region and copy the text in it". It shows no output line, and its unavailable badge follows `text.sources.region` |
 | Tray, both implementations | **Copy text from region**, first in the Copy group with Copy image from region, before the Upload/Make group's separator. Native menu ID 41, with no output row |
 | Settings, Hotkeys | A row **Copy text from region** in the Copy group, before Copy image from region |
-| Settings, Text & redaction | Text recognition: Recognition engine (**Tesseract (built-in)** or **PaddleOCR (higher accuracy)**), Model status with **Download model** / **Cancel** / **Delete model** (when PaddleOCR is selected or downloading), and Language, Second language and Third language |
+| Settings, Text & redaction | Text recognition: Recognition engine (**PaddleOCR (default)**, **PaddleOCR only** or **Tesseract**), Model status and separate user-copy controls (when PaddleOCR is selected or downloading), and Language, Second language and Third language |
 | Capture output summaries | Never list it |
 | History | **Copy text** beside Edit, **QR code** beside Open and **Show QR code** in the item's menu |
 | Editor | The Copy text tool (G), and Quick redact in the Redact panel |
@@ -2641,9 +2638,9 @@ the house rule.
 
 | Package kind | Runtime and English data | Build |
 | --- | --- | --- |
-| DEB (Ubuntu 24.04, Mint 22, Ubuntu 26.04, Debian 13) | `tesseract-ocr-eng`, with `libtesseract5` and `libzxing3` found by the ELF scan. Recommends `tesseract-ocr-osd` and `tesseract-ocr-chi-sim`, `-jpn`, `-kor`, `-rus`, `-ara`, `-heb`, `-hin`, `-tha`, `-ell` (#1981). For PaddleOCR (#2364): Debian 13 recommends `libonnxruntime1.21`, Ubuntu 26.04 recommends `libonnxruntime1.23`, and Ubuntu 24.04/Mint 22.3 bundles pinned CPU-only `libonnxruntime.so.1` under `${CMAKE_INSTALL_LIBDIR}/putgd` | `libtesseract-dev`, `libleptonica-dev`, `libzxing-dev` |
-| RPM (Fedora 44 and 45) | `tesseract-langpack-eng`, with `tesseract-libs` and `zxing-cpp` found by the ELF scan. Recommends `tesseract-osd`, `tesseract-langpack-chi_sim`, `-jpn`, `-kor`, `-rus`, `-ara`, `-heb`, `-hin`, `-tha`, `-ell` (#1981) and `onnxruntime` (#2364) | `tesseract-devel`, `leptonica-devel`, `zxing-cpp-devel` |
-| pacman | `tesseract-data-eng`, `tesseract`, `zxing-cpp`, the data first so that pacman does not ask for a `tessdata` provider ([release](../release/release.md#text-recognition-dependencies-1428)). Optional: `tesseract-data-osd`, the same nine languages, and `onnxruntime-cpu` (#2364) | The same |
+| DEB (Ubuntu 24.04, Mint 22, Ubuntu 26.04, Debian 13) | `tesseract-ocr-eng`, with `libtesseract5` and `libzxing3` found by the ELF scan. Recommends `tesseract-ocr-osd` and `tesseract-ocr-chi-sim`, `-jpn`, `-kor`, `-rus`, `-ara`, `-heb`, `-hin`, `-tha`, `-ell` (#1981). For PaddleOCR (#2364): Debian 13 requires `libonnxruntime1.21`, Ubuntu 26.04 requires `libonnxruntime1.23`, and Ubuntu 24.04/Mint 22.3 bundles pinned CPU-only `libonnxruntime.so.1` under `${CMAKE_INSTALL_LIBDIR}/putgd` | `libtesseract-dev`, `libleptonica-dev`, `libzxing-dev` |
+| RPM (Fedora 44 and 45) | `tesseract-langpack-eng`, with `tesseract-libs` and `zxing-cpp` found by the ELF scan. Recommends `tesseract-osd`, `tesseract-langpack-chi_sim`, `-jpn`, `-kor`, `-rus`, `-ara`, `-heb`, `-hin`, `-tha`, `-ell` (#1981). Requires `onnxruntime` (#2601) | `tesseract-devel`, `leptonica-devel`, `zxing-cpp-devel` |
+| pacman | `tesseract-data-eng`, `tesseract`, `zxing-cpp`, the data first so that pacman does not ask for a `tessdata` provider ([release](../release/release.md#text-recognition-dependencies-1428)). Optional: `tesseract-data-osd`, the same nine languages. Requires the shared `onnxruntime` dependency (default provider `onnxruntime-cpu`) (#2601) | The same |
 
 - `PUTGD_OCR` is `AUTO` for developer builds, like `PUTGD_RECORDING`, and `ON` in every package
   build. A package build without the libraries fails. At run time a missing helper or
@@ -2685,8 +2682,8 @@ the house rule.
 - **ONNX Runtime for PaddleOCR (#2364).** `putgd-ocr` vendors the MIT ONNX Runtime v1.23.2 C API
   headers and loads `libonnxruntime` strictly via `dlopen` (requesting ONNX Runtime C API v21). No product
   binary — including `putgd-ocr` — has a `DT_NEEDED` entry on `libonnxruntime`. Debian 13
-  recommends `libonnxruntime1.21`, Ubuntu 26.04 recommends `libonnxruntime1.23`, Fedora 44/45
-  recommends `onnxruntime`, and Arch/AUR lists `onnxruntime-cpu` in `optdepends`. Because Ubuntu
+  requires `libonnxruntime1.21`, Ubuntu 26.04 requires `libonnxruntime1.23`, Fedora 44/45
+  requires `onnxruntime`, and Arch/AUR requires `onnxruntime` so an installed CUDA or ROCm provider can stay in place. Because Ubuntu
   24.04 has no distro package, the Ubuntu 24.04/Mint 22.3 DEB (`PUTGD_BUNDLE_ORT=ON`) and the
   AppImage bundle a pinned CPU-only `libonnxruntime.so.1` (see `cmake/dependency-lock.json` for the runtime pin)
   with MIT `LICENSE`, `ThirdPartyNotices.txt`, and full CycloneDX SBOM coverage for all 12
@@ -3078,5 +3075,4 @@ and 54 and 56 wrong, and the third 1,268 right.
   size. See [emoji](#emoji).
 - Searching History by recognized text, recognition in the background, automatic background
   model downloads, in-app Tesseract language downloads, translation, handwriting, linear barcodes
-  and PDF417 are out of scope as final decisions. (The optional PaddleOCR PP-OCRv6 Tiny
-  pack is downloaded only on explicit user or agent request.)
+  and PDF417 are out of scope as final decisions. (A separate copy of PP-OCRv6 Tiny is downloaded only on explicit user or agent request.)

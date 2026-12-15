@@ -376,9 +376,9 @@ These are hard dependencies of every package, because one complete package is th
 
 | Package kind | English data and libraries it requires | Build packages |
 | --- | --- | --- |
-| DEB | `tesseract-ocr-eng`, with `libtesseract5` and `libzxing3` found by the ELF dependency scan. Recommends `tesseract-ocr-osd` and the nine script languages (#1981), plus `libonnxruntime1.21` (Debian 13) or `libonnxruntime1.23` (Ubuntu 26.04) for optional PaddleOCR (#2364), which `native.py` checks. Ubuntu 24.04/Mint 22.3 bundles pinned CPU-only `libonnxruntime.so.1` privately | `libtesseract-dev`, `libleptonica-dev`, `libzxing-dev` |
-| RPM | `tesseract-langpack-eng`, with `tesseract-libs` and `zxing-cpp` found by the ELF dependency scan. Recommends `tesseract-osd`, the nine script languages (#1981), and `onnxruntime` (#2364), which `native.py` checks | `tesseract-devel`, `leptonica-devel`, `zxing-cpp-devel` |
-| pacman and the AUR recipe | `tesseract-data-eng`, `tesseract`, `zxing-cpp`, in that order: with the data first pacman does not ask which of 128 `tessdata` packages to use or add Afrikaans by default. `arch.py` refuses the other order. It also refuses a package whose linked OpenSSL soname differs from `arch_libcrypto` in `packaging/install.sh` (set in its template, `packaging/install.sh.in`), which the installer uses to choose between this package and the AppImage. Optional (`optdepends`): `onnxruntime-cpu` for PaddleOCR (#2364) | The same |
+| DEB | `tesseract-ocr-eng`, with `libtesseract5` and `libzxing3` found by the ELF dependency scan. Recommends `tesseract-ocr-osd` and the nine script languages (#1981). Requires `libonnxruntime1.21` (Debian 13) or `libonnxruntime1.23` (Ubuntu 26.04) for PaddleOCR (#2601), which `native.py` checks. Ubuntu 24.04/Mint 22.3 bundles pinned CPU-only `libonnxruntime.so.1` privately | `libtesseract-dev`, `libleptonica-dev`, `libzxing-dev` |
+| RPM | `tesseract-langpack-eng`, with `tesseract-libs` and `zxing-cpp` found by the ELF dependency scan. Recommends `tesseract-osd` and the nine script languages (#1981). Requires `onnxruntime` (#2601), which `native.py` checks | `tesseract-devel`, `leptonica-devel`, `zxing-cpp-devel` |
+| pacman and the AUR recipe | `tesseract-data-eng`, `tesseract`, `zxing-cpp`, in that order: with the data first pacman does not ask which of 128 `tessdata` packages to use or add Afrikaans by default. `arch.py` refuses the other order. It also refuses a package whose linked OpenSSL soname differs from `arch_libcrypto` in `packaging/install.sh` (set in its template, `packaging/install.sh.in`), which the installer uses to choose between this package and the AppImage. Requires the shared `onnxruntime` dependency (default provider `onnxruntime-cpu`) for PaddleOCR (#2364) | The same |
 
 - `PUTGD_OCR` is `AUTO` for developer builds and `ON` in every package configure, the extracted-source
   rebuild included. A package build without the libraries fails. Recording's Recommends are unchanged.
@@ -388,15 +388,16 @@ These are hard dependencies of every package, because one complete package is th
   ([#1509](https://github.com/patrick-hudson/put.gd-desktop/pull/1509)). On Aurora and other Atomic systems the one-line installer installs the AppImage, so the
   system image is not changed. Mint's names come from its Ubuntu base and are confirmed in package acceptance.
 - Tesseract languages other than English come from the distribution's Tesseract language packages or from
-  `~/.local/share/putgd/tessdata/`. put.gd downloads no Tesseract language data. The optional PaddleOCR
-  `PP-OCRv6 Tiny` model pack (~6.02 MB, Apache-2.0) is not bundled in packages; users or agents
-  download it explicitly on demand into `$XDG_DATA_HOME/putgd/models/paddleocr` with SHA-256 verification.
-- **ONNX Runtime for optional PaddleOCR (#2364).** `putgd-ocr` vendors the MIT ONNX Runtime v1.23.2 C API
+  `~/.local/share/putgd/tessdata/`. put.gd downloads no Tesseract language data. Every package includes the
+  Apache-2.0 PP-OCRv6 Tiny pack (6,310,176 bytes) inside `putgd-ocr`. CMake and the helper
+  check the sizes and SHA-256 digests in `src/core/PaddleModelManifest.h`. The source archive
+  carries the original files. See `paddleocr-LICENSE` and `runtime-notices.txt` for the
+  license and upstream revisions. Downloaded copies remain separate.
+- **ONNX Runtime for PaddleOCR (#2601).** `putgd-ocr` vendors the MIT ONNX Runtime v1.23.2 C API
   headers (`src/ocr/ort/`) and loads `libonnxruntime` lazily via `dlopen` (requesting ONNX Runtime C API v21, CPU-only).
   No binary — including `putgd-ocr` — has a `DT_NEEDED` dependency on `libonnxruntime`, and every package
-  installs `/usr/share/doc/putgd/onnxruntime-LICENSE`. Debian 13 recommends `libonnxruntime1.21`, Ubuntu 26.04
-  recommends `libonnxruntime1.23`, Fedora 44/45 recommends `onnxruntime`, and Arch/AUR lists `onnxruntime-cpu`
-  in `optdepends`. Because Ubuntu 24.04 has no distro package, CI builds pinned CPU-only ONNX Runtime `1.32.0`
+  installs `/usr/share/doc/putgd/onnxruntime-LICENSE`. Debian 13 requires `libonnxruntime1.21`, Ubuntu 26.04
+  requires `libonnxruntime1.23`, Fedora 44/45 requires `onnxruntime`, and Arch/AUR requires `onnxruntime` so an installed CUDA or ROCm provider can stay in place. Because Ubuntu 24.04 has no distro package, CI builds pinned CPU-only ONNX Runtime `1.32.0`
   (`cmake/dependency-lock.json`, commit `fab30a46491a40f5e4c968b80e8a59acbbb91b53`, provisioned by
   `tools/releases/provision-ort.py`) and bundles `libonnxruntime.so.1` privately in the Ubuntu 24.04/Mint 22.3
   DEB (`PUTGD_BUNDLE_ORT=ON`, installed under `${CMAKE_INSTALL_LIBDIR}/putgd/libonnxruntime.so.1` with
@@ -472,7 +473,9 @@ Tesseract, Leptonica, ZXing-cpp or `libonnxruntime` in any other product ELF, so
 `libonnxruntime` in the helper. `libgomp` is allowed everywhere,
 because Qt Core already brings it into every resident through `libb2`. The helper's identity is its
 `--version-json` output, which needs no control pipe, no data and no confinement, and the audit requires
-the full manifest as it does for the storage workers. The AppImage audit also verifies the English data
+the full manifest as it does for the storage workers. Native package audits require
+`putgd-ocr --verify-model` to return `ppocrv6-tiny`. The AppImage audit checks the
+`bundled` flag in the runtime probe and verifies the English data
 against its SHA-256 and runs `putgd-ocr --ort-probe` with an empty environment (as `audit_native.py` does
 when ONNX Runtime is bundled).
 
