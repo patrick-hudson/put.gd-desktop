@@ -69,6 +69,39 @@ bool anyFileHolds(const QString& root,const QByteArray& needle) {
 class TextServiceTest:public QObject {
  Q_OBJECT
 private slots:
+ void defaultUsesBundledPackAndOnlyImplicitChoiceFallsBack(){
+  Resident resident;QVERIFY(resident.start());
+  OcrModelService models(*resident.settings,QStringLiteral("/bin/false"));
+  resident.operations->setOcrModelService(&models);
+  models.setOrtStatusForTesting(true);
+  const auto caps=resident.operations->textCapabilities();
+  QCOMPARE(caps["engine"].toString(),QStringLiteral("paddle"));
+  QVERIFY(caps["paddle"].toObject()["bundled"].toBool());
+  for(const auto& source:TextService::sources())
+   QVERIFY(caps["sources"].toObject().contains(source));
+  const auto id=resident.recognize(request(false,false));QVERIFY(!id.isEmpty());
+  PUTGD_TRY_VERIFY(resident.ended(id));
+  QCOMPARE(resident.backend->options().engine,QStringLiteral("paddle"));
+  QVERIFY(resident.backend->options().modelDirectory.isEmpty());
+  models.setOrtStatusForTesting(false);
+  QCOMPARE(resident.operations->textCapabilities()["engine"].toString(),QStringLiteral("tesseract"));
+  const auto fallback=resident.recognize(request(false,false));QVERIFY(!fallback.isEmpty());
+  PUTGD_TRY_VERIFY(resident.ended(fallback));
+  QCOMPARE(resident.backend->options().engine,QStringLiteral("tesseract"));
+  auto doc=resident.settings->document();auto prefs=doc["preferences"].toObject();
+  prefs["textRecognitionEngine"]="paddle";prefs["textRecognitionLanguages"]=QJsonArray{"deu","eng"};
+  doc["preferences"]=prefs;QVERIFY(resident.settings->save(doc,resident.settings->revision()));
+  QVERIFY(!resident.operations->textCapabilities()["available"].toBool());
+  QVERIFY(resident.recognize(request(false,false)).isEmpty());
+  models.setOrtStatusForTesting(true);
+  const auto retry=resident.recognize(request(false,false));QVERIFY(!retry.isEmpty());
+  PUTGD_TRY_VERIFY(resident.ended(retry));
+  QCOMPARE(resident.backend->options().languages,QStringList({"deu","eng"}));
+  prefs["textRecognitionEngine"]="tesseract";doc["preferences"]=prefs;
+  QVERIFY(resident.settings->save(doc,resident.settings->revision()));
+  QCOMPARE(resident.operations->textCapabilities()["engine"].toString(),QStringLiteral("tesseract"));
+  resident.operations->setOcrModelService(nullptr);
+ }
  // #1981: the script check runs only for languages nobody chose (no
  // parameter, no saved preference), and its outcome reaches the record; a
  // page whose language data is missing says so in the notification.

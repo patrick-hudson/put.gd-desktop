@@ -1078,20 +1078,24 @@ private slots:
         QVERIFY(!putgd::Settings::isBareOrShiftAllowedKey(Qt::Key_Dead_Grave));
         QVERIFY(putgd::Settings::isBareOrShiftAllowedKey(Qt::Key_MediaPlay));
     }
-    // #2364: textRecognitionEngine is optional, defaults to "tesseract" (omitted
+    // #2364: textRecognitionEngine is optional, defaults to "paddle" (omitted
     // from defaults), and accepts only "tesseract" or "paddle".
-    void textRecognitionEngineDefaultsToTesseractAndValidatesChoices() {
+    void textRecognitionEngineDefaultsToPaddleAndValidatesChoices() {
         auto doc = putgd::Settings::developmentTemplate();
         auto validator = [](const QString&, const QJsonObject&) { return putgd::Error{}; };
         QVERIFY(!doc["preferences"].toObject().contains("textRecognitionEngine"));
         QVERIFY(!putgd::Settings::validate(doc, validator));
-        QCOMPARE(putgd::Settings::fromValidated(doc).textRecognitionEngine, QStringLiteral("tesseract"));
+        const auto implicit = putgd::Settings::fromValidated(doc);
+        QCOMPARE(implicit.textRecognitionEngine, QStringLiteral("paddle"));
+        QCOMPARE(implicit.recognitionEngine(true), QStringLiteral("paddle"));
+        QCOMPARE(implicit.recognitionEngine(false), QStringLiteral("tesseract"));
         auto preferences = doc["preferences"].toObject();
         for (const auto* engine : {"tesseract", "paddle"}) {
             preferences["textRecognitionEngine"] = engine;
             doc["preferences"] = preferences;
             QVERIFY2(!putgd::Settings::validate(doc, validator), engine);
-            QCOMPARE(putgd::Settings::fromValidated(doc).textRecognitionEngine, QString::fromLatin1(engine));
+            for (bool ready : {false, true})
+                QCOMPARE(putgd::Settings::fromValidated(doc).recognitionEngine(ready), QString::fromLatin1(engine));
         }
         for (const auto& bad : {QJsonValue("Paddle"), QJsonValue("rapidocr"), QJsonValue(""), QJsonValue(1), QJsonValue(true), QJsonValue(QJsonValue::Null)}) {
             preferences["textRecognitionEngine"] = bad;

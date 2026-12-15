@@ -185,6 +185,11 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
   error=childError;
   if(effectiveEngine==QLatin1String("paddle")){
    if(error.code==QLatin1String("engine_unavailable")){
+    if(effectiveModelDir.isEmpty()){
+     error.details[QStringLiteral("engine")]=QStringLiteral("paddle");
+     error.message=putgd::strings::core::text_job::paddleocr_could_not_start(paddleModel::ortInstallHint());
+     return {};
+    }
     // Sol R7 #2: keep diagnostic verification bounded by the job's remaining
     // deadline and responsive to cancellation after the helper exits.
     if(stopped())return {};

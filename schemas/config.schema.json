@@ -1700,8 +1700,8 @@
         "textRecognitionEngine": {
           "type": "string",
           "enum": ["tesseract", "paddle"],
-          "default": "tesseract",
-          "description": "Text recognition engine for Copy text, Quick redact and the sensitive-text check (#2364). tesseract (built-in default) or paddle (PP-OCRv6 Tiny, downloaded on demand)."
+          "default": "paddle",
+          "description": "Copy text, Quick redact and sensitive-text checks use bundled PaddleOCR by default. Only an omitted choice allows Tesseract fallback if PaddleOCR is unavailable."
         },
         "textRecognitionLanguages": {
           "type": "array",

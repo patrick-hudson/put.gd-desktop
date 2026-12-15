@@ -221,6 +221,25 @@ private slots:
    painter.fillRect(QRect(52,40,16,24),QColor(10,10,180));
    painter.fillRect(QRect(68,40,16,24),QColor(10,10,10));
   }
+  // A fresh profile needs neither a model directory nor a download.
+  {
+   putgd::TextJob job(helper);
+   QImage page(720,160,QImage::Format_RGB32);
+   page.fill(Qt::white);
+   QPainter painter(&page);
+   QFont font; font.setPixelSize(52); painter.setFont(font);
+   painter.drawText(page.rect(), Qt::AlignCenter, QStringLiteral("OFFLINE TEST"));
+   painter.end();
+   putgd::TextJob::Options opts;
+   opts.languages={QStringLiteral("eng")};
+   opts.words=true;
+   putgd::Error error;
+   const auto result=job.recognize(page,opts,error);
+   QVERIFY2(!error,qPrintable(error.code));
+   QVERIFY(result.engineVersion.startsWith(QLatin1String("PaddleOCR/ORT")));
+   QVERIFY(result.text.contains(QStringLiteral("OFFLINE"),Qt::CaseInsensitive));
+   QVERIFY(!result.words.isEmpty());
+  }
   // Production putgd-ocr enforces the pinned manifest by default: synthetic/unpinned
   // model files are rejected fail-closed with engine_unavailable (Sol S1).
   {

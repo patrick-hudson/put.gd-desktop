@@ -299,8 +299,8 @@ def driver_command(args, resolved_data=None, resolved_model=None):
     if resolved_data is None or resolved_model is None:
         _, resolved_data, resolved_model = resolve_campaign_paths(args)
     cmd = [args.driver, '--helper', args.helper, '--build-json', args.build_json] + sum((['--data', d] for d in resolved_data), [])
-    if args.engine:
-        cmd.extend(['--engine', args.engine])
+    # Preserve this harness's recorded Tesseract baseline across helper default changes.
+    cmd.extend(['--engine', args.engine or 'tesseract'])
     if resolved_model:
         cmd.extend(['--model-dir', resolved_model])
     if args.detect:

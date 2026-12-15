@@ -711,7 +711,7 @@ def audit_ocr_runtime(appdir: Path) -> dict:
         env={}, check=True, capture_output=True, text=True, timeout=30,
     ).stdout)
     actual_ort = Path(ort_probe["library"]).resolve() if ort_probe.get("library") else None
-    if not ort_probe.get("available") or ort_probe.get("version") != dep_lock["release"] or actual_ort != ort_path.resolve():
+    if not ort_probe.get("bundled") or not ort_probe.get("available") or ort_probe.get("version") != dep_lock["release"] or actual_ort != ort_path.resolve():
         raise ValueError(f"Bundled ONNX Runtime probe failed: {ort_probe!r} (expected {ort_path.resolve()})")
     paths[ort_path.name] = ort_resolved
     libraries[ort_path.name] = digest(ort_path)

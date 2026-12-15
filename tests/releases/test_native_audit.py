@@ -27,6 +27,7 @@ class NativeInventoryTests(unittest.TestCase):
             self.write("usr/share/doc/putgd/" + license_name, "license")
         self.write("usr/share/doc/putgd/runtime-notices.txt", "notice")
         self.write("usr/share/doc/putgd/qrcodegen-LICENSE", "MIT notice")
+        self.write("usr/share/doc/putgd/paddleocr-LICENSE", "Apache-2.0")
         self.write("usr/share/doc/putgd/onnxruntime-LICENSE", "MIT notice")
         self.write("usr/share/doc/putgd/scroll-tracker-LICENSE", "MIT notice")
         self.write("usr/share/doc/putgd/copyright", "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\n")
@@ -186,6 +187,8 @@ class NativeInventoryTests(unittest.TestCase):
             return "libc.so.6 => /lib/libc.so.6 (0x1234)"
         if argv[1] == "--version-json":
             return json.dumps(self.manifest)
+        if argv[1] == "--verify-model":
+            return "ppocrv6-tiny"
         if argv[1] == "--update-info":
             return json.dumps({"packageTarget": "debian13", "supported": False, "reason": "development_build"})
         return Path(argv[0]).name + " " + self.manifest["version"]

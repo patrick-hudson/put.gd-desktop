@@ -23,12 +23,15 @@ OcrModelService::OcrModelService(SettingsService& settings,
     : QObject(parent),
       settings_(settings),
       cliProgram_(std::move(cliProgram)),
-      ocrHelperPath_(ocrHelperPath.isEmpty() ? TextJob::defaultHelper() : std::move(ocrHelperPath)),
-      modelDir_(modelDirectory.isEmpty() ? paddleModel::defaultDirectory() : std::move(modelDirectory)),
+      ocrHelperPath_(ocrHelperPath.isEmpty() ? TextJob::defaultHelper() : ocrHelperPath),
+      modelDir_(modelDirectory.isEmpty() ? paddleModel::defaultDirectory() : modelDirectory),
       pack_(paddleModel::defaultPack()),
       ortProbeDeadline_(this),
       downloadDeadline_(this),
       cancelKillTimer_(this) {
+ // Packaged helpers always contain the pack. The startup probe checks the
+ // embedded digests and can switch to an independently verified user pack.
+ bundled_ = modelDirectory.isEmpty() && ocrHelperPath.isEmpty();
  ortProbeDeadline_.setSingleShot(true);
  ortProbeDeadline_.setInterval(ortProbeTimeoutMs);
  connect(&ortProbeDeadline_, &QTimer::timeout, this, [this] {
@@ -173,6 +176,7 @@ void OcrModelService::probeOrt(bool force, std::function<void()> onDone) {
   ortProbe_ = nullptr;
   proc->deleteLater();
   const auto obj = QJsonDocument::fromJson(output->trimmed()).object();
+  bundled_ = obj["bundled"].toBool();
   const bool avail = obj[QStringLiteral("available")].toBool(false);
   const QString ver = obj[QStringLiteral("version")].toString();
   const QString err = avail ? QString() : obj[QStringLiteral("error")].toString(QStringLiteral("ort_unavailable"));
@@ -261,7 +265,8 @@ QJsonObject OcrModelService::buildStatus(const paddleModel::Status& modelStatus)
 
  return QJsonObject{
      {QStringLiteral("engine"), settings_.snapshot().textRecognitionEngine},
-     {QStringLiteral("available"), ortOk && effective.installed},
+     {QStringLiteral("available"), ortOk && (bundled_ || effective.installed)},
+     {QStringLiteral("bundled"), bundled_},
      {QStringLiteral("pack"), pack_.toJson()},
      {QStringLiteral("ort"), ortObj},
      {QStringLiteral("model"), modelObj},

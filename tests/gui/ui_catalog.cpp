@@ -1230,7 +1230,7 @@ int main(int argc,char** argv){
   fixture.session.refreshSnapshot();
   if(!waitUntil([&]{return modelStatus->isVisible()&&modelStatus->text().contains("Not downloaded")&&modelAction->text()=="Download model";}))return 2;
   scroll->verticalScrollBar()->setValue(0);putgd::test::settle(40);if(!save("settings-text-engine-paddle-download"))return 2;
-  // The download a switch to PaddleOCR starts, part way: progress and Cancel.
+  // An explicitly requested download, part way: progress and Cancel.
   catalogText["paddle"]=[&]{auto paddle=catalogText["paddle"].toObject();paddle["download"]=QJsonObject{{"state","running"},{"running",true},{"phase","downloading"},{"bytes",2516582},{"total",6310176},{"file","rec.onnx"}};return paddle;}();
   fixture.session.refreshSnapshot();
   if(!waitUntil([&]{return modelStatus->text().startsWith("Downloading")&&modelAction->text()=="Cancel";}))return 2;

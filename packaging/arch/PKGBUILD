@@ -9,7 +9,7 @@ license=('MIT' 'Apache-2.0' 'GPL-3.0-or-later')
 # tesseract-data-eng stays before tesseract: pacman resolves in this order, and with the data first
 # tesseract's own need for "tessdata" is already met. The other way round pacman asks which of 128
 # language packages to use and takes Afrikaans by default.
-depends=('tesseract-data-eng' 'tesseract' 'zxing-cpp' 'gcc-libs' 'glibc' 'qt6-base>=6.4.2' 'qt6-svg' 'qt6-wayland'
+depends=('tesseract-data-eng' 'tesseract' 'zxing-cpp' 'onnxruntime-cpu' 'gcc-libs' 'glibc' 'qt6-base>=6.4.2' 'qt6-svg' 'qt6-wayland'
          'qt6-imageformats' 'qtkeychain-qt6' 'layer-shell-qt' 'libxcb'
          'xcb-util-keysyms' 'xcb-util-image' 'libxcursor' 'libxkbcommon'
          'libxkbcommon-x11' 'curl' 'openssl' 'zlib' 'glib2' 'gtk3'
@@ -27,8 +27,7 @@ optdepends=('gvfs: network locations' 'xdg-desktop-portal: desktop portal servic
             'tesseract-data-kor: read Korean pages' 'tesseract-data-rus: read Cyrillic pages'
             'tesseract-data-ara: read Arabic pages' 'tesseract-data-heb: read Hebrew pages'
             'tesseract-data-hin: read Devanagari pages' 'tesseract-data-tha: read Thai pages'
-            'tesseract-data-ell: read Greek pages'
-            'onnxruntime-cpu: PaddleOCR text recognition engine')
+            'tesseract-data-ell: read Greek pages')
 # kio: the Dolphin plugin (#2136) builds against it and links KF6 KIO. pacman adds no
 # dependencies by itself, so KDE stays out of depends (dolphin is an optdepend above).
 makedepends=('cmake' 'ninja' 'python' 'git' 'pkgconf' 'wayland-protocols' 'nautilus' 'caja' 'kio')

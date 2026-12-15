@@ -104,7 +104,7 @@ def validate_inventory(root: Path, expected_manifest: dict | None = None, *, req
     required += ["usr/share/putgd/" + name for name in
                  ("build-info.json", "dependency-lock.json", "aws-runtime-manifest.json", "strings/en.cat")]
     required += ["usr/share/doc/putgd/" + name for name in
-                 ("LICENSE", "qrcodegen-LICENSE", "onnxruntime-LICENSE", "runtime-notices.txt", "copyright", "changelog.gz", "wayland-ext-data-control-v1.xml",
+                 ("LICENSE", "qrcodegen-LICENSE", "paddleocr-LICENSE", "onnxruntime-LICENSE", "runtime-notices.txt", "copyright", "changelog.gz", "wayland-ext-data-control-v1.xml",
                   "wayland-wlr-data-control-unstable-v1.xml", "wayland-ext-image-copy-capture-v1.xml",
                   "wayland-ext-image-capture-source-v1.xml", "wayland-ext-foreign-toplevel-list-v1.xml",
                   "wayland-wlr-foreign-toplevel-management-unstable-v1.xml", "wayland-hyprland-global-shortcuts-v1.xml",
@@ -272,6 +272,9 @@ def audit_tree(root: Path, expected_manifest=None, *, require_kde=False, require
     if package_target is not None and update.get("packageTarget") != package_target:
         raise ValueError(f"Update check package target mismatch: {update.get('packageTarget')!r} is not {package_target!r}")
     result["updateCheck"] = update
+    if "putgd-ocr" in result["programs"]:
+        if command([str(root / "usr/bin/putgd-ocr"), "--verify-model"], env={}).strip() != "ppocrv6-tiny":
+            raise ValueError("Embedded PaddleOCR model verification failed")
     # When ONNX Runtime is bundled (Ubuntu 24.04 DEB), verify putgd-ocr discovers
     # and dlopens the exact packaged library with LD_LIBRARY_PATH cleared (#2364).
     if "onnxRuntime" in result:

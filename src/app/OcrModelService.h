@@ -45,6 +45,8 @@ public:
  // background threads during resident shutdown (Sol R6 #1).
  void shutdown();
 
+ // Empty selects the read-only pack in putgd-ocr. Management always targets modelDir_.
+ QString recognitionDirectory() const { return bundled_ ? QString() : modelDir_; }
  QString modelDirectory() const { return modelDir_; }
  const paddleModel::Pack& pack() const { return pack_; }
  bool ortAvailable() const;
@@ -98,6 +100,7 @@ private:
  QTimer ortProbeDeadline_;
  QElapsedTimer lastOrtProbe_;
  QList<std::function<void()>> ortProbeWaiters_;
+ bool bundled_ = false;
  bool ortProbed_ = false;
  bool ortTestingOverride_ = false;
  bool ortAvailable_ = false;

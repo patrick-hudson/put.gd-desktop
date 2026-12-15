@@ -42,8 +42,8 @@ public:
  ~EditorTextRecognition() override;
  void setRunner(Runner);
  void setLanguages(QStringList languages) {languages_=std::move(languages);}
- // Recognition engine selection (#2364): "tesseract" (default) or "paddle" + modelDirectory.
- void setEngine(QString engine,QString modelDirectory={}) {engine_=engine.isEmpty()?QStringLiteral("tesseract"):std::move(engine);modelDirectory_=std::move(modelDirectory);}
+ // Recognition engine selection (#2364): "tesseract" or "paddle" (default) + optional modelDirectory.
+ void setEngine(QString engine,QString modelDirectory={}) {engine_=engine.isEmpty()?QStringLiteral("paddle"):std::move(engine);modelDirectory_=std::move(modelDirectory);}
  // Test-only locale override (e.g. "de_DE") for Automatic language coverage tests (Sol S5).
  void setLocaleForTesting(QString locale) {localeOverride_=std::move(locale);}
  // Unhinged mode (#1937): recognition uses every CPU.
@@ -104,7 +104,7 @@ private:
  editor::EditDocument& doc_;
  Runner runner_;
  QStringList languages_;
- QString engine_=QStringLiteral("tesseract"),modelDirectory_,localeOverride_;
+ QString engine_=QStringLiteral("paddle"),modelDirectory_,localeOverride_;
  bool allCores_=false;
  editor::TextLayer layer_;
  QList<editor::RecognizedWord> candidates_;

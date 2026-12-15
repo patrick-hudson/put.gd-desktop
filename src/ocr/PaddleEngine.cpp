@@ -118,6 +118,12 @@ bool readRegularFileAt(int dirFd, const QString& name, qint64 maxBytes, std::vec
   error = QStringLiteral("cancelled");
   return false;
  }
+ if (dirFd == bundledModelFd) {
+  QFile file(QStringLiteral(":/paddle/") + name);
+  if (!file.open(QIODevice::ReadOnly) || file.size() <= 0 || file.size() > maxBytes) return false;
+  out.resize(size_t(file.size()));
+  return file.read(reinterpret_cast<char*>(out.data()), file.size()) == file.size() && !isCancelled(cancel);
+ }
  const QByteArray encoded = QFile::encodeName(name);
  if (dirFd < 0 || encoded.isEmpty() || encoded.contains('/')) {
   error = QStringLiteral("invalid_model_path");
@@ -2012,7 +2018,8 @@ std::unique_ptr<PaddleEngine::WarmState> PaddleEngine::prepareWarmState(const st
  // 1. Open/pin the model directory descriptor and discover model files strictly
  //    via openat() without re-resolving modelDir by pathname.
  int dirFd = options_.modelDirFd;
- if (dirFd < 0) {
+ if (dirFd == bundledModelFd && !options_.requirePinnedManifest) return st;
+ if (dirFd == -1) {
   QString canonicalDir;
   int lockFd = -1;
   st->ownedDirFd.reset(openSafeModelDirectory(options_.modelDir, canonicalDir, &lockFd));
@@ -2020,7 +2027,7 @@ std::unique_ptr<PaddleEngine::WarmState> PaddleEngine::prepareWarmState(const st
   dirFd = st->ownedDirFd.fd;
  }
  st->dirFd = dirFd;
- if (dirFd < 0 || isCancelled(cancel)) return st;
+ if ((dirFd < 0 && dirFd != bundledModelFd) || isCancelled(cancel)) return st;
 
  QString modelErr;
  if (options_.requirePinnedManifest) {

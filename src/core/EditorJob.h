@@ -131,7 +131,7 @@ public:
  EditorJob& withAppearance(QString scheme){appearance_=std::move(scheme);return *this;}
  // The saved text recognition languages (#1428) for Copy text and Quick redact.
  EditorJob& withTextLanguages(QStringList languages){textLanguages_=std::move(languages);return *this;}
- // The selected text recognition engine (#2364): "tesseract" (default) or "paddle" + model directory.
+ // The selected text recognition engine (#2364): "tesseract" or "paddle" (default) + optional model directory.
  EditorJob& withTextEngine(QString engine,QString modelDirectory={}){textEngine_=std::move(engine);textModelDirectory_=std::move(modelDirectory);return *this;}
  // Unhinged mode (#1937): the editor's text recognition uses every CPU.
  EditorJob& withAllCores(bool allCores){allCores_=allCores;return *this;}

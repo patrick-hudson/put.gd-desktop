@@ -1346,12 +1346,12 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  scrollAutoScroll_=new PreferenceCheck(putgd::strings::settings::settings_window::start_with_scroll());scrollAutoScroll_->setObjectName("scrollCaptureAutoScroll");setting(scrollForm,putgd::strings::settings::settings_window::who_scrolls(),scrollAutoScroll_,"/preferences/scrollCaptureAutoScroll",putgd::strings::settings::settings_window::when_off_you_scroll_the());
  scrollFromTop_=new PreferenceCheck(putgd::strings::settings::settings_window::scroll_goes_to_the_top());scrollFromTop_->setObjectName("scrollCaptureFromTop");setting(scrollForm,putgd::strings::settings::settings_window::start_position(),scrollFromTop_,"/preferences/scrollCaptureFromTop");
  // #1428, #2364: the recognition engine and languages Copy text, Quick redact and
- // the sensitive-text check use. Tesseract is built-in; PaddleOCR downloads its
- // PP-OCRv6 Tiny model pack on demand.
+ // the sensitive-text check use. Keep the implicit choice distinct from either explicit engine.
  auto* textForm=textForm_=section(textPage,putgd::strings::settings::settings_window::text_recognition(),putgd::strings::settings::settings_window::copy_text_quick_redact_the());
  textEngine_=choices(this,"textRecognitionEngine",{});
- textEngine_->addItem(putgd::strings::settings::settings_window::tesseract_built_in(),"tesseract");
+ textEngine_->addItem(putgd::strings::settings::settings_window::paddle_default(),QString());
  textEngine_->addItem(putgd::strings::settings::settings_window::paddleocr_higher_accuracy(),"paddle");
+ textEngine_->addItem(putgd::strings::settings::settings_window::tesseract_built_in(),"tesseract");
  setting(textForm,putgd::strings::settings::settings_window::recognition_engine(),textEngine_,"/preferences/textRecognitionEngine");
  {
   paddleModelRow_=new QWidget(this);paddleModelRow_->setObjectName("paddleModelRow");
@@ -1377,7 +1377,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
    settings_.request("text.deleteModel",{},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject result){
     if(!g)return;
     if(error)g->paddleTransientNotice_=endSentence(error.message);
-    else if(result["removed"].toBool()&&g->textEngine_&&g->textEngine_->currentData()==QLatin1String("paddle"))
+    else if(result["removed"].toBool()&&g->textEngine_&&g->textEngine_->currentData()!=QLatin1String("tesseract"))
      g->paddleTransientNotice_=putgd::strings::settings::settings_window::model_deleted_download_it_again();
     g->settings_.refreshSnapshot([g](Error){if(g)g->showTextLanguages();});
    });
@@ -1407,8 +1407,6 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   paddleTransientNotice_.clear();
   if(loading_)return;
   showTextLanguages();
-  // Choosing PaddleOCR is asking to use it: the 6 MB model starts downloading, as Download model would.
-  if(textEngine_->currentData()==QLatin1String("paddle"))maybeAutoDownloadPaddleModel();
  });
  for(const QString& caption:{putgd::strings::settings::settings_window::language(),putgd::strings::settings::settings_window::second_language(),putgd::strings::settings::settings_window::third_language()}){
   auto* language=choices(this,QStringLiteral("textRecognitionLanguage%1").arg(textLanguages_.size()+1),{});textLanguages_.append(language);
@@ -2521,7 +2519,7 @@ void SettingsWindow::showTextLanguages(){
  if(textLanguages_.isEmpty())return;
  textCapabilities_=settings_.diagnostics()["capabilities"].toObject()["text"].toObject();
  QList<textjob::Language> installed;for(const auto& value:textCapabilities_["languages"].toArray()){const auto language=value.toObject();installed.append({language["id"].toString(),language["kind"].toString(),{},language["bytes"].toInteger()});}
- const bool isPaddle=textEngine_&&textEngine_->currentData()==QLatin1String("paddle");
+ const bool isPaddle=textEngine_&&(textEngine_->currentData()==QLatin1String("paddle")||(textEngine_->currentData().toString().isEmpty()&&textCapabilities_["paddle"].toObject()["available"].toBool()));
  QStringList paddleLanguages;
  if(isPaddle){
   const auto packLangs=textCapabilities_["paddle"].toObject()["pack"].toObject()["languages"].toArray();
@@ -2590,7 +2588,7 @@ void SettingsWindow::showTextLanguages(){
 }
 void SettingsWindow::showTextEngineStatus(){
  if(!textForm_||!textEngine_||!paddleModelRow_)return;
- const bool isPaddle=textEngine_->currentData()==QLatin1String("paddle");
+ const bool isPaddle=textEngine_->currentData()!=QLatin1String("tesseract");
  const auto paddle=textCapabilities_["paddle"].toObject();
  const auto ort=paddle["ort"].toObject();
  const auto model=paddle["model"].toObject();
@@ -2612,8 +2610,15 @@ void SettingsWindow::showTextEngineStatus(){
  const QString dlState=download["state"].toString(QStringLiteral("idle"));
 
  const bool hasRemovableDir=model["directoryExists"].toBool()||modelState==QLatin1String("corrupt");
- const bool canDeleteForRecovery=!running&&!paddleDownloadStarting_&&!installed&&modelState!=QLatin1String("unsafe")&&hasRemovableDir;
+ const bool bundled=paddle["bundled"].toBool();
+ paddleModelAction_->setVisible(!bundled||running||paddleDownloadStarting_);
+ const bool canDeleteForRecovery=!running&&!paddleDownloadStarting_&&(!installed||bundled)&&modelState!=QLatin1String("unsafe")&&hasRemovableDir;
  if(paddleModelDelete_){
+  if(bundled){
+   paddleModelDelete_->setText(putgd::strings::settings::settings_window::delete_user_copy());
+   paddleModelDelete_->setAccessibleName(paddleModelDelete_->text());
+   paddleModelDelete_->setToolTip(putgd::strings::settings::settings_window::remove_the_downloaded_paddleocr_model());
+  }
   paddleModelDelete_->setVisible(canDeleteForRecovery);
   paddleModelDelete_->setEnabled(canDeleteForRecovery);
  }
@@ -2648,7 +2653,9 @@ void SettingsWindow::showTextEngineStatus(){
   paddleModelAction_->setToolTip(QString());
  }else{
   paddleModelProgress_->hide();
-  if(installed&&ortAvailable){
+  if(bundled){
+   paddleModelStatus_->setText(putgd::strings::settings::settings_window::included_model(packName,sizeLabel));
+  }else if(installed&&ortAvailable){
    paddleModelStatus_->setText(putgd::strings::settings::settings_window::ready_pack_name_size_label(packName, sizeLabel));
    paddleModelAction_->setIcon(Ui::icon("remove"));
    paddleModelAction_->setText(putgd::strings::settings::settings_window::model());
@@ -2682,6 +2689,8 @@ void SettingsWindow::showTextEngineStatus(){
 
  QStringList warnings;
  if(!paddleTransientNotice_.isEmpty())warnings.append(paddleTransientNotice_);
+ if(textEngine_->currentData().toString().isEmpty()&&!paddle["available"].toBool()&&textCapabilities_["tesseract"].toObject()["available"].toBool())
+  warnings.append(putgd::strings::settings::settings_window::using_tesseract());
  if(!ortAvailable){
   warnings.append(putgd::strings::settings::settings_window::ort_missing(ort["hint"].toString(putgd::strings::settings::settings_window::install_libonnxruntime1_21_debian_libonnxruntime1())));
  }else if(modelState==QLatin1String("unsafe")){
@@ -2818,7 +2827,7 @@ void SettingsWindow::showSensitiveCheck(){
  // check left on can still be turned off. #2151: the four states (check × recognizer) say so in
  // one line inside the checkbox's row; the kinds show only while they can apply. Hiding resets
  // nothing: turning the check back on brings back the saved choices.
- const bool isPaddle=textEngine_&&textEngine_->currentData()==QLatin1String("paddle");
+ const bool isPaddle=textEngine_&&(textEngine_->currentData()==QLatin1String("paddle")||(textEngine_->currentData().toString().isEmpty()&&textCapabilities_["paddle"].toObject()["available"].toBool()));
  bool unavailable=textCapabilities_.contains("available")&&!textCapabilities_["available"].toBool();
  if(isPaddle&&textCapabilities_.contains("paddle"))unavailable=!textCapabilities_["paddle"].toObject()["available"].toBool();
  else if(!isPaddle&&textCapabilities_.contains("tesseract"))unavailable=!textCapabilities_["tesseract"].toObject()["available"].toBool();
@@ -2876,7 +2885,7 @@ void SettingsWindow::populate(){
  captureProfile_->setCurrentIndex(captureProfile_->findData(base["destination"]=="local"?QString{}:base["profileId"].toString()));captureSharing_->setCurrentIndex(captureSharing_->findData(base["publicationMode"].toString("default")));
  bool exceptions=false;for(auto* inherit:std::as_const(useCaptureDefault_))exceptions|=!inherit->isChecked();captureExceptions_->setChecked(exceptions);
  shortcuts_->setActions(actions);auto archive=draft_["archive"].toObject();root_->setText(archive["root"].toString());keep_->setChecked(archive["keepUploads"].toBool());for(auto it=folders_.begin();it!=folders_.end();++it)it.value()->setText(archive["folders"].toObject()[it.key()].toString());if(auto* toggle=findChild<QToolButton*>("categoryFoldersToggle")){bool overrides=false;for(auto* field:std::as_const(folders_))overrides|=!field->text().isEmpty();toggle->setChecked(overrides);}
- naming_->setCurrentIndex(naming_->findData(draft_["naming"].toObject()["mode"].toString()));const auto effective=Settings::fromValidated(draft_);const QHash<QString,QString> formats{{"fileTemplate",effective.fileTemplate},{"captureTemplate",effective.captureTemplate},{"imageTemplate",effective.imageTemplate},{"textTemplate",effective.textTemplate}};for(auto it=templates_.begin();it!=templates_.end();++it)it.value()->setText(formats.value(it.key()));collision_->setCurrentIndex(collision_->findData(draft_["naming"].toObject()["collisionPolicy"].toString()));randomStyle_->setCurrentIndex(randomStyle_->findData(effective.randomName.style));randomLength_->setValue(effective.randomName.length);randomUppercase_->setChecked(effective.randomName.uppercase);randomDigits_->setChecked(effective.randomName.digits);showRandomNameRows();auto prefs=draft_["preferences"].toObject();uploadClipboard_->setCurrentIndex(uploadClipboard_->findData(effective.uploadClipboardBehavior));linkFormat_->setCurrentIndex(linkFormat_->findData(effective.linkFormat));if(textEngine_){const QSignalBlocker block(textEngine_);textEngine_->setCurrentIndex(qMax(0,textEngine_->findData(effective.textRecognitionEngine)));}showTextLanguages();{const auto joined=[](const QStringList& lines){return lines.join(QChar(0x0A));};quickRedactTerms_->setPlainText(joined(effective.quickRedactTerms));quickRedactPatterns_->setPlainText(joined(effective.quickRedactPatterns));}styleDraft_=effective.captureStyle;styleCustom_=styleDraft_.presetId()=="custom";syncCaptureStyle();sensitiveCheck_->setChecked(effective.sensitiveTextCheck);for(auto it=sensitiveKinds_.begin();it!=sensitiveKinds_.end();++it)it.value()->setCurrentIndex(it.value()->findData(effective.sensitiveTextCover.contains(it.key())?QStringLiteral("redact"):effective.sensitiveTextCategories.contains(it.key())?QStringLiteral("warn"):QStringLiteral("off")));showSensitiveCheck();keepThumbnails_->setChecked(effective.keepHistoryThumbnails);unlimitedPreviews_->setChecked(effective.previewCacheBytes>0&&draft_["retention"].toObject()["unlimitedPreviews"].toBool());historyPreviewQuality_->setCurrentIndex(historyPreviewQuality_->findData(effective.highResolutionPreviews?"high":"low"));
+ naming_->setCurrentIndex(naming_->findData(draft_["naming"].toObject()["mode"].toString()));const auto effective=Settings::fromValidated(draft_);const QHash<QString,QString> formats{{"fileTemplate",effective.fileTemplate},{"captureTemplate",effective.captureTemplate},{"imageTemplate",effective.imageTemplate},{"textTemplate",effective.textTemplate}};for(auto it=templates_.begin();it!=templates_.end();++it)it.value()->setText(formats.value(it.key()));collision_->setCurrentIndex(collision_->findData(draft_["naming"].toObject()["collisionPolicy"].toString()));randomStyle_->setCurrentIndex(randomStyle_->findData(effective.randomName.style));randomLength_->setValue(effective.randomName.length);randomUppercase_->setChecked(effective.randomName.uppercase);randomDigits_->setChecked(effective.randomName.digits);showRandomNameRows();auto prefs=draft_["preferences"].toObject();uploadClipboard_->setCurrentIndex(uploadClipboard_->findData(effective.uploadClipboardBehavior));linkFormat_->setCurrentIndex(linkFormat_->findData(effective.linkFormat));if(textEngine_){const QSignalBlocker block(textEngine_);textEngine_->setCurrentIndex(qMax(0,textEngine_->findData(draft_["preferences"].toObject()["textRecognitionEngine"].toString())));}showTextLanguages();{const auto joined=[](const QStringList& lines){return lines.join(QChar(0x0A));};quickRedactTerms_->setPlainText(joined(effective.quickRedactTerms));quickRedactPatterns_->setPlainText(joined(effective.quickRedactPatterns));}styleDraft_=effective.captureStyle;styleCustom_=styleDraft_.presetId()=="custom";syncCaptureStyle();sensitiveCheck_->setChecked(effective.sensitiveTextCheck);for(auto it=sensitiveKinds_.begin();it!=sensitiveKinds_.end();++it)it.value()->setCurrentIndex(it.value()->findData(effective.sensitiveTextCover.contains(it.key())?QStringLiteral("redact"):effective.sensitiveTextCategories.contains(it.key())?QStringLiteral("warn"):QStringLiteral("off")));showSensitiveCheck();keepThumbnails_->setChecked(effective.keepHistoryThumbnails);unlimitedPreviews_->setChecked(effective.previewCacheBytes>0&&draft_["retention"].toObject()["unlimitedPreviews"].toBool());historyPreviewQuality_->setCurrentIndex(historyPreviewQuality_->findData(effective.highResolutionPreviews?"high":"low"));
  if(mainCapture_)mainCapture_->setCurrentIndex(mainCapture_->findData(effective.mainCaptureAction));
  annotations_->load(effective.annotationDefaults);
  regionSelection_->setCurrentIndex(regionSelection_->findData(effective.regionSelectionMode));captureDelay_->setCurrentIndex(captureDelay_->findData(effective.captureDelaySeconds));captureDelayShortcuts_->setChecked(effective.captureDelayShortcuts);fileManagerFolders_->setCurrentIndex(fileManagerFolders_->findData(effective.fileManagerFolders));fileManagerMenu_->setChecked(effective.fileManagerMenu||!fileManagerMenu_->isEnabled());commandLineTools_->setChecked(effective.commandLineTools||!commandLineTools_->isEnabled());recordingFrameRate_->setCurrentIndex(recordingFrameRate_->findData(effective.recordingFrameRate));{int chosen=recordingMicrophone_->findData(effective.recordingMicrophoneDevice);if(chosen<0){recordingMicrophone_->addItem(putgd::strings::settings::settings_window::microphone_not_connected(effective.recordingMicrophoneDevice),effective.recordingMicrophoneDevice);chosen=recordingMicrophone_->count()-1;}recordingMicrophone_->setCurrentIndex(chosen);}scrollHeight_->setValue(effective.scrollCaptureMaxHeight);scrollFromTop_->setChecked(effective.scrollCaptureFromTop);scrollAutoScroll_->setChecked(effective.scrollCaptureAutoScroll);recordingClicks_->setChecked(effective.recordingClickHighlights);unhinged_->setChecked(effective.unhingedMode);silverUi_->setChecked(effective.silverUi);appearance_->setCurrentIndex(appearance_->findData(effective.appearanceTheme));notifications_->setChecked(prefs["notifications"].toBool());login_->setChecked(prefs["launchAtLogin"].toBool());debugLogging_->setChecked(prefs["diagnostics"].toObject()["debugLogging"].toBool());unlockAtStartup_->setChecked(effective.unlockCredentialsAtStartup);checkUpdates_->setChecked(effective.checkForUpdates);sendVersionCount_->setChecked(effective.sendVersionCount);updateChannelSetting_=effective.updateChannel;updateChannelShown_.clear();showUpdateChannel();
@@ -3013,8 +3022,7 @@ QJsonObject SettingsWindow::candidate() const {
  if(preferences.contains("scrollCaptureAutoScroll")||scrollAutoScroll_->isChecked())preferences["scrollCaptureAutoScroll"]=scrollAutoScroll_->isChecked();
  // An untouched config keeps no recordingFrameRate; it reads as 30.
  if(preferences.contains("recordingFrameRate")||recordingFrameRate_->currentData().toInt()!=30)preferences["recordingFrameRate"]=recordingFrameRate_->currentData().toInt();
- // #2364: an untouched config keeps no textRecognitionEngine; it reads as "tesseract".
- if(textEngine_){const auto engine=textEngine_->currentData().toString();if(preferences.contains("textRecognitionEngine")||engine!=QLatin1String("tesseract"))preferences["textRecognitionEngine"]=engine;}
+ if(textEngine_){const auto engine=textEngine_->currentData().toString();if(engine.isEmpty())preferences.remove("textRecognitionEngine");else preferences["textRecognitionEngine"]=engine;}
  // #1428: Automatic keeps no key; otherwise the chosen languages in order, each once.
  {QJsonArray languages;for(auto* combo:textLanguages_){const auto id=combo->currentData().toString();if(id.isEmpty()){if(combo==textLanguages_.first())break;continue;}if(!languages.contains(id))languages.append(id);}
   if(languages.isEmpty())preferences.remove("textRecognitionLanguages");else preferences["textRecognitionLanguages"]=languages;}
@@ -4088,24 +4096,8 @@ void SettingsWindow::startPaddleModelDownload(){
  settings_.request("text.downloadModel",{},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject){
   if(!g)return;
   if(error){g->paddleDownloadStarting_=false;g->paddleTransientNotice_=endSentence(error.message);g->showTextEngineStatus();return;}
-  // Starting… holds until a status asked for after this answer says the download is running (or already ended),
-  // so a quick switch away and back meanwhile can't read the old idle state and ask again. If that status can't
-  // be read, switching no longer downloads in this window; Download model still does.
-  g->settings_.refreshSnapshotAfter([g](Error e){if(!g)return;g->paddleDownloadStarting_=false;if(e)g->paddleAutoDownloadOff_=true;g->showTextLanguages();});
+  g->settings_.refreshSnapshotAfter([g](Error){if(!g)return;g->paddleDownloadStarting_=false;g->showTextLanguages();});
  });
-}
-void SettingsWindow::maybeAutoDownloadPaddleModel(){
- if(!paddleModelAction_||paddleDownloadStarting_||paddleAutoDownloadOff_)return;
- const auto paddle=textCapabilities_["paddle"].toObject();
- const auto model=paddle["model"].toObject(),download=paddle["download"].toObject();
- // ONNX Runtime must be known to be there: an unknown or missing runtime keeps its warning, with nothing started.
- if(!paddle["ort"].toObject()["available"].toBool()||model["installed"].toBool()||download["running"].toBool())return;
- const QString state=model["state"].toString();
- const bool older=state==QLatin1String("corrupt")&&model["error"].toString()==QLatin1String("outdated_pack");
- if(state!=QLatin1String("missing")&&!older)return;
- const QString last=download["state"].toString();
- if(last==QLatin1String("cancelled")||last==QLatin1String("failed"))return;
- startPaddleModelDownload();
 }
 void SettingsWindow::maybeRecheckOrtOnTextPage(){
  // Sol S8: when opening Text & redaction (via sidebar click or showPage) while

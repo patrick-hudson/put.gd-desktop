@@ -1117,8 +1117,8 @@ void OperationService::runCheck(Job job) {
  const auto routeLabel=review["destination"].toString(),sharingMode=review["sharingMode"].toString();
  const auto photoDefaults=op.settings.annotationDefaults.value("photo").toObject();
  const auto recentColors=settings_.snapshot().editorRecentColors;const auto languages=op.settings.textRecognitionLanguages;const bool allCores=op.settings.unhingedMode;
- const auto textEngine=op.settings.textRecognitionEngine;
- const auto textModelDir=textEngine==QLatin1String("paddle")?(ocrModels_?ocrModels_->modelDirectory():paddleModel::defaultDirectory()):QString();
+ const auto textEngine=op.settings.recognitionEngine(ocrModels_&&ocrModels_->status()["available"].toBool());
+ const auto textModelDir=textEngine==QLatin1String("paddle")?(ocrModels_?ocrModels_->recognitionDirectory():paddleModel::defaultDirectory()):QString();
  const auto terms=op.settings.quickRedactTerms,patterns=op.settings.quickRedactPatterns,categories=op.settings.sensitiveTextCategories,cover=op.settings.sensitiveTextCover;
  const auto captureStyle=op.settings.captureStyle;const auto styleLimit=std::min(op.settings.limits.imagePixels,op.settings.limits.imageBytes/4);
  const auto coveredRoot=root_+"/covered/"+id;
@@ -1577,8 +1577,8 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
  const auto route=routeOf(op);const Error submissionError=(route.destination!="upload"||route.profileId.isEmpty())&&!op.settings.archive.keepUploads?Error{"output_required",putgd::strings::resident::operation_service::no_output_is_enabled_choose(),{}}:Error{};
  const auto photoDefaults=op.settings.annotationDefaults.value("photo").toObject();
  const auto recentColors=settings_.snapshot().editorRecentColors;const auto appearance=editorAppearance_;const auto textLanguages=op.settings.textRecognitionLanguages;const bool allCores=op.settings.unhingedMode;const auto redactTerms=op.settings.quickRedactTerms,redactPatterns=op.settings.quickRedactPatterns;
- const auto textEngine=op.settings.textRecognitionEngine;
- const auto textModelDir=textEngine==QLatin1String("paddle")?(ocrModels_?ocrModels_->modelDirectory():paddleModel::defaultDirectory()):QString();
+ const auto textEngine=op.settings.recognitionEngine(ocrModels_&&ocrModels_->status()["available"].toBool());
+ const auto textModelDir=textEngine==QLatin1String("paddle")?(ocrModels_?ocrModels_->recognitionDirectory():paddleModel::defaultDirectory()):QString();
  const auto outputBytes=std::min<qint64>(op.settings.limits.maxFileBytes,qint64(512)*1024*1024);
  const auto style=op.settings.captureStyle;const bool styleStart=styledEdits_.remove(op.id);const auto styleLimit=std::min(op.settings.limits.imagePixels,op.settings.limits.imageBytes/4);
  auto image=std::make_shared<QImage>(payload.kind=="image"?std::move(payload.image):QImage());
