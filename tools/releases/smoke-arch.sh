@@ -12,6 +12,15 @@ pacman -Qkk putgd
 pacman -Ql putgd
 pacman -Qi putgd
 putgd-cli --version
+# The helper loads ONNX Runtime dynamically, so ldd alone cannot verify the provider.
+putgd-ocr --verify-model
+putgd-ocr --ort-probe | python -c '
+import json, sys
+probe = json.load(sys.stdin)
+if not (probe["available"] and probe["bundled"]):
+    sys.exit("Packaged PaddleOCR runtime or model is unavailable")
+print(probe["library"], probe["version"])
+'
 for binary in /usr/bin/putgd /usr/bin/putgd-cli /usr/bin/putgd-ui /usr/bin/putgd-record /usr/bin/putgd-region; do
   test -x "$binary"
   if ldd "$binary" | grep 'not found'; then exit 1; fi
