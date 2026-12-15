@@ -59,10 +59,11 @@ for the official Qt licence and source notices. Pass all source roots matching
 the modules actually bundled.
 
 Run `python3 tools/releases/provision-appimage.py --qt-root "$QT_ROOT"` in a
-fresh checkout to build the dependencies below and ICU 73.2. The script checks
+fresh checkout to build the pinned dependencies, including ICU 73.2. The script checks
 the SHA-256 of `icu-23572.patch` against the lock and applies the converter
 change from [ICU-23572](https://github.com/unicode-org/icu/pull/4297) before
-building ICU in `build/appimage-deps/icu`. This fixes CVE-2026-137326 while
+building ICU in `build/appimage-icu` and installing it into `build/appimage-deps/icu`.
+This fixes CVE-2026-137326 while
 keeping the X11 compound-text converter and Qt's ICU ABI. After linuxdeploy,
 the assembler replaces Qt's copies of the common, internationalization and
 data libraries together. It tests both clone close orders and substitution
