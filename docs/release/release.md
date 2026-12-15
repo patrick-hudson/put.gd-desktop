@@ -315,6 +315,28 @@ The complete-source archive includes the Ubuntu source under `ubuntu/` and the
 recipe and patch under `build-recipes/`. When Noble changes the source version,
 the build stops for a check of whether the backport is still needed.
 
+To rebuild the parser offline, unpack the complete-source archive and run
+these commands at its root in the Ubuntu 24.04 AppImage build environment.
+Use the same compiler, Meson, Ninja, dpkg-dev, binutils, patchelf and
+GStreamer development packages as the builder for a byte comparison.
+
+```sh
+PYTHONPATH=build-recipes/tools/releases python3 - <<'PY'
+from pathlib import Path
+import shutil
+import tempfile
+import appimage_gst as gst
+
+source, = Path("ubuntu").glob("gst-plugins-bad1.0-*")
+with tempfile.TemporaryDirectory() as directory:
+    work = Path(directory)
+    for name in gst.INPUTS:
+        shutil.copyfile(source / name, work / name)
+    gst.build(work, Path(gst.LIBRARY).name)
+PY
+sha256sum libgstcodecparsers-1.0.so.0
+```
+
 Because of x264, x265 and the GPL FFmpeg, the AppImage is a GPL-2.0-or-later
 combined work; put.gd's own code stays MIT and each component keeps its
 licence. The image carries `usr/share/doc/putgd/APPIMAGE-GPL-NOTICE.txt` and
@@ -896,7 +918,8 @@ Qt's pinned libtiff already contains all four upstream overflow corrections.
 The assessed image shipped the unpatched H.265 parser. After the backport
 (#2596), Grype can still report CVE-2025-3887 for both
 `gstreamer1.0-plugins-bad` and `libgstreamer-plugins-bad1.0-0` because they
-retain their Ubuntu versions. Check the extracted parser's SHA-256 against
+retain their Ubuntu versions. Check the SHA-256 of the extracted
+`usr/lib/libgstcodecparsers-1.0.so.0` against
 `source.backport.sha256` in `usr/share/doc/putgd/bundled-components.json` and
 `putgd:backportSha256` on the library package in the SBOM. The plugin package
 still loads that library. Neither match has a policy exception.
