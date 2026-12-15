@@ -242,6 +242,119 @@ class PixelWitness(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'does not match'):
             probe.display_screen(dict(display, rect=[300, 47, 80, 50]))
 
+    def test_history_placement_rechecks_a_miss_on_fresh_full_displays(self):
+        from PIL import Image
+        from unittest.mock import Mock
+        from tools.lab.surface_driver.context import DriverContext
+        from tools.lab.surface_driver.api import RecipeBlocked
+
+        # Only 24 of 50 rows agree in the old output. The actual display
+        # shows the entire window, then a cover, a duplicate and a move.
+        stale = paste(self.screen, (80, 26, bytes(80 * 26 * 3)), 113, 71)
+        twice = paste(self.screen, self.window, 5, 5)
+        moved = paste((320, 200, bytes(320 * 200 * 3)), self.window, 24, 85)
+        ctx = object.__new__(DriverContext)
+        ctx.profile = {'session': 'wayland', 'at_spi': {'available': True},
+                       'compositor': {'kind': 'toplevel-pixels'}}
+        ctx._current_window, ctx._deadline = 'confirmAction', float('inf')
+        ctx.note, ctx._observed = Mock(), Mock()
+        ctx.target = Mock(physical=False, info={'vnc_display': 1})
+        ctx.target.display_image.side_effect = [Image.frombytes('RGB', screen[:2], screen[2])
+                                                for screen in (stale, self.screen, stale, self.screen, stale, self.screen,
+                                                               stale, stale, stale, twice, moved)]
+        window = dict(id='owned', title='put.gd', wm_class='putgd-ui')
+        def geometry(name, query, source, timeout):
+            placement = probe.WaylandPlacement(query['compositor'])
+            placement._windows = [window]
+            placement.MAP_SETTLE = 0
+            try:
+                frame = placement.toplevel(42, 'put.gd', [0, 0, 80, 50])['frame']
+            except probe.HistoryDisplayError as error:
+                return {'ok': False, 'error': type(error).__name__+': '+str(error)}
+            except RuntimeError as error:
+                return {'ok': False, 'error': 'RuntimeError: Wayland window cannot be placed on the desktop: put.gd: '+str(error)}
+            return {'ok': True, 'result': dict(zip(('x', 'y', 'width', 'height'), frame), pid=42)}
+        ctx.target.probe = geometry
+        with patch.object(probe, 'owned', return_value=True), patch.object(probe, 'app_id_names', return_value=True), \
+             patch.object(probe, 'wlr_outputs', return_value=[[0, 0, 320, 200]]) as outputs, \
+             patch.object(probe, 'grim', side_effect=lambda wid=None: self.window if wid else stale) as capture:
+            box = ctx.geometry('history')
+            self.assertEqual(box['x'], 113)
+            ctx.profile['windows'] = {'historyRowMenu': {'owner': 'history', 'popup': True}}
+            items = {'owned': True, 'pid': 42, 'role': 'menu item'}
+            self.assertEqual(ctx.accessible(items)['x'], 113)
+            menu = ctx._live_control('text:Delete from destination…', 'historyRowMenu', box, [])
+            self.assertEqual(menu['x'], 113)
+            # Initial grim, then two fresh window/display pairs for each read.
+            self.assertEqual(sum(c.args == ('owned',) for c in capture.call_args_list), 7)
+            self.assertEqual(ctx.target.display_image.call_count, 6)
+            with patch.object(ctx, '_probe') as read:
+                ctx.accessible({'owned': True, 'pid': 99})
+                self.assertFalse(read.call_args.kwargs)
+            with self.assertRaisesRegex(RecipeBlocked, 'not found.*0.48'):
+                ctx.geometry('history')
+            with self.assertRaisesRegex(RecipeBlocked, 'ambiguous'):
+                ctx.geometry('history')
+            self.assertEqual(ctx.geometry('history')['x'], 24)
+            self.assertEqual(ctx.target.display_image.call_count, 11)
+            # A dialog can leave focus on History while another window is requested.
+            ctx._current_window = 'history'
+            with patch.object(probe, 'grim', side_effect=lambda wid=None: self.window if wid else self.screen):
+                ctx.geometry('settings')
+            with patch.object(ctx, '_probe') as read:
+                ctx.accessible(items)
+                read.assert_called_once_with('accessible', items)
+            # A reopened History must settle normally even after a previous VNC success.
+            with patch.object(probe, 'grim', side_effect=lambda wid=None: self.window if wid else self.screen):
+                self.assertEqual(ctx.geometry('history')['x'], 113)
+            with patch.object(probe, 'grim', side_effect=lambda wid=None: self.window if wid else twice):
+                with self.assertRaisesRegex(RecipeBlocked, 'ambiguous'):
+                    ctx.geometry('history')
+            self.assertEqual(ctx.target.display_image.call_count, 11)
+
+            # A launch override takes priority over the profile's default.
+            for heads in ([{'head': 0}, {'head': 1}], None, []):
+                with patch.dict(ctx.target.info, heads=heads):
+                    with self.assertRaisesRegex(RecipeBlocked, 'not found'):
+                        ctx.geometry('history')
+            self.assertEqual(ctx.target.display_image.call_count, 11)
+            ctx.target.display_image.side_effect = None
+            ctx.target.display_image.return_value = Image.frombytes('RGB', self.screen[:2], self.screen[2])
+            for layout in ([], [[0, 0, 320, 200], [320, 0, 320, 200]], [[0, 0, 640, 400]]):
+                outputs.return_value = layout
+                with self.assertRaisesRegex(RecipeBlocked, 'complete single output'):
+                    ctx.geometry('history')
+            self.assertEqual(ctx.target.display_image.call_count, 14)
+            ctx.DISPLAY_BYTES = 1
+            with self.assertRaisesRegex(RecipeBlocked, 'not found'):
+                ctx.geometry('history')
+            self.assertIn('compressed image exceeds', ctx.note.call_args.args[0])
+
+    def test_history_requires_one_known_enabled_output_even_if_another_lacks_a_mode(self):
+        import json
+        active = dict(enabled=True, position=dict(x=0, y=0), modes=[dict(current=True, width=320, height=200)])
+        for other in ({'enabled': True}, {}, {'enabled': None}):
+            reply = SimpleNamespace(returncode=0, stdout=json.dumps([active, other]))
+            with patch.object(probe.subprocess, 'run', return_value=reply):
+                with self.assertRaisesRegex(RuntimeError, 'one known enabled output'):
+                    probe.wlr_outputs(strict=True)
+
+    def test_history_placement_does_not_authorize_a_covered_point(self):
+        import base64
+        import zlib
+        target = dict(window_id='owned', name='put.gd', x=113, y=47, width=80, height=50)
+        window = dict(id='owned', title='put.gd', wm_class='putgd-ui')
+        covered = paste(self.screen, (16, 16, bytes(16 * 16 * 3)), 142, 62)
+        display = dict(size=[320, 200], rect=[0, 0, 320, 200],
+                       rgb=base64.b64encode(zlib.compress(covered[2])).decode())
+        self.assertEqual(probe.locate_pixels(self.window, covered)['rect'], [113, 47, 80, 50])
+        with patch.object(probe, 'grim', return_value=self.window), \
+             patch.object(probe, 'toplevel_pixel_windows', return_value={'windows': [window]}):
+            def hit(point):
+                return probe.toplevel_pixels_foreground({}, target, point, attempts=1, display=display)['ok']
+            self.assertFalse(hit((150, 70)))
+            self.assertTrue(hit((180, 70)))
+
     def test_a_cursor_at_the_point_is_not_a_cover(self):
         rect = [113, 47, 80, 50]
         self.assertTrue(probe.pixels_at(self.window, self.screen, rect, (150, 70)))
