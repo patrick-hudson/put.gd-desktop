@@ -2688,7 +2688,7 @@ the house rule.
   recommends `libonnxruntime1.21`, Ubuntu 26.04 recommends `libonnxruntime1.23`, Fedora 44/45
   recommends `onnxruntime`, and Arch/AUR lists `onnxruntime-cpu` in `optdepends`. Because Ubuntu
   24.04 has no distro package, the Ubuntu 24.04/Mint 22.3 DEB (`PUTGD_BUNDLE_ORT=ON`) and the
-  AppImage bundle a pinned CPU-only `libonnxruntime.so.1` (v1.23.2, `cmake/dependency-lock.json`)
+  AppImage bundle a pinned CPU-only `libonnxruntime.so.1` (see `cmake/dependency-lock.json` for the runtime pin)
   with MIT `LICENSE`, `ThirdPartyNotices.txt`, and full CycloneDX SBOM coverage for all 12
   statically linked embedded libraries. Package audits verify extracted discovery with
   `putgd-ocr --ort-probe` under an empty environment; details are in
