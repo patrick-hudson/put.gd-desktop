@@ -1536,6 +1536,14 @@ class WaylandPlacement:
         if image[:2] != (width, height):
             raise RuntimeError('toplevel %r captures %dx%d but its accessible window is %dx%d'
                                % (title, image[0], image[1], width, height))
+        # A full guest display, unlike a pointer crop, can establish a unique
+        # position. Compare once with this walk's own capture, never a later repaint.
+        display = self.compositor.get('history_display') if title == 'put.gd' else None
+        if display:
+            if display['rect'] != [0, 0, *display['size']]:
+                raise RuntimeError('History placement requires the complete display')
+            content = place_pixels(self.compositor, title, found[0]['wm_class'], image, display_screen(display))['rect']
+            return {'dx': content[0] - x, 'dy': content[1] - y, 'window_id': found[0]['id'], 'frame': content}
         deadline = time.monotonic() + self.MAP_SETTLE
         while True:
             # A window just shown may still be under one that is closing: look again, bounded.

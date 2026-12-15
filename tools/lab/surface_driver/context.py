@@ -66,6 +66,7 @@ class DriverContext(Context):
         self.recipe = recipe
         self._current_window, self._popup, self._input_head = None, None, 0
         self._recording_bar_before = None
+        self._history_display = False
         self.frames, self.notes, self.reviews = [], [], []
         self._noted_ids=set()
         self._notifications_since = time.time()
@@ -170,6 +171,19 @@ class DriverContext(Context):
             # The whole request is capped, not only the display crop: send it without the crop (grim).
             self.note('display crop dropped: the '+name+' request would exceed 1 MiB')
             query = {k: v for k, v in query.items() if k != 'display'}
+        if (getattr(self, '_history_display', False) and name in ('geometry', 'control', 'accessible')
+                and self._current_window == 'history' and witness.get('kind') == 'toplevel-pixels'):
+            # One fresh, uncropped display per walk. Never carry pixels into the next probe.
+            display = self._display_snapshot()
+            if display:
+                candidate = dict(query, compositor=dict(query['compositor'], history_display=display))
+                if len(json.dumps({'probe': name, 'query': candidate}))+1 <= self.PROBE_REQUEST_BYTES:
+                    query = candidate
+                    if name == 'geometry' and not self._history_display_noted:
+                        self.note('History geometry requested with full VNC display')
+                        self._history_display_noted = True
+                else:
+                    self.note('History display dropped: request would exceed 1 MiB')
         source = Path(__file__).with_name('probe.py').read_text()
         persistent = getattr(self.target, 'probe', None)
         if persistent:
@@ -296,6 +310,19 @@ class DriverContext(Context):
                     result = self._probe('geometry', query)
                     break
                 except RecipeBlocked as error:
+                    # labwc can keep old link-row pixels in grim's output even after
+                    # MAP_SETTLE. Retry only a miss, never an ambiguous placement.
+                    if (window == 'history' and self._current_window == window and attempt < 2
+                            and not getattr(self, '_history_display', False)
+                            and self.profile.get('compositor', {}).get('kind') == 'toplevel-pixels'
+                            and not self.target.physical and len(self.profile.get('screens', [])) <= 1
+                            and str(error).startswith("geometry: RuntimeError: Wayland window cannot be placed on the desktop: "
+                                                      "put.gd: the window's pixels are not found on the outputs (")
+                            and '; ' not in str(error)):
+                        self._history_display = True
+                        self._history_display_noted = False
+                        self.note('History placement missed on grim; requesting fresh display reads')
+                        continue
                     # An application that answers too slowly for one walk (Firefox while it closes or
                     # loads a page) is asked again shortly; one that stays slow still blocks the read.
                     if attempt == 2 or not any(m in str(error) for m in ('accessibility walk exceeded', 'accessibility walk incomplete')):
@@ -444,21 +471,26 @@ class DriverContext(Context):
             return query
         if not probe:
             return dict(query, display=None)  # only says that a display would be read
+        rect = [int(geometry[k]) for k in ('x', 'y', 'width', 'height')]
+        display = self._display_snapshot(rect)
+        return dict(query, display=display) if display else query
+
+    def _display_snapshot(self, rect=None):
         import base64, zlib
         # Endpoint and lease failures still stop the run; only a failed VNC read falls back to grim.
         image = self.target.display_image(0)
         if image is None:
-            self.note('display read failed; the hit-test keeps grim')
-            return query
+            self.note('display read failed; keeping grim')
+            return None
         image = image.convert('RGB')
-        rect = [int(geometry[k]) for k in ('x', 'y', 'width', 'height')]
+        if rect is None:
+            rect = [0, 0, image.width, image.height]
         if rect[0] < 0 or rect[1] < 0 or rect[0]+rect[2] > image.width or rect[1]+rect[3] > image.height:
-            return query
+            return None
         data = zlib.compress(image.crop((rect[0], rect[1], rect[0]+rect[2], rect[1]+rect[3])).tobytes(), 6)
         if len(data) > self.DISPLAY_BYTES:
-            return query
-        return dict(query, display={'size': [image.width, image.height], 'rect': rect,
-                                    'rgb': base64.b64encode(data).decode('ascii')})
+            return None
+        return {'size': [image.width, image.height], 'rect': rect, 'rgb': base64.b64encode(data).decode('ascii')}
 
     def use_catalog(self, window, reference):
         self.catalog.reference(reference)

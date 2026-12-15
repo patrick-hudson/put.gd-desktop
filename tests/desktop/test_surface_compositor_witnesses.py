@@ -242,6 +242,67 @@ class PixelWitness(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'does not match'):
             probe.display_screen(dict(display, rect=[300, 47, 80, 50]))
 
+    def test_history_placement_rechecks_a_miss_on_fresh_full_displays(self):
+        from PIL import Image
+        from unittest.mock import Mock
+        from tools.lab.surface_driver.context import DriverContext
+        from tools.lab.surface_driver.api import RecipeBlocked
+
+        # Only 24 of 50 rows agree in the old output. The actual display
+        # shows the entire window, then a cover, a duplicate and a move.
+        stale = paste(self.screen, (80, 26, bytes(80 * 26 * 3)), 113, 71)
+        twice = paste(self.screen, self.window, 5, 5)
+        moved = paste((320, 200, bytes(320 * 200 * 3)), self.window, 24, 85)
+        ctx = object.__new__(DriverContext)
+        ctx.profile = {'session': 'wayland', 'at_spi': {'available': True},
+                       'compositor': {'kind': 'toplevel-pixels'}}
+        ctx._current_window, ctx._deadline = 'history', float('inf')
+        ctx.note, ctx._observed = Mock(), Mock()
+        ctx.target = Mock(physical=False)
+        ctx.target.display_image.side_effect = [Image.frombytes('RGB', screen[:2], screen[2])
+                                                for screen in (self.screen, stale, twice, moved)]
+        window = dict(id='owned', title='put.gd', wm_class='putgd-ui')
+        def geometry(name, query, source, timeout):
+            placement = probe.WaylandPlacement(query['compositor'])
+            placement._windows = [window]
+            placement.MAP_SETTLE = 0
+            try:
+                frame = placement.toplevel(42, 'put.gd', [0, 0, 80, 50])['frame']
+            except RuntimeError as error:
+                return {'ok': False, 'error': 'RuntimeError: Wayland window cannot be placed on the desktop: put.gd: '+str(error)}
+            return {'ok': True, 'result': dict(zip(('x', 'y', 'width', 'height'), frame))}
+        ctx.target.probe = geometry
+        with patch.object(probe, 'app_id_names', return_value=True), \
+             patch.object(probe, 'grim', side_effect=lambda wid=None: self.window if wid else stale):
+            self.assertEqual(ctx.geometry('history')['x'], 113)
+            with self.assertRaisesRegex(RecipeBlocked, 'not found.*0.48'):
+                ctx.geometry('history')
+            with self.assertRaisesRegex(RecipeBlocked, 'ambiguous'):
+                ctx.geometry('history')
+            self.assertEqual(ctx.geometry('history')['x'], 24)
+            self.assertEqual(ctx.target.display_image.call_count, 4)
+            ctx._history_display = False
+            with patch.object(probe, 'grim', side_effect=lambda wid=None: self.window if wid else twice):
+                with self.assertRaisesRegex(RecipeBlocked, 'ambiguous'):
+                    ctx.geometry('history')
+            self.assertEqual(ctx.target.display_image.call_count, 4)
+
+    def test_history_placement_does_not_authorize_a_covered_point(self):
+        import base64
+        import zlib
+        target = dict(window_id='owned', name='put.gd', x=113, y=47, width=80, height=50)
+        window = dict(id='owned', title='put.gd', wm_class='putgd-ui')
+        covered = paste(self.screen, (16, 16, bytes(16 * 16 * 3)), 142, 62)
+        display = dict(size=[320, 200], rect=[0, 0, 320, 200],
+                       rgb=base64.b64encode(zlib.compress(covered[2])).decode())
+        self.assertEqual(probe.locate_pixels(self.window, covered)['rect'], [113, 47, 80, 50])
+        with patch.object(probe, 'grim', return_value=self.window), \
+             patch.object(probe, 'toplevel_pixel_windows', return_value={'windows': [window]}):
+            def hit(point):
+                return probe.toplevel_pixels_foreground({}, target, point, attempts=1, display=display)['ok']
+            self.assertFalse(hit((150, 70)))
+            self.assertTrue(hit((180, 70)))
+
     def test_a_cursor_at_the_point_is_not_a_cover(self):
         rect = [113, 47, 80, 50]
         self.assertTrue(probe.pixels_at(self.window, self.screen, rect, (150, 70)))
