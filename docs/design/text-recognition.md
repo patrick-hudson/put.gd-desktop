@@ -2615,16 +2615,12 @@ availability together. The generic Wayland data-control adapter has no region ca
 `text` unavailable with `region`, and the other sources work. The selector's visible hint is the
 generic one for every action. It does not say "Copies text".
 
-**GNOME's extension version.** `text` joins the extension's hotkey list, so the packaged
-extension is version 23. As with every extension update, a session that still has version 22
-loaded must log out and in once. Until then `GnomeAdapter` refuses region preparation with the
-existing "log out once" step (`helper_outdated`), so Copy text from a region reports it, as
-Capture region and region recording do, and the `text` hotkey reads `helper_outdated` and is not
-counted as a failed restore of a saved hotkey. Recording a hotkey for any action still works with
-version 22 loaded. With version 22 loaded, `text.recognize` from `window`, `monitor`, `desktop`,
-`clipboard`, `file` and `history`, the editor tools and History's actions still work, because they
-need nothing new from the extension. Every existing gate keeps its version rule. Scrolling capture
-stays available from version 22.
+**GNOME's extension version.** The `text` hotkey needs extension 23. Region
+selection uses the same [compatibility check](../desktops/gnome.md) as Capture
+region. A session running version 25 can use both after installing version 28.
+On version 22, region selection and the assigned text hotkey report
+`helper_outdated`. Other sources, editor tools and History keep working. A
+saved hotkey the extension cannot bind does not count as a failed restore.
 
 ## Where the controls are
 

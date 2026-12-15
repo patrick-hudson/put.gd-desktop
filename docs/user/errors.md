@@ -202,14 +202,14 @@ for a source of text recognition means it holds no PNG, JPEG or clipboard image,
 
 ## GNOME 50 setup states
 
-If GNOME 50 setup reports `login_required`, log out and back in once. Any other
+For first-time GNOME setup, follow the login prompt. Each
 state below has its own step. These states report what's missing
 (`result.source.helper.setup` in `putgd-cli capabilities`, `desktop.setup`, the MCP
-helper). Capture errors use the code in the second column.
+helper). An older connected extension can still provide compatible actions. An action that needs the staged update reports `helper_outdated` with its recovery step.
 
 | State | Code | What to do |
 |---|---|---|
-| `login_required` | `gnome_login_required` (`gnome_extension_updated` after an update) | Log out and back in once |
+| `login_required` | `gnome_login_required` (`gnome_extension_updated` after an update) | Log out and back in once for first-time setup. After an update, you can wait until your next login unless you need a new feature now |
 | `user_extensions_disabled` | `gnome_user_extensions_off` | Turn on **Extensions** in the Extensions app; put.gd's extension starts with them |
 | `disabled_by_user` | `gnome_extension_disabled` | Turn the put.gd extension on again in the Extensions app |
 | `foreign_user_copy` | `gnome_foreign_extension` | A copy put.gd didn't install is in your user extensions folder (by default `~/.local/share/gnome-shell/extensions/putgd@put.gd`). Remove it, start put.gd again, then log out and back in once, or turn that copy on yourself in the Extensions app |
@@ -220,7 +220,7 @@ helper). Capture errors use the code in the second column.
 | `not_installed` | `gnome_extension_missing` | Reinstall the put.gd package |
 | `extension_blocked` | `gnome_extension_blocked` | Per-user extensions are off on this system; use the DEB or RPM |
 | `extension_error` | `gnome_extension_error` | GNOME Shell couldn't start the extension; the message gives its reason |
-| `system_copy_outdated` | `gnome_system_extension_outdated` | Update the put.gd package to match this AppImage |
+| `system_copy_outdated` | `gnome_system_extension_outdated` | Update the system package that provides the put.gd extension |
 
 Unknown publication/deletion, failed local save and successful remote upload are
 independent states. Cancelling a job cannot promise rollback after a network mutation
