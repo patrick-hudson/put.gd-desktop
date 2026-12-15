@@ -25,6 +25,7 @@ import urllib.request
 import urllib.error
 from urllib.parse import urlencode, urlsplit
 
+import appimage_gst
 from audit_native import sha256
 
 RECEIPT_NAME = 'appimage-complete-source.json'
@@ -355,6 +356,9 @@ def build(receipt_path, output, timestamp, cache, runtime_lock, *, git=git_sourc
                 distro_entries.add(entry)
                 cached = cache / 'ubuntu' / entry
                 download = distro_download(cached, source['sourcePackage'], source['sourceVersion'], apt)
+                if source['sourcePackage'] == 'gst-plugins-bad1.0':
+                    for filename, digest in appimage_gst.INPUTS.items():
+                        appimage_gst.check(cached / 'files' / filename, digest)
                 for path in (cached / 'files').iterdir():
                     shutil.copyfile(path, target / path.name)
                 sources.append({**item, 'sourceKey': key, 'directory': name, 'download': download})
@@ -378,6 +382,8 @@ def build(receipt_path, output, timestamp, cache, runtime_lock, *, git=git_sourc
         # release commit; never scrape arbitrary worktree files or payloads.
         recipes = ['tools/releases/provision-appimage.py', 'tools/releases/provision-ort.py',
                    'tools/releases/build-appimage.sh',
+                   'tools/releases/appimage_gst.py', 'tools/releases/http_retry.py',
+                   'packaging/appimage/gst-plugins-bad-CVE-2025-3887.patch',
                    'packaging/appimage/tools.lock.json', 'packaging/appimage/media.json',
                    'packaging/appimage/components.json', 'packaging/appimage/BSD-3-Clause.txt',
                    'cmake/dependency-lock.json']
