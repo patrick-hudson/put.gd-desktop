@@ -295,7 +295,7 @@ def search(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('history.categories', needs=('history_rows',))
+@recipe('history.categories', needs=('standard-layout','history_rows'))
 def categories(ctx):
     _open(ctx)
     _frame(ctx, 'before')
@@ -1235,7 +1235,7 @@ def quit_application(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('shell.output-summary', needs=('settings-action-routes',), timeout=240)
+@recipe('shell.output-summary', needs=('standard-layout','settings-action-routes'), timeout=240)
 def output_summary(ctx):
     routes = ctx.fixture('settings-action-routes')
     routes.add('clipboard', routes.profile_ids[1])

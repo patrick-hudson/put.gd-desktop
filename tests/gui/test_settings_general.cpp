@@ -298,6 +298,16 @@ private slots:
    QCOMPARE(Theme::silver(),started);
    QVERIFY(!validateUiState({{"schemaVersion",1},{"settings",window.settings()->saveViewState()}}));
   }
+  // Reverse the choice while the first save is still queued at the resident.
+  fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="settings.save";};
+  QTest::keyClick(toggle,Qt::Key_Space);
+  PUTGD_TRY_COMPARE(fixture.client.held.size(),1);
+  QTest::keyClick(toggle,Qt::Key_Space);
+  QVERIFY(fixture.client.release());
+  PUTGD_TRY_COMPARE(fixture.client.held.size(),1);
+  QCOMPARE(service.document()["preferences"].toObject()["silverUi"],QJsonValue(false));
+  QVERIFY(fixture.client.release());
+  PUTGD_TRY_COMPARE(service.document()["preferences"].toObject()["silverUi"],QJsonValue(true));
  }
  // History retention's Forever choice is known by the state the choice leaves, never by the words in the field.
  void retentionForeverFollowsTheChoiceNotItsWords(){

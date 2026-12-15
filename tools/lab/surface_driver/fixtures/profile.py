@@ -44,7 +44,7 @@ if not FIRST:
         raise RecipeBlocked('cannot seed new private app profile')
 
 
-def app_profile(scope, *, first_launch=False):
+def app_profile(scope, *, first_launch=False, standard_layout=False):
     scope.initialize()
     ctx=scope.ctx
     current=ctx.call('settings.get')
@@ -71,7 +71,10 @@ def app_profile(scope, *, first_launch=False):
     scope.python('from pathlib import Path\n'+
                  '\n'.join('Path('+repr(scope.root+'/'+name)+').mkdir(mode=0o700,exist_ok=True)' for name in ('data','out','working')))
     # The accepted file now exists, so this restart closes first-launch Settings.
-    scope.restart({'XDG_DATA_HOME':scope.root+'/data','PUTGD_RECORD_KEEP_WORKING':scope.root+'/working'},
+    environment = {'XDG_DATA_HOME':scope.root+'/data','PUTGD_RECORD_KEEP_WORKING':scope.root+'/working'}
+    if standard_layout:
+        environment['PUTGD_SILVER'] = '0'
+    scope.restart(environment,
                   before=(lambda:scope.python('from pathlib import Path\nPath('+repr(expected)+').unlink()')) if first_launch else None)
     scope.python('from pathlib import Path\n'+
                  '\n'.join('Path('+repr(scope.root+'/'+name)+').mkdir(mode=0o700,exist_ok=True)' for name in ('out','working')))

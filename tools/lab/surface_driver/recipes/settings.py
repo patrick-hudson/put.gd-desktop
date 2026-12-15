@@ -259,7 +259,7 @@ def navigation(ctx):
 
 @recipe('settings.theme')
 def appearance(ctx):
-    opened(ctx, 0)
+    opened(ctx, 0, fixture='standard-layout')
     original = get(ctx)['document']['preferences'].get('appearance', {}).get('theme', 'system')
     frame(ctx, 'before', 0)
     try:
