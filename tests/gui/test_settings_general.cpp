@@ -286,17 +286,28 @@ private slots:
   window.settings()->showPage("Advanced");
   auto* toggle=window.findChild<QCheckBox*>("silverUi");
   QVERIFY(toggle);PUTGD_TRY_VERIFY(toggle->isVisible());
-  QVERIFY(!toggle->isChecked());
+  QVERIFY(toggle->isChecked());
   auto* hint=window.findChild<QLabel*>("silverUiHint");
   QVERIFY(hint&&hint->isVisible()&&!hint->text().isEmpty());
-  for(bool enabled:{true,false}){
+  for(bool enabled:{false,true}){
    QTest::keyClick(toggle,Qt::Key_Space);
    PUTGD_TRY_COMPARE(service.snapshot().silverUi,enabled);
    SettingsService reopened(path,validate);
    QCOMPARE(reopened.snapshot().silverUi,enabled);
+   QCOMPARE(reopened.document()["preferences"].toObject()["silverUi"],QJsonValue(enabled));
    QCOMPARE(Theme::silver(),started);
    QVERIFY(!validateUiState({{"schemaVersion",1},{"settings",window.settings()->saveViewState()}}));
   }
+  // Reverse the choice while the first save is still queued at the resident.
+  fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="settings.save";};
+  QTest::keyClick(toggle,Qt::Key_Space);
+  PUTGD_TRY_COMPARE(fixture.client.held.size(),1);
+  QTest::keyClick(toggle,Qt::Key_Space);
+  QVERIFY(fixture.client.release());
+  PUTGD_TRY_COMPARE(fixture.client.held.size(),1);
+  QCOMPARE(service.document()["preferences"].toObject()["silverUi"],QJsonValue(false));
+  QVERIFY(fixture.client.release());
+  PUTGD_TRY_COMPARE(service.document()["preferences"].toObject()["silverUi"],QJsonValue(true));
  }
  // History retention's Forever choice is known by the state the choice leaves, never by the words in the field.
  void retentionForeverFollowsTheChoiceNotItsWords(){

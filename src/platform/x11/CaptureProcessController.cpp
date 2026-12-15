@@ -4,6 +4,7 @@
 #include "CaptureCursorPolicy.h"
 #include "X11NativeSnapshot.h"
 #include "core/BuildInfo.h"
+#include "core/SilverUi.h"
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -100,7 +101,9 @@ CaptureProcessController::Ticket CaptureProcessController::prepare(const QJsonOb
  path_=directory_->filePath("result.png");const int fd=::open(QFile::encodeName(path_).constData(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600);struct stat s{};
  if(fd<0||::fstat(fd,&s)||!privateRegular(s)){if(fd>=0)::close(fd);fail(unavailable("capture_io","private_file"));return ticket;}::close(fd);device_=QString::number(qulonglong(s.st_dev));inode_=QString::number(qulonglong(s.st_ino));
  if(!artifact_.acquire(path_,device_,inode_)){fail(unavailable("capture_io","artifact_lease"));return ticket;}
- auto* child=new QProcess(this);process_=child;child->setProcessChannelMode(QProcess::SeparateChannels);child->setReadChannel(QProcess::StandardOutput);control_=new CaptureControl(*child,child);
+ auto* child=new QProcess(this);process_=child;
+ child->setProcessEnvironment(silverui::helperEnvironment());
+ child->setProcessChannelMode(QProcess::SeparateChannels);child->setReadChannel(QProcess::StandardOutput);control_=new CaptureControl(*child,child);
  const auto epoch=generation_;
  connect(child,&QProcess::readyReadStandardError,this,[this,child,epoch]{const auto bytes=child->readAllStandardError();if(process_==child&&generation_==epoch)output_.append(bytes);});
  connect(control_,&CaptureControl::frame,this,[this,child,epoch](const QString& type,const QJsonObject& payload){if(process_==child&&generation_==epoch)receive(type,payload);});

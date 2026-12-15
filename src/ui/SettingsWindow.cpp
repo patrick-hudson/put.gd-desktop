@@ -3042,7 +3042,6 @@ QJsonObject SettingsWindow::candidate() const {
  if(preferences.contains("recordingMicrophoneDevice")||!recordingMicrophone_->currentData().toString().isEmpty())preferences["recordingMicrophoneDevice"]=recordingMicrophone_->currentData().toString();
  if(preferences.contains("recordingClickHighlights")||recordingClicks_->isChecked())preferences["recordingClickHighlights"]=recordingClicks_->isChecked();
  if(preferences.contains("annotationDefaults")||!annotations_->profiles().isEmpty())preferences["annotationDefaults"]=annotations_->profiles();
- if(preferences.contains("silverUi")||silverUi_->isChecked())preferences["silverUi"]=silverUi_->isChecked();
  if(preferences.contains("unhingedMode")||unhinged_->isChecked())preferences["unhingedMode"]=unhinged_->isChecked();
  // An untouched config keeps no appearance object; it reads as "system".
  if(preferences.contains("appearance")||appearance_->currentData()!="system"){auto appearance=preferences["appearance"].toObject();appearance["theme"]=appearance_->currentData().toString();preferences["appearance"]=appearance;}
@@ -3592,6 +3591,13 @@ void SettingsWindow::queueEdit(QWidget* control,QString path){
  if(loading_||resetting_||!typingPause_)return;
  if(path.isEmpty())path=control->property("configPath").toString();
  if(path.isEmpty())return;
+ // Keep an untouched layout absent, but record both choices even when the
+ // user switches back to Silver before the first save has finished.
+ if(control==silverUi_){
+  auto preferences=draft_["preferences"].toObject();
+  preferences["silverUi"]=silverUi_->isChecked();
+  draft_["preferences"]=preferences;
+ }
  if(control&&control==typingControl_){typingPause_->stop();typingControl_=nullptr;}
  if(path.startsWith("/actions/")&&!path.endsWith("/shortcut")){
   const auto action=path.split('/')[2];if(useCaptureDefault_.contains(action)){const QSignalBlocker block(useCaptureDefault_[action]);useCaptureDefault_[action]->setChecked(false);queueCaptureEdit(control);return;}

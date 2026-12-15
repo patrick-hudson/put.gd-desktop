@@ -1,6 +1,9 @@
 #include "platform/wayland/RegionProcess.h"
 #include "platform/wayland/CaptureCompose.h"
 #include "platform/wayland/RegionProtocol.h"
+#include "core/SilverUi.h"
+#include <QScopedValueRollback>
+#include <QScopeGuard>
 #include <QCoreApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -37,6 +40,7 @@ int fixture(const QString& mode) {
   std::cout<<bytes.constData()<<'\n'<<std::flush;
  };
  auto envelope=[&]{return QJsonObject{{"nonce",nonce},{"generation",generation}};};
+ if(mode=="standard" && qgetenv("PUTGD_SILVER")!="0") return 4;
  if(mode=="appearance-light" && first["appearance"]["scheme"]!="light") return 4;
  if(mode=="early-eof") return 0;
  if(mode=="malformed") { std::cout<<"{broken-frame}\n"<<std::flush;std::this_thread::sleep_for(std::chrono::seconds(10));return 0; }
@@ -87,6 +91,19 @@ int fixture(const QString& mode) {
 class WaylandRegionControlTest:public QObject {
  Q_OBJECT
 private slots:
+ void standardLayoutReachesColdAndPrestartedHelpers() {
+  QScopedValueRollback<bool> standard(silverui::enabled,false);
+  qputenv("PUTGD_TEST_KDE_REGION_HELPER","standard");
+  const auto cleanup=qScopeGuard([]{qunsetenv("PUTGD_TEST_KDE_REGION_HELPER");});
+  for(bool warm:{false,true}){
+   WaylandRegionProcess process(QCoreApplication::applicationFilePath());
+   if(warm)process.prestart();
+   bool done=false;Error failure;
+   process.start(frames(),[&](QRectF,Error error){failure=error;done=true;});
+   PUTGD_TRY_VERIFY(done);
+   QVERIFY2(!failure,qPrintable(failure.code));
+  }
+ }
  void invalidLayoutIsRejected() {
   for(int kind=0;kind<5;++kind) {
    auto f=frames();

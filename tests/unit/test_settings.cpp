@@ -187,10 +187,12 @@ private slots:
         }
     }
     // #1937: Unhinged mode is off unless set, and with it off every share is today's.
-    void silverUiIsOptInAndAnExplicitEnvironmentWins() {
+    void silverUiIsOnByDefaultAndAnExplicitEnvironmentWins() {
         auto doc=putgd::Settings::developmentTemplate();
         const auto validator=[](const QString&,const QJsonObject&){return putgd::Error{};};
-        QVERIFY(!putgd::Settings::fromValidated(doc).silverUi);
+        QVERIFY(putgd::Settings{}.silverUi);
+        QVERIFY(!doc["preferences"].toObject().contains("silverUi"));
+        QVERIFY(putgd::Settings::fromValidated(doc).silverUi);
         auto preferences=doc["preferences"].toObject();
         for(bool choice:{true,false}){
             preferences["silverUi"]=choice;

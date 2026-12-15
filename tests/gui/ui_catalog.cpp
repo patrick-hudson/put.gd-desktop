@@ -9,6 +9,7 @@
 #include "ui/TrayController.h"
 #include "ui/TrayMenu.h"
 #include "core/CommandText.h"
+#include "core/SilverUi.h"
 #include <QAccessible>
 #include <QProcess>
 #include <QFileDialog>
@@ -466,7 +467,10 @@ QImage syntheticCapture(int index){
  p.setPen(c.textSecondary);p.drawText(QRect(61,355,800,24),"Latest activity");for(int row=0;row<4;++row){int y=402+row*34;p.setPen(QPen(c.border));p.drawLine(61,y+22,888,y+22);p.setPen(row==0?c.accent:c.textSecondary);p.drawText(QRect(68,y-2,580,24),QStringList{"Review capture ready to share","Notes and reference files","Updated component library","Final checks complete"}.at((row+index)%4));p.setPen(c.textMuted);p.drawText(QRect(750,y-2,130,24),Qt::AlignRight,"Just now");}return image;
 }
 QJsonObject catalogConfig(const QString& root){
- auto doc=Settings::developmentTemplate();auto s3=doc["profiles"].toArray().first().toObject();s3["id"]="synthetic-archive";s3["label"]="Project archive";auto s=s3["settings"].toObject();s["bucket"]="design-captures";s["region"]="us-east-1";s["endpoint"]="https://s3.us-east-1.amazonaws.com";s["objectPrefix"]="screenshots/";s["aclMode"]="omit";s["publicUrlBase"]="https://captures.example.invalid";s3["settings"]=s;s3["credentials"]=QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}};
+ // The catalog measures the standard command band and History sidebar.
+ auto doc=Settings::developmentTemplate();
+ auto prefs=doc["preferences"].toObject();prefs["silverUi"]=Theme::silver();doc["preferences"]=prefs;
+ auto s3=doc["profiles"].toArray().first().toObject();s3["id"]="synthetic-archive";s3["label"]="Project archive";auto s=s3["settings"].toObject();s["bucket"]="design-captures";s["region"]="us-east-1";s["endpoint"]="https://s3.us-east-1.amazonaws.com";s["objectPrefix"]="screenshots/";s["aclMode"]="omit";s["publicUrlBase"]="https://captures.example.invalid";s3["settings"]=s;s3["credentials"]=QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}};
  QJsonObject proton{{"id","synthetic-proton"},{"label","Proton Drive"},{"provider","proton-drive"},{"settings",QJsonObject{{"accountRootUid","synthetic-root"},{"folderUid","synthetic-folder"},{"folderName","put.gd"},{"shareByDefault",true},{"linkExpirationDays",0},{"sharePasswordReference",QJsonValue::Null},{"requestTimeoutMs",120000}}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};doc["profiles"]=QJsonArray{proton,s3};auto actions=doc["actions"].toObject();int index=1;for(const auto& name:Settings::actionNames()){auto a=actions[name].toObject();a["profileId"]="synthetic-proton";a["shortcut"]="Ctrl+"+QString::number(index++);actions[name]=a;}doc["actions"]=actions;auto archive=doc["archive"].toObject();archive["root"]=root+"/local-copies";archive["keepUploads"]=true;doc["archive"]=archive;auto limits=doc["limits"].toObject();limits["concurrentUploads"]=2;doc["limits"]=limits;return doc;
 }
 // The native (dbusmenu) tray menu as text, one state after another: what a
@@ -609,6 +613,7 @@ int main(int argc,char** argv){
   QStringList shards;for(int i=3;i<argc;++i)shards.append(QString::fromLocal8Bit(argv[i]));
   return mergeShards(QString::fromLocal8Bit(argv[2]),shards);
  }
+ silverui::initialize(false);
  QApplication app(argc,argv);app.setApplicationName("putgd-ui-catalog");
  // Settings renders the resident's disk reserve. Keep both disk inputs synthetic,
  // just like the catalog's clock and build identity, regardless of the CI volume.

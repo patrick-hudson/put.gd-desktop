@@ -16,6 +16,7 @@ def blocked(reason, issue):
 
 FACTORIES={
     'app-profile':profile.app_profile,
+    'standard-layout':lambda scope:scope.ctx.fixture('app-profile',standard_layout=True),
     'profile':lambda scope,**options:scope.ctx.fixture('app-profile',**options),
     'image':images.image,
     'fake-keyring':destinations.fake_keyring,

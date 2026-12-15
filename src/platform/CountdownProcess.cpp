@@ -1,5 +1,6 @@
 #include "CountdownProcess.h"
 #include "core/BuildInfo.h"
+#include "core/SilverUi.h"
 #include "SessionLock.h"
 #include <QCoreApplication>
 #include <QFileInfo>
@@ -23,6 +24,7 @@ void CountdownProcess::start(int seconds,const QJsonObject& appearance,std::func
  if(!QFileInfo(helper_).isExecutable()){reply(unavailable("helper_missing"));return;}
  reply_=std::move(reply);cancelling_=false;
  auto* child=new QProcess(this);process_=child;
+ child->setProcessEnvironment(silverui::helperEnvironment());
  child->setProcessChannelMode(QProcess::ForwardedErrorChannel);child->setStandardInputFile(QProcess::nullDevice());child->setStandardOutputFile(QProcess::nullDevice());
  connect(child,&QProcess::errorOccurred,this,[this,child](QProcess::ProcessError error){if(process_==child&&error==QProcess::FailedToStart)finish(unavailable("start"));});
  connect(child,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this,child](int code,QProcess::ExitStatus status){

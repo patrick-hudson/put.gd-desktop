@@ -4,6 +4,7 @@
 #include "RegionProcess.h"
 #include "platform/SessionLock.h"
 #include "core/BuildInfo.h"
+#include "core/SilverUi.h"
 #include <QCoreApplication>
 #include <QJsonDocument>
 #include <QPointer>
@@ -86,6 +87,7 @@ void WaylandRegionProcess::start(const QList<CaptureFrame>& frames,std::function
  } else {
   dropPrestarted();
   child=new QProcess(this);
+  child->setProcessEnvironment(silverui::helperEnvironment());
   child->setProcessChannelMode(QProcess::SeparateChannels); child->setReadChannel(QProcess::StandardOutput);
  }
  const bool launched=child->state()!=QProcess::NotRunning;
@@ -136,6 +138,7 @@ void WaylandRegionProcess::start(const QList<CaptureFrame>& frames,std::function
 void WaylandRegionProcess::prestart() {
  if(closing_ || busy() || cleanupRequired_ || prestarted_) return;
  auto* child=new QProcess(this); prestarted_=child; prestartedRunning_=false;
+ child->setProcessEnvironment(silverui::helperEnvironment());
  child->setProcessChannelMode(QProcess::SeparateChannels); child->setReadChannel(QProcess::StandardOutput);
  connect(child,&QProcess::started,this,[this,child]{ if(prestarted_==child) prestartedRunning_=true; });
  // Gone before anything took it over: forget it, and a selection starts its own.
