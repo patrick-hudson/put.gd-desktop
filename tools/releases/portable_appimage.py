@@ -16,6 +16,7 @@ from audit_native import sha256 as digest, audit_ocr_dependencies, OCR_LIBRARIES
 from audit_proton import audit_proton
 import appimage_notices
 import appimage_update
+from debug_symbols import build_id
 import http_retry
 from release_identity import parse_tag
 
@@ -28,7 +29,7 @@ WINDOW_ICON = "usr/share/icons/hicolor/scalable/apps/putgd.svg"
 FFMPEG_LIBRARIES = ("libavcodec", "libavformat", "libavfilter", "libavutil", "libswscale", "libswresample")
 SECRET_SERVICE_LIBRARIES = ("libsecret-", "libglib-", "libgio-", "libgobject-", "libgmodule-", "libgthread-")
 # One ownership policy for every helper, including empty-environment OCR probes.
-BUNDLED_DEPENDENCY_PREFIXES = ("libQt6", "libaws", "libs2n", "libqt6keychain", "libLayerShellQt", "libgst", "libxcb-xtest", *FFMPEG_LIBRARIES, *OCR_LIBRARIES, *OCR_DLOPEN_LIBRARIES, *SECRET_SERVICE_LIBRARIES)
+BUNDLED_DEPENDENCY_PREFIXES = ("libQt6", "libaws", "libs2n", "libqt6keychain", "libLayerShellQt", "libgst", "libxcb-xtest", "libdbus-1.so.", *FFMPEG_LIBRARIES, *OCR_LIBRARIES, *OCR_DLOPEN_LIBRARIES, *SECRET_SERVICE_LIBRARIES)
 OCR_NONMINIMAL_LIBRARIES = re.compile(r"^lib(?:curl|ssl|crypto|archive|gomp|omp|png|jpeg|tiff|webp|gif|openjp|zint)")
 # The scrolling capture's wheel steps on X11 (#1376). A host need not have it.
 SCROLL_INPUT_LIBRARY = "libxcb-xtest.so.0"
@@ -69,6 +70,23 @@ def tools(directory: Path) -> tuple[dict, dict[str, Path]]:
     path.chmod(0o755)
     result["zsyncmake"] = path.resolve()
     return lock, result
+
+
+def audit_libdbus(path: Path, source: Path, package: str) -> None:
+    """Reject stale Noble builders and copies that don't match the package named in the SBOM."""
+    if package != "libdbus-1-3":
+        raise ValueError("Unexpected libdbus owner: " + package)
+    version, source_package, source_version = appimage_notices.dpkg_fields(package)
+    # USN-9728-1 (CVE-2026-143951). Allow later Ubuntu security updates.
+    minimum = "1.14.10-4ubuntu4.2"
+    if source_package != "dbus" or any(
+            subprocess.run(["dpkg", "--compare-versions", value, "ge", minimum]).returncode
+            for value in (version, source_version)):
+        raise ValueError(f"AppImage requires {package} and dbus source >= {minimum}, "
+                         f"got {version} ({source_package} {source_version})")
+    # linuxdeploy may rewrite RPATH, so compare GNU build IDs, not file hashes.
+    if build_id(path) != build_id(source):
+        raise ValueError(f"Bundled {path.name} does not match {package} {version}")
 
 
 def system_library_licenses(appdir: Path, claimed: set[str],
@@ -122,6 +140,8 @@ def system_library_licenses(appdir: Path, claimed: set[str],
         if owner is None:
             raise ValueError("Cannot identify distro license for: " + str(source))
         package = owner.split(":", 1)[0]
+        if path.name.startswith("libdbus-1.so."):
+            audit_libdbus(path, source, package)
         packages.setdefault(package, []).append(str(path.relative_to(appdir)))
         if len(packages[package]) > 1:
             continue

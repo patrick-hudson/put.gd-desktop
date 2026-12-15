@@ -274,8 +274,26 @@ class DeploymentRejectionTest(unittest.TestCase):
             portable.audit_media(self.app, media, json.dumps(good))
 
 
-    def test_host_qt_or_aws_dependency_is_rejected(self):
-        for library in ("libQt6Core.so.6", "libaws-cpp-sdk-core.so"):
+    @unittest.skipUnless(shutil.which("dpkg"), "Ubuntu version comparisons require dpkg")
+    def test_libdbus_must_match_a_fixed_ubuntu_package(self):
+        def check(version, source_version, ids=("abc", "abc"), owner="libdbus-1-3"):
+            with patch.object(portable.appimage_notices, "dpkg_fields", return_value=[version, "dbus", source_version]), \
+                    patch.object(portable, "build_id", side_effect=ids):
+                portable.audit_libdbus(Path("libdbus-1.so.3"), Path("/usr/lib/libdbus-1.so.3"), owner)
+
+        old, fixed, later = ("1.14.10-4ubuntu4." + n for n in ("1", "2", "10"))
+        check(fixed, fixed)
+        check(later, later)
+        for binary, source in ((old, old), (old, fixed), (fixed, old)):
+            with self.subTest(binary=binary, source=source), self.assertRaisesRegex(ValueError, "requires"):
+                check(binary, source)
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            check(fixed, fixed, ("abc", "def"))
+        with self.assertRaisesRegex(ValueError, "owner"):
+            check(fixed, fixed, owner="another-package")
+
+    def test_host_qt_aws_or_dbus_dependency_is_rejected(self):
+        for library in ("libQt6Core.so.6", "libaws-cpp-sdk-core.so", "libdbus-1.so.3"):
             with self.subTest(library=library), self.assertRaisesRegex(ValueError, "outside AppDir"):
                 self.run_audit(dependencies=library + " => /usr/lib/" + library + " (0x1234)\n")
 
