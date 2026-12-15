@@ -364,7 +364,7 @@ and a split that holds while a section opens and across a resize.
 
 ### Silver
 
-The [optional Silver layout](appearance.md#silver-layout) puts navigation and
+The [default Silver layout](appearance.md#silver-layout) puts navigation and
 the most frequent actions in the header. The main capture button shows its
 output beneath the action name. It defaults to **Capture region**. Its arrow
 opens the other capture choices, output and delay. Leave extra space between
@@ -379,7 +379,7 @@ the commands move to a second row. The window controls stay with navigation.
 The header replaces the command and status bands. Brief feedback floats over
 the work area and leaves the layout still.
 
-### Default layout
+### Standard layout
 
 The main header has the application menu and name on the left, one centered
 History–Destinations–Settings segmented control, and window controls on the
@@ -604,7 +604,7 @@ Other files includes clipboard text and arbitrary files; its aggregate filter
 uses the new `history.list` category value `text+other`, matching stored `text`
 and `other` rows. All other category values, including `files`, retain exact
 matching; no stored category is renamed. Item, Output and Created
-describe list columns. In the default layout, Capture output in the sidebar describes saved routing for
+describe list columns. In the standard layout, Capture output in the sidebar describes saved routing for
 future captures. It is not a destination filter or an active-transfer indicator.
 
 Retain list and gallery views, search, filters, paging, multi-selection,
