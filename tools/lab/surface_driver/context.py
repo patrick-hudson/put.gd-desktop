@@ -153,7 +153,7 @@ class DriverContext(Context):
                 raise RecipeFailed('timeout: '+what)
             time.sleep(min(interval,max(0,deadline-time.monotonic())))
 
-    def _probe(self, name, query):
+    def _probe(self, name, query, *, history_display=False):
         self._check_time()
         compositor = self.profile.get('compositor')
         if compositor and self.profile.get('session') == 'wayland' and name in ('accessible','geometry','control','foreground','windows','resize'):
@@ -171,17 +171,15 @@ class DriverContext(Context):
             # The whole request is capped, not only the display crop: send it without the crop (grim).
             self.note('display crop dropped: the '+name+' request would exceed 1 MiB')
             query = {k: v for k, v in query.items() if k != 'display'}
-        if (getattr(self, '_history_display', False) and name in ('geometry', 'control', 'accessible')
-                and self._current_window == 'history' and witness.get('kind') == 'toplevel-pixels'):
+        if history_display and witness.get('kind') == 'toplevel-pixels':
             # One fresh, uncropped display per walk. Never carry pixels into the next probe.
             display = self._display_snapshot()
             if display:
                 candidate = dict(query, compositor=dict(query['compositor'], history_display=display))
                 if len(json.dumps({'probe': name, 'query': candidate}))+1 <= self.PROBE_REQUEST_BYTES:
                     query = candidate
-                    if name == 'geometry' and not self._history_display_noted:
+                    if name == 'geometry':
                         self.note('History geometry requested with full VNC display')
-                        self._history_display_noted = True
                 else:
                     self.note('History display dropped: request would exceed 1 MiB')
         source = Path(__file__).with_name('probe.py').read_text()
@@ -305,6 +303,10 @@ class DriverContext(Context):
                     return None
             result = self.wait(mapped, window + ' owned selector geometry', timeout=30)
         else:
+            # Always let a newly mapped or repainted History settle on grim first.
+            # Only its following control reads inherit the choice of witness.
+            if window == 'history':
+                self._history_display = False
             for attempt in range(3):
                 try:
                     result = self._probe('geometry', query)
@@ -312,17 +314,16 @@ class DriverContext(Context):
                 except RecipeBlocked as error:
                     # labwc can keep old link-row pixels in grim's output even after
                     # MAP_SETTLE. Retry only a miss, never an ambiguous placement.
-                    if (window == 'history' and self._current_window == window and attempt < 2
-                            and not getattr(self, '_history_display', False)
+                    if (window == 'history'
                             and self.profile.get('compositor', {}).get('kind') == 'toplevel-pixels'
                             and not self.target.physical and len(self.profile.get('screens', [])) <= 1
                             and str(error).startswith("geometry: RuntimeError: Wayland window cannot be placed on the desktop: "
                                                       "put.gd: the window's pixels are not found on the outputs (")
                             and '; ' not in str(error)):
-                        self._history_display = True
-                        self._history_display_noted = False
                         self.note('History placement missed on grim; requesting fresh display reads')
-                        continue
+                        result = self._probe('geometry', query, history_display=True)
+                        self._history_display = True
+                        break
                     # An application that answers too slowly for one walk (Firefox while it closes or
                     # loads a page) is asked again shortly; one that stays slow still blocks the read.
                     if attempt == 2 or not any(m in str(error) for m in ('accessibility walk exceeded', 'accessibility walk incomplete')):
@@ -489,6 +490,7 @@ class DriverContext(Context):
             return None
         data = zlib.compress(image.crop((rect[0], rect[1], rect[0]+rect[2], rect[1]+rect[3])).tobytes(), 6)
         if len(data) > self.DISPLAY_BYTES:
+            self.note('display snapshot dropped: compressed image exceeds %d bytes; keeping grim' % self.DISPLAY_BYTES)
             return None
         return {'size': [image.width, image.height], 'rect': rect, 'rgb': base64.b64encode(data).decode('ascii')}
 
@@ -510,6 +512,8 @@ class DriverContext(Context):
                     and isinstance(live.get('role'), str) and live['role']):
                 raise RecipeBlocked('profile live_controls entry for '+repr(selector)+' needs a name and a role')
             query.update(selector='text:'+live['name'], role=live['role'], candidates=[])
+        if window == 'history' and self._history_display:
+            return self._probe('control', query, history_display=True)
         return self._probe('control', query)
 
     def click(self, control, window, button='left', offset=None):
@@ -849,6 +853,8 @@ asyncio.run(main())
     def accessible(self,query):
         if not self.profile.get('at_spi',{}).get('available',False):
             raise RecipeBlocked('AT-SPI: '+self.profile.get('at_spi',{}).get('reason','unavailable in this desktop profile'))
+        if self._current_window == 'history' and self._history_display:
+            return self._probe('accessible', query, history_display=True)
         return self._probe('accessible',query)
 
     def start_notifications(self):

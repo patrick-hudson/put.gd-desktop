@@ -1538,8 +1538,8 @@ class WaylandPlacement:
                                % (title, image[0], image[1], width, height))
         # A full guest display, unlike a pointer crop, can establish a unique
         # position. Compare once with this walk's own capture, never a later repaint.
-        display = self.compositor.get('history_display') if title == 'put.gd' else None
-        if display:
+        display = self.compositor.get('history_display')
+        if display and title == 'put.gd' and owned(pid):
             if display['rect'] != [0, 0, *display['size']]:
                 raise RuntimeError('History placement requires the complete display')
             content = place_pixels(self.compositor, title, found[0]['wm_class'], image, display_screen(display))['rect']

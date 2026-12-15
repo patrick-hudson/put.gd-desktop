@@ -256,7 +256,7 @@ class PixelWitness(unittest.TestCase):
         ctx = object.__new__(DriverContext)
         ctx.profile = {'session': 'wayland', 'at_spi': {'available': True},
                        'compositor': {'kind': 'toplevel-pixels'}}
-        ctx._current_window, ctx._deadline = 'history', float('inf')
+        ctx._current_window, ctx._deadline = 'confirmAction', float('inf')
         ctx.note, ctx._observed = Mock(), Mock()
         ctx.target = Mock(physical=False)
         ctx.target.display_image.side_effect = [Image.frombytes('RGB', screen[:2], screen[2])
@@ -272,7 +272,7 @@ class PixelWitness(unittest.TestCase):
                 return {'ok': False, 'error': 'RuntimeError: Wayland window cannot be placed on the desktop: put.gd: '+str(error)}
             return {'ok': True, 'result': dict(zip(('x', 'y', 'width', 'height'), frame))}
         ctx.target.probe = geometry
-        with patch.object(probe, 'app_id_names', return_value=True), \
+        with patch.object(probe, 'owned', return_value=True), patch.object(probe, 'app_id_names', return_value=True), \
              patch.object(probe, 'grim', side_effect=lambda wid=None: self.window if wid else stale):
             self.assertEqual(ctx.geometry('history')['x'], 113)
             with self.assertRaisesRegex(RecipeBlocked, 'not found.*0.48'):
@@ -281,11 +281,23 @@ class PixelWitness(unittest.TestCase):
                 ctx.geometry('history')
             self.assertEqual(ctx.geometry('history')['x'], 24)
             self.assertEqual(ctx.target.display_image.call_count, 4)
-            ctx._history_display = False
+            # A dialog can leave focus on History while another window is requested.
+            ctx._current_window = 'history'
+            with self.assertRaisesRegex(RecipeBlocked, 'not found'):
+                ctx.geometry('settings')
+            # A reopened History must settle normally even after a previous VNC success.
+            with patch.object(probe, 'grim', side_effect=lambda wid=None: self.window if wid else self.screen):
+                self.assertEqual(ctx.geometry('history')['x'], 113)
             with patch.object(probe, 'grim', side_effect=lambda wid=None: self.window if wid else twice):
                 with self.assertRaisesRegex(RecipeBlocked, 'ambiguous'):
                     ctx.geometry('history')
             self.assertEqual(ctx.target.display_image.call_count, 4)
+
+            ctx.target.display_image.side_effect = [Image.frombytes('RGB', self.screen[:2], self.screen[2])]
+            ctx.DISPLAY_BYTES = 1
+            with self.assertRaisesRegex(RecipeBlocked, 'not found'):
+                ctx.geometry('history')
+            self.assertIn('compressed image exceeds', ctx.note.call_args.args[0])
 
     def test_history_placement_does_not_authorize_a_covered_point(self):
         import base64
