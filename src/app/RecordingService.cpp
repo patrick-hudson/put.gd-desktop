@@ -141,7 +141,16 @@ QJsonObject RecordingService::capabilities() const {
         {"maxFileBytes", double(settings.limits.maxFileBytes)}, {"maxMasks", recording::maximumMasks}, {"maxCuts", recording::maximumCuts}};
     result["commands"] = QJsonArray{"windows", "microphones", "prepare", "start", "pause", "resume", "stop", "cancel", "inspect", "select", "raise", "overlay", "audio", "edit", "preview", "review", "saveCopy", "upload"};
     // recording.windows lists the identities a window target takes (KDE, GNOME Wayland).
-    result["windowList"] = windows_ != nullptr;
+    const auto windowError = windows_ ? windows_->windowListError() : Error{};
+    result["windowList"] = windows_ && !windowError;
+    if (windowError) result["windowListError"] = windowError.toJson();
+    // An explicit rectangle does not need interactive selection.
+    if (shell_) {
+        const auto error = shell_->regionError();
+        QJsonObject selection{{"available", !error}};
+        if (error) selection["error"] = error.toJson();
+        result["regionSelection"] = selection;
+    }
     // #1364: whether this desktop can highlight clicks, by which route, and who draws the ring.
     result["clickHighlights"] = clickCapability();
     return result;
@@ -785,9 +794,9 @@ void RecordingService::resolveWindow(quint64 generation) {
         auto& s = *session_;
         if (s.state != RecordingState::Preparing) return;
         if (error) {
-            // An integration loaded before an upgrade must be reloaded (#131); one
-            // that is off or missing leaves the window to the portal's picker.
-            if (error.code == "helper_outdated") { fail(error); return; }
+            // An incompatible window list must not silently change the requested
+            // target. A missing integration still leaves selection to the portal.
+            if (error.code == "helper_outdated" || error.code == "helper_incompatible") { fail(error); return; }
             logging::warning(logRecording(), "Recording a window through the portal picker", {{"operationId", s.op.id}, {"error", error.toJson()}});
             prepareBackend(s.generation);
             return;

@@ -23,7 +23,16 @@ bool fields(const QJsonObject& p,QStringList allowed){for(auto i=p.begin();i!=p.
 ScrollCaptureService::ScrollCaptureService(QString root,Host host,QObject* parent):QObject(parent),root_(std::move(root)),host_(std::move(host)){clock_.start();holdTimer_.setSingleShot(true);connect(&holdTimer_,&QTimer::timeout,this,&ScrollCaptureService::releaseHeld);QDir().mkpath(root_);QFile::setPermissions(root_,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);RecordingService::discardStaging(root_);setBackend(std::make_unique<UnavailableScrollBackend>());}
 ScrollCaptureService::~ScrollCaptureService(){shutdown();}
 void ScrollCaptureService::setBackend(std::unique_ptr<ScrollBackend> backend){if(active())return;backend_=std::move(backend);QPointer<ScrollCaptureService> g(this);backend_->setEventSink([g](QJsonObject e){if(g)QMetaObject::invokeMethod(g,[g,e]{if(g)g->event(e);},Qt::QueuedConnection);});}
-QJsonObject ScrollCaptureService::capabilities()const{auto c=backend_->capabilities();if(c["reason"]=="scroll_not_probed"||c["reason"]=="scroll_probe_pending"||c["reason"]=="scroll_probe_failed")backend_->refreshCapabilities([]{});c["maxHeight"]=host_.settings().scrollCaptureMaxHeight;return c;}
+QJsonObject ScrollCaptureService::capabilities()const{
+ auto c=backend_->capabilities();
+ if(c["reason"]=="scroll_not_probed"||c["reason"]=="scroll_probe_pending"||c["reason"]=="scroll_probe_failed")backend_->refreshCapabilities([]{});
+ if(c["available"].toBool()&&shell_&&!shell_->selectsRegions()){
+  const auto error=shell_->regionError();
+  c["available"]=false;c["reason"]=error.code;c["message"]=error.message;c["error"]=error.toJson();
+ }
+ c["maxHeight"]=host_.settings().scrollCaptureMaxHeight;
+ return c;
+}
 void ScrollCaptureService::update(QString state){
  if(shell_&&view_.contains("rect")&&(state=="capturing"||state=="ready")){
   const QJsonObject frame{{"rect",view_["rect"]},{"kind","region"},{"state",state=="capturing"?"recording":"ready"},{"pid",double(backend_->processId(id_))}};
@@ -61,9 +70,10 @@ void ScrollCaptureService::prepareProbed(QJsonObject p,bool edit,bool autoStart,
  if(active()){reply({"scroll_active",putgd::strings::resident::scroll_capture_service::a_scrolling_capture_is_already(),{{"operationId",id_}}},{});return;}
  const auto snapshot=host_.settings();const auto route=snapshot.actions.value(edit?"edit":"scroll");
  if(!(route.destination=="upload"&&!route.profileId.isEmpty())&&!snapshot.archive.keepUploads){reply({"output_required",putgd::strings::resident::scroll_capture_service::no_output_is_enabled_choose(),{}},{});return;}
- if(!capabilities()["available"].toBool()){reply({"scroll_unavailable",putgd::strings::resident::scroll_capture_service::scrolling_capture_is_unavailable(),{{"reason",capabilities()["reason"]}}},{});return;}
+ const auto backend=backend_->capabilities();
+ if(!backend["available"].toBool()){reply({"scroll_unavailable",putgd::strings::resident::scroll_capture_service::scrolling_capture_is_unavailable(),{{"reason",backend["reason"]}}},{});return;}
  // No selector in this build: no capture, for a caller that names the rectangle either (see probeScroll).
- if(!shell_&&capabilities()["selection"]=="none"){reply({"scroll_unavailable",putgd::strings::resident::scroll_capture_service::desktop_doesnt_have_a_region(),{{"reason","region_unavailable"}}},{});return;}
+ if(!shell_&&backend["selection"]=="none"){reply({"scroll_unavailable",putgd::strings::resident::scroll_capture_service::desktop_doesnt_have_a_region(),{{"reason","region_unavailable"}}},{});return;}
  if(shell_&&!shell_->selectsRegions()){reply(shell_->regionError(),{});return;}
  op_={};op_.action=edit?"edit":"scroll";if(auto e=host_.accept(op_)){reply(e,{});return;}
  // A command an earlier session's hold still keeps back is answered now: its session has ended.
