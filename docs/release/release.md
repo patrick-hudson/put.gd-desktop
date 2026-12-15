@@ -364,8 +364,8 @@ These are hard dependencies of every package, because one complete package is th
   No binary — including `putgd-ocr` — has a `DT_NEEDED` dependency on `libonnxruntime`, and every package
   installs `/usr/share/doc/putgd/onnxruntime-LICENSE`. Debian 13 recommends `libonnxruntime1.21`, Ubuntu 26.04
   recommends `libonnxruntime1.23`, Fedora 44/45 recommends `onnxruntime`, and Arch/AUR lists `onnxruntime-cpu`
-  in `optdepends`. Because Ubuntu 24.04 has no distro package, CI builds pinned CPU-only ONNX Runtime `1.23.2`
-  (`cmake/dependency-lock.json`, commit `6fb9b818bd07257db3ae988adee1c101c2f4f5f0`, provisioned by
+  in `optdepends`. Because Ubuntu 24.04 has no distro package, CI builds pinned CPU-only ONNX Runtime `1.32.0`
+  (`cmake/dependency-lock.json`, commit `fab30a46491a40f5e4c968b80e8a59acbbb91b53`, provisioned by
   `tools/releases/provision-ort.py`) and bundles `libonnxruntime.so.1` privately in the Ubuntu 24.04/Mint 22.3
   DEB (`PUTGD_BUNDLE_ORT=ON`, installed under `${CMAKE_INSTALL_LIBDIR}/putgd/libonnxruntime.so.1` with
   `/usr/share/doc/putgd/onnxruntime-ThirdPartyNotices.txt` and `/usr/share/putgd/ort-runtime-manifest.json`)
@@ -374,10 +374,11 @@ These are hard dependencies of every package, because one complete package is th
   `DT_NEEDED` on `libonnxruntime` across all product ELFs and run `putgd-ocr --ort-probe` under an empty
   environment on bundled packages to prove discovery. In `tools/releases/sbom.py`, bundled-ORT packages emit
   `onnxruntime` (`microsoft:onnx_runtime`) plus all 12 statically linked embedded dependencies pinned in
-  `cmake/dependency-lock.json` (`abseil-cpp`, `re2`, `protobuf` 3.21.12, `date`, `boost-mp11`,
-  `nlohmann-json`, `cpuinfo`, `microsoft-gsl`, `safeint`, `flatbuffers`, `onnx`, `eigen`) with verified NVD
+  `cmake/dependency-lock.json` (`abseil-cpp`, `re2`, `protobuf` C++ 6.33.6, `date`, `boost-mp11`,
+  `nlohmann-json`, `cpuinfo`, `microsoft-gsl`, `safeint`, `flatbuffers`, `onnx` 1.23.2, `eigen`) with verified NVD
   CPEs (`google:protobuf`, `google:protobuf-cpp`, `abseil:common_libraries`, `google:flatbuffers`, `onnx:onnx`,
-  `linuxfoundation:onnx`).
+  `linuxfoundation:onnx`). The [#2592 investigation](ort-security-2592.md) distinguishes the C++
+  checker from the Python and Java findings.
 - The vendored QR code generator is compiled into the core library, so it needs no package. It is Nayuki's
   QR Code generator, unmodified at tag v1.8.0 (tag commit `720f62bddb7226106071d4728c292cb1df519ceb`), in
   `src/core/qrcodegen/`. The dependency lock records the SHA-256 of `qrcodegen.cpp`
