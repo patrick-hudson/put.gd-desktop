@@ -473,7 +473,9 @@ Tesseract, Leptonica, ZXing-cpp or `libonnxruntime` in any other product ELF, so
 `libonnxruntime` in the helper. `libgomp` is allowed everywhere,
 because Qt Core already brings it into every resident through `libb2`. The helper's identity is its
 `--version-json` output, which needs no control pipe, no data and no confinement, and the audit requires
-the full manifest as it does for the storage workers. The AppImage audit also verifies the English data
+the full manifest as it does for the storage workers. Native package audits require
+`putgd-ocr --verify-model` to return `ppocrv6-tiny`. The AppImage audit checks the
+`bundled` flag in the runtime probe and verifies the English data
 against its SHA-256 and runs `putgd-ocr --ort-probe` with an empty environment (as `audit_native.py` does
 when ONNX Runtime is bundled).
 
