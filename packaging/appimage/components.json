@@ -120,7 +120,7 @@
       "licenseFiles": ["icu4c/LICENSE"],
       "files": ["usr/lib/libicu*.so*"],
       "versionFile": "{qt}/lib/libicuuc.so.{version}",
-      "note": "The official Qt binaries' own ICU build; icu4c/LICENSE holds the Unicode licence and the third-party terms of the code and data in the libraries."
+      "note": "Rebuilt from ICU 73.2 with the compound-text clone fix from unicode-org/icu#4297 (7c44fba523b0c767f231f2a7e1cc9f4bba9f0664, ucnv_ct.cpp only). See build-recipes/packaging/appimage/icu-23572.patch in the complete source archive; icu4c/LICENSE holds the Unicode licence and the third-party terms of the code and data in the libraries."
     },
     {
       "id": "appimage-runtime",

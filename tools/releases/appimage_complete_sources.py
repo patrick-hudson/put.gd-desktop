@@ -72,6 +72,11 @@ def inventory(receipt):
             match = next((r for r in records if r['id'] == name), None)
             if match is None or match['source']['commit'] != pin['commit']:
                 raise ValueError('OCR source inventory differs from pinned input: ' + name)
+    icu = receipt['toolLock']['buildInputs'].get('icu')
+    if icu and 'patchSha256' in icu:
+        source = next(r['source'] for r in records if r['id'] == 'icu')
+        if source != {key: icu[key] for key in ('repository', 'commit', 'patchSha256')}:
+            raise ValueError('ICU source or backport differs from pinned input')
     # Also require every current Qt module pin, rather than silently accepting
     # an old inventory that predates Qt's complete SPDX/module mapping.
     qt = receipt['toolLock']['buildInputs']['qtLicenseSources']
@@ -381,10 +386,11 @@ def build(receipt_path, output, timestamp, cache, runtime_lock, *, git=git_sourc
         # Include exact build recipes, patches and configure options from the
         # release commit; never scrape arbitrary worktree files or payloads.
         recipes = ['tools/releases/provision-appimage.py', 'tools/releases/provision-ort.py',
-                   'tools/releases/build-appimage.sh',
+                   'tools/releases/build-appimage.sh', 'packaging/appimage/icu-23572.patch',
+                   'packaging/appimage/icu-check.cpp',
+                   'packaging/appimage/tools.lock.json', 'packaging/appimage/media.json',
                    'tools/releases/appimage_gst.py', 'tools/releases/http_retry.py',
                    'packaging/appimage/gst-plugins-bad-CVE-2025-3887.patch',
-                   'packaging/appimage/tools.lock.json', 'packaging/appimage/media.json',
                    'packaging/appimage/components.json', 'packaging/appimage/BSD-3-Clause.txt',
                    'cmake/dependency-lock.json']
         for name in recipes:
@@ -447,6 +453,9 @@ def verify(directory, receipt, image):
         if projected != receipt['components']:
             raise ValueError('Archived source coverage differs from component inventory')
         expected = {item['file']: item for item in catalog['files']}
+        patch = image['toolLock']['buildInputs'].get('icu', {}).get('patchSha256')
+        if patch and expected.get('build-recipes/packaging/appimage/icu-23572.patch', {}).get('sha256') != patch:
+            raise ValueError('ICU backport missing or changed in complete source')
         found = set()
         for member in packed:
             if not member.isfile() or Path(member.name).is_absolute() or '..' in Path(member.name).parts or member.name in found:

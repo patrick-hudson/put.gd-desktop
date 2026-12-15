@@ -504,8 +504,10 @@ def component_identity(appdir: Path, spec: dict, lock: dict, build: dict) -> dic
                                                        "commit": build["gitCommit"]}}
     if kind == "lock":
         reference = lock_reference(lock, key)
-        return {"version": reference["version"], "source": {"repository": reference["repository"],
-                                                            "commit": reference["commit"]}}
+        source = {"repository": reference["repository"], "commit": reference["commit"]}
+        if key == "icu":
+            source["patchSha256"] = lock["buildInputs"][key]["patchSha256"]
+        return {"version": reference["version"], "source": source}
     if kind == "dependencyLock":
         item = json.loads((appdir / "usr/share/putgd/dependency-lock.json").read_text())[key]
         return {"version": item["release"], "source": {"repository": item["repository"], "commit": item["commit"]}}
