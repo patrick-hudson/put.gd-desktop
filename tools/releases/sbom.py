@@ -279,7 +279,10 @@ def appimage_scope_properties(root, item):
         # In particular libicutu (tool utilities) must not acquire this waiver.
         absent = absent and all(re.fullmatch(r'libicu(?:data|i18n|uc)\.so(?:\.[0-9]+)*', name)
                                 for name in names if name.startswith('libicu'))
-    return [('putgd:filesSha256', digest), ('putgd:toolsAbsent', str(absent).lower())]
+    properties = [('putgd:filesSha256', digest), ('putgd:toolsAbsent', str(absent).lower())]
+    if identifier == 'icu' and item.get('source', {}).get('patchSha256'):
+        properties.append(('putgd:patchSha256', item['source']['patchSha256']))
+    return properties
 
 
 def embedded_scope_properties(root, module, entry):

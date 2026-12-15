@@ -504,8 +504,10 @@ def component_identity(appdir: Path, spec: dict, lock: dict, build: dict) -> dic
                                                        "commit": build["gitCommit"]}}
     if kind == "lock":
         reference = lock_reference(lock, key)
-        return {"version": reference["version"], "source": {"repository": reference["repository"],
-                                                            "commit": reference["commit"]}}
+        source = {"repository": reference["repository"], "commit": reference["commit"]}
+        if key == "icu":
+            source["patchSha256"] = lock["buildInputs"][key]["patchSha256"]
+        return {"version": reference["version"], "source": source}
     if kind == "dependencyLock":
         item = json.loads((appdir / "usr/share/putgd/dependency-lock.json").read_text())[key]
         return {"version": item["release"], "source": {"repository": item["repository"], "commit": item["commit"]}}
@@ -780,7 +782,7 @@ def notice_text(inventory: dict, gpl: list[dict]) -> str:
     distribution = distro[0]["source"]["distribution"] if distro else ""
     lines = [NOTICE_TITLE.format(version=inventory["version"]), "",
              "Unlike the DEB and RPM packages, which use the distribution's Qt, this AppImage carries",
-             "its own runtime: Qt " + qt + " with its ICU, QtKeychain, LayerShellQt, the AWS SDK for C++,",
+             "its own runtime: Qt " + qt + ", ICU, QtKeychain, LayerShellQt, the AWS SDK for C++,",
              "FFmpeg, the Proton Drive helper and " + str(len(distro)) + " " + distribution + " packages (GStreamer, GTK, GLib,",
              "codec and X11/Wayland client libraries). Every component keeps its own licence.",
              "",

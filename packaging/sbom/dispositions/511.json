@@ -45,6 +45,16 @@
         "putgd:filesSha256": "0b18cdf1ef375141a175b0d32cdaca18188340bcf7b488a0766782456febd971",
         "putgd:toolsAbsent": "true"
       }
+    },
+    "appimage-icu-73.2-icu23572": {
+      "package": "appimage",
+      "component": "icu",
+      "version": "73.2",
+      "properties": {
+        "putgd:commit": "680f521746a3bd6a86f25f25ee50a62d88b489cf",
+        "putgd:filesSha256": "80f39fe490cb745e7192c00685e0ccbe51dfe539e026fb6c9a3078db688390b3",
+        "putgd:toolsAbsent": "true"
+      }
     }
   },
   "libraryFiles": [
@@ -254,7 +264,70 @@
       "https://github.com/unicode-org/icu/blob/680f521746a3bd6a86f25f25ee50a62d88b489cf/icu4c/source/tools/genrb/Makefile.in",
       "https://github.com/unicode-org/icu/blob/680f521746a3bd6a86f25f25ee50a62d88b489cf/icu4c/source/tools/genrb/reslist.cpp",
       "https://github.com/unicode-org/icu/blob/680f521746a3bd6a86f25f25ee50a62d88b489cf/icu4c/source/tools/genrb/sources.txt"
-    ]
+    ],
+    "rebuild": {
+      "scope": "appimage-icu-73.2-icu23572",
+      "reviewDate": "2026-12-15",
+      "pullRequest": 2597,
+      "ciArtifact": 16838123219,
+      "assessment": "CVE-2025-5222 affects the genrb compiler. The ICU-23572 rebuild changes only the compound-text converter. The three inspected runtime libraries contain no genrb or SRBRoot symbols, and neither genrb nor libicutu ships in the image.",
+      "method": "Checked the pinned genrb sources.txt and Makefile.in, the extracted AppImage file list, ELF dependencies and demangled symbols on Debian 13. The source graph above still applies. This assessment covers only CVE-2025-5222.",
+      "ciRun": 49444975920,
+      "source": {
+        "schemaVersion": 1,
+        "version": "26.1215.8674-dev+g7e781296bfd4",
+        "baseVersion": "26.1215.8674",
+        "packageVersion": "26.1215.8674~dev+g7e781296bfd4",
+        "gitCommit": "7e781296bfd4bba573e0a1103511d901f40934eb",
+        "gitTree": "2c7cdf9a331dde350c27270b3972e33617ab154c",
+        "commitCount": 8674,
+        "dirty": false,
+        "sourceProvenance": "git"
+      },
+      "artifact": {
+        "file": "putgd-26.1215.8674-dev+g7e781296bfd4-x86_64.AppImage",
+        "sha256": "f382fc35039e4c680fd26e509ddcb50b7807ca0dbbcf84744fd79b98e6d989c8",
+        "bytes": 201374200,
+        "mode": "0755"
+      },
+      "patchSha256": "6a36eba4cc1b144cb7f944fe8460a1dc76d01fdf45a79d02daceacd465c23995",
+      "filesSha256": "80f39fe490cb745e7192c00685e0ccbe51dfe539e026fb6c9a3078db688390b3",
+      "icuBinaries": {
+        "usr/lib/libicudata.so.73": {
+          "sha256": "3afe1e3ed2dda4d23f3313e6260c97f171840adc7e25bcbc6653e13f3d8d175a",
+          "bytes": 32039353,
+          "needed": [],
+          "genrbSymbols": []
+        },
+        "usr/lib/libicui18n.so.73": {
+          "sha256": "f709d8a7194ba259cd731ce2990e0588d92d024ae8b5d17d693228f479de7a88",
+          "bytes": 5052217,
+          "needed": [
+            "libicuuc.so.73",
+            "libstdc++.so.6",
+            "libm.so.6",
+            "libgcc_s.so.1",
+            "libc.so.6"
+          ],
+          "genrbSymbols": []
+        },
+        "usr/lib/libicuuc.so.73": {
+          "sha256": "dcb66fc11904b646633a31f5a17c07130658d0c7de8e4a06c8e03c2139e4e9d4",
+          "bytes": 2714409,
+          "needed": [
+            "libicudata.so.73",
+            "libstdc++.so.6",
+            "libm.so.6",
+            "libgcc_s.so.1",
+            "libc.so.6",
+            "ld-linux-x86-64.so.2"
+          ],
+          "genrbSymbols": []
+        }
+      },
+      "genrbPaths": [],
+      "toolUtilityLibraries": []
+    }
   },
   "harfbuzz": {
     "issue": "https://github.com/patrick-hudson/put.gd-desktop/issues/1055",

@@ -2,6 +2,7 @@
 """Assemble an already installed release with pinned, official AppImage tooling."""
 from __future__ import annotations
 import argparse
+from functools import cache
 import json
 import os
 from pathlib import Path
@@ -33,6 +34,13 @@ BUNDLED_DEPENDENCY_PREFIXES = ("libQt6", "libaws", "libs2n", "libqt6keychain", "
 OCR_NONMINIMAL_LIBRARIES = re.compile(r"^lib(?:curl|ssl|crypto|archive|gomp|omp|png|jpeg|tiff|webp|gif|openjp|zint)")
 # The scrolling capture's wheel steps on X11 (#1376). A host need not have it.
 SCROLL_INPUT_LIBRARY = "libxcb-xtest.so.0"
+
+
+@cache
+def icu_libraries() -> tuple[str, ...]:
+    # A source export can load the builder's --help without provisioning inputs.
+    major = json.loads(LOCK.read_text())["buildInputs"]["icu"]["release"].split(".")[0]
+    return tuple(f"libicu{part}.so.{major}" for part in ("data", "uc", "i18n"))
 
 
 def tools(directory: Path) -> tuple[dict, dict[str, Path]]:
@@ -616,6 +624,26 @@ def audit_root_desktop_entry(appdir: Path) -> str:
     return ROOT_DESKTOP_ENTRY
 
 
+def replace_icu(appdir: Path, prefix: Path, output: Path, version: str):
+    """Keep Qt's ABI and data version, replacing the entire ICU runtime as a unit."""
+    lib = appdir / "usr/lib"
+    if set(appdir.rglob("libicu*.so*")) != {lib / name for name in icu_libraries()}:
+        raise ValueError("Unexpected ICU runtime deployed by Qt")
+    for name in icu_libraries():
+        target = lib / name
+        if target.is_symlink() or not target.is_file():
+            raise ValueError("Expected deployed ICU library: " + name)
+        source = prefix / "icu/lib" / (name.split(".so.")[0] + ".so." + version)
+        shutil.copy2(source, target)
+        appimage_notices.set_origin_runpath(appdir, target)
+    # Link and run against the actual staged bytes, including on cache hits.
+    probe = output / "icu-check"
+    subprocess.run(["c++", "-std=c++20", "-I" + str(prefix / "icu/include"),
+                    str(ROOT / "packaging/appimage/icu-check.cpp"), "-L" + str(lib),
+                    "-l:libicuuc.so." + version.split(".")[0], "-Wl,-rpath," + str(lib), "-o", str(probe)], check=True)
+    subprocess.run([str(probe)], check=True, env={})
+
+
 def ocr_library_paths(appdir: Path, path: Path) -> dict:
     """Check resolution without loader variables, including transitive engines."""
     output = subprocess.run(["ldd", str(path)], check=True, env={},
@@ -629,7 +657,7 @@ def ocr_library_paths(appdir: Path, path: Path) -> dict:
         # A host copy with the same SONAME must never mask a broken RUNPATH.
         # Match the existing AppImage policy: ordinary system libraries that
         # linuxdeploy excludes (including libz) remain host-provided.
-        if bundled.exists() or bundled.is_symlink() or name.startswith(BUNDLED_DEPENDENCY_PREFIXES):
+        if bundled.exists() or bundled.is_symlink() or name.startswith(BUNDLED_DEPENDENCY_PREFIXES + icu_libraries()):
             if not location.is_relative_to(appdir.resolve()):
                 raise ValueError("OCR dependency resolves outside AppDir: " + name + " -> " + str(location))
         if OCR_NONMINIMAL_LIBRARIES.match(name) and not location.is_relative_to(appdir.resolve()):
@@ -737,14 +765,14 @@ def audit_deployed(appdir: Path, inventory: dict) -> dict:
             if "=>" not in line:
                 continue
             library, target = line.split("=>", 1)
-            if library.strip().startswith(BUNDLED_DEPENDENCY_PREFIXES):
+            if library.strip().startswith(BUNDLED_DEPENDENCY_PREFIXES + icu_libraries()):
                 resolved = Path(target.strip().split()[0]).resolve()
                 if not resolved.is_relative_to(appdir):
                     raise ValueError("Bundled dependency resolves outside AppDir: " + library.strip())
         checked += 1
     result = {"identityMatchedPrograms": identities, "resolvedElfFiles": checked,
               "bundledDependenciesResolvedInsideImage": True,
-              "checkedDependencyPrefixes": list(BUNDLED_DEPENDENCY_PREFIXES),
+              "checkedDependencyPrefixes": list(BUNDLED_DEPENDENCY_PREFIXES + icu_libraries()),
               "secretService": audit_secret_service(appdir),
               "stringCatalog": audit_string_catalog(appdir),
               "shellStrings": audit_shell_strings(appdir),
@@ -861,6 +889,7 @@ def main() -> int:
         shutil.copy2(qt / "plugins" / name, appdir / "usr/plugins" / name)
     subprocess.run([str(executables["linuxdeploy-x86_64.AppImage"]), "--appdir", str(appdir), *plugins, *excludes],
                    check=True, env=environment)
+    replace_icu(appdir, dependency_prefix, output, lock["buildInputs"]["icu"]["release"])
     # Its build RUNPATH names the CI's dependency prefix and Qt install (#421).
     appimage_notices.set_origin_runpath(appdir, layer)
     fallbacks = stage_host_fallbacks(appdir, media)

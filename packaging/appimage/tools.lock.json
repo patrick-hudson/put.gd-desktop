@@ -90,7 +90,9 @@
     "icu": {
       "repository": "https://github.com/unicode-org/icu.git",
       "release": "73.2",
-      "commit": "680f521746a3bd6a86f25f25ee50a62d88b489cf"
+      "commit": "680f521746a3bd6a86f25f25ee50a62d88b489cf",
+      "patchSha256": "6a36eba4cc1b144cb7f944fe8460a1dc76d01fdf45a79d02daceacd465c23995",
+      "configure": ["--disable-static", "--disable-tests", "--disable-samples", "--disable-extras", "--with-data-packaging=library"]
     },
     "qtKeychain": {
       "repository": "https://github.com/frankosterfeld/qtkeychain.git",
