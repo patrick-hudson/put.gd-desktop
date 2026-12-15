@@ -17,9 +17,17 @@ static bool check(bool closeOriginal)
     (closeOriginal ? original : copy).reset();
     auto *remaining = (closeOriginal ? copy : original).get();
     ucnv_setSubstString(remaining, u"?", 1, &status);
+    // Thai needs a subconverter. It must stay referenced even after eviction
+    // of unused converters from the shared cache.
+    ucnv_flushCache();
+    constexpr UChar thai[] = u"\u0e01\u0e02";
+    char encoded[16]{};
+    const auto bytes = ucnv_fromUChars(remaining, encoded, 16, thai, 2, &status);
+    if (U_FAILURE(status))
+        return false;
     UChar result[8]{};
-    const auto length = ucnv_toUChars(remaining, result, 8, "ICU", 3, &status);
-    return U_SUCCESS(status) && length == 3 && result[0] == 'I' && result[1] == 'C' && result[2] == 'U';
+    const auto length = ucnv_toUChars(remaining, result, 8, encoded, bytes, &status);
+    return U_SUCCESS(status) && length == 2 && result[0] == thai[0] && result[1] == thai[1];
 }
 
 int main()

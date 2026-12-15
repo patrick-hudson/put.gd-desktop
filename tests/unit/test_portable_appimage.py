@@ -292,8 +292,8 @@ class DeploymentRejectionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "owner"):
             check(fixed, fixed, owner="another-package")
 
-    def test_host_qt_aws_or_dbus_dependency_is_rejected(self):
-        for library in ("libQt6Core.so.6", "libaws-cpp-sdk-core.so", "libdbus-1.so.3"):
+    def test_host_qt_icu_aws_or_dbus_dependency_is_rejected(self):
+        for library in ("libQt6Core.so.6", *portable.ICU_LIBRARIES, "libaws-cpp-sdk-core.so", "libdbus-1.so.3"):
             with self.subTest(library=library), self.assertRaisesRegex(ValueError, "outside AppDir"):
                 self.run_audit(dependencies=library + " => /usr/lib/" + library + " (0x1234)\n")
 

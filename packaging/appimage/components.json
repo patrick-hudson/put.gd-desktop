@@ -111,7 +111,7 @@
     },
     {
       "id": "icu",
-      "name": "ICU (International Components for Unicode), shipped with Qt",
+      "name": "ICU (International Components for Unicode)",
       "version": {"from": "lock", "key": "icu"},
       "source": {"from": "lock", "key": "icu"},
       "license": "Unicode-DFS-2016 AND ICU AND BSD-3-Clause AND NAIST-2003",

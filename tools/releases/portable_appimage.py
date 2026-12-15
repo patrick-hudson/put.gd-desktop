@@ -28,8 +28,11 @@ WINDOW_ICON = "usr/share/icons/hicolor/scalable/apps/putgd.svg"
 # The pinned FFmpeg build (media.json) installs these; their notices come from its source.
 FFMPEG_LIBRARIES = ("libavcodec", "libavformat", "libavfilter", "libavutil", "libswscale", "libswresample")
 SECRET_SERVICE_LIBRARIES = ("libsecret-", "libglib-", "libgio-", "libgobject-", "libgmodule-", "libgthread-")
+ICU_VERSION = json.loads(LOCK.read_text())["buildInputs"]["icu"]["release"]
+ICU_MAJOR = ICU_VERSION.split(".")[0]
+ICU_LIBRARIES = tuple(f"libicu{part}.so.{ICU_MAJOR}" for part in ("data", "uc", "i18n"))
 # One ownership policy for every helper, including empty-environment OCR probes.
-BUNDLED_DEPENDENCY_PREFIXES = ("libQt6", "libicuuc.so.73", "libicui18n.so.73", "libicudata.so.73", "libaws", "libs2n", "libqt6keychain", "libLayerShellQt", "libgst", "libxcb-xtest", "libdbus-1.so.", *FFMPEG_LIBRARIES, *OCR_LIBRARIES, *OCR_DLOPEN_LIBRARIES, *SECRET_SERVICE_LIBRARIES)
+BUNDLED_DEPENDENCY_PREFIXES = ("libQt6", *ICU_LIBRARIES, "libaws", "libs2n", "libqt6keychain", "libLayerShellQt", "libgst", "libxcb-xtest", "libdbus-1.so.", *FFMPEG_LIBRARIES, *OCR_LIBRARIES, *OCR_DLOPEN_LIBRARIES, *SECRET_SERVICE_LIBRARIES)
 OCR_NONMINIMAL_LIBRARIES = re.compile(r"^lib(?:curl|ssl|crypto|archive|gomp|omp|png|jpeg|tiff|webp|gif|openjp|zint)")
 # The scrolling capture's wheel steps on X11 (#1376). A host need not have it.
 SCROLL_INPUT_LIBRARY = "libxcb-xtest.so.0"
@@ -616,25 +619,23 @@ def audit_root_desktop_entry(appdir: Path) -> str:
     return ROOT_DESKTOP_ENTRY
 
 
-def replace_icu(appdir: Path, prefix: Path, version: str, output: Path):
+def replace_icu(appdir: Path, prefix: Path, output: Path):
     """Keep Qt's ABI and data version, replacing the entire ICU runtime as a unit."""
     lib = appdir / "usr/lib"
-    major = version.split(".")[0]
-    names = {f"libicu{part}.so.{major}" for part in ("data", "uc", "i18n")}
-    if set(appdir.rglob("libicu*.so*")) != {lib / name for name in names}:
+    if set(appdir.rglob("libicu*.so*")) != {lib / name for name in ICU_LIBRARIES}:
         raise ValueError("Unexpected ICU runtime deployed by Qt")
-    for name in sorted(names):
+    for name in ICU_LIBRARIES:
         target = lib / name
         if target.is_symlink() or not target.is_file():
             raise ValueError("Expected deployed ICU library: " + name)
-        source = prefix / "icu/lib" / (name.split(".so.")[0] + ".so." + version)
+        source = prefix / "icu/lib" / (name.split(".so.")[0] + ".so." + ICU_VERSION)
         shutil.copy2(source, target)
         appimage_notices.set_origin_runpath(appdir, target)
     # Link and run against the actual staged bytes, including on cache hits.
     probe = output / "icu-check"
     subprocess.run(["c++", "-std=c++20", "-I" + str(prefix / "icu/include"),
                     str(ROOT / "packaging/appimage/icu-check.cpp"), "-L" + str(lib),
-                    "-l:libicuuc.so." + major, "-Wl,-rpath," + str(lib), "-o", str(probe)], check=True)
+                    "-l:libicuuc.so." + ICU_MAJOR, "-Wl,-rpath," + str(lib), "-o", str(probe)], check=True)
     subprocess.run([str(probe)], check=True, env={})
 
 
@@ -883,7 +884,7 @@ def main() -> int:
         shutil.copy2(qt / "plugins" / name, appdir / "usr/plugins" / name)
     subprocess.run([str(executables["linuxdeploy-x86_64.AppImage"]), "--appdir", str(appdir), *plugins, *excludes],
                    check=True, env=environment)
-    replace_icu(appdir, dependency_prefix, lock["buildInputs"]["icu"]["release"], output)
+    replace_icu(appdir, dependency_prefix, output)
     # Its build RUNPATH names the CI's dependency prefix and Qt install (#421).
     appimage_notices.set_origin_runpath(appdir, layer)
     fallbacks = stage_host_fallbacks(appdir, media)

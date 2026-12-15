@@ -782,7 +782,7 @@ def notice_text(inventory: dict, gpl: list[dict]) -> str:
     distribution = distro[0]["source"]["distribution"] if distro else ""
     lines = [NOTICE_TITLE.format(version=inventory["version"]), "",
              "Unlike the DEB and RPM packages, which use the distribution's Qt, this AppImage carries",
-             "its own runtime: Qt " + qt + " with its ICU, QtKeychain, LayerShellQt, the AWS SDK for C++,",
+             "its own runtime: Qt " + qt + ", ICU, QtKeychain, LayerShellQt, the AWS SDK for C++,",
              "FFmpeg, the Proton Drive helper and " + str(len(distro)) + " " + distribution + " packages (GStreamer, GTK, GLib,",
              "codec and X11/Wayland client libraries). Every component keeps its own licence.",
              "",
