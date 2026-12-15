@@ -9,6 +9,7 @@
 #include "ui/TrayController.h"
 #include "ui/TrayMenu.h"
 #include "core/CommandText.h"
+#include "core/SilverUi.h"
 #include <QAccessible>
 #include <QProcess>
 #include <QFileDialog>
@@ -468,7 +469,7 @@ QImage syntheticCapture(int index){
 QJsonObject catalogConfig(const QString& root){
  // The catalog measures the standard command band and History sidebar.
  auto doc=Settings::developmentTemplate();
- auto prefs=doc["preferences"].toObject();prefs["silverUi"]=false;doc["preferences"]=prefs;
+ auto prefs=doc["preferences"].toObject();prefs["silverUi"]=Theme::silver();doc["preferences"]=prefs;
  auto s3=doc["profiles"].toArray().first().toObject();s3["id"]="synthetic-archive";s3["label"]="Project archive";auto s=s3["settings"].toObject();s["bucket"]="design-captures";s["region"]="us-east-1";s["endpoint"]="https://s3.us-east-1.amazonaws.com";s["objectPrefix"]="screenshots/";s["aclMode"]="omit";s["publicUrlBase"]="https://captures.example.invalid";s3["settings"]=s;s3["credentials"]=QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}};
  QJsonObject proton{{"id","synthetic-proton"},{"label","Proton Drive"},{"provider","proton-drive"},{"settings",QJsonObject{{"accountRootUid","synthetic-root"},{"folderUid","synthetic-folder"},{"folderName","put.gd"},{"shareByDefault",true},{"linkExpirationDays",0},{"sharePasswordReference",QJsonValue::Null},{"requestTimeoutMs",120000}}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};doc["profiles"]=QJsonArray{proton,s3};auto actions=doc["actions"].toObject();int index=1;for(const auto& name:Settings::actionNames()){auto a=actions[name].toObject();a["profileId"]="synthetic-proton";a["shortcut"]="Ctrl+"+QString::number(index++);actions[name]=a;}doc["actions"]=actions;auto archive=doc["archive"].toObject();archive["root"]=root+"/local-copies";archive["keepUploads"]=true;doc["archive"]=archive;auto limits=doc["limits"].toObject();limits["concurrentUploads"]=2;doc["limits"]=limits;return doc;
 }
