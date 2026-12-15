@@ -81,6 +81,13 @@ private slots:
  void firstRequestWaitsForRuntimeProbe(){
   QFETCH(QString,choice);QFETCH(bool,loads);QFETCH(QString,expected);
   Resident resident;QVERIFY(resident.start());
+  // start() cleans stale model staging, so it must only see this test's data.
+  const auto previousDataHome=qgetenv("XDG_DATA_HOME");
+  const auto restoreDataHome=qScopeGuard([previousDataHome]{
+   if(previousDataHome.isNull())qunsetenv("XDG_DATA_HOME");
+   else qputenv("XDG_DATA_HOME",previousDataHome);
+  });
+  QVERIFY(qputenv("XDG_DATA_HOME",QFile::encodeName(resident.dir.filePath("xdg-data"))));
   if(!choice.isEmpty()){
    auto doc=resident.settings->document();auto prefs=doc["preferences"].toObject();
    prefs["textRecognitionEngine"]=choice;doc["preferences"]=prefs;
@@ -92,6 +99,7 @@ private slots:
   QVERIFY(helper.setPermissions(QFile::ReadOwner|QFile::ExeOwner));
   QString id;Error refused;
   OcrModelService models(*resident.settings,QStringLiteral("/bin/false"),helper.fileName());
+  QCOMPARE(models.modelDirectory(),resident.dir.filePath("xdg-data/putgd/models/paddleocr"));
   resident.operations->setOcrModelService(&models);models.start();
   QVERIFY(models.needsInitialProbe());QVERIFY(!models.ortAvailable());
   resident.operations->text().recognize(request(false,false),[&](Error e,QJsonObject r){refused=e;id=r["operationId"].toString();});
