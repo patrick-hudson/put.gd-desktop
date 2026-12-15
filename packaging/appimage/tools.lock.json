@@ -57,8 +57,8 @@
     },
     "extraCmakeModules": {
       "repository": "https://github.com/KDE/extra-cmake-modules.git",
-      "release": "6.32.0",
-      "commit": "f694cada1ca4cba20bbf3848b2b142ec7f6a5de5"
+      "release": "6.33.0",
+      "commit": "5e732414679bf7c0ce0fc2b6be62b8791d5895db"
     },
     "qtLicenseSources": [
       {
