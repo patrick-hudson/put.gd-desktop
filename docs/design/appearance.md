@@ -4,7 +4,7 @@
 
 Silver is the default layout with a compact command bar and a monochrome
 palette with gold accents. **Settings → Advanced → Enable Silver UI** stores
-`preferences.silverUi`. New profiles and existing profiles without this key use
+`preferences.silverUi`. If the key is absent, put.gd uses
 Silver. An explicit `false` keeps the standard layout and `true` keeps Silver.
 Quit and restart put.gd to change
 layouts. Closing and reopening a window keeps the layout used by the running
