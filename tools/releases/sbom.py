@@ -310,10 +310,14 @@ def appimage_components(root):
             continue
         if identifier.startswith('ubuntu:'):
             distribution = source['distribution'].lower().split()
+            properties = [('putgd:sourcePackage', source.get('sourcePackage', ''))]
+            if fix := source.get('backport'):
+                properties.extend([('putgd:backport', fix['advisory']), ('putgd:backportFile', fix['file']),
+                                   ('putgd:backportSha256', fix['sha256']), ('putgd:patchSha256', fix['patchSha256'])])
             found.append(component(item['name'], version, deb_purl(item['name'], version, distribution,
                                                                   source.get('sourcePackage'), source.get('sourceVersion')),
                                    'bundled-distro', license=item.get('license'),
-                                   properties=[('putgd:sourcePackage', source.get('sourcePackage', ''))]))
+                                   properties=properties))
             continue
         if identifier in ('aws-sdk-cpp', 'proton-helper', 'qrcodegen', 'onnxruntime'):
             continue  # Itemized below from their own locks.

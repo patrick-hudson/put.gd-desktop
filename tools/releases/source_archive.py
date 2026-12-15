@@ -21,6 +21,7 @@ EXACT_PATHS = frozenset({
     'tools/releases/portable_appimage.py', 'tools/releases/appimage_notices.py',
     'tools/releases/appimage_update.py', 'tools/releases/appimage_diagnostics.py',
     'tools/releases/http_retry.py', 'tools/releases/install-native-deps.sh',
+    'tools/releases/appimage_gst.py',
     'tools/maintenance/refresh_pins.py', 'tools/ci/sdk_cache.py', 'tools/ci/sdk-source.sh',
     'tools/ci/install-packages.sh',
     'tools/releases/appimage_complete_sources.py', 'tools/releases/audit_native.py',
