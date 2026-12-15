@@ -3,6 +3,8 @@
 #include <QJsonDocument>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTemporaryDir>
+#include <QFile>
 
 using namespace putgd;
 
@@ -44,16 +46,42 @@ public slots:
     QString Release(const QString&) { return "{}"; }
 };
 
+class Extensions final : public QObject {
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.gnome.Shell.Extensions")
+    Q_PROPERTY(QString ShellVersion READ version)
+public:
+    QString version() const { return "50.1"; }
+public slots:
+    QVariantMap GetExtensionInfo(const QString&) { return {{"version", 25}, {"state", 1}}; }
+};
+
 class UpgradeTest final : public QObject {
     Q_OBJECT
     Shell shell;
+    Extensions extensions;
+    QTemporaryDir data;
 private slots:
     void initTestCase() {
         qputenv("XDG_CURRENT_DESKTOP", "GNOME");
         qputenv("XDG_SESSION_TYPE", "wayland");
         qputenv("WAYLAND_DISPLAY", "wayland-test");
         qputenv("QT_QPA_PLATFORM", "wayland");
+        // A private system extension and no real settings writer. A connected
+        // helper plus staged files suffices to report the pending update.
+        QVERIFY(data.isValid());
+        qputenv("XDG_DATA_HOME", data.filePath("user").toUtf8());
+        qputenv("XDG_DATA_DIRS", data.path().toUtf8());
+        qputenv("PATH", data.path().toUtf8());
+        const auto path = data.filePath("gnome-shell/extensions/putgd@put.gd");
+        QVERIFY(QDir().mkpath(path));
+        QFile metadata(path + "/metadata.json");
+        QVERIFY(metadata.open(QIODevice::WriteOnly));
+        metadata.write(Shell::json({{"version", gnome::extensionVersion}}).toUtf8());
+        metadata.close();
         auto bus = QDBusConnection::sessionBus();
+        QVERIFY(bus.registerObject("/org/gnome/Shell", &extensions,
+                                   QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties));
         QVERIFY(bus.registerService("org.gnome.Shell"));
         QVERIFY(bus.registerObject("/org/gnome/Shell/Extensions/Putgd", &shell, QDBusConnection::ExportAllSlots));
     }
@@ -82,6 +110,10 @@ private slots:
         GnomeAdapter adapter;
         QSignalSpy notices(&adapter, &GnomeAdapter::setupNotice);
         QTRY_VERIFY(adapter.capabilities()["helper"].toObject()["available"].toBool());
+        QTRY_COMPARE(adapter.desktopSetup()["state"].toString(),
+                     loaded < gnome::extensionVersion ? QString("login_required") : QString("ready"));
+        if (loaded < gnome::extensionVersion)
+            QCOMPARE(adapter.desktopSetup()["code"].toString(), QString("gnome_extension_updated"));
         adapter.bindShortcuts({{"region", "Ctrl+Shift+R"}, {"copyimage", "Ctrl+Shift+I"}});
         auto bindings = [&] { return adapter.capabilities()["shortcuts"].toObject()["bindings"].toObject(); };
         QTRY_VERIFY(bindings()["region"].toObject()["bound"].toBool());
@@ -135,6 +167,14 @@ private slots:
         GnomeAdapter adapter;
         QTRY_VERIFY(adapter.capabilities()["helper"].toObject()["available"].toBool());
         QVERIFY(adapter.capabilities()["capture"].toObject()["region"].toObject()["available"].toBool());
+        QTRY_COMPARE(adapter.desktopSetup()["code"].toString(), QString("gnome_extension_updated"));
+        adapter.setUiProcess(123);
+        const auto window = adapter.capabilities()["capture"].toObject()["window"].toObject();
+        QVERIFY(!window["available"].toBool());
+        adapter.acquire("window", {}, [&](PayloadResult result) {
+            QCOMPARE(result.error.toJson(), window["error"].toObject());
+            QCOMPARE(result.error.code, QString("helper_outdated"));
+        });
         QVERIFY(!adapter.selectsRegions());
         QVERIFY(!adapter.scrollShell()->selectsRegions());
         QVERIFY(!adapter.clickCapability()["available"].toBool());

@@ -136,6 +136,9 @@ void GnomeAdapter::discover(){
   if(!error&&(hello["version"].toInt()!=gnome::protocolVersion||hello["shellMajor"].toInt()!=50))error={"helper_incompatible",putgd::strings::platform::gnome_adapter::the_put_gd_gnome_shell_7(),{}};
   if(error){helperUnavailable(error);evaluateSetup();return;}
   discoveryRetry_.stop();retryMs_=retryFirstMs_;
+  // Setup may have run before Shell could answer. Recheck on recovery, even
+  // if the bus owner stayed the same, so an AppImage update gets staged.
+  if(!ready_)setupCheckedForOwner_=false;
   ready_=true;helperError_={};helper_=hello;setUiProcess(uiProcess_);helperRevision_=quint64(hello["clipboardRevision"].toDouble());++revision_;bindShortcuts(requested_);emit capabilitiesChanged();
   evaluateSetup();
  });
@@ -151,9 +154,7 @@ void GnomeAdapter::helperUnavailable(const Error& error){
 void GnomeAdapter::setUiProcess(qint64 pid){
  uiProcess_=pid>0&&pid<=std::numeric_limits<quint32>::max()?pid:0;uiProcessError_={};
  if(!ready_)return;
- if(helper_["uiProcessVersion"].toInt()!=1){
-  if(uiProcess_)uiProcessError_={"helper_incompatible",putgd::strings::platform::gnome_adapter::update_the_put_gd_gnome(),{}};
- }else{
+ if(helper_["uiProcessVersion"].toInt()==1){
   // Ack registration before the supervisor can let its child display a window.
   // A failed update disables window acquisition, including Shell hotkey tickets.
   sync("SetUiProcess",{quint32(uiProcess_)},uiProcessError_);
@@ -240,7 +241,11 @@ Error GnomeAdapter::featureError(const QString& feature)const{
 }
 Error GnomeAdapter::acquisitionError(const QString& action)const{
  if(!ready_)return helperAvailabilityError(true);
- if(action=="window")return uiProcessError_;
+ if(action=="window"){
+  if(uiProcess_&&helper_["uiProcessVersion"].toInt()!=1)
+   return featureError(strings::platform::gnome_adapter::update_the_put_gd_gnome());
+  return uiProcessError_;
+ }
  if(action=="monitor"||action=="repeat")return captureVersionError();
  // Both modes pass appearance and outcome. v25 is the oldest verified selector;
  // a matching package number alone does not establish the wire contracts.

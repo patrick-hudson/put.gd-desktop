@@ -73,6 +73,25 @@ bool noToggleCommands(const Harness& h){for(const auto& call:h.backend->reviewCa
 class RecordingServiceContract:public QObject {
  Q_OBJECT
 private slots:
+ void incompatibleWindowListDoesNotOpenPortal(){
+  struct Windows final:RecordingWindows {
+   Error windowListError()const override{return {"helper_incompatible","unsupported protocol",{}};}
+   void listWindows(Reply reply)override{reply(windowListError(),{});}
+  } windows;
+  Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
+  h.operations->recording().setWindows(&windows);
+  const auto caps=h.rec("capabilities").result;
+  QVERIFY(!caps["windowList"].toBool());
+  QCOMPARE(caps["windowListError"].toObject(),windows.windowListError().toJson());
+  QCOMPARE(h.rec("windows").error.code,QString("helper_incompatible"));
+  const auto prepared=h.rec("prepare",{{"target",QJsonObject{{"kind","window"}}},{"format","mp4"}});
+  QVERIFY2(!prepared.error,qPrintable(prepared.error.code));
+  const auto id=prepared.result["recordingId"].toString();
+  HistoryStore journal(h.operations->databasePath());
+  PUTGD_TRY_COMPARE(journal.operation(id).stateName(),QString("failed"));
+  QCOMPARE(journal.operation(id).error.code,QString("helper_incompatible"));
+  QVERIFY(!h.backend->log.contains("prepare"));
+ }
  void reviewDestinationUsesTheAcceptedSnapshot_data(){
   QTest::addColumn<QString>("mode");
   for(const auto* mode:{"private","local"})QTest::newRow(mode)<<QString(mode);

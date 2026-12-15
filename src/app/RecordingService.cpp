@@ -794,9 +794,9 @@ void RecordingService::resolveWindow(quint64 generation) {
         auto& s = *session_;
         if (s.state != RecordingState::Preparing) return;
         if (error) {
-            // An integration loaded before an upgrade must be reloaded (#131); one
-            // that is off or missing leaves the window to the portal's picker.
-            if (error.code == "helper_outdated") { fail(error); return; }
+            // An incompatible window list must not silently change the requested
+            // target. A missing integration still leaves selection to the portal.
+            if (error.code == "helper_outdated" || error.code == "helper_incompatible") { fail(error); return; }
             logging::warning(logRecording(), "Recording a window through the portal picker", {{"operationId", s.op.id}, {"error", error.toJson()}});
             prepareBackend(s.generation);
             return;
