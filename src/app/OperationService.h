@@ -543,7 +543,7 @@ private:
  void runCheck(Job);
  void checkPhase(const QString& id,const QString& phase,const QJsonObject& findings);
  void checkFinished(const QString& id,std::shared_ptr<Job>,std::shared_ptr<EditorResult>,qint64 elapsedMs);
- QQueue<Job> checkQueue_;QString checkingId_;
+ QQueue<Job> checkQueue_;QString checkingId_;bool checkWaitingForProbe_=false;
  QHash<QString,std::shared_ptr<EditorSession>> checkSessions_;
  QHash<QString,Operation> checkOperations_;
  QHash<QString,std::shared_ptr<Job>> checkJobs_;

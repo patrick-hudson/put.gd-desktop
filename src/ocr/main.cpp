@@ -88,12 +88,17 @@ int main(int argc,char** argv){
    if(verified)std::puts(paddleManifest::packId);
    return verified?0:1;
   }
-  const auto rt=OrtRuntime::load();
+  // Probe with the same read grants as bundled recognition. A configured
+  // library outside them must not make an unusable engine look ready.
+  Confinement confinement;confinement.readable=readableDirectories({});
+  QString failed;int abi=0;
+  const bool confined=confine(confinement,failed,abi);
+  const auto rt=confined?OrtRuntime::load():OrtRuntime{};
   QJsonObject obj{{"bundled",verified}};
   obj.insert(QStringLiteral("available"),rt.available());
   obj.insert(QStringLiteral("version"),rt.version());
   obj.insert(QStringLiteral("library"),rt.libraryPath());
-  obj.insert(QStringLiteral("error"),rt.error());
+  obj.insert(QStringLiteral("error"),confined?rt.error():QStringLiteral("helper_sandbox_unavailable"));
   std::printf("%s\n",QJsonDocument(obj).toJson(QJsonDocument::Compact).constData());
   return rt.available()?0:1;
  }

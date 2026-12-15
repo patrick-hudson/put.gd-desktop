@@ -144,7 +144,19 @@ QJsonObject TextService::capabilities(const QHash<QString,Error>& sourceErrors,c
 void TextService::recognize(Request request,JsonReply reply){
  if(!sources().contains(request.source)||!request.acquire||(!request.languages.isEmpty()&&!textjob::validLanguages(request.languages))){reply({"invalid_request",putgd::strings::resident::text_service::invalid_text_recognition_parameters(),{}},{});return;}
  // Nothing queues: a second press hears that the first is still running.
- if(active()){reply(textjob::failure("text_busy"),{});return;}
+ if(active()||waitingForProbe_){reply(textjob::failure("text_busy"),{});return;}
+ if(ocrModels_&&ocrModels_->needsInitialProbe()&&(!host_.settings||host_.settings().textRecognitionEngine!="tesseract")){
+  // Reserve the one request slot, but choose an engine only after the helper
+  // has checked the runtime. No capture or journal entry exists yet.
+  waitingForProbe_=true;
+  ocrModels_->inspectStatus(false,[guard=QPointer<TextService>(this),request=std::move(request),reply=std::move(reply)](Error error,QJsonObject) mutable {
+   if(!guard||!guard->waitingForProbe_){reply(textjob::failure("cancelled"),{});return;}
+   guard->waitingForProbe_=false;
+   if(error){reply(error,{});return;}
+   guard->recognize(std::move(request),std::move(reply));
+  });
+  return;
+ }
  const auto report=capabilities();
  if(!report["available"].toBool()){const auto error=report["error"].toObject();reply({error["code"].toString("engine_unavailable"),error["message"].toString(),error["details"].toObject()},{});return;}
  const QString selectedEngine=report["engine"].toString();
@@ -353,6 +365,7 @@ void TextService::cancel(const QString& id,JsonReply reply){
  else terminate({},true);
 }
 void TextService::shutdown(){
+ waitingForProbe_=false;
  if(active()){cancel_->store(true);terminate({},true);}
  expiry_.stop();cache_=QByteArray();cacheId_.clear();
 }

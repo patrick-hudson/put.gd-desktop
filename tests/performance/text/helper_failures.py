@@ -25,14 +25,14 @@ CASES=[('fixture-control',{'mode':'result'},['']),('real-control','none',['']),
  ('missing-data','missing',['language_unavailable']),
  ('confinement-refused','landlock',['helper_sandbox_unavailable']),('parent-killed','parent',[])]
 WRAPPER='''#!/usr/bin/python3 -I
-import json,os,time
+import json,os,sys,time
 from pathlib import Path
 c=json.loads(Path(__file__).with_suffix('.json').read_text())
 p=Path('/proc/self');s=(p/'stat').read_text().rsplit(') ',1)[1].split()
 i=Path(c['identity']);tmp=i.with_suffix('.new');tmp.write_text(json.dumps(dict(pid=os.getpid(),parentPid=os.getppid(),startTicks=s[19])));os.replace(tmp,i)
 while not Path(c['gate']).exists():time.sleep(.005)
 if c['bad_frame']:os.write(1,bytes([255])*4)
-os.execv(c['target'],[c['target']])
+os.execv(c['target'],[c['target'],*sys.argv[1:]])
 '''
 
 
@@ -110,6 +110,8 @@ def exercise(a,name,mode,expected,patterns,canary):
     wrapper=d/'child.py';wrapper.write_text(WRAPPER);wrapper.chmod(0o700)
     (d/'child.json').write_text(json.dumps(dict(identity=str(d/'child-id.json'),gate=str(d/'go'),target=str(target),bad_frame=mode=='bad-frame')))
     cmd=[str(a.runner),'--helper',str(wrapper),'--data',str(data),'--required','--lang','eng']
+    if mode in ('missing','corrupt'):
+        cmd+=['--engine','tesseract']
     cmd.append(str(a.image))
     env=os.environ|dict(QT_QPA_PLATFORM='offscreen',XDG_RUNTIME_DIR=str(runtime),TMPDIR=str(temp),XDG_CACHE_HOME=str(d/'cache'))
     for key in ('DISPLAY','WAYLAND_DISPLAY','DBUS_SESSION_BUS_ADDRESS','AT_SPI_BUS_ADDRESS'):env.pop(key,None)

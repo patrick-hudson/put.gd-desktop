@@ -113,8 +113,7 @@ void OcrModelService::setOrtStatusForTesting(bool available, QString version, QS
 }
 
 bool OcrModelService::ortAvailable() const {
- if (ortProbed_) return ortAvailable_;
- return paddleModel::ortLibraryPresent(QFileInfo(ocrHelperPath_).absolutePath());
+ return ortProbed_ && ortAvailable_;
 }
 
 void OcrModelService::finishOrtProbe(bool available, QString version, QString error, bool bundled) {

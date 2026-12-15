@@ -49,6 +49,8 @@ public:
  QString recognitionDirectory() const { return bundled_ ? QString() : modelDir_; }
  QString modelDirectory() const { return modelDir_; }
  const paddleModel::Pack& pack() const { return pack_; }
+ // A file on disk is not evidence that the confined helper can load it.
+ bool needsInitialProbe() const { return !ortProbed_ && !shutdownCancel_->load(); }
  bool ortAvailable() const;
  QString ortVersion() const { return ortVersion_; }
  bool downloading() const { return bool(downloader_) || verifyingPostInstall_; }

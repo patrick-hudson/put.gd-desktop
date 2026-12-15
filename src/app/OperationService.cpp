@@ -1063,6 +1063,17 @@ void OperationService::admitUpload(Job job) {
 void OperationService::pumpChecks() {
  // One check at a time: a capture taken while a prompt is open waits, checking.
  while(!stopping_&&checkingId_.isEmpty()&&!checkQueue_.isEmpty()){
+  if(ocrModels_&&ocrModels_->needsInitialProbe()&&checkQueue_.head().op.settings.textRecognitionEngine!="tesseract"){
+   if(checkWaitingForProbe_)return;
+   checkWaitingForProbe_=true;
+   ocrModels_->inspectStatus(false,[owner=QPointer<OperationService>(this)](Error error,QJsonObject){
+    if(!owner||owner->stopping_)return;
+    owner->checkWaitingForProbe_=false;
+    if(error)for(auto& job:owner->checkQueue_)job.cancelled->store(true);
+    owner->pumpChecks();
+   });
+   return;
+  }
   auto job=checkQueue_.dequeue();
   if(job.cancelled->load()){job.payload={};job.op.cancelled=true;job.op.advance(OperationState::Cancelled);finish(job.op);continue;}
   runCheck(std::move(job));
@@ -1569,6 +1580,14 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
  auto session=editor_;
  if(!session||editingId_!=op.id||flag->load()){op.cancelled=true;op.advance(OperationState::Cancelled);finish(op);return;}
  if(!(payload.kind=="image"||(payload.kind=="files"&&payload.files.size()==1))){op.error={"edit_source_unsupported",putgd::strings::resident::operation_service::the_editor_needs_exactly_one(),{}};op.advance(OperationState::Failed);finish(op);return;}
+ if(ocrModels_&&ocrModels_->needsInitialProbe()&&op.settings.textRecognitionEngine!="tesseract"){
+  ocrModels_->inspectStatus(false,[owner=QPointer<OperationService>(this),op=std::move(op),flag,payload=std::move(payload)](Error error,QJsonObject) mutable {
+   if(!owner||owner->stopping_)return;
+   if(error)flag->store(true);
+   owner->startEditing(std::move(op),flag,std::move(payload));
+  });
+  return;
+ }
  op.advance(OperationState::Editing);op.phase="editing";
  const auto path=databasePath(),staging=root_+"/editing",destination=editorDestination(op);
  const auto review=uploadReviewOptions(op,providers_);const bool links=review["links"].toBool(false);

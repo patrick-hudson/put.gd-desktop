@@ -69,6 +69,45 @@ bool anyFileHolds(const QString& root,const QByteArray& needle) {
 class TextServiceTest:public QObject {
  Q_OBJECT
 private slots:
+ void firstRequestWaitsForRuntimeProbe_data(){
+  QTest::addColumn<QString>("choice");QTest::addColumn<bool>("loads");QTest::addColumn<QString>("expected");
+  QTest::newRow("implicit-ready")<<QString()<<true<<QString("paddle");
+  QTest::newRow("implicit-broken")<<QString()<<false<<QString("tesseract");
+  QTest::newRow("paddle-ready")<<QString("paddle")<<true<<QString("paddle");
+  QTest::newRow("paddle-broken")<<QString("paddle")<<false<<QString();
+  QTest::newRow("tesseract-ready")<<QString("tesseract")<<true<<QString("tesseract");
+  QTest::newRow("tesseract-broken")<<QString("tesseract")<<false<<QString("tesseract");
+ }
+ void firstRequestWaitsForRuntimeProbe(){
+  QFETCH(QString,choice);QFETCH(bool,loads);QFETCH(QString,expected);
+  Resident resident;QVERIFY(resident.start());
+  if(!choice.isEmpty()){
+   auto doc=resident.settings->document();auto prefs=doc["preferences"].toObject();
+   prefs["textRecognitionEngine"]=choice;doc["preferences"]=prefs;
+   QVERIFY(resident.settings->save(doc,resident.settings->revision()));
+  }
+  QFile helper(resident.dir.filePath("probe"));QVERIFY(helper.open(QIODevice::WriteOnly));
+  helper.write("#!/bin/sh\necho '{\"bundled\":true,\"available\":");
+  helper.write(loads?"true}'\n":"false}'\nexit 1\n");helper.close();
+  QVERIFY(helper.setPermissions(QFile::ReadOwner|QFile::ExeOwner));
+  QString id;Error refused;
+  OcrModelService models(*resident.settings,QStringLiteral("/bin/false"),helper.fileName());
+  resident.operations->setOcrModelService(&models);models.start();
+  QVERIFY(models.needsInitialProbe());QVERIFY(!models.ortAvailable());
+  resident.operations->text().recognize(request(false,false),[&](Error e,QJsonObject r){refused=e;id=r["operationId"].toString();});
+  if(choice!="tesseract"){
+   QVERIFY(!refused&&id.isEmpty());
+   Error busy;resident.operations->text().recognize(request(false,false),[&](Error e,QJsonObject){busy=e;});
+   QCOMPARE(busy.code,QString("text_busy"));
+  }
+  PUTGD_TRY_VERIFY(refused||!id.isEmpty());
+  if(expected.isEmpty())QCOMPARE(refused.code,QString("engine_unavailable"));
+  else{
+   QVERIFY(!refused);PUTGD_TRY_VERIFY(resident.ended(id));
+   QCOMPARE(resident.backend->options().engine,expected);
+  }
+  resident.operations->setOcrModelService(nullptr);
+ }
  void defaultUsesBundledPackAndOnlyImplicitChoiceFallsBack(){
   Resident resident;QVERIFY(resident.start());
   OcrModelService models(*resident.settings,QStringLiteral("/bin/false"));
