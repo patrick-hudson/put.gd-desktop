@@ -66,7 +66,7 @@ class DriverContext(Context):
         self.recipe = recipe
         self._current_window, self._popup, self._input_head = None, None, 0
         self._recording_bar_before = None
-        self._history_display = False
+        self._history_display_pid = None
         self.frames, self.notes, self.reviews = [], [], []
         self._noted_ids=set()
         self._notifications_since = time.time()
@@ -135,6 +135,8 @@ class DriverContext(Context):
             role = params.get('view','main')
         if role:
             self._current_window = role
+            if role != 'history':
+                self._history_display_pid = None
         result = self.call(method, params)
         if params.get('id'):
             self._ids[role] = params['id']
@@ -274,6 +276,8 @@ class DriverContext(Context):
         windows() is the read-only presence/lifecycle query (an empty list proves
         no matching visible window at the observation time).
         """
+        # Related reads follow the latest placement, even if focus is still on a dialog.
+        self._history_display_pid = None
         if window == 'editor.canvas':
             parent = self.geometry('editor')
             row = self._live_control('text:Image being edited', 'editor', parent, [])
@@ -303,10 +307,6 @@ class DriverContext(Context):
                     return None
             result = self.wait(mapped, window + ' owned selector geometry', timeout=30)
         else:
-            # Always let a newly mapped or repainted History settle on grim first.
-            # Only its following control reads inherit the choice of witness.
-            if window == 'history':
-                self._history_display = False
             for attempt in range(3):
                 try:
                     result = self._probe('geometry', query)
@@ -322,7 +322,7 @@ class DriverContext(Context):
                             and '; ' not in str(error)):
                         self.note('History placement missed on grim; requesting fresh display reads')
                         result = self._probe('geometry', query, history_display=True)
-                        self._history_display = True
+                        self._history_display_pid = result['pid']
                         break
                     # An application that answers too slowly for one walk (Firefox while it closes or
                     # loads a page) is asked again shortly; one that stays slow still blocks the read.
@@ -512,7 +512,8 @@ class DriverContext(Context):
                     and isinstance(live.get('role'), str) and live['role']):
                 raise RecipeBlocked('profile live_controls entry for '+repr(selector)+' needs a name and a role')
             query.update(selector='text:'+live['name'], role=live['role'], candidates=[])
-        if window == 'history' and self._history_display:
+        owner = self.profile.get('windows', {}).get(window, {}).get('owner', window)
+        if owner == 'history' and self._history_display_pid and query['pid'] == self._history_display_pid:
             return self._probe('control', query, history_display=True)
         return self._probe('control', query)
 
@@ -853,7 +854,7 @@ asyncio.run(main())
     def accessible(self,query):
         if not self.profile.get('at_spi',{}).get('available',False):
             raise RecipeBlocked('AT-SPI: '+self.profile.get('at_spi',{}).get('reason','unavailable in this desktop profile'))
-        if self._current_window == 'history' and self._history_display:
+        if self._history_display_pid and query.get('owned') and query.get('pid') == self._history_display_pid:
             return self._probe('accessible', query, history_display=True)
         return self._probe('accessible',query)
 

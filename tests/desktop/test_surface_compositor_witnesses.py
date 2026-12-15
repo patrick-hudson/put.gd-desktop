@@ -270,11 +270,22 @@ class PixelWitness(unittest.TestCase):
                 frame = placement.toplevel(42, 'put.gd', [0, 0, 80, 50])['frame']
             except RuntimeError as error:
                 return {'ok': False, 'error': 'RuntimeError: Wayland window cannot be placed on the desktop: put.gd: '+str(error)}
-            return {'ok': True, 'result': dict(zip(('x', 'y', 'width', 'height'), frame))}
+            return {'ok': True, 'result': dict(zip(('x', 'y', 'width', 'height'), frame), pid=42)}
         ctx.target.probe = geometry
         with patch.object(probe, 'owned', return_value=True), patch.object(probe, 'app_id_names', return_value=True), \
              patch.object(probe, 'grim', side_effect=lambda wid=None: self.window if wid else stale):
-            self.assertEqual(ctx.geometry('history')['x'], 113)
+            box = ctx.geometry('history')
+            self.assertEqual(box['x'], 113)
+            ctx.profile['windows'] = {'historyRowMenu': {'owner': 'history', 'popup': True}}
+            with patch.object(ctx, '_probe') as read:
+                items = {'owned': True, 'pid': 42, 'role': 'menu item'}
+                ctx.accessible(items)
+                read.assert_called_once_with('accessible', items, history_display=True)
+                ctx._live_control('text:Delete from destination…', 'historyRowMenu', box, [])
+                self.assertTrue(read.call_args.kwargs['history_display'])
+                self.assertTrue(read.call_args.args[1]['popup'])
+                ctx.accessible({'owned': True, 'pid': 99})
+                self.assertFalse(read.call_args.kwargs)
             with self.assertRaisesRegex(RecipeBlocked, 'not found.*0.48'):
                 ctx.geometry('history')
             with self.assertRaisesRegex(RecipeBlocked, 'ambiguous'):
@@ -283,8 +294,11 @@ class PixelWitness(unittest.TestCase):
             self.assertEqual(ctx.target.display_image.call_count, 4)
             # A dialog can leave focus on History while another window is requested.
             ctx._current_window = 'history'
-            with self.assertRaisesRegex(RecipeBlocked, 'not found'):
+            with patch.object(probe, 'grim', side_effect=lambda wid=None: self.window if wid else self.screen):
                 ctx.geometry('settings')
+            with patch.object(ctx, '_probe') as read:
+                ctx.accessible(items)
+                read.assert_called_once_with('accessible', items)
             # A reopened History must settle normally even after a previous VNC success.
             with patch.object(probe, 'grim', side_effect=lambda wid=None: self.window if wid else self.screen):
                 self.assertEqual(ctx.geometry('history')['x'], 113)
