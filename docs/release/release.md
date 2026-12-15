@@ -305,6 +305,38 @@ the host. This was Patrick's decision on 2026-10-19 ("bundle x264, and then
 default to whatever is best ... only fall back to the library when absolutely
 necessary"; "x265 can be bundled too").
 
+Recording needs `h264parse`. Its GStreamer plugin loads
+`libgstcodecparsers-1.0.so.0`, which also contains the H.265 parser.
+For [CVE-2025-3887](https://gstreamer.freedesktop.org/security/sa-2025-0001.html),
+`tools/releases/appimage_gst.py` rebuilds only that library with Meson and
+Ninja from Ubuntu's `gst-plugins-bad1.0` source at `1.24.2-1ubuntu4` and both
+[upstream fixes](https://gitlab.freedesktop.org/gstreamer/gstreamer/-/merge_requests/8884).
+The complete-source archive includes the Ubuntu source under `ubuntu/` and the
+recipe and patch under `build-recipes/`. When Noble changes the source version,
+the build stops for a check of whether the backport is still needed.
+
+To rebuild the parser offline, unpack the complete-source archive and run
+these commands at its root in the Ubuntu 24.04 AppImage build environment.
+Use the same compiler, Meson, Ninja, dpkg-dev, binutils, patchelf and
+GStreamer development packages as the builder for a byte comparison.
+
+```sh
+PYTHONPATH=build-recipes/tools/releases python3 - <<'PY'
+from pathlib import Path
+import shutil
+import tempfile
+import appimage_gst as gst
+
+source, = Path("ubuntu").glob("gst-plugins-bad1.0-*")
+with tempfile.TemporaryDirectory() as directory:
+    work = Path(directory)
+    for name in gst.INPUTS:
+        shutil.copyfile(source / name, work / name)
+    gst.build(work, Path(gst.LIBRARY).name)
+PY
+sha256sum libgstcodecparsers-1.0.so.0
+```
+
 Because of x264, x265 and the GPL FFmpeg, the AppImage is a GPL-2.0-or-later
 combined work; put.gd's own code stays MIT and each component keeps its
 licence. The image carries `usr/share/doc/putgd/APPIMAGE-GPL-NOTICE.txt` and
@@ -883,10 +915,14 @@ later package must satisfy the fingerprint guards of the acceptances still in
 release acceptance. The [remaining-findings assessment](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-24-release-blockers-511-416-419/README.md)
 checks the exact source behind libtiff CVE-2026-4775 and GStreamer CVE-2025-3887.
 Qt's pinned libtiff already contains all four upstream overflow corrections.
-GStreamer's affected H.265 parser is bundled and unpatched, but no current
-product input path to it was identified: recording uses explicit H.264/AAC
-graphs, and preview/export uses FFmpeg. Both raw findings remain visible; no
-new policy ignore or release acceptance follows from this assessment.
+The assessed image shipped the unpatched H.265 parser. After the backport
+(#2596), Grype can still report CVE-2025-3887 for both
+`gstreamer1.0-plugins-bad` and `libgstreamer-plugins-bad1.0-0` because they
+retain their Ubuntu versions. Check the SHA-256 of the extracted
+`usr/lib/libgstcodecparsers-1.0.so.0` against
+`source.backport.sha256` in `usr/share/doc/putgd/bundled-components.json` and
+`putgd:backportSha256` on the library package in the SBOM. The plugin package
+still loads that library. Neither match has a policy exception.
 
 CPE matching takes NVD's version ranges literally. FFmpeg's maintenance branches
 backport fixes that NVD records only against the next major, and the AppImage
