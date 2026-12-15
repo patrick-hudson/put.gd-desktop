@@ -142,7 +142,7 @@ private:
  Operation op_;
  Request request_;
  TextJob::Cancel cancel_;
- bool delivered_=false;
+ bool delivered_=false,waitingForProbe_=false;
  // A journal save is in flight: nothing may end the operation until it lands,
  // or its row could be written after the terminal one.
  bool persisting_=false;

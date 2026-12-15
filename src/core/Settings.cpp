@@ -839,7 +839,7 @@ Settings Settings::fromValidated(const QJsonObject& original) {
     settings.commandLineTools = doc["preferences"].toObject()["commandLineTools"].toBool(true);
     settings.annotationDefaults = doc["preferences"].toObject()["annotationDefaults"].toObject();
     for (const auto& color : doc["preferences"].toObject()["editorRecentColors"].toArray()) settings.editorRecentColors.append(color.toString());
-    settings.textRecognitionEngine = doc["preferences"].toObject()["textRecognitionEngine"].toString("tesseract");
+    settings.textRecognitionEngine = doc["preferences"].toObject()["textRecognitionEngine"].toString("paddle");
     for (const auto& language : doc["preferences"].toObject()["textRecognitionLanguages"].toArray()) settings.textRecognitionLanguages.append(language.toString());
     // #1618: terms are trimmed and each exact repeat is dropped, in the order written.
     for (const auto& value : doc["preferences"].toObject()["quickRedactTerms"].toArray()) {

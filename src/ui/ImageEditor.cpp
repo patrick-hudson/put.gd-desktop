@@ -142,7 +142,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  std::unique_ptr<editor::EditDocument> document;std::unique_ptr<EditorWindow> window;
  // #1893: the look saved in Settings, and whether this document starts with it (a new capture).
  CaptureStyle savedStyle;bool hasStyle=false,styleStart=false;qint64 styleMaxPixels=0;
- Error submissionError;QString nonce,destination,destinationLabel,sharingMode,textEngine=QStringLiteral("tesseract"),textModelDirectory;bool links=false;QJsonObject encrypt,upload,photoDefaults;QStringList recentColors,textLanguages,redactTerms,redactPatterns;bool allCores=false,bootstrapped=false,active=false,terminal=false;qint64 maxPixels=0,outputBytes=0;
+ Error submissionError;QString nonce,destination,destinationLabel,sharingMode,textEngine=QStringLiteral("paddle"),textModelDirectory;bool links=false;QJsonObject encrypt,upload,photoDefaults;QStringList recentColors,textLanguages,redactTerms,redactPatterns;bool allCores=false,bootstrapped=false,active=false,terminal=false;qint64 maxPixels=0,outputBytes=0;
  // #1804: check mode. The capture is recognized and matched before any window shows;
  // nothing found ends the session at once, anything else asks (or, for an agent, waits for operation.decide).
  bool checkMode=false,checkPrompt=false,checkRedact=false,checking=false,deciding=false;QStringList checkCategories,checkCover;QString checkFile,checkPage;
@@ -644,9 +644,9 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    // The saved text recognition languages (#1428); none means the locale's, then English.
    textLanguages.clear();for(const auto& language:object["textLanguages"].toArray())textLanguages.append(language.toString());
    if(!object["textLanguages"].isArray()||(!textLanguages.isEmpty()&&!textjob::validLanguages(textLanguages))){fail();return;}
-   // Selected text recognition engine (#2364): optional "tesseract" (default) or "paddle" + model dir.
+   // Selected text recognition engine (#2364): optional "tesseract" or "paddle" (default) + optional model dir.
    if(object.contains("textEngine")&&object["textEngine"]!=QJsonValue("tesseract")&&object["textEngine"]!=QJsonValue("paddle")){fail();return;}
-   textEngine=object["textEngine"].toString(QStringLiteral("tesseract"));
+   textEngine=object["textEngine"].toString(QStringLiteral("paddle"));
    if(object.contains("textModelDirectory")&&(!object["textModelDirectory"].isString()||object["textModelDirectory"].toString().size()>4096||!QDir::isAbsolutePath(object["textModelDirectory"].toString()))){fail();return;}
    textModelDirectory=object["textModelDirectory"].toString();
    // Unhinged mode (#1937), present only when on.

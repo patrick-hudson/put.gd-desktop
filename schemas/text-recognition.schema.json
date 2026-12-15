@@ -382,6 +382,7 @@
         "error": {"type": "string"}
        }
       },
+      "bundled": {"type": "boolean", "description": "The helper supplies the read-only pack. model describes the separate user download."},
       "model": {
        "type": "object",
        "additionalProperties": false,
@@ -440,7 +441,8 @@
      "required": ["available", "engines", "landlockAbi", "languages", "sources"],
      "properties": {
       "available": {"type": "boolean"},
-      "engine": {"enum": ["tesseract", "paddle"], "description": "Currently selected recognition engine from Settings."},
+      "preferredEngine": {"enum": ["tesseract", "paddle"], "description": "Configured preference, defaulting to PaddleOCR."},
+      "engine": {"enum": ["tesseract", "paddle"], "description": "Effective recognition engine."},
       "error": {"$ref": "#/$defs/error"},
       "engines": {"type": "object", "description": "Engine versions from the build manifest."},
       "tesseract": {

@@ -201,6 +201,7 @@ foreach(embedded IN ITEMS "src/aws-cpp-sdk-core/source/external/cjson/cJSON.cpp|
   install(FILES "${CMAKE_CURRENT_BINARY_DIR}/package-inputs/aws/${embedded_name}" DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/putgd")
 endforeach()
 putgd_install_snapshot(qrcodegen-LICENSE "${CMAKE_INSTALL_DATADIR}/doc/putgd")
+putgd_install_snapshot("${PROJECT_SOURCE_DIR}/src/ocr/ppocrv6-tiny/LICENSE" "${CMAKE_INSTALL_DATADIR}/doc/putgd" RENAME paddleocr-LICENSE)
 # The vendored ONNX Runtime C API header (MIT, #2364); copyright and notice for every package.
 putgd_install_snapshot(onnxruntime-LICENSE "${CMAKE_INSTALL_DATADIR}/doc/putgd")
 # Optional privately bundled CPU-only ONNX Runtime shared library (Ubuntu 24.04 DEB, #2364).
@@ -430,11 +431,11 @@ if(TARGET putgd-ocr)
   # #2364: distro ONNX Runtime for PaddleOCR (dlopened on demand by putgd-ocr).
   # Ubuntu 24.04 has no distro package and bundles /usr/lib/putgd/libonnxruntime.so.1.
   if(PUTGD_PACKAGE_TARGET STREQUAL "debian13")
-    string(APPEND CPACK_DEBIAN_PACKAGE_RECOMMENDS ", libonnxruntime1.21")
+    string(APPEND CPACK_DEBIAN_PACKAGE_DEPENDS ", libonnxruntime1.21")
   elseif(PUTGD_PACKAGE_TARGET STREQUAL "ubuntu26.04")
-    string(APPEND CPACK_DEBIAN_PACKAGE_RECOMMENDS ", libonnxruntime1.23")
+    string(APPEND CPACK_DEBIAN_PACKAGE_DEPENDS ", libonnxruntime1.23")
   endif()
-  string(APPEND CPACK_RPM_PACKAGE_RECOMMENDS ", onnxruntime")
+  string(APPEND CPACK_RPM_PACKAGE_REQUIRES ", onnxruntime")
 endif()
 if(PUTGD_BUNDLE_PROTON)
   string(APPEND CPACK_DEBIAN_PACKAGE_DEPENDS ", xdg-utils, libsecret-1-0")

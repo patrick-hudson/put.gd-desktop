@@ -64,7 +64,7 @@ TextService::~TextService(){shutdown();}
 void TextService::setBackend(std::unique_ptr<TextBackend> backend){if(!active()&&backend)backend_=std::move(backend);}
 QJsonObject TextService::capabilities(const QHash<QString,Error>& sourceErrors,const QJsonObject& paddleOverride) const {
  auto report=backend_->capabilities();
- const QString selectedEngine=host_.settings?host_.settings().textRecognitionEngine:QStringLiteral("tesseract");
+ const auto settings=host_.settings?host_.settings():Settings{};
  const QString baseErrorCode=report["error"].toObject()["code"].toString();
  const bool commonFailure=!report["available"].toBool()&&(baseErrorCode=="text_helper_missing"||baseErrorCode=="helper_sandbox_unavailable");
 
@@ -80,7 +80,7 @@ QJsonObject TextService::capabilities(const QHash<QString,Error>& sourceErrors,c
   const auto modelStatus=paddleModel::inspect(paddleModel::defaultDirectory(),false);
   const bool ortOk=paddleModel::ortLibraryPresent();
   paddle=QJsonObject{
-   {"engine",selectedEngine},
+   {"engine",settings.textRecognitionEngine},
    {"available",ortOk&&modelStatus.installed},
    {"pack",paddleModel::defaultPack().toJson()},
    {"ort",QJsonObject{{"available",ortOk},{"probed",false},{"hint",paddleModel::ortInstallHint()}}},
@@ -120,6 +120,8 @@ QJsonObject TextService::capabilities(const QHash<QString,Error>& sourceErrors,c
   paddle.remove("error");
  }
 
+ const QString selectedEngine=settings.recognitionEngine(paddle["available"].toBool());
+ report["preferredEngine"]=settings.textRecognitionEngine;
  report["engine"]=selectedEngine;
  report["tesseract"]=tesseract;
  report["paddle"]=paddle;
@@ -142,10 +144,22 @@ QJsonObject TextService::capabilities(const QHash<QString,Error>& sourceErrors,c
 void TextService::recognize(Request request,JsonReply reply){
  if(!sources().contains(request.source)||!request.acquire||(!request.languages.isEmpty()&&!textjob::validLanguages(request.languages))){reply({"invalid_request",putgd::strings::resident::text_service::invalid_text_recognition_parameters(),{}},{});return;}
  // Nothing queues: a second press hears that the first is still running.
- if(active()){reply(textjob::failure("text_busy"),{});return;}
+ if(active()||waitingForProbe_){reply(textjob::failure("text_busy"),{});return;}
+ if(ocrModels_&&ocrModels_->needsInitialProbe()&&(!host_.settings||host_.settings().textRecognitionEngine!="tesseract")){
+  // Reserve the one request slot, but choose an engine only after the helper
+  // has checked the runtime. No capture or journal entry exists yet.
+  waitingForProbe_=true;
+  ocrModels_->inspectStatus(false,[guard=QPointer<TextService>(this),request=std::move(request),reply=std::move(reply)](Error error,QJsonObject) mutable {
+   if(!guard||!guard->waitingForProbe_){reply(textjob::failure("cancelled"),{});return;}
+   guard->waitingForProbe_=false;
+   if(error){reply(error,{});return;}
+   guard->recognize(std::move(request),std::move(reply));
+  });
+  return;
+ }
  const auto report=capabilities();
  if(!report["available"].toBool()){const auto error=report["error"].toObject();reply({error["code"].toString("engine_unavailable"),error["message"].toString(),error["details"].toObject()},{});return;}
- const QString selectedEngine=report["engine"].toString("tesseract");
+ const QString selectedEngine=report["engine"].toString();
  // A language a caller names has to be supported by the selected engine; one from Settings may be skipped.
  if(!request.languages.isEmpty()){
   if(selectedEngine==QLatin1String("paddle")){
@@ -234,7 +248,7 @@ void TextService::acquired(const QString& id,Error error,Load load){
   textjob::Options options;options.words=guard->request_.keepResult;options.languagesRequired=!guard->request_.languages.isEmpty();options.allCores=settingsSnapshot.unhingedMode;
   options.engine=settingsSnapshot.textRecognitionEngine;
   if(options.engine==QLatin1String("paddle")){
-   options.modelDirectory=guard->ocrModels_?guard->ocrModels_->modelDirectory():paddleModel::defaultDirectory();
+   options.modelDirectory=guard->ocrModels_?guard->ocrModels_->recognitionDirectory():paddleModel::defaultDirectory();
    if(options.languagesRequired){
     options.languages=guard->request_.languages;
    }else if(!settingsSnapshot.textRecognitionLanguages.isEmpty()){
@@ -351,6 +365,7 @@ void TextService::cancel(const QString& id,JsonReply reply){
  else terminate({},true);
 }
 void TextService::shutdown(){
+ waitingForProbe_=false;
  if(active()){cancel_->store(true);terminate({},true);}
  expiry_.stop();cache_=QByteArray();cacheId_.clear();
 }

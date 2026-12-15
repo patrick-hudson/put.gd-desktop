@@ -23,12 +23,16 @@ OcrModelService::OcrModelService(SettingsService& settings,
     : QObject(parent),
       settings_(settings),
       cliProgram_(std::move(cliProgram)),
-      ocrHelperPath_(ocrHelperPath.isEmpty() ? TextJob::defaultHelper() : std::move(ocrHelperPath)),
-      modelDir_(modelDirectory.isEmpty() ? paddleModel::defaultDirectory() : std::move(modelDirectory)),
+      ocrHelperPath_(ocrHelperPath.isEmpty() ? TextJob::defaultHelper() : ocrHelperPath),
+      modelDir_(modelDirectory.isEmpty() ? paddleModel::defaultDirectory() : modelDirectory),
       pack_(paddleModel::defaultPack()),
       ortProbeDeadline_(this),
       downloadDeadline_(this),
       cancelKillTimer_(this) {
+ // Packaged helpers always contain the pack. The startup probe checks the
+ // embedded digests and can switch to an independently verified user pack.
+ customModelDir_ = !modelDirectory.isEmpty();
+ bundled_ = !customModelDir_ && ocrHelperPath.isEmpty();
  ortProbeDeadline_.setSingleShot(true);
  ortProbeDeadline_.setInterval(ortProbeTimeoutMs);
  connect(&ortProbeDeadline_, &QTimer::timeout, this, [this] {
@@ -109,12 +113,13 @@ void OcrModelService::setOrtStatusForTesting(bool available, QString version, QS
 }
 
 bool OcrModelService::ortAvailable() const {
- if (ortProbed_) return ortAvailable_;
- return paddleModel::ortLibraryPresent(QFileInfo(ocrHelperPath_).absolutePath());
+ return ortProbed_ && ortAvailable_;
 }
 
-void OcrModelService::finishOrtProbe(bool available, QString version, QString error) {
- const bool changedState = !ortProbed_ || ortAvailable_ != available || ortVersion_ != version || ortError_ != error;
+void OcrModelService::finishOrtProbe(bool available, QString version, QString error, bool bundled) {
+ const bool useBundle = bundled && !customModelDir_;
+ const bool changedState = bundled_ != useBundle || !ortProbed_ || ortAvailable_ != available || ortVersion_ != version || ortError_ != error;
+ bundled_ = useBundle;
  ortProbed_ = true;
  ortAvailable_ = available;
  ortVersion_ = std::move(version);
@@ -176,7 +181,7 @@ void OcrModelService::probeOrt(bool force, std::function<void()> onDone) {
   const bool avail = obj[QStringLiteral("available")].toBool(false);
   const QString ver = obj[QStringLiteral("version")].toString();
   const QString err = avail ? QString() : obj[QStringLiteral("error")].toString(QStringLiteral("ort_unavailable"));
-  finishOrtProbe(avail, ver, err);
+  finishOrtProbe(avail, ver, err, obj["bundled"].toBool());
  });
  ortProbeDeadline_.start();
  proc->start(ocrHelperPath_, {QStringLiteral("--ort-probe")}, QIODevice::ReadOnly);
@@ -261,7 +266,8 @@ QJsonObject OcrModelService::buildStatus(const paddleModel::Status& modelStatus)
 
  return QJsonObject{
      {QStringLiteral("engine"), settings_.snapshot().textRecognitionEngine},
-     {QStringLiteral("available"), ortOk && effective.installed},
+     {QStringLiteral("available"), ortOk && (bundled_ || effective.installed)},
+     {QStringLiteral("bundled"), bundled_},
      {QStringLiteral("pack"), pack_.toJson()},
      {QStringLiteral("ort"), ortObj},
      {QStringLiteral("model"), modelObj},

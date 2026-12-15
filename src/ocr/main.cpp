@@ -12,6 +12,8 @@
 #include "core/BuildInfo.h"
 #include "core/CpuShare.h"
 #include "core/PaddleModelManifest.h"
+#include <QCryptographicHash>
+#include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <algorithm>
@@ -73,19 +75,36 @@ QStringList dataDirectories(){
 
 int main(int argc,char** argv){
  if(argc==2&&std::strcmp(argv[1],"--version-json")==0){std::printf("%s\n",putgd::buildManifestJson());return 0;}
- if(argc==2&&std::strcmp(argv[1],"--ort-probe")==0){
-  const auto rt=OrtRuntime::load();
-  QJsonObject obj;
+ if(argc==2&&(std::strcmp(argv[1],"--ort-probe")==0||std::strcmp(argv[1],"--verify-model")==0)){
+  bool verified=true;
+  for(const auto& pin:paddleManifest::entries){
+   QFile file(QStringLiteral(":/paddle/")+QString::fromLatin1(pin.fileName));
+   QCryptographicHash hash(QCryptographicHash::Sha256);
+   if(!file.open(QIODevice::ReadOnly)||file.size()!=pin.bytes||!hash.addData(&file)||hash.result().toHex()!=pin.sha256){
+    verified=false;break;
+   }
+  }
+  if(std::strcmp(argv[1],"--verify-model")==0){
+   if(verified)std::puts(paddleManifest::packId);
+   return verified?0:1;
+  }
+  // Probe with the same read grants as bundled recognition. A configured
+  // library outside them must not make an unusable engine look ready.
+  Confinement confinement;confinement.readable=readableDirectories({});
+  QString failed;int abi=0;
+  const bool confined=confine(confinement,failed,abi);
+  const auto rt=confined?OrtRuntime::load():OrtRuntime{};
+  QJsonObject obj{{"bundled",verified}};
   obj.insert(QStringLiteral("available"),rt.available());
   obj.insert(QStringLiteral("version"),rt.version());
   obj.insert(QStringLiteral("library"),rt.libraryPath());
-  obj.insert(QStringLiteral("error"),rt.error());
+  obj.insert(QStringLiteral("error"),confined?rt.error():QStringLiteral("helper_sandbox_unavailable"));
   std::printf("%s\n",QJsonDocument(obj).toJson(QJsonDocument::Compact).constData());
   return rt.available()?0:1;
  }
  // Only the control pipes, stderr and the two memfds stay open.
  ::syscall(SYS_close_range,unsigned(textjob::outputDescriptor+1),~0u,0u);
- QString engineName=QStringLiteral("tesseract");
+ QString engineName=QStringLiteral("paddle");
  QString requestedModelDir;
  bool allowUnverifiedTestModel=false;
  bool cliInvalid=false;
@@ -120,6 +139,8 @@ int main(int argc,char** argv){
  QString startupError;
  if(cliInvalid||!validEngine){
   startupError=QStringLiteral("engine_unavailable");
+ }else if(usePaddle&&requestedModelDir.isEmpty()&&!allowUnverifiedTestModel){
+  modelDirFd=bundledModelFd;
  }else if(usePaddle){
   modelDirFd=openSafeModelDirectory(requestedModelDir,canonicalModelDir,&modelReadLockFd);
   if(modelDirFd<0||canonicalModelDir.isEmpty()){

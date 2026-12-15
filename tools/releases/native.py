@@ -65,7 +65,7 @@ def package_metadata(package: Path, kind: str) -> dict:
 # The SFTP destination (#1871) runs the OpenSSH client as a program, which no
 # generator sees either.
 RUNTIME_PACKAGES = {"DEB": ("qt6-image-formats-plugins", "tesseract-ocr-eng", "openssh-client"),
-                    "RPM": ("qt6-qtimageformats", "tesseract-langpack-eng", "openssh-clients")}
+                    "RPM": ("qt6-qtimageformats", "tesseract-langpack-eng", "openssh-clients", "onnxruntime")}
 
 
 # #1981: the script check's data (osd and one language a script), recommended
@@ -73,9 +73,9 @@ RUNTIME_PACKAGES = {"DEB": ("qt6-image-formats-plugins", "tesseract-ocr-eng", "o
 # with packaging/linux/CMakeLists.txt and src/ocr/Script.cpp.
 SCRIPT_LANGUAGES = ("chi_sim", "jpn", "kor", "rus", "ara", "heb", "hin", "tha", "ell")
 RECOMMENDED_PACKAGES = {"DEB": ("tesseract-ocr-osd",) + tuple("tesseract-ocr-" + name.replace("_", "-") for name in SCRIPT_LANGUAGES),
-                        "RPM": ("tesseract-osd",) + tuple("tesseract-langpack-" + name for name in SCRIPT_LANGUAGES) + ("onnxruntime",)}
+                        "RPM": ("tesseract-osd",) + tuple("tesseract-langpack-" + name for name in SCRIPT_LANGUAGES)}
 # #2364: distro ONNX Runtime packages differ by Debian/Ubuntu release; Ubuntu 24.04 bundles it privately.
-TARGET_RECOMMENDED_PACKAGES = {"debian13": ("libonnxruntime1.21",),
+TARGET_RUNTIME_PACKAGES = {"debian13": ("libonnxruntime1.21",),
                                "ubuntu26.04": ("libonnxruntime1.23",)}
 
 
@@ -83,17 +83,18 @@ def require_recommended_packages(metadata: dict, package_target: str | None = No
     recommends = metadata["recommends"]
     entries = recommends.split(",") if isinstance(recommends, str) else recommends
     names = {alternative.split()[0] for entry in entries for alternative in entry.split("|") if alternative.strip()}
-    expected = RECOMMENDED_PACKAGES[metadata["format"]] + TARGET_RECOMMENDED_PACKAGES.get(package_target or "", ())
+    expected = RECOMMENDED_PACKAGES[metadata["format"]]
     missing = [name for name in expected if name not in names]
     if missing:
         raise ValueError(metadata["format"] + " does not recommend " + ", ".join(missing))
 
 
-def require_runtime_packages(metadata: dict) -> None:
+def require_runtime_packages(metadata: dict, package_target: str | None = None) -> None:
     requires = metadata["requires"]
     entries = requires.split(",") if isinstance(requires, str) else requires
     names = {alternative.split()[0] for entry in entries for alternative in entry.split("|") if alternative.strip()}
-    missing = [name for name in RUNTIME_PACKAGES[metadata["format"]] if name not in names]
+    expected = RUNTIME_PACKAGES[metadata["format"]] + TARGET_RUNTIME_PACKAGES.get(package_target or "", ())
+    missing = [name for name in expected if name not in names]
     if missing:
         raise ValueError(metadata["format"] + " does not require " + ", ".join(missing))
 
@@ -144,7 +145,7 @@ def main():
             raise ValueError(f"Expected one native package, found {len(packages)}")
         package = packages[0]
         metadata = package_metadata(package, args.format)
-        require_runtime_packages(metadata)
+        require_runtime_packages(metadata, args.package_target)
         require_recommended_packages(metadata, args.package_target)
         if metadata["name"] != "putgd" or metadata["version"] != expected["packageVersion"]:
             raise ValueError("Native package name/version differs from compiled build manifest")

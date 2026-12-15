@@ -133,9 +133,12 @@ struct Settings {
     bool unhingedMode = false;
     static constexpr bool defaultSilverUi = true;
     bool silverUi = defaultSilverUi;
-    // preferences.textRecognitionEngine (#2364): "tesseract" (built-in default)
-    // or "paddle" (on-demand PP-OCRv6 Tiny via ONNX Runtime in putgd-ocr).
-    QString textRecognitionEngine = "tesseract";
+    // Only an omitted choice permits fallback. Never persist the resolved engine.
+    QString textRecognitionEngine = "paddle";
+    QString recognitionEngine(bool paddleAvailable) const {
+        return !paddleAvailable && !document["preferences"].toObject().contains("textRecognitionEngine")
+            ? QStringLiteral("tesseract") : textRecognitionEngine;
+    }
     // preferences.textRecognitionLanguages (#1428): up to three Tesseract language
     // identifiers for Copy text, in order. Empty: the desktop locale's language
     // when its data is installed, then English.

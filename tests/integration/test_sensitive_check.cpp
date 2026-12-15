@@ -469,7 +469,7 @@ private slots:
   TextJob job(QCoreApplication::applicationDirPath()+"/putgd-ocr");
   QStringList data;for(const auto& d:{QStringLiteral("/usr/share/tesseract-ocr/5/tessdata"),QStringLiteral("/usr/share/tesseract/tessdata"),QStringLiteral("/usr/share/tessdata")})if(QFileInfo::exists(d+"/eng.traineddata"))data.append(d);
   if(data.isEmpty())QSKIP("English language data is not installed");
-  job.setDataDirectories(data);TextJob::Options options;options.languages={"eng"};
+  job.setEngine(QStringLiteral("tesseract"));job.setDataDirectories(data);TextJob::Options options;options.languages={"eng"};
   Error error;const auto before=job.recognize(capture,options,error);QVERIFY2(!error,qPrintable(error.code));QCOMPARE(before.codes.size(),1);QCOMPARE(before.codes.first().text.toUtf8(),content);
   const auto after=job.recognize(image,options,error);QVERIFY2(!error,qPrintable(error.code));QVERIFY(after.codes.isEmpty());
   // Nothing of the content anywhere the resident writes or answers: the operation, and every file under its data

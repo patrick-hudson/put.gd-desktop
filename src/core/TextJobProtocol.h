@@ -115,7 +115,7 @@ struct Options {
  bool allCores=false;
  // Recognition engine selection (#2364): passed to putgd-ocr via --engine /
  // --model-dir before confinement, never in the bootstrap frame. Empty means
- // default ("tesseract").
+ // default ("paddle").
  QString engine;
  QString modelDirectory;
  bool operator==(const Options&) const=default;

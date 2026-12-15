@@ -32,6 +32,9 @@ struct PinnedModelFile {
  QString sha256; // lowercase 64-hex SHA-256
 };
 
+// No filesystem capability is granted for the helper's compiled-in pack.
+inline constexpr int bundledModelFd = -2;
+
 struct PaddleOptions {
  QString modelDir;
  // Optional pre-validated open directory descriptor (from openSafeModelDirectory,

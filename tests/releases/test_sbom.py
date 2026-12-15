@@ -81,6 +81,24 @@ class Components(unittest.TestCase):
         return {item['name']: item for item in components}
 
 
+    def test_paddle_pack_revisions_match_the_helper_in_native_and_appimage_notices(self):
+        doc = self.root / 'usr/share/doc/putgd'
+        (doc / 'paddleocr-LICENSE').write_text('Apache-2.0')
+        manifest = (sbom.ROOT / 'src/core/PaddleModelManifest.h').read_text()
+        spec = json.loads((sbom.ROOT / 'packaging/appimage/components.json').read_text())
+        app = next(item for item in spec['components'] if item['id'] == 'putgd')
+        self.assertIn('usr/share/doc/putgd/paddleocr-LICENSE', app['noticeFiles'])
+        for components, notices in (
+                (sbom.native_components, (sbom.ROOT / 'packaging/linux/runtime-notices.txt.in').read_text()),
+                (sbom.appimage_components, '\n'.join(item['name'] for item in app['embedded']))):
+            (doc / 'runtime-notices.txt').write_text(notices)
+            entries = self.by_name(components(self.root))
+            for name in ('PP-OCRv6_tiny_det_onnx', 'PP-OCRv6_tiny_rec_onnx'):
+                model = entries[name]
+                self.assertIn(f"{name}/resolve/{model['version']}/", manifest)
+                self.assertEqual(model['licenses'], [{'expression': 'Apache-2.0'}])
+                self.assertEqual(properties(model)['putgd:embeddedIn'], 'putgd-ocr')
+
     def test_disposition_fingerprint_uses_actual_bytes_and_rejects_added_tools(self):
         for identifier, library, tool in [('ffmpeg', 'libavcodec.so.61', 'ffmpeg'),
                                            ('icu', 'libicuuc.so.73', 'genrb')]:

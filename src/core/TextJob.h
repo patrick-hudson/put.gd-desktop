@@ -35,7 +35,7 @@ public:
  // by default the fixed table for this user and installation.
  void setDataDirectories(QStringList directories) {dataDirectories_=std::move(directories);}
  QStringList dataDirectories() const;
- // Optional recognition engine selection ("tesseract" default, or "paddle" with modelDirectory).
+ // Optional recognition engine selection ("tesseract" or "paddle" default with optional modelDirectory).
  void setEngine(QString engine) {engine_=std::move(engine);}
  QString engine() const {return engine_;}
  void setModelDirectory(QString directory) {modelDirectory_=std::move(directory);}

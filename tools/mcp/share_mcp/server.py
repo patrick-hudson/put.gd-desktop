@@ -629,7 +629,7 @@ def create_server(adapter: CliAdapter) -> MCPServer:
     async def recognize_text(source: str, path: str | None = None, history_id: str | None = None,
                              languages: list[str] | None = None, copy: bool = False,
                              delay_seconds: int | None = None) -> Json:
-        """Read the text and QR, Micro QR, Data Matrix and Aztec codes in an image, in a temporary confined helper; nothing recognized is stored, uploaded or logged. source: region (the user selects it; there is no rectangle parameter, so for a known area use monitor, window or desktop and filter words by rect), window, monitor, desktop, clipboard (an image, or one copied PNG/JPEG file), file with an absolute PNG/JPEG path, or history with history_id (its retained local copy only; nothing is downloaded). languages: 1-3 installed Tesseract identifiers (see the text block of get_capabilities); one that cannot load fails with language_unavailable. Without languages (and none saved in Settings), lines in another script may have their script detected and be read again in its language; naming languages turns that off. copy=True also writes the text, with each code's content on its own line, to the clipboard unless the user changed it meanwhile. delay_seconds (3, 5 or 10) is for the screen sources. Returns operationId and state at once; follow with get_text_recognition. A second request while one runs is refused with text_busy."""
+        """Read the text and QR, Micro QR, Data Matrix and Aztec codes in an image, in a temporary confined helper; nothing recognized is stored, uploaded or logged. source: region (the user selects it; there is no rectangle parameter, so for a known area use monitor, window or desktop and filter words by rect), window, monitor, desktop, clipboard (an image, or one copied PNG/JPEG file), file with an absolute PNG/JPEG path, or history with history_id (its retained local copy only; nothing is downloaded). languages: 1-3 identifiers supported by the effective engine (paddle.pack.languages for PaddleOCR, installed languages for Tesseract); one that cannot load fails with language_unavailable. With Tesseract and no requested or saved languages, lines in another script may have their script detected and be read again in its language; naming languages turns that off. copy=True also writes the text, with each code's content on its own line, to the clipboard unless the user changed it meanwhile. delay_seconds (3, 5 or 10) is for the screen sources. Returns operationId and state at once; follow with get_text_recognition. A second request while one runs is refused with text_busy."""
         if source not in TEXT_SOURCES or (source == 'file') != (path is not None) or (source == 'history') != (history_id is not None) or type(copy) is not bool:
             return invalid()
         if (path is not None and (not identifier(path, 4096) or not path.startswith('/'))) or (history_id is not None and not identifier(history_id)):
@@ -657,7 +657,7 @@ def create_server(adapter: CliAdapter) -> MCPServer:
 
     @server.tool(annotations=read)
     async def get_text_status(verify: bool = False) -> Json:
-        """Inspect text recognition engine and PaddleOCR model status: selected engine (tesseract or paddle), Tesseract languages, ONNX Runtime availability and version, PaddleOCR PP-OCRv6 Tiny model installation/verification state, and any active model download progress. Set verify=True to verify installed model file SHA-256 digests."""
+        """Inspect text recognition engine and PaddleOCR model status: preferredEngine (paddle by default), effective engine (tesseract or paddle), read-only bundled pack (paddle.bundled), separate user download (paddle.model), Tesseract languages, ONNX Runtime availability and version, PaddleOCR PP-OCRv6 Tiny model installation/verification state, and any active model download progress. Set verify=True to verify installed model file SHA-256 digests."""
         if type(verify) is not bool:
             return invalid()
         return await adapter.call('text.status', {'verify': True} if verify else {})
@@ -674,7 +674,7 @@ def create_server(adapter: CliAdapter) -> MCPServer:
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False))
     async def delete_text_model() -> Json:
-        """Delete the downloaded PaddleOCR model directory from this computer. Refused while a download or text recognition job is running."""
+        """Delete only the downloaded user copy. The bundled model stays available. Refused while a download or text recognition job is running."""
         return await adapter.call('text.deleteModel', {})
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))

@@ -3286,7 +3286,7 @@ text = "Model"
 context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.model_deleted_download_it_again]
-text = "Model deleted. Download it again to use PaddleOCR, or switch to Tesseract."
+text = "Downloaded copy deleted."
 context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.model_files_are_incomplete_damaged]
@@ -3515,8 +3515,25 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Padding"
 context = "User text from src/ui/SettingsWindow.cpp."
 
+[settings.settings_window.paddle_default]
+text = "PaddleOCR (default)"
+context = "Use PaddleOCR when available, otherwise Tesseract."
+
+[settings.settings_window.using_tesseract]
+text = "Using Tesseract while PaddleOCR is unavailable."
+context = "Text recognition fallback."
+
+[settings.settings_window.included_model]
+text = "%{pack} is included with put.gd (%{size})."
+params = {pack = "string", size = "string"}
+context = "Read-only OCR model in the helper."
+
+[settings.settings_window.delete_user_copy]
+text = "Delete downloaded copy"
+context = "Remove only the separate user-installed model."
+
 [settings.settings_window.paddleocr_higher_accuracy]
-text = "PaddleOCR (higher accuracy)"
+text = "PaddleOCR only"
 context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.paddleocr_language_note]
@@ -4211,7 +4228,7 @@ text = "Takes about 1 second per capture (default: off) and can miss small or lo
 context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.tesseract_built_in]
-text = "Tesseract (built-in)"
+text = "Tesseract"
 context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.test_application_key_upload_link]

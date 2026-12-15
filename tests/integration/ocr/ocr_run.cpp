@@ -50,7 +50,7 @@ int main(int argc,char** argv){
   // The grey and colour planes are written inside the job, so its totalMs covers them.
   putgd::Error error;const auto result=job.recognize(image,options,error);
   struct rusage usage{};::getrusage(RUSAGE_CHILDREN,&usage);
-  QJsonObject line{{"image",path},{"width",image.width()},{"height",image.height()},{"error",error.code},
+  QJsonObject line{{"engineVersion",result.engineVersion},{"image",path},{"width",image.width()},{"height",image.height()},{"error",error.code},
                    {"spawnMs",result.spawnMs},{"engineStartMs",result.engineStartMs},{"recognizeMs",result.recognizeMs},{"totalMs",result.totalMs},
                    {"peakRssKiB",qint64(usage.ru_maxrss)},{"chars",result.text.size()},{"codes",result.codes.size()},{"banded",result.banded},{"truncated",result.truncated}};
   if(printText)line["text"]=result.text;

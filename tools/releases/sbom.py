@@ -341,10 +341,23 @@ def appimage_components(root):
     lock = json.loads((root / 'usr/share/putgd/dependency-lock.json').read_text())
     found += aws_components(lock)
     found += qr_components(lock)
+    found += paddle_components(root)
     if any(item['id'] == 'onnxruntime' for item in inventory['components']):
         found += ort_components(root, lock, require_manifest=False)
     found += proton_components(root / 'usr/libexec/putgd/proton/THIRD-PARTY-NOTICES.txt')
     return found
+
+
+def paddle_components(root):
+    notices = root / 'usr/share/doc/putgd/runtime-notices.txt'
+    if not (root / 'usr/share/doc/putgd/paddleocr-LICENSE').is_file():
+        return []
+    models = re.findall(r'PaddlePaddle/(PP-OCRv6_tiny_(?:det|rec)_onnx) @ ([a-f0-9]{40})', notices.read_text())
+    if len(models) != 2:
+        raise ValueError('Missing PaddleOCR source revisions')
+    return [component(name, revision, generic_purl(name, revision), 'bundled', license='Apache-2.0',
+                      repository='https://huggingface.co/PaddlePaddle/' + name, commit=revision,
+                      properties=[('putgd:embeddedIn', 'putgd-ocr')]) for name, revision in models]
 
 
 def ort_components(root, lock, *, require_manifest=True):
@@ -371,6 +384,7 @@ def native_components(root):
     lock = json.loads((root / 'usr/share/putgd/dependency-lock.json').read_text())
     found = aws_components(lock)
     found += qr_components(lock)
+    found += paddle_components(root)
     found += ort_components(root, lock)
     found += proton_components(root / 'usr/libexec/putgd/proton/THIRD-PARTY-NOTICES.txt')
     return found
