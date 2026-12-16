@@ -407,6 +407,19 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   and a capture that ends with such a run pending ends lost, however short it was. Frames
   without a time (the replay tool) count two frames. It finds a later frame again in the
   image it has built, so scrolling back brings it back.
+  After loss without a wheel hint, a partial match at rest cannot reset the lost
+  state. A frame that fits fully inside the image and agrees with its written
+  content can restore tracking. Otherwise the tracker holds the proposed position
+  for one frame without writing it. The next frame must independently find a
+  different position, and matching the two frames must give exactly the distance
+  between those positions without relying on expected motion. A duplicate frame
+  cannot confirm a position ([#1847](https://github.com/patrick-hudson/put.gd-desktop/issues/1847)).
+- When a page repeats almost exactly, a small mark can reveal that it moved
+  a full period. While following without a hint or a skipped frame, if at least
+  99.5% of textured cells agree but some differ, the tracker checks whether
+  two groups of changed rows exchanged places. It takes the move only if the
+  whole overlap matches in exactly one direction, comparing cell means and
+  sampled colours. This check needs texture and no excluded capture bar.
 - Content that changes in place (a video, a carousel, a hover effect) is taken as first
   seen and ends nothing. Once the tracker has lost the page, a frame matched at a guessed
   place marks no rows as changing in place: over look-alike rows (a pull request's tables)
@@ -569,9 +582,16 @@ set. The AppImage also carries `libxcb-xtest.so.0` for the X11 route.
 per notch. Only a step that began with the page at rest measures it, and a later sample
 over 1.5 times the one it has is ignored: a page that lays itself out anew during a step
 (GitHub in Chrome) measured 540 px for a notch of 180. Once a distance per notch is
-measured, every later step is 40% of the frame's height; until then, including after a step
+measured, the target step is 40% of the frame's height. Until then, including after a step
 that settled unmeasured, each step stays one notch. A measured step is at least one notch and at most 12, so the frames of its animation
 overlap well: the tracker places small steps where 600 px bursts sometimes do not.
+
+If the last frame repeats exactly at the planned step distance but not at one
+notch, put.gd sends one notch instead. That keeps a late paint from looking
+like the page stood still. Sending three notches instead of four could still
+hide a full period when a missed paint led to a one-notch retry. On the
+4,320-row test page, using single notches through the repeating stretch took
+57 steps instead of 30. The two nonrepeating controls kept their original pace.
 
 The first step's rest is seen on the screen. The first distance per notch is measured only
 by a step that was sent after a frame that proved the page still, and that settles on another
@@ -865,7 +885,7 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
 
 - [#1557](https://github.com/patrick-hudson/put.gd-desktop/issues/1557): small white boxes can cover content in captures you scroll yourself on Cinnamon.
 - [#1558](https://github.com/patrick-hudson/put.gd-desktop/issues/1558): on Cinnamon, captures you scroll yourself can still lose the page where Firefox redraws scaled pictures a little differently as a scroll starts or stops; 60 frames a second (#2064) made it rarer.
-- [#1547](https://github.com/patrick-hudson/put.gd-desktop/issues/1547): auto-scroll can lose one period on a page that repeats every step.
+- [#1547](https://github.com/patrick-hudson/put.gd-desktop/issues/1547): if even a single wheel notch moves by an exact period and no intermediate frame arrives, the pictures cannot distinguish that movement from rest.
 - [#1554](https://github.com/patrick-hudson/put.gd-desktop/issues/1554): moving the mouse on Hyprland does not always pause auto-scroll (8 of 20 lab guest runs).
 - [#1537](https://github.com/patrick-hudson/put.gd-desktop/issues/1537): a playing video can hold a capture you scroll yourself for minutes.
 - [#1559](https://github.com/patrick-hudson/put.gd-desktop/issues/1559): without a watch surface the pointer can be put back late; X11 can report stale hand events.
