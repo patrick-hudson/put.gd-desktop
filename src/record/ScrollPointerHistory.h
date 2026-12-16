@@ -1,10 +1,32 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 
 namespace putgd::record {
+
+// The compositor's millisecond clock wraps at 32 bits. A missing timestamp
+// or one ahead of our clock cannot authorize a correction (#1559).
+inline constexpr std::uint32_t putBackLateMs = 40;
+enum class PointerCorrection { None, Hand, Visit };
+inline PointerCorrection pointerCorrection(std::uint64_t now, std::uint64_t stamp,
+                                           std::uint64_t sent, bool afterArrival) {
+    if (!stamp || std::uint32_t(now - stamp) > putBackLateMs) return PointerCorrection::None;
+    if (std::int32_t(sent - stamp) > 0) return PointerCorrection::Hand;
+    return afterArrival ? PointerCorrection::Visit : PointerCorrection::None;
+}
+
+// X11: a new run may begin without the hand ever having taken the pointer
+// from the previous run. Ignore pre-run events only at the first placement.
+class ScrollPointerRun {
+    std::atomic<bool> pending_{true};
+public:
+    void resume() { pending_.store(true); }
+    bool pending() const { return pending_.load(); }
+    bool firstPlacement() { return pending_.exchange(false); }
+};
 
 // GNOME Shell timestamps observations before they travel through the resident
 // to the helper. Match only the target in effect then, even if the worker has

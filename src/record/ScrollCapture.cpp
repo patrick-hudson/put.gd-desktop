@@ -58,8 +58,6 @@ constexpr int padSize = 32, restTolerance = 4, visitLateMs = 1000, resumeQuietMs
 // A hand's motion events come every 8 to 10 ms: one within this long of the
 // pointer's arrival at its rest was under way when the capture moved it there.
 constexpr int pullBackMs = 12;
-// A hand's event older than this when it is seen is too late to put the pointer back.
-constexpr int putBackLateMs = 40;
 // KWin's region stream (seen on 6.3.6, real desktop runs of 2026-11-10) holds
 // back or drops a frame that no further damage follows: after one isolated
 // repaint the loop saw the old picture for 500 ms and more, four or five steps
@@ -141,8 +139,6 @@ struct ScrollCapture::Gate final : RunInjector {
     // Closed while paused (#1514): set by the main thread the moment it sees
     // the user's motion, before the loop has looked, so nothing slips through.
     std::atomic<bool> paused{false};
-    // After Resume the first motion is the capture's own, wherever the user left the pointer.
-    std::atomic<bool> skipCheck{false};
     // Where the pointer rests between wheel steps (stream pixels; worker thread only).
     std::optional<QPoint> restAt;
     // What the main thread needs to tell the capture's pointer from the user's:
@@ -200,8 +196,8 @@ struct ScrollCapture::Gate final : RunInjector {
     bool userHasIt() {
         // X11 asks the server where the pointer is, which needs no rest surface:
         // a region that fills its output with the bar hidden has none (CodeRabbit
-        // on #1528). skipCheck exempts the capture's own first motion after Resume.
-        if (skipCheck.load() || !injector->userHasPointer()) return false;
+        // on #1528).
+        if (!injector->userHasPointer()) return false;
         paused.store(true);
         if (tookPointer) tookPointer();
         return true;
@@ -216,7 +212,6 @@ struct ScrollCapture::Gate final : RunInjector {
     bool movePointer(int x, int y) override {
         std::lock_guard send(sendMutex);
         if (!armed.load() || paused.load() || userHasIt()) return false;
-        skipCheck.store(false);
         const bool toRest = restAt && *restAt == QPoint(x, y);
         // Counted before it is sent: the leave event may come before this returns.
         if (restAt && !toRest && resting.load()) { visitAt.store(FrameTap::nowMs()); visits.fetch_add(1); }
@@ -872,7 +867,7 @@ void ScrollCapture::resumeNow() {
     job_->gate.detecting.store(false);
     job_->gate.resting.store(false);
     job_->gate.visits.store(0);
-    job_->gate.skipCheck.store(true);
+    job_->gate.injector->beginPointerRun();
     watchSeqBase_ = job_->gate.seq.load();
     haveSeen_ = lastWasArrival_ = false;
     arrivedMs_ = -1;
@@ -1104,8 +1099,6 @@ void ScrollCapture::pointerSeen(bool watch, std::optional<QPointF> local, quint6
     if (!job_ || state_ != State::Capturing || stopRequested_ || cancelRequested_) return;
     auto& gate = job_->gate;
     const std::optional<QPointF> global = local ? std::optional<QPointF>(*local + (watch ? QPointF(screen_.topLeft()) : restOrigin_)) : std::nullopt;
-    const qint64 now = FrameTap::nowMs();
-    const bool clocksAgree = stamp != 0 && qint32(quint32(now) - quint32(stamp)) >= 0 && qint32(quint32(now) - quint32(stamp)) < 1000;
     if (resumePending_) { resumeQuiet_.start(resumeQuietMs); return; }
     if (gate.paused.load()) return;
     if (!global) {
@@ -1118,7 +1111,7 @@ void ScrollCapture::pointerSeen(bool watch, std::optional<QPointF> local, quint6
     }
     const quint64 seq = gate.seq.load();
     const bool movedAlone = haveSeen_ && seq == seenSeq_ && QLineF(*global, seen_).length() > restTolerance;
-    const bool afterArrival = lastWasArrival_ && stamp - arrivalStamp_ <= quint64(pullBackMs);
+    const bool afterArrival = lastWasArrival_ && arrivalStamp_ && quint32(stamp - arrivalStamp_) <= quint32(pullBackMs);
     haveSeen_ = true;
     seen_ = *global;
     seenSeq_ = seq;
@@ -1162,12 +1155,13 @@ void ScrollCapture::pointerSeen(bool watch, std::optional<QPointF> local, quint6
             // after; latest: where the hand has it now, as far as is known.
             struct Back { QPointF base, anchor, latest; };
             std::optional<Back> back;
-            if (clocksAgree && qint32(quint32(sent.ms) - quint32(stamp)) > 0) {
-                if (qint32(quint32(now) - quint32(stamp)) <= putBackLateMs) back = Back{*global, sent.at, sent.at};
-                else debugLog(QStringLiteral("scroll: the hand was seen %1 ms late; the pointer is not put back").arg(qint32(quint32(now) - quint32(stamp))));
-            } else if (!watch && !watch_ && afterArrival) {
-                back = Back{sent.visit, gate.restPoint, *global};
-            }
+            const auto now = FrameTap::nowMs();
+            const auto correction = pointerCorrection(now, stamp, sent.ms,
+                                                      !watch && !watch_ && afterArrival);
+            if (correction == PointerCorrection::Hand) back = Back{*global, sent.at, sent.at};
+            if (correction == PointerCorrection::Visit) back = Back{sent.visit, gate.restPoint, *global};
+            if (!back && stamp && quint32(now - stamp) > putBackLateMs && quint32(now - stamp) < 1000)
+                debugLog(QStringLiteral("scroll: the hand was seen %1 ms late; the pointer is not put back").arg(quint32(now - stamp)));
             if (back) gate.putBack(back->base - back->anchor, back->base + (back->latest - back->anchor));
         }
     }
