@@ -247,3 +247,17 @@ If interrupted, retain the plan and receipts. Check existing paths, holds
 and free space before retrying the same command. Never overwrite a conflict
 or remove a partial run by hand. A completed expiry leaves restored copies
 in place. A changed inode during pending expiry requires investigation.
+
+### A forced stop left a quiet lease
+
+A normal service stop unwinds the lease. A force-kill or power loss can
+leave it behind. The job refuses to take over even an expired lease. Check
+the service status, journal and running archive processes on the controller.
+From the workstation inspect the holder with
+`python3 tools/lab/desktop_lock.py status HOST --resource quiet --check`.
+Follow [Stale locks](../lab/remote-builders.md#stale-locks). Notify the
+holder and coordinator and allow at least ten minutes for a reply. The
+coordinator must recheck the exact session and rule out a live job before
+using `python3 tools/lab/desktop_lock.py break HOST --resource quiet --session ID --reason TEXT`.
+Leave live or ambiguous leases untouched. Preserve the break receipt,
+staging files and index, then run the plan again before retrying.
