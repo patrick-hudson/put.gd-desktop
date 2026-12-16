@@ -255,9 +255,14 @@ class Retention(unittest.TestCase):
             with patch.object(a.desktop_lock, 'Desktop') as factory:
                 lease = factory.return_value
                 lease.extend.return_value = {'wasExpired': False}
-                getattr(lease, phase).side_effect = lambda *_: signal.raise_signal(signal.SIGTERM)
+                finished = []
+                def interrupt(*_):
+                    signal.raise_signal(signal.SIGTERM)
+                    finished.append(phase)
+                getattr(lease, phase).side_effect = interrupt
                 with self.assertRaises(SystemExit), a.quiet():
                     pass
+                self.assertEqual(finished, [phase])
                 lease.release.assert_called_once()
         with patch.object(a.desktop_lock, 'LOCK_DIR', str(self.root/'locks')):
             other = a.desktop_lock.Desktop(self.root/'locks', 'd69', resource='quiet')
