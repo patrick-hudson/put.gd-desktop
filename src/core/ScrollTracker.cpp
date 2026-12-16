@@ -5192,6 +5192,32 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   long long pos = 0;
   int d = 0;
   bool recovered = false;
+  // A mostly stationary frame can give a repeating inner pane a high
+  // coverage score at the wrong offset, or even an exact match inside
+  // the voting bands (#2652). A stationary margin that disagrees at
+  // that offset rules out both explanations as a whole-page jump.
+  const auto fixedMargin = [&](int step) {
+    const auto fixed = [&](int c) {
+      bool disagrees = false;
+      for (int y = 0; y < height_; ++y) {
+        const size_t i = size_t(y / opts_.blockRows) * cells_ + c;
+        if (excl_[i] || exclRef_[i]) continue;
+        if (cur.cellRow(y)[c] != ref.cellRow(y)[c] || cur.sampleRow(y)[c] != ref.sampleRow(y)[c]) return false;
+        const int other = y + step;
+        if (other < 0 || other >= height_ || exclRef_[size_t(other / opts_.blockRows) * cells_ + c]) continue;
+        if (cur.cellRow(y)[c] != ref.cellRow(other)[c] || cur.sampleRow(y)[c] != ref.sampleRow(other)[c])
+          disagrees = true;
+      }
+      return disagrees;
+    };
+    for (int c = 0; c < cellLo_; ++c)
+      if (fixed(c)) return true;
+    for (int c = cellHi_; c < cells_; ++c)
+      if (fixed(c)) return true;
+    return false;
+  };
+  if (pick >= 0 && share >= opts_.stillMostly && boxed(cands[size_t(pick)]) && fixedMargin(cands[size_t(pick)].d))
+    return noMovement(false);
   // Most of the frame stood still and what moved does not span it: an inner
   // scroll area under the pointer (a page's code block), not the page.
   // (Not a movement the whole overlap agrees with: that is no box. A box's
