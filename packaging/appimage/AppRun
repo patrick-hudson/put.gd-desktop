@@ -225,9 +225,27 @@ if [ -n "$kde" ]; then
         printf '[Desktop Entry]\nType=Application\nName=%s\nExec="%s"\nIcon=putgd\nNoDisplay=true\nX-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1,org_kde_kwin_fake_input\nX-PutGD-AppImage-Owner=%s\n' \
             "$(putgd_str packaging.app_run.recorder_entry)" "$(desktop_escape "$appdir/usr/bin/putgd-record")" "$owner" >"$record_entry"
     fi
+    # Keep EXIT cleanup active if terminated during registration.
+    trap 'exit 143' TERM HUP
+    trap 'exit 130' INT
     if ! host_cache; then
         printf '%s\n' "$(putgd_str packaging.app_run.kde_permission_failed)" >&2
         exit 1
+    fi
+    # A concurrent KService rebuild can finish without indexing this mount
+    # even when kbuildsycoca6 succeeds (#2655). Ask KWin as the recorder,
+    # never consuming a caller's inherited Wayland connection. Only a missing
+    # global warrants another refresh. Leave any actual refusal to capture.
+    if [ -n "$record_entry" ] && [ "${XDG_SESSION_TYPE:-wayland}" = wayland ] &&
+       [ -n "${WAYLAND_DISPLAY:-}" ] && [ -z "${WAYLAND_SOCKET:-}" ]; then
+        probe=0
+        timeout -k 1 2 "$appdir/usr/bin/putgd-record" --check-kwin-registration >/dev/null 2>&1 || probe=$?
+        if [ "$probe" = 75 ]; then
+            host_cache || :
+            # KService throttles checks for a replaced cache for 1500 ms.
+            # The real helper will open a fresh connection after that window.
+            sleep 1.6
+        fi
     fi
 fi
 # Without host entries to remove, avoid a supervisor.

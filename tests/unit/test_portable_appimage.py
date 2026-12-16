@@ -92,6 +92,46 @@ exit 7
         self.assertEqual(list(applications.glob("putgd-appimage-*.desktop")), [])
 
 
+    def test_kde_wayland_refreshes_only_when_kwin_misses_the_mounted_recorder(self):
+        self.mount_windowed_helpers()
+        self.env.update(WAYLAND_DISPLAY="wayland-0", LD_LIBRARY_PATH="/host/lib",
+                        QT_PLUGIN_PATH="/host/plugins")
+        self.write(self.root / "bin/kbuildsycoca6", """#!/bin/sh
+set -eu
+[ "$LD_LIBRARY_PATH:$QT_PLUGIN_PATH" = /host/lib:/host/plugins ]
+[ "$1" = --noincremental ]
+set -- "$XDG_DATA_HOME"/applications/putgd-record-appimage-*.desktop
+if [ -f "$1" ]; then
+    echo refresh
+    grep -Fx "Exec=\\"$APPDIR/usr/bin/putgd-record\\"" "$1" >/dev/null
+    grep -Fx 'X-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1,org_kde_kwin_fake_input' "$1" >/dev/null
+else
+    echo cleanup
+fi >> "$PG_TEST_RECEIPT"
+""")
+        self.write(self.app / "usr/bin/putgd-record", """#!/bin/sh
+echo "$@" >> "$PG_TEST_RECEIPT"
+exit "$PROBE_STATUS"
+""")
+        self.write(self.app / "usr/bin/putgd-launcher", """#!/bin/sh
+echo launch >> "$PG_TEST_RECEIPT"
+""")
+        for status, session, inherited, checks in (
+            (0, "wayland", "", ["--check-kwin-registration"]),
+            (75, "wayland", "", ["--check-kwin-registration", "refresh"]),
+            (1, "wayland", "", ["--check-kwin-registration"]),
+            (75, "x11", "", []),
+            (75, "wayland", "5", []),
+        ):
+            with self.subTest(status=status, session=session, inherited=inherited):
+                self.receipt.write_text("")
+                env = dict(self.env, PROBE_STATUS=str(status), XDG_SESSION_TYPE=session,
+                           WAYLAND_SOCKET=inherited)
+                subprocess.run([str(APP_RUN)], env=env, check=True, timeout=10)
+                self.assertEqual(self.receipt.read_text().splitlines(),
+                                 ["refresh", *checks, "launch", "cleanup"])
+                self.assertEqual(self.entries(), [])
+
     def test_termination_stops_exact_child_and_cleans_permission(self):
         self.mount_windowed_helpers()
         self.env.update(WAYLAND_DISPLAY="wayland-0")
