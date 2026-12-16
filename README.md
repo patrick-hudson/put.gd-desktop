@@ -34,7 +34,7 @@ If you've used ShareX on Windows or CleanShot X on a Mac, it's that idea, built 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/shots/desktop-dark.webp">
-    <img src="docs/readme/shots/desktop-light.webp" width="900" alt="put.gd on Fedora 44 with GNOME: the History window open on the desktop, listing today's captures and recordings, with the newest one shared and its link ready to copy">
+    <img src="docs/readme/shots/desktop-light.webp" width="900" alt="History on the Fedora GNOME desktop with a preview of Earth and a Copy link button beside the selected upload.">
   </picture>
 </p>
 
@@ -124,15 +124,18 @@ with pictures.
 
 ## What it does
 
-**Capture what you need.** Capture a region, the active window, one monitor or the whole
-desktop. Repeat the last region, or set a 3, 5 or 10 second delay so a menu can stay open.
+**Capture what you need.** Click **Capture region** to drag a rectangle. Open its arrow
+to capture a window, one monitor or the whole desktop, repeat the last region, or set a
+3, 5 or 10 second delay. Choose your usual action in **Settings → Capture → Main capture button**.
 **Capture scrolling region** stitches a tall page, chat or document as you scroll or
 while **Auto-scroll** turns the wheel for you (moving the mouse pauses it).
-**Upload clipboard** sends a copied image, text or files, and **Upload with put.gd** in your file
-manager sends files and folders.
+**Upload** sends a copied image, text or files. Open its arrow to pick files instead.
+Use **Album** to share several files behind [one link](https://app.put.gd/userguide/albums.html).
+In your file manager, **Upload with put.gd** sends files and folders.
 [Capturing →](https://app.put.gd/userguide/capture.html) · [Scrolling capture →](https://app.put.gd/userguide/scrolling.html) · [File manager →](https://app.put.gd/userguide/file-manager.html)
 
-**Mark it up and check for secrets.** **Capture region & edit** opens an editor with
+**Mark it up and check for secrets.** Choose **Edit** in the header or
+**Capture region & edit** in the tray to open the editor with
 crop, arrows, lines, shapes, pen, highlights that snap to text, text labels, numbered
 steps, blur, pixelate and a **Style** tool for backdrops, rounded corners and shadows
 (also available automatically via **Capture style**). **Redact** removes the covered
@@ -149,20 +152,21 @@ before you share.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/shots/edit-dark.webp">
-    <img src="docs/readme/shots/edit-light.webp" width="820" alt="The put.gd editor on a photo of the Apollo 11 lunar plaque: a box and two numbered steps, an arrow with the label Both hemispheres, a highlight and a redaction, with Upload at the bottom right">
+    <img src="docs/readme/shots/edit-light.webp" width="820" alt="Two numbered markers, an arrow labeled Both hemispheres, a box, a highlight and a redaction on the Apollo 11 plaque in the editor.">
   </picture>
 </p>
 
 **Record your screen.** Record a region, window or screen as MP4 or WebM with system
 audio and your microphone, or as a silent GIF or animated WebP, with optional click
 highlights. Stopping opens a private review window where you trim the ends, cut out the
-middle, and redact or blur parts of the clip before you save or upload.
+middle, draw on the video, and redact or blur parts of the clip. Drag a drawing’s bar
+below the filmstrip to change when it appears.
 [Screen recording →](https://app.put.gd/userguide/record.html)
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/shots/record-bar-dark.webp">
-    <img src="docs/readme/shots/record-bar-light.webp" width="820" alt="A region chosen over a playing video, with the recording bar below it: Ready to record, the region size, System audio, Microphone with its level meter, Compatible video and Start recording">
+    <img src="docs/readme/shots/record-bar-light.webp" width="820" alt="A selected region over a video with both audio inputs off and Start recording ready on the floating bar.">
   </picture>
 </p>
 
@@ -176,8 +180,9 @@ put.gd never saves or uploads the text on its own. You can also select and copy
 text in the editor, or run **Copy text** on local images in History.
 [Copy text →](https://app.put.gd/userguide/copy-text.html)
 
-**Find it again.** History keeps your captures in a list or a gallery, searchable by name
-and filterable. Copy a link again, refresh an expired S3, R2, B2 or Google Cloud Storage link, show a link as a
+**Find it again.** Search History by file name or filter by date, type or destination.
+Choose **List**, **Gallery** or **Filmstrip**. In Filmstrip, move between images with the
+arrow keys and press Space for a larger preview. Copy a link again, refresh an expired S3, R2, B2 or Google Cloud Storage link, show a link as a
 QR code for your phone, delete a remote upload where supported, or retry a failed upload.
 [History →](https://app.put.gd/userguide/history.html)
 
@@ -216,7 +221,7 @@ gives AI agents the same controls.
 [Report a bug](https://github.com/patrick-hudson/put.gd-desktop/issues) ·
 [MIT license](LICENSE)
 
-<sub>Screenshots: put.gd 26.1201.7501 on GNOME 50.6 (Wayland), Fedora Linux 44.
-Demo media: [Sintel](https://commons.wikimedia.org/wiki/File:Sintel_trailer-1080p.ogv)
+<sub>Screenshots from put.gd 26.1216.8695 in a Fedora 44 guest running GNOME 50.0 on Wayland.
+Demo footage from [Sintel](https://commons.wikimedia.org/wiki/File:Sintel_trailer-1080p.ogv)
 © copyright Blender Foundation | durian.blender.org,
-[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); NASA photos (public domain).</sub>
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). NASA photos (public domain).</sub>
