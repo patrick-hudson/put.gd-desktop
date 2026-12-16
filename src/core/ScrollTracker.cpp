@@ -5218,6 +5218,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
   }
   if (stillish && !wholeMove && (pick < 0 || cands[size_t(pick)].cells < share + kStillMargin)) return noMovement(true);
+  bool lcdPick = false;
   // Chrome can switch to LCD text during a wheel step (#1764). Only
   // reconsider an uncontested forward step while following. Never search
   // with a wider tolerance or change the check against the saved image.
@@ -5229,6 +5230,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       if (std::any_of(cands.begin(), cands.end(), [&](const Candidate& other) {
             return other.d != c.d && (other.accepted || other.cells >= c.cells - opts_.recoverTie);
           })) break;
+      lcdPick = true;
       pick = int(i);
       byExp = false;
       why = SkipReason::None;
@@ -5486,7 +5488,10 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   if (pick >= 0) {
     d = cands[size_t(pick)].d;
     pos = lastPos_ + d;
-    pairD = d;
+    // A redraw does not have the normal pair agreement. If the image
+    // refuses it, a lookup even at this same offset must pass the full
+    // saved-image and look-alike checks.
+    if (!lcdPick) pairD = d;
     if (refused(cands[size_t(pick)], false)) {
       bool retried = false;
       const bool usePrev = prevHasPos_ && prevSig();

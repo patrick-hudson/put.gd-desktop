@@ -65,12 +65,19 @@ Buf cropFrame(const Buf& page, int y0, int h, int stickyH = 0) {
 // coloured fringes, with opposite polarity on opposite sides of a stroke.
 void testMovingTextRedraw() {
   constexpr int w = 480, h = 400;
-  enum class Change { Lcd, Reversed, Tint, NoDiagram, RepeatedDiagram };
+  enum class Change { Lcd, Reversed, Tint, NoDiagram, RepeatedDiagram, Revisit };
   auto capture = [&](Change change) {
     MemoryCanvas canvas(w);
     ScrollTracker tracker(canvas);
     TrackResult result;
-    for (int pos : {0, 16, 32, 48, 64, 80, 96}) {
+    // On a second pass through saved rows, even a verified redraw must
+    // pass the stricter check against the image already written.
+    std::vector<int> steps{0, 16, 32, 48};
+    if (change == Change::Revisit) steps.insert(steps.end(), {64, 80, 96, 32, 48});
+    const size_t redraw = steps.size();
+    steps.insert(steps.end(), {64, 80, 96});
+    for (size_t i = 0; i < steps.size(); ++i) {
+      const int pos = steps[i];
       Buf frame{w, h, std::vector<uint8_t>(w * h * 4, 255)};
       for (int y = 0; y < h; ++y) {
         const int row = y + pos;
@@ -86,7 +93,7 @@ void testMovingTextRedraw() {
             const unsigned line = unsigned(change == Change::RepeatedDiagram ? row % 16 : row);
             const unsigned v = line * 2654435761u ^ unsigned(x / 8) * 2246822519u;
             grey = 40 + int((v ^ (v >> 13)) % 180);
-          } else if (pos >= 64) {
+          } else if (i >= redraw) {
             if (ink(x)) grey -= 13;
             fringe = 32 * (int(ink(x - 1)) - int(ink(x + 1)));
             if (change == Change::Reversed) fringe = -fringe;
@@ -98,8 +105,8 @@ void testMovingTextRedraw() {
           p[2] = uint8_t(grey - fringe);
         }
       }
-      result = tracker.addFrame(frame.view(), {}, pos * 2);
-      if (pos < 64 || change == Change::Lcd)
+      result = tracker.addFrame(frame.view(), {}, static_cast<long long>(i) * 33);
+      if (i < redraw || change == Change::Lcd)
         check("moving text stays at the exact row", result.status == TrackStatus::Placed && result.position == pos);
       else
         break;
@@ -107,6 +114,7 @@ void testMovingTextRedraw() {
     return result;
   };
   capture(Change::Lcd);
+  check("redraw cannot overrule the saved page", capture(Change::Revisit).status == TrackStatus::Skipped);
   for (Change change : {Change::Reversed, Change::Tint, Change::NoDiagram, Change::RepeatedDiagram})
     check("unverified redraw stays unplaced", capture(change).status == TrackStatus::Skipped);
 }
