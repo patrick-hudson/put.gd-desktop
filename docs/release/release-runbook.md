@@ -74,7 +74,7 @@ tag=$(gh release list --limit 5 --json tagName,isDraft --jq '[.[] | select(.isDr
 gh release view "$tag" --json isDraft,isPrerelease,assets --jq '{draft: .isDraft, prerelease: .isPrerelease, assets: (.assets | length)}'
 ```
 
-Expect a draft for `vYY.MDD.N` that is not a prerelease, with the 15 installer/support assets
+Expect a draft for `vYY.MDD.N` that is not a prerelease, with the 19 installer/support assets
 listed in [Releases](release.md#github-downloads-and-source), tagged on `main`
 HEAD. Check the linked `sources-vYY.MDD.N-files` release and the pinned Proton
 source links too; missing corresponding sources block publication. Check that
@@ -105,7 +105,7 @@ python3 tools/releases/audit_assets.py --tag "$tag" \
 
 Use a new private output directory. The driver downloads the linked complete and
 curated sources and the Proton source packets through `gh`, checks the package
-notices and source bindings, regenerates all five SBOMs, and applies the existing
+notices and source bindings, regenerates all seven SBOMs, and applies the existing
 stable policy with a fresh Grype database. It also checks the embedded Bun version
 against Bun's official advisories, which can precede Grype coverage. Keep
 `audit.json`, `database.json`, the regenerated SBOMs and raw Grype/summary files,

@@ -741,12 +741,18 @@ permalink yet): [live update](https://github.com/patrick-hudson/put.gd-evidence/
 
 ## GitHub downloads and source
 
-The main GitHub Release page has 17 uploaded assets:
+The current `installers-v2` layout has 19 uploaded assets on the main GitHub
+Release page. [The inventory](../../tools/releases/support_assets.py) defines
+the filenames, and [the collector](../../tools/releases/collect.py) checks
+the complete set before uploading. Earlier `installers-v1` releases have 17
+assets because they omit the Fedora 45 RPM and its SBOM.
 
-- Six installers: Ubuntu 24.04, Ubuntu 26.04 and Debian 13 DEBs, the Fedora 44
-  RPM, the Arch Linux pacman package, and the x86_64 AppImage.
+The current set includes the following files.
+
+- Seven installers covering Ubuntu 24.04, Ubuntu 26.04 and Debian 13 DEBs, Fedora 44
+  and 45 RPMs, the Arch Linux pacman package, and the x86_64 AppImage.
 - The AppImage `.zsync`, needed by update clients.
-- Six package SBOMs (`putgd-VERSION-LABEL.cdx.json`).
+- Seven package SBOMs (`putgd-VERSION-LABEL.cdx.json`).
 - `SHA256SUMS`, `release-builds.json`, `source-delivery.json`, and the current
   `proton-source-catalog.json`.
 
@@ -800,7 +806,7 @@ size and checksum; a source-build receipt, when present, must match as well.
 ## SBOMs and vulnerability scans
 
 The stable draft workflow also runs `tools/releases/audit_assets.py` on exact
-GitHub downloads, including all six packages/SBOMs, the linked complete/curated
+GitHub downloads, including all seven packages and their SBOMs, the linked complete/curated
 sources and the pinned Proton transport parts. It verifies the published SBOM
 declarations against the extracted files before regenerating/scanning them with
 the current database and stable policy. Official Bun advisories supplement the
