@@ -2,6 +2,7 @@
 #include "DebugLog.h"
 #include "ScrollInjectors.h"
 #include "ScrollSession.h"
+#include "ScrollPointerHistory.h"
 #include "ScrollSpool.h"
 #include "X11ScrollInjector.h"
 #include "X11Targets.h"
@@ -168,11 +169,17 @@ struct ScrollCapture::Gate final : RunInjector {
     struct Sent { qint64 ms = -1; QPointF at, visit; quint64 seq = 0; bool inFlight = false; };
     mutable std::mutex sentMutex;
     Sent sentLast;
+    ScrollPointerHistory shellMotions;
+    bool matchesShellMotion(quint64 stamp, QPointF at) const {
+        std::lock_guard lock(sentMutex);
+        return shellMotions.matches(stamp, at.x(), at.y(), restTolerance);
+    }
     Sent lastSent() const { std::lock_guard lock(sentMutex); return sentLast; }
     void recordSent(QPointF at, bool visit) {
         std::lock_guard lock(sentMutex);
         sentLast.ms = FrameTap::nowMs();
         sentLast.at = at;
+        shellMotions.sent(sentLast.ms, at.x(), at.y());
         if (visit) sentLast.visit = at;
         sentLast.seq = seq.load();
         sentLast.inFlight = true;
@@ -1178,8 +1185,7 @@ void ScrollCapture::shellPointerSeen(QPointF global, quint64 stamp) {
     // once this report (the first is where the pointer was when the watch
     // began) has been decided, before any motion of the capture's.
     struct Armed { Job& job; ~Armed() { if (!job.pointerArmed.exchange(true)) debugLog(QStringLiteral("scroll: the Shell watches the pointer from t=%1").arg(FrameTap::nowMs() % 1000000)); } } armed{*job_};
-    const auto sent = gate.lastSent();
-    if (sent.ms >= 0 && QLineF(global, sent.at).length() <= restTolerance) return;
+    if (gate.matchesShellMotion(stamp, global)) return;
     // job_->rest is the main thread's own (written here, under restMutex for the worker).
     if (job_->rest && QLineF(global, QPointF(*job_->rest)).length() <= restTolerance) return;
     pointerSeen(true, global - QPointF(screen_.topLeft()), stamp);

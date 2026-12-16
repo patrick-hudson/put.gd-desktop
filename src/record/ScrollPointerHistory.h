@@ -1,0 +1,35 @@
+#pragma once
+
+#include <array>
+#include <cmath>
+#include <cstdint>
+
+namespace putgd::record {
+
+// GNOME Shell timestamps observations before they travel through the resident
+// to the helper. Match only the target in effect then, even if the worker has
+// already returned to rest or started another visit (#2635).
+class ScrollPointerHistory {
+    struct Motion { std::uint64_t ms; double x, y; };
+    // Several visits (approach, wheel point, rest). Older reports fail closed.
+    std::array<Motion, 16> motions_{};
+    std::size_t next_ = 0, count_ = 0;
+
+public:
+    void sent(std::uint64_t ms, double x, double y) {
+        motions_[next_] = {ms, x, y};
+        next_ = (next_ + 1) % motions_.size();
+        if (count_ < motions_.size()) ++count_;
+    }
+
+    bool matches(std::uint64_t stamp, double x, double y, double tolerance) const {
+        for (std::size_t i = 0; i < count_; ++i) {
+            const auto& motion = motions_[(next_ + motions_.size() - 1 - i) % motions_.size()];
+            if (motion.ms <= stamp)
+                return std::hypot(x - motion.x, y - motion.y) <= tolerance;
+        }
+        return false;
+    }
+};
+
+} // namespace putgd::record

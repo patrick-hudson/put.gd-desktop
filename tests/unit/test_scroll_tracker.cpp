@@ -9,6 +9,7 @@
 
 #include "core/ScrollTracker.h"
 #include "record/ScrollSession.h"
+#include "record/ScrollPointerHistory.h"
 
 using namespace putgd::scroll;
 
@@ -244,6 +245,24 @@ void testSnapScroll(bool uncertainEnd) {
 }  // namespace
 
 int main() {
+  {
+    // #2635: two delayed Shell reports on Fedora 44, received after rest.
+    putgd::record::ScrollPointerHistory history;
+    history.sent(159143, 176, 783);
+    history.sent(159182, 144, 856);
+    check("delayed wheel report", history.matches(159144, 176, 783, 4));
+    check("hand during visit", !history.matches(159144, 181, 783, 4));
+    check("hand at old target after rest", !history.matches(159183, 176, 783, 4));
+    history.sent(248011, 176, 783);
+    history.sent(248078, 144, 856);
+    check("same millisecond as send", history.matches(248011, 176, 783, 4));
+    check("rest supersedes visit", !history.matches(248078, 176, 783, 4));
+    check("before first motion", !history.matches(159142, 176, 783, 4));
+    for (int i = 0; i < 20; ++i) history.sent(250000 + i, 100.4 + i, 500.2);
+    check("expired report", !history.matches(159144, 176, 783, 4));
+    check("fractional target across wrap", history.matches(250008, 108, 500, 4));
+    check("newest target", history.matches(250019, 119, 500, 4));
+  }
   testForwardAndStaticAndScrollBack();
   testExcludedBarAndStickyHeader();
   testInvalidInputsAndHeightCap();
