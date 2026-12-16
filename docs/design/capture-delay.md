@@ -58,8 +58,8 @@ An edit of the clipboard or a file reads no screen, so a delay on one is refused
   delay captures started by a hotkey**) makes hotkeys wait for it too. An open
   menu usually holds the keyboard, so a hotkey cannot fire while one shows; with
   this on, press the hotkey first and open the menu during the countdown.
-- **Capture region & edit** waits like Capture region, from the tray, the action
-  bar and (with the option above) its hotkey. The Edit image entries (the
+- **Capture region & edit** waits like Capture region, from the tray, the
+  header and (with the option above) its hotkey. The Edit image entries (the
   clipboard, a file) in the tray and the edit button's ▾ menu never wait.
 - **Copy text from region** and **Copy image from region** wait like Capture region. **Capture scrolling
   region** and **Record screen** never wait.
