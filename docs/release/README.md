@@ -4,7 +4,7 @@ How a commit becomes a version, what CI runs and how packages ship.
 
 ## Guarantees
 
-- Supported packages are DEB, RPM and AppImage.
+- Supported packages are DEB, RPM, pacman and AppImage.
 - Every feature, fix, documentation and tooling pull request targets `nightly`. `main` changes only through a promotion pull request from `nightly` or a hotfix pull request. Nobody pushes to either branch directly.
 - Published tags are never moved or deleted. Never create, move or delete `v*` tags by hand.
 - Versions come from the commit itself, never from the clock, and no file is bumped by hand.
@@ -20,3 +20,4 @@ How a commit becomes a version, what CI runs and how packages ship.
 - [Linux releases](release.md): branches, channels, assets and the acceptance boundary.
 - [Release runbook](release-runbook.md): the agent procedure for releasing a version.
 - [Package repositories](package-repositories.md): the signed apt and dnf repositories at pkg.put.gd, the signer and its keys.
+- [ONNX and protobuf findings in the bundled OCR runtime](ort-security-2592.md) cover the AppImage and Ubuntu 24.04 DEB.
