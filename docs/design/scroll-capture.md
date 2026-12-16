@@ -466,13 +466,16 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   even when the hint predicts movement. The usual checks against the image still apply.
   A tie between longer moves can also leave the actual step out of the vote. On the
   repeating ruler, +257 and +261 tied in their moving tiles while the page moved +240
-  ([#2638](https://github.com/patrick-hudson/put.gd-desktop/issues/2638)). In this case
-  the same check can resolve the tie only for a forward move. It must fit the wheel's
+  ([#2638](https://github.com/patrick-hudson/put.gd-desktop/issues/2638)). A single
+  longer move can also win on those tiles with less than 90% cell agreement
+  ([#2644](https://github.com/patrick-hudson/put.gd-desktop/issues/2644)).
+  Only a forward move can replace that weak match or resolve the tie. It must fit the wheel's
   timing estimate or arrive ahead of it by snapping to a whole number of measured
   notches. For a snap, the measured pixels per notch must be an integer, and the
-  last successful wheel send must cover at least that many notches with no movement
-  placed since. A planned step does not count. For example, the +240 frame arrived
-  while the estimate was still +64, after four 80 px notches and before the next send.
+  last successful wheel send must still have enough unaccounted notches. A planned
+  step does not count. If four 80 px notches arrive in two frames, placing the first
+  +80 leaves three notches to explain a +240 jump. A reversal or a movement that
+  is not a whole number of notches clears the balance.
   Every accepted move must go farther forward. The tracker leaves out the side margins
   and cells covered by the capture bar in either frame, both when comparing the overlap
   and when checking for repeats. In the remaining columns every cell mean and sampled
