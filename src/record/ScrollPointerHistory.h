@@ -10,12 +10,14 @@ namespace putgd::record {
 // The compositor's millisecond clock wraps at 32 bits. A missing timestamp
 // or one ahead of our clock cannot authorize a correction (#1559).
 inline constexpr std::uint32_t putBackLateMs = 40;
-enum class PointerCorrection { None, Hand, Visit };
+enum class PointerCorrection { None, TooLate, Hand, Visit };
 inline PointerCorrection pointerCorrection(std::uint64_t now, std::uint64_t stamp,
                                            std::uint64_t sent, bool afterArrival) {
-    if (!stamp || std::uint32_t(now - stamp) > putBackLateMs) return PointerCorrection::None;
-    if (std::int32_t(sent - stamp) > 0) return PointerCorrection::Hand;
-    return afterArrival ? PointerCorrection::Visit : PointerCorrection::None;
+    const auto age = std::uint32_t(now - stamp);
+    const bool movedAfterHand = std::int32_t(sent - stamp) > 0;
+    if (!stamp || age >= 1000 || (!movedAfterHand && !afterArrival)) return PointerCorrection::None;
+    if (age > putBackLateMs) return PointerCorrection::TooLate;
+    return movedAfterHand ? PointerCorrection::Hand : PointerCorrection::Visit;
 }
 
 // X11: a new run may begin without the hand ever having taken the pointer

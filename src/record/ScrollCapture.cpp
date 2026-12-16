@@ -916,7 +916,11 @@ void ScrollCapture::prepareAuto() {
 void ScrollCapture::raiseAutoSurfaces() {
     if (!job_ || state_ != State::Capturing) return;
     if (!restWindow_) placeRest();
-    if (!hyprlandPointer_ && frames_ == "image-copy" && hyprlandCoreSessionEnvironment()) watchHyprlandPointer();
+    // The image-copy route is already selected. Let the asynchronous request
+    // handle a busy socket instead of probing it on the GUI thread at Resume.
+    if (!hyprlandPointer_ && frames_ == "image-copy" && desktopNamesHyprland() &&
+        !desktopNamesBudgie() && !HyprlandIpc::requestSocket().isEmpty())
+        watchHyprlandPointer();
     // GNOME: the Shell watches the pointer everywhere for the length of the
     // auto-scroll (the bar's window sees it only on the bar, #1531).
     if (job_->shellPointer && !shellWatchOn_) {
@@ -1165,7 +1169,7 @@ void ScrollCapture::pointerSeen(bool watch, std::optional<QPointF> local, quint6
                                                       !watch && !watch_ && afterArrival);
             if (correction == PointerCorrection::Hand) back = Back{*global, sent.at, sent.at};
             if (correction == PointerCorrection::Visit) back = Back{sent.visit, gate.restPoint, *global};
-            if (!back && stamp && quint32(now - stamp) > putBackLateMs && quint32(now - stamp) < 1000)
+            if (correction == PointerCorrection::TooLate)
                 debugLog(QStringLiteral("scroll: the hand was seen %1 ms late; the pointer is not put back").arg(quint32(now - stamp)));
             if (back) gate.putBack(back->base - back->anchor, back->base + (back->latest - back->anchor));
         }

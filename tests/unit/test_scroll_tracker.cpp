@@ -513,9 +513,11 @@ int main() {
     using putgd::record::pointerCorrection;
     // #1559: now is sampled after waiting for the worker to finish sending.
     check("fresh hand wins over arrival", pointerCorrection(140, 100, 101, true) == PointerCorrection::Hand);
-    check("late hand", pointerCorrection(141, 100, 101, false) == PointerCorrection::None);
+    check("late hand", pointerCorrection(141, 100, 101, false) == PointerCorrection::TooLate);
     check("fresh after rest", pointerCorrection(140, 100, 99, true) == PointerCorrection::Visit);
-    check("late after rest", pointerCorrection(141, 100, 99, true) == PointerCorrection::None);
+    check("late after rest", pointerCorrection(141, 100, 99, true) == PointerCorrection::TooLate);
+    check("late motion without a correction", pointerCorrection(300, 100, 99, false) == PointerCorrection::None);
+    check("unrelated clock", pointerCorrection(1100, 100, 101, true) == PointerCorrection::None);
     check("no arrival", pointerCorrection(101, 100, 99, false) == PointerCorrection::None);
     check("untimed enter", pointerCorrection(20, 0, 10, true) == PointerCorrection::None);
     check("future event", pointerCorrection(99, 100, 98, true) == PointerCorrection::None);
