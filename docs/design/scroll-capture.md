@@ -507,18 +507,20 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   exactly, skipping pinned blocks and the capture bar. A fixed mark can
   rule out the jump if it disagrees at that offset and there is at least
   one plain column on each side. To let scrollbars and headers pin normally,
-  the tracker usually checks only sparse detail. Within each column it
-  pairs off rows with different means or sampled colours. It stops scanning
-  that margin if the number of pairs exceeds the block height (8 by
-  default). At most two columns may contradict the jump, since one mark
-  can straddle a cell boundary.
-  For a weak match, below 90% band agreement and scoring worse across the
-  whole overlap than standing still, those two limits do not apply. Even
-  a repeating column at the edge of the pane can contradict a weak match.
-  With or without a mark, a rival with perfect band and cell scores also
-  rules out a weak match if the rival's whole overlap score beats the
-  proposed move's score by more than one percentage point. The rival need
-  not qualify for placement. When the tracker rejects a move this way,
+  the tracker checks only sparse detail. Within each column it pairs off
+  rows with different means or sampled colours. It stops scanning that
+  margin if the number of pairs exceeds the block height (8 by default).
+  If the preceding column contradicted the jump, the tracker treats it
+  as the tip of the same control and drops the margin objection. At most
+  two columns may contradict the jump, since one mark can straddle a cell
+  boundary.
+  With or without a mark, a match below 90% band agreement that scores
+  worse across the whole overlap than standing still gets one more check.
+  The tracker looks up to 32 rows either side of the proposed offset for
+  another nonzero offset that leaves the minimum overlap. Cell means and
+  sampled colours must match exactly throughout the voting area of that
+  overlap, skipping the capture bar in either frame. Such a match rules
+  out the proposed move but cannot replace it. For either rejection,
   it keeps the previous frame and hint and adds no rows. The frame cannot
   prove the page ended.
 - When the expected offset breaks a tie and the pick agrees in less than 90% of the whole overlap (`wholeCells`, `kWholeShare`), the tracker may switch to another match. It does so only when exactly one other accepted match scores within `tieCells` of the pick or better, moves a nonzero, shorter distance in the same direction, and agrees in at least 90% of the whole overlap. Otherwise the pick goes on through the usual checks. At the page's end the page moves less than the step: the true +2 and a look-alike at +28 tied in their own cells, the hint chose +28 (0.47 of the whole overlap against 1.00), and the image got 26 rows too many. The switch goes only to a shorter move because a longer move leaves fewer rows to compare, and a few repeated rows can agree even at the wrong offset: on a repeating page with a panel over the true overlap, a move one period longer agreed in all of its rows ([#1999](https://github.com/patrick-hudson/put.gd-desktop/issues/1999)).
