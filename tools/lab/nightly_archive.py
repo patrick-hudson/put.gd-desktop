@@ -11,6 +11,7 @@ import math
 import os
 from pathlib import Path
 import re
+import signal
 import stat
 import subprocess
 import sys
@@ -139,11 +140,15 @@ class Store:
                 raise
         version, stream = self.get(key, version)
         with contextlib.closing(stream):
-            h = hashlib.sha256()
-            while data := stream.read(1024*1024):
-                h.update(data)
-            require(h.hexdigest() == checksum, 'readback')
+            verify(stream, checksum)
         return version
+
+
+def verify(stream, checksum):
+    h = hashlib.sha256()
+    while data := stream.read(1024*1024):
+        h.update(data)
+    require(h.hexdigest() == checksum, 'readback')
 
 
 def outcome(cell):
@@ -189,8 +194,9 @@ def summary(result, identity, checks):
 PROBE = """
 import hashlib, json, os, pathlib, sys
 home = pathlib.Path.home().resolve(strict=True)
-assert not os.path.lexists(home/'putgd-lab/locks/tier1-guest.lock.d')
-for path, run, blocked in json.loads(sys.stdin.readline()):
+if os.path.lexists(home/'putgd-lab/locks/tier1-guest.lock.d'):
+    sys.exit(42)
+def inspect(path, run, blocked):
     p = pathlib.Path(path)
     assert p.parent.parent == home/'ne' and len(p.parent.name) == 8 and p.resolve(strict=True) == p
     def load(name):
@@ -209,13 +215,13 @@ for path, run, blocked in json.loads(sys.stdin.readline()):
             if a.get('kind') == 'tier1-slot-recovered' and a['owner']['evidence'] == path and a['owner']['run'] == c['run']:
                 matches.append(a)
         if len(matches) != 1:
-            print('[false,false]')
-            continue
+            sys.exit(42)
         a = matches[0]
-        proof = a['cleared']['resolution']
+        proof = a['cleared'].get('resolution')
         resolution = p/'live-cleanup-resolution.json'
-        assert resolution.resolve(strict=True) == resolution
-        assert proof['sha256'] == hashlib.sha256(resolution.read_bytes()).hexdigest()
+        if proof is not None or os.path.lexists(resolution):
+            assert resolution.resolve(strict=True) == resolution
+            assert proof['sha256'] == hashlib.sha256(resolution.read_bytes()).hexdigest()
         release = pathlib.Path(a['desktopRelease'])
         assert release.resolve(strict=True) == release and release.name == 'desktop-release.json'
         assert release.is_relative_to(home/'ne')
@@ -223,6 +229,11 @@ for path, run, blocked in json.loads(sys.stdin.readline()):
     else:
         check = load('lock-release.json')['check']
     print(json.dumps([c['outcome'] == 'passed', not bool(check['left'])]))
+try:
+    for request in json.loads(sys.stdin.readline()):
+        inspect(*request)
+except (OSError, AssertionError, ValueError, TypeError, KeyError):
+    sys.exit(42)
 """
 
 
@@ -230,15 +241,16 @@ def worker_checks(rows, builders):
     checks = [{} for _ in rows]
     for host in {row['host'] for row in rows}:
         indices = [i for i, row in enumerate(rows) if row['host'] == host and row.get('runId')]
-        if not indices:
-            continue
         requests = [[rows[i]['evidence'], rows[i]['runId'], bool(rows[i].get('cleanupBlocked'))] for i in indices]
         ssh = builders[host].get('ssh', [])
         require(bool(ssh) == (host != 'd69'))
         import shlex
         cmd = ['python3', '-I', '-c', PROBE]
         proc = subprocess.run([*ssh, shlex.join(cmd)] if ssh else cmd, input=encode(requests),
-                              capture_output=True, timeout=30, check=True)
+                              capture_output=True, timeout=30)
+        require(proc.returncode != 42, 'cleanup')
+        proc.check_returncode()
+        require(all(row.get('driver') for row in rows if row['host'] == host), 'cleanup')
         for i, line in zip(indices, proc.stdout.splitlines(), strict=True):
             passed, clean = json.loads(line)
             require(type(passed) is bool and type(clean) is bool)
@@ -345,6 +357,8 @@ def reconstruct(run, staged, legacy, extra=None, output=None):
     require(nightly.digest(index) == (legacy/'index.sha256').read_text().strip())
     archives = json.loads(gzip.decompress(index.read_bytes()))['archives']
     require(len(archives) == 38)
+    if extra is not None and run.name in archives:
+        require(archives[run.name]['sha256'] == extra['sha256'], 'transfer')
     record = archives.get(run.name, extra)
     if not record:
         require(output is None and (run/'published.json').exists(), 'no-transfer')
@@ -394,7 +408,7 @@ def expire(index, run, folder, files, store, legacy, guard):
         for name, meta in files.items():
             st = regular(folder/name)
             require(st.st_mtime_ns == meta['mtime'] and stat.S_IMODE(st.st_mode) == meta['mode']
-                    and not os.listxattr(folder/name), 'metadata')
+                    and set(os.listxattr(folder/name)) <= {'security.selinux'}, 'metadata')
         commit(plan, {name: fingerprint(folder/name) for name in files})
     original = read(plan)
     require(set(original) == set(files))
@@ -441,25 +455,37 @@ def process(run, config, policy_path, index, store, action, legacy, heartbeat):
     require(os.path.lexists(run/'results.json'), 'incomplete')
     result = read(run/'results.json')
     require(result['release'] == tag and result['stableDraft'] is False and result['desktops']
-            and result.get('issueUrl') and regular(run/'results.md').st_size, 'incomplete')
+            and result.get('issueUrl') and result.get('build') != 'unverified'
+            and os.path.lexists(run/'artifacts/identity.json') and os.path.lexists(run/'results.md')
+            and regular(run/'results.md').st_size, 'incomplete')
     identity, folder = packages(run, tag, result)
     if action in ('restore', 'restore-transfer'):
         pin = read(index/(run.name+'.json'))
         files = backup(store, index, run, identity, folder, pin['manifest']['evidence'])
-        hydrate(store, folder, files)
         pin = index/(run.name+'.transfer')
         extra = read(pin) if os.path.lexists(pin) else None
         if action == 'restore-transfer':
             target = run/'inputs.tar'
             require(not os.path.lexists(target))
-            with tempfile.NamedTemporaryFile(dir=run) as tmp:
-                reconstruct(run, folder, legacy, extra, tmp)
+        with tempfile.TemporaryDirectory(dir=index) as scratch, contextlib.ExitStack() as stack:
+            staged = Path(scratch)
+            hydrate(store, staged, files)
+            tmp = stack.enter_context(tempfile.NamedTemporaryFile(dir=run)) if action == 'restore-transfer' else None
+            reconstruct(run, staged, legacy, extra, tmp)
+            for name, meta in files.items():
+                path = folder/name
+                if os.path.lexists(path):
+                    regular(path)
+                    require(nightly.digest(path) == meta['sha256'], 'restore-conflict')
+            for name, meta in files.items():
+                if not os.path.lexists(folder/name):
+                    with (staged/name).open('rb') as stream:
+                        install(folder/name, stream, meta['sha256'], meta['mode'], meta['mtime'])
+            if tmp is not None:
                 tmp.flush()
                 os.fsync(tmp.fileno())
                 os.link(tmp.name, target)
-            sync(run)
-        else:
-            reconstruct(run, folder, legacy, extra)
+                sync(run)
         return dict(status='restored')
     seal = publication(run)
     historical = policy['history'].get(run.name)
@@ -474,7 +500,13 @@ def process(run, config, policy_path, index, store, action, legacy, heartbeat):
                 and not os.path.lexists(run/'retain'), 'held')
         last = Path(read(run.parent/'last-run.json')['results'])
         require(last.parent.parent == run.parent and last.name == 'results.json'
-                and RUN.fullmatch(last.parent.name) and read(last)['release'] != tag, 'baseline')
+                and RUN.fullmatch(last.parent.name), 'baseline')
+        baseline = read(last)
+        require(baseline['release'] == RUN.fullmatch(last.parent.name)[1] and baseline['release'] != tag
+                and baseline.get('build') != 'unverified' and baseline.get('stableDraft') is False, 'baseline')
+        marker = last.parent/'published.json'
+        proof = policy['history'].get(last.parent.name) or (read(marker) if os.path.lexists(marker) else None)
+        require(proof and proof == publication(last.parent), 'baseline')
         require((run/'results.json').stat().st_mtime < last.stat().st_mtime, 'newer')
     guard()
     require(all(row.get('runId') or not row.get('cleanupBlocked') for row in rows), 'cleanup')
@@ -492,7 +524,8 @@ def process(run, config, policy_path, index, store, action, legacy, heartbeat):
     allocated = sum(regular(p).st_blocks*512 for p in present)
     if os.path.lexists(index/(run.name+'.expired')):
         require(read(index/(run.name+'.json'))['manifest']['run'] == run.name)
-        return dict(status='expired' if not present else 'restored', retained=size)
+        status = 'expired' if not present else 'restored' if len(present) == len(paths) else 'partial'
+        return dict(status=status, retained=size)
     completed = run/('results.md' if historical else 'published.json')
     require(all(regular(p).st_mtime < time.time()-WEEK for p in [*present, run/'results.json', completed]), 'recent')
     checks = worker_checks(rows, config['builders'])
@@ -502,8 +535,14 @@ def process(run, config, policy_path, index, store, action, legacy, heartbeat):
         require(len(present) == len(paths) or os.path.lexists(index/(run.name+'.plan')))
         return dict(status='candidate', bytes=size, allocated=allocated, packages=len(present), transfer=tar_bytes)
     guard()
+    pinned = os.path.lexists(index/(run.name+'.json'))
     files = backup(store, index, run, identity, folder, evidence)
     if action == 'archive':
+        if pinned:
+            for meta in files.values():
+                _, stream = store.get('v1/packages/'+meta['sha256'], meta['version'])
+                with contextlib.closing(stream):
+                    verify(stream, meta['sha256'])
         return dict(status='archived', bytes=size)
     require(action == 'expire')
     require(worker_checks(rows, config['builders']) == checks, 'worker-changed')
@@ -516,21 +555,36 @@ def quiet():
     session = 'archive-'+uuid.uuid4().hex
     lease.acquire('nightly-archive', session, 'verified nightly retention', 45)
     stop = threading.Event()
+    lost = threading.Event()
+    def renew():
+        try:
+            require(not lost.is_set() and not lease.extend(session, 45)['wasExpired'])
+        except Exception:
+            raise SystemExit('Quiet lease lost') from None
     def beat():
         while not stop.wait(180):
-            lease.heartbeat(session)
+            try:
+                renew()
+            except (Exception, SystemExit):
+                lost.set()
+                return
     thread = threading.Thread(target=beat, daemon=True)
     thread.start()
     try:
-        yield lambda: lease.heartbeat(session)
+        yield renew
     finally:
         stop.set()
         thread.join()
         lease.release(session)
 
 
+def terminate(*_):
+    sys.exit(143)
+
+
 def main():
     os.umask(0o077)
+    signal.signal(signal.SIGTERM, terminate)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['plan', 'archive', 'expire', 'restore', 'restore-transfer'], nargs='?', default='plan')
     parser.add_argument('--run')

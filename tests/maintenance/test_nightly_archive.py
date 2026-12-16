@@ -35,6 +35,9 @@ class Retention(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         root = Path(scratch.name).resolve()
         self.root = root
+        home = patch.dict(os.environ, HOME=str(root))
+        home.start()
+        self.addCleanup(home.stop)
         self.index = root/'index'
         self.index.mkdir()
         self.tag = 'v26.1111.4567-nightly'
@@ -51,14 +54,18 @@ class Retention(unittest.TestCase):
         a.commit(self.folder.parent/'identity.json', dict(release, driver='b'*40,
                  catalog=dict(manifestSha256='c'*64), packages={self.pkg.name:self.hash}))
         self.cell = dict(status='green', assertion='PRIVATE', attempts=[dict(status='red', receipt='PRIVATE')])
-        row = dict(host='d69', cells=dict(copy_text=self.cell))
+        row = dict(host='d69', driver='b'*40, cells=dict(copy_text=self.cell))
         a.commit(self.run/'results.json', dict(release=self.tag, stableDraft=False, build='a'*40,
                  desktops=[row], issueUrl='PRIVATE'))
         (self.run/'results.md').write_text('PRIVATE')
         a.commit(self.run/'published.json', a.publication(self.run))
         last = root/'v26.1112.4568-nightly-12345678'
         last.mkdir()
-        a.commit(last/'results.json', dict(release=last.name[:-9]))
+        a.commit(last/'results.json', dict(release=last.name[:-9], stableDraft=False, build='d'*40))
+        (last/'artifacts').mkdir()
+        a.commit(last/'artifacts/identity.json', {})
+        a.commit(last/'published.json', a.publication(last))
+        self.last = last
         a.commit(root/'last-run.json', dict(results=str(last/'results.json')))
         self.policy = root/'policy'
         a.commit(self.policy, dict(history={}, holds=[]))
@@ -83,7 +90,7 @@ class Retention(unittest.TestCase):
         (self.legacy/'index.sha256').write_text(a.sha(data))
 
     def act(self, action):
-        return a.process(self.run, dict(builders={}), self.policy, self.index,
+        return a.process(self.run, dict(builders={'d69': {}}), self.policy, self.index,
                          self.store, action, self.legacy, lambda: None)
 
     def test_roundtrip_and_retry(self):
@@ -117,6 +124,8 @@ class Retention(unittest.TestCase):
     def test_corrupt_remote_blocks_expiry(self):
         self.act('archive')
         self.store.data['v1/packages/'+self.hash] = b'corrupt'
+        with self.assertRaisesRegex(ValueError, 'readback'):
+            self.act('archive')
         with self.assertRaises(ValueError):
             self.act('expire')
         self.assertTrue(self.pkg.exists())
@@ -131,10 +140,10 @@ class Retention(unittest.TestCase):
         self.assertTrue(self.pkg.exists())
 
     def test_open_and_linked_files(self):
-        with self.pkg.open('rb'), self.assertRaises(ValueError):
+        with self.pkg.open('rb'), self.assertRaisesRegex(ValueError, 'busy'):
             self.act('expire')
         os.link(self.pkg, self.root/'shared')
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, 'unsafe'):
             self.act('expire')
 
     def test_restore_refuses_overwrite_and_bad_readback(self):
@@ -162,6 +171,69 @@ class Retention(unittest.TestCase):
             self.act('expire')
         self.assertFalse(self.store.data)
 
+    def test_worker_cleanup_and_incomplete(self):
+        row = dict(host='d69')
+        builders = {'d69': {}}
+        with self.assertRaisesRegex(ValueError, 'cleanup'):
+            a.worker_checks([row], builders)
+        row['driver'] = 'b'*40
+        slot = self.root/'putgd-lab/locks/tier1-guest.lock.d'
+        slot.mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, 'cleanup'):
+            a.worker_checks([row], builders)
+        slot.rmdir()
+        row.update(runId='id', evidence=str(self.root/'ne/01234567/test'))
+        with self.assertRaisesRegex(ValueError, 'cleanup'):
+            a.worker_checks([row], builders)
+        (self.folder.parent/'identity.json').unlink()
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            self.act('expire')
+
+    def test_sealed_baseline_and_no_transfer(self):
+        self.act('expire')
+        with self.assertRaisesRegex(ValueError, 'no-transfer'):
+            self.act('restore-transfer')
+        self.assertFalse(self.pkg.exists())
+        (self.last/'published.json').unlink()
+        with self.assertRaisesRegex(ValueError, 'baseline'):
+            self.act('plan')
+
+    def test_partial_restoration(self):
+        name = 'putgd-'+self.tag[1:]+'-x86_64.AppImage'
+        identity = self.folder.parent/'identity.json'
+        value = a.read(identity)
+        value['packages'][name] = self.hash
+        identity.write_bytes(a.encode(value))
+        (self.run/'published.json').write_bytes(a.encode(a.publication(self.run)))
+        with (self.folder/'SHA256SUMS').open('a') as out:
+            out.write('\n'+self.hash+' '+name)
+        (self.folder/name).write_bytes(b'package')
+        self.age()
+        self.act('expire')
+        self.pkg.write_bytes(b'package')
+        self.assertEqual(self.act('plan')['status'], 'partial')
+        self.act('restore')
+        self.assertEqual(self.act('plan')['status'], 'restored')
+
+    def test_lease_renewal_and_shutdown(self):
+        with patch.object(a.desktop_lock, 'Desktop') as factory:
+            lease = factory.return_value
+            lease.extend.return_value = {'wasExpired': False}
+            with self.assertRaises(SystemExit), a.quiet() as renew:
+                renew()
+                lease.extend.assert_called_once()
+                a.terminate()
+            lease.release.assert_called_once()
+            lease.extend.side_effect = RuntimeError
+            with self.assertRaises(SystemExit), a.quiet() as renew:
+                renew()
+            self.assertEqual(lease.release.call_count, 2)
+
+    def test_conflicting_recovery(self):
+        self.legacy_index(dict(sha256='a'*64))
+        with self.assertRaisesRegex(ValueError, 'transfer'):
+            a.reconstruct(self.run, self.folder, self.legacy, dict(sha256='b'*64))
+
     def test_delivery_independent_of_outcome(self):
         nightly = a.nightly
         for delivered, stable in [(False, False), (True, True), (True, False)]:
@@ -169,6 +241,7 @@ class Retention(unittest.TestCase):
                 out = Path(tmp)
                 def dispatch(*args, **kwargs):
                     if delivered:
+                        self.assertTrue((out/'inputs.tar').read_bytes())
                         kwargs['delivered'].set()
                     return [dict(status='red')]
                 with patch.object(nightly, 'run_host', dispatch):

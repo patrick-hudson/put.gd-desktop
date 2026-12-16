@@ -2198,7 +2198,9 @@ def run_hosts(builders, tag, artifacts, out, result, dispatch=run_host, *, local
     # unpacked controller artifacts and evidence. An uncertain transfer keeps both.
     if TAG.fullmatch(tag) and result.get('stableDraft') is False and all(e.is_set() for e in delivered.values()):
         current = archive.lstat()
-        if current == original and current.st_ctime_ns == original.st_ctime_ns and current.st_nlink == 1:
+        fields = ('st_dev', 'st_ino', 'st_mode', 'st_uid', 'st_gid', 'st_size', 'st_mtime_ns', 'st_ctime_ns')
+        if (stat.S_ISREG(current.st_mode) and current.st_nlink == 1 and
+                all(getattr(current, field) == getattr(original, field) for field in fields)):
             archive.unlink()
     return result
 
