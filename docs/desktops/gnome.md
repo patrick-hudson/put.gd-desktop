@@ -356,11 +356,15 @@ once. Extension 24 adds `WatchPointer`, `UnwatchPointer` and a `Pointer` signal
 wait for a still mouse, the helper asks the resident for the watch
 (`pointerWatch {on}`). The extension connects to Mutter's cursor tracker (`position-invalidated`,
 no handler on the stage's events) and sends every new position with `CLOCK_MONOTONIC`
-milliseconds. The resident passes each to the helper (`pointer {at, t}`). The helper ignores the
-positions it put the pointer at (its wheel points, its rest on the bar) and treats any other as
-the hand, as a watch surface does on Plasma: the pause comes with the first motion, and a
-motion the helper had already overtaken is undone once. The watch ends a moment after
-auto-scroll pauses or stops; nothing is watched while a person scrolls.
+milliseconds. The resident passes each to the helper (`pointer {at, t}`). The helper keeps the last
+16 pointer targets and their send times. It compares each report with the most recent target
+at the time the Shell saw the pointer (#2635). A wheel visit can reach the helper after the
+pointer has returned to rest. That delay alone does not pause auto-scroll. Moving the mouse
+back to the wheel point after the return does pause it.
+
+The helper also recognizes its rest on the bar. Any other position pauses auto-scroll on
+the first motion. The helper can undo a move that overtook the hand once. The watch ends
+a moment after auto-scroll pauses or stops. Nothing is watched while a person scrolls.
 
 With extension 23 or older still loaded, the resident does not ask: the bar's own window is the
 only witness. The next login enables the pointer watch with extension 24 or
