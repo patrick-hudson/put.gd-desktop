@@ -6528,6 +6528,28 @@ TrackTotals ScrollTracker::finish() {
       }
     }
   }
+  // The screen's first and last block rows the page moved through (pageRows_,
+  // as known now). Under the last one the first screen shows what is under
+  // the page (an input bar, the window's edge), and above the first one the
+  // last screen shows what is over it.
+  int pageRow0 = 0, pageRow1 = R - 1;
+  while (pageRow0 < R && !pageRows_[size_t(pageRow0)]) ++pageRow0;
+  while (pageRow1 >= 0 && !pageRows_[size_t(pageRow1)]) --pageRow1;
+  // An input field can line up with a short topic above the messages.
+  // Only separate parts below the moving page in its own columns. A header
+  // can still belong to a sidebar that extends down beside the page.
+  std::vector<uint8_t> pageCol(static_cast<size_t>(C), 0);
+  for (int i = 0; i < R * C; ++i)
+    if (pageMoved_[size_t(i)]) pageCol[size_t(i % C)] = 1;
+  std::vector<uint8_t> footer(parts.size());
+  if (pageRow0 <= pageRow1 && pageRow1 < R - 1)
+    for (size_t i = 0; i < parts.size(); ++i) {
+      const Part& part = parts[i];
+      // Allow one block for the widened mask above the shared edge.
+      if (part.r0 < pageRow1 - 1 || part.r1 <= pageRow1) continue;
+      for (int c = part.c0; c <= part.c1; ++c)
+        if (pageCol[size_t(c)]) footer[i] = 1;
+    }
   // Parts that share columns and are close one above the other are one
   // pinned thing (the items of a side bar's list, with flat rows between
   // them): a group, anchored by its top edge. What starts in the top half of
@@ -6584,12 +6606,13 @@ TrackTotals ScrollTracker::finish() {
       // items between them may not have been learned): narrow parts, under a
       // third of the width, with their left or right edges aligned.
       const bool list = std::max(wu, wl) * 3 < C && (std::abs(A.c0 - Bp.c0) <= 2 || std::abs(A.c1 - Bp.c1) <= 2);
-      if (overlap * 2 >= narrower && (gap <= R / 4 || list) && !apart) group[size_t(find(int(a)))] = find(int(b));
+      if (footer[a] == footer[b] && overlap * 2 >= narrower && (gap <= R / 4 || list) && !apart)
+        group[size_t(find(int(a)))] = find(int(b));
     }
   std::vector<int> groupTop(parts.size(), R);
   for (size_t i = 0; i < parts.size(); ++i) groupTop[size_t(find(int(i)))] = std::min(groupTop[size_t(find(int(i)))], parts[i].r0);
   std::vector<uint8_t> topAnchored(parts.size());
-  for (size_t i = 0; i < parts.size(); ++i) topAnchored[i] = groupTop[size_t(find(int(i)))] * BR * 2 < height_;
+  for (size_t i = 0; i < parts.size(); ++i) topAnchored[i] = !footer[i] && groupTop[size_t(find(int(i)))] * BR * 2 < height_;
   // A pinned thing is in the image as a rectangle: its group's bounding
   // box of blocks, so that the ragged edge of a side bar's list (an item's
   // text a block longer than the mask) comes with it. Inside the screen that
@@ -6699,13 +6722,6 @@ TrackTotals ScrollTracker::finish() {
       }
     }
   }
-  // The screen's first and last block rows the page moved through (pageRows_,
-  // as known now). Under the last one the first screen shows what is under
-  // the page (an input bar, the window's edge), and above the first one the
-  // last screen shows what is over it.
-  int pageRow0 = 0, pageRow1 = R - 1;
-  while (pageRow0 < R && !pageRows_[size_t(pageRow0)]) ++pageRow0;
-  while (pageRow1 >= 0 && !pageRows_[size_t(pageRow1)]) --pageRow1;
   // Per block of the first and the last screen, the pinned group drawn there.
   std::vector<int> drawnTop(size_t(R) * C, -1), drawnBottom(size_t(R) * C, -1);
   auto overlay = [&](const FrameCopy& copy, bool topSide) {
@@ -6815,6 +6831,8 @@ TrackTotals ScrollTracker::finish() {
         for (int cc = std::max(0, c - 1); cc <= std::min(C - 1, c + 1); ++cc)
           if (owner[size_t(rr) * C + cc] < 0) owner[size_t(rr) * C + cc] = find(label[size_t(i)]);
     }
+    // The topic bar can have the same background as the input field.
+    const auto canOwn = [&](int g, int r) { return !footer[size_t(g)] || r >= pageRow1 - 1; };
     std::vector<int> stack;
     for (int i = 0; i < R * C; ++i)
       if (owner[size_t(i)] >= 0) stack.push_back(i);
@@ -6826,7 +6844,7 @@ TrackTotals ScrollTracker::finish() {
       const int r = i / C, c = i % C;
       const int nb[4] = {r > 0 ? i - C : -1, r + 1 < R ? i + C : -1, c > 0 ? i - 1 : -1, c + 1 < C ? i + 1 : -1};
       for (int k : nb) {
-        if (k < 0 || owner[size_t(k)] >= 0) continue;
+        if (k < 0 || owner[size_t(k)] >= 0 || !canOwn(g, k / C)) continue;
         const int v = even(k);
         if (v < 0 || absDiff(uint16_t(v), uint16_t(bgOf[size_t(g)])) > tol) continue;
         owner[size_t(k)] = g;
@@ -6841,7 +6859,7 @@ TrackTotals ScrollTracker::finish() {
       const int v = even(i);
       if (v < 0) continue;
       for (size_t g = 0; g < parts.size(); ++g)
-        if (find(int(g)) == int(g) && bgOf[g] >= 0 && absDiff(uint16_t(v), uint16_t(bgOf[g])) <= unsigned(strict)) {
+        if (find(int(g)) == int(g) && bgOf[g] >= 0 && canOwn(int(g), i / C) && absDiff(uint16_t(v), uint16_t(bgOf[g])) <= unsigned(strict)) {
           owner[size_t(i)] = int(g);
           break;
         }
@@ -6890,8 +6908,21 @@ TrackTotals ScrollTracker::finish() {
           const bool held = copy->tag[size_t(r) * C + cc] == copy->serial ||
                             (beyondRow && copy->beyond[size_t(r) * C + cc] == copy->serial &&
                              !(hasDyn_ && store_->isDyn(p, bandOfCell[size_t(cc)])));
-          return store_->level(p, cc) == 0 && store_->lead(p, cc) < 3 && held &&
-                 (l < 0 || bool(topAnchored[size_t(l)]) == topSide);
+          if (!held || (l >= 0 && bool(topAnchored[size_t(l)]) != topSide) || store_->lead(p, cc) >= 3) return false;
+          const int level = store_->level(p, cc);
+          if (level == 0) return true;
+          // A slow step can leave a single sighting of a bar's edge over
+          // the page. In the shared block prefer the end frame to that
+          // unproved row, preserving pinned overlays and changing content.
+          if (level != 1 || !beyondRow || r != (topSide ? pageRow0 : pageRow1) ||
+              (topSide ? drawnTop : drawnBottom)[size_t(r) * C + cc] >= 0 ||
+              (hasDyn_ && store_->isDyn(p, bandOfCell[size_t(cc)]))) return false;
+          if (!topSide) return pageCol[size_t(cc)] != 0;
+          // Above the page a header may have disappeared. Only restore
+          // the page's own flat background from the topmost screen.
+          for (int x = cc * P; x < std::min(width_, (cc + 1) * P); ++x)
+            if (px(&copy->px[(size_t(y) * width_ + x) * 4]) != pageColour_) return false;
+          return true;
         };
         if (!hole(c)) {
           ++c;
