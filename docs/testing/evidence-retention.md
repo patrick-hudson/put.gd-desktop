@@ -187,7 +187,8 @@ acceptance uses a separate tree and keeps its transfers.
 Downloaded packages and eligible older transfers stay for at least seven
 full days after completion. The latest release in the published table, newer
 work, ambiguous cleanup, incomplete publication, shared files and uncertain
-distribution stay local. Before using a superseded run for investigation,
+distribution stay local. An unverified or unsealed latest table keeps the
+previous baseline protected and pauses expiry. Before using a superseded run for investigation,
 take the controller lock and place a `retain` marker in its directory. Keep
 it there until all consumers have finished. Coordinate changes with the lab
 owner. All maintenance writers and consumers must honor the same lock.
@@ -237,7 +238,9 @@ original transfer digest where indexed. Then use the original recovery
 directory's `./restore check RUN` and `./restore restore RUN` under the lab
 quiet lease for the original metadata as well as bytes. Alternatively
 **restore-transfer** hydrates the packages and writes the exact tar bytes
-exclusively in one operation. Allow additional space for the tar itself.
+exclusively in one operation. Recovery stages a full package set before
+installing missing files. Allow space for that set, the missing files and,
+when requested, the tar itself. A plan marked `partial` needs a restore retry.
 New disposable transfers have no recovery index.
 
 If interrupted, retain the plan and receipts. Check existing paths, holds
