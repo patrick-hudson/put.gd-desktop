@@ -7,11 +7,11 @@ always matches the app. Everything else it shows is in `shots/`.
 
 `shots/` holds six screenshots copied unchanged from the put.gd website
 ([put.gd-site PR #54](https://github.com/patrick-hudson/put.gd-site/pull/54),
-[site commit `23f4f3251`](https://github.com/patrick-hudson/put.gd-site/tree/23f4f3251d86d0b85e5d2362dad278b8f8f7afe3/public/_site/shots)).
-They show put.gd 26.1216.8695 (desktop commit `4b52f63cfe292fddf61b2432b153063eed6de9e9`)
+[site commit `1939c6bc9`](https://github.com/patrick-hudson/put.gd-site/tree/1939c6bc9f75dc39ef9999d76db941f1e70bd4ec/public/_site/shots)).
+They show put.gd 26.1216.8709 (desktop commit `add9e4bf13bf939bb4ac9e459903829c4d44a755`)
 in a Fedora Linux 44 QEMU guest running GNOME 50.0 on Wayland at 3840 × 2160
 and 200% scale. The lab used the Fedora 44 x86-64 RPM from the stable draft
-(SHA-256 `d030bf7cc83e740d36b106ca4c99561c4fdce61fc8b398ef046ea37b1f089eb3`).
+(SHA-256 `afad9b0a050935339e86efdbd39c3dbe99a70f1efb68a044368bcaf474ff692c`).
 The site's `tools/shots/` workflow records the build and dimensions in `shots.json`.
 Each screenshot comes in a dark and a light
 version, and the README picks one with `<picture>` and `prefers-color-scheme`, as GitHub's
@@ -34,12 +34,12 @@ editor, and the History thumbnails).
 
 ## Image checksums
 
-- `desktop-dark.webp`: `cc2bc2cef7233e63d91e08f3cd2b2fe2825f2d598b4b8da6609d740615811b2a`
-- `desktop-light.webp`: `d9675d973bcc10a0977d3e169b637724967e3ea4151c4141afea2eac286a58ee`
+- `desktop-dark.webp`: `c57bfa9cabc89fa5dba4c46ab39e52119be3c45ded235e34d3c48d00e84f551f`
+- `desktop-light.webp`: `d7da8dafb0d3514df36ff89a84134fb34b9f9d73cb8fcf4db6625d1203563f87`
 - `edit-dark.webp`: `286c3382aa1e9585284a69ab7d44e04f4a5e1b11750981507bd8e080588301b1`
 - `edit-light.webp`: `1f5e2c3f16f9643f1b08313dc73843ecd3e759120a07a56178382ed8048ab27f`
-- `record-bar-dark.webp`: `9b141e437798b72016e201044654d8ba7b25a67a9f0d6abb3652495d8f16e70b`
-- `record-bar-light.webp`: `e3f7a33eece774d0786b0555b99eb795e5e52f377ad358c1e0ff014fe0e5fd5c`
+- `record-bar-dark.webp`: `db403d4baad09b78d77dc29433bc95a45c235f9269056dccf7514eb958dcc6c1`
+- `record-bar-light.webp`: `8ef0675dce57cf31dcd555e4afaad74d4b8301a038fe18860b7a50c9220438cd`
 
 Everything under `docs/readme/` exists only for the repository README. Nothing here is
 packaged, exported in the curated source archive or used by a test. The README claims no
