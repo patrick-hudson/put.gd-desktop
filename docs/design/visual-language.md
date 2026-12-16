@@ -101,9 +101,7 @@ are normally 20 px, with 32–36 px pointer targets. The normal control radius i
 track, and swatches and small details use 4 px. A split button gives its arrow a
 separate 32 px target; combo-box and menu chevrons use a 26 px zone.
 
-The main header starts at 56 px, the command band at about 60 px a row including
-padding (two rows at the default window size), and the status band at 40 px. These are component baselines, not reasons
-to break a supported small-screen or large-text layout. History uses 76 px base
+The main header adapts to the available width and text size. History uses 76 px base
 rows with 96 × 60 thumbnails and 28 px row actions, expanding for complete
 failure text when needed. Reserve space for row actions before laying out text.
 When an inline action would leave too little room for the item name, place
@@ -255,8 +253,7 @@ Qt's normal event delivery:
 
 The main window is a sovereign surface: when it is made wider, its pages use the
 room instead of keeping one fixed column with empty space beside it. The same
-rules hold at every text size, and the window's minimum size, the header, the
-command band and the status band don't change with them.
+rules hold at every text size.
 
 - **Captions keep one line while their row has room.** A setting's caption
   (`Ui::settingLabel`) asks for its whole line and wraps only when its row is
@@ -364,7 +361,7 @@ and a split that holds while a section opens and across a resize.
 
 ### Silver
 
-The [default Silver layout](appearance.md#silver-layout) puts navigation and
+The [Silver layout](appearance.md#silver-layout) puts navigation and
 the most frequent actions in the header. The main capture button shows its
 output beneath the action name. It defaults to **Capture region**. Its arrow
 opens the other capture choices, output and delay. Leave extra space between
@@ -376,31 +373,13 @@ the command group from right-hand window controls when they share a row.
 
 As width decreases, the secondary actions lose their labels in groups before
 the commands move to a second row. The window controls stay with navigation.
-The header replaces the command and status bands. Brief feedback floats over
+Brief feedback floats over
 the work area and leaves the layout still.
 
-### Standard layout
-
-The main header has the application menu and name on the left, one centered
-History–Destinations–Settings segmented control, and window controls on the
-right. Each page can have a sidebar for its own categories. A sidebar takes the
-height it is given and scrolls when its rows don't fit, and a name too wide for
-the shared rail width wraps rather than eliding (Settings' seven pages, #2151). The command band
-keeps capture and upload actions available across pages.
-
-The command band (council 2026-12-02) has ten action buttons in four groups
-(Capture, Edit/Record, Copy, Upload/Make), one label set at every width, with a
-divider between groups that share a row:
-
-```
-[Capture region |▾]  Window  Monitor  Desktop  Scrolling region
-│ [Capture region & edit |▾]  Record screen
-│ [Copy text |▾]
-│ [Upload clipboard |▾]  [Make an album |▾]
-```
+### Header and tray commands
 
 The scope labels' accessible names are the full action names. **The ▾ rule:** a
-command that belongs to a group but is not a top-level command-band button sits in its group's split
+command that belongs to a group but is not a top-level header button sits in its group's split
 button, never in another group's, and a ▾ entry is a Qt menu entry that may carry an
 IconArt glyph. The native tray (dbusmenu) shows no glyphs and consolidates secondary
 actions into depth-1 submenus (council 2026-12-06, #2342) so the idle menu stays at
@@ -416,7 +395,7 @@ for `Capture region (encrypted)`). The ▾ menus are:
 
 | Button | Primary click | ▾ menu |
 | --- | --- | --- |
-| Capture region (lead) | Capture region | Repeat last region; Capture region (encrypted) with the `lock` glyph where the tray shows it (`encryptedRegion` in `capabilities`), opening the destination's Encrypted links card while its check is required |
+| Capture region (default) | Capture region | Other capture actions, output, delay, Repeat last region; Capture region (encrypted) with the `lock` glyph where the tray shows it (`encryptedRegion` in `capabilities`), opening the destination's Encrypted links card while its check is required |
 | Capture region & edit | Capture region & edit | Capture scrolling region & edit, a separator, Edit clipboard image, Edit an image file… |
 | Copy text | Copy text from region | Copy image from region (`copy-image`) |
 | Upload clipboard | Upload clipboard | Upload files… (`upload`); Upload encrypted files… (`lock`) under the file manager's encrypted-entry condition (`OperationService::encryptedEntryState()`) |
@@ -428,14 +407,7 @@ as Capture region & edit's does, and **Make an album** needs no destination or
 output: nothing uploads before Share. Files dropped on Make an album go into the
 album; a PNG or JPEG dropped on Capture region & edit still opens the editor.
 
-**Wrapping.** The band takes one row when it fits (about 1,680 px at the default
-text size, 2,290 px at 1.5× text). Otherwise `fitBand()` puts **whole groups** on as
-many rows as they need, filling from the last group back, so the fewest rows hold
-them and, on two rows, the Capture group has the first row alone. At the 1,440 px
-default the band takes two rows: Capture, then Edit/Record, Copy and Upload/Make.
-At 1.5× text a group can take a row of its own (three rows at 1,060 px). Nothing
-shortens, elides, turns icon-only or folds into a "More" menu. The window's
-minimum width is `qMax(1060, widest group + margins)`. A right-click on a split
+A right-click on a split
 button opens its ▾ menu, and Alt+Down, F4, the Menu key or Shift+F10 open it from
 the keyboard; no other button has a context menu.
 
@@ -451,10 +423,8 @@ Select to continue it." In the tray, the **Files & albums** submenu relabels to
 "Continue album (4)" (or "Continue album" for typed text only), keeping both labels
 inside the 24 characters Omarchy's tray card shows of a row.
 
-The status band holds **Capture output: …** (hidden on Settings → Save & share, where
-the page shows it) and **Capture delay: …**, which shows on every page, never
-elides and takes the lead accent while a delay is set. When the band is short of
-room, "Settings save automatically" hides first, then the output summary elides.
+The application menu shows the running version and the update action.
+The General page explains autosave, and a failed save keeps recovery actions on the page.
 
 ### Document windows
 
@@ -525,9 +495,7 @@ How each kind of string is worded is in [interface wording](voice.md).
 
 Use the same canonical action names across menus, help, accessible names and
 hotkey settings. One table, `Settings::actionTable()`, holds them with their
-order and group for the command band, outputs, and help; the command band shows
-a shorter scope label beside the lead for four of them, and its four groups
-(council 2026-12-02) each start with a shared verb. The tray menu defines its
+order and group for the header, outputs, and help. The tray menu defines its
 consolidated depth-1 display order independently of `Settings::actionTable()`
 (council 2026-12-06, #2342) and uses concise tray-only labels where needed to
 stay within 24 glyphs (`Scroll capture & edit`, `Album from images…`,
@@ -554,20 +522,20 @@ stay within 24 glyphs (`Scroll capture & edit`, `Album from images…`,
 
 `regionencrypted`, `uploadfiles`, `uploadencrypted`, `album`, and `albumimages`
 are shortcut-only actions: they appear in `shortcutOrder()`, Settings → Hotkeys,
-the tray's shortcut column, the command band's menus/tooltips, and every global
+the tray's shortcut column, the header's menus/tooltips, and every global
 shortcut backend, without changing the tray or command-band groupings, output
 lists, or `action.invoke` capture routes.
 
 The tray places its top-level capture, edit, copy, and record actions in one
 capture group followed by separators before upload/files, delay/output, and
-app/quit; the command band separates its four groups with dividers or rows, and
+app/quit.
 Settings → Hotkeys groups its 17 rows into four named cards
 (`Screen capture`, `Copy to clipboard`, `Upload`, and `Albums`). Output lists leave out `repeat`
 (it follows Capture region), `scrolledit` (it follows Capture region & edit),
 `text` and `copyimage` (neither has an output: the result goes only to the
 clipboard). The words of the
 capture output summary and its rows come from one function
-(`commandtext::outputSummary`) for the tray (`Output: <short mode>`), the status band and its popup; a
+(`commandtext::outputSummary`) for the tray (`Output: <short mode>`), the header and its output submenu; a
 timing word ("Uploads right away", "Upload when you choose") goes only on a row
 it is true for.
 
@@ -587,7 +555,7 @@ completed feedback on an unrelated page.
 
 **History.** List is the initial view. Silver keeps the category menu, search,
 filters and view switcher above List, Gallery and Filmstrip. Choosing a view
-in Silver saves its name in `$XDG_STATE_HOME/putgd/history.ini` (normally
+saves its name in `$XDG_STATE_HOME/putgd/history.ini` (normally
 `~/.local/state/putgd/history.ini`). Selection, search and filters stay in
 the in-memory session checkpoint. A live checkpoint takes precedence over the
 saved view when the window reopens.
@@ -604,8 +572,7 @@ Other files includes clipboard text and arbitrary files; its aggregate filter
 uses the new `history.list` category value `text+other`, matching stored `text`
 and `other` rows. All other category values, including `files`, retain exact
 matching; no stored category is renamed. Item, Output and Created
-describe list columns. In the standard layout, Capture output in the sidebar describes saved routing for
-future captures. It is not a destination filter or an active-transfer indicator.
+describe list columns. The output submenu describes routing for future captures.
 
 Retain list and gallery views, search, filters, paging, multi-selection,
 cancelled-item visibility, progress, cancellation, diagnostics and maintenance.
@@ -626,8 +593,8 @@ count the same rows, so every number on the page agrees; those rows sit on the
 first page, so the page count stays by stored files. While a search or filter
 narrows the page, the counts are of stored files only, even where a search shows
 such a row (a search for "Selected file").
-The sidebar shows each category's unfiltered total, All items with those rows; Failed uploads uses the error
-colour and hides a zero. Failed uploads lists and counts uploads that failed and
+The Failed uploads shortcut appears when there are failures and space permits.
+Failed uploads lists and counts uploads that failed and
 uploads whose outcome is unknown, the same ones the tray's Failed uploads row
 counts, so the row never opens an empty page. Both come from one `history.counts` request per change of
 the page's files or of the days it shows, never per progress update.
@@ -657,7 +624,7 @@ Finish share link, Retry local save, Retry deletion), a right-aligned time colum
 hour, else the locale's short time; full timestamp in its tooltip) measured from
 the widest text it can show, and a slot reserved for copy and more. A row with a
 recovery action keeps more visible; hover never moves anything. The keyboard-
-current selected row carries the sidebar's 2 px accent bar. Below 480 px of row
+current selected row carries a 2 px accent bar. Below 480 px of row
 body the time moves into the detail line and the actions collapse to one menu.
 
 The gallery tile caption is the same three lines everywhere: the name on up to
@@ -693,7 +660,7 @@ with size and upload states (and an active search), Copy N links, Make an album
 (Add to unfinished album while one exists), Delete from destination…, more and
 Clear selection, then the view switch and details toggle; in a narrow header
 Delete folds into more first, then Make an album, and Copy links last. History's
-header has no draft button: the command band's **Make an album**, with its badge,
+header has no draft button. **Album** in the main window header, with its badge,
 is the one way back to an unfinished album from every page.
 
 Active filters are 36 px chips under the header, aligned with the heading, at

@@ -2,29 +2,12 @@
 
 ## Silver layout
 
-Silver is the default layout with a compact command bar and a monochrome
-palette with gold accents. **Settings → Advanced → Enable Silver UI** stores
-`preferences.silverUi`. If the key is absent, put.gd uses
-Silver. An explicit `false` keeps the standard layout and `true` keeps Silver.
-Quit and restart put.gd to change
-layouts. Closing and reopening a window keeps the layout used by the running
-resident, even when it starts a new UI process.
+Silver is the only desktop layout. The resident and its helpers use the same
+palette, with gold accents in both light and dark schemes. Older configurations
+keep their theme and capture preferences. The next save drops the obsolete
+layout choice.
 
-At launch, `PUTGD_SILVER=1` selects Silver and `PUTGD_SILVER=0` selects the
-standard layout. For any other value or an unset variable, the saved preference
-wins. The checkbox always reflects the saved choice.
-
-With the CLI, read `result.metadata.observedRevision` from `settings.get`
-and pass it to `settings.patch` as `expectedRevision`. With MCP, read
-`result.configuration.result.metadata.observedRevision` from `inspect`
-and pass it to `patch_configuration` as `expected_revision`. Use this
-patch to switch to the standard layout on the next launch.
-
-```json
-{"preferences": {"silverUi": false}}
-```
-
-In Silver, go to **Settings → Capture → Main capture button** and choose
+Go to **Settings → Capture → Main capture button** and choose
 **Default action**. The button starts with **Capture region**. You can also
 choose **Capture region & edit**, **Capture window**, **Capture monitor**,
 **Capture desktop** or **Capture scrolling region**. The header changes as
