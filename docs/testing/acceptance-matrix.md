@@ -801,7 +801,7 @@ On the accepted nightly, installed by item L.
   - **Check now** gives a status from the live feed, and there's no notification.
   - **Open software updates**, with a real click, opens this desktop's updater: Update Manager on m74, Discover on k72, GNOME Software in the Fedora 44 VM and on d69, and in the Ubuntu VM whatever it finds, or its message with the command.
 - **I. Start at login:** turn on **Launch at login** on the default profile.
-  - `~/.config/autostart/putgd.desktop` is written with `Exec="/usr/bin/putgd-launcher" --background` and `X-putgd-Managed=true` (record its bytes).
+  - Record the managed entry at `$XDG_CONFIG_HOME/autostart/putgd.desktop` and the startup script at `$XDG_DATA_HOME/putgd/login/start.sh`. With default paths these live under `~/.config` and `~/.local/share`. Check that the entry runs the script through `/bin/sh` with `--background`, both files carry `X-putgd-Managed=true`, and their startup IDs match.
   - After a real logout and login, the resident runs from `/usr/bin/putgd`.
   - Physical desktops: with the coordinator's OK, after checking that no other session holds work on the host. VMs: through their autologin.
 - **J. Package manager view:**
@@ -866,17 +866,12 @@ These run in this order on each desktop, around A–K: L, then A–K, then M1, M
   - Fedora: `sudo dnf remove putgd`. `rpm-postun.sh` removes `putgd.repo`, and the `RPM-GPG-KEY-putgd*` files go with the package.
   - User data is preserved: the default profile's digests match the ones from before.
   - After a real logout and login, there's no put.gd process.
-- **Q. The login-startup entry after uninstall (#382):** observe and record what's there, without changing anything. Patrick hasn't decided between `TryExec` and accepting the entry as it is.
-  - After P's login, `~/.config/autostart/putgd.desktop` is still there: record its bytes, which name a missing `/usr/bin/putgd-launcher`.
-  - What the session does with it at login:
-    - the user journal's lines for it, and `systemctl --user --failed` (systemd's `app-putgd@autostart.service` on GNOME and Plasma);
-    - any notification;
-    - whether the desktop's startup-applications settings list it (picture): Cinnamon's Startup Applications, Plasma's Autostart, GNOME's Background Apps or Tweaks.
-  - **TryExec probe:** replace that entry with the same bytes plus `TryExec=` its Exec program (`/usr/bin/putgd-launcher`), in the run's own recorded file, and log in again. Record the same observations: whether the entry is now ignored silently.
-  - Put both options' consequences in the results, from these observations:
-    - **TryExec:** the entry does nothing and logs nothing after removal, and a reinstall brings the preference back. It needs a code PR (`LoginStartup`, unit test) and docs.
-    - **Accept as is:** whatever the first login showed (failed unit, journal lines, a listing in the settings), on every login until the user removes the file. Plus documentation: turn off **Launch at login** before uninstalling.
-  - At cleanup, the run removes the entry it created.
+- **Q. Launch at login after uninstall.** Follow [Patrick’s decision on #382](https://github.com/patrick-hudson/put.gd-desktop/issues/382#issuecomment-6385319633) and the [startup contract in v26.1216.8709](https://github.com/patrick-hudson/put.gd-desktop/blob/v26.1216.8709/docs/design/configuration.md#launch-at-login-and-uninstall-linux). Exercise both account states separately with managed files created by the updated app.
+  - **Active account.** Before P’s logout, check that the session removes both managed files after the package disappears. Allow for the watcher's settling delay of about two seconds. Check cleanup even when put.gd has already quit.
+  - **Inactive account.** Enable startup, log out before removal, then log in again after removal. Check that the next login removes both managed files. An active session cannot prove this case.
+  - For each case, compare settings and user data with their saved digests. The preference stays enabled. Record file observations and timing, the user journal, any failed user units, notifications and the desktop’s startup list after login. Check that the package scripts leave user homes alone.
+  - After reinstalling, check that the first manual start recreates the managed files when the preference is still enabled. Remove only the test account’s entries during cleanup.
+  - Record legacy entries separately. An account that never ran the updated app can still point straight to a missing executable. The #382 decision excluded those accounts from the first-release gate.
 
 **Cleanup:**
 - Remove put.gd, the repository files and keys the pass added, the private profiles and caches, the default-profile folders the run created, the keychain entry it stored (by its recorded name), the autostart entry, the temporary Firefox state and the recorder entry. Do this last, once nothing can open a link.
