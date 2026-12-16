@@ -5342,10 +5342,44 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     // an exact overlap near it, including offsets the coarse search
     // missed. This can veto a placement, never choose one.
     if (c.bands < kWholeShare && wholeCells(cur, ref, c.d) < share) {
+      // A fixed panel disagrees at every offset, and a narrow strip
+      // can repaint independently (#2657). Compare columns that actually
+      // changed in place. A nearby move must explain nearly all of them
+      // exactly and more than the proposed move. Never place it on that
+      // evidence alone.
+      const auto same = [&](int x, int y, int other) {
+        return cur.cellRow(y)[x] == ref.cellRow(other)[x] && cur.sampleRow(y)[x] == ref.sampleRow(other)[x];
+      };
+      const auto visible = [&](int x, int y, const auto& excluded) {
+        const size_t i = size_t(y / opts_.blockRows) * cells_ + x;
+        return !excluded[i] && !closed_[i];
+      };
+      std::vector<int> changed;
+      for (int x = cellLo_; x < cellHi_; ++x)
+        for (int y = 0; y < height_; ++y)
+          if (visible(x, y, excl_) && visible(x, y, exclRef_) && !same(x, y, y)) {
+            changed.push_back(x);
+            break;
+          }
+      const auto support = [&](int d) {
+        return std::count_if(changed.begin(), changed.end(), [&](int x) {
+          bool moved = false;
+          for (int y = std::max(0, -d); y < std::min(height_, height_ - d); ++y) {
+            if (!visible(x, y, excl_) || !visible(x, y + d, exclRef_)) continue;
+            if (!same(x, y, y + d)) return false;
+            if (visible(x, y, exclRef_) && !same(x, y, y)) moved = true;
+          }
+          return moved;
+        });
+      };
+      const auto picked = support(c.d);
       const int limit = height_ - sliverRows(opts_, height_);
-      for (int d = std::max(-limit, c.d - kWalk); d <= std::min(limit, c.d + kWalk); ++d)
-        if (d != 0 && d != c.d && matches(std::max(0, -d), std::max(0, d), height_ - std::abs(d), true))
-          return noMovement(false);
+      for (int d = std::max(-limit, c.d - kWalk); d <= std::min(limit, c.d + kWalk); ++d) {
+        if (d == 0 || d == c.d) continue;
+        if (matches(std::max(0, -d), std::max(0, d), height_ - std::abs(d), true)) return noMovement(false);
+        const auto other = support(d);
+        if (other > picked && double(other) >= kWholeShare * double(changed.size())) return noMovement(false);
+      }
     }
   }
   // The pair's place, also when the image's check refuses it: the image
