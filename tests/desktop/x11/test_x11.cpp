@@ -1,5 +1,7 @@
 #include "platform/x11/X11Shortcuts.h"
 #include "platform/x11/X11Capture.h"
+#include "platform/x11/NativeRegionOverlay.h"
+#include "platform/x11/X11Reply.h"
 #include "fixtures/Waits.h"
 #include "fixtures/X11DesktopFixture.h"
 #include <QDBusConnection>
@@ -28,6 +30,62 @@ private slots:
   auto* sync=xcb_get_input_focus_reply(c,xcb_get_input_focus(c),nullptr);free(sync);
   X11Capture capture;Error error;capture.freeze("window",error);QCOMPARE(error.code,QString("capture_target"));
   xcb_delete_property(c,root,atom->atom);free(atom);xcb_disconnect(c);
+ }
+
+ void activationDuringRegionSelection() {
+  X11DesktopFixture other,desktop;
+  auto* c=desktop.connection;
+  const auto root=xcb_setup_roots_iterator(xcb_get_setup(c)).data->root;
+  const auto active=x11::internAtom(c,"_NET_ACTIVE_WINDOW");
+  auto announce=[&](xcb_window_t window){
+   xcb_change_property(c,XCB_PROP_MODE_REPLACE,root,active,XCB_ATOM_WINDOW,32,1,&window);
+  };
+  announce(desktop.window);
+  QCOMPARE(desktop.inputFocus(),desktop.window);
+  X11Capture capture;Error error;
+  const auto frozen=capture.freeze("window",error);
+  QVERIFY(!error);
+  QCOMPARE(frozen.window,desktop.window);
+  NativeRegionOverlay selector(frozen.layout);
+  bool ready=false;
+  selector.setCursorObserver([&](int,int,int,int,const uint32_t*){ready=true;});
+  QSignalSpy selected(&selector,&RegionSelector::selected);
+  QStringList cancellations;
+  connect(&selector,&RegionSelector::cancelled,this,[&](const Error& error){cancellations<<error.code;});
+  selector.start();
+  PUTGD_TRY_VERIFY(ready);
+
+  // Focus a child, repeat the WM announcement and prove input still reaches
+  // the selector by starting a drag after these events.
+  const auto child=xcb_generate_id(c);
+  xcb_create_window(c,XCB_COPY_FROM_PARENT,child,desktop.window,0,0,20,20,0,XCB_WINDOW_CLASS_INPUT_OUTPUT,XCB_COPY_FROM_PARENT,0,nullptr);
+  xcb_map_window(c,child);
+  xcb_set_input_focus(c,XCB_INPUT_FOCUS_POINTER_ROOT,child,XCB_CURRENT_TIME);
+  announce(desktop.window);
+  QCOMPARE(desktop.inputFocus(),child);
+  xcb_test_fake_input(c,XCB_MOTION_NOTIFY,0,0,root,40,40,0);
+  xcb_test_fake_input(c,XCB_BUTTON_PRESS,1,0,root,0,0,0);
+  xcb_test_fake_input(c,XCB_MOTION_NOTIFY,0,0,root,120,100,0);
+  xcb_flush(c);
+  PUTGD_TRY_VERIFY(selector.stats().motions>=2);
+  QVERIFY(cancellations.isEmpty());
+
+  const uint32_t x=250;
+  xcb_configure_window(c,other.window,XCB_CONFIG_WINDOW_X,&x);
+  xcb_set_input_focus(c,XCB_INPUT_FOCUS_POINTER_ROOT,other.window,XCB_CURRENT_TIME);
+  announce(other.window);
+  QCOMPARE(desktop.inputFocus(),other.window);
+  PUTGD_TRY_COMPARE(cancellations,QStringList{"cancelled"});
+  xcb_test_fake_input(c,XCB_BUTTON_RELEASE,1,0,root,0,0,0);
+  xcb_delete_property(c,root,active);
+  QCOMPARE(desktop.inputFocus(),other.window);
+  QCOMPARE(selected.size(),0);
+  // A separate window request still crops to its original target.
+  const auto frames=capture.frames(frozen,error);
+  QCOMPARE(frames.size(),1);
+  QCOMPARE(frames.first().nativeRect,frozen.nativeWindowRect);
+  X11GrabbingClient next(true);
+  QVERIFY(next.grabbed);
  }
 
  void rawShortcutIsIgnoredWhileTheSessionIsLocked() {
