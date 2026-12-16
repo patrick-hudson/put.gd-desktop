@@ -291,9 +291,16 @@ void testBoxedSnap() {
     for (int y = 0; y < 800; ++y) {
       auto* row = a.px.data() + y * page.w * 4;
       auto* next = b.px.data() + y * page.w * 4;
-      for (int x : {0, 880}) {
-        std::memset(row + x * 4, plain || y % 40 < 20 ? 240 : 40, 400 * 4);
-        std::memcpy(next + x * 4, row + x * 4, 400 * 4);
+      if (plain) {
+        // Both edge bands of this half-width pane reach the outer
+        // quarters of the voting area.
+        std::memmove(row + 320 * 4, row + 600 * 4, 640 * 4);
+        std::memmove(next + 320 * 4, next + 600 * 4, 640 * 4);
+      }
+      const int side = plain ? 320 : 400;
+      for (int x : {0, page.w - side}) {
+        std::memset(row + x * 4, plain || y % 40 < 20 ? 240 : 40, side * 4);
+        std::memcpy(next + x * 4, row + x * 4, side * 4);
       }
     }
     check("inner pane stays put", track(a, b, wheel) == 0);

@@ -5200,20 +5200,20 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   if (pick >= 0 && !wholeMove && share >= opts_.stillFallback && boxed(cands[size_t(pick)]) && !wholeAgrees(cands[size_t(pick)].d) &&
       cands[size_t(pick)].coverage < (share >= opts_.stillMostly ? opts_.stillCoverageMostly : opts_.stillCoverage)) {
     // A repeating page can look boxed even when the changing columns
-    // span the frame (#2649). Require movement in both outer quarters:
-    // a narrow pane between blank or repeating margins also matches
-    // exactly. Check the margins too, so a fixed detail vetoes the jump.
+    // span the frame (#2649). Require motion across three quarters of
+    // the voting bands: a narrower pane between blank or repeating
+    // margins can also match exactly. A fixed margin detail vetoes it.
     const Candidate& c = cands[size_t(pick)];
     const auto spansPage = [&] {
       const int bands = int(bandLo_.size()) - 1;
-      bool left = false, right = false;
+      int first = bands, last = -1;
       for (size_t i = 0; i < c.moving.size(); ++i) {
         if (c.moving[i] != 1) continue;
         const int column = int(i % size_t(bands));
-        left |= column < bands / 4;
-        right |= column >= bands - bands / 4;
+        first = std::min(first, column);
+        last = std::max(last, column);
       }
-      return left && right;
+      return 4 * (last - first) >= 3 * bands;
     };
     if (!hinted || c.d <= 0 || 2 * c.d > height_ || c.cells != 1.0 || c.bands != 1.0 ||
         !spansPage() || !resolvesWeakMatches(c.d, true))
