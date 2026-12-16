@@ -331,6 +331,8 @@ class ScrollTracker {
   // a step that ended without moving the page. The sum of hints starts again,
   // as after a frame proved still.
   void forgetHints();
+  // Would a wheel step of this size look exactly like standing still?
+  bool repeatsAt(int rows) const;
   // A rectangle of the frame that is not the application (put.gd's own bar
   // drawn inside the region). Its cells never vote, never count as evidence
   // or contradiction, are never composed and never drawn as a pinned part:
@@ -422,6 +424,7 @@ class ScrollTracker {
   double storeCoarseShare(const Signature& cur, long long pos, double abortBelow) const;
   std::vector<int> pickPeaks(const std::vector<float>& coarse, double floor, long long center) const;
   // redrawn: not still, yet the same picture drawn anew in place (see kRedrawTolerance).
+  int markShift(const Signature& cur, const Signature& ref) const;
   bool stillFrame(const Signature& cur, const Signature& ref, double* share, bool* redrawn = nullptr) const;
   std::vector<Candidate> searchPair(const Signature& cur, const Signature& ref, int expected,
                                     double floorOverride = -1.0) const;
@@ -618,6 +621,8 @@ class ScrollTracker {
   // prev_'s place is known (placed, standing still) or was found in the image,
   // not a pair's guess while lost (#1795).
   bool prevPlaceKnown_ = false;
+  // prev_ holds a tentative recovery, never evidence for dynamic content.
+  bool pendingRecovery_ = false;
   long long lastPos_ = 0;
   long long top_ = 0, bottom_ = 0;            // extent written
   // Expectation: the last movement per frame, and the hints since the last

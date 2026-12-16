@@ -140,6 +140,67 @@ void testInvalidInputsAndHeightCap() {
   check("output bounded by maxOutputRows", totals.bottom - totals.top <= opts.maxOutputRows);
 }
 
+Buf repeatedPage(int period, int height) {
+  Buf page = makePage(640, height);
+  const int stride = page.w * 4;
+  for (int y = period; y < height; ++y)
+    std::memcpy(page.px.data() + y * stride, page.px.data() + (y % period) * stride, stride);
+  return page;
+}
+
+// #1547: a page may look still in over 99.5% of its textured cells.
+// The small mark must actually travel with the repeating background.
+void testSmallMark() {
+  Buf page = repeatedPage(68, 600);
+  for (int y = 240; y < 252; ++y)
+    std::memset(page.px.data() + (y * page.w + 320) * 4, 0, 16 * 4);
+  for (int step : {68, -68, 0}) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    const Buf before = cropFrame(page, 68, 400);
+    tracker.addFrame(before.view());
+    Buf after = cropFrame(page, 68 + step, 400);
+    if (!step) std::memset(after.px.data() + (172 * page.w + 320) * 4, 255, 16 * 4);
+    const auto result = tracker.addFrame(after.view());
+    check("tiny mark follows a full period only when it moves", result.position == step);
+    check("same picture stays put", tracker.addFrame(after.view()).status == TrackStatus::NoMovement);
+  }
+  // Either direction fits when the two halves exchange places.
+  Buf halves = repeatedPage(200, 600);
+  for (int y = 240; y < 252; ++y)
+    std::memset(halves.px.data() + (y * halves.w + 320) * 4, 0, 16 * 4);
+  MemoryCanvas canvas(halves.w);
+  ScrollTracker tracker(canvas);
+  tracker.addFrame(cropFrame(halves, 0, 400).view());
+  check("ambiguous direction stays put", tracker.addFrame(cropFrame(halves, 200, 400).view()).position == 0);
+}
+
+// #1847: the first plausible overlap after losing the page may belong
+// to another copy of the same table. It must not extend the canvas.
+void testLostOverlap() {
+  const Buf page = makePage(640, 3200);
+  MemoryCanvas canvas(page.w);
+  ScrollTracker tracker(canvas);
+  auto feed = [&](int y) { return tracker.addFrame(cropFrame(page, y, 400).view()); };
+  feed(0);
+  feed(1200);
+  check("lost after missing the overlap", feed(1800).state == TrackState::Lost);
+  Buf lookalike = cropFrame(page, 2500, 400);
+  std::memcpy(lookalike.px.data(), page.px.data(), 224 * page.w * 4);
+  check("partial stillness cannot reset loss", tracker.addFrame(lookalike.view()).state == TrackState::Lost);
+  std::memcpy(lookalike.px.data(), page.px.data() + 240 * page.w * 4, 160 * page.w * 4);
+  const auto first = tracker.addFrame(lookalike.view());
+  check("one plausible edge stays provisional", first.state == TrackState::Lost && tracker.height() == 400);
+  check("a duplicate does not confirm", tracker.addFrame(lookalike.view()).state == TrackState::Lost);
+  check("unrelated frame breaks confirmation", feed(1800).state == TrackState::Lost);
+  check("old candidate expired", feed(220).state == TrackState::Lost && tracker.height() == 400);
+  const auto confirmed = feed(180);
+  check("second independent overlap recovers", confirmed.recovered && confirmed.position == 180 && tracker.height() == 580);
+  feed(1200);
+  feed(1800);
+  check("return inside the image", feed(60).position == 60 && tracker.state() == TrackState::Following);
+}
+
 // #2626: most of each 40 px row repeats after two rows. The changed
 // marks alone cover little area, but the entire overlap agrees at +80.
 Buf numberedRows(int first = 0, int height = 960, int markTop = 12) {
@@ -397,7 +458,7 @@ void testPaneGutters() {
 
 enum class Split { None, Whole, Partial, Reverse, Takeover };
 
-void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split::None) {
+void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split::None, bool periodic = false) {
   using namespace putgd::record;
   struct Page : RunInjector, RunFrames, RunClock, SessionCanvas {
     Buf page = numberedRows();
@@ -406,11 +467,17 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
     int64_t time = 0, sentAt = 0;
     bool delayed = false, approaching = false;
     bool uncertain = false;
+    bool periodic = false;
+    int second = 0;
+    int repeatStep = 0;
+    Buf foreign;
     Split split = Split::None;
     int part = 0;
     int offset = 0;
     bool scroll(int n) override {
       ++steps;
+      if (steps == 2) second = n;
+      if (periodic && steps == 6) repeatStep = n;
       sentAt = time;
       offset = std::clamp(offset + 80 * n, 0, page.h - 800);
       return true;
@@ -439,7 +506,16 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
         if (part == 2) offset = split == Split::Partial ? 213 : split == Split::Reverse ? 80 : 400;
         return freshFrame(0);
       }
-      if (steps > 2 || steps == delivered) return {};
+      // The wheel paint arrives after the entire distance has been
+      // attributed. No intermediate frame gives away the period.
+      if (periodic && steps >= 2 && time - sentAt < 400) return {};
+      // On the sixth send the whole view repeats. A foreign frame
+      // consumes the hint before the real paint arrives.
+      if (periodic && steps == 6 && foreign.px.empty()) {
+        foreign = cropFrame(makePage(page.w, 4200), 3400, 800);
+        return RunFrame{foreign.view(), time};
+      }
+      if ((!periodic && steps > 2) || steps == delivered) return {};
       delivered = steps;
       return freshFrame(0);
     }
@@ -458,6 +534,14 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
   } page;
   page.uncertain = uncertainEnd;
   page.split = split;
+  if (periodic) {
+    page.periodic = true;
+    page.page = repeatedPage(320, 2640);
+    page.canvas = MemoryCanvas(page.page.w);
+    // A distinct lead-in lets the wheel learn 80 pixels per notch.
+    const auto prefix = cropFrame(makePage(page.page.w, 2060), 1160, 900);
+    std::copy(prefix.px.begin(), prefix.px.end(), page.page.px.begin());
+  }
   if (split != Split::None) page.page = makePage(page.page.w, 1200);
   if (clamped) {
     page.delayed = true;
@@ -469,7 +553,7 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
   std::atomic<bool> stop{false}, discard{false};
   SessionOptions opts;
   opts.autoScroll = true;
-  opts.maxNotches = clamped || split != Split::None ? 4 : 1;
+  opts.maxNotches = periodic || clamped || split != Split::None ? 4 : 1;
   opts.pointer = clamped;
   bool early = false, remainder = false, cleared = false;
   opts.paused = [&] { return split == Split::Takeover && page.part >= 1; };
@@ -491,7 +575,14 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
   };
   ScrollSession session(page, page, page, page, opts);
   const auto end = session.run(stop, discard);
+  if (periodic) {
+    check("one period is not sent as a single step", page.repeatStep == 1);
+    check("late wheel paints preserve every period", end == SessionEnd::PageEnd && session.tracker().height() == page.page.h);
+    return;
+  }
+
   if (split != Split::None) {
+    check("unique page retains four notches", page.second == 4);
     check("split step accounts only for observed notches", remainder && cleared && page.steps == 2);
     check("pointer takeover stops auto-scroll", (session.stats().handBacks != 0) == (split == Split::Takeover));
     return;
@@ -529,6 +620,8 @@ int main() {
   testForwardAndStaticAndScrollBack();
   testExcludedBarAndStickyHeader();
   testInvalidInputsAndHeightCap();
+  testSmallMark();
+  testLostOverlap();
   testHintedSnap();
   testClampedSnap();
   testSplitSnap();
@@ -537,6 +630,7 @@ int main() {
   testPaneGutters();
   for (Split split : {Split::Whole, Split::Partial, Split::Reverse, Split::Takeover})
     testSnapScroll(false, false, split);
+  testSnapScroll(false, false, Split::None, true);
   testSnapScroll(false);
   testSnapScroll(true);
   testSnapScroll(false, true);
