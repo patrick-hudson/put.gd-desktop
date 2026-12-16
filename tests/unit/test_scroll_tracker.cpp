@@ -1,12 +1,14 @@
 // Bounded ScrollTracker + MemoryCanvas memory-safety workload for ASan/UBSan.
 // Exercises forward scrolling, excluded regions, scroll-back, static frames,
 // invalid inputs, height caps, and finish() composition without synthetic matrices.
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
 
 #include "core/ScrollTracker.h"
+#include "record/ScrollSession.h"
 
 using namespace putgd::scroll;
 
@@ -137,12 +139,117 @@ void testInvalidInputsAndHeightCap() {
   check("output bounded by maxOutputRows", totals.bottom - totals.top <= opts.maxOutputRows);
 }
 
+// #2626: most of each 40 px row repeats after two rows. The changed
+// marks alone cover little area, but the entire overlap agrees at +80.
+Buf numberedRows() {
+  Buf page{1280, 960, std::vector<uint8_t>(1280 * 960 * 4, 255)};
+  for (int y = 0; y < page.h; ++y) {
+    const int j = y / 40, dy = y % 40;
+    auto stripe = [&](int x, int width, int b, int g, int r) {
+      auto* p = page.px.data() + 4 * (y * page.w + x);
+      for (int i = 0; i < width; ++i) {
+        *p++ = uint8_t(b);
+        *p++ = uint8_t(g);
+        *p++ = uint8_t(r);
+        ++p;
+      }
+    };
+    stripe(0, page.w, 248, 212, 194 + 41 * (j % 2));
+    if (dy >= 12 && dy < 28)
+      for (int i = 0; i < 16; ++i) stripe(24 + i * 12, 7, 20, 20, 20);
+    if (dy >= 10 && dy < 30 && (dy - 10) % 3 == 0)
+      for (int i = 0; i < 7; ++i)
+        if (j & (1 << i)) stripe(212 + i * 8, 7, 20, 20, 20);
+    if (dy >= 3 && dy < 37)
+      for (int i = 0; i < 10; ++i) {
+        const int v = j & (1 << i) ? 20 : 247;
+        stripe(360 + i * 56, 52, v, v, v);
+      }
+    for (int i = 0; i < 19; ++i) {
+      const int v = ((j * 571 + i * 941 + j * i * 47) % 997) * 255 / 997;
+      stripe(965 + i * 16, 16, 79, 255 - v, v);
+    }
+  }
+  return page;
+}
+
+// With this much repeated texture 98% of the cells agree in place.
+// The same unique jump must win as the wheel estimate catches up.
+void testHintedSnap() {
+  Buf page = numberedRows();
+  for (int y = 0; y < page.h; ++y) {
+    auto* row = page.px.data() + y * page.w * 4;
+    std::memset(row, y % 2 ? 240 : 40, 200 * 4);
+    std::memset(row + 280 * 4, y % 2 ? 240 : 40, 420 * 4);
+  }
+  for (TrackerHint hint : {TrackerHint{true, 0, 4}, TrackerHint{true, 80, 32}}) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(page, 0, 800).view());
+    const auto moved = tracker.addFrame(cropFrame(page, 80, 800).view(), hint);
+    check("repeating rows placed despite wheel timing", moved.status == TrackStatus::Placed && moved.position == 80);
+  }
+}
+
+void testSnapScroll(bool uncertainEnd) {
+  using namespace putgd::record;
+  struct Page : RunInjector, RunFrames, RunClock, SessionCanvas {
+    Buf page = numberedRows();
+    MemoryCanvas canvas{page.w};
+    int steps = 0, delivered = -1;
+    int64_t time = 0;
+    bool uncertain = false;
+    bool scroll(int) override { ++steps; return true; }
+    bool movePointer(int, int) override { return true; }
+    int64_t nowMs() override { return time; }
+    void sleepMs(int ms) override { time += ms; }
+    std::optional<RunFrame> nextFrame(int ms) override {
+      time += ms;
+      if (steps > 2 || steps == delivered) return {};
+      delivered = steps;
+      return freshFrame(0);
+    }
+    std::optional<RunFrame> freshFrame(int) override {
+      auto* pixels = page.px.data() + 4 * page.w * 80 * std::min(steps, 2);
+      // The stream went quiet. Only the final fresh frame shows a
+      // changed patch that cannot be placed against the last frame.
+      if (uncertain && steps > 2) std::memset(pixels, 0, 4 * page.w * 160);
+      return RunFrame{{pixels, page.w, 800, page.w * 4}, time};
+    }
+    void clear() override { canvas = MemoryCanvas(page.w); }
+    long long top() const override { return canvas.top(); }
+    long long bottom() const override { return canvas.bottom(); }
+    bool readRow(long long y, uint8_t* p) const override { return canvas.readRow(y, p); }
+    void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
+  } page;
+  page.uncertain = uncertainEnd;
+  std::atomic<bool> stop{false}, discard{false};
+  SessionOptions opts;
+  opts.autoScroll = true;
+  opts.maxNotches = 1;
+  opts.idleLimitMs = 10000;
+  opts.onProgress = [&](const SessionProgress& p) {
+    if (p.state == SessionState::Paused && p.pausedBy == HandBack::NoMovement) stop = true;
+  };
+  ScrollSession session(page, page, page, page, opts);
+  const auto end = session.run(stop, discard);
+  check("both snap steps placed", session.tracker().height() == 960);
+  if (uncertainEnd) {
+    check("unproved frame hands back the wheel", stop && end == SessionEnd::Finished && !session.stats().reachedEnd);
+  } else {
+    check("fresh still frame proves end", end == SessionEnd::PageEnd && session.stats().reachedEnd);
+  }
+}
+
 }  // namespace
 
 int main() {
   testForwardAndStaticAndScrollBack();
   testExcludedBarAndStickyHeader();
   testInvalidInputsAndHeightCap();
+  testHintedSnap();
+  testSnapScroll(false);
+  testSnapScroll(true);
   if (g_fail) return 1;
   std::puts("PASS scroll_tracker_contract (bounded memory-safety workload)");
   return 0;

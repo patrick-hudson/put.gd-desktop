@@ -1031,6 +1031,7 @@ void ScrollSession::stillStep(int64_t now) {
             handBack(HandBack::NoMovement);
             return;
         }
+        lastShowedStill_ = false;  // an ignored frame cannot confirm the previous one
         feed(*fresh);
         if (stepFirstMoveAt_ >= 0) { stillSteps_ = 0; return; }  // it had moved after all: settle as usual
         // Only a frame that shows the page where it was proves the end. A
@@ -1043,6 +1044,13 @@ void ScrollSession::stillStep(int64_t now) {
             patience_ = 1;
             if (tracker_->state() == TrackState::Lost) startRecover();
             else { phase_ = Phase::Step; nextStepAt_ = now; }
+            return;
+        }
+        // A fallback NoMovement keeps the reference because the new
+        // picture could not be placed. Further wheel steps risk losing
+        // more of the page. Leave Done and Cancel to the user (#2626).
+        if (!lastProvedStill_ && !lastFrameBlank_) {
+            handBack(HandBack::NoMovement);
             return;
         }
         // Frames that show nothing move nothing either: a blank stretch taller
