@@ -34,6 +34,23 @@ except ImportError:
     Image=None
 
 
+class UpdateMenu(unittest.TestCase):
+    def test_current_label_before_and_after_first_check(self):
+        from tools.lab.surface_driver.recipes import events
+        for result, label in [(None, 'Check for updates'), ({'updateAvailable': False}, 'Check for updates'),
+                              ({'updateAvailable': True}, 'Update available')]:
+            with self.subTest(result=result), patch.object(events, '_feed', return_value={'version': 'v2'}):
+                ctx = Mock()
+                ctx.geometry.return_value = {'pid': 123}
+                ctx.wait.side_effect = lambda check, *args, **kwargs: self.assertTrue(check())
+                after = {'attemptedAt': 'now', 'checking': False, 'result': {'latest': 'v2', 'updateAvailable': True}}
+                ctx.call.side_effect = [{'supported': True, 'result': result}, after, after, after, {}]
+                events.app_menu_check_updates(ctx)
+                ctx.click.assert_called_once_with('applicationMenu', window='history')
+                ctx.click_accessible.assert_called_once_with(
+                    {'owned': True, 'pid': 123, 'role': 'menu item', 'name': label})
+
+
 class Mapping(unittest.TestCase):
     def test_selectors_and_ambiguity(self):
         with tempfile.TemporaryDirectory() as td:

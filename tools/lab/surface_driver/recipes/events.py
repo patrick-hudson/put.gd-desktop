@@ -352,7 +352,7 @@ def app_menu_check_updates(ctx: Context):
     _show_window(ctx, 'history')
     status = _result(ctx, 'update.status')
     before = status.get('attemptedAt')
-    available = status.get('result', {}).get('updateAvailable')
+    available = status['supported'] and (status['result'] or {}).get('updateAvailable')
     ctx.frame('before', window='history')
     ctx.click('applicationMenu', window='history')
     ctx.click_accessible({'owned': True, 'pid': ctx.geometry('history')['pid'],
