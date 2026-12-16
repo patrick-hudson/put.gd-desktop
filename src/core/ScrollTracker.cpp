@@ -5071,7 +5071,8 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       // a hint, rescue only a unique exact match across at least half
       // the frame, never a near-match at the period of repeating rows.
       if (hinted) {
-        if (pick >= 0 || share >= kWholeCells || 2 * std::abs(c.d) > height_ ||
+        if ((pick >= 0 && cands[size_t(pick)].cells >= kWholeShare) || share >= kWholeCells ||
+            2 * std::abs(c.d) > height_ ||
             c.cells != 1.0 || c.bands != 1.0 || wholeCells(cur, ref, c.d) != 1.0) continue;
         if (whole >= 0) return -1;
         whole = int(i);
@@ -5083,11 +5084,12 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
     return whole;
   };
-  // #2638: two longer moves can tie on a few moving columns while the
-  // true, clamped step lost the area vote. Only displace such a tie if
-  // every competing move fails the whole overlap and the shorter step
+  // Longer moves can tie on a few moving columns (#2638), or one can
+  // win outright (#2644) while the exact move lost the area vote.
+  // Only displace a tie or a weak winner if every competing move fails
+  // the whole overlap and the shorter step
   // matches even plain cells in the voting columns, without any tolerance.
-  const auto resolvesTie = [&](int d) {
+  const auto resolvesWeakMatches = [&](int d) {
     if (d <= 0) return false;
     // A discrete jump can arrive ahead of the animation estimate. Require
     // an exact number of measured notches, no more than actually sent.
@@ -5123,8 +5125,10 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   bool wholeMove = false;
   if (why != SkipReason::Ambiguous || hinted) {
     const int whole = wholeRescue(stillish ? -1 : pick);
-    if (whole >= 0 && (why != SkipReason::Ambiguous || resolvesTie(cands[size_t(whole)].d))) {
+    const bool disputed = hinted && (pick >= 0 || why == SkipReason::Ambiguous);
+    if (whole >= 0 && (!disputed || resolvesWeakMatches(cands[size_t(whole)].d))) {
       pick = whole;
+      byExp = false;
       why = SkipReason::None;
       wholeMove = true;
     }
