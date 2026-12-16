@@ -1,0 +1,9 @@
+[Unit]
+Description=Archive completed nightly desktop runs daily
+
+[Timer]
+OnCalendar=*-*-* 05:00:00 UTC
+Persistent=false
+
+[Install]
+WantedBy=timers.target
