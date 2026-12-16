@@ -144,6 +144,12 @@ Critical finding with a fix blocks the stable cut; issue filing records the gap
 and does not waive it.
 
 Coverage and placement come from [the acceptance matrix](../testing/acceptance-matrix.md).
+Run all Fedora 44 GNOME 50 Wayland checks in fresh `fedora-gnome-wayland`
+VM overlays on f44. Record VM evidence for the RPM and AppImage, extension,
+Mutter and portal capture, OpenH264 and placeholder behavior, scrolling at
+100% and 125%, and the remaining Fedora rows. No physical Fedora 44 pass is
+required. Keep every other desktop’s placement and acceptance criteria.
+
 Execution rules, including parallel Cinnamon/GNOME/KDE rows, physical gates,
 socket-path checks, the visible display wall and saved visuals, come from
 `AGENTS.md`. For each row:

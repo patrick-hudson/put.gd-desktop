@@ -8,7 +8,7 @@ run the required profile. Record the reason for each fallback. Work under
 
 | Host | SSH address | Existing physical desktop | Workstation VNC port | Workstation user service |
 | --- | --- | --- | --- | --- |
-| Fedora 44 Workstation | `patrick@192.168.68.70` | GNOME on Wayland | `127.0.0.1:5970` | `putgd-fedora-vnc.service` |
+| Fedora Workstation (`f44`) | `patrick@192.168.68.70` | GNOME on Wayland | `127.0.0.1:5970` | `putgd-fedora-vnc.service` |
 | Debian 13 | `patrick@192.168.68.69` | KDE Plasma on Wayland | `127.0.0.1:5979` | `putgd-debian-vnc.service` |
 | Kubuntu 26.04.1 LTS | `patrick@192.168.68.72` | KDE Plasma 6.6.6 on Wayland (default since 2026-10-20; X11 session on request) | `127.0.0.1:5972` | `putgd-kubuntu-vnc.service` |
 | Linux Mint 22.3 | `patrick@192.168.68.74` | Cinnamon 6.6.4 on X11 | `127.0.0.1:5974` | `putgd-mint-vnc.service` |
@@ -27,10 +27,16 @@ Fedora and Debian, GNOME/KDE, and native X11/Wayland. Combine host desktops and
 builder-hosted VMs as needed; physical-hardware release gates require the
 appropriate physical machine. Provision missing profiles and record local fallbacks.
 
+For Fedora 44 GNOME 50 Wayland, use a fresh overlay of the verified
+[`fedora-gnome-wayland` golden](remote-golden-images.md) on f44. Check the
+host workload and quiet lease, keep the guest visible on the [wall](remote-vm-displays.md),
+verify the tray host inside the guest and retire the overlay after verified evidence
+export. The physical desktop on f44 can run a different Fedora version.
+
 ## Graphical acceptance on the physical desktops
 
 The build servers themselves are authorized graphical acceptance targets. Build,
-install and run the candidate directly in Fedora's GNOME/Wayland session,
+install and run the candidate directly in Fedora's GNOME/Wayland session for matching host checks,
 Debian's or Aurora's Plasma/Wayland session, Kubuntu's selected Plasma session,
 or Mint's Cinnamon/X11 session. Use the
 corresponding physical-host tile on the workstation wall, preserve the user's
@@ -534,7 +540,7 @@ waiting for the lock, over a probe process left behind by a finished test.
 
 ### Shared and exclusive resources
 
-- **The physical desktops are exclusive.** f44 (Fedora 44 GNOME Wayland, `.70`),
+- **The physical desktops are exclusive.** f44 (Fedora GNOME Wayland, `.70`),
   d69 (Debian 13 Plasma Wayland, `.69`), k72 (Kubuntu 26.04 Plasma Wayland, `.72`),
   m74 (Linux Mint 22.3 Cinnamon X11, `.74`) and aurora-amd (Aurora Fedora 45
   Plasma Wayland, `.71`) each serve one session at a time, under a lock from

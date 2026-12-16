@@ -13,7 +13,7 @@ coverage; it does not establish that any row has passed.
 | Linux Mint | Cinnamon/X11 | Physical Mint 22.3 Cinnamon/X11 server `.74` (m74) for gates requiring physical Cinnamon; fresh VM on a capable build server for other versions; local VM fallback when needed |
 | Ubuntu | GNOME/Wayland, with GNOME/X11 coverage on a release that supplies it | Builder-hosted VM of the required Ubuntu version, or an appropriate physical Ubuntu machine |
 | Kubuntu | KDE/Plasma Wayland, with KDE/X11 coverage on a release that supplies it | Builder-hosted VM of the required Kubuntu version, or an appropriate physical Kubuntu machine |
-| Fedora | GNOME/Wayland on the existing Fedora 44 server; other declared variants need their matching session/profile | Direct Fedora server desktop when its version matches the gate; VM for missing variants/versions |
+| Fedora | Fedora 44 GNOME 50/Wayland | Fresh `fedora-gnome-wayland` VM overlay on f44. Use the matching profile for each other declared variant |
 | Debian | KDE/Plasma Wayland on the existing Debian 13 server; other declared variants need their matching session/profile | Direct Debian server desktop when its version matches the gate; VM for missing variants/versions |
 
 Across that distribution coverage, require GNOME/Wayland, GNOME/X11,
@@ -280,8 +280,8 @@ can pass with the cut still in the clip.
 | Ubuntu 26.04 DEB | Kubuntu 26.04 Plasma/X11 | physical `.72` switched to its Plasma X11 session for the check, or a Kubuntu 26.04 X11 VM | `ximagesrc` capture; VA-API live encoding |
 | Ubuntu 26.04 DEB | Ubuntu 26.04 GNOME/Wayland, Kubuntu 26.04 Plasma/Wayland | physical `.72` (Plasma 6.6 Wayland, its default session) for Plasma; VMs on a builder for GNOME | Mutter and KWin native streams from the installed helper; the portal path |
 | Debian 13 DEB (`putgd-VERSION-debian13-x86_64.deb`) | Debian 13 Plasma/Wayland | physical `.69` | `kde-screencast` from the installed `putgd-record.desktop`; the portal path |
-| Fedora 44 RPM | Fedora 44 GNOME/Wayland | physical `.70` | `mutter-screencast` and the portal; explicit Cisco OpenH264 installation (the one-line installer performs it when the repo is enabled); the actionable `h264_encoder_unusable` message with the `noopenh264` placeholder. Recommends alone do not replace that conflicting placeholder |
-| AppImage | the Kubuntu, Debian and Fedora physical desktops above | physical | every plugin loaded from the image; the host GPU encoder used where it works and the bundled x264 where it does not (stock Fedora); AppRun's KWin entry giving `kde-screencast` on Plasma/Wayland and removed on exit |
+| Fedora 44 RPM | Fedora 44 GNOME/Wayland | Fedora 44 GNOME 50 Wayland VM on f44 | `mutter-screencast` and the portal; explicit Cisco OpenH264 installation (the one-line installer performs it when the repo is enabled); the actionable `h264_encoder_unusable` message with the `noopenh264` placeholder. Recommends alone do not replace that conflicting placeholder |
+| AppImage | Kubuntu, Debian and Fedora 44 as above | Physical Kubuntu and Debian, Fedora 44 GNOME VM | every plugin loaded from the image; the host GPU encoder used where it works and the bundled x264 where it does not (stock Fedora); AppRun's KWin entry giving `kde-screencast` on Plasma/Wayland and removed on exit |
 
 Each DEB installs only on the release it was built for. The Ubuntu 24.04 and
 26.04 DEBs require FFmpeg 6.1 and 8.0 sonames (`libavcodec60`, `libavcodec62`),
@@ -306,7 +306,7 @@ says. No PNG has a cursor, ring, bar or notification pixel.
 | Desktop | Placement and package |
 | --- | --- |
 | Cinnamon / X11 | physical `.74` (m74), Ubuntu 24.04 DEB |
-| GNOME 50 | physical `.70` (f44), Fedora 44 RPM with the package's extension, at 100% and at 125% |
+| GNOME 50 | Fedora 44 GNOME 50 Wayland VM on f44, Fedora 44 RPM with the package's extension, at 100% and at 125% |
 | Plasma, KWin 6.3 | physical `.69` (d69), Debian 13 DEB, and its AppImage (AppRun's per-mount entry must list `org_kde_kwin_fake_input`) |
 | Plasma, KWin 6.8 or later | physical aurora-amd, an Aurora 45 or neon guest, AppImage |
 | Budgie 10.10 (labwc 0.20) | Fedora 45 Budgie guest (`fedora45-budgie`), AppImage |
@@ -351,7 +351,7 @@ was 357210d2f1cb7b65f77166e34eb535d42e497fd0 (CI run 43448444706). Some rows wer
 candidates fe838a950 (CI run 43394391197) or 8a3294c3c (CI run 43423721988) and are labelled below. This
 section is a checklist run with scripts, not a list of tests to add to CI. Nothing in it enters CI as a
 timing, latency or desktop test. A cell is one desktop with one package kind: Mint Cinnamon/X11
-(m74), Fedora GNOME/Wayland (f44), Ubuntu GNOME/Wayland, Kubuntu Plasma/Wayland (k72), Debian
+(m74), Fedora 44 GNOME/Wayland VM on f44, Ubuntu GNOME/Wayland, Kubuntu Plasma/Wayland (k72), Debian
 Plasma/Wayland (d69), Aurora, Budgie on labwc and Hyprland, each with its native package and with
 the AppImage where this matrix has an AppImage row. The matrix's GNOME/X11 and KDE/X11 rows get the
 pipeline check only: the hotkey, an independent paste and the helper's exit.
@@ -438,7 +438,7 @@ is skipped silently. The passes so far are
 
 | Desktop | Placement |
 | --- | --- |
-| Fedora 44 GNOME Wayland | physical `.70` (f44), with the release's own `putgd-gnome50` extension as a user copy |
+| Fedora 44 GNOME Wayland | Fedora 44 GNOME 50 Wayland VM on f44, with the release's own `putgd-gnome50` extension as a user copy |
 | Debian 13 Plasma 6.3 Wayland | physical `.69` (d69) |
 | Kubuntu 26.04 Plasma 6.6 Wayland | physical `.72` (k72) |
 | Linux Mint 22.3 Cinnamon X11 | physical `.74` (m74) |
@@ -533,7 +533,7 @@ The passes so far are listed in the evidence folders named `*-linux-update-accep
 
 **Where each item runs:**
 
-| Item | f44 Fedora 44 GNOME | d69 Debian 13 Plasma | k72 Kubuntu 26.04 Plasma | m74 Mint 22.3 Cinnamon | Ubuntu 26.04 GNOME VM | Aurora VM |
+| Item | Fedora 44 GNOME VM | d69 Debian 13 Plasma | k72 Kubuntu 26.04 Plasma | m74 Mint 22.3 Cinnamon | Ubuntu 26.04 GNOME VM | Aurora VM |
 | --- | --- | --- | --- | --- | --- | --- |
 | U2–U5 package updates | RPM, dnf | DEB `debian13`, apt | DEB `ubuntu26.04`, apt | DEB `ubuntu24.04`, apt | DEB `ubuntu26.04`, apt | n/a (no DEB or RPM) |
 | U3 GUI updater | GNOME Software | GNOME Software (the installed updater; Discover isn't installed) | Discover | Update Manager | whatever **Open software updates** finds, or its message | n/a |
@@ -717,7 +717,7 @@ Nothing is skipped silently. The passes are in the evidence folders named
 | Kubuntu 26.04 Plasma 6.6 Wayland | `ubuntu26.04` DEB | physical `.72` (k72); its Plasma X11 session for the recording row's X11 half (item E) |
 | Ubuntu 26.04 GNOME 50 Wayland | `ubuntu26.04` DEB, with the package's `putgd@put.gd` extension | VM: an overlay of `gnome-provisioned-20261016` on f44 or d69. The golden carries an old put.gd DEB (`0.1.1~dev.63`) and a system extension: purge both first and record it. |
 | Debian 13 Plasma 6.3 Wayland | `debian13` DEB | physical `.69` (d69) |
-| Fedora 44 GNOME 50 Wayland | `fedora44` RPM, with the package's `putgd@put.gd` extension | physical `.70` (f44) |
+| Fedora 44 GNOME 50 Wayland | `fedora44` RPM, with the package's `putgd@put.gd` extension | Fedora 44 GNOME 50 Wayland VM on f44 |
 
 **Inputs:**
 - **The accepted nightly:** the exact `vYY.MDD.N-nightly` release the coordinator names (calendar versions, [#373](https://github.com/patrick-hudson/put.gd-desktop/issues/373)). Every asset is checked against the release's `SHA256SUMS`, and the `pkg.put.gd/releases/<tag>/SHA256SUMS` mirror copy against its `.minisig` and the nightly minisign key. The apt suites and the dnf repository carry only the newest nightly, so the items that install through pkg.put.gd (L and M2) run while the accepted nightly is still the newest. If a newer nightly is published mid-pass, those items stop, and the coordinator either names the newer nightly or approves rerunning them.
@@ -786,7 +786,7 @@ On the accepted nightly, installed by item L.
   - Record the capture source (`ximagesrc`, `kde-screencast`, `mutter-screencast` or the portal) and the live encoder.
   - On Plasma Wayland, `kde-screencast` comes from the installed `putgd-record.desktop`.
   - On k72, a second recording in the Plasma X11 session covers the row's `ximagesrc` and VA-API half. That's two extra logouts, each needing the coordinator's OK.
-  - On f44, run `sudo dnf install openh264 gstreamer1-plugin-openh264` explicitly (the one-line installer does this with the Cisco repo enabled). The earlier item L transaction does not establish that Recommends replace an installed `noopenh264` conflict; issue #1091 confirms they do not. With the placeholder loaded, the actionable `h264_encoder_unusable` message shows, and recording works again once `openh264` is restored. Where `dnf swap` would remove other packages too (`mozilla-openh264` on f44), the extracted placeholder library is loaded into the resident only (`LD_LIBRARY_PATH`), and no host package changes.
+  - In the Fedora 44 VM, run `sudo dnf install openh264 gstreamer1-plugin-openh264` explicitly (the one-line installer does this with the Cisco repo enabled). The earlier item L transaction does not establish that Recommends replace an installed `noopenh264` conflict; issue #1091 confirms they do not. With the placeholder loaded, the actionable `h264_encoder_unusable` message shows, and recording works again once `openh264` is restored. Where `dnf swap` would remove other packages too (`mozilla-openh264` on f44), the extracted placeholder library is loaded into the resident only (`LD_LIBRARY_PATH`), and no host package changes.
 - **F. Notification link:** the link-ready notification for one synthetic PNG uploaded public-read to `put.gd/acceptance/nfa/<desktop>/` (key set 2, in memory only), so that `https://put.gd/<key>` serves it.
   - A real click on the notification opens the link in the desktop's real default browser, which loads the image. The browser runs a temporary profile, never one of Patrick's. On d69 and k72 the default `https` handler is the ChatGPT app, so a temporary Firefox handler (`ffdefault.py`) is used there, and the files are restored byte for byte.
   - The frame shows the address bar and the image. An unauthenticated GET returns the uploaded bytes.
@@ -799,7 +799,7 @@ On the accepted nightly, installed by item L.
   - **Updates** shows **Channel** *Nightly*, read-only, "set by the repository file", with no **Download and install** ([#428](https://github.com/patrick-hudson/put.gd-desktop/pull/428)).
   - The **Other channel** commands, copied with a real click, match [package-repositories.md](../release/package-repositories.md#switching-channels) for this distro. They're compared as clipboard text, and not run; U6 runs them.
   - **Check now** gives a status from the live feed, and there's no notification.
-  - **Open software updates**, with a real click, opens this desktop's updater: Update Manager on m74, Discover on k72, GNOME Software on f44 and d69, and on the VM whatever it finds, or its message with the command.
+  - **Open software updates**, with a real click, opens this desktop's updater: Update Manager on m74, Discover on k72, GNOME Software in the Fedora 44 VM and on d69, and in the Ubuntu VM whatever it finds, or its message with the command.
 - **I. Start at login:** turn on **Launch at login** on the default profile.
   - `~/.config/autostart/putgd.desktop` is written with `Exec="/usr/bin/putgd-launcher" --background` and `X-putgd-Managed=true` (record its bytes).
   - After a real logout and login, the resident runs from `/usr/bin/putgd`.
@@ -849,7 +849,7 @@ These run in this order on each desktop, around A–K: L, then A–K, then M1, M
   - Check the version ordering (`dpkg --compare-versions 0.1.1~nightly.947 lt YY.MDD.N~nightly`, `rpmdev-vercmp`). The signature is verified, the accepted version installs with no conffile prompt, and the repository file is unchanged.
   - After put.gd restarts, `config.json` and the history are as before (both entries, previews, the link).
 - **O. Companion:**
-  - **GNOME** (f44, the Ubuntu VM): after M1 the running shell still has dev.133's extension (`version` 1; 947 and 1058 ship 2, so M2 can't show it).
+  - **GNOME** (Fedora 44 and Ubuntu VMs): after M1 the running shell still has dev.133's extension (`version` 1; 947 and 1058 ship 2, so M2 can't show it).
     - `capabilities` reports `helper.outdated: true` with both versions, screenshots keep working, and an interactive region recording is refused with `helper_outdated` and its message ([gnome.md](../desktops/gnome.md)). A re-login fixes it.
     - `gnome-extensions disable putgd@put.gd` gives the documented message, and `enable` restores capture.
     - After item P, the extension is gone at the next login. `enabled-extensions` is restored to its value before the pass.
@@ -880,7 +880,7 @@ These run in this order on each desktop, around A–K: L, then A–K, then M1, M
 
 **Cleanup:**
 - Remove put.gd, the repository files and keys the pass added, the private profiles and caches, the default-profile folders the run created, the keychain entry it stored (by its recorded name), the autostart entry, the temporary Firefox state and the recorder entry. Do this last, once nothing can open a link.
-- Restore the `openh264` state on f44.
+- Restore the `openh264` state in the Fedora 44 VM.
 - Retire the VM overlays, tunnels and wall tiles.
 - Release the locks with `--verified-clean`.
 
@@ -901,6 +901,12 @@ These run in this order on each desktop, around A–K: L, then A–K, then M1, M
 - **A docs-only pull request** into `nightly`, with each failure linked to its issue. #375, #377 and #382 are updated with the results.
 
 ## Choose physical hardware or a VM for each gate
+
+Since 2026-12-16, all Fedora 44 GNOME rows run in fresh disposable overlays of
+the verified `fedora-gnome-wayland` golden on f44. Record the guest OS, GNOME 50
+Wayland session, scale, acceleration, golden digest and run ID. There is no
+physical Fedora 44 gate. Earlier results keep their original placement. Other
+physical requirements still apply.
 
 Prefer Patrick's [Fedora and Debian build servers](../lab/remote-builders.md), including
 their own visible GNOME/Plasma desktops. Build and test directly there when the
