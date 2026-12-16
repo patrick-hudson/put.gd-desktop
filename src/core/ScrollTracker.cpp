@@ -4944,6 +4944,10 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   const bool noMatch = why == SkipReason::NoMatch ||
                        (why == SkipReason::NoEvidence && texturedRows_.back() >= 4 * opts_.minEvidenceRows &&
                         texturedRowCount(ref) >= 4 * opts_.minEvidenceRows);
+  // The lower floor is only a probe for dynamic content. Its candidates
+  // can be accepted under looser area rules, which would hide them from
+  // wholeRescue below even if the probe marked nothing (#2626).
+  std::vector<Candidate> retry;
   if (pick < 0 && noMatch && unexplainedPick < 0 && !viewMoved_) {
     std::vector<Candidate> lowCands = searchPair(cur, ref, expected, std::min(opts_.minArea, 0.08));
     bool lb = false;
@@ -4956,13 +4960,14 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       const bool lowAreaOk = lc.area >= opts_.minArea ||
                              (lc.bandsKept >= 0.90 && lc.cellsKept >= 0.85 && !repeatingMatch(cur, lc));
       if (lowAreaOk) {
-        cands = std::move(lowCands);
+        retry = std::move(lowCands);
         unexplainedPick = idx;
       }
     }
   }
   if (pick < 0 && noMatch && unexplainedPick >= 0) {
-    const int ud = cands[size_t(unexplainedPick)].d;
+    const auto& probe = retry.empty() ? cands : retry;
+    const int ud = probe[size_t(unexplainedPick)].d;
     const long long upos = lastPos_ + ud;
     const bool usePrev = prevHasPos_ && prevSig();
     const Signature* other = usePrev ? prevSig() : &ref;
@@ -4976,7 +4981,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     // hash, once the page was found again (#1795). A playing video is met
     // while following, as the retry at rest below has it.
     if (!otherViewMoved && state_ != TrackState::Lost &&
-        observeOnce(cur, *other, upos, otherPos, &cands, unexplainedPick, true)) {
+        observeOnce(cur, *other, upos, otherPos, &probe, unexplainedPick, true)) {
       if (skipRun_ <= 1) dynWarmupRecovery = true;
       computeExcluded(cur, ref, lastPos_);
       cands = searchPair(cur, ref, expected);
@@ -5049,7 +5054,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // of the moved rows that the coverage let through).
   // It must agree with the whole overlap in kWholeShare, and leave at most
   // half the disagreement that standing still leaves.
-  // Only without the driver's hint: auto-scroll's hint chooses among look-
+  // This tolerance applies only without a hint. Auto-scroll chooses among look-
   // alikes itself, and a ruler's near-equal numbered rows must not be taken
   // for a move by their period.
   const auto wholeAgrees = [&](int d) {
@@ -5062,6 +5067,16 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     for (size_t i = 0; i < cands.size(); ++i) {
       const Candidate& c = cands[i];
       if (c.accepted || c.cells < kWholeCells || c.bands < kWholeCells || c.rows < opts_.minEvidenceRows) continue;
+      // A snap can arrive before the animation hint catches up. With
+      // a hint, rescue only a unique exact match across at least half
+      // the frame, never a near-match at the period of repeating rows.
+      if (hinted) {
+        if (pick >= 0 || share >= kWholeCells || 2 * std::abs(c.d) > height_ ||
+            c.cells != 1.0 || c.bands != 1.0 || wholeCells(cur, ref, c.d) != 1.0) continue;
+        if (whole >= 0) return -1;
+        whole = int(i);
+        continue;
+      }
       if (over >= 0 && c.cells < cands[size_t(over)].cells + kStillMargin) continue;
       if (whole >= 0 && c.cells <= cands[size_t(whole)].cells) continue;
       if (wholeAgrees(c.d)) whole = int(i);

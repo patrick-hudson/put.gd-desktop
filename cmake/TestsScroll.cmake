@@ -1,8 +1,8 @@
 # Scroll capture (#1515): bounded ScrollTracker memory-safety workload for ASan/UBSan.
 if(BUILD_TESTING)
-  add_executable(test_scroll_tracker tests/unit/test_scroll_tracker.cpp src/core/ScrollTracker.cpp)
+  add_executable(test_scroll_tracker tests/unit/test_scroll_tracker.cpp src/core/ScrollTracker.cpp src/record/ScrollSession.cpp)
   target_include_directories(test_scroll_tracker PRIVATE src)
-  target_link_libraries(test_scroll_tracker PRIVATE putgd_build_options)
+  target_link_libraries(test_scroll_tracker PRIVATE putgd_build_options putgd_strings)
   add_test(NAME scroll_tracker_contract COMMAND test_scroll_tracker)
   set_tests_properties(scroll_tracker_contract PROPERTIES TIMEOUT 60)
 endif()
