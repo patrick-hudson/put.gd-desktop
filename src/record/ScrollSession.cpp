@@ -1050,7 +1050,7 @@ void ScrollSession::stillStep(int64_t now) {
         // picture could not be placed. Further wheel steps risk losing
         // more of the page. Leave Done and Cancel to the user (#2626).
         if (!lastProvedStill_ && !lastFrameBlank_) {
-            handBack(HandBack::Lost);
+            handBack(HandBack::NoMovement);
             return;
         }
         // Frames that show nothing move nothing either: a blank stretch taller

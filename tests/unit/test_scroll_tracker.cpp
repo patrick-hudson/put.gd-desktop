@@ -173,6 +173,24 @@ Buf numberedRows() {
   return page;
 }
 
+// With this much repeated texture 98% of the cells agree in place.
+// The same unique jump must win as the wheel estimate catches up.
+void testHintedSnap() {
+  Buf page = numberedRows();
+  for (int y = 0; y < page.h; ++y) {
+    auto* row = page.px.data() + y * page.w * 4;
+    std::memset(row, y % 2 ? 240 : 40, 200 * 4);
+    std::memset(row + 280 * 4, y % 2 ? 240 : 40, 420 * 4);
+  }
+  for (TrackerHint hint : {TrackerHint{true, 0, 4}, TrackerHint{true, 80, 32}}) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(page, 0, 800).view());
+    const auto moved = tracker.addFrame(cropFrame(page, 80, 800).view(), hint);
+    check("repeating rows placed despite wheel timing", moved.status == TrackStatus::Placed && moved.position == 80);
+  }
+}
+
 void testSnapScroll(bool uncertainEnd) {
   using namespace putgd::record;
   struct Page : RunInjector, RunFrames, RunClock, SessionCanvas {
@@ -211,7 +229,7 @@ void testSnapScroll(bool uncertainEnd) {
   opts.maxNotches = 1;
   opts.idleLimitMs = 10000;
   opts.onProgress = [&](const SessionProgress& p) {
-    if (p.pausedBy == HandBack::Lost) stop = true;
+    if (p.state == SessionState::Paused && p.pausedBy == HandBack::NoMovement) stop = true;
   };
   ScrollSession session(page, page, page, page, opts);
   const auto end = session.run(stop, discard);
@@ -229,6 +247,7 @@ int main() {
   testForwardAndStaticAndScrollBack();
   testExcludedBarAndStickyHeader();
   testInvalidInputsAndHeightCap();
+  testHintedSnap();
   testSnapScroll(false);
   testSnapScroll(true);
   if (g_fail) return 1;

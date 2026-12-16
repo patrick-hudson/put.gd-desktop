@@ -5084,7 +5084,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     return whole;
   };
   bool wholeMove = false;
-  if (why != SkipReason::Ambiguous && (!still || stillish)) {
+  if (why != SkipReason::Ambiguous) {
     const int whole = wholeRescue(stillish ? -1 : pick);
     if (whole >= 0) {
       pick = whole;
