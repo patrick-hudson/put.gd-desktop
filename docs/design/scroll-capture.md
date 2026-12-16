@@ -187,7 +187,12 @@ up or down, and composes the page into a canvas the helper owns. In brief:
 - Parts that stay where they are while the rest moves (a header, a footer, a side bar, a
   floating box) do not vote, and are in the image once: what is pinned at the top as the
   first screen showed it, what is pinned at the bottom as the last screen showed it, a
-  side bar where the first screen showed it.
+  side bar where the first screen showed it. An input field below the last moving
+  row can line up with a short topic above the messages. In columns where the
+  page moved, a pinned part below it stays separate from the list above it,
+  even if their labels line up. Its background can extend up one block past
+  the shared edge to allow for the widened mask. The header can still belong
+  to a side bar.
 - It paints the page from evidence of motion
   ([#1538](https://github.com/patrick-hudson/put.gd-desktop/issues/1538)). A cell is
   written when two frames show it moved by the page's step, unless more than half of its
@@ -231,7 +236,13 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   them when there are such rows; the rows under the span from the bottommost, and the
   span's last block with them when there are such rows. Each end is judged by itself,
   and kept only while the rows beyond the span at that end are a quarter of the frame's
-  block rows or fewer. A cell
+  block rows or fewer. In the block shared with a bar, a slow step can leave
+  one unconfirmed sighting of the bar's edge over a message. If fewer than
+  three votes support the leading colour, the last screen can correct that
+  row in columns where the page moved. The first screen can correct it at
+  the top only where the whole cell shows the page's plain background.
+  Neither correction replaces a proved row, a drawn pinned part or content
+  marked as changing in place. A cell
   of the image's two ends that nothing wrote and whose vote's lead is below three is
   drawn from them (never under the excluded rectangle, where a loose pinned part lies,
   under a part pinned at the other end or in a part of the page that changes in
