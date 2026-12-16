@@ -467,7 +467,12 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   A tie between longer moves can also leave the actual step out of the vote. On the
   repeating ruler, +257 and +261 tied in their moving tiles while the page moved +240
   ([#2638](https://github.com/patrick-hudson/put.gd-desktop/issues/2638)). In this case
-  the same check can resolve the tie only for a forward move within the wheel estimate.
+  the same check can resolve the tie only for a forward move. It must fit the wheel's
+  timing estimate or arrive ahead of it by snapping to a whole number of measured
+  notches. For a snap, the measured pixels per notch must be an integer, and the
+  last successful wheel send must cover at least that many notches with no movement
+  placed since. A planned step does not count. For example, the +240 frame arrived
+  while the estimate was still +64, after four 80 px notches and before the next send.
   Every accepted move must go farther forward. The tracker leaves out the side margins
   and cells covered by the capture bar in either frame, both when comparing the overlap
   and when checking for repeats. In the remaining columns every cell mean and sampled
