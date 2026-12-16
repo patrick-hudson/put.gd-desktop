@@ -168,7 +168,7 @@ each at least 3:1 on typical panels of its kind:
 | Stage | Dark panels | Light panels | Source |
 | --- | --- | --- | --- |
 | Idle | `#D6D6D2` | `#383834` | the `icon` token |
-| Capturing | `#E8B66D` | `#8F5B20` | the `accent` token |
+| Capturing | `#E5BF78` | `#855911` | the `accent` token |
 | Processing | `#8DB4E8` | `#2F5E9E` | the tray's own blue |
 | Uploading fill, Complete | `#62D69B` | `#1F7A4A` | the tray's own green |
 | Failed | `#E59B93` | `#A44139` | the `danger` token |

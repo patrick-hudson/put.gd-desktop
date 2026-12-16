@@ -41,17 +41,17 @@ states.
 
 | Token | Dark | Light |
 | --- | --- | --- |
-| Background | `#191919` | `#FFFFFF` |
-| Navigation / inspector surface | `#202020` | `#F5F5F2` |
-| Raised control | `#2A2A2A` | `#FFFFFF` |
-| Selected row / segment | `#333230` | `#ECEBE6` |
+| Background | `#18181B` | `#F6F6F7` |
+| Navigation / inspector surface | `#202023` | `#FDFDFD` |
+| Raised control | `#2A2A2E` | `#EEEEEF` |
+| Selected row / segment | `#343438` | `#E8E8EB` |
 | Border | white at alpha 18/255 | black at alpha 20/255 |
-| Strong border | `#737373` | `#8E8E87` |
-| Main text | `#F0F0EC` | `#292926` |
-| Secondary text | `#C4C4BF` | `#484844` |
-| Muted readable text | `#AAAAA6` | `#62625B` |
-| Accent | `#E8B66D` | `#8F5B20` |
-| Confirmed success | `#91BCA2` | `#386A4B` |
+| Strong border | `#737373` | `#81818A` |
+| Main text | `#F5F5F5` | `#202024` |
+| Secondary text | `#C6C6CB` | `#44444B` |
+| Muted readable text | `#AAAAB2` | `#606068` |
+| Accent | `#E5BF78` | `#855911` |
+| Confirmed success | `#93C59B` | `#346644` |
 | Error / destructive action | `#E59B93` | `#A44139` |
 
 A primary button uses the main-text token as its fill and the background token
@@ -378,7 +378,7 @@ the work area and leaves the layout still.
 
 ### Header and tray commands
 
-The scope labels' accessible names are the full action names. **The ▾ rule:** a
+Short header labels retain the full action names for accessibility. **The ▾ rule:** a
 command that belongs to a group but is not a top-level header button sits in its group's split
 button, never in another group's, and a ▾ entry is a Qt menu entry that may carry an
 IconArt glyph. The native tray (dbusmenu) shows no glyphs and consolidates secondary
@@ -395,15 +395,15 @@ for `Capture region (encrypted)`). The ▾ menus are:
 
 | Button | Primary click | ▾ menu |
 | --- | --- | --- |
-| Capture region (default) | Capture region | Other capture actions, output, delay, Repeat last region; Capture region (encrypted) with the `lock` glyph where the tray shows it (`encryptedRegion` in `capabilities`), opening the destination's Encrypted links card while its check is required |
-| Capture region & edit | Capture region & edit | Capture scrolling region & edit, a separator, Edit clipboard image, Edit an image file… |
+| Main capture | Chosen action (Capture region by default) | Repeat last region, Capture region (encrypted) when available, other capture actions, Edit submenu when editing is primary, output summary, Capture delay |
+| Edit | Capture region & edit | Capture scrolling region & edit, a separator, Edit clipboard image, Edit an image file… |
 | Copy text | Copy text from region | Copy image from region (`copy-image`) |
-| Upload clipboard | Upload clipboard | Upload files… (`upload`); Upload encrypted files… (`lock`) under the file manager's encrypted-entry condition (`OperationService::encryptedEntryState()`) |
-| Make an album | Opens the album composer on the current draft | Make an album from images… (`images`) |
+| Upload | Upload clipboard | Upload files… (`upload`); Upload encrypted files… (`lock`) under the file manager's encrypted-entry condition (`OperationService::encryptedEntryState()`) |
+| Album | Opens the album composer on the current draft | Make an album from images… (`images`) |
 
 A ▾ entry with a bound hotkey shows it in the shortcut column; a button's tooltip
-keeps its hotkey line. Upload clipboard's ▾ stays usable without a capture output,
-as Capture region & edit's does, and **Make an album** needs no destination or
+keeps its hotkey line. Upload’s ▾ stays usable without a capture output,
+as Edit’s does, and **Make an album** needs no destination or
 output: nothing uploads before Share. Files dropped on Make an album go into the
 album; a PNG or JPEG dropped on Capture region & edit still opens the editor.
 
@@ -502,28 +502,28 @@ stay within 24 glyphs (`Scroll capture & edit`, `Album from images…`,
 `Output: <short mode>`, `Capture delay: none|Ns`, `Show recording (<phase>)`,
 `Update: X.Y.Z`, and `Album draft & files` while an unfinished album exists).
 
-| Group | Action ID | Visible action | Command band label |
+| Group | Action ID | Visible action | Header label or menu |
 | --- | --- | --- | --- |
-| Capture | `region` | Capture region | Capture region |
-| | `repeat` | Repeat last region | in Capture region's ▾ |
-| | `window` | Capture window | Window |
-| | `monitor` | Capture monitor | Monitor |
-| | `desktop` | Capture desktop | Desktop |
-| | `scroll` | Capture scrolling region | Scrolling region |
-| Edit/Record | `edit` | Capture region & edit | Capture region & edit |
-| | `scrolledit` | Capture scrolling region & edit | none: the first entry in Capture region & edit's ▾ menu |
-| | `record` | Record screen | Record screen |
+| Capture | `region` | Capture region | Capture region by default |
+| | `repeat` | Repeat last region | Main capture menu |
+| | `window` | Capture window | Capture window |
+| | `monitor` | Capture monitor | Capture monitor |
+| | `desktop` | Capture desktop | Capture desktop |
+| | `scroll` | Capture scrolling region | Capture scrolling region |
+| Edit/Record | `edit` | Capture region & edit | Edit, or Capture region & edit when primary |
+| | `scrolledit` | Capture scrolling region & edit | Edit menu |
+| | `record` | Record screen | Record |
 | Copy | `text` | Copy text from region | Copy text |
-| | `copyimage` | Copy image from region | none: the entry in Copy text's ▾ menu |
-| Upload/Make | `clipboard` | Upload clipboard | Upload clipboard |
-| | `upload-files` | Upload files… | none: the first entry in Upload clipboard's ▾ menu |
-| | `album` | Make an album | Make an album |
-| | `album-images` | Make an album from images… | none: the entry in Make an album's ▾ menu |
+| | `copyimage` | Copy image from region | Copy text menu |
+| Upload/Make | `clipboard` | Upload clipboard | Upload |
+| | `upload-files` | Upload files… | Upload menu |
+| | `album` | Make an album | Album |
+| | `album-images` | Make an album from images… | Album menu |
 
 `regionencrypted`, `uploadfiles`, `uploadencrypted`, `album`, and `albumimages`
 are shortcut-only actions: they appear in `shortcutOrder()`, Settings → Hotkeys,
 the tray's shortcut column, the header's menus/tooltips, and every global
-shortcut backend, without changing the tray or command-band groupings, output
+shortcut backend, without changing the tray or header layout, output
 lists, or `action.invoke` capture routes.
 
 The tray places its top-level capture, edit, copy, and record actions in one
@@ -666,7 +666,7 @@ is the one way back to an unfinished album from every page.
 Active filters are 36 px chips under the header, aligned with the heading, at
 most two lines: each opens its filter's own editor and has its own remove
 button; `+N more` opens the panel of every filter; Clear filters ends the row.
-Filter opens the add-filter menu directly. The view switch is the list and grid
+Filter opens the add-filter menu directly. The view switch uses list, grid and filmstrip
 glyphs in the shared segmented control; Manage holds history maintenance and
 becomes `⋯` in a narrow header, as does Filter's word when the heading would
 otherwise need its own row.
