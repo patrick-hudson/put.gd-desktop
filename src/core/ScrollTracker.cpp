@@ -930,6 +930,7 @@ constexpr double kRepeatMargin = 0.05;
 // quite all pinned leaves the whole overlap at 0.95).
 constexpr double kWholeCells = 0.99;
 constexpr double kWholeShare = 0.90;
+constexpr int kWalk = 32;
 // Offsets closer than this are the same place.
 constexpr int kSamePlaceRows = 8;
 int sliverRows(const TrackerOptions& o, int h) {
@@ -1191,7 +1192,6 @@ void ScrollTracker::searchPass(const Signature& cur, const Signature& ref, int e
   // At most kWalk rows each way: the basins come from a look at every
   // offset, so the place is a few rows from one, and each step costs a full
   // look by cells and bands.
-  constexpr int kWalk = 32;
   double best = -1;
   for (const Candidate& c : out) best = std::max(best, c.cells);
   for (Candidate& c : out) {
@@ -5084,6 +5084,21 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
     return whole;
   };
+  const auto matches = [&](int y, int refY, int rows, bool colours, bool includeMargins = false) {
+    // Margins may veto a boxed match, never break a repeat tie.
+    const bool fullWidth = includeMargins && colours;
+    const int lo = fullWidth ? 0 : cellLo_, hi = fullWidth ? cells_ : cellHi_;
+    for (int i = 0; i < rows; ++i) {
+      const size_t a = size_t((y + i) / opts_.blockRows) * cells_;
+      const size_t b = size_t((refY + i) / opts_.blockRows) * cells_;
+      for (int c = lo; c < hi; ++c) {
+        if (excl_[a + c] || exclRef_[b + c]) continue;
+        if (cur.cellRow(y + i)[c] != ref.cellRow(refY + i)[c]) return false;
+        if (colours && cur.sampleRow(y + i)[c] != ref.sampleRow(refY + i)[c]) return false;
+      }
+    }
+    return true;
+  };
   // Longer moves can tie on a few moving columns (#2638), or one can
   // win outright (#2644) while the exact move lost the area vote.
   // Only displace a tie or a weak winner if every competing move fails
@@ -5100,22 +5115,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       if (other.d == d) continue;
       if ((other.accepted && other.d <= d) || wholeCells(cur, ref, other.d) >= kWholeShare) return false;
     }
-    const auto matches = [&](int y, int refY, int rows, bool colours) {
-      // Margins may veto a boxed match, never break a repeat tie.
-      const bool fullWidth = includeMargins && colours;
-      const int lo = fullWidth ? 0 : cellLo_, hi = fullWidth ? cells_ : cellHi_;
-      for (int i = 0; i < rows; ++i) {
-        const size_t a = size_t((y + i) / opts_.blockRows) * cells_;
-        const size_t b = size_t((refY + i) / opts_.blockRows) * cells_;
-        for (int c = lo; c < hi; ++c) {
-          if (excl_[a + c] || exclRef_[b + c]) continue;
-          if (cur.cellRow(y + i)[c] != ref.cellRow(refY + i)[c]) return false;
-          if (colours && cur.sampleRow(y + i)[c] != ref.sampleRow(refY + i)[c]) return false;
-        }
-      }
-      return true;
-    };
-    if (!matches(0, d, height_ - d, true)) return false;
+    if (!matches(0, d, height_ - d, true, includeMargins)) return false;
     // Check for repeats even at shifts the coarse search didn't retain.
     // Any other exact overlap starts with one frame's first rows in the other.
     const int rows = std::min(16, height_ - d);
@@ -5289,6 +5289,63 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     if (count == 1) {
       pick = other;
       byExp = false;
+    }
+  }
+  // A narrow repeating pane can win even at the wrong offset (#2652).
+  // Look for an isolated fixed mark in otherwise plain margins on both
+  // sides, including the part of a margin inside the voting area. A
+  // scrollbar, header or detailed side pane must be free to pin normally.
+  const auto fixedMargin = [&](int step) {
+    int marked = 0;
+    const auto margin = [&](int c, int direction) {
+      bool plain = false, previousMark = false;
+      for (; c >= 0 && c < cells_; c += direction) {
+        int background = -1, balance = 0, detail = 0;
+        bool conflict = false;
+        for (int y = 0; y < height_; ++y) {
+          const size_t i = size_t(y / opts_.blockRows) * cells_ + c;
+          if (excl_[i] || exclRef_[i] || closed_[i]) continue;
+          const auto sameCell = [&](int row) {
+            return cur.cellRow(y)[c] == ref.cellRow(row)[c] && cur.sampleRow(y)[c] == ref.sampleRow(row)[c];
+          };
+          if (!sameCell(y)) return plain;
+          // Cancel unlike rows in pairs. A mark in the first row
+          // must not become the background for the whole column.
+          if (!balance) background = y;
+          if (sameCell(background)) {
+            ++balance;
+          } else {
+            --balance;
+            // A sparse tip beside a tall stationary body belongs
+            // to that control, not to an isolated mark.
+            if (++detail > opts_.blockRows) return plain && !previousMark;
+          }
+          const int other = y + step;
+          if (other < 0 || other >= height_) continue;
+          const size_t j = size_t(other / opts_.blockRows) * cells_ + c;
+          if (!exclRef_[j] && !closed_[j] && !sameCell(other)) conflict = true;
+        }
+        if (background < 0) break;
+        plain |= detail == 0;
+        // A mark one cell wide can straddle a cell boundary.
+        if (conflict && ++marked > 2) return false;
+        previousMark = conflict;
+      }
+      return plain;
+    };
+    return margin(0, 1) && margin(cells_ - 1, -1) && marked != 0;
+  };
+  if (pick >= 0 && share >= opts_.stillMostly && boxed(cands[size_t(pick)])) {
+    const Candidate& c = cands[size_t(pick)];
+    if (fixedMargin(c.d)) return noMovement(false);
+    // A weak winner can lose even between blank margins. Check for
+    // an exact overlap near it, including offsets the coarse search
+    // missed. This can veto a placement, never choose one.
+    if (c.bands < kWholeShare && wholeCells(cur, ref, c.d) < share) {
+      const int limit = height_ - sliverRows(opts_, height_);
+      for (int d = std::max(-limit, c.d - kWalk); d <= std::min(limit, c.d + kWalk); ++d)
+        if (d != 0 && d != c.d && matches(std::max(0, -d), std::max(0, d), height_ - std::abs(d), true))
+          return noMovement(false);
     }
   }
   // The pair's place, also when the image's check refuses it: the image

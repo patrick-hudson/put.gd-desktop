@@ -307,6 +307,94 @@ void testBoxedSnap() {
   }
 }
 
+// #2652: a repeating inner pane won at +426 or +393. Even a +400
+// match in the voting area can duplicate a fixed mark in the margin.
+void testPaneMargins() {
+  const Buf rows = numberedRows(28, 1200);
+  const auto trial = [&](int left, int width, int start, int markX, TrackerHint hint, bool moves, int markY = 100) {
+    Buf page = rows;
+    for (int y = 0; y < page.h; ++y) {
+      auto* row = page.px.data() + y * page.w * 4;
+      std::memset(row, 240, page.w * 4);
+      std::memcpy(row + left * 4, rows.px.data() + (y * page.w + start) * 4, width * 4);
+    }
+    Buf a = cropFrame(page, 0, 800), b = cropFrame(page, 400, 800);
+    if (markX >= 0)
+      for (Buf* frame : {&a, &b}) std::memset(frame->px.data() + 4 * (markY * page.w + markX), 0, 32);
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(a.view());
+    const auto result = tracker.addFrame(b.view(), hint);
+    const auto totals = tracker.finish();
+    if (moves)
+      check("plain margins allow a proved jump", result.position == 400);
+    else
+      check("uncertain pane cannot prove the end", result.status == TrackStatus::NoMovement && result.hintsKept);
+    check("pane capture keeps exact pixels", canvas.image(totals.top, totals.bottom) == (moves ? page.px : a.px));
+  };
+  for (TrackerHint hint : {TrackerHint{}, TrackerHint{true, 272, 143, 64, 5}}) {
+    for (int start : {0, 128, 640}) {
+      trial(320, 640, start, 0, hint, false);
+      trial(320, 640, start, -1, hint, start == 640);
+    }
+    trial(48, 992, 0, -1, hint, true);
+  }
+  trial(48, 1088, 192, -1, {true, 272, 143, 64, 5}, false);
+  for (int x : {128, 316, 1104}) trial(320, 640, 640, x, {}, false);
+  trial(320, 640, 640, 0, {}, false, 0);
+
+  // A stationary scrollbar or header must allow the first move and
+  // subsequent moves once the tracker has learned the pinned blocks.
+  for (bool header : {false, true}) {
+    MemoryCanvas canvas(rows.w);
+    ScrollTracker tracker(canvas);
+    for (int y = 0; y <= 400; y += 80) {
+      Buf frame = cropFrame(rows, y, 800);
+      for (int r = 0; r < frame.h; ++r) {
+        auto* row = frame.px.data() + r * rows.w * 4;
+        if (header) {
+          for (int x : {0, 1232}) std::memset(row + x * 4, r < 40 ? 40 : 240, 48 * 4);
+        } else {
+          std::memset(row, r >= 100 && r < 180 ? 40 : 240, 16 * 4);
+        }
+      }
+      const auto jump = tracker.addFrame(frame.view(), {true, 80, 40, 80, 1});
+      check("fixed chrome permits a proved move", jump.position == y);
+    }
+    check("stationary chrome was pinned", tracker.finish().pinnedRegions > 0);
+  }
+}
+
+// The plain gutter next to a stationary control is not enough to
+// veto a move, even with a weak score or a thin tip on the control.
+void testPaneGutters() {
+  for (bool inset : {false, true}) {
+    const Buf page = inset ? numberedRows(28, 880) : makePage(1280, 880);
+    const int left = inset ? 56 : 488, width = inset ? 640 : 320;
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    for (int y : {0, 80}) {
+      Buf frame = cropFrame(page, y, 800);
+      for (int r = 0; r < frame.h; ++r) {
+        auto* row = frame.px.data() + r * page.w * 4;
+        std::memmove(row + left * 4, row + (page.w - width) * 4, width * 4);
+        std::memset(row, 240, left * 4);
+        std::memset(row + (left + width) * 4, 240, (page.w - left - width) * 4);
+        if (inset) {
+          if (r >= 100 && r < 180) std::memset(row + 16 * 4, 40, 40 * 4);
+          if (r >= 136 && r < 144) std::memset(row + 8 * 4, 40, 8 * 4);
+        } else {
+          std::memset(row, r % 3 == 0 ? 240 : 40, (left - 8) * 4);
+          // A strip in the page changed independently of the scroll.
+          if (y) std::memset(row + (left + width - 80) * 4, r % 6 < 3 ? 200 : 60, 32 * 4);
+        }
+      }
+      const auto jump = tracker.addFrame(frame.view(), {true, 80, 40, 80, 1});
+      check("gutter beside fixed control permits scrolling", jump.position == y);
+    }
+  }
+}
+
 enum class Split { None, Whole, Partial, Reverse, Takeover };
 
 void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split::None) {
@@ -445,6 +533,8 @@ int main() {
   testClampedSnap();
   testSplitSnap();
   testBoxedSnap();
+  testPaneMargins();
+  testPaneGutters();
   for (Split split : {Split::Whole, Split::Partial, Split::Reverse, Split::Takeover})
     testSnapScroll(false, false, split);
   testSnapScroll(false);
