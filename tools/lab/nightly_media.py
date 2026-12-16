@@ -66,14 +66,47 @@ def image(data):
         check(im.tobytes() == (colors[0]+colors[1])*160+(colors[2]+colors[3])*160)
 
 
+def png_framing(data):
+    check(data.startswith(b'\x89PNG\r\n\x1a\n'))
+    offset = 8
+    chunks = []
+    payload = bytearray()
+    while offset < len(data):
+        check(offset+12 <= len(data))
+        size, kind = struct.unpack_from('>I4s', data, offset)
+        end = offset+8+size
+        check(end+4 <= len(data) and kind in (b'IHDR', b'pHYs', b'IDAT', b'IEND'))
+        check(zlib.crc32(data[offset+4:end]) == struct.unpack_from('>I', data, end)[0])
+        body = data[offset+8:end]
+        if kind == b'IHDR':
+            check(body == struct.pack('>IIBBBBB', 600, 280, 8, 2, 0, 0, 0))
+        elif kind == b'pHYs':
+            check(body == struct.pack('>IIB', 3780, 3780, 1))
+        elif kind == b'IDAT':
+            payload.extend(body)
+        else:
+            check(not size and end+4 == len(data))
+        chunks.append(kind)
+        offset = end+4
+    check(re.fullmatch(b'IHDR(?:pHYs)?(?:IDAT)+IEND', b''.join(chunks)))
+    decoder = zlib.decompressobj()
+    size = 280*(600*3+1)
+    check(len(decoder.decompress(payload, size+1)) == size and decoder.eof and not decoder.unused_data)
+
+
+def approved(ref):
+    check(ref['scene'] == 'smpte75-clock' and ref['controls'] == 'fixture-only' and ref['controlAudit'] is True
+          and ref['metadataReviewed'] is True and ref['noFreeText'] is True)
+
+
 def screenshot(data, proof, references):
     from PIL import Image
     key = digest(data)
     check(proof == dict(schema=1, sha256=key, scene='smpte75-clock', controls='independent-review-required',
                         source='guest-region', pixelOracle=True))
     ref = references[key]
-    check(ref['scene'] == proof['scene'] and ref['controls'] == 'fixture-only' and ref['controlAudit'] is True
-          and ref['metadataReviewed'] is True and ref['noFreeText'] is True)
+    approved(ref)
+    png_framing(data)
     with Image.open(io.BytesIO(data)) as im:
         check(im.format == 'PNG' and im.mode == 'RGB' and im.size == (600, 280)
               and im.n_frames == 1 and set(im.info) <= {'dpi'})
@@ -87,8 +120,7 @@ def movie(data, proof, references):
     check(proof == dict(schema=1, sha256=key, scene='smpte75-clock', controls='independent-review-required',
                         source='guest-region', motionVerified=True))
     ref = references[key]
-    check(ref['scene'] == proof['scene'] and ref['controls'] == 'fixture-only' and ref['controlAudit'] is True
-          and ref['metadataReviewed'] is True and ref['noFreeText'] is True)
+    approved(ref)
     frames = ref['frames']
     check(2 <= len(frames) <= 1800 and len(set(frames)) > 1)
     with tempfile.TemporaryFile(dir=Path.home()/'work/tmp') as source:
@@ -108,10 +140,12 @@ def movie(data, proof, references):
         check(tags == dict(major_brand='isom', minor_version='512', compatible_brands='isomiso2avc1mp41'))
         stream_tags = stream['tags'].copy()
         if 'encoder' in stream_tags:
-            check(re.fullmatch('Lavc[0-9.]+ libx264', stream_tags.pop('encoder')))
-        check(stream_tags == dict(language='und', handler_name='VideoHandler', vendor_id='[0][0][0][0]'))
+            check(re.fullmatch('Lavc[0-9.]+ (?:libx264|libopenh264)', stream_tags.pop('encoder')))
+        if 'vendor_id' in stream_tags:
+            check(stream_tags.pop('vendor_id') == '[0][0][0][0]')
+        check(stream_tags == dict(language='und', handler_name='VideoHandler'))
         cmd = ['ffmpeg','-nostdin','-v','error','-xerror','-protocol_whitelist','file','-i',path,
-               '-threads','1','-vsync','0','-pix_fmt','rgb24','-f','rawvideo','pipe:1']
+               '-threads','1','-fps_mode','passthrough','-pix_fmt','rgb24','-f','rawvideo','pipe:1']
         with subprocess.Popen(cmd, stdout=subprocess.PIPE, **opts) as process:
             try:
                 for wanted in frames:
@@ -215,6 +249,7 @@ def scan(row, request, refs):
                 shared[1] += size
             check(kind in ('.png', '.mp4'))
             before = identity(path)
+            check(before[-1] in (0o600, 0o400))
             data = load(path, 32 << 20)
             eligible(row, path, data, request, refs)
             check(identity(path) == before)
@@ -267,17 +302,21 @@ def restore(path, entry, data, guard=lambda: None):
 def worker(job):
     home = Path.home().resolve(strict=True)
     check(not os.path.lexists(home/'putgd-lab/locks/tier1-guest.lock.d'))
-    if job['action'] == 'plan' and not job.get('controller'):
+    if not job.get('controller'):
         subprocess.run(['python3', home/'nd/tools/lab/desktop_lock.py', 'guard'],
                        check=True, capture_output=True, timeout=10)
     reports = []
     for request in job['rows']:
         row = Path(request['path'])
+        if job['action'] == 'plan':
+            try:
+                check(row.parent.parent == home/'ne' and re.fullmatch('[0-9a-f]{8}', row.parent.name))
+                reports.append(scan(row, request, job['references']))
+            except (ValueError, OSError, KeyError, TypeError):
+                reports.append(dict(counts={}, accepted=[], overlap=[0, 0], held=True))
+            continue
         check(row.parent.parent == home/'ne' and re.fullmatch('[0-9a-f]{8}', row.parent.name)
               and row.resolve(strict=True) == row)
-        if job['action'] == 'plan':
-            reports.append(scan(row, request, job['references']))
-            continue
         result = read(row/'result.json')
         check(result['runId'] == request['id'] and result['release'] == request['release']
               and result['build'] == request['build'] and result['evidence'] == str(row))

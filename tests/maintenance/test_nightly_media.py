@@ -5,7 +5,9 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import struct
 import sys
+import zlib
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -95,6 +97,11 @@ class Media(unittest.TestCase):
         refs = {m.digest(data):ref}
         proof = self.proof(data, pixelOracle=True)
         m.screenshot(data, proof, refs)
+        secret = b'PASSWORD-CANARY'
+        hidden = struct.pack('>I',len(secret))+b'prVt'+secret+struct.pack('>I',zlib.crc32(b'prVt'+secret))
+        for bad in (data+secret, data[:33]+hidden+data[33:], data[:-1]+b'X'):
+            with self.assertRaises(ValueError):
+                m.screenshot(bad, self.proof(bad, pixelOracle=True), {m.digest(bad):ref})
         with self.assertRaises(ValueError):
             m.screenshot(data, dict(proof, pixelOracle=False), refs)
         from PIL import ImageDraw
@@ -109,8 +116,12 @@ class Media(unittest.TestCase):
     @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'needs ffmpeg and ffprobe')
     def test_every_frame_and_audio(self):
         path = self.root/'silent.mp4'
+        encoders = subprocess.check_output(['ffmpeg','-hide_banner','-encoders'], stderr=subprocess.DEVNULL)
+        codec = next((name for name in ('libx264', 'libopenh264') if name.encode()+b' ' in encoders), None)
+        if not codec:
+            self.skipTest('needs a software H.264 encoder')
         cmd = ['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=640x320:rate=5:duration=2',
-               '-threads','1','-c:v','libx264']
+               '-threads','1','-c:v',codec]
         subprocess.run([*cmd, path], check=True, capture_output=True)
         data = path.read_bytes()
         decoded = subprocess.check_output(['ffmpeg','-v','error','-i',path,'-threads','1',
@@ -131,6 +142,30 @@ class Media(unittest.TestCase):
             mixed = audio.read_bytes()
             m.movie(mixed, self.proof(mixed,motionVerified=True), {m.digest(mixed):dict(self.ref,frames=frames)})
         self.roundtrip(data)
+
+    def test_plan_isolates_held_rows_and_refuses_public_modes(self):
+        first, second = (self.root/'ne/12345678'/x for x in ('one','two'))
+        first.mkdir(parents=True)
+        second.mkdir()
+        (first/'retain').touch()
+        good = dict(counts={}, accepted=[], overlap=[0,0])
+        requests = [dict(path=str(first)), dict(path=str(second))]
+        with patch.object(m, 'scan', side_effect=[ValueError, good]):
+            reports = m.worker(dict(controller=True, action='plan', rows=requests, references={}))
+        self.assertTrue(reports[0]['held'])
+        self.assertEqual(reports[1], good)
+        (first/'results.json').write_text('{"desktops":[]}')
+        log = first/'d69.log'
+        log.write_bytes(b'{"desktop": "Ubuntu GNOME", "green": 1, "total": 2}\n')
+        log.chmod(0o644)
+        counts, items = raw.inventory({}, [first], {})
+        self.assertEqual(items, [])
+        self.assertEqual(counts['controller']['.log-quarantine-files'], 1)
+
+    def test_remote_guard_applies_to_all_actions(self):
+        for action in ('plan','fetch','restore'):
+            with patch.object(m.subprocess, 'run', side_effect=InterruptedError), self.assertRaises(InterruptedError):
+                m.worker(dict(action=action, rows=[]))
 
     def test_pinned_controller_restore(self):
         run = self.root/'v26.1111.1234-nightly-12345678'

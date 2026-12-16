@@ -47,10 +47,14 @@ def inventory(config, runs, refs):
             if os.path.lexists(path):
                 key = 'quarantine'
                 try:
-                    media.log(media.load(path))
+                    before = media.identity(path)
+                    archive.require(before[-1] in (0o600, 0o400))
+                    data = media.load(path)
+                    media.log(data)
+                    archive.require(media.identity(path) == before)
                     key = 'eligible'
                     items.append(dict(run=run.name, host='controller', entry=dict(name=path.name,
-                                     fingerprint=media.identity(path), sha256=archive.nightly.digest(path))))
+                                     fingerprint=before, sha256=media.digest(data))))
                 except Exception:
                     pass
                 st = path.lstat()
@@ -62,6 +66,7 @@ def inventory(config, runs, refs):
         reports = remote(config['builders'][host], action='plan',
                          rows=[job for _, job in jobs.values()], references=refs)
         for (name, job), report in zip(jobs.values(), reports, strict=True):
+            counts[host]['held-rows'] += int(report.get('held', False))
             counts[host]['overlapping-frames'] += report['overlap'][0]
             counts[host]['overlapping-bytes'] += report['overlap'][1]
             for label, values in report['counts'].items():
@@ -122,8 +127,8 @@ def transfer(store, index, state, config, item, refs, restore=False):
         else:
             data = base64.b64decode(remote(builder, action='fetch', **job), validate=True)
         archive.require(media.digest(data) == entry['sha256'])
-        if not controller:
-            archive.require(data == media.fixture() or entry['sha256'] in refs)
+        if not controller and data != media.fixture():
+            media.approved(refs[entry['sha256']])
         obj = save(store, 'objects', data)
         manifest = dict(schema=1, locationDigest=key, object=obj, size=len(data))
         pin = save(store, 'manifests', archive.encode(manifest))
@@ -160,7 +165,8 @@ def main():
     private = archive.directory(archive.CONFIG/'archive')
     policy = archive.nightly.private_file(private/'policy.json')
     rules = archive.read(policy)
-    refs = archive.read(archive.nightly.private_file(private/'references.json'))
+    refs_path = archive.nightly.private_file(private/'references.json')
+    refs = archive.read(refs_path)
     index = state/'raw-index'
     archive.regular(state/'controller.lock')
     with (state/'controller.lock').open('r') as lock:
@@ -186,12 +192,12 @@ def main():
                 try:
                     status = archive.process(run, config, policy, state/'archive-index', None, 'plan',
                                              Path(rules['recovery']), renew)['status']
+                    if status in ('expired', 'restored'):
+                        checks = archive.worker_checks(archive.read(run/'results.json')['desktops'], config['builders'])
+                        if not all(c.get('postcheckClean', True) for c in checks):
+                            continue
                 except archive.Retained:
                     continue
-                if status in ('expired', 'restored'):
-                    checks = archive.worker_checks(archive.read(run/'results.json')['desktops'], config['builders'])
-                    if not all(c.get('postcheckClean', True) for c in checks):
-                        continue
                 if status in ('candidate', 'expired', 'restored'):
                     runs.append(run)
             counts, items = inventory(config, runs, refs)
@@ -200,7 +206,8 @@ def main():
                 for item in items:
                     renew()
                     run = state/item['run']
-                    archive.require(archive.read(policy) == rules and not os.path.lexists(run/'retain'))
+                    archive.require(archive.read(policy) == rules and archive.read(refs_path) == refs
+                                    and not os.path.lexists(run/'retain'))
                     key = transfer(store, index, state, config, item, refs)
                     print(json.dumps(dict(receipt=key)), flush=True)
 

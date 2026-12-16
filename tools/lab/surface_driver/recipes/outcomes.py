@@ -262,7 +262,7 @@ def _scene_proof(ctx, data, **oracle):
     path = ctx.out.with_name(ctx.out.name+'-functional')/(key+'.scene.json')
     proof = dict(schema=1, sha256=key, scene='smpte75-clock', controls='independent-review-required',
                  source='guest-region', **oracle)
-    with path.open('x') as stream:
+    with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), 'w') as stream:
         json.dump(proof, stream)
     ctx.note('Scene proof sha256='+hashlib.sha256(path.read_bytes()).hexdigest())
 
