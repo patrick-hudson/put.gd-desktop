@@ -144,3 +144,97 @@ All archives passed decompression/hash checks, and the screenshot ZIP was
 independently read back after consolidation. Seven archive-helper safety tests
 passed, as did the preserved source114 saved-evidence replay. No fresh desktop
 or live-S3 tests were needed or claimed for this housekeeping change.
+
+## Nightly packages and desktop results (#2614)
+
+On the controller, run these commands from the deployed nightly checkout.
+Use the exact directory name from the plan as RUN. Keep all output private.
+
+```sh
+python3 -I tools/lab/nightly_archive.py plan
+python3 -I tools/lab/nightly_archive.py archive --run RUN
+python3 -I tools/lab/nightly_archive.py expire --run RUN
+python3 -I tools/lab/nightly_archive.py restore --run RUN
+python3 -I tools/lab/nightly_archive.py restore-transfer --run RUN
+```
+
+The default plan takes the controller lock and checks local metadata and
+worker retirement over the existing pinned connections. It does no uploads
+or removals. Candidate sizes are estimates before content verification.
+Report file bytes and allocated blocks separately. For net savings subtract
+growth in the index and other retained receipts from released allocation.
+
+Archive adds verified packages and a typed run manifest to the private store.
+It records attempt outcomes, timings, build and catalog identities, receipt
+digests and available cleanup checks. The package job leaves original results,
+failure evidence, catalog files, worker attachments and cleanup records in place.
+Treat all of them as private. This job never expires remote versions.
+
+Expire includes archive. It downloads the pinned versions into private staging,
+checks SHA-256 and reconstructs any indexed transfer through a digest before
+removing redundant files. Allow disk space for one run's packages. Keep
+`archive-index/` under the controller state root with the original run directories.
+It contains per-run version pins and manifests, expiry plans, completion receipts
+and, for older transfers retired by this tool, original tar headers.
+
+### Holds and scheduling
+
+New nightly transfers are disposable once all selected hosts have received
+their inputs and dispatch has returned. A failed transfer keeps the tar. A
+failed test keeps its evidence independently of the transfer. Stable draft
+acceptance uses a separate tree and keeps its transfers.
+
+Downloaded packages and eligible older transfers stay for at least seven
+full days after completion. The latest release in the published table, newer
+work, ambiguous cleanup, incomplete publication, shared files and uncertain
+distribution stay local. Before using a superseded run for investigation,
+take the controller lock and place a `retain` marker in its directory. Keep
+it there until all consumers have finished. Coordinate changes with the lab
+owner. All maintenance writers and consumers must honor the same lock.
+Never edit a historic result to clear a hold.
+
+The private controller configuration directory contains an `archive/`
+subdirectory (0700). It holds the bucket name in `bucket`, a 0600 SDK
+shared credentials file named `credentials` with only the dedicated default
+profile, and a 0600 `policy.json`. The policy has a `holds` array of exact
+run names or release tags, `recovery` pointing at the original #2613 recovery
+directory and a `history` object keyed by individually reviewed historical
+run names. Each entry pins `resultsSha256` and `identitySha256` from the
+original results and artifacts identity. New publications write their own
+`published.json`. Never auto-enroll unrecognized directories.
+
+Use a private versioned bucket with public access blocked, encryption and
+no expiration. Limit the controller identity to reads of current and pinned
+versions and conditional create-only encrypted writes under the archive
+prefix. Workers need no storage credentials. Check the controller's system
+Python has boto3 with conditional PUT support and that fuser is installed.
+Verify a synthetic round trip, the plan and an individual recovery before
+enabling the timer.
+
+After integration and coordination, install the matching
+`tools/lab/putgd-nightly-archive.service` and `.timer` under the controller's
+user systemd units. Check the service checkout path against the nightly
+controller. Run `systemctl --user daemon-reload`, then
+`systemctl --user enable --now putgd-nightly-archive.timer`. Confirm the next
+05:00 UTC run with `systemctl --user list-timers putgd-nightly-archive.timer`.
+Inspect `journalctl --user -u putgd-nightly-archive.service` for holds and
+failures. The service takes a quiet lease and refuses concurrent controller
+work. A missed run waits for the next scheduled window. Disable the archive
+timer alone to pause future expiry.
+
+### Recover an indexed transfer (#2613)
+
+Keep the original recovery directory and checksum files unchanged. If a
+package is missing, run **restore** first. It verifies the pinned manifest
+and package bytes, fills missing package paths exclusively and verifies the
+original transfer digest where indexed. Then use the original recovery
+directory's `./restore check RUN` and `./restore restore RUN` under the lab
+quiet lease for the original metadata as well as bytes. Alternatively
+**restore-transfer** hydrates the packages and writes the exact tar bytes
+exclusively in one operation. Allow additional space for the tar itself.
+New disposable transfers have no recovery index.
+
+If interrupted, retain the plan and receipts. Check existing paths, holds
+and free space before retrying the same command. Never overwrite a conflict
+or remove a partial run by hand. A completed expiry leaves restored copies
+in place. A changed inode during pending expiry requires investigation.
