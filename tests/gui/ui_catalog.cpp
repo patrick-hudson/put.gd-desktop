@@ -1534,14 +1534,20 @@ int main(int argc,char** argv){
  auto* warning=window.findChild<QWidget*>("captureOutputNotice");
  if(!warning||!waitUntil([&]{return !settings.snapshot().archive.keepUploads&&settings.snapshot().actions["region"].destination=="local"&&warning->isVisible();}))return 2;
  if(!save("15-capture-no-output"))return 2;
- // Region queues revealAndFocus on Output. Its layout can bring the data folder
- // into view, so every main shard needs the new focus before save claims ownership.
- window.activateWindow();destination->clearFocus();
- for(auto* button:window.findChildren<QToolButton*>("captureActionButton"))if(button->property("captureAction")=="region")button->click();
- if(!waitUntil([&]{return destination->hasFocus()&&!destination->visibleRegion().isEmpty()&&!warning->visibleRegion().isEmpty();})){
-  qCritical("main-unavailable-recovery: Region did not reveal Destination and its no-output warning");return 2;
- }
- if(!save("main-unavailable-recovery"))return 2;
+ // Both Region recovery paths queue revealAndFocus on Output. Its layout can
+ // bring the data folder into view, so every main shard must see the new focus
+ // before save claims ownership, even when it skipped the previous capture.
+ const auto saveRecovery=[&](const QString& name,auto trigger){
+  window.activateWindow();destination->clearFocus();
+  trigger();
+  if(!waitUntil([&]{return destination->hasFocus()&&!destination->visibleRegion().isEmpty()&&!warning->visibleRegion().isEmpty();})){
+   qCritical("%s: Region did not reveal Destination and its no-output warning",qPrintable(name));return false;
+  }
+  return save(name);
+ };
+ if(!saveRecovery("main-unavailable-recovery",[&]{
+  for(auto* button:window.findChildren<QToolButton*>("captureActionButton"))if(button->property("captureAction")=="region")button->click();
+ }))return 2;
  window.findChild<QToolButton*>("dismissActionRecovery")->click();
  {auto* menu=window.findChild<QMenu*>("editSourceMenu");menu->popup(window.findChild<QWidget*>("silverActions")->mapToGlobal(QPoint(220,50)));putgd::test::settle(100);const auto image=steadyGrab(*menu);if(!image.save(catalogShard().path(output,"history-edit-sources-no-output.png")))return 2;captures.append(QJsonObject{{"file","history-edit-sources-no-output.png"},{"width",image.width()},{"height",image.height()}});menu->close();}
  // Locked values: the inherited per-action outputs, scrolled into view.
@@ -1599,7 +1605,9 @@ int main(int argc,char** argv){
  QJsonObject realSnapshot;fixture.server.dispatch({{"schemaVersion",1},{"requestId","preview-version"},{"session",fixture.server.socketPath()},{"method","ui.snapshot"},{"params",QJsonObject{}}},[&](Error error,QJsonObject data){if(!error)realSnapshot=data;});if(!waitUntil([&]{return !realSnapshot.isEmpty();}))return 2;
  {auto snapshot=realSnapshot;auto build=snapshot["build"].toObject();build["version"]="26.1026.12345-nightly";build["dirty"]=false;snapshot["build"]=build;fixture.session.applySnapshot(snapshot);auto* failure=static_cast<Ui::BrowserFeedback*>(window.findChild<QWidget*>("appVersionBrowserFeedback"));failure->opening(QUrl("https://example.invalid/synthetic-release"))({{"opened",false}});putgd::test::settle(100);qobject_cast<QScrollArea*>(tabs->widget(0))->verticalScrollBar()->setValue(0);window.settings()->showUpdates();if(!save("main-version-browser-failure"))return 2;fixture.session.applySnapshot(realSnapshot);}
  window.navigate("settings");window.settings()->showUpdates();catalogUpdate={{"supported",true},{"check",true},{"checkedAt",QJsonValue::Null},{"nextCheckAt",QJsonValue::Null},{"channelSource","repository"},{"channel","nightly"},{"build",QJsonObject{{"version","26.1026.1-nightly"},{"channel","nightly"},{"supported",true}}},{"action",QJsonObject{{"kind","software-updates"},{"repository","managed"},{"file","/etc/yum.repos.d/putgd.repo"}}}};fixture.session.refreshSnapshot();if(!waitUntil([&]{return Ui::isLocked(window.findChild<QComboBox*>("updateChannel"));})||!save("65-repository-update-channel"))return 2;
- window.showActionFailure("region",{"output_required","No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Save & share.",{}});if(!save("history-tray-output-recovery"))return 2;
+ if(!saveRecovery("history-tray-output-recovery",[&]{
+  window.showActionFailure("region",{"output_required","No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Save & share.",{}});
+ }))return 2;
  window.showActionFailure("region",{"s3_settings_invalid","Invalid S3 settings; choose the correct bucket and endpoint.",{}});if(!save("history-tray-destination-recovery"))return 2;
  window.navigate("history");window.history()->command({{"action","closeDetails"}},[](Error,QJsonObject){});window.findChild<QToolButton*>("historyListMode")->click();if(!window.history()->historyState()["detailsWanted"].toBool())window.history()->command({{"action","toggleDetails"}},[](Error,QJsonObject){});
  {HistoryStore ledger(operations.databasePath());for(int i=0;i<24;++i){Operation op;op.id=QString("synthetic-many-active-%1").arg(i);op.created=now.addSecs(i+100).toString(Qt::ISODateWithMs);op.action="clipboard";op.restore(OperationState::Running);op.phase="uploading";op.settings=settings.snapshot();if(ledger.saveOperation(op))return 2;}}
