@@ -261,12 +261,11 @@ void testBoxedSnap() {
   const Buf before = cropFrame(page, 0, 800);
   const Buf after = cropFrame(page, 400, 800);
   const TrackerHint wheel{true, 272, 143, 64, 5};
-  const auto track = [&](const Buf& a, const Buf& b, TrackerHint hint, bool unproved = false) {
+  const auto track = [&](const Buf& a, const Buf& b, TrackerHint hint) {
     MemoryCanvas canvas(page.w);
     ScrollTracker tracker(canvas);
     tracker.addFrame(a.view());
     const auto r = tracker.addFrame(b.view(), hint);
-    if (unproved) check("fixed margin cannot prove the end", r.hintsKept);
     const auto totals = tracker.finish();
     if (r.position == 400)
       check("half-screen seam keeps all rows", canvas.image(totals.top, totals.bottom) == page.px);
@@ -283,24 +282,6 @@ void testBoxedSnap() {
     for (Buf* frame : {&a, &b})
       std::memset(frame->px.data() + 4 * (100 * page.w + x), 0, 32);
     check("fixed detail stays put", track(a, b, wheel) == 0);
-  }
-
-  // #2652: a narrow repeating pane can win at +426 or +393 even
-  // without a wheel hint. Another crop wins at +400 but doubles the
-  // fixed mark. None proves that the surrounding page scrolled.
-  for (int start : {0, 128, 640}) {
-    Buf a = before, b = after;
-    for (Buf* frame : {&a, &b}) {
-      for (int y = 0; y < 800; ++y) {
-        auto* row = frame->px.data() + y * page.w * 4;
-        std::memmove(row + 320 * 4, row + start * 4, 640 * 4);
-        std::memset(row, 240, 320 * 4);
-        std::memset(row + 960 * 4, 240, 320 * 4);
-      }
-      std::memset(frame->px.data() + 100 * page.w * 4, 0, 32);
-    }
-    check("fixed margin on first wheel step", track(a, b, {}, true) == 0);
-    check("fixed margin on measured step", track(a, b, wheel, true) == 0);
   }
 
   // Only the middle pane scrolls. Even margins repeating at the
@@ -323,6 +304,40 @@ void testBoxedSnap() {
       }
     }
     check("inner pane stays put", track(a, b, wheel) == 0);
+  }
+}
+
+// #2652: a repeating inner pane won at +426 or +393. Even a +400
+// match in the voting area can duplicate a fixed mark in the margin.
+void testPaneMargins() {
+  const Buf rows = numberedRows(28, 1200);
+  const auto trial = [&](int left, int width, int start, bool mark, TrackerHint hint, bool moves) {
+    Buf page = rows;
+    for (int y = 0; y < page.h; ++y) {
+      auto* row = page.px.data() + y * page.w * 4;
+      std::memset(row, 240, page.w * 4);
+      std::memcpy(row + left * 4, rows.px.data() + (y * page.w + start) * 4, width * 4);
+    }
+    Buf a = cropFrame(page, 0, 800), b = cropFrame(page, 400, 800);
+    if (mark)
+      for (Buf* frame : {&a, &b}) std::memset(frame->px.data() + 100 * page.w * 4, 0, 32);
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(a.view());
+    const auto result = tracker.addFrame(b.view(), hint);
+    const auto totals = tracker.finish();
+    if (moves)
+      check("plain margins allow a proved jump", result.position == 400);
+    else
+      check("uncertain pane cannot prove the end", result.status == TrackStatus::NoMovement && result.hintsKept);
+    check("pane capture keeps exact pixels", canvas.image(totals.top, totals.bottom) == (moves ? page.px : a.px));
+  };
+  for (TrackerHint hint : {TrackerHint{}, TrackerHint{true, 272, 143, 64, 5}}) {
+    for (int start : {0, 128, 640}) {
+      trial(320, 640, start, true, hint, false);
+      trial(320, 640, start, false, hint, start == 640);
+    }
+    trial(48, 992, 0, false, hint, true);
   }
 }
 
@@ -464,6 +479,7 @@ int main() {
   testClampedSnap();
   testSplitSnap();
   testBoxedSnap();
+  testPaneMargins();
   for (Split split : {Split::Whole, Split::Partial, Split::Reverse, Split::Takeover})
     testSnapScroll(false, false, split);
   testSnapScroll(false);
