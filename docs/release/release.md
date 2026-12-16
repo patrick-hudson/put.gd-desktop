@@ -36,7 +36,7 @@ Earlier tags keep their names and stay readable: `v0.1.1-nightly.N`, the
 unpublished `v0.1.1-rc.1` draft, and before 2026-10-18
 `vBASE-dev.COUNT.UTC+gSHORT`. Every calendar version sorts after them.
 Nightlies never replace GitHub's Latest stable release. New releases publish
-six installers and eleven small support files. Source downloads are linked
+seven installers and twelve support files. Source downloads are linked
 separately; debug files stay in CI artifacts. Older releases retain their original
 asset layouts and remain verifiable.
 
@@ -830,7 +830,7 @@ See [the runbook](release-runbook.md#4-run-acceptance-on-the-stable-draft) for t
 builder command and the separate manual review/acceptance boundary.
 
 Every `package.yml` run, tagged or not, ends with an `sbom` job (#420). It
-downloads the six packages, pins Syft and Grype by version and SHA-256
+downloads the seven packages, pins Syft and Grype by version and SHA-256
 (`packaging/sbom/tools.lock.json`), and runs `tools/releases/sbom.py`:
 
 1. **SBOM.** Each package is unpacked (the AppImage with `--appimage-extract`, DEBs
@@ -1005,7 +1005,7 @@ change. Its receipt explicitly records desktop acceptance pending after assembly
 
 ## GitHub build and publication
 
-`.github/workflows/package.yml` builds and audits the five native packages and
+`.github/workflows/package.yml` builds and audits the six native packages and
 the AppImage. CI calls it on pull requests that touch packaging, CMake, Proton
 or CI inputs, on every push to `nightly`, and from the nightly and release runs
 with an exact tag. Builders are ABI-separated, keep read-only permissions and
@@ -1019,8 +1019,8 @@ AppImage), so the build's update check offers that same package. `native.py
 Each package job stages split debug files with `tools/releases/debug_symbols.py stage`, verifying them against the installed binary build IDs, and uploads them
 as separate CI artifacts. They are not downloaded for SBOMs or publication.
 
-With a tag, `collect --installers-only` requires the five native installers and
-AppImage from one clean tagged commit/tree/count/version, the six matching
+With a tag, `collect --installers-only` requires the six native installers and
+AppImage from one clean tagged commit/tree/count/version, the seven matching
 SBOMs, the exact application source export and complete AppImage source receipt.
 It recalculates hashes and assigns distro-specific filenames. The AppImage's
 embedded update information and `.zsync` must describe this release's bytes and
