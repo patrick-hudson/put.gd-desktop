@@ -233,7 +233,83 @@ void testClampedSnap() {
   check("second exact overlap preserves ambiguity", track(repeated, wheel).reason == SkipReason::Ambiguous);
 }
 
-void testSnapScroll(bool uncertainEnd, bool clamped = false) {
+// #2644: one weak match won outright at +255. The real +240 had too
+// little moving area, but matches every cell after the first notch.
+void testSplitSnap() {
+  const Buf page = numberedRows(28, 1040, 7);
+  const Buf before = cropFrame(page, 0, 800);
+  const Buf after = cropFrame(page, 240, 800);
+  MemoryCanvas canvas(page.w);
+  ScrollTracker tracker(canvas);
+  tracker.addFrame(before.view());
+  const auto r = tracker.addFrame(after.view(), {true, 17, 10, 80, 3});
+  check("exact split step beats a weak winner", r.status == TrackStatus::Placed && r.position == 240);
+  const auto totals = tracker.finish();
+  check("split step keeps every pixel across the seam", canvas.image(totals.top, totals.bottom) == page.px);
+
+  MemoryCanvas stillCanvas(page.w);
+  ScrollTracker still(stillCanvas);
+  still.addFrame(before.view());
+  check("sent notches alone cannot move the page",
+        still.addFrame(before.view(), {true, 17, 10, 80, 3}).status == TrackStatus::NoMovement);
+}
+
+// #2649: a half-screen jump leaves only a few changing columns, but
+// they span the page and every row of the overlap agrees.
+void testBoxedSnap() {
+  const Buf page = numberedRows(28, 1200);
+  const Buf before = cropFrame(page, 0, 800);
+  const Buf after = cropFrame(page, 400, 800);
+  const TrackerHint wheel{true, 272, 143, 64, 5};
+  const auto track = [&](const Buf& a, const Buf& b, TrackerHint hint) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(a.view());
+    const auto r = tracker.addFrame(b.view(), hint);
+    const auto totals = tracker.finish();
+    if (r.position == 400)
+      check("half-screen seam keeps all rows", canvas.image(totals.top, totals.bottom) == page.px);
+    return r.position;
+  };
+  check("wheel jump spans both sides", track(before, after, wheel) == 400);
+  check("stationary ruler stays put", track(before, before, wheel) == 0);
+  check("off-hint box stays put", track(before, after, {true, 80, 32}) == 0);
+  Buf repeated = after;
+  std::memcpy(repeated.px.data() + 720 * page.w * 4, before.px.data(), 80 * page.w * 4);
+  check("second overlap stays put", track(before, repeated, wheel) == 0);
+  for (int x : {0, 316}) {
+    Buf a = before, b = after;
+    for (Buf* frame : {&a, &b})
+      std::memset(frame->px.data() + 4 * (100 * page.w + x), 0, 32);
+    check("fixed detail stays put", track(a, b, wheel) == 0);
+  }
+
+  // Only the middle pane scrolls. Even margins repeating at the
+  // wheel distance agree perfectly across the overlap.
+  for (bool plain : {false, true}) {
+    Buf a = before, b = after;
+    for (int y = 0; y < 800; ++y) {
+      auto* row = a.px.data() + y * page.w * 4;
+      auto* next = b.px.data() + y * page.w * 4;
+      if (plain) {
+        // Both edge bands of this half-width pane reach the outer
+        // quarters of the voting area.
+        std::memmove(row + 320 * 4, row + 600 * 4, 640 * 4);
+        std::memmove(next + 320 * 4, next + 600 * 4, 640 * 4);
+      }
+      const int side = plain ? 320 : 400;
+      for (int x : {0, page.w - side}) {
+        std::memset(row + x * 4, plain || y % 40 < 20 ? 240 : 40, side * 4);
+        std::memcpy(next + x * 4, row + x * 4, side * 4);
+      }
+    }
+    check("inner pane stays put", track(a, b, wheel) == 0);
+  }
+}
+
+enum class Split { None, Whole, Partial, Reverse, Takeover };
+
+void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split::None) {
   using namespace putgd::record;
   struct Page : RunInjector, RunFrames, RunClock, SessionCanvas {
     Buf page = numberedRows();
@@ -242,6 +318,8 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false) {
     int64_t time = 0, sentAt = 0;
     bool delayed = false, approaching = false;
     bool uncertain = false;
+    Split split = Split::None;
+    int part = 0;
     int offset = 0;
     bool scroll(int n) override {
       ++steps;
@@ -266,6 +344,13 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false) {
         return freshFrame(0);
       }
       if (delayed && steps == 2 && time - sentAt < 120) return {};
+      if (split != Split::None && steps == 2) {
+        if (part == 3) return {};
+        ++part;
+        if (part == 1) offset = 160;
+        if (part == 2) offset = split == Split::Partial ? 213 : split == Split::Reverse ? 80 : 400;
+        return freshFrame(0);
+      }
       if (steps > 2 || steps == delivered) return {};
       delivered = steps;
       return freshFrame(0);
@@ -284,6 +369,8 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false) {
     void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
   } page;
   page.uncertain = uncertainEnd;
+  page.split = split;
+  if (split != Split::None) page.page = makePage(page.page.w, 1200);
   if (clamped) {
     page.delayed = true;
     page.page = numberedRows(70, 1200, 9);
@@ -294,10 +381,19 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false) {
   std::atomic<bool> stop{false}, discard{false};
   SessionOptions opts;
   opts.autoScroll = true;
-  opts.maxNotches = clamped ? 4 : 1;
+  opts.maxNotches = clamped || split != Split::None ? 4 : 1;
   opts.pointer = clamped;
-  bool early = false;
+  bool early = false, remainder = false, cleared = false;
+  opts.paused = [&] { return split == Split::Takeover && page.part >= 1; };
   opts.onFrame = [&](const TrackResult& r, const TrackerHint& hint, int64_t) {
+    if (page.part == 2) {
+      const bool evidence = split == Split::Takeover ? !hint.known : hint.notchPixels == 80 && hint.sentNotches == 3;
+      remainder = r.status == TrackStatus::Placed && r.position == page.offset && evidence;
+    }
+    if (page.part == 3) {
+      cleared = hint.sentNotches == 0;
+      stop = true;
+    }
     if (clamped && page.steps == 2 && r.offset == 240)
       early = hint.notchPixels == 80 && hint.sentNotches == 4 && r.expected == 0;
   };
@@ -307,6 +403,11 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false) {
   };
   ScrollSession session(page, page, page, page, opts);
   const auto end = session.run(stop, discard);
+  if (split != Split::None) {
+    check("split step accounts only for observed notches", remainder && cleared && page.steps == 2);
+    check("pointer takeover stops auto-scroll", (session.stats().handBacks != 0) == (split == Split::Takeover));
+    return;
+  }
   check("both snap steps placed", session.tracker().height() == page.page.h);
   if (clamped) check("frame in the step gap received the sent step", early);
   if (uncertainEnd) {
@@ -342,6 +443,10 @@ int main() {
   testInvalidInputsAndHeightCap();
   testHintedSnap();
   testClampedSnap();
+  testSplitSnap();
+  testBoxedSnap();
+  for (Split split : {Split::Whole, Split::Partial, Split::Reverse, Split::Takeover})
+    testSnapScroll(false, false, split);
   testSnapScroll(false);
   testSnapScroll(true);
   testSnapScroll(false, true);

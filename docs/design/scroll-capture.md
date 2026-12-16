@@ -466,13 +466,16 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   even when the hint predicts movement. The usual checks against the image still apply.
   A tie between longer moves can also leave the actual step out of the vote. On the
   repeating ruler, +257 and +261 tied in their moving tiles while the page moved +240
-  ([#2638](https://github.com/patrick-hudson/put.gd-desktop/issues/2638)). In this case
-  the same check can resolve the tie only for a forward move. It must fit the wheel's
+  ([#2638](https://github.com/patrick-hudson/put.gd-desktop/issues/2638)). A single
+  longer move can also win on those tiles with less than 90% cell agreement
+  ([#2644](https://github.com/patrick-hudson/put.gd-desktop/issues/2644)).
+  Only a forward move can replace that weak match or resolve the tie. It must fit the wheel's
   timing estimate or arrive ahead of it by snapping to a whole number of measured
   notches. For a snap, the measured pixels per notch must be an integer, and the
-  last successful wheel send must cover at least that many notches with no movement
-  placed since. A planned step does not count. For example, the +240 frame arrived
-  while the estimate was still +64, after four 80 px notches and before the next send.
+  last successful wheel send must still have enough unaccounted notches. A planned
+  step does not count. If four 80 px notches arrive in two frames, placing the first
+  +80 leaves three notches to explain a +240 jump. A reversal or a movement that
+  is not a whole number of notches clears the balance.
   Every accepted move must go farther forward. The tracker leaves out the side margins
   and cells covered by the capture bar in either frame, both when comparing the overlap
   and when checking for repeats. In the remaining columns every cell mean and sampled
@@ -481,6 +484,18 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   the candidates. The new frame's first 16 rows of cell means must occur only at
   the proposed offset in the reference. The reference's first 16 rows of cell means
   must be absent from the new frame.
+- A page of repeating rows can look like a scrolling pane inside a stationary
+  page. On Fedora GNOME the tracker found a 400 px jump but discarded it because
+  so few columns changed ([#2649](https://github.com/patrick-hudson/put.gd-desktop/issues/2649)).
+  Auto-scroll keeps such a match only for a forward move with at least half a
+  frame of overlap and perfect cell and band scores. The leftmost and rightmost
+  moving tiles must be at least three quarters of the voting area apart. The same
+  wheel, competing match and repeat checks apply as for a weak winner above.
+  Cell means and sampled colours must also match in the side margins.
+  A fixed detail there can rule out the jump, but the margins cannot break
+  a tie. A narrow pane between blank or repeating margins fails the width
+  check. A wide pane with plain margins can look identical to a full page
+  scrolling between the same margins.
 - When the expected offset breaks a tie and the pick agrees in less than 90% of the whole overlap (`wholeCells`, `kWholeShare`), the tracker may switch to another match. It does so only when exactly one other accepted match scores within `tieCells` of the pick or better, moves a nonzero, shorter distance in the same direction, and agrees in at least 90% of the whole overlap. Otherwise the pick goes on through the usual checks. At the page's end the page moves less than the step: the true +2 and a look-alike at +28 tied in their own cells, the hint chose +28 (0.47 of the whole overlap against 1.00), and the image got 26 rows too many. The switch goes only to a shorter move because a longer move leaves fewer rows to compare, and a few repeated rows can agree even at the wrong offset: on a repeating page with a panel over the true overlap, a move one period longer agreed in all of its rows ([#1999](https://github.com/patrick-hudson/put.gd-desktop/issues/1999)).
 - After skipped frames, without a hint, a pair match is rejected if the frame or its reference repeats itself about as well as the pair matches (`selfRepeat`, within `kRepeatMargin` of 0.05). If the image lookup cannot find the place either, the frame is skipped, the tracker is lost under the rule above and the bar asks to scroll back; repeated rows alone do not prove the place (#1556).
 - With no hint, no skipped frames in a row and a placed move before it, a pair match that turns back against that move by more than half the frame's height loses to another accepted match that goes on the way the page went. The other match must reach `recoverCells`, score no more than `recoverTie` below the turn back, move at least as many tiles, and share at least half the moving columns of whichever match has fewer. A turn back that passes the whole-overlap check (`wholeAgrees`) stays where it is. For example, a person flicking back hard after a pause is placed where the page went. On GitHub's pull request page with frames dropped, the turn back was a look-alike one table away, and taking it left every later frame a table short ([#1797](https://github.com/patrick-hudson/put.gd-desktop/issues/1797)).

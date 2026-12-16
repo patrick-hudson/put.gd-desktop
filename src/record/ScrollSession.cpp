@@ -547,7 +547,12 @@ void ScrollSession::account(const TrackResult& r, int64_t t) {
             }
             resetChain();
             if (d != 0) {
-                unplacedNotches_ = 0;
+                // A single wheel send can be drawn in several frames. Keep
+                // only the unaccounted whole notches of that same send.
+                if (d > 0 && notchPixels_ > 0 && d % notchPixels_ == 0 && d / notchPixels_ < unplacedNotches_)
+                    unplacedNotches_ -= int(d / notchPixels_);
+                else
+                    unplacedNotches_ = 0;
                 movedYet_ = true;
                 lastActivity_ = t;
                 if (auto_) ++stats_.movedByPutgd;
@@ -814,7 +819,7 @@ bool ScrollSession::visit(int notches) {
     if (!injected(injector_.scroll(notches))) return cutShort();
     // A late frame can arrive during the next pointer approach, before
     // that visit sends anything. Remember only the last successful send,
-    // at the distance measured then, until a movement accounts for it.
+    // at the distance measured then, less any notches already placed.
     unplacedNotches_ = notches;
     notchPixels_ = stats_.pxPerNotch > 0 && stats_.pxPerNotch <= INT_MAX ? int(stats_.pxPerNotch) : 0;
     if (notchPixels_ != stats_.pxPerNotch) notchPixels_ = 0;
