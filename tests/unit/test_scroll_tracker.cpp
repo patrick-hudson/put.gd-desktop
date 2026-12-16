@@ -365,6 +365,36 @@ void testPaneMargins() {
   }
 }
 
+// The plain gutter next to a stationary control is not enough to
+// veto a move, even with a weak score or a thin tip on the control.
+void testPaneGutters() {
+  for (bool inset : {false, true}) {
+    const Buf page = inset ? numberedRows(28, 880) : makePage(1280, 880);
+    const int left = inset ? 56 : 488, width = inset ? 640 : 320;
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    for (int y : {0, 80}) {
+      Buf frame = cropFrame(page, y, 800);
+      for (int r = 0; r < frame.h; ++r) {
+        auto* row = frame.px.data() + r * page.w * 4;
+        std::memmove(row + left * 4, row + (page.w - width) * 4, width * 4);
+        std::memset(row, 240, left * 4);
+        std::memset(row + (left + width) * 4, 240, (page.w - left - width) * 4);
+        if (inset) {
+          if (r >= 100 && r < 180) std::memset(row + 16 * 4, 40, 40 * 4);
+          if (r >= 136 && r < 144) std::memset(row + 8 * 4, 40, 8 * 4);
+        } else {
+          std::memset(row, r % 3 == 0 ? 240 : 40, (left - 8) * 4);
+          // A strip in the page changed independently of the scroll.
+          if (y) std::memset(row + (left + width - 80) * 4, r % 6 < 3 ? 200 : 60, 32 * 4);
+        }
+      }
+      const auto jump = tracker.addFrame(frame.view(), {true, 80, 40, 80, 1});
+      check("gutter beside fixed control permits scrolling", jump.position == y);
+    }
+  }
+}
+
 enum class Split { None, Whole, Partial, Reverse, Takeover };
 
 void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split::None) {
@@ -504,6 +534,7 @@ int main() {
   testSplitSnap();
   testBoxedSnap();
   testPaneMargins();
+  testPaneGutters();
   for (Split split : {Split::Whole, Split::Partial, Split::Reverse, Split::Takeover})
     testSnapScroll(false, false, split);
   testSnapScroll(false);
