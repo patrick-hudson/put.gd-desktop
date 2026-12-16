@@ -28,6 +28,16 @@ public:
     bool firstPlacement() { return pending_.exchange(false); }
 };
 
+// Hyprland cursorpos has no event timestamp. Only compare a sample taken
+// entirely between two completed placements in the same auto-scroll run.
+struct ScrollPointerSample {
+    std::uint64_t sequence;
+    double x, y;
+    bool taken(std::uint64_t current, double cursorX, double cursorY, double tolerance) const {
+        return sequence == current && std::hypot(cursorX - x, cursorY - y) > tolerance;
+    }
+};
+
 // GNOME Shell timestamps observations before they travel through the resident
 // to the helper. Match only the target in effect then, even if the worker has
 // already returned to rest or started another visit (#2635).

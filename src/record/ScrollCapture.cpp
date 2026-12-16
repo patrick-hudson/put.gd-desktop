@@ -6,6 +6,8 @@
 #include "ScrollSpool.h"
 #include "X11ScrollInjector.h"
 #include "X11Targets.h"
+#include "platform/NativeSession.h"
+#include "platform/hyprland/HyprlandIpc.h"
 #ifdef PUTGD_RECORD_KDE_SCREENCAST
 #include "KdeFakeInput.h"
 #endif
@@ -349,6 +351,7 @@ void ScrollCapture::removeFiles() {
     QFile::remove(staging_ + "/scroll.png");
 }
 void ScrollCapture::release() {
+    hyprlandPointer_.reset();
     heartbeat_.stop();
     escape_.stop();
     tap_.stop();
@@ -913,6 +916,7 @@ void ScrollCapture::prepareAuto() {
 void ScrollCapture::raiseAutoSurfaces() {
     if (!job_ || state_ != State::Capturing) return;
     if (!restWindow_) placeRest();
+    if (!hyprlandPointer_ && frames_ == "image-copy" && hyprlandCoreSessionEnvironment()) watchHyprlandPointer();
     // GNOME: the Shell watches the pointer everywhere for the length of the
     // auto-scroll (the bar's window sees it only on the bar, #1531).
     if (job_->shellPointer && !shellWatchOn_) {
@@ -941,6 +945,7 @@ void ScrollCapture::raiseAutoSurfaces() {
     }
 }
 void ScrollCapture::dropAutoSurfaces() {
+    hyprlandPointer_.reset();
     if (shellWatchOn_) {
         shellWatchOn_ = false;
         emit event(QJsonObject{{"event", "pointerWatch"}, {"on", false}});
@@ -1183,6 +1188,41 @@ void ScrollCapture::shellPointerSeen(QPointF global, quint64 stamp) {
     // job_->rest is the main thread's own (written here, under restMutex for the worker).
     if (job_->rest && QLineF(global, QPointF(*job_->rest)).length() <= restTolerance) return;
     pointerSeen(true, global - QPointF(screen_.topLeft()), stamp);
+}
+
+// Hyprland can leave both the bar and the watch without motion events
+// (#1554). Ask the compositor asynchronously, one request at a time. An
+// untimed position can hand control back, never move the pointer.
+void ScrollCapture::watchHyprlandPointer() {
+    hyprlandPointer_ = std::make_unique<HyprlandIpc>();
+    auto* timer = new QTimer(hyprlandPointer_.get());
+    timer->setSingleShot(true);
+    timer->setInterval(32);
+    connect(timer, &QTimer::timeout, this, [this, timer] {
+        if (!job_ || job_->stop.load()) return;
+        const auto sent = job_->gate.lastSent();
+        if (!autoOn_ || job_->gate.paused.load() || sent.inFlight || sent.seq <= watchSeqBase_) {
+            timer->start();
+            return;
+        }
+        const ScrollPointerSample sample{sent.seq, sent.at.x(), sent.at.y()};
+        hyprlandPointer_->json("j/cursorpos", [this, timer, sample](QJsonDocument doc, Error error) {
+            timer->start();
+            if (error || !job_ || !autoOn_ || job_->stop.load() || sample.sequence <= watchSeqBase_) return;
+            const auto pos = doc.object();
+            if (!pos["x"].isDouble() || !pos["y"].isDouble()) return;
+            auto& gate = job_->gate;
+            if (!sample.taken(gate.seq.load(), pos["x"].toDouble(), pos["y"].toDouble(), restTolerance)) return;
+            {
+                std::lock_guard send(gate.sendMutex);
+                if (!gate.armed.load() || gate.paused.load() || gate.seq.load() != sample.sequence) return;
+                gate.paused.store(true);
+            }
+            debugLog(QStringLiteral("scroll: Hyprland reported pointer motion outside the last placement"));
+            pause(QStringLiteral("pointer"));
+        });
+    });
+    timer->start();
 }
 
 void ScrollCapture::showWatch(const QList<QPointF>& holes) {

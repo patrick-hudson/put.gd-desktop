@@ -532,6 +532,15 @@ int main() {
     check("second resume", run.firstPlacement() && !run.pending());
   }
   {
+    // #1554: the bar never reported arrival. Only an uninterrupted sample
+    // away from the last completed move establishes takeover.
+    const putgd::record::ScrollPointerSample rest{7, 256, 166};
+    check("rest rounding", !rest.taken(7, 260, 166, 4));
+    check("hand without surface focus", rest.taken(7, 261, 166, 4));
+    check("sample crossed visit", !rest.taken(8, 960, 473, 4));
+    check("sample crossed return", !rest.taken(9, 261, 166, 4));
+  }
+  {
     // #2635: two delayed Shell reports on Fedora 44, received after rest.
     putgd::record::ScrollPointerHistory history;
     history.sent(159143, 176, 783);
