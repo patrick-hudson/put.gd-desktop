@@ -572,17 +572,19 @@ def quiet(interval=180):
     session = 'archive-'+uuid.uuid4().hex
     stop = threading.Event()
     lost = threading.Event()
+    renewing = threading.Lock()
     def renew():
-        try:
-            require(not lost.is_set() and not lease.extend(session, 45)['wasExpired'])
-        except Exception:
-            raise SystemExit('Quiet lease lost') from None
+        with renewing:
+            try:
+                require(not lost.is_set() and not lease.extend(session, 45)['wasExpired'])
+            except Exception:
+                lost.set()
+                raise SystemExit('Quiet lease lost') from None
     def beat():
         while not stop.wait(interval):
             try:
                 renew()
-            except (Exception, SystemExit):
-                lost.set()
+            except SystemExit:
                 return
     thread = threading.Thread(target=beat, daemon=True)
     # The renewal thread inherits the mask. Only the main thread runs
