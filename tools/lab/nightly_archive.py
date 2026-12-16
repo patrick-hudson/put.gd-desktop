@@ -3,6 +3,7 @@
 import argparse
 import base64
 import contextlib
+import contextvars
 import fcntl
 import hashlib
 import io
@@ -85,6 +86,15 @@ def sync(path):
         os.close(fd)
 
 
+# Only foreground mutations use this context. The renewal thread reports
+# failure through the lease's event, including during long network reads.
+lease_check = contextvars.ContextVar('lease_check', default=lambda: None)
+
+
+def check_lease():
+    lease_check.get()()
+
+
 def install(path, stream, checksum, mode=0o600, mtime=None):
     directory(path.parent)
     with tempfile.NamedTemporaryFile(dir=path.parent) as tmp:
@@ -96,6 +106,7 @@ def install(path, stream, checksum, mode=0o600, mtime=None):
         if mtime is not None:
             os.utime(tmp.fileno(), ns=(mtime, mtime))
         os.fsync(tmp.fileno())
+        check_lease()
         os.link(tmp.name, path)
     sync(path.parent)
 
@@ -132,6 +143,7 @@ class Store:
         from botocore.exceptions import ClientError
         version = None
         try:
+            check_lease()
             response = self.client.put_object(Bucket=self.bucket, Key=key, Body=source, IfNoneMatch='*',
                 ServerSideEncryption='AES256', ChecksumSHA256=base64.b64encode(bytes.fromhex(checksum)).decode())
             version = response['VersionId']
@@ -432,6 +444,8 @@ def expire(index, run, folder, files, store, legacy, guard):
         unused([path])
         require(fingerprint(path) == original[path.name], 'changed')
         saved += path.stat().st_blocks*512
+        check_lease()
+        require(fingerprint(path) == original[path.name], 'changed')
         path.unlink()
         sync(path.parent)
     commit(receipt, dict(files=files, completed=time.time()))
@@ -480,12 +494,15 @@ def process(run, config, policy_path, index, store, action, legacy, heartbeat):
             for name, meta in files.items():
                 if not os.path.lexists(folder/name):
                     with (staged/name).open('rb') as stream:
+                        heartbeat()
                         install(folder/name, stream, meta['sha256'], meta['mode'], meta['mtime'])
             if tmp is not None:
                 tmp.flush()
                 os.fsync(tmp.fileno())
+                heartbeat()
                 os.link(tmp.name, target)
                 sync(run)
+        heartbeat()
         return dict(status='restored')
     seal = publication(run)
     historical = policy['history'].get(run.name)
@@ -550,10 +567,9 @@ def process(run, config, policy_path, index, store, action, legacy, heartbeat):
 
 
 @contextlib.contextmanager
-def quiet():
+def quiet(interval=180):
     lease = desktop_lock.Desktop(Path(desktop_lock.LOCK_DIR).expanduser(), 'd69', resource='quiet')
     session = 'archive-'+uuid.uuid4().hex
-    lease.acquire('nightly-archive', session, 'verified nightly retention', 45)
     stop = threading.Event()
     lost = threading.Event()
     def renew():
@@ -562,20 +578,37 @@ def quiet():
         except Exception:
             raise SystemExit('Quiet lease lost') from None
     def beat():
-        while not stop.wait(180):
+        while not stop.wait(interval):
             try:
                 renew()
             except (Exception, SystemExit):
                 lost.set()
                 return
     thread = threading.Thread(target=beat, daemon=True)
-    thread.start()
+    # The renewal thread inherits the mask. Only the main thread runs
+    # shutdown handlers, after acquisition and before release.
+    mask = {signal.SIGTERM, signal.SIGINT}
+    previous = signal.pthread_sigmask(signal.SIG_BLOCK, mask)
+    acquired = False
+    token = lease_check.set(renew)
     try:
+        lease.acquire('nightly-archive', session, 'verified nightly retention', 45)
+        acquired = True
+        thread.start()
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
         yield renew
+        renew()
     finally:
-        stop.set()
-        thread.join()
-        lease.release(session)
+        signal.pthread_sigmask(signal.SIG_BLOCK, mask)
+        try:
+            stop.set()
+            if thread.ident is not None:
+                thread.join()
+            if acquired:
+                lease.release(session)
+        finally:
+            lease_check.reset(token)
+            signal.pthread_sigmask(signal.SIG_SETMASK, previous)
 
 
 def terminate(*_):
@@ -605,6 +638,7 @@ def main():
         if args.action != 'plan':
             heartbeat = stack.enter_context(quiet())
             store = Store(private)
+            heartbeat()
             index.mkdir(mode=0o700, exist_ok=True)
             sync(state)
         if os.path.lexists(index):
@@ -618,6 +652,7 @@ def main():
                 code = str(error) if isinstance(error, Retained) else type(error).__name__
                 report = dict(status='keep', reason=code)
                 failed |= args.action.startswith('restore') or code not in ('recent', 'held', 'cleanup', 'baseline', 'newer', 'transfer', 'incomplete', 'distribution')
+            heartbeat()
             print(json.dumps(dict(run=run.name, **report)), flush=True)
     return int(failed)
 
