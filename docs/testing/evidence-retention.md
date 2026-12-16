@@ -254,10 +254,13 @@ A normal service stop unwinds the lease. A force-kill or power loss can
 leave it behind. The job refuses to take over even an expired lease. Check
 the service status, journal and running archive processes on the controller.
 From the workstation inspect the holder with
-`python3 tools/lab/desktop_lock.py status HOST --resource quiet --check`.
+`python3 tools/lab/desktop_lock.py status HOST --resource quiet`.
 Follow [Stale locks](../lab/remote-builders.md#stale-locks). Notify the
 holder and coordinator and allow at least ten minutes for a reply. The
-coordinator must recheck the exact session and rule out a live job before
-using `python3 tools/lab/desktop_lock.py break HOST --resource quiet --session ID --reason TEXT`.
+coordinator must rule out a live job and confirm the same stale or expired
+`nightly-archive` holder and `archive-<hex>` session immediately before running
+`python3 tools/lab/desktop_lock.py break HOST --resource quiet --session YOUR_SESSION --reason TEXT`.
+Use the coordinator’s own session for `YOUR_SESSION`. The tool records it as
+`brokenBy`. The tool checks staleness or expiry without matching a holder ID.
 Leave live or ambiguous leases untouched. Preserve the break receipt,
 staging files and index, then run the plan again before retrying.
