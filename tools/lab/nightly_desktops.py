@@ -2076,7 +2076,7 @@ def infrastructure_reason(error):
     return reason
 
 
-def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None, controller=None):
+def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None, controller=None, delivered=None):
     """One foreground worker process per host, including d69 itself."""
     started = time.monotonic()
     started_at = dt.datetime.now(dt.timezone.utc).isoformat()
@@ -2107,6 +2107,8 @@ def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None,
             selected = inputs+'/artifacts'
         else:
             selected = str(artifacts)
+        if delivered is not None:
+            delivered.set()
         args = ['nice','-n','10','python3',root+'/tools/lab/nightly_desktops.py', '--worker',host,
                 '--config',builder['config'], '--artifacts',selected, '--output',output,
                 *[a for r in builder.get('rows', []) for a in ('--row', r['name'])], tag]
@@ -2171,8 +2173,10 @@ def selected_rows(host, builder, reported, missing_reason, out):
 
 def run_hosts(builders, tag, artifacts, out, result, dispatch=run_host, *, local_workers=None):
     archive = out/'inputs.tar'
-    with tarfile.open(archive, 'w') as stream:
+    with tarfile.open(archive, 'x') as stream:
         stream.add(artifacts, arcname='artifacts')
+    original = archive.lstat()
+    delivered = {host: threading.Event() for host in builders}
     from tools.lab.desktop_lock import process_start
     controller = dict(pid=os.getpid(), start=process_start(os.getpid()),
                       ssh=[b['ssh'] for host, b in builders.items() if host != 'd69' and b.get('ssh')])
@@ -2181,7 +2185,8 @@ def run_hosts(builders, tag, artifacts, out, result, dispatch=run_host, *, local
         kwargs = dict(controller=controller)
         if local_workers is not None:
             kwargs['local_workers'] = local_workers
-        futures = {pool.submit(dispatch, host, builder, tag, artifacts, archive, out, **kwargs):host
+        futures = {pool.submit(dispatch, host, builder, tag, artifacts, archive, out, **kwargs,
+                               **(dict(delivered=delivered[host]) if dispatch is run_host else {})):host
                    for host,builder in builders.items()}
         for future in as_completed(futures):
             host = futures[future]
@@ -2189,6 +2194,12 @@ def run_hosts(builders, tag, artifacts, out, result, dispatch=run_host, *, local
             result['desktops'] = [row for name in builders for row in by_host.get(name, [])]
             save(out/'results.json', result)
             print(json.dumps(dict(host=host, completed=True, seconds=by_host[host][0].get('totalSeconds'))),flush=True)
+    # Only the foreground transfer reads the tar. A failed test still has its
+    # unpacked controller artifacts and evidence. An uncertain transfer keeps both.
+    if TAG.fullmatch(tag) and result.get('stableDraft') is False and all(e.is_set() for e in delivered.values()):
+        current = archive.lstat()
+        if current == original and current.st_ctime_ns == original.st_ctime_ns and current.st_nlink == 1:
+            archive.unlink()
     return result
 
 
@@ -2271,6 +2282,9 @@ def controller(args, config, *, local_workers=None):
         if not stable_draft and not args.desktops and result['eligibleDesktops'] >= 3:
             save(done,dict(schemaVersion=2,eligibleDesktops=result['eligibleDesktops'],
                            issueUrl=result['issueUrl'],results=str(out/'results.json')))
+        if not stable_draft and result['build'] != 'unverified':
+            save(out/'published.json', dict(resultsSha256=digest(out/'results.json'),
+                                            identitySha256=digest(artifacts/'identity.json')))
         print(str(out/'results.md') if stable_draft else result['issueUrl'])
 
 def main():
