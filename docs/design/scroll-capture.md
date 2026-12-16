@@ -462,7 +462,8 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   decision is unambiguous, the tracker can recover a single candidate with at least
   16 rows of evidence and at least half a frame of overlap. Its cells, bands and whole
   overlap must all agree within tolerance, and fewer than 99% of the textured cells
-  may agree in place. The usual checks against the image still apply.
+  may agree in place. This includes the 97–99% range where a frame can look still
+  even when the hint predicts movement. The usual checks against the image still apply.
 - When the expected offset breaks a tie and the pick agrees in less than 90% of the whole overlap (`wholeCells`, `kWholeShare`), the tracker may switch to another match. It does so only when exactly one other accepted match scores within `tieCells` of the pick or better, moves a nonzero, shorter distance in the same direction, and agrees in at least 90% of the whole overlap. Otherwise the pick goes on through the usual checks. At the page's end the page moves less than the step: the true +2 and a look-alike at +28 tied in their own cells, the hint chose +28 (0.47 of the whole overlap against 1.00), and the image got 26 rows too many. The switch goes only to a shorter move because a longer move leaves fewer rows to compare, and a few repeated rows can agree even at the wrong offset: on a repeating page with a panel over the true overlap, a move one period longer agreed in all of its rows ([#1999](https://github.com/patrick-hudson/put.gd-desktop/issues/1999)).
 - After skipped frames, without a hint, a pair match is rejected if the frame or its reference repeats itself about as well as the pair matches (`selfRepeat`, within `kRepeatMargin` of 0.05). If the image lookup cannot find the place either, the frame is skipped, the tracker is lost under the rule above and the bar asks to scroll back; repeated rows alone do not prove the place (#1556).
 - With no hint, no skipped frames in a row and a placed move before it, a pair match that turns back against that move by more than half the frame's height loses to another accepted match that goes on the way the page went. The other match must reach `recoverCells`, score no more than `recoverTie` below the turn back, move at least as many tiles, and share at least half the moving columns of whichever match has fewer. A turn back that passes the whole-overlap check (`wholeAgrees`) stays where it is. For example, a person flicking back hard after a pause is placed where the page went. On GitHub's pull request page with frames dropped, the turn back was a look-alike one table away, and taking it left every later frame a table short ([#1797](https://github.com/patrick-hudson/put.gd-desktop/issues/1797)).
@@ -616,8 +617,10 @@ restarting the stream arrived 33 to 56 seconds later and showed a different posi
 
 The tracker can also return `NoMovement` while keeping the previous reference and
 wheel hints (`hintsKept`). It could not establish where the new picture belongs.
-On a nonblank final frame that result hands the wheel back with `pausedBy: lost`
+On a nonblank final frame that result hands the wheel back with `pausedBy: no_movement`
 and leaves `reachedEnd` false. The user can continue scrolling, finish or cancel.
+When the fresh frame proves the nonblank page stayed still after both centre steps,
+auto-scroll finishes the capture with `reachedEnd` true.
 A blank stretch still follows the [blank-page rule](#known-limits). On the GTK 4
 ruler in #2626, treating the uncertain result as proof of the end saved only 30 of
 100 rows even though the screen already showed rows 18–37, numbered from zero.
