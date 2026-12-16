@@ -38,8 +38,8 @@ date is the day it was published.
 - The sensitive-text check no longer treats letter-prefixed order IDs and CSV cells as phone numbers. ([#2184](https://github.com/patrick-hudson/put.gd-desktop/pull/2184))
 - Encrypted links and albums are withheld over plain HTTP. Unsupported encrypted captures stop before the screen is captured. ([#2438](https://github.com/patrick-hudson/put.gd-desktop/pull/2438)) ([#2469](https://github.com/patrick-hudson/put.gd-desktop/pull/2469))
 - A lost reply after a request reaches put.gd leaves its outcome marked unknown. ([#2201](https://github.com/patrick-hudson/put.gd-desktop/pull/2201))
-- Copied links survive quitting put.gd on Hyprland when clipboard ownership changes during shutdown. ([#2229](https://github.com/patrick-hudson/put.gd-desktop/pull/2229))
-- Keyboard navigation in History skips hidden controls. ([#2249](https://github.com/patrick-hudson/put.gd-desktop/pull/2249))
+- On Hyprland, copied links survive quitting put.gd even when the clipboard keeper starts before put.gd releases the clipboard. ([#2229](https://github.com/patrick-hudson/put.gd-desktop/pull/2229))
+- Pressing Tab in History skips invisible focus stops. ([#2249](https://github.com/patrick-hudson/put.gd-desktop/pull/2249))
 - AppImage installations and signed update feeds keep working after the repository move. ([#2555](https://github.com/patrick-hudson/put.gd-desktop/pull/2555)) ([#2560](https://github.com/patrick-hudson/put.gd-desktop/pull/2560))
 - The AppImage includes two bounds checks for GStreamer’s H.265 parser. ([#2599](https://github.com/patrick-hudson/put.gd-desktop/pull/2599))
 
