@@ -5083,10 +5083,47 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
     return whole;
   };
+  // #2638: two longer moves can tie on a few moving columns while the
+  // true, clamped step lost the area vote. Only displace such a tie if
+  // every competing move fails the whole overlap and the shorter step
+  // matches even plain cells in the voting columns, without any tolerance.
+  const auto resolvesTie = [&](int d) {
+    if (d <= 0) return false;
+    // A discrete jump can arrive ahead of the animation estimate. Require
+    // an exact number of measured notches, no more than actually sent.
+    const bool snap = expected >= 0 && d > expected && hint.notchPixels > 0 &&
+                      d % hint.notchPixels == 0 && d / hint.notchPixels <= hint.sentNotches;
+    if (!snap && std::abs(d - expected) > uncertainty) return false;
+    for (const Candidate& other : cands) {
+      if (other.d == d) continue;
+      if ((other.accepted && other.d <= d) || wholeCells(cur, ref, other.d) >= kWholeShare) return false;
+    }
+    const auto matches = [&](int y, int refY, int rows, bool colours) {
+      for (int i = 0; i < rows; ++i) {
+        const size_t a = size_t((y + i) / opts_.blockRows) * cells_;
+        const size_t b = size_t((refY + i) / opts_.blockRows) * cells_;
+        for (int c = cellLo_; c < cellHi_; ++c) {
+          if (excl_[a + c] || exclRef_[b + c]) continue;
+          if (cur.cellRow(y + i)[c] != ref.cellRow(refY + i)[c]) return false;
+          if (colours && cur.sampleRow(y + i)[c] != ref.sampleRow(refY + i)[c]) return false;
+        }
+      }
+      return true;
+    };
+    if (!matches(0, d, height_ - d, true)) return false;
+    // Check for repeats even at shifts the coarse search didn't retain.
+    // Any other exact overlap starts with one frame's first rows in the other.
+    const int rows = std::min(16, height_ - d);
+    for (int y = 0; y <= height_ - rows; ++y) {
+      if (y != d && matches(0, y, rows, false)) return false;
+      if (matches(y, 0, rows, false)) return false;
+    }
+    return true;
+  };
   bool wholeMove = false;
-  if (why != SkipReason::Ambiguous) {
+  if (why != SkipReason::Ambiguous || hinted) {
     const int whole = wholeRescue(stillish ? -1 : pick);
-    if (whole >= 0) {
+    if (whole >= 0 && (why != SkipReason::Ambiguous || resolvesTie(cands[size_t(whole)].d))) {
       pick = whole;
       why = SkipReason::None;
       wholeMove = true;
