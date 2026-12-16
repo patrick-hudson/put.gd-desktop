@@ -8,7 +8,7 @@ not a prediction of local savings.
 ## Run and recover
 
 Use the same controller checkout, private store, holds and lock procedures
-as [nightly package retention](evidence-retention.md#nightly-packages-and-desktop-results-2614).
+as [nightly package retention](evidence-retention.md).
 Install the matching `putgd-nightly-raw.service` and `.timer` user units
 only after integration and a checked plan. The timer schedules archive at
 06:00 UTC. Keep the controller's private `archive/references.json` mode 0600.
