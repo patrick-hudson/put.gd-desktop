@@ -203,10 +203,11 @@ run names. Each entry pins `resultsSha256` and `identitySha256` from the
 original results and artifacts identity. New publications write their own
 `published.json`. Never auto-enroll unrecognized directories.
 
-Use a private versioned bucket with public access blocked, encryption and
+Use a private versioned bucket in `us-west-2` with public access blocked,
+SSE-S3 encryption (`AES256`) and
 no expiration. Limit the controller identity to reads of current and pinned
-versions and conditional create-only encrypted writes under the archive
-prefix. Workers need no storage credentials. Check the controller's system
+versions and conditional create-only encrypted writes under `v1/`. The
+package job uses `v1/packages/` and `v1/manifests/`. Workers need no storage credentials. Check the controller's system
 Python has boto3 with conditional PUT support and that fuser is installed.
 Verify a synthetic round trip, the plan and an individual recovery before
 enabling the timer.
@@ -224,7 +225,12 @@ timer alone to pause future expiry.
 
 ### Recover an indexed transfer (#2613)
 
-Keep the original recovery directory and checksum files unchanged. If a
+Keep the original recovery directory and checksum files unchanged. The
+original `./restore` covers only the 38 transfers in the #2613 index. Use
+**restore-transfer** for any later retirement with an
+`archive-index/<RUN>.transfer` record. It also handles the original 38.
+
+For an original #2613 transfer, if a
 package is missing, run **restore** first. It verifies the pinned manifest
 and package bytes, fills missing package paths exclusively and verifies the
 original transfer digest where indexed. Then use the original recovery
