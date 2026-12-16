@@ -254,6 +254,52 @@ void testSplitSnap() {
         still.addFrame(before.view(), {true, 17, 10, 80, 3}).status == TrackStatus::NoMovement);
 }
 
+// #2649: a half-screen jump leaves only a few changing columns, but
+// they span the page and every row of the overlap agrees.
+void testBoxedSnap() {
+  const Buf page = numberedRows(28, 1200);
+  const Buf before = cropFrame(page, 0, 800);
+  const Buf after = cropFrame(page, 400, 800);
+  const TrackerHint wheel{true, 272, 143, 64, 5};
+  const auto track = [&](const Buf& a, const Buf& b, TrackerHint hint) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(a.view());
+    const auto r = tracker.addFrame(b.view(), hint);
+    const auto totals = tracker.finish();
+    if (r.position == 400)
+      check("half-screen seam keeps all rows", canvas.image(totals.top, totals.bottom) == page.px);
+    return r.position;
+  };
+  check("wheel jump spans both sides", track(before, after, wheel) == 400);
+  check("stationary ruler stays put", track(before, before, wheel) == 0);
+  check("off-hint box stays put", track(before, after, {true, 80, 32}) == 0);
+  Buf repeated = after;
+  std::memcpy(repeated.px.data() + 720 * page.w * 4, before.px.data(), 80 * page.w * 4);
+  check("second overlap stays put", track(before, repeated, wheel) == 0);
+  for (int x : {0, 316}) {
+    Buf a = before, b = after;
+    for (Buf* frame : {&a, &b})
+      std::memset(frame->px.data() + 4 * (100 * page.w + x), 0, 32);
+    check("fixed detail stays put", track(a, b, wheel) == 0);
+  }
+
+  // Only the middle pane scrolls. Even margins repeating at the
+  // wheel distance agree perfectly across the overlap.
+  for (bool plain : {false, true}) {
+    Buf a = before, b = after;
+    for (int y = 0; y < 800; ++y) {
+      auto* row = a.px.data() + y * page.w * 4;
+      auto* next = b.px.data() + y * page.w * 4;
+      for (int x : {0, 880}) {
+        std::memset(row + x * 4, plain || y % 40 < 20 ? 240 : 40, 400 * 4);
+        std::memcpy(next + x * 4, row + x * 4, 400 * 4);
+      }
+    }
+    check("inner pane stays put", track(a, b, wheel) == 0);
+  }
+}
+
 enum class Split { None, Whole, Partial, Reverse, Takeover };
 
 void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split::None) {
@@ -391,6 +437,7 @@ int main() {
   testHintedSnap();
   testClampedSnap();
   testSplitSnap();
+  testBoxedSnap();
   for (Split split : {Split::Whole, Split::Partial, Split::Reverse, Split::Takeover})
     testSnapScroll(false, false, split);
   testSnapScroll(false);

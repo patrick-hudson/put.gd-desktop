@@ -5089,7 +5089,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // Only displace a tie or a weak winner if every competing move fails
   // the whole overlap and the shorter step
   // matches even plain cells in the voting columns, without any tolerance.
-  const auto resolvesWeakMatches = [&](int d) {
+  const auto resolvesWeakMatches = [&](int d, bool includeMargins = false) {
     if (d <= 0) return false;
     // A discrete jump can arrive ahead of the animation estimate. Require
     // an exact number of measured notches, no more than actually sent.
@@ -5101,10 +5101,13 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       if ((other.accepted && other.d <= d) || wholeCells(cur, ref, other.d) >= kWholeShare) return false;
     }
     const auto matches = [&](int y, int refY, int rows, bool colours) {
+      // Margins may veto a boxed match, never break a repeat tie.
+      const bool fullWidth = includeMargins && colours;
+      const int lo = fullWidth ? 0 : cellLo_, hi = fullWidth ? cells_ : cellHi_;
       for (int i = 0; i < rows; ++i) {
         const size_t a = size_t((y + i) / opts_.blockRows) * cells_;
         const size_t b = size_t((refY + i) / opts_.blockRows) * cells_;
-        for (int c = cellLo_; c < cellHi_; ++c) {
+        for (int c = lo; c < hi; ++c) {
           if (excl_[a + c] || exclRef_[b + c]) continue;
           if (cur.cellRow(y + i)[c] != ref.cellRow(refY + i)[c]) return false;
           if (colours && cur.sampleRow(y + i)[c] != ref.sampleRow(refY + i)[c]) return false;
@@ -5195,8 +5198,27 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // page stood still around it, and disagrees where the box's move puts it;
   // a table of near-equal rows moved by two of them agrees.)
   if (pick >= 0 && !wholeMove && share >= opts_.stillFallback && boxed(cands[size_t(pick)]) && !wholeAgrees(cands[size_t(pick)].d) &&
-      cands[size_t(pick)].coverage < (share >= opts_.stillMostly ? opts_.stillCoverageMostly : opts_.stillCoverage))
-    return noMovement(true);
+      cands[size_t(pick)].coverage < (share >= opts_.stillMostly ? opts_.stillCoverageMostly : opts_.stillCoverage)) {
+    // A repeating page can look boxed even when the changing columns
+    // span the frame (#2649). Require movement in both outer quarters:
+    // a narrow pane between blank or repeating margins also matches
+    // exactly. Check the margins too, so a fixed detail vetoes the jump.
+    const Candidate& c = cands[size_t(pick)];
+    const auto spansPage = [&] {
+      const int bands = int(bandLo_.size()) - 1;
+      bool left = false, right = false;
+      for (size_t i = 0; i < c.moving.size(); ++i) {
+        if (c.moving[i] != 1) continue;
+        const int column = int(i % size_t(bands));
+        left |= column < bands / 4;
+        right |= column >= bands - bands / 4;
+      }
+      return left && right;
+    };
+    if (!hinted || c.d <= 0 || 2 * c.d > height_ || c.cells != 1.0 || c.bands != 1.0 ||
+        !spansPage() || !resolvesWeakMatches(c.d, true))
+      return noMovement(true);
+  }
   // The image's say on a place. Lenient while following (what changes in
   // place is taken as first seen); after skipped frames the frame must show
   // what the image holds there (recoverKeepShare): the page may be anywhere
