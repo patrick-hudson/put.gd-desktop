@@ -11,6 +11,38 @@ pull requests merged since the previous stable release, curated in its
 published, `promote.py --finalize vYY.MDD.N` names the section after it; the
 date is the day it was published.
 
+## [Unreleased]
+
+### Added
+
+- Copy a region to the clipboard without saving or uploading it. You can also open a scrolling capture directly in the image editor. ([#2185](https://github.com/patrick-hudson/put.gd-desktop/pull/2185)) ([#2190](https://github.com/patrick-hudson/put.gd-desktop/pull/2190))
+- Copy upload links as Markdown or HTML, or drag a History item into another app as a file or link. ([#2187](https://github.com/patrick-hudson/put.gd-desktop/pull/2187)) ([#2188](https://github.com/patrick-hudson/put.gd-desktop/pull/2188))
+- Share several items through one link. Arrange pictures, add captions and save a draft before sharing a plain or encrypted album. ([#2217](https://github.com/patrick-hudson/put.gd-desktop/pull/2217)) ([#2220](https://github.com/patrick-hudson/put.gd-desktop/pull/2220)) ([#2300](https://github.com/patrick-hudson/put.gd-desktop/pull/2300))
+- Upload to Google Cloud Storage, Google Drive, Dropbox, a self-hosted Uguu server, Catbox or Litterbox. ([#2340](https://github.com/patrick-hudson/put.gd-desktop/pull/2340)) ([#2347](https://github.com/patrick-hudson/put.gd-desktop/pull/2347)) ([#2363](https://github.com/patrick-hudson/put.gd-desktop/pull/2363)) ([#2395](https://github.com/patrick-hudson/put.gd-desktop/pull/2395)) ([#2399](https://github.com/patrick-hudson/put.gd-desktop/pull/2399))
+- Upload images to Imgur through your browser. This integration can stop working without notice. Choose another destination for files that an image host cannot accept. ([#2417](https://github.com/patrick-hudson/put.gd-desktop/pull/2417)) ([#2452](https://github.com/patrick-hudson/put.gd-desktop/pull/2452)) ([#2499](https://github.com/patrick-hudson/put.gd-desktop/pull/2499))
+- Draw on recordings and choose when each annotation appears. Overlapping drawings and covers have separate timeline lanes. Photos and videos can have different annotation defaults. ([#2549](https://github.com/patrick-hudson/put.gd-desktop/pull/2549)) ([#2544](https://github.com/patrick-hudson/put.gd-desktop/pull/2544)) ([#2571](https://github.com/patrick-hudson/put.gd-desktop/pull/2571))
+- Upload from the Folio file manager’s context menu. ([#2356](https://github.com/patrick-hudson/put.gd-desktop/pull/2356))
+
+### Changed
+
+- The redesigned desktop app uses a single layout, Silver. Choose the action on the main capture button and browse History with sharper previews. ([#2611](https://github.com/patrick-hudson/put.gd-desktop/pull/2611)) ([#2563](https://github.com/patrick-hudson/put.gd-desktop/pull/2563)) ([#2565](https://github.com/patrick-hudson/put.gd-desktop/pull/2565))
+- Text recognition now uses PaddleOCR by default. The bundled PP-OCRv6 Tiny model works offline from the first use. You can still choose Tesseract in Settings. ([#2605](https://github.com/patrick-hudson/put.gd-desktop/pull/2605))
+- Packaged builds send an anonymous daily version count by default. Turn it off under **Settings → General → Updates → Version count** or set `PUTGD_VERSION_COUNT=0`. ([#2505](https://github.com/patrick-hudson/put.gd-desktop/pull/2505))
+- The new folded P tray icon shows upload progress. Hotkeys are grouped by task. ([#2552](https://github.com/patrick-hudson/put.gd-desktop/pull/2552)) ([#2561](https://github.com/patrick-hudson/put.gd-desktop/pull/2561)) ([#2327](https://github.com/patrick-hudson/put.gd-desktop/pull/2327))
+- Recording review uses hardware video decoding when available and falls back to software. ([#2502](https://github.com/patrick-hudson/put.gd-desktop/pull/2502))
+- Uploads reuse connections to return links sooner. ([#2388](https://github.com/patrick-hudson/put.gd-desktop/pull/2388)) ([#2457](https://github.com/patrick-hudson/put.gd-desktop/pull/2457)) ([#2543](https://github.com/patrick-hudson/put.gd-desktop/pull/2543))
+
+### Fixed
+
+- Scrolling captures handle dark windows and snapping video feeds more reliably, with fewer repeated input bars and gaps. ([#2440](https://github.com/patrick-hudson/put.gd-desktop/pull/2440)) ([#2460](https://github.com/patrick-hudson/put.gd-desktop/pull/2460)) ([#2516](https://github.com/patrick-hudson/put.gd-desktop/pull/2516))
+- The sensitive-text check no longer treats letter-prefixed order IDs and CSV cells as phone numbers. ([#2184](https://github.com/patrick-hudson/put.gd-desktop/pull/2184))
+- Encrypted links and albums are withheld over plain HTTP. Unsupported encrypted captures stop before the screen is captured. ([#2438](https://github.com/patrick-hudson/put.gd-desktop/pull/2438)) ([#2469](https://github.com/patrick-hudson/put.gd-desktop/pull/2469))
+- A lost reply after a request reaches put.gd leaves its outcome marked unknown. ([#2201](https://github.com/patrick-hudson/put.gd-desktop/pull/2201))
+- On Hyprland, copied links survive quitting put.gd even when the clipboard keeper starts before put.gd releases the clipboard. ([#2229](https://github.com/patrick-hudson/put.gd-desktop/pull/2229))
+- Pressing Tab in History skips invisible focus stops. ([#2249](https://github.com/patrick-hudson/put.gd-desktop/pull/2249))
+- AppImage installations and signed update feeds keep working after the repository move. ([#2555](https://github.com/patrick-hudson/put.gd-desktop/pull/2555)) ([#2560](https://github.com/patrick-hudson/put.gd-desktop/pull/2560))
+- The AppImage includes two bounds checks for GStreamer’s H.265 parser. ([#2599](https://github.com/patrick-hudson/put.gd-desktop/pull/2599))
+
 ## [26.1201.7501] - 2026-12-01
 
 ### Added
@@ -190,6 +222,7 @@ For anyone moving from the nightly builds:
 - **GNOME 50:** needs the put.gd Shell extension. After installing a DEB or RPM, log out and back in, then enable it. The AppImage needs the matching extension installed separately; see the [GNOME desktop notes](docs/desktops/gnome.md).
 - **Fedora recording:** needs extra encoder packages. See the [recording guide](docs/design/recording.md).
 
+[Unreleased]: https://github.com/patrick-hudson/put.gd-desktop/compare/v26.1201.7501...nightly
 [26.1201.7501]: https://github.com/patrick-hudson/put.gd-desktop/compare/v26.1124.6926...v26.1201.7501
 [26.1124.6926]: https://github.com/patrick-hudson/put.gd-desktop/compare/v26.1105.3906...v26.1124.6926
 [26.1105.3906]: https://github.com/patrick-hudson/put.gd-desktop/releases/tag/v26.1105.3906
