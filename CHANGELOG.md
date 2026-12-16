@@ -35,6 +35,8 @@ date is the day it was published.
 ### Fixed
 
 - Auto-scroll no longer mistakes repeating rows for the end of the page while the rows are still moving. ([#2627](https://github.com/patrick-hudson/put.gd-desktop/pull/2627))
+- Auto-scroll on GNOME now recognizes its own pointer movements even when the desktop reports them a little late. ([#2636](https://github.com/patrick-hudson/put.gd-desktop/pull/2636))
+- On pages with repeating rows, auto-scroll can now recognize a shorter final step and finish without skipping frames. ([#2639](https://github.com/patrick-hudson/put.gd-desktop/pull/2639))
 - When another window becomes active, the native X11 region selector cancels the selection and releases the keyboard and pointer. ([#2632](https://github.com/patrick-hudson/put.gd-desktop/pull/2632))
 - Scrolling captures handle dark windows and snapping video feeds more reliably, with fewer repeated input bars and gaps. ([#2440](https://github.com/patrick-hudson/put.gd-desktop/pull/2440)) ([#2460](https://github.com/patrick-hudson/put.gd-desktop/pull/2460)) ([#2516](https://github.com/patrick-hudson/put.gd-desktop/pull/2516))
 - The sensitive-text check no longer treats letter-prefixed order IDs and CSV cells as phone numbers. ([#2184](https://github.com/patrick-hudson/put.gd-desktop/pull/2184))
