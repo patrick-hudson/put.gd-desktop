@@ -5,7 +5,7 @@ with Patrick's approval, they were moved off the workstation to three verified c
 
 | Location | Role | Root |
 | --- | --- | --- |
-| Fedora 44 (`192.168.68.70`, pin `f44`) | Primary copy; most free space | `/home/patrick/work/put.gd/work/` |
+| Fedora builder (`192.168.68.70`, pin `f44`) | Primary copy; most free space | `/home/patrick/work/put.gd/work/` |
 | Debian 13 (`192.168.68.69`, pin `d69`) | Second LAN copy | `/home/patrick/work/put.gd/work/` |
 | S3 `putgd-lab-images-<account-id>` (us-west-2) | Off-site copy | `linux/<name>/` |
 
@@ -42,7 +42,7 @@ image hash from the table, and `zst-sha256` and `virtual-size` are also recorded
 | `gnome-provisioned-20261016` (provisioned Ubuntu GNOME/Wayland) | `563730cc1d929bd946d20cf30a9aecfe3c4ad40eb12ba7f9abcff1c461e342bb` | `transfer-2f93113ef3b0` | `transfer-0d2922e34f4b` |
 | `gnome-provisioned-20261016-trimmed-20261113` (the image above with more free disk; nightly Ubuntu GNOME row) | `a330ab0d14f84e1190ac1ef6740149bf4392f9aa266a5c44647f0c6d60779696` | not copied | `gnome-provisioned-20261016-trimmed-20261113` |
 | `kde-provisioned-20261016` (provisioned Kubuntu KDE/Wayland) | `49fcacff969b81ac38e36fefdf21407d20c82187e1725c58f128a3b76065a81c` | `transfer-459d0181e995` | `transfer-541c1316ab6b` |
-| `fedora-gnome-wayland` (Fedora GNOME source) | `fb83af6d5d34d8ba278023376878c822f42e6f33f65288f02fc8cbc541f373c8` | `transfer-de0468ff530f` | `transfer-ed01f06f6523` |
+| `fedora-gnome-wayland` (Fedora 44 GNOME 50 source) | `fb83af6d5d34d8ba278023376878c822f42e6f33f65288f02fc8cbc541f373c8` | `transfer-de0468ff530f` | `transfer-ed01f06f6523` |
 | `p2c-provisioned-a1` (Cinnamon/X11 variant from historical run `p2c-a1`) | `ebc60005f72aaf67f1c14f51a16e09749cf09d91ad1890e50a0eedda30b40252` | `transfer-55342ecaa28c` | `transfer-f544391582e0` |
 | `gnome-wayland` (original Ubuntu GNOME install) | `ffb4aecd868da250b091c1ae9759552b71cfd3ffed12995b56560ace8f8602ad` | `transfer-8708f37d1464` | `transfer-c14ba36479ca` |
 | `kde-wayland` (original Kubuntu KDE install) | `a5b75be961ecff6bbbc0008667529648918f20f0458260971d8e077ba4e5bb7a` | `transfer-2fbac618586d` | `transfer-4af6c524fe18` |
@@ -54,8 +54,8 @@ image hash from the table, and `zst-sha256` and `virtual-size` are also recorded
 Use the provisioned GNOME/KDE images for new provisioned runs of those profiles.
 Their manifests record `profile`, `sha256`, `standalone`, `virtualBytes`, source
 chain and verification. Migration receipts are under
-`work/housekeeping/standalone-goldens-20261016/`. Verify `fedora-gnome-wayland`'s
-bootstrap/profile before calling it a provisioned acceptance guest. The original
+`work/housekeeping/standalone-goldens-20261016/`. For each fresh `fedora-gnome-wayland`
+overlay, verify the pinned digest, bootstrap and GNOME 50 Wayland session. The original
 `gnome-wayland`/`kde-wayland` installs and `p2c-provisioned-a1` are kept for
 history and reprovisioning. They are not interchangeable with the provisioned
 images. `cinnamon-x11` trusts only the workstation's `work/lab-bootstrap/identity`.
