@@ -142,10 +142,10 @@ void testInvalidInputsAndHeightCap() {
 
 // #2626: most of each 40 px row repeats after two rows. The changed
 // marks alone cover little area, but the entire overlap agrees at +80.
-Buf numberedRows() {
-  Buf page{1280, 960, std::vector<uint8_t>(1280 * 960 * 4, 255)};
+Buf numberedRows(int first = 0, int height = 960, int markTop = 12) {
+  Buf page{1280, height, std::vector<uint8_t>(1280 * height * 4, 255)};
   for (int y = 0; y < page.h; ++y) {
-    const int j = y / 40, dy = y % 40;
+    const int j = first + y / 40, dy = y % 40;
     auto stripe = [&](int x, int width, int b, int g, int r) {
       auto* p = page.px.data() + 4 * (y * page.w + x);
       for (int i = 0; i < width; ++i) {
@@ -156,7 +156,7 @@ Buf numberedRows() {
       }
     };
     stripe(0, page.w, 248, 212, 194 + 41 * (j % 2));
-    if (dy >= 12 && dy < 28)
+    if (dy >= markTop && dy < 28)
       for (int i = 0; i < 16; ++i) stripe(24 + i * 12, 7, 20, 20, 20);
     if (dy >= 10 && dy < 30 && (dy - 10) % 3 == 0)
       for (int i = 0; i < 7; ++i)
@@ -190,6 +190,33 @@ void testHintedSnap() {
     const auto moved = tracker.addFrame(cropFrame(page, 80, 800).view(), hint);
     check("repeating rows placed despite wheel timing", moved.status == TrackStatus::Placed && moved.position == 80);
   }
+}
+
+// #2638: the last four notches clamp to six rows. +249 and +255
+// tie on their moving tiles, but only +240 matches the entire overlap.
+void testClampedSnap() {
+  const Buf page = numberedRows(74, 1040, 9);
+  const Buf before = cropFrame(page, 0, 800);
+  const Buf after = cropFrame(page, 240, 800);
+  const auto track = [&](const Buf& frame, TrackerHint hint) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(before.view());
+    return tracker.addFrame(frame.view(), hint);
+  };
+  const TrackerHint wheel{true, 252, 109};
+  for (const auto hint : {wheel, TrackerHint{true, 320, 132}}) {
+    const auto r = track(after, hint);
+    check("clamped snap beats weak ties", r.status == TrackStatus::Placed && r.position == 240);
+  }
+  check("no wheel evidence for tied matches", track(after, {}).reason == SkipReason::Ambiguous);
+  check("step outside wheel estimate stays ambiguous", track(after, {true, 80, 32}).reason == SkipReason::Ambiguous);
+  Buf changed = after;
+  changed.px[4 * (100 * page.w + 4)] ^= 1;
+  check("changed margin preserves ambiguity", track(changed, wheel).reason == SkipReason::Ambiguous);
+  Buf repeated = after;
+  std::memcpy(repeated.px.data() + 720 * page.w * 4, before.px.data(), 80 * page.w * 4);
+  check("second exact overlap preserves ambiguity", track(repeated, wheel).reason == SkipReason::Ambiguous);
 }
 
 void testSnapScroll(bool uncertainEnd) {
@@ -267,6 +294,7 @@ int main() {
   testExcludedBarAndStickyHeader();
   testInvalidInputsAndHeightCap();
   testHintedSnap();
+  testClampedSnap();
   testSnapScroll(false);
   testSnapScroll(true);
   if (g_fail) return 1;
