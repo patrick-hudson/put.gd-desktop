@@ -5086,23 +5086,32 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // #2638: two longer moves can tie on a few moving columns while the
   // true, clamped step lost the area vote. Only displace such a tie if
   // every competing move fails the whole overlap and the shorter step
-  // matches even the plain and masked cells, without any tolerance.
+  // matches even plain cells in the voting columns, without any tolerance.
   const auto resolvesTie = [&](int d) {
     if (d <= 0 || std::abs(d - expected) > uncertainty) return false;
     for (const Candidate& other : cands) {
       if (other.d == d) continue;
       if ((other.accepted && other.d <= d) || wholeCells(cur, ref, other.d) >= kWholeShare) return false;
     }
-    const size_t count = size_t(height_ - d) * cur.cells;
-    if (!std::equal(cur.cell.begin(), cur.cell.begin() + count, ref.cellRow(d)) ||
-        !std::equal(cur.sample.begin(), cur.sample.begin() + count, ref.sampleRow(d))) return false;
+    const auto matches = [&](int y, int refY, int rows, bool colours) {
+      for (int i = 0; i < rows; ++i) {
+        const size_t a = size_t((y + i) / opts_.blockRows) * cells_;
+        const size_t b = size_t((refY + i) / opts_.blockRows) * cells_;
+        for (int c = cellLo_; c < cellHi_; ++c) {
+          if (excl_[a + c] || exclRef_[b + c]) continue;
+          if (cur.cellRow(y + i)[c] != ref.cellRow(refY + i)[c]) return false;
+          if (colours && cur.sampleRow(y + i)[c] != ref.sampleRow(refY + i)[c]) return false;
+        }
+      }
+      return true;
+    };
+    if (!matches(0, d, height_ - d, true)) return false;
     // Check for repeats even at shifts the coarse search didn't retain.
     // Any other exact overlap starts with one frame's first rows in the other.
     const int rows = std::min(16, height_ - d);
-    const size_t prefix = size_t(rows) * cur.cells;
     for (int y = 0; y <= height_ - rows; ++y) {
-      if (y != d && std::equal(cur.cell.begin(), cur.cell.begin() + prefix, ref.cellRow(y))) return false;
-      if (std::equal(ref.cell.begin(), ref.cell.begin() + prefix, cur.cellRow(y))) return false;
+      if (y != d && matches(0, y, rows, false)) return false;
+      if (matches(y, 0, rows, false)) return false;
     }
     return true;
   };

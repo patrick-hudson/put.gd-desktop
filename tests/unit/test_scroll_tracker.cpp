@@ -213,7 +213,16 @@ void testClampedSnap() {
   check("step outside wheel estimate stays ambiguous", track(after, {true, 80, 32}).reason == SkipReason::Ambiguous);
   Buf changed = after;
   changed.px[4 * (100 * page.w + 4)] ^= 1;
-  check("changed margin preserves ambiguity", track(changed, wheel).reason == SkipReason::Ambiguous);
+  check("scrollbar margin does not vote", track(changed, wheel).position == 240);
+  changed.px[4 * (100 * page.w + 316)] ^= 1;
+  check("changed plain cell preserves ambiguity", track(changed, wheel).reason == SkipReason::Ambiguous);
+  for (int barTop : {96, 336}) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.setExcluded({312, barTop, 8, 8});
+    tracker.addFrame(before.view());
+    check("excluded bar does not vote", tracker.addFrame(changed.view(), wheel).position == 240);
+  }
   Buf repeated = after;
   std::memcpy(repeated.px.data() + 720 * page.w * 4, before.px.data(), 80 * page.w * 4);
   check("second exact overlap preserves ambiguity", track(repeated, wheel).reason == SkipReason::Ambiguous);
