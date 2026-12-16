@@ -187,12 +187,14 @@ up or down, and composes the page into a canvas the helper owns. In brief:
 - Parts that stay where they are while the rest moves (a header, a footer, a side bar, a
   floating box) do not vote, and are in the image once: what is pinned at the top as the
   first screen showed it, what is pinned at the bottom as the last screen showed it, a
-  side bar where the first screen showed it. An input field below the last moving
-  row can line up with a short topic above the messages. In columns where the
-  page moved, a pinned part below it stays separate from the list above it,
-  even if their labels line up. Its background can extend up one block past
-  the shared edge to allow for the widened mask. The header can still belong
-  to a side bar.
+  side bar where the first screen showed it. An input field can line up with a
+  short topic above the messages. In columns where the page moved, a pinned
+  part that extends below the last moving block row counts as a footer if
+  its widened mask starts no higher than one block above that row. It stays
+  separate from other pinned parts above the page and is anchored at the
+  bottom. The search for matching background blocks stops one block above
+  the last moving block row, so a footer cannot claim a topic bar of the same
+  colour. A header can still belong to a side bar.
 - It paints the page from evidence of motion
   ([#1538](https://github.com/patrick-hudson/put.gd-desktop/issues/1538)). A cell is
   written when two frames show it moved by the page's step, unless more than half of its
@@ -236,17 +238,18 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   them when there are such rows; the rows under the span from the bottommost, and the
   span's last block with them when there are such rows. Each end is judged by itself,
   and kept only while the rows beyond the span at that end are a quarter of the frame's
-  block rows or fewer. In the block shared with a bar, a slow step can leave
-  one unconfirmed sighting of the bar's edge over a message. If fewer than
-  three votes support the leading colour, the last screen can correct that
-  row in columns where the page moved. The first screen can correct it at
-  the top only where the whole cell shows the page's plain background.
-  Neither correction replaces a proved row, a drawn pinned part or content
-  marked as changing in place. A cell
+  block rows or fewer. A cell
   of the image's two ends that nothing wrote and whose vote's lead is below three is
   drawn from them (never under the excluded rectangle, where a loose pinned part lies,
   under a part pinned at the other end or in a part of the page that changes in
-  place). A line along the frame's first or last
+  place). In the block row shared with a bar, a slow step can leave a
+  single sighting of its edge over a message. Under the same restrictions,
+  when the vote's lead is below three, the tracker can also replace an
+  unproved cell there. At the bottom it takes the cell from the bottommost
+  frame in columns where the page moved. At the top it takes the cell from
+  the topmost frame only if every pixel in it has the first screen's most
+  common colour. Both corrections preserve proved cells, drawn pinned parts
+  and content marked as changing in place. A line along the frame's first or last
   block row that the next frame shows unchanged at the same place, the page moved, is
   not written as seen once: 16 cells with texture or more, and nine in ten of the row's
   judged cells with texture, that look the same at that place and not where the page's
