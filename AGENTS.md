@@ -9,7 +9,7 @@ AppImage's bundled-runtime exception is documented in `docs/release/release.md`.
 Use standard system development packages; ask the user to install missing packages
 when administrator authentication is required. Do not assemble a substitute toolchain.
 
-Prefer Patrick's Fedora 44 (`192.168.68.70`, lock host `f44`), Debian 13
+Prefer Patrick's Fedora builder (`192.168.68.70`, lock host `f44`), Debian 13
 (`192.168.68.69`, `d69`), Kubuntu 26.04 (`192.168.68.72`, `k72`),
 Linux Mint 22.3 (`192.168.68.74`, `m74`) and
 Aurora Fedora 45 (`192.168.68.71`, lock host `aurora-amd`) physical build/test
@@ -52,7 +52,9 @@ as the exception to the no-credentials-in-source rule. Preserve immutable source
 
 Required Linux testing covers Mint, Ubuntu, Kubuntu, Fedora and Debian, with
 Cinnamon plus GNOME/KDE and real X11/Wayland coverage as mapped in
-`docs/testing/acceptance-matrix.md`. Run any release
+`docs/testing/acceptance-matrix.md`. Run every Fedora 44 GNOME 50 Wayland check in a fresh
+`fedora-gnome-wayland` VM overlay on `f44` and record VM evidence. The host
+label identifies the builder, not the installed Fedora version. Run any release
 gate requiring physical/native hardware on the appropriate physical machine.
 Provision missing profiles; never substitute VM or XWayland evidence for such gates.
 

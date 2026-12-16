@@ -1,12 +1,15 @@
 // Bounded ScrollTracker + MemoryCanvas memory-safety workload for ASan/UBSan.
 // Exercises forward scrolling, excluded regions, scroll-back, static frames,
 // invalid inputs, height caps, and finish() composition without synthetic matrices.
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
 
 #include "core/ScrollTracker.h"
+#include "record/ScrollSession.h"
+#include "record/ScrollPointerHistory.h"
 
 using namespace putgd::scroll;
 
@@ -137,12 +140,211 @@ void testInvalidInputsAndHeightCap() {
   check("output bounded by maxOutputRows", totals.bottom - totals.top <= opts.maxOutputRows);
 }
 
+// #2626: most of each 40 px row repeats after two rows. The changed
+// marks alone cover little area, but the entire overlap agrees at +80.
+Buf numberedRows(int first = 0, int height = 960, int markTop = 12) {
+  Buf page{1280, height, std::vector<uint8_t>(1280 * height * 4, 255)};
+  for (int y = 0; y < page.h; ++y) {
+    const int j = first + y / 40, dy = y % 40;
+    auto stripe = [&](int x, int width, int b, int g, int r) {
+      auto* p = page.px.data() + 4 * (y * page.w + x);
+      for (int i = 0; i < width; ++i) {
+        *p++ = uint8_t(b);
+        *p++ = uint8_t(g);
+        *p++ = uint8_t(r);
+        ++p;
+      }
+    };
+    stripe(0, page.w, 248, 212, 194 + 41 * (j % 2));
+    if (dy >= markTop && dy < 28)
+      for (int i = 0; i < 16; ++i) stripe(24 + i * 12, 7, 20, 20, 20);
+    if (dy >= 10 && dy < 30 && (dy - 10) % 3 == 0)
+      for (int i = 0; i < 7; ++i)
+        if (j & (1 << i)) stripe(212 + i * 8, 7, 20, 20, 20);
+    if (dy >= 3 && dy < 37)
+      for (int i = 0; i < 10; ++i) {
+        const int v = j & (1 << i) ? 20 : 247;
+        stripe(360 + i * 56, 52, v, v, v);
+      }
+    for (int i = 0; i < 19; ++i) {
+      const int v = ((j * 571 + i * 941 + j * i * 47) % 997) * 255 / 997;
+      stripe(965 + i * 16, 16, 79, 255 - v, v);
+    }
+  }
+  return page;
+}
+
+// With this much repeated texture 98% of the cells agree in place.
+// The same unique jump must win as the wheel estimate catches up.
+void testHintedSnap() {
+  Buf page = numberedRows();
+  for (int y = 0; y < page.h; ++y) {
+    auto* row = page.px.data() + y * page.w * 4;
+    std::memset(row, y % 2 ? 240 : 40, 200 * 4);
+    std::memset(row + 280 * 4, y % 2 ? 240 : 40, 420 * 4);
+  }
+  for (TrackerHint hint : {TrackerHint{true, 0, 4}, TrackerHint{true, 80, 32}}) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(page, 0, 800).view());
+    const auto moved = tracker.addFrame(cropFrame(page, 80, 800).view(), hint);
+    check("repeating rows placed despite wheel timing", moved.status == TrackStatus::Placed && moved.position == 80);
+  }
+}
+
+// #2638: the last four notches clamp to six rows. +249 and +255
+// tie on their moving tiles, but only +240 matches the entire overlap.
+void testClampedSnap() {
+  const Buf page = numberedRows(74, 1040, 9);
+  const Buf before = cropFrame(page, 0, 800);
+  const Buf after = cropFrame(page, 240, 800);
+  const auto track = [&](const Buf& frame, TrackerHint hint) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(before.view());
+    return tracker.addFrame(frame.view(), hint);
+  };
+  const TrackerHint wheel{true, 252, 109};
+  for (const auto hint : {wheel, TrackerHint{true, 320, 132}}) {
+    const auto r = track(after, hint);
+    check("clamped snap beats weak ties", r.status == TrackStatus::Placed && r.position == 240);
+  }
+  check("no wheel evidence for tied matches", track(after, {}).reason == SkipReason::Ambiguous);
+  check("step outside wheel estimate stays ambiguous", track(after, {true, 80, 32}).reason == SkipReason::Ambiguous);
+  // The buffer arrived during the next approach, before the next send.
+  check("three of four notches arrived early", track(after, {true, 64, 26, 80, 4}).position == 240);
+  check("two notches cannot explain three", track(after, {true, 64, 26, 80, 2}).reason == SkipReason::Ambiguous);
+  check("fractional notch stays ambiguous", track(after, {true, 64, 26, 81, 4}).reason == SkipReason::Ambiguous);
+  check("late move stays ambiguous", track(after, {true, 400, 10, 80, 5}).reason == SkipReason::Ambiguous);
+  Buf changed = after;
+  changed.px[4 * (100 * page.w + 4)] ^= 1;
+  check("scrollbar margin does not vote", track(changed, wheel).position == 240);
+  changed.px[4 * (100 * page.w + 316)] ^= 1;
+  check("changed plain cell preserves ambiguity", track(changed, wheel).reason == SkipReason::Ambiguous);
+  for (int barTop : {96, 336}) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.setExcluded({312, barTop, 8, 8});
+    tracker.addFrame(before.view());
+    check("excluded bar does not vote", tracker.addFrame(changed.view(), wheel).position == 240);
+  }
+  Buf repeated = after;
+  std::memcpy(repeated.px.data() + 720 * page.w * 4, before.px.data(), 80 * page.w * 4);
+  check("second exact overlap preserves ambiguity", track(repeated, wheel).reason == SkipReason::Ambiguous);
+}
+
+void testSnapScroll(bool uncertainEnd, bool clamped = false) {
+  using namespace putgd::record;
+  struct Page : RunInjector, RunFrames, RunClock, SessionCanvas {
+    Buf page = numberedRows();
+    MemoryCanvas canvas{page.w};
+    int steps = 0, delivered = -1;
+    int64_t time = 0, sentAt = 0;
+    bool delayed = false, approaching = false;
+    bool uncertain = false;
+    int offset = 0;
+    bool scroll(int n) override {
+      ++steps;
+      sentAt = time;
+      offset = std::clamp(offset + 80 * n, 0, page.h - 800);
+      return true;
+    }
+    bool movePointer(int, int) override {
+      approaching = steps == 1;
+      return true;
+    }
+    int64_t nowMs() override { return time; }
+    void sleepMs(int ms) override { time += ms; }
+    std::optional<RunFrame> nextFrame(int ms) override {
+      time += ms;
+      // A late frame during the second pointer approach starts the rest
+      // timer before the wheel is sent. Its own frame arrives 120 ms
+      // later, in the gap after 100 ms of quiet and before the next visit.
+      if (delayed && steps == 1 && approaching) {
+        approaching = false;
+        offset += 80;
+        return freshFrame(0);
+      }
+      if (delayed && steps == 2 && time - sentAt < 120) return {};
+      if (steps > 2 || steps == delivered) return {};
+      delivered = steps;
+      return freshFrame(0);
+    }
+    std::optional<RunFrame> freshFrame(int) override {
+      auto* pixels = page.px.data() + 4 * page.w * offset;
+      // The stream went quiet. Only the final fresh frame shows a
+      // changed patch that cannot be placed against the last frame.
+      if (uncertain && steps > 2) std::memset(pixels, 0, 4 * page.w * 160);
+      return RunFrame{{pixels, page.w, 800, page.w * 4}, time};
+    }
+    void clear() override { canvas = MemoryCanvas(page.w); }
+    long long top() const override { return canvas.top(); }
+    long long bottom() const override { return canvas.bottom(); }
+    bool readRow(long long y, uint8_t* p) const override { return canvas.readRow(y, p); }
+    void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
+  } page;
+  page.uncertain = uncertainEnd;
+  if (clamped) {
+    page.delayed = true;
+    page.page = numberedRows(70, 1200, 9);
+    // The two leading strips leave the page at row 74 for the clamp.
+    const auto strip = makePage(page.page.w, 160);
+    std::copy(strip.px.begin(), strip.px.end(), page.page.px.begin());
+  }
+  std::atomic<bool> stop{false}, discard{false};
+  SessionOptions opts;
+  opts.autoScroll = true;
+  opts.maxNotches = clamped ? 4 : 1;
+  opts.pointer = clamped;
+  bool early = false;
+  opts.onFrame = [&](const TrackResult& r, const TrackerHint& hint, int64_t) {
+    if (clamped && page.steps == 2 && r.offset == 240)
+      early = hint.notchPixels == 80 && hint.sentNotches == 4 && r.expected == 0;
+  };
+  opts.idleLimitMs = 10000;
+  opts.onProgress = [&](const SessionProgress& p) {
+    if (p.state == SessionState::Paused && p.pausedBy == HandBack::NoMovement) stop = true;
+  };
+  ScrollSession session(page, page, page, page, opts);
+  const auto end = session.run(stop, discard);
+  check("both snap steps placed", session.tracker().height() == page.page.h);
+  if (clamped) check("frame in the step gap received the sent step", early);
+  if (uncertainEnd) {
+    check("unproved frame hands back the wheel", stop && end == SessionEnd::Finished && !session.stats().reachedEnd);
+  } else {
+    check("fresh still frame proves end", end == SessionEnd::PageEnd && session.stats().reachedEnd);
+  }
+}
+
 }  // namespace
 
 int main() {
+  {
+    // #2635: two delayed Shell reports on Fedora 44, received after rest.
+    putgd::record::ScrollPointerHistory history;
+    history.sent(159143, 176, 783);
+    history.sent(159182, 144, 856);
+    check("delayed wheel report", history.matches(159144, 176, 783, 4));
+    check("hand during visit", !history.matches(159144, 181, 783, 4));
+    check("hand at old target after rest", !history.matches(159183, 176, 783, 4));
+    history.sent(248011, 176, 783);
+    history.sent(248078, 144, 856);
+    check("same millisecond as send", history.matches(248011, 176, 783, 4));
+    check("rest supersedes visit", !history.matches(248078, 176, 783, 4));
+    check("before first motion", !history.matches(159142, 176, 783, 4));
+    for (int i = 0; i < 20; ++i) history.sent(250000 + i, 100.4 + i, 500.2);
+    check("expired report", !history.matches(159144, 176, 783, 4));
+    check("fractional target across wrap", history.matches(250008, 108, 500, 4));
+    check("newest target", history.matches(250019, 119, 500, 4));
+  }
   testForwardAndStaticAndScrollBack();
   testExcludedBarAndStickyHeader();
   testInvalidInputsAndHeightCap();
+  testHintedSnap();
+  testClampedSnap();
+  testSnapScroll(false);
+  testSnapScroll(true);
+  testSnapScroll(false, true);
   if (g_fail) return 1;
   std::puts("PASS scroll_tracker_contract (bounded memory-safety workload)");
   return 0;

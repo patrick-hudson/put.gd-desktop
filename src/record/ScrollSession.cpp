@@ -494,7 +494,12 @@ TrackerHint ScrollSession::hintFor(int64_t t) {
     const long long target = std::llround(attributed_);
     const int offset = int(target - emitted_);
     emitted_ = target;
-    return {true, offset, int(std::lround(0.35 * std::abs(share))) + 4};
+    TrackerHint hint{true, offset, int(std::lround(0.35 * std::abs(share))) + 4};
+    if ((phase_ == Phase::Settle || phase_ == Phase::Step) && unplacedNotches_ > 0) {
+        hint.notchPixels = notchPixels_;
+        hint.sentNotches = unplacedNotches_;
+    }
+    return hint;
 }
 
 void ScrollSession::account(const TrackResult& r, int64_t t) {
@@ -542,6 +547,7 @@ void ScrollSession::account(const TrackResult& r, int64_t t) {
             }
             resetChain();
             if (d != 0) {
+                unplacedNotches_ = 0;
                 movedYet_ = true;
                 lastActivity_ = t;
                 if (auto_) ++stats_.movedByPutgd;
@@ -674,6 +680,7 @@ void ScrollSession::startAuto() {
     pausedBy_ = HandBack::None;
     recoversWithoutGrowth_ = 0;
     ++stats_.autoRuns;
+    unplacedNotches_ = 0;
     stillSteps_ = 0;
     patience_ = 1;
     recoverTries_ = 0;
@@ -805,6 +812,12 @@ bool ScrollSession::visit(int notches) {
     }
     if (!auto_ || stopping()) { leave(); return false; }
     if (!injected(injector_.scroll(notches))) return cutShort();
+    // A late frame can arrive during the next pointer approach, before
+    // that visit sends anything. Remember only the last successful send,
+    // at the distance measured then, until a movement accounts for it.
+    unplacedNotches_ = notches;
+    notchPixels_ = stats_.pxPerNotch > 0 && stats_.pxPerNotch <= INT_MAX ? int(stats_.pxPerNotch) : 0;
+    if (notchPixels_ != stats_.pxPerNotch) notchPixels_ = 0;
     ++stats_.steps;
     stats_.notches += std::abs(notches);
     if (opts_.onStep) opts_.onStep(notches, at);
@@ -982,6 +995,7 @@ void ScrollSession::settled(int64_t now) {
 }
 
 void ScrollSession::stillStep(int64_t now) {
+    unplacedNotches_ = 0;
     dropOwed();
     if (phase_ == Phase::Recover) {
         if (tracker_->state() != TrackState::Lost) { recoverTries_ = 0; phase_ = Phase::Step; nextStepAt_ = now; return; }
@@ -1031,6 +1045,7 @@ void ScrollSession::stillStep(int64_t now) {
             handBack(HandBack::NoMovement);
             return;
         }
+        lastShowedStill_ = false;  // an ignored frame cannot confirm the previous one
         feed(*fresh);
         if (stepFirstMoveAt_ >= 0) { stillSteps_ = 0; return; }  // it had moved after all: settle as usual
         // Only a frame that shows the page where it was proves the end. A
@@ -1043,6 +1058,13 @@ void ScrollSession::stillStep(int64_t now) {
             patience_ = 1;
             if (tracker_->state() == TrackState::Lost) startRecover();
             else { phase_ = Phase::Step; nextStepAt_ = now; }
+            return;
+        }
+        // A fallback NoMovement keeps the reference because the new
+        // picture could not be placed. Further wheel steps risk losing
+        // more of the page. Leave Done and Cancel to the user (#2626).
+        if (!lastProvedStill_ && !lastFrameBlank_) {
+            handBack(HandBack::NoMovement);
             return;
         }
         // Frames that show nothing move nothing either: a blank stretch taller
