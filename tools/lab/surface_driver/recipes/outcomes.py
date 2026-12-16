@@ -255,6 +255,18 @@ def _pattern(ctx):
     return scene, image
 
 
+def _scene_proof(ctx, data, **oracle):
+    # Bind only a successful local fixture oracle to the retained bytes.
+    # This alone never clears a frame for archival.
+    key = hashlib.sha256(data).hexdigest()
+    path = ctx.out.with_name(ctx.out.name+'-functional')/(key+'.scene.json')
+    proof = dict(schema=1, sha256=key, scene='smpte75-clock', controls='independent-review-required',
+                 source='guest-region', **oracle)
+    with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), 'w') as stream:
+        json.dump(proof, stream)
+    ctx.note('Scene proof sha256='+hashlib.sha256(path.read_bytes()).hexdigest())
+
+
 def _capture(ctx, scope, service, kind):
     if kind == 'region':
         _clipboard_reader(scope)  # Missing tools are infrastructure, before capture.
@@ -286,6 +298,8 @@ def _capture(ctx, scope, service, kind):
     Image, _, _ = image_modules()
     actual = Image.open(io.BytesIO(data))
     ctx.expect(pixels_equal(actual, expected), kind + ' pixels equal independent frozen pattern (tolerance=0)')
+    if kind == 'region' and ctx.out.name.startswith('region_upload-'):
+        _scene_proof(ctx, data, pixelOracle=True)
     ctx.note('pixel oracle: ' + str(actual.size) + ', tolerance=0')
     return detail
 
@@ -527,9 +541,10 @@ def recording_upload(ctx):
             ctx.expect(score > max(1.0, control + 1.0), 'moving clip beats frozen control by >1.0')
             _frame(ctx, 'recording-private-review')
             ctx.click('upload', window='review')
-            detail, _ = _complete(scope, service, moving, 'mp4')
+            detail, data = _complete(scope, service, moving, 'mp4')
             uploaded_score, duration = _measure(ctx, scene.record_helper, detail['local']['path'])
             ctx.expect(uploaded_score > max(1.0, control + 1.0), 'exact uploaded clip beats frozen control by >1.0')
+            _scene_proof(ctx, data, motionVerified=True)
             ctx.note(f'uploaded clip motion={uploaded_score}, durationMs={duration}, frozen={control}')
         finally:
             selectors._cancel_record(ctx, moving)
