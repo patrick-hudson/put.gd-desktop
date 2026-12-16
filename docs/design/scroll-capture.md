@@ -468,8 +468,10 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   repeating ruler, +257 and +261 tied in their moving tiles while the page moved +240
   ([#2638](https://github.com/patrick-hudson/put.gd-desktop/issues/2638)). In this case
   the same check can resolve the tie only for a forward move within the wheel estimate.
-  Every accepted move must go farther forward. Every cell mean and sampled colour in
-  the overlap must match exactly, including plain and masked cells. No other candidate
+  Every accepted move must go farther forward. The tracker leaves out the side margins
+  and cells covered by the capture bar in either frame, both when comparing the overlap
+  and when checking for repeats. In the remaining columns every cell mean and sampled
+  colour in the overlap must match exactly, even in plain cells. No other candidate
   may agree in 90% of the whole overlap. The tracker also looks for repeats outside
   the candidates. The new frame's first 16 rows of cell means must occur only at
   the proposed offset in the reference. The reference's first 16 rows of cell means
