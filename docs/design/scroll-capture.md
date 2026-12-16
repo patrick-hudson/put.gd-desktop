@@ -649,8 +649,8 @@ again or restarted auto-scroll. The reply can pause auto-scroll but cannot move
 the pointer. On X11 the first placement of each run discards mouse events queued
 while auto-scroll was off, including after a keyboard or remote toggle.
 
-If a visit moved the pointer away from the user's hand, the helper can correct
-that move once as it pauses. It checks the event's age after any injection in
+On Wayland, if a visit moved the pointer away from the user's hand, the helper
+can correct that move once as it pauses. It checks the event's age after any injection in
 progress finishes. An event without a usable timestamp or more than 40 ms old
 cannot trigger a correction, even when the motion followed arrival at rest by
 12 ms or less.
@@ -879,7 +879,7 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
 - [#1557](https://github.com/patrick-hudson/put.gd-desktop/issues/1557): small white boxes can cover content in captures you scroll yourself on Cinnamon.
 - [#1558](https://github.com/patrick-hudson/put.gd-desktop/issues/1558): on Cinnamon, captures you scroll yourself can still lose the page where Firefox redraws scaled pictures a little differently as a scroll starts or stops; 60 frames a second (#2064) made it rarer.
 - [#1547](https://github.com/patrick-hudson/put.gd-desktop/issues/1547): auto-scroll can lose one period on a page that repeats every step.
-- [#1554](https://github.com/patrick-hudson/put.gd-desktop/issues/1554): before the cursor check, the first click on Done stopped auto-scroll in 8 of 20 Hyprland guest trials. Delayed input can still leave the pointer away from the intended click target.
+- [#1554](https://github.com/patrick-hudson/put.gd-desktop/issues/1554): before the cursor check, moving the mouse paused auto-scroll in 16 of 20 Hyprland guest trials. The first click on **Done** finished the capture in 8 of 20 trials. Delayed input can still leave the pointer away from the intended click target.
 - [#1537](https://github.com/patrick-hudson/put.gd-desktop/issues/1537): a playing video can hold a capture you scroll yourself for minutes.
 
 - **A cookie banner at the bottom under a sticky header** leaves the tracker a narrow band to
