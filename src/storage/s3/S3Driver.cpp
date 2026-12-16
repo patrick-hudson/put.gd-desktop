@@ -47,8 +47,10 @@
 #include <map>
 #include <optional>
 #include <mutex>
+#include <QSet>
 #include <thread>
 #include <chrono>
+#include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
 Aws::String aws(const QString& value) { return value.toStdString(); }
@@ -66,109 +68,85 @@ bool stopped(const std::shared_ptr<std::atomic_bool>& token) { return token && t
 // A "." or ".." folder makes libcurl send a path other than the one the SDK
 // signed, and the object would land under a key other than the recorded one (#1582).
 Error prefixError() {
-    return {"s3_settings_invalid", "Folder in bucket can't contain \".\" or \"..\" segments because S3 would store the file under a different key than put.gd records. Remove them in Destinations.", {}};
+    return {"s3_settings_invalid", putgd::strings::storage::s3_driver::folder_in_bucket_cant_contain(), {}};
 }
 Error unaddressableKey() {
-    return {"s3_key_invalid", "The saved object key contains a \".\" or \"..\" segment that S3 requests can't address reliably, so put.gd left the object alone. Check the bucket with another tool.", {}};
+    return {"s3_key_invalid", putgd::strings::storage::s3_driver::the_saved_object_key_contains(), {}};
 }
 Error cancelled() {
-    return {"cancelled", "Cancelled. Requests already sent to S3 may still have taken effect.", {}};
+    return {"cancelled", putgd::strings::storage::s3::cancelled_requests_already_sent_to(), {}};
 }
-Error accessError() { return {"credential_setup_required", "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them and select Save to keychain or Use for this session.", {}}; }
+Error accessError() { return {"credential_setup_required", putgd::strings::storage::common::credentials_destination_are_locked_missing_2(), {}}; }
 // Which request was denied decides what to check. Every stage is named, so a new one cannot fall through.
 QString deniedGuidance(S3Stage stage) {
     switch (stage) {
-    case S3Stage::UploadPut: return "S3 denied the upload. Check s3:PutObject in IAM and the bucket policy. Request public read also needs s3:PutObjectAcl and bucket settings that permit public ACLs.";
+    case S3Stage::UploadPut: return putgd::strings::storage::s3_driver::s3_denied_the_upload_check();
     case S3Stage::UploadCreate:
     case S3Stage::UploadPart:
-    case S3Stage::UploadComplete: return ByteSize::labels("S3 denied the multipart upload used for files over 64 MiB. Check s3:PutObject in IAM and the bucket policy (it covers every part). Request public read also needs s3:PutObjectAcl and bucket settings that permit public ACLs.");
-    case S3Stage::UploadAbort: return "S3 denied removing an incomplete multipart upload, so its uploaded parts keep using storage. Check s3:AbortMultipartUpload in IAM and the bucket policy, or add a bucket lifecycle rule that aborts incomplete multipart uploads.";
-    case S3Stage::UploadListParts: return "S3 denied listing the parts of an interrupted multipart upload, so put.gd sends every part again. Check s3:ListMultipartUploadParts in IAM and the bucket policy.";
-    case S3Stage::DeleteVersioning: return "S3 denied the bucket versioning check required for safe cleanup. Check s3:GetBucketVersioning in IAM and the bucket policy.";
-    case S3Stage::DeleteVersion: return "S3 denied deletion of the recorded object version. Check s3:DeleteObjectVersion in IAM and the bucket policy, plus Object Lock, retention and MFA restrictions.";
-    case S3Stage::DeleteVersionList: return "S3 denied listing this file's versions, so put.gd can't tell whether its kept version was removed. Check s3:ListBucketVersions in IAM and the bucket policy.";
+    case S3Stage::UploadComplete: return putgd::strings::storage::s3_driver::denied_multipart();
+    case S3Stage::UploadAbort: return putgd::strings::storage::s3_driver::s3_denied_removing_an_incomplete();
+    case S3Stage::UploadListParts: return putgd::strings::storage::s3_driver::s3_denied_listing_the_parts();
+    case S3Stage::DeleteVersioning: return putgd::strings::storage::s3_driver::s3_denied_the_bucket_versioning();
+    case S3Stage::DeleteVersion: return putgd::strings::storage::s3_driver::s3_denied_deletion_of_the();
+    case S3Stage::DeleteVersionList: return putgd::strings::storage::s3_driver::s3_denied_listing_files_versions();
     case S3Stage::DeleteObject:
-    case S3Stage::DeleteMarker: return "S3 denied object cleanup. Check s3:DeleteObject in IAM and the bucket policy, and s3:DeleteObjectVersion when targeting a recorded version (including the null version). Also check Object Lock, retention and MFA restrictions.";
+    case S3Stage::DeleteMarker: return putgd::strings::storage::s3_driver::s3_denied_object_cleanup_check();
     case S3Stage::NameHead:
     case S3Stage::ObjectHead:
     case S3Stage::CurrentHead:
-    case S3Stage::DeleteCurrentHead: return "S3 denied the object check. Check your access keys and s3:GetObject in IAM and the bucket policy, plus s3:GetObjectVersion for versioned checks. A missing object can also return 403 without s3:ListBucket, and S3 didn't report the exact cause.";
+    case S3Stage::DeleteCurrentHead: return putgd::strings::storage::s3_driver::s3_denied_the_object_check();
     }
     Q_UNREACHABLE();
     return {};
 }
-// A 501 names the request the service refused (#1677). The conditional writes have their own text.
+// A 501 names the request the service refused (#1677). A refused If-None-Match or If-Match is
+// checked by put.gd and the request sent without it (#2398), so a 501 here refused the request itself.
 QString unsupportedGuidance(S3Stage stage) {
-    QString request;
     switch (stage) {
-    case S3Stage::NameHead: request = "the check for an existing file of this name (HEAD)"; break;
-    case S3Stage::ObjectHead: request = "the check of the recorded object (HEAD, naming its version when one was recorded)"; break;
-    case S3Stage::CurrentHead:
-    case S3Stage::DeleteCurrentHead: request = "the check of the current object (HEAD)"; break;
-    case S3Stage::UploadPut:
-    case S3Stage::UploadComplete: request = "a conditional write (If-None-Match or If-Match)"; break;
-    case S3Stage::UploadCreate: request = ByteSize::labels("starting the multipart upload that files over 64 MiB use (CreateMultipartUpload)"); break;
-    case S3Stage::UploadPart: request = "uploading a part of a multipart upload (UploadPart)"; break;
-    case S3Stage::UploadListParts: request = "listing the parts of an interrupted multipart upload (ListParts)"; break;
-    case S3Stage::UploadAbort: request = "removing an incomplete multipart upload (AbortMultipartUpload)"; break;
-    case S3Stage::DeleteVersioning: request = "the bucket versioning check (GetBucketVersioning) that safe cleanup needs"; break;
-    case S3Stage::DeleteMarker: request = "hiding the object behind a delete marker (DeleteObject with If-Match)"; break;
-    case S3Stage::DeleteVersion: request = "deleting the recorded object version (DeleteObject with a version ID)"; break;
-    case S3Stage::DeleteObject: request = "deleting the object only if it is unchanged (DeleteObject with If-Match)"; break;
-    case S3Stage::DeleteVersionList: request = "listing the file's versions (ListObjectVersions)"; break;
-    }
-    return "The storage service does not implement " + request + ", which put.gd needs here. Check that the endpoint supports it.";
-}
-// The requests that carry If-None-Match or If-Match.
-bool conditionalWrite(S3Stage stage) {
-    switch (stage) {
-    case S3Stage::UploadPut:
-    case S3Stage::UploadComplete: return true;
-    case S3Stage::NameHead:
-    case S3Stage::ObjectHead:
-    case S3Stage::CurrentHead:
-    case S3Stage::UploadCreate:
-    case S3Stage::UploadPart:
-    case S3Stage::UploadListParts:
-    case S3Stage::UploadAbort:
-    case S3Stage::DeleteVersioning:
+    case S3Stage::NameHead: return putgd::strings::storage::s3_driver::unsupported_name_head();
+    case S3Stage::ObjectHead: return putgd::strings::storage::s3_driver::unsupported_object_head();
     case S3Stage::DeleteCurrentHead:
-    case S3Stage::DeleteMarker:
-    case S3Stage::DeleteVersion:
-    case S3Stage::DeleteObject:
-    case S3Stage::DeleteVersionList: return false;
+    case S3Stage::CurrentHead: return putgd::strings::storage::s3_driver::unsupported_current_head();
+    case S3Stage::UploadPut: return putgd::strings::storage::s3_driver::unsupported_upload_put();
+    case S3Stage::UploadComplete: return putgd::strings::storage::s3_driver::unsupported_upload_complete();
+    case S3Stage::UploadCreate: return putgd::strings::storage::s3_driver::unsupported_upload_create();
+    case S3Stage::UploadPart: return putgd::strings::storage::s3_driver::unsupported_upload_part();
+    case S3Stage::UploadListParts: return putgd::strings::storage::s3_driver::unsupported_upload_list_parts();
+    case S3Stage::UploadAbort: return putgd::strings::storage::s3_driver::unsupported_upload_abort();
+    case S3Stage::DeleteVersioning: return putgd::strings::storage::s3_driver::unsupported_delete_versioning();
+    case S3Stage::DeleteMarker: return putgd::strings::storage::s3_driver::unsupported_delete_marker();
+    case S3Stage::DeleteVersion: return putgd::strings::storage::s3_driver::unsupported_delete_version();
+    case S3Stage::DeleteObject: return putgd::strings::storage::s3_driver::unsupported_delete_object();
+    case S3Stage::DeleteVersionList: return putgd::strings::storage::s3_driver::unsupported_delete_version_list();
     }
-    Q_UNREACHABLE();
-    return false;
+    return {};
 }
 QString requestGuidance(const QString& name, int status, S3Stage stage, int curlCode) {
-    if (name == "InvalidAccessKeyId") return "S3 doesn't recognize the Access key ID. Check that it's right, active, and belongs to this storage service, then select Save to keychain or Use for this session.";
-    if (name == "SignatureDoesNotMatch") return "S3 couldn't verify the request signature. Check that Secret access key matches Access key ID, then check Region, Endpoint, and your system clock.";
-    if (name == "ExpiredToken" || name == "InvalidToken" || name == "TokenRefreshRequired") return "The temporary Session token is expired or invalid. Renew your credentials, enter Access key ID, Secret access key, and Session token together, then select Save to keychain or Use for this session.";
-    if (name == "RequestTimeTooSkewed" || name == "RequestExpired") return "S3 rejected the request time. Synchronize the system clock and try again.";
-    if (name == "NoSuchBucket") return "S3 couldn't find the bucket. Check Bucket, Region, and Endpoint, and make sure the bucket exists.";
-    if (name == "InvalidBucketName") return "S3 rejected the bucket name. Enter only the existing bucket name, without a URL or folder path.";
-    if (name == "AuthorizationHeaderMalformed" || name == "PermanentRedirect" || status == 301) return "S3 rejected Region or Endpoint. Check that both match the bucket's location.";
-    if (name == "AccessControlListNotSupported") return "This bucket doesn't accept ACLs. Change Upload access request to Use bucket policy, and make sure the bucket policy allows public reads if you use public links.";
-    if (name == "NoSuchUpload") return "S3 no longer has this multipart upload (it was completed, aborted, or expired by a lifecycle rule). Select Retry upload to send the file again.";
-    if (name == "EntityTooLarge") return ByteSize::labels("The storage service rejected the file size. Check its object and part size limits (Amazon S3 accepts objects up to 5 TiB).");
-    if (name == "EntityTooSmall" || name == "InvalidPart" || name == "InvalidPartOrder") return ByteSize::labels("The storage service rejected the uploaded parts. It may not support S3 multipart uploads with parts of 5 MiB or larger. Check its multipart limits.");
-    if (name == "BadDigest" || name == "XAmzContentSHA256Mismatch") return "The storage service received different bytes than put.gd sent. Select Retry upload. If it keeps happening, check proxies or network equipment that alter request bodies.";
-    if ((name == "NotImplemented" || status == 501) && conditionalWrite(stage))
-        return "The storage service does not support conditional writes (If-None-Match and If-Match), which put.gd uses so an upload never replaces another file. Use a storage service or endpoint that implements S3 conditional writes.";
+    if (name == "InvalidAccessKeyId") return putgd::strings::storage::s3_driver::s3_doesnt_recognize_the_access();
+    if (name == "SignatureDoesNotMatch") return putgd::strings::storage::s3_driver::s3_couldnt_verify_the_request();
+    if (name == "ExpiredToken" || name == "InvalidToken" || name == "TokenRefreshRequired") return putgd::strings::storage::s3_driver::the_temporary_session_token_is();
+    if (name == "RequestTimeTooSkewed" || name == "RequestExpired") return putgd::strings::storage::s3_driver::s3_rejected_the_request_time();
+    if (name == "NoSuchBucket") return putgd::strings::storage::s3_driver::s3_couldnt_find_the_bucket();
+    if (name == "InvalidBucketName") return putgd::strings::storage::s3_driver::s3_rejected_the_bucket_name();
+    if (name == "AuthorizationHeaderMalformed" || name == "PermanentRedirect" || status == 301) return putgd::strings::storage::s3_driver::s3_rejected_region_endpoint_check();
+    if (name == "AccessControlListNotSupported") return putgd::strings::storage::s3_driver::bucket_doesnt_accept_acls_change();
+    if (name == "NoSuchUpload") return putgd::strings::storage::s3_driver::s3_no_longer_has_multipart();
+    if (name == "EntityTooLarge") return putgd::strings::storage::s3_driver::rejected_file_size();
+    if (name == "EntityTooSmall" || name == "InvalidPart" || name == "InvalidPartOrder") return putgd::strings::storage::s3_driver::rejected_parts();
+    if (name == "BadDigest" || name == "XAmzContentSHA256Mismatch") return putgd::strings::storage::s3_driver::the_storage_service_received_different();
     if (name == "NotImplemented" || status == 501) return unsupportedGuidance(stage);
     if (status == 403) return deniedGuidance(stage);
-    if (curlCode == 6) return "Couldn't resolve the S3 Endpoint hostname. Check Endpoint, DNS, and your network connection.";
-    if (curlCode == 7) return "Couldn't connect to the S3 Endpoint. Check Endpoint, your network, proxy, and firewall.";
+    if (curlCode == 6) return putgd::strings::storage::s3_driver::couldnt_resolve_the_s3_endpoint();
+    if (curlCode == 7) return putgd::strings::storage::s3_driver::couldnt_connect_to_the_s3();
     // A request that sends a file has no request timeout (#1758): it ends on a stall.
     if (curlCode == 28 && (stage == S3Stage::UploadPut || stage == S3Stage::UploadPart))
-        return "The upload stalled or couldn't connect in time. Check the network and endpoint, or lower Minimum transfer speed, lengthen Low-speed window or raise Connect timeout in Advanced connection settings.";
-    if (curlCode == 28 || name == "RequestTimeout") return "The S3 request timed out. Check your network and Endpoint, or raise Connect timeout or Request timeout in Advanced connection settings.";
-    if (curlCode == 35 || curlCode == 60) return "The secure connection to S3 failed. Check the endpoint, system clock and trusted certificates, including any proxy certificate.";
-    if (name == "SlowDown" || status == 429) return "S3 is limiting requests. Wait before retrying and reduce concurrent uploads if this continues.";
-    if (status >= 500) return "S3 returned a server error. Try again later. Any unconfirmed upload or deletion stays in History.";
-    if (status < 200) return "Couldn't reach S3 reliably. Check Endpoint, your network, proxy, and TLS settings. Any unconfirmed upload or deletion stays in History.";
-    return QString("S3 rejected the request (HTTP %1). Check Bucket, Region, Endpoint, and access permissions.").arg(status);
+        return putgd::strings::storage::s3_driver::the_upload_stalled_couldnt_connect();
+    if (curlCode == 28 || name == "RequestTimeout") return putgd::strings::storage::s3_driver::the_s3_request_timed_out();
+    if (curlCode == 35 || curlCode == 60) return putgd::strings::storage::s3_driver::the_secure_connection_to_s3();
+    if (name == "SlowDown" || status == 429) return putgd::strings::storage::s3_driver::s3_is_limiting_requests_wait();
+    if (status >= 500) return putgd::strings::storage::s3_driver::s3_returned_a_server_error();
+    if (status < 200) return putgd::strings::storage::s3_driver::couldnt_reach_s3_reliably_check();
+    return putgd::strings::storage::s3_driver::s3_rejected_the_request_http(status);
 }
 // S3's x-amz-request-id and x-amz-id-2 identify a failed request to AWS support.
 // They carry no secret; anything outside their alphabet is dropped.
@@ -214,7 +192,7 @@ Error withNameCharactersHint(Error error, const QString& key) {
     if (error.code != "s3_permission_denied" && error.code != "s3_authentication_failed") return error;
     for (const auto character : QStringLiteral("$&,:=@"))
         if (key.contains(character)) {
-            error.message += " Some S3-compatible services, such as Garage, can't verify names containing $ & , : = or @. If the file name or Folder in bucket has any of these characters, try renaming it.";
+            error.message = putgd::strings::storage::common::two_sentences(error.message, putgd::strings::storage::s3_driver::name_characters_hint());
             break;
         }
     return error;
@@ -228,14 +206,13 @@ template<class E> bool notSent(const E& error) {
 // messages and diagnostics never carry.
 template<class E> Error notSentError(const E& error, S3Stage stage) {
     const auto reason = qt(error.GetMessage());
-    QString why = "invalid Region or Endpoint";
+    QString why = putgd::strings::storage::s3_driver::invalid_region_endpoint();
     if (reason.contains("region must be set", Qt::CaseInsensitive) || reason.contains("invalid region", Qt::CaseInsensitive) ||
         reason.contains("region was not a valid", Qt::CaseInsensitive))
-        why = "Region isn't a valid region code";
+        why = putgd::strings::storage::s3_driver::region_isnt_a_valid_region();
     else if (reason.contains("endpoint", Qt::CaseInsensitive) || reason.contains("URI", Qt::CaseSensitive) || reason.contains("hostname", Qt::CaseInsensitive))
-        why = "Endpoint isn't a valid S3 address";
-    return {"s3_settings_invalid", "Couldn't build an S3 request from these settings, so nothing was sent (" + why +
-            "). Check Region and Endpoint in Destinations. Region takes a code such as us-east-1.",
+        why = putgd::strings::storage::s3_driver::endpoint_isnt_a_valid_s3();
+    return {"s3_settings_invalid", putgd::strings::storage::s3_driver::request_not_built(why),
             {{"httpStatus", int(error.GetResponseCode())}, {"sdkErrorType", int(error.GetErrorType())}, {"requestStage", s3StageName(stage)}, {"requestSent", false}}};
 }
 template<class E> Error wireError(const E& error, S3Stage stage, qint64 elapsedMs) {
@@ -259,9 +236,9 @@ template<class E> Error wireError(const E& error, S3Stage stage, qint64 elapsedM
     else if (status == 409 || status == 412) code = "precondition_changed";
     else if (status < 200 || status >= 500) code = "s3_transport_unknown";
     QString message=requestGuidance(name,status,stage,curlCode);
-    if(code=="s3_retention_blocked")message="S3 blocked deletion because of Object Lock, retention, or a legal hold. Review the object's protection settings with the bucket administrator. put.gd doesn't bypass them.";
-    else if(code=="s3_mfa_required")message="S3 requires MFA to delete this object. Delete it using your bucket administrator's MFA workflow, since put.gd doesn't bypass MFA.";
-    else if(code=="precondition_changed")message="The S3 object changed during the request, so put.gd stopped without overwriting or deleting it. Check its state in the bucket before retrying.";
+    if(code=="s3_retention_blocked")message=putgd::strings::storage::s3_driver::s3_blocked_deletion_because_of();
+    else if(code=="s3_mfa_required")message=putgd::strings::storage::s3_driver::s3_mfa_to_object_it();
+    else if(code=="precondition_changed")message=putgd::strings::storage::s3_driver::the_s3_object_changed_during();
     QJsonObject details{{"httpStatus", status}, {"sdkErrorType", int(error.GetErrorType())},
              {"curlCode", curlCode},
              {"sdkRetryable", error.ShouldRetry()}, {"requestStage", s3StageName(stage)},
@@ -466,6 +443,65 @@ StatResult inspect(Client& client, const StorageReceipt& expected, bool current 
                             metadata(result, "putgd-sha256"), result.GetContentLength(),
                             qt(result.GetETag()), qt(result.GetVersionId())), {}};
 }
+// #2398: Backblaze B2's S3 API answers 501 NotImplemented to If-None-Match and If-Match on
+// PutObject, CompleteMultipartUpload and DeleteObject, and implements the same requests without
+// them. A refused condition means the request did nothing, so put.gd checks the condition itself
+// with a HEAD of the key and sends the request again without it. That leaves the window between
+// the HEAD and the request taking effect that Garage and Zenko, which ignore the headers, always
+// have. Only S3's NotImplemented error that names a header counts ("A header you provided implies
+// functionality that is not implemented", as B2 and AWS word it): a bare 501 from a proxy, or a
+// NotImplemented about something else, keeps its own handling and never drops a condition.
+template<class E> bool conditionRefused(const E& error) {
+    return !notSent(error) && int(error.GetResponseCode()) == 501 && qt(error.GetExceptionName()) == "NotImplemented" &&
+           qt(error.GetMessage()).contains(QLatin1String("header you provided"), Qt::CaseInsensitive);
+}
+// The key's current object against a write's condition. Own: put.gd's own upload is already
+// there (an earlier send published it). Holds: the key is free ("absent") or still holds the
+// object with the recorded ETag ("match"). Changed: anything else. Unknown: the HEAD failed.
+struct ConditionCheck { enum Kind { Holds, Own, Changed, Unknown } kind = Unknown; StorageReceipt receipt = {}; Error error = {}; };
+ConditionCheck checkCondition(Client& client, const StorageReceipt& expected, const QString& condition, const QString& concurrencyToken) {
+    const auto key = s3StoredKey(expected.objectReference["key"].toString());
+    QElapsedTimer timer;
+    timer.start();
+    const auto current = head(client, expected.destination, key);
+    if (!current.IsSuccess() || current.GetResult().GetDeleteMarker()) {
+        if (!current.IsSuccess() && !absent(current.GetError()))
+            return {ConditionCheck::Unknown, {}, wireError(current.GetError(), S3Stage::CurrentHead, timer.elapsed())};
+        return {condition == "absent" ? ConditionCheck::Holds : ConditionCheck::Changed};
+    }
+    const auto& result = current.GetResult();
+    if (metadata(result, "putgd-publication") == expected.publicationId &&
+        metadata(result, "putgd-sha256") == expected.objectReference["sha256"].toString() &&
+        result.GetContentLength() == qint64(expected.objectReference["bytes"].toDouble()))
+        return {ConditionCheck::Own, receipt(expected.destination, expected.objectReference["key"].toString(), expected.publicationId,
+                                             metadata(result, "putgd-sha256"), result.GetContentLength(), qt(result.GetETag()), qt(result.GetVersionId()))};
+    if (condition == "match" && !concurrencyToken.isEmpty() && qt(result.GetETag()) == concurrencyToken) return {ConditionCheck::Holds};
+    return {ConditionCheck::Changed};
+}
+// The conditions an endpoint and bucket refused in this worker, so later requests of the
+// operation go straight to the check and skip the refused request. A refusal is remembered only
+// once the same request without the condition succeeded, and only for that request and header:
+// a service may enforce If-None-Match on PutObject and refuse it on CompleteMultipartUpload, say.
+// A worker lasts one operation (or one kept session), so a new one asks the service again.
+class RefusedConditions {
+public:
+    enum Request { Put, Complete, Delete };
+    bool has(const Destination& destination, Request request, const char* header) {
+        const std::lock_guard lock(mutex_);
+        return endpoints_.contains(name(destination, request, header));
+    }
+    void add(const Destination& destination, Request request, const char* header) {
+        const std::lock_guard lock(mutex_);
+        endpoints_.insert(name(destination, request, header));
+    }
+private:
+    static QString name(const Destination& destination, Request request, const char* header) {
+        return QString::number(request) + QChar(0) + QLatin1String(header) + QChar(0) +
+               destination.settings["endpoint"].toString().toLower() + QChar(0) + destination.settings["bucket"].toString();
+    }
+    std::mutex mutex_;
+    QSet<QString> endpoints_;
+};
 StorageReceipt withoutVersion(StorageReceipt receipt) {
     receipt.objectReference.remove("versionId");
     return receipt;
@@ -481,7 +517,7 @@ Hidden keptVersion(Client& client, const StorageReceipt& expected, const std::sh
     const auto& destination = expected.destination;
     const auto unquoted = [](QString etag) { return etag.remove(QLatin1Char('"')); };
     const auto etag = unquoted(expected.concurrencyToken);
-    const Error unanswered{"delete_unknown", "The bucket didn't answer for the version put.gd asked about.", {}};
+    const Error unanswered{"delete_unknown", putgd::strings::storage::s3_driver::the_bucket_didnt_answer_the(), {}};
     Aws::S3::Model::ListObjectVersionsRequest request;
     request.SetBucket(aws(destination.settings["bucket"].toString()));
     request.SetPrefix(aws(key));
@@ -526,9 +562,9 @@ Hidden keptVersion(Client& client, const StorageReceipt& expected, const std::sh
         const auto current = head(client, destination, key, {}, cancellation);
         if (!current.IsSuccess() && absent(current.GetError()) && !current.GetError().GetResponseHeaders().count("x-amz-delete-marker")) return {Hidden::Gone};
         if (!current.IsSuccess() && !absent(current.GetError())) return {Hidden::Unknown, wireError(current.GetError(), S3Stage::CurrentHead, timer.elapsed())};
-        return {Hidden::Unknown, {"delete_unknown", "The bucket listed no versions of this file, yet something is still at its name.", {}}};
+        return {Hidden::Unknown, {"delete_unknown", putgd::strings::storage::s3_driver::the_bucket_listed_no_versions(), {}}};
     }
-    return {Hidden::Unknown, {"delete_unknown", "This file has too many versions in the bucket for put.gd to check them all.", {}}};
+    return {Hidden::Unknown, {"delete_unknown", putgd::strings::storage::s3_driver::file_has_too_many_versions(), {}}};
 }
 // Cloudflare R2 (#145) returns a version ID on every write but implements no versioning:
 // a request naming a version gets 501, and the bucket reports no versioning status. Garage
@@ -699,13 +735,13 @@ Error abortMultipart(Client& client, const Aws::String& bucket, const QString& k
 // parts keep using storage. A durable journal of the upload ID lets an attempt that
 // could not abort (a crash, or a lost worker) resume on retry from the parts S3 lists.
 UploadResult multipartUpload(Client& client, const UploadRequest& request, const QString& key,
-                             const std::function<void(const QString&, qint64)>& report) {
+                             const std::function<void(const QString&, qint64)>& report, RefusedConditions& refused) {
     const auto& settings = request.destination.settings;
     const auto bucket = aws(settings["bucket"].toString());
     const qint64 bytes = request.artifact.bytes;
     const qint64 partBytes = request.resume["partBytes"].toInteger();
     if (!s3ValidPlan(bytes, partBytes))
-        return {"failed", {}, {"s3_multipart_invalid", "The multipart upload plan doesn't meet S3's part size or count limits. No new upload started.", {}}};
+        return {"failed", {}, {"s3_multipart_invalid", putgd::strings::storage::s3_driver::the_multipart_upload_plan_doesnt(), {}}};
     const int parts = int(s3PartCount(bytes, partBytes));
     const auto expected = receipt(request.destination, key, request.publicationId, request.artifact.sha256, bytes, {}, {});
     auto save = [&](const QJsonObject& journal) { return request.checkpoint ? checkpoint(request.checkpoint, journal) : Error{}; };
@@ -722,7 +758,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
     auto fail = [&](Error error, const QString& status = QStringLiteral("failed")) -> UploadResult {
         if (!abort(uploadId, key)) {
             error.details["incompleteUpload"] = true;
-            error.message += " Couldn't clean up the unfinished multipart upload, so its parts keep using storage until a bucket lifecycle rule or a later Retry upload removes them.";
+            error.message = putgd::strings::storage::common::two_sentences(error.message, putgd::strings::storage::s3_driver::multipart_cleanup_failed());
         }
         return {status, {}, error};
     };
@@ -733,7 +769,8 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
     // unresolved either way.
     auto unresolved = [](Error error) -> UploadResult {
         error.details["incompleteUpload"] = true;
-        error.message += QString(error.message.isEmpty() ? "" : " ") + "Couldn't clean up the unfinished multipart upload, so this item stays unresolved. Select Retry upload to try again, or grant s3:AbortMultipartUpload.";
+        const auto unresolvedText = putgd::strings::storage::s3_driver::multipart_unresolved();
+        error.message = error.message.isEmpty() ? unresolvedText : putgd::strings::storage::common::two_sentences(error.message, unresolvedText);
         return {"unknown", {}, error};
     };
     auto collided = [&](Error error) -> UploadResult {
@@ -753,7 +790,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
         }
         // The HEAD can't tell: the item stays unknown, keeping its journal and parts.
         if (found.status == "unknown") return {"unknown", {}, error};
-        if (found.status == "foreign") return collided(conflict ? error : Error{"precondition_changed", "Another object now exists at this file's key.", {}});
+        if (found.status == "foreign") return collided(conflict ? error : Error{"precondition_changed", putgd::strings::storage::s3_driver::another_object_now_exists_at(), {}});
         return absentKey(error);
     };
     std::map<int, Aws::String> done;
@@ -764,7 +801,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
     bool completing = false;
     if (!previous.isEmpty()) {
         const auto phase = s3UploadPhase(request.resume["phase"]);
-        if (!phase) return {"failed", {}, {"s3_multipart_invalid", "This build of put.gd can't read the saved multipart upload progress, so it didn't resume the upload.", {}}};
+        if (!phase) return {"failed", {}, {"s3_multipart_invalid", putgd::strings::storage::s3_driver::build_of_put_gd_cant(), {}}};
         completing = *phase == S3UploadPhase::Completing;
     }
     if (!previous.isEmpty() &&
@@ -776,7 +813,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
         // If S3 refuses to abort it, nothing new is created: a new upload ID would replace the
         // journal, and with it the only record of the old upload's parts.
         if (s3KeyAddressable(request.resume["key"].toString()) && !abort(previous, s3StoredKey(request.resume["key"].toString()))) {
-            Error error{"publication_unknown", "Couldn't clean up an unfinished multipart upload for this file, so no new upload started. Select Retry upload, or grant s3:AbortMultipartUpload.", {}};
+            Error error{"publication_unknown", putgd::strings::storage::s3_driver::couldnt_clean_up_an_unfinished(), {}};
             error.details["incompleteUpload"] = true;
             return {"unknown", {}, error};
         }
@@ -790,7 +827,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
             return {"uploaded", found.receipt, {}};
         }
         if (found.status == "unknown") return {"unknown", {}, found.error};
-        if (found.status == "foreign") return collided({"precondition_changed", "Another object now exists at this file's key.", {}});
+        if (found.status == "foreign") return collided({"precondition_changed", putgd::strings::storage::s3_driver::another_object_now_exists_at(), {}});
         if (!abort(previous, key)) return unresolved({"publication_unknown", "", {}});
         uploadId.clear();
     } else if (!previous.isEmpty()) {
@@ -815,7 +852,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
                     }
                     if (found.status == "unknown") return {"unknown", {}, found.error};
                     if (found.status == "foreign")
-                        return {"collision", {}, {"precondition_changed", "Another object now exists at this file's key.", {}}};
+                        return {"collision", {}, {"precondition_changed", putgd::strings::storage::s3_driver::another_object_now_exists_at(), {}}};
                     save({});
                     uploadId.clear();
                 } else if (status == 403) {
@@ -864,7 +901,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
             if (outcome.IsSuccess()) uploadId = qt(outcome.GetResult().GetUploadId());
             else if (!ambiguous(outcome.GetError()) || attempt == 2) return {"failed", {}, partError(outcome.GetError(), S3Stage::UploadCreate, timer.elapsed(), 0)};
         }
-        if (uploadId.isEmpty()) return {"failed", {}, {"s3_multipart_invalid", "S3 started a multipart upload without returning an upload ID. Select Retry upload to try again.", {}}};
+        if (uploadId.isEmpty()) return {"failed", {}, {"s3_multipart_invalid", putgd::strings::storage::s3_driver::s3_started_a_multipart_upload(), {}}};
     }
     journal["uploadId"] = uploadId;
     journal["key"] = key;
@@ -899,7 +936,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
         const qint64 offset = qint64(number - 1) * partBytes;
         const qint64 length = qMin(partBytes, bytes - offset);
         const auto digest = partDigest(request.artifact.path, offset, length);
-        if (digest.isEmpty()) return {false, {}, {"artifact_invalid", "Couldn't read the temporary upload file. Capture or select the file again.", {}}};
+        if (digest.isEmpty()) return {false, {}, {"artifact_invalid", putgd::strings::storage::common::couldnt_read_the_temporary_upload(), {}}};
         Error last;
         for (int attempt = 1; attempt <= 3; ++attempt) {
             if (stopped(request.cancellation)) return {false, {}, cancelled()};
@@ -908,7 +945,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
                 if (lanes.error) return {};
             }
             auto body = Aws::MakeShared<PartStream>("putgd-part", request.artifact.path, offset, length);
-            if (!body->isOpen()) return {false, {}, {"artifact_invalid", "Couldn't read the temporary upload file. Capture or select the file again.", {}}};
+            if (!body->isOpen()) return {false, {}, {"artifact_invalid", putgd::strings::storage::common::couldnt_read_the_temporary_upload(), {}}};
             Aws::S3::Model::UploadPartRequest put;
             put.SetBucket(bucket);
             put.SetKey(aws(key));
@@ -987,7 +1024,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
                 }
                 if (!lanes.error) {
                     // Another lane's error ends the attempt; this part is sent again on retry.
-                    lanes.error = sent.error ? sent.error : Error{"s3_multipart_invalid", "A multipart upload part failed without a server reply. Select Retry upload to try again.", {}};
+                    lanes.error = sent.error ? sent.error : Error{"s3_multipart_invalid", putgd::strings::storage::s3_driver::a_multipart_upload_part_failed(), {}};
                     lanes.ended = true;
                 }
             }
@@ -1015,7 +1052,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
                     lanes.busy[lane] = true;
                 } catch (...) {
                     if (lane == 0 && !lanes.error) {
-                        lanes.error = {"s3_multipart_invalid", "Couldn't start uploading parts for this file. Select Retry upload to try again.", {}};
+                        lanes.error = {"s3_multipart_invalid", putgd::strings::storage::s3_driver::couldnt_start_uploading_parts_file(), {}};
                         lanes.ended = true;
                     }
                 }
@@ -1030,7 +1067,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
     // so the key decides, whatever error another lane reported first.
     if (lanes.vanished) return settle(lanes.vanishedError, false);
     if (lanes.error) return fail(lanes.error);
-    if (int(done.size()) != parts) return fail({"s3_multipart_invalid", "A multipart upload part failed without a server reply. Select Retry upload to try again.", {}});
+    if (int(done.size()) != parts) return fail({"s3_multipart_invalid", putgd::strings::storage::s3_driver::a_multipart_upload_part_failed(), {}});
     report("uploading", completed);
     journal["phase"] = s3UploadPhaseName(S3UploadPhase::Completing);
     if (auto error = save(journal)) return fail(error);
@@ -1054,13 +1091,45 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
     finish.SetUploadId(aws(uploadId));
     finish.SetMultipartUpload(manifest);
     finish.SetMpuObjectSize(bytes);
-    if (request.condition == "absent") finish.SetIfNoneMatch("*");
-    else finish.SetIfMatch(aws(request.concurrencyToken));
     ResponseIds ids;
     watchIds(finish, ids);
     QElapsedTimer timer;
     timer.start();
-    const auto outcome = client.CompleteMultipartUpload(finish);
+    // #2398: on a service that refuses the condition, which completes nothing, the key decides:
+    // put.gd's own object means an earlier send published it, and a key that meets the condition
+    // gets the same completion without it, right after the check.
+    const char* header = request.condition == "absent" ? "If-None-Match" : "If-Match";
+    bool conditional = !refused.has(request.destination, RefusedConditions::Complete, header);
+    Aws::S3::Model::CompleteMultipartUploadOutcome outcome;
+    if (conditional) {
+        if (request.condition == "absent") finish.SetIfNoneMatch("*");
+        else finish.SetIfMatch(aws(request.concurrencyToken));
+        outcome = client.CompleteMultipartUpload(finish);
+        if (!outcome.IsSuccess() && conditionRefused(outcome.GetError())) {
+            conditional = false;
+        }
+    }
+    if (!conditional) {
+        const auto check = checkCondition(client, expected, request.condition, request.concurrencyToken);
+        if (check.kind == ConditionCheck::Own) {
+            save({});
+            return {"uploaded", check.receipt, {}};
+        }
+        if (check.kind == ConditionCheck::Unknown) return {"unknown", {}, check.error};
+        if (check.kind == ConditionCheck::Changed) return collided({"precondition_changed", putgd::strings::storage::s3_driver::another_object_now_exists_at(), {}});
+        if (stopped(request.cancellation)) return fail(cancelled());
+        Aws::S3::Model::CompleteMultipartUploadRequest unconditional;
+        unconditional.SetBucket(bucket);
+        unconditional.SetKey(aws(key));
+        unconditional.SetUploadId(aws(uploadId));
+        unconditional.SetMultipartUpload(manifest);
+        unconditional.SetMpuObjectSize(bytes);
+        ids = {};
+        watchIds(unconditional, ids);
+        timer.restart();
+        outcome = client.CompleteMultipartUpload(unconditional);
+        if (outcome.IsSuccess()) refused.add(request.destination, RefusedConditions::Complete, header);
+    }
     if (outcome.IsSuccess()) {
         save({});
         if (request.trace) {
@@ -1073,7 +1142,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
         // Plain-MD5 part ETags (no SSE-KMS) fix the object's ETag: MD5 of the part MD5s, a dash, the count.
         const auto expectedEtag = QString::fromLatin1(composite.result().toHex()) + "-" + QString::number(done.size());
         if (digestEtags && plainEtag(etag).contains('-') && plainEtag(etag) != expectedEtag)
-            return {"unknown", {}, {"s3_multipart_checksum_mismatch", "S3 stored the file, but a part checksum didn't match what put.gd sent. Verify the object on S3 before using it.", {}}};
+            return {"unknown", {}, {"s3_multipart_checksum_mismatch", putgd::strings::storage::s3_driver::s3_stored_the_file_but(), {}}};
         return {"uploaded", receipt(request.destination, key, request.publicationId, request.artifact.sha256, bytes, etag,
                                     qt(outcome.GetResult().GetVersionId())), {}};
     }
@@ -1109,7 +1178,7 @@ QJsonObject multipartProbe(Client& client, const Destination& destination, const
     const auto uploadId = qt(created.GetResult().GetUploadId());
     // A success without an upload ID created an upload nothing can name or abort (#1690).
     if (uploadId.isEmpty()) {
-        error = {"s3_multipart_unconfirmed", "S3 started the test multipart upload without returning an upload ID, so an unfinished upload may remain. Check the bucket for incomplete multipart uploads.", {}};
+        error = {"s3_multipart_unconfirmed", putgd::strings::storage::s3_driver::s3_started_the_test_multipart(), {}};
         return {{"status", "unknown"}, {"stage", s3StageName(S3Stage::UploadCreate)}};
     }
     journal["phase"] = "synthetic_multipart_created";
@@ -1149,6 +1218,7 @@ struct NetworkS3Driver::State {
     ReadinessCheck readiness;
     std::shared_ptr<S3SdkContext> runtime;
     QHash<QByteArray, std::shared_ptr<Client>> clients;
+    RefusedConditions refused;
     State(CredentialLookup lookup, ReadinessCheck check)
         : credentials(std::move(lookup)), readiness(std::move(check)), runtime(S3SdkContext::acquire()) {}
     std::shared_ptr<Client> client(const Destination& destination) {
@@ -1222,7 +1292,7 @@ void NetworkS3Driver::checkName(const Destination& destination, const QString& c
     }
     const auto key = objectKey(destination, candidate);
     if (key.toUtf8().size() > 1024 || key.contains(QChar(0))) {
-        reply({"inconclusive", {}, {}, {"s3_key_invalid", "The object key exceeds S3's 1 KB limit or contains a null character. Use a shorter file name or Folder in bucket.", {}}});
+        reply({"inconclusive", {}, {}, {"s3_key_invalid", putgd::strings::storage::s3::the_object_key_exceeds_s3s(), {}}});
         return;
     }
     QElapsedTimer requestTimer;
@@ -1337,7 +1407,7 @@ void NetworkS3Driver::upload(const UploadRequest& request, std::function<void(Up
     const auto key = s3StoredKey(recorded);
     if (key != objectKey(request.destination, request.candidate) || key.toUtf8().size() > 1024 ||
         (request.condition != "absent" && (request.condition != "match" || request.concurrencyToken.isEmpty()))) {
-        reply({"failed", {}, {"s3_precondition_invalid", "Persist an exact object key and write precondition before upload", {}}});
+        reply({"failed", {}, {"s3_precondition_invalid", putgd::strings::storage::s3::persist_an_exact_object_key(), {}}});
         return;
     }
     // #1601: one hint for every failure of this upload, single request or multipart.
@@ -1347,12 +1417,12 @@ void NetworkS3Driver::upload(const UploadRequest& request, std::function<void(Up
     };
     QFile source(request.artifact.path);
     if (!source.open(QIODevice::ReadOnly) || source.size() != request.artifact.bytes) {
-        reply({"failed", {}, {"artifact_invalid", "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.", {}}});
+        reply({"failed", {}, {"artifact_invalid", putgd::strings::storage::common::the_temporary_file_upload_is(), {}}});
         return;
     }
     QCryptographicHash hash(QCryptographicHash::Sha256);
     if (!hash.addData(&source) || QString::fromLatin1(hash.result().toHex()) != request.artifact.sha256) {
-        reply({"failed", {}, {"artifact_invalid", "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.", {}}});
+        reply({"failed", {}, {"artifact_invalid", putgd::strings::storage::common::the_temporary_file_changed_before(), {}}});
         return;
     }
     source.close();
@@ -1362,18 +1432,41 @@ void NetworkS3Driver::upload(const UploadRequest& request, std::function<void(Up
         return;
     }
     if (!request.resume.isEmpty()) {
-        reply(multipartUpload(*client, request, key, report));
+        reply(multipartUpload(*client, request, key, report, state_->refused));
         return;
     }
     const auto expected = receipt(request.destination, key, request.publicationId, request.artifact.sha256, request.artifact.bytes, {}, {});
     // Whether an attempt that may have published was sent: one whose whole body went to the
     // transport and whose reply never proved a result.
     bool uncertain = false;
+    // Cleared once the service refused the condition (#2398): put.gd then checks it itself, with
+    // a HEAD right before each attempt.
+    const char* header = request.condition == "absent" ? "If-None-Match" : "If-Match";
+    bool conditional = !state_->refused.has(request.destination, RefusedConditions::Put, header);
     Error last;
     for (int attempt = 0; attempt < attempts; ++attempt) {
         if (stopped(request.cancellation)) {
             reply({uncertain ? "unknown" : "failed", {}, cancelled()});
             return;
+        }
+        if (!conditional) {
+            const auto check = checkCondition(*client, expected, request.condition, request.concurrencyToken);
+            if (check.kind == ConditionCheck::Own) {
+                reply({"uploaded", check.receipt, {}});
+                return;
+            }
+            if (check.kind == ConditionCheck::Unknown) {
+                reply({uncertain ? "unknown" : "failed", {}, check.error});
+                return;
+            }
+            if (check.kind == ConditionCheck::Changed) {
+                reply({uncertain ? "unknown" : "collision", {}, {"precondition_changed", putgd::strings::storage::s3_driver::another_object_now_exists_at(), {}}});
+                return;
+            }
+            if (stopped(request.cancellation)) {
+                reply({uncertain ? "unknown" : "failed", {}, cancelled()});
+                return;
+            }
         }
         Aws::S3::Model::PutObjectRequest put;
         put.SetBucket(aws(request.destination.settings["bucket"].toString()));
@@ -1382,13 +1475,13 @@ void NetworkS3Driver::upload(const UploadRequest& request, std::function<void(Up
         put.SetContentType(aws(request.artifact.mime));
         put.SetStorageClass(Aws::S3::Model::StorageClassMapper::GetStorageClassForName(aws(request.destination.settings["storageClass"].toString())));
         if (request.destination.settings.value("linkMode") != "presigned" && request.destination.settings["aclMode"] == "public-read") put.SetACL(Aws::S3::Model::ObjectCannedACL::public_read);
-        if (request.condition == "absent") put.SetIfNoneMatch("*");
-        else put.SetIfMatch(aws(request.concurrencyToken));
+        if (conditional && request.condition == "absent") put.SetIfNoneMatch("*");
+        else if (conditional) put.SetIfMatch(aws(request.concurrencyToken));
         put.AddMetadata("putgd-publication", aws(request.publicationId));
         put.AddMetadata("putgd-sha256", aws(request.artifact.sha256));
         auto stream = Aws::MakeShared<Aws::FStream>("putgd-artifact", request.artifact.path.toStdString().c_str(), std::ios::in | std::ios::binary);
         if (!stream->is_open()) {
-            reply({"failed", {}, {"artifact_invalid", "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.", {}}});
+            reply({"failed", {}, {"artifact_invalid", putgd::strings::storage::common::the_temporary_file_upload_is(), {}}});
             return;
         }
         put.SetBody(stream);
@@ -1435,11 +1528,22 @@ void NetworkS3Driver::upload(const UploadRequest& request, std::function<void(Up
         once.reset();
         report("finalizing", transferred);
         if (outcome.IsSuccess()) {
+            if (!conditional) state_->refused.add(request.destination, RefusedConditions::Put, header);
             reply({"uploaded", receipt(request.destination, key, request.publicationId, request.artifact.sha256, request.artifact.bytes,
                                          qt(outcome.GetResult().GetETag()), qt(outcome.GetResult().GetVersionId())), {}});
                                          return;
         }
         const auto error = wireError(outcome.GetError(), S3Stage::UploadPut, requestTimer.elapsed());
+        // #2398: the service refused the condition, so this attempt stored nothing. The next
+        // attempt checks the key and sends the same request without it.
+        if (conditional && !cut && conditionRefused(outcome.GetError())) {
+            // A whole body that went out may have been resent by libcurl after an earlier send
+            // published it: from here on that attempt counts as one that might have published.
+            uncertain = uncertain || wholeBodyRead;
+            conditional = false;
+            --attempt;
+            continue;
+        }
         const bool conflict = int(outcome.GetError().GetResponseCode()) == 412 || int(outcome.GetError().GetResponseCode()) == 409;
         // A 408 doesn't prove the service refused the synthetic file (#1690). A request cut on
         // Cancel proves nothing either, even with the status of a reply that arrived first.
@@ -1476,12 +1580,11 @@ void NetworkS3Driver::upload(const UploadRequest& request, std::function<void(Up
     if (!uncertain) {
         // None got the whole file to S3, which keeps no partial object.
         if (last.code == "s3_transport_unknown") last.code = "s3_upload_interrupted";
-        last.message += " S3 never received the whole file, so nothing was stored. Select Retry upload to try again.";
+        last.message = putgd::strings::storage::common::two_sentences(last.message, putgd::strings::storage::s3_driver::never_received());
         reply({"failed", {}, last});
         return;
     }
-    reply({"unknown", {}, {"publication_unknown", "S3 didn't confirm the upload, and an attempt that sent the whole file may still be stored. "
-                           "Nothing was at that key when put.gd checked. Select Retry upload to check again before sending. Last attempt: " + last.message, last.details}});
+    reply({"unknown", {}, {"publication_unknown", putgd::strings::storage::s3_driver::upload_unconfirmed(last.message), last.details}});
 }
 void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint save, std::function<void(DeleteResult)> reply) {
     QJsonObject progress = request.progress;
@@ -1489,7 +1592,7 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
     const auto saved = s3DeletePhase(progress.value("phase"));
     if ((!progress.isEmpty() && progress.value("schemaVersion") != QJsonValue(1)) || !saved ||
         (progress.contains("phase") && !progress["target"].isObject())) {
-        reply({"failed", progress, {"delete_progress_unsupported", "This build of put.gd can't read the saved deletion progress, so it didn't resume the deletion.", {}}});
+        reply({"failed", progress, {"delete_progress_unsupported", putgd::strings::storage::s3_driver::build_of_put_gd_cant_2(), {}}});
         return;
     }
     progress["schemaVersion"] = 1;
@@ -1507,7 +1610,7 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
         return error;
     };
     if (!SdkRuntime::safeDeleteTransport()) {
-        finish("failed", {"unsupported_capability", "This build of put.gd doesn't support safe S3 deletion. Reinstall an official build of put.gd.", {}});
+        finish("failed", {"unsupported_capability", putgd::strings::storage::s3_driver::build_of_put_gd_doesnt(), {}});
         return;
     }
     if (auto error = state_->readiness(request.receipt.destination)) {
@@ -1527,12 +1630,12 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
     auto version = expected.objectReference["versionId"].toString();
     if (key.isEmpty() || expected.publicationId.isEmpty() || expected.concurrencyToken.isEmpty() ||
         expected.objectReference["schemaVersion"].toInt() != 1) {
-        finish("failed", {"s3_receipt_invalid", "This upload's record is missing the identity details put.gd needs to delete it safely.", {}});
+        finish("failed", {"s3_receipt_invalid", putgd::strings::storage::s3_driver::uploads_record_is_missing_the(), {}});
         return;
     }
     const auto target = request.receipt.toJson();
     if (progress.contains("target") && progress["target"].toObject() != target) {
-        finish("changed", {"delete_target_changed", "This deletion no longer matches its original file record. Start a new deletion from History.", {}});
+        finish("changed", {"delete_target_changed", putgd::strings::storage::s3_driver::deletion_no_longer_matches_its(), {}});
         return;
     }
     progress["target"] = target;
@@ -1549,7 +1652,7 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
     if ((objectPhase && immutable) || (immutablePhase && !immutable) ||
         (phase == S3DeletePhase::MarkerDone && progress.value("markerVersionId").toString().isEmpty()) ||
         (rule.kind == S3DeleteRule::Kind::Version && !progress.contains("markerVersionId") && !progress.value("noncurrent").toBool())) {
-        finish("failed", {"delete_progress_unsupported", "Saved deletion progress doesn't match the file's recorded version.", {}});
+        finish("failed", {"delete_progress_unsupported", putgd::strings::storage::s3_driver::saved_deletion_progress_doesnt_match(), {}});
         return;
     }
     if (rule.kind == S3DeleteRule::Kind::Done) {
@@ -1561,7 +1664,7 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
         // attribute its marker to this operation rather than an external delete.
         // Retain the exact intent and never issue another marker-creating DELETE.
         head(*client, destination, key);
-        finish("unknown", {"delete_unknown", "S3 may have added a delete marker, but put.gd didn't receive its version ID. Check the bucket before retrying.", {}});
+        finish("unknown", {"delete_unknown", putgd::strings::storage::s3_driver::s3_may_have_added_a(), {}});
         return;
     }
     // An earlier attempt found a delete marker in place of the removal: the object's bytes were
@@ -1569,7 +1672,7 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
     // that version is still there, so someone can remove it in the bucket and settle the
     // deletion here (#1771). It never sends another DELETE.
     if (objectPhase && progress.value("markerVersionId").isString()) {
-        Error retained{"delete_marker_created", "An earlier deletion hid the object behind a delete marker, so the file's bytes are still stored as an older version in this versioned bucket. Delete that version in the bucket, then select Retry deletion.", {}};
+        Error retained{"delete_marker_created", putgd::strings::storage::s3_driver::an_earlier_deletion_hid_the(), {}};
         const auto kept = keptVersion(*client, expected, request.cancellation);
         if (kept.kind == Hidden::Gone) {
             if (auto error = persist(S3DeletePhase::Done)) {
@@ -1580,7 +1683,7 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
             return;
         }
         if (kept.kind == Hidden::Unknown) {
-            retained.message += " Couldn't check whether that version is still stored: " + kept.error.message;
+            retained.message = putgd::strings::storage::common::two_sentences(retained.message, putgd::strings::storage::s3_driver::version_unchecked(kept.error.message));
             retained.details = kept.error.details;
         }
         finish("hidden_version_retained", retained);
@@ -1637,7 +1740,7 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
     }
     const bool versioned = state == Aws::S3::Model::BucketVersioningStatus::Enabled || state == Aws::S3::Model::BucketVersioningStatus::Suspended;
     if (version.isEmpty() && versioned) {
-        finish("unsupported_safe_removal", {"unsupported_safe_removal", "Bucket versioning was turned on after this file was uploaded, so put.gd can't safely delete it without a recorded version ID. Delete it in the bucket, or select Remove from History only… to stop tracking it.", {}});
+        finish("unsupported_safe_removal", {"unsupported_safe_removal", putgd::strings::storage::s3_driver::bucket_versioning_was_turned_on(), {}});
         return;
     }
     auto erase = [&](const QString& exactVersion, const QString& etag) {
@@ -1652,7 +1755,7 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
     };
     if (immutable) {
         if (!versioned) {
-            finish("unknown", {"versioning_inconclusive", "This upload recorded a version ID, but the bucket no longer reports versioning as enabled or suspended. Check the bucket before retrying.", {}});
+            finish("unknown", {"versioning_inconclusive", putgd::strings::storage::s3_driver::upload_recorded_a_version_id(), {}});
             return;
         }
         if (!rule.markerSettled) {
@@ -1674,7 +1777,7 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
                     const auto nullObject = head(*client, destination, key, "null");
                     if (nullObject.IsSuccess() || !absent(nullObject.GetError()) ||
                         nullObject.GetError().GetResponseHeaders().count("x-amz-delete-marker")) {
-                        finish("unsupported_safe_removal", {"unsupported_safe_removal", "Bucket versioning is suspended, and put.gd couldn't confirm that no null version exists at this key. The file was not deleted. Check the bucket, or select Remove from History only… to stop tracking it.", {}});
+                        finish("unsupported_safe_removal", {"unsupported_safe_removal", putgd::strings::storage::s3_driver::bucket_versioning_is_suspended_put(), {}});
                         return;
                     }
                 }
@@ -1686,7 +1789,7 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
                     return;
                 }
                 if (rechecked.GetResult().GetStatus() != state) {
-                    finish("unknown", {"versioning_changed", "Bucket versioning changed during the deletion, so put.gd stopped. Select Retry deletion to check again.", {}});
+                    finish("unknown", {"versioning_changed", putgd::strings::storage::s3_driver::bucket_versioning_changed_during_the(), {}});
                     return;
                 }
                 if (stopped(request.cancellation)) {
@@ -1704,12 +1807,56 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
                 }
                 QElapsedTimer markerTimer;
                 markerTimer.start();
-                const auto marked = erase({}, expected.concurrencyToken);
+                // #2398: on a service that refuses If-Match, which adds no marker, the check above,
+                // made again right before an unconditional marker, stands in for the condition.
+                const bool markerConditional = !state_->refused.has(destination, RefusedConditions::Delete, "If-Match");
+                std::optional<Aws::S3::Model::DeleteObjectOutcome> marked;
+                if (markerConditional) {
+                    marked = erase({}, expected.concurrencyToken);
+                    if (!marked->IsSuccess() && conditionRefused(marked->GetError())) {
+                        marked.reset();
+                    }
+                }
+                if (!marked) {
+                    if (stopped(request.cancellation)) {
+                        persist(S3DeletePhase::MarkerCancelled);
+                        finish("failed", cancelled());
+                        return;
+                    }
+                    const auto again = head(*client, destination, key);
+                    if (!again.IsSuccess() && !absent(again.GetError())) {
+                        if (auto error = persist(S3DeletePhase::MarkerFailed)) {
+                            finish("unknown", error);
+                            return;
+                        }
+                        finish("failed", wireError(again.GetError(), S3Stage::DeleteCurrentHead, markerTimer.elapsed()));
+                        return;
+                    }
+                    if (!again.IsSuccess() || again.GetResult().GetDeleteMarker() || qt(again.GetResult().GetVersionId()) != version ||
+                        qt(again.GetResult().GetETag()) != expected.concurrencyToken ||
+                        again.GetResult().GetContentLength() != qint64(expected.objectReference["bytes"].toDouble()) ||
+                        metadata(again.GetResult(), "putgd-publication") != expected.publicationId) {
+                        if (auto error = persist(S3DeletePhase::MarkerFailed)) {
+                            finish("unknown", error);
+                            return;
+                        }
+                        finish("changed");
+                        return;
+                    }
+                    if (stopped(request.cancellation)) {
+                        persist(S3DeletePhase::MarkerCancelled);
+                        finish("failed", cancelled());
+                        return;
+                    }
+                    markerTimer.restart();
+                    marked = erase({}, {});
+                    if (marked->IsSuccess()) state_->refused.add(destination, RefusedConditions::Delete, "If-Match");
+                }
                 const auto markerElapsedMs = markerTimer.elapsed();
-                if (!marked.IsSuccess()) {
-                    const bool unknown = deleteAmbiguous(marked.GetError());
+                if (!marked->IsSuccess()) {
+                    const bool unknown = deleteAmbiguous(marked->GetError());
                     // Cancelled while it couldn't connect: no marker was asked for.
-                    if (!unknown && neverConnected(marked.GetError()) && stopped(request.cancellation)) {
+                    if (!unknown && neverConnected(marked->GetError()) && stopped(request.cancellation)) {
                         persist(S3DeletePhase::MarkerCancelled);
                         finish("failed", cancelled());
                         return;
@@ -1718,15 +1865,15 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
                         finish("unknown", error);
                         return;
                     }
-                    finish(unknown ? "unknown" : (int(marked.GetError().GetResponseCode()) == 412 || int(marked.GetError().GetResponseCode()) == 409 ? "changed" : "failed"), wireError(marked.GetError(), S3Stage::DeleteMarker, markerElapsedMs));
+                    finish(unknown ? "unknown" : (int(marked->GetError().GetResponseCode()) == 412 || int(marked->GetError().GetResponseCode()) == 409 ? "changed" : "failed"), wireError(marked->GetError(), S3Stage::DeleteMarker, markerElapsedMs));
                     return;
                 }
-                if (!marked.GetResult().GetDeleteMarker() || qt(marked.GetResult().GetVersionId()).isEmpty()) {
+                if (!marked->GetResult().GetDeleteMarker() || qt(marked->GetResult().GetVersionId()).isEmpty()) {
                     persist(S3DeletePhase::MarkerUnknown);
-                    finish("unknown", {"delete_unknown", "S3 didn't return a delete marker version ID, so put.gd couldn't confirm the deletion. Check the bucket before retrying.", {}});
+                    finish("unknown", {"delete_unknown", putgd::strings::storage::s3_driver::s3_didnt_a_marker_version(), {}});
                     return;
                 }
-                progress["markerVersionId"] = qt(marked.GetResult().GetVersionId());
+                progress["markerVersionId"] = qt(marked->GetResult().GetVersionId());
                 if (auto error = persist(S3DeletePhase::MarkerDone)) {
                     finish("hidden_version_retained", error);
                     return;
@@ -1797,29 +1944,61 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
         }
         QElapsedTimer removeTimer;
         removeTimer.start();
-        const auto removed = erase(version, expected.concurrencyToken);
+        // #2398: on a service that refuses If-Match, which deletes nothing, the identity check,
+        // made again right before an unconditional delete, stands in for the condition.
+        std::optional<Aws::S3::Model::DeleteObjectOutcome> removed;
+        if (!state_->refused.has(destination, RefusedConditions::Delete, "If-Match")) {
+            removed = erase(version, expected.concurrencyToken);
+            if (!removed->IsSuccess() && conditionRefused(removed->GetError())) {
+                removed.reset();
+            }
+        }
+        if (!removed) {
+            if (stopped(request.cancellation)) {
+                persist(S3DeletePhase::ObjectCancelled);
+                finish("failed", cancelled());
+                return;
+            }
+            identity = inspect(*client, expected, true);
+            if (identity.status != "own") {
+                if (auto error = persist(S3DeletePhase::ObjectFailed)) {
+                    finish("unknown", error);
+                    return;
+                }
+                finish(identity.status == "unknown" ? "failed" : "changed", identity.error);
+                return;
+            }
+            if (stopped(request.cancellation)) {
+                persist(S3DeletePhase::ObjectCancelled);
+                finish("failed", cancelled());
+                return;
+            }
+            removeTimer.restart();
+            removed = erase(version, {});
+            if (removed->IsSuccess()) state_->refused.add(destination, RefusedConditions::Delete, "If-Match");
+        }
         const auto removeElapsedMs = removeTimer.elapsed();
-        if (!removed.IsSuccess()) {
-            const bool unknown = deleteAmbiguous(removed.GetError());
-            if (!unknown && neverConnected(removed.GetError()) && stopped(request.cancellation)) {
+        if (!removed->IsSuccess()) {
+            const bool unknown = deleteAmbiguous(removed->GetError());
+            if (!unknown && neverConnected(removed->GetError()) && stopped(request.cancellation)) {
                 persist(S3DeletePhase::ObjectCancelled);
                 finish("failed", cancelled());
                 return;
             }
             persist(unknown ? S3DeletePhase::ObjectUnknown : S3DeletePhase::ObjectFailed);
-            finish(unknown ? "unknown" : (int(removed.GetError().GetResponseCode()) == 412 || int(removed.GetError().GetResponseCode()) == 409 ? "changed" : "failed"), wireError(removed.GetError(), S3Stage::DeleteObject, removeElapsedMs));
+            finish(unknown ? "unknown" : (int(removed->GetError().GetResponseCode()) == 412 || int(removed->GetError().GetResponseCode()) == 409 ? "changed" : "failed"), wireError(removed->GetError(), S3Stage::DeleteObject, removeElapsedMs));
             return;
         }
         // A delete marker in reply means the bucket keeps versions after all: the object is hidden
         // and its bytes stay behind the marker, so the removal is not complete (#1690). The one
         // exception: deleting a receipt's "null" version in a bucket with versioning suspended can
         // be answered with a "null" marker, and the null version itself is gone.
-        const auto markerVersion = qt(removed.GetResult().GetVersionId());
-        if (removed.GetResult().GetDeleteMarker() && !(markerVersion == "null" && version == "null")) {
+        const auto markerVersion = qt(removed->GetResult().GetVersionId());
+        if (removed->GetResult().GetDeleteMarker() && !(markerVersion == "null" && version == "null")) {
             progress["markerVersionId"] = markerVersion;
-            Error retained{"delete_marker_created", "S3 hid the object behind a delete marker instead of deleting it, so the file's bytes are still stored as an older version in this versioned bucket. Delete that version in the bucket, then select Retry deletion.", {}};
+            Error retained{"delete_marker_created", putgd::strings::storage::s3_driver::s3_hid_the_object_behind(), {}};
             if (auto error = persist(S3DeletePhase::ObjectFailed))
-                retained.message += " Couldn't save the delete marker's version ID.";
+                retained.message = putgd::strings::storage::common::two_sentences(retained.message, putgd::strings::storage::s3_driver::marker_version_unsaved());
             finish("hidden_version_retained", retained);
             return;
         }
@@ -1843,7 +2022,7 @@ void NetworkS3Driver::abandon(const Destination& destination, const QJsonObject&
         return;
     }
     if (key.isEmpty() || recorded.toUtf8().size() > 1024 || !s3KeyAddressable(recorded) || !key.startsWith(objectKey(destination, {}))) {
-        reply({"s3_multipart_invalid", "The saved multipart upload does not belong to this destination", {}});
+        reply({"s3_multipart_invalid", putgd::strings::storage::s3_driver::the_saved_multipart_upload_does_not(), {}});
         return;
     }
     auto client = state_->client(destination);
@@ -1858,7 +2037,7 @@ void NetworkS3Driver::testDestination(const Destination& destination, DurableChe
     // resend (#1690), as its cleanup needs: without it the test sends nothing at all.
     if (!SdkRuntime::safeDeleteTransport()) {
         // Nothing reached the destination: the last check stands (#1692).
-        reply({}, {"unsupported_capability", "This build of put.gd doesn't support safe S3 deletion. Reinstall an official build of put.gd.", {{"notAttempted", true}}});
+        reply({}, {"unsupported_capability", putgd::strings::storage::s3_driver::build_of_put_gd_doesnt(), {{"notAttempted", true}}});
         return;
     }
     // The explicit setup caller owns this asynchronous operation. No captured input.
@@ -1872,7 +2051,7 @@ void NetworkS3Driver::testDestination(const Destination& destination, DurableChe
     artifact.mime = "text/plain";
     QFile file(artifact.path);
     if (!temporary->isValid() || !file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) {
-        reply({}, {"synthetic_artifact_failed", "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder.", {}});
+        reply({}, {"synthetic_artifact_failed", putgd::strings::storage::common::couldnt_create_a_temporary_test(), {}});
         return;
     }
     file.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
@@ -1880,7 +2059,7 @@ void NetworkS3Driver::testDestination(const Destination& destination, DurableChe
     const auto name = "putgd-test-" + identity + ".txt";
     checkName(destination, name, [this, destination, name, artifact, identity, temporary, bytes, save, reply](NameCheck checked) {
         if (checked.status != "absent" || checked.error) {
-            reply({}, checked.error ? checked.error : Error{"synthetic_collision", "Couldn't reserve a temporary test file name. Try running Test upload and link again.", {}});
+            reply({}, checked.error ? checked.error : Error{"synthetic_collision", putgd::strings::storage::common::couldnt_reserve_a_temporary_test(), {}});
             return;
         }
         UploadRequest request{destination, artifact, name, identity, "absent", checked.objectReference, {}, {}};
@@ -1932,20 +2111,26 @@ void NetworkS3Driver::testDestination(const Destination& destination, DurableChe
                     const auto abort = result["multipart"].toObject()["abort"].toString();
                     QString message = multipart.message;
                     if (stage == S3Stage::UploadListParts && multipart.details["httpStatus"].toInt() == 403)
-                        message = ByteSize::labels("Uploads work, but S3 denied s3:ListMultipartUploadParts. Files over 64 MiB still upload in parts, but an interrupted upload sends every part again instead of resuming. Grant s3:ListMultipartUploadParts in IAM and the bucket policy.");
+                        message = putgd::strings::storage::s3_driver::test_list_parts_denied();
                     else if (stage == S3Stage::UploadAbort && multipart.details["httpStatus"].toInt() == 403)
-                        message = ByteSize::labels("Uploads work, but S3 denied s3:AbortMultipartUpload. A cancelled or failed upload of a file over 64 MiB can leave incomplete parts that keep using storage. Grant s3:AbortMultipartUpload, or add a bucket lifecycle rule that aborts incomplete multipart uploads.");
+                        message = putgd::strings::storage::s3_driver::test_abort_denied();
                     else if (stage == S3Stage::UploadCreate && multipart.details["httpStatus"].toInt() == 403)
-                        message = ByteSize::labels("Uploads work, but S3 denied starting a multipart upload, which files over 64 MiB use. Check s3:PutObject in IAM and the bucket policy, and s3:PutObjectAcl when requesting public read.");
+                        message = putgd::strings::storage::s3_driver::test_create_denied();
                     if (abort != "aborted" && abort != "")
-                        message += " Couldn't clean up the test multipart upload. Check the bucket for incomplete multipart uploads.";
+                        message = putgd::strings::storage::common::two_sentences(message, putgd::strings::storage::s3_driver::test_multipart_cleanup_failed());
                     reply(result, {"s3_multipart_permission", message, multipart.details});
                     return;
                 }
-                if (reachable) { reply(result, removed.error); return; }
-                Error error{"public_url_unreachable", destination.settings.value("linkMode")=="presigned"?"The test upload worked, but expiring link access didn't work as expected. The signed URL must work and unsigned access must be denied. Check the bucket policy and Endpoint.":"The test upload worked, but the public link didn't return the test file. Check Link domain and the bucket's public-read policy or ACL settings.", {}};
-                if (removed.error) error.message += " Cleanup also failed: " + removed.error.message;
-                else if (removed.status != "removed" && removed.status != "missing") error.message += " Couldn't confirm the test file was deleted. Check the bucket for the test file before testing again.";
+                if (reachable) {
+                    // The test file is uploaded by now: unless the delete is confirmed, it may still be there.
+                    auto error = removed.error;
+                    if (error) error.message = putgd::strings::storage::s3_driver::test_delete_unconfirmed(error.message);
+                    reply(result, error);
+                    return;
+                }
+                Error error{"public_url_unreachable", destination.settings.value("linkMode")=="presigned"?putgd::strings::storage::s3_driver::the_test_upload_worked_but():putgd::strings::storage::s3_driver::the_test_upload_worked_but_2(), {}};
+                if (removed.error) error.message = putgd::strings::storage::common::two_sentences(error.message, putgd::strings::storage::s3_driver::cleanup_also_failed(removed.error.message));
+                else if (removed.status != "removed" && removed.status != "missing") error.message = putgd::strings::storage::common::two_sentences(error.message, putgd::strings::storage::s3_driver::test_cleanup_unconfirmed());
                 reply(result, error);
             });
         }, true);

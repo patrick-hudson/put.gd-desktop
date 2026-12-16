@@ -44,7 +44,9 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     recipe = Path('packaging/arch/PKGBUILD').read_text().replace('pkgver=0.0.0', 'pkgver=' + pkgver(identity['version']))
     (output / 'PKGBUILD').write_text(recipe)
-    env = dict(os.environ, PUTGD_BUILD=str(build), PKGEXT='.pkg.tar.zst')
+    env = {k: v for k, v in os.environ.items()
+           if k not in ('PUTGD_GDRIVE_OAUTH_CLIENT_ID', 'PUTGD_GDRIVE_OAUTH_CLIENT_SECRET', 'PUTGD_DROPBOX_APP_KEY')}
+    env.update(PUTGD_BUILD=str(build), PKGEXT='.pkg.tar.zst')
     subprocess.run(['makepkg', '--nodeps', '--noconfirm'], cwd=output, env=env, check=True)
     packages = list(output.glob('*.pkg.tar.zst'))
     if len(packages) != 1:
@@ -59,7 +61,8 @@ def main():
                      'usr/lib/qt6/plugins/kf6/kfileitemaction/putgd.so',
                      'usr/share/Thunar/sendto/putgd-upload.desktop',
                      'usr/share/nemo/actions/putgd-upload-encrypted.nemo_action',
-                     'usr/share/Thunar/sendto/putgd-upload-encrypted.desktop'):
+                     'usr/share/Thunar/sendto/putgd-upload-encrypted.desktop',
+                     'usr/share/folio/plugins/putgd/manifest.json'):
         if not (extracted / required).is_file():
             raise ValueError('Missing required Arch payload: ' + required)
     metadata = dict(line.split(' = ', 1) for line in (extracted / '.PKGINFO').read_text().splitlines()
@@ -67,7 +70,7 @@ def main():
     if metadata['pkgname'] != 'putgd' or metadata['pkgver'] != pkgver(identity['version']) + '-1':
         raise ValueError('Arch package identity differs from compiled manifest')
     dependencies = [line[9:] for line in (extracted / '.PKGINFO').read_text().splitlines() if line.startswith('depend = ')]
-    required = {'tesseract', 'tesseract-data-eng', 'zxing-cpp', 'qt6-imageformats', 'qt6-wayland', 'qt6-base>=6.4.2', 'gst-plugins-bad', 'gst-plugin-pipewire', 'ffmpeg', 'layer-shell-qt'}
+    required = {'tesseract', 'tesseract-data-eng', 'zxing-cpp', 'onnxruntime', 'qt6-imageformats', 'qt6-wayland', 'qt6-base>=6.4.2', 'gst-plugins-bad', 'gst-plugin-pipewire', 'ffmpeg', 'layer-shell-qt'}
     if not required.issubset(dependencies):
         raise ValueError('Missing Arch runtime dependency: ' + ', '.join(sorted(required - set(dependencies))))
     # pacman resolves in listed order; tesseract first makes it also pick a default "tessdata" (Afrikaans).

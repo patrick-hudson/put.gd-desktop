@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 Error measureClicks(const QString& clip, const QList<ClickWatch>& clicks, QJsonObject& result, int box, int floor) {
@@ -26,7 +27,7 @@ Error measureClicks(const QString& clip, const QList<ClickWatch>& clicks, QJsonO
         Watch watch;
         watch.click = click;
         watch.area = QRect(click.x - box, click.y - box, 2 * box + 1, 2 * box + 1).intersected(QRect(QPoint(0, 0), canvas));
-        if (watch.area.isEmpty()) return {"invalid_request", QStringLiteral("The press at %1,%2 is outside the %3x%4 clip").arg(click.x).arg(click.y).arg(canvas.width()).arg(canvas.height()), {}};
+        if (watch.area.isEmpty()) return {"invalid_request", putgd::strings::record::click_check::the_press_at_x_y(click.x, click.y, canvas.width(), canvas.height()), {}};
         startMs = std::min(startMs, std::max<qint64>(0, click.fromMs));
         watches.push_back(watch);
     }

@@ -279,10 +279,18 @@ def normal(text):
 
 
 def label_score(label, text):
-    """How well an OCR line reads as a menu label; a label ending in * matches any value after it."""
+    """How well an OCR line reads as a menu label; a label ending in * matches any value after it.
+
+    A host that cuts a long label to its menu's width ends it with an ellipsis (Omarchy draws
+    "Capture scrolling regio…", read as "regio."): that line is scored against the label's start,
+    a hair below a whole label it reads as, so "Capture scrolling region." stays that row. A cut
+    keeps most of the label; a short line that only starts one ("Pin to top.") is no cut row.
+    """
     want, got = normal(label.rstrip('*')), normal(text)
     if label.endswith('*'):
         got = got[:len(want)]
+    elif text.rstrip().endswith(('.', '…')) and max(8, .6 * len(want)) <= len(got) < len(want):
+        return .99 * SequenceMatcher(None, want[:len(got)], got).ratio()
     return SequenceMatcher(None, want, got).ratio()
 
 
@@ -305,11 +313,24 @@ def repeated_labels(labels, view, *, threshold=.85):
     """
     if not labels:
         return []
-    counts = {}
+    counts, shared = {}, []
     for line in view:
-        score, label = max((label_score(label, line['text']), label) for label in labels)
-        if score >= threshold:  # Each line counts once, toward the label it reads best as.
-            counts[label] = counts.get(label, 0) + 1
+        scores = [(label_score(label, line['text']), label) for label in labels]
+        top = max(score for score, _ in scores)
+        best = [label for score, label in scores if score == top]
+        if top >= threshold:  # Each line counts once, toward the label it reads best as.
+            if len(best) == 1:
+                counts[best[0]] = counts.get(best[0], 0) + 1
+            else:
+                shared.append((normal(line['text']), best))
+    # A cut line that starts several labels alike ("Capture scrolling regio…") is whichever of them
+    # has the fewest lines yet, so it is no second row of one. A line that reads the same as an
+    # earlier cut line is that line's row again, so two such lines are still a repeat.
+    resolved = {}
+    for text, best in shared:
+        label = resolved.get(text) or min(best, key=lambda label: counts.get(label, 0))
+        resolved[text] = label
+        counts[label] = counts.get(label, 0) + 1
     return [label for label in labels if counts.get(label, 0) > 1]
 
 
@@ -332,9 +353,19 @@ def clipped_top(labels, view, box, overlap, *, band=20, threshold=.85):
 
 
 def align(labels, lines, *, threshold=.85):
-    """Match LABELS to OCR LINES in order (each line used once); the matched line per label or None."""
+    """Match LABELS to OCR LINES in order (each line used once); the matched line per label or None.
+
+    A line counts only for the labels it reads best as: Capture scrolling region scores .87 as
+    Capture scrolling region & edit, and a second reading of it from an overlapping scroll view
+    must not stand in for that row when it was never read.
+    """
     n, m = len(labels), len(lines)
     scores = [[label_score(a, b['text']) for b in lines] for a in labels]
+    for j in range(m):
+        top = max((scores[i][j] for i in range(n)), default=0)
+        for i in range(n):
+            if scores[i][j] < top:
+                scores[i][j] = 0.0
     # best[i][j]: (labels matched, total score) using labels[i:] and lines[j:].
     best = [[(0, 0.0)] * (m + 1) for _ in range(n + 1)]
     for i in range(n - 1, -1, -1):

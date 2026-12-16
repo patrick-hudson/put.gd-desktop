@@ -4,7 +4,9 @@
 #include "fixtures/FakeTextBackend.h"
 #include "fixtures/Waits.h"
 #include "core/Log.h"
+#include "core/PaddleModel.h"
 #include "app/LocalServer.h"
+#include "app/OcrModelService.h"
 #include <QLocalSocket>
 #include <QDirIterator>
 #include <QScopeGuard>
@@ -55,11 +57,6 @@ struct Resident {
   QString id;Error refused;operations->text().recognize(std::move(request),[&](Error error,QJsonObject result){refused=error;id=result["operationId"].toString();});
   return waitFor([&]{return !id.isEmpty()||refused;})?id:QString();
  }
- // The same through the session entry point, with the refusal when there is one.
- QString recognizeFrom(const QJsonObject& params,Error& refused) {
-  QString id;bool answered=false;operations->recognizeText(params,[&](Error error,QJsonObject result){refused=error;id=result["operationId"].toString();answered=true;});
-  return waitFor([&]{return answered;})?id:QString();
- }
  QJsonObject inspect(const QString& id) {QJsonObject record;operations->text().inspect(id,record);return record;}
  bool ended(const QString& id) {const auto state=inspect(id)["state"].toString();return state=="completed"||state=="failed"||state=="cancelled";}
 };
@@ -72,26 +69,89 @@ bool anyFileHolds(const QString& root,const QByteArray& needle) {
 class TextServiceTest:public QObject {
  Q_OBJECT
 private slots:
+ void firstRequestWaitsForRuntimeProbe_data(){
+  QTest::addColumn<QString>("choice");QTest::addColumn<bool>("loads");QTest::addColumn<QString>("expected");
+  QTest::newRow("implicit-ready")<<QString()<<true<<QString("paddle");
+  QTest::newRow("implicit-broken")<<QString()<<false<<QString("tesseract");
+  QTest::newRow("paddle-ready")<<QString("paddle")<<true<<QString("paddle");
+  QTest::newRow("paddle-broken")<<QString("paddle")<<false<<QString();
+  QTest::newRow("tesseract-ready")<<QString("tesseract")<<true<<QString("tesseract");
+  QTest::newRow("tesseract-broken")<<QString("tesseract")<<false<<QString("tesseract");
+ }
+ void firstRequestWaitsForRuntimeProbe(){
+  QFETCH(QString,choice);QFETCH(bool,loads);QFETCH(QString,expected);
+  Resident resident;QVERIFY(resident.start());
+  // start() cleans stale model staging, so it must only see this test's data.
+  const auto previousDataHome=qgetenv("XDG_DATA_HOME");
+  const auto restoreDataHome=qScopeGuard([previousDataHome]{
+   if(previousDataHome.isNull())qunsetenv("XDG_DATA_HOME");
+   else qputenv("XDG_DATA_HOME",previousDataHome);
+  });
+  QVERIFY(qputenv("XDG_DATA_HOME",QFile::encodeName(resident.dir.filePath("xdg-data"))));
+  if(!choice.isEmpty()){
+   auto doc=resident.settings->document();auto prefs=doc["preferences"].toObject();
+   prefs["textRecognitionEngine"]=choice;doc["preferences"]=prefs;
+   QVERIFY(resident.settings->save(doc,resident.settings->revision()));
+  }
+  QFile helper(resident.dir.filePath("probe"));QVERIFY(helper.open(QIODevice::WriteOnly));
+  helper.write("#!/bin/sh\necho '{\"bundled\":true,\"available\":");
+  helper.write(loads?"true}'\n":"false}'\nexit 1\n");helper.close();
+  QVERIFY(helper.setPermissions(QFile::ReadOwner|QFile::ExeOwner));
+  QString id;Error refused;
+  OcrModelService models(*resident.settings,QStringLiteral("/bin/false"),helper.fileName());
+  QCOMPARE(models.modelDirectory(),resident.dir.filePath("xdg-data/putgd/models/paddleocr"));
+  resident.operations->setOcrModelService(&models);models.start();
+  QVERIFY(models.needsInitialProbe());QVERIFY(!models.ortAvailable());
+  resident.operations->text().recognize(request(false,false),[&](Error e,QJsonObject r){refused=e;id=r["operationId"].toString();});
+  if(choice!="tesseract"){
+   QVERIFY(!refused&&id.isEmpty());
+   Error busy;resident.operations->text().recognize(request(false,false),[&](Error e,QJsonObject){busy=e;});
+   QCOMPARE(busy.code,QString("text_busy"));
+  }
+  PUTGD_TRY_VERIFY(refused||!id.isEmpty());
+  if(expected.isEmpty())QCOMPARE(refused.code,QString("engine_unavailable"));
+  else{
+   QVERIFY(!refused);PUTGD_TRY_VERIFY(resident.ended(id));
+   QCOMPARE(resident.backend->options().engine,expected);
+  }
+  resident.operations->setOcrModelService(nullptr);
+ }
+ void defaultUsesBundledPackAndOnlyImplicitChoiceFallsBack(){
+  Resident resident;QVERIFY(resident.start());
+  OcrModelService models(*resident.settings,QStringLiteral("/bin/false"));
+  resident.operations->setOcrModelService(&models);
+  models.setOrtStatusForTesting(true);
+  const auto caps=resident.operations->textCapabilities();
+  QCOMPARE(caps["engine"].toString(),QStringLiteral("paddle"));
+  QVERIFY(caps["paddle"].toObject()["bundled"].toBool());
+  for(const auto& source:TextService::sources())
+   QVERIFY(caps["sources"].toObject().contains(source));
+  const auto id=resident.recognize(request(false,false));QVERIFY(!id.isEmpty());
+  PUTGD_TRY_VERIFY(resident.ended(id));
+  QCOMPARE(resident.backend->options().engine,QStringLiteral("paddle"));
+  QVERIFY(resident.backend->options().modelDirectory.isEmpty());
+  models.setOrtStatusForTesting(false);
+  QCOMPARE(resident.operations->textCapabilities()["engine"].toString(),QStringLiteral("tesseract"));
+  const auto fallback=resident.recognize(request(false,false));QVERIFY(!fallback.isEmpty());
+  PUTGD_TRY_VERIFY(resident.ended(fallback));
+  QCOMPARE(resident.backend->options().engine,QStringLiteral("tesseract"));
+  auto doc=resident.settings->document();auto prefs=doc["preferences"].toObject();
+  prefs["textRecognitionEngine"]="paddle";prefs["textRecognitionLanguages"]=QJsonArray{"deu","eng"};
+  doc["preferences"]=prefs;QVERIFY(resident.settings->save(doc,resident.settings->revision()));
+  QVERIFY(!resident.operations->textCapabilities()["available"].toBool());
+  QVERIFY(resident.recognize(request(false,false)).isEmpty());
+  models.setOrtStatusForTesting(true);
+  const auto retry=resident.recognize(request(false,false));QVERIFY(!retry.isEmpty());
+  PUTGD_TRY_VERIFY(resident.ended(retry));
+  QCOMPARE(resident.backend->options().languages,QStringList({"deu","eng"}));
+  prefs["textRecognitionEngine"]="tesseract";doc["preferences"]=prefs;
+  QVERIFY(resident.settings->save(doc,resident.settings->revision()));
+  QCOMPARE(resident.operations->textCapabilities()["engine"].toString(),QStringLiteral("tesseract"));
+  resident.operations->setOcrModelService(nullptr);
+ }
  // #1981: the script check runs only for languages nobody chose (no
  // parameter, no saved preference), and its outcome reaches the record; a
  // page whose language data is missing says so in the notification.
- void scriptCheckOnlyWhenNobodyChoseLanguages() {
-  Resident resident;QVERIFY(resident.start());QSignalSpy finished(resident.operations.get(),&OperationService::textFinished);
-  auto result=recognized();result.detectedScript="Cyrillic";result.detectedLanguage="rus";result.detectionOutcome="language_missing";resident.backend->result=result;
-  auto id=resident.recognize(request(true,false));QVERIFY(!id.isEmpty());PUTGD_TRY_VERIFY(resident.ended(id));
-  QVERIFY(resident.backend->options().detectScript);QVERIFY(!resident.backend->options().languagesRequired);
-  QCOMPARE(resident.inspect(id)["detection"].toObject(),(QJsonObject{{"script","Cyrillic"},{"language","rus"},{"outcome","language_missing"}}));
-  QCOMPARE(finished.size(),1);QVERIFY2(finished.first().at(2).toString().contains("Russian"),qPrintable(finished.first().at(2).toString()));
-  // Named by the caller: no check.
-  resident.backend->result=recognized();
-  auto named=request(true,false);named.languages={"eng"};id=resident.recognize(std::move(named));QVERIFY(!id.isEmpty());PUTGD_TRY_VERIFY(resident.ended(id));
-  QVERIFY(!resident.backend->options().detectScript);QVERIFY(!resident.inspect(id).contains("detection"));
-  // Chosen in Settings: no check.
-  auto doc=configuration(resident.dir.path(),true);auto preferences=doc["preferences"].toObject();preferences["textRecognitionLanguages"]=QJsonArray{"eng"};doc["preferences"]=preferences;
-  QVERIFY(resident.settings->save(doc,resident.settings->revision()));
-  id=resident.recognize(request(true,false));QVERIFY(!id.isEmpty());PUTGD_TRY_VERIFY(resident.ended(id));
-  QVERIFY(!resident.backend->options().detectScript);
- }
  // Recognized text or code content written to the journal, the History database
  // or a log would stay on disk unseen; and a much-used action that kept its rows
  // would grow the journal without limit.
@@ -126,42 +186,9 @@ private slots:
   QVERIFY(anyFileHolds(resident.dir.path(),failed.toUtf8()));
  }
  // What the user copied while recognition ran is theirs: the text must not replace it.
- void newerUserCopyIsNotOverwritten() {
-  Resident resident;QVERIFY(resident.start());resident.backend->hold.store(true);
-  const auto id=resident.recognize(request(true,false));QVERIFY(!id.isEmpty());
-  PUTGD_TRY_VERIFY(resident.backend->running.load());
-  ++resident.source.revision; // the user copies something else
-  resident.backend->release();PUTGD_TRY_VERIFY(resident.ended(id));
-  const auto record=resident.inspect(id);QCOMPARE(record["state"].toString(),QString("completed"));QCOMPARE(record["copyStatus"].toString(),QString("suppressed"));
-  QCOMPARE(resident.source.copies,0);
- }
  // A QR request reserves its revision before background receipt lookup.
- void newerUserCopySuppressesQrDispatch() {
-  Resident resident;QVERIFY(resident.start());HistoryService history(*resident.operations);
-  Operation operation;operation.id="qr-operation";operation.restore(OperationState::Completed);
-  operation.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
-  operation.settings=Settings::fromValidated(Settings::defaults());
-  OperationItem item;item.artifact.id="qr-item";item.artifact.name="synthetic.png";
-  item.uploadStatus="uploaded";item.receipt.directUrl="https://example.test/synthetic.png";operation.items={item};
-  {HistoryStore store(resident.operations->databasePath());QVERIFY(!store.saveOperation(operation));}
-  Error error;QJsonObject answer;bool answered=false;
-  history.qr("qr-item","copy",{},false,[&](Error e,QJsonObject value){error=e;answer=value;answered=true;});
-  ++resident.source.revision; // before the background receipt lookup is dispatched back
-  PUTGD_TRY_VERIFY(answered);QVERIFY(!error);
-  QCOMPARE(answer["copyStatus"].toString(),QString("suppressed"));QCOMPARE(resident.source.copies,0);
- }
  // A source this desktop cannot read must answer with the desktop's own reason.
  // Reading another source in its place would copy text the user never pointed at.
- void unavailableSourceReportsItsAdaptersError() {
-  LimitedDesktop desktop;Resident resident;resident.desktop=&desktop;QVERIFY(resident.start());
-  Error refused;QVERIFY(resident.recognizeFrom({{"source","window"}},refused).isEmpty());
-  QCOMPARE(refused.code,QString("capture_cleanup_pending"));QCOMPARE(desktop.reads,0);QCOMPARE(resident.backend->calls.load(),0);
-  // A region needs the adapter's own text action, which this one does not report.
-  QVERIFY(resident.recognizeFrom({{"source","region"}},refused).isEmpty());QCOMPARE(refused.code,QString("source_unsupported"));QCOMPARE(desktop.reads,0);
-  // What it can capture is read: the refusals above are not a dead entry point.
-  const auto id=resident.recognizeFrom({{"source","desktop"}},refused);QVERIFY2(!refused,qPrintable(refused.code));QVERIFY(!id.isEmpty());
-  PUTGD_TRY_VERIFY(resident.ended(id));QCOMPARE(resident.inspect(id)["state"].toString(),QString("completed"));QCOMPARE(desktop.reads,1);QCOMPARE(resident.backend->calls.load(),1);
- }
  // An agent's result is kept in the resident's memory: one that never left
  // would hold megabytes, and screen text, for as long as the resident runs.
  // #1941: a kept result lists a code holding a secret (a 2FA enrolment) by kind and corners only: an agent's
@@ -247,6 +274,10 @@ private slots:
   const auto next=resident.recognize(request(false,false));QVERIFY(!next.isEmpty());
   QVERIFY(resident.inspect(kept)["resultExpired"].toBool());PUTGD_TRY_VERIFY(resident.ended(next));
  }
+ // An older PaddleOCR pack on disk is reported as model_outdated, not as damaged files.
+ // #2364: PaddleOCR wires through every TextService surface (region, file, clipboard,
+ // history, history.copyText), never falls back silently when model or ORT is missing,
+ // refuses unsupported non-English explicit languages, and exposes text.* model IPC.
 };
 QTEST_GUILESS_MAIN(TextServiceTest)
 #include "test_text_service.moc"

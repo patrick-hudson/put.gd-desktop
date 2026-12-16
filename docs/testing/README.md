@@ -18,12 +18,14 @@ What must be tested, how, and what has been recorded.
 - [Removed tests](removed-tests.md): what the November 2026 cuts removed, what no longer gets caught and how to bring a test back.
 - [Acceptance matrix](acceptance-matrix.md): required coverage and execution placement.
 - [Evidence retention](evidence-retention.md): what to keep, where records go and how to publish them.
+- [Nightly raw evidence](nightly-raw.md) explains which files qualify and how to restore them.
 - [Action fuzzing](action-fuzzing.md): seeded random session-method sequences and crash-recovery runs against a sanitizer resident.
 - [ThreadSanitizer dependency build](thread-sanitizer.md): the instrumented Qt used for thread checks.
 - [Hunting data races](race-hunting.md): ThreadSanitizer and `rr record --chaos` runs of the suites and the action fuzzer, what they found and their traps.
 - [Surface driver prerequisites](surface-driver-prerequisites.md): target tools and cleanup for the surface driver.
 - [Fuzzing](fuzzing.md): libFuzzer targets for the code that decodes what another process sends, and the corpus replay in `clang-asan`.
 - [Live S3 acceptance](live-s3.md): acceptance against an isolated synthetic S3 destination.
+- [Imgur checks](imgur-canary.md): the Live Imgur Tier 1 cell and the daily Imgur canary on d69, and what each failure reason means.
 - [S3 differential test](s3-differential.md): one seeded sequence against several S3-compatible servers, and the Minisign verifier against the reference tool.
 - [Hotkey dispatch](shortcut-dispatch.md): testing that a hotkey's capture is accepted, not only registered.
 - [Tray progress](tray-progress.md): the replay path for tray progress on the disposable desktop lab.

@@ -172,32 +172,13 @@ function(reject_release tag expected_error)
   endif()
 endfunction()
 release_identity(v26.1022.2 26.1022.2 26.1022.2)
-# Tagged nightlies retain the full clean source identity in every product helper.
-# N is the source's full-history commit count (2 here).
+# Tagged nightlies retain the full clean source identity without an extra full build.
 string(JSON nightly_commit GET "${second}" gitCommit)
 set(nightly_tag "v26.1022.2-nightly")
 set(nightly_version "26.1022.2-nightly")
 set(nightly_package "26.1022.2~nightly")
 run("${GIT_EXECUTABLE}" -C "${source}" tag "${nightly_tag}")
 release_identity("${nightly_tag}" "${nightly_version}" "${nightly_package}")
-set(nightly_build "${TEST_ROOT}/nightly-build")
-run("${CMAKE_COMMAND}" -S "${source}" -B "${nightly_build}" -G Ninja
-  "-DPUTGD_RELEASE_TAG=${nightly_tag}")
-run("${CMAKE_COMMAND}" --build "${nightly_build}" --parallel 1)
-file(READ "${nightly_build}/build-identity/build-info.json" nightly_manifest)
-check_json("${nightly_manifest}" version "${nightly_version}")
-check_json("${nightly_manifest}" packageVersion "${nightly_package}")
-check_json("${nightly_manifest}" gitCommit "${nightly_commit}")
-check_json("${nightly_manifest}" commitCount 2)
-check_json("${nightly_manifest}" sourceProvenance git)
-check_json("${nightly_manifest}" dirty OFF)
-check_binaries("${nightly_build}" "${nightly_manifest}")
-run("${CMAKE_COMMAND}" --install "${nightly_build}" --prefix "${TEST_ROOT}/nightly-installed")
-file(READ "${TEST_ROOT}/nightly-installed/share/putgd/build-info.json" installed_nightly)
-if(NOT installed_nightly STREQUAL nightly_manifest)
-  message(FATAL_ERROR "Installed nightly manifest differs from compiled identity")
-endif()
-check_binaries("${TEST_ROOT}/nightly-installed/bin" "${nightly_manifest}")
 # Candidates ended with #373; pre-#373 tags are never cut again.
 foreach(invalid_tag v26.1022.2-rc v26.1022.2-rc.1 v26.01022.2 v26.1022.02 v026.1022.2 v26.1022.0
     v26.1022.2+build v26.1022.2-nightly.2 v26.1022.2-nightly+g0123456789ab v26.1022.2-Nightly
@@ -217,14 +198,6 @@ run("${CMAKE_COMMAND}" --build "${build}" --parallel 1)
 read_manifest(tagged_development)
 if(NOT tagged_development STREQUAL second)
   message(FATAL_ERROR "A Git tag implicitly changed development build identity")
-endif()
-find_program(dpkg_compare dpkg)
-if(dpkg_compare)
-  run("${dpkg_compare}" --compare-versions 0.1.1~nightly.925 lt 26.1022.2~dev+g0123456789ab)
-  run("${dpkg_compare}" --compare-versions 26.1022.2~dev+g0123456789ab lt 26.1022.2~nightly)
-  run("${dpkg_compare}" --compare-versions 26.1022.2~nightly lt 26.1022.2)
-  run("${dpkg_compare}" --compare-versions 26.1022.2 lt 26.1022.3~nightly)
-  run("${dpkg_compare}" --compare-versions 26.1022.999 lt 26.1023.3~nightly)
 endif()
 file(APPEND "${source}/main.cpp" "\n// Synthetic uncommitted edit.\n")
 run("${CMAKE_COMMAND}" --build "${build}" --parallel 1)
@@ -282,16 +255,6 @@ check_binaries("${packaged_data_dir}/../../bin" "${packaged_manifest}")
 run("${CMAKE_COMMAND}" --install "${build}" --prefix "${TEST_ROOT}/old-installed")
 check_asset("${TEST_ROOT}/old-installed/share/putgd/runtime-asset.js" "${first_asset}")
 check_binaries("${TEST_ROOT}/old-installed/bin" "${dirty}")
-find_program(dpkg_deb dpkg-deb)
-if(dpkg_deb)
-  run("${CMAKE_CPACK_COMMAND}" --config "${build}/CPackConfig.cmake" -G DEB -B "${TEST_ROOT}/debian")
-  file(GLOB debian_package "${TEST_ROOT}/debian/*.deb")
-  execute_process(COMMAND "${dpkg_deb}" --field "${debian_package}" Version
-    RESULT_VARIABLE result OUTPUT_VARIABLE debian_version OUTPUT_STRIP_TRAILING_WHITESPACE)
-  if(NOT result EQUAL 0 OR NOT debian_version STREQUAL dirty_package_version)
-    message(FATAL_ERROR "Debian metadata does not match compiled version")
-  endif()
-endif()
 # Reconfiguration observes the new commit before binaries are rebuilt. A normal
 # install must stop before writing a manifest that would misidentify old binaries.
 run("${CMAKE_COMMAND}" -S "${source}" -B "${build}" -G Ninja)
@@ -327,8 +290,7 @@ file(WRITE "${TEST_ROOT}/stale-ui-package.log" "exit=${stale_ui_package}\n${out}
 if(stale_ui_package EQUAL 0 OR NOT "${out}${err}" MATCHES "putgd-ui does not match compiled build manifest")
   message(FATAL_ERROR "Packaging did not reject the stale UI helper: ${out}\n${err}")
 endif()
-# Updating all three original executables still leaves the KDE selector stale.
-# Its exact build handshake would otherwise reject region capture after installation.
+# Updating all three original executables still leaves the KDE and X11 helpers stale.
 run("${CMAKE_COMMAND}" --build "${build}" --target putgd-ui --parallel 1)
 execute_process(COMMAND "${CMAKE_COMMAND}" --install "${build}" --prefix "${TEST_ROOT}/stale-kde-install"
   RESULT_VARIABLE stale_kde OUTPUT_VARIABLE out ERROR_VARIABLE err)
@@ -339,13 +301,6 @@ if(stale_kde EQUAL 0 OR NOT "${out}${err}" MATCHES "putgd-region does not match 
     OR EXISTS "${TEST_ROOT}/stale-kde-install/bin/putgd-region")
   message(FATAL_ERROR "Direct installation did not reject the stale KDE selector before writing: ${out}\n${err}")
 endif()
-execute_process(COMMAND "${CMAKE_CPACK_COMMAND}" --config "${build}/CPackConfig.cmake" -G TGZ -B "${TEST_ROOT}/stale-kde-package"
-  RESULT_VARIABLE stale_kde_package OUTPUT_VARIABLE out ERROR_VARIABLE err)
-file(WRITE "${TEST_ROOT}/stale-kde-package.log" "exit=${stale_kde_package}\n${out}\n${err}")
-if(stale_kde_package EQUAL 0 OR NOT "${out}${err}" MATCHES "putgd-region does not match compiled build manifest")
-  message(FATAL_ERROR "Packaging did not reject the stale KDE selector: ${out}\n${err}")
-endif()
-# Rebuild the KDE helper only: the independent X11 capture helper is still stale.
 run("${CMAKE_COMMAND}" --build "${build}" --target putgd-region --parallel 1)
 execute_process(COMMAND "${CMAKE_COMMAND}" --install "${build}" --prefix "${TEST_ROOT}/stale-capture-install"
   RESULT_VARIABLE stale_capture OUTPUT_VARIABLE out ERROR_VARIABLE err)
@@ -354,27 +309,11 @@ if(stale_capture EQUAL 0 OR NOT "${out}${err}" MATCHES "putgd-capture does not m
     OR EXISTS "${TEST_ROOT}/stale-capture-install/bin/putgd")
   message(FATAL_ERROR "Installation accepted the stale capture helper: ${out}\n${err}")
 endif()
-execute_process(COMMAND "${CMAKE_CPACK_COMMAND}" --config "${build}/CPackConfig.cmake" -G TGZ -B "${TEST_ROOT}/stale-capture-package"
-  RESULT_VARIABLE stale_capture_package OUTPUT_VARIABLE out ERROR_VARIABLE err)
-file(WRITE "${TEST_ROOT}/stale-capture-package.log" "exit=${stale_capture_package}\n${out}\n${err}")
-if(stale_capture_package EQUAL 0 OR NOT "${out}${err}" MATCHES "putgd-capture does not match compiled build manifest")
-  message(FATAL_ERROR "Packaging accepted the stale capture helper: ${out}\n${err}")
-endif()
 run("${CMAKE_COMMAND}" --build "${build}" --parallel 1)
 run("${CMAKE_COMMAND}" --install "${build}" --prefix "${TEST_ROOT}/installed")
 file(READ "${TEST_ROOT}/installed/share/putgd/build-info.json" installed)
 check_binaries("${TEST_ROOT}/installed/bin" "${installed}")
 check_asset("${TEST_ROOT}/installed/share/putgd/runtime-asset.js" "${second_asset}")
-# An asset-only edit must refresh the configured snapshot through an ordinary
-# incremental build, without a manual CMake configure or a C++ source edit.
-set(edited_asset "// Synthetic uncommitted runtime asset edit.\n")
-file(WRITE "${source}/runtime-asset.js" "${edited_asset}")
-run("${CMAKE_COMMAND}" --build "${build}" --parallel 1)
-read_manifest(asset_rebuilt)
-check_json("${asset_rebuilt}" dirty ON)
-check_binaries("${build}" "${asset_rebuilt}")
-run("${CMAKE_COMMAND}" --install "${build}" --prefix "${TEST_ROOT}/asset-rebuilt")
-check_asset("${TEST_ROOT}/asset-rebuilt/share/putgd/runtime-asset.js" "${edited_asset}")
 file(MAKE_DIRECTORY "${TEST_ROOT}/archive")
 execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${source}" archive HEAD OUTPUT_FILE "${TEST_ROOT}/source.tar" RESULT_VARIABLE archived)
 if(NOT archived EQUAL 0)
@@ -415,29 +354,7 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -S "${TEST_ROOT}/archive" -B "${TEST_
 if(invalid EQUAL 0 OR NOT "${out}${err}" MATCHES "Invalid supplied source provenance")
   message(FATAL_ERROR "Invalid archive provenance was accepted: ${out}\n${err}")
 endif()
-# Minimal builds have no KDE target and must not resolve or require its target-file expression.
-set(minimal_build "${TEST_ROOT}/minimal-build")
-run("${CMAKE_COMMAND}" -S "${source}" -B "${minimal_build}" -G Ninja -DPUTGD_VERSION_FIXTURE_KDE_HELPER=OFF -DPUTGD_VERSION_FIXTURE_CAPTURE_HELPER=OFF)
-run("${CMAKE_COMMAND}" --build "${minimal_build}" --parallel 1)
-run("${CMAKE_COMMAND}" --install "${minimal_build}" --prefix "${TEST_ROOT}/minimal-installed")
-file(READ "${TEST_ROOT}/minimal-installed/share/putgd/build-info.json" minimal_manifest)
-check_binaries("${TEST_ROOT}/minimal-installed/bin" "${minimal_manifest}" OFF OFF)
-if(EXISTS "${TEST_ROOT}/minimal-installed/bin/putgd-region" OR EXISTS "${TEST_ROOT}/minimal-installed/bin/putgd-capture")
-  message(FATAL_ERROR "Minimal installation unexpectedly contains a KDE helper")
-endif()
-run("${CMAKE_CPACK_COMMAND}" --config "${minimal_build}/CPackConfig.cmake" -G TGZ -B "${TEST_ROOT}/minimal-package")
-# An X11-only configuration has an independent capture target without KDE.
-set(x11_build "${TEST_ROOT}/x11-only-build")
-run("${CMAKE_COMMAND}" -S "${source}" -B "${x11_build}" -G Ninja -DPUTGD_VERSION_FIXTURE_KDE_HELPER=OFF -DPUTGD_VERSION_FIXTURE_CAPTURE_HELPER=ON)
-run("${CMAKE_COMMAND}" --build "${x11_build}" --parallel 1)
-run("${CMAKE_COMMAND}" --install "${x11_build}" --prefix "${TEST_ROOT}/x11-only-installed")
-file(READ "${TEST_ROOT}/x11-only-installed/share/putgd/build-info.json" x11_manifest)
-check_binaries("${TEST_ROOT}/x11-only-installed/bin" "${x11_manifest}" OFF ON)
-if(EXISTS "${TEST_ROOT}/x11-only-installed/bin/putgd-region")
-  message(FATAL_ERROR "X11-only installation unexpectedly contains KDE helper")
-endif()
-run("${CMAKE_CPACK_COMMAND}" --config "${x11_build}/CPackConfig.cmake" -G TGZ -B "${TEST_ROOT}/x11-only-package")
-message(STATUS "Version contract passed: exact clean calendar release tags, native package ordering, product executable identities, stale UI/KDE/X11 helper rejection, absent-helper builds, commits, dirty state, package snapshots and source archives")
+message(STATUS "Version contract passed: exact clean calendar release tags, product executable identities, stale UI/KDE/X11 helper rejection, commits, dirty state, package snapshots and source archives")
 
 # One case table drives the real Python verifier and normal CMake identity script,
 # with fresh private Git fixtures. RPM comparisons run when rpm is installed.

@@ -1,29 +1,32 @@
 # History and Settings views, login startup, file uploads, local IPC, and the Qt Network links.
 if(BUILD_TESTING)
-  set(PUTGD_SETTINGS_GUI_AREAS general capture destinations credentials advanced)
-  set(putgd_history_views history_view)
-  foreach(area IN LISTS PUTGD_SETTINGS_GUI_AREAS)
-    list(APPEND putgd_history_views settings_${area})
-  endforeach()
-  foreach(view IN LISTS putgd_history_views)
+  # #2179: page_agent drives the composer and History's page actions through the real resident.
+  foreach(view history_view page_agent settings_general settings_destinations settings_destination_drafts settings_credentials)
     add_executable(test_gui_${view} tests/gui/test_${view}.cpp)
-    if(view MATCHES "^settings_")
-      target_sources(test_gui_${view} PRIVATE tests/gui/SettingsGuiFixture.h)
-    endif()
     target_include_directories(test_gui_${view} PRIVATE tests)
-    target_link_libraries(test_gui_${view} PRIVATE putgd_ui putgd_app putgd_s3 Qt6::Test)
+    target_link_libraries(test_gui_${view} PRIVATE putgd_ui putgd_app Qt6::Test)
     add_test(NAME gui_${view} COMMAND test_gui_${view})
     set_tests_properties(gui_${view} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
   endforeach()
-  # The save-queue model test (saveQueueEndsWithLastIntentPerDestination) alone takes about 15 s,
-  # which leaves this suite near 60 s on CI.
-  set_tests_properties(gui_settings_destinations PROPERTIES TIMEOUT 120)
+  # Only the tests that instantiate a provider need its worker dependencies.
+  target_link_libraries(test_gui_settings_general PRIVATE putgd_b2 putgd_proton)
+  target_link_libraries(test_gui_settings_credentials PRIVATE putgd_s3)
+  target_link_libraries(test_gui_settings_destination_drafts PRIVATE putgd_s3 putgd_http)
+  target_link_libraries(test_gui_settings_destinations PRIVATE putgd_s3 putgd_sftp putgd_gcs
+    putgd_gdrive putgd_dropbox putgd_catbox putgd_imgur)
+  # The destination edits are two binaries of about 46 s each on a 4-core builder (#2265: one ran up to
+  # its 120 s budget under load). The save-queue model test alone takes about 16 s.
+  set_tests_properties(gui_settings_destinations gui_settings_destination_drafts PROPERTIES TIMEOUT 120)
 endif()
 
 if(BUILD_TESTING)
  add_executable(test_login_startup tests/unit/test_login_startup.cpp)
  target_link_libraries(test_login_startup PRIVATE putgd_app Qt6::Test)
  add_test(NAME login_startup_contract COMMAND test_login_startup)
+ # #2530: AppImage CLI PATH integration safety invariants.
+ add_executable(test_command_line_tools tests/unit/test_command_line_tools.cpp)
+ target_link_libraries(test_command_line_tools PRIVATE putgd_app Qt6::Test)
+ add_test(NAME command_line_tools_contract COMMAND test_command_line_tools)
  # #1105: per-user file-manager entries, the COSMIC merge and the generated scripts.
  add_executable(test_file_manager_integration tests/unit/test_file_manager_integration.cpp)
  target_link_libraries(test_file_manager_integration PRIVATE putgd_app Qt6::Test)

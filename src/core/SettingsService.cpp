@@ -1,5 +1,6 @@
 #include "core/ByteSize.h"
 #include "SettingsService.h"
+#include "AnnotationDefaults.h"
 #include "Log.h"
 #include <QCryptographicHash>
 #include <QDir>
@@ -11,6 +12,7 @@
 #include <QLockFile>
 #include <QSaveFile>
 #include <QPointer>
+#include "putgd/strings/core.h"
 
 namespace putgd {
 namespace {
@@ -22,11 +24,11 @@ Error readConfig(const QString& path, QByteArray& bytes, bool& exists) {
     exists = QFile::exists(path);
     if (!exists) return {};
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) return {"config_unreadable", "Cannot read the configuration file.", {}};
-    if (file.size() > maximumConfigBytes) return {"config_too_large", ByteSize::labels("Configuration exceeds the 1 MiB limit."), {}};
+    if (!file.open(QIODevice::ReadOnly)) return {"config_unreadable", putgd::strings::core::settings_service::cannot_read_the_configuration_file(), {}};
+    if (file.size() > maximumConfigBytes) return {"config_too_large", putgd::strings::core::settings_service::configuration_too_large(), {}};
     bytes = file.read(maximumConfigBytes + 1);
-    if (file.error() != QFile::NoError) return {"config_unreadable", "Cannot read the configuration file.", {}};
-    if (bytes.size() > maximumConfigBytes) return {"config_too_large", ByteSize::labels("Configuration exceeds the 1 MiB limit."), {}};
+    if (file.error() != QFile::NoError) return {"config_unreadable", putgd::strings::core::settings_service::cannot_read_the_configuration_file(), {}};
+    if (bytes.size() > maximumConfigBytes) return {"config_too_large", putgd::strings::core::settings_service::configuration_too_large(), {}};
     return {};
 }
 QJsonObject overlay(const QJsonObject& original, const QJsonObject& patch) {
@@ -37,6 +39,23 @@ QJsonObject overlay(const QJsonObject& original, const QJsonObject& patch) {
     }
     return result;
 }
+// The patch API accepts a one-shot action in place of a single editor profile.
+// Only resolved values enter the saved document, just like the Settings controls.
+QJsonObject applyPatch(const QJsonObject& original, const QJsonObject& patch) {
+    auto result = overlay(original, patch);
+    const auto actions = patch["preferences"].toObject()["annotationDefaults"].toObject();
+    if (actions.size() != 1) return result;
+    const auto editor = actions.begin().key();
+    if (editor != "photo" && editor != "video") return result;
+    auto profiles = original["preferences"].toObject()["annotationDefaults"].toObject();
+    if (actions[editor] == "reset") profiles.remove(editor);
+    else if (actions[editor] == "mirror") annotationDefaults::mirror(profiles, editor == "video");
+    else return result;
+    auto preferences = result["preferences"].toObject();
+    preferences["annotationDefaults"] = profiles;
+    result["preferences"] = preferences;
+    return result;
+}
 struct LoadedSettings { QJsonObject candidate; QString revision; Error error; };
 LoadedSettings loadValidated(const QString& path,const ProfileValidator& validator,const CredentialValidator& credentialValidator) {
     LoadedSettings loaded;
@@ -44,16 +63,23 @@ LoadedSettings loadValidated(const QString& path,const ProfileValidator& validat
     bool exists = false;
     auto error = readConfig(path, bytes, exists);
     loaded.revision = exists && !error ? revisionOf(bytes) : QString{};
-    if (!error && !exists) error = {"config_missing", "Choose or restore a configuration in setup.", {}};
+    if (!error && !exists) error = {"config_missing", putgd::strings::core::settings_service::choose_restore_a_configuration_in(), {}};
     QJsonObject candidate;
     if (!error) {
         QJsonParseError parseError;
         const auto json = QJsonDocument::fromJson(bytes, &parseError);
         if (parseError.error != QJsonParseError::NoError || !json.isObject())
-            error = {"config_invalid", "Configuration must be a valid JSON object.", {{"offset", parseError.offset}}};
+            error = {"config_invalid", putgd::strings::core::settings_service::configuration_must_be_a_valid(), {{"offset", parseError.offset}}};
         else {
             candidate = json.object();
-            error = Settings::validate(candidate, validator, credentialValidator);
+            // Retire the old layout choice only on disk input. Keep the revision
+            // of the original bytes so the next ordinary save remains guarded.
+            auto preferences = candidate["preferences"].toObject();
+            if (preferences.value("silverUi").isBool()) {
+                preferences.remove("silverUi");
+                candidate["preferences"] = preferences;
+            }
+            error = Settings::validate(candidate, validator, credentialValidator, true);
         }
     }
     loaded.candidate=candidate;loaded.error=error;return loaded;
@@ -62,14 +88,31 @@ LoadedSettings loadValidated(const QString& path,const ProfileValidator& validat
 // provider and settings, so fixing one destination or any other setting never needs every
 // other one fixed first. Any other destination, a copy under a new id included, meets
 // today's rules. `current` is the file as the revision check read it.
+// Already-saved legacy hotkeys (such as a bare letter) keep working while unchanged; any new
+// or changed hotkey must pass Settings::validateShortcut.
 Error currentRules(const QJsonObject& proposed,const QByteArray& current,const ProfileValidator& validator) {
-    QHash<QString,QJsonObject> saved;
-    for(const auto& entry:Settings::normalized(QJsonDocument::fromJson(current).object())["profiles"].toArray())
-        saved.insert(entry.toObject()["id"].toString(),entry.toObject());
-    for(const auto& entry:Settings::normalized(proposed)["profiles"].toArray()) {
-        const auto profile=entry.toObject();const auto kept=saved.value(profile["id"].toString());
-        if(!kept.isEmpty()&&kept["provider"]==profile["provider"]&&kept["settings"]==profile["settings"])continue;
-        if(auto error=validator(profile["provider"].toString(),profile["settings"].toObject())){error.details["profileId"]=profile["id"];error.details["profileLabel"]=profile["label"];return error;}
+    const auto savedDoc = Settings::normalized(QJsonDocument::fromJson(current).object());
+    const auto proposedDoc = Settings::normalized(proposed);
+    if (validator) {
+        QHash<QString,QJsonObject> saved;
+        for(const auto& entry:savedDoc["profiles"].toArray())
+            saved.insert(entry.toObject()["id"].toString(),entry.toObject());
+        for(const auto& entry:proposedDoc["profiles"].toArray()) {
+            const auto profile=entry.toObject();const auto kept=saved.value(profile["id"].toString());
+            if(!kept.isEmpty()&&kept["provider"]==profile["provider"]&&kept["settings"]==profile["settings"])continue;
+            if(auto error=validator(profile["provider"].toString(),profile["settings"].toObject())){error.details["profileId"]=profile["id"];error.details["profileLabel"]=profile["label"];return error;}
+        }
+    }
+    const auto savedActions = savedDoc["actions"].toObject();
+    const auto proposedActions = proposedDoc["actions"].toObject();
+    for (const auto& name : Settings::shortcutOrder()) {
+        const auto next = proposedActions[name].toObject()["shortcut"].toString();
+        const auto kept = savedActions[name].toObject()["shortcut"].toString();
+        if (next.isEmpty() || (!current.isEmpty() && next == kept)) continue;
+        if (auto error = Settings::validateShortcut(next)) {
+            error.details["path"] = QStringLiteral("/actions/") + name + QStringLiteral("/shortcut");
+            return error;
+        }
     }
     return {};
 }
@@ -77,35 +120,34 @@ Error writeCandidate(const QString& path,const ProfileValidator& validator,const
     // What was sent is checked as sent, so 201 repeats of one word are refused like 201 words; only then
     // are Quick redact's saved lists written trimmed and without repeats, whoever sent them (#1618).
     // The rules a saved destination met first; today's rules once the file is locked and read.
-    if (auto error = Settings::validate(proposed, stored ? stored : validator, credentialValidator)) return error;
+    if (auto error = Settings::validate(proposed, stored ? stored : validator, credentialValidator, true)) return error;
     const auto candidate = Settings::withCleanRedactLists(proposed);
     const auto bytes = QJsonDocument(candidate).toJson(QJsonDocument::Indented);
-    if (bytes.size() > maximumConfigBytes) return {"config_too_large", ByteSize::labels("Configuration exceeds the 1 MiB limit."), {}};
+    if (bytes.size() > maximumConfigBytes) return {"config_too_large", putgd::strings::core::settings_service::configuration_too_large(), {}};
     const auto parent = QFileInfo(path).absolutePath();
     if (!QDir(parent).exists()) {
         if (!QDir().mkpath(parent) || !QFile::setPermissions(parent, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner))
-            return {"config_unwritable", "Couldn't create put.gd's configuration folder.", {}};
+            return {"config_unwritable", putgd::strings::core::settings_service::couldnt_create_put_gds_configuration(), {}};
     }
     QLockFile lock(path + QStringLiteral(".lock"));
     lock.setStaleLockTime(30000);
     if (!lock.tryLock(0)) {
         if (lock.error() == QLockFile::LockFailedError)
-            return {"config_busy", "Another process is saving settings. Try again.", {}};
-        return {"config_unwritable", "Couldn't lock the configuration file for saving. Check folder permissions.", {}};
+            return {"config_busy", putgd::strings::core::settings_service::another_process_is_saving_settings(), {}};
+        return {"config_unwritable", putgd::strings::core::settings_service::couldnt_lock_the_configuration_file(), {}};
     }
     QByteArray current;
     bool exists = false;
     if (auto error = readConfig(path, current, exists)) return error;
     const auto actualRevision = exists ? revisionOf(current) : QString{};
     if (actualRevision != expectedRevision)
-        return {"config_conflict", "Settings changed elsewhere. Reload them before saving.", {{"observedRevision", actualRevision}}};
-    if (validator)
-        if (auto error = currentRules(proposed, current, validator)) return error;
+        return {"config_conflict", putgd::strings::core::settings_service::settings_changed_elsewhere_reload_them(), {{"observedRevision", actualRevision}}};
+    if (auto error = currentRules(proposed, current, validator)) return error;
     QSaveFile output(path);
     output.setDirectWriteFallback(false);
     if (!output.open(QIODevice::WriteOnly) || !output.setPermissions(QFile::ReadOwner | QFile::WriteOwner) ||
         output.write(bytes) != bytes.size() || !output.commit())
-        return {"config_unwritable", "Couldn't save settings. Your earlier settings were kept.", {}};
+        return {"config_unwritable", putgd::strings::core::settings_service::couldnt_save_settings_your_earlier(), {}};
     return {};
 }
 
@@ -170,7 +212,12 @@ Result SettingsService::save(const QJsonObject& candidate,const QString& expecte
     auto loaded=loadValidated(path_,storedValidator_,credentialValidator_);auto result=acceptLoaded(loaded.candidate,loaded.revision,loaded.error,++sequence_);result.written=true;return result;
 }
 Result SettingsService::patch(const QJsonObject& patchObject, const QString& expectedRevision) {
-    return save(overlay(document(), patchObject), expectedRevision);
+    return save(applyPatch(document(), patchObject), expectedRevision);
+}
+Error SettingsService::validateDocument(const QJsonObject& candidate) const {
+    if (auto error = Settings::validate(candidate, storedValidator_ ? storedValidator_ : validator_, credentialValidator_, true)) return error;
+    const QByteArray current = QJsonDocument(settings_.document).toJson(QJsonDocument::Compact);
+    return currentRules(candidate, current, validator_);
 }
 SettingsService::~SettingsService() {workerThread_.quit();workerThread_.wait();}
 void SettingsService::asyncLoad(const QJsonObject& candidate,const QString& expected,bool write,std::function<void(Result)> callback) {
@@ -192,6 +239,6 @@ void SettingsService::asyncLoad(const QJsonObject& candidate,const QString& expe
 }
 void SettingsService::reloadAsync(std::function<void(Result)> callback) {asyncLoad({}, {},false,std::move(callback));}
 void SettingsService::saveAsync(const QJsonObject& candidate,const QString& expected,std::function<void(Result)> callback) {asyncLoad(candidate,expected,true,std::move(callback));}
-void SettingsService::patchAsync(const QJsonObject& patch,const QString& expected,std::function<void(Result)> callback) {saveAsync(overlay(document(),patch),expected,std::move(callback));}
+void SettingsService::patchAsync(const QJsonObject& patch,const QString& expected,std::function<void(Result)> callback) {saveAsync(applyPatch(document(),patch),expected,std::move(callback));}
 
 }

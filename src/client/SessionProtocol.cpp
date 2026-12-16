@@ -1,6 +1,7 @@
 #include "SessionProtocol.h"
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include "putgd/strings/cli.h"
 
 namespace putgd::SessionProtocol {
 namespace {
@@ -22,6 +23,7 @@ int deadlineMs(const QString& method) {
     if (method == "history.preview") return historyPreviewReplyMs + transportMarginMilliseconds;
     if (method == "desktop.setup.recheck") return desktopSetupRecheckReplyMs + transportMarginMilliseconds;
     if (method == "upload.files") return uploadFilesReplyMs + transportMarginMilliseconds;
+    if (method == "page.share" || method == "page.addToDraft" || method == "page.draft") return pageShareReplyMs + transportMarginMilliseconds;
     if (method == "settings.importUploader") return uploaderImportReplyMs + transportMarginMilliseconds;
     if (method == "operation.reportFalseAlarm") return falseAlarmReplyMs + transportMarginMilliseconds;
     // Unlocking can wait on a keyring prompt; an error log step may be that unlock (#1753).
@@ -48,7 +50,7 @@ bool decodeReply(const QByteArray& frame, const QString& wireId, Error& error, Q
 }
 
 Error invalidResponse(bool submitted) {
-    return {"invalid_response", "Received an invalid response from put.gd.",
+    return {"invalid_response", putgd::strings::cli::session_protocol::received_an_invalid_response_from(),
             submitted ? QJsonObject{{"outcomeUnknown", true}} : QJsonObject{}};
 }
 }

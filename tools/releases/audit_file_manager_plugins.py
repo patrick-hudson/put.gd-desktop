@@ -86,6 +86,10 @@ def audit_plugins(root: Path, build: Path, *, package_target: str | None = None,
                 raise ValueError(f"kio plugin doesn't link libKF6KIOWidgets.so.6: {needed}")
         elif forbidden := [soname for soname in needed if FORBIDDEN_NEEDED.match(soname)]:
             raise ValueError(f"{name} plugin needs {forbidden}; it must resolve them from the file manager")
+        # An AppImage beside the package tells this plugin offers Upload encrypted with put.gd by
+        # the item's name (#2138, FileManagerIntegration's systemPlugin).
+        if name in ("nautilus", "caja") and b"PutgdMenu::UploadEncrypted" not in plugin.read_bytes():
+            raise ValueError(f"{name} plugin lacks the PutgdMenu::UploadEncrypted item name")
         check = build / "src/filemanager" / f"putgd-{name}-check"
         if not check.is_file():
             raise ValueError(f"Build tree lacks {check.name} for the packaged {name} plugin")

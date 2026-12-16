@@ -1,5 +1,6 @@
 #include "SftpWire.h"
 #include <QtEndian>
+#include "putgd/strings/storage.h"
 namespace putgd::sftp::wire {
 namespace {
 class Reader {
@@ -81,7 +82,7 @@ std::optional<QByteArray> Framer::next(QString* error) {
     if (buffer_.size() - offset_ < 4) return std::nullopt;
     const auto length = qFromBigEndian<quint32>(buffer_.constData() + offset_);
     if (length < 1 || length > maximumPacket) {
-        if (error) *error = QStringLiteral("The server sent an invalid SFTP packet length (%1).").arg(length);
+        if (error) *error = putgd::strings::storage::sftp_wire::the_server_sent_an_invalid(length);
         buffer_.clear();
         offset_ = 0;
         return std::nullopt;
@@ -97,57 +98,58 @@ std::optional<Reply> parse(const QByteArray& packet, QString* error) {
     Reader in(packet);
     Reply reply;
     reply.type = in.u8();
-    const auto bad = [&](const char* what) -> std::optional<Reply> {
-        if (error) *error = QStringLiteral("The server sent a malformed SFTP %1").arg(QLatin1String(what));
+    // `message`: which part of the packet was malformed, as one whole sentence.
+    const auto bad = [&](const QString& message) -> std::optional<Reply> {
+        if (error) *error = message;
         return std::nullopt;
     };
-    if (!in.ok()) return bad("packet");
+    if (!in.ok()) return bad(putgd::strings::storage::sftp_wire::malformed_packet());
     switch (reply.type) {
     case Version: {
         reply.version = in.u32();
         while (in.ok() && !in.atEnd()) {
-            if (reply.extensions.size() >= maximumExtensions) return bad("version");
+            if (reply.extensions.size() >= maximumExtensions) return bad(putgd::strings::storage::sftp_wire::malformed_version());
             auto name = in.string(256);
             auto data = in.string(4096);
             if (in.ok()) reply.extensions.append({name, data});
         }
-        if (!in.ok()) return bad("version");
+        if (!in.ok()) return bad(putgd::strings::storage::sftp_wire::malformed_version());
         return reply;
     }
     case Status: {
         reply.id = in.u32();
         reply.code = in.u32();
-        if (!in.ok()) return bad("status");
+        if (!in.ok()) return bad(putgd::strings::storage::sftp_wire::malformed_status());
         // Version 3 servers may end a status after its code; the message and language are optional.
         if (!in.atEnd()) {
             reply.message = QString::fromUtf8(in.string(4096));
             if (!in.atEnd()) in.string(256);
         }
-        if (!in.ok()) return bad("status");
+        if (!in.ok()) return bad(putgd::strings::storage::sftp_wire::malformed_status());
         return reply;
     }
     case Handle:
         reply.id = in.u32();
         reply.handle = in.string(256);
-        if (!in.ok() || reply.handle.isEmpty()) return bad("handle");
+        if (!in.ok() || reply.handle.isEmpty()) return bad(putgd::strings::storage::sftp_wire::malformed_handle());
         return reply;
     case Data:
     case ExtendedReply:
         reply.id = in.u32();
         if (reply.type == Data) reply.data = in.string(maximumPacket);
         else if (in.ok()) reply.data = packet.mid(5);
-        if (!in.ok()) return bad("data");
+        if (!in.ok()) return bad(putgd::strings::storage::sftp_wire::malformed_data());
         return reply;
     case Name: {
         reply.id = in.u32();
         const auto count = in.u32();
-        if (!in.ok() || count > quint32(maximumNames)) return bad("name list");
+        if (!in.ok() || count > quint32(maximumNames)) return bad(putgd::strings::storage::sftp_wire::malformed_name_list());
         for (quint32 i = 0; i < count; ++i) {
             Entry entry;
             entry.name = in.string(4096);
             in.string(8192);  // the long name, for display by ls-like clients only
             entry.attributes = in.attributes();
-            if (!in.ok()) return bad("name list");
+            if (!in.ok()) return bad(putgd::strings::storage::sftp_wire::malformed_name_list());
             reply.names.append(std::move(entry));
         }
         return reply;
@@ -155,10 +157,10 @@ std::optional<Reply> parse(const QByteArray& packet, QString* error) {
     case Attrs:
         reply.id = in.u32();
         reply.attributes = in.attributes();
-        if (!in.ok()) return bad("attributes");
+        if (!in.ok()) return bad(putgd::strings::storage::sftp_wire::malformed_attributes());
         return reply;
     default:
-        return bad("reply");
+        return bad(putgd::strings::storage::sftp_wire::malformed_reply());
     }
 }
 QByteArray string(const QByteArray& value) {

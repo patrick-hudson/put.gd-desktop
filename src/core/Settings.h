@@ -67,7 +67,9 @@ struct Settings {
     QString recordingTemplate = "Screen-Recording-{yyyy}-{MM}-{dd}-{HH}-{mm}-{ss}.{ext}";
     int failedArtifactDays = 7;
     int recentActivityLimit = 100;
-    qint64 previewCacheBytes = 268435456LL;
+    bool highResolutionPreviews = true;
+    qint64 previewCacheBytes = 1073741824LL;
+    bool keepHistoryThumbnails = true;
     int historyRetentionDays = 0; // zero means no automatic expiry
     // Persistent log retention (#74); omitted keys use these defaults.
     int logDays = 14;
@@ -75,12 +77,15 @@ struct Settings {
     // Opt-in debug logging; the resident turns it off again after 24 hours.
     bool debugLogging = false;
     QString uploadClipboardBehavior = "each_link";
+    // preferences.linkFormat (#2180): link (default), markdown or html, for automatic copies and Copy result.
+    QString linkFormat = "link";
     // preferences.regionSelectionMode (#629): live (default) keeps the desktop
     // updating under the selector; screenshot_first freezes every monitor first.
     int scrollCaptureMaxHeight = 30000;
     // #1515: auto-scroll goes to the top first (auto-scroll only); a capture starts with auto-scroll on.
     bool scrollCaptureFromTop = false;
     bool scrollCaptureAutoScroll = false;
+    QString mainCaptureAction = "region";
     QString regionSelectionMode = "live";
     // preferences.recordingFrameRate (#984): 30 (default) or 60 frames per
     // second for recordings that don't ask for a rate; the recorder may still
@@ -110,16 +115,28 @@ struct Settings {
     // feed of this build's channel ("build") or a chosen one.
     bool checkForUpdates = true;
     QString updateChannel = "build";
+    // preferences.updates.versionCount: the anonymous version count, once a
+    // day, the version and five booleans (VersionCountService).
+    bool sendVersionCount = true;
     // preferences.fileManagerFolders (#1105): a folder chosen in a file manager's
     // "Upload with put.gd" uploads as one .zip ("zip", default) or file by file ("files").
     QString fileManagerFolders = "zip";
     // preferences.fileManagerMenu (#1105): the AppImage's per-user menu entries;
     // DEB and RPM entries are system files and always on.
     bool fileManagerMenu = true;
+    // preferences.commandLineTools (#2530): the AppImage's managed putgd and putgd-cli
+    // shims in ~/.local/bin; native packages already install /usr/bin/putgd and putgd-cli.
+    bool commandLineTools = true;
     // preferences.unhingedMode (#1937): heavy work (text recognition, recording
     // encode, video posters, History previews) uses every CPU instead of a share,
     // at normal priority. Memory guards stay, scaled to the RAM available. Off by default.
     bool unhingedMode = false;
+    // Only an omitted choice permits fallback. Never persist the resolved engine.
+    QString textRecognitionEngine = "paddle";
+    QString recognitionEngine(bool paddleAvailable) const {
+        return !paddleAvailable && !document["preferences"].toObject().contains("textRecognitionEngine")
+            ? QStringLiteral("tesseract") : textRecognitionEngine;
+    }
     // preferences.textRecognitionLanguages (#1428): up to three Tesseract language
     // identifiers for Copy text, in order. Empty: the desktop locale's language
     // when its data is installed, then English.
@@ -145,6 +162,7 @@ struct Settings {
     CaptureStyle captureStyle;
     // Most recent first; custom colors picked in the editor.
     static constexpr int maximumRecentColors = 6;
+    QJsonObject annotationDefaults;
     QStringList editorRecentColors;
 
     static QJsonObject defaults();
@@ -156,13 +174,18 @@ struct Settings {
     // The resolved artifact byte limits, null for no limit.
     QJsonObject effectiveArtifactLimits() const;
     static QJsonObject developmentTemplate();
-    static Error validate(const QJsonObject&, const ProfileValidator& = {}, const CredentialValidator& = {});
+    static Error validate(const QJsonObject&, const ProfileValidator& = {}, const CredentialValidator& = {}, bool allowLegacyShortcuts = false);
+    // Single-chord hotkey validation (recorder, Settings::validate and agents): rejects
+    // malformed sequences, reserved keys (Tab, Backtab, Escape), modifier-only keys, and
+    // bare or Shift-only keys other than F1-F24, Print, Pause, Scroll Lock and media keys.
+    static Error validateShortcut(const QString& portable);
+    static bool isBareOrShiftAllowedKey(Qt::Key key);
     static QJsonObject effectiveAction(const QJsonObject&, const QString&);
     static Settings fromValidated(const QJsonObject&);
     // Every output-routed sharing action, including the later optional "edit" action.
     static QStringList actionNames();
     // Everything the tray, the dashboard rail and a global shortcut can start:
-    // the sharing actions plus the screen-recording, repeat and Copy text actions.
+    // the sharing actions plus the screen-recording, repeat, Copy text and Copy image actions.
     static QStringList invocableActionNames();
     // Routed actions in the command order: actionTable() without repeat and text.
     static QStringList presentationOrder();
@@ -173,22 +196,45 @@ struct Settings {
     // Copy text (#1428): route-free. It has a hotkey and no destination, archive,
     // naming or publication, so it is in no output list and never output_required.
     static QString textActionName();
-    // Shortcut rows and tray entries: every actionTable() entry, in its order.
+    // Copy image from region (#2178): route-free like Copy text. The selected
+    // region's PNG goes to the clipboard only: no file, upload or History entry.
+    static QString imageCopyActionName();
+    // Capture scrolling region & edit (#2183): in settings only its hotkey, on the edit route.
+    // The tray, the Capture region & edit ▾ menu and that hotkey start a scrolling capture
+    // that opens in the editor (`edit` with source `scroll`).
+    static QString scrollEditActionName();
+    // Hotkey-only actions added for the redesigned Settings → Hotkeys page: hyphen-free IDs
+    // so every desktop backend (including Budgie's labwc bridge) accepts them.
+    static QString regionEncryptedActionName();
+    static QString uploadFilesActionName();
+    static QString uploadEncryptedActionName();
+    static QString albumActionName();
+    static QString albumImagesActionName();
+    static QStringList extraShortcutActionNames();
+    // Settings → Hotkeys groups (Option A, 2026-12-03): Screen capture (10), Copy to clipboard (2),
+    // Upload (3), Albums (2). Used by Settings → Hotkeys only; tray and action bar keep actionTable().
+    struct HotkeyGroup { QString title; QStringList actions; };
+    static const QList<HotkeyGroup>& hotkeyGroups();
+    // All 17 hotkey action IDs in Settings → Hotkeys order.
     static QStringList shortcutOrder();
     // One row per command the tray, the window's action bar, Settings → Hotkeys
     // and the output lists show: its action ID, full name, the bar's label
     // (empty when the bar has no button for it) and its group. The order is the
-    // order every surface uses: the screenshots (region, repeat, window, monitor,
-    // desktop, scroll), then editing and recording (edit, record), then the
-    // two that capture no picture to keep (text, clipboard). Each surface filters
-    // and places from this table; none keeps its own list.
-    struct Command { QString action, label, barLabel; int group = 0; bool routed = true; };
+    // order every surface uses, in four groups (council 2026-12-02): Capture (region,
+    // repeat, window, monitor, desktop, scroll), Edit/Record (edit, scrolledit,
+    // record), Copy (text, copyimage) and Upload/Make (clipboard, upload-files,
+    // album, album-images). The last three start no action and have no hotkey
+    // (hotkey false): they are tray rows and bar entries only, never in
+    // shortcutOrder(), invocableActionNames() or action.invoke. Each surface
+    // filters and places from this table; none keeps its own list.
+    struct Command { QString action, label, barLabel; int group = 0; bool routed = true; bool hotkey = true; };
     static const QList<Command>& actionTable();
     // The full name of an action ID ("Capture region"), empty for an unknown one.
     static QString actionLabel(const QString& action);
-    // The group an action belongs to (0, 1 or 2); -1 for an unknown one.
+    // The group an action belongs to (0 to 3); -1 for an unknown one.
     static int actionGroup(const QString& action);
     // Delays a capture can start after, in seconds; 0 is immediate.
+    static QStringList mainCaptureChoices();
     static QList<int> captureDelayChoices();
     // Captures that take delaySeconds: region, window, monitor, desktop, repeat,
     // edit and text. An edit is delayed only when it captures the screen
@@ -214,7 +260,7 @@ struct Settings {
     // destination while it exists with the same service, else, for S3, Cloudflare R2 and Backblaze
     // B2 only, one of the same service that points at the same place (S3: endpoint and bucket; R2:
     // account, jurisdiction and bucket; B2: API address and bucket). Empty when the destination was
-    // removed from Settings. `destination` is a receipt's Destination::toJson.
+    // removed from Destinations. `destination` is a receipt's Destination::toJson.
     static QJsonObject profileForDestination(const QJsonObject& destination, const QJsonArray& profiles);
 };
 }

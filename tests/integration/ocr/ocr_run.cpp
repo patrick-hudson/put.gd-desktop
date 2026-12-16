@@ -20,12 +20,14 @@
 int main(int argc,char** argv){
  qputenv("QT_QPA_PLATFORM","offscreen");
  QGuiApplication app(argc,argv);
- QString helper;QStringList data,images;bool printText=false;
+ QString helper,engineName,modelDir;QStringList data,images;bool printText=false;
  putgd::TextJob::Options options;
  const auto args=app.arguments();
  for(int i=1;i<args.size();++i){
   const auto& a=args[i];
   if(a=="--helper"&&i+1<args.size())helper=args[++i];
+  else if(a=="--engine"&&i+1<args.size())engineName=args[++i];
+  else if(a=="--model-dir"&&i+1<args.size())modelDir=args[++i];
   else if(a=="--data"&&i+1<args.size())data.append(args[++i]);
   else if(a=="--lang"&&i+1<args.size())options.languages.append(args[++i]);
   else if(a=="--required")options.languagesRequired=true;
@@ -37,8 +39,10 @@ int main(int argc,char** argv){
   else images.append(a);
  }
  if(options.languages.isEmpty())options.languages={QStringLiteral("eng")};
- if(helper.isEmpty()||images.isEmpty()){std::fprintf(stderr,"usage: test_ocr_run --helper PATH [--data DIR] [--lang L] IMAGE\n");return 2;}
+ if(helper.isEmpty()||images.isEmpty()){std::fprintf(stderr,"usage: test_ocr_run --helper PATH [--engine NAME] [--model-dir DIR] [--data DIR] [--lang L] IMAGE\n");return 2;}
  putgd::TextJob job(helper);if(!data.isEmpty())job.setDataDirectories(data);
+ if(!engineName.isEmpty())job.setEngine(engineName);
+ if(!modelDir.isEmpty())job.setModelDirectory(modelDir);
  int failures=0;
  for(const auto& path:images){
   QImageReader reader(path);reader.setAllocationLimit(0);const auto image=reader.read();
@@ -46,7 +50,7 @@ int main(int argc,char** argv){
   // The grey and colour planes are written inside the job, so its totalMs covers them.
   putgd::Error error;const auto result=job.recognize(image,options,error);
   struct rusage usage{};::getrusage(RUSAGE_CHILDREN,&usage);
-  QJsonObject line{{"image",path},{"width",image.width()},{"height",image.height()},{"error",error.code},
+  QJsonObject line{{"engineVersion",result.engineVersion},{"image",path},{"width",image.width()},{"height",image.height()},{"error",error.code},
                    {"spawnMs",result.spawnMs},{"engineStartMs",result.engineStartMs},{"recognizeMs",result.recognizeMs},{"totalMs",result.totalMs},
                    {"peakRssKiB",qint64(usage.ru_maxrss)},{"chars",result.text.size()},{"codes",result.codes.size()},{"banded",result.banded},{"truncated",result.truncated}};
   if(printText)line["text"]=result.text;

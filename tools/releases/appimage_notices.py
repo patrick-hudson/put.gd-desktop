@@ -22,6 +22,8 @@ import shutil
 import struct
 import subprocess
 
+import appimage_gst
+
 ROOT = Path(__file__).resolve().parents[2]
 COMPONENTS = ROOT / "packaging/appimage/components.json"
 DOC = "usr/share/doc/putgd"
@@ -502,8 +504,10 @@ def component_identity(appdir: Path, spec: dict, lock: dict, build: dict) -> dic
                                                        "commit": build["gitCommit"]}}
     if kind == "lock":
         reference = lock_reference(lock, key)
-        return {"version": reference["version"], "source": {"repository": reference["repository"],
-                                                            "commit": reference["commit"]}}
+        source = {"repository": reference["repository"], "commit": reference["commit"]}
+        if key == "icu":
+            source["patchSha256"] = lock["buildInputs"][key]["patchSha256"]
+        return {"version": reference["version"], "source": source}
     if kind == "dependencyLock":
         item = json.loads((appdir / "usr/share/putgd/dependency-lock.json").read_text())[key]
         return {"version": item["release"], "source": {"repository": item["repository"], "commit": item["commit"]}}
@@ -735,6 +739,7 @@ def finish(appdir: Path, *, qt: Path, lock: dict, license_sources: list[Path], d
     removed["distroDocCopies"] = remove_distro_doc_copies(appdir)
     removed["protonDocLinks"] = link_proton_doc_copies(appdir)
     distro = distro_components(appdir, packages, lock["buildInputs"]["distribution"])
+    appimage_gst.install(appdir, distro)
     components = upstream + qt_parts + distro
     unused = sorted(set(sources) - {component["id"] for component in upstream + qt_parts})
     if unused:
@@ -777,7 +782,7 @@ def notice_text(inventory: dict, gpl: list[dict]) -> str:
     distribution = distro[0]["source"]["distribution"] if distro else ""
     lines = [NOTICE_TITLE.format(version=inventory["version"]), "",
              "Unlike the DEB and RPM packages, which use the distribution's Qt, this AppImage carries",
-             "its own runtime: Qt " + qt + " with its ICU, QtKeychain, LayerShellQt, the AWS SDK for C++,",
+             "its own runtime: Qt " + qt + ", ICU, QtKeychain, LayerShellQt, the AWS SDK for C++,",
              "FFmpeg, the Proton Drive helper and " + str(len(distro)) + " " + distribution + " packages (GStreamer, GTK, GLib,",
              "codec and X11/Wayland client libraries). Every component keeps its own licence.",
              "",
@@ -822,6 +827,8 @@ def notice_text(inventory: dict, gpl: list[dict]) -> str:
                   component["source"]["sourcePackage"] + " " + component["source"]["sourceVersion"] + ")",
                   "  Licence: " + component["license"] + "    Copyright: " + component["licenseFiles"][0],
                   "  Source:  " + component["source"]["url"]]
+        if fix := component["source"].get("backport"):
+            lines.append(f"  Rebuilt {fix['file']} with {fix['patch']} ({fix['advisory']}, see build-recipes).")
         lines += ["    " + name for name in component["files"]]
     return "\n".join(lines) + "\n"
 
@@ -883,6 +890,7 @@ def audit(appdir: Path) -> dict:
             raise ValueError("Ubuntu package without its copyright file: " + component["name"])
         if (component["name"] + " " + component["version"]) not in notice:
             raise ValueError("runtime-notices.txt does not list " + component["name"] + " " + component["version"])
+    appimage_gst.audit(appdir, components)
     missing = sorted(set(listed) - set(names))
     if missing:
         raise ValueError("Inventory lists files the image lacks: " + ", ".join(missing[:20]))

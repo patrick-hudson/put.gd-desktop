@@ -15,6 +15,7 @@
 #include <QJsonArray>
 #include <functional>
 #include <memory>
+#include "putgd/strings/tray.h"
 
 class QAction;
 class QMenu;
@@ -43,12 +44,29 @@ public:
  void showSettings();
  void showHistory();
  void notifyFailure(const Error&);
+ // A destination rule's refusal (isRuleRefusal): "Upload didn't start", normal urgency, no diagnostics
+ // and no failure badge; "Choose what happens" when Other uploads can fix it (image-only council 2026-12-08).
+ void notifyRefusal(const Error&);
+ static QString refusalTitle() { return putgd::strings::tray::tray_controller::upload_didnt_start(); }
+ static QString chooseOtherUploadsLabel() { return putgd::strings::tray::tray_controller::choose_what_happens(); }
+ static constexpr const char* refusalCode = "upload_refused";
+ static constexpr const char* chooseOtherUploadsKey = "choose-other-uploads";
+ // Opens Destinations → that destination with its Other uploads "Go to" box focused, or Destinations
+ // when it is gone. Never uploads or replays anything.
+ void chooseOtherUploads(const QString& profileId);
  // Completion toast text: the operation's own error when it failed before any
  // item; for a failed or partial upload, the failure in plain words, whether a
  // local copy was kept and what was copied (#152).
  static QString completionTitle(const QJsonObject& operation);
  static QString diagnosticsActionText(const QJsonObject& operation);
  static QString completionMessage(const QJsonObject& operation,bool hasLink);
+ // The copy sentence of a finished upload ("4 links copied to clipboard.", its suppressed, partial, Markdown/HTML
+ // and encrypted variants), empty when nothing is said about the clipboard.
+ static QString copySentence(const QJsonObject& operation);
+ // A request that split in parts (image-only council 2026-12-08): its one notice, from every part's record, in the
+ // request's order. {title, message, warning, diagnosticsOperation}.
+ struct RequestNotice { QString title, message; bool warning = false; QString diagnosticsOperation; Error refusal; };
+ static RequestNotice requestNotice(const QList<QJsonObject>& parts, const std::function<QString(const QString& profileId)>& label);
  // A provider or operation error as a short lower-case phrase.
  static QString failureReason(const QJsonObject& error);
  // What the tray icon and tooltip are showing, as one value. The tooltip's title
@@ -72,7 +90,7 @@ public:
  // Each working stage stays at least this long, so a short pipeline reads as
  // Capturing, Processing, Uploading, Complete instead of skipping a stage.
  static constexpr int stageDwellMs=250,completeMs=1500,failureMs=8000;
- void invokeShortcut(const QString&);
+ void invokeShortcut(const QString&, const QString& activationToken = {});
  // Builds a diagnostics package for one operation (#122); main wires it to
  // DiagnosticsBundles. Failure notifications offer it when it is set.
  void setDiagnosticsSaver(std::function<void(const QString& operationId,JsonReply)> saver) {saveDiagnostics_=std::move(saver);}
@@ -96,6 +114,9 @@ public:
  // The update check's state (#293): a stable update shows a menu entry that
  // opens Settings; nightly updates show only in Settings.
  void setUpdateStatus(const QJsonObject& status);
+ // The album draft as PageService::snapshot() gives it ({revision, rows, typed}): the Make an album row reads
+ // "Continue album (N)" while it has rows or typed text.
+ void setPageDraft(const QJsonObject& snapshot);
  // "put.gd X is available", once per version; main wires UpdateService to it.
  void notifyUpdate(const QJsonObject& result);
  QString updateLabel() const {return updateLabel_;}
@@ -117,6 +138,8 @@ signals:
  void availabilityResolved();
 
 private:
+ // True (after saying why) when no destination can show an album and none is unfinished.
+ bool albumRefused();
  void invokeAction(const QString&, bool fromShortcut = false, const QJsonObject& options = {});
 #ifdef Q_OS_LINUX
  void openNotificationLink(const QUrl&);
@@ -144,19 +167,30 @@ private:
  // The Show in folder button: a refusal is logged and said, never silent.
  void showSavedPackage(const QString& path);
  // `code` names the notification in the log, which records each one (#250).
- void notifyMessage(const QString& code, const QString& title, const QString& message, bool warning, const QUrl& link = {}, const QString& diagnosticsOperation = {}, const QString& revealPath = {}, const QString& diagnosticsLabel = {});
+ // chooseProfile: a "Choose what happens" button (and click) that opens that destination's Other uploads.
+ void notifyMessage(const QString& code, const QString& title, const QString& message, bool warning, const QUrl& link = {}, const QString& diagnosticsOperation = {}, const QString& revealPath = {}, const QString& diagnosticsLabel = {}, const QString& chooseProfile = {});
  quint64 notifications_ = 0;
  // A scroll capture reads the screen for seconds, and a notice of put.gd's own
  // on it ends up in the picture (#1376; seen on Plasma and GNOME). When one is
  // prepared, the notices put.gd has open are closed and the capture is held a
  // moment while they go; notices that come up while it runs are kept back
  // and shown when it has ended. Other applications' notices are not put.gd's to close.
- struct HeldNotice { QString code, title, message; bool warning = false; QUrl link; QString diagnosticsOperation, revealPath, diagnosticsLabel; };
+ struct HeldNotice { QString code, title, message; bool warning = false; QUrl link; QString diagnosticsOperation, revealPath, diagnosticsLabel, chooseProfile; };
  QList<HeldNotice> heldNotices_;
  QList<QStringList> heldFileManagerNotices_;
  QStringList heldSensitivePrompts_; // #1829: prompts announced while a scrolling capture holds notices
  void announceSensitivePrompt(const QString& id);
  QHash<QString,int> announcedSensitive_; // the last prompt number announced for each capture
+ // Build note 1: the finished parts of a split request, by request id, until its last part ends.
+ QHash<QString,QHash<QString,QJsonObject>> requestParts_;
+ // The split parts whose outcome the request's notice took (resultReady says nothing more for them), and the requests
+ // already said, so a late repeat of an outcome starts no new wait.
+ QSet<QString> splitOutcomes_,requestsDone_;
+ // Refusal dialogs (no notification server) held while a scrolling capture runs, opened when it ends.
+ QStringList heldRefusalViews_;
+ // A finished split part (its outcome, or its hand copy's copyFinished): kept until every part has ended, then the
+ // request's one notice.
+ void collectSplitPart(const QJsonObject& operation);
  bool holdNotices_ = false;
  // `gone`: see NativeTray::closeNotifications.
  int closeOwnNotifications(std::function<void()> gone={});
@@ -168,7 +202,12 @@ private:
  void latchFailure(const Error&,const QJsonObject& operation = {});
  // Sets shown_ and records the change for diagnostics.
  void showStage(Activity stage);
- QString attentionLabel_="Action failed",attentionView_="history",attentionOperation_;
+ // What waits to be looked at, as code reads it; attentionLabel() gives its words.
+ enum class Attention { Action, FailedUploads, LocalSave, Destination, Capture };
+ Attention attention_=Attention::Action;QString attentionLabel()const;
+ // The tooltip's sentence for the same failure ("Action failed. Open the tray menu to review.").
+ QString attentionStatus()const;
+ QString attentionView_="history",attentionOperation_;
  // errorPending_ keeps the menu's attention row until it is reviewed; the icon's
  // failure badge is failureShown_, which clears after failureMs or with new work.
  bool errorPending_=false,failureShown_=false,completeShown_=false,completeUploaded_=false;
@@ -220,5 +259,6 @@ private:
 #endif
  std::unique_ptr<QMenu> menu_;
  QString updateLabel_;
+ QJsonObject pageDraft_; // setPageDraft
 };
 }

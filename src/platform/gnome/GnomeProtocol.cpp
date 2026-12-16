@@ -9,6 +9,7 @@
 #include <QSet>
 #include <cmath>
 #include <limits>
+#include "putgd/strings/platform.h"
 namespace putgd::gnome {
 namespace {
 PayloadResult fail(const QString& code,const QString& message){return {{},{code,message,{}}};}
@@ -20,63 +21,63 @@ QRectF rect(const QJsonValue& value,bool& valid){
  return r;
 }
 PayloadResult image(const QByteArray& bytes,const ResourceLimits& limits){
- if(bytes.size()>limits.imageBytes)return fail("input_excessive","Image exceeds the size limit.");
+ if(bytes.size()>limits.imageBytes)return fail("input_excessive",putgd::strings::platform::gnome_protocol::image_exceeds_the_size_limit());
  PayloadResult result;result.payload.kind="image";result.payload.mime="image/png";
  if(imageFormatHint(bytes)=="png"){
   // Qt 6.4.2 and 6.8.2 instantiate every installed image plugin for a named
   // format unless detection is off; the PNG signature was checked above.
   QBuffer buffer;buffer.setData(bytes);buffer.open(QIODevice::ReadOnly);QImageReader reader(&buffer,"png");reader.setAutoDetectImageFormat(false);const auto size=reader.size();
-  if(!size.isValid())return fail("source_unsupported","Couldn't decode the image from GNOME.");
+  if(!size.isValid())return fail("source_unsupported",putgd::strings::platform::gnome_protocol::couldnt_decode_the_image_from());
   const qint64 pixels=qint64(size.width())*size.height();
-  if(pixels>limits.imagePixels||pixels>limits.imageBytes/4)return fail("input_excessive","Image dimensions exceed the size limit.");
+  if(pixels>limits.imagePixels||pixels>limits.imageBytes/4)return fail("input_excessive",putgd::strings::platform::gnome_protocol::image_dimensions_exceed_the_size());
   result.payload.image=reader.read();
  }else{
   // Other formats need Qt's image plugins; the transient image job decodes
   // them so the Core resident never instantiates those codecs.
   Error error;result.payload.image=ImageJob().decode(bytes,limits,error);if(error)return {{},error};
  }
- if(result.payload.image.isNull())return fail("source_unsupported","Couldn't decode the image from GNOME.");
+ if(result.payload.image.isNull())return fail("source_unsupported",putgd::strings::platform::gnome_protocol::couldnt_decode_the_image_from());
  return result;
 }
 }
 PayloadResult decodeTransfer(const QJsonObject& metadata,const QByteArray& bytes,const QString& requestId,const ResourceLimits& limits) {
  const auto length=metadata["bytes"];
- if(metadata["version"].toInt()!=protocolVersion||requestId.isEmpty()||metadata["requestId"].toString()!=requestId||!length.isDouble()||length.toDouble()!=bytes.size())return fail("bridge_protocol","GNOME transfer identity, version, or length is invalid");
+ if(metadata["version"].toInt()!=protocolVersion||requestId.isEmpty()||metadata["requestId"].toString()!=requestId||!length.isDouble()||length.toDouble()!=bytes.size())return fail("bridge_protocol",putgd::strings::platform::gnome_protocol::gnome_transfer_identity_version_length());
  const auto mime=metadata["mime"].toString();
  if(mime=="application/x-putgd-capture"){
-  if(bytes.size()>limits.imageBytes)return fail("input_excessive","Captured image exceeds the size limit.");
-  const auto entries=metadata["frames"].toArray();if(entries.isEmpty()||entries.size()>64)return fail("bridge_protocol","GNOME capture frame count is invalid");
+  if(bytes.size()>limits.imageBytes)return fail("input_excessive",putgd::strings::platform::gnome_protocol::captured_image_exceeds_the_size());
+  const auto entries=metadata["frames"].toArray();if(entries.isEmpty()||entries.size()>64)return fail("bridge_protocol",putgd::strings::platform::gnome_protocol::gnome_capture_frame_count_is());
   QList<CaptureFrame> frames;QSet<QString> identities;qint64 offset=0,pixels=0;bool valid=true;
   for(const auto& value:entries){
    const auto entry=value.toObject();const auto lengthValue=entry["length"].toDouble(-1);const auto start=entry["offset"].toDouble(-1);
-   if(!entry["length"].isDouble()||!entry["offset"].isDouble()||start!=offset||lengthValue<=0||std::floor(lengthValue)!=lengthValue||lengthValue>bytes.size()-offset)return fail("bridge_protocol","GNOME capture byte segments are invalid");
+   if(!entry["length"].isDouble()||!entry["offset"].isDouble()||start!=offset||lengthValue<=0||std::floor(lengthValue)!=lengthValue||lengthValue>bytes.size()-offset)return fail("bridge_protocol",putgd::strings::platform::gnome_protocol::gnome_capture_byte_segments_are());
    CaptureFrame frame;frame.identity=entry["identity"].toString();frame.logicalRect=rect(entry["logical"],valid);const auto native=rect(entry["native"],valid);
-   if(!valid||native.x()!=std::floor(native.x())||native.y()!=std::floor(native.y())||native.width()!=std::floor(native.width())||native.height()!=std::floor(native.height()))return fail("bridge_protocol","GNOME capture rectangles are invalid");
+   if(!valid||native.x()!=std::floor(native.x())||native.y()!=std::floor(native.y())||native.width()!=std::floor(native.width())||native.height()!=std::floor(native.height()))return fail("bridge_protocol",putgd::strings::platform::gnome_protocol::gnome_capture_rectangles_are_invalid());
    frame.nativeRect=native.toRect();frame.density=entry["density"].toDouble(0);frame.rotation=entry["rotation"].toInt(-1);
-   if(frame.identity.isEmpty()||identities.contains(frame.identity)||!std::isfinite(frame.density)||frame.density<=0||frame.density>16||!(frame.rotation==0||frame.rotation==90||frame.rotation==180||frame.rotation==270))return fail("bridge_protocol","GNOME capture identity, density, or orientation is invalid");
+   if(frame.identity.isEmpty()||identities.contains(frame.identity)||!std::isfinite(frame.density)||frame.density<=0||frame.density>16||!(frame.rotation==0||frame.rotation==90||frame.rotation==180||frame.rotation==270))return fail("bridge_protocol",putgd::strings::platform::gnome_protocol::gnome_capture_identity_density_orientation());
    const qint64 count=qint64(frame.nativeRect.width())*frame.nativeRect.height();
-   if(count>limits.imagePixels-pixels||count>limits.imageBytes/4-pixels)return fail("input_excessive","Captured display frames exceed the image size limit.");
+   if(count>limits.imagePixels-pixels||count>limits.imageBytes/4-pixels)return fail("input_excessive",putgd::strings::platform::gnome_protocol::captured_display_frames_exceed_the());
    pixels+=count;
    auto decoded=image(bytes.mid(offset,qint64(lengthValue)),limits);if(decoded.error)return decoded;
-   frame.pixels=std::move(decoded.payload.image);if(frame.pixels.size()!=frame.nativeRect.size())return fail("bridge_protocol","GNOME decoded dimensions do not match capture metadata");
+   frame.pixels=std::move(decoded.payload.image);if(frame.pixels.size()!=frame.nativeRect.size())return fail("bridge_protocol",putgd::strings::platform::gnome_protocol::gnome_decoded_dimensions_not_match());
    identities.insert(frame.identity);frames.append(std::move(frame));offset+=qint64(lengthValue);
   }
-  const auto selection=rect(metadata["selection"],valid);if(!valid||offset!=bytes.size())return fail("bridge_protocol","GNOME selection or transfer coverage is invalid");
+  const auto selection=rect(metadata["selection"],valid);if(!valid||offset!=bytes.size())return fail("bridge_protocol",putgd::strings::platform::gnome_protocol::gnome_selection_transfer_coverage_is());
   PayloadResult result;result.payload.kind="image";result.payload.mime="image/png";result.payload.image=composeFrames(frames,selection,std::min(limits.imagePixels,limits.imageBytes/4),result.error);return result;
  }
  if(mime.startsWith("image/"))return image(bytes,limits);
  if(mime=="text/uri-list"){
   // URI-list bytes contain only references; the shared artifact service validates
   // every referenced local file before publishing the acquired batch.
-  if(bytes.size()>limits.clipboardTextBytes)return fail("input_excessive","Clipboard file list exceeds the size limit.");
+  if(bytes.size()>limits.clipboardTextBytes)return fail("input_excessive",putgd::strings::platform::gnome_protocol::clipboard_file_list_exceeds_the());
   QMimeData data;QList<QUrl> urls;for(auto line:bytes.split('\n')){line=line.trimmed();if(!line.isEmpty()&&!line.startsWith('#'))urls.append(QUrl::fromEncoded(line,QUrl::StrictMode));}
   data.setUrls(urls);return ClipboardPayload::fromMime(data,limits);
  }
  if(mime=="text/plain"||mime=="text/plain;charset=utf-8"||mime=="UTF8_STRING"){
-  if(bytes.isEmpty())return fail("source_unsupported","GNOME clipboard is empty");
-  if(bytes.size()>limits.clipboardTextBytes)return fail("input_excessive","Clipboard text exceeds the size limit.");
+  if(bytes.isEmpty())return fail("source_unsupported",putgd::strings::platform::gnome_protocol::gnome_clipboard_is_empty());
+  if(bytes.size()>limits.clipboardTextBytes)return fail("input_excessive",putgd::strings::platform::gnome_protocol::clipboard_text_exceeds_the_size());
   PayloadResult result;result.payload.kind="text";result.payload.mime="text/plain";result.payload.bytes=bytes;return result;
  }
- return fail("source_unsupported","GNOME clipboard MIME type is unsupported");
+ return fail("source_unsupported",putgd::strings::platform::gnome_protocol::gnome_clipboard_mime_type_is());
 }
 }

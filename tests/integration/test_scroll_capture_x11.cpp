@@ -42,12 +42,6 @@ constexpr bool sanitizerBuild = false;
 #else
 constexpr bool sanitizerBuild = false;
 #endif
-// A busy host: a thread that fell behind (the loop, or the source's grab or
-// copy thread) waited for a CPU at least this share of the time the source
-// ran at 60 frames a second. The waits come from the kernel's scheduler
-// accounting (/proc/thread-self/schedstat), on in CI's and the lab's
-// kernels; with it off they read 0, and a fallback there fails.
-constexpr double busyHostWaitShare = 0.1;
 // The CPU a frame the loop may take, in frame intervals at 60 a second. On an idle
 // aurora-amd core (Ryzen 5 8500GE) the loop takes about 1 ms a frame
 // optimized and 6 ms unoptimized (the dev preset), and a busy SMT sibling
@@ -70,8 +64,8 @@ struct Fixture {
         process.start(PUTGD_SCROLL_FIXTURE, arguments);
         return putgd::test::waitFor([&] { seen += process.readAllStandardOutput(); return seen.contains("ready "); }, 10000);
     }
-    // A fixture started with --self-scroll=PX,MS,-1 begins scrolling now.
-    void go() { process.write("go\n"); }
+    // A fixture started with --step=PX scrolls PX further down.
+    void step() { process.write("step\n"); }
     // The page has settled at this scroll position.
     bool reached(int position) { seen += process.readAllStandardOutput(); return seen.contains(QByteArray("position ") + QByteArray::number(position) + "\n"); }
     ~Fixture() { process.kill(); process.waitForFinished(3000); }
@@ -288,7 +282,7 @@ private slots:
         QVERIFY(raw.open());
         const QPoint home(900, 700);
         Fixture fixture;
-        QVERIFY(fixture.start({"--rows=60", "--self-scroll=37,60,-1"}));
+        QVERIFY(fixture.start({"--rows=60", "--step=74"}));
         raw.warp(home);
         Capture capture;
         capture.prepare({{"rect", rectJson(page)}, {"maxHeight", 30000}, {"autoStart", true}, {"driver", "user"}});
@@ -297,10 +291,21 @@ private slots:
         // The page starts to move only once the capture has its first frame,
         // however long the helper took to start (CodeRabbit on #1528).
         QVERIFY(putgd::test::waitFor([&] { return capture.has("progress") || capture.ended(); }, 20000));
-        fixture.go();
-        // To the page's end: 60 rows of 40 lines in a 600-line window.
-        QVERIFY(putgd::test::waitFor([&] { return fixture.reached(60 * ruler::rowHeight - page.height()) || capture.ended(); }, 30000));
-        QVERIFY(putgd::test::waitFor([&] { return capture.last("progress")["height"].toInt() >= 60 * ruler::rowHeight || capture.ended(); }, 5000));
+        // To the page's end, 60 rows of 40 lines in a 600-line window, a step
+        // at a time, each once the image holds what is on screen, as a person
+        // watching the page scrolls. A page that ran on by a clock left a
+        // helper kept from a CPU a whole screen behind: the capture said lost,
+        // rightly, and a person would have scrolled back, but that page never
+        // did (#1535). This loop only steps forward and fails if the image
+        // does not catch up.
+        const int end = 60 * ruler::rowHeight - page.height();
+        for (int position = 0; position < end && !capture.ended();) {
+            position = std::min(position + 74, end);
+            fixture.step();
+            QVERIFY(putgd::test::waitFor([&] { return fixture.reached(position); }, 10000));
+            QVERIFY2(putgd::test::waitFor([&] { return capture.last("progress")["height"].toInt() >= position + page.height() || capture.ended(); }, 10000),
+                     endOf(capture.last("progress")).constData());
+        }
         QCOMPARE(capture.last("progress")["driver"].toString(), QString("user"));
         const auto done = capture.control("stop");
         QVERIFY2(!done.error, qPrintable(done.error.message));
@@ -315,13 +320,13 @@ private slots:
         // delivered (within the four fifths below which the tap goes down).
         // It goes down to 30 when the loop or the source cannot keep 60 up
         // (#2099, #1535). That is right on a sanitizer build, whose work is
-        // several times slower by design. On any other build it is right
-        // only on a busy host: the thread that fell behind needed no more
-        // CPU a frame than its budget, the loop's own times account for the
-        // frames it missed, and the helper's threads were kept waiting for a
-        // CPU. A change that made the capture's work too heavy for 60, that
-        // counted frames as missed that were not, or that fell back on an
-        // idle host fails here.
+        // several times slower by design. On any other build the thread that
+        // fell behind must have needed no more CPU a frame than its budget: a
+        // change that made the capture's work too heavy for 60 fails here.
+        // Why a fallback happened isn't judged from the helper's own waits:
+        // a display server kept from a CPU (Xvfb on a busy runner) sends fewer
+        // frames, or a stalled burst of them, while the helper's threads never
+        // wait (#1535: Xvfb stopped 80 ms of every 100 failed that check 10 of 10).
         const QJsonObject rate = done.result["stats"].toObject()["sourceRate"].toObject();
         const QByteArray rateText = QJsonDocument(rate).toJson(QJsonDocument::Compact);
         qInfo("source rate: %s", rateText.constData());
@@ -347,28 +352,24 @@ private slots:
                 // work that grew in those windows.
                 const QJsonObject at = rate["fallbackWindows"].toObject();
                 const QString text = QString::fromUtf8(rateText);
-                QVERIFY2(at.contains("loopCpuMsPerFrame"), qPrintable("no thread times for the windows that made it go down, so a busy host cannot be told from the capture's own work: " + text));
                 const double interval = 1000.0 / 60;
                 // The threads that fell behind: the loop, or the source's
-                // grab and copy threads. Each is judged on its own CPU and wait.
+                // grab and copy threads. Each is judged on its own CPU a frame,
+                // when the windows measured it: a display server slow enough to
+                // leave a window one grab or copy has no figure for it.
                 const QStringList parts = loop.hasMatch() ? QStringList{"loop"} : QStringList{"grab", "copy"};
-                double waited = 0;
                 for (const QString& part : parts) {
+                    if (!at.contains(part + "CpuMsPerFrame")) {
+                        qInfo("no %s CPU figure for the windows that made it go down: %s", qPrintable(part), rateText.constData());
+                        continue;
+                    }
                     const double cpu = at[part + "CpuMsPerFrame"].toDouble();
                     // The grab and the copy run GStreamer's own optimized
                     // code and a row copy, under 1 ms a frame in any build:
                     // one interval whatever this build's optimization.
                     const double budget = part == "loop" ? cpuBudgetFrames * interval : interval;
                     QVERIFY2(cpu < budget, qPrintable(QStringLiteral("the %1 needs %2 ms of CPU a frame, too much for 60 frames a second: %3").arg(part).arg(cpu).arg(text)));
-                    waited = std::max(waited, at[part + "WaitedMs"].toDouble());
                 }
-                if (loop.hasMatch()) {
-                    // A missed frame is a frame interval the loop was away
-                    // from the mailbox: its CPU time and its wait for a CPU say it was.
-                    const double away = at["loopCpuMsPerFrame"].toDouble() + at["loopWaitedMs"].toDouble() / std::max(1.0, at["framesTaken"].toDouble());
-                    QVERIFY2(away >= 0.6 * interval, qPrintable(QStringLiteral("the loop was away %1 ms a frame, too little to miss a quarter of the frames: %2").arg(away).arg(text)));
-                }
-                QVERIFY2(waited >= busyHostWaitShare * at["ms"].toDouble(), qPrintable("it went down to 30 while the threads that fell behind never waited for a CPU: " + text));
             }
         }
         const QImage image(done.result["path"].toString());

@@ -1,15 +1,19 @@
 #include "TextJobProtocol.h"
+#include "PaddleModelManifest.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QLocale>
 #include <QRegularExpression>
 #include <QTextBoundaryFinder>
 #include <QtEndian>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include "core/StringsList.h"
+#include "putgd/strings/core.h"
 
 namespace putgd {
 QPoint TextCode::centre() const {
@@ -140,43 +144,43 @@ bool lineBreak(QChar c) {return c=='\n'||c=='\r'||c==QChar(0x2028)||c==QChar(0x2
 qsizetype codePoints(const QString& text) {return QStringView(text).toUcs4().size();}
 }
 QString redactTermError(const QString& term){
- if(std::any_of(term.cbegin(),term.cend(),lineBreak))return QStringLiteral("An entry has a line break");
+ if(std::any_of(term.cbegin(),term.cend(),lineBreak))return putgd::strings::core::text_job_protocol::an_entry_has_a_line();
  const auto t=term.trimmed();
- if(t.isEmpty())return QStringLiteral("An entry is empty");
- if(codePoints(t)>maxRedactTermLength)return QStringLiteral("An entry is longer than %1 characters").arg(maxRedactTermLength);
+ if(t.isEmpty())return putgd::strings::core::text_job_protocol::an_entry_is_empty();
+ if(codePoints(t)>maxRedactTermLength)return putgd::strings::core::text_job_protocol::an_entry_is_longer_than(maxRedactTermLength);
  // Matching splits an entry at its letters and digits; punctuation alone
  // would match nothing reliably and everything nearby.
  const auto points=QStringView(t).toUcs4();
- if(std::none_of(points.cbegin(),points.cend(),[](uint c){return QChar::isLetterOrNumber(char32_t(c));}))return QStringLiteral("An entry needs a letter or digit");
+ if(std::none_of(points.cbegin(),points.cend(),[](uint c){return QChar::isLetterOrNumber(char32_t(c));}))return putgd::strings::core::text_job_protocol::an_entry_needs_a_letter();
  return {};
 }
 QString redactPatternError(const QString& pattern){
- if(std::any_of(pattern.cbegin(),pattern.cend(),lineBreak))return QStringLiteral("A pattern has a line break");
+ if(std::any_of(pattern.cbegin(),pattern.cend(),lineBreak))return putgd::strings::core::text_job_protocol::a_pattern_has_a_line();
  const auto t=pattern.trimmed();
- if(t.isEmpty())return QStringLiteral("A pattern is empty");
- if(codePoints(t)>maxRedactPatternLength)return QStringLiteral("A pattern is longer than %1 characters").arg(maxRedactPatternLength);
+ if(t.isEmpty())return putgd::strings::core::text_job_protocol::a_pattern_is_empty();
+ if(codePoints(t)>maxRedactPatternLength)return putgd::strings::core::text_job_protocol::a_pattern_is_longer_than(maxRedactPatternLength);
  // Compiled as Quick redact runs it (src/editor/QuickRedact.cpp). PCRE2's
  // messages describe the syntax, not the text, and the offset counts from the
  // start of the pattern.
  const QRegularExpression compiled(pattern,QRegularExpression::UseUnicodePropertiesOption);
- if(!compiled.isValid())return QStringLiteral("This pattern does not compile: %1 at offset %2").arg(compiled.errorString()).arg(compiled.patternErrorOffset());
- if(compiled.match(QString()).hasMatch())return QStringLiteral("This pattern matches empty text");
+ if(!compiled.isValid())return putgd::strings::core::text_job_protocol::pattern_does_not_compile_error(compiled.errorString(), compiled.patternErrorOffset());
+ if(compiled.match(QString()).hasMatch())return putgd::strings::core::text_job_protocol::pattern_matches_empty_text();
  return {};
 }
 QStringList childErrorCodes(){return {"input_excessive","text_job_io","language_unavailable","engine_unavailable","helper_sandbox_unavailable"};}
 QStringList parentErrorCodes(){return {"text_job_timeout","text_job_failed","text_incompatible","text_busy","text_helper_missing"};}
 Error failure(const QString& code,const QString& language){
- if(code=="cancelled")return {code,"Text recognition cancelled",{}};
- if(code=="input_excessive")return {code,"The image is too large for text recognition",{}};
- if(code=="text_job_io")return {code,"Text recognition could not read the image or write its result",{}};
- if(code=="language_unavailable")return {code,"Text recognition data for this language is not installed",validLanguage(language)?QJsonObject{{"language",language}}:QJsonObject{}};
- if(code=="engine_unavailable")return {code,"Text recognition needs the Tesseract English data. Install tesseract-ocr-eng (Debian, Ubuntu, Mint), tesseract-langpack-eng (Fedora) or tesseract-data-eng (Arch)",{}};
- if(code=="helper_sandbox_unavailable")return {code,"Text recognition isn't available because this system can't confine the recognition helper.",{}};
- if(code=="text_job_timeout")return {code,"Text recognition timed out",{}};
- if(code=="text_incompatible")return {code,"The text recognition helper does not match this build of put.gd",{}};
- if(code=="text_busy")return {code,busyNotification,{}};
- if(code=="text_helper_missing")return {code,"Text recognition needs the putgd-ocr helper. Reinstall put.gd",{}};
- return {"text_job_failed","Text recognition failed",{}};
+ if(code=="cancelled")return {code,putgd::strings::core::text_job_protocol::text_recognition_cancelled(),{}};
+ if(code=="input_excessive")return {code,putgd::strings::core::text_job_protocol::the_image_is_too_large(),{}};
+ if(code=="text_job_io")return {code,putgd::strings::core::text_job_protocol::text_recognition_could_not_read(),{}};
+ if(code=="language_unavailable")return {code,putgd::strings::core::text_job_protocol::text_recognition_data_language_is_not(),validLanguage(language)?QJsonObject{{"language",language}}:QJsonObject{}};
+ if(code=="engine_unavailable")return {code,putgd::strings::core::text_job_protocol::text_recognition_needs_the_tesseract(),{}};
+ if(code=="helper_sandbox_unavailable")return {code,putgd::strings::core::text_job_protocol::text_recognition_isnt_available_because(),{}};
+ if(code=="text_job_timeout")return {code,putgd::strings::core::text_job_protocol::text_recognition_timed_out(),{}};
+ if(code=="text_incompatible")return {code,putgd::strings::core::text_job_protocol::the_text_recognition_helper_does_not(),{}};
+ if(code=="text_busy")return {code,strings::core::text_job_protocol::still_running(),{}};
+ if(code=="text_helper_missing")return {code,putgd::strings::core::text_job_protocol::text_recognition_needs_the_putgd(),{}};
+ return {"text_job_failed",putgd::strings::core::text_job_protocol::text_recognition_failed(),{}};
 }
 QByteArray encodeInputHeader(const InputHeader& header){
  QByteArray bytes(inputHeaderBytes,'\0');std::memcpy(bytes.data(),inputMagic,4);
@@ -335,15 +339,15 @@ QString copyText(const TextResult& result){
  return out.join('\n');
 }
 QString notification(const TextResult& result,const QString& copyStatus,const QStringList& missing){
- const auto plural=[](qsizetype count,const QString& noun){return QStringLiteral("%1 %2%3").arg(count).arg(noun,count==1?QString():QStringLiteral("s"));};
  const auto characters=textjob::characters(result.text);const int codes=result.textCodes();QString message;
- if(!characters&&!codes)message=QStringLiteral("No text found");
- else if(copyStatus=="suppressed")return QStringLiteral("Text not copied because your clipboard changed");
- else if(copyStatus!="copied")return QStringLiteral("Couldn't copy the text");
- else if(characters&&codes)message=QStringLiteral("Copied %1 and %2").arg(plural(characters,"character"),plural(codes,"code"));
- else message=QStringLiteral("Copied %1").arg(characters?plural(characters,"character"):plural(codes,"code"));
- if(!missing.isEmpty())message+=missing.size()==1?QStringLiteral(" (%1 data is missing)").arg(missing.first()):QStringLiteral(" (%1 and %2 data are missing)").arg(missing.mid(0,missing.size()-1).join(", "),missing.last());
- if(result.truncated)message+=QStringLiteral("\nThe text was cut at a size or time limit.");
+ if(!characters&&!codes)message=strings::core::text_job_protocol::no_text_found();
+ else if(copyStatus=="suppressed")return strings::core::text_job_protocol::not_copied_clipboard_changed();
+ else if(copyStatus!="copied")return strings::core::text_job_protocol::copy_failed();
+ else if(characters&&codes)message=strings::core::text_job_protocol::copied_both(strings::core::text_job_protocol::characters(characters),strings::core::text_job_protocol::codes(codes));
+ else message=characters?strings::core::text_job_protocol::copied_characters(characters):strings::core::text_job_protocol::copied_codes(codes);
+ if(missing.size()==1)message=strings::core::text_job_protocol::with_missing_language(message,missing.first());
+ else if(!missing.isEmpty())message=strings::core::text_job_protocol::with_missing_languages(message,strings::list(missing,strings::Conjunction::And));
+ if(result.truncated)message=strings::core::text_job_protocol::with_truncation(message);
  return message;
 }
 bool validLanguage(const QString& identifier){
@@ -379,10 +383,104 @@ QList<Language> installedLanguages(const QList<DataDirectory>& directories){
  return languages;
 }
 QString languageForLocale(const QString& locale){
- const auto name=locale.section('.',0,0).section('@',0,0);const auto language=name.section('_',0,0).toLower(),territory=name.section('_',1,1).toUpper();
- if(language=="zh")return territory=="TW"||territory=="HK"||territory=="MO"?QStringLiteral("chi_tra"):QStringLiteral("chi_sim");
+ auto name=locale.section('.',0,0).section('@',0,0);name.replace(QLatin1Char('-'),QLatin1Char('_'));
+ const auto parts=name.split(QLatin1Char('_'),Qt::SkipEmptyParts);
+ const auto language=parts.value(0).toLower(),second=parts.value(1).toUpper(),third=parts.value(2).toUpper();
+ if(language=="zh"){
+  if(second=="HANT")return QStringLiteral("chi_tra");
+  if(second=="HANS")return QStringLiteral("chi_sim");
+  const auto& territory=second.size()==2?second:third;
+  return territory=="TW"||territory=="HK"||territory=="MO"?QStringLiteral("chi_tra"):QStringLiteral("chi_sim");
+ }
  for(const auto& tongue:tongues)if(language==QLatin1String(tongue.locale))return QString::fromLatin1(tongue.language);
  return {};
+}
+QString systemLocaleName(){
+ // Resolve a single effective POSIX locale using one consistent precedence
+ // order (LC_ALL > LC_CTYPE > LC_MESSAGES > LANG) so base language, script,
+ // territory, and @modifier always come from the same category instead of
+ // mixing Qt's system locale with a different environment variable (Sol Round 3 #1).
+ for(const char* var:{"LC_ALL","LC_CTYPE","LC_MESSAGES","LANG"}){
+  const QString envVal=qEnvironmentVariable(var).trimmed();
+  if(!envVal.isEmpty())return envVal;
+ }
+ const auto sys=QLocale::system();
+ QString base=sys.bcp47Name().trimmed();
+ if(base.isEmpty())base=sys.name().trimmed();
+ return base;
+}
+PaddleAutomaticLanguages paddleAutomaticLanguages(const QString& locale){
+ PaddleAutomaticLanguages out;
+ const auto trimmed=locale.trimmed();
+ const auto modifier=trimmed.contains('@')?trimmed.section('@',1).section('.',0,0).trimmed().toLower():QString{};
+ auto cleaned=trimmed.section('@',0,0).section('.',0,0).trimmed();
+ cleaned.replace(QLatin1Char('-'),QLatin1Char('_'));
+ const auto parts=cleaned.split(QLatin1Char('_'),Qt::SkipEmptyParts);
+ const auto base=parts.isEmpty()?QString{}:parts.first().toLower();
+ if(base.isEmpty()||base==QLatin1String("c")||base==QLatin1String("posix")){
+  out.languages={QStringLiteral("eng")};
+  return out;
+ }
+ // Preserve script-bearing subtags (ISO 15924, 4 letters like Cyrl/Arab/Hant)
+ // and POSIX @modifiers (e.g. @cyrillic, @arabic) so a non-Latin or
+ // Traditional-Chinese variant of a language is never misclassified as covered
+ // by PP-OCRv6 Tiny (Sol Round 1 #5).
+ QString explicitScript;
+ for(qsizetype i=1;i<parts.size();++i){
+  if(parts[i].size()==4&&std::all_of(parts[i].begin(),parts[i].end(),[](QChar c){return c.isLetter();})){
+   explicitScript=parts[i].toLower();
+   break;
+  }
+ }
+ const bool uncoveredModifier=modifier==QLatin1String("cyrillic")||modifier==QLatin1String("arabic")||
+                              modifier==QLatin1String("hebrew")||modifier==QLatin1String("greek")||
+                              modifier==QLatin1String("devanagari")||modifier==QLatin1String("hangul")||
+                              modifier==QLatin1String("kana")||modifier==QLatin1String("traditional")||
+                              modifier==QLatin1String("hant");
+ const bool uncoveredScript=!explicitScript.isEmpty()&&explicitScript!=QLatin1String("latn")&&
+                            !(base==QLatin1String("zh")&&explicitScript==QLatin1String("hans"));
+ // For Chinese with an explicit script subtag (e.g. zh_Hant_TW or zh_Hans_HK),
+ // let the explicit script decide between chi_tra and chi_sim.
+ QString mapped;
+ if(base==QLatin1String("zh")&&explicitScript==QLatin1String("hant")){
+  mapped=QStringLiteral("chi_tra");
+ }else if(base==QLatin1String("zh")&&explicitScript==QLatin1String("hans")){
+  mapped=QStringLiteral("chi_sim");
+ }else{
+  mapped=languageForLocale(cleaned);
+ }
+ if(!uncoveredModifier&&!uncoveredScript){
+  if(base==QLatin1String("en")||base==QLatin1String("eng")||mapped==QLatin1String("eng")){
+   out.languages={QStringLiteral("eng")};
+   return out;
+  }
+  if(!mapped.isEmpty()&&paddleManifest::supportsLanguage(mapped.toLatin1().constData())){
+   out.languages={mapped,QStringLiteral("eng")};
+   return out;
+  }
+ }
+ out.uncoveredLocale=true;
+ if(!mapped.isEmpty()&&!uncoveredModifier&&!uncoveredScript){
+  out.uncoveredId=mapped;
+  const auto lang=QLocale::codeToLanguage(mapped.section('_',0,0));
+  out.uncoveredLabel=(lang==QLocale::AnyLanguage||lang==QLocale::C)?mapped:(QLocale::languageToString(lang)+QStringLiteral(" (")+mapped+QLatin1Char(')'));
+ }else if(!uncoveredModifier&&!uncoveredScript){
+  out.uncoveredId=validLanguage(base)?base:QStringLiteral("und");
+  const auto lang=QLocale::codeToLanguage(base);
+  out.uncoveredLabel=(lang==QLocale::AnyLanguage||lang==QLocale::C)?cleaned:QLocale::languageToString(lang);
+ }else{
+  // When an uncovered script/modifier overrides a normally-covered base
+  // language (e.g. uz_Cyrl_UZ, sr_Cyrl, az_AZ@cyrillic), use a non-covered
+  // identifier so PaddleEngine always reports it in languagesSkipped.
+  if(!mapped.isEmpty()&&!paddleManifest::supportsLanguage(mapped.toLatin1().constData())){
+   out.uncoveredId=mapped;
+  }else{
+   out.uncoveredId=QStringLiteral("und");
+  }
+  out.uncoveredLabel=trimmed.isEmpty()?QStringLiteral("und"):trimmed;
+ }
+ out.languages={out.uncoveredId,QStringLiteral("eng")};
+ return out;
 }
 QStringList defaultLanguages(const QStringList& preference,const QString& locale,const QList<Language>& installed){
  if(validLanguages(preference))return preference;

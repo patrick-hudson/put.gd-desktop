@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Render a complete offscreen UI catalog without comparing pixels.
 
-The ui_catalog_render CTests run this on the Ubuntu 26.04 CI leg. The
-catalog's own checks must pass, and its manifest must describe a full,
+Nightly and release workflows run this to produce the exact-build UI catalog.
+The catalog's own checks must pass, and its manifest must describe a full,
 synthetic render with no skipped captures and every listed image present.
 
 With --parts it renders one shard (#2162): the catalog parts named, into
 their own folder. With --merge it joins the shard folders into OUTPUT, the
 same files and manifest one unsharded render writes, and checks that.
+With --sharded it renders all default shards in parallel and merges them.
 """
 import argparse
 import fcntl
@@ -21,6 +22,7 @@ import tempfile
 import time
 
 SCHEMES = ('dark', 'light')
+SHARDS = ('main-1', 'main-2', 'main-3', 'pages,editor', 'review,large-text', 'about,widths')
 REPORT = 'catalog-check.json'
 # A stopped wall clock and a fixed zone for the render: History shows times
 # and dates taken from the clock (tests/gui/ui_catalog.cpp seeds it from
@@ -180,7 +182,35 @@ def main(argv=None):
     mode.add_argument('--parts', help='render one shard: these comma-separated catalog parts')
     mode.add_argument('--merge', type=Path, nargs='+', metavar='SHARD',
                       help='join these shard folders into OUTPUT instead of rendering')
+    mode.add_argument('--sharded', action='store_true',
+                      help='render all default shards in parallel and merge them into OUTPUT')
     args = parser.parse_args(argv)
+    if args.sharded:
+        script = Path(__file__).resolve()
+        with tempfile.TemporaryDirectory(prefix='pgcat-shards-') as shards_root:
+            shard_dirs = [Path(shards_root) / str(i) for i in range(1, len(SHARDS) + 1)]
+            procs = []
+            for parts, shard_dir in zip(SHARDS, shard_dirs):
+                cmd = [sys.executable, str(script), '--catalog', str(args.catalog),
+                       '--scheme', args.scheme, '--parts', parts, '--output', str(shard_dir)]
+                if args.text_scale is not None:
+                    cmd += ['--text-scale', str(args.text_scale)]
+                procs.append((parts, subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)))
+            failed = 0
+            for parts, proc in procs:
+                out, _ = proc.communicate()
+                if out:
+                    sys.stdout.write(out)
+                if proc.returncode != 0:
+                    print('ui catalog shard %s failed (exit %d)' % (parts, proc.returncode), file=sys.stderr)
+                    failed = failed or proc.returncode
+            if failed:
+                return failed
+            merge_argv = ['--catalog', str(args.catalog), '--scheme', args.scheme,
+                          '--output', str(args.output), '--merge', *[str(d) for d in shard_dirs]]
+            if args.text_scale is not None:
+                merge_argv += ['--text-scale', str(args.text_scale)]
+            return main(merge_argv)
     output = args.output.resolve()
     prepare_output(output)
     report = {'scheme': args.scheme, 'textScale': args.text_scale,

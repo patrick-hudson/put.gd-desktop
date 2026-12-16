@@ -5,13 +5,14 @@
 #include <QFileInfo>
 #include <QTemporaryFile>
 #include <QUuid>
+#include "putgd/strings/core.h"
 namespace putgd {
 QJsonObject LocalCopy::toJson() const {return {{"status",status},{"path",path},{"error",error.toJson()}};}
 LocalCopy LocalCopy::fromJson(const QJsonObject& o) {auto e=o["error"].toObject();return {o["status"].toString("disabled"),o["path"].toString(),{e["code"].toString(),e["message"].toString(),e["details"].toObject()}};}
 QString LocalArchive::folder(const ArchiveSettings& s,const QString& category) {return s.folders.value(category).isEmpty()?QDir(s.root).filePath(category):s.folders.value(category);}
 LocalCopy LocalArchive::save(const Artifact& a,const ArchiveSettings& s) {
  LocalCopy r; r.status="failed"; const auto dir=folder(s,a.category);
- auto fail=[&] {r.error={"archive_failed","Couldn't save a local copy. Check the folder, then select Retry local save.",{}};return r;};
+ auto fail=[&] {r.error={"archive_failed",putgd::strings::core::local_archive::couldnt_save_a_local_copy(),{}};return r;};
  if(!QDir().mkpath(dir)) return fail();
  QFile in(a.path); if(!in.open(QIODevice::ReadOnly)) return fail();
  QTemporaryFile temp(QDir(dir).filePath(".putgd-XXXXXX")); if(!temp.open()) return fail();

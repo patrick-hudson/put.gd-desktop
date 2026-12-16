@@ -6,13 +6,16 @@
 #include <climits>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <fcntl.h>
+#include <grp.h>
 #include <pwd.h>
 #include <cstdlib>
 #include <linux/audit.h>
 #include <linux/filter.h>
 #include <linux/seccomp.h>
 #include <sched.h>
+#include <sys/file.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
@@ -51,7 +54,7 @@ constexpr uint64_t scopeAbstractUnixSocket=1ull<<0,scopeSignal=1ull<<1;
 struct RulesetAttr { uint64_t handledAccessFs=0,handledAccessNet=0,scoped=0; };
 struct __attribute__((packed)) PathBeneathAttr { uint64_t allowedAccess=0;int32_t parentFd=-1; };
 
-bool landlock(const QStringList& readable,int abi){
+bool landlock(const QStringList& readable,const QList<int>& readableFds,int abi){
  if(abi<3)return false;
  RulesetAttr attr;
  attr.handledAccessFs=fsAbi1|fsRefer|fsTruncate|(abi>=5?fsIoctlDev:0);
@@ -70,6 +73,14 @@ bool landlock(const QStringList& readable,int abi){
    if(::syscall(SYS_landlock_add_rule,ruleset,rulePathBeneath,&rule,0)!=0)ok=false;
   }
   ::close(fd);
+ }
+ // Caller-validated open descriptors are granted directly without re-resolving pathnames.
+ for(const int fd:readableFds){
+  if(fd<0){ok=false;continue;}
+  struct stat s{};
+  if(::fstat(fd,&s)!=0||(!S_ISDIR(s.st_mode)&&!S_ISREG(s.st_mode))){ok=false;continue;}
+  PathBeneathAttr rule;rule.allowedAccess=S_ISDIR(s.st_mode)?(fsReadFile|fsReadDir):fsReadFile;rule.parentFd=fd;
+  if(::syscall(SYS_landlock_add_rule,ruleset,rulePathBeneath,&rule,0)!=0)ok=false;
  }
  ok=ok&&::syscall(SYS_landlock_restrict_self,ruleset,0)==0;
  ::close(ruleset);
@@ -257,6 +268,142 @@ QStringList safeLanguageDirectories(const QStringList& directories){
  }
  return out;
 }
+static bool isUserPrivateGroup(gid_t gid){
+ if(gid!=::getegid())return false;
+ long grLen=::sysconf(_SC_GETGR_R_SIZE_MAX);
+ if(grLen<1024||grLen>65536)grLen=4096;
+ std::vector<char> grBuf(static_cast<size_t>(grLen));
+ struct group grp{};
+ struct group* gr=nullptr;
+ while(true){
+  const int rc=::getgrgid_r(gid,&grp,grBuf.data(),grBuf.size(),&gr);
+  if(rc==ERANGE&&grBuf.size()<1048576){grBuf.resize(grBuf.size()*2);continue;}
+  if(rc!=0||!gr||!gr->gr_name)return false;
+  break;
+ }
+ if(gr->gr_mem&&gr->gr_mem[0]!=nullptr)return false;
+ long pwLen=::sysconf(_SC_GETPW_R_SIZE_MAX);
+ if(pwLen<1024||pwLen>65536)pwLen=4096;
+ std::vector<char> pwBuf(static_cast<size_t>(pwLen));
+ struct passwd pwd{};
+ struct passwd* pw=nullptr;
+ while(true){
+  const int rc=::getpwuid_r(::geteuid(),&pwd,pwBuf.data(),pwBuf.size(),&pw);
+  if(rc==ERANGE&&pwBuf.size()<1048576){pwBuf.resize(pwBuf.size()*2);continue;}
+  if(rc!=0||!pw||!pw->pw_name)return false;
+  break;
+ }
+ return pw->pw_gid==gid&&std::strcmp(gr->gr_name,pw->pw_name)==0;
+}
+static bool ownedAndPrivate(const struct stat& st){
+ if(st.st_uid!=::geteuid())return false;
+ if((st.st_mode&S_IWOTH)!=0)return false;
+ if((st.st_mode&S_IWGRP)!=0&&!isUserPrivateGroup(st.st_gid))return false;
+ return true;
+}
+int openSafeModelDirectory(const QString& directory,QString& canonicalPath,int* readerLockFd){
+ canonicalPath.clear();
+ if(readerLockFd)*readerLockFd=-1;
+ const auto rawTrimmed=trimmed(directory);
+ if(rawTrimmed.isEmpty()||!rawTrimmed.startsWith(QLatin1Char('/')))return -1;
+ const auto rawParts=rawTrimmed.split(QLatin1Char('/'),Qt::SkipEmptyParts);
+ if(rawParts.size()<2||rawParts.contains(QLatin1String(".."))||rawParts.contains(QLatin1String(".")))return -1;
+ const QString normPath=QLatin1Char('/')+rawParts.join(QLatin1Char('/'));
+
+ const auto home=homeDirectory();
+ // Preserve Atomic Linux's home-directory alias (e.g. /home/user -> /var/home/user)
+ // while rejecting symlinks in every other component.
+ QString walkPath=normPath;
+ if(!home.written.isEmpty()&&!home.real.isEmpty()&&home.written!=home.real){
+  if(normPath==home.written)return -1;
+  if(normPath.startsWith(home.written+QLatin1Char('/'))){
+   walkPath=home.real+normPath.mid(home.written.size());
+  }
+ }
+ const auto walkParts=walkPath.split(QLatin1Char('/'),Qt::SkipEmptyParts);
+ if(walkParts.size()<2||walkParts.contains(QLatin1String(".."))||walkParts.contains(QLatin1String(".")))return -1;
+ walkPath=QLatin1Char('/')+walkParts.join(QLatin1Char('/'));
+ const QString parentWalkPath=QLatin1Char('/')+walkParts.mid(0,walkParts.size()-1).join(QLatin1Char('/'));
+ if(coversHome(parentWalkPath,home))return -1;
+
+ int fd=::open("/",O_RDONLY|O_DIRECTORY|O_CLOEXEC);
+ if(fd<0)return -1;
+ int lockFd=-1;
+ const auto fail=[&]() -> int {
+  if(fd>=0)::close(fd);
+  if(lockFd>=0)::close(lockFd);
+  return -1;
+ };
+ for(qsizetype i=0;i<walkParts.size();++i){
+  const QByteArray encoded=QFile::encodeName(walkParts[i]);
+  if(encoded.isEmpty()||encoded.contains('/'))return fail();
+  const int next=::openat(fd,encoded.constData(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
+  ::close(fd);
+  fd=next;
+  if(fd<0)return fail();
+
+  // Sol S3: enforce identical owner/private policy on the immediate parent
+  // directory before locking or opening the leaf directory.
+  if(i==walkParts.size()-2){
+   struct stat pst{};
+   if(::fstat(fd,&pst)!=0||!S_ISDIR(pst.st_mode)||!ownedAndPrivate(pst))return fail();
+   if(readerLockFd){
+    const QByteArray leafEncoded=QFile::encodeName(walkParts.last());
+    const QByteArray lockName=QByteArrayLiteral(".putgd-rd-")+leafEncoded+QByteArrayLiteral(".lock");
+    // Sol R4 #2 / R5 #1: open non-blocking (`O_NONBLOCK`) and retain ONLY a
+    // read-only descriptor for the shared lock so a FIFO cannot block startup
+    // and the confined OCR helper holds zero writable filesystem descriptors.
+    lockFd=::openat(fd,lockName.constData(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
+    if(lockFd<0&&errno==ENOENT){
+     const int created=::openat(fd,lockName.constData(),O_CREAT|O_EXCL|O_RDWR|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK,0600);
+     if(created>=0)::close(created);
+     lockFd=::openat(fd,lockName.constData(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
+    }
+    if(lockFd<0)return fail();
+    struct stat lst{};
+    if(::fstat(lockFd,&lst)!=0||!S_ISREG(lst.st_mode)||!ownedAndPrivate(lst))return fail();
+    int rc=-1;
+    do { rc=::flock(lockFd,LOCK_SH); } while(rc!=0&&errno==EINTR);
+    if(rc!=0)return fail();
+    struct stat cur{};
+    if(::fstatat(fd,lockName.constData(),&cur,AT_SYMLINK_NOFOLLOW)!=0||
+       cur.st_dev!=lst.st_dev||cur.st_ino!=lst.st_ino){
+     return fail();
+    }
+   }
+  }
+ }
+ struct stat st{};
+ if(::fstat(fd,&st)!=0||!S_ISDIR(st.st_mode)||!ownedAndPrivate(st))return fail();
+ // Verify the opened descriptor's canonical path via /proc/self/fd to guard
+ // against concurrent renames and ensure it never covers "/" or home.
+ char fdBuf[PATH_MAX+1]{};
+ const QByteArray procLink=QByteArrayLiteral("/proc/self/fd/")+QByteArray::number(fd);
+ const ssize_t n=::readlink(procLink.constData(),fdBuf,PATH_MAX);
+ if(n<=0||n>=PATH_MAX)return fail();
+ fdBuf[n]='\0';
+ const QString resolved=trimmed(QFile::decodeName(QByteArray(fdBuf,int(n))));
+ if(resolved.isEmpty()||!resolved.startsWith(QLatin1Char('/'))||
+    resolved.endsWith(QLatin1String(" (deleted)"))||
+    resolved!=walkPath||coversHome(resolved,home)){
+  return fail();
+ }
+ if(!home.real.isEmpty()&&resolved.startsWith(home.real+QLatin1Char('/'))){
+  const bool underWritten=!home.written.isEmpty()&&normPath.startsWith(home.written+QLatin1Char('/'));
+  const bool underReal=normPath.startsWith(home.real+QLatin1Char('/'));
+  if(!underWritten&&!underReal)return fail();
+ }
+ canonicalPath=resolved;
+ if(readerLockFd)*readerLockFd=lockFd;
+ return fd;
+}
+QString safeModelDirectory(const QString& directory){
+ QString canonical;
+ const int fd=openSafeModelDirectory(directory,canonical);
+ if(fd<0)return {};
+ ::close(fd);
+ return canonical;
+}
 int landlockAbi(){
  const long abi=::syscall(SYS_landlock_create_ruleset,nullptr,0,createRulesetVersion);
  return abi>0?int(abi):0;
@@ -269,8 +416,10 @@ bool sanitizedBuild(){
 #endif
 }
 QStringList readableDirectories(const QStringList& languageDirectories){
+ // /proc/cpuinfo is read-only for CPU feature/topology detection (ONNX Runtime
+ // cpuinfo, #2364); landlock() grants fsReadFile only for regular files.
  QStringList out{QStringLiteral("/usr/lib"),QStringLiteral("/usr/lib64"),QStringLiteral("/lib"),QStringLiteral("/lib64"),
-                 QStringLiteral("/proc/self"),QStringLiteral("/sys/devices/system/cpu")};
+                 QStringLiteral("/proc/self"),QStringLiteral("/proc/cpuinfo"),QStringLiteral("/sys/devices/system/cpu")};
  for(const auto& d:prefixDirectories())if(!out.contains(d))out.append(d);
  for(const auto& d:safeLanguageDirectories(languageDirectories))if(!out.contains(d))out.append(d);
  return out;
@@ -289,7 +438,7 @@ bool confine(const Confinement& c,QString& failed,int& abi){
 #ifndef PUTGD_OCR_SANITIZED
  if(c.dataBytes>0){const rlimit data{rlim_t(c.dataBytes),rlim_t(c.dataBytes)};if(::setrlimit(RLIMIT_DATA,&data)){failed=QStringLiteral("rlimit");return false;}}
 #endif
- if(!landlock(c.readable,abi)){failed=QStringLiteral("landlock");return false;}
+ if(!landlock(c.readable,c.readableFds,abi)){failed=QStringLiteral("landlock");return false;}
  if(!seccomp()){failed=QStringLiteral("seccomp");return false;}
  return true;
 }

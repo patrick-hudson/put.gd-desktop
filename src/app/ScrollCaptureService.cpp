@@ -1,11 +1,11 @@
 #include "ScrollCaptureService.h"
 #include "core/EditorJob.h"
+#include "core/CommandText.h"
 #include <QDir>
 #include <QFileInfo>
 #include <QLocale>
 #include <QFile>
 #include <QJsonArray>
-#include <QKeySequence>
 #include <QPointer>
 #include <QTimer>
 #include <QCryptographicHash>
@@ -13,16 +13,26 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include "putgd/strings/resident.h"
 namespace putgd {
 namespace {
-Error invalid(){return {"invalid_request","Invalid scrolling capture parameters",{}};}
+Error invalid(){return {"invalid_request",putgd::strings::resident::scroll_capture_service::invalid_scrolling_capture_parameters(),{}};}
 bool rect(const QJsonValue& v){if(!v.isArray()||v.toArray().size()!=4)return false;const auto a=v.toArray();for(const auto& n:a)if(!n.isDouble()||n.toDouble()!=n.toInteger()||qAbs(n.toDouble())>1000000)return false;return a[2].toInt()>=64&&a[3].toInt()>=64;}
 bool fields(const QJsonObject& p,QStringList allowed){for(auto i=p.begin();i!=p.end();++i)if(!allowed.contains(i.key()))return false;return true;}
 }
 ScrollCaptureService::ScrollCaptureService(QString root,Host host,QObject* parent):QObject(parent),root_(std::move(root)),host_(std::move(host)){clock_.start();holdTimer_.setSingleShot(true);connect(&holdTimer_,&QTimer::timeout,this,&ScrollCaptureService::releaseHeld);QDir().mkpath(root_);QFile::setPermissions(root_,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);RecordingService::discardStaging(root_);setBackend(std::make_unique<UnavailableScrollBackend>());}
 ScrollCaptureService::~ScrollCaptureService(){shutdown();}
 void ScrollCaptureService::setBackend(std::unique_ptr<ScrollBackend> backend){if(active())return;backend_=std::move(backend);QPointer<ScrollCaptureService> g(this);backend_->setEventSink([g](QJsonObject e){if(g)QMetaObject::invokeMethod(g,[g,e]{if(g)g->event(e);},Qt::QueuedConnection);});}
-QJsonObject ScrollCaptureService::capabilities()const{auto c=backend_->capabilities();if(c["reason"]=="scroll_not_probed"||c["reason"]=="scroll_probe_pending"||c["reason"]=="scroll_probe_failed")backend_->refreshCapabilities([]{});c["maxHeight"]=host_.settings().scrollCaptureMaxHeight;return c;}
+QJsonObject ScrollCaptureService::capabilities()const{
+ auto c=backend_->capabilities();
+ if(c["reason"]=="scroll_not_probed"||c["reason"]=="scroll_probe_pending"||c["reason"]=="scroll_probe_failed")backend_->refreshCapabilities([]{});
+ if(c["available"].toBool()&&shell_&&!shell_->selectsRegions()){
+  const auto error=shell_->regionError();
+  c["available"]=false;c["reason"]=error.code;c["message"]=error.message;c["error"]=error.toJson();
+ }
+ c["maxHeight"]=host_.settings().scrollCaptureMaxHeight;
+ return c;
+}
 void ScrollCaptureService::update(QString state){
  if(shell_&&view_.contains("rect")&&(state=="capturing"||state=="ready")){
   const QJsonObject frame{{"rect",view_["rect"]},{"kind","region"},{"state",state=="capturing"?"recording":"ready"},{"pid",double(backend_->processId(id_))}};
@@ -49,19 +59,21 @@ void ScrollCaptureService::releaseHeld(){
  if(clock_.elapsed()<notBefore_){holdTimer_.start(int(notBefore_-clock_.elapsed()));return;}
  held_=false;std::exchange(heldRun_,{})();
 }
-void ScrollCaptureService::invoke(bool edit,JsonReply reply){if(active()){command("stop",{{"id",id_}},reply);return;}prepare({},edit,true,reply);}
+// Pressed again, an action's own key is Done; the other scroll action never finishes a capture that goes elsewhere (#2183).
+void ScrollCaptureService::invoke(bool edit,JsonReply reply){if(active()){if(edit!=edit_){reply({"scroll_active",putgd::strings::resident::scroll_capture_service::a_scrolling_capture_is_already(),{{"operationId",id_}}},{});return;}command("stop",{{"id",id_}},reply);return;}prepare({},edit,true,reply);}
 void ScrollCaptureService::prepare(QJsonObject p,bool edit,bool autoStart,JsonReply reply){
  QPointer<ScrollCaptureService> g(this);
  backend_->refreshCapabilities([g,p,edit,autoStart,reply]{if(g)QMetaObject::invokeMethod(g,[g,p,edit,autoStart,reply]{if(g)g->prepareProbed(p,edit,autoStart,reply);},Qt::QueuedConnection);});
 }
 void ScrollCaptureService::prepareProbed(QJsonObject p,bool edit,bool autoStart,JsonReply reply){
  if(!fields(p,{"rect","maxHeight","driver"})||(p.contains("driver")&&p["driver"]!="user"&&p["driver"]!="putgd")||(p.contains("rect")&&!rect(p["rect"]))||(p.contains("maxHeight")&&(!p["maxHeight"].isDouble()||p["maxHeight"].toDouble()!=p["maxHeight"].toInt()||p["maxHeight"].toInt()<2000||p["maxHeight"].toInt()>60000))){reply(invalid(),{});return;}
- if(active()){reply({"scroll_active","A scrolling capture is already running. Stop or cancel it first.",{{"operationId",id_}}},{});return;}
+ if(active()){reply({"scroll_active",putgd::strings::resident::scroll_capture_service::a_scrolling_capture_is_already(),{{"operationId",id_}}},{});return;}
  const auto snapshot=host_.settings();const auto route=snapshot.actions.value(edit?"edit":"scroll");
- if(!(route.destination=="upload"&&!route.profileId.isEmpty())&&!snapshot.archive.keepUploads){reply({"output_required","No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Save & share.",{}},{});return;}
- if(!capabilities()["available"].toBool()){reply({"scroll_unavailable","Scrolling capture is unavailable",{{"reason",capabilities()["reason"]}}},{});return;}
+ if(!(route.destination=="upload"&&!route.profileId.isEmpty())&&!snapshot.archive.keepUploads){reply({"output_required",putgd::strings::resident::scroll_capture_service::no_output_is_enabled_choose(),{}},{});return;}
+ const auto backend=backend_->capabilities();
+ if(!backend["available"].toBool()){reply({"scroll_unavailable",putgd::strings::resident::scroll_capture_service::scrolling_capture_is_unavailable(),{{"reason",backend["reason"]}}},{});return;}
  // No selector in this build: no capture, for a caller that names the rectangle either (see probeScroll).
- if(!shell_&&capabilities()["selection"]=="none"){reply({"scroll_unavailable","This desktop doesn't have a region selector for scrolling capture.",{{"reason","region_unavailable"}}},{});return;}
+ if(!shell_&&backend["selection"]=="none"){reply({"scroll_unavailable",putgd::strings::resident::scroll_capture_service::desktop_doesnt_have_a_region(),{{"reason","region_unavailable"}}},{});return;}
  if(shell_&&!shell_->selectsRegions()){reply(shell_->regionError(),{});return;}
  op_={};op_.action=edit?"edit":"scroll";if(auto e=host_.accept(op_)){reply(e,{});return;}
  // A command an earlier session's hold still keeps back is answered now: its session has ended.
@@ -72,16 +84,22 @@ void ScrollCaptureService::prepareProbed(QJsonObject p,bool edit,bool autoStart,
  // #1515: who turns the page at the start (the setting, unless the caller says), and the key that finishes it here (the `scroll` hotkey pressed again).
  if(!p.contains("driver"))p["driver"]=settings.scrollCaptureAutoScroll?"putgd":"user";
  view_["driver"]=p["driver"];view_["paused"]=false;
- {const auto key=QKeySequence::fromString(settings.actions.value("scroll").shortcut,QKeySequence::PortableText).toString(QKeySequence::NativeText);if(!key.isEmpty())p["finishKey"]=key;}
- p["maxPixels"]=double(std::min<qint64>({settings.limits.imagePixels,settings.limits.imageBytes/4,edit?EditorJob::admissionPixels:settings.limits.imagePixels}));
+ // An edit's own key (#2183) is Capture scrolling region & edit's.
+ // The key the desktop confirms for it (commandtext::boundHotkey), else the configured one.
+ {const auto action=edit?Settings::scrollEditActionName():QStringLiteral("scroll");const auto configured=settings.actions.value(action).shortcut;
+  const auto bound=host_.shortcuts?commandtext::boundHotkey(host_.shortcuts(),action,configured):QString{};
+  const auto key=commandtext::hotkeyText(bound.isEmpty()?configured:bound);if(!key.isEmpty())p["finishKey"]=key;}
+ // #2183: the editor route captures the whole page too. A result over the editor's admission opens the
+ // editor's Too large to edit panel instead, which offers it without editing; it is never cut to fit.
+ p["maxPixels"]=double(std::min<qint64>(settings.limits.imagePixels,settings.limits.imageBytes/4));
  shellAutoStart_=shell_&&autoStart;helperAutoStart_=!shell_&&autoStart;shellPlacing_=false;
  if(shell_||helperAutoStart_)p["autoStart"]=false;
  p["selection"]=shell_?"shell":"helper";
  // GNOME (#1531): the Shell can tell the helper where the pointer moves while auto-scroll runs.
  if(shell_&&shell_->watchesPointer())p["shellPointer"]=true;
  requestedCap_=p["maxHeight"].toInt();const auto id=id_;QPointer<ScrollCaptureService> g(this);
- host_.persist(op_,[g,id,p,reply](Error e){if(!g)return;if(g->id_!=id){reply({"cancelled","Scrolling capture ended",{}},{});return;}if(e){g->terminate(e);reply(e,{});return;}
- g->backend_->prepare(id,p,g->directory_,[g,id,p,reply](Error e,QJsonObject result){if(!g)return;QMetaObject::invokeMethod(g,[g,id,p,e,result,reply]{if(!g)return;if(g->id_!=id){reply({"cancelled","Scrolling capture ended",{}},{});return;}if(e){g->terminate(e);reply(e,{});return;}g->update(result["state"].toString("selecting"));if(p.contains("rect")){g->view_["rect"]=p["rect"];if(g->shell_)g->placeShellBar();}reply({},g->view_);g->maybeStartHelper();
+ host_.persist(op_,[g,id,p,reply](Error e){if(!g)return;if(g->id_!=id){reply({"cancelled",putgd::strings::resident::scroll_capture_service::scrolling_capture_ended(),{}},{});return;}if(e){g->terminate(e);reply(e,{});return;}
+ g->backend_->prepare(id,p,g->directory_,[g,id,p,reply](Error e,QJsonObject result){if(!g)return;QMetaObject::invokeMethod(g,[g,id,p,e,result,reply]{if(!g)return;if(g->id_!=id){reply({"cancelled",putgd::strings::resident::scroll_capture_service::scrolling_capture_ended(),{}},{});return;}if(e){g->terminate(e);reply(e,{});return;}g->update(result["state"].toString("selecting"));if(p.contains("rect")){g->view_["rect"]=p["rect"];if(g->shell_)g->placeShellBar();}reply({},g->view_);g->maybeStartHelper();
  if(g->shell_&&!p.contains("rect")){g->shellSelecting_=true;g->shell_->selectRegion([g,id](Error e,QJsonObject r){if(!g||g->id_!=id||!g->shellSelecting_)return;g->shellSelecting_=false;if(e){g->terminate(e,e.code=="cancelled");return;}g->command("select",{{"id",id},{"rect",r["rect"]}},[](Error,QJsonObject){});});}
  },Qt::QueuedConnection);});});
 }
@@ -90,13 +108,13 @@ void ScrollCaptureService::command(const QString& cmd,const QJsonObject& p,JsonR
  if(cmd=="prepare"){prepare(p,false,false,reply);return;}
  if(!QStringList{"select","start","autoScroll","pause","resume","stop","cancel","inspect"}.contains(cmd)||!fields(p,cmd=="select"?QStringList{"id","rect"}:cmd=="autoScroll"?QStringList{"id","on"}:QStringList{"id"})||!p["id"].isString()||p["id"].toString().isEmpty()||(cmd=="select"&&!rect(p["rect"]))||(cmd=="autoScroll"&&!p["on"].isBool())){reply(invalid(),{});return;}
  const auto id=p["id"].toString();if(cmd=="inspect"&&results_.contains(id)){reply({},results_[id]);return;}
- if(id!=id_){reply({"scroll_not_found","No scrolling capture has this ID",{}},{});return;}
+ if(id!=id_){reply({"scroll_not_found",putgd::strings::resident::scroll_capture_service::no_scrolling_capture_has_id(),{}},{});return;}
  if(cmd=="inspect"){reply({},view_);return;}
  // What was taken off the screen for this capture gets its time to go before a frame can be read.
  if((cmd=="start"||cmd=="select")&&clock_.elapsed()<notBefore_){
-  if(held_){reply({"scroll_busy","A scroll command is pending",{}},{});return;}
+  if(held_){reply({"scroll_busy",putgd::strings::resident::scroll_capture_service::a_scroll_command_is_pending(),{}},{});return;}
   held_=true;
-  heldRun_=[this,id,cmd,p,reply]{if(id_!=id){const auto e=results_.value(id)["error"].toObject();if(!e["code"].toString().isEmpty())reply({e["code"].toString(),e["message"].toString(),e["details"].toObject()},{});else reply({"scroll_not_found","Session ended",{}},{});return;}notBefore_=0;command(cmd,p,reply);};
+  heldRun_=[this,id,cmd,p,reply]{if(id_!=id){const auto e=results_.value(id)["error"].toObject();if(!e["code"].toString().isEmpty())reply({e["code"].toString(),e["message"].toString(),e["details"].toObject()},{});else reply({"scroll_not_found",putgd::strings::resident::scroll_capture_service::session_ended(),{}},{});return;}notBefore_=0;command(cmd,p,reply);};
   holdTimer_.start(int(notBefore_-clock_.elapsed()));
   return;
  }
@@ -105,15 +123,15 @@ void ScrollCaptureService::command(const QString& cmd,const QJsonObject& p,JsonR
  if(cmd=="start"&&shellPlacing_&&pending_.isEmpty()&&!startWaiting_&&view_["state"].toString()=="ready"){startWaiting_=std::move(reply);return;}
  // A toggle while the capture stops (Done on its way): it can never apply to this capture again, so it is the state's
  // refusal, as the helper's own, not "busy, try again" (#1515's acceptance found scroll_busy here on all five desktops).
- if((cmd=="autoScroll"||cmd=="pause"||cmd=="resume")&&!cancelling_&&(pending_=="stop"||view_["state"].toString()=="finishing")){reply({"scroll_state","The capture is stopping",{}},{});return;}
- if(((!pending_.isEmpty()||cancelling_)&&cmd!="cancel")||(cmd=="start"&&shellPlacing_)){reply({"scroll_busy","A scroll command is pending",{}},{});return;}
- const auto state=view_["state"].toString();if((cmd=="start"&&state!="ready")||(cmd=="select"&&state!="selecting")||((cmd=="stop"||cmd=="autoScroll"||cmd=="pause"||cmd=="resume")&&state!="capturing")){reply({"scroll_state","Command is unavailable in this state",{}},{});return;}
+ if((cmd=="autoScroll"||cmd=="pause"||cmd=="resume")&&!cancelling_&&(pending_=="stop"||view_["state"].toString()=="finishing")){reply({"scroll_state",putgd::strings::resident::scroll_capture_service::the_capture_is_stopping(),{}},{});return;}
+ if(((!pending_.isEmpty()||cancelling_)&&cmd!="cancel")||(cmd=="start"&&shellPlacing_)){reply({"scroll_busy",putgd::strings::resident::scroll_capture_service::a_scroll_command_is_pending(),{}},{});return;}
+ const auto state=view_["state"].toString();if((cmd=="start"&&state!="ready")||(cmd=="select"&&state!="selecting")||((cmd=="stop"||cmd=="autoScroll"||cmd=="pause"||cmd=="resume")&&state!="capturing")){reply({"scroll_state",putgd::strings::resident::scroll_capture_service::command_is_unavailable_in_state(),{}},{});return;}
  if(cmd=="select"&&shellSelecting_){shellSelecting_=false;shell_->cancelSelection();}
  if(cmd!="cancel")pending_=cmd;else cancelling_=true;if(cmd=="stop")update("finishing");QPointer<ScrollCaptureService> g(this);
  auto controlParams=p;controlParams.remove("id");
- backend_->control(id,cmd,controlParams,[g,id,cmd,p,reply](Error e,QJsonObject r){if(!g)return;QMetaObject::invokeMethod(g,[g,id,cmd,p,e,r,reply]{if(!g)return;if(g->id_!=id){if(g->results_.contains(id))reply({},g->results_[id]);else reply({"scroll_not_found","Session ended",{}},{});return;}
+ backend_->control(id,cmd,controlParams,[g,id,cmd,p,reply](Error e,QJsonObject r){if(!g)return;QMetaObject::invokeMethod(g,[g,id,cmd,p,e,r,reply]{if(!g)return;if(g->id_!=id){if(g->results_.contains(id))reply({},g->results_[id]);else reply({"scroll_not_found",putgd::strings::resident::scroll_capture_service::session_ended(),{}},{});return;}
   // The Cancel that is on its way decides (see cancelling_), not this answer.
-  if(g->cancelling_&&cmd!="cancel"){reply({"cancelled","Scrolling capture cancelled.",{}},{});return;}
+  if(g->cancelling_&&cmd!="cancel"){reply({"cancelled",putgd::strings::resident::scroll_capture_service::scrolling_capture_cancelled(),{}},{});return;}
   g->pending_.clear();
   // A pause, resume or Auto-scroll the helper refuses (resume with nothing paused, a toggle while it stops) leaves the capture as it is.
   if(e&&(cmd=="pause"||cmd=="resume"||cmd=="autoScroll")&&e.code=="scroll_state"){reply(e,{});return;}
@@ -137,7 +155,7 @@ void ScrollCaptureService::placeShellBar(){
 }
 void ScrollCaptureService::event(QJsonObject e){if(e.value("id")!=id_||id_.isEmpty()||cancelling_)return;const auto type=e.take("event").toString();if(type=="finished")complete(e);
  // Left alone until the idle bound with nothing ever scrolled: ended like Cancel, without an image, and said why.
- else if(type=="cancelled"){if(e.value("reason")=="idle"){const auto note=QString("Nothing was scrolled for 10 minutes, so the capture ended without an image.");op_.note=note;view_["note"]=note;}terminate({},true);}else if(type=="failed"){auto error=e["error"].toObject();terminate({error["code"].toString("scroll_failed"),error["message"].toString(),error["details"].toObject()});}else if(type=="selected"){view_["rect"]=e["rect"];update("ready");maybeStartHelper();}
+ else if(type=="cancelled"){if(e.value("reason")=="idle"){const auto note=putgd::strings::resident::scroll_capture_service::nothing_was_scrolled_10_minutes();op_.note=note;view_["note"]=note;}terminate({},true);}else if(type=="failed"){auto error=e["error"].toObject();terminate({error["code"].toString("scroll_failed"),error["message"].toString(),error["details"].toObject()});}else if(type=="selected"){view_["rect"]=e["rect"];update("ready");maybeStartHelper();}
  // The helper asks for the Shell's pointer watch for the length of an auto-scroll, and gives it up (#1531).
  else if(type=="pointerWatch"){if(!shell_||!shell_->watchesPointer())return;if(!e["on"].toBool()){shell_->unwatchPointer();return;}
   QPointer<ScrollCaptureService> g(this);const auto id=id_;
@@ -150,8 +168,8 @@ void ScrollCaptureService::event(QJsonObject e){if(e.value("id")!=id_||id_.isEmp
 void ScrollCaptureService::paused(const QJsonObject& r){if(r["driver"].isString())view_["driver"]=r["driver"];view_["paused"]=r["paused"].toBool();if(view_["paused"].toBool()&&r["pausedBy"].isString())view_["pausedBy"]=r["pausedBy"];else view_.remove("pausedBy");}
 void ScrollCaptureService::complete(QJsonObject r){
  const auto path=r["path"].toString();const auto bytes=r["bytes"].toInteger();const int w=r["width"].toInt(),h=r["height"].toInt();const auto reason=r["endReason"].toString();const int cap=r["appliedMaxHeight"].toInt();
- Error bad{"scroll_output_invalid","Scrolling capture produced an invalid image. Try again.",{}};
- if(QFileInfo(path).absolutePath()!=directory_||bytes<33||bytes>op_.settings.limits.imageBytes||w<1||h<1||qint64(w)*h>op_.settings.limits.imagePixels||cap<1||cap>requestedCap_||h>cap||qint64(w)*h*4>op_.settings.limits.imageBytes||(edit_&&qint64(w)*h>EditorJob::admissionPixels)||!QStringList{"end_of_content","top_not_reached","height_cap","done","lost_track"}.contains(reason)||(r.contains("topReached")&&!r.value("topReached").isBool())||(reason=="top_not_reached"&&r.value("topReached")!=QJsonValue(false))||(reason=="end_of_content"&&!r.value("topReached").toBool(true))
+ Error bad{"scroll_output_invalid",putgd::strings::resident::scroll_capture_service::scrolling_capture_produced_an_invalid(),{}};
+ if(QFileInfo(path).absolutePath()!=directory_||bytes<33||bytes>op_.settings.limits.imageBytes||w<1||h<1||qint64(w)*h>op_.settings.limits.imagePixels||cap<1||cap>requestedCap_||h>cap||qint64(w)*h*4>op_.settings.limits.imageBytes||!QStringList{"end_of_content","top_not_reached","height_cap","done","lost_track"}.contains(reason)||(r.contains("topReached")&&!r.value("topReached").isBool())||(reason=="top_not_reached"&&r.value("topReached")!=QJsonValue(false))||(reason=="end_of_content"&&!r.value("topReached").toBool(true))
   // How it was made (#1515), and what each end reason promises of it.
   ||!QStringList{"user","putgd","both","none"}.contains(r["scrolledBy"].toString())||!r["framesPlaced"].isDouble()||r["framesPlaced"].toInt()<1||!r["framesSkipped"].isDouble()||r["framesSkipped"].toInt()<0||!r["endedLost"].isBool()||!r["reachedEnd"].isBool()||(r.contains("foundAgain")&&(!r["foundAgain"].isDouble()||r["foundAgain"].toDouble()<0||r["foundAgain"].toDouble()>r["framesPlaced"].toDouble()+r["framesSkipped"].toDouble()))
   ||((reason=="end_of_content"||reason=="top_not_reached")&&(!r["reachedEnd"].toBool()||r["framesSkipped"].toInt()!=0||r["endedLost"].toBool()))||(reason=="lost_track"&&!r["endedLost"].toBool())||r.value("truncated")!=QJsonValue(reason=="height_cap"||reason=="lost_track"||reason=="top_not_reached")){terminate(bad);return;}
@@ -169,18 +187,18 @@ void ScrollCaptureService::complete(QJsonObject r){
  update("done");
  // What the person is told of the result: one note, and one notice when it is a warning.
  QString note,warn;
- if(reason=="height_cap"){note=QString("Stopped at %1 px. The page continues below.").arg(QLocale(QLocale::English).toString(cap));warn=reason;}
- else if(reason=="top_not_reached"){note=QString("Could not reach the top of the page. The image starts partway down.");warn=reason;}
- else if(reason=="lost_track"){note=QString("Lost track of the page before finishing. The image ends where it last matched.");warn=reason;}
- else if(r["note"].toString().startsWith("nobody scrolled"))note=QString("Finished by itself after 10 minutes without scrolling.");
+ if(reason=="height_cap"){note=putgd::strings::resident::scroll_capture_service::stopped_at_cap_px_the(QLocale(QLocale::English).toString(cap));warn=reason;}
+ else if(reason=="top_not_reached"){note=putgd::strings::resident::scroll_capture_service::could_not_reach_the_top();warn=reason;}
+ else if(reason=="lost_track"){note=putgd::strings::resident::scroll_capture_service::lost_track_of_the_page();warn=reason;}
+ else if(r["noteCode"]=="idle")note=putgd::strings::resident::scroll_capture_service::finished_by_itself_after_10();
  // Auto-scroll stopped at a blank stretch it cannot tell from the end: said, as the page may go on.
- // The helper's notes are protocol, matched by their start here; the person reads the note set below.
- else if(reason=="done"&&!r["reachedEnd"].toBool()&&r["note"].toString().startsWith("auto-scroll stopped where the page showed nothing")){note=QString("Auto-scroll stopped where the page showed nothing. If the page goes on, scroll past the blank part yourself.");warn=reason;}
+ // The helper names its note with noteCode (protocol); its note's words are never read. The person reads the note set below.
+ else if(reason=="done"&&!r["reachedEnd"].toBool()&&r["noteCode"]=="blank_end"){note=putgd::strings::resident::scroll_capture_service::scroll_stopped_where_the_page();warn=reason;}
  // The tracker lost the page while the person scrolled and found its place
  // again: a place among look-alike rows can be one repeat off, and the rows
  // between are then missing. Said with any end reason, which stays as it is.
- if(foundAgain>0){const auto again=foundAgain==1?QString("Lost track of the page once while scrolling. Check the image for missing sections."):QString("Lost track of the page %1 times while scrolling. Check the image for missing sections.").arg(foundAgain);
-  note=note.isEmpty()?again:note+" "+again;if(warn.isEmpty())warn="found_again";}
+ if(foundAgain>0){const auto again=putgd::strings::resident::scroll_capture_service::lost_track(foundAgain);
+  note=note.isEmpty()?again:putgd::strings::resident::scroll_capture_service::notes(note,again);if(warn.isEmpty())warn="found_again";}
  if(!note.isEmpty()){op_.note=note;view_["note"]=note;}
  if(!warn.isEmpty())emit warning(id_,note,warn);
  backend_->discard(id_);
@@ -190,8 +208,8 @@ void ScrollCaptureService::complete(QJsonObject r){
 }
 void ScrollCaptureService::terminate(Error e,bool cancelled){if(!active())return;const auto id=id_;view_.remove("paused");view_.remove("pausedBy");view_.remove("activity");op_.error=e;view_["error"]=e.toJson();op_.cancelled=cancelled;op_.advance(cancelled?OperationState::Cancelled:OperationState::Failed);update(op_.stateName());rememberResult();id_.clear();pending_.clear();cancelling_=false;shellSelecting_=false;shellPlacing_=false;held_=false;if(shell_){shell_->cancelSelection();shell_->unwatchPointer();shell_->hideFrame();}backend_->discard(id);QDir(directory_).removeRecursively();host_.finish(op_);
  // A start that was waiting for the bar's placement ends with the session.
- if(auto waiting=std::exchange(startWaiting_,{}))waiting(e?e:Error{"cancelled","Scrolling capture ended",{}},{});
+ if(auto waiting=std::exchange(startWaiting_,{}))waiting(e?e:Error{"cancelled",putgd::strings::resident::scroll_capture_service::scrolling_capture_ended(),{}},{});
  emit ended();}
 void ScrollCaptureService::rememberResult(){results_[id_]=view_;resultOrder_.append(id_);while(resultOrder_.size()>32)results_.remove(resultOrder_.takeFirst());}
-void ScrollCaptureService::shutdown(){if(active())terminate({"cancelled","put.gd is shutting down.",{}},true);}
+void ScrollCaptureService::shutdown(){if(active())terminate({"cancelled",putgd::strings::resident::scroll_capture_service::put_gd_is_shutting_down(),{}},true);}
 }

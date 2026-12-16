@@ -46,9 +46,15 @@ FLOWS = dict(idle_memory='Idle memory', region_upload='Region', window_desktop='
              copy_image='Copy image', survives_exit='Survives exit',
              file_manager_upload='Right-click upload', window_recording='Window recording',
              tray_menu='Tray menu', copy_text='Copy text / redact',
-             s3_region_upload='Live S3', s3_r2_region_upload='Live R2', proton_region_upload='Live Proton')
-LOCAL = [name for name in FLOWS if not name.startswith(('s3_', 'proton_'))]
+             s3_region_upload='Live S3', s3_r2_region_upload='Live R2', proton_region_upload='Live Proton',
+             imgur_region_upload='Live Imgur')
+LOCAL = [name for name in FLOWS if not name.startswith(('s3_', 'proton_', 'imgur_'))]
 LIVE = [name for name in FLOWS if name not in LOCAL]
+# Imgur is driven through the guest's browser and limits anonymous uploads per network, so its cell
+# runs on two rows only: one distribution Firefox (Mint) and one Snap Firefox (Kubuntu).
+IMGUR_ROWS = {('m74', 'mint-cinnamon-x11'), ('k72', 'kubuntu-kde-wayland')}
+# A person check or a rate limit would only meet the same answer again: the cell is not retried.
+NO_RETRY = ('Imgur asked for a person check', 'Imgur rate-limited')
 # A feature the acceptance matrix (docs/testing/acceptance-matrix.md) says a
 # desktop does not support is reported as such (➖), never as red or not run.
 # Only for what no user of that desktop can do: something a user can set up
@@ -87,16 +93,20 @@ class NotRun(RuntimeError):
     """Infrastructure prevented a valid app-flow observation."""
 
 
+# put.gd's machine-wide switch for the anonymous version count; every lab host has it.
+VERSION_COUNT_OFF = '/etc/putgd/version-count-off'
+
 def cell(status='not_run', assertion='', **proof):
     return dict(status=status, green=status == 'green', assertion=assertion, **proof)
 
 
-def row_cells(row, reason):
+def row_cells(row, reason, host=None):
     """Every cell a row runs, each starting not run with REASON; unsupported cells say why."""
     cells = {}
     # A row with "proton": false has not proven a Proton lend on its golden: its Live Proton cell is
     # left out (— in the table), so a failed lend can't leave an outstanding Proton copy there.
-    live = [f for f in LIVE if f != 'proton_region_upload' or row.get('proton', True)] if row.get('live') else []
+    live = [f for f in LIVE if (f != 'proton_region_upload' or row.get('proton', True))
+            and (f != 'imgur_region_upload' or (host, row.get('desktop')) in IMGUR_ROWS)] if row.get('live') else []
     for flow in LOCAL + live:
         unsupported = UNSUPPORTED.get((row.get('desktop'), flow))
         cells[flow] = cell('unsupported', unsupported) if unsupported else cell(assertion=reason)
@@ -372,23 +382,30 @@ def release_assets(github, tag, out, rows, *, release=None):
     return identity
 
 
-def ci_passed(github, run):
+def job_passed(github, run, name):
     jobs = github.api(f'repos/{github.repo}/actions/runs/{run["id"]}/jobs?per_page=100')['jobs']
-    return any(job['name'] == 'ci / CI' and job['conclusion'] == 'success' for job in jobs)
+    return any(job['name'] == name and job['conclusion'] == 'success' for job in jobs)
 
 
 def catalog(github, build, out, staged=False):
-    """Find a successful producer with the exact build, including reused source CI.
+    """Find a verified UI catalog producer for the exact build.
 
     A staged draft's Release run can still fail after staging, in its draft audit;
-    its catalog counts when that run's CI job passed.
+    its catalog counts when that run's `ci / CI` job passed. A Nightly run can
+    fail in an independent job (`sanitizers` or `stable-scan`); its catalog counts
+    when its `UI catalog` job passed.
     """
-    status = '' if staged else '&status=success'
-    runs = github.api(f'repos/{github.repo}/actions/runs?head_sha={build}{status}&per_page=100')['workflow_runs']
+    runs = github.api(f'repos/{github.repo}/actions/runs?head_sha={build}&per_page=100')['workflow_runs']
     for run in runs:
         artifacts = github.api(f'repos/{github.repo}/actions/runs/{run["id"]}/artifacts?per_page=100')['artifacts']
-        if any(a['name'] == 'ui-catalog' and not a['expired'] for a in artifacts) \
-                and (run.get('conclusion') == 'success' or staged and ci_passed(github, run)):
+        if not any(a['name'] == 'ui-catalog' and not a['expired'] for a in artifacts):
+            continue
+        admitted = run.get('conclusion') == 'success'
+        if not admitted and staged:
+            admitted = job_passed(github, run, 'ci / CI')
+        elif not admitted and run.get('path') == '.github/workflows/nightly.yml':
+            admitted = job_passed(github, run, 'UI catalog')
+        if admitted:
             github.gh('run', 'download', str(run['id']), '--repo', github.repo,
                       '--name', 'ui-catalog', '--dir', str(out))
             manifest = json.loads((out/'manifest.json').read_text())
@@ -441,6 +458,32 @@ def verdict(out, recipe):
                     receiptSha256=digest(Path(out)/'receipt.json'), receipt=str(Path(out)/'receipt.json'), **memory)
     except (OSError, ValueError, KeyError, RuntimeError, TypeError):
         return cell(assertion='terminal audited receipt missing or invalid', receipt=str(Path(out)/'receipt.json'))
+
+
+# surface_driver.run refuses live admission before it writes any receipt, naming blockers from
+# tools/lab/surface_driver/gate.py. Only that line with these known blockers reaches the cell (#2439).
+ADMISSION_BLOCKERS = frozenset((
+    'redaction-not-loaded', 'prewrite-frame-gate-not-loaded', 'end-run-scan-not-wired',
+    'placement-not-disposable', 'physical-desktop-refused', 'placement-unproven', 'catalog-missing',
+    'catalog-empty', 'catalog-controls-missing', 'catalog-build-mismatch', 'catalog-pin-unavailable',
+    'driver-classifier-differs-from-build', 'driver-pin-differs-from-build',
+    'catalog-secret-states-differ-from-pin'))
+
+
+def admission_refusal(log, destination):
+    """The live admission refusal for DESTINATION in an attempt's log, or None."""
+    prefix = 'live destination '+destination+' blocked by secret-safe evidence: '
+    try:
+        lines = Path(log).read_text(errors='replace').splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        line = line.strip()
+        if line.startswith(prefix):
+            blockers = line[len(prefix):].split(', ')
+            if blockers and all(b in ADMISSION_BLOCKERS for b in blockers):
+                return line
+    return None
 
 
 def controller_ssh_identities(*, proc=Path('/proc')):
@@ -913,6 +956,19 @@ def check_s3_absent(publication, *, client=None):
     return dict(objectKeyAbsent=key_absent, prefixEmpty=prefix_empty, versionsGone=versions_gone)
 
 
+def check_imgur_absent(publication):
+    """Read-only proof that a Tier 1 Imgur image is gone: its own i.imgur.com link answers Imgur's removed sign.
+
+    The marker's key is ``imgur/<id>.<ext>``, the image's file name. Nothing is printed but the answer.
+    """
+    from tools.lab.surface_driver.fixtures.live_outcomes import IMGUR_PREFIX, imgur_gone
+    key = publication.get('objectKey', '')
+    if (publication.get('destination') != 'imgur' or publication.get('prefix') != IMGUR_PREFIX
+            or not re.fullmatch(re.escape(IMGUR_PREFIX)+r'[A-Za-z0-9]{5,10}\.(?:png|jpe?g|gif)', key)):
+        raise NotRun('the Imgur check needs a marker naming the uploaded image (imgur/<id>.<ext>)')
+    return dict(imageGone=imgur_gone('https://i.imgur.com/'+key[len(IMGUR_PREFIX):]))
+
+
 def record_unaudited_attempt(owner, name, *, now=None):
     """Mark one attempt killed before its terminal proof as unaudited, keeping its receipt in place.
 
@@ -1199,6 +1255,9 @@ def preflight(config, row):
         raise NotRun('golden missing')
     if not os.access('/dev/kvm', os.R_OK | os.W_OK):
         raise NotRun('builder KVM unavailable')
+    # No lab run may add to the public version count (app.put.gd/versions).
+    if not Path(VERSION_COUNT_OFF).is_file():
+        raise NotRun(VERSION_COUNT_OFF+' missing: this builder could add to the public version count')
     profile = lab.load_profile(row['profile'])
     available = int(next(line.split()[1] for line in Path('/proc/meminfo').read_text().splitlines()
                          if line.startswith('MemAvailable:'))) * 1024
@@ -1545,7 +1604,9 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
         rowout = out/row['name'].lower().replace(' ', '-')
         rowout.mkdir(mode=0o700)
         session = 'nightly-'+uuid.uuid4().hex[:12]
-        cells = row_cells(row, 'desktop setup did not complete')
+        cells = row_cells(row, 'desktop setup did not complete', host)
+        if config.get('flows'):
+            cells = {flow: value for flow, value in cells.items() if flow in config['flows']}
         record = dict(desktop=row['name'], host=host, profile=row['profile'], cells=cells,
                       release=tag, build=identity['gitCommit'], driver=identity['driver'],
                       session=session, evidence=str(rowout))
@@ -1596,7 +1657,7 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
                         if cells[flow]['status'] == 'unsupported':
                             continue
                         flow_started = time.monotonic()
-                        destination = 's3' if flow.startswith('s3_') else 'proton' if flow.startswith('proton_') else 'local'
+                        destination = next((d for d in ('s3', 'proton', 'imgur') if flow.startswith(d+'_')), 'local')
                         if (destination == 's3' and row['desktop'] in ('aurora-kde-wayland', 'fedora-budgie-wayland')
                                 and not keyring_ready):
                             # KWallet (Aurora) and oo7-daemon (Budgie) can't take the lab collection;
@@ -1645,6 +1706,12 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
                             except (RuntimeError, subprocess.TimeoutExpired):
                                 pass
                             observed = verdict(target, recipe)
+                            # A refused attempt never reaches the runner, so it leaves no output directory.
+                            refused = (None if destination == 'local' or target.exists()
+                                       else admission_refusal(rowout/(name+'.log'), destination))
+                            if refused:
+                                # Nothing ran or was published; another attempt would be refused the same way.
+                                observed['assertion'] = refused+'; nothing was published'
                             observed['attempt'] = attempt
                             cells[flow].setdefault('attempts', []).append(observed)
                             cells[flow].update(observed)
@@ -1676,7 +1743,8 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
                                     if not value.get('attempts'):
                                         value['assertion'] = 'row stopped; '+reason
                                 break
-                            if observed['status'] == 'green':
+                            if (observed['status'] == 'green' or refused
+                                    or any(text in observed.get('assertion', '') for text in NO_RETRY)):
                                 break
                         cells[flow]['seconds'] = round(time.monotonic()-flow_started, 3)
                         if record.get('stoppedEarly'):
@@ -1920,7 +1988,7 @@ def publish(github, result, out, *, previous=None):
 
 def not_run_rows(host, builder, reason, out):
     return [dict(desktop=row['name'], host=host, evidence=str(out), notRunReason=reason,
-                 cells=row_cells(row, reason))
+                 cells=row_cells(row, reason, host))
             for row in builder['rows']]
 
 
@@ -1984,17 +2052,31 @@ def sync_checkout(builder, driver):
         raise NotRun('builder checkout cannot reach the controller driver') from None
 
 
-def removal_command(inputs, archive):
-    """The shell command that deletes only what this run unpacked; each night's packages would fill the builder."""
-    with tarfile.open(archive) as stream:
-        members = stream.getmembers()
-    names = [shlex.quote(inputs+'/'+m.name) for m in members if not m.isdir()]
-    folders = [m.name for m in members if m.isdir()]
-    folders = [shlex.quote(inputs+'/'+name) for name in sorted(folders, key=len, reverse=True)]
-    return ' && '.join(['rm -f -- '+' '.join(names), 'rmdir -- '+' '.join([*folders, shlex.quote(inputs)])])
+def removal_command(inputs):
+    """The shell command that deletes this run's unpacked inputs; each night's packages would fill the builder.
+
+    The folder is this run's own (named after its result folder), so everything in it is what the run
+    unpacked. Naming each file instead put one word per archive member into a single SSH argument, which
+    passed Linux's 128 KiB per-argument limit once the archive carried the string catalog.
+    """
+    folder = shlex.quote(inputs)
+    return (f'find {folder} -depth -mindepth 1 \\( -type f -o -type l \\) -delete'
+            f' && find {folder} -depth -type d -empty -delete')
 
 
-def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None, controller=None):
+def infrastructure_reason(error):
+    """Name an OS error's cause (errno, message, program), so a grey row says what broke.
+
+    Other errors keep only their type: their messages can carry the SSH command line, and rows are public.
+    """
+    reason = 'worker infrastructure failed: '+type(error).__name__
+    if isinstance(error, OSError) and error.strerror:
+        reason += f': [Errno {error.errno}] {error.strerror}'
+        reason += f': {Path(str(error.filename)).name}' if error.filename is not None else ''
+    return reason
+
+
+def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None, controller=None, delivered=None):
     """One foreground worker process per host, including d69 itself."""
     started = time.monotonic()
     started_at = dt.datetime.now(dt.timezone.utc).isoformat()
@@ -2025,6 +2107,8 @@ def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None,
             selected = inputs+'/artifacts'
         else:
             selected = str(artifacts)
+        if delivered is not None:
+            delivered.set()
         args = ['nice','-n','10','python3',root+'/tools/lab/nightly_desktops.py', '--worker',host,
                 '--config',builder['config'], '--artifacts',selected, '--output',output,
                 *[a for r in builder.get('rows', []) for a in ('--row', r['name'])], tag]
@@ -2036,7 +2120,7 @@ def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None,
         worker_error = None
         # On a remote builder the same shell removes the unpacked packages once its worker has exited,
         # however the SSH connection fares; the worker's own status is kept.
-        remote_line = (shlex.join(remote)+'; status=$?; '+removal_command(inputs, archive)+'; exit $status') if ssh else None
+        remote_line = (shlex.join(remote)+'; status=$?; '+removal_command(inputs)+'; exit $status') if ssh else None
         try:
             command([*ssh, remote_line] if ssh else args, log=out/(host+'.log'), env=env,
                     timeout=HOST_TIMEOUT + TERMINATE_GRACE + 30 if ssh else HOST_TIMEOUT,
@@ -2056,7 +2140,7 @@ def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None,
             reported = []
         rows = selected_rows(host, builder, reported, worker_error, out/host)
     except Exception as error:
-        reason = str(error) if isinstance(error, NotRun) else 'worker infrastructure failed: '+type(error).__name__
+        reason = str(error) if isinstance(error, NotRun) else infrastructure_reason(error)
         rows = not_run_rows(host, builder, reason, out/host)
     for row in rows:
         row.update(totalSeconds=round(time.monotonic()-started,3), startedAt=started_at)
@@ -2089,8 +2173,10 @@ def selected_rows(host, builder, reported, missing_reason, out):
 
 def run_hosts(builders, tag, artifacts, out, result, dispatch=run_host, *, local_workers=None):
     archive = out/'inputs.tar'
-    with tarfile.open(archive, 'w') as stream:
+    with tarfile.open(archive, 'x') as stream:
         stream.add(artifacts, arcname='artifacts')
+    original = archive.lstat()
+    delivered = {host: threading.Event() for host in builders}
     from tools.lab.desktop_lock import process_start
     controller = dict(pid=os.getpid(), start=process_start(os.getpid()),
                       ssh=[b['ssh'] for host, b in builders.items() if host != 'd69' and b.get('ssh')])
@@ -2099,7 +2185,8 @@ def run_hosts(builders, tag, artifacts, out, result, dispatch=run_host, *, local
         kwargs = dict(controller=controller)
         if local_workers is not None:
             kwargs['local_workers'] = local_workers
-        futures = {pool.submit(dispatch, host, builder, tag, artifacts, archive, out, **kwargs):host
+        futures = {pool.submit(dispatch, host, builder, tag, artifacts, archive, out, **kwargs,
+                               **(dict(delivered=delivered[host]) if dispatch is run_host else {})):host
                    for host,builder in builders.items()}
         for future in as_completed(futures):
             host = futures[future]
@@ -2107,6 +2194,14 @@ def run_hosts(builders, tag, artifacts, out, result, dispatch=run_host, *, local
             result['desktops'] = [row for name in builders for row in by_host.get(name, [])]
             save(out/'results.json', result)
             print(json.dumps(dict(host=host, completed=True, seconds=by_host[host][0].get('totalSeconds'))),flush=True)
+    # Only the foreground transfer reads the tar. A failed test still has its
+    # unpacked controller artifacts and evidence. An uncertain transfer keeps both.
+    if TAG.fullmatch(tag) and result.get('stableDraft') is False and all(e.is_set() for e in delivered.values()):
+        current = archive.lstat()
+        fields = ('st_dev', 'st_ino', 'st_mode', 'st_uid', 'st_gid', 'st_size', 'st_mtime_ns', 'st_ctime_ns')
+        if (stat.S_ISREG(current.st_mode) and current.st_nlink == 1 and
+                all(getattr(current, field) == getattr(original, field) for field in fields)):
+            archive.unlink()
     return result
 
 
@@ -2189,6 +2284,9 @@ def controller(args, config, *, local_workers=None):
         if not stable_draft and not args.desktops and result['eligibleDesktops'] >= 3:
             save(done,dict(schemaVersion=2,eligibleDesktops=result['eligibleDesktops'],
                            issueUrl=result['issueUrl'],results=str(out/'results.json')))
+        if not stable_draft and result['build'] != 'unverified':
+            save(out/'published.json', dict(resultsSha256=digest(out/'results.json'),
+                                            identitySha256=digest(artifacts/'identity.json')))
         print(str(out/'results.md') if stable_draft else result['issueUrl'])
 
 def main():
@@ -2203,6 +2301,9 @@ def main():
     parser.add_argument('--worker', choices=HOSTS, help=argparse.SUPPRESS)
     parser.add_argument('--artifacts', type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--row', action='append', default=[], help=argparse.SUPPRESS)
+    # Worker only, for an operator's recheck of some cells of a row (docs/lab/remote-builders.md): the
+    # row's guest runs just these flows. The controller never passes it.
+    parser.add_argument('--flow', action='append', default=[], choices=list(FLOWS), help=argparse.SUPPRESS)
     parser.add_argument('--output', type=Path, help=argparse.SUPPRESS)
     operator = parser.add_argument_group('a nightly guest kept for live cleanup (docs/lab/remote-builders.md); run on its builder')
     operator.add_argument('--resolve-live-cleanup', metavar='RUN', help='record that you confirmed the remote object of run RUN (n<8 hex>) is gone, then remove the marker')
@@ -2211,7 +2312,7 @@ def main():
     operator.add_argument('--prefix', help='when the marker is already gone')
     operator.add_argument('--object-key', help='when the marker is already gone')
     operator.add_argument('--guest-only-error', action='append', default=[], metavar='ERROR', help='an exact receipt cleanup error you checked is held only in the guest')
-    operator.add_argument('--check-live-cleanup', action='store_true', help='pause the guest VM so nothing in it can publish; for S3, then check that the object, its prefix and its versions are gone')
+    operator.add_argument('--check-live-cleanup', action='store_true', help='pause the guest VM so nothing in it can publish; for S3, then check that the object, its prefix and its versions are gone; for Imgur, that the image link answers removed')
     operator.add_argument('--unaudited-attempt', action='append', default=[], metavar='NAME', help='record an attempt killed before its terminal proof as unaudited')
     operator.add_argument('--recover-retained', metavar='RUN', help='recover the retained slot of run RUN now, with every check the next nightly makes, and release its desktop lease')
     args = parser.parse_args()
@@ -2257,6 +2358,8 @@ def main():
                 result['guestExited'] = True
             if publication['destination'] == 's3':
                 result.update(check_s3_absent(publication))
+            elif publication['destination'] == 'imgur':
+                result.update(check_imgur_absent(publication))
         except NotRun as error:
             raise SystemExit(str(error)) from None
         print(json.dumps(result, indent=2))
@@ -2291,6 +2394,8 @@ def main():
         except NotRun as error:
             raise SystemExit(str(error)) from None
         return
+    if args.flow and not args.worker:
+        parser.error('--flow is for a worker run on its builder')
     if args.desktops and (not (args.now or args.stable_draft) or args.worker):
         parser.error('--desktops requires --now or --stable-draft on the controller')
     if args.stable_draft and (not args.tag or not STABLE_TAG.fullmatch(args.tag) or args.worker):
@@ -2312,6 +2417,8 @@ def main():
             if not set(args.row) <= {r['name'] for r in builder['rows']}:
                 parser.error('--row names a row this builder does not have')
             builder['rows'] = [r for r in builder['rows'] if r['name'] in args.row]
+        if args.flow:
+            builder['flows'] = list(args.flow)
         worker(builder, args.tag,
                json.loads((args.artifacts/'identity.json').read_text()), args.artifacts, args.output)
     else:

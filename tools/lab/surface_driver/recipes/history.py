@@ -295,7 +295,7 @@ def search(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('history.categories', needs=('history_rows',))
+@recipe('history.categories', needs=('app-profile','history_rows'))
 def categories(ctx):
     _open(ctx)
     _frame(ctx, 'before')
@@ -303,14 +303,14 @@ def categories(ctx):
     choices = (('', ''), ('images', ''), ('videos', ''), ('text+other', ''), ('', 'failed'))
     counts = ctx.fixture('history_rows')['category_counts']
     for index, (category, upload) in enumerate(choices):
-        ctx.click('historyCategories', window='history')
-        ctx.keys('Home', *(['Down'] * index))
+        ctx.click('historyCategoryMenu', window='history')
+        ctx.keys('Home', *(['Down'] * index), 'Return')
         ctx.wait(lambda: not _state(ctx)['busy'] and _state(ctx)['query']['category'] == category
-                 and _state(ctx)['query']['uploadStatus'] == upload, 'sidebar applies ' + str(index))
+                 and _state(ctx)['query']['uploadStatus'] == upload, 'category menu applies ' + str(index))
         ctx.expect(_state(ctx)['total'] == counts['failed' if upload else category], 'category total agrees with fixture')
         _frame(ctx, 'category-' + str(index))
-    ctx.click('historyCategories', window='history')
-    ctx.keys('Home')
+    ctx.click('historyCategoryMenu', window='history')
+    ctx.keys('Home', 'Return')
     ctx.wait(lambda: _state(ctx)['query']['category'] == '' and _state(ctx)['query']['uploadStatus'] == '', 'All items resets Failed')
     _frame(ctx, 'after')
 
@@ -1034,10 +1034,10 @@ def autosave_status(ctx):
     enabled = before['document']['preferences']['notifications']
     _frame(ctx, 'before', None)
     _click_history_node(ctx, {'name': 'Show desktop notifications', 'role': 'check box'})
-    def refused():
-        rows = _nodes(ctx, name='Settings save status')
-        return rows[0] if len(rows) == 1 and rows[0].get('description') else None
-    ctx.wait(refused, 'shell save status carries the refused-save explanation')
+    def retry_visible():
+        return _nodes(ctx, name='Retry saving', role='push button')
+    ctx.wait(lambda: retry_visible() and 'Retry saving' in _result(ctx.call('ui.diagnostics', {'action': 'inspect'}))['autosave'],
+             'Settings explains the refused save and offers Retry saving')
     ctx.expect(_result(ctx.call('settings.get'))['document'] == before['document'],
                'refused write preserves the accepted configuration')
     ctx.frame('changes-not-saved')
@@ -1045,21 +1045,33 @@ def autosave_status(ctx):
     _click_history_node(ctx, {'name': 'Retry saving', 'role': 'push button'})
     ctx.wait(lambda: _result(ctx.call('settings.get'))['document']['preferences']['notifications'] != enabled,
              'real Retry saving commits the pending edit')
-    ctx.wait(lambda: all(not n.get('description') for n in _nodes(ctx, name='Settings save status')),
-             'accepted save clears the shell failure explanation')
+    ctx.wait(lambda: not retry_visible() and not _result(ctx.call('ui.diagnostics', {'action': 'inspect'}))['autosave'],
+             'accepted save clears the Settings failure banner')
     _frame(ctx, 'after', None)
-    ctx.review('Inspect the status-band captions in saved frames: Settings save automatically and Changes not saved.')
+    ctx.review('Check the Settings error banner and Retry saving button disappear after the successful retry.')
 
 
 COMMAND_LABELS = {'region': 'Capture region', 'window': 'Capture window', 'desktop': 'Capture desktop',
                   'edit': 'Capture region & edit', 'record': 'Record screen', 'clipboard': 'Upload clipboard'}
 
 
+def _show_command(ctx, action):
+    # Promote secondary scopes through the real setting before testing their
+    # button, including disabled-output tooltips and shortcut descriptions.
+    if action in ('region', 'window', 'desktop'):
+        from .settings import patch
+        patch(ctx, {'preferences': {'mainCaptureAction': action}})
+    return _command_control(action)
+
+
 def _command_control(action):
-    # Qt exports the split Edit source control as a menu on some versions.
-    # Its unique native name, owned PID and live bounds still bind the input.
-    return {'name': 'Capture region*edit' if action == 'edit' else COMMAND_LABELS[action],
-            **({'role': 'push button'} if action != 'edit' else {})}
+    # A command with a ▾ menu (Capture region, Capture region & edit, Upload
+    # clipboard since #2300) is a split QToolButton. Qt 6.10 exports it over
+    # AT-SPI as "push button menu" (seen on Plasma Wayland), older Qt as
+    # "menu", never as a push button. Any command can gain a menu, so no role
+    # is assumed: the unique native name, owned PID, enabled state and live
+    # bounds inside History's window still bind the input.
+    return {'name': 'Capture region*edit' if action == 'edit' else COMMAND_LABELS[action]}
 
 
 @recipe('shell.command-tooltips', needs=('app-profile',), timeout=600)
@@ -1074,7 +1086,7 @@ def command_tooltips(ctx):
             _frame(ctx, 'before')
         config = _result(ctx.call('settings.get'))['document']
         for action, label in labels.items():
-            node = _hover_history_node(ctx, _command_control(action))
+            node = _hover_history_node(ctx, _show_command(ctx, action))
             def tooltip():
                 rows = _nodes(ctx, role='tool tip')
                 texts = [html.unescape(n.get('text') or n.get('name', '')) for n in rows]
@@ -1175,7 +1187,7 @@ def _selected_page(ctx, label):
     # Some Qt versions omit the native tab's selected projection. Require one
     # unambiguous visible page container instead. Qt 6.4 can retain SHOWING on
     # virtual QListWidget items after their actual container becomes hidden.
-    witnesses = {'History': {'name': 'Show history items', 'role': 'list'},
+    witnesses = {'History': {'name': 'Show history items'},
                  'Destinations': {'name': 'Add destination', 'role': 'push button'},
                  'Settings': {'name': 'Settings categories', 'role': 'list'}}
     visible = {page: len(_nodes(ctx, **query)) == 1 for page, query in witnesses.items()}
@@ -1197,8 +1209,7 @@ def navigation(ctx):
         # Preserve the actual transition when a desktop omits a page witness.
         # Only fixed public landmark names, states and rectangles are logged.
         tabs = _nodes(ctx, role='page tab', name=page)
-        landmarks = {'historyRow': ('All items', 'list item'),
-                     'historyList': ('Show history items', 'list'),
+        landmarks = {'historyList': ('History items and upload activity', 'list'),
                      'settingsRow': ('General', 'list item'),
                      'settingsList': ('Settings categories', 'list'),
                      'destinationButton': ('Add destination', 'push button')}
@@ -1232,7 +1243,7 @@ def quit_application(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('shell.output-summary', needs=('settings-action-routes',), timeout=240)
+@recipe('shell.output-summary', needs=('app-profile','settings-action-routes'), timeout=240)
 def output_summary(ctx):
     routes = ctx.fixture('settings-action-routes')
     routes.add('clipboard', routes.profile_ids[1])
@@ -1240,7 +1251,10 @@ def output_summary(ctx):
     _frame(ctx, 'before')
     # This fixture adds a clipboard route different from the default. The
     # live summary name changes with that configuration, unlike the catalog.
-    _click_history_node(ctx, {'name': 'Mixed outputs'})
+    box, _, point = _window_node(ctx, 'history', _command_control('region'))
+    ctx.click_at(*point, button='right', head=box.get('head', 0))
+    ctx.wait(lambda: _nodes(ctx, name='Mixed outputs'), 'capture menu exposes the output submenu')
+    ctx.hover_accessible({'owned': True, 'pid': box['pid'], 'name': 'Mixed outputs'})
     _wait_menu(ctx, 'Change output')
     pid = ctx.geometry('history')['pid']
     actions = ctx.accessible({'owned': True, 'pid': pid, 'visible': True, 'showing': True,
@@ -1434,7 +1448,7 @@ def _shell_command_recipe(interaction, action):
         _open(ctx)
         _window_buttons_ready(ctx)
         _frame(ctx, 'before')
-        _exercise_command(ctx, action, lambda _: _click_history_node(ctx, _command_control(action)), external_focus=False)
+        _exercise_command(ctx, action, lambda _: _click_history_node(ctx, _show_command(ctx, action)), external_focus=False)
         # The initial query is already known. Reopen only for the saved result
         # frame; resetting every browsing control adds unrelated native input.
         ctx.view('ui.show', {'view': 'history'})

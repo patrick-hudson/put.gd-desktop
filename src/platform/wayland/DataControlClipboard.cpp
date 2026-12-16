@@ -31,9 +31,10 @@
 #include <signal.h>
 #include <pthread.h>
 #include <cerrno>
+#include "putgd/strings/platform.h"
 namespace putgd {
 namespace {
-PayloadResult failure(const char* code,const char* message){return {{},{QString::fromLatin1(code),QString::fromLatin1(message),{}}};}
+PayloadResult failure(const char* code,const QString& message){return {{},{QString::fromLatin1(code),message,{}}};}
 // Clipboard receiver FDs are pipes. Mask SIGPIPE only around our own write and
 // consume only a signal we generated, preserving the caller's prior signal state.
 ssize_t safeWrite(int fd,const char* data,size_t size){sigset_t block,prior,pending;sigemptyset(&block);sigaddset(&block,SIGPIPE);pthread_sigmask(SIG_BLOCK,&block,&prior);sigpending(&pending);const bool already=sigismember(&pending,SIGPIPE);const auto n=write(fd,data,size);const int saved=errno;if(n<0&&saved==EPIPE&&!already){timespec zero{};sigtimedwait(&block,nullptr,&zero);}pthread_sigmask(SIG_SETMASK,&prior,nullptr);errno=saved;return n;}
@@ -56,20 +57,20 @@ struct DataControlClipboard::Impl:QObject {
  // interface name differs. Compositors without ext (KWin before 6.4) still
  // offer wlr, so it is bound under its own name and driven through the ext API.
  uint32_t managerName=0,seatName=0,wlrName=0,wlrVersion=0;const char* protocol=nullptr;QSocketNotifier* readNotifier=nullptr;QSocketNotifier* writeNotifier=nullptr;QTimer reconnect,copyTimer;bool closing=false,dispatching=false,lossPending=false,selectionReady=false,assumedEmpty=false;quint64 revision=0,generation=0;
- QString error="Native Wayland data control has not connected";QHash<ext_data_control_offer_v1*,QStringList> offers;ext_data_control_offer_v1* selection=nullptr;
+ QString error=putgd::strings::platform::data_control_clipboard::native_wayland_data_control_has_not();QHash<ext_data_control_offer_v1*,QStringList> offers;ext_data_control_offer_v1* selection=nullptr;
  struct Source {Impl* owner;ext_data_control_source_v1* native;QHash<QString,QByteArray> data;QString token;};QHash<ext_data_control_source_v1*,Source*> sources;
  std::optional<quint64> lastCopyRevision;
  std::function<void(Error)> copyReply;QString copyToken;wl_callback* copyFence=nullptr;QHash<QString,QByteArray> pendingCopyData;bool copyCommitted=false;quint64 copyEpoch=0,copyRevision=0,pendingCopyEpoch=0;
  struct Import {ResourceLimits limits;std::function<void(PayloadResult)> reply;quint64 revision;QStringList formats;QString mime;ImageJob::Cancel cancelled=std::make_shared<std::atomic_bool>(false);};QQueue<std::shared_ptr<Import>> pending;std::shared_ptr<Import> active;QPointer<AsyncFdReader> reader;QList<QThread*> workers;
- explicit Impl(DataControlClipboard& q):q(q){reconnect.setInterval(1000);connect(&reconnect,&QTimer::timeout,this,[this]{if(!display)open();});copyTimer.setSingleShot(true);connect(&copyTimer,&QTimer::timeout,this,[this]{finishCopy({"clipboard_copy_failed","Timed out waiting for the Wayland clipboard to confirm the copy.",{}});});const bool graphical=qobject_cast<QGuiApplication*>(QCoreApplication::instance())!=nullptr;const bool allowed=graphical?QGuiApplication::platformName().startsWith("wayland"):waylandCoreSessionEnvironment();if(allowed){open();reconnect.start();}else error="A native Wayland Core session or Qt Wayland platform is required";}
- ~Impl() override{closing=true;reconnect.stop();cancel();finishCopy({"cancelled","Clipboard adapter closed",{}});for(auto* worker:workers){worker->wait();delete worker;}reset();}
+ explicit Impl(DataControlClipboard& q):q(q){reconnect.setInterval(1000);connect(&reconnect,&QTimer::timeout,this,[this]{if(!display)open();});copyTimer.setSingleShot(true);connect(&copyTimer,&QTimer::timeout,this,[this]{finishCopy({"clipboard_copy_failed",putgd::strings::platform::data_control_clipboard::timed_out_waiting_the_wayland(),{}});});const bool graphical=qobject_cast<QGuiApplication*>(QCoreApplication::instance())!=nullptr;const bool allowed=graphical?QGuiApplication::platformName().startsWith("wayland"):waylandCoreSessionEnvironment();if(allowed){open();reconnect.start();}else error=putgd::strings::platform::data_control_clipboard::a_native_wayland_core_session();}
+ ~Impl() override{closing=true;reconnect.stop();cancel();finishCopy({"cancelled",putgd::strings::platform::data_control_clipboard::clipboard_adapter_closed(),{}});for(auto* worker:workers){worker->wait();delete worker;}reset();}
  bool available()const{return display&&manager&&seat&&device&&selectionReady;}
  void notify(){emit q.changed();}
  void flush(){if(!display)return;bool pending=false;if(!wayland::flush(display,pending)){lost();return;}if(writeNotifier)writeNotifier->setEnabled(pending);}
- void open(){if(closing||display)return;display=wl_display_connect(nullptr);if(!display){error="Cannot connect to the Wayland compositor";return;}registry=wl_display_get_registry(display);
+ void open(){if(closing||display)return;display=wl_display_connect(nullptr);if(!display){error=putgd::strings::platform::data_control_clipboard::cannot_connect_to_the_wayland();return;}registry=wl_display_get_registry(display);
   static const wl_registry_listener listener={global,removed};wl_registry_add_listener(registry,&listener,this);
   const auto fd=wl_display_get_fd(display);readNotifier=new QSocketNotifier(fd,QSocketNotifier::Read,this);writeNotifier=new QSocketNotifier(fd,QSocketNotifier::Write,this);writeNotifier->setEnabled(false);connect(readNotifier,&QSocketNotifier::activated,this,[this]{events();});connect(writeNotifier,&QSocketNotifier::activated,this,[this]{flush();});
-  initialSync=wl_display_sync(display);static const wl_callback_listener synced={[](void* data,wl_callback* callback,uint32_t){auto* self=static_cast<Impl*>(data);wl_callback_destroy(callback);self->initialSync=nullptr;self->bindWlr();if(!self->manager||!self->seat)self->error="Compositor lacks ext-data-control-v1, wlr-data-control or a usable seat";else if(!self->selectionReady)self->error="Waiting for compositor clipboard ownership discovery";self->notify();}};wl_callback_add_listener(initialSync,&synced,this);flush();
+  initialSync=wl_display_sync(display);static const wl_callback_listener synced={[](void* data,wl_callback* callback,uint32_t){auto* self=static_cast<Impl*>(data);wl_callback_destroy(callback);self->initialSync=nullptr;self->bindWlr();if(!self->manager||!self->seat)self->error=putgd::strings::platform::data_control_clipboard::compositor_lacks_ext_data_control();else if(!self->selectionReady)self->error=putgd::strings::platform::data_control_clipboard::waiting_compositor_clipboard_ownership_discovery();self->notify();}};wl_callback_add_listener(initialSync,&synced,this);flush();
  }
  void events(){
   if(!display||dispatching)return;dispatching=true;
@@ -84,7 +85,7 @@ struct DataControlClipboard::Impl:QObject {
   selectionReady=false;assumedEmpty=false;selection=nullptr;for(auto* offer:offers.keys())ext_data_control_offer_v1_destroy(offer);offers.clear();for(auto* source:sources){ext_data_control_source_v1_destroy(source->native);delete source;}sources.clear();
   if(initialSync){wl_callback_destroy(initialSync);initialSync=nullptr;}if(deviceSync){wl_callback_destroy(deviceSync);deviceSync=nullptr;}if(device){ext_data_control_device_v1_destroy(device);device=nullptr;}if(manager){ext_data_control_manager_v1_destroy(manager);manager=nullptr;}clearKeyboard();if(seat){if(wl_seat_get_version(seat)>=WL_SEAT_RELEASE_SINCE_VERSION)wl_seat_release(seat);else wl_seat_destroy(seat);seat=nullptr;}if(registry){wl_registry_destroy(registry);registry=nullptr;}if(display){wl_display_disconnect(display);display=nullptr;}managerName=seatName=wlrName=wlrVersion=0;protocol=nullptr;
  }
- void lost(){if(dispatching){if(!lossPending){lossPending=true;QTimer::singleShot(0,this,[this]{lossPending=false;lost();});}return;}selectionReady=false;error="Wayland clipboard connection closed. Restart put.gd if the session disconnected.";++revision;cancel();finishCopy({"clipboard_unavailable",error,{}});reset();notify();}
+ void lost(){if(dispatching){if(!lossPending){lossPending=true;QTimer::singleShot(0,this,[this]{lossPending=false;lost();});}return;}selectionReady=false;error=putgd::strings::platform::data_control_clipboard::wayland_clipboard_connection_closed_restart();++revision;cancel();finishCopy({"clipboard_unavailable",error,{}});reset();notify();}
  void bindWlr(){if(manager||!wlrName||!registry)return;
   manager=static_cast<ext_data_control_manager_v1*>(wl_registry_bind(registry,wlrName,&zwlr_data_control_manager_v1_interface,std::min(uint32_t(2),wlrVersion)));managerName=wlrName;protocol="wlr-data-control-unstable-v1";makeDevice();
  }
@@ -138,7 +139,7 @@ struct DataControlClipboard::Impl:QObject {
   else if(QByteArray(iface)==wl_seat_interface.name&&!s->seat){s->seat=static_cast<wl_seat*>(wl_registry_bind(r,name,&wl_seat_interface,std::min(uint32_t(5),version)));s->seatName=name;static const wl_seat_listener seatListener={seatCapabilities,[](void*,wl_seat*,const char*){}};wl_seat_add_listener(s->seat,&seatListener,s);}
   s->makeDevice();
  }
- static void removed(void* data,wl_registry*,uint32_t name){auto* s=static_cast<Impl*>(data);if(name==s->wlrName&&name!=s->managerName){s->wlrName=s->wlrVersion=0;return;}if(name!=s->managerName&&name!=s->seatName)return;s->selectionReady=false;s->error="Data-control manager or seat was removed";++s->revision;s->cancel();s->finishCopy({"clipboard_unavailable",s->error,{}});
+ static void removed(void* data,wl_registry*,uint32_t name){auto* s=static_cast<Impl*>(data);if(name==s->wlrName&&name!=s->managerName){s->wlrName=s->wlrVersion=0;return;}if(name!=s->managerName&&name!=s->seatName)return;s->selectionReady=false;s->error=putgd::strings::platform::data_control_clipboard::data_control_manager_seat_was();++s->revision;s->cancel();s->finishCopy({"clipboard_unavailable",s->error,{}});
   if(s->device){ext_data_control_device_v1_destroy(s->device);s->device=nullptr;}s->selection=nullptr;for(auto* offer:s->offers.keys())ext_data_control_offer_v1_destroy(offer);s->offers.clear();
   if(name==s->managerName){ext_data_control_manager_v1_destroy(s->manager);s->manager=nullptr;if(name==s->wlrName)s->wlrName=s->wlrVersion=0;s->managerName=0;s->protocol=nullptr;}if(name==s->seatName){s->clearKeyboard();if(wl_seat_get_version(s->seat)>=WL_SEAT_RELEASE_SINCE_VERSION)wl_seat_release(s->seat);else wl_seat_destroy(s->seat);s->seat=nullptr;s->seatName=0;}s->notify();
  }
@@ -147,20 +148,20 @@ struct DataControlClipboard::Impl:QObject {
   // After an assumed-empty sync (Mir announces no initial selection) only a late null announcement is
   // not a change; any owner arriving then is a real copy and must bump the revision (review #1275).
   if(!assumed||o)++s->revision;if(initial)s->notify();if(prior&&prior!=o){s->offers.remove(prior);ext_data_control_offer_v1_destroy(prior);}
-  if(s->active&&s->active->revision!=s->revision)s->complete(failure("clipboard_changed","Clipboard changed before reading finished."));
-  if(s->copyReply){if(!s->copyCommitted)s->finishCopy({"copy_suppressed","Clipboard changed before put.gd could copy the result.",{}});else if(o&&s->offers.value(o).contains(s->copyToken))s->finishCopy({});else s->finishCopy({"clipboard_copy_failed","Clipboard ownership changed before the result could be confirmed",{}});}
+  if(s->active&&s->active->revision!=s->revision)s->complete(failure("clipboard_changed",putgd::strings::platform::data_control_clipboard::clipboard_changed_before_reading_finished()));
+  if(s->copyReply){if(!s->copyCommitted)s->finishCopy({"copy_suppressed",putgd::strings::platform::data_control_clipboard::clipboard_changed_before_put_gd(),{}});else if(o&&s->offers.value(o).contains(s->copyToken))s->finishCopy({});else s->finishCopy({"clipboard_copy_failed",putgd::strings::platform::data_control_clipboard::clipboard_ownership_changed_before_the(),{}});}
  }
  static void primary(void* data,ext_data_control_device_v1*,ext_data_control_offer_v1* o){auto* s=static_cast<Impl*>(data);if(o&&o!=s->selection){s->offers.remove(o);ext_data_control_offer_v1_destroy(o);}}
- static void finished(void* data,ext_data_control_device_v1* device){auto* s=static_cast<Impl*>(data);ext_data_control_device_v1_destroy(device);s->device=nullptr;s->selectionReady=false;s->error="The compositor ended the Wayland clipboard session.";++s->revision;s->cancel();s->finishCopy({"clipboard_unavailable",s->error,{}});s->notify();QTimer::singleShot(0,s,[s]{s->makeDevice();});}
- void acquire(const ResourceLimits& limits,std::function<void(PayloadResult)> cb,quint64 expected){events();if(!available()){cb(failure("clipboard_unavailable","Native Wayland data-control clipboard import is unavailable"));return;}
-  if(pending.size()+(active||!workers.isEmpty()?1:0)>=qint64(limits.pendingOperations)+limits.concurrentUploads){cb(failure("queue_full","Clipboard upload queue is full. Wait for queued uploads to finish and try again."));return;}
+ static void finished(void* data,ext_data_control_device_v1* device){auto* s=static_cast<Impl*>(data);ext_data_control_device_v1_destroy(device);s->device=nullptr;s->selectionReady=false;s->error=putgd::strings::platform::data_control_clipboard::the_compositor_ended_the_wayland();++s->revision;s->cancel();s->finishCopy({"clipboard_unavailable",s->error,{}});s->notify();QTimer::singleShot(0,s,[s]{s->makeDevice();});}
+ void acquire(const ResourceLimits& limits,std::function<void(PayloadResult)> cb,quint64 expected){events();if(!available()){cb(failure("clipboard_unavailable",putgd::strings::platform::data_control_clipboard::native_wayland_data_control_clipboard()));return;}
+  if(pending.size()+(active||!workers.isEmpty()?1:0)>=qint64(limits.pendingOperations)+limits.concurrentUploads){cb(failure("queue_full",putgd::strings::platform::data_control_clipboard::clipboard_upload_queue_is_full()));return;}
   auto request=std::make_shared<Import>();request->limits=limits;request->reply=std::move(cb);request->revision=expected;pending.enqueue(request);pump();
  }
  void pump(){if(closing||active||!workers.isEmpty()||pending.isEmpty())return;active=pending.dequeue();
   const auto dispatchedRequest=active;const auto dispatchedGeneration=generation;QPointer<Impl> self(this);
   events();if(!self||active!=dispatchedRequest||generation!=dispatchedGeneration)return;
-  if(!available()){complete(failure("clipboard_unavailable","Data-control clipboard is unavailable"));return;}if(active->revision!=revision){complete(failure("clipboard_changed","Clipboard changed before reading started. Try uploading the clipboard again."));return;}
-  if(!selection){complete(failure("source_unsupported","Clipboard is empty."));return;}
+  if(!available()){complete(failure("clipboard_unavailable",putgd::strings::platform::data_control_clipboard::data_control_clipboard_is_unavailable()));return;}if(active->revision!=revision){complete(failure("clipboard_changed",putgd::strings::platform::data_control_clipboard::clipboard_changed_before_reading_started()));return;}
+  if(!selection){complete(failure("source_unsupported",putgd::strings::platform::data_control_clipboard::clipboard_is_empty()));return;}
   const auto offered=offers.value(selection);bool needsDiscovery=false;
   active->formats=dataControlImportFormats(offered,[&]{needsDiscovery=true;return QList<QByteArray>{};});
   if(!needsDiscovery){nextFormat();return;}
@@ -175,13 +176,13 @@ struct DataControlClipboard::Impl:QObject {
    QPointer<Impl> self(this);events();if(!self)return;
    // Dispatch may finish the old request and synchronously enqueue a new one.
    if(currentGeneration!=generation||active!=request)return;
-   if(active->revision!=revision){complete(failure("clipboard_changed","Clipboard changed during image format discovery"));return;}
+   if(active->revision!=revision){complete(failure("clipboard_changed",putgd::strings::platform::data_control_clipboard::clipboard_changed_during_image_format()));return;}
    if(*error){complete({{},*error});return;}
    active->formats=dataControlImportFormats(offered,[&]{return *types;});nextFormat();
   });worker->start();
  }
- void nextFormat(){if(!active)return;if(active->formats.isEmpty()){complete(failure("source_unsupported","Clipboard offers no supported local files, image, or text"));return;}if(!selection||active->revision!=revision){complete(failure("clipboard_changed","Clipboard changed before import"));return;}
-  active->mime=active->formats.takeFirst();int pipes[2];if(pipe2(pipes,O_NONBLOCK|O_CLOEXEC)<0){complete(failure("transfer_fd","Cannot create a clipboard transfer pipe"));return;}auto* transfer=new AsyncFdReader(this);reader=transfer;const auto mime=active->mime;const auto limits=active->limits;const auto currentGeneration=generation;
+ void nextFormat(){if(!active)return;if(active->formats.isEmpty()){complete(failure("source_unsupported",putgd::strings::platform::data_control_clipboard::clipboard_offers_no_supported_local()));return;}if(!selection||active->revision!=revision){complete(failure("clipboard_changed",putgd::strings::platform::data_control_clipboard::clipboard_changed_before_import()));return;}
+  active->mime=active->formats.takeFirst();int pipes[2];if(pipe2(pipes,O_NONBLOCK|O_CLOEXEC)<0){complete(failure("transfer_fd",putgd::strings::platform::data_control_clipboard::cannot_create_a_clipboard_transfer()));return;}auto* transfer=new AsyncFdReader(this);reader=transfer;const auto mime=active->mime;const auto limits=active->limits;const auto currentGeneration=generation;
   transfer->start(pipes[0],mime.startsWith("image/")?limits.imageBytes:limits.clipboardTextBytes,5000,[this,transfer,mime,limits,currentGeneration](QByteArray bytes,Error error){transfer->deleteLater();if(reader==transfer)reader=nullptr;if(!active||currentGeneration!=generation)return;if(error){complete({{},error});return;}decode(std::move(bytes),mime,limits,currentGeneration);});
   ext_data_control_offer_v1_receive(selection,mime.toUtf8().constData(),pipes[1]);close(pipes[1]);flush();
  }
@@ -194,8 +195,8 @@ struct DataControlClipboard::Impl:QObject {
      // Qt 6.4.2 and 6.8.2 instantiate every installed image plugin for a
      // named format unless detection is off; the signature was checked above.
      QBuffer buffer;buffer.setData(bytes);buffer.open(QIODevice::ReadOnly);QImageReader reader(&buffer,"png");reader.setAutoDetectImageFormat(false);
-     const auto size=reader.size();if(!size.isValid()||qint64(size.width())*size.height()>limits.imagePixels||qint64(size.width())*size.height()>limits.imageBytes/4){*result=failure("input_excessive","Clipboard image dimensions exceed the size limit.");return;}
-     image=reader.read();if(image.isNull()){*result=failure("source_unsupported","Clipboard image could not be decoded");return;}
+     const auto size=reader.size();if(!size.isValid()||qint64(size.width())*size.height()>limits.imagePixels||qint64(size.width())*size.height()>limits.imageBytes/4){*result=failure("input_excessive",putgd::strings::platform::data_control_clipboard::clipboard_image_dimensions_exceed_the());return;}
+     image=reader.read();if(image.isNull()){*result=failure("source_unsupported",putgd::strings::platform::data_control_clipboard::clipboard_image_could_not_be());return;}
     }else{
      Error error;image=ImageJob().decode(bytes,limits,error,cancelled);if(error){*result={{},error};return;}
     }
@@ -203,10 +204,10 @@ struct DataControlClipboard::Impl:QObject {
    }
    else data.setText(QString::fromUtf8(bytes));
    *result=ClipboardPayload::fromMime(data,limits);
-  });workers.append(worker);connect(worker,&QThread::finished,this,[this,worker,result,noLocal,currentGeneration,request]{workers.removeOne(worker);worker->deleteLater();if(currentGeneration!=generation||active!=request){pump();return;}QPointer<Impl> self(this);events();if(!self)return;if(currentGeneration!=generation||active!=request)return;if(active->revision!=revision){complete(failure("clipboard_changed","Clipboard changed during decoding"));return;}if(*noLocal&&!active->formats.isEmpty()){nextFormat();return;}complete(std::move(*result));});worker->start();
+  });workers.append(worker);connect(worker,&QThread::finished,this,[this,worker,result,noLocal,currentGeneration,request]{workers.removeOne(worker);worker->deleteLater();if(currentGeneration!=generation||active!=request){pump();return;}QPointer<Impl> self(this);events();if(!self)return;if(currentGeneration!=generation||active!=request)return;if(active->revision!=revision){complete(failure("clipboard_changed",putgd::strings::platform::data_control_clipboard::clipboard_changed_during_decoding()));return;}if(*noLocal&&!active->formats.isEmpty()){nextFormat();return;}complete(std::move(*result));});worker->start();
  }
  void complete(PayloadResult result){++generation;auto request=std::move(active);active.reset();if(request)request->cancelled->store(true);if(reader){auto* transfer=reader.data();reader=nullptr;transfer->cancel();transfer->deleteLater();}QPointer<Impl> self(this);if(request&&request->reply){auto cb=std::move(request->reply);cb(std::move(result));}if(self)QTimer::singleShot(0,this,[this]{pump();});}
- void cancel(){++generation;auto queued=std::move(pending);pending.clear();if(active)complete(failure("cancelled","Clipboard import cancelled."));for(auto& request:queued)request->reply(failure("cancelled","Clipboard import cancelled."));}
+ void cancel(){++generation;auto queued=std::move(pending);pending.clear();if(active)complete(failure("cancelled",putgd::strings::platform::data_control_clipboard::clipboard_import_cancelled()));for(auto& request:queued)request->reply(failure("cancelled",putgd::strings::platform::data_control_clipboard::clipboard_import_cancelled()));}
  void finishCopy(Error e){if(!e)lastCopyRevision=revision;copyTimer.stop();if(copyFence){wl_callback_destroy(copyFence);copyFence=nullptr;}pendingCopyData.clear();copyCommitted=false;auto cb=std::move(copyReply);copyReply={};copyToken.clear();if(cb){logging::debug(logClipboard(),"Native copy finished",{{"writer","data-control"},{"ok",!e},{"code",e.code}});cb(std::move(e));}}
  // Drains what the compositor has sent, briefly: a hung compositor must not hold up quitting.
  void settleForExit(){
@@ -221,11 +222,11 @@ struct DataControlClipboard::Impl:QObject {
  // Called on the way out. Only the result still on the clipboard is handed over. The first
  // pass commits a copy still waiting on its fence; the second sees that copy's selection.
  void keepAfterExit(){settleForExit();if(copyReply)settleForExit();if(!available()||!selection)return;const auto types=offers.value(selection);for(auto* source:std::as_const(sources))if(types.contains(source->token)){if(!startClipboardKeeper(source->data))logging::info(logClipboard(),"Clipboard result not kept after quitting");return;}}
- void invalidateCopy(){++copyEpoch;if(copyReply&&!copyCommitted)finishCopy({"copy_suppressed","A newer action replaced this clipboard copy.",{}});}
+ void invalidateCopy(){++copyEpoch;if(copyReply&&!copyCommitted)finishCopy({"copy_suppressed",putgd::strings::platform::data_control_clipboard::a_newer_action_replaced_clipboard(),{}});}
  void commitCopy(){
   if(!copyReply)return;
-  if(pendingCopyEpoch!=copyEpoch||revision!=copyRevision){finishCopy({"copy_suppressed","Clipboard changed or a newer action replaced this copy.",{}});return;}
-  if(!available()){finishCopy({"clipboard_unavailable","Wayland clipboard became unavailable before copying.",{}});return;}
+  if(pendingCopyEpoch!=copyEpoch||revision!=copyRevision){finishCopy({"copy_suppressed",putgd::strings::platform::data_control_clipboard::clipboard_changed_a_newer_action(),{}});return;}
+  if(!available()){finishCopy({"clipboard_unavailable",putgd::strings::platform::data_control_clipboard::wayland_clipboard_became_unavailable_before(),{}});return;}
   auto* native=ext_data_control_manager_v1_create_data_source(manager);auto* source=new Source{this,native,std::move(pendingCopyData),copyToken};sources[native]=source;
   static const ext_data_control_source_v1_listener listener={send,sourceCancelled};ext_data_control_source_v1_add_listener(native,&listener,source);for(auto it=source->data.cbegin();it!=source->data.cend();++it)ext_data_control_source_v1_offer(native,it.key().toUtf8().constData());
   copyCommitted=true;ext_data_control_device_v1_set_selection(device,native);flush();
@@ -233,12 +234,12 @@ struct DataControlClipboard::Impl:QObject {
   // is sent, cancellation cannot restore the previous owner and must not clear it.
  }
  static void send(void* data,ext_data_control_source_v1*,const char* mime,int fd){auto* source=static_cast<Source*>(data);new FdWriter(fd,source->data.value(QString::fromUtf8(mime)),source->owner);}
- static void sourceCancelled(void* data,ext_data_control_source_v1* native){auto* source=static_cast<Source*>(data);auto* owner=source->owner;if(owner->copyToken==source->token)owner->finishCopy({"clipboard_copy_failed","The compositor cancelled the clipboard copy.",{}});owner->sources.remove(native);ext_data_control_source_v1_destroy(native);delete source;}
- void copy(const CopyPayload& payload,std::function<void(Error)> cb){events();if(!available()){cb({"clipboard_unavailable","Native Wayland data-control result copying is unavailable",{}});return;}if(copyReply){cb({"clipboard_copy_failed","Another clipboard copy is still waiting for confirmation.",{}});return;}
+ static void sourceCancelled(void* data,ext_data_control_source_v1* native){auto* source=static_cast<Source*>(data);auto* owner=source->owner;if(owner->copyToken==source->token)owner->finishCopy({"clipboard_copy_failed",putgd::strings::platform::data_control_clipboard::the_compositor_cancelled_the_clipboard(),{}});owner->sources.remove(native);ext_data_control_source_v1_destroy(native);delete source;}
+ void copy(const CopyPayload& payload,std::function<void(Error)> cb){events();if(!available()){cb({"clipboard_unavailable",putgd::strings::platform::data_control_clipboard::native_wayland_data_control_result(),{}});return;}if(copyReply){cb({"clipboard_copy_failed",putgd::strings::platform::data_control_clipboard::another_clipboard_copy_is_still(),{}});return;}
   QHash<QString,QByteArray> data;if(payload.kind=="image"&&!payload.encodedImage.isEmpty())data["image/png"]=payload.encodedImage;
   else if(payload.kind=="files"&&!payload.files.isEmpty()){QByteArray uris;for(const auto& file:payload.files){uris.append(QUrl::fromLocalFile(file).toEncoded());uris.append("\r\n");}data["text/uri-list"]=uris;}
   else if(payload.kind=="text"){const auto bytes=payload.text.toUtf8();data["text/plain;charset=utf-8"]=bytes;data["text/plain"]=bytes;data["UTF8_STRING"]=bytes;}
-  else{cb({"source_unsupported","Unsupported native clipboard result type",{}});return;}
+  else{cb({"source_unsupported",putgd::strings::platform::data_control_clipboard::unsupported_native_clipboard_result_type(),{}});return;}
   copyToken="application/x-putgd-result-"+QUuid::createUuid().toString(QUuid::Id128);data[copyToken]={};pendingCopyData=std::move(data);copyReply=std::move(cb);copyRevision=revision;pendingCopyEpoch=copyEpoch;copyCommitted=false;copyTimer.start(5000);
   // A non-mutating compositor fence drains ownership events before the final
   // eligibility check. New invocations can veto this unsent stage immediately.

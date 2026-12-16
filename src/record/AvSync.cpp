@@ -12,6 +12,7 @@ extern "C" {
 #include <libavutil/pixdesc.h>
 #include <libswresample/swresample.h>
 }
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
@@ -22,12 +23,12 @@ struct Decoder {
     ~Decoder() { avcodec_free_context(&context); }
     Error open(AVStream* stream, int threads) {
         const AVCodec* codec = avcodec_find_decoder(stream->codecpar->codec_id);
-        if (!codec) return failed("av_sync_decoder", "No decoder for the clip's stream");
+        if (!codec) return failed("av_sync_decoder", putgd::strings::record::av_sync::no_decoder_the_clips_stream());
         context = avcodec_alloc_context3(codec);
-        if (!context || avcodec_parameters_to_context(context, stream->codecpar) < 0) return failed("av_sync_decoder", "Cannot configure the decoder");
+        if (!context || avcodec_parameters_to_context(context, stream->codecpar) < 0) return failed("av_sync_decoder", putgd::strings::record::av_sync::cannot_configure_the_decoder());
         context->thread_count = threads;
         context->pkt_timebase = stream->time_base;
-        if (avcodec_open2(context, codec, nullptr) < 0) return failed("av_sync_decoder", "Cannot open the decoder");
+        if (avcodec_open2(context, codec, nullptr) < 0) return failed("av_sync_decoder", putgd::strings::record::av_sync::cannot_open_the_decoder());
         return {};
     }
 };
@@ -84,14 +85,14 @@ struct ToneLevel {
 
 Error measureAvSync(const QString& clip, QJsonObject& result, const QList<double>& tones) {
     AVFormatContext* format = nullptr;
-    if (avformat_open_input(&format, QFile::encodeName(clip).constData(), nullptr, nullptr) < 0) return failed("av_sync_open", "Cannot open the clip");
+    if (avformat_open_input(&format, QFile::encodeName(clip).constData(), nullptr, nullptr) < 0) return failed("av_sync_open", putgd::strings::record::av_sync::cannot_open_the_clip());
     struct Closer { AVFormatContext*& f; ~Closer() { avformat_close_input(&f); } } closer{format};
-    if (avformat_find_stream_info(format, nullptr) < 0) return failed("av_sync_open", "Cannot read the clip's streams");
+    if (avformat_find_stream_info(format, nullptr) < 0) return failed("av_sync_open", putgd::strings::record::av_sync::cannot_read_the_clips_streams());
     const int videoIndex = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
     const int audioIndex = av_find_best_stream(format, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
-    if (videoIndex < 0) return failed("av_sync_no_video", "The clip has no video stream");
+    if (videoIndex < 0) return failed("av_sync_no_video", putgd::strings::record::av_sync::the_clip_has_no_video());
     if (audioIndex < 0) {
-        if (tones.isEmpty()) return failed("av_sync_no_audio", "The clip has no audio stream; record with system audio");
+        if (tones.isEmpty()) return failed("av_sync_no_audio", putgd::strings::record::av_sync::the_clip_has_no_audio());
         // A clip recorded with every audio source off: that is the answer.
         QJsonObject levels;
         for (const double hz : tones) levels[QString::number(hz)] = QJsonObject{{"medianAmplitude", 0.0}, {"maxAmplitude", 0.0}, {"activeFraction", 0.0}, {"blocks", 0}};
@@ -102,10 +103,10 @@ Error measureAvSync(const QString& clip, QJsonObject& result, const QList<double
     if (auto e = video.open(format->streams[videoIndex], 0)) return e;
     if (auto e = audio.open(format->streams[audioIndex], 1)) return e;
     const int rate = audio.context->sample_rate;
-    if (rate < 8000) return failed("av_sync_decoder", "Unexpected audio sample rate");
+    if (rate < 8000) return failed("av_sync_decoder", putgd::strings::record::av_sync::unexpected_audio_sample_rate());
     SwrContext* swr = nullptr;
     AVChannelLayout mono = AV_CHANNEL_LAYOUT_MONO;
-    if (swr_alloc_set_opts2(&swr, &mono, AV_SAMPLE_FMT_FLT, rate, &audio.context->ch_layout, audio.context->sample_fmt, rate, 0, nullptr) < 0 || swr_init(swr) < 0) { swr_free(&swr); return failed("av_sync_decoder", "Cannot convert the audio"); }
+    if (swr_alloc_set_opts2(&swr, &mono, AV_SAMPLE_FMT_FLT, rate, &audio.context->ch_layout, audio.context->sample_fmt, rate, 0, nullptr) < 0 || swr_init(swr) < 0) { swr_free(&swr); return failed("av_sync_decoder", putgd::strings::record::av_sync::cannot_convert_the_audio()); }
     struct SwrCloser { SwrContext*& s; ~SwrCloser() { swr_free(&s); } } swrCloser{swr};
 
     std::vector<ToneLevel> levels;
@@ -130,12 +131,12 @@ Error measureAvSync(const QString& clip, QJsonObject& result, const QList<double
         for (;;) {
             const int rc = avcodec_receive_frame(decoder.context, frame);
             if (rc == AVERROR(EAGAIN) || rc == AVERROR_EOF) return {};
-            if (rc < 0) return failed("av_sync_decode", "The clip does not decode");
+            if (rc < 0) return failed("av_sync_decode", putgd::strings::record::av_sync::the_clip_does_not_decode());
             const double t = seconds(frame->best_effort_timestamp, base);
             if (index == videoIndex) {
                 double value = 0;
                 if (!std::isnan(t) && meanLuma(frame, value)) luma.push_back({t, value});
-                else if (!std::isnan(t)) { av_frame_unref(frame); return failed("av_sync_pixels", "Unsupported video pixel format"); }
+                else if (!std::isnan(t)) { av_frame_unref(frame); return failed("av_sync_pixels", putgd::strings::record::av_sync::unsupported_video_pixel_format()); }
             } else if (!std::isnan(t)) {
                 converted.resize(size_t(frame->nb_samples) + 64);
                 uint8_t* out[1] = {reinterpret_cast<uint8_t*>(converted.data())};
@@ -162,18 +163,18 @@ Error measureAvSync(const QString& clip, QJsonObject& result, const QList<double
     av_frame_free(&frame);
     av_packet_free(&packet);
     if (error) return error;
-    if (luma.size() < 4 || envelope.size() < 4) return missing("av_sync_short", "The clip is too short to measure");
+    if (luma.size() < 4 || envelope.size() < 4) return missing("av_sync_short", putgd::strings::record::av_sync::the_clip_is_too_to());
     std::sort(luma.begin(), luma.end(), [](const Sample& a, const Sample& b) { return a.time < b.time; });
 
     double lo = 255, hi = 0, peak = 0;
     for (const auto& s : luma) { lo = std::min(lo, s.value); hi = std::max(hi, s.value); }
     for (const auto& s : envelope) peak = std::max(peak, s.value);
-    if (hi - lo < 40) return missing("av_sync_no_flashes", "No flashes in the video: put the marker clip in the recorded area");
-    if (peak < 0.01) return missing("av_sync_no_bursts", "The audio is silent: the marker's sound did not reach the recording");
+    if (hi - lo < 40) return missing("av_sync_no_flashes", putgd::strings::record::av_sync::no_flashes_in_the_video());
+    if (peak < 0.01) return missing("av_sync_no_bursts", putgd::strings::record::av_sync::the_audio_is_silent_the());
     const double middle = (lo + hi) / 2;
     const auto flashes = onsets(luma, middle - (hi - lo) * 0.1, middle, 0.3);
     const auto bursts = onsets(envelope, peak * 0.1, peak * 0.3, 0.3);
-    if (flashes.size() < 2) return missing("av_sync_no_flashes", "Fewer than two flashes in the video");
+    if (flashes.size() < 2) return missing("av_sync_no_flashes", putgd::strings::record::av_sync::fewer_than_two_flashes_in());
     std::vector<double> gaps;
     for (size_t i = 1; i < flashes.size(); ++i) gaps.push_back(flashes[i] - flashes[i - 1]);
     std::nth_element(gaps.begin(), gaps.begin() + gaps.size() / 2, gaps.end());
@@ -188,7 +189,7 @@ Error measureAvSync(const QString& clip, QJsonObject& result, const QList<double
         offsets.append(std::round(ms * 10) / 10);
         pairTimes.append(std::round(flash * 1000) / 1000);
     }
-    if (values.empty()) return missing("av_sync_unpaired", "No flash has a tone burst within half a period");
+    if (values.empty()) return missing("av_sync_unpaired", putgd::strings::record::av_sync::no_flash_has_a_tone());
     auto sorted = values;
     std::sort(sorted.begin(), sorted.end());
     const double median = sorted[sorted.size() / 2];
@@ -207,21 +208,21 @@ Error measureAvSync(const QString& clip, QJsonObject& result, const QList<double
 
 Error writeAvMarker(const QString& path, int seconds, int audioDelayMs, int audioGapAtMs, int audioGapMs, bool moving) {
     constexpr int fps = 30, rate = 48000, width = 1280, height = 720, chunk = 1024;
-    if (seconds < 2 || seconds > 600) return failed("invalid_request", "The marker lasts 2 to 600 seconds");
-    if (audioDelayMs < 0 || audioDelayMs >= 1000) return failed("invalid_request", "The audio delay is 0 to 999 ms");
-    if (audioGapMs < 0 || audioGapMs >= 1000) return failed("invalid_request", "The audio gap is 0 to 999 ms");
+    if (seconds < 2 || seconds > 600) return failed("invalid_request", putgd::strings::record::av_sync::the_marker_lasts_2_to());
+    if (audioDelayMs < 0 || audioDelayMs >= 1000) return failed("invalid_request", putgd::strings::record::av_sync::the_audio_delay_is_0());
+    if (audioGapMs < 0 || audioGapMs >= 1000) return failed("invalid_request", putgd::strings::record::av_sync::the_audio_gap_is_0());
     AVFormatContext* out = nullptr;
-    if (avformat_alloc_output_context2(&out, nullptr, "matroska", QFile::encodeName(path).constData()) < 0 || !out) return failed("av_marker_io", "Cannot create the marker file");
+    if (avformat_alloc_output_context2(&out, nullptr, "matroska", QFile::encodeName(path).constData()) < 0 || !out) return failed("av_marker_io", putgd::strings::record::av_sync::cannot_create_the_marker_file());
     struct Closer { AVFormatContext*& f; ~Closer() { if (f && !(f->oformat->flags & AVFMT_NOFILE)) avio_closep(&f->pb); avformat_free_context(f); } } closer{out};
     auto openEncoder = [&](AVCodecID id, AVStream*& stream, AVCodecContext*& context, auto configure) -> Error {
         const AVCodec* codec = avcodec_find_encoder(id);
-        if (!codec) return failed("av_marker_encoder", "A built-in FFmpeg encoder is missing");
+        if (!codec) return failed("av_marker_encoder", putgd::strings::record::av_sync::a_built_in_ffmpeg_encoder());
         stream = avformat_new_stream(out, nullptr);
         context = avcodec_alloc_context3(codec);
-        if (!stream || !context) return failed("av_marker_encoder", "Cannot allocate the encoder");
+        if (!stream || !context) return failed("av_marker_encoder", putgd::strings::record::av_sync::cannot_allocate_the_encoder());
         configure(context);
         if (out->oformat->flags & AVFMT_GLOBALHEADER) context->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
-        if (avcodec_open2(context, codec, nullptr) < 0 || avcodec_parameters_from_context(stream->codecpar, context) < 0) return failed("av_marker_encoder", "Cannot open the encoder");
+        if (avcodec_open2(context, codec, nullptr) < 0 || avcodec_parameters_from_context(stream->codecpar, context) < 0) return failed("av_marker_encoder", putgd::strings::record::av_sync::cannot_open_the_encoder());
         stream->time_base = context->time_base;
         return {};
     };
@@ -237,17 +238,17 @@ Error writeAvMarker(const QString& path, int seconds, int audioDelayMs, int audi
             c->sample_rate = rate; c->sample_fmt = AV_SAMPLE_FMT_S16; c->time_base = {1, rate};
             AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO; av_channel_layout_copy(&c->ch_layout, &stereo); }))
         return e;
-    if (!(out->oformat->flags & AVFMT_NOFILE) && avio_open(&out->pb, QFile::encodeName(path).constData(), AVIO_FLAG_WRITE) < 0) return failed("av_marker_io", "Cannot write the marker file");
-    if (avformat_write_header(out, nullptr) < 0) return failed("av_marker_io", "Cannot write the marker header");
+    if (!(out->oformat->flags & AVFMT_NOFILE) && avio_open(&out->pb, QFile::encodeName(path).constData(), AVIO_FLAG_WRITE) < 0) return failed("av_marker_io", putgd::strings::record::av_sync::cannot_write_the_marker_file());
+    if (avformat_write_header(out, nullptr) < 0) return failed("av_marker_io", putgd::strings::record::av_sync::cannot_write_the_marker_header());
     AVPacket* packet = av_packet_alloc();
     AVFrame* frame = av_frame_alloc();
     struct Frames { AVPacket*& p; AVFrame*& f; ~Frames() { av_packet_free(&p); av_frame_free(&f); } } frames{packet, frame};
     auto encode = [&](AVCodecContext* context, AVStream* stream, AVFrame* input) -> Error {
-        if (avcodec_send_frame(context, input) < 0) return failed("av_marker_encoder", "The encoder refused a frame");
+        if (avcodec_send_frame(context, input) < 0) return failed("av_marker_encoder", putgd::strings::record::av_sync::the_encoder_refused_a_frame());
         while (avcodec_receive_packet(context, packet) == 0) {
             av_packet_rescale_ts(packet, context->time_base, stream->time_base);
             packet->stream_index = stream->index;
-            if (av_interleaved_write_frame(out, packet) < 0) return failed("av_marker_io", "Cannot write a marker packet");
+            if (av_interleaved_write_frame(out, packet) < 0) return failed("av_marker_io", putgd::strings::record::av_sync::cannot_write_a_marker_packet());
         }
         return {};
     };
@@ -258,7 +259,7 @@ Error writeAvMarker(const QString& path, int seconds, int audioDelayMs, int audi
         const bool flash = index % fps < fps / 10;
         av_frame_unref(frame);
         frame->format = AV_PIX_FMT_YUVJ420P; frame->width = width; frame->height = height;
-        if (av_frame_get_buffer(frame, 0) < 0) return failed("av_marker_encoder", "Cannot allocate a frame");
+        if (av_frame_get_buffer(frame, 0) < 0) return failed("av_marker_encoder", putgd::strings::record::av_sync::cannot_allocate_a_frame());
         for (int y = 0; y < height; ++y) std::fill_n(frame->data[0] + qint64(y) * frame->linesize[0], width, uint8_t(flash ? 255 : 0));
         if (moving && !flash) {
             constexpr int bar = 48;
@@ -275,7 +276,7 @@ Error writeAvMarker(const QString& path, int seconds, int audioDelayMs, int audi
             av_frame_unref(frame);
             frame->format = AV_SAMPLE_FMT_S16; frame->sample_rate = rate; frame->nb_samples = count;
             AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO; av_channel_layout_copy(&frame->ch_layout, &stereo);
-            if (av_frame_get_buffer(frame, 0) < 0) return failed("av_marker_encoder", "Cannot allocate audio");
+            if (av_frame_get_buffer(frame, 0) < 0) return failed("av_marker_encoder", putgd::strings::record::av_sync::cannot_allocate_audio());
             auto* pcm = reinterpret_cast<int16_t*>(frame->data[0]);
             for (int i = 0; i < count; ++i) {
                 const qint64 n = samples + i;
@@ -290,7 +291,7 @@ Error writeAvMarker(const QString& path, int seconds, int audioDelayMs, int audi
     }
     if (auto e = encode(video, videoStream, nullptr)) return e;
     if (auto e = encode(audio, audioStream, nullptr)) return e;
-    if (av_write_trailer(out) < 0) return failed("av_marker_io", "Cannot finish the marker file");
+    if (av_write_trailer(out) < 0) return failed("av_marker_io", putgd::strings::record::av_sync::cannot_finish_the_marker_file());
     return {};
 }
 }

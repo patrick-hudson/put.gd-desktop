@@ -1,4 +1,5 @@
 #include "PosterJob.h"
+#include "putgd/strings/core.h"
 #include "ImageFormat.h"
 #include "CpuShare.h"
 #include <QBuffer>
@@ -36,11 +37,11 @@ constexpr qint64 maximumOutput=2*1024*1024;
 constexpr rlim_t addressSpace=rlim_t(2)*1024*1024*1024;
 #endif
 Error failure(const QString& code){
- if(code=="cancelled")return {code,"Video preview cancelled",{}};
- if(code=="input_excessive")return {code,"The video exceeds the preview limits",{}};
- if(code=="poster_timeout")return {code,"Video preview timed out",{}};
- if(code=="poster_helper_missing")return {code,"Video previews need the putgd-record helper. Reinstall put.gd.",{}};
- return {code,"The video preview could not be made",{}};
+ if(code=="cancelled")return {code,putgd::strings::core::poster_job::video_preview_cancelled(),{}};
+ if(code=="input_excessive")return {code,putgd::strings::core::poster_job::the_video_exceeds_the_preview(),{}};
+ if(code=="poster_timeout")return {code,putgd::strings::core::poster_job::video_preview_timed_out(),{}};
+ if(code=="poster_helper_missing")return {code,putgd::strings::core::poster_job::video_previews_need_the_putgd(),{}};
+ return {code,putgd::strings::core::poster_job::the_video_preview_could_not(),{}};
 }
 }
 PosterJob::PosterJob(QString path,int timeout,bool allCores):helperPath_(path.isEmpty()?defaultHelper():std::move(path)),timeoutMs_(std::clamp(timeout,100,30000)),allCores_(allCores){}

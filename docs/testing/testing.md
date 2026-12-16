@@ -188,14 +188,19 @@ compositor certification.
 
 ### Settings GUI area suites
 
-The Settings GUI tests run as five CTest entries: `gui_settings_general`,
-`gui_settings_capture`, `gui_settings_destinations`, `gui_settings_credentials`
-and `gui_settings_advanced`. They keep only the guards against silent, costly
-faults: secrets kept out of the config, saved view state and credential hints;
-destination edits and routes kept apart when destinations are reordered or
-removed; opening Settings never rewriting the config; and a diagnostics package
-uploading only when asked. Shared fixtures live in `tests/gui/SettingsGuiFixture.h`.
-Run them with:
+Four CTest entries cover Settings. `gui_settings_general` includes capture,
+shortcut recording, retention and diagnostics. Its History preview check
+verifies that changing quality leaves the cache budget unchanged and keeps
+local copies off. `gui_settings_credentials`
+checks credential handling. The two destination suites,
+`gui_settings_destinations` and `gui_settings_destination_drafts`, run
+separately to stay within their 120 s budgets on a four-core runner (#2265).
+
+The suites check that secrets stay out of the config, saved view state and
+credential hints, that edits and routes follow the right destination after a
+move or removal, that opening Settings leaves the config unchanged and that
+diagnostics upload only when requested. Shared fixtures live in
+`tests/gui/SettingsGuiFixture.h`. Run all four with
 
 ```sh
 ctest --preset dev -R '^gui_settings_'
@@ -222,7 +227,7 @@ The custom HTTP uploader (#1361) is tested in four layers:
   a deletion that is redirected to another host, and cuts its reply short. Imports run
   one at a time and never take another destination's keychain entry.
 - `customUploaderImportKeepsItsTokenOutOfSettingsAndCheckpoints` in
-  `gui_settings_destinations` drives the form: import, masked rows, store, and the
+  `gui_settings_destination_drafts` drives the form: import, masked rows, store, and the
   token's absence from `config.json` and every checkpoint.
   `CustomUploaderResidentTests` in `tests/integration/test_mcp.py`
   does the same through the MCP helper against a real private resident
@@ -298,6 +303,160 @@ in the second round of [removed tests](removed-tests.md#second-round).
   Create folder, a wrong password, and with `PUTGD_TEST_NEXTCLOUD_EXPECT` a full quota, public
   links off, an enforced link password and an enforced expiry.
 
+### Google Cloud Storage suites
+
+The Google Cloud Storage destination (#2339) is tested in four layers:
+
+- `gcs_rules` (`tests/unit/test_gcs_rules.cpp`, unit, no network or files): GCS bucket naming
+  rules, pure settings validation, RFC 3986 path encoding and public URLs, Service Account JSON
+  parsing and `namedCredentials`, OAuth2 RS256 JWT assertions, and V4 Signed URL
+  (`GOOG4-RSA-SHA256`) generation and signature verification.
+- `gcs_integration` (`tests/integration/test_gcs.cpp`, integration): the production `GcsProvider`
+  and `putgd-gcs-worker` against the scripted offline loopback fixture `tests/fixtures/gcs_server.py`.
+  It covers multipart upload, public and custom-domain URLs, `stat`, `reconcile`, atomic
+  conditional deletion, V4 signed URLs and `refreshLink`, multi-chunk resumable uploads with
+  `308 Resume Incomplete` offset probing, retry and `DELETE` (HTTP 499) cancellation, failed
+  durable checkpoints blocking destructive deletion, least-privilege object-only `testDestination`,
+  and security/edge-case regressions.
+- Settings GUI, catalog and MCP contracts: `gcsDestinationFormDrivesCleanlyAndHidesSecrets` in
+  `gui_settings_destinations` (`tests/gui/test_settings_destinations.cpp`),
+  `addDestinationAndServiceMenusMatchSingleOrderedCatalog` in `gui_settings_destination_drafts`,
+  the `settings-gcs` capture in `putgd-ui-catalog`, and MCP `drive_gcs_destination` /
+  `drive_file_dialog` (`gcsKey`) schema rejection checks in `tests/integration/test_mcp.py`.
+- `gcs_live_probe` (`tests/performance/gcs_live_probe.cpp`, opt-in `EXCLUDE_FROM_ALL`, not a CTest
+  entry): live GCS acceptance probe reading a Service Account JSON key in memory from environment
+  or file.
+
+### Dropbox suites
+
+The Dropbox destination (#2359) is tested in four layers:
+
+- `dropbox_rules` (`tests/unit/test_dropbox_rules.cpp`, unit, no network or files): pure settings
+  validation, App key and account/folder path rules (`""` App folder root and `/Subfolder`),
+  US-ASCII `\uXXXX` `Dropbox-API-Arg` encoding, RFC 7636 PKCE `S256` vector verification, 4 MiB
+  block-wise `content_hash` calculation, exact-match loopback redirect URI pool (`45821`–`45824`),
+  least-privilege scope validation (refusing missing required scopes), diagnostic/test-journal
+  redaction, and `namedCredentials` (refusing direct `oauthSessionJson` injection).
+- `dropbox_integration` (`tests/integration/test_dropbox_integration.cpp`, integration): the
+  production `DropboxProvider` and `putgd-dropbox-worker` against the scripted offline loopback
+  fixture `tests/fixtures/dropbox_server.py`. It covers PKCE sign-in with redirect port fallback
+  (`45821`→`45822`), paginated `list_folder` / `list_folder/continue`, Unicode `Dropbox-API-Arg`
+  single-shot uploads, multi-chunk `upload_session/{start,append_v2,finish}` with `incorrect_offset`
+  recovery, `shared_link_already_exists` fallback via `list_shared_links`, share revocation,
+  atomic server-side `parent_rev` race guard, shared and private `testDestination` leaving zero
+  residue, expired-access-token refresh before `/2/auth/token/revoke`, shared-grant preservation
+  and credential-reference detachment on sign-out, concurrent refresh serialization, rotated
+  refresh-token pending-persistence retry, and re-added App folder root History resolution.
+- Settings GUI, catalog and MCP contracts: `dropboxDestinationFormDrivesCleanlyAndHidesSecrets` in
+  `gui_settings_destinations` (`tests/gui/test_settings_destinations.cpp`),
+  `addDestinationAndServiceMenusMatchSingleOrderedCatalog` in `gui_settings_destination_drafts`,
+  the `settings-dropbox` capture in `putgd-ui-catalog`, and MCP `drive_dropbox_destination` schema
+  rejection checks in `tests/integration/test_mcp.py`.
+- `dropbox_live_probe` (`tests/performance/dropbox_live_probe.cpp`, opt-in `EXCLUDE_FROM_ALL`, not
+  a CTest entry): live Dropbox API v2 acceptance probe reading OAuth client JSON and refresh-token
+  JSON paths from environment variables in memory and deleting every synthetic test file and
+  folder it creates before exiting (if a step fails mid-run, check `/Apps/put.gd` in Dropbox for
+  any residual synthetic objects).
+
+### Google Drive suites
+
+The Google Drive destination (#2346) is tested in four layers:
+
+- `gdrive_rules` (`tests/unit/test_gdrive_rules.cpp`, unit, no network or files): pure settings
+  validation, Drive query escaping and filename checks, RFC 7636 PKCE `S256` vector verification,
+  Desktop OAuth client JSON validation (rejecting web and service-account JSONs and untrusted
+  endpoints), auth/upload URL allowlists, diagnostic/test-journal redaction, and `namedCredentials`
+  (refusing direct `oauthSessionJson` injection).
+- `gdrive_integration` (`tests/integration/test_gdrive_integration.cpp`, integration): the
+  production `GDriveProvider` and `putgd-gdrive-worker` against the scripted offline loopback
+  fixture `tests/fixtures/gdrive_server.py`. It covers RFC 8252 loopback PKCE sign-in and invalid
+  callback resilience, token refresh and rotation persistence, shared-grant preservation on
+  sign-out, `"root"` handling without calling `files.get("root")`, multipart and multi-chunk
+  resumable uploads with `308` recovery probing and `DELETE` cancellation, `stat`, `reconcile`,
+  two-step sharing (`create`/`inspect`/`revoke` with simulated Drive `version` increments on
+  permission mutations), conditional deletion refusing modified files, and `testDestination` for
+  both shared and private modes.
+- Settings GUI, catalog and MCP contracts: `gdriveDestinationFormDrivesCleanlyAndHidesSecrets` in
+  `gui_settings_destinations` (`tests/gui/test_settings_destinations.cpp`),
+  `addDestinationAndServiceMenusMatchSingleOrderedCatalog` in `gui_settings_destination_drafts`,
+  the `settings-gdrive` capture in `putgd-ui-catalog`, and MCP `drive_gdrive_destination` /
+  `drive_file_dialog` (`gdriveClient`) schema rejection checks in `tests/integration/test_mcp.py`.
+- `gdrive_live_probe` (`tests/performance/gdrive_live_probe.cpp`, opt-in `EXCLUDE_FROM_ALL`, not a
+  CTest entry): live Google Drive API v3 acceptance probe reading Desktop OAuth client JSON and
+  refresh-token JSON paths from environment variables in memory and attempting to delete every
+  synthetic test file and folder it creates before exiting (if a step fails mid-run, check Google
+  Drive for any residual synthetic objects).
+
+### Catbox and Litterbox suites
+
+The Catbox and Litterbox destinations are tested in three layers, with no live-host probe: a test
+upload to Catbox could not be deleted.
+
+- `catbox_rules` (`tests/unit/test_catbox_rules.cpp`, unit, no network or files): default
+  settings, refusing any `apiUrl` but the service's own or a literal loopback fixture, expiry
+  duration, the userhash's form and `namedCredentials`, file names taken from links, quoted reply
+  text kept to one short line, and the file rules (`refusedTypes`, `doc*`, the `gif` limit) by
+  name and size.
+- `catbox_integration` (`tests/integration/test_catbox_integration.cpp`, integration, 180 s
+  timeout): the production `CatboxProvider` and `putgd-catbox-worker` against the scripted
+  loopback fixture `tests/fixtures/catbox_server.py`, which plays both services. The six tests
+  reject untrusted links, restrict production links to the real host, distinguish lost
+  replies from refusals, keep the userhash out of messages and links, refuse anonymous
+  fallback when a saved userhash is missing, and check that Test connection uploads nothing.
+- Settings GUI, catalog and MCP contracts: `catboxAndLitterboxFormsDiscloseAndKeepTheUserhashInside`
+  in `gui_settings_destinations` (`tests/gui/test_settings_destinations.cpp`),
+  the `settings-catbox`, `settings-catbox-userhash` and `settings-litterbox` captures in
+  `putgd-ui-catalog`, and MCP `drive_catbox_destination` schema
+  rejection checks in `tests/integration/test_mcp.py`.
+
+### Destination limit suites
+
+The per-file rules and the switch to another destination
+([storage providers](../design/storage-providers.md#per-file-rules)) are tested where each
+surface asks them:
+
+- `file_uploads` (`tests/unit/test_file_uploads.cpp`):
+  `destinationCheckNamesSizeLimitAndAlternatives` (a refused type, a file over the limit, a lower
+  limit for one type, and the alternatives as encryption and private sharing allow) and
+  `refusalsNameADestinationThatTakesTheFile` (`upload.files` and a capture's artifact-store check
+  name the destination that takes the file, in the message and `details.alternatives`).
+- `recording_service_integration` (`tests/integration/test_recording_service.cpp`):
+  `anExportOverTheLimitIsKeptAndGoesToAnotherDestination` (the exact export refused, kept and sent
+  to another destination without a second export, with the operation, route and History moved)
+  and `anotherDestinationThatCantTakeTheUploadIsRefused`.
+- `gui_review_window_actions` (`tests/gui/test_review_window_actions.cpp`):
+  `overLimitClipIsSaidBeforeUploadWithADestinationThatTakesIt` (an estimate warns, an exact size
+  keeps Upload off, the switcher offers only destinations that take the clip).
+- `gui_editor_window` (`tests/gui/test_editor_window.cpp`):
+  `overLimitImageOffersADestinationThatTakesIt`.
+- `encrypted_uploads_integration` (`tests/integration/test_encrypted_uploads.cpp`), encrypted
+  uploads judged by their page and data file (#2405): `encryptedPageOverTheLimitIsRefusedBeforeEncrypting`,
+  `encryptedDataFileOverTheLimitIsRefusedBeforeEncrypting`, `encryptedPageOfARefusedTypeIsRefusedBeforeEncrypting`,
+  `encryptedUploadAtTheBoundGoesOut`, `alternativesForASplitUploadMustServeIt` and
+  `imageOnlyHostTakesTheImageNotItsPage`; and Retry (#2406): `retryChecksTheDestinationsFileRulesFirst`,
+  `retryThatWouldEncryptIsCheckedFirst`, `retryChecksAnEncryptedPageByItsSize`,
+  `retryOfAnUnknownOutcomeReconcilesAndSendsNothingRefused`,
+  `refusedResendOfAnUnknownServerNamedUploadStaysUnknown` and
+  `retryOfASplitUploadReconcilesItsDataFileFirst`.
+- `file_uploads`: `encryptedChecksFollowWhatIsKnownAboutTheSize` (unknown sizes and a folder's
+  upper bound). `editor_job_integration` (`tests/integration/test_editor_job.cpp`):
+  `encryptedEditIsCheckedByItsPage`, `uploadInsteadFollowsTheEncryptToggle` and
+  `encryptToggleSaysARefusalAgain`.
+- `pages_integration` (`tests/integration/test_pages.cpp`): `albumPageMeetsTheDestinationsRules`
+  (a built album page over the limit isn't sent, and its Retry is refused naming no alternative).
+- `sensitive_check_integration` (`tests/integration/test_sensitive_check.cpp`), the editor that
+  **Open in editor** opens (#2407): `openInEditorOffersOtherDestinations`,
+  `openInEditorChoiceForAFileManagerUpload` and `openInEditorChecksAnEncryptedPage`.
+- `native_tray_integration` (`tests/integration/test_native_tray.cpp`): **Make an album** and
+  **Album from images…** turned off when no destination can show an album, and on for an
+  unfinished album.
+- MCP `choose_editor_destination`, `upload_recording` `profile_id` and `drive_recording_review`
+  `destination` in `tests/integration/test_mcp.py`.
+- The catalog captures `43-review-upload-limit` and `43a-review-upload-limit-light` (a clip over
+  its destination's limit with a destination that takes it, dark and light), and
+  `43b-review-upload-limit-none` and `43c-review-upload-limit-none-light` (an exact export refused
+  with nowhere else to go, Upload off).
+
 ## Scrolling capture suites
 
 A wrong stitch looks like a valid image, and the feature sends input to a live desktop, so
@@ -364,8 +523,8 @@ design is in [scrolling capture](../design/scroll-capture.md).
   busy host (#2099). Those are the loop for a loop fallback, and the source's grab and copy threads
   for a source fallback:
   - each of them used less CPU a frame than a 60 fps interval. The loop gets twice that in
-    unoptimized code (the dev preset); the grab and copy threads run GStreamer's optimized code and
-    take under 1 ms a frame in any build;
+    unoptimized code (the dev preset). The grab and copy threads run GStreamer's optimized code
+    and get one 60 fps interval in any build;
   - when the loop caused the fallback, its CPU time plus its wait for a CPU, per frame it took, is at
     least 60% of a 60 fps interval;
   - one of them waited for a CPU for at least a tenth of the time. The waits come from the kernel's

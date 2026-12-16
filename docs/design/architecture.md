@@ -9,8 +9,9 @@ and the behavioral contracts shared by GUI, hotkeys and agent clients.
 
 `putgd` owns `SettingsService`, `ProviderRegistry`, the native `SourceAdapter`,
 `OperationService`, `HistoryService`, `RecordingService`, `SetupService`,
-`UpdateService`, the tray and the private `LocalServer` command endpoint.
-The production registry contains S3, Backblaze B2 and Proton Drive. Shared core,
+`UpdateService`, `OcrModelService`, the tray and the private `LocalServer` command endpoint.
+The production registry contains Amazon S3, Backblaze B2, Cloudflare R2, Google Cloud
+Storage, Nextcloud, WebDAV, SFTP, custom HTTP uploaders and Proton Drive. Shared core,
 GUI, history and platform contracts are provider-neutral; AWS headers stay under
 `src/storage/s3/`.
 
@@ -51,9 +52,9 @@ Missing required selector-cleanup proof fails closed. See the
 A live selection starts ahead of the operation's two journal saves on every
 route, and returns geometry only. On KDE the region helper runs from a
 `prepare`/`begin` ticket, as `putgd-capture` does on X11. On GNOME the resident
-calls the Shell bridge's `Preview` when `Hello` advertises `previewVersion`, and
-`Acquire` takes up that geometry; an extension loaded before `Preview` existed
-selects through `Acquire` with no logout. Screenshot first keeps its order on all
+calls the Shell bridge's `Preview` before `Acquire` takes up that geometry.
+Both modes need [extension 25 or later](../desktops/gnome.md), capture protocol 2
+and preview protocol 1. Screenshot first keeps its order on all
 of them. Pixels wait for both checkpoints in every case.
 
 On Cinnamon/X11 the crosshair shows at the key press, from the resident, before
@@ -69,6 +70,23 @@ operation, and the focused window receives the key as well, since the keyboard i
 not held. A right-click is applied when the helper arrives. A second press of the
 hotkey is ignored. A failed or cancelled helper releases the hold, and it never
 outlasts `crosshairHoldMs` (5 s).
+
+On KDE Wayland the resident shows the crosshair at the key press too, before
+`putgd-region` has loaded, for the hotkeys that open a live selection: region, Edit &
+upload, Copy text and Copy image (not screenshot first). It maps a transparent overlay
+surface on every output from its own Wayland connection and sets the crosshair cursor
+shape on it (`wp_cursor_shape_manager_v1`; without it the selector alone shows the crosshair).
+With `wp_viewporter` the surface is one pixel stretched over the output; without it, an
+output-sized transparent buffer. A drag begun on it reaches the selector with its real
+coordinates, as on Hyprland; the surface keeps that drag and goes away at its release.
+A right-click on it, with no drag under way, cancels the selection. It takes no keyboard, so until the selector
+takes the keyboard, Escape goes to the focused window and cancels nothing. With no
+drag, once the pointer has left it for another surface for 100 ms, as when the
+selector maps above it, the surface goes away (a leave followed by an enter on another
+output's surface is the pointer crossing outputs), so the selector's closing frame and
+the capture are unchanged. The same press starts `putgd-region` before the operation is
+accepted; the selection takes that process over and only then sends its bootstrap. If
+the press opens no selector (refused, or a countdown first), both stop at once.
 
 `UiProcessController` starts one matching `putgd-ui` window helper on demand.
 `UiApplicationController` owns the main History/Destinations/Settings window and
@@ -134,6 +152,17 @@ text and arbitrary-file payloads share the artifact/archive/upload pipeline.
 File-manager selections enter through `uploadFiles`; folder handling is described
 in [file-manager upload](file-manager-upload.md).
 
+A destination's own file rules (a size limit, refused or accepted types, a lower limit for some
+types) are checked by one shared rule, `ProviderCapabilities::fileProblem`, before anything is
+copied or sent: by `uploadFiles` for each file, by the artifact store for every file of an
+upload route and again for the stored file by its upload name, and by the recording review and
+the editor before Upload, and on every Retry before any new bytes go out. An encrypted upload is
+checked by what it sends, its page and any data file beside it (`FileUploads::fileProblem`),
+before it is encrypted and again by exact size after. A refusal before an upload starts, a Retry's up-front one included, names the other saved destinations that would take the file
+(`FileUploads::eligibleDestinations`; an album's names none; a refusal just before bytes go out names none), and the review and the editor can move a capture that
+isn't admitted yet to one of them
+([storage providers](storage-providers.md#per-file-rules)).
+
 The operation journal and per-item history commit in one SQLite transaction.
 If History refuses any write an operation makes (a full disk, an I/O error), its row
 may stay stale for the rest of the session; that is a known limit. A later write that
@@ -162,11 +191,25 @@ separately. Core and history never reconstruct an object from its URL or route
 an old receipt through an edited profile. Validation performs no network or
 credential-unlock work. See [provider contract](storage-providers.md).
 
-S3 is lazy: on Linux, each driver call starts `putgd-s3-worker`; the resident
+S3 is lazy: on Linux, a driver call starts `putgd-s3-worker`; the resident
 does not load AWS libraries. The worker loads the private module from the exact
 build/install path, checks its ABI/build/transport identity, and owns SDK
 initialization, clients, requests and shutdown on its SDK thread. Module code
 stays pinned for that process lifetime; normal worker exit releases its mappings.
+While any upload operation runs (each holds `StorageProvider::openSession`),
+every S3 call keeps its lane's worker afterwards in place of letting it exit,
+whatever the call (a deletion or Test connection made meanwhile too). A lane's
+next call, such as an upload's name check, the upload and what follows, then uses
+that process and can reuse its S3 client and open connections (#2388). After a
+kept call the worker answers `idle` in place of exiting, and its result counts only
+once it has. After the last operation's session ends, each lane's worker is shut
+down as soon as that lane has no request waiting; a request already waiting on the
+lane uses it once more, then it exits. A kept worker that ended while idle, sent an unexpected protocol
+message while idle, was asked to cancel or returned a result that doesn't decode is
+not used again. When a call made while an upload operation runs fails on a reused
+worker before the worker acknowledged it, and the call was neither cancelled nor
+stopped by Quit, nothing of it reached S3, so it runs once more on a new worker. With no upload operation running and no
+kept worker left, each call starts its own worker.
 Dispatch lanes and admission are bounded. SDK automatic retries are disabled,
 except for a request whose connection was never set up (no reply, and libcurl's
 "couldn't connect" or a failed TLS handshake) that is safe to send again: a read,
@@ -176,48 +219,101 @@ It is sent up to twice more (#2051). Uploads and parts get no SDK resend; the ad
 reconciles its own bounded attempts. A crashed, timed-out or abnormal
 worker never authorizes blind replay of a possible mutation. See [S3](../user/s3.md).
 
-`putgd-b2-worker` performs B2 HTTP in a fresh process per request, and
-`putgd-http-worker` the one request of a custom HTTP uploader, `putgd-webdav-worker`
-the one request of a Nextcloud or WebDAV destination (#1872), and `putgd-sftp-worker`
+`putgd-b2-worker` performs B2 HTTP, `putgd-gcs-worker` performs Google Cloud
+Storage JSON API and OpenSSL V4/JWT signing work (#2339), `putgd-dropbox-worker`
+performs Dropbox API v2 and public-client OAuth2 PKCE work (#2359),
+`putgd-gdrive-worker` performs Google Drive API v3 and RFC 8252 OAuth2 PKCE work
+(#2346), and `putgd-webdav-worker` performs Nextcloud and WebDAV HTTP (#1872).
+While an upload operation runs (`StorageProvider::openSession`), each of these
+five providers keeps its worker process (`--session`) and persistent
+`QNetworkAccessManager` (`NoCookies`) warm in a bounded destination- and
+credential-scoped pool (`worker::SessionPool`) across the operation's name check,
+upload and follow-up calls, reusing open connections (and, in `putgd-gcs-worker`,
+an account-scoped in-memory OAuth2 access token cleansed on clear and exit) (#2397).
+Bootstrap verifies the build manifest and a per-process nonce; each kept call
+requires an `activated` acknowledgement before execution and counts only once the
+worker reports `idle` while still alive. A call that a reused worker never
+acknowledged runs once more on a fresh worker if neither cancelled nor stopped by
+Quit. Workers asked to cancel, returning an uncertain failure, or failing a
+protocol check are not re-parked; Dropbox and Google Drive evict matching idle
+workers (and prevent pre-eviction in-flight workers from parking back) on sign-out
+and live-session clearing, Nextcloud and WebDAV do the same on sign-out, and B2
+and GCS bind each pooled worker to the active credential identity so a credential
+change retires mismatched idle workers while any kept worker exits when the
+operation's last session ends. Ending the operation's last session synchronously
+shuts down and reaps its idle workers. Calls outside an upload operation (and setup,
+sign-in/sign-out, folder creation, and Test connection) run one-shot (`--stdio`).
+`putgd-catbox-worker` performs the one request of a Catbox or Litterbox
+destination, `putgd-imgur-worker` drives the user's installed browser through
+imgur.com's upload page for the one request of an Imgur destination (the browser
+runs in its own process group, killed with the request;
+[storage providers](storage-providers.md#imgur)), `putgd-http-worker` performs
+the one request of a custom HTTP uploader, and `putgd-sftp-worker`
 runs the user's own `ssh` and keeps that connection for a destination's requests
 (see [storage providers](storage-providers.md#sftp)). Proton uses the
 privately packaged `putgd-proton-runtime`, with account operations serialized by
 the provider. One runtime process serves an operation's name check, upload and
 link (`StorageProvider::openSession`, held with the destination lease on the
-operation's thread); other Proton requests start one each. That process starts
+operation's thread); other Proton requests start one each, or take a kept one
+(History). That process starts
 when the action is invoked (`StorageProvider::anticipate`) and is handed to the
 operation's thread, which is why it is not a QProcess. An operation invoked
 while another's session has the account takes over that session's process when
-it ends. The runtime sends its API requests on one HTTP/2 connection it chose
+it ends; with none waiting, the process is kept for the next action for 90
+seconds and then ends ([memory strategy](memory-strategy.md)). The runtime sends its API requests on one HTTP/2 connection it chose
 as the fastest of several, and falls back to its ordinary client whenever that
 connection is unavailable or fails; an upload request tells it whether a link
 follows (`UploadRequest::linkFollows`) and which storage host the account last
 used, both only to save time. The provider checks
 the runtime's hash once per file, in the background after start when a Proton
 destination is configured. Their distinct collision, version and sharing semantics remain
-behind the common receipt contract. See [B2](../user/b2.md), [SFTP](../user/sftp.md) and [Proton](../user/proton-drive.md).
+behind the common receipt contract. See [B2](../user/b2.md), [GCS](../user/gcs.md), [Dropbox](../user/dropbox.md), [Google Drive](../user/google-drive.md), [Catbox and Litterbox](../user/catbox.md), [Imgur](../user/imgur.md), [SFTP](../user/sftp.md) and [Proton](../user/proton-drive.md).
 
 `SetupService` owns explicit credential storage/unlock and destination/account
 setup. Configuration and journals contain references, never secret inputs.
-S3/B2 use `CredentialStore`; Proton account and share-password storage uses its
+S3, Cloudflare R2, Backblaze B2, Google Cloud Storage, Dropbox, Google Drive, Nextcloud, WebDAV, SFTP,
+Catbox (its optional userhash) and custom HTTP uploaders use `CredentialStore`; Proton account and share-password storage uses its
 helper's secret-service namespace. Startup can read saved credentials; uploads
 do not initiate unlock. `UpdateService` delegates checks and AppImage installation
-to short-lived `putgd-cli` children, keeping TLS out of the idle resident.
+to short-lived `putgd-cli` children, and `OcrModelService` delegates explicit on-demand
+PaddleOCR model downloads (`--download-ocr-model`) to short-lived `putgd-cli` children and
+ONNX Runtime probing (`--ort-probe`) to `putgd-ocr`, keeping TLS, QtNetwork and ONNX
+Runtime out of the idle resident.
 
 ## Clipboard result policy
 
 Upload copying follows issue #32. `preferences.uploadClipboardBehavior` defaults
 to `each_link`, including legacy configurations. A confirmed link becomes eligible
-after its durable item checkpoint. With `each_link`, each operation's links are
-copied as they become ready, except that one operation with several files (a
-folder uploaded file by file, several files chosen in one action) copies its links
-once, in file order, when it finishes (#2127). That uses a group of one, like
-`list`'s, so links are re-read at dispatch. With `list`, such an operation is
-simply one member of the group below and can share its list with other
-overlapping uploads. A separate sharing step, as on Proton, must settle before
-that file's link counts as ready (#478). The operation's `copy` record holds how
-many links it was to copy, how many the clipboard commits held, and whether they
-were encrypted; the notice counts from it.
+after its durable item checkpoint. With `each_link`, every link is copied on its
+own as it becomes ready, in the order the files finish, also when one operation has
+several files (a folder uploaded file by file, several files chosen in one action):
+the clipboard ends with the last link to finish, and a clipboard manager can keep
+each one (#2289, which replaced #2127's one-list copy for such an operation). Each copy
+re-reads its item at dispatch. With `list`, an operation is one member of the group
+below and its links share one list, in file order, with other overlapping uploads
+(#2127). A separate sharing step, as on Proton, makes the link after the transfer;
+the link counts as ready only then (#478). The operation's `copy` record holds how
+many links it was to copy, how many the clipboard commits held, whether they were
+encrypted, and `separately` when several were copied one at a time; the notice
+counts from it. When a later copy is refused or fails after earlier ones landed
+(`copyStatus` `partial`), the notice says how many of the links were copied.
+
+Each link is written in the operation's `preferences.linkFormat` snapshot (#2180)
+by one formatter, `src/core/LinkFormat.cpp`, from the durable item read at dispatch:
+the bare link, Markdown or HTML. The image form needs an image type browsers draw
+(by the recorded MIME type) and a destination whose link serves the file's bytes (a
+WebDAV link only when it isn't the file's own WebDAV address, the receipt's
+`objectReference.target`), or a custom uploader link whose path ends in an image extension; nothing fetches the link; encrypted links, share pages,
+videos and other files get the named-link form, and an encrypted link is named
+`Encrypted file`. File names are escaped and flattened to one line, a Markdown
+destination with spaces, parentheses or a backslash goes in `<…>` with each backslash
+doubled, and an `&` that starts a
+character reference is escaped, so the rendered link is the recorded one. The
+operation's `copy` record keeps a non-default `format`. The desktop completion notice
+(`TrayController::completionMessage`) names it, also after Copy result, which records
+its own `copy` and emits `resultReady`; History's own status line after Copy result
+says only "Copied to clipboard". History's Copy link stays the bare link; Copy as Markdown and the
+session methods' `format` choose per copy.
 
 `list` groups overlapping operations with the same saved mode, explicit-copy
 epoch and expected clipboard revision. It copies available links in invocation
@@ -241,13 +337,21 @@ retain encoded image bytes and bounded incremental transfers until release.
 ## History and destructive actions
 
 History uses indexed SQLite filters and bounded LIMIT/OFFSET pages of 1–200
-records. It does not fetch remote content. Private image/video previews have a
-256-pixel edge and an independently evictable cache; missing previews can be
-regenerated from verified retained bytes. SQL connections belong to their worker
+records. Browsing never fetches remote content. By default, 256 px thumbnails
+and video posters stay in `previews/` for the lifetime of their History entry.
+High adds image previews up to 1,280 px in `previews/detail/`. The rolling
+`retention.previewCacheBytes` limit covers these and, when
+`retention.keepHistoryThumbnails` is false, thumbnails and posters too.
+Zero disables writes. Otherwise `retention.unlimitedPreviews` lifts the limit
+while preserving the disk reserve. Recovery checks local originals first.
+Only explicit `history.previews` recovery with `allowRemote: true` can download
+an image from WebDAV or Nextcloud. Recovery verifies its size and SHA-256.
+
+SQL connections belong to their worker
 threads. Schema upgrades are transactional; invalid legacy data preserves the
 previous schema and records.
 
-Clearing history neither contacts providers nor removes files. It preserves
+Clearing History removes associated previews and leaves local originals and remote objects alone. It preserves
 pending remote-management identities and uses tombstones so later status writes
 cannot resurrect cleared rows. Remote-management fields remain independent of
 upload, local-save and copy-status updates. Default diagnostics packages exclude

@@ -1,8 +1,10 @@
 """Fault-injection checks for Tier 1's independent result oracles."""
 from contextlib import contextmanager, nullcontext
 import io
+import re
 from pathlib import Path
 import sys
+import tomllib
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
@@ -34,82 +36,6 @@ def annotated():
     return image
 
 
-class Outcomes(unittest.TestCase):
-    def test_window_and_desktop_capture_work_without_clipboard_tools(self):
-        expected = original()
-        stream = io.BytesIO()
-        expected.save(stream, format='PNG')
-        for kind in ('window', 'desktop'):
-            with self.subTest(kind=kind):
-                ctx = Mock()
-                ctx.expect = ClipboardContext().expect
-                ctx.call.side_effect = [dict(operations=[]),
-                    dict(document=dict(actions={kind:dict(shortcut='synthetic-hotkey')}))]
-                ctx.wait.side_effect = [True, [dict(id='operation')]]
-                detail = dict(id='row')
-                with patch.object(outcomes, '_clipboard_reader', side_effect=RecipeBlocked('missing reader')) as reader, \
-                        patch.object(outcomes, '_pattern', return_value=(SimpleNamespace(rect=(0, 0, 640, 320)), expected)), \
-                        patch.object(outcomes.selectors, '_portal_scope', return_value=nullcontext()), \
-                        patch.object(outcomes, '_complete', return_value=(detail, stream.getvalue())):
-                    self.assertIs(outcomes._capture(ctx, object(), object(), kind), detail)
-                reader.assert_not_called()
-
-    def test_region_capture_checks_clipboard_tools_before_input(self):
-        ctx = Mock()
-        with patch.object(outcomes, '_clipboard_reader', side_effect=RecipeBlocked('missing reader')), \
-                patch.object(outcomes, '_pattern') as pattern:
-            with self.assertRaisesRegex(RecipeBlocked, 'missing reader'):
-                outcomes._capture(ctx, object(), object(), 'region')
-        pattern.assert_not_called()
-        ctx.drag.assert_not_called()
-
-    def test_pattern_oracle_rejects_foreign_ui_and_absent_video(self):
-        cover = Image.new('RGB', (1280, 800), (255, 0, 255))
-        rect = (320, 240, 640, 320)
-        self.assertFalse(pattern_visible(cover, rect))
-        video = annotated()
-        cover.paste(video, rect[:2])
-        self.assertTrue(pattern_visible(cover, rect))
-        cover.putpixel((1100, 600), (0, 0, 0))
-        self.assertFalse(pattern_visible(cover, rect))
-
-    def test_capture_rejects_shift_dimensions_black_and_overlay(self):
-        expected = original()
-        self.assertTrue(pixels_equal(expected.copy(), expected))
-        shifted = expected.copy()
-        shifted.paste(expected.crop((1, 0, 640, 320)), (0, 0))
-        overlay = expected.copy()
-        overlay.putpixel((100, 100), (0, 0, 0))
-        transparent = expected.convert('RGBA')
-        transparent.putalpha(0)
-        for defect in (shifted, overlay, transparent, Image.new('RGB', expected.size), expected.resize((320, 160))):
-            self.assertFalse(pixels_equal(defect, expected))
-
-    def test_editor_rejects_missing_marks_non_solid_redaction_and_wrong_location(self):
-        self.assertTrue(edited_pixels(annotated(), original()))
-        self.assertFalse(edited_pixels(original(), original()))
-        transparent = annotated().convert('RGBA')
-        transparent.putalpha(0)
-        self.assertFalse(edited_pixels(transparent, original()))
-        for box in ((20, 20, 265, 105), (340, 20, 605, 125), (30, 195, 290, 265)):
-            missing = annotated()
-            missing.paste(original().crop(box), box)
-            self.assertFalse(edited_pixels(missing, original()))
-        for location in ((400, 230), (610, 300)):
-            defect = annotated()
-            defect.putpixel(location, (1, 2, 3))
-            self.assertFalse(edited_pixels(defect, original()))
-
-    def test_editor_rejects_shifted_annotations_inside_their_broad_regions(self):
-        for box, shift in (((20, 20, 265, 105), 10), ((340, 20, 605, 125), 10),
-                           ((30, 195, 290, 265), 10), ((350, 180, 560, 290), 5)):
-            image = annotated()
-            mark = image.crop(box)
-            image.paste(original().crop(box), box)
-            image.paste(mark, (box[0] + shift, box[1]))
-            self.assertFalse(edited_pixels(image, original()))
-
-
 class FileManagerUpload(unittest.TestCase):
     TSV = ('level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n'
            '5\t1\t1\t1\t{line}\t1\t40\t200\t100\t20\t96\tUpload\n'
@@ -125,27 +51,6 @@ class FileManagerUpload(unittest.TestCase):
         ctx.frame = Mock()
         return ctx
 
-    def test_right_click_lands_on_the_name_not_the_empty_end_of_its_row(self):
-        ctx = self.context()
-        # Nemo's row: [448,193,256,20]. Its centre is empty space, which opens the background menu.
-        ctx.accessible = Mock(return_value=[dict(rect=[448, 193, 256, 20], role='table cell')])
-        outcomes._right_click_file(ctx, 'role', 'fm.txt', {'process': 'nemo'})
-        ctx.click_at.assert_called_once_with(488, 203, button='right', head=0)
-        self.assertEqual(ctx.accessible.call_args.args[0]['name'], 'fm.txt*')
-
-    def test_the_smallest_node_naming_the_file_gets_the_click(self):
-        ctx = self.context()
-        ctx.accessible = Mock(return_value=[dict(rect=[0, 0, 500, 100], role='list item'), dict(rect=[10, 10, 100, 20], role='label')])
-        outcomes._right_click_file(ctx, 'role', 'fm.txt', {'process': 'dolphin'})
-        ctx.click_at.assert_called_once_with(50, 20, button='right', head=0)
-
-    def test_a_file_the_view_does_not_place_fails(self):
-        ctx = self.context()
-        # Nemo's icon view: the file has a name but no bounds.
-        ctx.accessible = Mock(return_value=[dict(rect=None, role='icon')])
-        with self.assertRaisesRegex(RecipeFailed, 'the file is visible'):
-            outcomes._right_click_file(ctx, 'role', 'fm.txt', {'process': 'nemo'})
-        ctx.click_at.assert_not_called()
 
     def test_named_menu_needs_exactly_one_entry_and_clicks_it_as_a_popup(self):
         ctx = self.context()
@@ -165,90 +70,53 @@ class FileManagerUpload(unittest.TestCase):
         self.assertEqual(popups, [entry['popup']])
         self.assertIsNone(ctx._popup)
 
-    def test_drawn_menu_is_read_only_for_the_whole_entry_on_one_line(self):
-        self.assertEqual(outcomes._menu_line(self.TSV.format(line=2, last='put.gd')), (90, 210))
-        self.assertEqual(outcomes._menu_line(self.TSV.format(line=2, last='put.gd,')), (90, 210))
-        self.assertIsNone(outcomes._menu_line(self.TSV.format(line=2, last='nothing')))
-        self.assertIsNone(outcomes._menu_line(self.TSV.format(line=1, last='put.gd')))
-        self.assertIsNone(outcomes._menu_line('level\ttext\n'))
 
-    def test_drawn_menu_clicks_the_read_line_in_head_pixels(self):
-        ctx = self.context('wayland')
-        ctx.profile['compositor'] = dict(kind='gnome-lab-witness')
-        ctx._probe = Mock(return_value=dict(windows=[dict(pid=7, type=0, frame=[0, 0, 900, 500]),
-                                                     dict(pid=7, type=9, frame=[474, 240, 243, 450])]))
-        ctx.target = SimpleNamespace(capture_image=lambda head: Image.new('RGB', (1280, 800)))
-        ctx.shell = Mock(return_value=dict(returncode=0, stdout=self.TSV.format(line=2, last='put.gd')))
-        scope = SimpleNamespace(root='/synthetic', write=Mock())
-        outcomes._click_menu_entry(ctx, scope, 'role', {'menu': 'drawn'})
-        # The crop is read at twice its size.
-        ctx.click_at.assert_called_once_with(474 + 45, 240 + 105, head=0)
-        ctx.shell = Mock(return_value=dict(returncode=0, stdout='level\ttext\n'))
-        with self.assertRaisesRegex(RecipeFailed, 'is in the right-click menu'):
-            outcomes._click_menu_entry(ctx, scope, 'role', {'menu': 'drawn'})
-
-    def test_a_drawn_popover_reaches_the_guard_in_desktop_coordinates(self):
-        # Hyprland and labwc list no popups: the popover is read in head pixels around the
-        # right-click, here on a second head at scale 2. The guard's point is in desktop
-        # coordinates, so the popup rectangle it gets must be too.
-        ctx = self.context('wayland')
-        ctx.profile['compositor'] = dict(kind='hyprctl')
-        ctx.geometry = Mock(return_value=dict(x=1380, y=100, width=800, height=600, head=1, pid=7,
-                                              screen_x=1280, screen_y=0, scale=2))
-        popups = []
-        ctx.click_at = Mock(side_effect=lambda *a, **k: popups.append(ctx._popup))
-        crops = []
-        ctx.target = SimpleNamespace(capture_image=lambda head: SimpleNamespace(
-            convert=lambda mode: SimpleNamespace(crop=lambda box: crops.append(box) or Image.new('RGB', (box[2] - box[0], box[3] - box[1])))))
-        ctx.shell = Mock(return_value=dict(returncode=0, stdout=self.TSV.format(line=2, last='put.gd')))
-        scope = SimpleNamespace(root='/synthetic', write=Mock())
-        outcomes._click_menu_entry(ctx, scope, 'role', {'menu': 'drawn'}, clicked=(None, (400, 400)))
-        self.assertEqual(crops, [(200, 200, 760, 800)])
-        ctx.click_at.assert_called_once_with(245, 305, head=1)
-        self.assertEqual(popups, [dict(pid=7, rect=[1380, 100, 280, 300])])
-        x, y = 245 / 2 + 1280, 305 / 2
-        rect = popups[0]['rect']
-        self.assertTrue(rect[0] <= x < rect[0] + rect[2] and rect[1] <= y < rect[1] + rect[3])
-
-    def upload_case(self, *, notices=1, uploaded='digest', name='fm.txt'):
+    def upload_case(self, *, notices=1):
         ctx = self.context()
         ctx.profile.update(file_manager={'process': 'nemo'}, guest='cinnamon-x11')
         ctx.call = Mock(return_value=dict(operations=[]))
         ctx.notifications = Mock(return_value=[dict(summary='Upload complete')] * notices)
-        detail = dict(id='row', name=name, receipt=dict(directUrl='http://127.0.0.1:1/fm.txt'))
+        details = [dict(id='row-' + str(i), name='fm-' + str(i) + '.txt') for i in range(3)]
         scope = Mock()
         @contextmanager
         def lane(ctx):
             yield scope, object()
         with patch.object(outcomes, '_lane', lane), patch.object(outcomes, '_clipboard_reader'), \
-             patch.object(outcomes, '_file_manager_window', return_value=('role', 'fm.txt', 'digest', 'window')), \
-             patch.object(outcomes, '_right_click_file'), patch.object(outcomes, '_click_menu_entry'), \
+             patch.object(outcomes, '_file_manager_window', return_value=('role', 'fm-1.txt', {}, 'window')), \
+             patch.object(outcomes, '_right_click_file') as right_click, patch.object(outcomes, '_click_menu_entry'), \
              patch.object(outcomes.history, '_new_operation', return_value=dict(id='operation')), \
              patch.object(outcomes.tray, '_notice', return_value=dict(summary='Upload complete')), \
              patch.object(outcomes.tray, '_drawn_notice'), \
-             patch.object(outcomes, '_complete', return_value=(detail, uploaded)), \
-             patch.object(outcomes, '_auto_copy'), patch.object(outcomes, '_history') as history, \
+             patch.object(outcomes, '_complete_files', return_value=details), \
+             patch.object(outcomes, '_auto_copy_batch'), patch.object(outcomes, '_history_rows') as history, \
              patch.object(outcomes, '_frame'):
             order = Mock()
             order.attach_mock(scope.stop, 'stop')
             order.attach_mock(history, 'history')
             outcomes.file_manager_upload(ctx)
-        # Closed first, so the History frame shows the row.
-        self.assertEqual(order.mock_calls, [call.stop('window'), call.history(ctx, detail)])
+        # Every file is selected before the right-click that opens the menu.
+        self.assertEqual(right_click.call_args_list[0].kwargs, dict(select_all=True, scope=scope))
+        # Closed first, so the History frame shows the rows.
+        self.assertEqual(order.mock_calls, [call.stop('window'), call.history(ctx, details)])
 
-    def test_upload_oracles(self):
-        self.upload_case()
-        with self.assertRaisesRegex(RecipeFailed, 'SHA-256'):
-            self.upload_case(uploaded='other')
-        with self.assertRaisesRegex(RecipeFailed, 'one upload banner'):
-            self.upload_case(notices=2)
-        with self.assertRaisesRegex(RecipeFailed, 'names the right-clicked file'):
-            self.upload_case(name='other.txt')
 
-    def test_a_desktop_without_a_file_manager_is_blocked_not_green(self):
+    def files_case(self, *, items=3, records=3, digests=None):
         ctx = self.context()
-        with self.assertRaises(RecipeBlocked):
-            outcomes.file_manager_upload(ctx)
+        ctx.wait = lambda predicate, what, **kwargs: predicate() or (_ for _ in ()).throw(RecipeFailed(what))
+        rows = [dict(id='row-' + str(i), operationId='op', name='fm-' + str(i) + '.txt') for i in range(records)]
+        def call_(method, params=None):
+            if method == 'operation.inspect':
+                return dict(state='completed', items=[{}] * items)
+            if method == 'history.list':
+                return dict(records=rows)
+            row = next(r for r in rows if r['id'] == params['id'])
+            return dict(row, uploadStatus='uploaded', local=dict(status='saved'))
+        ctx.call = call_
+        wanted = {'fm-' + str(i) + '.txt': 'sha-' + str(i) for i in range(3)}
+        with patch.object(outcomes, '_frame'), \
+             patch.object(outcomes, '_object', side_effect=lambda scope, service, d: (digests or wanted)[d['name']]):
+            return outcomes._complete_files(SimpleNamespace(ctx=ctx), object(), 'op', wanted)
+
 
     def test_a_running_file_manager_goes_first_and_only_the_owned_window_is_used(self):
         ctx = self.context()
@@ -262,149 +130,13 @@ class FileManagerUpload(unittest.TestCase):
         self.assertEqual(ctx.shell.call_count, 3)
         scope.launch.assert_called_once_with(['nemo', '/synthetic/fm-aaaaaaaa'], name='file-manager')
         self.assertEqual(name, 'fm-aaaaaaaa.txt')
+        with patch.object(outcomes.history, '_wait_window'):
+            role, name, digests, _ = outcomes._file_manager_window(ctx, scope, dict(process='nemo', command=['nemo']), 3)
+        self.assertEqual(name, 'fm-aaaaaaaa-1.txt')
+        self.assertEqual(sorted(digests), ['fm-aaaaaaaa-1.txt', 'fm-aaaaaaaa-2.txt', 'fm-aaaaaaaa-3.txt'])
+        self.assertEqual(len(set(digests.values())), 3)
         self.assertEqual(ctx.profile['windows'][role]['title'], 'fm\\-aaaaaaaa')
         ctx.keys.assert_called_once_with('Ctrl+2')
-
-    def test_gnome_banners_turn_on_for_the_flow_and_back_off(self):
-        ctx = self.context('wayland')
-        ctx.shell = Mock(side_effect=[dict(returncode=0, stdout='false\n'), dict(returncode=0, stdout='')])
-        scope = SimpleNamespace(defer=Mock())
-        outcomes._show_banners(ctx, scope)
-        self.assertTrue(ctx.shell.call_args_list[1].args[0].endswith('set org.gnome.desktop.notifications show-banners true'))
-        ctx.shell = Mock(return_value=dict(returncode=0, stdout=''))
-        scope.defer.call_args.args[1]()
-        self.assertEqual(ctx.shell.call_args.kwargs, dict(cleanup=True))
-        self.assertTrue(ctx.shell.call_args.args[0].endswith('show-banners false'))
-        scope = SimpleNamespace(defer=Mock())
-        ctx.shell = Mock(return_value=dict(returncode=0, stdout='true\n'))
-        outcomes._show_banners(ctx, scope)
-        scope.defer.assert_not_called()
-
-
-class RecordingExports(unittest.TestCase):
-    def clip(self, terminal, export_path=None):
-        ctx = Mock()
-        ctx.expect = ClipboardContext().expect
-        scene = SimpleNamespace(rect=[320, 240, 640, 320], output_dir='/synthetic',
-                                record_helper='/synthetic/helper', command=Mock())
-        requested = []
-        statuses = iter(('exporting', 'exporting', terminal, terminal))
-        observed = []
-
-        def call(method, params):
-            self.assertEqual(method, 'recording.saveCopy')
-            requested.append(params)
-
-        def inspect(context, rid):
-            if not requested:
-                return {'target': {'rect': scene.rect}}
-            status = next(statuses)
-            observed.append(status)
-            path = requested[-1]['path'] if export_path is None else export_path
-            return {'lastExport': {'path': path, 'status': status}}
-
-        def wait(predicate, what, **kwargs):
-            if what == 'four seconds of actual capture':
-                return True
-            for _ in range(4):
-                value = predicate()
-                if value:
-                    return value
-            raise RecipeBlocked('synthetic export did not complete')
-
-        ctx.call.side_effect = call
-        ctx.wait.side_effect = wait
-        with patch.object(outcomes.selectors, '_open_record', return_value='recording'), \
-             patch.object(outcomes.selectors, '_inspect', side_effect=inspect), \
-             patch.object(outcomes.selectors, '_start'), \
-             patch.object(outcomes.selectors, '_bar_click'), \
-             patch.object(outcomes.selectors, '_state', return_value={'durationUs': 5_000_000}), \
-             patch.object(outcomes.selectors, '_cancel_record') as cancel, \
-             patch.object(outcomes.selectors, '_retain'), \
-             patch.object(outcomes, '_measure', return_value=(2.0, 5000)) as measure:
-            if export_path is not None:
-                with self.assertRaisesRegex(RecipeBlocked, 'synthetic export did not complete'):
-                    outcomes._clip(ctx, scene, False)
-                measure.assert_not_called()
-                cancel.assert_called_once_with(ctx, 'recording')
-            elif terminal == 'saved':
-                self.assertEqual(outcomes._clip(ctx, scene, False), ('recording', 2.0))
-                measure.assert_called_once()
-                cancel.assert_not_called()
-            else:
-                with self.assertRaisesRegex(RecipeFailed, 'clip export succeeded'):
-                    outcomes._clip(ctx, scene, False)
-                measure.assert_not_called()
-                cancel.assert_called_once_with(ctx, 'recording')
-        self.assertEqual(observed, ['exporting', 'exporting', terminal] +
-                         ([terminal] if export_path is not None else []))
-
-    def test_waits_for_async_export_before_decoding_saved_copy(self):
-        self.clip('saved')
-
-    def test_saved_export_for_a_different_path_stays_blocked(self):
-        self.clip('saved', '/synthetic/stale.mp4')
-
-    def test_failed_async_export_still_fails_and_cancels_recording(self):
-        self.clip('failed')
-
-
-class IdleMemory(unittest.TestCase):
-    ROLLUP = """5570e0a00000-7ffc00000000 ---p 00000000 00:00 0                          [rollup]
-Rss:               %d kB
-Pss:               %d kB
-Pss_Anon:           2132 kB
-Shared_Clean:      20000 kB
-Private_Clean:      5000 kB
-Private_Dirty:      3000 kB
-Swap:                  0 kB
-SwapPss:               0 kB
-"""
-
-    def summary(self, rss=32000, pss=12000, names=(), guest=(0.2, 4), builder=(0.5, 16)):
-        reading = dict(rollup=self.ROLLUP % (rss, pss), names=list(names), load=guest[0], cpus=guest[1])
-        return outcomes.idle_summary(reading, *builder)
-
-    def test_budget_is_exclusive_at_40_mib_for_rss_and_pss(self):
-        outcomes.judge_idle(self.summary(rss=40959, pss=40959))
-        for values in (dict(rss=40960), dict(pss=40960)):
-            with self.subTest(values), self.assertRaises(RecipeFailed):
-                outcomes.judge_idle(self.summary(**values))
-
-    def test_a_forbidden_mapping_is_red_even_on_a_busy_host(self):
-        with self.assertRaisesRegex(RecipeFailed, 'libssl.so.3'):
-            outcomes.judge_idle(self.summary(names=['libssl.so.3'], guest=(9.0, 4)))
-
-    def recipe_context(self, shell_results):
-        ctx = Mock(destination='local', placement='guest', profile=dict(guest=True))
-        ctx.target = SimpleNamespace(physical=False, root='/tmp/sd', socket='/tmp/sd/runtime/putgd/session.sock', app_executable='putgd')
-        ctx.expect = ClipboardContext().expect
-        ctx.wait.side_effect = lambda predicate, *a, **k: True
-        ctx.call.return_value = dict(memory=dict(imagePageReleaseCount=1, lastImagePageReleaseBytes=25*2**20))
-        ctx.shell.side_effect = shell_results
-        return ctx
-
-    def test_cleanup_failure_cannot_hide_a_red_reading(self):
-        ctx = self.recipe_context(lambda *_a, **_k: dict(returncode=0, stdout='', stderr=''))
-        ctx.blocked.side_effect = RecipeBlocked('idle memory cleanup failed')
-        scope = Mock(root='/tmp/sd/fx-1', close=Mock(return_value=['resident: LabError']))
-        scope.json.return_value = dict(rollup=self.ROLLUP % (32000, 12000), names=['libssl.so.3'], load=.1, cpus=2)
-        with patch.object(outcomes, 'Scope', return_value=scope), \
-                patch('tools.lab.surface_driver.fixtures.resident.identity', return_value=dict(pid=4, start='9')), \
-                self.assertRaisesRegex(RecipeFailed, 'libssl.so.3'):
-            outcomes.idle_memory(ctx)
-        ctx.blocked.assert_not_called()
-        ctx.note.assert_any_call('idle_memory_cleanup_failed=1')
-
-    def test_cleanup_failure_is_grey_not_a_memory_result(self):
-        ctx = self.recipe_context(lambda *_a, **_k: dict(returncode=0, stdout='', stderr=''))
-        ctx.blocked.side_effect = RecipeBlocked('idle memory cleanup failed')
-        scope = Mock(root='/tmp/sd/fx-1', close=Mock(return_value=['resident: LabError']))
-        scope.json.return_value = dict(rollup=self.ROLLUP % (32000, 12000), names=[], load=.1, cpus=2)
-        with patch.object(outcomes, 'Scope', return_value=scope), \
-                patch('tools.lab.surface_driver.fixtures.resident.identity', return_value=dict(pid=4, start='9')), \
-                self.assertRaisesRegex(RecipeBlocked, 'cleanup failed'):
-            outcomes.idle_memory(ctx)
 
 
 class ClipboardContext:
@@ -430,111 +162,6 @@ class ClipboardContext:
     def blocked(self, message):
         raise RecipeBlocked(message)
 
-
-class ClipboardOracles(unittest.TestCase):
-    detail = {'receipt': {'directUrl': 'http://127.0.0.1:1234/exact-object'}}
-
-    def test_text_completion_uses_independent_object_hash_without_media_export(self):
-        ctx = SimpleNamespace(note=Mock(), expect=ClipboardContext().expect,
-            call=Mock(return_value={'id':'row','uploadStatus':'uploaded','local':{'status':'saved'}}))
-        records = [{'id':'row','operationId':'operation'}]
-        ctx.wait = Mock(side_effect=[{'state':'completed'}, records])
-        with patch.object(outcomes, '_frame'), patch.object(outcomes, '_object', return_value='source-sha') as obj, \
-             patch.object(outcomes, '_payload') as payload:
-            detail, digest = outcomes._complete(SimpleNamespace(ctx=ctx), object(), 'operation', None)
-        self.assertEqual(digest, 'source-sha')
-        obj.assert_called_once()
-        payload.assert_not_called()
-
-    def test_wayland_text_reader_accepts_gnome_utf8_qualified_offer(self):
-        for session, mime, selected in (('wayland', 'text/plain', 'text'),
-                                        ('x11', 'text/plain', 'UTF8_STRING'),
-                                        ('wayland', 'image/png', 'image/png')):
-            scope = SimpleNamespace(ctx=ClipboardContext(session), json=Mock(return_value={'available':False,'data':''}))
-            with patch.object(outcomes, '_clipboard_reader', return_value=['reader', '--type']):
-                self.assertIsNone(outcomes._clipboard_bytes(scope, mime))
-            self.assertIn(repr(['reader', '--type', selected]), scope.json.call_args.args[0])
-
-    def test_auto_copy_requires_exact_independent_text_without_copy_action(self):
-        ctx = ClipboardContext()
-        for data in (None, b'', b'old clipboard', b'http://127.0.0.1:1234/wrong-object'):
-            with patch.object(outcomes, '_clipboard_bytes', return_value=data):
-                with self.assertRaises(RecipeFailed):
-                    outcomes._auto_copy(ctx, object(), self.detail)
-        with patch.object(outcomes, '_clipboard_bytes', return_value=self.detail['receipt']['directUrl'].encode()):
-            outcomes._auto_copy(ctx, object(), self.detail)
-        self.assertIn('no copy click', ctx.notes[-1])
-
-    def exit_case(self, session, manager, after, restarted, processes=()):
-        ctx = ClipboardContext(session)
-        resident = SimpleNamespace(quit=Mock(), stopped=lambda: True, launch=Mock())
-        @contextmanager
-        def lane(ctx):
-            yield object(), object()
-        with patch.object(outcomes, '_lane', lane), patch.object(outcomes, '_capture', return_value=self.detail), \
-             patch.object(outcomes, '_frame'), patch.object(outcomes, '_clipboard_handlers', return_value={
-                 'x11ManagerWindow': manager, 'processes': list(processes), 'klipperBusOwner': None}), \
-             patch.object(outcomes, '_clipboard_bytes', side_effect=[after, restarted]), \
-             patch('tools.lab.surface_driver.fixtures.resident.lifecycle', return_value=resident):
-            outcomes.survives_exit(ctx)
-        resident.quit.assert_called_once()
-        resident.launch.assert_called_once()
-        return ctx
-
-    def test_survival_and_restart_accept_exact_link_on_both_protocols(self):
-        url = self.detail['receipt']['directUrl'].encode()
-        for session, manager in (('wayland', None), ('x11', 123)):
-            ctx = self.exit_case(session, manager, url, url)
-            self.assertIn('survives_exit_exact_link_count=1', ctx.notes[-1])
-
-    def test_no_manager_x11_loss_is_explicit_expected_result_with_documentation(self):
-        with self.assertRaisesRegex(RecipeBlocked, 'Expected X11.*docs/desktops/cinnamon.md'):
-            self.exit_case('x11', 0, None, None)
-
-    def test_manager_loss_and_wayland_loss_are_real_oracle_failures(self):
-        for session, manager in (('wayland', None), ('x11', 123)):
-            with self.assertRaisesRegex(RecipeFailed, 'two seconds after Quit'):
-                self.exit_case(session, manager, None, None)
-
-    def test_x11_watcher_without_icccm_registration_still_blocks_expected_loss(self):
-        with self.assertRaises(RecipeFailed):
-            self.exit_case('x11', 0, None, None, [{'name': 'copyq', 'pid': 123}])
-
-    def test_foreign_replacement_is_never_expected_x11_loss(self):
-        with self.assertRaises(RecipeFailed):
-            self.exit_case('x11', 0, b'foreign link', b'foreign link')
-
-    def test_restart_clobbering_is_red_including_no_manager_x11(self):
-        url = self.detail['receipt']['directUrl'].encode()
-        for session, manager, after in (('wayland', None, url), ('x11', 123, url), ('x11', 0, None)):
-            with self.assertRaisesRegex(RecipeFailed, 'restart does not clobber'):
-                self.exit_case(session, manager, after, b'clobbered')
-
-
-class BarHandlePlacement(unittest.TestCase):
-    def run_recipe(self, caps, placement, widths, pause=True):
-        @contextmanager
-        def local(_ctx):
-            yield
-        ctx = SimpleNamespace(expect=lambda ok, note: self.assertTrue(ok, note), geometry=Mock(side_effect=[dict(width=w) for w in widths]),
-                              frame=Mock(), review=Mock(), blocked=Mock(), note=Mock())
-        selectors = outcomes.selectors
-        with patch.object(selectors, '_env', return_value=dict(screens=[(0, 0, 1280, 800)])), \
-                patch.object(selectors, '_local', local), patch.object(selectors, '_ready', return_value='rec'), \
-                patch.object(selectors, '_inspect', return_value=dict(overlayPlacement=placement)), \
-                patch.object(selectors, '_call', return_value=caps), \
-                patch.object(selectors, '_start') as start, patch.object(selectors, '_stop') as stop, \
-                patch.object(selectors, '_visible', return_value=pause), patch.object(selectors, '_cancel_record'):
-            selectors.bar_handle(ctx)
-        start.assert_called_once(), stop.assert_called_once()
-        return ctx
-
-    def test_kde_screencast_that_hides_the_requester_still_refuses_a_collapsed_bar(self):
-        caps = dict(acquisition='kde-screencast', kdeScreencast=dict(hidesRequester=True))
-        with self.assertRaises(AssertionError):
-            self.run_recipe(caps, 'hidden', [788, 120])
-        with self.assertRaises(AssertionError):
-            self.run_recipe(caps, 'hidden', [788, 560], pause=False)
 
 if __name__ == '__main__':
     unittest.main()

@@ -42,6 +42,11 @@ BUNDLED = ('bundled', 'bundled-distro', 'detected')
 CPES = {
     'tesseract': ('tesseract-ocr:tesseract_ocr', 'tesseract_project:tesseract'),
     'leptonica': ('leptonica:leptonica',),
+    'onnxruntime': ('microsoft:onnx_runtime',),
+    'protobuf': ('google:protobuf', 'google:protobuf-cpp'),
+    'flatbuffers': ('google:flatbuffers',),
+    'onnx': ('onnx:onnx', 'linuxfoundation:onnx'),
+    'abseil-cpp': ('abseil:common_libraries',),
     # No verified NVD product for ZXing-cpp or tessdata_fast; retain their
     # package identity and exact upstream commit rather than inventing a CPE.
     'qt': ('qt:qt',), 'ffmpeg': ('ffmpeg:ffmpeg',),
@@ -274,7 +279,10 @@ def appimage_scope_properties(root, item):
         # In particular libicutu (tool utilities) must not acquire this waiver.
         absent = absent and all(re.fullmatch(r'libicu(?:data|i18n|uc)\.so(?:\.[0-9]+)*', name)
                                 for name in names if name.startswith('libicu'))
-    return [('putgd:filesSha256', digest), ('putgd:toolsAbsent', str(absent).lower())]
+    properties = [('putgd:filesSha256', digest), ('putgd:toolsAbsent', str(absent).lower())]
+    if identifier == 'icu' and item.get('source', {}).get('patchSha256'):
+        properties.append(('putgd:patchSha256', item['source']['patchSha256']))
+    return properties
 
 
 def embedded_scope_properties(root, module, entry):
@@ -305,12 +313,16 @@ def appimage_components(root):
             continue
         if identifier.startswith('ubuntu:'):
             distribution = source['distribution'].lower().split()
+            properties = [('putgd:sourcePackage', source.get('sourcePackage', ''))]
+            if fix := source.get('backport'):
+                properties.extend([('putgd:backport', fix['advisory']), ('putgd:backportFile', fix['file']),
+                                   ('putgd:backportSha256', fix['sha256']), ('putgd:patchSha256', fix['patchSha256'])])
             found.append(component(item['name'], version, deb_purl(item['name'], version, distribution,
                                                                   source.get('sourcePackage'), source.get('sourceVersion')),
                                    'bundled-distro', license=item.get('license'),
-                                   properties=[('putgd:sourcePackage', source.get('sourcePackage', ''))]))
+                                   properties=properties))
             continue
-        if identifier in ('aws-sdk-cpp', 'proton-helper', 'qrcodegen'):
+        if identifier in ('aws-sdk-cpp', 'proton-helper', 'qrcodegen', 'onnxruntime'):
             continue  # Itemized below from their own locks.
         key = 'qt' if identifier.startswith('qt') and identifier != 'qtkeychain' else identifier
         name = 'zxing-cpp' if identifier == 'zxing' else identifier
@@ -326,15 +338,54 @@ def appimage_components(root):
         if key == 'qt':
             found += [entry for entry in (qt_embedded(identifier, embedded, embedded_scope_properties(root, item, embedded))
                                           for embedded in item.get('embedded', [])) if entry]
-    found += aws_components(json.loads((root / 'usr/share/putgd/dependency-lock.json').read_text()))
-    found += qr_components(json.loads((root / 'usr/share/putgd/dependency-lock.json').read_text()))
+    lock = json.loads((root / 'usr/share/putgd/dependency-lock.json').read_text())
+    found += aws_components(lock)
+    found += qr_components(lock)
+    found += paddle_components(root)
+    if any(item['id'] == 'onnxruntime' for item in inventory['components']):
+        found += ort_components(root, lock, require_manifest=False)
     found += proton_components(root / 'usr/libexec/putgd/proton/THIRD-PARTY-NOTICES.txt')
     return found
 
 
+def paddle_components(root):
+    notices = root / 'usr/share/doc/putgd/runtime-notices.txt'
+    if not (root / 'usr/share/doc/putgd/paddleocr-LICENSE').is_file():
+        return []
+    models = re.findall(r'PaddlePaddle/(PP-OCRv6_tiny_(?:det|rec)_onnx) @ ([a-f0-9]{40})', notices.read_text())
+    if len(models) != 2:
+        raise ValueError('Missing PaddleOCR source revisions')
+    return [component(name, revision, generic_purl(name, revision), 'bundled', license='Apache-2.0',
+                      repository='https://huggingface.co/PaddlePaddle/' + name, commit=revision,
+                      properties=[('putgd:embeddedIn', 'putgd-ocr')]) for name, revision in models]
+
+
+def ort_components(root, lock, *, require_manifest=True):
+    if require_manifest and not (root / 'usr/share/putgd/ort-runtime-manifest.json').is_file():
+        return []
+    pin = lock.get('onnxRuntime')
+    if pin is None:
+        return []
+    found = [component('onnxruntime', pin['release'], generic_purl('onnxruntime', pin['release']), 'bundled',
+                       cpes=cpes_for('onnxruntime', pin['release']), license='MIT',
+                       repository=pin['repository'].removesuffix('.git'), commit=pin['commit'])]
+    for embedded in pin.get('embedded', []):
+        name = embedded['name']
+        version = embedded['version']
+        found.append(component(name, version, generic_purl(name, version), 'bundled',
+                               cpes=cpes_for(name, version), license=embedded.get('license'),
+                               repository=(embedded.get('repository') or '').removesuffix('.git') or None,
+                               commit=embedded.get('commit'),
+                               properties=[('putgd:embeddedIn', 'onnxruntime')]))
+    return found
+
+
 def native_components(root):
-    found = aws_components(json.loads((root / 'usr/share/putgd/dependency-lock.json').read_text()))
-    found += qr_components(json.loads((root / 'usr/share/putgd/dependency-lock.json').read_text()))
+    lock = json.loads((root / 'usr/share/putgd/dependency-lock.json').read_text())
+    found = aws_components(lock)
+    found += qr_components(lock)
+    found += paddle_components(root)
+    found += ort_components(root, lock)
     found += proton_components(root / 'usr/libexec/putgd/proton/THIRD-PARTY-NOTICES.txt')
     return found
 

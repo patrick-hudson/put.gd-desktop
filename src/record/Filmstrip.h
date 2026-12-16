@@ -1,4 +1,5 @@
 #pragma once
+#include "HwDecode.h"
 #include "core/RecordingModel.h"
 #include <QImage>
 #include <QList>
@@ -56,6 +57,9 @@ public:
     // replaced before they finished.
     struct Stats { int decoded = 0, cached = 0, replaced = 0; };
     Stats stats() const;
+    // Active decoder diagnostic label (e.g. "h264/vaapi", "h264/software"), or empty before open.
+    QString decoder() const;
+    void setDecodeHooksForTest(const HwDecodeHooks& hooks);
 signals:
     // A tile is ready (decoded or from the cache). requestedUs is the time
     // from the request; keyframeUs the frame's own time.
@@ -79,6 +83,7 @@ private:
 // is rendered again without decoding. A frame is scaled straight to the
 // preview size and its covers painted at that size. Measured on m74 (seek and
 // decode, before direct scaling): 217 ms median, 328 ms p95 at 4K.
+struct FrameOverlays;
 class FrameSkimmer final : public QObject {
     Q_OBJECT
 public:
@@ -86,10 +91,13 @@ public:
     ~FrameSkimmer() override;
     // Opens (or opens again, after a failure) the clip on the worker.
     void open(const QString& clip, const QSize& canvas);
-    void request(qint64 timeUs, const RecordingEdit& edit, int maxEdge);
+    void request(qint64 timeUs, const FrameOverlays& edit, int maxEdge);
     void cancel();
     // The last open() failed; requests are then answered by frameFailed at once.
     bool failedToOpen() const;
+    // Active decoder diagnostic label (e.g. "h264/vaapi", "h264/software"), or empty before open.
+    QString decoder() const;
+    void setDecodeHooksForTest(const HwDecodeHooks& hooks);
 signals:
     // requestedUs is the request's time; frameUs the decoded frame's own time;
     // revision the request's edit revision. exact: the frame shown for that
@@ -98,8 +106,10 @@ signals:
     // the request's time).
     void frameReady(qint64 requestedUs, qint64 frameUs, const QImage& frame, quint64 revision, bool exact);
     // A request was not answered: the clip could not be opened or read, or no
-    // frame decoded at that time. message says which (previewFrame's wording).
-    void frameFailed(qint64 requestedUs, const QString& message);
+    // frame decoded at that time. reason says which as code reads it, as previewFrame's
+    // details.reason does: "unreadable", "no_video", "no_frame", or empty for another
+    // failure; message is only for the debug log.
+    void frameFailed(qint64 requestedUs, const QString& message, const QString& reason);
     void failed(const QString& message);
 private:
     struct Private;

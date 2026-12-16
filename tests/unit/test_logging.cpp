@@ -339,6 +339,34 @@ private slots:
   PUTGD_TRY_VERIFY(!settings.snapshot().debugLogging);
   PUTGD_TRY_VERIFY(!QFile::exists(dir.filePath("debug-logging.json")));
  }
+ // #2466: a destination rule's refusal isn't a failure. A refused hotkey or tray operation, and a refused request,
+ // leave no Error log entry; a real failure on the same operation (its local copy) still does.
+ void ruleRefusalsStayOutOfTheErrorLog() {
+  QTemporaryDir dir;logging::open(dir.filePath("logs"));
+  ProviderRegistry registry;registry.add("opaque",std::make_shared<DeniedProvider>());
+  SettingsService settings(dir.filePath("config.json"),[&registry](const auto& id,const auto& value){return registry.validate(id,value);});
+  QVERIFY(settings.save(test::configuration(dir.path()),{}));
+  test::Source source;OperationService operations(dir.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  ErrorLog errors(operations);
+  const auto refusal=ruleRefusal({"unsupported_type","Pics takes images only.",{{"profileId","pics"}}},true);
+  QVERIFY(!ErrorLog::userFacing(refusal));QVERIFY(ErrorLog::userFacing({"unsupported_type","Pics takes images only.",{}}));
+  const QJsonObject refusalJson{{"code",refusal.code},{"message",refusal.message},{"details",refusal.details}};
+  // The refused capture: nothing stored, the operation's error is the refusal.
+  emit operations.outcome({{"id","refused-op"},{"action","region"},{"state","failed"},{"items",QJsonArray{}},{"error",refusalJson},{"destination",QJsonObject{{"profileId","pics"},{"providerId","opaque"}}}});
+  // A split part the rule refused, whose local copy also failed: only the local copy is logged.
+  const QJsonObject local{{"status","failed"},{"error",QJsonObject{{"code","local_write_failed"},{"message","The disk is full."}}}};
+  const QJsonObject item{{"uploadStatus","failed"},{"error",refusalJson},{"artifact",QJsonObject{{"id","h1"},{"name","a.zip"}}},{"local",local}};
+  emit operations.outcome({{"id","part-op"},{"action","region"},{"state","failed"},{"error",refusalJson},{"items",QJsonArray{item}},{"destination",QJsonObject{{"profileId","pics"},{"providerId","opaque"}}}});
+  QJsonObject page;bool listing=false;
+  const auto poll=[&]{if(!listing){listing=true;errors.list({},[&](Error e,QJsonObject r){listing=false;if(!e)page=r;});}return page;};
+  PUTGD_TRY_VERIFY_WITH_TIMEOUT(!poll()["entries"].toArray().isEmpty(),10000);
+  // The log answers in order, behind its own writes: one more list after the first entry shows every write.
+  page={};PUTGD_TRY_VERIFY_WITH_TIMEOUT(!poll()["entries"].toArray().isEmpty(),10000);
+  const auto entries=page["entries"].toArray();
+  QCOMPARE(entries.size(),1);
+  QCOMPARE(entries.first().toObject()["kind"].toString(),QString("local_save"));QCOMPARE(entries.first().toObject()["code"].toString(),QString("local_write_failed"));
+  operations.shutdown();
+ }
  // Also the error log entry it leaves (#1753): its details, next steps and no secret on disk.
  void failedUploadIsLoggedWithoutPrivateContent() {
   QTemporaryDir dir;logging::open(dir.filePath("logs"));
@@ -383,6 +411,12 @@ private slots:
   ErrorLog::Entry refused;refused.subject="operation.retry:"+id;refused.operationId=id;refused.details={{"method","operation.retry"}};
   errors.record("upload",{"retry_would_upload","Upload the remaining files first",{}},refused);
   page={};PUTGD_TRY_VERIFY_WITH_TIMEOUT((poll(),codes().contains("upload:retry_would_upload")),10000);
+  // #2179: a page draft conflict answers with the current draft (title, captions); the log keeps only the conflict.
+  // A caller that copies the answer into its own context (the draft under "current") is kept out the same way.
+  ErrorLog::Entry conflict;conflict.subject="page.share:test";conflict.details={{"method","page.share"},{"current",QJsonObject{{"draft",QJsonObject{{"title","synthetic-private-context"}}}}}};
+  errors.record("upload",{"page_draft_conflict","The page draft changed since it was read.",{{"revision",3},{"current",QJsonObject{{"draft",QJsonObject{{"title","synthetic-private-caption"},{"rows",QJsonArray{QJsonObject{{"caption","synthetic-private-caption"}}}}}}}}}},conflict);
+  page={};PUTGD_TRY_VERIFY_WITH_TIMEOUT((poll(),codes().contains("upload:page_draft_conflict")),10000);
+  QVERIFY(!QJsonDocument(page).toJson().contains("synthetic-private-caption"));QVERIFY(!QJsonDocument(page).toJson().contains("synthetic-private-context"));
   for(const auto& value:page["entries"].toArray())if(value.toObject()["code"]=="retry_would_upload")QVERIFY(!value.toObject()["nextSteps"].toArray().contains(QJsonValue("retry")));for(const auto& value:page["entries"].toArray())if(value.toObject()["code"]=="synthetic_failure")QVERIFY(value.toObject()["message"].toString().startsWith("Authorization"));
   {HistoryStore store(operations.databasePath());QVERIFY(!store.saveError({{"id","bound-1"},{"time","2026-01-01T00:00:00.000Z"},{"kind","other"}},1,{}));QCOMPARE(store.errorSummary()["total"].toInt(),1);}
   // Diagnostics report the log without reading it.

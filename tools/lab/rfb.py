@@ -56,6 +56,13 @@ class RFB:
     def type(self, text):
         for c in text:
             self.key(c)
+        # A shifted character (':', '?', capitals) sent as its keysym makes the
+        # server press a Shift of its own; TigerVNC's Wayland server (Aurora's
+        # wall) can leave that Shift down, and every later wheel turn reaches
+        # the focused app as Shift+wheel (sideways in Firefox, so the page never
+        # scrolls). Release both Shifts after typing.
+        for code in (0xffe1, 0xffe2):
+            self.sock.sendall(struct.pack('>BBxxI', 4, 0, code)); time.sleep(.01)
 
     def pointer(self, x, y, down=None):
         if down is True: self.buttons |= 1

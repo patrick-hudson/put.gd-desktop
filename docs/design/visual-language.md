@@ -41,17 +41,17 @@ states.
 
 | Token | Dark | Light |
 | --- | --- | --- |
-| Background | `#191919` | `#FFFFFF` |
-| Navigation / inspector surface | `#202020` | `#F5F5F2` |
-| Raised control | `#2A2A2A` | `#FFFFFF` |
-| Selected row / segment | `#333230` | `#ECEBE6` |
+| Background | `#18181B` | `#F6F6F7` |
+| Navigation / inspector surface | `#202023` | `#FDFDFD` |
+| Raised control | `#2A2A2E` | `#EEEEEF` |
+| Selected row / segment | `#343438` | `#E8E8EB` |
 | Border | white at alpha 18/255 | black at alpha 20/255 |
-| Strong border | `#737373` | `#8E8E87` |
-| Main text | `#F0F0EC` | `#292926` |
-| Secondary text | `#C4C4BF` | `#484844` |
-| Muted readable text | `#AAAAA6` | `#62625B` |
-| Accent | `#E8B66D` | `#8F5B20` |
-| Confirmed success | `#91BCA2` | `#386A4B` |
+| Strong border | `#737373` | `#81818A` |
+| Main text | `#F5F5F5` | `#202024` |
+| Secondary text | `#C6C6CB` | `#44444B` |
+| Muted readable text | `#AAAAB2` | `#606068` |
+| Accent | `#E5BF78` | `#855911` |
+| Confirmed success | `#93C59B` | `#346644` |
 | Error / destructive action | `#E59B93` | `#A44139` |
 
 A primary button uses the main-text token as its fill and the background token
@@ -101,9 +101,7 @@ are normally 20 px, with 32–36 px pointer targets. The normal control radius i
 track, and swatches and small details use 4 px. A split button gives its arrow a
 separate 32 px target; combo-box and menu chevrons use a 26 px zone.
 
-The main header starts at 56 px, the command band at about 60 px including
-padding, and the status band at 40 px. These are component baselines, not reasons
-to break a supported small-screen or large-text layout. History uses 76 px base
+The main header adapts to the available width and text size. History uses 76 px base
 rows with 96 × 60 thumbnails and 28 px row actions, expanding for complete
 failure text when needed. Reserve space for row actions before laying out text.
 When an inline action would leave too little room for the item name, place
@@ -251,30 +249,184 @@ Qt's normal event delivery:
 - **Image editor:** the toolbar values don't change, and the canvas neither zooms
   nor pans.
 
+### Responsive layout
+
+The main window is a sovereign surface: when it is made wider, its pages use the
+room instead of keeping one fixed column with empty space beside it. The same
+rules hold at every text size.
+
+- **Captions keep one line while their row has room.** A setting's caption
+  (`Ui::settingLabel`) asks for its whole line and wraps only when its row is
+  narrower. Settings shares one label column across its pages, measured from the
+  captions that sit in it (checkbox rows and hotkeys don't): the caption part is
+  at most 220 px, and the column adds the widest help button and the gap. At
+  enlarged text the caption part grows with the text, up to `scaled(220)`, only
+  while the narrowest shown row is at least 400 scaled px wider than that
+  caption part (the help button and gap come out of that allowance). When
+  one such row in a card can't fit its caption and value side by side, the
+  card's rows stack, caption above value, together.
+- **Ordinary choices keep sensible widths.** On Settings pages a dropdown of
+  fixed options prefers the width of its longest option plus its padding and
+  chevron, and at least `scaled(320)` (through `Ui::alignChoices`'
+  `formWidth`); it may shrink below that in a narrow row. It starts at the
+  label column;
+  hints under it, paths, free text and editable dropdowns (such as Keep history
+  for, which takes a typed number of days) take the row. A field or Reset that
+  appears beside a dropdown widens it again. Destinations keeps its full-width
+  fields.
+- **Content follows the window.** Settings and Destinations content takes the
+  page's width less its margins, up to one readable column of `scaled(880)`
+  (`Ui::contentWidth`, `Ui::ColumnRule`).
+- **Two columns where two full columns fit.** When the content room holds two
+  columns of at least 600 px and the gap between them, a Settings page that
+  shows two sections or more lays them out in two columns of at most
+  `scaled(760)` each (`Ui::splitsInto2`, `Ui::CardColumns`). At the default
+  text size that is a window about 1,530 px wide. The 600 px follows the text
+  size only up to 1.25x, so at 150% text a 1920 px window still splits into two
+  columns of about 760 px; both are measured to keep every row inline. A page
+  also stays in one column when one of its sections can't shrink to a column's
+  width (`Ui::CardColumns::splitsAt`), so nothing overflows a column. The
+  first sections go in the left column and the rest in the right, split where
+  the two heights come closest, so reading order, Tab order and the agent's
+  answer all run down the left column, then the right. Only placing the
+  sections chooses the split, and it is chosen again only when the column count
+  changes, a section is shown or hidden, or rows stack or unstack as a resize
+  settles. A disclosure inside a section opening or closing keeps the split, and
+  so does the window widening within two columns unless its rows stack or
+  unstack: nothing moves to the other column under the pointer. The right column takes any odd
+  pixel, so it ends at the content's edge. The page
+  heading and its introduction span both columns.
+- **Hotkeys splits sooner and stays narrower.** Its 17 rows sit in four named
+  cards (`Screen capture`, `Copy to clipboard`, `Upload`, and `Albums`), with a
+  single-line holder caption and conditional status slot above them rather than
+  a "How hotkeys work" disclosure. A hotkey row is a short caption and a compact
+  keycap button, so Hotkeys uses `Ui::keyRows`: two columns from 400 px each
+  (following the text size up to 1.25x, like the 600 px above; the default window
+  already shows them), at most `scaled(560)` each, and one column of at most
+  `scaled(640)`, so no caption sits far from its key. `ui.settingsPage inspect`
+  returns the four named Hotkeys cards (`Screen capture`, `Copy to clipboard`,
+  `Upload`, and `Albums`) with their rows, and `ui.hotkeys` inspects and drives
+  the page directly.
+- **Destinations stays one column.** Its forms and credentials widen with the
+  window up to the readable column; it keeps one column at every width, so its
+  right edge doesn't line up with a two-column Settings page.
+- **History's details pane takes its share in the list.** Beside the list it
+  takes 30% of the page, at least what its buttons need (380 px or more) and
+  at most `scaled(560)` unless the buttons need more; the cap on its preview's
+  height may grow to three quarters of the pane's width while the file's facts
+  below still fit, and is never below the 260 px it was (the picture itself can
+  be shorter, by its aspect ratio or the room left). In the gallery the pane
+  keeps its narrow width, so the gallery keeps its columns of tiles; there it
+  leaves out the preview while the selected tile is in view. The width at which details open over the list
+  instead is unchanged.
+- **Error log fits the minimum window.** When its table is too narrow for every
+  column, Item, then Destination, then Action give way so the message keeps
+  room (the selected entry's details still show them all), and a selected
+  entry's next steps go under each other, in order, when they don't fit side by
+  side. Resizing a column by hand counts: the columns give way by the widths they
+  have. The details pane
+  takes height only once an entry is selected, and a window too short for the
+  table scrolls the page instead of squeezing the table under its pager. The
+  table uses the page's width up to where a two-column Settings page ends, and
+  its kind filter is as wide as its options.
+
+`ui.settings inspect` reports `columns` and `contentWidth` for the form page on
+screen; for another page, or the Error log, which isn't a form, it leaves them
+out rather than give a stale width.
+
+```
+1060 (minimum)            1440 (default)                  1920 and wider
++----+--------------+     +----+------------------+       +----+-----------------+-----------------+
+|rail| Heading      |     |rail| Heading          |       |rail| Heading                           |
+|    | [section   ] |     |    | [section (880) ] |       |    | [section A    ] | [section C    ] |
+|    | [section   ] |     |    | [section       ] |       |    | [section B    ] | [section D    ] |
++----+--------------+     +----+------------------+       +----+-----------------+-----------------+
+Hotkeys, from 1440:  [Screen capture]  |  [Copy to clipboard] [Upload] [Albums]
+History list, wide:  [list .....................................]  [details: 30%, up to 560, larger preview]
+```
+
+The breakpoints were measured, not estimated, on catalog renders: a one-off run
+of the `widths` part at 1530 px (1.0x text, just past the switch) and 2200 px
+(1.5x text) windows showed every Settings card keeping its rows inline in two
+columns, and the regular renders show the same at 1920 px with 1.5x text. The catalog's `widths` part renders every page at
+the minimum, default and two wide sizes at both text sizes
+([UI catalog](ui-catalog.md#window-widths)), and `responsiveLayoutFollowsTheWindow`
+in `tests/gui/test_settings_general.cpp` checks these rules at four window sizes,
+at 1.0x and (as `gui_settings_responsive_large_text`) 1.5x text: content width,
+column count, no clipping, captions on one line where their row has room and at
+the card's edge, whole dropdown text, reading and Tab order across the columns,
+and a split that holds while a section opens and across a resize.
+
 ## Navigation and window behavior
 
-The main header has the application menu and name on the left, one centered
-History–Destinations–Settings segmented control, and window controls on the
-right. Each page can have a sidebar for its own categories. The command band
-keeps capture and upload actions available across pages.
+### Silver
 
-The command band has one label set at every width: **Capture region** (the
-lead, a split button whose ▾ holds Repeat last region), **Window**, **Monitor**,
-**Desktop**, **Scrolling region**, a divider, **Capture region & edit** (a split
-button with the editor's other sources) and **Record screen**, then at the far
-end **Copy text** and **Upload clipboard**. The scope labels' accessible names
-are the full action names. The band takes one row when it fits; otherwise the
-second group wraps under the first in the same order. Nothing shortens, turns
-icon-only or folds into a menu, and the window's minimum width follows the wider
-row. The default window (1,440 px) holds one row at the default text size; at
-enlarged text the band keeps wrapping in reading order. A right-click on a split
+The [Silver layout](appearance.md#silver-layout) puts navigation and
+the most frequent actions in the header. The main capture button shows its
+output beneath the action name. It defaults to **Capture region**. Its arrow
+opens the other capture choices, output and delay. Leave extra space between
+the main button and the secondary actions (**Edit**, **Record**, **Copy text**,
+**Upload** and **Album**). When **Capture region & edit** is primary, move
+**Edit** into the main button's menu for its other sources. Keep each arrow
+close to its label with a separate click target. A thin line separates
+the command group from right-hand window controls when they share a row.
+
+As width decreases, the secondary actions lose their labels in groups before
+the commands move to a second row. The window controls stay with navigation.
+Brief feedback floats over
+the work area and leaves the layout still.
+
+### Header and tray commands
+
+Short header labels retain the full action names for accessibility. **The ▾ rule:** a
+command that belongs to a group but is not a top-level header button sits in its group's split
+button, never in another group's, and a ▾ entry is a Qt menu entry that may carry an
+IconArt glyph. The native tray (dbusmenu) shows no glyphs and consolidates secondary
+actions into depth-1 submenus (council 2026-12-06, #2342) so the idle menu stays at
+16 top-level rows in 4 groups (`Other captures`, `Edit image`, `Copy from region`,
+`Files & albums`, `Capture delay`, and `Output`), swapping `Record screen` in place
+for `Show recording (<phase>)` while recording and shortening top-level status titles
+(`Output: <short mode>`, `Capture delay: none|Ns`, `Update: X.Y.Z`) so every
+top-level row fits inside Omarchy's 24-glyph tray card. The Qt fallback tray shows
+glyphs for the submenu headers too (`desktop` for `Other captures`, `copy` for
+`Copy from region`, `upload` for `Files & albums`, `record` for `Show recording`),
+as well as the submenu entries (`upload`, `lock`, `page-stack`, `images`, and `lock`
+for `Capture region (encrypted)`). The ▾ menus are:
+
+| Button | Primary click | ▾ menu |
+| --- | --- | --- |
+| Main capture | Chosen action (Capture region by default) | Repeat last region, Capture region (encrypted) when available, other capture actions, Edit submenu when editing is primary, output summary, Capture delay |
+| Edit | Capture region & edit | Capture scrolling region & edit, a separator, Edit clipboard image, Edit an image file… |
+| Copy text | Copy text from region | Copy image from region (`copy-image`) |
+| Upload | Upload clipboard | Upload files… (`upload`); Upload encrypted files… (`lock`) under the file manager's encrypted-entry condition (`OperationService::encryptedEntryState()`) |
+| Album | Opens the album composer on the current draft | Make an album from images… (`images`) |
+
+A ▾ entry with a bound hotkey shows it in the shortcut column; a button's tooltip
+keeps its hotkey line. Upload’s ▾ stays usable without a capture output,
+as Edit’s does, and **Make an album** needs no destination or
+output: nothing uploads before Share. Files dropped on Make an album go into the
+album; a PNG or JPEG dropped on Capture region & edit still opens the editor.
+
+A right-click on a split
 button opens its ▾ menu, and Alt+Down, F4, the Menu key or Shift+F10 open it from
 the keyboard; no other button has a context menu.
 
-The status band holds **Capture output: …** (hidden on Settings → Capture, where
-the page shows it) and **Capture delay: …**, which shows on every page, never
-elides and takes the lead accent while a delay is set. When the band is short of
-room, "Settings save automatically" hides first, then the output summary elides.
+**The album badge.** While an unfinished album has rows or typed text, **Make an
+album** carries an accent count pill over its glyph's top-right corner (bold caption
+type in `onAccent` on `accent`, drawn by `Style::drawButtonLabel` from the button's
+`countBadge` property): the row count, or "•" for
+typed text only. It is painted over the button, clear of the label, so the
+button's width never changes. The accessible name stays "Make an album"; the
+tooltip and accessible description say "Unfinished album: 4 items, not shared yet.
+Select to continue it." In the tray, the **Files & albums** submenu relabels to
+**Album draft & files** while an unfinished album exists, and its entry reads
+"Continue album (4)" (or "Continue album" for typed text only), keeping both labels
+inside the 24 characters Omarchy's tray card shows of a row.
+
+The application menu shows the running version and the update action.
+The General page explains autosave, and a failed save keeps recovery actions on the page.
+
+### Document windows
 
 The image editor uses the shared document header with its title and truthful
 upload state. Recording review keeps the desktop title bar to preserve frame
@@ -298,33 +450,92 @@ Appearance remains in Settings → General → Appearance. There is one persiste
 write path for the preference; a window-specific theme control must not create a
 second source of truth.
 
+### Dialogs
+
+Every confirmation, error notice, warning, help and short question is put.gd's own
+panel, built by the one dialog component in `src/ui/Dialog.h`: `Ui::confirm`,
+`Ui::notice`, `Ui::showHelp`, `Ui::askText` and `Ui::chooseColor`. A dialog built by
+hand from `QDialog` calls `Ui::frameDialog`. Where put.gd draws its own window chrome,
+the panel has no desktop title bar or frame. It is a raised rounded card with a 4 px
+scaled top edge in the accent, warning or danger color, and it moves by its body, like
+the sensitive text prompt. Its heading is in the card, because no title bar shows it,
+while the window title still names it for window switchers and agents.
+`PUTGD_SYSTEM_DECORATIONS=1` gives dialogs the desktop's frame again.
+
+The message dialogs (`Ui::confirm`, `Ui::notice` and `Ui::showHelp`) share one layout:
+- **Heading and text.** The heading uses the section title role and the explanation uses
+  body text. A one-line confirmation shows its window topic as the heading over the
+  question.
+- **Glyphs.** An error or warning notice has the alert glyph beside its heading and help
+  has the info glyph. A confirmation has none, because its named action says what
+  happens.
+- **Long explanations.** An explanation taller than the screen allows scrolls inside the
+  card, and the card stays within the screen.
+- **Text and copying.** The text doesn't take the mouse, so the card moves when dragged
+  by it, and Ctrl+C copies the whole message.
+- **Buttons.** They sit on the right, the safe choice first and the action last. In a
+  confirmation the safe choice is the default, has the focus and is the Escape answer.
+- **Placement.** A message dialog opens at its final size. On X11, put.gd centers message
+  dialogs and short questions on their parent window. Wayland compositors, and the window
+  manager for a desktop-framed dialog, place dialogs themselves.
+
+A short question's action is the default and stays disabled while the text is blank.
+
+File choosers belong to `FileDialog`. Viewer windows (History's preview and QR code, and
+a deletion's technical details) keep the desktop frame. `tests/ci/test_themed_dialogs.py`
+guards the source:
+- it fails on a stock `QMessageBox`, `QInputDialog`, `QColorDialog`, `QErrorMessage`,
+  `QProgressDialog` or `QFontDialog` outside the component;
+- it fails on a `QDialog` built by hand, in a source and header pair, that is neither
+  framed with `Ui::frameDialog` nor marked with a `dialog-frame:` comment saying why.
+
 ## Words and actions
 
 How each kind of string is worded is in [interface wording](voice.md).
 
-Use the same action names in the tray, menus, help, accessible names and hotkey
-settings. One table, `Settings::actionTable()`, holds them with their order and
-group; every surface filters and places from it. The command band shows a
-shorter scope label beside the lead for four of them.
+Use the same canonical action names across menus, help, accessible names and
+hotkey settings. One table, `Settings::actionTable()`, holds them with their
+order and group for the header, outputs, and help. The tray menu defines its
+consolidated depth-1 display order independently of `Settings::actionTable()`
+(council 2026-12-06, #2342) and uses concise tray-only labels where needed to
+stay within 24 glyphs (`Scroll capture & edit`, `Album from images…`,
+`Output: <short mode>`, `Capture delay: none|Ns`, `Show recording (<phase>)`,
+`Update: X.Y.Z`, and `Album draft & files` while an unfinished album exists).
 
-| Group | Action ID | Visible action | Command band label |
+| Group | Action ID | Visible action | Header label or menu |
 | --- | --- | --- | --- |
-| Screenshots | `region` | Capture region | Capture region |
-| | `repeat` | Repeat last region | in Capture region's ▾ |
-| | `window` | Capture window | Window |
-| | `monitor` | Capture monitor | Monitor |
-| | `desktop` | Capture desktop | Desktop |
-| | `scroll` | Capture scrolling region | Scrolling region |
-| Editing and recording | `edit` | Capture region & edit | Capture region & edit |
-| | `record` | Record screen | Record screen |
-| Nothing kept as a picture | `text` | Copy text from region | Copy text |
-| | `clipboard` | Upload clipboard | Upload clipboard |
+| Capture | `region` | Capture region | Capture region by default |
+| | `repeat` | Repeat last region | Main capture menu |
+| | `window` | Capture window | Capture window |
+| | `monitor` | Capture monitor | Capture monitor |
+| | `desktop` | Capture desktop | Capture desktop |
+| | `scroll` | Capture scrolling region | Capture scrolling region |
+| Edit/Record | `edit` | Capture region & edit | Edit, or Capture region & edit when primary |
+| | `scrolledit` | Capture scrolling region & edit | Edit menu |
+| | `record` | Record screen | Record |
+| Copy | `text` | Copy text from region | Copy text |
+| | `copyimage` | Copy image from region | Copy text menu |
+| Upload/Make | `clipboard` | Upload clipboard | Upload |
+| | `upload-files` | Upload files… | Upload menu |
+| | `album` | Make an album | Album |
+| | `album-images` | Make an album from images… | Album menu |
 
-The tray separates the groups with separators, the command band with its divider
-and far end, and Settings → Hotkeys with a gap. Output lists leave out `repeat`
-(it follows Capture region) and `text` (it has no output). The words of the
+`regionencrypted`, `uploadfiles`, `uploadencrypted`, `album`, and `albumimages`
+are shortcut-only actions: they appear in `shortcutOrder()`, Settings → Hotkeys,
+the tray's shortcut column, the header's menus/tooltips, and every global
+shortcut backend, without changing the tray or header layout, output
+lists, or `action.invoke` capture routes.
+
+The tray places its top-level capture, edit, copy, and record actions in one
+capture group followed by separators before upload/files, delay/output, and
+app/quit.
+Settings → Hotkeys groups its 17 rows into four named cards
+(`Screen capture`, `Copy to clipboard`, `Upload`, and `Albums`). Output lists leave out `repeat`
+(it follows Capture region), `scrolledit` (it follows Capture region & edit),
+`text` and `copyimage` (neither has an output: the result goes only to the
+clipboard). The words of the
 capture output summary and its rows come from one function
-(`commandtext::outputSummary`) for the tray, the status band and its popup; a
+(`commandtext::outputSummary`) for the tray (`Output: <short mode>`), the header and its output submenu; a
 timing word ("Uploads right away", "Upload when you choose") goes only on a row
 it is true for.
 
@@ -342,28 +553,51 @@ completed feedback on an unrelated page.
 
 ## Feature composition and boundaries
 
-**History.** All items, Images, Recordings and Other files are content categories.
+**History.** List is the initial view. Silver keeps the category menu, search,
+filters and view switcher above List, Gallery and Filmstrip. Choosing a view
+saves its name in `$XDG_STATE_HOME/putgd/history.ini` (normally
+`~/.local/state/putgd/history.ini`). Selection, search and filters stay in
+the in-memory session checkpoint. A live checkpoint takes precedence over the
+saved view when the window reopens.
+
+Filmstrip places the current preview above a keyboard-navigable strip of
+thumbnails. Space enlarges it in place. Left and Right still move the
+selection and Esc returns to the strip. Silver can decode an eligible saved
+PNG or JPEG in the background after verifying the bytes against the recorded
+SHA-256. A thumbnail fallback is labeled **Stored preview** in Filmstrip.
+Browsing never fetches an original from a destination.
+
+All items, Images, Recordings and Other files are content categories.
 Other files includes clipboard text and arbitrary files; its aggregate filter
 uses the new `history.list` category value `text+other`, matching stored `text`
 and `other` rows. All other category values, including `files`, retain exact
 matching; no stored category is renamed. Item, Output and Created
-describe list columns. Capture output in the sidebar describes saved routing for
-future captures. It is not a destination filter or an active-transfer indicator.
+describe list columns. The output submenu describes routing for future captures.
 
 Retain list and gallery views, search, filters, paging, multi-selection,
-multi-file inspection, cancelled-item visibility, progress, cancellation,
-diagnostics and maintenance.
+cancelled-item visibility, progress, cancellation, diagnostics and maintenance.
+Every stored file has its own row, also when several files were uploaded in one
+selection (#2287); only work that has stored no file yet shows as one row for its
+whole operation.
 
 The page heading is the category at the 22 px page size (20 px in a narrow
 header) with a muted count note beside it: `236 items`, or `12 of 168 items`
 while a search or filter narrows the category. The note counts stored files,
-never grouped rows or live activity without a file; it is blank while a query
+plus the ended rows that stored no file (a request that didn't start, a capture
+that failed before storing one, a cancelled one while Include cancelled shows it),
+never live activity without a file; Include cancelled alone doesn't make it
+"of". It is blank while a query
 loads and falls back to `12 matching items` when the category total is unknown.
-The sidebar shows each category's unfiltered total; Failed uploads uses the error
-colour and hides a zero. Failed uploads lists and counts uploads that failed and
+With no search or filter, the day heading's count and the pager's "Items 1–7 of 7"
+count the same rows, so every number on the page agrees; those rows sit on the
+first page, so the page count stays by stored files. While a search or filter
+narrows the page, the counts are of stored files only, even where a search shows
+such a row (a search for "Selected file").
+The Failed uploads shortcut appears when there are failures and space permits.
+Failed uploads lists and counts uploads that failed and
 uploads whose outcome is unknown, the same ones the tray's Failed uploads row
 counts, so the row never opens an empty page. Both come from one `history.counts` request per change of
-the page's files, never per progress update.
+the page's files or of the days it shows, never per progress update.
 
 Rows sit in day sections: a 16 px semibold heading in sentence case (`Today`,
 `Yesterday`, `Saturday, November 7`, with the year only when it is not the
@@ -378,28 +612,40 @@ the date as well.
 A wide row reads, left to right: the thumbnail (with a hairline ring in the dark
 scheme), the name in Medium weight, and one detail line in the order kind · size
 · destination · state. State words are never cut; the destination elides first
-and goes rather than shrink below its first word, then the size and file count
-go, and last the kind by the destination's rule, so no stub such as `Re…` is
+and goes rather than shrink below its first word, then the size
+goes, and last the kind by the destination's rule, so no stub such as `Re…` is
 left. A failure line is body size and names where the upload was going (`Upload to
-Proton Drive failed · Connection interrupted`); it wraps rather than elides.
-Right of the text come the row's labelled recovery action (Retry upload, Finish
-share link, Retry local save, Retry deletion), a right-aligned time column (relative for the last
+Proton Drive failed · Connection interrupted`); it wraps rather than elides. An
+[album](share-as-one-page.md#history) that was never built reads `Album not shared`, and
+its row shows only the cause: the next step ("Select Edit album…") stays in the
+inspector's full message, beside the button that takes it.
+Right of the text come the row's labelled recovery action (Retry upload, Edit album,
+Finish share link, Retry local save, Retry deletion), a right-aligned time column (relative for the last
 hour, else the locale's short time; full timestamp in its tooltip) measured from
 the widest text it can show, and a slot reserved for copy and more. A row with a
 recovery action keeps more visible; hover never moves anything. The keyboard-
-current selected row carries the sidebar's 2 px accent bar. Below 480 px of row
+current selected row carries a 2 px accent bar. Below 480 px of row
 body the time moves into the detail line and the actions collapse to one menu.
 
 The gallery tile caption is the same three lines everywhere: the name on up to
 two lines, then the detail line with the time at its right. A failed tile gives
-one line to the name and two to the failure, ending with `Details in ⋯` when the
-text cannot fit; a row of tiles grows together only when neither fits. Copy link
+one line to the name and two to the failure, its last line leaving room for the
+time. A failure that fits one line whole keeps it, and the time takes the second
+line. One that needs more than two lines becomes `Upload failed · Details in ⋯`,
+and the time gives up its room whenever that saves the failure a line. A failed album's
+tile gives its cause, the first clause of its message, whole across the two lines;
+when that doesn't fit, a short cause (`Item 3 changed`, `Item 3 has no copy left`,
+`Over the album limit`), else the cause cut at a word with an ellipsis, and
+`Details in ⋯` only when less than two words of it fit. The tooltip and accessible
+text always keep the whole message. A row of tiles grows together only when no
+form fits. Copy link
 and more sit on the picture's top-right corner over a scrim, a recovery action on
 its lower-left; day sections start new rows of tiles under the same headings.
 
 The pager is one row under the list, a hairline above, grouped at the right 24 px
-inside the list's edge: `Page 2 of 5 · items 51–100 of 236`, Previous and Next
-(Alt+Left and Alt+Right). It is absent on a single page, blank and disabled while
+inside the list's edge: `Items 51–100 of 236`, Previous and Next (Alt+Left and
+Alt+Right). It never says `Page 2 of 5`, which would read like a shared
+[page](share-as-one-page.md). It is absent on a single page, blank and disabled while
 a page loads, and a deletion that empties the last page steps back to it.
 
 The details pane always has a title row with the file name (or `3 selected
@@ -410,14 +656,17 @@ choice lives in the view state: it survives closing and reopening the window
 while put.gd runs and starts as shown after put.gd restarts. The gallery and the compact window open it on request over the current
 selection. With the pane closed and two or more rows selected, the selection bar
 replaces the header's heading and tools: `3 selected` at the page size, a note
-with size and upload states (and an active search), Copy N links, Delete from
-destination…, more and Clear selection, then the view switch and details toggle;
-in a narrow header Delete folds into more first and Copy links last.
+with size and upload states (and an active search), Copy N links, Make an album
+(Add to unfinished album while one exists), Delete from destination…, more and
+Clear selection, then the view switch and details toggle; in a narrow header
+Delete folds into more first, then Make an album, and Copy links last. History's
+header has no draft button. **Album** in the main window header, with its badge,
+is the one way back to an unfinished album from every page.
 
 Active filters are 36 px chips under the header, aligned with the heading, at
 most two lines: each opens its filter's own editor and has its own remove
 button; `+N more` opens the panel of every filter; Clear filters ends the row.
-Filter opens the add-filter menu directly. The view switch is the list and grid
+Filter opens the add-filter menu directly. The view switch uses list, grid and filmstrip
 glyphs in the shared segmented control; Manage holds history maintenance and
 becomes `⋯` in a narrow header, as does Filter's word when the heading would
 otherwise need its own row.

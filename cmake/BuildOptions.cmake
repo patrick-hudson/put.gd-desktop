@@ -3,6 +3,11 @@ set(PUTGD_SANITIZER "" CACHE STRING "Sanitizer: address-undefined or thread")
 add_library(putgd_build_options INTERFACE)
 target_compile_features(putgd_build_options INTERFACE cxx_std_20)
 target_compile_options(putgd_build_options INTERFACE -Wall -Wextra -Wpedantic)
+# Every function and object in its own section, and executables linked with --gc-sections,
+# so each binary keeps only the code and data it reaches: the string catalog's accessors
+# and area bases (cmake/Strings.cmake) among them. Shared modules and plugins keep theirs.
+target_compile_options(putgd_build_options INTERFACE -ffunction-sections -fdata-sections)
+target_link_options(putgd_build_options INTERFACE "$<$<STREQUAL:$<TARGET_PROPERTY:TYPE>,EXECUTABLE>:-Wl,--gc-sections>")
 if(PUTGD_SANITIZER STREQUAL "address-undefined")
   target_compile_options(putgd_build_options INTERFACE -fsanitize=address,undefined -fno-omit-frame-pointer)
   target_link_options(putgd_build_options INTERFACE -fsanitize=address,undefined)
@@ -52,6 +57,14 @@ endif()
 option(PUTGD_CRASH_TRIGGER "Development builds: PUTGD_TEST_CRASH crashes a chosen executable on purpose" ${putgd_crash_trigger_default})
 if(PUTGD_CRASH_TRIGGER AND (CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo|MinSizeRel)$" OR NOT PUTGD_RELEASE_TAG STREQUAL ""))
   message(FATAL_ERROR "The test-only crash trigger is never compiled into release builds")
+endif()
+# Test-only hooks read by unit, integration and UI-catalog tests: compiled only
+# when BUILD_TESTING is ON. Tagged release builds always configure with BUILD_TESTING=OFF.
+if(BUILD_TESTING AND NOT PUTGD_RELEASE_TAG STREQUAL "")
+  message(FATAL_ERROR "Tagged release builds must configure with BUILD_TESTING=OFF")
+endif()
+if(BUILD_TESTING)
+  target_compile_definitions(putgd_build_options INTERFACE PUTGD_TESTING_HOOKS=1)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_library(putgd_crash OBJECT src/core/CrashHandler.cpp)

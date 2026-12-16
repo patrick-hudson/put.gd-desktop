@@ -46,6 +46,7 @@
 extern "C" {
 #include <libavutil/log.h>
 }
+#include "putgd/strings/record.h"
 
 using namespace putgd;
 
@@ -179,7 +180,7 @@ int main(int argc, char** argv) {
             if (arrived == count) { allNs = clock.nsecsElapsed(); QCoreApplication::quit(); }
         });
         QObject::connect(&strip, &record::Filmstrip::failed, &app, [&](const QString& message) { failure = message; QCoreApplication::quit(); });
-        QTimer::singleShot(60000, &app, [&] { failure = QStringLiteral("timed out"); QCoreApplication::quit(); });
+        QTimer::singleShot(60000, &app, [&] { failure = putgd::strings::record::main::timed_out(); QCoreApplication::quit(); });
         clock.start();
         strip.open(clip, durationUs, canvas);
         strip.request(times, tile);
@@ -187,9 +188,10 @@ int main(int argc, char** argv) {
         if (!failure.isEmpty() || arrived != count) { std::fprintf(stderr, "filmstrip: %s (%d of %d tiles)\n", failure.isEmpty() ? "incomplete" : qPrintable(failure), arrived, count); return 1; }
         rusage used{};
         getrusage(RUSAGE_SELF, &used);
-        std::printf("{\"tiles\":%d,\"tile\":\"%dx%d\",\"first_two_ms\":%.1f,\"all_ms\":%.1f,\"decoded\":%d,\"cached\":%d,\"peak_rss_kib\":%ld,\"duration_ms\":%lld,\"canvas\":\"%dx%d\"}\n",
+        const QByteArray decoderName = strip.decoder().toUtf8();
+        std::printf("{\"tiles\":%d,\"tile\":\"%dx%d\",\"first_two_ms\":%.1f,\"all_ms\":%.1f,\"decoded\":%d,\"cached\":%d,\"peak_rss_kib\":%ld,\"duration_ms\":%lld,\"canvas\":\"%dx%d\",\"decoder\":\"%s\"}\n",
                     count, tile.width(), tile.height(), firstTwoNs / 1e6, allNs / 1e6, strip.stats().decoded, strip.stats().cached, used.ru_maxrss,
-                    static_cast<long long>(durationUs / 1000), canvas.width(), canvas.height());
+                    static_cast<long long>(durationUs / 1000), canvas.width(), canvas.height(), decoderName.constData());
         return 0;
     }
     if ((argc == 4 || (argc == 5 && std::strcmp(argv[4], "--moving") == 0)) && std::strcmp(argv[1], "--av-marker") == 0) {

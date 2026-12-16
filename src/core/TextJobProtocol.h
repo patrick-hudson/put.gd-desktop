@@ -113,6 +113,11 @@ struct Options {
  // Unhinged mode (#1937): the parent tells the helper in its environment
  // (unhingedVariable), before the helper confines itself; never in the bootstrap.
  bool allCores=false;
+ // Recognition engine selection (#2364): passed to putgd-ocr via --engine /
+ // --model-dir before confinement, never in the bootstrap frame. Empty means
+ // default ("paddle").
+ QString engine;
+ QString modelDirectory;
  bool operator==(const Options&) const=default;
 };
 // Decision 1: the code kinds read. Linear barcodes and PDF417 are not.
@@ -181,7 +186,6 @@ QString copyText(const TextResult&);
 // The notification of the Copy text action (behaviour 1.4): never recognized
 // text, a host name or code content. copyStatus is copied, suppressed or failed.
 QString notification(const TextResult&,const QString& copyStatus,const QStringList& missingLanguageNames={});
-inline constexpr char busyNotification[]="Text recognition is still running";
 
 // #1981: what the script check did. kept: the lines were read again in the
 // detected language and that reading was kept; discarded: read again, kept
@@ -209,6 +213,22 @@ struct Language {QString id,kind,path;qint64 bytes=0;};
 QList<Language> installedLanguages(const QList<DataDirectory>&);
 // The Tesseract identifier for a locale name such as de_DE, or empty.
 QString languageForLocale(const QString& locale);
+// Return the effective system locale using a single POSIX precedence order
+// (LC_ALL > LC_CTYPE > LC_MESSAGES > LANG), preserving ISO 15924 script
+// subtags and @modifiers together, falling back to QLocale::system() only when
+// none of those variables are set.
+QString systemLocaleName();
+// Shared PaddleOCR Automatic-mode language policy (Sol S5): distinguishes
+// English, neutral C/POSIX, and locales covered by PP-OCRv6 Tiny from uncovered
+// scripts/locales so Settings, TextService and EditorText agree on coverage and
+// incomplete-check semantics.
+struct PaddleAutomaticLanguages {
+ QStringList languages;        // Always validLanguage()-compliant: {"eng"}, {coveredId, "eng"}, or {uncoveredId, "eng"}
+ bool uncoveredLocale = false; // True when locale isn't covered by PP-OCRv6 Tiny
+ QString uncoveredId;          // e.g. "rus" or "und" when uncoveredLocale is true
+ QString uncoveredLabel;       // Display name for Settings warning
+};
+PaddleAutomaticLanguages paddleAutomaticLanguages(const QString& locale);
 // The languages of a job that names none: the saved preference, else the
 // locale's language when installed, then English; installed ones only.
 QStringList defaultLanguages(const QStringList& preference,const QString& locale,const QList<Language>& installed);

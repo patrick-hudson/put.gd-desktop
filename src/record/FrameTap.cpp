@@ -10,6 +10,7 @@
 #include <gst/video/video.h>
 #include <thread>
 #include <unistd.h>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 int64_t FrameTap::nowMs() {
@@ -52,16 +53,16 @@ QString FrameTap::describe(const Source& source) {
 }
 
 Error FrameTap::start(const Source& source) {
-    if (pipeline_) return {"recording_state", "The frame tap is already running", {}};
+    if (pipeline_) return {"recording_state", putgd::strings::record::frame_tap::the_frame_tap_is_already(), {}};
     const QString description = describe(source);
     debugLog("scroll tap: " + description);
     GError* error = nullptr;
     GstElement* pipeline = gst_parse_launch(description.toUtf8().constData(), &error);
     if (!pipeline || error) {
-        const QString message = error ? QString::fromUtf8(error->message) : QStringLiteral("parse failed");
+        const QString message = error ? QString::fromUtf8(error->message) : putgd::strings::record::frame_tap::parse_failed();
         if (error) g_error_free(error);
         if (pipeline) gst_object_unref(pipeline);
-        return {"scroll_unavailable", "The frame source could not be built: " + message, {{"reason", "frame_source_unavailable"}}};
+        return {"scroll_unavailable", putgd::strings::record::frame_tap::the_frame_source_could_not_be_built(message), {{"reason", "frame_source_unavailable"}}};
     }
     sink_ = gst_bin_get_by_name(GST_BIN(pipeline), "tap");
     pipeline_ = pipeline;
@@ -101,7 +102,7 @@ Error FrameTap::start(const Source& source) {
         noteBus();
         const QString reason = lostReason();
         stop();
-        return {"scroll_unavailable", "The frame source could not be started" + (reason.isEmpty() ? QString() : ": " + reason), {{"reason", "frame_source_unavailable"}}};
+        return {"scroll_unavailable", reason.isEmpty() ? putgd::strings::record::frame_tap::the_frame_source_could_not_be_started() : putgd::strings::record::frame_tap::the_frame_source_could_not_be_started_reason(reason), {{"reason", "frame_source_unavailable"}}};
     }
     return {};
 }
@@ -124,7 +125,7 @@ std::optional<RunFrame> FrameTap::freshFrame(int timeoutMs) {
         stop();
         if (start(source)) {
             // The stream cannot be linked again: no frame will come.
-            { std::lock_guard lock(mutex_); if (reason_.isEmpty()) reason_ = QStringLiteral("the stream could not be linked again"); }
+            { std::lock_guard lock(mutex_); if (reason_.isEmpty()) reason_ = putgd::strings::record::frame_tap::the_stream_could_not_be(); }
             lost_.store(true);
             return std::nullopt;
         }
@@ -178,7 +179,7 @@ void FrameTap::noteBus() {
     if (!pipeline_) return;
     GstBus* bus = gst_element_get_bus(pipeline_);
     while (GstMessage* message = gst_bus_pop_filtered(bus, GstMessageType(GST_MESSAGE_ERROR | GST_MESSAGE_EOS))) {
-        QString text = QStringLiteral("the stream ended");
+        QString text = putgd::strings::record::frame_tap::the_stream_ended();
         if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR) {
             GError* error = nullptr;
             gchar* debug = nullptr;
@@ -437,8 +438,8 @@ void FrameTap::fallBack(FramePace::Verdict why) {
     {
         std::lock_guard lock(mailbox_);
         reason = why == FramePace::Verdict::SourceSlow
-            ? QStringLiteral("the source sent %1 frames a second").arg(pace_.lastSent(), 0, 'f', 1)
-            : QStringLiteral("the loop missed %1% of the frames").arg(100 * pace_.lastMissedShare(), 0, 'f', 0);
+            ? putgd::strings::record::frame_tap::the_source_sent_frames_a_second(QString::number(pace_.lastSent(), 'f', 1))
+            : putgd::strings::record::frame_tap::the_loop_missed_share_of_the_frames(QString::number(100 * pace_.lastMissedShare(), 'f', 0));
         first = watchedFirst_;
         last = watchedLast_;
         watched = watchedFrames_;
@@ -452,7 +453,7 @@ void FrameTap::fallBack(FramePace::Verdict why) {
     const qint64 given = frames_.load();
     stop();
     if (start(lower)) {
-        { std::lock_guard lock(mutex_); if (reason_.isEmpty()) reason_ = QStringLiteral("the source could not be started again at a lower rate"); }
+        { std::lock_guard lock(mutex_); if (reason_.isEmpty()) reason_ = putgd::strings::record::frame_tap::the_source_could_not_be(); }
         lost_.store(true);
         return;
     }

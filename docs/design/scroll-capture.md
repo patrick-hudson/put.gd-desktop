@@ -17,8 +17,10 @@ capture you finish yourself is the page as far as you scrolled it.
 
 1. **Start.** The tray's **Capture scrolling region**, the main window's button, the
    `scroll` hotkey (unbound by default), `action.invoke {"action":"scroll"}` or the MCP
-   `perform_action`. `editor.open {"source":"scroll"}` does the same and opens the result
-   in the [editor](image-editor.md) instead of sending it on.
+   `perform_action`. **Capture scrolling region & edit** (#2183: the tray, the Capture region
+   & edit ▾ menu, the `scrolledit` hotkey, unbound by default, or `action.invoke
+   {"action":"scrolledit"}`) and `editor.open {"source":"scroll"}` do the same and open
+   the result in the [editor](image-editor.md) instead of sending it on.
 2. **Select.** The recording region selector opens, live as for a recording. The ring sits
    just outside the rectangle. The bar sits beside the rectangle, or inside its bottom-right
    corner when there is no room beside it ([the bar](#the-bar)).
@@ -27,17 +29,20 @@ capture you finish yourself is the page as far as you scrolled it.
    put.gd and takes it back; **Start with auto-scroll** in Settings
    (`preferences.scrollCaptureAutoScroll`, off by default) starts with it on. Moving the
    mouse pauses auto-scroll, and the capture follows you from there.
-4. **End.** **Done** (the bar's button, the `scroll` hotkey again, Esc on X11,
+4. **End.** **Done** (the bar's button, the capture's own hotkey again, `scroll` or
+   `scrolledit`, Esc on X11,
    `scroll.stop`), auto-scroll at the end of the page, the height cap, or ten minutes with
    nothing to follow. Done keeps the image; **Cancel** discards it.
 5. **Result.** One PNG, routed by the `scroll` action's output like a region capture
-   (local copy, upload, History, link copy). Through the editor, by the `edit` action's.
+   (local copy, upload, History, link copy). Through the editor, by the `edit` action's. A
+   result over the editor's 24 MP admission opens the editor's
+   [Too large to edit](image-editor.md#too-large-to-edit) panel instead.
 
 One scroll session exists at a time. It excludes recording, the editor and any other
 selection: `scroll_active` for a request that arrives during one (the record action,
 `recording.prepare`, a screenshot), and `recording_active`, `editor_active` or
-`busy_selecting` for a scroll request during those. A second `scroll` invoke while one is
-capturing is Done. Installing an update is refused while a capture runs.
+`busy_selecting` for a scroll request during those. A second invoke of the same action while one is
+capturing is Done. The other scrolling action answers `scroll_active` and leaves it running. Installing an update is refused while a capture runs.
 
 ## Process boundary
 
@@ -187,19 +192,200 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   ([#1538](https://github.com/patrick-hudson/put.gd-desktop/issues/1538)). A cell is
   written when two frames show it moved by the page's step, unless more than half of its
   block's textured cells did not; a textured cell that looks the same where it was and a
-  step away counts only if it matches within a tighter tolerance (a table of equal rows). A flat cell (white
+  step away counts only if it matches within a tighter tolerance (a table of equal rows),
+  and is written only when the cells right above and below it agree with the frame
+  before at the page's step as well (each of the two rows that both frames hold, at
+  least one of them, within the usual brightness tolerance): the
+  first row of a plain bar under the page has texture wherever the page's row above it
+  is another colour, is where it was, and looks like the bar's own rows a step below.
+  Where the screen shows the page is judged as before, with or without that agreement.
+  A flat cell (white
   space, a banner's flat inside) proves nothing either way: the frames vote on its colour,
   and the leading colour is used where nothing better was written; the first or last
   screen's copy fills a cell nothing was written for only while the lead of its vote is
-  below three. Outside the part of the
+  below three. Two votes are for one colour when the cells are as bright (within two
+  levels) and their middle pixels are the same colour (within two levels a channel): in
+  a dark window a title bar, a side pane and the desktop beside the window are about as
+  bright as the page in other colours. Outside the part of the
   screen that shows the page, in a screen column where something is held back, only the
   page's own background colour can start or take over a cell's lead, written flat except in the cell right beside that
-  part (the page's own edge). A cell seen in one
+  part (the page's own edge). The tracker also keeps the span of the screen's rows that
+  change: from the first to the last 8-row block in which, in one pair of placed frames
+  the page moved between, two cells or more outside the excluded rectangle looked
+  otherwise than the frame before showed them at the same place (by brightness or by
+  their middle pixel's colour; a cell under the excluded rectangle in either frame does
+  not count). The rows above and under that span (a title bar, an
+  input bar, the desktop along the region's edge) are outside the part that shows the
+  page too; until a first such pair is found, no row is ruled out. In those rows, and in
+  the span's own first or last block where such rows lie beyond it (a bar's first or
+  last rows can share that block with the page's), every vote must pass a colour test:
+  most of the cell's pixels are the first screen's commonest colour, or a colour behind
+  an eighth or more of the text that moved (counted once 256 such samples were taken),
+  within two levels a channel. Outside the part of the screen that shows the page it
+  must pass the brightness test for the page's background too, as before. The rows that
+  only the last frame showed when the capture ends are the page's and take neither
+  test. The side margins are left out of the rule: a scroll bar's
+  track is not the page's colour, and its votes from the rows under a header that stays
+  are what outweighs the thumb, which passes each row of the page once. The rows above
+  the span are also kept whole from the topmost frame, and the span's first block with
+  them when there are such rows; the rows under the span from the bottommost, and the
+  span's last block with them when there are such rows. Each end is judged by itself,
+  and kept only while the rows beyond the span at that end are a quarter of the frame's
+  block rows or fewer. A cell
+  of the image's two ends that nothing wrote and whose vote's lead is below three is
+  drawn from them (never under the excluded rectangle, where a loose pinned part lies,
+  under a part pinned at the other end or in a part of the page that changes in
+  place). A line along the frame's first or last
+  block row that the next frame shows unchanged at the same place, the page moved, is
+  not written as seen once: 16 cells with texture or more, and nine in ten of the row's
+  judged cells with texture, that look the same at that place and not where the page's
+  step carried the row to. When the step has carried the row out of the next frame
+  there is nothing to compare it with there; a cell of the line is then given up only
+  where another frame showed the page's cell plain (its vote stands, or the frame still
+  waits to be written), and what no other frame showed clear (a row only this frame
+  held, a cell the excluded rectangle covered in the others) is written. A cell seen in one
   frame only is written where the screen shows the page there: a stretch of a screen
   column with nothing held back in it (between stuck parts or the frame's edges) where the
   page moved within the last 8 placed frames. When the capture ends, the last placed
   frame's rows past what the frames before it showed are written wherever nothing is held
   back.
+- A column of the screen that never shows the page (a side pane of a window in several
+  panes, the window's own edge, a page's empty margin) is drawn as a taller window would
+  show it ([#2393](https://github.com/patrick-hudson/put.gd-desktop/pull/2393)): its top
+  as the topmost frame shows it, its foot as the bottommost frame shows it, and its own
+  plain row between, pixel for pixel, so a border down its side runs on. This is a last
+  pass over the finished image: frames are placed, and the page is painted, as before.
+  - **When it runs.** After at least three placed frames beyond the first, when the
+    topmost and the bottommost frame are not the same one, the page was proved to move in
+    two columns of some row of the screen, and at least one column, but not every one,
+    came through the count of changes and the test for arrivals below (columns the page
+    was proved to move in, but for one or two inside a pane, and columns that repeat, are
+    taken out after that). A move of
+    the whole view switches it off for the capture.
+  - **Which columns.** Each 8-pixel column is judged by itself. It counts as static when
+    the page was never proved to move in it (with the exception below), no more than a twentieth of its cells ever
+    changed from one placed frame to the next (any pixel of the cell, compared exactly:
+    in a dark window much is equally bright), and nothing arrived by the page's step. An
+    arrival is a cell that changed, shows something other than the first frame showed
+    there (any pixel of it), and shows exactly the pixels the cell a step away showed in
+    the frame placed before; the rows right above and below the cell's must match
+    exactly a step away too, where both frames have them and the excluded rectangle
+    covered neither their place on the screen (in either frame) nor the place they would
+    have come from (in the frame before). Then one of two things must hold. An edge came
+    along: at least one of those rows differs from the cell's own row. Or a flat row
+    went: what the cell's place showed in the frame before was one colour across the
+    cell, and every pixel of it has changed (a header's band or a rule one pixel high
+    that scrolled away, with the page's plain ground from a step below in its place).
+    Brightness alone is no arrival, and without an edge that came along a plain patch
+    that was partly there before is none either; they add only to the count of changes. A browser's status line fading in
+    over a pane's foot is for a frame about as bright as what was a step away; and where
+    its text changes, the plain patch left looks like the plain patch under it, but it
+    showed between the letters before. One arrival makes the column the page's for
+    the rest of the capture. A page that repeats at every step (a table of equal rows
+    scrolled by whole rows) changes at no place of the screen either. So a pixel column
+    counts as repeating when, at every distance the page moved by that can be compared
+    (the first 16 distinct ones, each shorter than the frame), most of its pixels that
+    differ from the one above or below show the same that far down in the topmost frame,
+    there too beside one that differs; a plain pixel column does not count. An 8-pixel
+    column with one pixel column that repeats is left to the other rules (a dashed rule
+    one pixel wide down a table is the page's too): a pane's text does not look like the
+    text a step under it. The proofs of the page's motion go by brightness, and in a
+    pane's list two entries a step apart can look alike in one cell: one or two
+    neighbouring columns the page was proved to move in, that pass every other test here
+    and have a pane's column on either side, are the pane's all the same, as long as no
+    cell of them ever changed in a row where neither of those two pane columns changed
+    (a status line across the pane changes them all; a mark of the page's alone in a
+    gutter changes only its own column, which then stays the page's). What the excluded rectangle covers, and
+    what it uncovers as it moves, is not counted as a change, and nothing it covered in a
+    frame is drawn from that frame. Neighbouring static columns are one pane. Its plain
+    row is, per pixel column, the colour at least half of its pixels have in the topmost
+    and the bottommost frame, from the top of the rows the page moves through down; a
+    pixel column with no such colour takes the pane's commonest, and a pane with none in
+    any pixel column (a picture down its whole height) is left as the other rules drew
+    it. Columns watched past the 5% change threshold (`watchCols_`) that did not scroll
+    with the page (at most 3 moved blocks and at most 4 arrived rows) still join a
+    persistent non-page side pane (such as an independent comments drawer that refreshes
+    its list when the main feed advances) when they carry pinned chrome and keep the same
+    modal background colour in both the topmost and bottommost frames — either distinct
+    from the page's background colour, or on the page's colour with zero arrivals, no
+    proved page motion and at least 8 textured rows in both frames (#2510).
+  - **Where the seam goes.** Every pane first gets a seam by its own plain rows. The
+    pane stretches at the end of its longest run of plain
+    rows (the lowest of equally long ones), when that run is at least 48 rows and at
+    least a twelfth of the frame's height. A row is plain only where half the pane's
+    width or more was not under the excluded rectangle in the topmost or the bottommost
+    frame. Without such a run, the seam is the end of the pane's lowest plain rows when
+    what lies under them is 8 rows or fewer (a border, the window's edge); else the pane
+    is at the top whole: the last entries of a list that runs to the pane's foot are not
+    a foot. The rules for pinned parts can overrule this, with a part they draw at the
+    image's end (a widget at the pane's foot, a cookie box floating over it). The part
+    is looked for 8-row block by block from the top of the screen: the first block in
+    which it lies in at least two of the pane's columns and an eighth of them (in a pane
+    one column wide, in that one) and has a ground of its own decides. It has one when
+    the block holds a filled surface in the bottommost frame: a stretch of the part's
+    cells 8 pixel columns wide that shows no pixel of the pane's plain row, the same
+    stretch in at least three pixel rows of the block (a box, a picture, a widget on
+    another colour, also one a few rows high that lies across two blocks, and the end of
+    a box with its shadow beside it). Pixels under the excluded rectangle do not count.
+    The pane's foot is the first such row (the highest, of several surfaces in the
+    block). The seam is at the foot when the foot is below the top of the rows the page
+    moves through; otherwise it stays where the plain rows put it. A pinned part can lie
+    across two panes, cut by a column the page moves in (a box that floats over a list,
+    with what stands beside its end). Two neighbouring panes are joined when no more
+    than two columns lie between them and, in some 8-row block, the rules for pinned
+    parts draw at the image's end in the last column of the one, the first column of the
+    other and every column between; a row of panes joined pair by pair is one group. If
+    any pane of the group has a foot below the top of the page's rows, the highest such
+    foot is the foot of them all and replaces each one's own seam, and the move up
+    described next passes over a row when it is known not to be plain in at least one of
+    them. A group with no such foot, and panes that merely stand close, keep their own
+    seams.
+    From there it moves up over the rows right above that are known not to be plain in
+    the bottommost frame alone (the frame the part is drawn from), and stops right under
+    the nearest row that is plain in that frame, when that is within the larger of 16
+    rows and a sixteenth of the frame's height. A row of which that frame shows too
+    little to tell (less than half the pane's width, under the excluded rectangle, and
+    nothing in the rest that settles it) prevents the move and leaves the seam at the
+    solid row. The
+    part then goes to the end whole. The rules for pinned parts sometimes take the last
+    entry of a pane's list as pinned at the end: ordinary text on the pane's own
+    ground shows the plain row between and inside its letters, and a letter's stem is
+    narrower than 8 pixels, so it fails that test (large or heavy lettering, or a thick
+    dash, may not), and an entry that fails it stays with the list above it. A rule one or two rows
+    high is no foot either. For a floating rounded pane whose non-page columns end with a
+    solid page-background outer margin touching the bottom of both the topmost and
+    bottommost frames (at least 3 rows, up to an eighth of the frame), that margin starts
+    the pane's foot when no filled pinned surface was found; if a pinned bottom widget
+    (such as a composer box on the pane's own ground) sits directly above a thin plain
+    padding strip there, the foot climbs to the top of that widget so it renders once at
+    the bottom of the taller pane (#2510).
+  - **What only the last frame shows.** A cell that changes in rows the page's step has
+    just uncovered cannot be tested as an arrival: the frame before does not show where
+    it would have come from. Neither can one whose source the excluded rectangle covered
+    in the frame before; it is treated the same way. The next moving frame judges it again by the same rules: it
+    stayed, or it changed again and is tested where it can be. When there is no next one
+    (a label in an empty margin that only the last frame shows), the frames' own
+    painting has the cell at its page row; if the pass would draw other pixels there
+    (the topmost frame's above the seam, the bottommost frame's from the seam down, the
+    plain row between), the pane is left as the other rules drew it.
+  - **The pane's edge.** A pane's last pixels and its border often fall inside the
+    8-pixel column it shares with the page. Each pixel column there, from the pane
+    outwards, is drawn with the pane while no pixel of it changed in any placed frame and
+    it does not repeat in that way.
+  - **The page's pixels in that column.** The cell is mostly held back with the pane, so
+    few frames, often none, write the page's few pixels in it. Where frames settled the
+    cell in no more than one row in ten of the image (wrote it, or its plain vote's lead
+    is three or more and the leading colour was seen where the screen showed the page),
+    those rows are kept and the others are drawn from the topmost frame (what is above
+    the page, and the page on the first screen, down to the last 8-row block of the span
+    that changes, which is left out with the rows under it) and the bottommost (the page
+    on the last screen and what is under it, from the block after the span's first,
+    which is left out with the rows above it): a bar may share those two blocks with the
+    page. All remaining rows continue the page's pixel beside
+    them: its background, a band or a rule across it. Only where the pane's own edge
+    pixel column is not the page's colour in most rows (a border, the pane's ground; an
+    empty margin that runs on into the text's first column is the page's), and not in
+    the side margins, where what is static is a scroll bar's track.
 - A pinned part that starts to move is still that part: a side column that lets go where
   its own column ends is followed, also while it slides under a header, and drawn once.
   A bar a third of the frame wide or more and a third of its height or less is held back
@@ -227,7 +413,38 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   the guess is often wrong, and its marks let a sticky header be written over text the image
   already held ([#1795](https://github.com/patrick-hudson/put.gd-desktop/issues/1795)). The
   one exception is the comparison with the previous skipped frame when that frame's place
-  was already known or found in the image.
+  was already known or found in the image. On snap-scrolling full-card video feeds
+  ([#2510](https://github.com/patrick-hudson/put.gd-desktop/issues/2510)):
+  - Low-area dynamic retries accept candidates down to `0.08` of shown tiles when their
+    kept bands (`>= 0.90`) and cells (`>= 0.85`) agree strongly and their moving tiles do
+    not repeat vertically at the cell level over short shifts (`6..48` px, `repeatingMatch`,
+    which skips vertically constant edges such as card borders while blocking genuinely
+    periodic textures such as Venetian blinds from locking onto a shifted period). Low-area
+    dynamic observation disables single-frame `storeDiff` fast-tracking so speculative
+    offsets cannot mark static captions dynamic in one frame.
+  - A single warmup skip during dynamic observation (`dynWarmupRecovery`) does not
+    escalate into strict `recoverCells` refusal, and `searchStore` feeds strong
+    unexplained matches that meet the strict recovery identity bar (`cellsKept` and
+    `bandsKept >= recoverCells`, at least a third of the frame overlapping the stored
+    image, non-repeating and non-look-alike) back through `observeDynamic` so recovery
+    onto a stored video card succeeds even after the video has advanced without letting a
+    near-match foreign card mark stored bands dynamic while `Lost`.
+  - When normal `searchPair` finds no match on a fast single-frame snap, a high-confidence
+    narrow-overlap fallback (`searchNarrowOverlap`) scans every row over overlaps from
+    `minOverlapRows` (48 px) up to `min(H / 2, max(sliverRows, 128))` px without
+    subsampling (skipped when that upper bound is at most `minOverlapRows`), requiring
+    `bandsKept >= 0.92`, `cellsKept >= 0.90`, `>= minEvidenceRows` agreeing rows,
+    non-repeating moving tiles (`!repeatingMatch`), and no unresolved rival peak. The tracker never
+    stacks zero-overlap cards by guessing.
+  - Rows already marked dynamic do not accumulate `wandering_` hits (unless detected as a
+    fixed overlay or boxed in above and below by pinned chrome with no page motion inside),
+    and stacked full-height video feeds never self-pin from tall wandering spans, while
+    compact floating animated players (`< H / 2`) keep both plain-padding edge scanning
+    (across up to 6 plain blocks) and the bounded full-viewport fallback. Smooth
+    low-texture stretches inside confirmed scrolling columns stay in `pageArea` while
+    dynamic video is active, and non-page chrome rows (`!inArea` or outside `pageRows_`)
+    are blocked in `compose`, `flushPending` and `snapshotDynamic` so unpinned flat
+    headers cannot stamp over playing video.
 - It never writes a row at a guessed offset. The one exception is a frame with nothing to
   compare (a blank stretch) while auto-scroll gives a hint, and only where that frame
   overlaps what the image holds. A frame that stood still is never placed on the hint.
@@ -339,7 +556,9 @@ since the frame it last placed. A frame it calls still without proving it keeps 
 and the session does not hand the same distance out again. A step that ends without
 moving the page drops what it owed on both sides
 ([#1543](https://github.com/patrick-hudson/put.gd-desktop/pull/1543)'s review: the sum had
-grown past the frame's height).
+grown past the frame's height). When a single wheel notch moves at least 70% of the
+viewport (snap-scrolling feeds), the linear timing hint is withheld so eased snap
+animations are not misclassified as off-hint jumps (#2510).
 
 **Moving the mouse pauses it** (#1514). The helper knows where it last put the pointer.
 Its rest surface reporting the pointer anywhere else, or leaving with no visit sent, is the
@@ -393,7 +612,24 @@ part of the page that takes no wheel, so the way tries the other wheel points, o
 step at each. Only when every point has moved nothing is the screen taken as the top (a
 page already at its top, or one that does not scroll here). Auto-scroll then keeps the
 point that moved the page, or looks for one from the first. At most 90 s, and the way up gives
-up when no check has found the page at rest for 15 s. The image then starts again with the
+up when no check has found the page at rest for 15 s. On pages with a playing video,
+the way to the top hashes 16 horizontal bands per row and learns an in-place animation
+mask only during a known-stationary window with no wheel step in flight (a 200 ms check
+before the first step, or a `settleMs` zero-input cooldown plus `settleMs` observation
+window after a step times out without settling — each with a bounded `+400 ms` grace
+extension only when a slow source has delivered exactly one frame so far, and always
+bounded by the 90 s `toTopLimitMs` deadline). A mask is committed only when consecutive
+frames show no vertical scroll shift (`looksLikeVerticalScroll`), every individual masked
+band column independently retains at least 6 unmasked vertically-textured unchanged rows
+in `[max(H/8, firstMasked), 7*H/8)` (always excluding unproved rows above the mask), and
+every contiguous run of masked columns retains at least `minEvidenceRows` (16) distinct
+qualifying interior rows. Once upward steps have moved the page, only bands whose current
+content arrived via a nonzero vertical displacement (`findVerticalShift`) and was not
+subsequently overwritten count as evidence — so neither flat margins, independent static
+sidebars (even with a blinking badge), late chrome overlays nor fixed top/bottom chrome
+can vouch for a blinded scrolling column. Active upward steps and the final fresh frame also check
+`looksLikeVerticalScroll` even while a mask is active, and normal upward wheel steps
+and the final fresh frame still prove the top (#2510). The image then starts again with the
 screen at the top; `topReached` says whether the top was proved. Moving the mouse or Done
 on the way up keeps the screen as it is then.
 
@@ -461,8 +697,8 @@ helper exit until the resident has admitted them.
 
 - **Height cap.** The image never exceeds the cap, which is the smallest of
   `preferences.scrollCaptureMaxHeight` (2,000 to 60,000, default 30,000),
-  `limits.imagePixels / width` and `limits.imageBytes / (4 × width)`; for the editor route
-  also `EditorJob::admissionPixels / width` (24 MP, 15,000 px at 1,600 wide). The helper
+  `limits.imagePixels / width` and `limits.imageBytes / (4 × width)`. The editor route has
+  the same cap (#2183), so its image is never cut to the editor's 24 MP. The helper
   reports the height it applied as `appliedMaxHeight`.
 - **Idle bound.** A capture with no frame placed with movement and no command for 10
   minutes ends by itself. Where a placed frame ever moved (the user's scrolling or
@@ -557,6 +793,65 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
   compare. On a news article in Chrome (Plasma 6.8.2) it skipped most frames, and the banner's
   colour was drawn in strips through the image while the capture ended `done`. Read
   `framesSkipped`: a capture that skipped many frames needs a look.
+- **Window chrome inside the page's own rows.** Chrome as bright as the page in another
+  colour is kept out of the page where it lies in rows of the screen that never change
+  (a title bar, an input bar, the desktop along the region's edge;
+  [#2390](https://github.com/patrick-hudson/put.gd-desktop/issues/2390),
+  [#2391](https://github.com/patrick-hudson/put.gd-desktop/issues/2391)). What is left in
+  the test's three-pane window: in some pairs the 8-pixel cell a pane shares with the
+  page is taken for the pane's edge and the page's first whole cell beside it is held
+  back with it, then filled from the rows above (about a hundred rows in some of the
+  test's runs). A plain thing as bright as the page that stays inside the page's rows,
+  more than a block from their first and last row, and has no text to pin it is still
+  voted like the page. Something outside the page that changes on the screen (a
+  status line that fades in over a pane's foot) widens the span of rows that change to
+  its own rows, and a bar between the page and it is then voted by brightness, as
+  before: in the test's run with such a status line the input bar's colour is left in
+  about 3,900 of the page's pixels (72,000 before). On a real desktop (Firefox, wheel
+  notches drawn eased) two faults remain that this rule does not reach: after a slow
+  crawl into the page's end the bar at the image's end can still come out striped or
+  in pieces ([#2391](https://github.com/patrick-hudson/put.gd-desktop/issues/2391)),
+  and the first screen's bar under the page can be drawn a second time right below
+  the first screen, over the page's text
+  ([#2458](https://github.com/patrick-hudson/put.gd-desktop/issues/2458)).
+- **Pixels of a one-pixel rule beside a column that stays.** A cell that only
+  ever looked the same where it was and a step away is no longer written as proved
+  where the cells above or below it do not agree at the page's step, so where a thin
+  vertical rule crosses such a cell it can come out in pieces (a few pixels in five of
+  the 160 recorded sequences, all Firefox on Stack Overflow, where the rule was already
+  in pieces).
+- **A side pane is drawn as static only where it is static for the whole capture.** Each
+  8-pixel column is judged by itself: one in which more than a twentieth of the cells
+  change (a list that scrolls by itself, a banner that comes to cover it) goes by the
+  rules for pinned parts, as before, while its neighbours can still be static. Something
+  small that only the topmost frame showed in a static pane (a notice dismissed at once,
+  in a capture scrolled downwards) can stay in the image. Neighbouring static columns
+  are one pane with one seam. In a column not otherwise ruled out by
+  the tests for motion, repetition and the last frame above,
+  the count of changes rules out static drawing once more than a twentieth of its cells
+  have changed; before that, an arrival needs exact pixels that moved, with an edge or in
+  place of a flat row. So content the browser draws anew at each step (text at a
+  fractional scale) can be painted over with the column's plain row, most likely when it
+  is in an otherwise empty column for a few frames only; so can a word seen in one frame
+  only, in rows that frame's step had just uncovered, unless something else in its
+  column gives the column away (on a recorded Hacker News page it is the header's band
+  scrolling off at the first step). A pinned part that passes the foot test above counts as
+  a pane's foot even when it is an entry of the pane's list (a selected entry on another
+  colour, alone, low in the pane); it is then drawn at the end, away from its list. A
+  coloured part fewer than three rows high in each block it lies in, or with no stretch
+  8 pixels wide free of the pane's plain row, is not taken as a foot. A
+  pane cut by a column that does change (more than a twentieth of its cells) is two
+  panes to the pass, each with its own seam, unless they are joined by the test for a
+  shared foot above; the
+  pixels between them that do not belong to either half's edge (see "The pane's edge"
+  above) stay as the other rules drew them. A flat thing that comes to lie over a flat
+  part of a pane in another colour, and has exactly the colour the pane shows a step
+  away (a white bubble over a grey bar in a white pane), can pass the arrival test
+  above; the columns in which it does are then left to the other rules for the rest of
+  the capture. With put.gd's bar inside the region, a mark that appears in a pane in
+  the last frame, in a cell whose source the bar covered, makes the pass leave that
+  pane as the other rules drew it if the pass would draw other pixels at the mark's
+  page row.
 - **Pinned parts that do not line up with the tracker's 8-row blocks** can leave a row or
   two behind. A toolbar whose edge falls two rows into a block of the page keeps that
   block from being held back; a page row seen only there (after a flick past it) is

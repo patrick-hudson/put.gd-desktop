@@ -117,16 +117,33 @@ frames), then per-cover `crop→avgblur→avgblur→overlay` (two box passes, as
 draws them; `boxblur` is GPL-only in FFmpeg) or `drawbox` enabled on
 `gte(t,a)*lt(t,b)` over the ticks the cover applies to, and an optional `scale` to
 `maxEdge`. Covers come after `fps` so that every output frame, a repeat inside a gap
-included, is covered on its own. The first encoder that opens comes from a preference list: MP4/H.264 tries
+included, is covered on its own.
+
+Solid covers overwrite pixels before any blur samples them. When there are
+drawings, the helper takes each scrubbed RGB frame from the filter graph, maps
+its output tick to the span that owns it in `FrameGrid` and rounds the source
+frame time once. This keeps the first tick after a cut in the new span. The
+helper resolves Text and Step outlines on the GUI thread before handing the
+edit to a worker. QPainter draws the active annotations in insertion order.
+This happens before scaling, palette processing
+or conversion to the encoder format. Both GIF passes use the same frames.
+Drawing visibility uses the exact source time, without the extra safety margin
+used for private covers. Preview workers use the same painter after covering
+the picture. Only Redact is intended to hide private information.
+
+The first encoder that opens comes from a preference list: MP4/H.264 tries
 `h264_nvenc` (NVIDIA GPU, system-memory frames), then `h264_vaapi` (Intel
 and AMD GPUs through libva), then `libx264` (`veryfast`, CRF 23) and
 `libopenh264`; H.265 tries `hevc_nvenc`, `hevc_vaapi`, then `libx265`
 (`faster`, CRF 26); WebM uses `libvpx-vp9` (`realtime` deadline, `cpu-used`
 5, row threads); GIF is a two-pass `palettegen`/`paletteuse`; WebP is
 `libwebp_anim`. NVENC is opened with `p4`/`hq`, VBR and a constant quality
-target (26 for H.264, 28 for HEVC). VA-API opens a device on the default
-render node, then `/dev/dri/renderD128`… in turn (the display GPU may be an
-NVIDIA card without a VA driver), allocates an NV12 surface pool, uploads
+target (26 for H.264, 28 for HEVC). VA-API iterates existing non-NVIDIA
+`/dev/dri/renderD128`… render nodes in turn (skipping PCI vendor `0x10de` or
+`DRIVER=nvidia` in sysfs and skipping VA-API altogether when
+`LIBVA_DRIVER_NAME=nvidia`, without passing a default `nullptr` node, so
+`nvidia-vaapi-driver` is never loaded via libva while native NVENC and
+CUDA/NVDEC handle NVIDIA GPUs; #2520), allocates an NV12 surface pool, uploads
 each filtered frame with `av_hwframe_transfer_data` and encodes with constant
 QP (24 for H.264, 26 for HEVC), the one rate control every VA driver offers;
 AMD's `radeonsi` and Intel's `iHD` share this path, with no B-frames. An
@@ -303,10 +320,11 @@ each cover's kept parts once more, demux only.
 **two instants**: the requested time and the captured time of the picture they show. The
 export also checks display-interval overlap, so the preview can show a later picture
 where the export holds an earlier one, and a held picture in the export can come from
-inside a cut (the picture on screen at that kept time). Playback masks each frame at its
-own time only, so a cover wholly inside a frame gap is not drawn on the still picture
-while playing. That is a limit of the local viewer; the export is the one to check before
-sharing sensitive footage.
+inside a cut (the picture on screen at that kept time). During playback, each kept
+span has its own sequence of pictures. If a drawing or cover starts or ends while a
+picture is held, the worker renders that picture again at the boundary. A cover
+applies if it is active at the stored picture time or at the time being shown.
+Drawings follow the time being shown. Check the export before sharing sensitive footage.
 
 **GIF palette.** A GIF is two passes over the same kept frames. Pass one builds the
 palette from exactly the frames pass two encodes (only kept frames), with
@@ -349,11 +367,18 @@ clip, the two ends first, and prints one JSON line: `tiles`, `tile` (the tile si
 [Thumbnails and skimming](overlay-and-review.md#thumbnails-and-skimming) are rechecked on a
 build.
 `PUTGD_RECORD_EXPORT_ENCODERS=<comma list>` replaces the encoder preference
-order for such timing runs; `putgd-record --motion CLIP [SAMPLES]` prints the
+order for such timing runs; `putgd-record --preview CLIP US OUT_PNG` renders a single
+preview frame at `US` microseconds (max edge 1280 px) to `OUT_PNG`; `putgd-record --motion CLIP [SAMPLES]` prints the
 mean frame difference between frames sampled across a clip (about 0.01 for a
 still picture), so a recording test can require that it captured movement.
+`putgd-record --click-check CLIP FROM_MS,TO_MS,X,Y...` checks pixel changes near each
+`(X, Y)` coordinate across `[FROM_MS, TO_MS]` against the first frame of that span and
+prints one JSON object (for pointer-arrival and click-ring verification).
 `putgd-record --microphones [DEVICE]` prints the inputs a recording can narrate
 from, as `recording.microphones` returns them.
+In test builds (`PUTGD_TESTING_HOOKS`, `BUILD_TESTING=ON` with an empty `PUTGD_RELEASE_TAG`),
+`PUTGD_RECORD_REVIEW_DELAY_MS` delays review preview frame requests (used by the UI catalog
+to hold a loading state); release builds compile it out.
 For system audio and the microphone, `putgd-record --av-marker OUT.mkv SECONDS [--moving]` writes a
 synthetic marker clip (MJPEG and PCM in Matroska, built-in FFmpeg encoders
 only): black 1280×720 frames with a white flash and a 1 kHz tone burst, both

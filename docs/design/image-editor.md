@@ -6,6 +6,8 @@ image through the normal archive/upload/history pipeline. This document is the
 feature contract and records what has been verified. It does not claim
 desktop acceptance beyond the evidence listed at the end.
 
+Choose [annotation defaults](../user/annotation-defaults.md) for **Photo** in Settings → Advanced.
+
 ## User workflow
 
 1. Invoke **Capture region & edit** from its hotkey, the tray menu or the main
@@ -23,7 +25,7 @@ desktop acceptance beyond the evidence listed at the end.
      resident shows no dialogs of its own.
    - **Edit again** in a History item's inspector or **⋯** menu opens that item's
      retained local copy. It needs **Keep a local copy** to have been on when
-     the item was captured. The 256 px history preview is never edited, and
+     the item was captured. The stored History preview is never edited, and
      put.gd does not download an upload back from its destination. The result
      is a new history item; the original is left unchanged.
 2. The editor opens with the selection fitted to the window. The result goes
@@ -193,7 +195,104 @@ with `source`/`path`) open the other sources:
 | `file` | One absolute path to a static PNG or JPEG, read by signature; animated PNG is refused |
 
 Inputs larger than **24 megapixels** are rejected before staging with
-`edit_input_too_large`. Output is always PNG.
+`edit_input_too_large`, except a scrolling capture (`scroll` source, Capture scrolling
+region & edit), which opens the [Too large to edit](#too-large-to-edit) panel. Output is
+always PNG.
+
+### Too large to edit
+
+A scrolling capture over the admission is staged as usual, and the helper shows a panel
+instead of the editor (#2183). It never decodes the image.
+
+- **What it says.** The capture's size against the limit, and the tallest capture of
+  this width that fits.
+- **The sensitive-text line.** With Check captures for sensitive text on and an upload
+  route, it adds that put.gd can't check an image this large. The resident passes the
+  setting in the bootstrap's `tooLarge: {sensitiveCheck}`.
+- **Choices.**
+  - **Upload without editing**: on a local-only route it reads **Keep in archive**.
+  - **Save a copy…**: copies the staged bytes to a chosen file. The status takes the
+    hint's place, so the fixed-size panel never resizes.
+  - **Discard**: it reads **Close** after a saved copy.
+- **Keyboard.** No button is the default. Focus starts on Save a copy…, Enter acts only on
+  the focused button, and Escape discards.
+- **Upload.** It ends the job with `check: upload_original`. The resident takes the staged
+  input back through its pinned descriptor, checks it against its staging digest, and
+  sends it on the edit route. History notes "Too large to edit (W × H px), so it was sent
+  without editing", or "kept" on a local-only route.
+
+Agents drive the panel with the editor's methods:
+
+- `editor.inspect` answers `phase: too_large` with `width`, `height`, `megapixels`
+  (rounded up to one decimal), `limitMegapixels`, `destination`, `uploadLabel`, `shown`,
+  `choices` (empty while a copy saves or once decided), `saving` and `fileDialog`. It adds
+  `saved` (the path) after a saved copy and `saveError` after a failed one.
+- `editor.submit` uploads (or keeps) without editing and answers `submitted: true,
+  withoutEditing: true`.
+- `editor.saveCopy {path, overwrite?}` writes the capture as captured. It has an 80 s reply
+  deadline, because the file is copied whole.
+- While a copy saves, `editor.submit`, `editor.saveCopy`, `editor.fileDialog` and
+  `editor.cancel` answer `editor_busy`.
+- `editor.fileDialog` and `editor.raise` work as in the editor.
+- `editor.cancel` discards.
+- Any other editor command answers `editor_too_large`.
+
+## Destination limits before Upload
+
+A destination can refuse files over a size or of some types (Catbox: 200 MB; Litterbox: 1 GB;
+[storage providers](storage-providers.md#per-file-rules)). The editor's output is always
+`image.png` to these rules, so a refused type is known when the editor opens and a size only once
+Upload has the PNG.
+
+- The bootstrap's `upload` (`OperationService::uploadChoices`) carries the capture's destination
+  with its file rules and up to 20 other saved destinations that could take this upload's
+  sharing, each with its rules, label, summary and whether it can encrypt. It holds IDs, labels,
+  sharing words and rules only, never a secret.
+- A destination that never takes PNG files is said in the notice as the editor opens.
+- On Upload, the helper encodes the PNG and checks its exact size against the destination's
+  rules before handing anything off. Over the limit, nothing is handed off and editing resumes.
+  The notice gives the size and the limit and offers **Upload to … instead** (the first saved
+  destination that takes the image) beside **Keep editing** and **Save a copy…**. An **Upload
+  to** switcher beside Upload lists the destination Upload goes to now and the ones that take
+  the image; once another is chosen, the capture's own destination is left out if it can't take it. When
+  no other destination takes it, the notice says to crop the image. With **Encrypt** on, only
+  destinations that can encrypt are offered. Any later edit makes the size unknown again.
+- **Encrypted (#2405).** With **Encrypt** on, what goes out is an encrypted `.html` page (and,
+  over 64 MB, a `.bin` data file beside it), not the PNG. The bootstrap's `upload` carries the
+  page's frames (`encryptedForms`), and the editor judges the page at its largest
+  (`destinationrules::encryptedProblem`) instead of `image.png`: the notice, **Upload to …
+  instead** and the switcher all use it, and turning **Encrypt** on or off judges again. A
+  destination whose links can't serve a page with a data file isn't offered for an edit over the
+  inline limit, and choosing it answers "Encrypted, this image uploads as a page with a data file
+  beside it, which Backup's links can't serve. Turn off Encrypt or choose another destination."
+  Without the frames the editor leaves the check to the resident, which checks the page again
+  before encrypting and by its exact size after.
+- **Open in editor (#2407).** The editor that the sensitive text check's **Open in editor** opens
+  gets the same `upload` (`EditorJob::withUpload`) and destination handler, so it shows the same
+  notice, **Upload to … instead** and switcher. That includes an image from a file manager.
+- **Upload to … instead** chooses that destination and submits the edit at once. A choice in
+  the **Upload to** switcher only changes where Upload goes. Nothing is sent until Upload.
+- The destinations are offered, checked and bound from the operation's own settings
+  (`op.settings`), the snapshot taken when the capture started. Changing a destination in
+  Settings while the editor is open doesn't silently send this upload somewhere else.
+- A choice in the switcher is sent to the resident, which records it while the editor is open
+  and applies it when the edit is handed off (`OperationService::applyEditorDestination`, for
+  Edit & upload and the sensitive text check's editor alike, through
+  `OperationService::rebindDestination`): the operation's destination, its route in its own
+  settings with the same sharing, and so its History record. A file-manager image's route is its
+  `captureDefaults`, not an action. The choice is judged with the editor's last **Encrypt**
+  choice. The resident then checks the exact PNG (or encrypted page) again before anything is
+  sent. A choice left over from a sensitive text check that ended without the editor is dropped.
+- If the chosen destination can't take the upload by then, the edited image is kept on this
+  computer only. Before the handoff is saved, the operation's route for its action is set to
+  local (for **Capture scrolling region & edit**, the `edit` route too; for a file-manager image,
+  its `captureDefaults`), its destination is cleared, and the job is local-only, on Retry and
+  after a restart too. Nothing is uploaded. History's note says why: "Not uploaded: the destination
+  chosen in the editor couldn't take it (…). It was kept on this computer."
+
+Agents use `editor.destination {id, profileId}` and read `editor.inspect`'s `upload`
+([agent control](#agent-and-mcp-control)). The codes are in
+[errors](../user/errors.md#destination-limits).
 
 ## Process and privacy boundaries
 
@@ -214,12 +313,17 @@ generation `1`. UiControl's known frame types gained `editing`, `finalizing`,
 
 1. `bootstrap`: role, nonce, generation, build, input (`input.img`) and output descriptors
    (path, device, inode, bytes, sha256), limits (imagePixels, outputBytes) and a
-   destination label that `editor.inspect` reports to agents, and `recentColors`
-   (up to six `#rrggbb`) from settings. Files are opened
+   destination label that `editor.inspect` reports to agents, `recentColors`
+   (up to six `#rrggbb`) from settings, and optional `upload`: the destination's file rules and
+   up to 20 other saved destinations ([destination limits](#destination-limits-before-upload)).
+   The helper reports a switcher choice with a `destination` frame (`profileId`). Files are opened
    through a pinned directory descriptor with `O_NOFOLLOW`, identity and digest
    checks.
-2. `ready` with the matching build, then `activate`; the helper decodes with an
-   allocation limit and shows the window, then sends `editing`.
+2. `ready` with the matching build, then `activate`. The helper decodes with an
+   allocation limit and shows the window, then sends `editing`. A scrolling capture over
+   the admission is the exception. The helper reads only its size, shows the
+   [Too large to edit](#too-large-to-edit) panel without decoding it, and sends `tooLarge`
+   with the width and height.
 3. Agent commands: `command` (requestId, command, params) → `commandResult`
    (ok with result, or code and message).
    Copy image: `copyImage` (copyId, bytes, sha256, width, height) → `copyResult`
@@ -232,8 +336,9 @@ generation `1`. UiControl's known frame types gained `editing`, `finalizing`,
 5. `checkpointAccepted`; the helper exits 0 within 5 s.
 
 Startup is limited to 20 s and finalization to 120 s; editing itself has no
-deadline. Each agent command must answer within 8 s, and at most 16 may wait;
-a command past its deadline answers `editor_timeout`, and the helper's late
+deadline. Each agent command must answer within 8 s, and at most 16 may wait. A Save a
+copy on the Too large to edit panel has 65 s, and the reply to `editor.saveCopy` waits up
+to 80 s. A command past its deadline answers `editor_timeout`, and the helper's late
 answer to it (a large Save a copy or Copy image still finishing) is dropped
 rather than ending the edit.
 The resident accepts the handoff only after the helper ends cleanly (a normal zero exit, or
@@ -404,7 +509,7 @@ what the editor itself guarantees.
   of these and **Remove suggestions**.
   - **My username and name** matches the login name and the real name of the account that runs
     the editor, looked up for the editor process and kept in its memory. **My redaction list** matches
-    the words and patterns saved in Settings → Capture → Text recognition, which reach the editor
+    the words and patterns saved in Settings → Text & redaction → My redaction list, which reach the editor
     when it opens. It is disabled, with a tooltip that says where to add words, while nothing is
     saved. Both are in All of these. Neither list nor name is logged or written to a
     diagnostics package, and the editor sends the matcher no account-name field. The recognized
@@ -461,6 +566,7 @@ Every editor capability is available through session methods, the production
 | `editor.preview` | `preview_editor` | `id`, optional `maxEdge` 64–1600; sanitized PNG (base64 / MCP image) |
 | `editor.saveCopy` | `save_editor_copy` | `id`, absolute `.png` `path`, optional `overwrite` |
 | `editor.copy` | `copy_editor_image` | `id`; Copy image: the sanitized PNG on the clipboard; returns `copied`, `bytes`, `sha256`, `width`, `height` |
+| `editor.destination` | `choose_editor_destination` | `id`, `profileId` (MCP `profile_id`; `""` for the capture's own); the **Upload to** switcher. Answers `upload`: `checked`, `profileId`, `destination`, `chosen`, `bytes`, `warning`, `action`, `switcherShown` and `choices` `[{profileId, label, active, eligible, reason?, maximumBytes?}]`, which `editor.inspect` also reports. A refusal is `destination_unavailable` with the reason |
 | `editor.submit` | `submit_editor` | `id`; same as Upload |
 | `editor.cancel` | `cancel_editor` | `id`; discard without confirmation |
 | `editor.recognize` | `recognize_editor_text` | `id`; starts recognition for the current revision, as choosing Copy text does. Returns `state` and `result`. `editor.inspect` then has a `text` member: `state`, `result` (the identity of this recognition result), `words`, `codes`, `truncated` and `selection`, in source pixels |
@@ -555,7 +661,7 @@ Reproduce with the dev preset:
 ```sh
 cmake --preset dev
 cmake --build --preset dev
-ctest --preset dev -R '^(editor_contract|editor_job_integration|edit_operations_integration|native_tray_integration|gui_settings_[a-z]+)$'
+ctest --preset dev -R '^(editor_contract|editor_job_integration|edit_operations_integration|native_tray_integration|gui_settings_[a-z_]+)$'
 PUTGD_CLI="$PWD/build/dev/putgd-cli" uv run --project tools/mcp --locked python -m unittest discover -s tests/integration -p test_mcp.py -v
 ```
 

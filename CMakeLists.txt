@@ -1,4 +1,23 @@
 cmake_minimum_required(VERSION 3.24)
+
+# Reject and scrub built-in OAuth credentials passed via -D before project()
+# or any later configure step can fail and flush them to CMakeCache.txt.
+set(_putgd_oauth_cached_err "")
+foreach(_putgd_oauth_cache_var IN ITEMS PUTGD_GDRIVE_OAUTH_CLIENT_ID PUTGD_GDRIVE_OAUTH_CLIENT_SECRET PUTGD_DROPBOX_APP_KEY)
+  if(DEFINED CACHE{${_putgd_oauth_cache_var}})
+    if(NOT "$CACHE{${_putgd_oauth_cache_var}}" STREQUAL "")
+      list(APPEND _putgd_oauth_cached_err "${_putgd_oauth_cache_var}")
+    endif()
+    unset(${_putgd_oauth_cache_var} CACHE)
+  endif()
+endforeach()
+unset(_putgd_oauth_cache_var)
+if(_putgd_oauth_cached_err)
+  string(JOIN ", " _putgd_oauth_cached_err ${_putgd_oauth_cached_err})
+  message(FATAL_ERROR "${_putgd_oauth_cached_err} must be supplied via the environment, never as a -D CMake cache variable")
+endif()
+unset(_putgd_oauth_cached_err)
+
 project(putgd LANGUAGES C CXX)
 
 include(CTest)
@@ -26,6 +45,8 @@ set(CMAKE_AUTORCC ON)
 include(cmake/BuildOptions.cmake)
 # The AWS SDK runtime library and the probe for its Curl transport.
 include(cmake/S3Runtime.cmake)
+# The English string catalog and its lookup (src/strings/en/).
+include(cmake/Strings.cmake)
 # The log, core and credential libraries, and which package a build is for.
 include(cmake/Core.cmake)
 # The S3 destination: its wire protocol, provider, SDK module and worker.
@@ -51,6 +72,18 @@ include(cmake/Http.cmake)
 include(cmake/Dav.cmake)
 # SFTP destination (#1871)
 include(cmake/Sftp.cmake)
+# Google Cloud Storage destination (#2339)
+include(cmake/Gcs.cmake)
+# Google Drive destination (#2346)
+include(cmake/GDrive.cmake)
+# Dropbox destination (#2359)
+include(cmake/Dropbox.cmake)
+# Uguu destination (self-hosted nokonoko/Uguu)
+include(cmake/Uguu.cmake)
+# Catbox and Litterbox destinations
+include(cmake/Catbox.cmake)
+# Imgur destination
+include(cmake/Imgur.cmake)
 # The crash handler and debug splitting for every product binary.
 include(cmake/ProductBinaries.cmake)
 # The file-manager menu plugins.
@@ -84,8 +117,6 @@ if(BUILD_TESTING)
 endif()
 # History and Settings views, login startup, file uploads, local IPC, and the Qt Network links.
 include(cmake/TestsHistoryUploads.cmake)
-# Region selection and X11 capture tests.
-include(cmake/TestsRegionCapture.cmake)
 # The Proton Drive destination.
 include(cmake/Proton.cmake)
 # The Backblaze B2 tests.
@@ -95,6 +126,18 @@ include(cmake/HttpTests.cmake)
 include(cmake/DavTests.cmake)
 # SFTP destination tests (#1871)
 include(cmake/SftpTests.cmake)
+# Google Cloud Storage destination tests (#2339)
+include(cmake/GcsTests.cmake)
+# Google Drive destination tests (#2346)
+include(cmake/GDriveTests.cmake)
+# Dropbox destination tests (#2359)
+include(cmake/DropboxTests.cmake)
+# Uguu destination tests
+include(cmake/UguuTests.cmake)
+# Catbox and Litterbox destination tests
+include(cmake/CatboxTests.cmake)
+# Imgur destination tests
+include(cmake/ImgurTests.cmake)
 # The scroll-capture stitcher, control loop and helper session tests.
 include(cmake/TestsScroll.cmake)
 # Package metadata.

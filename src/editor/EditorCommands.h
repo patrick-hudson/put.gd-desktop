@@ -18,6 +18,6 @@ QJsonObject state(const EditDocument&);
 // ellipse, pen, step, text, highlight),
 // resetCrop, undo and redo. Each change remains one ordinary undo step.
 // On error the document is unchanged and `code` names the first problem.
-bool apply(EditDocument&,const QJsonArray& commands,QJsonArray& created,QString& code,QString& message);
+bool apply(EditDocument&,const QJsonArray& commands,QJsonArray& created,QString& code,QString& message,const QJsonObject& defaults={});
 }
 }

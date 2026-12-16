@@ -9,6 +9,7 @@
 #include <QTemporaryFile>
 #include <QTimer>
 #include <QUuid>
+#include "putgd/strings/platform.h"
 
 namespace putgd {
 namespace {
@@ -103,21 +104,21 @@ void KWinWindows::pointer(std::function<void(Error, QPointF)> reply) {
 void KWinWindows::run(const QString& token, std::shared_ptr<Request> request, const QString& script) {
     auto bus = QDBusConnection::sessionBus();
     const auto refuse = [&request](Error error) { if (request->pointer) request->pointer(std::move(error), {}); else request->reply(std::move(error), {}); };
-    if (!bus.isConnected()) { refuse({"helper_unavailable", "The session bus is unavailable", {}}); return; }
+    if (!bus.isConnected()) { refuse({"helper_unavailable", putgd::strings::platform::kwin_windows::the_session_bus_is_unavailable(), {}}); return; }
     if (!registered_) registered_ = bus.registerObject(objectPath, this, QDBusConnection::ExportAllSlots);
-    if (!registered_) { refuse({"helper_unavailable", "Cannot receive KWin's answer", {}}); return; }
+    if (!registered_) { refuse({"helper_unavailable", putgd::strings::platform::kwin_windows::cannot_receive_kwins_answer(), {}}); return; }
     // KWin reads the script from a file; a private one under the runtime directory.
     const auto directory = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + "/putgd";
     QDir().mkpath(directory);
     QFile::setPermissions(directory, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     request->script = std::make_unique<QTemporaryFile>(directory + "/kwin-windows-XXXXXX.js");
     if (!request->script->open() || request->script->write(script.toUtf8()) < 0 || !request->script->flush()) {
-        refuse({"helper_unavailable", "Cannot write the KWin script", {}});
+        refuse({"helper_unavailable", putgd::strings::platform::kwin_windows::cannot_write_the_kwin_script(), {}});
         return;
     }
     request->timer = new QTimer(this);
     request->timer->setSingleShot(true);
-    connect(request->timer, &QTimer::timeout, this, [this, token] { finish(token, {"helper_unavailable", "KWin did not list its windows", {}}); });
+    connect(request->timer, &QTimer::timeout, this, [this, token] { finish(token, {"helper_unavailable", putgd::strings::platform::kwin_windows::kwin_did_not_list_its(), {}}); });
     requests_.insert(token, request);
     request->timer->start(timeoutMs);
     auto* load = new QDBusPendingCallWatcher(bus.asyncCall(scripting("loadScript", {request->script->fileName(), request->plugin}), timeoutMs), this);
@@ -125,14 +126,14 @@ void KWinWindows::run(const QString& token, std::shared_ptr<Request> request, co
         const QDBusPendingReply<int> loaded = *load;
         load->deleteLater();
         if (!requests_.contains(token)) return;
-        if (loaded.isError() || loaded.value() < 0) { finish(token, {"helper_unavailable", "KWin refused the window-list script", {{"dbus_error", loaded.error().name()}}}); return; }
+        if (loaded.isError() || loaded.value() < 0) { finish(token, {"helper_unavailable", putgd::strings::platform::kwin_windows::kwin_refused_the_window_list(), {{"dbus_error", loaded.error().name()}}}); return; }
         auto run = QDBusMessage::createMethodCall(kwin, QStringLiteral("/Scripting/Script%1").arg(loaded.value()), "org.kde.kwin.Script", "run");
         run.setAutoStartService(false);
         auto* started = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(run, timeoutMs), this);
         connect(started, &QDBusPendingCallWatcher::finished, this, [this, started, token] {
             const QDBusPendingReply<> ran = *started;
             started->deleteLater();
-            if (ran.isError() && requests_.contains(token)) finish(token, {"helper_unavailable", "KWin could not run the window-list script", {{"dbus_error", ran.error().name()}}});
+            if (ran.isError() && requests_.contains(token)) finish(token, {"helper_unavailable", putgd::strings::platform::kwin_windows::kwin_could_not_run_the(), {{"dbus_error", ran.error().name()}}});
         });
     });
 }
@@ -143,7 +144,7 @@ void KWinWindows::Windows(const QString& token, const QString& json, const QDBus
     const auto owner = QDBusConnection::sessionBus().interface()->serviceOwner(kwin);
     if (!owner.isValid() || owner.value() != message.service()) return;
     const auto document = QJsonDocument::fromJson(json.toUtf8());
-    if (!document.isArray()) { finish(token, {"bridge_protocol", "KWin returned an invalid window list", {}}); return; }
+    if (!document.isArray()) { finish(token, {"bridge_protocol", putgd::strings::platform::kwin_windows::kwin_returned_an_invalid_window(), {}}); return; }
     finish(token, {}, document.array());
 }
 
@@ -154,7 +155,7 @@ void KWinWindows::finish(const QString& token, Error error, const QJsonArray& ra
     QDBusConnection::sessionBus().asyncCall(scripting("unloadScript", {request->plugin}));
     if (request->pointer) {
         // [x, y] in KWin's logical layout.
-        if (!error && !(raw.size() == 2 && raw[0].isDouble() && raw[1].isDouble())) error = {"bridge_protocol", "KWin returned an invalid pointer position", {}};
+        if (!error && !(raw.size() == 2 && raw[0].isDouble() && raw[1].isDouble())) error = {"bridge_protocol", putgd::strings::platform::kwin_windows::kwin_returned_an_invalid_pointer(), {}};
         request->pointer(error, error ? QPointF() : QPointF(raw[0].toDouble(), raw[1].toDouble()));
         return;
     }

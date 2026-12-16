@@ -10,12 +10,18 @@
 #include <poll.h>
 #include <cerrno>
 #include <cstring>
+#include "putgd/strings/platform.h"
 
 namespace putgd {
 namespace {
+// Hyprland's j/binds reports a Lua bind only by its keys and description, so the description is the only identity
+// Hyprland gives back. These descriptions are frozen identifiers, one per action: put.gd finds its own binds by them,
+// including binds an older put.gd registered, which carry these same strings. They never come from Settings' action
+// labels or any other visible wording, so rewording a label can't strand a bind. Hyprland's own bind list shows them.
 const QString ownPrefix=QStringLiteral("put.gd: ");
 const QHash<QString,QString> labels{{"region","Region capture"},{"window","Window capture"},{"desktop","Desktop capture"},{"monitor","Monitor capture"},{"repeat","Repeat last region"},
- {"edit","Region capture and edit"},{"scroll","Capture scrolling region"},{"text","Copy text from region"},{"record","Record screen"},{"clipboard","Upload clipboard"}};
+ {"edit","Region capture and edit"},{"scroll","Capture scrolling region"},{"scrolledit","Scrolling region capture and edit"},{"text","Copy text from region"},{"copyimage","Copy image from region"},{"record","Record screen"},{"clipboard","Upload clipboard"},
+ {"regionencrypted","Capture region (encrypted)"},{"uploadfiles","Upload files…"},{"uploadencrypted","Upload encrypted files…"},{"album","Make an album"},{"albumimages","Make an album from images…"}};
 // Qt keys whose xkb keysym name is not the character itself.
 const QHash<int,QString> namedKeys{{Qt::Key_Print,"Print"},{Qt::Key_Escape,"Escape"},{Qt::Key_Tab,"Tab"},{Qt::Key_Backspace,"BackSpace"},
  {Qt::Key_Return,"Return"},{Qt::Key_Enter,"KP_Enter"},{Qt::Key_Insert,"Insert"},{Qt::Key_Delete,"Delete"},{Qt::Key_Pause,"Pause"},
@@ -44,11 +50,12 @@ QString keycodeKey(int keycode){
  char buffer[64]={};if(xkb_keysym_get_name(xkb_keysym_to_lower(symbols[0]),buffer,sizeof buffer)<=0)return {};
  return QString::fromLatin1(buffer).toLower();
 }
+// The other bind as Hyprland describes it; empty for a Lua bind with no description.
 QString describeBind(const QJsonObject& bind){
  const auto description=bind["description"].toString();
  if(!description.isEmpty())return description;
  const auto dispatcher=bind["dispatcher"].toString();
- return dispatcher=="__lua"?QStringLiteral("a Lua bind"):dispatcher+' '+bind["arg"].toString();
+ return dispatcher=="__lua"?QString():dispatcher+' '+bind["arg"].toString();
 }
 }
 
@@ -58,13 +65,13 @@ struct HyprlandShortcuts::Registry:QObject {
  HyprlandShortcuts& q;
  wl_display* display=nullptr;wl_registry* registry=nullptr;hyprland_global_shortcuts_manager_v1* manager=nullptr;
  QHash<QString,Entry*> entries;QSocketNotifier* notifier=nullptr;QSocketNotifier* writeNotifier=nullptr;QTimer reconnect;
- QString error=QStringLiteral("The Hyprland shortcut protocol has not connected");bool connected=false,dispatching=false,closing=false,everConnected=false;int failures=0;
+ QString error=putgd::strings::platform::hyprland_shortcuts::the_hyprland_shortcut_protocol_has_not();bool connected=false,dispatching=false,closing=false,everConnected=false;int failures=0;
  explicit Registry(HyprlandShortcuts& q):q(q){reconnect.setSingleShot(true);connect(&reconnect,&QTimer::timeout,this,[this]{open();});open();}
  ~Registry() override{closing=true;reset();}
  void open(){
   if(closing||display)return;
   display=wl_display_connect(nullptr);
-  if(!display){error="Cannot connect to the Wayland compositor for hotkeys";retry();return;}
+  if(!display){error=putgd::strings::platform::hyprland_shortcuts::cannot_connect_to_the_wayland();retry();return;}
   registry=wl_display_get_registry(display);
   static const wl_registry_listener listener{[](void* data,wl_registry* r,uint32_t name,const char* interface,uint32_t){
    auto* self=static_cast<Registry*>(data);
@@ -73,8 +80,8 @@ struct HyprlandShortcuts::Registry:QObject {
   },[](void*,wl_registry*,uint32_t){}};
   wl_registry_add_listener(registry,&listener,this);
   // One bounded round trip for the globals; Hyprland answers in microseconds.
-  if(!roundTrip()){fail("The compositor did not answer the shortcut protocol query");return;}
-  if(!manager){error="The compositor does not offer hyprland-global-shortcuts-v1";reset();retry(30000);q.changed();return;}
+  if(!roundTrip()){fail(putgd::strings::platform::hyprland_shortcuts::the_compositor_did_not_answer());return;}
+  if(!manager){error=putgd::strings::platform::hyprland_shortcuts::the_compositor_does_not_offer();reset();retry(30000);q.changed();return;}
   notifier=new QSocketNotifier(wl_display_get_fd(display),QSocketNotifier::Read,this);
   writeNotifier=new QSocketNotifier(wl_display_get_fd(display),QSocketNotifier::Write,this);writeNotifier->setEnabled(false);
   QObject::connect(writeNotifier,&QSocketNotifier::activated,this,[this]{flush();});
@@ -123,12 +130,12 @@ struct HyprlandShortcuts::Registry:QObject {
  }
 
  void lost(){
-  QString reason=QStringLiteral("The Wayland connection for hotkeys was lost");
+  QString reason=putgd::strings::platform::hyprland_shortcuts::the_wayland_connection_hotkeys_was();
   if(display){
    const hyprland_global_shortcuts_manager_v1* source=nullptr;uint32_t id=0;const wl_interface* interface=nullptr;
    const auto code=wl_display_get_protocol_error(display,&interface,&id);Q_UNUSED(source);
    if(interface&&std::strcmp(interface->name,hyprland_global_shortcuts_manager_v1_interface.name)==0&&code==HYPRLAND_GLOBAL_SHORTCUTS_MANAGER_V1_ERROR_ALREADY_TAKEN)
-    reason=QStringLiteral("Another client already registered put.gd's hotkeys (putgd:*) in this Hyprland session");
+    reason=putgd::strings::platform::hyprland_shortcuts::another_client_already_registered_put();
   }
   fail(reason);
  }
@@ -154,10 +161,10 @@ struct HyprlandShortcuts::Registry:QObject {
 std::optional<HyprlandShortcuts::Chord> HyprlandShortcuts::chordFromPortable(const QString& portableText,QString* error){
  if(error)error->clear();
  const QKeySequence sequence=QKeySequence::fromString(portableText,QKeySequence::PortableText);
- if(sequence.count()!=1){if(error)*error="Hyprland hotkeys support a single key combination.";return {};}
+ if(sequence.count()!=1){if(error)*error=putgd::strings::platform::hyprland_shortcuts::hyprland_hotkeys_support_a_single();return {};}
  const auto combination=sequence[0];const int key=combination.key();const auto modifiers=combination.keyboardModifiers();
  // A keypad key would otherwise bind the ordinary key of the same name.
- if(modifiers&Qt::KeypadModifier){if(error)*error="Keypad keys cannot be bound on Hyprland";return {};}
+ if(modifiers&Qt::KeypadModifier){if(error)*error=putgd::strings::platform::hyprland_shortcuts::keypad_keys_cannot_be_bound();return {};}
  QString name;
  if(key>=Qt::Key_F1&&key<=Qt::Key_F35)name=QStringLiteral("F%1").arg(key-Qt::Key_F1+1);
  else if(namedKeys.contains(key))name=namedKeys.value(key);
@@ -166,7 +173,7 @@ std::optional<HyprlandShortcuts::Chord> HyprlandShortcuts::chordFromPortable(con
   if(symbol!=XKB_KEY_NoSymbol&&xkb_keysym_get_name(symbol,buffer,sizeof buffer)>0)name=QString::fromLatin1(buffer);
  }
  Chord chord;chord.key=canonicalKey(name);
- if(chord.key.isEmpty()){if(error)*error="This key has no Hyprland key name";return {};}
+ if(chord.key.isEmpty()){if(error)*error=putgd::strings::platform::hyprland_shortcuts::key_has_no_hyprland_key();return {};}
  if(modifiers&Qt::ControlModifier)chord.modmask|=control;
  if(modifiers&Qt::AltModifier)chord.modmask|=alt;
  if(modifiers&Qt::ShiftModifier)chord.modmask|=shift;
@@ -233,6 +240,12 @@ QString HyprlandShortcuts::portable(const Chord& chord){
 }
 QString HyprlandShortcuts::description(const QString& action){return ownPrefix+labels.value(action,action);}
 bool HyprlandShortcuts::ownDescription(const QString& text){return text.startsWith(ownPrefix);}
+QString HyprlandShortcuts::ownAction(const QString& text){
+ if(!ownDescription(text))return {};
+ for(auto it=labels.cbegin();it!=labels.cend();++it)if(description(it.key())==text)return it.key();
+ // An action without a frozen description is bound under its id.
+ const auto id=text.mid(ownPrefix.size());return labels.contains(id)?QString{}:id;
+}
 QString HyprlandShortcuts::bindScript(const QString& action,const Chord& chord){
  return QStringLiteral("hl.bind(%1, hl.dsp.global(%2), { description = %3 })")
   .arg(HyprlandIpc::luaString(hyprlandKeys(chord)),HyprlandIpc::luaString(globalId(action)),HyprlandIpc::luaString(description(action)));
@@ -243,13 +256,14 @@ QString HyprlandShortcuts::layerRuleScript(){
 }
 HyprlandShortcuts::Plan HyprlandShortcuts::plan(const QJsonArray& binds,const QHash<QString,QString>& desired){
  Plan out;
- // put.gd's binds now: description -> chords.
+ // put.gd's binds now: action -> chords. A put.gd bind of no action this put.gd knows is keyed by its whole
+ // description, which never names an action, so it is never wanted and always goes.
  QHash<QString,QList<Chord>> ours;QList<QPair<Chord,QJsonObject>> others;
  for(const auto& value:binds){
   const auto bind=value.toObject();const auto text=bind["description"].toString();
   if(ownDescription(text)){
    // Even an unreadable put.gd bind is put.gd's to replace.
-   const auto chord=chordFromBind(bind);ours[text].append(chord.value_or(Chord{-1,{}}));continue;
+   const auto action=ownAction(text);const auto chord=chordFromBind(bind);ours[action.isEmpty()?text:action].append(chord.value_or(Chord{-1,{}}));continue;
   }
   if(const auto chord=chordFromBind(bind))others.append({*chord,bind});
  }
@@ -267,15 +281,15 @@ HyprlandShortcuts::Plan HyprlandShortcuts::plan(const QJsonArray& binds,const QH
   for(const auto& present:std::as_const(out.present))
    if(!conflict&&chordFromPortable(desired.value(present))==chord){out.conflicts.insert(action,QJsonObject{{"description",description(present)}});conflict=true;}
   if(conflict)continue;
-  wanted.insert(description(action));
-  const auto existing=ours.value(description(action));
+  wanted.insert(action);
+  const auto existing=ours.value(action);
   if(existing.size()==1&&existing.first()==*chord)out.present.insert(action);
   else out.apply.insert(action,*chord);
  }
  // Anything of put.gd's that is not exactly one wanted bind must go first.
  QList<Chord> leaving;
  for(auto it=ours.cbegin();it!=ours.cend();++it)if(!wanted.contains(it.key())||it.value().size()!=1)leaving+=it.value();
- for(auto it=out.apply.cbegin();it!=out.apply.cend();++it)leaving+=ours.value(description(it.key()));
+ for(auto it=out.apply.cbegin();it!=out.apply.cend();++it)leaving+=ours.value(it.key());
  // hl.unbind takes every bind on the chord in every submap, so anything else on it
  // (or a put.gd bind whose key can't be read) needs the reload.
  const auto heldByOthers=[&](const Chord& chord){
@@ -316,6 +330,10 @@ void HyprlandShortcuts::bind(const QHash<QString,QString>& desired){
  requested_=desired;
  for(auto it=desired.cbegin();it!=desired.cend();++it)if(!it.value().isEmpty())registry_->ensure(it.key());
  schedule();emit changed();
+}
+void HyprlandShortcuts::rebind(){
+ if(!registry_->connected)registry_->open();
+ schedule(0);emit changed();
 }
 void HyprlandShortcuts::schedule(int delayMs){
  if(applying_){reapply_=true;return;}
@@ -360,7 +378,7 @@ void HyprlandShortcuts::readBinds(std::function<void(QJsonArray,Error)> reply){
 void HyprlandShortcuts::reloadThen(std::function<void(Error)> next){
  ++reloadsIssued_;
  ipc_->request("reload",[this,next=std::move(next)](QByteArray reply,Error error){
-  if(!error&&!HyprlandIpc::okReply(reply))error={"shortcut_unavailable","Hyprland refused reload: "+QString::fromUtf8(reply.left(200)).trimmed(),{}};
+  if(!error&&!HyprlandIpc::okReply(reply))error={"shortcut_unavailable",putgd::strings::platform::hyprland_shortcuts::reload_refused(QString::fromUtf8(reply.left(200)).trimmed()),{}};
   layerRule_=false;
   next(error);
  });
@@ -386,7 +404,7 @@ void HyprlandShortcuts::applyBinds(QJsonArray binds,int reloads){
   return;
  }
  if(planned.reloadFirst||!planned.remove.isEmpty()){
-  if(reloads>=maximumReloadsPerApply){ipcError_="put.gd's Hyprland binds did not clear after reload";finish();return;}
+  if(reloads>=maximumReloadsPerApply){ipcError_=putgd::strings::platform::hyprland_shortcuts::put_gds_hyprland_binds_did_not();finish();return;}
   reloadThen([this,reloads](Error error){
    if(error){ipcError_=error.message;finish();return;}
    ensureLayerRule([this,reloads]{
@@ -413,8 +431,8 @@ void HyprlandShortcuts::evalNext(QList<QPair<QString,Chord>> queue){
    const auto text=QString::fromUtf8(reply.left(300)).trimmed();
    // The legacy hyprland.conf parser has no Lua: nothing can be bound at runtime.
    if(text.contains("lua",Qt::CaseInsensitive)||text.contains("legacy",Qt::CaseInsensitive)||text.contains("eval",Qt::CaseInsensitive))
-    evalError_="Hyprland did not run put.gd's Lua bind (a session on the legacy hyprland.conf parser has no put.gd hotkeys): "+text;
-   else failed_.insert(action,"Hyprland refused the bind: "+text);
+    evalError_=putgd::strings::platform::hyprland_shortcuts::legacy_parser(text);
+   else failed_.insert(action,putgd::strings::platform::hyprland_shortcuts::bind_refused(text));
   }else evalError_.clear();
   evalNext(std::move(queue));
  });
@@ -425,8 +443,8 @@ void HyprlandShortcuts::readBack(){
   bound_.clear();actual_.clear();
   for(const auto& value:document.array()){
    const auto bind=value.toObject();const auto text=bind["description"].toString();
-   if(!ownDescription(text))continue;
-   for(auto it=requested_.cbegin();it!=requested_.cend();++it)if(description(it.key())==text){
+   const auto action=ownAction(text);
+   for(auto it=requested_.cbegin();it!=requested_.cend();++it)if(!action.isEmpty()&&it.key()==action){
     const auto chord=chordFromBind(bind);
     actual_[it.key()].append(chord?portable(*chord):bind["key"].toString());
     if(!paused_&&chord&&chordFromPortable(it.value())==chord)bound_.insert(it.key());
@@ -481,12 +499,12 @@ QJsonObject HyprlandShortcuts::status()const{
   else if(requested.isEmpty())entry["state"]=actual.isEmpty()?"unbound":"pending";
   else if(invalid_.contains(action)){entry["state"]="shortcut_invalid";entry["error"]=invalid_.value(action);}
   else if(conflicts_.contains(action)){
-   entry["state"]="shortcut_conflict";entry["error"]="Hyprland already binds this key: "+describeBind(conflicts_.value(action));
+   entry["state"]="shortcut_conflict";const auto other=describeBind(conflicts_.value(action));entry["error"]=other.isEmpty()?putgd::strings::platform::hyprland_shortcuts::already_bound_lua():putgd::strings::platform::hyprland_shortcuts::already_bound(other);
    entry["conflict"]=QJsonObject{{"description",conflicts_.value(action)["description"]},{"dispatcher",conflicts_.value(action)["dispatcher"]},{"modmask",conflicts_.value(action)["modmask"]},{"key",conflicts_.value(action)["key"]}};
   }
   else if(failed_.contains(action)){entry["state"]="shortcut_unavailable";entry["error"]=failed_.value(action);}
   else if(bound_.contains(action)){entry["state"]="bound";entry["bound"]=true;}
-  else{entry["state"]="pending";if(applied_&&!applying_)entry["error"]="Hyprland's bind list does not show this hotkey";}
+  else{entry["state"]="pending";if(applied_&&!applying_)entry["error"]=putgd::strings::platform::hyprland_shortcuts::hyprlands_bind_list_does_not();}
   out[action]=entry;
  }
  return out;

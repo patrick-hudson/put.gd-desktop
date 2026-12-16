@@ -5,6 +5,7 @@
 #include <QSlider>
 #include <QSpinBox>
 #include <QVBoxLayout>
+#include "putgd/strings/editor.h"
 
 namespace putgd {
 // The same joined image-pixel stepper in both editors; compact only changes
@@ -18,7 +19,7 @@ public:
         auto* row = new QHBoxLayout;
         row->setContentsMargins(0, 0, 0, 0);
         row->setSpacing(Ui::space(Ui::Space::s));
-        label_ = new QLabel("Blur radius", this);
+        label_ = new QLabel(putgd::strings::editor::blur_radius::blur_radius(), this);
         Ui::role(label_, "meta");
         if (compact) { row->addWidget(label_); row->addStretch(1); }
         else layout->addWidget(label_);
@@ -27,8 +28,8 @@ public:
         value_->setProperty("hasUnit", true);
         value_->setValue(value);
         value_->setKeyboardTracking(false);
-        value_->setAccessibleName("Blur radius");
-        const auto description = QString("Blur radius in image pixels, %1 to %2").arg(minimum).arg(maximum);
+        value_->setAccessibleName(putgd::strings::editor::blur_radius::blur_radius());
+        const auto description = putgd::strings::editor::blur_radius::blur_radius_in_image_pixels(minimum, maximum);
         value_->setAccessibleDescription(description);
         value_->setToolTip(description);
         label_->setBuddy(value_);
@@ -38,7 +39,7 @@ public:
         joined->setContentsMargins(0, 0, 0, 0);
         joined->setSpacing(0);
         joined->addWidget(value_);
-        unit_ = new QLabel("px", field);
+        unit_ = new QLabel(putgd::strings::editor::blur_radius::px(), field);
         unit_->setObjectName("blurRadiusUnit");
         Ui::role(unit_, "unitSuffix");
         joined->addWidget(unit_);
@@ -49,7 +50,7 @@ public:
             slider_ = Ui::wheelSafe<QSlider>(Qt::Horizontal, this);
             slider_->setRange(minimum, maximum);
             slider_->setValue(value);
-            slider_->setAccessibleName("Blur radius");
+            slider_->setAccessibleName(putgd::strings::editor::blur_radius::blur_radius());
             slider_->setAccessibleDescription(description);
             layout->addWidget(slider_);
             connect(slider_, &QSlider::valueChanged, value_, &QSpinBox::setValue);

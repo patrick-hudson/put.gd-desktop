@@ -93,7 +93,12 @@ def loopback(scope):
     job=scope.ctx.call('setup.unlockCredentials',{'profileId':profile_id,'expectedRevision':current['metadata']['observedRevision']})['setupId']
     result=scope.ctx.wait(lambda:(s if (s:=scope.ctx.call('setup.inspect',{'id':job}))['state']!='running' else None),'fake credential unlock',timeout=30)
     if result['state']!='completed':
-        raise RecipeBlocked('owned fake credential collection was not accepted by QtKeychain',issue=666)
+        # put.gd's setup errors are fixed text and stable codes, never keychain contents (#2305).
+        error=result.get('error') or {}
+        raise RecipeBlocked('owned fake credential collection was not accepted by QtKeychain: '
+                            +str(result['state'])+' '+str(error.get('code') or 'no code')
+                            +(' '+json.dumps(error['details'],sort_keys=True) if error.get('details') else '')
+                            +': '+str(error.get('message') or 'no message'),issue=2305)
     return Fixture(private=True,isolated=True,loopback=True,address='127.0.0.1',port=port,endpoint=endpoint,
                    profile=profile,profile_id=profile_id,profileId=profile_id,config_path=scope.ctx.target.root+'/config/putgd/config.json',
                    credentials_file=keyring.credentials_file,keyring=keyring,process=process)

@@ -85,7 +85,7 @@
   "retention": {
     "failedArtifactDays": 7,
     "recentActivityLimit": 100,
-    "previewCacheBytes": 268435456,
+    "previewCacheBytes": 1073741824,
     "historyRetentionDays": null
   },
   "preferences": {

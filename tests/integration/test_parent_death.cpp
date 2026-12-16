@@ -5,7 +5,7 @@
 #include <QProcess>
 #include <QScopeGuard>
 #include <QStandardPaths>
-#include <QtTest>
+#include <QTest>
 #include <cstdio>
 #include <cstring>
 #include <sys/wait.h>

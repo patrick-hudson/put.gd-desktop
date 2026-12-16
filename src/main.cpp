@@ -1,4 +1,5 @@
 #include "ui/Ui.h"
+#include "putgd/strings/resident.h"
 #include "core/AllocatorPolicy.h"
 #include "core/BuildInfo.h"
 #include "core/HostEnvironment.h"
@@ -12,13 +13,22 @@
 #include "storage/http/HttpProvider.h"
 #include "storage/dav/DavProvider.h"
 #include "storage/sftp/SftpProvider.h"
+#include "storage/gcs/GcsProvider.h"
+#include "storage/gdrive/GDriveProvider.h"
+#include "storage/dropbox/DropboxProvider.h"
+#include "storage/imgur/ImgurProvider.h"
+#include "storage/uguu/UguuProvider.h"
+#include "storage/catbox/CatboxProvider.h"
 #include "storage/proton/ProtonProvider.h"
+#include "app/VersionCountService.h"
 #include "app/LocalServer.h"
 #include "app/DiagnosticsBundle.h"
 #include "app/LogService.h"
 #include "app/FalseAlarmReports.h"
 #include "app/LoginStartup.h"
+#include "app/CommandLineTools.h"
 #include "app/FileManagerIntegration.h"
+#include "app/FileManagerWatch.h"
 #include "app/ResidentSession.h"
 #include "app/UiProcessController.h"
 #include "app/UploadClient.h"
@@ -48,7 +58,6 @@
 #include "app/LocalIpc.h"
 #include <QUuid>
 #include <QTimer>
-#include <QFileSystemWatcher>
 #include <atomic>
 #include <fcntl.h>
 #include <unistd.h>
@@ -113,7 +122,7 @@ int activateResident(const QString& view,bool background,QJsonObject& replaced) 
   const auto retired=putgd::retireResident(path,peer);
   replaced={{"pid",peer.pid},{"session",session.session.id},{"type",session.session.type},{"state",session.session.state},{"reason",session.reason},{"how",retired.done?retired.how:QStringLiteral("failed")}};
   if(retired.done)return -1;
-  launcherError("stale_resident: An earlier put.gd process from an ended login session didn't stop. Close it and start put.gd again.");
+  launcherError(putgd::strings::resident::main::launcher_error(QStringLiteral("stale_resident"),putgd::strings::resident::main::stale_resident()));
   return 1;
  };
  if(background) {
@@ -146,8 +155,8 @@ int activateResident(const QString& view,bool background,QJsonObject& replaced) 
    code=known.contains(error["code"].toString())?error["code"].toString():QStringLiteral("ui_activation_failed");
   }
  }
- if(code=="ui_incompatible")launcherError("ui_incompatible: The installed UI version does not match the running app. Restart put.gd after pending uploads finish.");
- else launcherError(code+": Couldn't confirm that the window opened. Try opening it again. If this continues, restart put.gd.");
+ if(code=="ui_incompatible")launcherError(putgd::strings::resident::main::launcher_error(code,putgd::strings::resident::main::ui_incompatible()));
+ else launcherError(putgd::strings::resident::main::launcher_error(code,putgd::strings::resident::main::window_not_confirmed()));
  return 1;
 }
 // fsync of a file or folder; false when it can't be opened or synced.
@@ -160,25 +169,25 @@ bool syncToDisk(const QString& path,bool folder) {
 }
 putgd::Error checkpointFile(const QString& path,const QJsonObject& data) {
  const auto parent=QFileInfo(path).absolutePath();
- if(!QDir().mkpath(parent)||!QFile::setPermissions(parent,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner))return {"setup_journal_io","Couldn't create the destination test folder.",{}};
+ if(!QDir().mkpath(parent)||!QFile::setPermissions(parent,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner))return {"setup_journal_io",putgd::strings::resident::main::couldnt_create_the_destination_test(),{}};
  QJsonArray checkpoints;
  QFile existing(path);
  if(existing.exists()) {
-  if(!existing.open(QIODevice::ReadOnly)||existing.size()>1024*1024)return {"setup_journal_io","Couldn't read the destination test log.",{}};
+  if(!existing.open(QIODevice::ReadOnly)||existing.size()>1024*1024)return {"setup_journal_io",putgd::strings::resident::main::couldnt_read_the_destination_test(),{}};
   QJsonParseError parse;const auto previous=QJsonDocument::fromJson(existing.readAll(),&parse);
-  if(parse.error!=QJsonParseError::NoError||!previous.isObject())return {"setup_journal_io","The destination test log is invalid. The existing log was kept.",{}};
+  if(parse.error!=QJsonParseError::NoError||!previous.isObject())return {"setup_journal_io",putgd::strings::resident::main::the_destination_test_log_is(),{}};
   checkpoints=previous.object()["checkpoints"].toArray();
  }
- if(checkpoints.size()>=64)return {"setup_journal_io","The destination test recorded too many steps and stopped.",{}};
+ if(checkpoints.size()>=64)return {"setup_journal_io",putgd::strings::resident::main::the_destination_test_recorded_too(),{}};
  checkpoints.append(data);
  QSaveFile file(path);file.setDirectWriteFallback(false);
- if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner))return {"setup_journal_io","Couldn't open the destination test log.",{}};
+ if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner))return {"setup_journal_io",putgd::strings::resident::main::couldnt_open_the_destination_test(),{}};
  const auto bytes=QJsonDocument(QJsonObject{{"schemaVersion",1},{"checkpoints",checkpoints}}).toJson(QJsonDocument::Compact);
- if(file.write(bytes)!=bytes.size()||!file.commit())return {"setup_journal_io","Couldn't save the destination test log.",{}};
+ if(file.write(bytes)!=bytes.size()||!file.commit())return {"setup_journal_io",putgd::strings::resident::main::couldnt_save_the_destination_test(),{}};
  // The record is on disk before the step it records is sent (#1690): the file, the folder that
  // names it, and the data folder that names destination-tests/, every time.
  if(!syncToDisk(path,false)||!syncToDisk(parent,true)||!syncToDisk(QFileInfo(parent).absolutePath(),true))
-  return {"setup_journal_io","Couldn't write the destination test log to disk.",{}};
+  return {"setup_journal_io",putgd::strings::resident::main::couldnt_write_the_destination_test(),{}};
  return {};
 }
 }
@@ -201,7 +210,7 @@ int main(int argc,char* argv[]) {
   QCoreApplication removal(argc,argv);
   const auto result=putgd::gnome::removeOwnedUserCopy(putgd::gnome::defaultSetupInputs());
   if(result.needsUser()){std::fprintf(stderr,"put.gd: %s\n",qUtf8Printable(result.message));return 1;}
-  std::printf("put.gd: %s\n",result.details["removed"].toBool()?"Removed the GNOME extension copy installed by put.gd. Log out and back in to unload it.":"no put.gd-installed GNOME extension copy was found.");
+  std::printf("put.gd: %s\n",qUtf8Printable(result.details["removed"].toBool()?putgd::strings::resident::main::removed_the_gnome_extension_copy():putgd::strings::resident::main::no_put_gd_installed_gnome()));
   return 0;
  }
 #endif
@@ -247,7 +256,6 @@ int main(int argc,char* argv[]) {
  else {
   std::unique_ptr<QApplication> graphical;
   {putgd::GenericResidentTheme theme;graphical=std::make_unique<QApplication>(argc,argv);}
-  putgd::Ui::apply(*graphical);
   graphical->setDesktopFileName("putgd");
   graphical->setWindowIcon(putgd::Ui::icon("brand"));
   graphical->setQuitOnLastWindowClosed(false);
@@ -255,7 +263,7 @@ int main(int argc,char* argv[]) {
  }
  auto& app=*application;
  QCoreApplication::setOrganizationName("putgd");QCoreApplication::setApplicationName("putgd");QCoreApplication::setApplicationVersion(putgd::buildVersion());
- QCommandLineParser parser;parser.addHelpOption();parser.addVersionOption();parser.addOption({"background","Start in tray after setup"});parser.addOption({"history","Show upload history"});parser.addOption({"activity","Show upload history (same as --history)"});parser.process(app);
+ QCommandLineParser parser;parser.addHelpOption();parser.addVersionOption();parser.addOption({"background",putgd::strings::resident::main::start_in_tray_after_setup()});parser.addOption({"history",putgd::strings::resident::main::show_upload_history()});parser.addOption({"activity",putgd::strings::resident::main::show_upload_history_same_as()});parser.process(app);
  const auto backgroundOnly=parser.isSet("background")&&!parser.isSet("history")&&!parser.isSet("activity");
  const auto view=parser.isSet("history")?QStringLiteral("history"):parser.isSet("activity")?QStringLiteral("activity"):QStringLiteral("settings");
  QJsonObject replacedResident;
@@ -265,7 +273,7 @@ int main(int argc,char* argv[]) {
  const auto locations=putgd::StorageLocations::prepare();
  if(locations.error) {
   QStringList paths;for(const auto& value:locations.error.details)paths.append(value.toString());
-  launcherError(locations.error.code+": "+locations.error.message+(paths.isEmpty()?QString():" ("+paths.join(" -> ")+")"));return 1;
+  launcherError(paths.isEmpty()?putgd::strings::resident::main::launcher_error(locations.error.code,locations.error.message):putgd::strings::resident::main::launcher_error_paths(locations.error.code,locations.error.message,paths.join(" -> ")));return 1;
  }
  putgd::CredentialStore credentials;
  putgd::ProviderRegistry providers;
@@ -275,9 +283,66 @@ int main(int argc,char* argv[]) {
  auto nextcloud=std::make_shared<putgd::DavProvider>(credentials,putgd::dav::nextcloudId);providers.add(putgd::dav::nextcloudId,nextcloud);
  auto proton=std::make_shared<putgd::ProtonProvider>();providers.add("proton-drive",proton);
  auto sftp=std::make_shared<putgd::SftpProvider>(credentials,locations.configRoot+"/ssh/known_hosts");providers.add(putgd::sftp::providerId,sftp);
+ auto gcs=std::make_shared<putgd::GcsProvider>(credentials);providers.add(putgd::gcs::providerId,gcs);
+ auto gdrive=std::make_shared<putgd::GDriveProvider>(credentials);providers.add(putgd::gdrive::providerId,gdrive);
+ auto dropbox=std::make_shared<putgd::DropboxProvider>(credentials);providers.add(putgd::dropbox::providerId,dropbox);
  auto webdav=std::make_shared<putgd::DavProvider>(credentials,putgd::dav::webdavId);providers.add(putgd::dav::webdavId,webdav);
  auto http=std::make_shared<putgd::HttpUploaderProvider>(credentials);providers.add(putgd::http::providerId,http);
+ // Uguu: a self-hosted server; it takes no credentials.
+ auto uguu=std::make_shared<putgd::UguuProvider>();providers.add(putgd::uguu::providerId,uguu);
+ // Catbox and Litterbox: public third-party hosts with one shared helper.
+ auto catboxHost=std::make_shared<putgd::CatboxProvider>(credentials,putgd::catbox::catboxId);providers.add(putgd::catbox::catboxId,catboxHost);
+ auto litterboxHost=std::make_shared<putgd::CatboxProvider>(credentials,putgd::catbox::litterboxId);providers.add(putgd::catbox::litterboxId,litterboxHost);
+ // Imgur: through the user's own browser, one helper (and one browser) per request.
+ auto imgur=std::make_shared<putgd::ImgurProvider>();providers.add(putgd::imgur::providerId,imgur);
+ // An install whose settings predate this run is not counted as new (VersionCountService).
+ const bool olderInstall=QFileInfo::exists(locations.configPath());
  putgd::SettingsService settings(locations.configPath(),[&providers](const auto& id,const auto& value) {return providers.validate(id,value);},nullptr,[&providers](const auto& id,const auto& value){return providers.validateCredentials(id,value);},[&providers](const auto& id,const auto& value){return providers.validateStored(id,value);});
+ if(auto* graphical=qobject_cast<QApplication*>(&app))putgd::Ui::apply(*graphical);
+ auto gdriveProfilesMutex=std::make_shared<std::mutex>();
+ auto gdriveProfiles=std::make_shared<QJsonArray>();
+ auto syncGDriveProfiles=[&settings,gdriveProfilesMutex,gdriveProfiles]{
+  QJsonArray next;
+  for(const auto& entry:settings.snapshot().document["profiles"].toArray())
+   if(entry.toObject()["provider"].toString()==putgd::gdrive::providerId)
+    next.append(entry.toObject());
+  std::lock_guard lock(*gdriveProfilesMutex);
+  *gdriveProfiles=std::move(next);
+ };
+ syncGDriveProfiles();
+ QObject::connect(&settings,&putgd::SettingsService::accepted,&settings,[syncGDriveProfiles](const QString&){syncGDriveProfiles();});
+ gdrive->setCurrentReferenceLookup([gdriveProfilesMutex,gdriveProfiles](const putgd::Destination& dest) -> std::optional<putgd::GDriveProvider::ResolvedCredential> {
+  QJsonArray profiles;
+  {
+   std::lock_guard lock(*gdriveProfilesMutex);
+   profiles=*gdriveProfiles;
+  }
+  const auto matched=putgd::Settings::profileForDestination(dest.toJson(),profiles);
+  if(matched.isEmpty())return std::nullopt;
+  return putgd::GDriveProvider::ResolvedCredential{matched["id"].toString(),matched["credentials"].toObject()};
+ });
+ auto dropboxProfilesMutex=std::make_shared<std::mutex>();
+ auto dropboxProfiles=std::make_shared<QJsonArray>();
+ auto syncDropboxProfiles=[&settings,dropboxProfilesMutex,dropboxProfiles]{
+  QJsonArray next;
+  for(const auto& entry:settings.snapshot().document["profiles"].toArray())
+   if(entry.toObject()["provider"].toString()==putgd::dropbox::providerId)
+    next.append(entry.toObject());
+  std::lock_guard lock(*dropboxProfilesMutex);
+  *dropboxProfiles=std::move(next);
+ };
+ syncDropboxProfiles();
+ QObject::connect(&settings,&putgd::SettingsService::accepted,&settings,[syncDropboxProfiles](const QString&){syncDropboxProfiles();});
+ dropbox->setCurrentReferenceLookup([dropboxProfilesMutex,dropboxProfiles](const putgd::Destination& dest) -> std::optional<putgd::DropboxProvider::ResolvedCredential> {
+  QJsonArray profiles;
+  {
+   std::lock_guard lock(*dropboxProfilesMutex);
+   profiles=*dropboxProfiles;
+  }
+  const auto matched=putgd::Settings::profileForDestination(dest.toJson(),profiles);
+  if(matched.isEmpty())return std::nullopt;
+  return putgd::DropboxProvider::ResolvedCredential{matched["id"].toString(),matched["credentials"].toObject()};
+ });
  std::unique_ptr<putgd::SourceAdapter> source;
  std::function<void()> bindSource;
  const auto bindings=[&settings]{QHash<QString,QString> result;const auto snapshot=settings.snapshot();for(auto i=snapshot.actions.cbegin();i!=snapshot.actions.cend();++i)result.insert(i.key(),i.value().shortcut);return result;};
@@ -316,6 +381,9 @@ int main(int argc,char* argv[]) {
 #endif
  if(!source)source=std::make_unique<putgd::UnavailableSource>();
  const auto dataRoot=locations.dataRoot;
+#ifdef PUTGD_NATIVE_KDE
+ if(kde)kde->setShortcutStatePath(dataRoot+"/shortcut-state.json");
+#endif
  putgd::OperationService operations(dataRoot,settings,providers,*source);
  operations.setLocations(locations.report);
  // The recording helper is probed lazily; a missing binary reports recording_helper_missing.
@@ -369,6 +437,8 @@ int main(int argc,char* argv[]) {
 #endif
  putgd::HistoryService history(operations);
  putgd::LocalServer server(settings,operations,history);
+ // Share as one page (#2179): the page draft and page.* methods.
+ putgd::PageService pages(operations);server.setPageService(&pages);
  // The error log (#1753): what failed, kept for Settings → Error log. Fed by operation
  // results, deletions, sharing changes, setup jobs, session methods and the tray.
  putgd::ErrorLog errorLog(operations);server.setErrorLog(&errorLog);
@@ -384,6 +454,7 @@ int main(int argc,char* argv[]) {
  qputenv("QT_FORCE_STDERR_LOGGING","1");
  const auto stateRoot=putgd::logging::stateRoot();
  putgd::logging::open(stateRoot+"/logs",{settings.snapshot().logDays,settings.snapshot().logBytes},"putgd");
+ putgd::strings::logCatalogState();
  putgd::RunMarker::begin(stateRoot,putgd::buildVersion());
  // The crash handler (#124) writes this resident's record to running.crash;
  // the next start turns it into a log record. Modules loaded after startup
@@ -399,6 +470,12 @@ int main(int argc,char* argv[]) {
  putgd::DiagnosticsBundles bundles(operations,stateRoot);server.setDiagnosticsBundles(&bundles);
  // The daily update check runs putgd-cli as a child (#293); this process never loads TLS for it.
  putgd::UpdateService updates(settings,stateRoot,QDir(QCoreApplication::applicationDirPath()).filePath("putgd-cli"));server.setUpdateService(&updates);
+ // The anonymous version count, once a day through the same child; off in Settings, at build time or with PUTGD_VERSION_COUNT=0.
+ putgd::VersionCountService versionCount(settings,stateRoot,QDir(QCoreApplication::applicationDirPath()).filePath("putgd-cli"),olderInstall);
+ updates.setVersionCountStatus([&versionCount]{return versionCount.status();});
+ // On-demand PaddleOCR model downloads run in putgd-cli (#2364); resident never loads QtNetwork or ORT.
+ putgd::OcrModelService ocrModels(settings,QDir(QCoreApplication::applicationDirPath()).filePath("putgd-cli"));
+ operations.setOcrModelService(&ocrModels);server.setOcrModelService(&ocrModels);
  QJsonObject portalStatus;
  QObject::connect(&app,&QCoreApplication::aboutToQuit,&logService,[]{putgd::logging::info(putgd::logApp(),"Resident stopping");});
 #ifdef PUTGD_NATIVE_X11
@@ -412,9 +489,10 @@ int main(int argc,char* argv[]) {
  }
 #endif
  if(bindSource){bindSource();QObject::connect(&settings,&putgd::SettingsService::accepted,&app,bindSource);}
+ putgd::SetupService* setupPtr=nullptr;
  auto tester=[&](const QString& profileId,const QJsonObject& profile,std::function<void(putgd::Error)> reply) {
   const auto provider=profile["provider"].toString();
-  if(provider!="s3"&&provider!="backblaze-b2"&&provider!=putgd::r2::providerId){reply({"test_unsupported","This destination doesn't support connection tests.",{}});return;}
+  if(provider!="s3"&&provider!="backblaze-b2"&&provider!=putgd::r2::providerId&&provider!=putgd::gcs::providerId){reply({"test_unsupported",putgd::strings::resident::main::destination_doesnt_support_connection_tests(),{}});return;}
   const putgd::Destination destination{provider,profileId,settings.revision(),profile["settings"].toObject(),profile["credentials"].toObject()};
   // Journal recovery first takes the journal lock and rewrites earlier tests' journals without
   // signed links (#1680). A History database recovery can't finish doesn't hold tests back.
@@ -440,22 +518,29 @@ int main(int argc,char* argv[]) {
    result=trail->completed(result);
    auto journalError=checkpointFile(path,putgd::withoutSignedTestLinks({{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}}));
    if(!error&&journalError)error=journalError;
-   if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())))error={"destination_test_incomplete","The test file may not be reachable or may still be at the destination. Check the destination and remove the test file if it is still there.",{}};
+   if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())))error={"destination_test_incomplete",putgd::strings::resident::main::the_test_file_may_not(),{}};
    reply(error);
   };
   if(provider=="s3"){s3->testDestination(destination,checkpoint,finished);return;}
   if(provider==putgd::r2::providerId){r2->testDestination(destination,checkpoint,finished);return;}
+  if(provider==putgd::gcs::providerId){
+   const auto cancellation=setupPtr?setupPtr->cancellation(profileId,QStringLiteral("testDestination")):std::shared_ptr<std::atomic_bool>{};
+   operations.background([gcs,destination,checkpoint,cancellation](putgd::Error& error){
+    QJsonObject out;gcs->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;},cancellation);return out;
+   },[finished](putgd::Error error,QJsonObject result){finished(result,error);});
+   return;
+  }
   // The B2 helper call blocks; it runs on an operations worker, never this thread (#282).
   operations.background([b2,destination,checkpoint](putgd::Error& error){
    QJsonObject out;b2->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;});return out;
   },[finished](putgd::Error error,QJsonObject result){finished(result,error);});
  };
- QJsonObject loginStatus,fileManagerStatus,encryptedEntryStatus;
+ QJsonObject loginStatus,fileManagerStatus,encryptedEntryStatus,commandLineToolsStatus;
  // Each destination's last check (#1692): what a Test found, new credentials, and what
  // uploads found, kept in the data folder so Settings shows it after a restart.
  putgd::DestinationStatus destinationStatus(dataRoot+"/destination-status.json",settings);
  // The destinations whose keys a session-mode check would outlive: the ones SetupService stores keys for.
- destinationStatus.setUsesCredentials([](const QJsonObject& profile){QStringList names;return putgd::SetupService::storesKeys(profile)||(!putgd::http::namedCredentials(profile,{},&names)&&!names.isEmpty());});
+ destinationStatus.setUsesCredentials([](const QJsonObject& profile){QStringList names;return putgd::SetupService::storesKeys(profile)||profile["provider"]==putgd::gcs::providerId||profile["provider"]==putgd::gdrive::providerId||profile["provider"]==putgd::dropbox::providerId||putgd::catbox::usesUserhash(profile["provider"].toString(),profile["settings"].toObject())||(!putgd::http::namedCredentials(profile,{},&names)&&!names.isEmpty());});
  // #2118: an SFTP destination's checks are the session's only while the session holds its password or passphrase.
  destinationStatus.setHoldsSessionSecret([&credentials](const QString& profileId,const QJsonObject& profile){
   const auto held=credentials.cached(profileId,profile["credentials"].toObject());
@@ -463,6 +548,7 @@ int main(int argc,char* argv[]) {
  destinationStatus.load();destinationStatus.prune();destinationStatus.follow(operations);
  server.setDestinationStatus(&destinationStatus);
  putgd::SetupService setup(settings,credentials,tester);
+ setupPtr=&setup;
  setup.setDestinationStatus(&destinationStatus);
  QObject::connect(&setup,&putgd::SetupService::changed,&errorLog,[&setup,&errorLog](const QString& id){
   setup.inspect(id,[guard=QPointer<putgd::ErrorLog>(&errorLog)](putgd::Error error,QJsonObject job){if(guard&&!error)guard->setupFinished(job);});
@@ -493,15 +579,28 @@ int main(int argc,char* argv[]) {
     result=trail->completed(result);
     auto journalError=checkpointFile(path,putgd::dav::redactShareTokensIn(QJsonValue(putgd::withoutSignedTestLinks({{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}}))).toObject());
     if(!error&&journalError)error=journalError;
-    if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())))error={"destination_test_incomplete","The test file may not be reachable or may still be at the destination. Check the destination and remove the test file if it is still there.",{}};
+    if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())))error={"destination_test_incomplete",putgd::strings::resident::main::the_test_file_may_not(),{}};
     reply(error,result);
    });
    });
    return;
   }
-  if(kind=="testDestination"&&(destination.providerId=="s3"||destination.providerId=="backblaze-b2"||destination.providerId==putgd::r2::providerId)){
+  if(kind=="testDestination"&&(destination.providerId=="s3"||destination.providerId=="backblaze-b2"||destination.providerId==putgd::r2::providerId||destination.providerId==putgd::gcs::providerId)){
    const QJsonObject profile{{"provider",destination.providerId},{"settings",destination.settings},{"credentials",destination.credentialReference}};
    tester(destination.profileId,profile,[reply=std::move(reply)](putgd::Error error){reply(error,{});});return;
+  }
+  // Uguu: the test uploads nothing (a file put.gd can't delete again); it asks the server's
+  // upload route for Uguu's own "no file" answer. Its journal says so.
+  if(kind=="testDestination"&&destination.providerId==putgd::uguu::providerId){
+   const auto path=dataRoot+"/destination-tests/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".json";
+   operations.background([uguu,destination](putgd::Error& error){
+    QJsonObject out;uguu->testDestination(destination,[&](QJsonObject result,putgd::Error e){out=result;error=e;});return out;
+   },[path,reply=std::move(reply)](putgd::Error error,QJsonObject result){
+    auto journalError=checkpointFile(path,{{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}});
+    if(!error&&journalError)error=journalError;
+    reply(error,result);
+   });
+   return;
   }
   // A custom uploader's test says what it did: the link it got and whether the
   // server offered deletion (#1361). The helper call blocks, so it runs on a worker.
@@ -518,6 +617,20 @@ int main(int argc,char* argv[]) {
     QJsonObject out;http->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;});return out;
    },[path,trail,reply=std::move(reply)](putgd::Error error,QJsonObject result){
     result=trail->completed(result);
+    auto journalError=checkpointFile(path,{{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}});
+    if(!error&&journalError)error=journalError;
+    reply(error,result);
+   });
+   return;
+  }
+  // Catbox and Litterbox: the test uploads nothing (a host put.gd can't always clean up),
+  // so it only checks that the service answers and the userhash's shape. Its journal says so.
+  if(kind=="testDestination"&&putgd::catbox::isCatboxFamily(destination.providerId)){
+   const auto host=destination.providerId==putgd::catbox::catboxId?catboxHost:litterboxHost;
+   const auto path=dataRoot+"/destination-tests/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".json";
+   operations.background([host,destination](putgd::Error& error){
+    QJsonObject out;host->testDestination(destination,[&](QJsonObject result,putgd::Error e){out=result;error=e;});return out;
+   },[path,reply=std::move(reply)](putgd::Error error,QJsonObject result){
     auto journalError=checkpointFile(path,{{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}});
     if(!error&&journalError)error=journalError;
     reply(error,result);
@@ -547,10 +660,10 @@ int main(int argc,char* argv[]) {
       if(error){reply(error,result);return;}
       auto document=settings.document();auto profiles=document["profiles"].toArray();bool found=false;
       for(qsizetype i=0;i<profiles.size();++i){auto p=profiles[i].toObject();if(p["id"]!=destination.profileId||p["provider"]!=putgd::sftp::providerId)continue;auto s=p["settings"].toObject();s["hostKeyFingerprint"]=result["fingerprint"];p["settings"]=s;profiles[i]=p;found=true;}
-      if(!found){reply({"profile_not_found","The destination was removed while its host key was trusted",{}},result);return;}
+      if(!found){reply({"profile_not_found",putgd::strings::resident::main::the_destination_was_removed_its(),{}},result);return;}
       document["profiles"]=profiles;
       settings.saveAsync(document,destination.profileRevision,[reply,result](putgd::Result saved){
-       if(saved.error){auto e=saved.error;e.message="The host key was trusted, but couldn't be saved to this destination: "+e.message+" Test the destination again.";reply(e,result);return;}
+       if(saved.error){auto e=saved.error;e.message=putgd::strings::resident::main::host_key_not_saved(e.message);reply(e,result);return;}
        reply({},result);
       });
      });
@@ -559,7 +672,181 @@ int main(int argc,char* argv[]) {
    operations.background([sftp,kind,destination,input](putgd::Error& error){return sftp->setup(kind,destination,input,error);},std::move(reply));
    return;
   }
-  if(destination.providerId!="proton-drive"){reply({"setup_unsupported","This provider has no account setup",{}},{});return;}
+  if(destination.providerId==putgd::gdrive::providerId){
+   const auto current=[&settings](const putgd::Destination& d){
+    const auto p=settings.snapshot().profiles.value(d.profileId);
+    const auto s=p["settings"].toObject();
+    return p["provider"]==d.providerId&&s["apiUrl"]==d.settings["apiUrl"]&&p["credentials"].toObject()==d.credentialReference;
+   };
+   const putgd::GDriveProvider::SharedGrantCheck sharesGrant=[&settings,&credentials](const QString& profileId,const QString& accountId,const QString& clientId){
+    if(accountId.isEmpty())return false;
+    const auto profiles=settings.snapshot().profiles;
+    for(auto it=profiles.cbegin();it!=profiles.cend();++it){
+     if(it.key()==profileId||it.value()["provider"]!=putgd::gdrive::providerId)continue;
+     const QString savedAccount=it.value()["settings"].toObject()["accountId"].toString();
+     const auto otherCred=credentials.cached(it.key(),it.value()["credentials"].toObject());
+     if(otherCred){
+      const auto otherSession=putgd::gdrive::parseOAuthSessionJson(otherCred->values.value(putgd::gdrive::oauthSessionKey()));
+      if(otherSession){
+       if(otherSession->accountId==accountId&&(clientId.isEmpty()||otherSession->clientId==clientId))return true;
+       continue;
+      }
+      if(savedAccount==accountId)return true;
+      continue;
+     }
+     if(savedAccount==accountId)return true; // Conservatively preserve grant if other destination's credentials aren't loaded.
+    }
+    return false;
+   };
+   const putgd::GDriveProvider::SharedReferenceCheck sharesReference=[&settings](const QString& profileId,const QJsonObject& ref){
+    if(ref["mode"].toString()!="keychain"||ref["reference"].toString().isEmpty())return false;
+    const auto target=ref["reference"].toString();
+    const auto profiles=settings.snapshot().profiles;
+    for(auto it=profiles.cbegin();it!=profiles.cend();++it){
+     if(it.key()==profileId)continue;
+     const auto otherRef=it.value()["credentials"].toObject();
+     if(otherRef["mode"].toString()=="keychain"&&otherRef["reference"].toString()==target)return true;
+    }
+    return false;
+   };
+   const putgd::GDriveProvider::DetachReference detachReference=[&settings,expectedApiUrl=destination.settings["apiUrl"]](const QString& profileId,const QJsonObject& expectedRef,const QJsonObject& newRef) -> putgd::Result {
+    auto doc=settings.document();
+    const auto rev=settings.revision();
+    if(auto err=putgd::GDriveProvider::detachProfileInDocument(doc,profileId,expectedRef,expectedApiUrl,newRef))return {err,false,false};
+    return settings.save(doc,rev);
+   };
+   const putgd::GDriveProvider::Background background=[&operations](auto work,auto done){operations.background(std::move(work),std::move(done));};
+   if(kind!="testDestination"){
+    gdrive->setup(kind,destination,input,background,std::move(reply),std::move(event),setup.cancellation(destination.profileId,kind),current,sharesGrant,sharesReference,detachReference);
+    return;
+   }
+   if(!operations.destinationTestsReady()){auto error=operations.notReadyError();error.details["notAttempted"]=true;reply(error,{});return;}
+   const auto path=dataRoot+"/destination-tests/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".json";
+   auto trail=std::make_shared<putgd::DestinationTestTrail>();
+   auto checkpoint=[path,trail](const QJsonObject& data,std::function<void(putgd::Error)> ack){
+    const auto written=putgd::gdrive::redactSensitiveTestFields(QJsonValue(putgd::withoutSignedTestLinks(data))).toObject();
+    auto error=checkpointFile(path,written);if(!error)trail->record(written);ack(error);
+   };
+   const auto cancellation=setup.cancellation(destination.profileId,QStringLiteral("testDestination"));
+   operations.background([gdrive,destination,checkpoint,cancellation](putgd::Error& error){
+    QJsonObject out;gdrive->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;},cancellation);return out;
+   },[path,trail,cancellation,reply=std::move(reply)](putgd::Error error,QJsonObject result){
+    result=trail->completed(result);
+    auto journalError=checkpointFile(path,putgd::gdrive::redactSensitiveTestFields(QJsonValue(putgd::withoutSignedTestLinks({{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}}))).toObject());
+    if(!error&&journalError)error=journalError;
+    const auto resumable=result["resumable"].toObject();
+    const bool resumableOk=resumable["start"].toString()==QLatin1String("ok")&&resumable["cancel"].toString()==QLatin1String("ok");
+    if(!error&&(cancellation&&cancellation->load()))
+     error={"cancelled",putgd::strings::resident::main::the_destination_test_was_cancelled(),{}};
+    if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())||!resumableOk))
+     error={"destination_test_incomplete",putgd::strings::resident::main::the_test_file_may_not_2(),{}};
+    reply(error,result);
+   });
+   return;
+  }
+  if(destination.providerId==putgd::dropbox::providerId){
+   const auto current=[&settings](const putgd::Destination& d){
+    const auto p=settings.snapshot().profiles.value(d.profileId);
+    const auto s=p["settings"].toObject();
+    return p["provider"]==d.providerId&&s["apiUrl"]==d.settings["apiUrl"]&&p["credentials"].toObject()==d.credentialReference;
+   };
+   const putgd::DropboxProvider::SharedGrantCheck sharesGrant=[&settings,&credentials](const QString& profileId,const QString& accountId,const QString& appKey){
+    const auto profiles=settings.snapshot().profiles;
+    for(auto it=profiles.cbegin();it!=profiles.cend();++it){
+     if(it.key()==profileId||it.value()["provider"]!=putgd::dropbox::providerId)continue;
+     const QString savedAccount=it.value()["settings"].toObject()["accountId"].toString();
+     const auto otherCred=credentials.cached(it.key(),it.value()["credentials"].toObject());
+     if(accountId.isEmpty()){
+      if(otherCred){
+       const auto otherSession=putgd::dropbox::parseOAuthSessionJson(otherCred->values.value(putgd::dropbox::oauthSessionKey()));
+       if(otherSession&&(appKey.isEmpty()||otherSession->appKey==appKey))return true;
+       continue;
+      }
+      if(!savedAccount.isEmpty())return true;
+      continue;
+     }
+     if(otherCred){
+      const auto otherSession=putgd::dropbox::parseOAuthSessionJson(otherCred->values.value(putgd::dropbox::oauthSessionKey()));
+      if(otherSession){
+       if(otherSession->accountId==accountId&&(appKey.isEmpty()||otherSession->appKey==appKey))return true;
+       continue;
+      }
+      if(savedAccount==accountId)return true;
+      continue;
+     }
+     if(savedAccount==accountId)return true;
+    }
+    return false;
+   };
+   const putgd::DropboxProvider::SharedReferenceCheck sharesReference=[&settings](const QString& profileId,const QJsonObject& ref){
+    if(ref["mode"].toString()!="keychain"||ref["reference"].toString().isEmpty())return false;
+    const auto target=ref["reference"].toString();
+    const auto profiles=settings.snapshot().profiles;
+    for(auto it=profiles.cbegin();it!=profiles.cend();++it){
+     if(it.key()==profileId)continue;
+     const auto otherRef=it.value()["credentials"].toObject();
+     if(otherRef["mode"].toString()=="keychain"&&otherRef["reference"].toString()==target)return true;
+    }
+    return false;
+   };
+   const putgd::DropboxProvider::DetachReference detachReference=[&settings,expectedApiUrl=destination.settings["apiUrl"]](const QString& profileId,const QJsonObject& expectedRef,const QJsonObject& newRef) -> putgd::Result {
+    auto doc=settings.document();
+    const auto rev=settings.revision();
+    if(auto err=putgd::DropboxProvider::detachProfileInDocument(doc,profileId,expectedRef,expectedApiUrl,newRef))return {err,false,false};
+    return settings.save(doc,rev);
+   };
+   const putgd::DropboxProvider::Background background=[&operations](auto work,auto done){operations.background(std::move(work),std::move(done));};
+   if(kind!="testDestination"){
+    dropbox->setup(kind,destination,input,background,std::move(reply),std::move(event),setup.cancellation(destination.profileId,kind),current,sharesGrant,sharesReference,detachReference);
+    return;
+   }
+   if(!operations.destinationTestsReady()){auto error=operations.notReadyError();error.details["notAttempted"]=true;reply(error,{});return;}
+   const auto path=dataRoot+"/destination-tests/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".json";
+   auto trail=std::make_shared<putgd::DestinationTestTrail>();
+   auto checkpoint=[path,trail](const QJsonObject& data,std::function<void(putgd::Error)> ack){
+    const auto written=putgd::dropbox::redactSensitiveTestFields(QJsonValue(putgd::withoutSignedTestLinks(data))).toObject();
+    auto error=checkpointFile(path,written);if(!error)trail->record(written);ack(error);
+   };
+   const auto cancellation=setup.cancellation(destination.profileId,QStringLiteral("testDestination"));
+   operations.background([dropbox,destination,checkpoint,cancellation](putgd::Error& error){
+    QJsonObject out;dropbox->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;},cancellation);return out;
+   },[path,trail,cancellation,reply=std::move(reply)](putgd::Error error,QJsonObject result){
+    result=trail->completed(result);
+    auto journalError=checkpointFile(path,putgd::dropbox::redactSensitiveTestFields(QJsonValue(putgd::withoutSignedTestLinks({{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}}))).toObject());
+    if(!error&&journalError)error=journalError;
+    if(!error&&(cancellation&&cancellation->load()))
+     error={"cancelled",putgd::strings::resident::main::the_destination_test_was_cancelled(),{}};
+    if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())||result["shareCleanupStatus"].toString()==QLatin1String("unconfirmed")))
+     error={"destination_test_incomplete",putgd::strings::resident::main::the_test_file_may_not_3(),{}};
+    reply(error,result);
+   });
+   return;
+  }
+  // Imgur: Test uploads a synthetic image, fetches its link back and deletes it and its album;
+  // inspectAccount opens the page without uploading; connectAccount opens a visible window to sign in
+  // (its own Sign in), and signOut deletes the destination's browser profile.
+  if(destination.providerId==putgd::imgur::providerId){
+   const auto path=dataRoot+"/destination-tests/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".json";
+   const auto cancellation=setup.cancellation(destination.profileId,kind);
+   if(kind=="testDestination"&&!operations.destinationTestsReady()){auto error=operations.notReadyError();error.details["notAttempted"]=true;reply(error,{});return;}
+   if(!QStringList{"testDestination","inspectAccount","connectAccount","signOut"}.contains(kind)){reply({"setup_unsupported",putgd::strings::resident::main::imgur_has_no_setup_step(),{}},{});return;}
+   operations.background([imgur,kind,destination,cancellation](putgd::Error& error){
+    QJsonObject out;const auto take=[&](QJsonObject result,putgd::Error e){out=result;error=e;};
+    if(kind=="testDestination")imgur->testUpload(destination,take);
+    else if(kind=="inspectAccount"){imgur->testDestination(destination,take);QJsonObject found;putgd::Error ignored;imgur->detectBrowsers([&](QJsonObject r,putgd::Error e){found=r;ignored=e;});out["browsers"]=found.value("browsers");}
+    else if(kind=="connectAccount")imgur->signIn(destination,cancellation,take);
+    else imgur->signOut(destination,take);
+    return out;
+   },[path,kind,reply=std::move(reply)](putgd::Error error,QJsonObject result){
+    // The journal keeps what the test found; the image's delete keys are never in it.
+    if(kind=="testDestination"){auto journalError=checkpointFile(path,{{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}});if(!error&&journalError)error=journalError;}
+    if(kind=="testDestination"&&!error&&(!result.value("uploaded").toBool()||result.value("linkAfterDelete").toString()!="missing"))
+     error={"destination_test_incomplete",putgd::strings::resident::main::the_test_image_may_not(),{}};
+    reply(error,result);
+   });
+   return;
+  }
+  if(destination.providerId!="proton-drive"){reply({"setup_unsupported",putgd::strings::resident::main::provider_has_no_account_setup(),{}},{});return;}
   const auto method=kind=="connectAccount"?QString("connect"):kind=="storeSharePassword"?QString("storeSharePassword"):kind;
   operations.background([proton,method,destination,input,event](putgd::Error& error){return proton->setup(method,destination,input,error,event);},std::move(reply));
  };
@@ -571,7 +858,7 @@ int main(int argc,char* argv[]) {
   // The revision the request carries, as every other request does: workers refuse one without it.
   const auto destination=putgd::encryptCheckDestination(profileId,profile,settings.revision());
   if(!provider||!provider->capabilities(destination).encryptUnavailable.isEmpty()){
-   const auto reason=provider?provider->capabilities(destination).encryptUnavailable:QStringLiteral("This destination is unavailable.");
+   const auto reason=provider?provider->capabilities(destination).encryptUnavailable:putgd::strings::resident::main::destination_is_unavailable();
    destinationStatus.encryptChecked(profileId,putgd::destinationcheck::fingerprint(profile),false,reason);
    done({{"state","unsupported"},{"reason",reason}});return;
   }
@@ -581,7 +868,7 @@ int main(int argc,char* argv[]) {
   operations.background([provider,destination,stateRoot,cli,cancelled](putgd::Error&){return putgd::runEncryptCheck(*provider,destination,stateRoot+"/encrypt-check",cli,cancelled);},
    [&destinationStatus,profileId,fingerprint,revision,done,cancelled](putgd::Error,QJsonObject encrypt){
     // A cancelled check records nothing, and neither does one that ran while new keys were stored.
-    if(destinationStatus.credentialRevision(profileId)!=revision){done({{"state","untested"},{"reason",QStringLiteral("New credentials were stored during the check. Test again.")}});return;}
+    if(destinationStatus.credentialRevision(profileId)!=revision){done({{"state","untested"},{"reason",putgd::strings::resident::main::credentials_were_stored_during_the()}});return;}
     if(!(cancelled&&cancelled->load()))destinationStatus.encryptChecked(profileId,fingerprint,encrypt["state"]=="passed",encrypt["reason"].toString());
     done(encrypt);
    });
@@ -593,7 +880,7 @@ int main(int argc,char* argv[]) {
    const auto cached=credentials.cached(putgd::encryptPassphraseId(profileId),reference);
    return cached?cached->values.value("passphrase"):QString();
   });
- setup.setNamedCredentials([](const QJsonObject& profile,const QMap<QString,QString>& values,QStringList* names){return profile["provider"]==putgd::sftp::providerId?putgd::sftp::namedCredentials(profile,values,names):putgd::http::namedCredentials(profile,values,names);});
+ setup.setNamedCredentials([](const QJsonObject& profile,const QMap<QString,QString>& values,QStringList* names){return profile["provider"]==putgd::sftp::providerId?putgd::sftp::namedCredentials(profile,values,names):profile["provider"]==putgd::gcs::providerId?putgd::gcs::namedCredentials(profile,values,names):profile["provider"]==putgd::gdrive::providerId?putgd::gdrive::namedCredentials(profile,values,names):profile["provider"]==putgd::dropbox::providerId?putgd::dropbox::namedCredentials(profile,values,names):putgd::catbox::isCatboxFamily(profile["provider"].toString())?putgd::catbox::namedCredentials(profile,values,names):putgd::http::namedCredentials(profile,values,names);});
  setup.setCredentialBinding([](const QJsonObject& profile){const auto provider=profile["provider"].toString();return putgd::dav::isDav(provider)?putgd::dav::binding(profile["settings"].toObject(),provider):QString();});
  server.setSetupService(&setup);
  server.setUploaderImport([&settings,&credentials](const QJsonObject& params,putgd::JsonReply reply){putgd::http::importUploaderFile(settings,credentials,params,std::move(reply));});
@@ -634,7 +921,7 @@ int main(int argc,char* argv[]) {
   if(std::any_of(profiles.cbegin(),profiles.cend(),[](const QJsonObject& profile){return profile["provider"]=="proton-drive";}))proton->prepare();
  };
  QTimer::singleShot(startedForUpload?0:3000,&app,prepareProton);QObject::connect(&settings,&putgd::SettingsService::accepted,&app,prepareProton);
- operations.setUploadGate([&setup]()->putgd::Error{return setup.savedCredentialsSettled()?putgd::Error{}:putgd::Error{"initializing","put.gd is reading its saved credentials",{}};});
+ operations.setUploadGate([&setup]()->putgd::Error{return setup.savedCredentialsSettled()?putgd::Error{}:putgd::Error{"initializing",putgd::strings::resident::main::put_gd_is_reading_its(),{}};});
  const auto helperPath=QDir(QCoreApplication::applicationDirPath()).filePath("putgd-ui");
  bool recordingShortcut=false;
  putgd::UiProcessController ui(server.socketPath(),server.residentEpoch(),helperPath,putgd::validateUiState);
@@ -659,7 +946,7 @@ int main(int argc,char* argv[]) {
 #ifdef PUTGD_NATIVE_HYPRLAND
   if(hyprland){hyprland->setShortcutRecording(active,std::move(reply));return;}
 #endif
-  reply(active?putgd::Error{"shortcut_recording_unavailable","Hotkey recording is unavailable in this session.",{}}:putgd::Error{});
+  reply(active?putgd::Error{"shortcut_recording_unavailable",putgd::strings::resident::main::hotkey_recording_is_unavailable_in(),{}}:putgd::Error{});
  });
  QObject::connect(&ui,&putgd::UiProcessController::helperPidChanged,&app,[&](qint64 pid){source->setUiProcess(pid);if(!pid)operations.requestHeapReclamation();});
  const auto refreshSettingsDiagnostics=[&]{ui.invalidate();};
@@ -687,7 +974,10 @@ int main(int argc,char* argv[]) {
  // on, and running ones have their helpers killed (#1602).
  const auto quitApplication=[&]{history.stopDeletions();ui.shutdown([&]{app.quit();});};
  QTimer startupRecovery;startupRecovery.setSingleShot(true);startupRecovery.setTimerType(Qt::PreciseTimer);
- putgd::TrayController tray(operations,[&](const QString& requested,const QString& activationToken){startupRecovery.stop();ui.activate(requested,{},activationToken);},quitApplication);
+ // A window that refuses to open (a picker already open) says why in the tray, as the tray's other refusals do. A helper
+ // that failed already reports through ui.failure below, and one that is stopping is put.gd quitting: neither repeats.
+ putgd::TrayController tray(operations,[&](const QString& requested,const QString& activationToken){startupRecovery.stop();
+  ui.activate(requested,[&](putgd::Error error){const auto state=ui.status().value("state").toString();if(error&&state!="failed"&&state!="stopping")tray.notifyFailure(error);},activationToken);},quitApplication);
  // Native shortcuts use the tray feedback with selection-safe re-entry handling.
  const auto requested=[&tray,&recordingShortcut](const QString& action){if(!recordingShortcut)tray.invokeShortcut(action);};
 #ifdef PUTGD_NATIVE_X11
@@ -702,7 +992,7 @@ int main(int argc,char* argv[]) {
  if(kde)QObject::connect(kde,&putgd::KdeSourceAdapter::actionRequested,&tray,requested);
 #endif
 #ifdef PUTGD_NATIVE_BUDGIE
- if(budgie)QObject::connect(budgie,&putgd::BudgieSourceAdapter::actionRequested,&tray,requested);
+ if(budgie)QObject::connect(budgie,&putgd::BudgieSourceAdapter::actionRequested,&tray,[&tray,&recordingShortcut,budgie](const QString& action){if(!recordingShortcut)tray.invokeShortcut(action,budgie->lastShortcutActivationToken());});
  // Budgie's settings and rc.xml keep nothing of put.gd once it quits.
  if(budgie)QObject::connect(&app,&QCoreApplication::aboutToQuit,budgie,[budgie]{budgie->clearShortcuts();});
 #endif
@@ -738,9 +1028,9 @@ int main(int argc,char* argv[]) {
 #endif
  // An AppImage update install or restart waits for recordings and uploads (#293 phase 3).
  updates.setBusy([&]()->QString{
-  if(operations.scroll().active())return "A scrolling capture is running. Install the update after it finishes";
-  if(operations.recording().active())return "A recording is running. Install the update after it finishes";
-  if(!operations.activeObservations().isEmpty()||operations.storageActive())return "An upload is running. Install the update after it finishes";
+  if(operations.scroll().active())return putgd::strings::resident::main::a_scrolling_capture_is_running();
+  if(operations.recording().active())return putgd::strings::resident::main::a_recording_is_running_install();
+  if(!operations.activeObservations().isEmpty()||operations.storageActive())return putgd::strings::resident::main::an_upload_is_running_install();
   return {};
  });
  updates.setQuit(quitApplication);
@@ -748,12 +1038,60 @@ int main(int argc,char* argv[]) {
  server.setUiActivation([&](const QString& requested,std::function<void(putgd::Error)> reply){startupRecovery.stop();ui.activate(requested,std::move(reply));});
  server.setUiViewState([&]{return ui.viewState();});
  server.setUiCommand([&](const QString& name,const QJsonObject& params,putgd::JsonReply reply){ui.command(name,params,std::move(reply));});
+ server.setShortcutControl([&](const QString& op,const QString& action,putgd::JsonReply reply){
+  auto done=[reply=std::move(reply),&source](putgd::Error error={})mutable{reply(error,{{"shortcuts",source->capabilities()["shortcuts"]}});};
+  if(op=="check"){
+#ifdef PUTGD_NATIVE_KDE
+   if(kde){kde->rebindShortcuts(std::move(done));return;}
+#endif
+#ifdef PUTGD_NATIVE_GNOME
+   if(gnome){gnome->rebindShortcuts(std::move(done));return;}
+#endif
+#ifdef PUTGD_NATIVE_BUDGIE
+   if(budgie){budgie->rebindShortcuts();done({});return;}
+#endif
+#ifdef PUTGD_NATIVE_HYPRLAND
+   if(hyprland){hyprland->rebindShortcuts();done({});return;}
+#endif
+#ifdef PUTGD_NATIVE_X11
+   if(coreNative){coreNative->bindShortcuts(bindings());done({});return;}
+   if(native){native->bindShortcuts(bindings());done({});return;}
+#endif
+   done({});return;
+  }
+  if(op=="restore"){
+#ifdef PUTGD_NATIVE_KDE
+   if(kde){kde->restoreShortcut(action,std::move(done));return;}
+#endif
+#ifdef PUTGD_NATIVE_BUDGIE
+   if(budgie){budgie->restoreShortcut(action,std::move(done));return;}
+#endif
+   done({"unsupported",putgd::strings::resident::main::desktop_does_not_support_restoring(),{}});return;
+  }
+  if(op=="clear"){
+#ifdef PUTGD_NATIVE_KDE
+   if(kde){kde->clearShortcut(action,std::move(done));return;}
+#endif
+#ifdef PUTGD_NATIVE_BUDGIE
+   if(budgie){budgie->clearShortcut(action,std::move(done));return;}
+#endif
+   done({});return;
+  }
+  done({"invalid_request",putgd::strings::resident::main::unknown_shortcut_control_action(),{}});
+ });
  // Save diagnostics for a failed upload from its notification, into the folder Settings last chose (#122).
  tray.setDiagnosticsSaver([&](const QString& id,putgd::JsonReply reply){putgd::BundleRequest request;request.operationId=id;const auto folder=operations.settingsSnapshot().document["preferences"].toObject()["diagnostics"].toObject()["packageFolder"].toString();if(QFileInfo(folder).isDir())request.output=folder;bundles.create(request,std::move(reply));});
  server.setLinkOpener([](const QUrl& link,std::function<void(const QJsonObject&)> done){putgd::TrayController::openLink(link,"history-link",std::move(done));});
+ // Imgur with no browser put.gd can drive: its upload page opens in the default browser, the image on the clipboard.
+ QObject::connect(&operations,&putgd::OperationService::browserHandoff,&app,[&tray](const QUrl& page,bool copied){
+  putgd::TrayController::openLink(page,"imgur-handoff",[](const QJsonObject&){});
+  // Said, not assumed: the clipboard didn't take the image (something else was copied since, or copying failed).
+  if(!copied)tray.notifyFailure({"imgur_handoff_not_copied",putgd::strings::resident::main::put_gd_opened_imgur_com(),{}});
+ });
  server.setDiagnosticsNotifications([&](const QJsonObject& result){tray.notifyDiagnosticsSaved(result);},[&](const QString& path){return putgd::TrayController::revealPackage(path,bundles.saved(path));});
- const auto fullDiagnostics=[&]{auto diagnostics=operations.diagnostics();diagnostics["loginStartup"]=loginStatus;{auto menu=fileManagerStatus;menu["encryptedEntry"]=encryptedEntryStatus;diagnostics["fileManagerMenu"]=menu;}diagnostics["loginSession"]=sessionWatch.status();diagnostics["shortcuts"]=source->capabilities()["shortcuts"];diagnostics["ui"]=ui.status();diagnostics["trayAvailable"]=tray.available();diagnostics["trayTint"]=tray.trayTint();diagnostics["trayIcon"]=tray.trayIconState();diagnostics["trayMenu"]=tray.trayMenuState();diagnostics["update"]=updates.status();return diagnostics;};
+ const auto fullDiagnostics=[&]{auto diagnostics=operations.diagnostics();diagnostics["loginStartup"]=loginStatus;{auto menu=fileManagerStatus;menu["encryptedEntry"]=encryptedEntryStatus;diagnostics["fileManagerMenu"]=menu;}diagnostics["commandLineTools"]=commandLineToolsStatus;diagnostics["loginSession"]=sessionWatch.status();diagnostics["shortcuts"]=source->capabilities()["shortcuts"];diagnostics["ui"]=ui.status();diagnostics["trayAvailable"]=tray.available();diagnostics["trayTint"]=tray.trayTint();diagnostics["trayIcon"]=tray.trayIconState();diagnostics["trayMenu"]=tray.trayMenuState();diagnostics["update"]=updates.status();return diagnostics;};
  server.setUiDiagnostics(fullDiagnostics);
+ server.setCommandLineToolsDiagnostics([&]{return commandLineToolsStatus;});
  bundles.setDiagnostics(fullDiagnostics);
  // environment.json's session-side facts: no pixels, only geometry scale.
  bundles.setEnvironment([&]{
@@ -770,11 +1108,19 @@ int main(int argc,char* argv[]) {
  QObject::connect(&setup,&putgd::SetupService::changed,&ui,&putgd::UiProcessController::invalidate);
  QObject::connect(&destinationStatus,&putgd::DestinationStatus::changed,&ui,&putgd::UiProcessController::invalidate);
  QObject::connect(&updates,&putgd::UpdateService::changed,&ui,&putgd::UiProcessController::invalidate);
+ QObject::connect(&ocrModels,&putgd::OcrModelService::changed,&ui,&putgd::UiProcessController::invalidate);
  QObject::connect(&errorLog,&putgd::ErrorLog::changed,&ui,&putgd::UiProcessController::invalidate);
+ QObject::connect(&pages,&putgd::PageService::draftChanged,&ui,[&ui](qint64){ui.invalidate();});
+ // The tray's Make an album row counts the unfinished album (council 2026-12-02).
+ QObject::connect(&pages,&putgd::PageService::draftChanged,&tray,[&tray,&pages](qint64){tray.setPageDraft(pages.snapshot());});tray.setPageDraft(pages.snapshot());
+ // A composer page whose check was cancelled or failed: its draft is back, and the composer says nothing was shared.
+ pages.setUiActivation([&ui](const QString& view){ui.activate(view,{});});
  tray.setErrorLog(&errorLog);
  QObject::connect(&updates,&putgd::UpdateService::changed,&tray,[&]{tray.setUpdateStatus(updates.status());});
  QObject::connect(&updates,&putgd::UpdateService::updateAvailable,&tray,&putgd::TrayController::notifyUpdate);
  updates.start();tray.setUpdateStatus(updates.status());
+ versionCount.start();
+ ocrModels.start();
  const auto loginMutex=std::make_shared<std::mutex>();
  const auto loginGeneration=std::make_shared<std::atomic_ullong>(0);
  const auto configureLogin=[&] {
@@ -823,17 +1169,57 @@ int main(int argc,char* argv[]) {
    });
  };
  configureFileManagers();
- // A DEB or RPM installed while the AppImage runs adds system entries; the
- // AppImage's per-user copies then become duplicates, so apply again.
- QFileSystemWatcher fileManagerSystem;QTimer fileManagerSystemChanged;fileManagerSystemChanged.setSingleShot(true);fileManagerSystemChanged.setInterval(2000);
- if(putgd::host::installationClass()=="appimage"){
-  const auto directories=putgd::FileManagerIntegration::systemDirectories({});
-  if(!directories.isEmpty())fileManagerSystem.addPaths(directories);
-  QObject::connect(&fileManagerSystem,&QFileSystemWatcher::directoryChanged,&fileManagerSystemChanged,qOverload<>(&QTimer::start));
-  QObject::connect(&fileManagerSystemChanged,&QTimer::timeout,&app,configureFileManagers);
- }
+ // #2138 L1: a DEB or RPM installed, upgraded or removed, or a system folder created (DING, COSMIC
+ // Files, a file manager's menu folder), while either installation's resident runs: apply again,
+ // so the AppImage's per-user copies stop or start duplicating the package's entries, and the
+ // package writes what a newly installed desktop needs, without a restart.
+ putgd::FileManagerWatch fileManagerSystem({});
+ QObject::connect(&fileManagerSystem,&putgd::FileManagerWatch::changed,&app,configureFileManagers);
  QObject::connect(&settings,&putgd::SettingsService::accepted,&app,[&,menu=std::make_shared<bool>(settings.snapshot().fileManagerMenu)]{const bool enabled=settings.snapshot().fileManagerMenu;if(std::exchange(*menu,enabled)!=enabled)configureFileManagers();});
  QObject::connect(&updates,&putgd::UpdateService::imageReplaced,&app,configureFileManagers);
+ // AppImage CLI PATH integration (#2530): manages putgd and putgd-cli shims in ~/.local/bin.
+ // Skips headless/isolated runs, backs off when a native install exists, and never overwrites
+ // user-owned or edited files.
+ const auto commandLineMutex=std::make_shared<std::mutex>();
+ const auto commandLineGeneration=std::make_shared<std::atomic_ullong>(0);
+ const auto configureCommandLineTools=[&] {
+  const auto installation=putgd::host::installationClass();
+  if(installation=="system"&&QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath()!=QStringLiteral("/usr/bin/putgd"))return;
+  const auto ticket=++*commandLineGeneration;
+  putgd::CommandLineToolsContext context;
+  context.home=QDir::homePath();
+  context.dataHome=QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+  context.configHome=QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+  context.dataRoot=dataRoot;
+  context.installation=installation;
+  context.enabled=settings.snapshot().commandLineTools;
+  context.isolated=putgd::CommandLineTools::isIsolatedSession(context.home,qEnvironmentVariable("XDG_CONFIG_HOME"),qEnvironmentVariable("XDG_DATA_HOME"));
+  context.allowIsolated=qEnvironmentVariable("PUTGD_CLI_PATH_ALLOW_ISOLATED")==QStringLiteral("1");
+  context.pathEnv=qEnvironmentVariable("PATH");
+  context.pathEnvSet=qEnvironmentVariableIsSet("PATH");
+  if(installation=="appimage")context.appImage=qEnvironmentVariable("APPIMAGE");
+  operations.background([context,commandLineMutex,commandLineGeneration,ticket](putgd::Error& error){
+   std::lock_guard lock(*commandLineMutex);
+   if(ticket!=commandLineGeneration->load())return QJsonObject{};
+   const auto result=putgd::CommandLineTools::apply(context);
+   error=result.error;
+   return result.toJson();
+  },[&,commandLineGeneration,ticket](putgd::Error error,QJsonObject result){
+   if(ticket!=commandLineGeneration->load())return;
+   commandLineToolsStatus=result;
+   if(error)commandLineToolsStatus["error"]=error.toJson();
+   putgd::logging::write(putgd::logApp(),error?QtWarningMsg:QtInfoMsg,"Command line tools applied",commandLineToolsStatus);
+   refreshSettingsDiagnostics();
+  });
+ };
+ configureCommandLineTools();
+ QObject::connect(&fileManagerSystem,&putgd::FileManagerWatch::changed,&app,configureCommandLineTools);
+ QObject::connect(&settings,&putgd::SettingsService::accepted,&app,[&,cli=std::make_shared<bool>(settings.snapshot().commandLineTools)]{
+  const bool enabled=settings.snapshot().commandLineTools;
+  const auto state=commandLineToolsStatus["state"].toString();
+  if(std::exchange(*cli,enabled)!=enabled||state=="conflict"||state=="native_installed"||state=="error")configureCommandLineTools();
+ });
+ QObject::connect(&updates,&putgd::UpdateService::imageReplaced,&app,configureCommandLineTools);
  // #2136: the marker that hides Upload encrypted with put.gd follows the destination Upload with
  // put.gd goes to, at start and on every settings change; the file managers read it at each menu.
  // The menus read <XDG data home>/putgd, never a legacy data root StorageLocations may still use.
@@ -849,6 +1235,14 @@ int main(int argc,char* argv[]) {
   encryptedEntryStatus=state;
  };
  updateEncryptedEntry();QObject::connect(&settings,&putgd::SettingsService::accepted,&app,updateEncryptedEntry);
+ // "Other uploads go to": while Upload with put.gd goes to a destination that takes only some types (an image host)
+ // and sends the rest nowhere, the menus that can read a marker offer it only for those types.
+ const auto updateImagesOnly=[&] {
+  const auto types=operations.fileManagerTypes();bool changed=false;
+  const auto error=putgd::FileManagerIntegration::setImagesOnly(markerRoot,types,&changed);
+  if(changed||error)putgd::logging::write(putgd::logApp(),error?QtWarningMsg:QtInfoMsg,"File manager images-only entry",QJsonObject{{"types",QJsonArray::fromStringList(types)},{"marker",putgd::FileManagerIntegration::imagesOnlyMarker(markerRoot)},{"error",error?QJsonValue(error.toJson()):QJsonValue()}});
+ };
+ updateImagesOnly();QObject::connect(&settings,&putgd::SettingsService::accepted,&app,updateImagesOnly);
  // The login script carries the image's update information; after an install
  // (a channel switch changes it, #344) write it from the new image at once.
  QObject::connect(&updates,&putgd::UpdateService::imageReplaced,&app,configureLogin);
@@ -882,7 +1276,7 @@ int main(int argc,char* argv[]) {
 #endif
  }
  // A quit that did not come through quitApplication (a signal) stops deletions here.
- QObject::connect(&app,&QCoreApplication::aboutToQuit,&operations,[&]{history.stopDeletions();proton->shutdown();sftp->shutdown();operations.shutdown();errorLog.flush();});
+ QObject::connect(&app,&QCoreApplication::aboutToQuit,&operations,[&]{history.stopDeletions();proton->shutdown();sftp->shutdown();gcs->shutdown();gdrive->shutdown();dropbox->shutdown();uguu->shutdown();operations.shutdown();errorLog.flush();});
  const int status=app.exec();
  putgd::logging::info(putgd::logApp(),"Resident stopped",{{"exitCode",status}});
 #ifdef Q_OS_LINUX

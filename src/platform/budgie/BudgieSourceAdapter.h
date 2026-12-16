@@ -17,6 +17,10 @@ public:
  QJsonObject capabilities()const override;
  void setShortcutRecording(bool active,std::function<void(Error)> reply){shortcuts_.setRecording(active,std::move(reply));}
  void bindShortcuts(const QHash<QString,QString>&);
+ void rebindShortcuts(){shortcuts_.rebind();}
+ void restoreShortcut(const QString& action,std::function<void(Error)> reply={}){shortcuts_.restoreShortcut(action,std::move(reply));}
+ void clearShortcut(const QString& action,std::function<void(Error)> reply={}){shortcuts_.clearShortcut(action,std::move(reply));}
+ QString lastShortcutActivationToken()const{return shortcuts_.lastActivationToken();}
  // Delayed capture (#1363): putgd-region's countdown mode draws the pill on the
  // overlay layer. Expiry uses the same visibility witness as pixel reads;
  // gtklock does not set logind's hint or publish a screensaver query.

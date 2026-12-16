@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <xcb/xcb.h>
 #include <xcb/xinput.h>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 X11ClickSource::X11ClickSource(QObject* parent) : QObject(parent) {}
@@ -11,7 +12,7 @@ X11ClickSource::~X11ClickSource() { stop(); }
 bool X11ClickSource::available(QString* reason) {
     int screen = 0;
     xcb_connection_t* connection = xcb_connect(nullptr, &screen);
-    if (!connection || xcb_connection_has_error(connection)) { if (connection) xcb_disconnect(connection); if (reason) *reason = QStringLiteral("no X server connection"); return false; }
+    if (!connection || xcb_connection_has_error(connection)) { if (connection) xcb_disconnect(connection); if (reason) *reason = putgd::strings::record::x11_clicks::no_x_server_connection(); return false; }
     bool ok = false;
     if (const auto* extension = xcb_get_extension_data(connection, &xcb_input_id); extension && extension->present) {
         if (auto* version = xcb_input_xi_query_version_reply(connection, xcb_input_xi_query_version(connection, 2, 1), nullptr)) {
@@ -20,7 +21,7 @@ bool X11ClickSource::available(QString* reason) {
         }
     }
     xcb_disconnect(connection);
-    if (!ok && reason) *reason = QStringLiteral("the X server has no XInput 2.1");
+    if (!ok && reason) *reason = putgd::strings::record::x11_clicks::the_x_server_has_no();
     return ok;
 }
 bool X11ClickSource::start(unsigned long window, std::function<void(QPointF, int)> press, QString* failure) {
@@ -29,7 +30,7 @@ bool X11ClickSource::start(unsigned long window, std::function<void(QPointF, int
     connection_ = xcb_connect(nullptr, &screenNumber);
     auto fail = [&](const QString& why) { if (failure) *failure = why; stop(); return false; };
     xcb_window_t root = XCB_WINDOW_NONE;
-    const auto reason = setupXInput(connection_, screenNumber, XCB_INPUT_XI_EVENT_MASK_RAW_BUTTON_PRESS, opcode_, root, QStringLiteral("the X server refused raw button events"));
+    const auto reason = setupXInput(connection_, screenNumber, XCB_INPUT_XI_EVENT_MASK_RAW_BUTTON_PRESS, opcode_, root, putgd::strings::record::x11_clicks::the_x_server_refused_raw());
     if (!reason.isEmpty()) return fail(reason);
     root_ = root;
     window_ = window;

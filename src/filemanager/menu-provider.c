@@ -38,7 +38,10 @@ static void upload(FmMenuItem *item, gpointer argv) {
   }
 }
 
-// One item: the launcher's argv, owned by the item's activate handler.
+// One item: the launcher's argv, owned by the item's activate handler. Keep the encrypted
+// item's name, PutgdMenu::UploadEncrypted: an AppImage beside this package looks for it in the
+// installed plugin's bytes to learn that the plugin offers Upload encrypted with put.gd
+// (#2138, FileManagerIntegration's systemPlugin).
 static FmMenuItem *upload_item(GList *files, guint count, gboolean encrypt) {
   char **argv = g_new0(char *, count + 5), **arg = argv;
   *arg++ = g_strdup(PUTGD_FM_LAUNCHER); *arg++ = g_strdup("--upload");
@@ -50,8 +53,8 @@ static FmMenuItem *upload_item(GList *files, guint count, gboolean encrypt) {
     *arg++ = uri ? uri : fm_file_info_get_uri(file->data);
   }
   FmMenuItem *item = encrypt
-    ? fm_menu_item_new("PutgdMenu::UploadEncrypted", PUTGD_FM_ENCRYPTED_LABEL, "Upload the selected items as encrypted links with put.gd", PUTGD_FM_ICON)
-    : fm_menu_item_new("PutgdMenu::Upload", PUTGD_FM_LABEL, "Upload the selected items with put.gd", PUTGD_FM_ICON);
+    ? fm_menu_item_new("PutgdMenu::UploadEncrypted", PUTGD_STR_FILEMANAGER_MENU_UPLOAD_ENCRYPTED, PUTGD_STR_FILEMANAGER_MENU_UPLOAD_ENCRYPTED_TIP, PUTGD_FM_ICON)
+    : fm_menu_item_new("PutgdMenu::Upload", PUTGD_STR_FILEMANAGER_MENU_UPLOAD, PUTGD_STR_FILEMANAGER_MENU_UPLOAD_TIP, PUTGD_FM_ICON);
   g_signal_connect_data(item, "activate", G_CALLBACK(upload), argv, free_argv, 0);
   return item;
 }
@@ -67,11 +70,35 @@ static gboolean encrypted_hidden(void) {
   return hidden;
 }
 
+// The image host's marker (PUTGD_FM_IMAGES_ONLY): whether Upload with put.gd takes every selected item.
+static gboolean plain_takes(GList *files) {
+  const char *data = g_getenv("XDG_DATA_HOME");
+  char *marker = data && data[0] == '/' ? g_build_filename(data, PUTGD_FM_IMAGES_ONLY, NULL)
+                                        : g_build_filename(g_get_home_dir(), ".local/share", PUTGD_FM_IMAGES_ONLY, NULL);
+  char *list = NULL; gsize size = 0;
+  const gboolean marked = g_file_get_contents(marker, &list, &size, NULL) && size < 4096;
+  g_free(marker);
+  gboolean takes = TRUE;
+  for(GList *file = files; marked && takes && file; file = file->next) {
+    char *uri = fm_file_info_get_activation_uri(file->data);
+    if(!uri) uri = fm_file_info_get_uri(file->data);
+    // A local folder passes: in "Upload each file" mode its files may all be images, so the resident checks
+    // its contents when it is uploaded (CodeRabbit). Remote items keep the extension rule.
+    char *path = uri ? g_filename_from_uri(uri, NULL, NULL) : NULL;
+    const gboolean folder = path && g_file_test(path, G_FILE_TEST_IS_DIR);
+    g_free(path);
+    takes = uri && (folder || putgd_fm_takes(list, uri));
+    g_free(uri);
+  }
+  g_free(list);
+  return takes;
+}
+
 static GList *get_file_items(FM_GET_FILE_ITEMS_PARAMETERS) {
   (void)provider;
   guint count = g_list_length(files);
   if(!count) return NULL;
-  GList *items = g_list_append(NULL, upload_item(files, count, FALSE));
+  GList *items = plain_takes(files) ? g_list_append(NULL, upload_item(files, count, FALSE)) : NULL;
   return encrypted_hidden() ? items : g_list_append(items, upload_item(files, count, TRUE));
 }
 

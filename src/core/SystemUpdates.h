@@ -27,7 +27,8 @@ UpdaterChoice softwareUpdater(const QString& currentDesktop,const std::function<
 // {kind: "software-updates", manager, repository, channel, updater, command,
 // otherChannel, older} while the repository file is in use, otherwise {kind:
 // "download", repository: "absent"|"disabled"|"other"|"none"}. root prefixes
-// the system paths (tests); PUTGD_UPDATE_SYSTEM_ROOT does the same for the lab.
+// the system paths (tests); PUTGD_UPDATE_SYSTEM_ROOT does the same when built
+// with BUILD_TESTING=ON.
 //
 // A repository install follows its repository's channel. put.gd never changes
 // it (#386): otherChannel is {channel, commands, docs}, the commands someone

@@ -8,19 +8,24 @@ from pathlib import Path
 
 
 def verify_vendored(root: Path, lock: Path) -> None:
-    pin = json.loads(lock.read_text(encoding="utf-8")).get("qrCodeGenerator")
-    if pin is None:
-        if (root / "src/core/qrcodegen").exists():
-            raise ValueError("Vendored QR generator has no dependency lock")
-        return
-    for item in pin["files"]:
-        path = root / item["path"]
-        if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()) or not path.is_file():
-            raise ValueError("Missing or unsafe vendored QR generator file: " + item["path"])
-        with path.open("rb") as stream:
-            digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        if digest != item["sha256"]:
-            raise ValueError("Vendored QR generator differs from dependency-lock.json: " + item["path"])
+    manifest = json.loads(lock.read_text(encoding="utf-8"))
+    for key, directory, label in (
+        ("qrCodeGenerator", "src/core/qrcodegen", "QR generator"),
+        ("onnxRuntime", "src/ocr/ort", "ONNX Runtime C API"),
+    ):
+        pin = manifest.get(key)
+        if pin is None:
+            if (root / directory).exists():
+                raise ValueError(f"Vendored {label} has no dependency lock")
+            continue
+        for item in pin.get("files", []):
+            path = root / item["path"]
+            if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()) or not path.is_file():
+                raise ValueError(f"Missing or unsafe vendored {label} file: " + item["path"])
+            with path.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            if digest != item["sha256"]:
+                raise ValueError(f"Vendored {label} differs from dependency-lock.json: " + item["path"])
 
 
 def verify(source: Path, lock: Path) -> None:

@@ -6,8 +6,10 @@
 #include "RecordingService.h"
 #include "ScrollCaptureService.h"
 #include "TextService.h"
+#include "OcrModelService.h"
 #include "core/SettingsService.h"
 #include "UploadSlots.h"
+#include "FileUploads.h"
 #include <QElapsedTimer>
 #include <QObject>
 #include <QQueue>
@@ -19,6 +21,7 @@
 #include <mutex>
 #include <future>
 #include <optional>
+#include "putgd/strings/resident.h"
 namespace putgd {
 using JsonReply=std::function<void(Error,QJsonObject)>;
 class FalseAlarmReports;
@@ -80,6 +83,8 @@ public:
  TextService& text() {return *text_;}
  // Tests inject a fake backend; production runs the putgd-ocr helper.
  void setTextBackend(std::unique_ptr<TextBackend> backend) {text_->setBackend(std::move(backend));}
+ // PaddleOCR model lifecycle & ORT availability service (#2364).
+ void setOcrModelService(OcrModelService* models);
  // text.inspect and text.cancel, answered from the service's live state and terminal record.
  void textCommand(const QString& command,const QJsonObject& params,JsonReply);
  // Recognizes text from a source (decision 8): the Copy text action,
@@ -91,6 +96,16 @@ public:
  // region does and never changes what Repeat last region remembers.
  // Answers {operationId, state} once the operation is journaled.
  void recognizeText(const QJsonObject& params,JsonReply);
+ // Copy image from region (#2178), action.invoke {"action":"copyimage", delaySeconds?}:
+ // a region selected as for Capture region (the adapter's `copyimage` action, which
+ // never changes what Repeat last region remembers), its pixels re-encoded as a PNG
+ // with no metadata, and one explicit copy. Nothing is saved, uploaded, journaled or
+ // listed in History, and no sensitive text check runs, because nothing is shared.
+ // Answers {operationId, state: "accepted"}; operation.inspect and operation.cancel
+ // follow it from memory (the last 32 are kept, nothing on disk).
+ void copyRegionImage(const QJsonObject& options,JsonReply);
+ // The live or terminal record of a Copy image operation; false when the ID is not one.
+ bool inspectImageCopy(const QString& id,QJsonObject& record) const;
  // The internal action of a diagnostics package upload (#123), outside the
  // sharing actions: recorded in history and deletable like any upload.
  static constexpr const char* diagnosticsAction="diagnostics";
@@ -112,6 +127,62 @@ public:
  // Refuses upload.files with a retryable error (initializing) while it answers one,
  // e.g. while the startup read of saved credentials is still running.
  void setUploadGate(std::function<Error()> gate) {uploadGate_=std::move(gate);}
+ // Share as one page (#2179): a page is an operation of this action with exactly one item (OperationItem::page).
+ static constexpr const char* pageAction="page";
+ static constexpr const char* pageMime="application/vnd.putgd.page";
+ // #2179: what a covered page item records in place of its SHA-256 while its covered copy isn't kept (yet, or at all).
+ static constexpr const char* coveredCopyLost="covered-copy-lost";
+ // The manifest's exact bytes (compact, keys in the format's order) and the bundle's size for it.
+ static QByteArray pageManifestBytes(const QJsonObject& manifest);
+ static qint64 pageBundleBytes(const QJsonObject& manifest);
+ // The format's manifest rules (page_damaged with details.rule when one breaks).
+ static Error checkPageManifest(const QJsonObject& manifest);
+ // One item's bytes as admission resolved them: the retained artifact, a local copy of equal size, or a page's
+ // covered copy. The page job checks size and SHA-256 again while it reads.
+ // offset >= 0: the bytes are a slice of another page's retained bundle or kept copy at `path`; sharePage copies them into the new
+ // page's own folder (and checks their SHA-256) before anything else uses them.
+ struct PageSource {QString historyId,operationId,path,sha256,name,type,caption,pageSource,coveredPath;qint64 bytes=0,offset=-1;bool video=false,covered=false,copy=false;};
+ // What PageService admitted: the sources in order, the manifest, the destination and encryption, and the
+ // draft it came from (empty for page.share with items). `composer`: the draft returns to the composer if the
+ // sensitive text check is cancelled or fails.
+ struct PageAdmission {QList<PageSource> sources;QJsonObject manifest,draft,encrypt;QString title,profileId,sensitiveMode,passphrase;qint64 contentBytes=0;bool composer=false;QStringList pins;
+  // Image-only council 2026-12-08: the destination the album was meant for, when it went to that one's Other uploads.
+  QString routedFrom;};
+ // Where an album meant for `requested` (empty: the capture default) goes: a destination that takes only some types and
+ // can't show albums sends it to its linked destination when that one can (`from` is then set); with none that can,
+ // `refusal` is the rule refusal ("Imgur can't show albums." with R).
+ QString albumProfile(const QString& requested,QString& from,Error& refusal) const;
+ // Creates the page's operation and starts it (sensitive text check, then the build in run()). The pins in the
+ // admission pass to the operation and are released when its job ends. Answers {operationId} once it is durable.
+ void sharePage(PageAdmission,JsonReply);
+ // Whether Cancel or a failed check returns a composer page's draft (PageService answers): true when it did.
+ void setPageDraftReturn(std::function<bool(const QJsonObject& draft)> hook,std::function<bool()> draftEmpty) {pageDraftReturn_=std::move(hook);pageDraftEmpty_=std::move(draftEmpty);}
+ // Counted pins (#2179): artifact cleanup skips these operations' folders, next to the active ones. A pin is
+ // not a hold: Retry, Delete and Forget key on a pinned operation go on working. Session thread only.
+ void pinSources(const QStringList& operationIds);
+ void unpinSources(const QStringList& operationIds);
+ QStringList pinnedSources() const {std::lock_guard lock(pinsMutex_);return pins_.keys();}
+ // A draft is being saved and its pins looked up (#2179 Sol P6): from before its write until its pins are taken,
+ // cleanup removes no operation folder at all, since it can't yet know which ones the draft will hold.
+ void beginPinning() {std::lock_guard lock(pinsMutex_);++pinsPending_;}
+ void endPinning() {std::lock_guard lock(pinsMutex_);if(pinsPending_>0)--pinsPending_;}
+ // Whether cleanup must leave this operation's folder: it is pinned, or a draft's pins are still being taken.
+ bool cleanupMustKeep(const QString& operationId) const {std::lock_guard lock(pinsMutex_);return pinsPending_>0||pins_.contains(operationId);}
+ QStringList activeOperationIds() const {return active_.keys();}
+ // A manual Clear temporary files is running: a page's Share is refused with cleanup_busy.
+ bool manualCleanupRunning() const {return cleanupInProgress_&&!automaticCleanup_;}
+ // An automatic cleanup pass is stopped, and `next` runs when it has ended (at once when none runs).
+ void afterAutomaticCleanup(std::function<void()> next);
+ // The destination answer of page.draft get: every saved destination with what a page there needs, and its
+ // fingerprint: a hash of where it uploads (its connection, as destinationcheck::fingerprint has it, and Encrypted links). The window sends back the
+ // one it showed with Share, and admission refuses a destination changed since (#2179).
+ QJsonArray pageDestinations() const;
+ // The destination a new album goes to: the capture default, or its "Other uploads go to" destination
+ // when the default can't show albums and that one can (empty when there is no default).
+ QString defaultProfileId() const;
+ // Tests: the page limit (64 MiB of content).
+ void setPageLimitForTesting(qint64 bytes) {pageLimit_=bytes;}
+ qint64 pageLimit() const {return pageLimit_;}
  // Encrypted links (#2079): the destination's Test check ({state, reason}, DestinationStatus) and
  // its Encrypted links passphrase from the credential cache (empty when not loaded). Both may be
  // called from upload workers. Unset: no destination counts as checked.
@@ -123,6 +194,64 @@ public:
  void setEncrypt(const QString& id,bool enabled,JsonReply reply);
  // The choice itself, from the editor's toggle or setEncrypt.
  void recordEncrypt(const QString& id,bool enabled);
+ // The shared destination check (Catbox, Litterbox and any destination with file rules): why this
+ // operation's upload can't go to `profileId` (empty: its own destination) with these files, saying
+ // which saved destinations would take them (details.alternatives); no error when it can. The
+ // alternatives always come from op.settings, the ones the review or editor offered; the Settings
+ // argument is kept for callers and no longer read.
+ // `upTo`: the sizes are only upper bounds (a folder before it is zipped; FileUploads::fileProblem).
+ Error uploadRefusal(const Operation&,const Settings& current,const QString& profileId,const QList<FileUploads::File>& files,bool encrypt,bool upTo=false) const;
+ // Applies the editor's Upload to choice (destinationChoices_) to an edit being handed off; true when the
+ // choice could no longer be used and the edit is only kept on this computer (History says why).
+ bool applyEditorDestination(Operation&);
+ // #2406: why a Retry can't send this operation's files to its destination (ProviderCapabilities::fileProblem,
+ // as the first attempt was checked): every file still to send, encrypted ones by what encrypting wrote or
+ // will write, with the saved destinations that would take them. Error{}: Retry may start.
+ Error retryRefusal(const Operation&) const;
+ // Moves an operation that hasn't been admitted yet (a recording in review, an edit not yet
+ // queued) to the saved destination `profileId`: its destination, its route in its own settings
+ // and so its History record. Refused, with the operation unchanged, when that destination isn't
+ // saved, can't take this upload (sharing, encryption, settings) or can't be bound.
+ Error rebindDestination(Operation&,const QString& profileId);
+ // Points an accepted operation at another saved destination, as its own settings describe it,
+ // without touching the session's state (any thread): rebindDestination's checks and route rewrite.
+ Error moveDestination(Operation&,const QString& profileId,bool encrypt) const;
+ // The destination an encrypted upload routed to `profileId` goes to: that one when its provider can
+ // encrypt, else its "Other uploads go to" destination when that one can, else empty.
+ QString encryptingProfile(const Settings&,const QString& profileId) const;
+ // #2431: where a private upload routed to `profileId` goes. A destination that takes only some types and can't upload
+ // privately sends it to its linked destination when that one can; with none that can, `refusal` is the rule refusal
+ // (no "Choose what happens") and `profileId` comes back. Every other destination: `profileId`, no refusal.
+ QString privateProfile(const Settings&,const QString& profileId,const QString& publicationMode,Error& refusal) const;
+ // "Imgur can't make encrypted links." / "Neither Imgur nor Files can make encrypted links." with R, when an encrypted
+ // upload routed to `profileId`, a destination that takes only some types, has nowhere to go; Error{} otherwise.
+ Error imageHostEncryptRefusal(const QString& profileId) const;
+ // An encrypted upload `from` requires a passphrase for, going to `to` that would encrypt it with a key only: refused
+ // (encrypt_passphrase_required), unless the request brings its own passphrase.
+ Error passphraseCarried(const Settings&,const QString& from,const QString& to,bool requestPassphrase) const;
+ // The recording review's upload check (RecordingService::Host::uploadCheck): the destination's own rules, Other uploads'
+ // reasons, and the passphrase rule an encrypted clip carries when it follows the link.
+ Error recordingUploadCheck(const Operation&,const QString& profileId,const QString& name,qint64 bytes,bool encrypt) const;
+ static QString privateBecause() { return strings::resident::operation_service::because_no_private_uploads(); }
+ // Image-only council 2026-12-08: the operation now goes to its own destination because `from` refused it; History's
+ // note ("Destination changed to Files because Imgur …") and request.routedFrom/because for the notice.
+ // `reason` is the stable key the notice decides by (type, encryptedLinks, albums, private); `because` is only words.
+ static void routed(Operation&,const Settings&,const QString& from,const QString& because,const QString& reason=QStringLiteral("type"));
+ // A rule refusal of a file manager's request (it names its installation): the resident says it (ruleRefused), and
+ // the menu entry's client posts nothing of its own (build note 3).
+ void announceRefusal(const QString& installation,const Error&);
+ // #2430: a file selection refused before anything was sent leaves a "Didn't start" row in History, as a refused
+ // clipboard request does. `count` is how many paths it named. Recorded quietly: the refusal's notice is said elsewhere.
+ // `recorded` gets the row's operation id once it is saved (empty when it couldn't be), which the refusal names.
+ void recordRefusal(const Settings&,const QString& revision,const FileUploads::Route&,const Destination&,const Error&,int count,std::function<void(const QString&)> recorded);
+ // What the recording review and the editor say before Upload: {profileId, label, fileRules,
+ // alternatives: [{profileId, label, fileRules, summary, sharingMode, links, encrypt}], otherUploads?}, the
+ // operation's destination's file rules and the other saved destinations it could go to instead,
+ // and the one a file it refuses for its type goes to without a choice; empty where it doesn't upload.
+ QJsonObject uploadChoices(const Operation&) const;
+ // The editor's destination switcher: the saved destination this edit uploads to once submitted
+ // (empty: the operation's own). Recorded only while the editor is open; applied at submission.
+ void recordDestination(const QString& id,const QString& profileId);
  // What an upload of this operation would do about encrypting: {on, setting, available,
  // reason?, passphrase, checkRequired?}. `on` is the operation's own choice, else the destination's.
  // checkRequired (#2118) is true when only the destination's encrypted-page check stands in the way.
@@ -153,6 +282,27 @@ public:
  // destination, private sharing and several destinations without a capture default show it, and
  // choosing it says what to change.
  QJsonObject encryptedEntryState() const;
+ // The types "Upload with put.gd" takes from a file manager when its destination takes only some
+ // and links no other for the rest ("Other uploads go to"); empty when it takes any file.
+ QStringList fileManagerTypes() const;
+ // Council 2026-12-02: the view Upload files… (encrypt: Upload encrypted files…) opens from the bar, the tray and
+ // ui.show, decided before any picker opens so a choice of files is never wasted: "uploadFiles" or
+ // "uploadFiles:encrypted" for the picker; "encryptedLinks:<profileId>" with the encrypt_check_required refusal when
+ // the destination's check must pass first (#2118/#2119, as the file manager's entry); else the refusal alone (no
+ // destination for the file manager's route, or one that can't encrypt).
+ QString uploadFilesView(bool encrypt,Error& refusal);
+ // #2079/#2118: Capture region (encrypted), in the tray and Capture region's ▾: {shown, checkRequired, profileId}.
+ // It shows where the region route can encrypt, or encrypts by default and its check needs Test upload and link;
+ // with checkRequired, choosing it opens that destination's Encrypted links card instead of capturing.
+ QJsonObject encryptedRegionEntry() const;
+ // Make an album and Album from images…: available while one destination can show a put.gd page
+ // (its provider's pageUnavailable is empty), else why not. {available, reason?, reasonCode?}
+ QJsonObject albumEntry() const;
+ // Every hotkey command's availability as its destination allows it, for the tray, Settings → Hotkeys,
+ // the CLI and MCP: {action: {available, profileId?, acceptedTypes?, otherUploads?, reason?, reasonCode?}}.
+ // A command that still works for some content (Upload clipboard on an image host: images go, text
+ // doesn't) stays available, with a reason that says what can't go and where to fix it.
+ QJsonObject routes() const;
  // #2145: why this destination can never make encrypted links (its provider's encryptUnavailable),
  // empty where it can. ui.encryptedLinks show refuses with it while the mode is off, as Settings
  // shows no card there.
@@ -221,8 +371,17 @@ public:
  // Tests substitute the schedule (before ready) and the clock retention compares against.
  void setCleanupScheduleForTesting(CleanupSchedule schedule) {cleanupSchedule_=schedule;cleanupTimer_.setInterval(schedule.intervalMs);}
  void setClockForTesting(std::function<QDateTime()> clock) {clock_=std::move(clock);}
+ // Tests: runs on the cleanup worker as a pass reaches each operation folder, before it decides to remove it.
+ void setCleanupVisitForTesting(std::function<void(const QString& operationId)> visit) {cleanupVisitForTesting_=std::move(visit);}
+ // Tests: adopting a page's covered copies fails right after their items are journaled as covered.
+ void setAdoptFailureForTesting(bool fail) {adoptFailureForTesting_=fail;}
+ // Tests: saving a covered copy the check made (its staging write) fails.
+ void setStageFailureForTesting(bool fail) {stageFailureForTesting_=fail;}
  void shutdown();
  QJsonObject capabilities() const;
+ // Shared text capability builder (Sol S6) allowing text.status to inject an
+ // async/verified PaddleOCR status without contradicting sources or errors.
+ QJsonObject textCapabilities(const QJsonObject& paddleOverride={}) const;
  QJsonObject diagnostics() const;
  // The active configuration/data roots and any retained earlier layout (#56).
  void setLocations(QJsonObject locations) {locations_=std::move(locations);}
@@ -232,6 +391,7 @@ public:
  ProviderRegistry& providers() {return providers_;}
  // Shared services run SQL, encoding, and file/network work on workers. Each
  // finished worker arms the idle heap reclamation once the resident is ready.
+ // Shutdown suppresses replies and discards new work once the final drain begins.
  void background(std::function<QJsonObject(Error&)>,JsonReply);
  // A timed mutex, so a deletion can stop waiting for it when put.gd quits (#1602).
  std::shared_ptr<std::timed_mutex> objectLock(const Destination&,const QJsonObject&,const QString& candidate);
@@ -244,7 +404,7 @@ public:
  bool destinationTestsReady() const {return destinationTestsReady_.load();}
  // Why the journal is not ready: the error that stopped its recovery (kept while the recovery is retried), or "initializing" while the
  // first attempt is still running. Every reply to a call that needs the journal carries this, never a bare wait message (#1576).
- Error notReadyError() const {return ready_?Error{}:startupError_?startupError_:Error{"initializing","Wait for resident journal recovery",{}};}
+ Error notReadyError() const {return ready_?Error{}:startupError_?startupError_:Error{"initializing",putgd::strings::resident::operation_service::wait_resident_journal_recovery(),{}};}
  // Tests shorten the pause before a failed recovery is retried.
  void setRecoveryRetryForTesting(int ms) {recoveryRetryMs_=ms;}
  // Ask the idle gate to return freed heap once current work drains (#1149): a
@@ -254,6 +414,9 @@ public:
  // the usual quiet. Unlike an interaction, it never postpones a release already due.
  void requestImagePageRelease();
 signals:
+ // A destination that put.gd can't reach on this computer handed the upload to the person (Imgur with no supported
+ // browser installed): the image is on the clipboard, and this page should open in their default browser.
+ void browserHandoff(const QUrl& page,bool copied);
  void initialized();
  void changed(const QString& id);
  // One notification for a live observation batch, independent of durable results.
@@ -286,8 +449,13 @@ signals:
  // nothing recognized; notification is the Copy text message for an operation
  // that asked for a copy (after the clipboard's acknowledgement), else empty.
  void textFinished(const QString& operationId,const QJsonObject& record,const QString& notification);
+ // A Copy image operation ended (#2178). record is its terminal record: state,
+ // copyStatus, the image's size, and error when it failed. Never the pixels.
+ void imageCopyFinished(const QString& operationId,const QJsonObject& record);
  // upload.files found no destination to upload to (#1105): Settings should open.
  void destinationRequired();
+ // A destination rule refused a request before any operation existed (announceRefusal).
+ void ruleRefused(const putgd::Error&);
  // #2119: an encrypted upload.files from a menu entry (it names its installation) was refused because
  // this destination hasn't passed Test upload and link: its Encrypted links card should open.
  void encryptCheckRequired(const QString& profileId);
@@ -342,6 +510,9 @@ private:
   // originalPath: a covered capture's original, written as a private PNG at once so no raster waits in memory;
   // empty when none was kept, "-" when writing it failed.
   QString originalPath={};QHash<QString,QString> replacedFiles={};QJsonObject covered={};
+  // #2179 Sol CR-04: places of a page the check covered whose covered copy couldn't be saved. Recorded apart from the
+  // staging write, so the item is journaled as covered with no copy, never left as its original.
+  QSet<QString> coverLost={};
   QHash<QString,QString> originalIdentities={};QList<std::tuple<int,QString,QString>> originalFiles={};
   // #1893: the PNG came from an editor (Redact and upload), which drew its own style or none.
   bool fromEditor=false;
@@ -352,7 +523,9 @@ private:
   // #1893: the style applied to the payload ({applied, pictureMissing?}), recorded once it is stored.
   QJsonObject style={};
   // #2079: a passphrase this upload's request carried (putgd-cli upload --passphrase-file); memory only.
-  QString encryptPassphrase={};};
+  QString encryptPassphrase={};
+  // #2179: a page's check: each item's label ("Item 2 of 5: name") by its place, and the prompt's page mode.
+  QStringList pageLabels={};QString pageMode={};};
  // #1893: whether a job's capture goes on its capture style, and doing it (on the worker).
  static bool needsStyle(const Job&);
  // #1893: edits of a new capture (region, window, desktop, scrolling): their editor starts styled.
@@ -370,7 +543,7 @@ private:
  void runCheck(Job);
  void checkPhase(const QString& id,const QString& phase,const QJsonObject& findings);
  void checkFinished(const QString& id,std::shared_ptr<Job>,std::shared_ptr<EditorResult>,qint64 elapsedMs);
- QQueue<Job> checkQueue_;QString checkingId_;
+ QQueue<Job> checkQueue_;QString checkingId_;bool checkWaitingForProbe_=false;
  QHash<QString,std::shared_ptr<EditorSession>> checkSessions_;
  QHash<QString,Operation> checkOperations_;
  QHash<QString,std::shared_ptr<Job>> checkJobs_;
@@ -385,11 +558,12 @@ private:
  void scheduleHeapReclamation();
  Operation run(Job);
  void finish(Operation,JsonReply={});
+ void handOff(const Operation&);
  // #112: video poster frames, made one item at a time after its operation
  // ends, so a slow or failing decode never delays its upload, link or copied
  // result. #190: a preview History asks for on selection goes ahead of those
  // and answers when it is made.
- struct PosterTask {QString operationId,itemId;bool onDemand=false,allCores=false;qint64 budget=0,maximumPixels=0;QElapsedTimer waiting;QList<JsonReply> replies;};
+ struct PosterTask {QString operationId,itemId;bool onDemand=false,allCores=false,highResolution=false,keep=true;qint64 budget=0,maximumPixels=0;QElapsedTimer waiting;QList<JsonReply> replies;};
  void queuePosters(const Operation&);
  void pumpPosters();
  void settlePreview(const PosterTask&,Error,QJsonObject);
@@ -426,6 +600,11 @@ private:
  void pumpCopies();
  struct PendingCopy;struct UploadCopy;struct UploadCopyGroup;
  void beginUploadCopies(const Operation&,bool importing=false);
+ // A split request's next part joins the copy of the part `with`: the same epoch, revision and list group.
+ void joinUploadCopies(const Operation&,const QString& with);
+ // Image-only council 2026-12-08: an imported payload (copied text or files) checked as one request against a
+ // destination that takes only some types before admitUpload: refused whole, moved to its linked destination, or split.
+ void admitImported(Operation,std::shared_ptr<std::atomic_bool>,ClipboardPayload);
  void startEditing(Operation,std::shared_ptr<std::atomic_bool>,ClipboardPayload);
  // The sharing actions and Repeat last region, after invoke() has handled recording.
  void invokeCapture(const QString& action,JsonReply,const QJsonObject& options,const QString& activationToken,const QString& sensitiveMode);
@@ -434,13 +613,10 @@ private:
  // The editor's Copy text (#1428): recognized text or a code's content, as an explicit copy.
  void copyEditedText(const QString& id,QString text,std::function<void(Error)> done);
  void abandonUploadCopies(const QString&);
- // A batch item finished its upload stage, with or without a link (each_link ordering).
- void uploadItemSettled(const QString&,int);
- void flushUploadLinks(const std::shared_ptr<UploadCopy>&);
  void queueLinkCopy(const std::shared_ptr<UploadCopy>&,const QString& item,int index);
  bool detachCompletedUploadCopies(const QString&,JsonReply&);
- // count: the operation's files; with several, their links are copied once, as one list (#2127).
- void uploadLinkReady(const QString&,const QString&,int,const QString&,int count);
+ // A file's link is ready: with each_link it is copied now, in finish order (#2289); a list waits for its group.
+ void uploadLinkReady(const QString&,const QString&,int,const QString&);
  void finishUploadCopies(Operation,JsonReply);
  void settleUploadGroup(const std::shared_ptr<UploadCopyGroup>&);
  void recordUploadCopy(const std::shared_ptr<UploadCopy>&);
@@ -464,6 +640,7 @@ private:
  ProviderRegistry& providers_;
  SourceAdapter& source_;
  QList<QThread*> threads_;
+ bool workersClosed_=false;
  QQueue<Job> queue_;
  std::shared_ptr<std::atomic<qint64>> payloadBytes_=std::make_shared<std::atomic<qint64>>(0);
  QHash<QString,std::shared_ptr<std::atomic_bool>> active_;
@@ -491,6 +668,7 @@ private:
  // At most one editor session exists; it holds no pixels on the session thread.
  QString editingId_,editorAppearance_=QStringLiteral("dark");std::shared_ptr<EditorSession> editor_;
  Error acceptScroll(Operation&);
+ Error acceptDestination(Destination&) const;
  QHash<QString,std::function<void()>> scrollEditorReleases_;
  std::unique_ptr<ScrollCaptureService> scroll_;
  Error acceptRecording(Operation&);
@@ -502,6 +680,13 @@ private:
  // The sources this desktop cannot read for text, each with its adapter's own error.
  QHash<QString,Error> textSourceErrors() const;
  std::unique_ptr<TextService> text_;
+ QPointer<OcrModelService> ocrModels_;
+ // Copy image from region (#2178): one at a time, in memory only.
+ struct ImageCopy {Operation op;std::shared_ptr<std::atomic_bool> cancel;bool delivered=false,nativeCopy=false;};
+ std::optional<ImageCopy> imageCopy_;QHash<QString,QJsonObject> imageCopyRecords_;QStringList imageCopyOrder_;
+ Error imageCopySourceError() const;
+ void imageCopyAcquired(const QString& id,PayloadResult result);
+ void endImageCopy(const QString& id,const QString& state,Error error,const QString& copyStatus,QJsonObject facts={});
  QSet<QString> preparedOwners_,finishedPrepared_;
  std::mutex acquisitionMutex_;
  bool ready_=false,stopping_=false,cleanupInProgress_=false;
@@ -514,6 +699,9 @@ private:
  QString encryptHelper_;
  qint64 encryptInlineLimit_=67108864LL,encryptTotalLimit_=2147483648LL;
  QHash<QString,bool> encryptChoices_; // guarded by encryptHooksMutex_
+ // The editor's destination choice by operation (recordDestination); session thread only.
+ QHash<QString,QString> destinationChoices_;
+ FileUploads::Policy uploadPolicy(const Operation&,bool encrypt) const;
  // Operations whose Encrypt toggle still counts (an open editor, a recording, a check's editor);
  // enqueue() closes it. Guarded by encryptHooksMutex_.
  QSet<QString> encryptOpen_;
@@ -521,6 +709,28 @@ private:
  // A request's passphrase while its sensitive text check runs; enqueue() takes it. Memory only.
  QHash<QString,QString> checkPassphrases_;
  FalseAlarmReports* falseAlarms_=nullptr;
+ // #2179: pages.
+ // Guarded by pinsMutex_: cleanup's worker reads it live while it removes a folder (#2179 P6).
+ QHash<QString,int> pins_;mutable std::mutex pinsMutex_;int pinsPending_=0;
+ std::function<void(const QString&)> cleanupVisitForTesting_;
+ std::atomic_bool adoptFailureForTesting_{false},stageFailureForTesting_{false};
+ QHash<QString,QStringList> pagePins_; // a page operation's pins, released when its job ends
+ std::function<bool(const QJsonObject&)> pageDraftReturn_;std::function<bool()> pageDraftEmpty_;
+ qint64 pageLimit_=67108864LL; // encrypt::pageLimit
+ // Builds the page of a page operation that has none (or none left) before naming; false when its journal write failed.
+ // Stops the run (returns false) when the page couldn't be built or its journal write failed; the operation is then failed.
+ bool buildPage(Operation& op,const Job& job,const ProviderCapabilities&,const std::function<bool(const OperationItem&)>& saveItem);
+ // Cancel or a failed check of a page shared from the composer: its draft goes back there when PageService takes it.
+ void returnPageDraft(Operation& op);
+ // After a page's check: covered copies move into the page's folder and are recorded; then the page queues to build.
+ // cancel / failure: the page ends cancelled or failed once its covers are adopted, never marked checked.
+ void adoptPageCovers(Job job,bool cancel=false,Error failure={});
+ void releasePagePins(const QString& id);
+ // Edit page of a failed page was shared again as a new page: that page's row says so.
+ void markSharedAgain(const QString& id);
+ // Copies `bytes` at `offset` of a page's retained bundle into a new private file (Edit as new page). `link`: `from` is
+ // an album's own copy of an image from this computer, which may become the new file's second name instead.
+ static bool copySlice(const QString& from,qint64 offset,qint64 bytes,const QString& to,bool link=false);
  // #2134: saves one report the check's helper handed over, then answers it.
  void saveFalseAlarm(const QString& id,EditorSession::Report,QJsonObject resident,std::function<void(Error,QJsonObject)> done);
  // Encrypts the items of an upload that are to be encrypted and not yet (#2079). False when the
@@ -529,7 +739,8 @@ private:
  bool encryptWanted(const Operation& op) const;
  // The one rule every send obeys, without exceptions: an upload that is to be encrypted sends an
  // item only once it is encrypted.
- static bool sendable(const OperationItem& item,bool encryptWanted) {return !encryptWanted||item.encrypted();}
+ // #2179: a page sends only its built file; a page not built is never sent.
+ static bool sendable(const OperationItem& item,bool encryptWanted) {if(item.isPage()&&item.page.value("file").toObject().isEmpty())return false;return !encryptWanted||item.encrypted();}
  bool encryptItems(Operation& op,const ProviderCapabilities&,const QString& publicationMode,const QString& requestPassphrase,const std::shared_ptr<std::atomic_bool>& cancelled,const std::function<bool(const OperationItem&)>& saveItem);
  Error startupError_;
  // Recovers the journal on a worker; a failure (a full disk, an I/O error, a database another tool holds, or a lock that cannot be taken: QLockFile

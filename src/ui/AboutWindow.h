@@ -3,7 +3,7 @@
 #include <QDialog>
 
 namespace putgd {
-class AboutWindow final : public QDialog {
+class AboutWindow final : public QDialog { // dialog-frame: its own compact WindowHeader chrome
 public:
  explicit AboutWindow(const QJsonObject& residentBuild, QWidget* parent = nullptr);
  int maximumFitHeight()const;

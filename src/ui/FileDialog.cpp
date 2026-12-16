@@ -12,12 +12,14 @@
 #include <QToolButton>
 #include <QTreeView>
 #include <QHeaderView>
+#include <QJsonArray>
 #include <QScreen>
 #include <QLocale>
 #include <QDateTime>
 #include <QUrl>
 #include <QUuid>
 #include <QWidget>
+#include "putgd/strings/ui.h"
 #ifdef Q_OS_LINUX
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -46,7 +48,7 @@ int portalCallTimeoutMs=8000;
 // makes the call itself error). The chooser takes about 300 ms to get focus after
 // the request is accepted, so a 2 this soon is a failure, not a person.
 int portalFailureWindowMs=250;
-QString modeName(FileDialog::Mode mode){return mode==FileDialog::Mode::Save?"save":mode==FileDialog::Mode::Folder?"folder":"open";}
+QString modeName(FileDialog::Mode mode){return mode==FileDialog::Mode::Save?"save":mode==FileDialog::Mode::Folder?"folder":mode==FileDialog::Mode::OpenMany?"openMany":"open";}
 QJsonValue text(const QString& value){return value.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(value);}
 // Qt's widget dialog in the Theme tokens: the generic platform theme gives it
 // Fusion's light palette, which the windows' own stylesheets only partly cover.
@@ -105,6 +107,7 @@ FileDialog::~FileDialog(){
  block(false);
 }
 QFileDialog* FileDialog::fallbackDialog()const{return fallback_.data();}
+void FileDialog::setOwner(QWidget* owner){if(!isOpen())owner_=owner;}
 void FileDialog::setPortalCallTimeoutMs(int milliseconds){portalCallTimeoutMs=qMax(1,milliseconds);}
 void FileDialog::setPortalFailureWindowMs(int milliseconds){portalFailureWindowMs=qMax(0,milliseconds);}
 QString FileDialog::parentWindow(const QWidget* owner){
@@ -153,6 +156,7 @@ void FileDialog::requestPortal(){
  subscribe(expected);
  QVariantMap options{{"handle_token",token_},{"modal",true}};
  if(options_.mode==Mode::Folder)options["directory"]=true;
+ if(options_.mode==Mode::OpenMany)options["multiple"]=true;
  if(!options_.filters.isEmpty()){const auto filters=portalFilters(options_.filters);options["filters"]=QVariant::fromValue(filters);options["current_filter"]=QVariant::fromValue(filters.first());}
  if(!options_.folder.isEmpty()){auto folder=QFile::encodeName(options_.folder);folder.append('\0');options["current_folder"]=folder;}
  if(options_.mode==Mode::Save&&!options_.name.isEmpty())options["current_name"]=options_.name;
@@ -196,9 +200,11 @@ void FileDialog::portalResponse(uint response,const QVariantMap& results){
  if(response==1||(response==2&&elapsed>=portalFailureWindowMs)){finish("cancelled",{});return;}
  if(response!=0){openFallback("portal_failed");return;}
  const auto uris=results.value("uris").toStringList();
- const QUrl url(uris.value(0));
- if(uris.isEmpty()||!url.isLocalFile()){finish("failed",{},"The chosen location is not a local file.");return;}
- finish("chosen",url.toLocalFile());
+ // Every chosen file or none: a chooser that returns a location put.gd can't read fails whole, never quietly
+ // short of a file (OpenMany).
+ QStringList paths;for(const auto& uri:uris){const QUrl url(uri);if(!url.isLocalFile()){paths.clear();break;}paths.append(url.toLocalFile());}
+ if(paths.isEmpty()){finish("failed",{},uris.size()>1?putgd::strings::ui::file_dialog::a_chosen_location_is_not():putgd::strings::ui::file_dialog::the_chosen_location_is_not(),uris.size()>1?putgd::strings::ui::file_dialog::local_only_many_clause():putgd::strings::ui::file_dialog::local_only_clause());return;}
+ finish("chosen",options_.mode==Mode::OpenMany?paths:paths.mid(0,1));
 }
 void FileDialog::subscribe(const QString& handle){
 #ifdef Q_OS_LINUX
@@ -223,7 +229,7 @@ void FileDialog::closeRequest(const QString& handle){
 void FileDialog::openFallback(const QString& reason){
  if(phase_==Phase::Portal)abandonPortal();
  block(false);
- if(!owner_){finish("failed",{},"The window closed.");return;}
+ if(!owner_){finish("failed",{},putgd::strings::ui::file_dialog::the_window_closed(),putgd::strings::ui::file_dialog::window_closed_clause());return;}
  phase_=Phase::Fallback;backend_="fallback";reason_=reason;
  qCInfo(lcFileDialog).noquote()<<"fallback dialog, reason"<<reason;
  auto* dialog=new QFileDialog(owner_,options_.title,options_.folder);
@@ -236,7 +242,7 @@ void FileDialog::openFallback(const QString& reason){
 #endif
  if(options_.mode==Mode::Save){dialog->setAcceptMode(QFileDialog::AcceptSave);dialog->setFileMode(QFileDialog::AnyFile);if(!options_.name.isEmpty())dialog->selectFile(options_.name);}
  else if(options_.mode==Mode::Folder){dialog->setFileMode(QFileDialog::Directory);dialog->setOption(QFileDialog::ShowDirsOnly);}
- else dialog->setFileMode(QFileDialog::ExistingFile);
+ else dialog->setFileMode(options_.mode==Mode::OpenMany?QFileDialog::ExistingFiles:QFileDialog::ExistingFile);
  QStringList filters;for(const auto& filter:options_.filters)filters.append(QStringLiteral("%1 (%2)").arg(filter.label,filter.patterns.join(' ')));
  if(!filters.isEmpty())dialog->setNameFilters(filters);
  theme(dialog);
@@ -257,7 +263,7 @@ void FileDialog::openFallback(const QString& reason){
   if(fallback_!=dialog)return;
   fallback_.clear();
   const auto files=dialog->selectedFiles();
-  if(result==QDialog::Accepted&&!files.isEmpty())finish("chosen",files.first());else finish("cancelled",{});
+  if(result==QDialog::Accepted&&!files.isEmpty())finish("chosen",options_.mode==Mode::OpenMany?files:files.mid(0,1));else finish("cancelled",{});
  });
  emit stateChanged();
  dialog->open();
@@ -271,13 +277,15 @@ void FileDialog::cancel(){
  if(phase_!=Phase::Portal)return;
  abandonPortal();finish("cancelled",{});
 }
-void FileDialog::finish(const QString& status,const QString& path,const QString& error){
+void FileDialog::finish(const QString& status,const QStringList& paths,const QString& error,const QString& clause){
  block(false);
+ const auto path=paths.value(0);
  last_={{"status",status},{"backend",text(backend_)},{"mode",modeName(options_.mode)},{"path",text(path)},{"fallbackReason",text(reason_)},{"error",text(error)}};
+ if(options_.mode==Mode::OpenMany)last_["paths"]=QJsonArray::fromStringList(paths);
  qCInfo(lcFileDialog).noquote()<<"file dialog"<<status<<"via"<<backend_;
  phase_=Phase::Idle;
  auto done=std::exchange(done_,nullptr);
- const Result result{status=="chosen"?Result::Status::Chosen:status=="failed"?Result::Status::Failed:Result::Status::Cancelled,path,error};
+ const Result result{status=="chosen"?Result::Status::Chosen:status=="failed"?Result::Status::Failed:Result::Status::Cancelled,path,error,paths,clause};
  QPointer<FileDialog> guard(this);
  emit stateChanged();
  if(guard&&done)done(result);

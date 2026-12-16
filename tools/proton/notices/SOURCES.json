@@ -4,9 +4,9 @@
   "distributionReady": true,
   "published": true,
   "distributionRequirement": "Retain public availability of this current corresponding-source transport and deliver the current application source and catalog beside installers. Earlier SDK/Crypto/Bun transports remain historical.",
-  "helperSha256": "7fc568ce70eeb6bbebe7e1fe676419b258e6b5f371b6daa538b6e300abef9fd0",
+  "helperSha256": "51b50c9c8f4a6edc6952ba697ba44a449024a7ff3b09d0386d6b2b67b0acf09c",
   "sourcePins": {
-    "sdk": "8a44654aece1609f0f7218be51c205103945abd8",
+    "sdk": "792634361d6f8c5f0f7b7bd83b28bd7ddde459a0",
     "crypto": "68b93b7d2cadd043cd08203710af382706ed1458",
     "openpgp": "36198c3369ab8d4a02d70372d62f1aa8bc247dcb",
     "bun": "a7733435cf40429e3b35c36072769df2052b80f1",
@@ -29,15 +29,15 @@
   "artifacts": [
     {
       "filename": "putgd-proton-build-controls.tar.gz",
-      "bytes": 22309512,
-      "sha256": "9836f279d2e90fc3bdabf8a9c98494c82eb79172ba5c77d77e33a865eeadb4ac",
-      "purpose": "SDK 0.23.0/Crypto 2.2.0 dependency-update controls, tests, source/notice selection, Bun 1.4.4 native replay recipe (historical for the Bun 1.4.5 helper) and adapter/CMake/audit sources. SOURCES.json and subsequent run receipts accompany the current application source separately to avoid hash cycles."
+      "bytes": 22575490,
+      "sha256": "5872148a3e65187f1660e613d9930ed2688f51a2b9b05d0989fc52d3c3f256d7",
+      "purpose": "SDK 0.25.0/Crypto 2.2.0/ky 2.2.0/Bun 1.4.5 dependency-update controls, tests, source/notice selection, native replay recipe and adapter/CMake/audit sources. SOURCES.json and subsequent run receipts accompany the current application source separately to avoid hash cycles."
     },
     {
       "filename": "putgd-proton-helper-rebuild.tar.gz",
-      "bytes": 15994986,
-      "sha256": "ff0f7368e9c0fa0ea310f37d37504d1f674af0b61818317c6bd5eaa44ac2e563",
-      "purpose": "SDK 0.23.0/Crypto 2.2.0/OpenPGP 6.3.1 patched helper and matching locked dependencies, 7395 public files; includes unbundled SDK search vendor WASM as an input, not a rebuilt or embedded search engine. Its build-only Bun npm packages are 1.4.4; compile with the official Bun 1.4.5 executable and the applicationSourceOverlay lockfiles."
+      "bytes": 15908801,
+      "sha256": "123ec96ebecb8087ebe786149836a2eabfb974f9b8a174d57ded4040519f9c80",
+      "purpose": "SDK 0.25.0/Crypto 2.2.0/OpenPGP 6.3.1/ky 2.2.0 patched helper and matching locked dependencies, 7174 public files; includes unbundled SDK search vendor WASM as an input, not a rebuilt or embedded search engine. Compile with the official Bun 1.4.5 executable."
     },
     {
       "filename": "putgd-proton-crypto-source-and-provenance.tar.gz",
@@ -75,47 +75,47 @@
   },
   "delivery": {
     "file": "putgd-proton-corresponding-source.tar.gz",
-    "bytes": 2413839138,
-    "sha256": "ede8d88538b6b35cd55154cb670b5d34729fec87f7777b7ce1a15da36eef1032",
+    "bytes": 2414020798,
+    "sha256": "f2e7839b7901c8b588bf6d9c4bc36fde6d1a0f8b133daa56685b6d4c39d2a9d9",
     "parts": [
       {
         "file": "putgd-proton-corresponding-source.tar.gz.part1",
         "bytes": 1300000000,
-        "sha256": "8999f94a6ee24ba9fdf1fdb370d9161541fb7adaf73d58accf5608693c1a934c",
-        "url": "https://github.com/patrick-hudson/put.gd-desktop/releases/download/proton-sources-0.23.0-crypto2.2.0-bun1.4.5/putgd-proton-corresponding-source.tar.gz.part1"
+        "sha256": "aee27e889ee485b970b75ab665d0a4a9951e70c0c7fb75f15373bada56647ec4",
+        "url": "https://github.com/patrick-hudson/put.gd-desktop/releases/download/proton-sources-0.25.0-crypto2.2.0-bun1.4.5/putgd-proton-corresponding-source.tar.gz.part1"
       },
       {
         "file": "putgd-proton-corresponding-source.tar.gz.part2",
-        "bytes": 1113839138,
-        "sha256": "8698615ea54b00e5e5ca0cfae695076f99ea98aa789cd6eb9b337e39cd49fe3d",
-        "url": "https://github.com/patrick-hudson/put.gd-desktop/releases/download/proton-sources-0.23.0-crypto2.2.0-bun1.4.5/putgd-proton-corresponding-source.tar.gz.part2"
+        "bytes": 1114020798,
+        "sha256": "1011c46d5013f55466cef05825a1c1acdc04ff0f2f6a69910a522b64b35e513d",
+        "url": "https://github.com/patrick-hudson/put.gd-desktop/releases/download/proton-sources-0.25.0-crypto2.2.0-bun1.4.5/putgd-proton-corresponding-source.tar.gz.part2"
       }
     ]
   },
   "publication": {
-    "releaseUrl": "https://github.com/patrick-hudson/put.gd-desktop/releases/tag/proton-sources-0.23.0-crypto2.2.0-bun1.4.5",
-    "scope": "SDK 0.23.0/Crypto 2.2.0/OpenPGP 6.3.1/Bun 1.4.5 corresponding-source delivery. Native and desktop/resource acceptance are independently recorded by the current application catalog.",
-    "verificationReceipt": "tools/proton/native_relink/evidence/source-publication-bun145.json",
-    "verificationReceiptSha256": "4a419a8afb4db6a60123bae227a269a00c8e7de1d792ce2df759f850f57461a5",
-    "sourceTagCommit": "617cb0c81bb8c1d908f1ed6ecf44c19684915685"
+    "releaseUrl": "https://github.com/patrick-hudson/put.gd-desktop/releases/tag/proton-sources-0.25.0-crypto2.2.0-bun1.4.5",
+    "scope": "SDK 0.25.0/Crypto 2.2.0/OpenPGP 6.3.1/Bun 1.4.5 corresponding-source delivery. Native and desktop/resource acceptance are independently recorded by the current application catalog.",
+    "verificationReceipt": "tools/proton/native_relink/evidence/source-publication-sdk025.json",
+    "verificationReceiptSha256": "242d8c94d2c4a7eb464a1782cbb21e1f13f5e74b327227c79dfd261756a6fef0",
+    "sourceTagCommit": "4f24efb180911f8a55fae0578c0ea72bc188366e"
   },
   "applicationSourceOverlay": {
     "required": true,
     "baseSourceArtifact": "putgd-proton-helper-rebuild.tar.gz",
-    "baseSourceArtifactSha256": "ff0f7368e9c0fa0ea310f37d37504d1f674af0b61818317c6bd5eaa44ac2e563",
+    "baseSourceArtifactSha256": "123ec96ebecb8087ebe786149836a2eabfb974f9b8a174d57ded4040519f9c80",
     "repository": "https://github.com/patrick-hudson/put.gd-desktop",
     "delivery": "Included in the current application source archive. Apply the listed checksum-verified files to the current helper packet, then compile with the pinned official Bun 1.4.5 executable.",
-    "reason": "Current SDK 0.23.0/Crypto 2.2.0 helper, official server-time hook and matching locked graph with Bun 1.4.5; historical helpers are not current rebuild inputs.",
+    "reason": "Current SDK 0.25.0/Crypto 2.2.0/ky 2.2.0 helper, official server-time hook and matching locked graph with Bun 1.4.5; historical helpers are not current rebuild inputs.",
     "files": [
       {
         "source": "tools/proton/runtime.ts",
         "destination": "build-source/runtime.ts",
-        "sha256": "07322de445d7073ae3b3bfdba8f07bec13a8c4ce9863afa95f3b53cbd15d0207"
+        "sha256": "86e9795bec7468d1c5a0c472fbaad59da44a8fa2229bb4022782534b063ce6eb"
       },
       {
         "source": "tools/proton/runtime.test.ts",
         "destination": "build-source/runtime.test.ts",
-        "sha256": "6b01e0e34d7550395cdbbb13ef9de3765d437e339bd88ea0b1f0dcf7a5854487"
+        "sha256": "4c5ecfdecc8a84781250dff9b8e885949940672d3e4b296f128898137dae509d"
       },
       {
         "source": "tools/proton/protocol.ts",
@@ -130,17 +130,17 @@
       {
         "source": "tools/proton/account.ts",
         "destination": "build-source/account.ts",
-        "sha256": "a477a5cce2a6e2a89d296acf3f924bee850666ca07f9eaccf566daa184436579"
+        "sha256": "25ffe988b6c65042df7a7309b644aa9c2473dcc7bddf306b1fb994fe3dd73cec"
       },
       {
         "source": "tools/proton/crypto-cache.ts",
         "destination": "build-source/crypto-cache.ts",
-        "sha256": "309443fcc79cb8368446b75f17f3e92ff1e71701d11de299db11690299b62378"
+        "sha256": "2412c3d7efbf3e649f6136f2b5971dc22e1061d20e1de5aadeba0fac41fa70cb"
       },
       {
         "source": "tools/proton/crypto-cache.test.ts",
         "destination": "build-source/crypto-cache.test.ts",
-        "sha256": "3aafad815c917def328be1ed6b6d1f1b4c9c4bee596b0a0eb9b29c404d047593"
+        "sha256": "5468024d244c19331d779f00c7f1a44b1d85d4b5b58e02e64b4386d505e275b7"
       },
       {
         "source": "tools/proton/stdout.ts",
@@ -155,18 +155,18 @@
       {
         "source": "tools/proton/package.json",
         "destination": "build-source/package.json",
-        "sha256": "40ab99e9e7127a5edc43e714e1063093a21784beb9597e157f8db3439834011a"
+        "sha256": "fbe18fa144107fbf1c410e01eccc7d3780d8accd27c808384b57367a8bc9c789"
       },
       {
         "source": "tools/proton/package-lock.json",
         "destination": "build-source/package-lock.json",
-        "sha256": "9a7bcdaed0f9e9b18b7eb5727b905531ad2f64cb87dc8e1daee766d3b71b46b4"
+        "sha256": "3517df58ad5ef2053faaf17c58acb6adbb4b272dccd1804556a04a45466fd933"
       }
     ],
     "exactHelperRebuildVerified": true
   },
   "searchScope": {
-    "sdkVersion": "0.23.0",
+    "sdkVersion": "0.25.0",
     "embeddedAdapter": "src/search/sdkCapabilities.ts",
     "searchEngineBundled": false,
     "boltffiRuntimeBundled": false,
@@ -175,9 +175,9 @@
     "preferredRustSourceClaimed": false
   },
   "nativeRelinkProof": {
-    "helperSha256": "7fc568ce70eeb6bbebe7e1fe676419b258e6b5f371b6daa538b6e300abef9fd0",
+    "helperSha256": "51b50c9c8f4a6edc6952ba697ba44a449024a7ff3b09d0386d6b2b67b0acf09c",
     "sourcePins": {
-      "sdk": "8a44654aece1609f0f7218be51c205103945abd8",
+      "sdk": "792634361d6f8c5f0f7b7bd83b28bd7ddde459a0",
       "crypto": "68b93b7d2cadd043cd08203710af382706ed1458",
       "openpgp": "36198c3369ab8d4a02d70372d62f1aa8bc247dcb",
       "bun": "a7733435cf40429e3b35c36072769df2052b80f1",
@@ -185,20 +185,20 @@
       "tinycc": "05f0fafaa3be31e31d7b4b5c17dc60f62c991171",
       "argon2id": "6fc76bcf69fbe07b5ec532a7912772d28f1ea43a"
     },
-    "receipt": "tools/proton/native_relink/evidence/native-proof-7fc568ce.json",
-    "receiptSha256": "01a65eb1c0abc23963014761c39038b82597429052445419fa487062ccf2492a",
-    "nativeBunSha256": "dbf1faf448652063ef714b9f51e45e9a9bd00f6a4e00de8256ddd887c7d5f70e",
-    "proofHelperSha256": "a63adee8483d61321eb95664d706e6e081b4f113ce8a671916f33750d18e8cdb",
-    "scope": "Fresh Aurora Toolbx source build of Bun 1.4.5 with Bun Rust, JavaScriptCore and TinyCC markers from the published packet, and current-overlay helper relink. Native byte identity is not claimed. Retained archive verified by full readback."
+    "receipt": "tools/proton/native_relink/evidence/native-proof-51b50c9c.json",
+    "receiptSha256": "7bcaafc5eaefc3fab1939057cc276de7b2f01afd171914dc35166e42f08fee05",
+    "nativeBunSha256": "3a405012a6a83083205a554793857677a126141eacb09ca5203deec1d4444869",
+    "proofHelperSha256": "f3d0f17dedb97701df1146472a698a7057b8d8ef7462914665c3bd5e639fcedd",
+    "scope": "Fresh Aurora Toolbx source build of Bun 1.4.5 with Bun Rust, JavaScriptCore and TinyCC markers from the published packet, and current-overlay relink of helper 51b50c9c (SDK 0.25.0 / ky 2.2.0, #2459). Native byte identity is not claimed. Retained archive verified by full readback."
   },
   "desktopResourceAcceptance": {
-    "helperSha256": "7fc568ce70eeb6bbebe7e1fe676419b258e6b5f371b6daa538b6e300abef9fd0",
+    "helperSha256": "51b50c9c8f4a6edc6952ba697ba44a449024a7ff3b09d0386d6b2b67b0acf09c",
     "status": "passed",
-    "receipt": "tools/proton/native_relink/evidence/desktop-resource-7fc568ce.json",
-    "receiptSha256": "8117d6a525ac2310d2c72241d44639b2a9c7f1e6ca7f5ea8d3d8b69e30fecde6",
+    "receipt": "tools/proton/native_relink/evidence/desktop-resource-51b50c9c.json",
+    "receiptSha256": "e683a5ccae95afd90453a7bf5738cf7f58924785e84a97bd62a2d96858d1f47d",
     "historicalProofTransferred": false,
     "sourcePins": {
-      "sdk": "8a44654aece1609f0f7218be51c205103945abd8",
+      "sdk": "792634361d6f8c5f0f7b7bd83b28bd7ddde459a0",
       "crypto": "68b93b7d2cadd043cd08203710af382706ed1458",
       "openpgp": "36198c3369ab8d4a02d70372d62f1aa8bc247dcb",
       "bun": "a7733435cf40429e3b35c36072769df2052b80f1",
@@ -206,6 +206,6 @@
       "tinycc": "05f0fafaa3be31e31d7b4b5c17dc60f62c991171",
       "argon2id": "6fc76bcf69fbe07b5ec532a7912772d28f1ea43a"
     },
-    "scope": "Current-helper published scheduled nightly v26.1125.7045-nightly packages: installed-package functional, region-helper lifetime, normal UI exit plus 180-second-settle and two quiet >=300-second windows on each physical Cinnamon/GNOME/KDE desktop; seven installer Proton audits."
+    "scope": "Current-helper pull-request CI packages of #2459 (CI run 48168289282, built from test merge b51d948a8 of 367a73c49 into nightly c4652cbba; not a published nightly): installed-package functional including a link password saved in each desktop keychain, region-helper lifetime and kept-helper counts after uploads and cancellations, normal UI exit plus kept-helper wait, 180-second settle and two quiet >=300-second windows on each physical Cinnamon/GNOME/KDE desktop; seven installer Proton audits."
   }
 }

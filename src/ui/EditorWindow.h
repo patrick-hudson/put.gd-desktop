@@ -1,7 +1,9 @@
 #pragma once
+#include "core/DestinationRules.h"
 #include "editor/EditorCanvas.h"
 #include "editor/EditorCommands.h"
 #include "core/Error.h"
+#include "core/StorageProvider.h"
 #include "core/TextJob.h"
 #include "editor/FalseAlarmReport.h"
 #include "editor/QuickRedact.h"
@@ -15,6 +17,7 @@
 #include <QPointer>
 #include <QWidget>
 #include <functional>
+#include "putgd/strings/editor.h"
 class QTimer;class QCheckBox;class QThread;class QSplitter;class QVBoxLayout;class QScrollArea;class QLabel;class QPushButton;class QToolButton;class QComboBox;class QSlider;class QButtonGroup;class QFontComboBox;class QSpinBox;class QHBoxLayout;class QGridLayout;class QBoxLayout;class QDialog;
 
 namespace putgd {
@@ -39,6 +42,10 @@ public:
  ~EditorTextRecognition() override;
  void setRunner(Runner);
  void setLanguages(QStringList languages) {languages_=std::move(languages);}
+ // Recognition engine selection (#2364): "tesseract" or "paddle" (default) + optional modelDirectory.
+ void setEngine(QString engine,QString modelDirectory={}) {engine_=engine.isEmpty()?QStringLiteral("paddle"):std::move(engine);modelDirectory_=std::move(modelDirectory);}
+ // Test-only locale override (e.g. "de_DE") for Automatic language coverage tests (Sol S5).
+ void setLocaleForTesting(QString locale) {localeOverride_=std::move(locale);}
  // Unhinged mode (#1937): recognition uses every CPU.
  void setAllCores(bool allCores) {allCores_=allCores;}
  // idle (nothing for this revision), recognizing, done, failed.
@@ -97,6 +104,7 @@ private:
  editor::EditDocument& doc_;
  Runner runner_;
  QStringList languages_;
+ QString engine_=QStringLiteral("paddle"),modelDirectory_,localeOverride_;
  bool allCores_=false;
  editor::TextLayer layer_;
  QList<editor::RecognizedWord> candidates_;
@@ -140,16 +148,35 @@ public:
  static QSize initialSize(const QSize& image,const QSize& availableScreen);
  // Custom colors picked in the editor, most recent first (#rrggbb). The host
  // seeds them from settings and reports them back when the editor closes.
+ void setAnnotationDefaults(const QJsonObject& defaults){annotationDefaults_=defaults;}
  void setRecentColors(const QStringList&);
  QStringList recentColors() const {return recentColors_;}
  // The output Upload uses, as the resident phrases it, shown in the footer.
  // `links`: whether the destination gives a link (commandtext::givesLinks); the mode comes from it.
- void setDestination(const QString&,bool links);
+ // The upload route as data: summary is what the bar says when nothing uploads; label is the destination's name and
+ // sharingMode the route's ("private", another upload mode, or "local"/empty for no upload). Nothing is read from
+ // the summary's words.
+ void setDestination(const QString& summary,const QString& label,const QString& sharingMode,bool links);
  // #2079: the Encrypt toggle beside Upload: {available, on, reason?}. Empty: no toggle (no upload route).
  void setEncrypt(const QJsonObject& encrypt);
  // The toggle as a click sets it; refused while encrypting isn't available here.
  bool setEncryptOn(bool on,QString* refusal);
  QJsonObject encryptState() const;
+ // The destination check before Upload (Catbox, Litterbox, an image-only host): what Upload's destination
+ // takes and the saved destinations the image could go to instead (OperationService::uploadChoices:
+ // {profileId, label, fileRules, alternatives: [{profileId, label, fileRules, summary, links, encrypt}]}).
+ // Empty: none to check. Call after setDestination.
+ void setUploadChoices(const QJsonObject& upload);
+ // Why Upload's destination can't take the edited PNG of `bytes` ({} when it can).
+ Error uploadProblem(qint64 bytes) const;
+ // Upload found the PNG too large (or of a type) its destination doesn't take: nothing was handed off,
+ // editing resumes, and the notice says the exact size and the limit, offering Upload to a destination
+ // that takes it beside Keep editing and Save a copy….
+ void showUploadRefused(const Error& problem,qint64 bytes);
+ // The destination switcher, as a choice there sets it: a saved destination that takes this image, or ""
+ // for the capture's own. False, with the reason, for one that can't.
+ bool chooseDestination(const QString& profileId,QString* refusal);
+ QJsonObject uploadState() const;
  // Save a copy…: the desktop's chooser (#259), then the sanitized PNG; false
  // while busy or while the chooser is already open. editor.fileDialog drives it.
  bool saveCopy();
@@ -243,6 +270,8 @@ public:
 signals:
  void falseAlarmRequested();
  void encryptToggled(bool on);
+ // The destination switcher chose another saved destination ("" for the capture's own).
+ void destinationChosen(const QString& profileId);
  void uploadRequested();
  void cancelRequested();
  void copyRequested();
@@ -278,6 +307,10 @@ private:
  QButtonGroup* tools_=nullptr;
  QHash<int,QToolButton*> toolButtons_;
  QList<QToolButton*> swatches_,recentSwatches_;
+ QJsonObject annotationDefaults_;
+ QHash<int,editor::ToolStyle> sessionStyles_;
+ void showWidth(int pixels);
+ void restoreDrawingStyle();
  QStringList recentColors_;
  QButtonGroup* swatchGroup_=nullptr;
  QHBoxLayout* recentLayout_=nullptr;
@@ -307,6 +340,19 @@ private:
  QGridLayout* toolbarGrid_=nullptr;QBoxLayout *toolsLayout_=nullptr,*actionsLayout_=nullptr;QWidget* actionsSeparator_=nullptr;bool toolbarWrapped_=false;
  QPushButton* encrypt_=nullptr;QString encryptReason_;bool encryptAvailable_=false;bool encryptUnsupported_=false;
  void describeEncrypt();void showEncryptReason();
+ struct UploadChoice {QString profileId,label,summary,sharingMode;bool links=false,encrypt=true;ProviderCapabilities rules;};
+ QList<UploadChoice> uploadChoices_;QString chosenProfile_,ownDestination_,ownLabel_,ownMode_;bool ownLinks_=false,applyingChoice_=false,uploadNotice_=false;
+ qint64 refusedBytes_=0;quint64 refusedGeneration_=0;
+ QComboBox* destinationChoice_=nullptr;QPushButton* uploadInstead_=nullptr;
+ const UploadChoice* activeUpload() const;
+ qint64 knownBytes() const;
+ QList<const UploadChoice*> eligibleUploads(qint64 bytes) const;
+ destinationrules::EncryptedForms encryptedForms_;
+ QString insteadProfile_;
+ void refreshUploadRefusal();
+ bool splitRefused(const UploadChoice&,qint64 bytes) const;
+ Error ruleProblem(const UploadChoice&,qint64 bytes,const QString& subject=putgd::strings::editor::editor_window::file()) const;
+ void refreshUploadChoice();
  QPushButton *upload_=nullptr,*save_=nullptr,*cancel_=nullptr,*place_=nullptr,*showFolder_=nullptr,*copyPath_=nullptr,*chooseAnother_=nullptr,*remove_=nullptr;
  QSplitter* splitter_=nullptr;int propertiesWidth_=240;
  QWidget *canvasViewport_=nullptr,*side_=nullptr,*document_=nullptr;QScrollArea* propertiesScroll_=nullptr;

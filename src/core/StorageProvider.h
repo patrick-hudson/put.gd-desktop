@@ -5,8 +5,14 @@
 #include <memory>
 #include <atomic>
 #include <QHash>
+#include <QMap>
+#include <QStringList>
 #include <optional>
+#include "putgd/strings/core.h"
 namespace putgd {
+// The sentence that gives a destination's size limit: "Catbox accepts .mp4 files up to 200 MB." An empty
+// label says "This destination"; an empty extension says "files", for the limit every file has.
+QString acceptsUpTo(const QString& label,const QString& extension,qint64 limit);
 struct ProviderCapabilities {
  bool conditionalCreate=false,conditionalReplace=false,conditionalDelete=false,versionAddressing=false,stat=false,remove=false;
  bool urls=false;
@@ -16,6 +22,21 @@ struct ProviderCapabilities {
  // Largest object the provider accepts in one upload; zero when it reports no
  // fixed limit (a server may still refuse a file for quota or plan reasons).
  qint64 maximumObjectBytes=0;
+ // What a destination takes, by file name, for hosts with their own rules (Catbox, Litterbox;
+ // an image-only host lists its image types). Extensions are lowercase without the dot, and
+ // one ending in '*' matches every extension it starts ("doc*": .doc, .docx, .docm).
+ // refusedTypes: never taken. acceptedTypes: the only ones taken; empty takes any.
+ // typeMaximumBytes: a lower limit than maximumObjectBytes for some types (Catbox: gif).
+ QStringList refusedTypes,acceptedTypes;
+ QMap<QString,qint64> typeMaximumBytes;
+ // The largest file of this name the destination takes; zero when it has no limit.
+ qint64 maximumBytesFor(const QString& fileName) const;
+ // Why a file of this name and size can't go to the destination `label` names (its
+ // label as the user knows it, or empty for "This destination"); empty when it can.
+ // Every surface that offers an upload asks this one rule, before anything is sent.
+ Error fileProblem(const QString& fileName,qint64 bytes,const QString& label={}) const;
+ // Whether the destination has any rule fileProblem applies.
+ bool hasFileRules() const {return maximumObjectBytes>0||!refusedTypes.isEmpty()||!acceptedTypes.isEmpty()||!typeMaximumBytes.isEmpty();}
  // The server names what it stores (a custom HTTP uploader, #1361): the proposed name
  // is only sent along, the collision policy does not apply, and an upload whose
  // outcome is unknown cannot be checked, so an explicit Retry sends it again.
@@ -33,8 +54,12 @@ struct ProviderCapabilities {
  // when it can (the destination's Test check still decides). encryptSplit: the two-file form
  // also works, a page and its data file side by side under one public Link address, which
  // per-file presigned or authorized links can't give.
- QString encryptUnavailable=QStringLiteral("This destination type doesn't support encrypted links.");
+ QString encryptUnavailable=putgd::strings::core::storage_provider::destination_type_doesnt_support_encrypted();
  bool encryptSplit=false;
+ // Share as one page (#2179): why this destination type can never show a put.gd page, in one sentence; empty
+ // when it can (the destination's Test check still decides). Separate from encryptUnavailable, which is about encryption.
+ QString pageUnavailable=putgd::strings::core::storage_provider::destination_type_cant_show_put();
+ bool previewDownload=false;
  // Whether a recorded object can be deleted without risking another object.
  bool safeRemoval() const {return remove&&!deletionEffect.isEmpty()&&(referenceDelete||(stat&&(conditionalDelete||versionAddressing)));}
  QJsonObject toJson() const;
@@ -81,6 +106,10 @@ struct UploadRequest {
  // The operation makes a share link for this file as soon as it is uploaded. A provider
  // whose link costs local work may do that work while the file is in transit.
  bool linkFollows=false;
+ // Explicit per-item publication intent: true when this file is uploaded privately (no share
+ // link requested), false when a share link will be created, unset for direct callers that
+ // defer to the destination's default sharing setting.
+ std::optional<bool> privateUpload={};
 };
 struct UploadResult { QString status; StorageReceipt receipt; Error error; }; // uploaded, collision, failed, unknown
 struct StatResult { QString status; StorageReceipt receipt; Error error; }; // own, foreign, missing, unknown
@@ -112,14 +141,18 @@ bool shareResultMatchesReceipt(const ShareResult&,const StorageReceipt&);
 class StorageProvider {
 public:
  virtual ~StorageProvider()=default;
+ // Explicit recovery only. Write to a fresh path in the caller's private temporary directory.
+ virtual Error downloadPreviewSource(const StorageReceipt&,const Artifact&,std::shared_ptr<std::atomic_bool>){
+  return {"unsupported_capability",putgd::strings::core::storage_provider::preview_download_unavailable(),{}};
+ }
  // Explicit user action only: never called by refreshLink or background history reads.
- virtual void unlockLinkCredentials(const StorageReceipt&,std::function<void(Error)> reply) {reply({"link_refresh_unsupported","No saved link credentials are available",{}});}
+ virtual void unlockLinkCredentials(const StorageReceipt&,std::function<void(Error)> reply) {reply({"link_refresh_unsupported",putgd::strings::core::storage_provider::no_saved_link_credentials_are(),{}});}
  // Copy Link's renewal of an expiring link. A provider whose renewal runs in a helper
  // kills it when `kill` is set (quit, #1602) and answers unknown: the recorded link stays.
  virtual void refreshLinkForCopy(const StorageReceipt& receipt,std::shared_ptr<std::atomic_bool> /*kill*/,std::function<void(StatResult)> reply) {refreshLink(receipt,std::move(reply));}
  // Explicit copy-time renewal. Implementations use only this saved receipt and cached credentials.
  virtual void refreshLink(const StorageReceipt& receipt,std::function<void(StatResult)> reply) {
-  reply({"unknown",receipt,{"link_refresh_unsupported","This provider cannot refresh an expiring link",{}}});
+  reply({"unknown",receipt,{"link_refresh_unsupported",putgd::strings::core::storage_provider::provider_cannot_refresh_an_expiring(),{}}});
  }
  // True when uploads reliably report preparing/uploading/finalizing phases.
  // Such uploads become active only upon uploading/finalizing; telemetry remains optional.
@@ -132,7 +165,9 @@ public:
  // Lets the provider keep what it can reuse between one operation's requests to this
  // destination (Proton: one signed-in helper for the name check, upload and link) until
  // the handle is released. Requests made on the calling thread meanwhile use it. Release
- // the handle on that thread; a provider with nothing to keep returns none.
+ // the handle on that thread; a provider with nothing to keep returns none. A provider that
+ // runs requests in parallel may keep it for its requests from any thread (S3 keeps its
+ // workers and their connections until every handle is released).
  virtual std::shared_ptr<void> openSession(const Destination&) { return {}; }
  // A hint that requests to this destination are about to follow: an action that uploads
  // there was just invoked. The provider may get ready ahead of them (Proton starts and
@@ -142,8 +177,12 @@ public:
  // Providers may adopt longer execution budgets on explicit retry, without changing destination identity.
  virtual std::optional<int> retryRequestTimeout(const Destination&,const QJsonObject&) const { return {}; }
  virtual QString defaultPublicationMode(const Destination&) const { return "share"; }
+ // Captures provider-specific non-secret binding metadata when an upload operation accepts
+ // a destination (kept in Destination::binding across queues, renames, and retries). Returns
+ // an error to refuse acceptance when required destination binding cannot be established.
+ virtual Error bindAcceptedDestination(Destination&) const { return {}; }
  virtual void share(const ShareRequest& request,DurableCheckpoint,std::function<void(ShareResult)> reply) {
-  reply({"unsupported",request.receipt,{}, {"sharing_unsupported","This provider cannot create or revoke share links",{}}});
+  reply({"unsupported",request.receipt,{}, {"sharing_unsupported",putgd::strings::core::storage_provider::provider_cannot_create_revoke_share(),{}}});
  }
  // Bounded non-secret resource counters only; no settings, payloads or credentials.
  virtual QJsonObject diagnostics() const { return {}; }

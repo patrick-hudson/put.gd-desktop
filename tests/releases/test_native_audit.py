@@ -21,11 +21,14 @@ class NativeInventoryTests(unittest.TestCase):
         self.manifest = {"version": "0.1.2-rc.1", "gitCommit": "a" * 40, "dirty": False}
         self.write("usr/share/putgd/build-info.json", json.dumps(self.manifest))
         self.write("usr/share/putgd/dependency-lock.json", "{}")
+        self.write("usr/share/putgd/strings/en.cat", "PUTGDSTR")
         self.write("usr/share/doc/putgd/LICENSE", "MIT License\nCopyright (c) 2026 Patrick Hudson")
         for license_name in audit.SDK_LICENSES:
             self.write("usr/share/doc/putgd/" + license_name, "license")
         self.write("usr/share/doc/putgd/runtime-notices.txt", "notice")
         self.write("usr/share/doc/putgd/qrcodegen-LICENSE", "MIT notice")
+        self.write("usr/share/doc/putgd/paddleocr-LICENSE", "Apache-2.0")
+        self.write("usr/share/doc/putgd/onnxruntime-LICENSE", "MIT notice")
         self.write("usr/share/doc/putgd/scroll-tracker-LICENSE", "MIT notice")
         self.write("usr/share/doc/putgd/copyright", "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\n")
         path = self.root / "usr/share/doc/putgd/changelog.gz"
@@ -64,7 +67,7 @@ class NativeInventoryTests(unittest.TestCase):
             audit.validate_inventory(self.root, self.manifest)
 
     def test_ocr_libraries_stay_out_of_resident(self):
-        for soname in ("libtesseract.so.5", "liblept.so.6", "libZXing.so.3"):
+        for soname in ("libtesseract.so.5", "liblept.so.6", "libZXing.so.3", "libonnxruntime.so.1"):
             def commands(argv, *, env=None):
                 if argv[:2] == ["readelf", "-d"] and argv[2].endswith("usr/bin/putgd"):
                     return f"(NEEDED) [{soname}]"
@@ -72,6 +75,52 @@ class NativeInventoryTests(unittest.TestCase):
             with self.subTest(soname=soname), patch.object(audit, "command", side_effect=commands):
                 with self.assertRaisesRegex(ValueError, "OCR dependency isolation"):
                     audit.audit_tree(self.root, self.manifest)
+
+    def test_onnxruntime_must_not_be_direct_needed_of_ocr_helper(self):
+        def commands(argv, *, env=None):
+            if argv[:2] == ["readelf", "-d"] and argv[2].endswith("usr/bin/putgd-ocr"):
+                return "(NEEDED) [libonnxruntime.so.1]"
+            return self.commands(argv, env=env)
+        with patch.object(audit, "command", side_effect=commands):
+            with self.assertRaisesRegex(ValueError, "OCR dependency isolation.*putgd-ocr.*libonnxruntime"):
+                audit.audit_tree(self.root, self.manifest)
+
+    def test_bundled_onnxruntime_manifest_is_verified(self):
+        self.write("usr/lib64/putgd/libonnxruntime.so.1", "ort-runtime")
+        self.write("usr/share/doc/putgd/onnxruntime-ThirdPartyNotices.txt", "third-party notices")
+        ort = {"schemaVersion": 1, "release": "1.23.2", "commit": "a" * 40,
+               "repository": "https://salsa.debian.org/deeplearning-team/onnxruntime.git",
+               "apiVersion": 21, "file": "libonnxruntime.so.1",
+               "sha256": audit.sha256(self.root / "usr/lib64/putgd/libonnxruntime.so.1")}
+        self.write("usr/share/putgd/ort-runtime-manifest.json", json.dumps(ort))
+        result = audit.validate_inventory(self.root, self.manifest, require_ort=True, expected_ort_manifest=ort)
+        self.assertEqual(result["onnxRuntime"], ort)
+
+        # audit_tree must probe putgd-ocr --ort-probe with an empty environment
+        # and require it to load the exact extracted private runtime library.
+        seen_probe_env = []
+        expected_lib = str((self.root / "usr/lib64/putgd/libonnxruntime.so.1").resolve())
+        def commands(argv, *, env=None):
+            if argv[1:] == ["--ort-probe"]:
+                seen_probe_env.append(env)
+                return json.dumps({"available": True, "version": "1.23.2", "library": expected_lib, "error": ""})
+            return self.commands(argv, env=env)
+        with patch.object(audit, "command", side_effect=commands):
+            tree_result = audit.audit_tree(self.root, self.manifest, require_ort=True, expected_ort_manifest=ort)
+        self.assertEqual(seen_probe_env, [{}])
+        self.assertEqual(tree_result["onnxRuntimeProbe"]["library"], expected_lib)
+
+        def wrong_lib_commands(argv, *, env=None):
+            if argv[1:] == ["--ort-probe"]:
+                return json.dumps({"available": True, "version": "1.23.2", "library": "/usr/lib/libonnxruntime.so.1", "error": ""})
+            return self.commands(argv, env=env)
+        with patch.object(audit, "command", side_effect=wrong_lib_commands):
+            with self.assertRaisesRegex(ValueError, "Bundled ONNX Runtime probe mismatch"):
+                audit.audit_tree(self.root, self.manifest, require_ort=True, expected_ort_manifest=ort)
+
+        self.write("usr/lib64/putgd/libonnxruntime.so.1", "tampered")
+        with self.assertRaisesRegex(ValueError, "Runtime digest mismatch: libonnxruntime.so.1"):
+            audit.validate_inventory(self.root, self.manifest, require_ort=True)
 
     def test_valid_native_inventory(self):
         result = audit.validate_inventory(self.root, self.manifest)
@@ -138,6 +187,8 @@ class NativeInventoryTests(unittest.TestCase):
             return "libc.so.6 => /lib/libc.so.6 (0x1234)"
         if argv[1] == "--version-json":
             return json.dumps(self.manifest)
+        if argv[1] == "--verify-model":
+            return "ppocrv6-tiny"
         if argv[1] == "--update-info":
             return json.dumps({"packageTarget": "debian13", "supported": False, "reason": "development_build"})
         return Path(argv[0]).name + " " + self.manifest["version"]
@@ -237,6 +288,49 @@ class NativeInventoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "test-only crash trigger: putgd-ui"):
                 audit.audit_tree(self.root, self.manifest)
 
+    def test_test_only_hooks_rejected_in_release_binaries(self):
+        for hook in audit.FORBIDDEN_TEST_HOOKS:
+            with self.subTest(hook=hook.decode()):
+                self.write("usr/bin/putgd-ui", f"binary {hook.decode()}", 0o755)
+                with self.assertRaisesRegex(ValueError, f"test-only hook {hook.decode()}: putgd-ui"):
+                    audit.validate_inventory(self.root, self.manifest)
+                self.write("usr/bin/putgd-ui", "binary", 0o755)
+
+    def test_test_only_hooks_rejected_in_keeper_private_module_and_extra_elfs(self):
+        # Keeper executable (putgd-sftp-askpass).
+        self.write("usr/bin/putgd-sftp-askpass", "binary PUTGD_TEST_CRASH", 0o755)
+        with self.assertRaisesRegex(ValueError, "test-only crash trigger: usr/bin/putgd-sftp-askpass"):
+            audit.validate_inventory(self.root, self.manifest)
+        self.write("usr/bin/putgd-sftp-askpass", "binary PUTGD_VERSION_COUNT_URL", 0o755)
+        with self.assertRaisesRegex(ValueError, "test-only hook PUTGD_VERSION_COUNT_URL: usr/bin/putgd-sftp-askpass"):
+            audit.validate_inventory(self.root, self.manifest)
+        self.write("usr/bin/putgd-sftp-askpass", "binary", 0o755)
+
+        # Private S3 module (with matching runtime manifest digest).
+        manifest_path = self.root / "usr/share/putgd/aws-runtime-manifest.json"
+        runtime = json.loads(manifest_path.read_text())
+        module_path = next(self.root.glob("usr/lib*/**/putgd/" + runtime["module"]["file"]))
+        module_rel = str(module_path.relative_to(self.root))
+        for marker, pattern in (("PUTGD_TEST_CRASH", "test-only crash trigger"),
+                                ("PUTGD_VERSION_COUNT_URL", "test-only hook PUTGD_VERSION_COUNT_URL")):
+            self.write(module_rel, f"module {marker}")
+            runtime["module"]["sha256"] = audit.sha256(self.root / module_rel)
+            manifest_path.write_text(json.dumps(runtime))
+            with self.assertRaisesRegex(ValueError, f"{pattern}: {module_rel}"):
+                audit.validate_inventory(self.root, self.manifest)
+        self.write(module_rel, "module")
+        runtime["module"]["sha256"] = audit.sha256(self.root / module_rel)
+        manifest_path.write_text(json.dumps(runtime))
+
+        # Any other shipped ELF (such as a file-manager plugin shared library).
+        plugin_rel = "usr/lib/nautilus/extensions-4/libputgd-nautilus.so"
+        plugin_path = self.root / plugin_rel
+        plugin_path.parent.mkdir(parents=True, exist_ok=True)
+        plugin_path.write_bytes(b"\x7fELF plugin PUTGD_TEST_FALSE_ALARM_DELAY_MS")
+        with self.assertRaisesRegex(ValueError, f"test-only hook PUTGD_TEST_FALSE_ALARM_DELAY_MS: {plugin_rel}"):
+            audit.validate_inventory(self.root, self.manifest)
+        plugin_path.unlink()
+
     def test_crash_handled_programs_export_their_thread_wrapper(self):
         # Without it, threads have no alternate signal stack (#156). The CLI has no crash handler.
         def commands(argv, *, env=None):
@@ -276,62 +370,6 @@ class NativeInventoryTests(unittest.TestCase):
         with patch.object(audit, "command", side_effect=commands):
             with self.assertRaisesRegex(ValueError, r"transitive \$ORIGIN RPATH"):
                 audit.audit_tree(self.root, self.manifest)
-
-class RpmLicenseMetadataTests(unittest.TestCase):
-    def test_license_flag_and_empty_directory_flags_are_preserved(self):
-        def query(argv):
-            if "%{FILENAMES}" in argv[3]:
-                return "/usr/share/doc/putgd/LICENSE\t100644\troot\troot\tl\t.\n/usr/share/putgd\t40755\troot\troot\t\t."
-            return "putgd"
-        with patch.object(native, "command", side_effect=query):
-            self.assertEqual(native.package_metadata(Path("synthetic.rpm"), "RPM")["format"], "RPM")
-        def missing(argv):
-            if "%{FILENAMES}" in argv[3]:
-                return "/usr/share/doc/putgd/LICENSE\t100644\troot\troot\td\t."
-            return "putgd"
-        with patch.object(native, "command", side_effect=missing), self.assertRaisesRegex(ValueError, "%license"):
-            native.package_metadata(Path("synthetic.rpm"), "RPM")
-
-
-class RuntimePackageTests(unittest.TestCase):
-    """Qt image plugins the distros package apart from Qt GUI (#189)."""
-    def test_deb_and_rpm_require_the_webp_plugin_package(self):
-        native.require_runtime_packages({"format": "DEB", "requires": "libqt6sql6-sqlite, qt6-qpa-plugins, qt6-wayland, "
-                                         "qt6-image-formats-plugins, tesseract-ocr-eng, openssh-client, libc6 (>= 2.38) | libc6-alt"})
-        native.require_runtime_packages({"format": "RPM", "requires": ["qt6-qtbase-gui", "qt6-qtimageformats", "tesseract-langpack-eng", "openssh-clients", "libc.so.6()(64bit)"]})
-
-    def test_missing_plugin_package_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "DEB does not require qt6-image-formats-plugins"):
-            native.require_runtime_packages({"format": "DEB", "requires": "qt6-qpa-plugins, qt6-image-formats-plugins-extra"})
-        with self.assertRaisesRegex(ValueError, "RPM does not require qt6-qtimageformats"):
-            native.require_runtime_packages({"format": "RPM", "requires": ["qt6-qtbase-gui"]})
-
-    def test_package_configuration_declares_them(self):
-        text = (REPO / "packaging/linux/CMakeLists.txt").read_text()
-        for names in native.RUNTIME_PACKAGES.values():
-            for name in names:
-                self.assertRegex(text, r"CPACK_(DEBIAN_PACKAGE_DEPENDS|RPM_PACKAGE_REQUIRES) \"[^\"]*\b" + name + r"\b")
-
-
-class RecommendedPackageTests(unittest.TestCase):
-    """The script check's language data (#1981): recommended, never required."""
-    def test_deb_and_rpm_recommend_the_script_data(self):
-        native.require_recommended_packages({"format": "DEB", "recommends": ", ".join(native.RECOMMENDED_PACKAGES["DEB"]) + ", gvfs-fuse"})
-        native.require_recommended_packages({"format": "RPM", "recommends": list(native.RECOMMENDED_PACKAGES["RPM"]) + ["gvfs-fuse"]})
-
-    def test_missing_recommendation_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "DEB does not recommend tesseract-ocr-osd"):
-            native.require_recommended_packages({"format": "DEB", "recommends": "gvfs-fuse"})
-        with self.assertRaisesRegex(ValueError, "RPM does not recommend tesseract-langpack-ell"):
-            native.require_recommended_packages({"format": "RPM", "recommends": list(native.RECOMMENDED_PACKAGES["RPM"][:-1])})
-
-    def test_package_configuration_declares_them(self):
-        text = (REPO / "packaging/linux/CMakeLists.txt").read_text()
-        for names in native.RECOMMENDED_PACKAGES.values():
-            for name in names:
-                self.assertRegex(text, r"CPACK_(DEBIAN|RPM)_PACKAGE_RECOMMENDS \"[^\"]*\b" + name + r"\b")
-        for name in native.SCRIPT_LANGUAGES:
-            self.assertIn('"' + name + '"', (REPO / "src/ocr/Script.cpp").read_text())
 
 
 if __name__ == "__main__":

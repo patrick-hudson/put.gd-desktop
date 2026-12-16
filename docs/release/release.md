@@ -305,6 +305,38 @@ the host. This was Patrick's decision on 2026-10-19 ("bundle x264, and then
 default to whatever is best ... only fall back to the library when absolutely
 necessary"; "x265 can be bundled too").
 
+Recording needs `h264parse`. Its GStreamer plugin loads
+`libgstcodecparsers-1.0.so.0`, which also contains the H.265 parser.
+For [CVE-2025-3887](https://gstreamer.freedesktop.org/security/sa-2025-0001.html),
+`tools/releases/appimage_gst.py` rebuilds only that library with Meson and
+Ninja from Ubuntu's `gst-plugins-bad1.0` source at `1.24.2-1ubuntu4` and both
+[upstream fixes](https://gitlab.freedesktop.org/gstreamer/gstreamer/-/merge_requests/8884).
+The complete-source archive includes the Ubuntu source under `ubuntu/` and the
+recipe and patch under `build-recipes/`. When Noble changes the source version,
+the build stops for a check of whether the backport is still needed.
+
+To rebuild the parser offline, unpack the complete-source archive and run
+these commands at its root in the Ubuntu 24.04 AppImage build environment.
+Use the same compiler, Meson, Ninja, dpkg-dev, binutils, patchelf and
+GStreamer development packages as the builder for a byte comparison.
+
+```sh
+PYTHONPATH=build-recipes/tools/releases python3 - <<'PY'
+from pathlib import Path
+import shutil
+import tempfile
+import appimage_gst as gst
+
+source, = Path("ubuntu").glob("gst-plugins-bad1.0-*")
+with tempfile.TemporaryDirectory() as directory:
+    work = Path(directory)
+    for name in gst.INPUTS:
+        shutil.copyfile(source / name, work / name)
+    gst.build(work, Path(gst.LIBRARY).name)
+PY
+sha256sum libgstcodecparsers-1.0.so.0
+```
+
 Because of x264, x265 and the GPL FFmpeg, the AppImage is a GPL-2.0-or-later
 combined work; put.gd's own code stays MIT and each component keeps its
 licence. The image carries `usr/share/doc/putgd/APPIMAGE-GPL-NOTICE.txt` and
@@ -344,9 +376,9 @@ These are hard dependencies of every package, because one complete package is th
 
 | Package kind | English data and libraries it requires | Build packages |
 | --- | --- | --- |
-| DEB | `tesseract-ocr-eng`, with `libtesseract5` and `libzxing3` found by the ELF dependency scan. Recommends `tesseract-ocr-osd` and the nine script languages (#1981), which `native.py` checks | `libtesseract-dev`, `libleptonica-dev`, `libzxing-dev` |
-| RPM | `tesseract-langpack-eng`, with `tesseract-libs` and `zxing-cpp` found by the ELF dependency scan. Recommends `tesseract-osd` and the nine script languages (#1981), which `native.py` checks | `tesseract-devel`, `leptonica-devel`, `zxing-cpp-devel` |
-| pacman and the AUR recipe | `tesseract-data-eng`, `tesseract`, `zxing-cpp`, in that order: with the data first pacman does not ask which of 128 `tessdata` packages to use or add Afrikaans by default. `arch.py` refuses the other order. It also refuses a package whose linked OpenSSL soname differs from `arch_libcrypto` in `packaging/install.sh`, which the installer uses to choose between this package and the AppImage | The same |
+| DEB | `tesseract-ocr-eng`, with `libtesseract5` and `libzxing3` found by the ELF dependency scan. Recommends `tesseract-ocr-osd` and the nine script languages (#1981). Requires `libonnxruntime1.21` (Debian 13) or `libonnxruntime1.23` (Ubuntu 26.04) for PaddleOCR (#2601), which `native.py` checks. Ubuntu 24.04/Mint 22.3 bundles pinned CPU-only `libonnxruntime.so.1` privately | `libtesseract-dev`, `libleptonica-dev`, `libzxing-dev` |
+| RPM | `tesseract-langpack-eng`, with `tesseract-libs` and `zxing-cpp` found by the ELF dependency scan. Recommends `tesseract-osd` and the nine script languages (#1981). Requires `onnxruntime` (#2601), which `native.py` checks | `tesseract-devel`, `leptonica-devel`, `zxing-cpp-devel` |
+| pacman and the AUR recipe | `tesseract-data-eng`, `tesseract`, `zxing-cpp`, in that order: with the data first pacman does not ask which of 128 `tessdata` packages to use or add Afrikaans by default. `arch.py` refuses the other order. It also refuses a package whose linked OpenSSL soname differs from `arch_libcrypto` in `packaging/install.sh` (set in its template, `packaging/install.sh.in`), which the installer uses to choose between this package and the AppImage. Requires the shared `onnxruntime` dependency (default provider `onnxruntime-cpu`) for PaddleOCR (#2364) | The same |
 
 - `PUTGD_OCR` is `AUTO` for developer builds and `ON` in every package configure, the extracted-source
   rebuild included. A package build without the libraries fails. Recording's Recommends are unchanged.
@@ -355,8 +387,31 @@ These are hard dependencies of every package, because one complete package is th
   have, so every package build proves it compiles and links. Fedora 45 has its own RPM
   ([#1509](https://github.com/patrick-hudson/put.gd-desktop/pull/1509)). On Aurora and other Atomic systems the one-line installer installs the AppImage, so the
   system image is not changed. Mint's names come from its Ubuntu base and are confirmed in package acceptance.
-- Languages other than English come from the distribution's Tesseract language packages or from
-  `~/.local/share/putgd/tessdata/`. put.gd downloads none.
+- Tesseract languages other than English come from the distribution's Tesseract language packages or from
+  `~/.local/share/putgd/tessdata/`. put.gd downloads no Tesseract language data. Every package includes the
+  Apache-2.0 PP-OCRv6 Tiny pack (6,310,176 bytes) inside `putgd-ocr`. CMake and the helper
+  check the sizes and SHA-256 digests in `src/core/PaddleModelManifest.h`. The source archive
+  carries the original files. See `paddleocr-LICENSE` and `runtime-notices.txt` for the
+  license and upstream revisions. Downloaded copies remain separate.
+- **ONNX Runtime for PaddleOCR (#2601).** `putgd-ocr` vendors the MIT ONNX Runtime v1.23.2 C API
+  headers (`src/ocr/ort/`) and loads `libonnxruntime` lazily via `dlopen` (requesting ONNX Runtime C API v21, CPU-only).
+  No binary — including `putgd-ocr` — has a `DT_NEEDED` dependency on `libonnxruntime`, and every package
+  installs `/usr/share/doc/putgd/onnxruntime-LICENSE`. Debian 13 requires `libonnxruntime1.21`, Ubuntu 26.04
+  requires `libonnxruntime1.23`, Fedora 44/45 requires `onnxruntime`, and Arch/AUR requires `onnxruntime` so an installed CUDA or ROCm provider can stay in place. Because Ubuntu 24.04 has no distro package, CI builds pinned CPU-only ONNX Runtime `1.32.0`
+  (`cmake/dependency-lock.json`, commit `fab30a46491a40f5e4c968b80e8a59acbbb91b53`, provisioned by
+  `tools/releases/provision-ort.py`) and bundles `libonnxruntime.so.1` privately in the Ubuntu 24.04/Mint 22.3
+  DEB (`PUTGD_BUNDLE_ORT=ON`, installed under `${CMAKE_INSTALL_LIBDIR}/putgd/libonnxruntime.so.1` with
+  `/usr/share/doc/putgd/onnxruntime-ThirdPartyNotices.txt` and `/usr/share/putgd/ort-runtime-manifest.json`)
+  and in the AppImage (`usr/lib/libonnxruntime.so.1`, `bundled-components.json` `onnxruntime`, MIT `LICENSE`
+  and `ThirdPartyNotices.txt`). Package audits (`audit_native.py`, `portable_appimage.py`) refuse any
+  `DT_NEEDED` on `libonnxruntime` across all product ELFs and run `putgd-ocr --ort-probe` under an empty
+  environment on bundled packages to prove discovery. In `tools/releases/sbom.py`, bundled-ORT packages emit
+  `onnxruntime` (`microsoft:onnx_runtime`) plus all 12 statically linked embedded dependencies pinned in
+  `cmake/dependency-lock.json` (`abseil-cpp`, `re2`, `protobuf` C++ 6.33.6, `date`, `boost-mp11`,
+  `nlohmann-json`, `cpuinfo`, `microsoft-gsl`, `safeint`, `flatbuffers`, `onnx` 1.23.2, `eigen`) with verified NVD
+  CPEs (`google:protobuf`, `google:protobuf-cpp`, `abseil:common_libraries`, `google:flatbuffers`, `onnx:onnx`,
+  `linuxfoundation:onnx`). The [#2592 investigation](ort-security-2592.md) distinguishes the C++
+  checker from the Python and Java findings.
 - The vendored QR code generator is compiled into the core library, so it needs no package. It is Nayuki's
   QR Code generator, unmodified at tag v1.8.0 (tag commit `720f62bddb7226106071d4728c292cb1df519ceb`), in
   `src/core/qrcodegen/`. The dependency lock records the SHA-256 of `qrcodegen.cpp`
@@ -383,7 +438,7 @@ are in `packaging/appimage/tools.lock.json` beside FFmpeg and QtKeychain, and th
 | --- | --- | --- |
 | Tesseract | 5.5.5 | `4292f6890aa86ef64eba32090358f40f69dd6d28` |
 | Leptonica | 1.87.0 | `13275a278eb55b5746e33f95fbf5a2c8f604b3ab` |
-| ZXing-cpp | 3.1.1 | `287c85df6f961c8efbfb5ffd736cd9457b8b890e` |
+| ZXing-cpp | 3.2.2 | `16f1d281f280700abb73ea14b16f6af197a98a09` |
 | English `tessdata_fast` | the repository head | `87416418657359cb625c412a48b6e1d6d41c29bd`, `eng.traineddata` SHA-256 `7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2` |
 | Script data, `tessdata_fast` (#1981) | the same commit | `osd`, `chi_sim`, `jpn`, `kor`, `rus`, `ara`, `heb`, `hin`, `tha`, `ell`: each file's SHA-256 is in the lock's `scriptFiles`, refreshed with the commit by `refresh_pins.py` and checked by the provisioning and the AppImage audit |
 
@@ -413,12 +468,16 @@ their closures. The libraries total 8,071,312 bytes unstripped and the English d
 These are standalone inputs, not a measured change in the AppImage or in a native install.
 
 **Audits.** `tools/releases/audit_native.py` and the AppImage audit require `putgd-ocr`. They refuse
-Tesseract, Leptonica or ZXing-cpp in any other product ELF, so the resident and `putgd-ui` can never need
-them, and they refuse QtGui, QtSql, QtNetwork and QtDBus in the helper. `libgomp` is allowed everywhere,
+Tesseract, Leptonica, ZXing-cpp or `libonnxruntime` in any other product ELF, so the resident and
+`putgd-ui` can never need them, and they refuse QtGui, QtSql, QtNetwork, QtDBus and `DT_NEEDED`
+`libonnxruntime` in the helper. `libgomp` is allowed everywhere,
 because Qt Core already brings it into every resident through `libb2`. The helper's identity is its
 `--version-json` output, which needs no control pipe, no data and no confinement, and the audit requires
-the full manifest as it does for the storage workers. The AppImage audit also verifies the English data
-against its SHA-256.
+the full manifest as it does for the storage workers. Native package audits require
+`putgd-ocr --verify-model` to return `ppocrv6-tiny`. The AppImage audit checks the
+`bundled` flag in the runtime probe and verifies the English data
+against its SHA-256 and runs `putgd-ocr --ort-probe` with an empty environment (as `audit_native.py` does
+when ONNX Runtime is bundled).
 
 **SBOM, notices and the CVE gate.** The three engines and the English data join `bundled-components.json`
 with their package identities and commits, SBOM components, complete-source collection with the
@@ -485,6 +544,94 @@ Qt Network, the crash handler, a debug file, and a `--version-json` identity tha
 ssh's askpass program, which links only the C library so that ssh can start it under the host's
 library path from the AppImage. `audit_native.py` requires it at mode 0755 and requires the DEB and
 RPM dependency above (`RUNTIME_PACKAGES` in `tools/releases/native.py`).
+
+### Google Cloud Storage helper (#2339)
+
+The Google Cloud Storage destination ([design](../design/storage-providers.md#google-cloud-storage),
+[user guide](../user/gcs.md)) runs every GCS API request and local RS256 signing operation in one
+packaged helper executable, `putgd-gcs-worker`. It is installed with every package (DEB, RPM,
+pacman) and in the AppImage, links `Qt6::Core`, `Qt6::Network`, `OpenSSL::Crypto` and the crash
+handler, produces a split `.debug` file in release debug-split builds (verified by
+`debug_symbols.py` against its GNU build ID), and provides the `--version-json` build identity
+checked by the install step, `check_source_build.py` and `audit_native.py`. Neither `putgd` nor
+`putgd-ui` links `Qt6::Network` or `OpenSSL::Crypto` for GCS, and OpenSSL is already a standard
+runtime library across packages, so the SBOM adds no new third-party dependency.
+
+### Dropbox helper (#2359)
+
+The Dropbox destination ([design](../design/storage-providers.md#dropbox),
+[user guide](../user/dropbox.md)) runs every Dropbox OAuth2 PKCE and API v2 request in one
+packaged helper executable, `putgd-dropbox-worker`. It is installed with every package (DEB, RPM,
+pacman) and in the AppImage, links `Qt6::Core`, `Qt6::Network`, `OpenSSL::Crypto` and the crash
+handler, produces a split `.debug` file in release debug-split builds (verified by
+`debug_symbols.py` against its GNU build ID), and provides the `--version-json` build identity
+checked by the install step, `check_source_build.py` and `audit_native.py`. Official builds inject
+the public-client Dropbox App key at CMake configure time strictly through the
+`PUTGD_DROPBOX_APP_KEY` environment variable (never a `-D` cache variable or compiler flag;
+passing a nonempty value via `-DPUTGD_DROPBOX_APP_KEY` scrubs it from the cache at the start of
+`CMakeLists.txt` and fails configure, while a stale empty cache entry is scrubbed silently). When
+configured, `cmake/Dropbox.cmake` writes an escaped, non-installed `0600` header under a `0700`
+build-tree directory (`generated/dropbox-oauth/DropboxBuiltInOAuth.h`) included only by
+`putgd-dropbox-worker`, clears `CXX_COMPILER_LAUNCHER` on `putgd-dropbox-worker` so
+credential-bearing object files never enter shared compiler caches such as CI `ccache`, and gives
+`putgd` and `putgd-ui` only the boolean `PUTGD_DROPBOX_HAS_BUILTIN_OAUTH` flag. An automatic Ninja
+reconfigure with `PUTGD_DROPBOX_APP_KEY` unset preserves an existing configured header, while
+passing it explicitly empty (`""`) disables built-in OAuth and scrubs the header. Neither the App
+key nor the generated header enters `CMakeCache.txt`, `compile_commands.json`, `build.ninja`,
+`CPackConfig.cmake`, `ccache`, split `.debug` files, Arch `.BUILDINFO`, or source archives. Builds
+configured with `PUTGD_DROPBOX_APP_KEY` empty (`PUTGD_DROPBOX_HAS_BUILTIN_OAUTH=0`, including fork
+PRs and curated source-archive rebuilds) accept a user-provided Dropbox App key on the destination's page in Destinations.
+Neither `putgd` nor `putgd-ui` links `Qt6::Network` or `OpenSSL::Crypto` for Dropbox, adding no
+new third-party dependency.
+
+### Google Drive helper (#2346)
+
+The Google Drive destination ([design](../design/storage-providers.md#google-drive),
+[user guide](../user/google-drive.md)) runs every Google OAuth2 and Drive API v3 request in one
+packaged helper executable, `putgd-gdrive-worker`. It is installed with every package (DEB, RPM,
+pacman) and in the AppImage, links `Qt6::Core`, `Qt6::Network`, `OpenSSL::Crypto` and the crash
+handler, produces a split `.debug` file in release debug-split builds (verified by
+`debug_symbols.py` against its GNU build ID), and provides the `--version-json` build identity
+checked by the install step, `check_source_build.py` and `audit_native.py`. Official builds inject the Desktop OAuth client credentials at CMake configure time strictly
+through the `PUTGD_GDRIVE_OAUTH_CLIENT_ID` and `PUTGD_GDRIVE_OAUTH_CLIENT_SECRET` environment
+variables (never `-D` cache variables or compiler flags; passing either with a nonempty value
+via `-D` scrubs both from the cache at the start of `CMakeLists.txt` and fails configure,
+while stale empty cache entries are scrubbed silently). Both environment
+variables must be supplied together or both left empty; setting only one fails configure. When
+both are configured, `cmake/GDrive.cmake` writes an escaped, non-installed `0600` header under
+a `0700` build-tree directory (`generated/gdrive-oauth/GDriveBuiltInOAuth.h`) included only by
+`putgd-gdrive-worker`, clears `CXX_COMPILER_LAUNCHER` on `putgd-gdrive-worker` so
+credential-bearing object files never enter shared compiler caches such as CI `ccache`, and
+gives `putgd` and `putgd-ui` only the boolean `PUTGD_GDRIVE_HAS_BUILTIN_OAUTH` flag. An
+automatic Ninja reconfigure with both variables unset preserves an existing configured header,
+while passing both explicitly empty (`""`) disables built-in OAuth and scrubs the header.
+Neither the secret nor the generated header enters `CMakeCache.txt`, `compile_commands.json`,
+`build.ninja`, `CPackConfig.cmake`, `ccache`, split `.debug` files, Arch `.BUILDINFO`, or
+source archives. Builds configured with both environment variables empty
+(`PUTGD_GDRIVE_HAS_BUILTIN_OAUTH=0`, including fork PRs and curated source-archive rebuilds)
+accept user-provided Desktop OAuth client JSON on the destination's page in Destinations. Neither `putgd` nor `putgd-ui`
+links `Qt6::Network` or `OpenSSL::Crypto` for Google Drive, adding no new third-party
+dependency.
+
+### Uguu helper
+
+The Uguu destination ([user guide](../user/uguu.md)) runs every request to a self-hosted Uguu server
+in one packaged helper executable, `putgd-uguu-worker`. It is installed with every package (DEB,
+RPM, pacman) and in the AppImage, links `Qt6::Core`, `Qt6::Network` and the crash handler (no new
+dependency and no credentials), produces a split `.debug` file in release debug-split builds
+(verified by `debug_symbols.py`), and provides the `--version-json` build identity checked by the
+install step, `check_source_build.py` and `audit_native.py`.
+
+### Catbox and Litterbox helper
+
+The Catbox and Litterbox destinations ([design](../design/storage-providers.md#catbox-and-litterbox),
+[user guide](../user/catbox.md)) run every request in one packaged helper executable,
+`putgd-catbox-worker`, shared by both destination types. It is installed with every package (DEB,
+RPM, pacman) and in the AppImage, links `Qt6::Core`, `Qt6::Network` and the crash handler, produces
+a split `.debug` file in release debug-split builds (verified by `debug_symbols.py` against its GNU
+build ID), and provides the `--version-json` build identity checked by the install step,
+`check_source_build.py` and `audit_native.py`. It needs no build-time key or secret. Neither
+`putgd` nor `putgd-ui` links `Qt6::Network` for it, and it adds no third-party dependency.
 
 ### Codec distribution decision (#419)
 
@@ -756,17 +903,29 @@ to those exact runtime bytes, not to the ICU source package or a system `genrb`.
 No new upstream patch or ICU ABI substitution is needed for this disposition.
 The ICU acceptance expires on 2027-01-21 and does not cover other CVEs.
 
+The same evidence file records the SQLite 3.54.1 that Qt 6.12.1 embeds (#1210).
+CVE-2026-119586 matches it by version alone: the bug is in the `.recover` command
+of the `sqlite3` command-line shell, which is not part of the `sqlite3.c`
+amalgamation Qt compiles, and the AppImage ships no `sqlite3` executable. Its
+acceptance is bound to the qtbase commit and the exact `libqsqlite.so`, and
+expires on 2027-03-01. Its evidence is the published `v26.1130.7495-nightly`
+AppImage and its SBOM, not the #1249 package described below.
+
 The evidence package is the development-identity AppImage of pull request
 #1249 (CI run 42393675852), not a published nightly or stable draft. Each
 later package must satisfy the fingerprint guards of the acceptances still in
-`policy.json` (ICU, HarfBuzz, SQLite), and the exact stable draft still requires its current scan and other
+`policy.json` (ICU and SQLite), and the exact stable draft still requires its current scan and other
 release acceptance. The [remaining-findings assessment](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-24-release-blockers-511-416-419/README.md)
 checks the exact source behind libtiff CVE-2026-4775 and GStreamer CVE-2025-3887.
 Qt's pinned libtiff already contains all four upstream overflow corrections.
-GStreamer's affected H.265 parser is bundled and unpatched, but no current
-product input path to it was identified: recording uses explicit H.264/AAC
-graphs, and preview/export uses FFmpeg. Both raw findings remain visible; no
-new policy ignore or release acceptance follows from this assessment.
+The assessed image shipped the unpatched H.265 parser. After the backport
+(#2596), Grype can still report CVE-2025-3887 for both
+`gstreamer1.0-plugins-bad` and `libgstreamer-plugins-bad1.0-0` because they
+retain their Ubuntu versions. Check the SHA-256 of the extracted
+`usr/lib/libgstcodecparsers-1.0.so.0` against
+`source.backport.sha256` in `usr/share/doc/putgd/bundled-components.json` and
+`putgd:backportSha256` on the library package in the SBOM. The plugin package
+still loads that library. Neither match has a policy exception.
 
 CPE matching takes NVD's version ranges literally. FFmpeg's maintenance branches
 backport fixes that NVD records only against the next major, and the AppImage

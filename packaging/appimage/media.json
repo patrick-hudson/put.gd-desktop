@@ -49,7 +49,8 @@
     "libpipewire-0.3.so.*",
     "libopenh264.so.*",
     "libcuda.so.*",
-    "libnvidia-encode.so.*"
+    "libnvidia-encode.so.*",
+    "libnvcuvid.so.*"
   ],
   "hostFallbackLibraries": [
     "libva.so.2",
@@ -86,6 +87,8 @@
       "--enable-vaapi",
       "--enable-ffnvcodec",
       "--enable-nvenc",
+      "--enable-nvdec",
+      "--enable-hwaccel=h264_vaapi,h264_nvdec",
       "--enable-libvpx",
       "--enable-libwebp",
       "--enable-libopus",
@@ -98,7 +101,7 @@
       "--enable-parser=h264,aac,vp9,opus,gif,mjpeg",
       "--enable-bsfs",
       "--enable-encoder=h264_vaapi,hevc_vaapi,h264_nvenc,hevc_nvenc,libx264,libx265,libvpx_vp9,gif,libwebp_anim,aac,libopus,mjpeg,pcm_s16le",
-      "--enable-filter=buffer,buffersink,abuffer,abuffersink,null,anull,trim,atrim,setpts,asetpts,format,aformat,aresample,scale,crop,avgblur,drawbox,split,overlay,fps,palettegen,paletteuse"
+      "--enable-filter=buffer,buffersink,abuffer,abuffersink,null,anull,trim,atrim,setpts,asetpts,format,aformat,aresample,scale,scale_vaapi,crop,avgblur,drawbox,split,overlay,fps,palettegen,paletteuse"
     ]
   }
 }

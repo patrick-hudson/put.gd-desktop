@@ -38,11 +38,11 @@ other unused database clients are not application dependencies.
 
 Build `extra-cmake-modules` and `layer-shell-qt` at the immutable commits in
 `tools.lock.json`, using their own CMake projects and a private install prefix.
-The locked ECM 6.32.0 requires CMake >=3.30; check `cmake --version` before
-provisioning. Ubuntu 24.04's distro CMake 3.28 is too old for this dependency.
-Use a supported builder with CMake >=3.30 already provisioned; do not assemble
-a replacement toolchain. LayerShellQt 6.8.3 requires Qt >=6.11 and ECM >=6.30;
-the locked Qt 6.12.1 and ECM 6.32.0 satisfy those requirements.
+Check `cmake --version` before provisioning. ECM requires CMake >=3.30.
+Ubuntu 24.04's distro CMake 3.28 is too old for this dependency.
+Use a supported builder with CMake >=3.30 already provisioned. Do not assemble
+a replacement toolchain. LayerShellQt requires Qt >=6.11 and ECM >=6.30.
+See `tools.lock.json` for the exact Qt, ECM and LayerShellQt versions.
 
 ```sh
 cmake -S extra-cmake-modules -B build/ecm -G Ninja -DCMAKE_INSTALL_PREFIX="$DEPENDENCY_PREFIX"
@@ -55,9 +55,20 @@ cmake --install build/layershell
 
 Check out the immutable commits in `tools.lock.json` with ordinary Git, then
 verify `git rev-parse HEAD` against the lock. Clone each `qtLicenseSources` root
-and the `icu` root without building them; these are the matching 6.12.1
-license/source notices for the official binaries and their ICU 73.2. Pass all
-source roots matching the modules actually bundled.
+for the official Qt licence and source notices. Pass all source roots matching
+the modules actually bundled.
+
+Run `python3 tools/releases/provision-appimage.py --qt-root "$QT_ROOT"` in a
+fresh checkout to build the pinned dependencies, including ICU 73.2. The script checks
+the SHA-256 of `icu-23572.patch` against the lock and applies the converter
+change from [ICU-23572](https://github.com/unicode-org/icu/pull/4297) before
+building ICU in `build/appimage-icu` and installing it into `build/appimage-deps/icu`.
+This fixes CVE-2026-137326 while
+keeping the X11 compound-text converter and Qt's ICU ABI. After linuxdeploy,
+the assembler replaces Qt's copies of the common, internationalization and
+data libraries together. It tests both clone close orders and substitution
+against the staged libraries. The complete source archive includes the patch
+under `build-recipes/packaging/appimage/`.
 
 Build QtKeychain at the immutable `qtKeychain` commit in `tools.lock.json`
 (currently 0.18.0, `e86bc3cbb50b172be61ed857803a372412b6ad85`):

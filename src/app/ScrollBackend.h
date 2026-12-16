@@ -3,6 +3,7 @@
 #include <QJsonObject>
 #include <QString>
 #include <functional>
+#include "putgd/strings/resident.h"
 
 namespace putgd {
 namespace scroll {
@@ -78,9 +79,9 @@ public:
     //          autoStart, selection: "helper"|"shell", driver: "user"|"putgd",
     //          finishKey?: the key that finishes the capture, for the bar}.
     // driver is who turns the page at the start; fromTop applies to auto-scroll only.
-    // maxPixels bounds width x height of the image (the smallest of
-    // limits.imagePixels, limits.imageBytes / 4 and, for the editor route,
-    // EditorJob::admissionPixels): the helper knows the width only once frames
+    // maxPixels bounds width x height of the image (the smaller of
+    // limits.imagePixels and limits.imageBytes / 4; the editor route too, #2183,
+    // whose result over the editor's admission is offered without editing): the helper knows the width only once frames
     // arrive, and reports the height it applied as appliedMaxHeight.
     // With no rect and selection "helper" the helper opens its region selector;
     // with selection "shell" (GNOME) the resident selects through RecordingShell
@@ -124,7 +125,7 @@ public:
     void control(const QString&, const QString&, const QJsonObject&, Reply reply) override { reply(unavailable(), {}); }
     void discard(const QString&) override {}
 private:
-    Error unavailable() const { return {"scroll_unavailable", "Scrolling capture is not available on this installation", {{"reason", reason_}}}; }
+    Error unavailable() const { return {"scroll_unavailable", putgd::strings::resident::scroll_backend::scrolling_capture_is_not_available(), {{"reason", reason_}}}; }
     QString reason_;
 };
 }

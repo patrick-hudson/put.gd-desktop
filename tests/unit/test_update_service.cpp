@@ -450,6 +450,80 @@ private slots:
   QCOMPARE(install["restartRequired"].toBool(),false);QVERIFY(install["backup"].isNull());QVERIFY(install["installed"].isNull()||install["installed"].toObject().isEmpty());
   QCOMPARE(install["available"].toBool(),true);QCOMPARE(appimage::readState(dir.path())["restored"].toObject()["version"].toString(),QString("0.1.1"));
  }
+ // #2334: after an in-app update settles, an external update (upgrade or
+ // downgrade at the same path) must not leave restartRequired stuck true or
+ // block future in-app updates with update_restart_required.
+ void externalUpdateAfterSettledInAppUpdateDoesNotRequireRestart(){
+  SettingsService settings(dir.filePath("config.json"));configure(settings,{{"check",false}});
+  const auto image=dir.filePath("putgd.AppImage"),backup=dir.filePath(".putgd-update-backup-0.1.0.AppImage");
+  {QFile file(image);QVERIFY(file.open(QIODevice::WriteOnly));file.write("0.1.1 image");}
+  {QFile file(backup);QVERIFY(file.open(QIODevice::WriteOnly));file.write("0.1.0 image");}
+  struct stat kept{};QCOMPARE(::stat(QFile::encodeName(backup).constData(),&kept),0);
+  QVERIFY(appimage::writeState(dir.path(),{{"installed",QJsonObject{{"image",image},{"version","0.1.1"},{"previousVersion","0.1.0"}}},
+   {"backup",QJsonObject{{"path",backup},{"device",QString::number(quint64(kept.st_dev))},{"inode",QString::number(quint64(kept.st_ino))},{"size",qint64(kept.st_size)},{"mtime",qint64(kept.st_mtim.tv_sec)}}}}));
+  // First start of 0.1.1 settles the in-app update.
+  auto updated=service(settings,build("0.1.1"));updated->setImage(image);updated->start();
+  QCOMPARE(updated->status()["install"].toObject()["restartRequired"].toBool(),false);
+  QCOMPARE(updated->status()["install"].toObject()["installed"].toObject()["settled"].toBool(),true);
+  // External upgrade (e.g. Gear Lever) to 0.1.2 at the same path.
+  auto upgraded=service(settings,build("0.1.2"));upgraded->setImage(image);upgraded->start();
+  auto install=upgraded->status()["install"].toObject();
+  QCOMPARE(install["restartRequired"].toBool(),false);QVERIFY(install["installed"].isNull());QVERIFY(install["backup"].isNull());
+  // Future in-app updates are not blocked by update_restart_required.
+  answerLines({{{"schemaVersion",1},{"ok",false},{"result",QJsonObject{}},{"error",QJsonObject{{"code","update_not_available"},{"message","Up to date"}}}}},1);
+  Error error;bool replied=false;upgraded->install({{"confirm",true}},[&](Error e,QJsonObject){error=e;replied=true;});
+  QVERIFY(replied);QVERIFY2(!error,qPrintable(error.code));
+  PUTGD_TRY_COMPARE(upgraded->status()["install"].toObject()["state"].toString(),QString("failed"));
+  QCOMPARE(upgraded->status()["install"].toObject()["error"].toObject()["code"].toString(),QString("update_not_available"));
+  // External downgrade after a legacy settled state (backupRemoved only, no settled key).
+  QVERIFY(appimage::writeState(dir.path(),{{"backup",QJsonValue()},
+   {"installed",QJsonObject{{"image",image},{"version","0.1.1"},{"backupRemoved",true}}}}));
+  auto downgraded=service(settings,build("0.1.0"));downgraded->setImage(image);downgraded->start();
+  install=downgraded->status()["install"].toObject();
+  QCOMPARE(install["restartRequired"].toBool(),false);QVERIFY(install["installed"].isNull());
+ }
+ void methodNoneInstallWaitsForRestartThenSettlesAndAllowsExternalUpdate(){
+  SettingsService settings(dir.filePath("config.json"));configure(settings,{{"check",false}});
+  const auto image=dir.filePath("putgd.AppImage");
+  {QFile file(image);QVERIFY(file.open(QIODevice::WriteOnly));file.write("0.1.1 already in place");}
+  const auto hash=appimage::sha256(image);
+  QVERIFY(appimage::writeState(dir.path(),{{"backup",QJsonValue()},
+   {"installed",QJsonObject{{"image",image},{"version","0.1.1"},{"previousVersion","0.1.0"},{"method","none"},{"sha256",hash}}}}));
+  // Before restart, 0.1.0 must require a restart and refuse another install.
+  auto old=service(settings,build("0.1.0"));old->setImage(image);old->start();
+  QCOMPARE(old->status()["install"].toObject()["restartRequired"].toBool(),true);
+  Error error;old->install({{"confirm",true}},[&](Error e,QJsonObject){error=e;});QCOMPARE(error.code,QString("update_restart_required"));
+  // After restart into 0.1.1, settle marks it settled and Settings still sees installed.version.
+  auto updated=service(settings,build("0.1.1"));updated->setImage(image);updated->start();
+  auto install=updated->status()["install"].toObject();
+  QCOMPARE(install["restartRequired"].toBool(),false);QCOMPARE(install["installed"].toObject()["version"].toString(),QString("0.1.1"));
+  QCOMPARE(install["installed"].toObject()["settled"].toBool(),true);QVERIFY(!install["installed"].toObject().contains("backupRemoved"));
+  // Later external update to 0.1.2 clears the settled record cleanly.
+  auto external=service(settings,build("0.1.2"));external->setImage(image);external->start();
+  install=external->status()["install"].toObject();
+  QCOMPARE(install["restartRequired"].toBool(),false);QVERIFY(install["installed"].isNull());
+ }
+ void pendingInstallReplacedExternallyClearsRestartRequirement(){
+  SettingsService settings(dir.filePath("config.json"));configure(settings,{{"check",false}});
+  const auto image=dir.filePath("putgd.AppImage"),backup=dir.filePath(".putgd-update-backup-0.1.0.AppImage");
+  {QFile file(image);QVERIFY(file.open(QIODevice::WriteOnly));file.write("0.1.1 pending");}
+  {QFile file(backup);QVERIFY(file.open(QIODevice::WriteOnly));file.write("0.1.0 backup");}
+  struct stat kept{};QCOMPARE(::stat(QFile::encodeName(backup).constData(),&kept),0);
+  const auto pendingHash=appimage::sha256(image);
+  QVERIFY(appimage::writeState(dir.path(),{{"installed",QJsonObject{{"image",image},{"version","0.1.1"},{"previousVersion","0.1.0"},{"sha256",pendingHash}}},
+   {"backup",QJsonObject{{"path",backup},{"device",QString::number(quint64(kept.st_dev))},{"inode",QString::number(quint64(kept.st_ino))},{"size",qint64(kept.st_size)},{"mtime",qint64(kept.st_mtim.tv_sec)}}}}));
+  // External updater replaces the AppImage with 0.1.2 before restart.
+  {QFile file(image);QVERIFY(file.open(QIODevice::WriteOnly|QIODevice::Truncate));file.write("0.1.2 external");}
+  auto external=service(settings,build("0.1.2"));external->setImage(image);external->start();
+  const auto install=external->status()["install"].toObject();
+  QCOMPARE(install["restartRequired"].toBool(),false);QVERIFY(install["installed"].isNull());QVERIFY(install["backup"].isNull());
+  QVERIFY(QFileInfo::exists(backup));
+  // Future in-app updates work cleanly.
+  answerLines({{{"schemaVersion",1},{"ok",false},{"result",QJsonObject{}},{"error",QJsonObject{{"code","update_not_available"},{"message","Up to date"}}}}},1);
+  Error error;bool replied=false;external->install({{"confirm",true}},[&](Error e,QJsonObject){error=e;replied=true;});
+  QVERIFY(replied);QVERIFY2(!error,qPrintable(error.code));
+  PUTGD_TRY_COMPARE(external->status()["install"].toObject()["state"].toString(),QString("failed"));
+ }
  void aSwitchNamesItsChannelAndAnOlderOneMustBeAllowed(){
   SettingsService settings(dir.filePath("config.json"));configure(settings,{{"channel","nightly"}});
   // Stable 0.1.1 watching nightly, whose newest is still 0.1.1-nightly.900: older.

@@ -5,9 +5,13 @@ must be pure and must not read source content, unlock secrets or contact the net
 No profile is accepted without its registered validator. The production registry has
 no test provider. S3 implementation belongs exclusively under `src/storage/s3/`,
 Backblaze B2's under `src/storage/b2/` ([b2.md](../user/b2.md)), Cloudflare R2's under
-`src/storage/s3/` as a provider over the S3 one (`R2Provider`, [r2.md](../user/r2.md)) and the custom HTTP
+`src/storage/s3/` as a provider over the S3 one (`R2Provider`, [r2.md](../user/r2.md)), Google Cloud Storage's under
+`src/storage/gcs/` ([gcs.md](../user/gcs.md), [below](#google-cloud-storage)), Dropbox's under
+`src/storage/dropbox/` ([dropbox.md](../user/dropbox.md), [below](#dropbox)), Google Drive's under
+`src/storage/gdrive/` ([google-drive.md](../user/google-drive.md), [below](#google-drive)), the custom HTTP
 uploader's under `src/storage/http/` ([custom-uploader.md](../user/custom-uploader.md)), Nextcloud's and
-plain WebDAV's under `src/storage/dav/` ([nextcloud.md](../user/nextcloud.md)), and the SFTP
+plain WebDAV's under `src/storage/dav/` ([nextcloud.md](../user/nextcloud.md)), Catbox's and
+Litterbox's under `src/storage/catbox/` ([catbox.md](../user/catbox.md), [below](#catbox-and-litterbox)), and the SFTP
 destination's under `src/storage/sftp/` ([sftp.md](../user/sftp.md), [below](#sftp)).
 
 Nextcloud and WebDAV (#1872) are two provider IDs over one `DavProvider` class and one helper,
@@ -92,7 +96,9 @@ may be retained with the final result. Providers without progress remain valid.
 Providers with reliable upload-phase reporting override `reportsUploadProgress()`
 to return true. The tray then waits for `uploading` or `finalizing` before turning
 green, remaining blue through provider setup and `preparing`. Other providers keep
-request-boundary activity tracking. S3, Backblaze B2 and Proton declare phase reporting.
+request-boundary activity tracking. All current production providers (S3, Cloudflare R2,
+Backblaze B2, Google Cloud Storage, Nextcloud, WebDAV, SFTP, custom HTTP uploaders,
+Catbox, Litterbox and Proton Drive) declare phase reporting.
 
 Capabilities explicitly describe conditional create/replace/delete, version addressing,
 stat, removal, URL availability, naming byte limits and deletion effects. Unsupported
@@ -133,15 +139,18 @@ Per provider:
 | --- | --- | --- |
 | S3 and R2 | Always empty, presigned links included | True unless `linkMode` is `presigned` |
 | Backblaze B2 | Always empty, authorized links included | True only for `linkMode` `public` |
+| Google Cloud Storage | Always empty, V4 signed links included | True only for `linkMode` `public` |
 | WebDAV | Empty | True |
 | Nextcloud | "Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there." | False |
 | SFTP | Empty with a Link address, else "Encrypted links need a Link address for this destination." | True with a Link address |
 | Custom uploader | Empty | False |
 | Proton Drive | "Proton Drive already encrypts files end to end." | False |
+| Catbox, Litterbox | "Catbox serves HTML files as plain text, so an encrypted page can't open there." (or Litterbox) | False |
 
-A non-empty `encryptUnavailable` also hides the ways to ask for encryption (#2145): Settings'
-**Encrypted links** card (Settings mirrors the rule in `EncryptedLinksPanel`, as it has no
-providers), the editor's and recording review's **Encrypt** toggle and the tray's **Capture
+A non-empty `encryptUnavailable` also hides the ways to ask for encryption (#2145): a destination page's
+**Encrypted links** card (`EncryptedLinksPanel` reads each type's `encryptUnavailable` from the
+`capabilities` the resident reports, `diagnostics.capabilities.providers`, and names the known
+types itself only before that report arrives; SFTP's answer depends on its Link address), the editor's and recording review's **Encrypt** toggle and the tray's **Capture
 region (encrypted)**, and file managers hide **Upload encrypted with put.gd** where they can
 (#2136). A mode or choice still on there keeps the card and the toggle, so **Off** stays reachable.
 
@@ -155,6 +164,17 @@ the provider: an HTML artifact under a random name and, in the two-file form, a 
 upload before it. It gets no `anticipate` warm-up, so a file put.gd refuses to encrypt never reaches the
 provider ([the pipeline](encrypted-links.md#the-pipeline)).
 
+`pageUnavailable` (#2179) is the same kind of sentence for [albums](share-as-one-page.md): why
+the destination type can never show a put.gd page, empty when it can. `capabilities` reports it as
+`pages` and `pageUnavailable`. `OperationService::albumEntry()` asks every saved destination's
+provider and reports `capabilities.album` `{available, reason?, reasonCode?}`. It is unavailable
+only when destinations are saved and none can show a page, as with Catbox, Litterbox, Proton
+Drive, Nextcloud, Google Drive, Dropbox or SFTP without a Link address. The tray, the action bar
+and Settings → Hotkeys then turn off **Make an album** and **Album from images…** with that reason,
+while an unfinished album still opens. The tray shows **Add host for albums…** under them, which
+opens Destinations. A destination whose provider this build lacks counts for
+neither.
+
 `diagnosticSettings` is what a diagnostics package may show of a profile's settings;
 the custom uploader reduces rows to names and addresses to scheme and host.
 
@@ -165,7 +185,7 @@ URL, assume bucket/key/ETag fields, or reroute through current profiles. Upload 
 are uploaded, collision, failed or unknown. Reconciliation is own, foreign, missing or
 unknown and must inspect the saved publication identity before any retry/rename.
 
-`refreshLink` is an explicit copy-time operation. S3 and B2 verify the saved
+`refreshLink` is an explicit copy-time operation. S3, B2 and GCS verify the saved
 publication and use only its original destination and cached credential reference;
 they never unlock credentials. History commits a changed URL and `linkExpiresAt`
 only after checking that every other receipt field still matches. `stat` leaves an expiring link’s saved URL and expiry unchanged, so deletion
@@ -202,10 +222,350 @@ changes saved receipt identity or accepted sharing/collision settings. A
 not publication or ownership; rename/skip can proceed only after reconciliation
 proves `missing`. A generic collision with missing/unknown proof remains unknown.
 
+## Per-file rules
+
+Some destinations refuse files by name or size before any request. `ProviderCapabilities` carries
+those rules, and every surface that offers an upload asks the same function:
+
+- `maximumObjectBytes`: the largest file the destination takes; zero for no fixed limit.
+- `refusedTypes`: extensions it never takes. `acceptedTypes`: the only extensions it takes (empty
+  takes any). `typeMaximumBytes`: a lower limit for some extensions (Catbox: `gif` at 20 MB).
+  Extensions are lowercase without the dot, and one ending in `*` matches every extension it
+  starts (`doc*` matches `.doc`, `.docx` and `.docm`).
+- `maximumBytesFor(fileName)` is the limit that applies to that name: the lowest positive one
+  of `maximumObjectBytes` and any matching type limit. Zero means no fixed limit.
+- `fileProblem(fileName, bytes, label)` answers `destination_type_unsupported` ("Catbox doesn't
+  accept .exe files.", `details.extension`) or `destination_object_too_large` ("This file is 287 MB.
+  Catbox accepts files up to 200 MB.", `details.bytes` and `maximumObjectBytes`), or no error.
+- `toJson` gives `refusedTypes`, `acceptedTypes` and `typeMaximumBytes` when they are set, in
+  `capabilities.providers` and `history.detail`'s `capabilities`.
+
+The shared destination check in `FileUploads` (`src/app/FileUploads.h`) builds on it:
+
+- `fileProblem(caps, file, label, policy, upTo)` is the check for a file as the upload sends it.
+  Unencrypted, that is the file itself (`ProviderCapabilities::fileProblem`). Encrypted (#2405), it
+  is what encrypting sends in its place: a `.html` page and, over `policy.encryptInlineBytes`
+  (`OperationService`'s inline limit, 64 MB), a `.bin` data file beside it, at their largest sizes
+  (`encrypt::encryptedSize`; the meta record is counted at its largest, 4 KB, so what `EncryptJob`
+  writes is never larger), so an upload a destination is bound to refuse is refused before
+  anything is encrypted. `destinationrules::encryptedProblem` and `encryptedPartProblem`
+  (`src/core/DestinationRules.h`) word the refusal for the file: "Encrypted, this file uploads as
+  a page of up to 79 KB. Backup accepts files up to 50 KB." (by the largest page), "Encrypted, this
+  file uploads as a 73 KB page. …" (by the exact page), "Encrypted, this file uploads as a … page,
+  with its data in a file beside it. …", "Encrypted, this file's data uploads beside its page as a
+  file of up to …", or "Backup doesn't accept .html files, and encrypted, this file uploads as a
+  .html page." (".bin" for the data file), with `details.encrypted`. A type with its own lower
+  limit is named (".html files"). A negative size is unknown (a recording before its export):
+  only the page's type is checked. `upTo` marks a size that is only an upper bound (a folder
+  before it is zipped, `FileRule::checkUpTo`): whether a data file goes beside the page isn't
+  known yet, so the file is refused only when every form it could take would be, and the bound
+  is said as "up to".
+- `eligibleDestinations(settings, providers, policy, files, except, upTo)` lists, in the Destinations tab's order,
+  every saved destination but `except` that this upload could use at all (its provider is in this
+  build, its settings are valid, it uploads privately when the route does, and it can encrypt and
+  passed its encrypted-page check when the upload is encrypted) and that takes every one of the
+  files as the upload sends them (`fileProblem` above). An encrypted file of known size over the
+  inline limit also needs a destination whose links serve a page with a data file beside it
+  (`servesSplit`: `encryptSplit` and not `serverNamesObjects`); a size that is only an upper
+  bound (`upTo`) isn't held to it. With no files it lists every
+  usable one, for the review and the editor to check themselves.
+- `fit` gives the first refusal for a destination and those alternatives, and `withAlternatives`
+  adds them to the refusal: the message names up to three ("You can upload it to Backup S3 or
+  Litterbox instead.") and `details.alternatives` lists up to 10 as `{profileId, label}`.
+- `upload.files` applies `fileProblem` to each file before it accepts the request, and names the
+  alternatives with the refusal. They must take every file it checked, the ones its destination
+  accepted included. `OperationService::uploadRefusal` is the check for an
+  operation: `ArtifactStore::acquire` asks it, through `FileRule::check` (`checkUpTo` for a
+  folder's bound), for every file before any byte is copied and again for the stored file by its
+  upload name (`recording.<extension>` for a recording). The recording review and the editor get
+  each destination's rules (`core/DestinationRules.h` serializes them, at most 64 types of up to
+  16 characters each, with `encryptSplit`) and the encrypted page's frames (`encryptedForms`:
+  `inlineFrame`, `splitFrame`, `inlineLimit`) through `OperationService::uploadChoices`, warn
+  before Upload and offer a switch ([recording](recording.md#destination-limits-before-upload),
+  [editor](image-editor.md#destination-limits-before-upload)). A switch moves the operation
+  before it is admitted (`OperationService::rebindDestination`).
+- What encrypting wrote is checked again by its exact size before it is sent
+  (`OperationService::encryptItems`), which matters for an encryption the first check didn't
+  see, such as a Retry that encrypts for the first time. A refused page and data file are
+  removed only while each still holds what encrypting wrote (its size and SHA-256), and the item
+  fails with the reason and the alternatives.
+
+### Retry and the file rules
+
+New bytes go out only when the destination's rules take them, checked where they go out
+(#2406). A Retry is never stopped from settling an upload that may already have landed.
+
+- **Up front.** `operation.retry` asks `OperationService::retryRefusal` first. When nothing in the
+  operation needs settling (no item or data file is `unknown` or `uploading`, and no share is
+  `unknown`), every
+  item still to send is checked: a plain file under the name its first attempt chose, an
+  already-encrypted item by the exact page and data file encrypting wrote (a data file already
+  uploaded isn't judged again, and one still to send needs `servesSplit`), an item not encrypted
+  yet by the largest page, and a built album page by its file (one not built yet is checked once
+  it is built). A refusal sends nothing and
+  answers "Retry didn't start. <file>: <reason>" with `details.itemId` and the saved destinations
+  that take the files. An album's refusal names no alternative: Edit album chooses where an
+  album goes.
+- **Where bytes go out.** `OperationService::run` checks the object about to be sent before each
+  upload attempt, under the name that attempt sends (the file, or an encrypted item's page; a
+  name chosen again after a collision too). `sendData` checks a split upload's page and data file,
+  and that the destination still serves that form, before any new data bytes. So a first
+  attempt, a Retry and an uncertain outcome reconciled as missing are all covered. A refusal
+  sends nothing, and names no other destination. It leaves the item `unknown`, with the reason, when its first copy may be at
+  the destination: a resend to a destination that names its objects (`serverNamesObjects`), or a
+  journaled upload. Otherwise the item fails.
+- **Albums.** A page is checked against the rules after it is built and before it is sent
+  ([albums](share-as-one-page.md#where-it-works)); its History thumbnail is made first. A
+  possible second copy (`page.secondCopy`) is recorded only when a resend actually starts.
+
+A provider still checks the file itself before its request: the Catbox provider refuses a file
+`fileProblem` refuses without starting its helper.
+
+### Other uploads go to
+
+A destination that takes only some file types lists them in `acceptedTypes`: an image host
+such as Imgur, or a custom uploader set to take **Images** only (its `acceptedTypes` is every
+image type put.gd knows, `destinationrules::imageTypes`, and it reports `encryptUnavailable`
+and `pageUnavailable`, because an encrypted link and an album are pages). Its profile can name
+another saved destination in `otherUploads` ([configuration](configuration.md#other-uploads-go-to)).
+There is no app-wide switch: naming one is the user's standing choice to route automatically,
+and a new destination is never linked for the user. The user guide's words are in
+[errors](../user/errors.md#uploads-an-image-host-doesnt-take).
+
+The rule is the same at every entry point (a capture, **Upload clipboard**, `upload.files`, a
+recording's Upload, `putgd-cli` and MCP):
+
+- **Linked.** Whatever the destination refuses for its type goes to the linked destination
+  without asking: text, other files, video recordings it can't take, and encrypted links or
+  albums it can't make. A mixed selection splits, a copied file list included. A size refusal
+  never follows the link. When the linked destination itself refuses (its type, its size, an
+  encrypted link, an album, or it can't take this upload at all), the whole request doesn't
+  start, and the refusal gives the linked destination's own reason.
+- **Not linked.** A request holding any file the destination refuses for its type, or copied
+  text, uploads nothing: it is refused as a whole before anything is sent.
+
+In both, a file of several that is too large for the destination itself (or for the Largest file
+limit) is left out and the rest upload, named once in the notice; only when every file is too
+large is the request refused ([file-manager-upload.md](file-manager-upload.md)).
+
+`FileUploads` holds the rule. `follow` returns the linked destination when the refusal is
+`destination_type_unsupported`, the link is usable for this upload's sharing and Encrypt choice
+(`candidate`) and it takes the file under its own rules; otherwise it fills `linkRefusal` with
+why the link won't. `refusal` turns what each rule refused (`Refusals`: not taken, neither
+takes, too large for the link, too large for the destination itself, link unusable) into one
+error for the whole request. `capabilityRefusal` does the same for an encrypted link or an
+album, and `withOtherUploadsFix` for a single type refusal from a destination that links none.
+The type phrase (`typePhrase`, "PNG, JPEG and GIF", or "images" when every image type is taken)
+and the recovery sentence R (`recovery`, "Choose where other uploads go in Destinations →
+Imgur, then upload again.") live in `core/ImageTypes.h`, so Settings, the tray and the notices
+say the same words.
+
+**Rule refusals are not failures.** `ruleRefusal` marks the error with `details.ruleRefusal`,
+and `fixIn: "otherUploads"` where Other uploads can fix it. Every surface that treats failures
+specially honors it: the notification has normal urgency and no Save diagnostics, the tray shows
+no failure badge and leaves it out of Failed uploads, and History shows a recorded request as
+"Didn't start", muted, with no Retry or Save diagnostics. Save diagnostics stays for real
+failures. The details are `profileId`, `otherUploads` (ID or `null`), `refusedBy`, `cause` (the
+message without R), and optionally `files` and `alternatives` `[{profileId, label}]` (data only,
+never said in the notice). `refusal` and `capabilityRefusal` set both, with `files` as
+`[{name, code, refusedBy}]` for a refusal that covers several files; `withOtherUploadsFix` keeps
+a single file's own details without them, and `privateProfile` adds neither. `error.message` is the notification's body.
+
+- **Captures and Upload clipboard.** A still capture is a PNG, which an image host accepts, so it
+  never follows the link because of its format. It can follow the link for a capability the
+  destination lacks, such as encrypted links or private uploads; recordings are covered below.
+  Copied text and copied files are
+  checked as one request before anything is stored (`OperationService::admitImported`). What
+  follows the link moves the operation there (`moveDestination`). A mixed copied file list
+  splits after acquisition into two operations: the first keeps what its destination takes and
+  the second, which the first names, takes the rest to the link. Both join the clipboard copy
+  group before any link is committed and both are recorded before either sends. A copied folder
+  the payload doesn't zip isn't split around: its acquisition refuses the whole list, so nothing
+  of it uploads.
+- **upload.files.** The files the destination takes are one operation, and the ones that
+  follow are a second, to the linked destination. The selection is checked against the
+  resource limits as a whole before it splits. Every record is saved before any part starts:
+  when one can't be saved, none starts, and a part already saved ends as
+  `operation_not_started` ("Upload didn't start because put.gd couldn't record the rest of this
+  request. Upload the files again."). If even that can't be saved, put.gd says History has
+  unsaved results and never retries that part from its row. The reply's `operationId` is the
+  first, and `operations` lists every part's ID. Without `encrypt` in the request, each part
+  keeps the Encrypt choice of the destination the request was for. A file manager's client
+  waits until every part has acquired its files, and posts no notice of its own for a rule
+  refusal: the resident posts it, with its button.
+- **A recording.** When no destination was chosen in the review (or `recording.upload` names no
+  `profileId`) and the chosen format is one the destination refuses (MP4 or WebM on an image
+  host), the review shows the linked destination as the one **Upload** goes to and says why in
+  its details ("Imgur doesn't accept MP4, so this clip goes to Files, where it sends other
+  uploads."), and `recording.upload` follows the link before the export
+  (`RecordingService::Host::follow`). The link's own rules still apply: an estimated size over
+  its limit warns, and the exact export decides. A GIF goes to the image host itself.
+  `recording.review` `inspect`'s `upload.followed` says the window shows the linked destination.
+- **An encrypted upload** (**Capture region (encrypted)**, **Upload encrypted files…**,
+  `encrypt` `true`, or the destination's own Encrypted links setting) goes to the linked
+  destination when the destination can't encrypt and the link can
+  (`OperationService::encryptingProfile`). Its encrypted-page check is the link's.
+- **A new album** goes to the linked destination when the capture default can't show albums.
+  An album draft keeps its own destination.
+- **A private upload** (#2431) to a destination that takes only some types and can't upload
+  privately goes to the link when that one can (`OperationService::privateProfile`); otherwise
+  nothing starts (`unsupported_capability`, a rule refusal Other uploads can't fix, so no
+  button).
+
+Each operation that went to the link carries `request.routedFrom` and History's note,
+"Destination changed to Files because Imgur doesn't accept .txt files."
+(`destinationChangedNote`). The note follows the state words in History's details, never in
+their place.
+
+**One notice per request.** The parts of a split carry `request.id` and `request.parts`, and
+the tray holds each part's ending until the last one ends, then says the whole request once
+(`TrayController::requestNotice`). A request whose every part was stopped by a rule says its
+first refusal, with **Choose what happens**. A split where a part was refused by a rule, cancelled
+or skipped because its name already exists there, and nothing went wrong, is titled "N of M uploaded", M counting files across the
+request, with normal urgency and no Save diagnostics. "Finished with errors" is only for a part
+that really failed, whose outcome is unknown, that was interrupted, that lost a share link or
+its local copy, or that ended with an operation error. Each part says its own
+outcome after what it uploaded ("1 file for Pics was cancelled.", "The upload to Files was
+interrupted.", "Its share link couldn't be created or confirmed. Check it in History.", "Its
+local copy couldn't be saved.", or for a part that uploaded nothing "The local copy for Files
+couldn't be saved.", "1 file for Files was skipped because its name already exists there."). The clipboard sentence adds up every part's copy: a split that copied
+each link as it finished says "Each link was copied as it finished; the clipboard has the last
+one."
+
+**Choose what happens** is a notification action, and clicking the notice does the same. It
+opens Destinations → Imgur with the Other uploads **Go to** box focused (the UI process view
+`otherUploads:<profile id>`), or Destinations alone when that destination has been removed. It never uploads or replays the refused request. When no
+notification server answers, the resident opens a non-error dialog with the same words ("Upload
+didn't start — put.gd", **Choose what happens** and **Close**) instead of dropping the refusal;
+the main window's **Upload files…** always uses that dialog.
+
+The setting is the **Other uploads** card (`OtherUploadsCard`), shown only on a destination that
+takes only some types: in the Imgur panel under **Upload with**, and on a custom uploader's
+page when it takes Images only. Its **Go to** row (accessible name "Other uploads go to", a
+`Ui::choiceBox()`) offers **Don't upload** (the default), each saved destination that takes every
+type and doesn't send its own uploads elsewhere (`OtherUploadsCard::eligible`), a separator, and
+**Add destination…**, which starts the add flow; cancelling it leaves the value as it was, and
+the new destination is chosen only if it is eligible. The line under it says what happens, from
+the type phrase and what the chosen destination can make:
+
+- Don't upload: "Imgur takes PNG, JPEG and GIF files only. An upload holding anything else, or
+  copied text, doesn't start. Encrypted links and albums don't upload either." ("<Name> takes
+  images only." when every image type is taken.)
+- Linked: "Copied text and files Imgur doesn't take, such as WebP or video recordings, go to
+  Files without asking. So do encrypted links and albums. Limits on Files still apply, and
+  images too large for Imgur aren't sent elsewhere." The "such as" clause names the recording
+  formats the destination refuses ("WebP" for .webp, "video recordings" for .mp4 and .webm). The
+  second sentence follows the linked destination: "So do encrypted links and albums.",
+  "Encrypted links and albums don't upload.", "So do encrypted links, but not albums." or "So do
+  albums, but not encrypted links."
+
+Agents drive the card with `ui.imgurDestination` `setOtherUploads` and `addOtherUploads` (MCP
+`drive_imgur_destination`) on any destination that shows it, and `ui.show`
+`{"view":"otherUploads","profileId":…}` opens it focused, as **Choose what happens** does.
+
+`OperationService::routes()` reports every hotkey command in `capabilities.routes` as
+`{available, profileId?, acceptedTypes?, otherUploads?, reason?, reasonCode?}`. It is routing
+information for the surfaces that offer a command, not a promise that an upload succeeds. A
+command that still works for some of its content, such as **Upload clipboard** on an image host,
+stays available, with `reason` saying what can't go and where to fix it ("Imgur takes PNG, JPEG
+and GIF files only, so copied text and other files can't upload." then R). Settings → Hotkeys
+shows that reason on a row with a key, and the reason of a command that can't work at all
+(`available` false) on every row. **Upload files…** starts on the files the destination takes
+while it links none, and the file managers that can read a marker offer **Upload with put.gd**
+only for those ([file manager upload](file-manager-upload.md#image-hosts)).
+
+The tray's Output submenu says it in its read-only summary, right after "All actions: …":
+"PNG, JPEG and GIF only" (or "Images only") when nothing is linked, "Other uploads: Files" when
+it is. With mixed outputs, one line for each such destination in use: "Imgur: PNG, JPEG and GIF
+only" or "Imgur · other uploads: Files". Under the album rows it shows **Add host for albums…**
+while no destination can show an album, which opens Destinations.
+
+## Imgur
+
+The `imgur` provider (`src/storage/imgur/`) has no API key to use: Imgur gives none out. It uploads
+through imgur.com's own upload page in the user's installed browser, one `putgd-imgur-worker`
+process per request ([imgur.md](../user/imgur.md)).
+
+- **Transport.** Chromium-family browsers are driven over `--remote-debugging-pipe` (the DevTools
+  protocol on fds 3 and 4, NUL-delimited; no port). Firefox is driven over WebDriver BiDi on the
+  loopback port it picks (`--remote-debugging-port=0`, read from its stderr) through a small
+  RFC 6455 client in the worker. The browser starts headless; how its processes are ended is
+  under **Ending a browser** below.
+- **Page.** A preload hook reports each call Imgur's page makes to `/3/album`, `/3/upload/checkcaptcha`
+  and `/3/upload`, as it starts and with its answer. Every request outside Imgur's https hosts is
+  refused (reCAPTCHA's hosts only in a visible window; none in the sign-in window, where a person
+  may use Google or Apple). Before the file goes into `#file-input`, the page's origin is checked.
+- **Outcome.** From the moment the file is handed over, the upload is unknown unless the page says
+  for sure that nothing was sent: an album refused, a check asked for before the upload call
+  started, the anonymous size dialog, the type toast. The receipt takes only a link that
+  `imgur::acceptedLink` accepts, whose id matches the reported image, with the image's and the
+  album's delete keys and the client ID the page used. A check goes to a visible window on the same
+  profile (allow-list on, reCAPTCHA allowed), and the same upload continues there. A signed-in profile
+  that isn't signed in opens a visible sign-in window with no allow-list; once Imgur says it's signed
+  in, that window closes and the upload resumes in a new background session on the same profile, with
+  the allow-list on (a check there goes to a separate check window). Albums the unfinished attempts
+  made are deleted.
+- **Deletion.** Imgur's own delete calls run inside its page for the image and the album. The image
+  counts as deleted on Imgur's `success: true`, a 404, or its link redirecting to Imgur's removed image.
+  A lost answer leaves it unknown. An album that isn't confirmed leaves a retryable
+  `image_deleted` phase.
+- **Keys.** `deletehash` and `albumDeletehash` stay in History's store. `StorageReceipt::withoutDeleteKeys`
+  replaces them with `[redacted]` in every session reply (`LocalServer::response`), and
+  `Operation::publicJson` does the same for observations.
+- **Capabilities.** `acceptedTypes` png, apng, jpg, jpeg, gif; `maximumObjectBytes` is the GIF limit
+  (200 or 400 MiB), and each still type has its own 20 or 50 MiB. `encryptUnavailable` and
+  `pageUnavailable` are set, so [Other uploads go to](#other-uploads-go-to) applies.
+- **Browsers.** `imgur::detect` puts the desktop's default browser first when put.gd can drive
+  it (`imgur::defaultBrowser`): the first valid, installed application that `[Default
+  Applications]` names for `x-scheme-handler/https`, then `http`, reading `mimeapps.list` files
+  in XDG order with the desktop's own `<desktop>-mimeapps.list` first. With no valid default,
+  Automatic uses the usual order. A default that is a browser from Flathub that put.gd drives
+  resolves to that Flatpak. It then looks on `PATH` for Chromium, Chrome, Brave, Edge, Vivaldi, then Firefox and
+  Firefox ESR. When the browser Automatic picked won't start, the worker tries the next one. Every
+  browser runs with put.gd's own profile, never the user's. A distribution wrapper script that only execs a Snap (Ubuntu's
+  `/usr/bin/firefox` and `/usr/bin/chromium-browser`) is resolved to that Snap
+  (`imgur::snapBehindWrapper`), on `PATH` and as a chosen program path alike. A Flatpak export
+  found on `PATH` is skipped. Flatpaks come last (`imgur::flatpakBrowsers`), in the same order:
+  `org.chromium.Chromium`, `com.google.Chrome`, `com.brave.Browser`, `com.microsoft.Edge`,
+  `com.vivaldi.Vivaldi`, then `org.mozilla.firefox`. For each, put.gd asks `flatpak info` for its
+  installation, `flatpak info --show-permissions` for network access (without it the sandbox
+  reaches neither Imgur nor Firefox's loopback BiDi port) and `flatpak info --show-location` for
+  its exported `<installation>/exports/bin/<id>` launcher, and starts it with `flatpak run
+  --user`, `--system` or `--installation=<name>`. `flatpak run` hands fds 3 and 4 through to a
+  Chromium-family Flatpak, so it uses the same DevTools pipe as a native one and opens no port.
+  A Flatpak is reported (`detectBrowsers`) and saved by its launcher, and a chosen launcher is
+  accepted only for those six.
+- **Ending a browser.** The browser runs in its guardian's process group: the worker forks the
+  guardian first, as the group's leader, and the browser joins that group before it runs. A
+  group's number can't be handed out again while any process is in it, so the guardian's
+  signals reach only the browser's processes. The worker asks the browser to close and waits up
+  to 1.5 s for its first process to exit; if it hasn't, the worker sends the group SIGTERM and
+  waits up to another 2 s. Then it sends the group SIGKILL, which ends the guardian too. The
+  browser's first process gets a SIGKILL parent-death signal (`PR_SET_PDEATHSIG`), except a
+  Flatpak Chromium's (below). If the worker dies first, the guardian (its pipe closed without the worker's
+  "done" byte) sends SIGTERM to its group, waits 2 s, then sends SIGKILL. A Flatpak Chromium
+  gets no SIGKILL parent-death signal: its first process is bwrap, and a hard kill there would
+  leave the sandbox its zygote got from the Flatpak portal running. When the worker dies, the
+  pipe closes and the browser closes itself. A tab the worker opens (Vivaldi starts with no page)
+  is sent to about:blank before anything else, because Vivaldi answers nothing on it until it
+  navigates.
+- **Folders.** A Snap's profile and staged files live under `~/snap/<snap>/common/putgd/`,
+  a Flatpak's under `~/.var/app/<id>/putgd/`, and any other browser's
+  signed-in profile under `<data home>/putgd/imgur/<profile id>/<browser kind>`, each 0700. A
+  `putgd` folder that is a link is refused. Sign out (`signOut`) deletes every sign-in folder for
+  the destination, whichever browser made it and whether or not it is still installed, and never
+  deletes through a link: a folder that is one fails sign-out with `imgur_browser_profile_denied`
+  and is named.
+- **No browser.** An upload's `imgur_browser_missing` carries `details.handoff`; Check browser's doesn't, and opens nothing. `OperationService::handOff`
+  copies the image and emits `browserHandoff`, and the resident opens imgur.com/upload.
+- **Lab only.** `PUTGD_IMGUR_FORCE_CHALLENGE=1` sends a headless attempt to the visible window
+  before anything is handed over, for live acceptance of that path. Production never sets it.
+
 ## SFTP
 
 The `sftp` provider (#1871) uses the user's own OpenSSH client as its transport and speaks
-SFTP version 3 over it in `putgd-sftp-worker`. It links no SSH library, so `~/.ssh/config`
+SFTP version 3 over it in `putgd-sftp-worker` (invoked by the resident with `--session`, or
+`--version-json` for package audits). It links no SSH library, so `~/.ssh/config`
 (aliases, ProxyJump, `IdentityFile`, `IdentityAgent`, FIDO keys, crypto policy) applies as in
 a terminal, and the packages depend on the OpenSSH client instead of bundling one. The
 resident links only the settings rules (`SftpCommon`) and the provider; the worker is the
@@ -260,7 +620,8 @@ server's SFTP status text: messages are put.gd's own words, the SFTP status name
 **Askpass.** ssh closes inherited descriptors, so a secret can't travel on a pipe. Before each
 connection the worker opens a Unix socket in a new 0700 directory under `$XDG_RUNTIME_DIR`
 (else the temporary directory), with a 32-byte random token, and sets `SSH_ASKPASS` to
-`putgd-sftp-askpass`, `SSH_ASKPASS_REQUIRE=force` and the socket and token variables. The
+`putgd-sftp-askpass`, `SSH_ASKPASS_REQUIRE=force`, `PUTGD_SFTP_ASKPASS_SOCKET`, and
+`PUTGD_SFTP_ASKPASS_TOKEN`. The
 askpass sends the token, ssh's `SSH_ASKPASS_PROMPT` kind and the prompt, one line each; the
 worker checks the peer's UID, compares the token in constant time and answers `ok` and the
 secret, or nothing. A secret goes only to the ssh process the worker started: the asking
@@ -274,8 +635,7 @@ most once per connection. The key path is cut to its first 100 bytes, as OpenSSH
 it; when two configured key files share those 100 bytes the prompt can't name one, nothing is
 answered, and the error says so. A ProxyJump hop's password prompt, a server's keyboard-interactive
 text or a PIN prompt gets nothing. A touch notice is recorded (`touched` in the error details)
-and sent to the resident as a `notice` event; during Test it becomes the setup job's event and
-Settings shows "Touch your security key". When sign-in ends, either way, the socket and its
+and sent to the resident as a `notice` event; during Test it becomes the setup job's event and the destination's page shows "Touch your security key". When sign-in ends, either way, the socket and its
 directory are removed and the worker wipes both secrets (an upload keeps them until the request
 ends, for the cleanup reconnect below); the request's own credential fields are
 taken out of it as it arrives and dropped once read. Only requests that sign in carry the
@@ -445,3 +805,394 @@ file that isn't the test's, and is `removed` or `missing` only when the server c
 `unconfirmed` with `cleanupPath`, which fails the test with the file's path. The result's
 `summary` is given only when every step passed. The test writes its journal on its own path, as the custom
 uploader's does. Without a Link address the test passes without the link step.
+
+## Google Cloud Storage
+
+The `gcs` provider (#2339) talks to the Google Cloud Storage JSON API from a dedicated helper
+process, `putgd-gcs-worker`. The resident links only the pure settings rules (`putgd_gcs_rules`)
+and the provider (`putgd_gcs`); `putgd-gcs-worker` is the only GCS product binary linking
+`Qt6::Network` and `OpenSSL::Crypto`.
+
+**Authentication and secrets.** Credentials are stored under one named secret (`serviceAccountJson`)
+in `CredentialStore` (keychain default `putgd/gcs/<profile id>`, or session memory). The worker
+re-validates destination settings on start, parses the Service Account JSON, validates `token_uri`
+against Google's HTTPS OAuth2 token endpoints (loopback HTTP allowed only when `apiUrl` is a
+literal loopback fixture), signs a short-lived RS256 JWT assertion with OpenSSL `EVP_DigestSign`,
+and exchanges it for a Bearer token cached in worker memory. The worker performs best-effort
+scrubbing (`fill('\0')` and `OPENSSL_cleanse`) of its private key, email and access-token buffers
+before exiting. The Service Account JSON key, private key and Bearer tokens never enter settings,
+History, logs, test journals or diagnostics; V4 Signed URLs stored in History necessarily include
+the Service Account's `client_email` in `X-Goog-Credential` (test journals strip query parameters
+before writing). `diagnosticSettings` reports only non-secret flags and timeouts (never bucket,
+prefix, or domain).
+
+**Transfers and preconditions.** Authenticated API requests accept only the official GCS origin
+`https://storage.googleapis.com` (default port 443, empty or `/` path) or a literal loopback HTTP
+fixture (`127.0.0.1`, `::1`, `localhost`), and resumable session URIs are restricted to matching
+`/upload/storage/v1/` paths on that origin. `checkName` queries object metadata
+(`GET /storage/v1/b/<bucket>/o/<obj>`); a 404 is `absent` (unless the error reports a missing
+bucket). Uploads up to 8 MiB use `uploadType=multipart` with `ifGenerationMatch=0` (or
+`ifGenerationMatch`/`ifMetagenerationMatch` for conditional replace); HTTP 412 is reported as a
+`collision`. Uploads over 8 MiB use `uploadType=resumable` in 256 KiB-aligned chunks with
+`ManualRedirectPolicy` (so GCS's `HTTP 308 Resume Incomplete` is handled directly rather than
+treated as a redirect). The session URI is durably checkpointed under `uploadId` before the first
+chunk (matching `HistoryStore::journaledOperations` and `OperationService::cleanup`); HTTP 308
+without a `Range` header means 0 bytes confirmed (never advancing past server-confirmed offsets,
+with bounded no-progress retries), retries probe committed offsets via
+`Content-Range: bytes */<total>`, and cancellation sends `DELETE` to the upload URI (accepting
+GCS's HTTP `499 Client Closed Request` alongside 2xx/404/410; final-chunk cancellation after all
+bytes are sent reconciles or stays `unknown`). Uploaded objects record `putgd-publication-id` and
+`putgd-sha256` custom metadata; `reconcile` requires exact publication ID, SHA-256 and byte-size
+matches before claiming ownership, and `buildReceipt` requires nonempty `generation` and
+`metageneration` along with exact returned object name and parsed byte size (checking `md5Hash`
+only when both an expected digest and a returned digest are present; `reconcile` supplies no
+expected MD5), keeping incomplete 200/201 replies `unknown` rather than `failed`.
+
+**Links, receipts and deletion.** Public mode (`linkMode: "public"`) produces
+`<apiUrl>/<bucket>/<encodedPath>` (`https://storage.googleapis.com/<bucket>/<encodedPath>` in
+production) when `publicUrlBase` is null or `<publicUrlBase>/<encodedPath>` when set. Signed mode
+(`linkMode: "signed"`) signs local V4 Signed URLs (`GOOG4-RSA-SHA256`, path-style
+`/<bucket>/<encodedPath>` on `apiUrl`, 1–7 days) and supports `refreshLink` after verifying the
+live object matches the receipt. Receipts store `bucket`, `key`, `generation`, `metageneration`,
+`etag`, `sha256`, `bytes`, optional `crc32c`/`md5Hash`, and `linkExpiresAt`, with `generation` as
+`concurrencyToken`. `serializationKey` canonicalizes `apiUrl` (lowercased scheme/host, default
+port stripped, no trailing slash). `remove` checkpoints `delete_intent` durably before sending the
+initial conditional delete
+`DELETE /storage/v1/b/<bucket>/o/<obj>?generation=<gen>&ifGenerationMatch=<gen>&ifMetagenerationMatch=<metagen>`,
+atomically deleting the exact uploaded generation on both versioned and non-versioned buckets. On
+retry after `delete_intent` when the live object is already missing but that generation remains
+noncurrent, `remove` checkpoints `purge_generation_intent` durably and sends
+`DELETE /storage/v1/b/<bucket>/o/<obj>?generation=<gen>&ifMetagenerationMatch=<metagen>` (without
+`ifGenerationMatch`).
+`testDestination` requires only object-level permissions (`storage.objects.create`,
+`storage.objects.get`, `storage.objects.delete` — no `storage.buckets.get` or
+`storage.objects.list`), runs synthetic upload, strips V4 signature query parameters before
+journaling/returning receipts, fetches the link with a fresh unauthenticated client (requiring
+unsigned anonymous access to return 401/403 in signed mode), conditionally deletes the test
+generation, and durably checkpoints `synthetic_resumable_started` (`uploadId`) before cancelling
+the resumable initiate+cancel probe.
+
+## Dropbox
+
+The `dropbox` provider (#2359) talks to the Dropbox API v2 and Dropbox OAuth2 endpoints from a
+dedicated helper process, `putgd-dropbox-worker`. The resident links only the pure settings rules
+(`putgd_dropbox_rules`) and the provider (`putgd_dropbox`); `putgd-dropbox-worker` is the only
+Dropbox product binary linking `Qt6::Network` and `OpenSSL::Crypto`.
+
+**Authentication, OAuth2 PKCE and secrets.** Credentials live under two named values in
+`CredentialStore` (keychain default `putgd/dropbox/<profile id>`, or session memory):
+`appKey` (optional user-supplied public-client Dropbox App key; required when no built-in
+App key is compiled into `putgd-dropbox-worker` via the `PUTGD_DROPBOX_APP_KEY` configure-time
+environment variable and private `0700`/`0600` build-tree header; custom keys must belong to a
+Dropbox app configured for App folder access, though put.gd validates only syntax and does not
+query the app's access type) and `oauthSessionJson` (managed exclusively by sign-in and token
+refresh; direct injection via `setup.storeCredentials` is refused). Public-client PKCE sends
+**no `client_secret`**. `connectAccount` binds the first free loopback port in the exact-match
+pool `http://127.0.0.1:45821/callback`..`45824/callback`, validates `peerAddress().isLoopback()`,
+generates a 32-byte OpenSSL `RAND_bytes` PKCE verifier (`S256`) and `state` (compared with
+`CRYPTO_memcmp`), opens Dropbox's authorization page with `token_access_type=offline` and the
+least-privilege scopes `account_info.read files.metadata.read files.content.write sharing.read
+sharing.write` (never `files.content.read`)—the `signIn` event's authorization URL intentionally
+includes the public-client App key in OAuth's `client_id` parameter while never exposing refresh
+tokens, access tokens, or authorization codes—keeps the listener alive on stray probes or invalid
+`state`, verifies every required scope is present whenever the token response includes a nonempty
+`scope` string, exchanges the code using the exact redirect URI, and fetches
+`/2/users/get_current_account` (`account_id`, `name.display_name`, `email`) to bind the session to
+`(accountId, appKey, apiOrigin)`. Whenever a post-exchange sign-in check fails (missing required
+scopes, missing offline refresh token, or failed `get_current_account`), the worker returns a
+`partialSession` (retaining any `account_id` returned by `/oauth2/token`) separately from usable
+sessions so `DropboxProvider` centrally preserves matching saved, shared, or unreadable-keychain
+grants (handling unresolved identity conservatively) and otherwise attempts remote grant
+revocation, explicitly reporting `details.grantRevoked` (and `details.sharedGrantPreserved` when
+kept).
+
+`DropboxProvider` carries the full credential-lifecycle and concurrency hardening from #2349:
+per-credential serialized token refresh, admitted-operation tracking, and sign-out coordination
+(`CoordTable`), atomic worker admission under `CoordTable` that revalidates the cached credential
+generation and `oauthSessionJson` before launching a worker while ordinary (non-shared-reference)
+sign-out enters the barrier and waits for active refreshes and already-admitted operations to
+settle (whereas shared-keychain-reference sign-out leaves the shared credential entry intact and
+detaches the signing-out profile's reference without entering that barrier),
+generation-matched session adoption and pre-write `credential_stale` rebase retries via
+`CredentialStore::updateIfGeneration`, `DestinationStatus::keychainWritten` marking on successful
+`connectAccount`, conditional client-only App key saves in `SetupService`, per-credential
+pending-persistence storage for rotated refresh tokens when keychain persistence fails transiently,
+expired-access-token refresh using the session's bound `appKey` prior to `POST /2/auth/token/revoke`
+(treating `invalid_grant` as already revoked), shared-grant preservation (skipping remote
+revocation whenever another saved Dropbox destination shares the same grant) and atomic
+credential-reference detachment (`detachProfileInDocument`, triggered when another saved
+destination shares the same local keychain reference so that entry stays intact locally),
+pre-worker-launch credential-binding re-checks, non-secret `appNamespace` (salted SHA-256 hash of
+`appKey`) and `accountId` binding required when accepting an upload destination
+(`Destination::binding`—refusing upload acceptance with `credential_setup_required` and
+`reason: "unlock_required"` when credentials are uncached, or `credential_setup_required` and
+`reason: "binding"` when the cached session is missing or malformed, the App key is invalid or
+unavailable, or the account, API origin, or App namespace mismatches, so no unbound Dropbox upload
+can enter the queue) and validated across object references, resumable upload journals (including
+reconciliation), and receipts, and receipt-aware re-added destination
+resolution (`servingProfileForReceipt` /
+`Settings::profileForDestination`, matching `folderPath` case-insensitively, including the empty
+`""` App folder root) across History deletion, link-sharing, and **Unlock saved credentials**. The
+worker scrubs App keys and OAuth tokens with `OPENSSL_cleanse` before exiting. `diagnosticSettings`
+reports only non-secret flags (`accountSet`, `subfolderSet`, `isAppFolderRoot`, `shareByDefault`,
+`customApiUrl`, `builtInOAuthClient`) and timeouts, where `folderPath == ""` reports
+`isAppFolderRoot: true` / `subfolderSet: false` and a nonempty `folderPath` reports
+`isAppFolderRoot: false` / `subfolderSet: true`.
+
+**Transfers, folders, sharing and deletion.** Authenticated API requests accept only
+`https://api.dropboxapi.com` / `https://content.dropboxapi.com` (or a literal loopback HTTP fixture
+for offline tests), with `ManualRedirectPolicy` on credential-bearing requests and
+`DoNotBufferUploadDataAttribute` on sequential upload bodies with known content lengths. When the
+application is configured with App folder access (as in official builds), Dropbox confines file
+operations to that app's dedicated folder (`/Apps/put.gd` for official builds), where `""`
+addresses the root and `"/Subfolder"` addresses a subfolder. `list_folder` paginates via
+`list_folder/continue`. Every `Dropbox-API-Arg` header is encoded as strict US-ASCII JSON with
+non-ASCII UTF-16 code units escaped as `\uXXXX`. Uploads are create-only (`condition == "absent"`,
+`mode: "add"`, `strict_conflict: true`; overwriting by name is refused with
+`unsupported_capability`), and `capabilities().settlesUploads` is `true` so confirmed collisions
+are handled as foreign without adopting an identical pre-existing file. Because Dropbox carries no
+publication-ownership metadata, `reconcile` after an interrupted upload returns `missing` when
+absent, `foreign` when size or `content_hash` differs, and `unknown` with error
+`publication_unknown` (never `own`) when a matching file exists. Uploads up to 150 MiB use single-shot `POST /2/files/upload`; larger files use
+durable-checkpointed resumable `POST /2/files/upload_session/{start,append_v2,finish}` in 4 MiB-aligned
+chunks with 0-byte offset probing and `incorrect_offset` recovery (handling both `append_v2`'s
+top-level `incorrect_offset` and `finish`'s nested `lookup_failed.incorrect_offset`, and stopping
+with `unknown` on any failed durable checkpoint acknowledgement). Persisted receipts record
+`fileId`, `rev` (and `concurrencyToken`), `name`, `folderPath`, `pathDisplay`, `pathLower`,
+`accountId`, `appNamespace`, `size`, `contentHash` (Dropbox's 4 MiB block-wise `content_hash`),
+and `sha256`. Sharing and conditional deletion require an immutable Dropbox `fileId` (`id:…`) and
+revision (path-only receipts are rejected as unsupported). Public sharing runs through
+`POST /2/sharing/create_shared_link_with_settings` (`requested_visibility: "public"`) addressed by
+the immutable `fileId`, fail-closed link metadata validation (`id` must match, and `rev` must match
+or be confirmed via a post-mutation immutable-ID `get_metadata` check when omitted), recovering from
+`shared_link_already_exists` via strictly validated `POST /2/sharing/list_shared_links`
+(`direct_only: true`), preserving `create_intent` and returning `unknown` on ambiguous responses
+(such as HTTP 5xx, malformed/incomplete link listings, or unconfirmed revocation of a non-public
+link), and revoking via `POST /2/sharing/revoke_shared_link` after verifying link identity. History deletion checkpoints `delete_intent`
+durably and sends `POST /2/files/delete_v2` addressed by the immutable `fileId` with `parent_rev`
+from the receipt, giving true server-side atomic conditional deletion (`path_lookup/not_found` →
+`already_missing` on an initial worker attempt, or `removed` when retrying the existing worker
+deletion attempt after a prior `delete_intent` checkpoint; History's read-only reconciliation
+through a replacement destination may still report `already_missing` even when a prior checkpoint
+exists; `rev` mismatch → `changed`). `testDestination` verifies both shared mode (upload,
+ID-addressed share create/verify, anonymous reachability check, best-effort share-revoke attempt
+only after positive link-identity verification—reporting `shareCleanupStatus: "unconfirmed"`
+without revoking when identity verification fails (including `shared_link_already_exists` recovery
+when no listed link passes identity verification) or when the `synthetic_share_revoke_intent`
+checkpoint fails, and also when `revoke_shared_link` itself fails—and atomic `parent_rev` delete; returning `shareTested: true`,
+`shareVerified`, `publicReachable`, and `cleanupStatus`) and private mode (upload and atomic
+`parent_rev` delete; returning `shareTested: false`, `shareVerified: false`,
+`publicReachable: true` because anonymous reachability is not tested, and `cleanupStatus`, with
+Settings reporting only that upload and cleanup passed). A pre-upload failure (such as a failed
+initial `synthetic_upload_intent` checkpoint) omits `cleanupStatus` (as well as `shareTested` and
+`shareVerified`). An early failure before reaching the cleanup phase returns `publicReachable: false`
+(omitting `shareTested` and `shareVerified`) with `cleanupStatus: "unknown"` when the upload or
+receipt construction fails, or `cleanupStatus: "unconfirmed"` when the post-upload
+`synthetic_uploaded` checkpoint fails. Once the synthetic file is uploaded and reaches cleanup,
+`cleanupStatus` reports `"removed"` or `"missing"` whenever cleanup and its final durable checkpoint
+succeed—including when a sharing step fails (such as a policy-restricted link) and cleanup still
+removes the file—or `"unconfirmed"` when the cleanup-intent checkpoint fails, remote deletion fails,
+or the final durable checkpoint fails (even after a successful remote delete), in which case a
+synthetic test file may remain in Dropbox.
+
+## Google Drive
+
+The `google-drive` provider (#2346) talks to the Google Drive API v3 and Google OAuth2 endpoints
+from a dedicated helper process, `putgd-gdrive-worker`. The resident links only the pure settings
+rules (`putgd_gdrive_rules`) and the provider (`putgd_gdrive`); `putgd-gdrive-worker` is the only
+Google Drive product binary linking `Qt6::Network` and `OpenSSL::Crypto`.
+
+**Authentication, OAuth2 PKCE and secrets.** Credentials live under two named values in
+`CredentialStore` (keychain default `putgd/gdrive/<profile id>`, or session memory):
+`oauthClientJson` (optional user-supplied Desktop app `"installed"` JSON; required when no
+built-in OAuth client is compiled into `putgd-gdrive-worker` via the
+`PUTGD_GDRIVE_OAUTH_CLIENT_ID` and `PUTGD_GDRIVE_OAUTH_CLIENT_SECRET` configure-time
+environment variables and private build-tree header) and `oauthSessionJson` (managed exclusively by sign-in and
+token refresh; direct injection via `setup.storeCredentials` is refused). `connectAccount` starts
+a hardened RFC 8252 loopback HTTP listener on `127.0.0.1:0` (`/callback`), generates a 32-byte
+OpenSSL `RAND_bytes` PKCE verifier (`S256`) and `state`, opens Google's OAuth2 consent page for
+the non-sensitive `https://www.googleapis.com/auth/drive.file` scope only, keeps the listener alive
+on stray probes or invalid `state` (with bounded request count, header size and timeout, rejecting
+duplicate parameters and mismatched `Host` headers), rejects any nonempty returned `scope` string
+missing `drive.file`, exchanges the code using the exact redirect URI, and fetches `about.user`
+(`displayName`, `emailAddress`, `permissionId`) to bind the session to `(accountId, clientId,
+apiOrigin)`. All token refreshes—both preemptive expiry refreshes and reactive retries after a
+worker receives HTTP 401 (`authExpired`)—are centralized and serialized per credential identity
+inside `GDriveProvider`. The provider refuses to refresh if sign-out removed `oauthSessionJson`,
+preserves the existing refresh token when Google omits a replacement, and runs a reactive 401 retry
+only when the worker returned an error with `authExpired` set, no durable checkpoint fired in that
+attempt, and `DriveClient::mutationStarted` remained false (so read-only requests, `createFolder`,
+multipart `POST`, and resumable session init/probe 401s can refresh and retry once, while
+checkpointed or post-`mutationStarted` steps such as resumable chunk uploads, share mutations,
+deletes, and destination-test steps after `synthetic_upload_intent` are never replayed; if reactive
+refresh fails after a 401 on a resumable upload probe, the unfinished upload stays `unknown`).
+Session-mode updates and rotated keychain refresh tokens persist through
+`CredentialStore::updateIfGeneration`, which serializes keychain jobs per credential key on
+`CredentialStore`'s thread, checks the cached generation and erasure counter before starting,
+before retrying (returning `credential_setup_required` if erased before a retry or
+`credential_stale` if the generation changed), and after completion, and returns the exact committed
+generation; `error.details.durableWriteCommitted` is `false` when no durable keychain write was
+confirmed (including pre-write rejections and skipped retries after a failed write) and `true` when
+a durable keychain write already succeeded before cache commit saw staleness or erasure (paired
+with `error.details.eraseQueued`, which indicates whether an erase job is pending in the keychain
+queue, not that deletion has already succeeded). `GDriveProvider` confirms that exact committed
+generation and session are still current in `CredentialStore` before adopting them, and when a
+pre-write `credential_stale` occurs because a concurrent client-only save or explicit unlock
+advanced the generation while leaving the underlying session identity (`refreshToken`, `accountId`,
+`clientId`, `apiOrigin`) unchanged and the updated OAuth client valid, `GDriveProvider` rebases
+onto that newer generation and client JSON rather than discarding a rotated refresh token. When
+adopting a newer cached session (`latestCached`), `GDriveProvider` reads and validates
+`oauthClientJson` from that same generation (preserving the fast path when unchanged). In
+`SetupService`, Google Drive client-only `storeCredentials` updates commit through
+`CredentialStore::updateIfGeneration` with bounded re-merge retries whenever a cached credential
+generation already exists (using ordinary `CredentialStore::save` for an initial save with no
+cached entry), and preserve a `durableWriteCommitted: true` error instead of reporting an unchanged
+cancellation. If Google rotates the refresh token and keychain persistence fails transiently,
+`GDriveProvider` holds the rotated token in a per-credential pending-persistence slot matched by
+unchanged session identity (so an explicit `unlock` or client-only save does not discard it) and
+keeps blocking Drive mutations until durable persistence succeeds, retrying persistence directly
+without re-exchanging the superseded refresh token and discarding the pending slot on owner change,
+new sign-in, or completed sign-out (preserving it if a local-only sign-out's client-only save fails
+before writing). After any required keychain unlock, non-shared `signOut` coordinates with refresh
+per credential identity: it blocks new refreshes and worker launches, waits off `CredentialStore`'s
+thread up to `qBound(1000, requestTimeoutMs, 30000)` ms for any in-flight rotation to settle, and
+fails with `gdrive_signout_busy` (or `operation_cancelled` on shutdown) without revoking or
+discarding credentials if settlement does not complete in time; once settled, it reloads the
+cached session (preferring any matching pending rotated token) before revoking. Because Google's `/revoke` revokes the entire
+`(accountId, clientId)` grant across all destinations using it, `signOut` skips remote revocation
+when another saved Google Drive destination shares that pair, or conservatively when another saved
+destination has the same `accountId` and its credentials are not loaded or cannot be parsed (and
+when reconnecting the same account). `SetupService` holds the shared keychain-entry slot across
+`signOut` and `connectAccount` through completion so two destinations sharing one keychain
+reference serialize sign-out and detachment. When another saved destination shares the exact same
+local keychain credential reference, `signOut` preserves that shared keychain entry for the peer
+destination and detaches the signing-out destination onto its own unshared credential reference
+(preserving any custom `oauthClientJson` without a session unless `eraseAll: true`) while clearing
+its bound account and folder settings, verifying first that the profile still holds its original
+credential reference and `apiUrl` (`config_conflict` otherwise, attempting best-effort cleanup of
+the newly written detached entry only when `SettingsService::save` did not write the file; when
+`Result::written` is true alongside a read-back error, the detached entry is kept and
+`details.destinationWritten: true` is reported); as a safeguard before worker launch,
+`GDriveProvider` re-checks the saved profile's current credential binding (matching exact profile ID
+first, then replacement destinations for the same `(apiUrl, accountId, folderId)` in saved document
+order) right before starting the refresh or operation worker (workers already launched cannot be
+stopped by this check), and resolves re-added destinations via `Settings::profileForDestination` for
+History deletion, link-sharing (`inspect`/`revoke`), and **Unlock saved credentials** without
+rewriting the stored receipt's recorded destination or credential reference and without falling back
+to removed keychain entries (while rejecting removed profiles with no matching replacement). Ordinary sign-out retains
+any custom `oauthClientJson`; destination removal passes `eraseAll: true` to clear it as well
+(unless shared). Non-empty Google Drive-only `setup.signOut` options (`localOnly`, `eraseAll`) are
+rejected with `invalid_request` before starting a job on any other provider. The worker scrubs client secrets and tokens with `OPENSSL_cleanse` before exiting.
+`diagnosticSettings` reports only non-secret flags (`accountSet`, `folderSet`, `isRootFolder`,
+`shareByDefault`, `customApiUrl`, `builtInOAuthClient`) and timeouts—never `accountName`,
+`folderId`, `folderName`, client JSON, or tokens.
+
+**Transfers, folders, sharing and deletion.** Authenticated API requests accept only
+`https://www.googleapis.com` (or a literal loopback HTTP fixture for offline tests), with
+`ManualRedirectPolicy` on credential-bearing requests. Selecting `"root"` (**My Drive (root)**)
+skips `GET /drive/v3/files/root` (which returns HTTP 404 under `drive.file`) and uploads with
+`parents: ["root"]`; subfolders are checked with `files.get` and rejected if trashed or missing.
+Shared Drives are excluded. Before private uploads (`UploadRequest::privateUpload`, or
+`shareByDefault: false` when unset) into a non-root folder, the worker lists that folder's
+permissions and refuses the upload with `gdrive_folder_shared` if any `anyone` or `domain`
+permission applies, or propagates the permission-listing error (such as `gdrive_share_failed` or a
+transport/auth error) if permissions cannot be verified. `checkName` paginates
+`files.list` via `nextPageToken` and returns a stable proposed `objectReference` (`name`,
+`folderId`, `accountId`) on `absent` matching `serializationKey`. Uploads up to 5 MiB use
+`uploadType=multipart` (treating HTTP 5xx after bytes are transmitted as `unknown` so retries
+reconcile); uploads over 5 MiB use `uploadType=resumable` in 256 KiB-aligned chunks with durable
+`uploadId` checkpointing, `308 Resume Incomplete` offset validation, `Content-Range: bytes */<total>`
+recovery probing (preserving the saved session URI on transient or auth probe errors and replacing it
+only on HTTP 404/410), and `DELETE` abort on cancellation. Files carry
+`appProperties.putgd_publication_id` and `appProperties.putgd_sha256`; `reconcile` exhausts
+`nextPageToken` (treating truncated listings or multiple matches as `unknown`), and `buildReceipt`
+validates returned `id`, `name`, `size`, `version`, `trashed`, `appProperties`, and `md5Checksum`,
+recording `headRevisionId` (fallback `md5Checksum` or `version`) as `concurrencyToken`.
+`liveFileMatchesReceipt` verifies `id`, `!trashed`, `appProperties.putgd_publication_id`, exact
+`size`, `md5Checksum`, and `headRevisionId` (ignoring `version` increments caused by Drive
+permission mutations). Public sharing runs through the two-step sharing pipeline
+(`POST /drive/v3/files/<id>/permissions` with `role: "reader"`, `type: "anyone"`, recording
+`permissionId` and `webViewLink`; `inspect` and `revoke` act on the recorded permission ID, with
+one recovery exception where `inspect` after an interrupted `create_intent` may adopt a single
+existing `anyone`/`reader` permission when no other public permission exists; neither reports
+`private` while any `anyone` permission remains active or while permission listing is incomplete,
+and `revoke` retains the recorded `permissionId` until post-delete permission listing confirms its
+absence).
+`remove` checkpoints `delete_intent` (`schemaVersion: 1`) durably, verifies
+`liveFileMatchesReceipt` (refusing with `changed` if modified externally), and sends
+`DELETE /drive/v3/files/<id>`, which permanently deletes the file bypassing trash. Google Drive has
+no atomic conditional delete, so a file modified in the race window between `GET` and `DELETE` can
+still be deleted (disclosed in `deletionEffect`, following SFTP's precedent). Under `drive.file`,
+HTTP 404 cannot distinguish deletion from lost access to an existing file, so `stat` and `remove`
+preserve `unknown` on 404 rather than claiming absence or removal. `testDestination` verifies
+folder access (and private-folder safety when `shareByDefault` is false), synthetic upload,
+optional share creation/verification/anonymous link reachability/checkpointed revocation when
+`shareByDefault` is on, checkpointed conditional cleanup with terminal `done` checkpoint compatible
+with `DestinationTestTrail`, and checkpointed resumable initiate+cancel probing, stripping
+upload-session query parameters and tokens before journaling.
+
+## Catbox and Litterbox
+
+`catbox` and `litterbox` are two provider IDs over one `CatboxProvider` class and one helper,
+`putgd-catbox-worker`, started fresh for each request ([catbox.md](../user/catbox.md)). They are
+public third-party hosts the user doesn't control, offered under **Public file hosts** after the
+user's own storage. The resident and Settings link only the Qt Core rules (`putgd_catbox_rules`);
+the worker is the only Catbox target with `Qt6::Network`. A provider runs at most 3 requests at a
+time per destination.
+
+**Settings.** `apiUrl` must be the service's own address (`https://catbox.moe/user/api.php`, or
+`https://litterbox.catbox.moe/resources/internals/api.php`), or a literal loopback HTTP fixture in
+tests. Catbox adds `useUserhash`, Litterbox adds `expiry` (`1h`, `12h`, `24h` or `72h`). Both have
+`connectTimeoutMs` and `requestTimeoutMs` ([configuration](configuration.md)).
+
+**Capabilities.** The host names each upload (`serverNamesObjects`), so `checkName` sends nothing
+and answers absent with a fresh nonce, and `stat` and `reconcile` answer unknown with
+`unsupported_capability`. `privateUploads` and `sharing` are false. `maximumObjectBytes` is 200 MB
+for Catbox and 1 GB for Litterbox, with `typeMaximumBytes` `gif` at 20 MB on Catbox, and both
+refuse `exe`, `scr`, `cpl`, `doc*` and `jar` ([per-file rules](#per-file-rules)). `upload` checks
+`fileProblem` before it starts the helper. `encryptUnavailable` and `pageUnavailable` say that the
+host serves HTML files as plain text, so neither encrypted links nor albums are offered.
+
+**Uploads.** One `multipart/form-data` POST with `reqtype=fileupload`, the file as
+`fileToUpload` (its name reduced to letters, digits, `.`, `-` and `_`; a long name is shortened
+in its stem and keeps its whole extension, which is what the host keeps and what was checked),
+the userhash for Catbox
+when the destination uses it, and `time` for Litterbox. The worker checks the staged file's size
+and SHA-256 before sending, never follows a redirect, keeps no cookies, uses HTTP/1.1 and a
+request body that can't be rewound, so Qt Network can't send an upload twice behind put.gd's back.
+A connection that never came up, or one that ended before the whole body was sent, is a failure:
+nothing was stored. A request sent with no complete reply, a redirect, a 408, 502 or 504, or a 5xx
+after the whole body is `catbox_outcome_unknown`. Any other 4xx or 5xx is a refusal and fails.
+A 2xx reply must be exactly one https link on the service's file host (`files.catbox.moe`,
+`litter.catbox.moe`) with one path segment: 1 to 64 ASCII letters or digits, then an optional
+extension of 1 to 16 ASCII letters or digits. It has no port, query, fragment or user info, and
+must not contain the userhash. Any other 2xx reply is `catbox_response_unusable` and leaves the
+upload unknown, with nothing recorded as a link. Reply text quoted in a message is one short
+printable line, with the userhash replaced. The receipt records the link, the nonce, the SHA-256 and size, and whether a
+userhash was used (Catbox). For Litterbox it also records `expiry`, `linkExpiresAt` and
+`linkRenewable: false`. `linkExpiresAt` is measured from when the successful reply arrived:
+Litterbox stored the file before it answered, so the file is gone by then at the latest. History
+treats it as the link's expiry. It shows the time, and once it has passed it stops offering the
+link and offers no refresh, because the host deleted the file.
+
+**Deletion.** `receiptCapabilities` decides from the receipt, not today's settings: only a Catbox
+upload made with a userhash can be deleted, so adding a userhash later doesn't make earlier
+anonymous uploads deletable. Its `removeUnavailable` says why otherwise, with the expiry time for
+Litterbox. A deletion checkpoints `delete_intent`, then sends `reqtype=deletefiles` with the
+userhash and the stored file's name taken from the link. No reply, a redirect, or a 5xx after the
+whole request is unknown; a 401, 403 or 412 asks the user to check the userhash. A deletion
+counts only when the whole 2xx reply, trimmed and ignoring case, is exactly `Files successfully
+deleted.` and wasn't longer than put.gd keeps (64 KB). Any other 2xx reply leaves the deletion
+unknown (`catbox_outcome_unknown`).
+
+**Test connection.** It uploads nothing, because an anonymous Catbox test file could never be
+deleted. The worker sends a GET to the service's site and reports `reachable`, `httpStatus` and
+`uploaded: false`, with `userhash` `anonymous`, `format_ok` or `missing` for Catbox, and `expiry`
+for Litterbox. A missing userhash fails it with `credential_setup_required`. The resident writes
+the test's result and error to a journal file under `destination-tests/` in its data folder.
+
+**Secrets.** Catbox keeps one optional named value, `userhash`, in `CredentialStore`
+([credentials](credentials.md)). It reaches the worker only in the request line on standard input,
+never in argv or the environment, and the worker overwrites it before it exits. A destination with
+`useUserhash` on never uploads anonymously: while the userhash is locked or missing, the name
+check and the upload fail with `credential_setup_required`. Litterbox keeps no credentials.

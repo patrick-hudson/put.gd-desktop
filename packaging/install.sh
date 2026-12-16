@@ -213,7 +213,7 @@ HELP
                     die 'Omarchy needs a terminal for its system update. Run omarchy update, then rerun this installer in a terminal.'
                 fi
                 note "Omarchy detected: the installer will run Omarchy's system update before installing put.gd."
-                printf 'Run the Omarchy system update now? [y/N] ' > /dev/tty
+                printf '%s ' 'Run the Omarchy system update now? [y/N]' > /dev/tty
                 IFS= read -r answer < /dev/tty || die 'Omarchy system update cancelled; nothing installed'
                 case "$answer" in y|Y|yes|YES) ;; *) die 'Omarchy system update declined; nothing installed' ;; esac
                 # Our explicit confirmation precedes -y so a declined native prompt
@@ -305,20 +305,21 @@ HELP
             command -v "$manager" >/dev/null 2>&1 || die "Missing $manager; use --appimage"
             note "Using sudo only for $manager install; sudo and $manager may ask for confirmation on your terminal."
             if [ "$manager" = dnf ]; then
-                # Fixed local commands only; the verified basename is a positional argument.
+                # Fixed local commands only; the verified basename and the two catalog lines are
+                # positional arguments, so the lines' words never sit inside this single-quoted script.
                 (cd "$work" && sudo sh -c '
                     set -eu
                     dnf install "$1"
                     if rpm -q noopenh264 >/dev/null 2>&1 || ! rpm -q openh264 gstreamer1-plugin-openh264 >/dev/null 2>&1; then
                         if LC_ALL=C dnf -q repolist --enabled | awk '\''$1 == "fedora-cisco-openh264" { found=1 } END { exit !found }'\''; then
-                            printf "%s\n" "put.gd: Installing Cisco OpenH264 for recording; replacing the Fedora placeholder if present."
+                            printf "%s\n" "$2"
                             dnf install -y openh264 gstreamer1-plugin-openh264
                         else
-                            printf "%s\n" "put.gd: Recording needs Cisco OpenH264; fedora-cisco-openh264 is disabled or unavailable. Run:"
+                            printf "%s\n" "$3"
                             printf "%s\n" "sudo dnf config-manager setopt fedora-cisco-openh264.enabled=1" "sudo dnf install -y openh264 gstreamer1-plugin-openh264"
                         fi
                     fi
-                ' sh "./$filename") < /dev/tty
+                ' sh "./$filename" 'put.gd: Installing Cisco OpenH264 for recording; replacing the Fedora placeholder if present.' 'put.gd: Recording needs Cisco OpenH264; fedora-cisco-openh264 is disabled or unavailable. Run:') < /dev/tty
             else
                 (cd "$work" && sudo "$manager" install "./$filename") < /dev/tty
             fi \

@@ -384,6 +384,29 @@ private slots:
   QCOMPARE(summary["destination"].toObject(),(QJsonObject{{"provider","s3"}}));
   const auto kinds=summary["sensitiveTextCheck"].toObject()["kinds"].toObject();
   QCOMPARE(kinds["phone"].toString(),QString("warn"));QCOMPARE(kinds["card"].toString(),QString("redact"));QCOMPARE(kinds["email"].toString(),QString("off"));
+  // Sol S9: FalseAlarmReports::compose preserves "paddle" engine name through allowlist
+  // and maps unknown names safely to "tesseract".
+  {
+   QJsonObject paddleHelper{
+    {"reportedFrom","prompt"},
+    {"image",QJsonObject{{"width",10},{"height",10}}},
+    {"check",QJsonObject{}},
+    {"recognition",QJsonObject{{"engine",QJsonObject{{"name","paddle"},{"version","PaddleOCR/ORT 1.21.0"},{"scale",1.0},{"bands",1},{"banded",false}}},{"languagesUsed",QJsonArray{"eng"}},{"languagesSkipped",QJsonArray{}}}},
+    {"findings",QJsonArray{}},{"words",QJsonObject{{"list",QJsonArray{}}}},{"codes",QJsonArray{}},
+   };
+   Error err;
+   const auto paddleReport=FalseAlarmReports::compose(paddleHelper,{},err);
+   QVERIFY2(!err,qPrintable(err.message));
+   QCOMPARE(paddleReport["recognition"].toObject()["engine"].toObject()["name"].toString(),QStringLiteral("paddle"));
+   auto unknownHelper=paddleHelper;
+   auto rec=unknownHelper["recognition"].toObject();
+   auto eng=rec["engine"].toObject();
+   eng["name"]="untrusted-engine";
+   rec["engine"]=eng;unknownHelper["recognition"]=rec;
+   const auto fallbackReport=FalseAlarmReports::compose(unknownHelper,{},err);
+   QVERIFY2(!err,qPrintable(err.message));
+   QCOMPARE(fallbackReport["recognition"].toObject()["engine"].toObject()["name"].toString(),QStringLiteral("tesseract"));
+  }
  }
  void requestsAreValidated() {
   BundleRequest request;QVERIFY(!DiagnosticsBundles::parse({},request));QCOMPARE(request.sinceMs,7LL*86400000);

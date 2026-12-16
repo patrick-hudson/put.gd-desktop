@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QUrl>
 #include <QTemporaryDir>
 #include <QApplication>
 #include <QJsonDocument>
@@ -44,7 +45,7 @@ int main(int argc, char **argv) {
     const QList<QAction *> actions=menu->menuActions(types, QStringLiteral("file:///tmp"), uris);
     QStringList texts;for(auto *action : actions) texts << action->text();
     const QString text=actions.isEmpty() ? QStringLiteral("0 actions") : texts.join(QStringLiteral(" | "));
-    if(activate > 0 && types == Peony::MenuPluginInterface::DirectoryView && actions.size() == 2) actions[activate - 1]->trigger();
+    if(activate > 0 && types == Peony::MenuPluginInterface::DirectoryView && actions.size() == 2 && uris == selection) actions[activate - 1]->trigger();
     qDeleteAll(actions);
     return text;
   };
@@ -59,9 +60,24 @@ int main(int argc, char **argv) {
   file.close();
   if(const QString text=offered(Peony::MenuPluginInterface::DirectoryView, selection); text != QStringLiteral("Upload with put.gd")) return fail(QStringLiteral("with the marker offered ") + text);
   if(!QFile::remove(marker)) return fail(QStringLiteral("cannot remove ") + marker);
+  // An image host's marker: Upload with put.gd only for a selection of the types it lists.
+  const QString images=dataHome.filePath(QStringLiteral(PUTGD_FM_IMAGES_ONLY));
+  QFile list(images);
+  if(!list.open(QIODevice::WriteOnly) || list.write("png\njp*\n") != 8) return fail(QStringLiteral("cannot write ") + images);
+  list.close();
+  if(const QString text=offered(Peony::MenuPluginInterface::DirectoryView, selection); text != QStringLiteral("Upload encrypted with put.gd")) return fail(QStringLiteral("other files with the images-only marker offered ") + text);
+  if(const QString text=offered(Peony::MenuPluginInterface::DirectoryView, {QStringLiteral("file:///tmp/a.PNG"), QStringLiteral("file:///tmp/b%20c.jpeg")}); text != QStringLiteral("Upload with put.gd | Upload encrypted with put.gd"))
+    return fail(QStringLiteral("images with the images-only marker offered ") + text);
+  // A local folder passes the images-only marker: the resident checks the files inside it (CodeRabbit).
+  const QString album=dataHome.filePath(QStringLiteral("pictures-folder"));
+  if(!QDir().mkpath(album)) return fail(QStringLiteral("cannot make ") + album);
+  if(const QString text=offered(Peony::MenuPluginInterface::DirectoryView, {QUrl::fromLocalFile(album).toString()}); text != QStringLiteral("Upload with put.gd | Upload encrypted with put.gd"))
+    return fail(QStringLiteral("a folder with the images-only marker offered ") + text);
+  if(!QDir().rmdir(album)) return fail(QStringLiteral("cannot remove ") + album);
+  if(!QFile::remove(images)) return fail(QStringLiteral("cannot remove ") + images);
   QJsonObject result{{QStringLiteral("iid"), metadata.value(QStringLiteral("IID"))}, {QStringLiteral("version"), QStringLiteral("3.2.2")},
                      {QStringLiteral("name"), menu->name()}, {QStringLiteral("qt"), QStringLiteral(QT_VERSION_STR)},
-                     {QStringLiteral("hidesEncrypted"), true}, {QStringLiteral("activated"), activate == 1 ? QJsonValue(QStringLiteral("plain")) : activate == 2 ? QJsonValue(QStringLiteral("encrypted")) : QJsonValue()}};
+                     {QStringLiteral("hidesEncrypted"), true}, {QStringLiteral("imagesOnly"), true}, {QStringLiteral("activated"), activate == 1 ? QJsonValue(QStringLiteral("plain")) : activate == 2 ? QJsonValue(QStringLiteral("encrypted")) : QJsonValue()}};
   std::printf("%s\n", QJsonDocument(result).toJson(QJsonDocument::Compact).constData());
   return 0;
 }

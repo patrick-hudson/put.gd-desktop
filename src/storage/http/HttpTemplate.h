@@ -44,8 +44,9 @@ struct RequestValues {
     const QHash<QString, QString>* secrets = nullptr;
     bool sampleSecrets = false;
 };
-// Renders a request value. `problem` is set when it needs {input} and none is available.
-QString renderRequest(const QString& text, const RequestValues&, QString* problem = nullptr);
+// Renders a request value. `problem` is set when it needs {input} and none is available, and then
+// `textOnly` too (code reads that, never the problem's words).
+QString renderRequest(const QString& text, const RequestValues&, QString* problem = nullptr, bool* textOnly = nullptr);
 
 struct ResponseValues {
     QString body;                                       // decoded reply text, bounded by the caller

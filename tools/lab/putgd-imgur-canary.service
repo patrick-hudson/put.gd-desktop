@@ -1,0 +1,13 @@
+[Unit]
+Description=Daily Imgur canary: one anonymous upload, link check and delete
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/nd
+ExecStart=/usr/bin/python3 %h/nd/tools/lab/imgur_canary.py
+Nice=10
+UMask=0077
+TimeoutStartSec=30min
+KillMode=mixed

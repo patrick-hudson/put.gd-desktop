@@ -32,7 +32,8 @@ class HyprlandIpc;
 // - Every configreloaded event (Omarchy reloads on theme and settings changes)
 //   drops runtime binds; they are re-applied.
 // - j/binds is the truth: only binds that read back are reported bound. put.gd's
-//   are the ones whose description starts with "put.gd: ".
+//   are the ones whose description starts with "put.gd: ", and each one's action is
+//   found from a frozen table of descriptions (ownAction), never from visible labels.
 class HyprlandShortcuts final:public ShortcutBackend {
  Q_OBJECT
 public:
@@ -45,6 +46,7 @@ public:
  QString name() const override {return QStringLiteral("hyprland-ipc");}
  bool available() const override;
  void bind(const QHash<QString,QString>& desired) override;
+ void rebind() override;
  QJsonObject status() const override;
  void setPaused(bool paused,std::function<void(Error)> reply) override;
  // Blocking: the event loop no longer runs when the resident quits.
@@ -68,6 +70,8 @@ public:
  static QString portable(const Chord&);
  static QString description(const QString& action);
  static bool ownDescription(const QString& description);
+ // The action of one of put.gd's binds, from its frozen description; empty for any other bind.
+ static QString ownAction(const QString& description);
  static QString globalId(const QString& action) {return QStringLiteral("putgd:")+action;}
  static QString bindScript(const QString& action,const Chord&);
  static QString unbindScript(const Chord&);

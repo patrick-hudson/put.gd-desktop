@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-M13GTzvjhVBF0atSAni6Een/wuUbpWsyPfi35J+rjH8='; style-src 'sha256-Ez1mXbEqMGUv47Dub0s9HOtAMQGUazHxRIjKyVssHYk='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>put.gd</title>
+<style>
+:root{color-scheme:dark light;--bg:#1d1e20;--fg:#e8e6e1;--dim:#a19f99;--line:#3a3b3e;--accent:#e0b44a;--bad:#ff8a7a}
+@media (prefers-color-scheme:light){:root{--bg:#f6f5f2;--fg:#222326;--dim:#5f5e5a;--line:#d6d4cf;--accent:#8a6410;--bad:#b3261e}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:960px;margin:0 auto;padding:16px}
+body.page h1{font-size:20px}
+@media (max-width:600px){main{padding:16px 12px}}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:16px}
+h1{font-size:16px;margin:0;font-weight:600;overflow-wrap:anywhere}
+#size{color:var(--dim);font-size:13px}
+#status{color:var(--dim);margin:24px 0}
+#status.bad{color:var(--bad)}
+form{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0;max-width:480px}
+input{flex:1 1 220px;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--fg);font:inherit}
+/* One focus ring on the field: its own border turns accent, with no outline around it. */
+input:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+button,a.button{padding:8px 14px;border:1px solid var(--accent);border-radius:6px;background:transparent;color:var(--accent);font:inherit;cursor:pointer;text-decoration:none}
+button:hover,a.button:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+button:active,a.button:active{background:color-mix(in srgb,var(--accent) 20%,transparent)}
+button:disabled{border-color:var(--line);color:var(--dim);cursor:default;background:transparent}
+input::placeholder{color:var(--dim);opacity:1}
+#view{display:flex;justify-content:center}
+#view img{max-width:100%;max-height:80vh;cursor:zoom-in;image-rendering:auto}
+#view.actual{overflow:auto;justify-content:flex-start}
+#view.actual img{max-width:none;max-height:none;cursor:zoom-out}
+#view video,#view audio{max-width:100%;max-height:80vh}
+#view pre{width:100%;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:13px/1.5 ui-monospace,monospace}
+noscript h2{font-size:15px;margin:24px 0 4px}
+#items{list-style:none;margin:0;padding:0}
+#items>li{margin:0 0 32px}
+@media (max-width:519.98px){#items>li{margin-bottom:24px}}
+/* In reading order: on wide screens number, caption and Download on the header row, then the item and its size
+   toggle; on phones Download goes under the item, beside the size toggle (the script moves it, so the reading order
+   stays the visual one). */
+figure{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px}
+.num{flex:none;font-weight:600;color:var(--accent)}
+figcaption{flex:1 1 0;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.body{flex:0 0 100%;min-width:0}
+a.dl{margin-left:auto;max-width:50%;color:var(--dim);font-size:13px;text-underline-offset:2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+a.dl:hover{color:var(--accent)}
+@media (max-width:519.98px){a.dl{max-width:100%}}
+/* A 36 px tall target on phones and touch screens; a line box, not flex, so a long name still ends in "…". */
+@media (max-width:519.98px),(pointer:coarse){a.dl,button.zl{display:inline-block;line-height:36px}}
+.scroll{display:flex;justify-content:flex-start}
+.pic img{display:block;max-width:100%;max-height:80vh;height:auto;outline:1px solid var(--line);outline-offset:-1px}
+/* Before its bytes arrive an image keeps its own box (its size read from the PNG header), so the page doesn't jump. */
+.pic img:not([src]):not([width]){display:none}
+.pic img:not([src])[width]{background:color-mix(in srgb,var(--line) 40%,transparent)}
+@media (pointer:coarse){.zoomable .pic img{touch-action:manipulation}}
+.zoomable .pic img{cursor:zoom-in}
+.zoomable .actual img{cursor:zoom-out;flex:0 0 auto}
+button.zl{border:0;padding:0;background:none;color:var(--dim);font-size:13px;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+button.zl:hover{color:var(--accent)}
+.actual .scroll{overflow-x:auto;justify-content:flex-start}
+.actual .pic img,.actual.pic img{max-width:none;max-height:none}
+.body video,.body audio{display:block;max-width:100%;max-height:80vh}
+.body pre{max-height:60vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:6px;font:13px/1.5 ui-monospace,monospace}
+.card{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:12px}
+.card .cardname{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.card .cardsize,.note{color:var(--dim)}
+.note{margin:0 0 8px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+footer{color:var(--dim);font-size:12px;margin-top:24px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><h1 id="name">put.gd</h1><span id="size"></span><a id="save" class="button" hidden>Download</a><button id="savefile" type="button" hidden>Save to file</button></header>
+<noscript><h2>This page needs JavaScript</h2><p>Turn on JavaScript for this page, then reload it.</p></noscript>
+<p id="status" aria-live="polite">This page didn't load completely. Ask the sender for the link again.</p>
+<form id="ask" hidden><input id="pass" type="password" autocomplete="off" aria-label="Passphrase" placeholder="Passphrase"><button>Open</button></form>
+<div id="view"></div>
+<ol id="items" role="list" hidden></ol>
+<footer id="foot"></footer>
+</main>
+<!--putgd-sealed-->
+<script>
+"use strict";
+document.getElementById("status").textContent="Opening…";
+(()=>{
+const $=id=>document.getElementById(id),te=new TextEncoder(),S=crypto.subtle,HB=96,TAG=16;
+// The format's limits: a page holds at most 64 MiB of file, a data file at most 2 GiB.
+const INLINE_MAX=67120000,SPLIT_MAX=2147525000,FILE_MAX=2147483648;
+// A page (#2179): a bundle of items, encrypted or in the plain form. Its whole bundle fits 64 MiB.
+const PAGE="application/vnd.putgd.page",PAGE_MAX=67108864,MANIFEST_MAX=262144;
+const foot=t=>{$("foot").textContent=t};
+const say=(text,bad)=>{const s=$("status");s.textContent=text;s.className=bad?"bad":"";s.hidden=false};
+const fail=e=>say(e&&e.user?e.message:"This link is incomplete or damaged.",true);
+const err=m=>{const e=new Error(m);e.user=true;return e};
+const PNG=[137,80,78,71,13,10,26,10];
+const be32=(b,o)=>((b[o]<<24)>>>0)+(b[o+1]<<16)+(b[o+2]<<8)+b[o+3];
+// KB, MB and GB at 1024, as the app shows sizes; never a byte count.
+// Sizes as the app shows them: KB below 1 MB (one decimal below 10 KB), then MB or GB to two decimals at most.
+// Rounding that reaches the next unit carries into it: just under 1 MB reads 1 MB, not 1024 KB.
+const units=n=>{if(n<=0)return"0 KB";if(n<=102)return"<0.1 KB";if(n<1048576&&Math.round(n/1024)<1024)return(n/1024).toFixed(n<10240?1:0)+" KB";
+ let g=n>=1073741824,u=g?1073741824:1048576,w=Math.floor(n/u),h=Math.floor(((n%u)*100+u/2)/u);if(h===100){w++;h=0}if(!g&&w>=1024){g=true;w=1;h=0}
+ return w+(h?"."+String(h).padStart(2,"0").replace(/0+$/,""):"")+(g?" GB":" MB")};
+// A long file name cut in the middle, keeping its start and extension.
+const middle=(s,n)=>{if(s.length<=n)return s;const dot=s.lastIndexOf("."),tail=Math.min(dot>0?s.length-dot+6:8,Math.floor(n/2));return s.slice(0,n-tail-1)+"\u2026"+s.slice(-tail)};
+const cat=(a,b)=>{const c=new Uint8Array(a.length+b.length);c.set(a);c.set(b,a.length);return c};
+const pos=(i,last)=>{const p=new Uint8Array(5);new DataView(p.buffer).setUint32(0,i);p[4]=last?1:0;return p};
+const hkdf=async(ikm,salt,info)=>new Uint8Array(await S.deriveBits({name:"HKDF",hash:"SHA-256",salt,info:te.encode(info)},await S.importKey("raw",ikm,"HKDF",false,["deriveBits"]),256));
+const keyText=location.hash.slice(1);
+function linkKey(){
+ if(!/^v1\.[A-Za-z0-9_-]{43}$/.test(keyText))throw err("This link is missing its key. Ask for the full link, including everything after #.");
+ const b=atob(keyText.slice(3).replace(/-/g,"+").replace(/_/g,"/")+"=");
+ // Only the canonical form is a key: the last character's 4 unused bits are zero.
+ if(btoa(b).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")!==keyText.slice(3))throw err("This link is missing its key. Ask for the full link, including everything after #.");
+ return Uint8Array.from(b,c=>c.charCodeAt(0));
+}
+function header(h){
+ const m="PGDSEAL1";for(let i=0;i<8;i++)if(h[i]!==m.charCodeAt(i))throw err("This isn't an encrypted link.");
+ if(h[8]!==1)throw err("This encrypted link needs a newer viewer.");
+ if(h[9]>1||h[10]||h[11]||be32(h,12)!==1048576)throw 0;
+ const it=be32(h,16),pass=h[9]===1;
+ // Version 1 fixes the passphrase cost at 600,000 iterations.
+ if(pass?it!==600000:it!==0)throw 0;
+ for(let i=59;i<64;i++)if(h[i])throw 0;
+ return {bytes:h.slice(0,HB),pass,it,salt:h.slice(20,52),prefix:h.slice(52,59),chunk:1048576};
+}
+async function checkKey(hd,k){
+ const ck=await S.importKey("raw",await hkdf(k,hd.salt,"put.gd sealed v1 check"),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+ if(!await S.verify("HMAC",ck,hd.bytes.slice(64,96),hd.bytes.slice(0,64)))throw 0;
+}
+function ask(note){
+ return new Promise(done=>{const f=$("ask"),p=$("pass");f.hidden=false;say(note||"Enter the passphrase from the sender.",!!note);p.focus();
+  f.onsubmit=e=>{e.preventDefault();if(!p.value){p.focus();return}f.hidden=true;const v=p.value;p.value="";done(v)}});
+}
+async function fileKey(hd,k,pass){
+ let ikm=k;
+ if(hd.pass){say("Checking the passphrase…");
+  const pk=await S.importKey("raw",te.encode(pass.normalize("NFC")),"PBKDF2",false,["deriveBits"]);
+  ikm=cat(k,new Uint8Array(await S.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:hd.salt,iterations:hd.it},pk,256)))}
+ return S.importKey("raw",await hkdf(ikm,hd.salt,"put.gd sealed v1 payload"),"AES-GCM",false,["decrypt"]);
+}
+function decryptor(hd,key){
+ let index=0,metaLen=-1,meta=null,buf=new Uint8Array(0),got=0;const parts=[];
+ return {parts,get meta(){return meta},got:()=>got,
+  async chunk(c,last){
+   const p=pos(index,last);let plain;
+   try{plain=new Uint8Array(await S.decrypt({name:"AES-GCM",iv:cat(hd.prefix,p),additionalData:cat(hd.bytes,p),tagLength:128},key,c))}
+   catch(e){throw index===0&&hd.pass?err("That passphrase doesn't open this link."):0}
+   index++;
+   if(!meta){buf=cat(buf,plain);if(metaLen<0&&buf.length>=4){metaLen=be32(buf,0);if(metaLen>4096)throw 0}
+    if(metaLen<0||buf.length<4+metaLen){if(last)throw 0;return}
+    meta=readMeta(buf.subarray(4,4+metaLen));
+    plain=buf.subarray(4+metaLen);buf=null;show(meta)}
+   if(plain.length){parts.push(plain);got+=plain.length}
+   if(last&&got!==meta.size)throw 0;
+  }};
+}
+function readMeta(b){
+ const meta=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(b));
+ if(typeof meta.name!=="string"||typeof meta.type!=="string"||!Number.isInteger(meta.size)||meta.size<0||meta.size>FILE_MAX)throw 0;
+ return meta;
+}
+// A page's header size waits for its manifest.
+function show(meta){
+ $("name").textContent=meta.name||"put.gd";$("size").textContent=meta.type===PAGE?"":units(meta.size);document.title=meta.name||"put.gd";
+}
+const IMG=["image/png","image/jpeg","image/gif","image/webp","image/avif","image/bmp","image/svg+xml"];
+const VID=["video/mp4","video/webm","video/ogg","video/quicktime"],AUD=["audio/mpeg","audio/ogg","audio/wav","audio/webm","audio/mp4","audio/flac"];
+// Chrome can't read back a large file a page puts together (from about 256 MB): check first.
+const readable=async b=>{try{for(const at of b.size?[0,Math.floor(b.size/2),b.size-1]:[])await b.slice(at,at+1).arrayBuffer();return true}catch(e){return false}};
+function large(d,name){
+ document.documentElement.dataset.state="open";
+ if(typeof window.showSaveFilePicker!=="function")return say("This file is too large for this browser. Open the link in Firefox, or use putgd-cli open.");
+ say("This file is too large for this browser to show. Select Save to file to save it.");
+ const b=$("savefile");b.hidden=false;
+ // The decrypted file is written straight into the file the person picks; nothing else keeps it.
+ b.onclick=async()=>{let w=null;if(b.disabled)return;b.disabled=true;
+  try{const h=await window.showSaveFilePicker({suggestedName:name});w=await h.createWritable();
+   say("Saving…");for(const p of d.parts)await w.write(p);await w.close();say("Saved.")}
+  catch(e){if(w)try{await w.abort()}catch(x){}
+   if(!w&&e&&e.name==="AbortError")return;say("Couldn't save the file. Select Save to file to try again.",true)}
+  finally{b.disabled=false}};
+}
+async function render(d){
+ const meta=d.meta,type=String(meta.type).toLowerCase().split(";")[0].trim();
+ if(meta.type===PAGE)return page(d);
+ const shown=IMG.includes(type)||VID.includes(type)||AUD.includes(type);
+ const name=(meta.name||"encrypted-file").replace(/[\/\\\u0000-\u001f\u007f]/g,"_").slice(0,200)||"encrypted-file";
+ // Anything that isn't shown downloads as plain bytes: HTML and the like never render as a page.
+ const blob=new Blob(d.parts,{type:shown?type:"application/octet-stream"});
+ if(!await readable(blob))return large(d,name);
+ const url=URL.createObjectURL(blob),v=$("view");
+ const a=$("save");a.href=url;a.download=name;a.hidden=false;
+ $("status").hidden=true;
+ if(IMG.includes(type)){const i=new Image();i.alt=meta.name;i.src=url;i.onclick=()=>v.classList.toggle("actual");i.onerror=()=>say("This browser can't show this image. Select Download to save it.");v.append(i)}
+ else if(VID.includes(type)||AUD.includes(type)){const m=document.createElement(VID.includes(type)?"video":"audio");m.controls=true;m.src=url;m.onerror=()=>say("This browser can't play this file. Select Download to save it.");v.append(m)}
+ else if(type==="text/plain"&&meta.size<=4194304){blob.text().then(t=>{const p=document.createElement("pre");p.textContent=t;v.append(p)})}
+ else say("Select Download to save this file.");
+ document.documentElement.dataset.state="open";
+}
+const damaged=()=>err("This page is damaged.");
+const has=(o,k)=>!!o&&typeof o==="object"&&!Array.isArray(o)&&Object.keys(o).length===k.length&&k.every(x=>Object.prototype.hasOwnProperty.call(o,x));
+// `n` bytes at `at` of the decrypted parts, copied (only the manifest is read this way).
+function take(parts,at,n){
+ const out=new Uint8Array(n);let o=0,pos=0;
+ for(const p of parts){if(o>=n)break;const end=pos+p.length;if(end>at+o){const s=at+o-pos,c=Math.min(p.length-s,n-o);out.set(p.subarray(s,s+c),o);o+=c}pos=end}
+ if(o<n)throw damaged();return out;
+}
+// The parts covering one item's bytes, as views: no second copy.
+function range(parts,at,n){
+ const out=[];let pos=0;
+ for(const p of parts){const end=pos+p.length;if(end>at&&pos<at+n){const s=Math.max(0,at-pos),e=Math.min(p.length,at+n-pos);out.push(p.subarray(s,e))}pos=end}
+ return out;
+}
+// The manifest's rules; any break, or sizes that don't fill the bundle exactly, opens nothing.
+function manifest(m,room){
+ if(!has(m,["v","title","items"])||m.v!==1||typeof m.title!=="string"||m.title.length>120||/[\u0000-\u001f\u007f]/.test(m.title)
+  ||!Array.isArray(m.items)||m.items.length<1||m.items.length>50)throw damaged();
+ let sum=0;
+ for(const it of m.items){
+  if(!has(it,["name","type","size","caption"])||typeof it.name!=="string"||!it.name.length||it.name.length>200||/[\/\\\u0000-\u001f\u007f]/.test(it.name)
+   ||typeof it.type!=="string"||it.type.length>255||!Number.isInteger(it.size)||it.size<0||it.size>PAGE_MAX
+   ||typeof it.caption!=="string"||it.caption.length>1000)throw damaged();
+  sum+=it.size}
+ if(sum!==room)throw damaged();
+ return m;
+}
+// Keys in order, compact, UTF-8, no lone surrogates: the encoding put.gd writes (encodePageManifest).
+const lone=/[\ud800-\udbff](?![\udc00-\udfff])|(?:[^\ud800-\udbff]|^)[\udc00-\udfff]/;
+function canonical(m,raw){
+ const texts=[m.title];for(const it of m.items)texts.push(it.name,it.type,it.caption);
+ if(texts.some(t=>lone.test(t)))return false;
+ const c=te.encode(JSON.stringify({v:1,title:m.title,items:m.items.map(it=>({name:it.name,type:it.type,size:it.size,caption:it.caption}))}));
+ if(c.length!==raw.length)return false;
+ for(let i=0;i<c.length;i++)if(c[i]!==raw[i])return false;
+ return true;
+}
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
+const note=(body,text)=>body.prepend(el("p","note",text));
+// Each item's own Save to file, writing its byte range straight into the file the person picks.
+function unreadable(body,parts,at,size,name){
+ if(typeof window.showSaveFilePicker!=="function")return note(body,"This browser can't show this item. Open the link in Firefox, or use putgd-cli open.");
+ const b=el("button","savefile","Save to file");b.type="button";body.append(b);
+ note(body,"This browser can't show this item. Select Save to file to save it.");const msg=body.firstChild;
+ b.onclick=async()=>{let w=null;if(b.disabled)return;b.disabled=true;
+  try{const h=await window.showSaveFilePicker({suggestedName:name});w=await h.createWritable();
+   msg.textContent="Saving…";for(const p of range(parts,at,size))await w.write(p);await w.close();msg.textContent="Saved."}
+  catch(e){if(w)try{await w.abort()}catch(x){}
+   if(!w&&e&&e.name==="AbortError")return;msg.textContent="Couldn't save this item. Select Save to file to try again."}
+  finally{b.disabled=false}};
+}
+const pics=[],dls=[];
+// Download's place and length follow the screen: the header row with a longer name on wide screens, under the item
+// with a shorter one on phones.
+const phone=matchMedia("(max-width:519.98px)");
+function placeDownload(d){d.a.textContent="Download "+middle(d.name,phone.matches?22:48);
+ if(phone.matches)d.fig.append(d.a);else d.fig.insertBefore(d.a,d.body)}
+phone.addEventListener("change",()=>dls.forEach(placeDownload));
+// An image larger than the column (or 80% of the screen's height) switches between fit and actual size: the
+// picture itself on a click, and the words under it for keyboards and screen readers. The image stays an image
+// with its own alt text. One that fits is a plain image. Checked again when the column changes.
+function fit(r){
+ const img=r.img;if(!img.naturalWidth||!img.isConnected)return;
+ const big=img.naturalWidth>r.scroll.clientWidth||img.naturalHeight>innerHeight*0.8;
+ if(big&&!r.zoom){
+  const l=el("button","zl");l.type="button";
+  const label=()=>{const t=r.body.classList.contains("actual")?"Fit image":"View actual size";l.textContent=t;l.setAttribute("aria-label",t+", item "+r.n)};
+  // At actual size the scroll area takes keyboard focus, named, so arrow keys can pan a wide picture.
+  const pan=on=>{if(on){r.scroll.tabIndex=0;r.scroll.setAttribute("role","region");r.scroll.setAttribute("aria-label","Item "+r.n+" at actual size")}else{r.scroll.removeAttribute("tabindex");r.scroll.removeAttribute("role");r.scroll.removeAttribute("aria-label")}};
+  const toggle=()=>{pan(r.body.classList.toggle("actual"));label()};img.onclick=toggle;l.onclick=toggle;
+  // In reading order: right after the picture (Download is on the header row, or after this on phones).
+  r.body.after(l);r.fig.classList.add("zoomable");r.zoom=true;r.label=l;r.pan=pan;label();
+ }else if(!big&&r.zoom){r.body.classList.remove("actual");r.pan(false);r.label.remove();img.onclick=null;r.fig.classList.remove("zoomable");r.zoom=false;r.label=null}
+}
+let refit=0;
+addEventListener("resize",()=>{cancelAnimationFrame(refit);refit=requestAnimationFrame(()=>pics.forEach(fit))});
+// Images, media and text get their bytes as they come near the screen, or at once when their
+// Download is focused or selected.
+const NEAR=800,closeBy=e=>{const r=e.getBoundingClientRect();return r.top<innerHeight+NEAR&&r.bottom>-NEAR};
+const near=typeof IntersectionObserver==="function"?new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){near.unobserve(e.target);e.target.wake()}},{rootMargin:NEAR+"px 0px"}):null;
+// Builds one item with no pause, so a reader that renders the page once sees what is on its first
+// screen; nothing here waits for a blob read. Its read-back check runs once it is on the page; the promise settles then.
+function item(all,parts,at,it,i){
+ const type=it.type.toLowerCase().split(";")[0].trim(),size=it.size;
+ const kind=IMG.includes(type)?"img":VID.includes(type)?"video":AUD.includes(type)?"audio":type==="text/plain"&&size<=4194304?"text":"file";
+ const name=it.name.replace(/[\/\\\u0000-\u001f\u007f]/g,"_").slice(0,200)||"file";
+ // Anything that isn't shown downloads as plain bytes: HTML and the like never render as a page.
+ const blob=all.slice(at,at+size,kind==="img"||kind==="video"||kind==="audio"?type:"application/octet-stream");
+ const li=el("li"),fig=el("figure"),body=el("div","body");
+ fig.append(el("span","num",(i+1)+"."));
+ if(it.caption)fig.append(el("figcaption","",it.caption));
+ fig.append(body);li.append(fig);$("items").append(li);
+ let url="",woke=false,wake=()=>{},media=null,retracted=false;
+ const link=()=>url||(url=URL.createObjectURL(blob));
+ // One the browser can't read back (checked below) comes off the page and gets Save to file instead.
+ const retract=()=>{retracted=woke=true;wake=()=>{};if(near)near.unobserve(li);
+  if(media){media.onload=media.onerror=null;media.removeAttribute("src");if(media instanceof HTMLMediaElement)media.load()}
+  if(url){URL.revokeObjectURL(url);url=""}
+  for(const x of [...fig.children])if(x!==body&&!x.matches(".num,figcaption"))x.remove();
+  const d=dls.findIndex(x=>x.fig===fig);if(d>=0)dls.splice(d,1);
+  const r=pics.findIndex(x=>x.fig===fig);if(r>=0)pics.splice(r,1);
+  fig.classList.remove("zoomable");body.className="body";body.textContent="";unreadable(body,parts,at,size,name)};
+ const checked=()=>readable(blob).then(ok=>{if(!ok)retract()});
+ const download=(cls,text,label)=>{const a=el("a",cls,text);a.href=link();a.download=name;a.title=label||text;if(label)a.setAttribute("aria-label",label);
+  const now=()=>li.wake();a.addEventListener("focus",now);a.addEventListener("pointerdown",now);a.addEventListener("click",now);return a};
+ li.wake=()=>{if(woke)return;woke=true;if(near)near.unobserve(li);wake()};
+ if(kind==="file"){
+  const card=el("div","card");card.append(el("span","cardname",it.name),el("span","cardsize",units(size)),download("button","Download","Download "+it.name));body.append(card);return checked();
+ }
+ // A long name keeps its extension: cut in the middle (shorter on phones), in full in the tooltip and accessible name.
+ // On wide screens it sits on the header row; on phones the script moves it under the item.
+ const dl=download("dl","","Download "+it.name);fig.insertBefore(dl,body);dls.push({a:dl,name:it.name,fig,body});placeDownload(dls[dls.length-1]);
+ if(kind==="img"){
+  const img=new Image(),scroll=el("div","scroll"),r={img,body,scroll,fig,n:i+1,zoom:null,label:null};
+  img.alt=it.caption?"":it.name;body.classList.add("pic");scroll.append(img);body.append(scroll);pics.push(r);
+  // A PNG says its size in its header: the image's box is reserved before it loads, read from the bytes already
+  // here (no blob read, so nothing waits). Only a real header counts: the signature, then a 13-byte IHDR chunk
+  // with a width and height of 1 to 2^31-1.
+  if(type==="image/png"&&size>=33){const h=take(parts,at,24),w=be32(h,16),hh=be32(h,20);
+   if(PNG.every((b,j)=>h[j]===b)&&be32(h,8)===13&&be32(h,12)===0x49484452&&w>=1&&w<=0x7fffffff&&hh>=1&&hh<=0x7fffffff){img.width=w;img.height=hh}}
+  media=img;
+  img.onload=()=>fit(r);
+  img.onerror=()=>{body.textContent="";note(body,"This browser can't show this image. Select Download to save it.")};
+  wake=()=>{img.src=link()};
+ }else if(kind==="video"||kind==="audio"){
+  const m=el(kind);m.controls=true;m.preload="metadata";body.append(m);media=m;
+  m.onerror=()=>{body.textContent="";note(body,"This browser can't play this item. Select Download to save it.")};
+  wake=()=>{m.src=link()};
+ }else{
+  const pre=el("pre");pre.tabIndex=0;pre.setAttribute("role","region");pre.setAttribute("aria-label",it.name);body.append(pre);
+  // A read that ends after the item was retracted (it failed its read-back check) leaves Save to file alone.
+  wake=()=>{blob.text().then(t=>{if(!retracted)pre.textContent=t},()=>{if(!retracted)note(body,"This browser can't show this item. Select Download to save it.")})};
+ }
+ // What is already near the screen gets its bytes now, not on the observer's first callback: a
+ // plain page is built with no pause, and a reader that renders it once (a one-shot screenshot)
+ // never gets that callback.
+ if(!near||closeBy(li))li.wake();else near.observe(li);
+ return checked();
+}
+async function page(d){
+ const total=d.meta.size;if(total<4||total>PAGE_MAX)throw damaged();
+ const ml=be32(take(d.parts,0,4),0);if(ml>MANIFEST_MAX||4+ml>total)throw damaged();
+ const raw=take(d.parts,4,ml);
+ let m;try{m=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(raw))}catch(e){throw damaged()}
+ manifest(m,total-4-ml);
+ // One manifest, one byte form, as putgd-cli open requires: what put.gd writes, byte for byte.
+ if(!canonical(m,raw))throw damaged();
+ const title=m.title||"put.gd page";
+ $("name").textContent=title;document.title=title;
+ $("size").textContent=m.items.length+(m.items.length===1?" item · ":" items · ")+units(total);
+ document.body.classList.add("page");$("items").hidden=false;
+ const all=new Blob(d.parts);let at=4+ml;const shown=[];
+ m.items.forEach((it,i)=>{shown.push(item(all,d.parts,at,it,i));at+=it.size});
+ // Every item is on the page now; their read-back checks finish after.
+ $("status").hidden=true;
+ await Promise.all(shown);
+ document.documentElement.dataset.state="open";
+}
+// Base64 text of a data element, decoded in slices.
+function decode(t,min,max){
+ const n=Math.floor(t.length/4)*3-(t.endsWith("==")?2:t.endsWith("=")?1:0);
+ if(t.length%4||n<min||n>max)throw 0;
+ const out=new Uint8Array(n);let o=0;
+ for(let i=0;i<t.length;i+=4194304){const b=atob(t.slice(i,i+4194304));for(let j=0;j<b.length;j++)out[o++]=b.charCodeAt(j)}
+ return out;
+}
+// The plain form: a page that isn't encrypted. Only a page: a single plain file never opens here.
+async function plain(e){
+ foot("Shared with put.gd.");
+ const data=decode(e.textContent,8,INLINE_MAX);e.remove();
+ const ml=be32(data,0);if(ml>4096||4+ml>data.length)throw 0;
+ const meta=readMeta(data.subarray(4,4+ml));
+ if(meta.type!==PAGE||data.length-4-ml!==meta.size)throw 0;
+ show(meta);
+ await render({meta,parts:[data.subarray(4+ml)]});
+}
+async function inline(el){
+ const t=el.textContent,n=Math.floor(t.length/4)*3-(t.endsWith("==")?2:t.endsWith("=")?1:0);
+ if(t.length%4||n<HB+TAG+1||n>INLINE_MAX)throw 0;
+ const out=new Uint8Array(n);let o=0;
+ for(let i=0;i<t.length;i+=4194304){const b=atob(t.slice(i,i+4194304));for(let j=0;j<b.length;j++)out[o++]=b.charCodeAt(j)}
+ return out;
+}
+async function run(){
+ const el=$("putgd-sealed");if(!el)throw err("This isn't an encrypted link.");
+ if(el.dataset.form==="plain")return plain(el);
+ if(el.dataset.form!=="inline"&&el.dataset.form!=="split")throw 0;
+ foot("Encrypted with put.gd.");
+ // Browsers decrypt only on secure pages (https, or this computer).
+ if(!S)throw err("This browser decrypts only on secure pages. Ask for an https link.");
+ const k=linkKey(),split=el.dataset.form==="split";
+ let stream=null,data=null,total=0,first;
+ if(split){
+  const bin=el.dataset.bin||"";if(!/^[A-Za-z0-9_-]{1,128}\.bin$/.test(bin))throw 0;
+  say("Downloading…");
+  let r;try{r=await fetch("./"+bin,{credentials:"omit",redirect:"error",cache:"no-store"})}catch(e){throw err("Couldn't download the encrypted file. Check your connection and reload.")}
+  if(!r.ok||!r.body)throw err("The encrypted file isn't at this address any more.");
+  total=Number(r.headers.get("Content-Length"))||0;stream=r.body.getReader();
+ }else{data=await inline(el);el.remove()}
+ let pending=new Uint8Array(0),done=false,read=0;
+ const pull=async need=>{while(!done&&pending.length<need){const x=await stream.read();if(x.done)done=true;else{pending=cat(pending,x.value);read+=x.value.length;if(read>SPLIT_MAX){stream.cancel();throw 0}}}};
+ if(split){await pull(HB);first=pending.slice(0,HB);pending=pending.slice(HB)}else first=data.subarray(0,HB);
+ if(first.length<HB)throw 0;
+ const hd=header(first);await checkKey(hd,k);
+ let key,note="";
+ for(;;){const pass=hd.pass?await ask(note):"";
+  try{key=await fileKey(hd,k,pass);const d=decryptor(hd,key),full=hd.chunk+TAG;
+   say("Decrypting…");let shown=-1;
+   if(split){
+    for(;;){await pull(full+1);
+     if(pending.length>full){await d.chunk(pending.slice(0,full),false);pending=pending.slice(full)}
+     else{if(pending.length<TAG+1)throw 0;await d.chunk(pending,true);break}
+     // Progress changes the status (a live region) in steps of 10%, not once per chunk.
+     if(total){const pct=Math.min(99,Math.floor(read*10/total)*10);if(pct!==shown){shown=pct;say("Decrypting… "+pct+"%")}}}
+   }else{
+    const body=data.length-HB,chunks=Math.ceil(body/full);if(body-(chunks-1)*full<TAG+1)throw 0;
+    for(let i=0;i<chunks;i++){const s=HB+i*full;await d.chunk(data.subarray(s,Math.min(s+full,data.length)),i===chunks-1)}
+    data=null}
+   foot("Encrypted with put.gd. Decrypted in this browser.");
+   await render(d);return;
+  }catch(e){if(e&&e.user&&hd.pass&&e.message.startsWith("That passphrase")){note=e.message;continue}throw e}
+ }
+}
+run().catch(e=>{fail(e);document.documentElement.dataset.state="failed"});
+})();
+</script>
+</body>
+</html>

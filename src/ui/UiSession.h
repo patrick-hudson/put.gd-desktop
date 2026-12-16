@@ -16,6 +16,9 @@ public:
  // The same, but the callback waits for a snapshot requested after this call, never one already
  // in flight, which may predate a change the caller needs to see (#2103).
  void refreshSnapshotAfter(std::function<void(Error)> callback);
+ // Runs work now when this copy is current, otherwise once the snapshot already asked for (the
+ // resident announced a change made elsewhere) has been read; it gets the error if that failed (#2131).
+ void whenCurrent(std::function<void(Error)> work);
  void applySnapshot(const QJsonObject&);
  void invalidate();
  const QJsonObject& document()const{return document_;}
@@ -37,6 +40,11 @@ public:
  QJsonObject destinationStatus()const{return destinationStatus_;}
  // The error log's {revision, total, unresolved} (#1753).
  QJsonObject errorLog()const{return errorLog_;}
+ // #2179: the page draft's {revision, rows} as the resident keeps it; empty until known.
+ QJsonObject pageDraft()const{return pageDraft_;}
+ int pageDraftRows()const{return pageDraft_.value("rows").toInt();}
+ // A draft exists while it has rows or typed work (a title or a caption): a title-only draft is still one.
+ bool pageDraftExists()const{return pageDraftRows()>0||pageDraft_.value("typed").toBool();}
  SessionClient::RequestId request(const QString&,const QJsonObject&,QObject*,SessionClient::Reply);
  void saveAsync(const QJsonObject&,const QString&,std::function<void(Result)>);
  void reloadAsync(std::function<void(Result)>);
@@ -57,12 +65,14 @@ signals:
  // A destination's last check changed in the resident: a Test, an upload or new credentials.
  void destinationStatusChanged();
  void errorLogChanged();
+ // #2179: the page draft changed in the resident (an add, an edit from the composer or an agent, a share).
+ void pageDraftChanged();
 private:
  QString personToken_;
  void applySettings(const QJsonObject&);
  ShortcutRecordingHandler shortcutRecording_;
  SessionClient& client_;
- QJsonObject document_,metadata_,diagnostics_,build_,destinationStatus_,errorLog_;
+ QJsonObject document_,metadata_,diagnostics_,build_,destinationStatus_,errorLog_,pageDraft_;
  QString epoch_;
  Error journalError_;
  QThreadPool previews_;

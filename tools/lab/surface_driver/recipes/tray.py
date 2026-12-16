@@ -119,11 +119,17 @@ def _point(ctx, node):
 # _local's all-local routes produce (commandtext::outputSummary).
 OUTPUT_ROWS = ('All actions: Local only', 'Capture region & edit · Record screen: Save when you choose')
 CONTROLS = {
-    'trayOutputSummary': 'Capture output: Local only', 'trayChangeOutput': 'Change output…',
+    'trayOutputSummary': 'Output: Local only', 'trayChangeOutput': 'Change output…',
     **LABELS, **{'trayOutputRow%d' % i: row for i, row in enumerate(OUTPUT_ROWS)},
-    'trayCancelUpload': 'Cancel upload', 'edit-sources': 'Edit image', 'trayEditClipboard': 'Edit clipboard image',
-    'trayEditFile': 'Edit an image file…', 'history': 'Open put.gd', 'preferences': 'Settings',
+    'trayCancelUpload': 'Cancel upload', 'other-captures': 'Other captures',
+    'edit-sources': 'Edit image', 'scrolledit': 'Scroll capture & edit',
+    'trayEditClipboard': 'Edit clipboard image', 'trayEditFile': 'Edit an image file…',
+    'copy-sources': 'Copy from region', 'files-and-albums': 'Files & albums',
+    'history': 'Open put.gd', 'preferences': 'Settings',
     'trayQuit': 'Quit put.gd', 'trayRegionEncrypted': 'Capture region (encrypted)',
+    'trayUploadFiles': 'Upload files…', 'trayUploadEncryptedFiles': 'Upload encrypted files…',
+    'trayAlbum': 'Make an album', 'trayAlbumImages': 'Album from images…',
+    'trayAlbumHost': 'Add host for albums…',
 }
 
 
@@ -433,33 +439,43 @@ def _pixel_menu(ctx, labels, glyphs):
             # A host that caps the menu's height scrolls it (Omarchy's card, 420 px): read the rest,
             # then scroll back to the first view, the one whose rows are clicked.
             centre = ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
-            ctx.click_drawn(*centre, 0, lambda current: _same(image, current, box), wheel=-10)
-            # Off the rows again before reading: a hovered row reads badly.
-            ctx.click_drawn(*park, 0, lambda current: showing(current) is not None, button=None)
-            scrolled = _settled_menu(ctx, box, showing)
-            # Dismissal compares with the view now drawn, should this read fail.
-            opened.update(image=scrolled)
-            _menu_frame(ctx, 'tray-menu-scrolled')
-            rest = _read_menu(ctx, scrolled, box, labels=labels)
-            # Omarchy's card cuts the row at its top edge once scrolled; that row was read whole in
-            # the first view, which overlaps this one.
-            cut = tray_pixels.clipped_top(labels, rest, box, first)
-            rest = [l for l in rest if l is not cut]
-            ctx.note('tray_menu_scrolled=' + json.dumps(dict(lines=[l['text'] for l in rest],
-                                                             cut_by_edge=cut['text'] if cut else None), ensure_ascii=False))
-            read = tray_pixels.align(labels, first + rest)
+            # m74's VNC input is slow: the card can rest between wheel clicks still queued, so a
+            # settled view may be only part of the way down (v26.1201.7650, 18 rows). Scroll again
+            # while rows are unread; only the last view counts, with the first one, so a row cut
+            # at the bottom of a part-way view is never read as text of its own.
+            for attempt in range(3):
+                still = ((lambda current: _same(image, current, box)) if attempt == 0
+                         else (lambda current: showing(current) is not None))
+                ctx.click_drawn(*centre, 0, still, wheel=-10)
+                # Off the rows again before reading: a hovered row reads badly.
+                ctx.click_drawn(*park, 0, lambda current: showing(current) is not None, button=None)
+                scrolled = _settled_menu(ctx, box, showing)
+                # Dismissal compares with the view now drawn, should this read fail.
+                opened.update(image=scrolled)
+                _menu_frame(ctx, 'tray-menu-scrolled')
+                rest = _read_menu(ctx, scrolled, box, labels=labels)
+                # Omarchy's card cuts the row at its top edge once scrolled; that row was read whole
+                # in the first view, which overlaps this one.
+                cut = tray_pixels.clipped_top(labels, rest, box, first)
+                rest = [l for l in rest if l is not cut]
+                ctx.note('tray_menu_scrolled=' + json.dumps(dict(lines=[l['text'] for l in rest],
+                                                                 cut_by_edge=cut['text'] if cut else None), ensure_ascii=False))
+                read = tray_pixels.align(labels, first + rest)
+                if None not in read:
+                    break
             # Back to the top, then click from a fresh read of that view: rows are clicked only where
-            # they are drawn now.
-            for _ in range(2):
+            # they are drawn now. One more batch up than went down, slow input included.
+            for _ in range(attempt + 2):
                 ctx.click_drawn(*centre, 0, lambda current: showing(current) is not None, wheel=10)
                 ctx.click_drawn(*park, 0, lambda current: showing(current) is not None, button=None)
                 image = _settled_menu(ctx, box, showing)
                 opened.update(image=image)
                 top = _read_menu(ctx, image, box, labels=labels)
-                rest += top
                 clickable = tray_pixels.align(labels, top)
                 if clickable[0] is not None:
                     break
+            # Only the view the rows are clicked in is checked: a part-way view's cut rows are no text.
+            rest += top
             opened.update(image=image)
         unknown = tray_pixels.unknown_lines(labels, first + rest)
         ctx.note('tray_menu_drawn=' + json.dumps(dict(box=list(box), lines=[l['text'] for l in first],
@@ -605,14 +621,14 @@ def _menu(ctx):
 
 
 def _output_title(ctx):
-    """The Capture output submenu's row, whatever output the profile has."""
+    """The Output submenu's row, whatever output the profile has."""
     def find():
-        names = sorted({n['name'] for n in _nodes(ctx, 'Capture output: *', 'menu item')
-                        if n.get('name', '').startswith('Capture output: ')})
+        names = sorted({n['name'] for n in _nodes(ctx, 'Output: *', 'menu item')
+                        if n.get('name', '').startswith('Output: ')})
         if len(names) > 1:
-            ctx.blocked('More than one Capture output row is showing: ' + ', '.join(names), 670)
+            ctx.blocked('More than one Output row is showing: ' + ', '.join(names), 670)
         return names[0] if names else None
-    return ctx.wait(find, 'visible desktop node: Capture output submenu')
+    return ctx.wait(find, 'visible desktop node: Output submenu')
 
 
 def _dismiss_menu(ctx, *, depth=1):
@@ -742,7 +758,8 @@ def context_menu(ctx):
     try:
         _menu(ctx)
         opened = True
-        for name in ('Capture region', 'Repeat last region', 'Capture scrolling region', 'Copy text from region',
+        for name in ('Capture region', 'Other captures', 'Capture region & edit', 'Edit image',
+                     'Copy from region', 'Record screen', 'Upload clipboard', 'Files & albums',
                      'Capture delay: none', 'Open put.gd', 'Settings', 'Quit put.gd'):
             _node(ctx, name, 'menu item')
         # Destinations and About put.gd left the tray (2026-11-14); the window has them.
@@ -865,6 +882,8 @@ def _action_recipe(interaction, action, shortcut=False, menu_open=False):
             if shortcut:
                 ctx.keys(CHORDS[action])
             else:
+                if action in ('window', 'desktop'):
+                    _press(ctx, 'other-captures', 'menu item')
                 _press(ctx, action, 'menu item')
             operation = _new_operation(ctx, previous, action)
             if action in ('region', 'edit', 'record'):
@@ -1178,16 +1197,25 @@ def tooltip(ctx):
 def shortcut_suffix(ctx):
     with _local(ctx, desktop_menu=True):
         _menu(ctx)
+        depth = 1
         try:
-            for action, chord in CHORDS.items():
+            for action in ('region', 'edit', 'record', 'clipboard'):
                 node = _node(ctx, LABELS[action], 'menu item')
                 accelerator = node.get('accelerator')
                 if not accelerator:
                     ctx.blocked('Shell menu exposes no accelerator metadata for ' + action, 670)
-                ctx.expect(accelerator == chord, 'menu accelerator agrees with accepted shortcut: ' + action)
+                ctx.expect(accelerator == CHORDS[action], 'menu accelerator agrees with accepted shortcut: ' + action)
+            _press(ctx, 'other-captures', 'menu item')
+            depth = 2
+            for action in ('window', 'desktop'):
+                node = _node(ctx, LABELS[action], 'menu item')
+                accelerator = node.get('accelerator')
+                if not accelerator:
+                    ctx.blocked('Shell menu exposes no accelerator metadata for ' + action, 670)
+                ctx.expect(accelerator == CHORDS[action], 'menu accelerator agrees with accepted shortcut: ' + action)
             _menu_frame(ctx, 'after')
         finally:
-            _dismiss_menu(ctx)
+            _dismiss_menu(ctx, depth=depth)
 
 
 @recipe('tray.icon-uploading', 'tray.menu-upload-status', desktop_drawn=True)
@@ -1360,7 +1388,7 @@ def update_available(ctx):
     ctx.fixture('tray-update-available')
     _begin(ctx, show_ui=False)
     status = ctx.call('update.status')
-    label = 'Update available: ' + status['result']['latest']
+    label = 'Update: ' + status['result']['latest']
     _menu(ctx)
     _press(ctx, label, 'menu item')
     ctx.wait(lambda: ctx.call('ui.viewState').get('settings', {}).get('section') == 'General', 'Updates page opened')

@@ -1,5 +1,6 @@
 #include "Ui.h"
 #include "IconArt.h"
+#include <limits>
 #include <QAccessibleWidget>
 #include <QAccessible>
 #include <QClipboard>
@@ -14,6 +15,7 @@
 #include <QFocusEvent>
 #include <QFontDatabase>
 #include <QFontMetricsF>
+#include <QtMath>
 #include <QHash>
 #include <QIconEngine>
 #include <QKeyEvent>
@@ -23,7 +25,6 @@
 #include <QLineEdit>
 #include <QMainWindow>
 #include <QMenu>
-#include <QMessageBox>
 #include <QMouseEvent>
 #include <QContextMenuEvent>
 #include <QPainter>
@@ -42,7 +43,6 @@
 #include <QShowEvent>
 #include <QTimer>
 #include <QSlider>
-#include <QStatusBar>
 #include <QStyleFactory>
 #include <QStyleOption>
 #if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
@@ -75,6 +75,9 @@
 #include <QTemporaryDir>
 #include <utility>
 #include <functional>
+#include "putgd/strings/history.h"
+#include "putgd/strings/settings.h"
+#include "putgd/strings/ui.h"
 
 namespace putgd::Ui {
 QString separatedLines(QStringList segments, const QFont& font, int width) {
@@ -135,6 +138,8 @@ void field(QPainter* p, const QRectF& rect, const QStyleOption* option, const QW
     const bool enabled = option->state & QStyle::State_Enabled;
     const bool locked = lockedLook(option, widget);
     QColor stroke = enabled ? controlOutline() : locked ? t().borderStrong : controlStroke();
+    if (Theme::scheme() == Theme::Scheme::Light && enabled && widget && widget->property("uiFullWidth").toBool())
+        stroke = t().textMuted.lighter(135);
     if (widget && widget->property("invalid").toBool()) stroke = t().danger;
     else if (focused && enabled) stroke = t().accent;
     else if (enabled && (option->state & QStyle::State_MouseOver)) stroke = t().textMuted;
@@ -167,8 +172,7 @@ Look buttonLook(const QString& roleName, const QStyleOption* option, bool flat, 
         look.text = enabled ? (roleName == "version" ? (hover ? c.textSecondary : c.textMuted) : c.link) : c.textDisabled;
         look.underline = hover;
     } else if (roleName == "primary") {
-        const auto fill = widget ? widget->property("uiPrimaryFill").value<QColor>() : QColor();
-        look.fill = enabled ? (down ? c.textSecondary : hover ? c.primaryHover : fill.isValid() ? fill : c.primary) : c.surfaceRaised;
+        look.fill = enabled ? (down ? c.textSecondary : hover ? c.primaryHover : c.primary) : c.surfaceRaised;
         look.text = enabled ? c.bg : c.textDisabled;
     } else if (roleName == "lead") {
         look.fill = !enabled ? c.surfaceRaised : down ? c.selected : hover ? mix(c.lead, c.selected, 0.35) : c.lead;
@@ -181,6 +185,9 @@ Look buttonLook(const QString& roleName, const QStyleOption* option, bool flat, 
     } else if (roleName == "info" || roleName == "quiet" || flat) {
         look.fill = down || on ? c.selected : hover ? mix(c.surface, c.surfaceRaised, 0.8) : QColor(Qt::transparent);
         look.text = enabled ? (on ? c.text : c.textSecondary) : c.textDisabled;
+        // uiAccentWhenOn: a toggle whose on state must read from the button itself (a page's Encrypt) carries an
+        // accent tint and outline while on, unlike the plain selected fill.
+        if (on && enabled && widget && widget->property("uiAccentWhenOn").toBool()) { look.fill = mix(c.selected, c.accent, down ? 0.30 : hover ? 0.26 : 0.20); look.stroke = mix(c.borderStrong, c.accent, 0.70); }
         if (widget && widget->property("uiOnMedia").toBool()) {
             look.fill = down || on || hover ? QColor(255, 255, 255, down ? 20 : 12) : QColor(Qt::transparent);
             look.text = Theme::onMedia();
@@ -332,8 +339,13 @@ int scaled(int pixels) { return int(std::lround(pixels * textScale() * applicati
 int railWidth() {
     const QFontMetrics metrics(labelFont(true));
     int text = 0;
-    for (const auto* name : {"All items", "Images", "Recordings", "Other files", "Failed uploads", "General", "Capture", "Save & share", "Text & redaction", "Hotkeys", "Advanced"})
-        text = std::max(text, metrics.horizontalAdvance(QString::fromLatin1(name)));
+    // The History and Settings rails' labels, from the entries those windows show.
+    namespace history = putgd::strings::history::window;
+    namespace settings = putgd::strings::settings::settings_window;
+    for (const auto& name : {history::all_items(), history::images(), history::recordings(), history::other_files(), history::failed_uploads(),
+                             settings::page_general(), settings::page_capture(), settings::save_share(), settings::page_text(), settings::hotkeys(),
+                             settings::page_advanced()})
+        text = std::max(text, metrics.horizontalAdvance(name));
     const int natural = 2 * space(Space::l) + 2 * space(Space::m) + scaled(Metric::icon) + space(Space::s) + text;
     return std::clamp(natural, Metric::sidebar, Metric::sidebar + 2 * space(Space::xl));
 }
@@ -588,6 +600,18 @@ void paintText(QPainter& p, const QRectF& rect, const QString& text, const QColo
     p.drawText(QPointF(x, baseline), shown);
     p.restore();
 }
+QSize chipSize(const QString& text) {
+    const QFontMetrics metrics(font(Type::metadata));
+    return {metrics.horizontalAdvance(text) + 2 * scaled(6), metrics.height() + scaled(4)};
+}
+void paintChip(QPainter& p, const QPointF& topLeft, const QString& text, bool enabled) {
+    const QRectF box(topLeft, chipSize(text));
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    paintRoundedBox(&p, box.adjusted(0.5, 0.5, -0.5, -0.5), {}, t().borderStrong, Metric::smallRadius, 1);
+    paintText(p, box, text, enabled ? t().textSecondary : t().textDisabled, font(Type::metadata), Qt::AlignCenter);
+    p.restore();
+}
 
 // ---------------------------------------------------------------- Style
 Style::Style() : QProxyStyle(QStyleFactory::create(QStringLiteral("Fusion"))) { setObjectName(QStringLiteral("putgd")); }
@@ -668,12 +692,9 @@ void Style::polish(QWidget* widget) {
     const bool locked = isLocked(widget);
     const bool buttonControl = qobject_cast<QAbstractButton*>(widget);
     const bool bodyControl = qobject_cast<QComboBox*>(widget) || buttonControl;
-    bool statusBand = false;
-    for (auto* parent = widget->parentWidget(); parent && !widget->isWindow(); parent = parent->parentWidget())
-        if (qobject_cast<QStatusBar*>(parent)) { statusBand = true; break; }
     const int monoPixels = widget->property("uiMonoPixels").toInt();
     const bool bannerMessage = widget->property("uiBannerMessage").toBool();
-    if (name.isEmpty() && tone.isEmpty() && binding.isEmpty() && !locked && !bodyControl && !monoPixels && !statusBand && !bannerMessage) return;
+    if (name.isEmpty() && tone.isEmpty() && binding.isEmpty() && !locked && !bodyControl && !monoPixels && !bannerMessage) return;
     const auto& c = t();
     QColor colour;
     QFont f;
@@ -697,6 +718,7 @@ void Style::polish(QWidget* widget) {
     // Editable technical values use the quieter 13 px Mono role.
     else if (name == "technical") f = monoFont(Type::technical);
     else if (name == "pill") { f = font(Type::technical); colour = c.textSecondary; }
+    else if (name == "chip") { f = font(Type::metadata); colour = c.textSecondary; }
     else if (name == "editableTitle") f = font(widget->property("compactHeading").toBool() ? Type::compactPage : Type::page, true);
     else if (bodyControl) {
         f = font(Type::body);
@@ -705,9 +727,7 @@ void Style::polish(QWidget* widget) {
     else setFont = false;
     if (compactControl(widget) && bodyControl && name != "textAction") { f = font(Type::technical); setFont = true; }
     if (widget->property("uiStrong").toBool()) f.setWeight(QFont::DemiBold);
-    if (statusBand) { f = font(Type::technical); colour = c.textSecondary; setFont = true; }
     if (monoPixels) { f = monoFont(monoPixels); setFont = true; }
-    // One type size per side of the status band; an error keeps its colour, not a larger size.
     if (widget->property("uiStatus").toBool()) { f = font(13); colour = c.textSecondary; setFont = true; }
     if (auto* edit = qobject_cast<QLineEdit*>(widget); setFont && edit && edit->text().isEmpty() && !monoPixels && name != "technical" && name != "path" && name != "mono" && name != "link") f.setFamily(uiFamily());
     // An outcome's tone outranks the slot's quiet colour: an error in a muted
@@ -759,6 +779,12 @@ void Style::polish(QWidget* widget) {
     }
     if (auto* text = qobject_cast<QLabel*>(widget); text && (name == "status" || name == "notice")) {
         text->setMargin(9);
+        widget->setProperty("uiMargin", true);
+    }
+    if (auto* text = qobject_cast<QLabel*>(widget); text && name == "chip") {
+        const auto size = chipSize(text->text());
+        text->setAlignment(Qt::AlignCenter);
+        text->setFixedSize(size);
         widget->setProperty("uiMargin", true);
     }
     if (auto* text = qobject_cast<QLabel*>(widget); text && (name == "pill" || name == "unitSuffix")) {
@@ -831,8 +857,13 @@ int Style::styleHint(StyleHint hint, const QStyleOption* option, const QWidget* 
     case SH_DialogButtonBox_ButtonsHaveIcons: return 0;
     case SH_ScrollBar_Transient: return 0;
     case SH_Widget_Animation_Duration: return 110;
+    // put.gd dialogs show no permanent mnemonic underlines (the colour picker's labels); the shortcuts still work.
+    case SH_UnderlineShortcut:
+        if (widget && widget->window() && widget->window()->property("uiDialog").toBool()) return 0;
+        return QProxyStyle::styleHint(hint, option, widget, data);
     case SH_DialogButtonLayout:
-        if (widget && widget->window()->objectName() == "confirmAction") return QDialogButtonBox::GnomeLayout;
+        // put.gd dialogs (Dialog.h) put the safe choice first and the named action last, on the right.
+        if (widget && widget->window()->property("uiDialog").toBool()) return QDialogButtonBox::GnomeLayout;
         return QProxyStyle::styleHint(hint, option, widget, data);
     default: return QProxyStyle::styleHint(hint, option, widget, data);
     }
@@ -844,6 +875,19 @@ const QRegularExpression& accelerator() {
     static const QRegularExpression value(QStringLiteral("&(?!&)"));
     return value;
 }
+}
+
+static bool attachedChevron(const QWidget* widget) {
+    return widget && widget->property("uiAttachedChevron").toBool();
+}
+
+static int splitLabelPadding(const QWidget* widget, int inset) {
+    return attachedChevron(widget) ? 0 : std::max(inset, space(Space::s));
+}
+
+static int splitArrowWidth(const QWidget* widget) {
+    if (attachedChevron(widget)) return scaled(24);
+    return scaled(widget && widget->property("captureAction").isValid() ? 26 : Metric::splitArrow);
 }
 
 QSize Style::sizeFromContents(ContentsType type, const QStyleOption* option, const QSize& contents, const QWidget* widget) const {
@@ -897,7 +941,7 @@ QSize Style::sizeFromContents(ContentsType type, const QStyleOption* option, con
         }
         if (!text) {
             const int side = std::max(compact ? height : scaled(Metric::iconTarget), (icon ? tool->iconSize.height() : scaled(16)) + padding);
-            return {side + (split ? scaled(Metric::splitArrow) : 0), side};
+            return {side + (split ? splitArrowWidth(widget) : 0), side};
         }
         const QFont f = buttonFont(widget, option);
         const QFontMetrics metrics(f);
@@ -906,7 +950,7 @@ QSize Style::sizeFromContents(ContentsType type, const QStyleOption* option, con
         if (split) {
             const int inset = name == "link" || name == "version" || (widget && widget->property("uiTight").toBool()) ? int(Space::xs) : int(Space::m);
             const int label = int(std::ceil(QFontMetricsF(f).horizontalAdvance(QString(tool->text).remove(accelerator())))) + (icon ? tool->iconSize.width() + 8 : 0);
-            w = label + (flushButton(widget) ? 0 : inset) + std::max(inset, space(Space::s)) + scaled(Metric::splitArrow) + 2;
+            w = label + (flushButton(widget) ? 0 : inset) + splitLabelPadding(widget, inset) + splitArrowWidth(widget) + 2;
         }
         else if (menu) w += scaled(Metric::splitZone) - scaled(6);
         if (!split && flushButton(widget)) w -= 14;
@@ -1075,8 +1119,8 @@ QRect Style::subControlRect(ComplexControl control, const QStyleOptionComplex* o
     case CC_ToolButton: {
         const auto* tool = qstyleoption_cast<const QStyleOptionToolButton*>(option);
         if (!tool || !(tool->features & QStyleOptionToolButton::MenuButtonPopup)) break;
-        if (sub == SC_ToolButtonMenu) return visualRect(option->direction, r, QRect(r.right() - scaled(Metric::splitArrow) + 1, r.top(), scaled(Metric::splitArrow), r.height()));
-        if (sub == SC_ToolButton) return visualRect(option->direction, r, r.adjusted(0, 0, -scaled(Metric::splitArrow), 0));
+        if (sub == SC_ToolButtonMenu) return visualRect(option->direction, r, QRect(r.right() - splitArrowWidth(widget) + 1, r.top(), splitArrowWidth(widget), r.height()));
+        if (sub == SC_ToolButton) return visualRect(option->direction, r, r.adjusted(0, 0, -splitArrowWidth(widget), 0));
         break;
     }
     default: break;
@@ -1147,6 +1191,14 @@ void Style::drawPrimitive(PrimitiveElement element, const QStyleOption* option, 
             if (widget->objectName() == "historySummary") return;
             field(p, option->rect, option, widget, widget->hasFocus());
             return;
+        }
+        // The colour picker's wells and preview: a hairline edge, so white shows on a white card.
+        if (widget && (QByteArray(widget->metaObject()->className()).endsWith("QWellArray") || QByteArray(widget->metaObject()->className()).endsWith("QColorShowLabel"))) {
+            p->save();
+            p->setPen(QPen(c.borderStrong, 1));
+            p->setBrush(Qt::NoBrush);
+            p->drawRect(QRectF(option->rect).adjusted(0.5, 0.5, -0.5, -0.5));
+            p->restore();
         }
         return;
     }
@@ -1267,6 +1319,20 @@ void Style::drawButtonLabel(const QStyleOption* option, const QString& rawText, 
             p->drawPixmap(badge.topLeft(), Ui::icon("alert", t().warning).pixmap(badge.size(), dpr(widget)));
             p->restore();
         }
+        // Make an album's unfinished album (council 2026-12-02): an accent count, or "•", over the glyph's
+        // top-right corner, clear of the label, so the button's width never changes.
+        if (const auto count = widget ? widget->property("countBadge").toString() : QString(); !count.isEmpty()) {
+            p->save();
+            p->setRenderHint(QPainter::Antialiasing);
+            const QFont small = font(Type::caption, true);
+            const qreal height = scaled(16), width = std::max(height, QFontMetricsF(small).horizontalAdvance(count) + scaled(8));
+            const QRectF pill(target.right() + scaled(4) - width, target.top() - scaled(6), width, height);
+            paintRoundedBox(p, pill, t().accent, t().surface, height / 2.0, 1);
+            p->setFont(small);
+            p->setPen(t().onAccent);
+            p->drawText(pill, Qt::AlignCenter, count);
+            p->restore();
+        }
     }
     x = textX;
     if (!shown.isEmpty()) {
@@ -1320,7 +1386,7 @@ void Style::drawControl(ControlElement element, const QStyleOption* option, QPai
         const bool textShown = tool->toolButtonStyle != Qt::ToolButtonIconOnly && !tool->text.isEmpty();
         const bool iconShown = tool->toolButtonStyle != Qt::ToolButtonTextOnly && !tool->icon.isNull();
         const int inset = name == "textAction" ? int(Space::s) : name == "link" || name == "version" || (widget && widget->property("uiTight").toBool()) ? int(Space::xs) : int(Space::m);
-        const int trailing = tool->features & QStyleOptionToolButton::MenuButtonPopup ? std::max(inset, space(Space::s)) : inset;
+        const int trailing = tool->features & QStyleOptionToolButton::MenuButtonPopup ? splitLabelPadding(widget, inset) : inset;
         QRect body = textShown ? option->rect.adjusted(inset, 0, -trailing, 0) : option->rect;
         if (flushButton(widget)) { body.setLeft(option->rect.left()); if (name == "textAction") body.setRight(option->rect.right()); }
         drawButtonLabel(option, textShown ? tool->text : QString(), iconShown ? tool->icon : QIcon(), tool->iconSize, p, widget, body);
@@ -1584,6 +1650,7 @@ void Style::drawControl(ControlElement element, const QStyleOption* option, QPai
         // A recessed area for media: previews and thumbnails sit on it.
         if (name == "well") { rounded(p, r, c.well, {}, Metric::containerRadius); return; }
         if (name == "pill") { rounded(p, r, c.selected, {}, Metric::smallRadius); return; }
+        if (name == "chip") { rounded(p, QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5), {}, c.borderStrong, Metric::smallRadius, 1); return; }
         if (name == "unitSuffix") {
             rounded(p, r, widget->isEnabled() ? c.surfaceRaised : c.surface, widget->isEnabled() ? controlOutline() : controlStroke(), Metric::radius, 1, RightCorners);
             return;
@@ -1666,11 +1733,18 @@ void Style::drawComplexControl(ComplexControl control, const QStyleOptionComplex
         drawControl(CE_ToolButtonLabel, &label, p, widget);
         if (split) {
             const auto menu = subControlRect(CC_ToolButton, tool, SC_ToolButtonMenu, widget);
-            p->save();
-            p->setPen(mix(look.fill.isValid() && look.fill.alpha() ? look.fill : c.surfaceRaised, look.text, 0.25));
-            p->drawLine(menu.left(), menu.top() + 9, menu.left(), menu.bottom() - 9);
-            p->restore();
-            paintChevron(*p, QRectF(menu).center() + QPointF(0, 0.5), scaled(8), Qt::DownArrow, look.text);
+            QPointF centre = QRectF(menu).center() + QPointF(0, 0.5);
+            if (attachedChevron(widget)) {
+                // Retain the full menu target. Put the spare room after the
+                // arrow so it reads with its label, even with a crowded bar.
+                centre.rx() += scaled(3) * (tool->direction == Qt::RightToLeft ? 1 : -1);
+            } else {
+                p->save();
+                p->setPen(mix(look.fill.isValid() && look.fill.alpha() ? look.fill : c.surfaceRaised, look.text, 0.25));
+                p->drawLine(menu.left(), menu.top() + 9, menu.left(), menu.bottom() - 9);
+                p->restore();
+            }
+            paintChevron(*p, centre, scaled(8), Qt::DownArrow, look.text);
         } else if (chevron) {
             paintChevron(*p, QPointF(option->rect.right() - scaled(Metric::splitZone) / 2.0 + 2, option->rect.center().y() + 0.5), scaled(8), Qt::DownArrow, look.text);
         }
@@ -1752,12 +1826,12 @@ BrowserFeedback::BrowserFeedback(QWidget* parent) : QWidget(parent) {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(2);
-    message_ = new QLabel("Couldn't open the browser", this);
+    message_ = new QLabel(putgd::strings::ui::ui::couldnt_open_the_browser(), this);
     message_->setWordWrap(true);
     message_->setTextFormat(Qt::PlainText);
     Ui::role(message_, "danger");
     layout->addWidget(message_);
-    copy_ = new QPushButton(Ui::icon("copy"), "Copy link", this);
+    copy_ = new QPushButton(Ui::icon("copy"), putgd::strings::ui::ui::copy_link(), this);
     Ui::role(copy_, "textAction");
     copy_->setProperty("uiFlush", true);
     layout->addWidget(copy_, 0, Qt::AlignLeft);
@@ -1807,6 +1881,10 @@ Surface::Surface(const char* role, Qt::Edges hairlines, QWidget* parent) : QWidg
 void Surface::paintEvent(QPaintEvent*) {
     QPainter p(this);
     const auto& c = t();
+    if (property("floatingNotice").toBool()) {
+        rounded(&p, rect(), c.surface, c.borderStrong, Metric::containerRadius);
+        return;
+    }
     if (property("preferenceCard").toBool()) {
         rounded(&p, rect(), Theme::preferenceCard(), Theme::preferenceBorder(), Metric::containerRadius);
         int previous = -1;
@@ -1909,7 +1987,7 @@ public:
         else QAccessibleWidget::doAction(action);
     }
     QStringList keyBindingsForAction(const QString& action) const override {
-        return action == QAccessibleActionInterface::pressAction() && label()->revealable() ? QStringList{"Enter", "Space"} : QAccessibleWidget::keyBindingsForAction(action);
+        return action == QAccessibleActionInterface::pressAction() && label()->revealable() ? QStringList{putgd::strings::ui::ui::enter(), putgd::strings::ui::ui::space()} : QAccessibleWidget::keyBindingsForAction(action);
     }
 private:
     ElidedLabel* label() const { return static_cast<ElidedLabel*>(widget()); }
@@ -1950,7 +2028,7 @@ void ElidedLabel::setRevealable(bool on) {
     setFocusPolicy(on ? Qt::StrongFocus : Qt::NoFocus);
     setCursor(on ? Qt::PointingHandCursor : Qt::ArrowCursor);
     setAttribute(Qt::WA_Hover, on);
-    setAccessibleDescription(on ? QStringLiteral("Output details. Press Enter to show the full text.") : QString());
+    setAccessibleDescription(on ? putgd::strings::ui::ui::output_details_press_enter_to() : QString());
     setMinimumHeight(on ? 32 : 0);
     updateGeometry();
     update();
@@ -2053,7 +2131,6 @@ QLabel* warningLabel(const QString& text, QWidget* parent) {
     return label;
 }
 Banner::Banner(Tone tone, const QString& text, QWidget* parent) : QWidget(parent), tone_(tone) {
-    setAttribute(Qt::WA_OpaquePaintEvent);
     setAccessibleName(text);
     row_ = new QGridLayout(this);
     row_->setContentsMargins(space(Space::m) + scaled(Metric::icon) + space(Space::s), space(Space::s), space(Space::m), space(Space::s));
@@ -2081,6 +2158,7 @@ Banner::Banner(Tone tone, const QString& text, QWidget* parent) : QWidget(parent
 void Banner::setTone(Tone tone) { tone_ = tone; styleContent(); placeAction(); update(); }
 void Banner::setText(const QString& text) { text_->setText(text); setAccessibleName(text); placeAction(); }
 void Banner::setIcon(const QIcon& icon) { icon_ = icon; update(); }
+void Banner::setTinted(bool tinted) { tinted_ = tinted; update(); }
 void Banner::setAction(const QString& text) {
     action_->setText(text);
     action_->setVisible(!text.isEmpty());
@@ -2135,11 +2213,14 @@ void Banner::resizeEvent(QResizeEvent* event) { QWidget::resizeEvent(event); pla
 void Banner::paintEvent(QPaintEvent*) {
     const auto& colors = t();
     const QColor tone = tone_ == Tone::Warning ? colors.warning : tone_ == Tone::Error ? colors.danger : tone_ == Tone::Success ? colors.success : colors.textMuted;
+    // The rounded corners show whatever the banner sits on: a page on surface (Destinations in light)
+    // kept white bg corners when the banner filled its whole rectangle first.
     QPainter painter(this);
-    painter.fillRect(rect(), colors.bg);
-    const bool fillOnly = tone_ == Tone::Error;
+    const bool fillOnly = tone_ == Tone::Error || tinted_;
     const QColor fill = fillOnly ? (tone_ == Tone::Error ? colors.dangerSurface : tone_ == Tone::Warning ? colors.warningSurface : tone_ == Tone::Success ? colors.successSurface : colors.surface) : colors.surface;
-    rounded(&painter, rect(), fill, {}, Metric::containerRadius);
+    const bool floating = property("floatingNotice").toBool();
+    rounded(&painter, rect(), floating && !fillOnly ? colors.surfaceRaised : fill,
+            floating ? colors.borderStrong : QColor{}, Metric::containerRadius);
     const int side = scaled(Metric::icon);
     QRect firstRow = content_->geometry();
     int lineHeight = text_->fontMetrics().lineSpacing();
@@ -2156,7 +2237,7 @@ void Banner::paintEvent(QPaintEvent*) {
     } else painter.drawImage(glyph, IconArt::symbol("alert", tone, std::max(1, (side + 23) / 24), tone));
 }
 QString blurWarningText() {
-    return QStringLiteral("Blurred text can sometimes be recovered.");
+    return putgd::strings::ui::ui::blurred_text_can_sometimes_be();
 }
 QWidget* blurWarning(const std::function<void()>& useRedact, QWidget* parent) {
     auto* warning = new QWidget(parent);
@@ -2167,10 +2248,10 @@ QWidget* blurWarning(const std::function<void()>& useRedact, QWidget* parent) {
     text->setObjectName("blurWarningText");
     layout->addWidget(text);
     // It switches tools; unlike the review's Use Redact it converts nothing.
-    auto* action = toolButton("Switch to Redact", {}, "textAction", warning);
+    auto* action = toolButton(putgd::strings::ui::ui::to_redact(), {}, "textAction", warning);
     action->setObjectName("useRedact");
-    action->setToolTip(QStringLiteral("Existing blurs aren't converted"));
-    action->setAccessibleDescription(QStringLiteral("Blurred text can sometimes be recovered. Select Switch to Redact for secrets (existing blurs aren't converted)."));
+    action->setToolTip(putgd::strings::ui::ui::existing_blurs_arent_converted());
+    action->setAccessibleDescription(putgd::strings::ui::ui::blurred_text_can_sometimes_be_2());
     action->setProperty("uiFlush", true);
     auto* actions = new QHBoxLayout;
     actions->setContentsMargins(text->contentsMargins().left(), 0, 0, 0);
@@ -2254,104 +2335,6 @@ void NavigationDelegate::paint(QPainter* p, const QStyleOptionViewItem& option, 
         paintText(*p, QRectF(text.left(), box.top() + h * 0.18, text.width(), h * 0.36), first, ink, (selected ? Ui::labelFont(true) : Ui::font(Type::body)));
         paintText(*p, QRectF(text.left(), box.top() + h * 0.52, text.width(), h * 0.32), second, enabled ? c.textMuted : c.textDisabled, Ui::font(Type::metadata));
     }
-}
-
-namespace {
-class Confirmation final : public QMessageBox {
-public:
-    using QMessageBox::QMessageBox;
-protected:
-    void showEvent(QShowEvent* event) override {
-        QMessageBox::showEvent(event);
-        auto* grid = qobject_cast<QGridLayout*>(layout());
-        auto* title = findChild<QLabel*>("qt_msgbox_label");
-        auto* body = findChild<QLabel*>("qt_msgbox_informativelabel");
-        auto* buttons = findChild<QDialogButtonBox*>();
-        if (!grid || !title || !buttons) return;
-        while (auto* item = grid->takeAt(0)) delete item;
-        for (int row = 0; row < grid->rowCount(); ++row) { grid->setRowMinimumHeight(row, 0); grid->setRowStretch(row, 0); }
-        grid->setSpacing(0);
-        grid->setContentsMargins(space(Space::xl), space(Space::l) + space(Space::xs), space(Space::xl), space(Space::l));
-        for (int column = 0; column < grid->columnCount(); ++column) { grid->setColumnMinimumWidth(column, 0); grid->setColumnStretch(column, 0); }
-        title->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-        grid->addWidget(title, 0, 0);
-        if (body) {
-            body->setContentsMargins(0, 0, 0, 0);
-            body->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-            grid->setRowMinimumHeight(1, space(Space::m));
-            grid->addWidget(body, 2, 0);
-        }
-        grid->setRowMinimumHeight(3, space(Space::l));
-        grid->addWidget(buttons, 4, 0);
-        const auto margins = grid->contentsMargins();
-        const int available = screen()->availableGeometry().width() - 2 * space(Space::xl) - margins.left() - margins.right();
-        title->ensurePolished();
-        const int naturalTitle = title->fontMetrics().size(Qt::TextExpandTabs, title->text()).width();
-        const int natural = std::max(naturalTitle,
-            body ? body->fontMetrics().size(Qt::TextExpandTabs, body->text()).width() : 0);
-        const int contentWidth = std::max(1, std::min({scaled(420), available, natural}));
-        int titleWidth = contentWidth;
-        if (naturalTitle > contentWidth) {
-            const auto linesAt = [&](int width) {
-                QTextLayout text(title->text(), title->font());
-                QTextOption option; option.setWrapMode(QTextOption::WordWrap); text.setTextOption(option);
-                text.beginLayout();
-                int lines = 0;
-                for (auto line = text.createLine(); line.isValid(); line = text.createLine()) { line.setLineWidth(width); ++lines; }
-                text.endLayout();
-                return lines;
-            };
-            const int lines = linesAt(contentWidth);
-            int low = 1, high = contentWidth;
-            // Balance the title without changing its text or the shared column.
-            while (low < high) {
-                const int middle = (low + high) / 2;
-                if (linesAt(middle) <= lines) high = middle;
-                else low = middle + 1;
-            }
-            titleWidth = low;
-        }
-        title->setContentsMargins(0, 0, contentWidth - titleWidth, 0);
-        title->setFixedWidth(contentWidth);
-        if (body) body->setFixedWidth(contentWidth);
-        grid->activate();
-        adjustSize();
-    }
-};
-}
-QMessageBox* confirm(QWidget* parent, const QString& title, const QString& text, const QString& action, const QString& safe, bool destructive) {
-    const int split = text.indexOf('\n');
-    auto* box = new Confirmation(QMessageBox::NoIcon, title, split < 0 ? text : text.left(split), QMessageBox::Yes | QMessageBox::Cancel, parent);
-    box->setObjectName(QStringLiteral("confirmAction"));
-    box->setProperty("confirmationText", text);
-    // QMessageBox constructed its button box before it had our component name.
-    if (auto* buttons = box->findChild<QDialogButtonBox*>()) {
-        QEvent change(QEvent::StyleChange);
-        QCoreApplication::sendEvent(buttons, &change);
-    }
-    box->setTextFormat(Qt::PlainText);
-    if (split >= 0) box->setInformativeText(text.mid(split + 1).trimmed());
-    if (auto* question = box->findChild<QLabel*>("qt_msgbox_label")) Ui::role(question, "strong");
-    if (auto* consequence = box->findChild<QLabel*>("qt_msgbox_informativelabel")) Ui::role(consequence, "secondary");
-    if (auto* grid = qobject_cast<QGridLayout*>(box->layout())) grid->setVerticalSpacing(4);
-    auto* yes = box->button(QMessageBox::Yes);
-    yes->setObjectName("confirmDiscard");
-    yes->setText(action);
-    yes->setAccessibleName(action);
-    yes->setProperty("visualRole", destructive ? "danger" : "primary");
-    auto* keep = box->button(QMessageBox::Cancel);
-    keep->setText(safe);
-    keep->setAccessibleName(safe);
-    box->setDefaultButton(QMessageBox::Cancel);
-    box->setEscapeButton(QMessageBox::Cancel);
-    box->setWindowModality(Qt::WindowModal);
-    keep->setFocus();
-    return box;
-}
-
-bool confirm(QWidget* parent, const QString& title, const QString& text, const QString& action, bool destructive) {
-    std::unique_ptr<QMessageBox> box(confirm(parent, title, text, action, QStringLiteral("Cancel"), destructive));
-    return box->exec() == QMessageBox::Yes;
 }
 
 void alignForms(QWidget* page, const QList<QFormLayout*>& sharedForms) {
@@ -2527,6 +2510,100 @@ private:
 }
 void responsiveColumns(QBoxLayout* layout, QWidget* watched, int threshold) { new ColumnSwitch(layout, watched, threshold); }
 
+int columnGap() { return space(Space::xxl); }
+namespace {
+int columnMinimum(const ColumnRule& rule) { return int(std::lround(rule.minimum * std::min(textScale() * applicationScale(), qreal(1.25)))); }
+}
+bool splitsInto2(int room, const ColumnRule& rule) { return room >= 2 * columnMinimum(rule) + columnGap(); }
+int contentWidth(int room, bool splits, const ColumnRule& rule) {
+    room = qMax(0, room);
+    if (splits && splitsInto2(room, rule)) return qMin(room, 2 * scaled(rule.maximum) + columnGap());
+    return qMin(room, scaled(rule.single));
+}
+CardColumns::CardColumns(QWidget* parent) : QLayout(parent) { setContentsMargins(0, 0, 0, 0); }
+CardColumns::~CardColumns() { while (auto* item = takeAt(0)) delete item; }
+void CardColumns::addItem(QLayoutItem* item) { items_.append(item); invalidate(); }
+QLayoutItem* CardColumns::takeAt(int index) {
+    if (index < 0 || index >= items_.size()) return nullptr;
+    auto* item = items_.takeAt(index);
+    splitKey_.clear();
+    invalidate();
+    return item;
+}
+int CardColumns::itemHeight(QLayoutItem* item, int width) const {
+    return item->hasHeightForWidth() ? item->heightForWidth(width) : item->sizeHint().height();
+}
+CardColumns::Plan CardColumns::plan(int width, bool commit) const {
+    Plan result;
+    for (auto* item : items_) if (!item->isEmpty()) result.shown.append(item);
+    const int gap = columnGap(), rowGap = spacing() < 0 ? space(Space::xxl) : spacing();
+    result.columns = result.shown.size() >= 2 && splitsInto2(width, rule_) ? 2 : 1;
+    // A section that can't shrink to one column keeps the page in one: nothing overflows its column.
+    if (result.columns == 2) for (auto* item : result.shown) if (item->minimumSize().width() > (width - gap) / 2) { result.columns = 1; break; }
+    result.column = result.columns == 2 ? (width - gap) / 2 : width;
+    QList<int> heights;
+    for (auto* item : result.shown) heights.append(itemHeight(item, result.column));
+    const auto stack = [&](int from, int to) { int total = 0; for (int i = from; i < to; ++i) total += heights[i] + (i > from ? rowGap : 0); return total; };
+    if (result.columns == 1) {
+        result.split = int(result.shown.size());
+        result.height = stack(0, result.split);
+        return result;
+    }
+    // A placed split stays while the shown sections and the column count do; a section opening or
+    // closing, or the window widening within two columns, never moves one to the other column.
+    int split = split_;
+    if (splitKey_ != result.shown || split < 1 || split >= result.shown.size()) {
+        int bestHeight = std::numeric_limits<int>::max();
+        for (int k = 1; k < result.shown.size(); ++k) {
+            const int tallest = qMax(stack(0, k), stack(k, int(result.shown.size())));
+            if (tallest < bestHeight) { bestHeight = tallest; split = k; }
+        }
+        if (commit) { splitKey_ = result.shown; split_ = split; }
+    }
+    result.split = split;
+    result.height = qMax(stack(0, result.split), stack(result.split, int(result.shown.size())));
+    return result;
+}
+int CardColumns::heightForWidth(int width) const {
+    const auto margins = contentsMargins();
+    return plan(width - margins.left() - margins.right(), false).height + margins.top() + margins.bottom();
+}
+QSize CardColumns::sizeHint() const {
+    int width = 0;
+    for (auto* item : items_) if (!item->isEmpty()) width = qMax(width, item->sizeHint().width());
+    const auto margins = contentsMargins();
+    width += margins.left() + margins.right();
+    return {width, heightForWidth(qMax(width, geometry().width()))};
+}
+QSize CardColumns::minimumSize() const {
+    // Height comes from heightForWidth at the width the layout is given.
+    int width = 0, height = 0;
+    for (auto* item : items_) if (!item->isEmpty()) { width = qMax(width, item->minimumSize().width()); height = qMax(height, item->minimumSize().height()); }
+    const auto margins = contentsMargins();
+    return {width + margins.left() + margins.right(), height + margins.top() + margins.bottom()};
+}
+void CardColumns::setGeometry(const QRect& rect) {
+    QLayout::setGeometry(rect);
+    const auto area = contentsRect();
+    if (plan(area.width(), false).columns == 1) splitKey_.clear();
+    placed_ = plan(area.width(), true);
+    const int gap = columnGap(), rowGap = spacing() < 0 ? space(Space::xxl) : spacing();
+    int y[2] = {area.top(), area.top()};
+    for (int i = 0; i < placed_.shown.size(); ++i) {
+        auto* item = placed_.shown[i];
+        const int column = i < placed_.split ? 0 : 1;
+        // The right column takes the odd pixel, so it ends at the content's edge.
+        const int width = column ? area.width() - placed_.column - gap : placed_.column;
+        const int height = itemHeight(item, width);
+        item->setGeometry(QRect(area.left() + column * (placed_.column + gap), y[column], width, height));
+        y[column] += height + rowGap;
+    }
+}
+int CardColumns::columnOf(QLayoutItem* item) const {
+    const int index = int(placed_.shown.indexOf(item));
+    return index < 0 ? -1 : index < placed_.split ? 0 : 1;
+}
+
 void focusTooltips(QAbstractButton* button) {
     if (button->property("uiFocusTooltip").toBool()) return;
     button->setProperty("uiFocusTooltip", true);
@@ -2596,7 +2673,7 @@ void disclosure(QToolButton* button) {
     button->setFocusPolicy(Qt::StrongFocus);
     const auto sync = [button] {
         button->setIcon(chromeIcon(button->isChecked() ? QStringLiteral("chevron-down") : QStringLiteral("chevron-right")));
-        button->setAccessibleDescription(button->isChecked() ? QStringLiteral("Expanded") : QStringLiteral("Collapsed"));
+        button->setAccessibleDescription(button->isChecked() ? putgd::strings::ui::ui::expanded() : putgd::strings::ui::ui::collapsed());
     };
     sync();
     QObject::connect(button, &QToolButton::toggled, button, sync);
@@ -2615,6 +2692,8 @@ Segmented::Segmented(QWidget* parent) : QTabBar(parent) {
 }
 QSize Segmented::tabSizeHint(int index) const {
     const QFontMetrics metrics(Ui::labelFont(true));
+    if (objectName() == "mainNavigation")
+        return {metrics.horizontalAdvance(tabText(index)) + 30, std::max(scaled(40), metrics.height() + 20)};
     return {std::max(110, metrics.horizontalAdvance(tabText(index)) + 44), std::max(scaled(40), metrics.height() + 20)};
 }
 QSize Segmented::sizeHint() const {
@@ -2772,7 +2851,7 @@ WindowHeader::WindowHeader(QWidget* window, QMenu* menu, Density density) : QWid
     auto* leading = new QHBoxLayout(leading_);
     leading->setContentsMargins(0, 0, 0, 0);
     leading->setSpacing(10);
-    menu_ = chromeButton(QStringLiteral("menu"), QStringLiteral("Application menu"), leading_);
+    menu_ = chromeButton(QStringLiteral("menu"), putgd::strings::ui::ui::application_menu(), leading_);
     menu_->setObjectName(QStringLiteral("applicationMenu"));
     menu_->setFocusPolicy(Qt::StrongFocus);
     menu_->setPopupMode(QToolButton::InstantPopup);
@@ -2804,9 +2883,9 @@ WindowHeader::WindowHeader(QWidget* window, QMenu* menu, Density density) : QWid
         }
         leading->insertWidget(0, leftButtons_);
         trailingRow_->addWidget(rightButtons_);
-        minimize_ = chromeButton(QStringLiteral("minimize"), QStringLiteral("Minimize"), trailing_);
-        maximize_ = chromeButton(QStringLiteral("maximize"), QStringLiteral("Maximize"), trailing_);
-        close_ = chromeButton(QStringLiteral("close"), QStringLiteral("Close window"), trailing_);
+        minimize_ = chromeButton(QStringLiteral("minimize"), putgd::strings::ui::ui::minimize(), trailing_);
+        maximize_ = chromeButton(QStringLiteral("maximize"), putgd::strings::ui::ui::maximize(), trailing_);
+        close_ = chromeButton(QStringLiteral("close"), putgd::strings::ui::ui::close_window(), trailing_);
         minimize_->setObjectName(QStringLiteral("windowMinimize"));
         maximize_->setObjectName(QStringLiteral("windowMaximize"));
         close_->setObjectName(QStringLiteral("windowClose"));
@@ -2839,13 +2918,14 @@ WindowHeader::WindowHeader(QWidget* window, QMenu* menu, Density density) : QWid
 }
 int WindowHeader::compactHeight() const {
     // Compact media chrome follows what it holds: the title's glyphs with 3 px
-    // around them, window glyphs with 4 px, and its centre controls; the frame
-    // below, not a scaled pointer target, takes the remaining height.
+    // around them, window glyphs with 4 px, and its leading/centre controls; the
+    // frame below, not a scaled pointer target, takes the remaining height.
     const QFontMetrics title(Ui::font(Type::body, true));
     int glyph = 0;
     for (const auto* button : findChildren<QToolButton*>()) if (button->property("uiChrome").toBool() && !button->isHidden()) glyph = std::max(glyph, button->iconSize().height() + 2 * 4);
     const int centre = centre_ ? centre_->sizeHint().height() : 0;
-    return std::max({int(Metric::iconTarget), title.tightBoundingRect(QStringLiteral("Hg")).height() + 2 * 3, glyph, centre});
+    const int lead = leadingContent_ ? leadingContent_->sizeHint().height() + 2 * 4 : 0;
+    return std::max({int(Metric::iconTarget), title.tightBoundingRect(QStringLiteral("Hg")).height() + 2 * 3, glyph, centre, lead});
 }
 void WindowHeader::fitHeight() {
     const int height = density_ == Density::Compact ? compactHeight() : scaled(Metric::header);
@@ -2875,7 +2955,7 @@ void WindowHeader::setLeading(QWidget* content) {
         if (leadingContent_) { leading_->layout()->removeWidget(leadingContent_); leadingContent_->hide(); }
         leadingContent_ = content;
         if (content) {
-            static_cast<QHBoxLayout*>(leading_->layout())->insertWidget(1, content, 1);
+            static_cast<QHBoxLayout*>(leading_->layout())->insertWidget(leading_->layout()->indexOf(menu_) + 1, content, 1);
             content->show();
         } else name_->show();
     }
@@ -2883,6 +2963,12 @@ void WindowHeader::setLeading(QWidget* content) {
 }
 void WindowHeader::setDocument(const QString& name, const QString& state) {
     if (!docName_) {
+        // Muffin refuses to maximize an X11 dialog, even when Qt reports
+        // WindowMaximized. A resizable document viewer is a normal window.
+        // Keep the QDialog owner, modality, Escape and finished semantics.
+        if (customFrame() && window_->windowType() == Qt::Dialog && !window_->isVisible() &&
+            QGuiApplication::platformName() == QLatin1String("xcb"))
+            window_->setWindowFlags((window_->windowFlags() & ~Qt::WindowFlags(Qt::WindowType_Mask)) | Qt::Window);
         auto* block = new QWidget(this);
         block->setObjectName(QStringLiteral("documentTitle"));
         auto* lines = new QVBoxLayout(block);
@@ -2918,7 +3004,7 @@ void WindowHeader::syncWindowState() {
     if (maximize_ && window_) {
         const bool maximized = window_->isMaximized();
         maximize_->setIcon(chromeIcon(maximized ? QStringLiteral("restore") : QStringLiteral("maximize")));
-        maximize_->setAccessibleName(maximized ? QStringLiteral("Restore") : QStringLiteral("Maximize"));
+        maximize_->setAccessibleName(maximized ? putgd::strings::ui::ui::restore() : putgd::strings::ui::ui::maximize());
         maximize_->setToolTip(maximize_->accessibleName());
     }
     if (leadingContent_) {
@@ -2994,22 +3080,28 @@ void WindowHeader::contextMenuEvent(QContextMenuEvent* event) {
     auto* menu = new QMenu(this);
     menu->setObjectName("windowContextMenu");
     menu->setAttribute(Qt::WA_DeleteOnClose);
-    menu->addAction("Minimize", window_, &QWidget::showMinimized);
-    menu->addAction(window_->isMaximized() ? "Restore" : "Maximize", this, [this] {
+    menu->addAction(putgd::strings::ui::ui::minimize(), window_, &QWidget::showMinimized);
+    menu->addAction(window_->isMaximized() ? putgd::strings::ui::ui::restore() : putgd::strings::ui::ui::maximize(), this, [this] {
         if (window_->isMaximized()) window_->showNormal();
         else window_->showMaximized();
     });
     menu->addSeparator();
-    menu->addAction("Close", window_, &QWidget::close);
+    menu->addAction(putgd::strings::ui::ui::close(), window_, &QWidget::close);
     menu->popup(event->globalPos());
     event->accept();
 }
 void WindowHeader::paintEvent(QPaintEvent*) {
-    if (property("uiChromePlane").toBool()) return;
     QPainter p(this);
-    p.fillRect(rect(), t().bg);
     p.setPen(t().border);
-    p.drawLine(0, height() - 1, width(), height() - 1);
+    if (!property("uiChromePlane").toBool()) {
+        p.fillRect(rect(), t().bg);
+        p.drawLine(0, height() - 1, width(), height() - 1);
+    }
+    if (property("separateWindowButtons").toBool() && rightButtons_ && rightButtons_->isVisible()) {
+        const int x = rightButtons_->mapTo(this, QPoint()).x() - row_->spacing();
+        const int half = space(Space::m);
+        p.drawLine(x, height()/2 - half, x, height()/2 + half);
+    }
 }
 WindowHeader* WindowHeader::install(QWidget* window, QBoxLayout* rootLayout, QMenu* menu, Density density) {
     if (customFrame()) {
@@ -3110,7 +3202,101 @@ void leaveWheelToPane(QWidget* control){
 QComboBox* choiceBox(QWidget* parent){return new ChoiceBox(parent);}
 void role(QWidget* widget,const char* value){widget->setProperty("visualRole",value);widget->style()->unpolish(widget);widget->style()->polish(widget);}
 namespace {
-void setFeedback(QLabel* label,const QString& text,const char* tone){label->setProperty("feedbackTone",tone);label->setText(text);label->setVisible(!text.isEmpty());label->style()->unpolish(label);label->style()->polish(label);}
+// Action receipts are children of the work area, outside its layout. A second
+// receipt replaces the first and restarts the same timer, even for equal text.
+class FeedbackLayer final : public QWidget {
+public:
+    class Message final : public QLabel {
+    public:
+        explicit Message(FeedbackLayer* owner) : QLabel(owner), layer(owner) {}
+        FeedbackLayer* const layer;
+    };
+
+    FeedbackLayer(QWidget* area, const QList<QWidget*>& companions)
+        : QWidget(area), message(new Message(this)), receipt(new Banner(Banner::Tone::Info, {}, this)) {
+        setObjectName("feedbackLayer");
+        auto* stack = new QVBoxLayout(this);
+        stack->setContentsMargins(0,0,0,0);
+        stack->setSpacing(space(Space::s));
+        message->setTextFormat(Qt::PlainText);
+        message->setWordWrap(true);
+        receipt->setProperty("floatingNotice", true);
+        receipt->setContentWidget(message);
+        receipt->setDismissible(true);
+        receipt->dismissButton()->setObjectName("dismissFeedback");
+        connect(receipt->dismissButton(), &QToolButton::clicked, this, [this]{ feedback(message, {}); });
+        stack->addWidget(receipt);
+        message->hide();
+        receipt->hide();
+        for (auto* item : companions) {
+            item->setProperty("floatingNotice", true);
+            stack->addWidget(item);
+            item->hide();
+            item->installEventFilter(this);
+        }
+        hide();
+        expiry.setSingleShot(true);
+        expiry.setInterval(3500);
+        connect(&expiry, &QTimer::timeout, this, [this] {
+            if (receipt->underMouse() || receipt->isAncestorOf(QApplication::focusWidget()))
+                expiry.start();
+            else feedback(message, {});
+        });
+        area->installEventFilter(this);
+        message->installEventFilter(this);
+    }
+
+    void present() {
+        expiry.stop();
+        const auto tone = message->property("feedbackTone").toString();
+        receipt->setTone(tone == "error" ? Banner::Tone::Error : tone == "success" ? Banner::Tone::Success : Banner::Tone::Info);
+        receipt->setVisible(!message->isHidden());
+        if (!message->isHidden()) receipt->announce(message->text());
+        if (!message->isHidden() && tone != "error" && !message->property("inProgress").toBool()) expiry.start();
+        place();
+    }
+    Message* const message;
+
+private:
+    Banner* const receipt;
+    QTimer expiry;
+    bool eventFilter(QObject* source, QEvent* event) override {
+        if (source == message && event->type() == QEvent::DynamicPropertyChange &&
+            static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName() == "feedbackArea" && isVisible())
+            QTimer::singleShot(0, this, &FeedbackLayer::place);
+        if (source == parentWidget() && event->type() == QEvent::Hide && expiry.isActive()) feedback(message, {});
+        if (event->type() == QEvent::Resize || event->type() == QEvent::ShowToParent || event->type() == QEvent::HideToParent)
+            QTimer::singleShot(0, this, &FeedbackLayer::place);
+        return false;
+    }
+    bool event(QEvent* event) override {
+        if (event->type() == QEvent::LayoutRequest) place();
+        return QWidget::event(event);
+    }
+    void place() {
+        bool any = false;
+        for (int i = 0; i < layout()->count(); ++i) any |= !layout()->itemAt(i)->widget()->isHidden();
+        if (!any) { hide(); return; }
+        auto area = parentWidget()->contentsRect();
+        const auto anchor = message->property("feedbackArea").toRect().intersected(area);
+        if (anchor.isValid()) area = anchor;
+        const int inset = space(Space::l);
+        const int width = qMin(qMax(1, area.width() - 2*inset), qBound(scaled(220), sizeHint().width(), scaled(520)));
+        const int height = layout()->hasHeightForWidth() ? layout()->heightForWidth(width) : sizeHint().height();
+        const int left = area.left() + (area.width()-width)/2;
+        const int bottomGap = anchor.isValid() ? 2*inset : inset;
+        const int top = qMax(area.top(),area.bottom()+1-height-bottomGap);
+        setGeometry(left, top, width, height);
+        show();
+        raise();
+    }
+};
+void setFeedback(QLabel* label,const QString& text,const char* tone){label->setProperty("feedbackTone",tone);label->setText(text);label->setVisible(!text.isEmpty());label->style()->unpolish(label);label->style()->polish(label);
+ if(auto* message=dynamic_cast<FeedbackLayer::Message*>(label))message->layer->present();
+}
+}
+QLabel* floatingFeedback(QWidget* area,const QList<QWidget*>& companions){
+ return (new FeedbackLayer(area,companions))->message;
 }
 void feedback(QLabel* label,const QString& text,bool error){setFeedback(label,text,error?"error":"neutral");}
 void success(QLabel* label,const QString& text){setFeedback(label,text,"success");}
@@ -3127,10 +3313,10 @@ protected:
 };
 }
 QToolButton* helpButton(const QString& title,const QString& description,QWidget* control,QWidget* parent){
- control->setToolTip(description);control->setAccessibleDescription(qobject_cast<QCheckBox*>(control)?title+". "+description:description);control->setProperty("settingDescription",control->accessibleDescription());
+ control->setToolTip(description);control->setAccessibleDescription(qobject_cast<QCheckBox*>(control)?putgd::strings::ui::ui::setting_description(title,description):description);control->setProperty("settingDescription",control->accessibleDescription());
  auto* button=new QToolButton(parent);button->setObjectName(control->objectName()+"Help");button->setProperty("settingHelpFor",control->objectName());button->setProperty("visualRole","quiet");button->setCheckable(true);button->setIcon(icon("info"));button->setProperty("uiIconBase",QSize(14,14));button->setIconSize(QSize(Ui::scaled(14),Ui::scaled(14)));
  // A quiet 14 px help glyph inside its 24 px pointer target.
- button->setFixedSize(Ui::scaled(24),Ui::scaled(24));button->setFocusPolicy(Qt::StrongFocus);button->setAccessibleName("Help for "+title);button->setAccessibleDescription(description);button->setToolTip(description);
+ button->setFixedSize(Ui::scaled(24),Ui::scaled(24));button->setFocusPolicy(Qt::StrongFocus);button->setAccessibleName(putgd::strings::ui::ui::help_for(title));button->setAccessibleDescription(description);button->setToolTip(description);
  QObject::connect(button,&QToolButton::toggled,button,[button,control,description](bool open){
   auto* note=button->property("inlineHelp").value<QLabel*>();
   if(!note){note=new FollowsWidth<QLabel>(description);note->setObjectName(control->objectName()+"HelpText");note->setTextFormat(Qt::PlainText);note->setWordWrap(true);note->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);role(note,"muted");bool placed=false;for(auto* row=control->parentWidget();row&&!placed;row=row->parentWidget())if(row->property("inlineHelpRow").toBool()){qobject_cast<QVBoxLayout*>(row->layout())->addWidget(note);placed=true;}
@@ -3143,21 +3329,28 @@ QToolButton* helpButton(const QString& title,const QString& description,QWidget*
    if(!placed){auto* field=control->parentWidget();while(field&&field->layout()&&!qobject_cast<QVBoxLayout*>(field->layout()))field=field->parentWidget();if(field&&qobject_cast<QVBoxLayout*>(field->layout()))qobject_cast<QVBoxLayout*>(field->layout())->addWidget(note);else{delete note;button->setChecked(false);return;}}
    button->setProperty("inlineHelp",QVariant::fromValue(note));
   }
-  note->setVisible(open);button->setAccessibleDescription(open?"Explanation shown. "+description:description);
+  note->setVisible(open);button->setAccessibleDescription(open?putgd::strings::ui::ui::explanation_shown(description):description);
  });return button;
 }
-void showHelp(const QString& title,const QString& description,QWidget* parent){
- auto* dialog=new QMessageBox(QMessageBox::NoIcon,QStringLiteral("Help — put.gd"),title,QMessageBox::Close,parent);dialog->setObjectName("settingHelpDialog");dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setTextFormat(Qt::PlainText);dialog->setInformativeText(description);dialog->open();
+namespace {
+// A caption asks for its whole line (fractional advances rounded up, as QLabel lays them out), so a row with room never wraps it; a row without room still
+// shrinks it to its longest word and wraps (heightForWidth). A plain word-wrapping QLabel beside a
+// stretch gets Qt's heuristic wrapped width instead, which wrapped captions that fit (#responsive).
+class FitLabel final:public QLabel {
+public:
+ using QLabel::QLabel;
+ QSize sizeHint()const override{if(!wordWrap())return QLabel::sizeHint();const auto shown=buddy()?QString(text()).replace(QLatin1String("&&"),QLatin1String("&")):text();const auto margins=contentsMargins();return {qCeil(QFontMetricsF(font()).horizontalAdvance(shown))+margins.left()+margins.right()+2,fontMetrics().height()+margins.top()+margins.bottom()};}
+};
 }
 QWidget* settingLabel(const QString& title,const QString& description,QWidget* control,QWidget* parent){
  if(!qobject_cast<QLabel*>(control))control->setMinimumHeight(qMax(control->minimumHeight(),Ui::scaled(Ui::Metric::control)));
  control->setAccessibleName(qobject_cast<QCheckBox*>(control)?static_cast<QCheckBox*>(control)->text():title);auto* row=new QWidget(parent);row->setFixedHeight(Ui::scaled(Ui::Metric::control));auto* layout=new QHBoxLayout(row);layout->setContentsMargins(0,0,0,0);layout->setSpacing(space(Space::xs));
- auto* label=new QLabel(QString(title).replace('&',QLatin1String("&&")),row);label->setBuddy(control);layout->addWidget(label);
+ auto* label=new FitLabel(QString(title).replace('&',QLatin1String("&&")),row);label->setBuddy(control);label->setProperty("uiFitCaption",true);layout->addWidget(label);
  if(!description.trimmed().isEmpty()&&description.simplified()!=title.simplified())layout->addWidget(helpButton(title,description,control,row));
  layout->addStretch();return row;
 }
 QWidget* settingRow(const QString& title,const QString& description,QWidget* control,QWidget* parent){
- control->setAccessibleName(qobject_cast<QCheckBox*>(control)?static_cast<QCheckBox*>(control)->text():title);control->setToolTip(description);control->setAccessibleDescription(qobject_cast<QCheckBox*>(control)?title+". "+description:description);control->setProperty("settingDescription",control->accessibleDescription());
+ control->setAccessibleName(qobject_cast<QCheckBox*>(control)?static_cast<QCheckBox*>(control)->text():title);control->setToolTip(description);control->setAccessibleDescription(qobject_cast<QCheckBox*>(control)?putgd::strings::ui::ui::setting_description(title,description):description);control->setProperty("settingDescription",control->accessibleDescription());
  auto* row=new FollowsWidth<QWidget>(parent);row->setProperty("inlineHelpRow",true);row->setMinimumHeight(Ui::scaled(32));auto* column=new QVBoxLayout(row);column->setContentsMargins(0,0,0,0);column->setSpacing(space(Space::s));auto* layout=new QHBoxLayout;column->addLayout(layout);layout->setContentsMargins(0,0,0,0);layout->setSpacing(space(Space::xs));layout->addWidget(control);if(!description.trimmed().isEmpty()&&description.simplified()!=title.simplified())layout->addWidget(helpButton(title,description,control,row));layout->addStretch();return row;
 }
 namespace {
@@ -3250,8 +3443,14 @@ private:QString name_;
 }
 QIcon icon(const QString& name){
  // The brand mark keeps its own colours in every scheme.
- if(name=="brand")return icon(name,Theme::brandAccent());
+ if(name=="brand")return icon(name,Theme::brandGold());
  return QIcon(new ThemedIcon(name));
+}
+static QIcon trayPixmaps(const IconArt::TrayIcon& state){
+ QIcon result;
+ for(int size:IconArt::trayPixelSizes)
+  result.addPixmap(QPixmap::fromImage(IconArt::liftTrayAtSize(state,size)));
+ return result;
 }
 QIcon icon(const QString& name,const QColor& color,int percent,int recording){
  static QHash<QString,QIcon> cache;const auto key=name+color.name(QColor::HexArgb);
@@ -3263,16 +3462,14 @@ QIcon icon(const QString& name,const QColor& color,int percent,int recording){
    auto image=IconArt::liftApp(color,scale);image.setDevicePixelRatio(1);
    result.addPixmap(QPixmap::fromImage(image));
   }
- } else for(int scale:{1,2,3}){auto image=progress?IconArt::liftTray(color,percent,scale,recording):IconArt::symbol(name,color,scale);if(name=="tray")image.setDevicePixelRatio(1);result.addPixmap(QPixmap::fromImage(image));}
+ } else if(name=="tray")result=trayPixmaps({color,percent,recording});
+ else for(int scale:{1,2,3})result.addPixmap(QPixmap::fromImage(IconArt::symbol(name,color,scale)));
  if(!progress)cache.insert(key,result);
  return result;
 }
 QIcon trayIcon(const IconArt::TrayIcon& state){
  if(!state.done&&(state.glyph==IconArt::TrayGlyph::Mark||state.recording||state.percent==-2))return icon("tray",state.color,state.percent,state.recording);
- QIcon result;
- if(state.glyph==IconArt::TrayGlyph::Turkey&&!state.recording&&state.percent!=-2){auto image=IconArt::liftTrayAtSize(state,16);image.setDevicePixelRatio(1);result.addPixmap(QPixmap::fromImage(image));}
- for(int scale:{1,2,3}){auto image=IconArt::liftTray(state,scale);image.setDevicePixelRatio(1);result.addPixmap(QPixmap::fromImage(image));}
- return result;
+ return trayPixmaps(state);
 }
 QWidget* header(const QString& title,const QString& subtitle,QWidget* parent){auto* widget=new QWidget(parent);auto* layout=new QVBoxLayout(widget);layout->setContentsMargins(0,0,0,space(Space::xs));layout->setSpacing(space(Space::s));auto* heading=new QLabel(title,widget);role(heading,"title");layout->addWidget(heading);if(!subtitle.isEmpty()){auto* description=new QLabel(subtitle,widget);description->setWordWrap(true);role(description,"subtitle");layout->addWidget(description);}return widget;}
 QFrame* card(const QString& title,const QString& subtitle,QWidget* parent){auto* frame=new QFrame(parent);role(frame,"card");frame->setMaximumWidth(Ui::scaled(720));auto* layout=new QVBoxLayout(frame);layout->setContentsMargins(0,space(Space::xl),0,0);layout->setSpacing(space(Space::s));auto* heading=new QLabel(title,frame);role(heading,"sectionTitle");layout->addWidget(heading);if(!subtitle.isEmpty()){auto* description=new QLabel(subtitle,frame);description->setWordWrap(true);role(description,"subtitle");layout->addWidget(description);}return frame;}

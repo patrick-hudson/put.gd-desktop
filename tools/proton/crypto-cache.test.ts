@@ -47,3 +47,44 @@ test('a fresh read is never answered from the cache, and what it stored answers 
     await expect(cache.fresh(async () => { throw new Error('synthetic'); })).rejects.toThrow('synthetic');
     expect(await cache.getEntity('node')).toBe('after');
 });
+test('overlapping fresh reads keep the cache from answering until the last of them ends', async () => {
+    const cache = new RequestCache<string>();
+    await cache.setEntity('node', 'before');
+    let endFirst!: () => void, endSecond!: () => void;
+    const first = cache.fresh(() => new Promise<void>(resolve => { endFirst = resolve; }));
+    const second = cache.fresh(() => new Promise<void>(resolve => { endSecond = resolve; }));
+    endFirst(); await first;
+    // The second read is still under way: it must not be answered from the cache.
+    await expect(cache.getEntity('node')).rejects.toThrow();
+    for await (const entry of cache.iterateEntities(['node'])) expect(entry.ok).toBe(false);
+    endSecond(); await second;
+    expect(await cache.getEntity('node')).toBe('before');
+    // A failed read ends its count too.
+    const failing = cache.fresh(async () => { throw new Error('synthetic'); });
+    const third = cache.fresh(() => new Promise<void>(resolve => { endSecond = resolve; }));
+    await expect(failing).rejects.toThrow('synthetic');
+    await expect(cache.getEntity('node')).rejects.toThrow();
+    endSecond(); await third;
+    expect(await cache.getEntity('node')).toBe('before');
+});
+test('a stopped fresh read ends its hold on the cache when stopped, once, and never ends another read\'s', async () => {
+    const cache = new RequestCache<string>();
+    await cache.setEntity('node', 'before');
+    const stop = new AbortController();
+    let endStopped!: () => void, endNext!: () => void;
+    // A read the SDK keeps waiting on after it was stopped.
+    const stopped = cache.fresh(() => new Promise<void>(resolve => { endStopped = resolve; }), stop.signal);
+    await expect(cache.getEntity('node')).rejects.toThrow();
+    stop.abort();
+    expect(await cache.getEntity('node')).toBe('before');
+    // The read made after it holds the cache; the stopped read ending late does not release it.
+    const next = cache.fresh(() => new Promise<void>(resolve => { endNext = resolve; }));
+    endStopped(); await stopped;
+    await expect(cache.getEntity('node')).rejects.toThrow();
+    endNext(); await next;
+    expect(await cache.getEntity('node')).toBe('before');
+    // A read stopped before it began never holds the cache.
+    let held: boolean | undefined;
+    await cache.fresh(async () => { held = await cache.getEntity('node').then(() => false, () => true); }, AbortSignal.abort());
+    expect(held).toBe(false);
+});

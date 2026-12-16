@@ -140,15 +140,18 @@
         "name": "Keep detailed debug logs for 24 hours",
         "role": "check box"
       },
-      "appearanceTheme": {
-        "name": "*",
-        "role": "combo box",
-        "label": "Theme"
-      },
+      "schemeCard_light": {"name": "Light", "role": "radio button"},
+      "schemeCard_dark": {"name": "Dark", "role": "radio button"},
+      "schemeCard_system": {"name": "Match the desktop", "role": "radio button"},
       "uploadClipboardBehavior": {
         "name": "*",
         "role": "combo box",
         "label": "After uploading"
+      },
+      "linkFormat": {
+        "name": "*",
+        "role": "combo box",
+        "label": "Link format"
       },
       "regionSelectionMode": {
         "name": "*",

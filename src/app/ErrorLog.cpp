@@ -4,12 +4,14 @@
 #include <QJsonDocument>
 #include <QPointer>
 #include <QUuid>
+#include "putgd/strings/resident.h"
 namespace putgd {
 namespace {
 QString iso(const QDateTime& time) {return time.toUTC().toString(Qt::ISODateWithMs);}
+// A destination rule's refusal (Error.h isRuleRefusal) is not a failure (image-only refusal spec, #2466): no entry.
 bool meaningful(const QJsonObject& error) {
  const auto code=error["code"].toString();
- return !code.isEmpty()&&code!="copy_suppressed"&&code!="cancelled";
+ return !code.isEmpty()&&code!="copy_suppressed"&&code!="cancelled"&&!isRuleRefusal(error);
 }
 Error errorFrom(const QJsonObject& error) {return {error["code"].toString(),error["message"].toString(),error["details"].toObject()};}
 // The first line, and its first sentence when that is shorter: the table's one-line message.
@@ -22,7 +24,7 @@ QString oneLine(const QString& message) {
 }
 // Three different problems with three different next steps (#1753, #1759): credentials that
 // aren't loaded (unlocking them helps), credentials the destination refused (only its settings
-// help), and a destination removed from Settings (nothing to unlock or open).
+// help), and a destination removed from Destinations (nothing to unlock or open).
 bool credentialsNotLoaded(const QString& code) {
  return QStringList{"credential_setup_required","credential_incomplete","credential_store_unavailable","credential_store_timeout","credential_access_denied"}.contains(code);
 }
@@ -32,10 +34,17 @@ QString providerName(const QString& provider) {
  if(provider=="backblaze-b2")return "Backblaze B2";
  if(provider=="cloudflare-r2")return "Cloudflare R2";
  if(provider=="proton-drive")return "Proton Drive";
- if(provider=="custom-http")return "Custom uploader";
+ if(provider=="custom-http")return putgd::strings::resident::error_log::custom_uploader();
  if(provider=="nextcloud")return "Nextcloud";
  if(provider=="webdav")return "WebDAV";
  if(provider=="sftp")return "SFTP";
+ if(provider=="gcs")return "Google Cloud Storage";
+ if(provider=="google-drive")return "Google Drive";
+ if(provider=="dropbox")return "Dropbox";
+ if(provider=="uguu")return "Uguu";
+ if(provider=="catbox")return "Catbox";
+ if(provider=="imgur")return "Imgur";
+ if(provider=="litterbox")return "Litterbox";
  return provider;
 }
 }
@@ -44,16 +53,23 @@ ErrorLog::ErrorLog(OperationService& operations,QObject* parent):QObject(parent)
  connect(&operations_,&OperationService::outcome,this,&ErrorLog::operationFinished);
  connect(&operations_,&OperationService::copyFinished,this,[this](const QJsonObject& op,const QJsonObject& copy){
   const auto id=op["id"].toString(),status=op["copyStatus"].toString();
-  if(status=="copied"){resolve("copy:"+id,"Copied");return;}
+  if(status=="copied"){resolve("copy:"+id,putgd::strings::resident::error_log::copied());return;}
   if(status!="failed"&&status!="partial")return;
   Entry context;context.action=op["action"].toString();context.operationId=id;context.subject="copy:"+id;
   const auto own=errorFrom(copy["error"].toObject());
-  record("copy",meaningful(copy["error"].toObject())?own:Error{"copy_failed",status=="partial"?QStringLiteral("Only some of the links were copied to the clipboard."):QStringLiteral("The link couldn't be copied to the clipboard."),{{"copyStatus",status}}},context);
+  record("copy",meaningful(copy["error"].toObject())?own:Error{"copy_failed",status=="partial"?putgd::strings::resident::error_log::only_some_of_the_links():putgd::strings::resident::error_log::the_link_couldnt_be_copied(),{{"copyStatus",status}}},context);
  });
  connect(&operations_,&OperationService::textFinished,this,[this](const QString& id,const QJsonObject& record,const QString&){
   if(record["state"]!="failed")return;
   Entry context;context.action=Settings::textActionName();context.operationId=id;context.subject="text:"+id;
   this->record("text_recognition",errorFrom(record["error"].toObject()),context);
+ });
+ // Copy image (#2178) leaves no journal row: a failure is listed from its terminal record.
+ connect(&operations_,&OperationService::imageCopyFinished,this,[this](const QString& id,const QJsonObject& record){
+  if(record["state"]!="failed")return;
+  Entry context;context.action=Settings::imageCopyActionName();context.operationId=id;context.subject="copyimage:"+id;
+  // "capture": there is nothing kept to retry from, so the entry offers no Retry.
+  this->record("capture",errorFrom(record["error"].toObject()),context);
  });
  // The table is read once the journal is recovered; entries queued before then wait.
  connect(&operations_,&OperationService::initialized,this,[this]{load();pump();});
@@ -74,6 +90,8 @@ bool ErrorLog::userFacing(const Error& error) {
  static const QStringList protocol{"invalid_request","invalid_json","request_too_large","unsupported_version","wrong_session","unknown_method","initializing","operation_settling","credentials_require_settings","error_not_found","not_found"};
  const auto& code=error.code;
  if(code.isEmpty()||protocol.contains(code)||code.endsWith("_busy")||code.startsWith("ui_")||code=="cancelled"||code=="copy_suppressed")return false;
+ // A refused request (a file manager's ZIP to an image-only destination, a hotkey's capture) isn't a failure (#2466).
+ if(isRuleRefusal(error))return false;
  return true;
 }
 // A subject is matched by its digest: stable across restarts, distinct for distinct subjects,
@@ -162,6 +180,9 @@ QString ErrorLog::record(const QString& kind,const Error& error,Entry context) {
  context.kind=kind;context.code=error.code;context.message=error.message;
  auto details=error.details;details.remove("errorLogId");
  for(auto it=context.details.begin();it!=context.details.end();++it)details[it.key()]=it.value();
+ // #2179: a draft conflict's answer carries the current page draft (its title and captions): the caller gets it,
+ // the persistent log never does, whether it came with the error or with the caller's context.
+ details.remove("current");
  context.details=details;
  return record(std::move(context));
 }
@@ -188,16 +209,16 @@ void ErrorLog::operationFinished(const QJsonObject& op) {
   Entry context;context.action=action;context.operationId=id;context.itemId=historyId;context.historyId=historyId;context.itemName=name;context.profileId=profileId;context.provider=provider;
   const bool failed=meaningful(item["error"].toObject());
   if(status=="uploaded"){
-   resolve("item:"+historyId,"Uploaded");
+   resolve("item:"+historyId,putgd::strings::resident::error_log::uploaded());
    // Uploaded, but its share link wasn't made: a link error of its own (#1496's Finish share link fixes it).
    // A link confirmed shared wins over an older error the snapshot still carries.
-   if(item["shareStatus"]=="shared")resolve("share:"+historyId,"Link created");
+   if(item["shareStatus"]=="shared")resolve("share:"+historyId,putgd::strings::resident::error_log::link_created());
    else if(failed){itemErrors=true;context.subject="share:"+historyId;record("share_link",errorFrom(item["error"].toObject()),context);}
   }
   else if(failed){itemErrors=true;context.subject="item:"+historyId;record(uploadKind,errorFrom(item["error"].toObject()),context);}
   const auto local=item["local"].toObject();
   if(meaningful(local["error"].toObject())){itemErrors=true;context.subject="local:"+historyId;context.profileId.clear();record("local_save",errorFrom(local["error"].toObject()),context);}
-  else if(local["status"]=="saved")resolve("local:"+historyId,"Saved");
+  else if(local["status"]=="saved")resolve("local:"+historyId,putgd::strings::resident::error_log::saved());
  }
  Entry context;context.action=action;context.operationId=id;context.profileId=profileId;context.provider=provider;context.subject="operation:"+id;
  // An upload's own link copy (#473): failed or partial is an error; suppressed is by design. When the
@@ -205,23 +226,23 @@ void ErrorLog::operationFinished(const QJsonObject& op) {
  const auto copy=op["copyStatus"].toString();const auto operationError=errorFrom(op["error"].toObject());
  const bool copyError=operationError.code.startsWith("copy")||operationError.code.startsWith("clipboard");
  if(meaningful(op["error"].toObject())&&!itemErrors&&!copyError)record(kindForAction(action),operationError,context);
- else if(state=="completed"&&!meaningful(op["error"].toObject()))resolve("operation:"+id,"Finished");
+ else if(state=="completed"&&!meaningful(op["error"].toObject()))resolve("operation:"+id,putgd::strings::resident::error_log::finished());
  if(copy=="failed"||copy=="partial"){context.subject="copy:"+id;context.profileId.clear();
-  record("copy",copyError?operationError:Error{"copy_failed",copy=="partial"?QStringLiteral("Only some of the links were copied to the clipboard."):QStringLiteral("The link couldn't be copied to the clipboard."),{{"copyStatus",copy}}},context);}
- else if(copy=="copied")resolve("copy:"+id,"Copied");
+  record("copy",copyError?operationError:Error{"copy_failed",copy=="partial"?putgd::strings::resident::error_log::only_some_of_the_links():putgd::strings::resident::error_log::the_link_couldnt_be_copied(),{{"copyStatus",copy}}},context);}
+ else if(copy=="copied")resolve("copy:"+id,putgd::strings::resident::error_log::copied());
 }
 void ErrorLog::deletionFinished(const QJsonObject& doc) {
  static const QHash<QString,QString> outcomes{
-  {"failed","The deletion failed."},{"unknown","Couldn't confirm whether the file was deleted. Check the destination before retrying."},
-  {"changed","The file at the destination changed after upload, so it wasn't deleted."},
-  {"hidden_version_retained","The file is hidden, but an older version is still stored at the destination."},
-  {"version_retained","The file was deleted, but an earlier version is still stored at the destination."},
-  {"unsupported_safe_removal","This destination can't safely delete the recorded file."}};
+  {"failed",putgd::strings::resident::error_log::the_deletion_failed()},{"unknown",putgd::strings::resident::error_log::couldnt_confirm_whether_the_file()},
+  {"changed",putgd::strings::resident::error_log::the_file_at_the_destination()},
+  {"hidden_version_retained",putgd::strings::resident::error_log::the_file_is_hidden_but()},
+  {"version_retained",putgd::strings::resident::error_log::the_file_was_deleted_but()},
+  {"unsupported_safe_removal",putgd::strings::resident::error_log::destination_cant_safely_the_recorded()}};
  for(const auto& value:doc["items"].toArray()){
   const auto item=value.toObject();const auto status=item["status"].toString(),historyId=item["historyId"].toString();
   // A newer deletion of the file took it over (#1773): its errors are that deletion's to record or settle.
   if(item.contains("takenOverBy"))continue;
-  if(status=="removed"||status=="already_missing"){resolve("deletion:"+historyId,"Deleted from the destination");continue;}
+  if(status=="removed"||status=="already_missing"){resolve("deletion:"+historyId,putgd::strings::resident::error_log::deleted_from_the_destination());continue;}
   if(!outcomes.contains(status))continue;
   const auto destination=item["receipt"].toObject()["destination"].toObject();
   Entry context;context.deletionId=doc["id"].toString();context.historyId=historyId;context.itemId=historyId;context.itemName=item["name"].toString();
@@ -233,12 +254,12 @@ void ErrorLog::deletionFinished(const QJsonObject& doc) {
 }
 // Remove from History only took these records (#1759): their deletion problems are settled with them.
 void ErrorLog::historyForgotten(const QStringList& ids) {
- for(const auto& id:ids)for(const auto* prefix:{"deletion:","delete.confirm:"})resolve(QLatin1String(prefix)+id,QStringLiteral("Removed from History"));
+ for(const auto& id:ids)for(const auto* prefix:{"deletion:","delete.confirm:"})resolve(QLatin1String(prefix)+id,putgd::strings::resident::error_log::removed_from_history());
 }
 void ErrorLog::sharingFinished(const QJsonObject& doc) {
  const auto historyId=doc["historyId"].toString(),status=doc["status"].toString();
  const auto error=errorFrom(doc["error"].toObject());
- if(!meaningful(doc["error"].toObject())){if(QStringList{"shared","private","revoked"}.contains(status))resolve("share:"+historyId,status=="shared"?QStringLiteral("Link created"):QStringLiteral("Link changed"));return;}
+ if(!meaningful(doc["error"].toObject())){if(QStringList{"shared","private","revoked"}.contains(status))resolve("share:"+historyId,status=="shared"?putgd::strings::resident::error_log::link_created():putgd::strings::resident::error_log::link_changed());return;}
  const auto destination=doc["receipt"].toObject()["destination"].toObject();
  Entry context;context.sharingId=doc["id"].toString();context.historyId=historyId;context.itemId=historyId;context.action=doc["action"].toString();
  context.profileId=destination["profileId"].toString();context.provider=destination["providerId"].toString();context.subject="share:"+historyId;context.details={{"shareStatus",status}};
@@ -248,7 +269,7 @@ void ErrorLog::setupFinished(const QJsonObject& job) {
  const auto kind=job["kind"].toString(),profileId=job["profileId"].toString(),state=job["state"].toString();
  const bool credential=QStringList{"storeCredentials","unlockCredentials","storeSharePassword"}.contains(kind);
  const auto subject=(kind=="testDestination"?QStringLiteral("test:"):credential?QStringLiteral("credentials:"):QStringLiteral("setup:"))+profileId;
- if(state=="completed"){resolve(subject,kind=="testDestination"?QStringLiteral("Test connection passed"):credential?QStringLiteral("Credentials loaded"):QStringLiteral("Finished"));return;}
+ if(state=="completed"){resolve(subject,kind=="testDestination"?putgd::strings::resident::error_log::test_connection_passed():credential?putgd::strings::resident::error_log::credentials_loaded():putgd::strings::resident::error_log::finished());return;}
  const auto error=errorFrom(job["error"].toObject());
  if(state!="failed"||!userFacing(error))return;
  Entry context;context.setupId=job["setupId"].toString();context.profileId=profileId;context.action=kind;context.subject=subject;
@@ -279,7 +300,7 @@ void ErrorLog::load() {
 bool ErrorLog::enqueue(Work work,JsonReply done,bool write) {
  // Reads answer at once while the journal recovers; writes wait, up to a bound (#1753).
  if(!write&&!operations_.ready()){if(done)done(operations_.notReadyError(),{});return false;}
- if(write&&queue_.size()>=maximumQueue){++dropped_;logging::warning(logHistory(),"Error log write dropped",{{"queued",qint64(queue_.size())},{"dropped",qint64(dropped_)}});if(done)done({"error_log_full","The error log queue is full, so this entry wasn't saved.",{}},{});return false;}
+ if(write&&queue_.size()>=maximumQueue){++dropped_;logging::warning(logHistory(),"Error log write dropped",{{"queued",qint64(queue_.size())},{"dropped",qint64(dropped_)}});if(done)done({"error_log_full",putgd::strings::resident::error_log::the_error_log_queue_is(),{}},{});return false;}
  queue_.push_back({std::move(work),std::move(done),write});pump();
  return true;
 }

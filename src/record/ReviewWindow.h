@@ -1,6 +1,7 @@
 #pragma once
 #include "core/KeptSpans.h"
 #include "core/RecordingModel.h"
+#include "core/StorageProvider.h"
 #include "MaskNames.h"
 #include <QElapsedTimer>
 #include <QImage>
@@ -19,23 +20,31 @@
 
 class QAction;
 class QActionGroup;
+class QCheckBox;
+class QComboBox;
+class QGridLayout;
 class QHBoxLayout;
 class QLabel;
+class QLineEdit;
 class QMenu;
 class QMessageBox;
+class QProgressBar;
 class QPushButton;
+class QStackedWidget;
 class QVBoxLayout;
 class QThread;
 class QToolButton;
 namespace putgd { class FileDialog; }
-namespace putgd::Ui { class WindowHeader; }
+namespace putgd::Ui { class WindowHeader; class Banner; class SegmentTrack; }
 
 namespace putgd::record {
 class EditsOverlay;
 class Filmstrip;
 class FilmstripTimeline;
+class FormatBox;
 class FrameSkimmer;
 class ReviewPanel;
+class TimelineDivider;
 class ViewerBanner;
 
 // Paints the frame at the playhead (or the skim position) scaled to fit, or at
@@ -87,6 +96,9 @@ public:
     QSize skimSize() const { return skim_.size(); }
     void setCanvas(const QSize& canvas) { canvas_ = canvas; update(); }
     void setMasks(const QList<RecordingMask>& masks, const QString& selected);
+    void setDrawingStyle(const RecordingMask& style) { styles_.insert(style.kind, style); }
+    RecordingMask drawing(const QString& kind, QPoint from, QPoint to) const;
+    QPoint textPosition(const QRect& box) const { return toView(box).topLeft().toPoint(); }
     void armCreate(const QString& kind);
     void disarm();
     const QString& armed() const { return armed_; }
@@ -98,6 +110,7 @@ public:
     void setActualSize(bool actual);
     bool actualSize() const { return actual_; }
     int zoomPercent() const;
+    int fitZoomPercent() const;
     // #1613: pans a picture at 100 % by source pixels (the arrow keys and
     // recording.review viewerPan); the pan clamps so the picture stays in view.
     void panBy(const QPointF& sourcePixels);
@@ -143,6 +156,9 @@ public:
     static QRect resizedRect(const QRect& r, int handle, const QPoint& delta, const QRect& bounds);
     QSize sizeHint() const override { return {640, 360}; }
 signals:
+    void annotationPlaced(RecordingMask mark);
+    void annotationChanged(RecordingMask mark);
+    void editTextRequested(RecordingMask mark);
     void maskCreated(const QString& kind, const QRect& rect);
     void maskMoved(const QString& id, const QRect& rect);
     void maskSelected(const QString& id);
@@ -164,6 +180,7 @@ protected:
     void mouseMoveEvent(QMouseEvent*) override;
     void mouseReleaseEvent(QMouseEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
+    void keyReleaseEvent(QKeyEvent*) override;
     void focusInEvent(QFocusEvent*) override;
     void focusOutEvent(QFocusEvent*) override;
     void resizeEvent(QResizeEvent*) override;
@@ -176,9 +193,9 @@ private:
     QRect area() const;
     void clampPan();
     void announce();
-    struct Target { enum class Kind { None, Handle, Body } kind = Kind::None; QString id; int handle = -1; };
+    struct Target { enum class Kind { None, Handle, Body } kind = Kind::None; QString id; int handle = -1; bool endpoint = false; };
     Target targetAt(const QPointF&) const;
-    void updateHover(const QPointF&);
+    void updateHover(const QPointF&, std::optional<Qt::KeyboardModifiers> modifiers = std::nullopt);
     void beginLive(const QString& id);
     const QImage& livePicture();
     void applyDrag(const QPointF&);
@@ -195,8 +212,15 @@ private:
     int rightInset_ = 0;
     QPointF pan_;  // at 100 %: the source point at the area's centre, minus the source centre
     enum class Drag { None, Create, Move, Resize, Pan } drag_ = Drag::None;
-    QPointF anchor_, current_, panFrom_, pressAt_;
+    QPointF anchor_, current_, panFrom_, pressAt_, lastHover_;
+    bool hasLastHover_ = false;
     QRect original_;
+    RecordingMask originalMask_, nudgeMask_;
+    QList<QPoint> stroke_;
+    QHash<QString, RecordingMask> styles_;
+    QPoint canvasPixel(QPointF p) const;
+    RecordingMask draft(bool finish) const;
+    QList<QPointF> grips(const RecordingMask&) const;
     QString dragId_;
     int handle_ = -1, hoveredHandle_ = -1;
     bool moved_ = false;  // the pointer passed the dead zone
@@ -204,7 +228,7 @@ private:
     QString liveId_, uncoveredId_;
     QImage uncovered_, composite_;
     qint64 uncoveredUs_ = -1;
-    std::tuple<qint64, QRect, QString, int> compositeKey_;
+    std::tuple<qint64, qint64, RecordingMask> compositeKey_;
     std::optional<int> liveStrength_;
     QString linkedHover_;
     QImage fading_;
@@ -242,7 +266,14 @@ public:
         // #2079: the Encrypt toggle beside Upload, {available, on, reason?}; empty shows none.
         QJsonObject encrypt; qint64 durationUs = 0; QSize canvas; QStringList formats; QJsonObject codecs; bool audioRecorded = false; QSize availableSize;
         // #1364: what the recorded track holds; with neither set, a recorded track is system audio.
-        bool systemRecorded = false, microphoneRecorded = false; };
+        bool systemRecorded = false, microphoneRecorded = false;
+        // What the destination takes and the saved destinations the clip could go to instead
+        // (OperationService::uploadChoices): {profileId, label, fileRules, alternatives: [{profileId,
+        // label, fileRules, summary, sharingMode, links, encrypt}]}; empty: no rules to check.
+        QJsonObject upload;
+        // The working clip's size, for the upload size estimate (zero: read from workingClip).
+        qint64 workingBytes = 0;
+        QJsonObject annotationDefaults; };
     ReviewWindow(const Options&, const RecordingConfig&, QWidget* parent = nullptr);
     ~ReviewWindow() override;
     // The resident's edit. answer, when this push answers one of the window's
@@ -253,14 +284,22 @@ public:
     // applied; an older config is ignored. False when ignored.
     bool setConfig(const RecordingConfig&, quint64 seq = 0);
     void setExporting(bool exporting, const QString& label);
+    void setExportProgress(double fraction);
     void setSavedCopy(const QString& path, quint64 revision, const RecordingConfig& config);
     QSize minimumSizeHint() const override;
     // An operational error above the viewer, kept until dismissed or a new edit.
-    void showError(const QString& message, bool retryExport = true);
+    // code and namesStep as reopen takes them.
+    void showError(const QString& message, bool retryExport = true, const QString& code = {}, bool namesStep = false);
+    // An export failure: the status says "Export failed: reason"; the details dialog, headed Export failed, says the reason alone.
+    void showExportError(const QString& reason);
     // A standing banner above the viewer (why the recording stopped); empty hides it.
     void setNotice(const QString& text);
-    // Upload closes the window; a refused export brings it back with the reason.
-    void reopen(const QString& error, bool retry = true);
+    // Upload closes the window; a refused export brings it back with the reason. `exported`
+    // {bytes, revision, format, codec}: an export its destination refused for its size; the
+    // window then says that exact size and keeps Upload to that destination off.
+    // code is the export error's code and namesStep whether its message already says what failed (the resident's
+    // "raise"); a retryable export failure whose message doesn't is shown as "Couldn't export the recording: …".
+    void reopen(const QString& error, bool retry = true, const QJsonObject& exported = {}, const QString& code = {}, bool namesStep = false);
     // The resident's animation limits, for a warning before an export is refused.
     void setLimits(qint64 animationMaxUs, int animationMaxEdge);
     // #283: the review session method (recording.review) drives the window as a
@@ -295,10 +334,12 @@ signals:
     // seq numbers the window's output choices 1, 2, …; the resident echoes the last it applied.
     void configChanged(const RecordingConfig&, quint64 seq);
     // The revision and the output the window shows; the resident refuses any other.
-    void uploadRequested(quint64 revision, const RecordingConfig& config);
+    // profileId: the saved destination the switcher chose, or empty for the recording's own.
+    void uploadRequested(quint64 revision, const RecordingConfig& config, const QString& profileId);
     // #2079: the Encrypt toggle changed; the resident applies it when the upload starts.
     void encryptToggled(bool on);
     void retryExportRequested();
+    void cancelExportRequested();
     void saveCopyRequested(const QString& path, quint64 revision);
     void cancelRequested();
 protected:
@@ -322,14 +363,40 @@ private:
     void refreshStatus();
     // #2118: why Encrypt can't turn on here, in the status band.
     void showEncryptReason();
+    // The destination check before Upload: what each destination takes, the size this upload
+    // would have (exact from a saved copy or a refused export of this revision and output, else
+    // estimated from the working clip for a video format), and the warning, the switcher and the
+    // Upload button that follow from them.
+    struct UploadChoice { QString profileId, label, summary, sharingMode; bool links = false, encrypt = true; ProviderCapabilities rules; };
+    bool uploadEncrypted() const;
+    bool splitRefused(const UploadChoice&) const;
+    struct UploadSize { qint64 bytes = 0; bool estimated = false; };
+    std::optional<UploadSize> uploadSize() const;
+    // Why `choice` can't take this upload ({} when it can, or when its size isn't known yet).
+    Error uploadProblem(const UploadChoice& choice) const;
+    const UploadChoice* activeChoice() const;
+    // "Other uploads go to": the destination the clip goes to with nothing chosen, when the recording's own
+    // refuses its format (an MP4 on an image host) and the one it links takes it; null otherwise.
+    const UploadChoice* followedChoice() const;
+    // A refusal that is certain (a type it doesn't take, or an exact size over its limit) keeps Upload off.
+    bool uploadBlocked() const;
+    QList<const UploadChoice*> eligibleChoices() const;
+    void refreshUploadCheck();
+    QJsonObject uploadState() const;
     void refreshAll();
     void refreshTransport();
     void refreshTools();
     void refreshFooter();
+    void layoutFooter();
     void refreshPanel();
     void refreshBanners();
     void refreshFold();
     void placeOverlayInset();
+    int minTimelineHeight() const;
+    int maxTimelineHeight() const;
+    void setTimelineHeight(int px);
+    void clampTimelineHeight();
+    void toggleTimelineExpanded();
     // Discard, the close button and the drive's discard ask before anything is
     // lost; recording.cancel (an agent's explicit cancel) never asks.
     void askDiscard();
@@ -353,7 +420,7 @@ private:
     // viewer keeps the last frame meanwhile (#1613 C1, C2).
     void requestFrame();
     void askFrame();
-    void showFrameError(qint64 at, const QString& message);
+    void showFrameError(qint64 at, const QString& message, const QString& reason);
     // The same frame decoded on this thread, for Set Out / Set to playhead when
     // the frame at the playhead isn't shown yet (they need its own time).
     void decodeFrameNow();
@@ -417,6 +484,14 @@ private:
     void setPanelOpen(bool open);
     void arm(const QString& kind);
     void cancelPlacement();
+    void editText(RecordingMask);
+    void finishText(bool cancel = false);
+    void submitAnnotation(RecordingMask);
+    struct StyleChange { QString id, color; int size = 0; };
+    QList<StyleChange> pendingStyles_;
+    void flushAnnotationStyle();
+    QPointer<QLineEdit> textEntry_;
+    RecordingMask textDraft_;
     void placeCover(const QString& kind, const QRect& rect);
     void updateCover(const QString& id, const std::function<void(QJsonObject&)>& change);
     void restoreCut(const QString& id);
@@ -441,6 +516,7 @@ private:
     QString audioName() const;
     QString audioSummary() const;
     RecordingEdit edit_;
+    FrameOverlays overlays_;
     recording::KeptSpans kept_;
     std::shared_ptr<MaskNames> maskNames_ = std::make_shared<MaskNames>();
     qint64 playhead_ = 0;
@@ -524,29 +600,50 @@ private:
     QSize availableReviewSize() const;
     void showAdvice();
     QPointer<QWidget> adviceDialog_;
-    bool initialFitDone_ = false, folded_ = false;
+    bool initialFitDone_ = false, folded_ = true, railOpen_ = false;
     Ui::WindowHeader* header_ = nullptr;
-    QWidget *toolRow_ = nullptr, *transport_ = nullptr, *footer_ = nullptr, *statusRow_ = nullptr;
+    QWidget *toolRow_ = nullptr, *workbench_ = nullptr, *transport_ = nullptr, *footer_ = nullptr, *actionsHost_ = nullptr, *statusRow_ = nullptr;
+    QWidget* footerSep_ = nullptr;
+    QGridLayout* footerGrid_ = nullptr;
+    QStackedWidget* inspectorStack_ = nullptr;
+    QWidget* exportBar_ = nullptr;
+    QLabel* exportLabel_ = nullptr;
+    QProgressBar* exportProgress_ = nullptr;
+    QPushButton* exportCancelBtn_ = nullptr;
     QVBoxLayout* statusLines_ = nullptr;
     FrameView* view_ = nullptr;
+    TimelineDivider* timelineDivider_ = nullptr;
     FilmstripTimeline* timeline_ = nullptr;
+    int wantedTimelineHeight_ = 0;
     ReviewPanel* panel_ = nullptr;
     EditsOverlay* overlay_ = nullptr;
     Filmstrip* filmstrip_ = nullptr;
     FrameSkimmer* skimmer_ = nullptr;
     FrameSkimmer* frames_ = nullptr;  // the playhead's frames (its own decoder)
+    QString playbackDecoder_;         // diagnostic label of the last/active playback decoder
     QTimer tileTimer_;
-    QLabel *notice_ = nullptr, *time_ = nullptr, *clipTime_ = nullptr, *silent_ = nullptr;
+    QLabel *notice_ = nullptr, *time_ = nullptr, *clipTime_ = nullptr, *silent_ = nullptr, *draftState_ = nullptr;
     QWidget* noticeBand_ = nullptr;
+    QWidget* viewerToolBand_ = nullptr;
+    bool toolBannersInViewer_ = false;
+    void dockToolBanners(bool toViewer);
     ViewerBanner *placeBanner_ = nullptr, *blurBanner_ = nullptr, *frameError_ = nullptr, *toolNote_ = nullptr;
     QWidget* toolMessages_ = nullptr;
     QList<StatusEntry> shownStatus_;
     StatusEntry message_;
+    // The error without its heading, for the details dialog (showExportError); empty for other errors.
+    QString messageDetail_;
+    // The shown error's code and whether its message names the failed step (reopen); empty and false otherwise.
+    QString messageCode_;
+    bool messageNamesStep_ = false;
     QPointer<QMessageBox> discard_;
-    QToolButton *select_ = nullptr, *cut_ = nullptr, *redact_ = nullptr, *blur_ = nullptr, *undo_ = nullptr, *redo_ = nullptr, *pictureZoom_ = nullptr, *editsToggle_ = nullptr;
+    QToolButton *select_ = nullptr, *cut_ = nullptr, *redact_ = nullptr, *blur_ = nullptr, *annotate_ = nullptr, *undo_ = nullptr, *redo_ = nullptr, *pictureZoom_ = nullptr, *pictureZoomActual_ = nullptr, *editsToggle_ = nullptr;
+    Ui::SegmentTrack* pictureZoomTrack_ = nullptr;
     QToolButton *play_ = nullptr, *previousFrame_ = nullptr, *nextFrame_ = nullptr, *timelineZoom_ = nullptr, *skimToggle_ = nullptr, *snapToggle_ = nullptr, *playSpeed_ = nullptr;
     QMenu* timelineZoomMenu_ = nullptr;
     QWidget* bannerArea_ = nullptr;
+    QCheckBox* audioCheck_ = nullptr;
+    FormatBox* formatBox_ = nullptr;
     QToolButton *format_ = nullptr, *destinationMenu_ = nullptr;
     QMenu *speedMenu_ = nullptr, *formatMenu_ = nullptr;
     QActionGroup *speeds_ = nullptr, *formats_ = nullptr;
@@ -554,6 +651,15 @@ private:
     QLabel* destinationFull_ = nullptr;
     QPushButton* encrypt_ = nullptr; bool encryptAvailable_ = false, encryptUnsupported_ = false; QString encryptReason_;
     QPushButton *errorDetails_ = nullptr, *upload_ = nullptr, *save_ = nullptr, *cancel_ = nullptr;
+    QList<UploadChoice> uploadChoices_;  // the recording's own destination first
+    QString chosenProfile_;              // the switcher's choice; empty: the recording's own
+    QString otherUploads_;               // the recording's own destination's "Other uploads go to", if any
+    QJsonObject exportedSize_;           // a refused export's {bytes, revision, format, codec}
+    qint64 workingBytes_ = 0;
+    QWidget* uploadWarningStrip_ = nullptr;
+    Ui::Banner* uploadWarning_ = nullptr;
+    QComboBox* destinationChoice_ = nullptr;
+    bool fillingChoices_ = false;
     FileDialog* chooser_ = nullptr;
     QTimer frameTimer_;  // only with PUTGD_RECORD_REVIEW_DELAY_MS (tests, the catalog): frames asked that long after a seek
     // The worker deletes itself when it finishes; the guard forgets it then, so

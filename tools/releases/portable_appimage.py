@@ -2,6 +2,7 @@
 """Assemble an already installed release with pinned, official AppImage tooling."""
 from __future__ import annotations
 import argparse
+from functools import cache
 import json
 import os
 from pathlib import Path
@@ -12,10 +13,11 @@ import sys
 import tempfile
 import time
 
-from audit_native import sha256 as digest, audit_ocr_dependencies, OCR_LIBRARIES
+from audit_native import sha256 as digest, audit_ocr_dependencies, OCR_LIBRARIES, OCR_DLOPEN_LIBRARIES
 from audit_proton import audit_proton
 import appimage_notices
 import appimage_update
+from debug_symbols import build_id
 import http_retry
 from release_identity import parse_tag
 
@@ -28,10 +30,17 @@ WINDOW_ICON = "usr/share/icons/hicolor/scalable/apps/putgd.svg"
 FFMPEG_LIBRARIES = ("libavcodec", "libavformat", "libavfilter", "libavutil", "libswscale", "libswresample")
 SECRET_SERVICE_LIBRARIES = ("libsecret-", "libglib-", "libgio-", "libgobject-", "libgmodule-", "libgthread-")
 # One ownership policy for every helper, including empty-environment OCR probes.
-BUNDLED_DEPENDENCY_PREFIXES = ("libQt6", "libaws", "libs2n", "libqt6keychain", "libLayerShellQt", "libgst", "libxcb-xtest", *FFMPEG_LIBRARIES, *OCR_LIBRARIES, *SECRET_SERVICE_LIBRARIES)
+BUNDLED_DEPENDENCY_PREFIXES = ("libQt6", "libaws", "libs2n", "libqt6keychain", "libLayerShellQt", "libgst", "libxcb-xtest", "libdbus-1.so.", *FFMPEG_LIBRARIES, *OCR_LIBRARIES, *OCR_DLOPEN_LIBRARIES, *SECRET_SERVICE_LIBRARIES)
 OCR_NONMINIMAL_LIBRARIES = re.compile(r"^lib(?:curl|ssl|crypto|archive|gomp|omp|png|jpeg|tiff|webp|gif|openjp|zint)")
 # The scrolling capture's wheel steps on X11 (#1376). A host need not have it.
 SCROLL_INPUT_LIBRARY = "libxcb-xtest.so.0"
+
+
+@cache
+def icu_libraries() -> tuple[str, ...]:
+    # A source export can load the builder's --help without provisioning inputs.
+    major = json.loads(LOCK.read_text())["buildInputs"]["icu"]["release"].split(".")[0]
+    return tuple(f"libicu{part}.so.{major}" for part in ("data", "uc", "i18n"))
 
 
 def tools(directory: Path) -> tuple[dict, dict[str, Path]]:
@@ -69,6 +78,23 @@ def tools(directory: Path) -> tuple[dict, dict[str, Path]]:
     path.chmod(0o755)
     result["zsyncmake"] = path.resolve()
     return lock, result
+
+
+def audit_libdbus(path: Path, source: Path, package: str) -> None:
+    """Reject stale Noble builders and copies that don't match the package named in the SBOM."""
+    if package != "libdbus-1-3":
+        raise ValueError("Unexpected libdbus owner: " + package)
+    version, source_package, source_version = appimage_notices.dpkg_fields(package)
+    # USN-9728-1 (CVE-2026-143951). Allow later Ubuntu security updates.
+    minimum = "1.14.10-4ubuntu4.2"
+    if source_package != "dbus" or any(
+            subprocess.run(["dpkg", "--compare-versions", value, "ge", minimum]).returncode
+            for value in (version, source_version)):
+        raise ValueError(f"AppImage requires {package} and dbus source >= {minimum}, "
+                         f"got {version} ({source_package} {source_version})")
+    # linuxdeploy may rewrite RPATH, so compare GNU build IDs, not file hashes.
+    if build_id(path) != build_id(source):
+        raise ValueError(f"Bundled {path.name} does not match {package} {version}")
 
 
 def system_library_licenses(appdir: Path, claimed: set[str],
@@ -122,6 +148,8 @@ def system_library_licenses(appdir: Path, claimed: set[str],
         if owner is None:
             raise ValueError("Cannot identify distro license for: " + str(source))
         package = owner.split(":", 1)[0]
+        if path.name.startswith("libdbus-1.so."):
+            audit_libdbus(path, source, package)
         packages.setdefault(package, []).append(str(path.relative_to(appdir)))
         if len(packages[package]) > 1:
             continue
@@ -290,6 +318,24 @@ def audit_scroll_input(appdir: Path) -> str:
     if not library.is_file() or not library.resolve().is_relative_to(appdir):
         raise ValueError("AppImage must bundle " + SCROLL_INPUT_LIBRARY + " for putgd-record's scrolling capture")
     return SCROLL_INPUT_LIBRARY
+
+
+def audit_string_catalog(appdir: Path) -> str:
+    """The interface strings the binaries look up from $APPDIR/usr/share/putgd/strings."""
+    appdir = appdir.resolve()
+    catalog = appdir / "usr/share/putgd/strings/en.cat"
+    if not catalog.is_file() or catalog.is_symlink() or not catalog.read_bytes().startswith(b"PUTGDSTR"):
+        raise ValueError("AppImage must carry the string catalog usr/share/putgd/strings/en.cat")
+    return "usr/share/putgd/strings/en.cat"
+
+
+def audit_shell_strings(appdir: Path) -> str:
+    """The English AppRun sources (putgd_str), generated from src/strings/en/ like en.cat."""
+    appdir = appdir.resolve()
+    strings = appdir / "usr/share/putgd/strings/strings.sh"
+    if not strings.is_file() or strings.is_symlink() or b"\nputgd_str() {\n" not in strings.read_bytes():
+        raise ValueError("AppImage must carry AppRun's strings usr/share/putgd/strings/strings.sh")
+    return "usr/share/putgd/strings/strings.sh"
 
 
 def audit_secret_service(appdir: Path) -> dict:
@@ -578,6 +624,26 @@ def audit_root_desktop_entry(appdir: Path) -> str:
     return ROOT_DESKTOP_ENTRY
 
 
+def replace_icu(appdir: Path, prefix: Path, output: Path, version: str):
+    """Keep Qt's ABI and data version, replacing the entire ICU runtime as a unit."""
+    lib = appdir / "usr/lib"
+    if set(appdir.rglob("libicu*.so*")) != {lib / name for name in icu_libraries()}:
+        raise ValueError("Unexpected ICU runtime deployed by Qt")
+    for name in icu_libraries():
+        target = lib / name
+        if target.is_symlink() or not target.is_file():
+            raise ValueError("Expected deployed ICU library: " + name)
+        source = prefix / "icu/lib" / (name.split(".so.")[0] + ".so." + version)
+        shutil.copy2(source, target)
+        appimage_notices.set_origin_runpath(appdir, target)
+    # Link and run against the actual staged bytes, including on cache hits.
+    probe = output / "icu-check"
+    subprocess.run(["c++", "-std=c++20", "-I" + str(prefix / "icu/include"),
+                    str(ROOT / "packaging/appimage/icu-check.cpp"), "-L" + str(lib),
+                    "-l:libicuuc.so." + version.split(".")[0], "-Wl,-rpath," + str(lib), "-o", str(probe)], check=True)
+    subprocess.run([str(probe)], check=True, env={})
+
+
 def ocr_library_paths(appdir: Path, path: Path) -> dict:
     """Check resolution without loader variables, including transitive engines."""
     output = subprocess.run(["ldd", str(path)], check=True, env={},
@@ -591,7 +657,7 @@ def ocr_library_paths(appdir: Path, path: Path) -> dict:
         # A host copy with the same SONAME must never mask a broken RUNPATH.
         # Match the existing AppImage policy: ordinary system libraries that
         # linuxdeploy excludes (including libz) remain host-provided.
-        if bundled.exists() or bundled.is_symlink() or name.startswith(BUNDLED_DEPENDENCY_PREFIXES):
+        if bundled.exists() or bundled.is_symlink() or name.startswith(BUNDLED_DEPENDENCY_PREFIXES + icu_libraries()):
             if not location.is_relative_to(appdir.resolve()):
                 raise ValueError("OCR dependency resolves outside AppDir: " + name + " -> " + str(location))
         if OCR_NONMINIMAL_LIBRARIES.match(name) and not location.is_relative_to(appdir.resolve()):
@@ -630,7 +696,27 @@ def audit_ocr_runtime(appdir: Path) -> dict:
     for prefix in OCR_LIBRARIES:
         if not any(name.startswith(prefix) for name in paths["putgd-ocr"]):
             raise ValueError("AppImage helper does not map its OCR engine: " + prefix)
-    return {"libraries": libraries, "resolvedEmptyEnvironment": paths, "englishSha256": digest(data)}
+    # #2364: CPU-only ONNX Runtime shared library, loaded via dlopen (never DT_NEEDED).
+    ort_path = appdir / "usr/lib/libonnxruntime.so.1"
+    if not ort_path.is_file() or ort_path.is_symlink():
+        raise ValueError("AppImage is missing bundled usr/lib/libonnxruntime.so.1")
+    ort_resolved = ocr_library_paths(appdir, ort_path)
+    if any(OCR_NONMINIMAL_LIBRARIES.match(name) for name in ort_resolved):
+        raise ValueError("Nonminimal ONNX Runtime dependency: " + ort_path.name)
+    if any(name.startswith(OCR_DLOPEN_LIBRARIES) for name in paths["putgd-ocr"]):
+        raise ValueError("AppImage putgd-ocr must not DT_NEED libonnxruntime")
+    dep_lock = json.loads((ROOT / "cmake/dependency-lock.json").read_text())["onnxRuntime"]
+    ort_probe = json.loads(subprocess.run(
+        [str(appdir / "usr/bin/putgd-ocr"), "--ort-probe"],
+        env={}, check=True, capture_output=True, text=True, timeout=30,
+    ).stdout)
+    actual_ort = Path(ort_probe["library"]).resolve() if ort_probe.get("library") else None
+    if not ort_probe.get("bundled") or not ort_probe.get("available") or ort_probe.get("version") != dep_lock["release"] or actual_ort != ort_path.resolve():
+        raise ValueError(f"Bundled ONNX Runtime probe failed: {ort_probe!r} (expected {ort_path.resolve()})")
+    paths[ort_path.name] = ort_resolved
+    libraries[ort_path.name] = digest(ort_path)
+    return {"libraries": libraries, "resolvedEmptyEnvironment": paths, "englishSha256": digest(data),
+            "onnxRuntime": ort_probe}
 
 
 def audit_deployed(appdir: Path, inventory: dict) -> dict:
@@ -669,7 +755,7 @@ def audit_deployed(appdir: Path, inventory: dict) -> dict:
                                  capture_output=True, text=True).stdout
         needed = re.findall(r"\(NEEDED\).*?\[(.*?)\]", dynamic)
         # Engine libraries themselves may depend on Leptonica; product ELFs may not.
-        if not path.name.startswith(OCR_LIBRARIES):
+        if not path.name.startswith(OCR_LIBRARIES + OCR_DLOPEN_LIBRARIES):
             audit_ocr_dependencies(path.name, needed)
         dependencies = subprocess.run(["ldd", str(path)], check=True, env=environment,
                                       capture_output=True, text=True).stdout
@@ -679,15 +765,17 @@ def audit_deployed(appdir: Path, inventory: dict) -> dict:
             if "=>" not in line:
                 continue
             library, target = line.split("=>", 1)
-            if library.strip().startswith(BUNDLED_DEPENDENCY_PREFIXES):
+            if library.strip().startswith(BUNDLED_DEPENDENCY_PREFIXES + icu_libraries()):
                 resolved = Path(target.strip().split()[0]).resolve()
                 if not resolved.is_relative_to(appdir):
                     raise ValueError("Bundled dependency resolves outside AppDir: " + library.strip())
         checked += 1
     result = {"identityMatchedPrograms": identities, "resolvedElfFiles": checked,
               "bundledDependenciesResolvedInsideImage": True,
-              "checkedDependencyPrefixes": list(BUNDLED_DEPENDENCY_PREFIXES),
+              "checkedDependencyPrefixes": list(BUNDLED_DEPENDENCY_PREFIXES + icu_libraries()),
               "secretService": audit_secret_service(appdir),
+              "stringCatalog": audit_string_catalog(appdir),
+              "shellStrings": audit_shell_strings(appdir),
               "ocr": audit_ocr_runtime(appdir)}
     if media_audit:
         result["recording"] = media_audit
@@ -801,6 +889,7 @@ def main() -> int:
         shutil.copy2(qt / "plugins" / name, appdir / "usr/plugins" / name)
     subprocess.run([str(executables["linuxdeploy-x86_64.AppImage"]), "--appdir", str(appdir), *plugins, *excludes],
                    check=True, env=environment)
+    replace_icu(appdir, dependency_prefix, output, lock["buildInputs"]["icu"]["release"])
     # Its build RUNPATH names the CI's dependency prefix and Qt install (#421).
     appimage_notices.set_origin_runpath(appdir, layer)
     fallbacks = stage_host_fallbacks(appdir, media)

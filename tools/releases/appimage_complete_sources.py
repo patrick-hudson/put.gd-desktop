@@ -25,6 +25,7 @@ import urllib.request
 import urllib.error
 from urllib.parse import urlencode, urlsplit
 
+import appimage_gst
 from audit_native import sha256
 
 RECEIPT_NAME = 'appimage-complete-source.json'
@@ -71,6 +72,11 @@ def inventory(receipt):
             match = next((r for r in records if r['id'] == name), None)
             if match is None or match['source']['commit'] != pin['commit']:
                 raise ValueError('OCR source inventory differs from pinned input: ' + name)
+    icu = receipt['toolLock']['buildInputs'].get('icu')
+    if icu and 'patchSha256' in icu:
+        source = next(r['source'] for r in records if r['id'] == 'icu')
+        if source != {key: icu[key] for key in ('repository', 'commit', 'patchSha256')}:
+            raise ValueError('ICU source or backport differs from pinned input')
     # Also require every current Qt module pin, rather than silently accepting
     # an old inventory that predates Qt's complete SPDX/module mapping.
     qt = receipt['toolLock']['buildInputs']['qtLicenseSources']
@@ -355,6 +361,9 @@ def build(receipt_path, output, timestamp, cache, runtime_lock, *, git=git_sourc
                 distro_entries.add(entry)
                 cached = cache / 'ubuntu' / entry
                 download = distro_download(cached, source['sourcePackage'], source['sourceVersion'], apt)
+                if source['sourcePackage'] == 'gst-plugins-bad1.0':
+                    for filename, digest in appimage_gst.INPUTS.items():
+                        appimage_gst.check(cached / 'files' / filename, digest)
                 for path in (cached / 'files').iterdir():
                     shutil.copyfile(path, target / path.name)
                 sources.append({**item, 'sourceKey': key, 'directory': name, 'download': download})
@@ -376,8 +385,12 @@ def build(receipt_path, output, timestamp, cache, runtime_lock, *, git=git_sourc
         (stage / 'runtime/source-lock.json').write_text(json.dumps(closure, indent=2) + '\n')
         # Include exact build recipes, patches and configure options from the
         # release commit; never scrape arbitrary worktree files or payloads.
-        recipes = ['tools/releases/provision-appimage.py', 'tools/releases/build-appimage.sh',
+        recipes = ['tools/releases/provision-appimage.py', 'tools/releases/provision-ort.py',
+                   'tools/releases/build-appimage.sh', 'packaging/appimage/icu-23572.patch',
+                   'packaging/appimage/icu-check.cpp',
                    'packaging/appimage/tools.lock.json', 'packaging/appimage/media.json',
+                   'tools/releases/appimage_gst.py', 'tools/releases/http_retry.py',
+                   'packaging/appimage/gst-plugins-bad-CVE-2025-3887.patch',
                    'packaging/appimage/components.json', 'packaging/appimage/BSD-3-Clause.txt',
                    'cmake/dependency-lock.json']
         for name in recipes:
@@ -440,6 +453,9 @@ def verify(directory, receipt, image):
         if projected != receipt['components']:
             raise ValueError('Archived source coverage differs from component inventory')
         expected = {item['file']: item for item in catalog['files']}
+        patch = image['toolLock']['buildInputs'].get('icu', {}).get('patchSha256')
+        if patch and expected.get('build-recipes/packaging/appimage/icu-23572.patch', {}).get('sha256') != patch:
+            raise ValueError('ICU backport missing or changed in complete source')
         found = set()
         for member in packed:
             if not member.isfile() or Path(member.name).is_absolute() or '..' in Path(member.name).parts or member.name in found:

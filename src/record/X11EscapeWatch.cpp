@@ -7,6 +7,7 @@
 #include <xcb/xcb.h>
 #include <xcb/xcb_keysyms.h>
 #include <xcb/xinput.h>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
@@ -31,7 +32,7 @@ bool X11EscapeWatch::start(std::function<void()> pressed) {
     if (keycodes_.empty()) return fail();
     // Resolve Escape before subscribing, as before the shared setup.
     xcb_window_t root = XCB_WINDOW_NONE;
-    const auto reason = setupXInput(connection_, screenNumber, XCB_INPUT_XI_EVENT_MASK_RAW_KEY_PRESS, opcode_, root, QStringLiteral("the X server refused raw key events"));
+    const auto reason = setupXInput(connection_, screenNumber, XCB_INPUT_XI_EVENT_MASK_RAW_KEY_PRESS, opcode_, root, putgd::strings::record::x11_escape_watch::the_x_server_refused_raw());
     if (!reason.isEmpty()) return fail();
     pressed_ = std::move(pressed);
     notifier_ = new QSocketNotifier(xcb_get_file_descriptor(connection_), QSocketNotifier::Read, this);

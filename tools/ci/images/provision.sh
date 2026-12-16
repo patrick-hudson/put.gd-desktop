@@ -44,6 +44,8 @@ case "$profile" in
       packages+=(liblayershellqtinterface-dev faketime python3-pil python3-numpy)
       # budgie_labwc_integration runs the Budgie adapter against a real headless labwc (#1275).
       packages+=(labwc wl-clipboard wlr-randr)
+      # paddle_engine_contract and ocr_confinement_integration exercise real ONNX inference (#2364).
+      packages+=(libonnxruntime1.23)
     fi
     bash "$install" "${packages[@]}"
     # CTest runs as this unprivileged user (tools/ci/ctest_preflight.py).

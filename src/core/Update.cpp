@@ -2,11 +2,12 @@
 #include "ReleaseLink.h"
 #include <QJsonDocument>
 #include <QRegularExpression>
+#include "putgd/strings/core.h"
 namespace putgd::update {
 namespace {
 const QString defaultFeedBase=QStringLiteral("https://app.put.gd/update/v1/");
-const QString releasePages=QStringLiteral("https://github.com/patrick-hudson/put.gd-desktop/releases/tag/");
-const QString releaseDownloads=QStringLiteral("https://github.com/patrick-hudson/put.gd-desktop/releases/download/");
+const QString original=QStringLiteral("https://github.com/patrick-hudson/put.gd-desktop/releases/");
+const QString organization=QStringLiteral("https://github.com/putgd/put.gd-desktop/releases/");
 const QString mirrorDownloads=QStringLiteral("https://pkg.put.gd/releases/");
 const QStringList& targets() {static const QStringList value{"ubuntu24.04","ubuntu26.04","debian13","fedora44","fedora45","archlinux","appimage"};return value;}
 Error invalidFeed(const QString& message) {return {"update_feed_invalid",message,{}};}
@@ -32,7 +33,6 @@ std::optional<int> compareVersions(const QString& left,const QString& right) {
  const auto a=parseReleaseVersion(left),b=parseReleaseVersion(right);if(!a||!b)return std::nullopt;
  return a->key<b->key?-1:b->key<a->key?1:0;
 }
-namespace {
 // base (or the variable that replaces it) plus path: an https URL, or http on
 // a loopback address, without query, fragment or user information.
 QUrl located(const char* variable,const QString& defaultBase,const QString& path,const QString& code,Error& error) {
@@ -41,49 +41,58 @@ QUrl located(const char* variable,const QString& defaultBase,const QString& path
  // Qt Network stays out of this library: the resident links it.
  const bool loopback=url.scheme()=="http"&&QStringList{"localhost","127.0.0.1","::1"}.contains(url.host());
  if(!url.isValid()||url.host().isEmpty()||url.hasQuery()||url.hasFragment()||!url.userInfo().isEmpty()||(url.scheme()!="https"&&!loopback)){
-  error={code,QString::fromLatin1(variable)+" must be an https URL, or http on a loopback address",{}};return {};
+  error={code,putgd::strings::core::update::base_url_invalid(QString::fromLatin1(variable)),{}};return {};
  }
  return url;
 }
-const QRegularExpression& safeFileName() {static const QRegularExpression name(R"(^[A-Za-z0-9][A-Za-z0-9._+~-]{0,199}$)");return name;}
+namespace {
+const QRegularExpression& safeFileName() {static const QRegularExpression name(R"(^[A-Za-z0-9][A-Za-z0-9._+~-]{0,199}\z)");return name;}
 QUrl releaseFile(const char* variable,const QString& base,const QString& tag,const QString& name,Error& error) {
  const auto version=tag.startsWith('v')?parseReleaseVersion(tag.mid(1)):std::nullopt;
- if(!version||!safeFileName().match(name).hasMatch()){error={"update_install_failed","Invalid release file",{{"tag",tag.left(64)},{"name",name.left(200)}}};return {};}
+ if(!version||!safeFileName().match(name).hasMatch()){error={"update_install_failed",putgd::strings::core::update::invalid_release_file(),{{"tag",tag.left(64)},{"name",name.left(200)}}};return {};}
  return located(variable,base,tag+"/"+name,"update_download_failed",error);
 }
 }
 QUrl feedUrl(const QString& channel,Error& error) {
- if(channel!="stable"&&channel!="nightly"){error={"invalid_request","The update channel is stable or nightly",{}};return {};}
+ if(channel!="stable"&&channel!="nightly"){error={"invalid_request",putgd::strings::core::update::the_update_channel_is_stable(),{}};return {};}
  return located("PUTGD_UPDATE_FEED_URL",defaultFeedBase,channel+".json","update_feed_unavailable",error);
 }
-QUrl releaseFileUrl(const QString& tag,const QString& name,Error& error) {return releaseFile("PUTGD_UPDATE_RELEASE_URL",releaseDownloads,tag,name,error);}
+QUrl releaseFileUrl(const QString& tag,const QString& name,Error& error,const QString& downloadUrl) {
+ // The evaluated link selects a fixed origin. Never resolve a path relative to a feed URL.
+ const auto& repo=downloadUrl.startsWith(organization+"download/")?organization:original;
+ return releaseFile("PUTGD_UPDATE_RELEASE_URL",repo+"download/",tag,name,error);
+}
 QUrl mirrorFileUrl(const QString& tag,const QString& name,Error& error) {return releaseFile("PUTGD_UPDATE_MIRROR_URL",mirrorDownloads,tag,name,error);}
 QJsonObject evaluate(const QByteArray& feed,const Build& build,const QString& channel,Error& error) {
  QJsonParseError parseError;const auto document=QJsonDocument::fromJson(feed,&parseError);
- if(parseError.error!=QJsonParseError::NoError||!document.isObject()){error=invalidFeed("The update feed is not a JSON object");return {};}
+ if(parseError.error!=QJsonParseError::NoError||!document.isObject()){error=invalidFeed(putgd::strings::core::update::the_update_feed_is_not());return {};}
  const auto root=document.object();
- if(root["schema"]!=1){error=invalidFeed("The update feed uses an unknown schema");return {};}
- if(root["channel"]!=channel){error=invalidFeed("The update feed is for another channel");return {};}
+ if(root["schema"]!=1){error=invalidFeed(putgd::strings::core::update::the_update_feed_uses_an());return {};}
+ if(root["channel"]!=channel){error=invalidFeed(putgd::strings::core::update::the_update_feed_is_another());return {};}
  QJsonObject result{{"channel",channel},{"current",build.version},{"packageTarget",build.target},{"latest",QJsonValue()},{"tag",QJsonValue()},{"publishedAt",QJsonValue()},
   {"notesUrl",QJsonValue()},{"downloadUrl",QJsonValue()},{"asset",QJsonValue()},{"updateAvailable",false}};
  const auto value=root["release"];
  if(value.isNull())return result;
- if(!value.isObject()){error=invalidFeed("The update feed's release is neither an object nor null");return {};}
+ if(!value.isObject()){error=invalidFeed(putgd::strings::core::update::the_update_feeds_release_is());return {};}
  const auto release=value.toObject();const auto latest=release["version"].toString();
  const auto version=parseReleaseVersion(latest);
  // A stable feed lists only stable versions and a nightly feed only nightlies.
- if(!version||(channel=="nightly")!=(version->kind=="nightly")||(channel=="stable"&&version->kind!="stable")){error=invalidFeed("The update feed names an invalid version for its channel");return {};}
+ if(!version||(channel=="nightly")!=(version->kind=="nightly")||(channel=="stable"&&version->kind!="stable")){error=invalidFeed(putgd::strings::core::update::the_update_feed_names_an());return {};}
  const auto tag="v"+latest;
- if(release["tag"]!=tag){error=invalidFeed("The update feed's tag does not match its version");return {};}
+ if(release["tag"]!=tag){error=invalidFeed(putgd::strings::core::update::the_update_feeds_tag_does_not());return {};}
  result["latest"]=latest;result["tag"]=tag;
  if(release["publishedAt"].isString())result["publishedAt"]=release["publishedAt"].toString().left(64);
  // The links are built here, not taken from the feed: an unsigned feed may only
  // pick which of the project's own release files to offer.
- result["notesUrl"]=releasePages+tag;
  const auto asset=release["assets"].toObject()[build.target].toObject();const auto name=asset["name"].toString();
- const auto direct=releaseDownloads+tag+"/"+name;
- const bool own=safeFileName().match(name).hasMatch()&&asset["url"]==direct;
- result["downloadUrl"]=own?direct:QString("https://app.put.gd/dl/"+channel+"/"+build.target);
+ const auto path="download/"+tag+"/"+name;
+ const bool moved=asset["url"]==organization+path;
+ const bool own=safeFileName().match(name).hasMatch()&&(moved||asset["url"]==original+path);
+ // During the transfer v1 keeps old asset links for installed clients. The
+ // exact release page can select the new owner but cannot authorize an asset.
+ const auto& repo=moved||release["notesUrl"]==organization+"tag/"+tag?organization:original;
+ result["notesUrl"]=repo+"tag/"+tag;
+ result["downloadUrl"]=own?repo+path:QString("https://app.put.gd/dl/"+channel+"/"+build.target);
  // What an install fetches and checks (#293 phase 3). The size bounds the
  // download; the hash must also match the release's SHA256SUMS.
  static const QRegularExpression hex(R"(^[0-9a-f]{64}$)");

@@ -31,8 +31,8 @@ Once a day the resident asks app.put.gd for the newest version on its channel:
 
 | Build | Channel it follows | Notification | Tray menu | Settings and main window |
 | --- | --- | --- | --- | --- |
-| Stable release | stable | once per new version | **Update available: X.Y.Z** | yes |
-| DEB/RPM that updates from put.gd's repository | its repository's channel ([switching](../release/package-repositories.md#switching-channels)) | never: the system updater tells you | yes, while that repository has a newer version | yes, with **Open software updates** |
+| Stable release | stable | once per new version | **Update: X.Y.Z** | yes |
+| DEB/RPM that updates from put.gd's repository | its repository's channel ([switching](../release/package-repositories.md#switching-channels)) | never: the system updater tells you | **Update: X.Y.Z** when the repository follows `stable` and has a newer version | yes, with **Open software updates** |
 | Nightly | nightly | never | no | yes |
 | Nightly AppImage watching Stable | stable | once per new stable version, so you hear about the first one; never for the first result after you change the channel | yes, while the stable version is newer | yes, with **Switch to stable X** ([switching](#switching-channels)) |
 | Development or source build | none | no check | no | says why |
@@ -275,8 +275,12 @@ new version never starts, the backup stays too.
    Gear Lever's and AppImageLauncher's records and start at login need nothing else.
 
 Use `mv`, not `cp`: put.gd recognises its own backup back on the path, forgets the update and
-offers it again in Settings → Updates; nothing installs until you click. After a copy, Settings
-keeps saying the update waits for a restart. Builds from before
+offers it again in Settings → Updates; nothing installs until you click. Moving also avoids leaving
+the hidden backup copy behind on disk. After `cp`, starting a rollback build from before
+[#2334](https://github.com/patrick-hudson/put.gd-desktop/issues/2334) leaves Settings saying the
+update waits for a restart; when the started build includes #2334, put.gd clears the wait for a
+restart because the file's SHA-256 no longer matches the pending update, while leaving the hidden
+backup file untouched. Builds from before
 [#413](https://github.com/patrick-hudson/put.gd-desktop/pull/413) (26.1022.968-nightly and older)
 don't recognise the backup either way; for them, also delete
 `~/.local/state/putgd/update-install.json` (`$XDG_STATE_HOME/putgd/` if you set it) after the
@@ -355,7 +359,14 @@ Tagged AppImages also update through the usual AppImage tools; untagged builds c
 ([how it works](../release/release.md#appimage-updates)):
 
 - **Gear Lever** (an independently packaged AppImage manager): **Update** downloads the new image and replaces the file in
-  place.
+  place. Upstream caveats verified on Gear Lever 4.6.2:
+  - Keep Gear Lever's update source on **Default** (the embedded update information) rather than
+    pasting the `.zsync` URL into **Static URL**.
+  - Quit put.gd from the tray before updating inside Gear Lever — especially on Fedora Atomic,
+    Bazzite and Aurora (`/home` → `/var/home`), where Gear Lever 4.6.2 misses the running process
+    and fails with `Text file busy`.
+  - Avoid **Reload metadata** if you saved custom Gear Lever settings or a custom update source for
+    put.gd, as Gear Lever 4.6.2's `reload_metadata()` wipes custom app configuration.
 - **AppImageLauncher**: **Integrate and run** moves the image to `~/Applications` and adds a
   menu entry with **Update this AppImage**. The update is a delta (only the changed parts are
   downloaded). The new version is written beside the old one, which is kept, and while
@@ -366,6 +377,18 @@ Tagged AppImages also update through the usual AppImage tools; untagged builds c
   `/opt/appimagelauncher.AppDir/usr/bin/update ~/Applications/putgd-….AppImage` works.
 - **appimageupdatetool** (command line): `appimageupdatetool putgd-….AppImage` writes the new
   version beside the old one; `--remove-old` deletes the old file afterwards.
+
+**Mixing in-app and external updates.** Once an in-app update has settled, replacing the same
+AppImage path externally (upgrading or downgrading through Gear Lever or a manual copy) clears
+put.gd's previous in-app install record when the started build includes
+[#2334](https://github.com/patrick-hudson/put.gd-desktop/issues/2334). (Downgrading to a build
+from before #2334 still runs the older settlement logic and leaves Settings asking for a restart
+until `~/.local/state/putgd/update-install.json` is deleted.) If an external updater replaces the
+image before put.gd restarts into a pending in-app update, starting a different version that
+includes #2334 from that path clears the obsolete pending record when the recorded backup was
+moved back or when the on-disk file's readable SHA-256 differs from the pending install's
+recorded hash, while leaving any hidden backup file untouched. Settings then reflects the running
+version and later in-app updates work without asking to restart into the older update.
 
 **Start at login follows the update.** From an AppImage, launch at login starts the newest put.gd
 AppImage in the same folder as the one you last ran, if it is your own file and carries the same
@@ -423,12 +446,15 @@ because FUSE mounts don't work inside `bwrap`. AppImageLauncher's updater uses t
 | `putgd-cli update.restart '{"confirm":true}'` | Once an installed update waits for its restart: starts the AppImage again from the host after this resident exits, and quits it. `update_restart_unavailable` otherwise |
 | `putgd-cli --install-update nightly [--method M] [--state DIR] [--switch [--allow-older]]` | The child mode behind `update.install`: progress lines, then one result line. No resident needed; it reads `$APPIMAGE`. Another channel than the build's needs `--switch`, and an older version `--allow-older` |
 | MCP `get_update_status`, `check_for_updates`, `open_software_updates`, `install_update`, `restart_after_update` | `update.status`, `update.check`, `update.openSoftwareUpdates`, `update.install` and `update.restart` |
-| `settings.patch` / MCP `patch_configuration` | `{"preferences": {"updates": {"check": false}}}` and so on |
+| `settings.patch` / MCP `patch_configuration` | `{"preferences": {"updates": {"check": false}}}` and so on; `"versionCount": false` turns off the [anonymous version count](version-count.md) |
+| `putgd-cli --send-version-count BODY` | The child mode behind the [anonymous version count](version-count.md): one POST of BODY, one JSON line. `update.status` reports the count's state as `versionCount` |
 
 `PUTGD_UPDATE_FEED_URL` replaces `https://app.put.gd/update/v1/` for tests and the lab;
-`PUTGD_UPDATE_RELEASE_URL` replaces `https://github.com/patrick-hudson/put.gd-desktop/releases/download/`
+`PUTGD_UPDATE_RELEASE_URL` replaces the selected GitHub release download prefix
 and `PUTGD_UPDATE_MIRROR_URL` replaces `https://pkg.put.gd/releases/` for the install. Each must
-be `https`, or `http` on a loopback address.
+be `https`, or `http` on a loopback address. In test builds (`PUTGD_TESTING_HOOKS`,
+`BUILD_TESTING=ON` with an empty `PUTGD_RELEASE_TAG`), `PUTGD_UPDATE_SYSTEM_ROOT` prefixes
+the system package-repository paths read by `systemAction`; release builds compile it out.
 
 ## Feed contract v1
 
@@ -436,8 +462,6 @@ be `https`, or `http` on a loopback address.
 `https://pkg.put.gd/update/v1/`), each with a `.minisig`. The package signer publishes
 them after the apt and dnf repositories carry the release, so a DEB or RPM user is never
 told about a version apt or dnf can't fetch yet ([package-repositories.md](../release/package-repositories.md)).
-Until patrick-hudson/put.gd-site#3 is applied, the put.gd-site deploy still publishes
-the app.put.gd copy within about a minute of each release.
 
 ```json
 {
@@ -471,8 +495,28 @@ the app.put.gd copy within about a minute of each release.
 - **Checks the client makes:** a stable feed may name only stable versions and a
   nightly feed only nightlies. The tag must be `v` + version. Any other `schema` is
   rejected, and so is a feed over 256 KiB.
-- **Download link:** an asset whose `url` isn't the GitHub release download for that
-  tag and name is replaced by `https://app.put.gd/dl/<channel>/<target>`.
+- **Download link:** the expected asset URL is
+  `https://github.com/<owner>/put.gd-desktop/releases/download/<tag>/<filename>`,
+  where `<owner>` is `patrick-hudson` or `putgd`. If the URL differs, the client
+  falls back to `https://app.put.gd/dl/<channel>/<target>`.
+  The installer requires an exact match. A release notes link alone cannot authorize a download.
+
+### Repository transfer (#2553)
+
+The package signer publishes both live v1 feeds. The website generates local copies
+for checks and does not deploy them.
+
+Older clients check the original asset URL before following a redirect. Keep the original
+owner in v1 asset URLs on both channels, even after GitHub lists the new owner. Leave
+the website's direct downloads and the feed's release notes canonical. Preserve the
+original repository redirect for clients that skip the compatibility release.
+
+Updated clients select `putgd` when this build's asset matches the organization's exact
+release download or when `notesUrl` exactly matches
+`https://github.com/putgd/put.gd-desktop/releases/tag/<tag>`. They construct links
+from the selected repository, validated tag and filename. This also selects the GitHub
+source for `SHA256SUMS` and the full download fallback. The mirror, channel keys and
+signature checks stay the same.
 
 ## Builds and packages
 
@@ -487,7 +531,9 @@ Two CMake cache variables decide whether a build checks:
   `native.py --package-target` makes the native audit compare it with
   `putgd-cli --update-info`, and the AppImage build checks it too.
 - **`PUTGD_UPDATE_CHECK`:** default `ON`. A distribution that packages put.gd itself sets
-  it `OFF`; Settings then says checks were turned off for this build.
+  it `OFF`; Settings then says checks were turned off for this build. It also turns off the
+  [anonymous version count](version-count.md).
+- **`PUTGD_VERSION_COUNT`:** default `ON`. `OFF` turns off only the anonymous version count.
 - **`PUTGD_PACKAGE_REPOSITORY_URL`:** default `https://pkg.put.gd`. Tagged DEB and RPM
   builds add this repository, and the app recognises it in the repository file. Lab builds
   set `https://pkg.put.gd/lab`.

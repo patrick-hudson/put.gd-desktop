@@ -3,10 +3,11 @@
 #include <QMouseEvent>
 #include <QTimer>
 #include <functional>
+#include "putgd/strings/ui.h"
 namespace putgd {
 // Delayed capture (#1363): what the countdown says, on every desktop.
 inline QString countdownText(int remaining) {
-    return QStringLiteral("Capturing in %1 · Click to cancel").arg(remaining);
+    return putgd::strings::ui::countdown_pill::capturing_in_remaining_click_to(remaining);
 }
 // The countdown pill: the region selector's pill, one line, counting down once
 // a second. A click anywhere on it cancels. It takes no keyboard focus, so the
@@ -63,7 +64,7 @@ protected:
     void mouseReleaseEvent(QMouseEvent* event) override { event->accept(); if (rect().contains(event->position().toPoint())) finish(false); }
 private:
     void describe() {
-        setAccessibleName(QStringLiteral("Capture countdown"));
+        setAccessibleName(putgd::strings::ui::countdown_pill::capture_countdown());
         setAccessibleDescription(countdownText(remaining_));
     }
     void finish(bool expired) {

@@ -1,6 +1,6 @@
 # Proton runtime redistribution materials
 
-The selected helper uses official SDK 0.23.0, Bun 1.4.5, OpenPGP 6.3.1 and GPL
+The selected helper uses official SDK 0.25.0, Bun 1.4.5, OpenPGP 6.3.1 and GPL
 WebPackages crypto 2.2.0 at `68b93b7d2cadd043cd08203710af382706ed1458`.
 The crypto registry bootstrap and selected source versions both say 2.2.0.
 Historical 2.0.0/2.0.1 provenance is preserved separately.
@@ -31,10 +31,11 @@ proof using disposable pinned toolchains. P3's notice/source/rebuild work was
 completed for that earlier runtime. This proof does not establish Bun 1.4.5
 native relink; consult SOURCES.json for the current proof and remaining gates.
 The marked native proof binaries are not production replacements.
-The current catalog replaces the Bun source packet with Bun 1.4.5's. The helper,
-build-controls, OpenPGP and historical native rebuild supplement packets retain
-their bytes, and the current application source supplies the helper overlay; the crypto packet now includes complete 2.2.0 source and earlier evidence. SOURCES.json records source publication and P6 final-helper
-functional/resource/package acceptance separately.
+The current catalog updates the helper-rebuild and build-controls packets for SDK 0.25.0
+and ky 2.2.0. The Bun 1.4.5, crypto 2.2.0, OpenPGP 6.3.1 and historical native rebuild
+supplement packets retain their exact bytes, and the current application source supplies
+the helper overlay. SOURCES.json records source publication, Bun 1.4.5 native relink and
+P6 final-helper functional/resource/package acceptance separately.
 
 Collect a fresh compiler-backed bundle into a new output directory:
 

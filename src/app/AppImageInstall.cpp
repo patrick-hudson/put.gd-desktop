@@ -1,4 +1,5 @@
 #include "AppImageInstall.h"
+#include "putgd/strings/resident.h"
 #include "LoginStartup.h"
 #include <QCryptographicHash>
 #include <QDir>
@@ -35,6 +36,12 @@ bool isRecordedFile(const QString& path,const QJsonObject& record) {
   qint64(info.st_size)==record["size"].toInteger()&&qint64(info.st_mtim.tv_sec)==record["mtime"].toInteger();
 }
 #endif
+bool isSettled(const QJsonObject& state) {
+ if(!state.value("backup").toObject().isEmpty())return false;
+ const auto installed=state.value("installed").toObject();
+ // Builds before #2334 recorded settlement only through backupRemoved.
+ return installed["settled"].toBool()||installed.value("backupRemoved").isBool();
+}
 }
 bool isAppImage(const QString& path) {
  QFile file(path);
@@ -54,10 +61,10 @@ Access hostAccess() {
 Image inspect(const QString& path,qint64 requiredBytes,Error& error,[[maybe_unused]] const Access& access) {
  Image image;
  const QFileInfo given(path);
- if(path.isEmpty()||!given.isAbsolute()){error={"update_install_unavailable","put.gd is not running from an AppImage file",{}};return {};}
+ if(path.isEmpty()||!given.isAbsolute()){error={"update_install_unavailable",putgd::strings::resident::app_image_install::put_gd_is_not_running(),{}};return {};}
  // A link to the image is followed: the file itself is replaced, and the link keeps working.
  const auto canonical=given.canonicalFilePath();const QFileInfo file(canonical);
- if(canonical.isEmpty()||!file.isFile()||!isAppImage(canonical)){error={"update_install_unavailable","The AppImage put.gd is running from is missing or invalid.",{{"image",path}}};return {};}
+ if(canonical.isEmpty()||!file.isFile()||!isAppImage(canonical)){error={"update_install_unavailable",putgd::strings::resident::app_image_install::the_appimage_put_gd_is(),{{"image",path}}};return {};}
  image.path=canonical;image.directory=file.absolutePath();image.size=file.size();
  image.updateInformation=LoginStartup::appImageUpdateInformation(canonical);
 #ifdef Q_OS_UNIX
@@ -65,15 +72,15 @@ Image inspect(const QString& path,qint64 requiredBytes,Error& error,[[maybe_unus
  const auto& ownedByUser=access.ownedByUser?access.ownedByUser:host.ownedByUser;
  const auto& readOnly=access.readOnly?access.readOnly:host.readOnly;
  const auto& writable=access.writable?access.writable:host.writable;
- if(!ownedByUser(canonical)){error=notWritable("The AppImage belongs to another user, so put.gd won't replace it",image.directory);return {};}
- if(readOnly(image.directory)){error=notWritable("The AppImage's folder is on a read-only file system",image.directory);return {};}
- if(!writable(image.directory)){error=notWritable("put.gd can't write to the AppImage's folder",image.directory);return {};}
+ if(!ownedByUser(canonical)){error=notWritable(putgd::strings::resident::app_image_install::the_appimage_belongs_to_another(),image.directory);return {};}
+ if(readOnly(image.directory)){error=notWritable(putgd::strings::resident::app_image_install::the_appimages_folder_is_on(),image.directory);return {};}
+ if(!writable(image.directory)){error=notWritable(putgd::strings::resident::app_image_install::put_gd_cant_write_to(),image.directory);return {};}
 #else
- error={"update_install_unavailable","In-app updates replace AppImages on Linux only",{}};return {};
+ error={"update_install_unavailable",putgd::strings::resident::app_image_install::in_app_updates_replace_appimages(),{}};return {};
 #endif
  const QStorageInfo storage(image.directory);
  if(storage.isValid()&&storage.bytesAvailable()>=0&&storage.bytesAvailable()<requiredBytes+freeMargin){
-  error={"update_disk_full","There isn't enough free space beside the AppImage for the new version",{{"directory",image.directory},{"availableBytes",storage.bytesAvailable()},{"requiredBytes",requiredBytes+freeMargin}}};return {};
+  error={"update_disk_full",putgd::strings::resident::app_image_install::there_isnt_enough_free_space(),{{"directory",image.directory},{"availableBytes",storage.bytesAvailable()},{"requiredBytes",requiredBytes+freeMargin}}};return {};
  }
  return image;
 }
@@ -96,12 +103,12 @@ QString sumsLine(const QByteArray& sums,const QString& name) {
 Error verify(const QString& candidate,const QString& expectedSha256,const QString& updateInformation) {
  const auto actual=sha256(candidate);
  if(actual.isEmpty()||actual!=expectedSha256)
-  return {"update_verification_failed","The new version doesn't match the release's SHA256SUMS. Your current AppImage wasn't changed.",{{"check","sha256"},{"expected",expectedSha256},{"actual",actual.isEmpty()?QJsonValue():QJsonValue(actual)}}};
- if(!isAppImage(candidate))return {"update_verification_failed","The downloaded file isn't an AppImage. Your current AppImage wasn't changed.",{{"check","appimage"}}};
+  return {"update_verification_failed",putgd::strings::resident::app_image_install::the_version_doesnt_match_the(),{{"check","sha256"},{"expected",expectedSha256},{"actual",actual.isEmpty()?QJsonValue():QJsonValue(actual)}}};
+ if(!isAppImage(candidate))return {"update_verification_failed",putgd::strings::resident::app_image_install::the_downloaded_file_isnt_an(),{{"check","appimage"}}};
  // The same channel's permalink: an image for another channel or origin is not this update.
  const auto information=LoginStartup::appImageUpdateInformation(candidate);
  if(information!=updateInformation)
-  return {"update_verification_failed","The new version doesn't match this channel's update metadata. Your current AppImage wasn't changed.",{{"check","updateInformation"},{"expected",updateInformation},{"actual",information}}};
+  return {"update_verification_failed",putgd::strings::resident::app_image_install::the_version_doesnt_match_channels(),{{"check","updateInformation"},{"expected",updateInformation},{"actual",information}}};
  return {};
 }
 bool linkOrCopy(const QString& source,const QString& destination,bool* copied) {
@@ -117,8 +124,8 @@ QJsonObject swap(const QString& candidate,const Image& image,const QString& prev
 #ifdef Q_OS_UNIX
  const auto failed=[&](const QString& message){error={"update_install_failed",message,{{"image",image.path}}};return QJsonObject{};};
  struct stat old{};
- if(::stat(QFile::encodeName(image.path).constData(),&old)!=0)return failed("Couldn't find the AppImage file to replace.");
- if(::chmod(QFile::encodeName(candidate).constData(),old.st_mode&07777)!=0||!syncPath(candidate,false))return failed("Cannot prepare the new version beside the AppImage");
+ if(::stat(QFile::encodeName(image.path).constData(),&old)!=0)return failed(putgd::strings::resident::app_image_install::couldnt_find_the_appimage_file());
+ if(::chmod(QFile::encodeName(candidate).constData(),old.st_mode&07777)!=0||!syncPath(candidate,false))return failed(putgd::strings::resident::app_image_install::cannot_prepare_the_version_beside());
  // Hidden, so the login script never picks it, and named after what it holds.
  static const QRegularExpression unsafe("[^0-9A-Za-z.+~-]");
  auto version=previousVersion;version.replace(unsafe,"_");if(version.isEmpty())version="previous";
@@ -128,22 +135,22 @@ QJsonObject swap(const QString& candidate,const Image& image,const QString& prev
   const auto path=QDir(image.directory).filePath(name);
   if(!QFileInfo::exists(path)&&!QFileInfo(path).isSymLink())backup=path;
  }
- if(backup.isEmpty())return failed("Too many older AppImage backups are in this folder. Remove old backup files and try again.");
+ if(backup.isEmpty())return failed(putgd::strings::resident::app_image_install::too_many_older_appimage_backups());
  bool copied=false;
- if(!linkOrCopy(image.path,backup,&copied))return failed("Couldn't create a backup of the current AppImage.");
+ if(!linkOrCopy(image.path,backup,&copied))return failed(putgd::strings::resident::app_image_install::couldnt_create_a_backup_of());
  struct stat kept{};
- if(::stat(QFile::encodeName(backup).constData(),&kept)!=0){QFile::remove(backup);return failed("Couldn't create a backup of the current AppImage.");}
+ if(::stat(QFile::encodeName(backup).constData(),&kept)!=0){QFile::remove(backup);return failed(putgd::strings::resident::app_image_install::couldnt_create_a_backup_of());}
  // The one step that changes what the path holds; atomic on one file system.
  if(::rename(QFile::encodeName(candidate).constData(),QFile::encodeName(image.path).constData())!=0){
   QFile::remove(backup);
-  return failed("Couldn't replace the AppImage with the new version.");
+  return failed(putgd::strings::resident::app_image_install::couldnt_replace_the_appimage_with());
  }
  syncPath(image.directory,true);
  return {{"path",backup},{"device",QString::number(quint64(kept.st_dev))},{"inode",QString::number(quint64(kept.st_ino))},{"size",qint64(kept.st_size)},
   {"mtime",qint64(kept.st_mtim.tv_sec)},{"copied",copied}};
 #else
  Q_UNUSED(candidate);Q_UNUSED(image);Q_UNUSED(previousVersion);
- error={"update_install_unavailable","In-app updates replace AppImages on Linux only",{}};return {};
+ error={"update_install_unavailable",putgd::strings::resident::app_image_install::in_app_updates_replace_appimages(),{}};return {};
 #endif
 }
 QString statePath(const QString& stateRoot) {return QDir(stateRoot).filePath("update-install.json");}
@@ -172,6 +179,48 @@ bool removeStaging(const QString& path) {
  for(const auto& entry:entries)if(!QFile::remove(entry.filePath()))return false;
  return QDir().rmdir(path);
 }
+bool restartRequired(const QJsonObject& state,const QString& runningImage,const QString& runningVersion) {
+ if(runningImage.isEmpty()||isSettled(state))return false;
+ const auto installed=state.value("installed").toObject();
+ const auto version=installed["version"].toString();
+ return installed["image"].toString()==runningImage&&!version.isEmpty()&&version!=runningVersion;
+}
+bool reconcileObsolete(QJsonObject& state,const QString& runningImage,const QString& runningVersion) {
+ const auto installed=state.value("installed").toObject();
+ const auto installedImage=installed["image"].toString(),installedVersion=installed["version"].toString();
+ if(runningImage.isEmpty()||installedImage.isEmpty()||installedImage!=runningImage||installedVersion.isEmpty()||runningVersion.isEmpty()||installedVersion==runningVersion)return false;
+ const auto backup=state.value("backup").toObject();
+ // The backup moved back onto the path by hand, because the new version
+ // didn't start (#412).
+ bool movedBack=false;
+#ifdef Q_OS_UNIX
+ movedBack=!backup.isEmpty()&&isRecordedFile(runningImage,backup);
+#endif
+ if(movedBack) {
+  // Nothing waits for a restart any more. Files stay.
+  state["restored"]=QJsonObject{{"image",runningImage},{"version",installed["version"]},{"runningVersion",runningVersion}};
+  state["installed"]=QJsonValue();state["backup"]=QJsonValue();
+  return true;
+ }
+ if(isSettled(state)) {
+  // A different version now runs from the same path after an earlier in-app
+  // update settled (for example, updated externally by Gear Lever, #2334).
+  state["installed"]=QJsonValue();state["backup"]=QJsonValue();state["restored"]=QJsonValue();
+  return true;
+ }
+ // Pending restart, but another image is now at this path (external update
+ // before restart, or legacy method:"none" followed by external update):
+ // forget the obsolete record and leave any backup file alone.
+ const auto expectedSha=installed["sha256"].toString();
+ if(!expectedSha.isEmpty()) {
+  const auto actualSha=sha256(runningImage);
+  if(!actualSha.isEmpty()&&actualSha!=expectedSha) {
+   state["installed"]=QJsonValue();state["backup"]=QJsonValue();state["restored"]=QJsonValue();
+   return true;
+  }
+ }
+ return false;
+}
 QJsonObject settle(const QString& stateRoot,const QString& runningImage,const QString& runningVersion) {
  auto state=readState(stateRoot);
  if(state.isEmpty())return state;
@@ -179,27 +228,31 @@ QJsonObject settle(const QString& stateRoot,const QString& runningImage,const QS
  const auto staging=state.value("staging").toString();
  if(!staging.isEmpty()&&removeStaging(staging)){state["staging"]=QJsonValue();changed=true;}
  const auto installed=state.value("installed").toObject();const auto backup=state.value("backup").toObject();
- // The backup moved back onto the path by hand, because the new version
- // didn't start (#412).
- bool movedBack=false;
+ const auto installedImage=installed["image"].toString(),installedVersion=installed["version"].toString();
+ const bool sameImage=!runningImage.isEmpty()&&!installedImage.isEmpty()&&installedImage==runningImage;
+ if(sameImage&&!installedVersion.isEmpty()&&!runningVersion.isEmpty()) {
+  if(installedVersion==runningVersion) {
+   if(!backup.isEmpty()) {
+    // The new version has started from the path: the backup has done its job,
+    // if it is still the file put.gd made. Anything else there is the user's.
+    const auto path=backup["path"].toString();
+    bool remove=false;
 #ifdef Q_OS_UNIX
- movedBack=!backup.isEmpty()&&!runningImage.isEmpty()&&installed["image"].toString()==runningImage&&isRecordedFile(runningImage,backup);
+    remove=QFileInfo(path).fileName().startsWith(backupPrefix)&&isRecordedFile(path,backup);
 #endif
- if(!backup.isEmpty()&&!runningImage.isEmpty()&&installed["image"].toString()==runningImage&&installed["version"].toString()==runningVersion) {
-  // The new version has started from the path: the backup has done its job,
-  // if it is still the file put.gd made. Anything else there is the user's.
-  const auto path=backup["path"].toString();
-  bool remove=false;
-#ifdef Q_OS_UNIX
-  remove=QFileInfo(path).fileName().startsWith(backupPrefix)&&isRecordedFile(path,backup);
-#endif
-  auto record=installed;
-  record["backupRemoved"]=remove&&QFile::remove(path);
-  state["installed"]=record;state["backup"]=QJsonValue();changed=true;
- } else if(movedBack) {
-  // Nothing waits for a restart any more. Files stay.
-  state["restored"]=QJsonObject{{"image",runningImage},{"version",installed["version"]},{"runningVersion",runningVersion}};
-  state["installed"]=QJsonValue();state["backup"]=QJsonValue();changed=true;
+    auto record=installed;
+    record["backupRemoved"]=remove&&QFile::remove(path);
+    record["settled"]=true;
+    state["installed"]=record;state["backup"]=QJsonValue();state["restored"]=QJsonValue();changed=true;
+   } else if(!isSettled(state)) {
+    // Already in place (method: "none"): no backup to remove, just mark settled.
+    auto record=installed;
+    record["settled"]=true;
+    state["installed"]=record;state["restored"]=QJsonValue();changed=true;
+   }
+  } else if(reconcileObsolete(state,runningImage,runningVersion)) {
+   changed=true;
+  }
  }
  if(changed)writeState(stateRoot,state);
  return state;

@@ -162,6 +162,47 @@ private slots:
   const auto result=update::evaluate(feed("stable",QJsonValue::Null),build,"stable",error);
   QVERIFY(!error);QVERIFY(result["latest"].isNull());QVERIFY(result["downloadUrl"].isNull());QCOMPARE(result["updateAvailable"].toBool(),false);
  }
+ void repositoryTransferKeepsBothChannelsInstallable(){
+  const auto build=update::build(manifest("26.1101.1"),"appimage",true);
+  const QString moved="https://github.com/putgd/put.gd-desktop/releases/";
+  for(const QString channel:{"stable","nightly"}){
+   const QString version=channel=="stable"?"26.1201.7501":"26.1212.8641-nightly";
+   const auto tag="v"+version;
+   auto entry=release(version);
+   auto assets=entry["assets"].toObject();
+   auto image=assets["appimage"].toObject();
+   const auto expected=moved+"download/"+tag+"/"+image["name"].toString();
+   for(bool legacy:{true,false}){
+    // v1 keeps the old asset path with a canonical notes link. Also
+    // accept direct organization links without relying on the notes.
+    entry["notesUrl"]=legacy?moved+"tag/"+tag:QString();
+    if(!legacy)image["url"]=expected;
+    assets["appimage"]=image;entry["assets"]=assets;
+    Error error;
+    const auto result=update::evaluate(feed(channel,entry),build,channel,error);
+    QVERIFY(!error);QCOMPARE(result["asset"].toObject()["name"],image["name"]);
+    QCOMPARE(result["notesUrl"].toString(),moved+"tag/"+tag);
+    QCOMPARE(result["downloadUrl"].toString(),expected);
+    QCOMPARE(update::releaseFileUrl(tag,"SHA256SUMS",error,result["downloadUrl"].toString()),
+             QUrl(moved+"download/"+tag+"/SHA256SUMS"));
+   }
+  }
+ }
+ void canonicalNotesCannotAuthorizeAnotherAsset(){
+  auto entry=release("26.1201.7501");
+  const QString repo="https://github.com/putgd/put.gd-desktop/releases/";
+  entry["notesUrl"]=repo+"tag/v26.1201.7501";
+  auto assets=entry["assets"].toObject();auto image=assets["appimage"].toObject();
+  const auto url=repo+"download/v26.1201.7501/"+image["name"].toString();
+  for(const auto& invalid:QStringList{QString(url).replace("/putgd/","/putgd-other/"),
+       QString(url).replace("7501/","7502/"),url+".other",url+"?query",url+"#fragment"}){
+   image["url"]=invalid;assets["appimage"]=image;entry["assets"]=assets;
+   Error error;
+   const auto result=update::evaluate(feed("stable",entry),update::build(manifest("26.1101.1"),"appimage",true),"stable",error);
+   QVERIFY(!error);QVERIFY(result["asset"].isNull());
+   QCOMPARE(result["downloadUrl"].toString(),QString("https://app.put.gd/dl/stable/appimage"));
+  }
+ }
  void foreignOrMissingAssetFallsBackToThePermalink(){
   const auto build=update::build(manifest("0.1.1-nightly.588"),"appimage",true);Error error;
   auto entry=release("0.1.1-nightly.590");auto assets=entry["assets"].toObject();

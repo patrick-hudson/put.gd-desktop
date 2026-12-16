@@ -1,5 +1,6 @@
 """Desktop lock contracts on a temporary lock directory; no builder or desktop is contacted."""
 import datetime
+import io
 import json
 import os
 from pathlib import Path
@@ -24,6 +25,11 @@ def inventory(*args, **kwargs):
 
 def deb(version):
     return {'kind': 'package', 'id': 'putgd', 'key': 'package:deb:' + version, 'detail': 'deb putgd ' + version}
+
+
+def published(item):
+    """A package item collect_inventory found to be the newest its host's repository offers."""
+    return dict(item, published=True)
 
 
 def process(pid, command='putgd-ui --view history'):
@@ -301,6 +307,48 @@ class ReleaseCleanupCheck(LockTest):
             self.desktop.release('local_a', True)
         self.assertEqual(refused.exception.details['check']['left'], [deb('1.0')])
 
+    def test_a_restored_published_package_releases_clean_and_is_recorded(self):
+        # #2252: a lab run installs a CI package, then puts the host back on its channel's newest
+        # nightly, which is newer than the nightly there at acquire.
+        self.items = [deb('26.1130.7495~nightly')]
+        self.acquire()
+        self.items = [published(deb('26.1201.7650~nightly'))]
+        reply = self.desktop.release('local_a', True, not_mine=['putgd'])  # never excuses a restored package
+        self.assertEqual((reply['check']['left'], reply['check']['notMine'], reply['check']['restored'],
+                          reply['check']['removed']), ([], [], [published(deb('26.1201.7650~nightly'))], []))
+        receipt = json.loads(Path(reply['receipt']).read_text())
+        self.assertEqual(receipt['check']['restored'], [published(deb('26.1201.7650~nightly'))])
+        self.assertIn("put back on the host's published package", '\n'.join(lock.describe(
+            dict(reply, ok=True, host='f44', action='release'))))
+
+    def test_a_package_the_repository_does_not_offer_still_refuses(self):
+        self.items = [deb('26.1130.7495~nightly')]
+        self.acquire()
+        for left in (deb('26.1201.7660~dev+gc7ce495e00f6'), deb('26.1129.7396~nightly')):
+            self.items = [left]
+            with self.assertRaises(lock.LockError) as refused:
+                self.desktop.release('local_a', True)
+            self.assertEqual((refused.exception.details['check']['left'],
+                              refused.exception.details['check']['restored']), ([left], []))
+            self.assertIn("the newest version this host's own repository offers", str(refused.exception))
+        self.assertTrue((self.directory / 'desktop.lock').exists())
+
+    def test_a_published_package_where_there_was_none_is_left(self):
+        self.acquire()
+        self.items = [published(deb('26.1201.7650~nightly'))]
+        with self.assertRaises(lock.LockError) as refused:
+            self.desktop.release('local_a', True)
+        self.assertEqual(refused.exception.details['check']['left'], self.items)
+
+    def test_a_restored_package_does_not_excuse_other_leftovers(self):
+        self.items = [deb('26.1130.7495~nightly')]
+        self.acquire()
+        self.items = [published(deb('26.1201.7650~nightly')), process(41)]
+        with self.assertRaises(lock.LockError) as refused:
+            self.desktop.release('local_a', True)
+        self.assertEqual(refused.exception.details['check']['left'], [process(41)])
+        self.assertTrue((self.directory / 'desktop.lock').exists())
+
     def test_a_removed_package_refuses_release_until_a_reason_is_given(self):
         self.items = [deb('1.0')]
         self.acquire()
@@ -471,6 +519,11 @@ class HostInventory(unittest.TestCase):
         child.stdout.close()
         child.wait(10)
         try:
+            adopter = lock.process_parent(grandchild)
+            if adopter and adopter != '1' and Path(f'/proc/{adopter}/comm').read_text().strip() == 'conmon':
+                # In a Toolbx/podman exec session conmon is the child subreaper and adopts the orphan.
+                # desktop_lock runs its inventory on the host over SSH, where orphans reach init or systemd.
+                self.skipTest('orphan adopted by conmon (podman exec subreaper), not init or systemd')
             self.assertTrue(lock.process_orphaned(grandchild))
         finally:
             os.kill(grandchild, 15)
@@ -486,6 +539,64 @@ class HostInventory(unittest.TestCase):
             items, notes = inventory(Path(folder), self.fake({'pgrep': (1, '')}))
         self.assertEqual(items, [])
         self.assertEqual(notes, ['flatpak is not installed', 'no putgd package installed'])
+
+    def test_a_package_is_published_only_when_the_repository_offers_it_as_newest(self):
+        show = 'Package: putgd\nVersion: {}\nArchitecture: amd64\n'
+        madison = '     putgd | 26.1201.7650~nightly | https://pkg.put.gd/apt/ubuntu24.04 nightly/main amd64 Packages\n'
+        for installed, candidate, expected in (
+                ('26.1201.7650~nightly', '26.1201.7650~nightly', True),
+                # A hand-installed build newer than the repository is apt's candidate too.
+                ('26.1201.7660~dev+gc7ce495e00f6', '26.1201.7660~dev+gc7ce495e00f6', False),
+                ('26.1129.7396~nightly', '26.1201.7650~nightly', False)):
+            def run(argv):
+                if argv[0] == 'apt-cache':
+                    return (0, show.format(candidate) if argv[1] == 'show' else madison)
+                return {'pgrep': (1, ''), 'flatpak': (0, ''), 'rpm': (1, ''),
+                        'dpkg-query': (0, 'ii  ' + installed)}[argv[0]]
+            items, _ = inventory(Path('/nonexistent'), run)
+            self.assertEqual(items[0].get('published', False), expected, installed)
+            self.assertEqual(items[0]['key'], 'package:deb:' + installed)
+        # A failed install at the repository's version (unpacked, half-configured, reinst-required)
+        # is left, never put back.
+        for status in ('iU', 'iF', 'iH', 'iiR'):
+            def run(argv):
+                if argv[0] == 'apt-cache':
+                    return (0, show.format('26.1201.7650~nightly') if argv[1] == 'show' else madison)
+                return {'pgrep': (1, ''), 'flatpak': (0, ''), 'rpm': (1, ''),
+                        'dpkg-query': (0, status + ' 26.1201.7650~nightly')}[argv[0]]
+            items, _ = inventory(Path('/nonexistent'), run)
+            self.assertNotIn('published', items[0], status)
+
+    def test_an_rpm_is_published_only_at_dnfs_newest_available_version(self):
+        offered, epoch = ['26.1130.7495~nightly-1.fc44\n'], ['0']
+        def run(argv):
+            if argv[0] == 'dnf':
+                self.assertIn('-C', argv)  # local metadata only
+                return (0, offered[0])
+            if argv[0] == 'rpm':
+                return (0, epoch[0] if '%{EPOCHNUM}' in argv else '26.1130.7495~nightly-1.fc44')
+            return {'pgrep': (1, ''), 'flatpak': (0, ''), 'dpkg-query': (1, '')}[argv[0]]
+        self.assertTrue(inventory(Path('/nonexistent'), run)[0][0]['published'])
+        epoch[0] = '1'  # a local rebuild with another epoch is not the repository's package
+        self.assertNotIn('published', inventory(Path('/nonexistent'), run)[0][0])
+        offered[0] = '1:26.1130.7495~nightly-1.fc44\n'
+        self.assertTrue(inventory(Path('/nonexistent'), run)[0][0]['published'])
+        epoch[0], offered[0] = '0', '26.1201.7650~nightly-1.fc44\n'
+        self.assertNotIn('published', inventory(Path('/nonexistent'), run)[0][0])
+        def hung_epoch(argv):
+            if argv[0] == 'rpm' and '%{EPOCHNUM}' in argv:
+                raise lock.LockError('Cleanup check timed out: ' + ' '.join(argv))
+            return run(argv)
+        offered[0] = '26.1130.7495~nightly-1.fc44\n'
+        self.assertNotIn('published', inventory(Path('/nonexistent'), hung_epoch)[0][0])
+
+    def test_a_missing_or_hung_package_manager_never_marks_a_package_published(self):
+        def hung(argv):
+            raise lock.LockError('Cleanup check timed out: ' + ' '.join(argv))
+        self.assertIsNone(lock.repository_version('deb', hung))
+        self.assertIsNone(lock.repository_version('rpm', hung))
+        self.assertIsNone(lock.repository_version('deb', lambda argv: (None, '')))
+        self.assertIsNone(lock.repository_version('rpm', lambda argv: (1, '')))
 
     def test_says_when_no_putgd_package_is_installed_even_with_config_files_left(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -935,6 +1046,29 @@ class RemoteProtocol(unittest.TestCase):
         self.assertTrue(reply['unreachable'])
         self.assertIn('never trust on first use', reply['message'])
 
+    def test_a_refused_release_exits_1_and_ends_with_a_not_released_line_on_both_streams(self):
+        # #2252: `release ... | tail -1` hid a refusal, and the session held m74 35 more minutes.
+        refusal = {'ok': False, 'host': 'm74', 'action': 'release', 'resource': 'desktop',
+                   'message': 'Not released: 1 item(s) appeared on m74 since you acquired it',
+                   'check': {'left': [deb('2.0')], 'notMine': [], 'restored': [], 'removed': [],
+                             'preexisting': [], 'unmatchedNotMine': []}}
+        def run(command, input, **kwargs):
+            return subprocess.CompletedProcess(command, 0, json.dumps(refusal) + '\n', '')
+        with tempfile.TemporaryDirectory() as pins:
+            (Path(pins) / 'm74').mkdir()
+            (Path(pins) / 'm74' / 'known_hosts').write_text('')
+            for extra in ((), ('--json',)):
+                with mock.patch('sys.stdout', new_callable=io.StringIO) as out, \
+                        mock.patch('sys.stderr', new_callable=io.StringIO) as err:
+                    code = lock.main(['release', 'm74', '--session', 's', '--verified-clean', '--pins', pins,
+                                      *extra], run=run)
+                self.assertEqual(code, 1)
+                line = ('NOT RELEASED: m74 (exit 1): '
+                        'Not released: 1 item(s) appeared on m74 since you acquired it')
+                self.assertEqual(err.getvalue(), line + '\n')
+                if not extra:
+                    self.assertEqual(out.getvalue().splitlines()[-1], line)
+
     def test_the_proton_resource_travels_with_the_script(self):
         with tempfile.TemporaryDirectory() as folder:
             def call(**payload):
@@ -989,6 +1123,50 @@ class GnomeTrayHost(LockTest):
         desktop.acquire('holder', 'local_a', 'GNOME tray row', 30)
         self.assertEqual(calls, ['probe'])
 
+    def test_a_stale_putgd_extension_after_an_upgrade_says_log_out_and_back_in(self):
+        ready = dict(self.NOT_ENABLED, ready=True, enabled=True, state='ACTIVE', hostRegistered=True)
+        lines = lambda putgd: lock.describe(dict(ok=True, host='f44', action='acquire', trayHost=dict(ready, putgd=putgd)))
+        stale = '\n'.join(lines({'loaded': '25', 'installed': '27', 'state': 'ACTIVE'}))
+        self.assertIn('note: putgd@put.gd 25 is loaded but 27 is installed: log out and back in', stale)
+        for current in ({'loaded': '27', 'installed': '27'}, {'loaded': '27', 'installed': None}, None):
+            self.assertNotIn('log out and back in', '\n'.join(lines(current)))
+
+    def run_probe(self, metadata):
+        """The real probe source against a stand-in session bus and gnome-extensions, with METADATA
+        (bytes, or None for no file) as the installed putgd@put.gd metadata.json."""
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'dbus.py').write_text(
+                'class DBusException(Exception): pass\n'
+                'class _Props:\n    def Get(self, *a): return True\n'
+                'class SessionBus:\n    def get_object(self, *a): return None\n'
+                '    def name_has_owner(self, *a): return True\n'
+                'def Interface(*a): return _Props()\n')
+            extension = root / 'putgd@put.gd'
+            extension.mkdir()
+            if metadata is not None:
+                (extension / 'metadata.json').write_bytes(metadata)
+            tool = root / 'bin' / 'gnome-extensions'
+            tool.parent.mkdir()
+            tool.write_text('#!/bin/sh\n'
+                            'case "$2" in putgd@put.gd) printf "putgd@put.gd\\n  Version: 25\\n  State: ACTIVE\\n'
+                            f'  Path: {extension}\\n";; *) printf "  Enabled: Yes\\n  State: ACTIVE\\n";; esac\n')
+            tool.chmod(0o755)
+            environment = dict(os.environ, PYTHONPATH=str(root), PATH=f'{tool.parent}:{os.environ["PATH"]}')
+            with mock.patch.dict(os.environ, environment):
+                return lock.probe_tray_host(lock.tray_host_module().probe_source())
+
+    def test_the_probe_reads_both_extension_versions_and_a_bad_metadata_file_never_spoils_the_tray(self):
+        report = self.run_probe(b'{"uuid": "putgd@put.gd", "version": 27}')
+        self.assertTrue(report['ready'], report)
+        self.assertEqual((report['putgd']['loaded'], report['putgd']['installed']), ('25', '27'))
+        self.assertIn('25 is loaded but 27 is installed', lock.tray_host_module().stale_putgd_extension(report))
+        for metadata in (b'{"uuid": "putgd@put.gd"}', b'{"version": null}', b'[27]', b'not json', None):
+            report = self.run_probe(metadata)
+            self.assertTrue(report['ready'], (metadata, report))
+            self.assertIsNone(report['putgd']['installed'], metadata)
+            self.assertIsNone(lock.tray_host_module().stale_putgd_extension(report), metadata)
+
     def test_a_missing_shell_is_not_reported_as_a_missing_extension(self):
         problem, fix = lock.tray_host_module().missing({'shell': False, 'installed': False})
         self.assertIn('GNOME Shell is not running', problem)
@@ -1028,6 +1206,31 @@ class GnomeTrayHost(LockTest):
         self.assertNotIn('STAND_IN_PROBE', sent[0])
         self.assertEqual(self.desktop.status()['lock']['purpose'], 'row [no tray host: no-tray prompt fallback]')
 
+    def test_a_release_warns_when_gnome_runs_an_older_putgd_extension_and_still_releases(self):
+        self.assertEqual(self.acquire_through_main('--no-tray-host', 'reinstall putgd')[0], 0)
+        real = lock.tray_host_module()
+        stale = types.SimpleNamespace(probe_source=lambda: STALE_EXTENSION_PROBE, missing=real.missing,
+                                      stale_putgd_extension=real.stale_putgd_extension)
+        sent, output = [], io.StringIO()
+
+        def run(command, input, **kwargs):
+            sent.append(input)
+            return lock.subprocess.run([sys.executable, '-'], input=input, **kwargs)
+
+        with tempfile.TemporaryDirectory() as pins:
+            (Path(pins) / 'f44').mkdir()
+            (Path(pins) / 'f44' / 'known_hosts').write_text('')
+            with mock.patch.object(lock, 'tray_host_module', lambda: stale), \
+                    mock.patch.object(lock, 'remote_script',
+                                      lambda payload: real_script(dict(payload, directory=str(self.directory)))), \
+                    mock.patch('sys.stdout', output):
+                code = lock.main(['release', 'f44', '--session', 'local_a', '--verified-clean', '--pins', pins],
+                                 run=run)
+        self.assertEqual(code, 0)  # warn only, even with the tray probe itself failing
+        self.assertIn('STALE_EXTENSION_PROBE', sent[0])
+        self.assertEqual(self.desktop.status()['state'], 'free')
+        self.assertIn('note: putgd@put.gd 25 is loaded but 27 is installed: log out and back in', output.getvalue())
+
     def test_other_desktops_are_not_probed_and_reject_the_flag(self):
         code, sent = self.acquire_through_main(host='k72')
         self.assertEqual(code, 0)
@@ -1045,6 +1248,11 @@ class GnomeTrayHost(LockTest):
 # Prints what the real probe printed on f44 before the fix: installed, not enabled.
 STAND_IN_PROBE = ("import json;STAND_IN_PROBE=1;print(json.dumps(dict(extension='appindicatorsupport@rgcjonas.gmail.com',"
                   "installed=True,enabled=False,state='INACTIVE',hostRegistered=False)));raise SystemExit(1)")
+# f44 right after an RPM upgrade: Shell still runs extension 25 while 27 is installed; the tray is down too.
+STALE_EXTENSION_PROBE = ("import json;STALE_EXTENSION_PROBE=1;print(json.dumps(dict(extension='appindicatorsupport@rgcjonas.gmail.com',"
+                         "installed=True,enabled=False,state='INACTIVE',hostRegistered=False,"
+                         "putgd=dict(loaded='25',installed='27',state='ACTIVE'))));raise SystemExit(1)")
+
 real_script = lock.remote_script
 
 

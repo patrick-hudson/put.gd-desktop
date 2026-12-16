@@ -17,6 +17,7 @@
 #include <QTimer>
 #include <QDateTime>
 #include <QFile>
+#include "putgd/strings/ui.h"
 
 namespace putgd {
 // Native capture helpers keep the desktop family and its text enlargement.
@@ -61,24 +62,26 @@ inline QString regionInstructions(const QRectF& selection = {}, bool recording =
     const auto logical = selection.isEmpty() ? bounds : selection;
     const auto output = regionOutputSize(logical, frames);
     const auto size = output.isEmpty() ? logical.size() : QSizeF(output);
-    const auto unit = output.isEmpty() ? QStringLiteral("logical px") : QStringLiteral("px");
+    const auto unit = output.isEmpty() ? putgd::strings::ui::region_selection::logical_px() : putgd::strings::ui::region_selection::px();
     const bool selected = !selection.isEmpty();
     const bool multipleDisplays = frames.size() > 1;
-    const QString context = (multipleDisplays ? (display.isEmpty() ? QStringLiteral("Display 1") : display) + QStringLiteral(" · ") : QString())
-        + (selected ? QStringLiteral("%1 × %2 %3 · ") : QStringLiteral("Entire display · %1 × %2 %3 · "))
-            .arg(qRound(size.width())).arg(qRound(size.height())).arg(unit);
-    const QString accept = dragging ? (recording ? QStringLiteral("Release to choose recording area") : QStringLiteral("Release to capture")) : recording ? QStringLiteral("Enter to choose")
-                                     : QStringLiteral("Enter to capture");
-    const QString help = (dragging ? QString() : QStringLiteral("Drag to select · ")) + QStringLiteral("Arrows move · Shift+arrows resize")
-        + (multipleDisplays ? QStringLiteral(" · Tab next display") : QString());
-    return context + accept + QStringLiteral(" · Esc to cancel\n") + help
-        + (recording ? QStringLiteral("\nStart recording comes next") : outcome.isEmpty() ? QString() : QStringLiteral("\n") + outcome);
+    const auto measured = putgd::strings::ui::region_selection::size(qRound(size.width()), qRound(size.height()), unit);
+    const QString shown = selected ? measured : putgd::strings::ui::region_selection::entire_display(measured);
+    const QString context = multipleDisplays ? putgd::strings::ui::region_selection::on_display(display.isEmpty() ? putgd::strings::ui::region_selection::display_1() : display, shown) : shown;
+    const QString accept = dragging ? (recording ? putgd::strings::ui::region_selection::release_to_choose_recording_area() : putgd::strings::ui::region_selection::release_to_capture()) : recording ? putgd::strings::ui::region_selection::enter_to_choose()
+                                     : putgd::strings::ui::region_selection::enter_to_capture();
+    const QString help = multipleDisplays ? (dragging ? putgd::strings::ui::region_selection::help_tab() : putgd::strings::ui::region_selection::help_drag_tab()) : (dragging ? putgd::strings::ui::region_selection::help() : putgd::strings::ui::region_selection::help_drag());
+    QStringList lines{putgd::strings::ui::region_selection::first_line(context, accept), help};
+    if (recording) lines << putgd::strings::ui::region_selection::recording_next(); else if (!outcome.isEmpty()) lines << outcome;
+    return lines.join(QLatin1Char('\n'));
 
 }
 inline QString regionDescription(const QRectF& selection, bool recording = false, const QString& display = {}, const QRectF& displayBounds = {}, const QList<CaptureFrame>& frames = regionScreenFrames(), bool dragging = false, const QString& outcome = {}) {
-    return (selection.isEmpty() ? QStringLiteral("No region selected.")
-        : QStringLiteral("Region %1 × %2 at %3, %4.").arg(selection.width()).arg(selection.height()).arg(selection.x()).arg(selection.y()))
-        + QStringLiteral(" ") + regionInstructions(selection, recording, display, displayBounds, frames, dragging, outcome);
+    const auto instructions = regionInstructions(selection, recording, display, displayBounds, frames, dragging, outcome);
+    // Logical coordinates as QString::arg writes a qreal.
+    const auto coordinate = [](qreal value) { return QStringLiteral("%1").arg(value); };
+    return selection.isEmpty() ? putgd::strings::ui::region_selection::no_region(instructions)
+        : putgd::strings::ui::region_selection::region(coordinate(selection.width()), coordinate(selection.height()), coordinate(selection.x()), coordinate(selection.y()), instructions);
 }
 // Transfer the region's size and relative position, then clamp to the new display.
 inline bool switchRegionDisplay(QRectF& selection, const QList<QRectF>& screens, int& current, int key, Qt::KeyboardModifiers modifiers = {}) {
@@ -146,7 +149,7 @@ inline void describeRegion(QWidget* surface, const QRectF& selection, bool recor
 // start and fades; afterwards only a compact output-pixel size label follows the
 // selection. The full keyboard help and outcome stay in the accessible description.
 inline constexpr int regionHintHoldMs=1700,regionHintFadeMs=300;
-inline QString regionHint(){return QStringLiteral("Drag to select · Esc to cancel");}
+inline QString regionHint(){return putgd::strings::ui::region_selection::drag_to_select_esc_to();}
 inline qreal regionHintOpacity(qint64 elapsed){
     if(elapsed<=regionHintHoldMs)return 1;
     if(elapsed>=regionHintHoldMs+regionHintFadeMs)return 0;

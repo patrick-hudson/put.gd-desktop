@@ -40,10 +40,10 @@ QColor stepInk(const QColor& color){
  const double luminance=0.2126*channel(color.redF())+0.7152*channel(color.greenF())+0.0722*channel(color.blueF());
  return 1.05/(luminance+0.05)>=3.0?QColor(255,255,255):QColor(20,20,20);
 }
+}
 QPainterPath textPath(const Shape& shape){
  const auto font=textFont(shape.fontFamily,shape.fontPixels);QPainterPath path;
  path.addText(QPointF(shape.rect.left(),shape.rect.top()+QFontMetrics(font).ascent()),font,shape.text);return path;
-}
 }
 
 QRect Shape::bounds() const {

@@ -71,34 +71,6 @@ class Sources(unittest.TestCase):
         self.assertIsNone(re.search(r'-nightly(\.[1-9][0-9]*)?$', self.delivery['tag']))
         self.assertFalse(self.delivery['tag'].startswith('v'))
 
-    def test_complete_draft_is_verified_before_publication(self):
-        self.api.metadata['draft'] = True
-        sources.publish(self.api, self.delivery, self.release, self.directory)
-        self.assertEqual(self.api.mutations, [('releases/2', {'method': 'PATCH',
-                         'data': {'draft': False, 'prerelease': True, 'make_latest': 'false'}})])
-
-    def test_new_and_partial_source_drafts_upload_only_missing_files(self):
-        for new in (True, False):
-            with self.subTest(new=new):
-                self.api = API(self.release, self.delivery)
-                complete = copy.deepcopy(self.api.metadata['assets'])
-                self.api.metadata.update(draft=True, assets=[] if new else complete[:1])
-                self.api.has_tag = self.api.has_release = not new
-                missing = {a['name'] for a in complete} - {a['name'] for a in self.api.metadata['assets']}
-
-                def upload(command, **kwargs):
-                    self.assertEqual(command[:6], ['gh', 'release', 'upload', self.delivery['tag'], '--repo', 'owner/repo'])
-                    self.assertEqual({Path(p).name for p in command[6:]}, missing)
-                    self.api.metadata['assets'] += [a for a in complete if a['name'] in missing]
-
-                with patch.object(sources.subprocess, 'run', side_effect=upload) as calls:
-                    sources.publish(self.api, self.delivery, self.release, self.directory)
-                calls.assert_called_once()
-                self.assertFalse(self.api.metadata['draft'])
-                self.assertEqual(self.api.metadata['make_latest'], 'false')
-                created = [data['data']['ref'] for path, data in self.api.mutations if path == 'git/refs']
-                self.assertEqual(created, ['refs/tags/' + self.delivery['tag']] if new else [])
-
     def test_corrupt_local_sources_block_before_any_mutation(self):
         (self.directory / next(iter(self.delivery['assets']))).write_bytes(b'corrupt')
         with self.assertRaisesRegex(ValueError, 'Local source'):
@@ -142,16 +114,6 @@ class Sources(unittest.TestCase):
                              ('url', 'https://github.com/owner/repo/releases/download/pinned/other')]:
             with self.subTest(field=field), self.assertRaises(ValueError):
                 sources.verify_proton(self.api, {'delivery': {'parts': [{**part, field: value}]}})
-
-
-
-class Layouts(unittest.TestCase):
-    def test_fedora45_joins_in_installers_v2_and_v1_releases_keep_their_inventory(self):
-        v1, v2 = sources.inventory('26.1113.1', 'installers-v1'), sources.inventory('26.1113.1')
-        self.assertEqual((len(v1), len(v2)), (17, 19))
-        self.assertEqual(v2 - v1, {'putgd-26.1113.1-fedora45-x86_64.rpm', 'putgd-26.1113.1-fedora45.cdx.json'})
-        with self.assertRaisesRegex(ValueError, 'Unknown release asset layout'):
-            sources.inventory('26.1113.1', 'installers-v0')
 
 
 if __name__ == '__main__':

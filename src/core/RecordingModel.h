@@ -51,12 +51,26 @@ struct RecordingConfig {
     bool silent() const { return animation(); }
     QJsonObject toJson() const;
 };
+// Timed overlays share one ordered list, stable IDs, lane layout and history.
+// Only solid and blur affect source pixels. Points are absolute canvas pixels.
+struct RecordingAnnotation {
+    QString color;
+    int size = 4;  // stroke or font pixels (step diameter lives in rect)
+    int number = 0;
+    QString text;
+    QList<QPoint> points;
+    bool operator==(const RecordingAnnotation&) const = default;
+};
 struct RecordingMask {
     QString id;
-    QString kind = "blur";  // blur | solid
+    QString kind = "blur";  // blur | solid | annotation kind
     QRect rect;             // canvas pixels
     qint64 start = 0, end = 0;
-    int strength = 16;      // blur radius; ignored for solid
+    int strength = 16;
+    RecordingAnnotation mark = {};
+    bool annotation() const { return kind != "blur" && kind != "solid"; }
+    bool twoPoint() const { return kind == "arrow" || kind == "line"; }
+    bool operator==(const RecordingMask&) const = default;
     QJsonObject toJson() const;
 };
 // #1613: a stretch of source time left out of the output, kept in the edit so
@@ -103,6 +117,11 @@ enum class RecordingState { Preparing, Ready, Starting, Recording, Paused, Stopp
 // runs. Each phase stands for one resident state (recording::residentState).
 enum class HelperPhase { Idle, Preparing, Ready, Starting, Recording, Paused, Stopping, Recorded, Exporting, Cancelled, Failed };
 namespace recording {
+// The recording bar's window title (the helper's recording and scroll capture bars) is the catalog's
+// translate=false core.recording_model.control_bar_title. The resident sends it with each recording frame as the
+// bar's marker, so the GNOME Shell extension finds the bar by what it is told, and keeps no copy of these words.
+QStringList annotationKinds();
+Error parseMask(const QJsonValue&, RecordingMask&, qint64 duration, const QSize& canvas);
 constexpr int maximumMasks = 64;
 constexpr int maximumEditCommands = 100;
 constexpr int maximumCuts = 64;
@@ -148,7 +167,7 @@ Error parseConfig(const QJsonObject&, RecordingConfig&);
 // on the other stack; nothing to step is recording_history_empty. undo/redo
 // mixed with other commands, or without a history, is invalid_request.
 // canUndo/canRedo are set from the history after every success.
-Error applyEditCommands(RecordingEdit&, const QJsonArray& commands, qint64 durationUs, const QSize& canvas, int fps, RecordingEditHistory* history = nullptr);
+Error applyEditCommands(RecordingEdit&, const QJsonArray& commands, qint64 durationUs, const QSize& canvas, int fps, RecordingEditHistory* history = nullptr, const QJsonObject& defaults = {});
 // A source name for audio.microphoneDevice: a string of at most 256 characters without control characters (empty: the default input).
 bool validMicrophoneDevice(const QJsonValue&);
 // An output's monitor by its name; it is never opened as a microphone.

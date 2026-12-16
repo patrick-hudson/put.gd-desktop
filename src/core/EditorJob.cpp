@@ -1,4 +1,6 @@
 #include "EditorJob.h"
+#include "putgd/strings/core.h"
+#include "DestinationRules.h"
 #include "HelperFiles.h"
 #include "Log.h"
 #include "BuildInfo.h"
@@ -38,17 +40,17 @@ void EditorSession::request(const QString& command,const QJsonObject& params,Rep
   std::lock_guard lock(mutex_);
   if((phase_=="editing"||phase_=="prompt")&&queue_.size()<EditorJob::maximumQueuedCommands){queue_.append({command,params,std::move(reply)});return;}
  }
- if(phase()=="editing"||phase()=="prompt")reply({"editor_busy","Too many editor commands are waiting",{}},{});
- else if(phase()=="checking")reply({"sensitive_check_running","The capture is still being checked for sensitive text",{}},{});
- else if(phase()=="starting")reply({"editor_starting","The editor window is still opening",{}},{});
- else reply({"editor_finalizing","The edit was already submitted or discarded",{}},{});
+ if(phase()=="editing"||phase()=="prompt")reply({"editor_busy",putgd::strings::core::editor_job::too_many_editor_commands_are(),{}},{});
+ else if(phase()=="checking")reply({"sensitive_check_running",putgd::strings::core::editor_job::the_capture_is_still_being(),{}},{});
+ else if(phase()=="starting")reply({"editor_starting",putgd::strings::core::editor_job::the_editor_window_is_still(),{}},{});
+ else reply({"editor_finalizing",putgd::strings::core::editor_job::the_edit_was_already_submitted(),{}},{});
 }
 void EditorSession::decide(const QString& choice,int prompt,Reply reply){
  {
   std::lock_guard lock(mutex_);
   if(phase_=="prompt"&&(prompt<1||prompt==prompts_)&&queue_.size()<EditorJob::maximumQueuedCommands){queue_.append({QStringLiteral("decide"),{{"choice",choice}},std::move(reply)});return;}
  }
- reply({"sensitive_decision_unavailable","This capture isn't waiting for that sensitive text decision.",{}},{});
+ reply({"sensitive_decision_unavailable",putgd::strings::core::editor_job::capture_isnt_waiting_that_sensitive(),{}},{});
 }
 void EditorSession::setAppearance(const QString& scheme){std::lock_guard lock(mutex_);pendingAppearance_=scheme=="light"?QStringLiteral("light"):QStringLiteral("dark");}
 QString EditorSession::takeAppearance(){std::lock_guard lock(mutex_);return std::exchange(pendingAppearance_,{});}
@@ -61,6 +63,8 @@ void EditorSession::finishCopy(Error error){std::lock_guard lock(mutex_);copyRes
 std::optional<Error> EditorSession::takeCopyResult(){std::lock_guard lock(mutex_);return std::exchange(copyResult_,std::nullopt);}
 void EditorSession::setEncryptHandler(EncryptHandler handler){std::lock_guard lock(mutex_);encryptHandler_=std::move(handler);}
 EditorSession::EncryptHandler EditorSession::encryptHandler() const {std::lock_guard lock(mutex_);return encryptHandler_;}
+void EditorSession::setDestinationHandler(DestinationHandler handler){std::lock_guard lock(mutex_);destinationHandler_=std::move(handler);}
+EditorSession::DestinationHandler EditorSession::destinationHandler() const {std::lock_guard lock(mutex_);return destinationHandler_;}
 void EditorSession::setTextCopyHandler(TextCopyHandler handler){std::lock_guard lock(mutex_);textCopyHandler_=std::move(handler);}
 EditorSession::TextCopyHandler EditorSession::textCopyHandler() const {std::lock_guard lock(mutex_);return textCopyHandler_;}
 void EditorSession::finishTextCopy(const QString& copyId,Error error){std::lock_guard lock(mutex_);textCopyResults_.append({copyId,std::move(error)});}
@@ -89,19 +93,19 @@ bool recentColorList(const QJsonValue& value,QStringList& colors){
  return true;
 }
 Error failure(const QString& code){
- if(code=="edit_cancelled"||code=="cancelled")return {"cancelled","Edit discarded. The upload didn't start.",{}};
- if(code=="input_excessive")return {"edit_input_too_large","This image is too large to edit. Use a smaller copy.",{}};
- if(code=="source_unsupported")return {"source_unsupported","The image could not be opened for editing",{}};
- if(code=="edit_export_failed")return {"edit_export_failed","The edited image could not be prepared",{}};
- if(code=="editor_timeout")return {code,"The image editor did not respond in time",{}};
- if(code=="editor_start")return {code,"The image editor could not start",{}};
- if(code=="edit_staging_failed")return {code,"Couldn't save the image for editing. Check free disk space and try again.",{}};
- if(code=="sensitive_check_timeout")return {code,"put.gd couldn't check the capture for sensitive text in time, so it wasn't uploaded",{}};
- if(code=="editor_unavailable")return {code,"The image editor is not available on this platform",{}};
- if(code=="editor_output_invalid"||code=="edit_output_invalid")return {"edit_output_invalid","The editor returned an image that is not a sanitized PNG",{}};
+ if(code=="edit_cancelled"||code=="cancelled")return {"cancelled",putgd::strings::core::editor_job::edit_discarded_the_upload_didnt(),{}};
+ if(code=="input_excessive")return {"edit_input_too_large",putgd::strings::core::editor_job::image_is_too_large_to(),{}};
+ if(code=="source_unsupported")return {"source_unsupported",putgd::strings::core::editor_job::the_image_could_not_be(),{}};
+ if(code=="edit_export_failed")return {"edit_export_failed",putgd::strings::core::editor_job::the_edited_image_could_not(),{}};
+ if(code=="editor_timeout")return {code,putgd::strings::core::editor_job::the_image_editor_did_not(),{}};
+ if(code=="editor_start")return {code,putgd::strings::core::editor_job::the_image_editor_could_not(),{}};
+ if(code=="edit_staging_failed")return {code,putgd::strings::core::editor_job::couldnt_save_the_image_editing(),{}};
+ if(code=="sensitive_check_timeout")return {code,putgd::strings::core::editor_job::put_gd_couldnt_check_the(),{}};
+ if(code=="editor_unavailable")return {code,putgd::strings::core::editor_job::the_image_editor_is_not(),{}};
+ if(code=="editor_output_invalid"||code=="edit_output_invalid")return {"edit_output_invalid",putgd::strings::core::editor_job::the_editor_returned_an_image(),{}};
  // #2011: an edited image the helper handed off, then a helper that crashed or exited with an error. Its image is not used.
- if(code=="editor_exit_handed_off")return {"editor_exit","The image editor closed with an error after handing off the image. The upload didn't start.",{}};
- return {code,"The image editor stopped before handing off an image",{}};
+ if(code=="editor_exit_handed_off")return {"editor_exit",putgd::strings::core::editor_job::the_image_editor_closed_with(),{}};
+ return {code,putgd::strings::core::editor_job::the_image_editor_stopped_before(),{}};
 }
 #ifdef Q_OS_UNIX
 QJsonObject build(){return QJsonDocument::fromJson(buildManifestJson()).object();}
@@ -189,12 +193,31 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
  request["input"]=descriptor(inputPath,inputIdentity,inputHash);request["output"]=descriptor(outputPath,outputIdentity,{});
  request["limits"]=QJsonObject{{"imagePixels",QString::number(admissionPixels)},{"outputBytes",QString::number(outputBytes)}};
  if(submissionError_)request["submissionError"]=QJsonObject{{"code",submissionError_.code},{"message",submissionError_.message}};
- request["destination"]=destination.left(200).isEmpty()?QStringLiteral("Upload"):destination.left(200);
+ request["destination"]=destination.left(200).isEmpty()?putgd::strings::core::editor_job::upload():destination.left(200);
  if(links_)request["links"]=*links_;
+ if(!sharingMode_.isEmpty()){request["sharingMode"]=sharingMode_.left(32);request["destinationLabel"]=routeLabel_.left(200);}
  if(!encrypt_.isEmpty()){QJsonObject encrypt{{"available",encrypt_.value("available").toBool()},{"on",encrypt_.value("on").toBool()}};if(encrypt_.value("reason").isString()&&!encrypt_.value("reason").toString().isEmpty())encrypt["reason"]=encrypt_.value("reason").toString().left(300);if(encrypt_.value("shown").isBool()&&!encrypt_.value("shown").toBool())encrypt["shown"]=false;request["encrypt"]=encrypt;}
+ if(!upload_.isEmpty()){
+  // Bounded and free of secrets: IDs, labels, sharing words and file rules only.
+  const auto entry=[](const QJsonObject& value){
+   QJsonObject out{{"profileId",value.value("profileId").toString().left(128)},{"label",value.value("label").toString().left(120)},{"fileRules",destinationrules::toJson(destinationrules::fromJson(value.value("fileRules").toObject()))}};
+   for(const auto* key:{"summary","sharingMode"})if(value.value(key).isString())out[key]=value.value(key).toString().left(200);
+   for(const auto* key:{"links","encrypt"})if(value.value(key).isBool())out[key]=value.value(key).toBool();
+   return out;
+  };
+  auto upload=entry(upload_);QJsonArray alternatives;
+  for(const auto& value:upload_.value("alternatives").toArray()){if(alternatives.size()==20)break;alternatives.append(entry(value.toObject()));}
+  upload["alternatives"]=alternatives;
+  // #2405: an encrypted upload's page sizes, so the editor checks the page Upload would send.
+  if(const auto forms=destinationrules::formsFromJson(upload_.value("encryptedForms").toObject());forms.known())upload["encryptedForms"]=destinationrules::toJson(forms);
+  request["upload"]=upload;
+ }
+ if(!annotationDefaults_.isEmpty())request["annotationDefaults"]=annotationDefaults_;
  request["recentColors"]=QJsonArray::fromStringList(recentColors_.mid(0,Settings::maximumRecentColors));
  request["appearance"]=appearance_=="light"?QStringLiteral("light"):QStringLiteral("dark");
  request["textLanguages"]=QJsonArray::fromStringList(textjob::validLanguages(textLanguages_)?textLanguages_:QStringList{});
+ if(!textEngine_.isEmpty())request["textEngine"]=textEngine_;
+ if(!textModelDirectory_.isEmpty()&&QDir::isAbsolutePath(textModelDirectory_))request["textModelDirectory"]=textModelDirectory_.left(4096);
  if(allCores_)request["allCores"]=true;
  {
   // Only a list the editor would accept, and only when it is not empty.
@@ -203,15 +226,17 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
   if(sound(redactPatterns_,textjob::maxRedactPatterns,Settings::quickRedactPatternError))request["redactPatterns"]=QJsonArray::fromStringList(redactPatterns_);
  }
  request["style"]=QJsonObject{{"saved",style_.toJson()},{"start",styleStart_},{"maxPixels",QString::number(std::clamp<qint64>(styleMaxPixels_,1,admissionPixels))}};
+ if(tooLarge_&&!check_)request["tooLarge"]=QJsonObject{{"sensitiveCheck",tooLargeChecks_}};
  if(check_){
   QJsonObject check{{"categories",QJsonArray::fromStringList(check_->categories)},{"prompt",check_->prompt},{"redact",check_->redact}};
   if(!check_->file.isEmpty())check["file"]=check_->file.left(300);
   if(!check_->cover.isEmpty())check["cover"]=QJsonArray::fromStringList(check_->cover);
+  if(!check_->page.isEmpty())check["page"]=check_->page;
   request["check"]=check;session->setPhase("checking");
  }
  QProcess process;process.setProcessChannelMode(QProcess::SeparateChannels);process.setReadChannel(QProcess::StandardOutput);
  UiControl control(process);
- bool ready=false,editing=false,finalizing=false,checkpoint=false,lingered=false,protocolFailed=false,copying=false,prompting=false,covering=false,redacting=false;QString reportId;const bool checking=bool(check_);QString copyId;QJsonObject reply;QSet<QString> textCopies;
+ bool ready=false,editing=false,finalizing=false,checkpoint=false,lingered=false,protocolFailed=false,copying=false,prompting=false,covering=false,redacting=false,oversized=false;QString reportId;const bool checking=bool(check_);QString copyId;QJsonObject reply;QSet<QString> textCopies;
  // Copy image: the helper staged copy.png in this private directory. Read it
  // through the pinned identities, check it is the sanitized PNG it announced,
  // remove it, then hand the bytes to the clipboard. Never kept or uploaded.
@@ -221,15 +246,15 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
  const auto closeStaging=qScopeGuard([stagingFd]{if(stagingFd>=0)::close(stagingFd);});
  struct stat stagingIdentity{};const bool stagingPinned=stagingFd>=0&&!::fstat(stagingFd,&stagingIdentity)&&sameFile(stagingIdentity,directoryIdentity);
  const auto takeCopy=[&](const QJsonObject& payload,QByteArray& bytes)->Error{
-  const Error invalid{"edit_output_invalid","The editor returned an image that is not a sanitized PNG",{}};
+  const Error invalid{"edit_output_invalid",putgd::strings::core::editor_job::the_editor_returned_an_image(),{}};
   qint64 count=0;const auto hash=payload["sha256"].toString();
   struct stat identity{};
-  if(!stagingPinned)return {"editor_io","The editor's private staging is not available",{}};
+  if(!stagingPinned)return {"editor_io",putgd::strings::core::editor_job::the_editors_staging_is_not(),{}};
   const int fd=::openat(stagingFd,"copy.png",O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
   ::unlinkat(stagingFd,"copy.png",0);
-  if(fd<0)return {"editor_io","The edited image for the clipboard is missing",{}};
-  QFile file;if(!file.open(fd,QIODevice::ReadOnly,QFileDevice::AutoCloseHandle)){::close(fd);return {"editor_io","The edited image for the clipboard is missing",{}};}
-  if(::fstat(fd,&identity)||!S_ISREG(identity.st_mode)||identity.st_uid!=getuid()||(identity.st_mode&0777)!=0600)return {"editor_io","The edited image for the clipboard is not private",{}};
+  if(fd<0)return {"editor_io",putgd::strings::core::editor_job::the_edited_image_the_clipboard(),{}};
+  QFile file;if(!file.open(fd,QIODevice::ReadOnly,QFileDevice::AutoCloseHandle)){::close(fd);return {"editor_io",putgd::strings::core::editor_job::the_edited_image_the_clipboard(),{}};}
+  if(::fstat(fd,&identity)||!S_ISREG(identity.st_mode)||identity.st_uid!=getuid()||(identity.st_mode&0777)!=0600)return {"editor_io",putgd::strings::core::editor_job::the_edited_image_the_clipboard_2(),{}};
   if(!number(payload["bytes"],count)||count<1||count>maximumCopyBytes||identity.st_size!=count||hash.size()!=64||QByteArray::fromHex(hash.toLatin1()).toHex()!=hash.toLatin1())return invalid;
   bytes=file.read(count+1);
   if(bytes.size()!=count||QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex())!=hash)return invalid;
@@ -257,7 +282,7 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
   // #1804: what the check found, kinds and counts only; then the prompt or an agent's decision.
   if(type=="checked"&&checking&&ready&&!prompting&&!editing&&!finalizing&&!checkpoint&&payload.size()==5+(payload.contains("reason")?1:0)+(payload.contains("covered")?1:0)){
    const auto found=payload["found"].toObject();
-   if(!payload["found"].isObject()||!payload["complete"].isBool()||payload["complete"].toBool()==payload.contains("reason")||(payload.contains("reason")&&!QStringList{"recognition_failed","truncated","too_large","patterns_skipped","name_unchecked","unavailable","matching_unfinished","language_missing"}.contains(payload["reason"].toString()))){protocolFailed=true;return;}
+   if(!payload["found"].isObject()||!payload["complete"].isBool()||payload["complete"].toBool()==payload.contains("reason")||(payload.contains("reason")&&!QStringList{"recognition_failed","truncated","too_large","patterns_skipped","name_unchecked","unavailable","matching_unfinished","language_missing","model_missing","model_outdated","model_corrupt","model_unsafe"}.contains(payload["reason"].toString()))){protocolFailed=true;return;}
    // #1820: found is what is left to decide (warn kinds); covered what the helper already covered (redact kinds).
    for(auto it=found.begin();it!=found.end();++it)if(!check_->categories.contains(it.key())||check_->cover.contains(it.key())||!it.value().isDouble()||it.value().toInt()<1||it.value().toDouble()!=it.value().toInt()){protocolFailed=true;return;}
    if(payload.contains("covered")&&!coveredCounts(payload["covered"],check_->cover)){protocolFailed=true;return;}
@@ -267,8 +292,14 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
    if(const auto handler=session->phaseHandler())handler("prompt",result.findings);
    return;
   }
+  // #2183: the Too large to edit panel is showing: commands reach it as they reach an editor.
+  if(type=="tooLarge"&&tooLarge_&&!checking&&ready&&!editing&&!checkpoint&&payload.size()==5){
+   const auto width=payload["width"].toInteger(),height=payload["height"].toInteger();
+   if(!payload["width"].isDouble()||!payload["height"].isDouble()||payload["width"].toDouble()!=width||payload["height"].toDouble()!=height||width<1||height<1||width>INT_MAX||height>INT_MAX||width<=admissionPixels/height){protocolFailed=true;return;}
+   editing=true;oversized=true;result.width=int(width);result.height=int(height);session->setPhase("editing");return;
+  }
   if(type=="editing"&&ready&&!editing&&!checkpoint&&payload.size()==3&&(!checking||(prompting&&decidedAs("edit")))){editing=true;prompting=false;session->setPhase("editing");if(checking)if(const auto handler=session->phaseHandler())handler("editing",result.findings);return;}
-  if(type=="finalizing"&&editing&&!finalizing&&!checkpoint&&payload.size()==3){finalizing=true;session->setPhase("finalizing");phaseClock.restart();return;}
+  if(type=="finalizing"&&editing&&!oversized&&!finalizing&&!checkpoint&&payload.size()==3){finalizing=true;session->setPhase("finalizing");phaseClock.restart();return;}
   // #1820: the check covered what it found automatically and hands that PNG off, with no prompt or after Upload anyway.
   // #1898: or, marked redacted, after Redact and upload at a prompt: every suggestion covered, whatever the kinds' settings.
   if(type=="finalizing"&&checking&&ready&&!editing&&!finalizing&&!checkpoint&&((payload.size()==3&&!check_->cover.isEmpty()&&(!prompting||decidedAs("upload")))||(payload.size()==4&&prompting&&payload["redacted"]==true&&!result.findings["found"].toObject().isEmpty()&&decidedAs("redact_upload")))){
@@ -308,7 +339,7 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
     if(control.send("reportResult",frame).isEmpty())protocolFailed=true;
    };
    const auto discard=[&]{if(stagingPinned){::unlinkat(stagingFd,"report.json",0);::unlinkat(stagingFd,"report-covered.png",0);}};
-   if(!reportId.isEmpty()){discard();answer({"editor_busy","The previous report is still being saved",{}},{});return;}
+   if(!reportId.isEmpty()){discard();answer({"editor_busy",putgd::strings::core::editor_job::the_previous_report_is_still(),{}},{});return;}
    const auto take=[&](const char* name,const QJsonObject& announced,qint64 most,QByteArray& bytes)->bool{
     if(!stagingPinned)return false;
     const int fd=::openat(stagingFd,name,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);::unlinkat(stagingFd,name,0);
@@ -327,49 +358,55 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
     &&!inspectSanitizedPng(report.covered,&size)&&size.width()==coveredInfo["width"].toInt()&&size.height()==coveredInfo["height"].toInt()&&qint64(size.width())*size.height()<=admissionPixels
     &&QJsonDocument::fromJson(report.json).isObject();
    discard();
-   if(!taken){answer({"edit_output_invalid","The editor's report could not be read",{}},{});return;}
+   if(!taken){answer({"edit_output_invalid",putgd::strings::core::editor_job::the_editors_report_could_not(),{}},{});return;}
    // The input as staged, unchanged: its digest still matches.
    struct stat current{};
-   if(::fstat(input.handle(),&current)||!sameFile(inputIdentity,current)||current.st_size!=inputIdentity.st_size||digest(input,inputIdentity.st_size)!=inputHash||!input.seek(0)){answer({"editor_io","The original image is no longer available",{}},{});return;}
+   if(::fstat(input.handle(),&current)||!sameFile(inputIdentity,current)||current.st_size!=inputIdentity.st_size||digest(input,inputIdentity.st_size)!=inputHash||!input.seek(0)){answer({"editor_io",putgd::strings::core::editor_job::the_original_image_is_no(),{}},{});return;}
    report.original=input.read(inputIdentity.st_size+1);
    // The bytes saved are the bytes staged: their own digest, not only the file's a moment before.
-   if(report.original.size()!=inputIdentity.st_size||QString::fromLatin1(QCryptographicHash::hash(report.original,QCryptographicHash::Sha256).toHex())!=inputHash){answer({"editor_io","The original image is no longer available",{}},{});return;}
+   if(report.original.size()!=inputIdentity.st_size||QString::fromLatin1(QCryptographicHash::hash(report.original,QCryptographicHash::Sha256).toHex())!=inputHash){answer({"editor_io",putgd::strings::core::editor_job::the_original_image_is_no(),{}},{});return;}
    report.suffix=report.original.startsWith("\xff\xd8\xff")?QStringLiteral("jpg"):QStringLiteral("png");
    const auto handler=session->reportHandler();
-   if(!handler){answer({"false_alarm_unavailable","Reports can't be saved here",{}},{});return;}
+   if(!handler){answer({"false_alarm_unavailable",putgd::strings::core::editor_job::reports_cant_be_saved_here(),{}},{});return;}
    reportId=id;
    handler(std::move(report),[session,id](Error error,QJsonObject saved){session->finishReport(id,std::move(error),std::move(saved));});
    return;
   }
-  if(type=="copyImage"&&editing&&!finalizing&&!checkpoint){
+  if(type=="copyImage"&&editing&&!oversized&&!finalizing&&!checkpoint){
    if(payload.size()!=8||!payload["width"].isDouble()||!payload["height"].isDouble()||!payload["copyId"].isString()||payload["copyId"].toString().size()>64){protocolFailed=true;return;}
    if(copying){
     // The helper gave up on an earlier copy that the clipboard still holds:
     // refuse this one (its staged file goes too) and keep the edit open.
     if(stagingPinned)::unlinkat(stagingFd,"copy.png",0);
-    auto frame=envelope(nonce);frame["copyId"]=payload["copyId"];frame["ok"]=false;frame["code"]="editor_busy";frame["message"]="The previous copy is still being delivered to the clipboard";
+    auto frame=envelope(nonce);frame["copyId"]=payload["copyId"];frame["ok"]=false;frame["code"]="editor_busy";frame["message"]=putgd::strings::core::editor_job::the_previous_copy_is_still();
     if(control.send("copyResult",frame).isEmpty())protocolFailed=true;
     return;
    }
    copying=true;copyId=payload["copyId"].toString();QByteArray bytes;auto error=takeCopy(payload,bytes);
    const auto handler=session->copyHandler();
-   if(!error&&!handler)error={"clipboard_unavailable","The clipboard is not available",{}};
+   if(!error&&!handler)error={"clipboard_unavailable",putgd::strings::core::editor_job::the_clipboard_is_not_available(),{}};
    if(error){session->finishCopy(error);return;}
    handler(std::move(bytes),[session](Error result){session->finishCopy(std::move(result));});
    return;
   }
   // Copy text (#1428): plain text, answered with copyResult for its copyId.
   // #2079: the Encrypt toggle; the resident applies it when this upload starts.
-  if(type=="encrypt"&&editing&&!finalizing&&!checkpoint){
+  if(type=="encrypt"&&editing&&!oversized&&!finalizing&&!checkpoint){
    if(payload.size()!=4||!payload["on"].isBool()){protocolFailed=true;return;}
    if(const auto handler=session->encryptHandler())handler(payload["on"].toBool());
    return;
   }
-  if(type=="copyText"&&editing&&!finalizing&&!checkpoint){
+  // The destination switcher beside Upload; the resident applies its choice when this upload starts.
+  if(type=="destination"&&editing&&!oversized&&!finalizing&&!checkpoint){
+   if(payload.size()!=4||!payload["profileId"].isString()||payload["profileId"].toString().size()>128){protocolFailed=true;return;}
+   if(const auto handler=session->destinationHandler())handler(payload["profileId"].toString());
+   return;
+  }
+  if(type=="copyText"&&editing&&!oversized&&!finalizing&&!checkpoint){
    if(payload.size()!=5||!payload["copyId"].isString()||payload["copyId"].toString().isEmpty()||payload["copyId"].toString().size()>64||!payload["text"].isString()||payload["text"].toString().size()>maximumTextCopyCharacters){protocolFailed=true;return;}
    const auto id=payload["copyId"].toString();const auto handler=session->textCopyHandler();
    if(textCopies.contains(id)){protocolFailed=true;return;}
-   if(!handler||textCopies.size()>=maximumTextCopies){auto frame=envelope(nonce);frame["copyId"]=id;frame["ok"]=false;frame["code"]=handler?"editor_busy":"clipboard_unavailable";frame["message"]=handler?"Earlier copies are still being delivered to the clipboard":"The clipboard is not available";if(control.send("copyResult",frame).isEmpty())protocolFailed=true;return;}
+   if(!handler||textCopies.size()>=maximumTextCopies){auto frame=envelope(nonce);frame["copyId"]=id;frame["ok"]=false;frame["code"]=handler?"editor_busy":"clipboard_unavailable";frame["message"]=handler?putgd::strings::core::editor_job::earlier_copies_are_still_being():putgd::strings::core::editor_job::the_clipboard_is_not_available();if(control.send("copyResult",frame).isEmpty())protocolFailed=true;return;}
    textCopies.insert(id);
    handler(payload["text"].toString(),[session,id](Error result){session->finishTextCopy(id,std::move(result));});
    return;
@@ -377,13 +414,16 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
   if(type=="checkpoint"&&ready&&!checkpoint&&payload["ok"].isBool()){
    QStringList colors;
    if(!recentColorList(payload["recentColors"],colors)){protocolFailed=true;return;}
+   // #2183: the Too large to edit panel hands nothing off: Upload without editing is too_large_upload.
+   if(oversized&&payload["ok"].toBool()){protocolFailed=true;return;}
    if(!payload["ok"].toBool()){
     const auto code=payload["code"].toString();
     // #1820: after covers were reported, an original never uploads: check_upload is refused, and so is check_clean once covering began.
     const bool reportedCovers=!result.findings["covered"].toObject().isEmpty();
     const bool checkCode=checking&&!editing&&!covering&&(code=="check_clean"?!prompting:QStringList{"check_upload","check_cancel","check_expired"}.contains(code)&&prompting&&!(code=="check_upload"&&reportedCovers)
      &&(code!="check_upload"||decidedAs("upload")));
-    if(payload.size()!=6||!(checkCode||QStringList{"edit_cancelled","source_unsupported","input_excessive","edit_export_failed","image_job_io"}.contains(code))){protocolFailed=true;return;}
+    if(code=="too_large_upload"&&!oversized){protocolFailed=true;return;}
+    if(payload.size()!=6||!(checkCode||code=="too_large_upload"||QStringList{"edit_cancelled","source_unsupported","input_excessive","edit_export_failed","image_job_io"}.contains(code))){protocolFailed=true;return;}
    }else{
     qint64 count=0;const auto hash=payload["sha256"].toString();
     // A covered handoff (#1820) names what it covered: one field more.
@@ -408,10 +448,10 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
   }
   protocolFailed=true;
  });
- const auto inherited=QProcessEnvironment::systemEnvironment();
- if(inherited.value("QT_QPA_PLATFORM").isEmpty()&&inherited.value("DISPLAY").isEmpty()&&inherited.value("WAYLAND_DISPLAY").isEmpty()){
-  auto environment=inherited;environment.insert("QT_QPA_PLATFORM","offscreen");process.setProcessEnvironment(environment);
- }
+ auto environment=QProcessEnvironment::systemEnvironment();
+ if(environment.value("QT_QPA_PLATFORM").isEmpty()&&environment.value("DISPLAY").isEmpty()&&environment.value("WAYLAND_DISPLAY").isEmpty())
+  environment.insert("QT_QPA_PLATFORM","offscreen");
+ process.setProcessEnvironment(environment);
  process.start(helperPath_,{"--edit-image"});
  QString error;
  if(!process.waitForStarted(5000)){error="editor_start";helperOutput.failedToStart(process.errorString());}
@@ -454,7 +494,7 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
    const auto id=QUuid::createUuid().toString(QUuid::WithoutBraces);
    if(pending.command=="decide"&&check_&&!check_->prompt){
     // Report mode forwards one decision at a time: a second waits for no answer, it is refused.
-    if(!decideRequest.isEmpty()){pending.reply({"editor_busy","Another decision for this capture is still being answered",{}},{});continue;}
+    if(!decideRequest.isEmpty()){pending.reply({"editor_busy",putgd::strings::core::editor_job::another_decision_capture_is_still(),{}},{});continue;}
     decideRequest=id;decided=pending.params["choice"].toString();
    }
    auto frame=envelope(nonce);frame["requestId"]=id;frame["command"]=pending.command;frame["params"]=pending.params;
@@ -462,13 +502,13 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
    // Quick redact (#1428) answers when recognition is done, under the recognition deadline.
    bool recognizing=false;for(const auto& entry:pending.params["commands"].toArray())recognizing=recognizing||entry.toObject()["op"]=="redactText";
    // #2134: a false-alarm report encodes the covered image and waits for the resident to save it.
-   const qint64 limit=pending.command=="apply"&&recognizing?qMax<qint64>(commandTimeoutMs_,textjob::maximumDeadlineMs+5000):pending.command=="reportFalseAlarm"?qMax<qint64>(commandTimeoutMs_,65000):commandTimeoutMs_;
+   const qint64 limit=pending.command=="apply"&&recognizing?qMax<qint64>(commandTimeoutMs_,textjob::maximumDeadlineMs+5000):pending.command=="reportFalseAlarm"||(oversized&&pending.command=="saveCopy")?qMax<qint64>(commandTimeoutMs_,65000):commandTimeoutMs_;
    outstanding.insert(id,{std::move(pending.reply),clock.elapsed()+limit});
   }
-  for(auto it=outstanding.begin();it!=outstanding.end();){if(clock.elapsed()>it->deadline){it->reply({"editor_timeout","The editor did not answer this command in time",{}},{});if(expired.size()<256)expired.insert(it.key());it=outstanding.erase(it);}else ++it;}
+  for(auto it=outstanding.begin();it!=outstanding.end();){if(clock.elapsed()>it->deadline){it->reply({"editor_timeout",putgd::strings::core::editor_job::the_editor_did_not_answer(),{}},{});if(expired.size()<256)expired.insert(it.key());it=outstanding.erase(it);}else ++it;}
   process.waitForReadyRead(50);
  }
- for(auto& pending:outstanding)pending.reply({"editor_closed","The editor closed before answering",{}},{});
+ for(auto& pending:outstanding)pending.reply({"editor_closed",putgd::strings::core::editor_job::the_editor_closed_before_answering(),{}},{});
  outstanding.clear();session->setPhase("closed");
  for(auto& pending:session->take())pending.reply(failure("editor_finalizing"),{});
  if(protocolFailed&&error.isEmpty())error="editor_protocol";
@@ -481,6 +521,16 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
  if(error.isEmpty()&&!stopped&&(!checkpoint||process.state()!=QProcess::NotRunning||process.exitStatus()!=QProcess::NormalExit||process.exitCode()!=0))error=checkpoint&&reply["ok"].toBool()?"editor_exit_handed_off":"editor_exit";
  control.stop();
  if(!error.isEmpty())return fail(error);
+ // #2183: Upload without editing: the input this worker staged, read back through its pinned descriptor and
+ // checked against the digest it was staged with, never the source path again.
+ if(!reply["ok"].toBool()&&reply["code"]=="too_large_upload"){
+  struct stat finalDirectory{},finalInput{};
+  if(!ownedDirectory(directory.path(),finalDirectory)||!sameFile(directoryIdentity,finalDirectory))return fail("editor_io");
+  if(::fstat(input.handle(),&finalInput)||!privateFile(finalInput,0400)||!sameFile(inputIdentity,finalInput)||finalInput.st_size!=inputIdentity.st_size||!input.seek(0))return fail("editor_io");
+  auto original=input.read(inputIdentity.st_size+1);
+  if(original.size()!=inputIdentity.st_size||QString::fromLatin1(QCryptographicHash::hash(original,QCryptographicHash::Sha256).toHex())!=inputHash)return fail("editor_io");
+  result.check=QStringLiteral("upload_original");result.png=std::move(original);session->setPhase("closed");return result;
+ }
  if(!reply["ok"].toBool()&&reply["code"].toString().startsWith("check_")){result.check=reply["code"].toString().mid(6);session->setPhase("closed");return result;}
  if(!reply["ok"].toBool())return fail(reply["code"].toString());
  // Bind the handoff to the authenticated digest and the pinned private files.

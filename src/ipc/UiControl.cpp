@@ -3,6 +3,7 @@
 #include <QJsonParseError>
 #include <QStringList>
 #include <limits>
+#include "putgd/strings/resident.h"
 namespace putgd {
 namespace {
 bool knownType(const QString& type){
@@ -17,13 +18,18 @@ bool knownType(const QString& type){
   "checked",
   // Image editor Encrypt toggle (#2079): the window's choice, which the resident applies at upload.
   "encrypt",
+  // Image editor Upload to switcher: the destination chosen there, which the resident applies at upload.
+  "destination",
   // Image editor Not sensitive (#2134): the helper staged a false-alarm report; the resident answers.
   "falseAlarm","reportResult",
+  // Image editor Too large to edit (#2183): the panel shows in place of the editor, with the image's size.
+  "tooLarge",
   // Recording helper: unsolicited progress/stop/failure notifications, and
   // the interface scheme its overlays follow while it runs (#198).
   "event","appearance",
-  // S3 worker: idle upload slots a multipart upload may borrow.
-  "lanes"};
+  // S3 worker: idle upload slots a multipart upload may borrow, and, from a worker kept for an
+  // operation's next request, that its last call ended cleanly.
+  "lanes","idle"};
  return types.contains(type);
 }
 }
@@ -45,7 +51,7 @@ QString UiControl::send(const QString& type,const QJsonObject& payload){
 void UiControl::stop(){stopped_=true;input_.clear();scanned_=0;output_.clear();}
 void UiControl::fail(const QString& code){
  if(stopped_)return;
- stop();emit failed({code,"The interface connection failed. Reopen the window from the tray.",{}});
+ stop();emit failed({code,putgd::strings::resident::ui_control::the_interface_connection_failed_reopen(),{}});
 }
 void UiControl::write(){
  if(stopped_||writing_||!device_)return;

@@ -1,15 +1,13 @@
 {
   "file_manager": {
-    "process": "nautilus",
+    "process": "folio",
     "command": [
-      "nautilus",
-      "--new-window"
+      "folio"
     ],
-    "quit": [
-      "nautilus",
-      "-q"
+    "view_keys": [
+      "Ctrl+2"
     ],
-    "menu": "drawn",
+    "files": "drawn",
     "window": {
       "accessible": {
         "coordinates": "window"
@@ -17,7 +15,6 @@
     },
     "accessible": {
       "coordinates": "window"
-    },
-    "submenu": "Scripts"
+    }
   }
 }

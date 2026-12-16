@@ -9,6 +9,8 @@ import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+// put.gd's English, generated from src/strings/en/ beside this file at build time.
+import {str} from './strings.js';
 
 
 Gio._promisify(Shell.Screenshot.prototype, 'screenshot_area');
@@ -28,8 +30,13 @@ const CHUNK = 65536;
 // a rectangle the resident remembered, passed to Acquire with its layout key.
 const SOURCES = ['region', 'window', 'desktop', 'clipboard', 'monitor', 'repeat'];
 // text (#1428, extension version 23) is Copy text: its key prepares a native
-// region selection, as edit's does.
-const ACTIONS = [...SOURCES, 'edit', 'record', 'scroll', 'text'];
+// region selection, as edit's does. copyimage (#2178, extension version 26) is
+// Copy image from region, which selects the same way. scrolledit (#2183,
+// extension version 27) is Capture scrolling region & edit: relayed as scroll is, since
+// the scrolling capture selects its own region. Version 28 adds the five remaining
+// command hotkeys: regionencrypted (prepares a region selection), uploadfiles,
+// uploadencrypted, album and albumimages (relayed to open the picker or composer).
+const ACTIONS = [...SOURCES, 'edit', 'record', 'scroll', 'text', 'copyimage', 'scrolledit', 'regionencrypted', 'uploadfiles', 'uploadencrypted', 'album', 'albumimages'];
 const DELAYS = [3, 5, 10];
 const XML = `<node><interface name="${IFACE}">
 <method name="Hello"><arg type="s" direction="out"/></method>
@@ -74,29 +81,29 @@ function rectangle(rect) {
     return [rect.x, rect.y, rect.width, rect.height];
 }
 function limitsFrom(json) {
-    check(json.length <= 4096, 'bridge_protocol', 'Resource limits exceed the control-message limit');
+    check(json.length <= 4096, 'bridge_protocol', str('gnome.bridge.resource_limits_exceed_control_message'));
     const value = JSON.parse(json);
     for (const name of ['textBytes', 'imageBytes', 'imagePixels', 'maxFiles'])
         check(Number.isSafeInteger(value[name]) && value[name] > 0,
-            'bridge_protocol', 'Invalid resource limits');
+            'bridge_protocol', str('gnome.bridge.invalid_resource_limits'));
     // Match the shared configuration's maximum exactly; chunk offsets are uint64.
     check(value.textBytes <= 1099511627776 && value.imageBytes <= 1099511627776,
-        'input_excessive', 'Configured transfer exceeds the bridge byte range');
+        'input_excessive', str('gnome.bridge.configured_transfer_exceeds_bridge_byte'));
     check(Array.isArray(value.imageMimes) && value.imageMimes.length <= 128 &&
         value.imageMimes.every(m => typeof m === 'string' && m.length <= 128 && m.startsWith('image/')),
-    'bridge_protocol', 'Invalid supported image MIME list');
+    'bridge_protocol', str('gnome.bridge.invalid_supported_image_mime_list'));
     check(value.outcome === undefined || (typeof value.outcome === 'string' && value.outcome.length <= 256),
-        'bridge_protocol', 'Invalid capture outcome');
+        'bridge_protocol', str('gnome.bridge.invalid_capture_outcome'));
     check(value.regionMode === undefined || value.regionMode === 'screenshot_first',
-        'bridge_protocol', 'Invalid region selection mode');
+        'bridge_protocol', str('gnome.bridge.invalid_region_selection_mode'));
     // Capture version 2 (#1363): a delay for a live region, and a repeat's area.
     check(value.delaySeconds === undefined || DELAYS.includes(value.delaySeconds),
-        'bridge_protocol', 'Invalid capture delay');
+        'bridge_protocol', str('gnome.bridge.invalid_delay'));
     check(value.area === undefined || (Array.isArray(value.area) && value.area.length === 4 &&
         value.area.every(n => Number.isFinite(n) && Math.abs(n) <= 1e7) && value.area[2] > 0 && value.area[3] > 0),
-    'bridge_protocol', 'Invalid repeat area');
+    'bridge_protocol', str('gnome.bridge.invalid_repeat_area'));
     check(value.layoutKey === undefined || (typeof value.layoutKey === 'string' && value.layoutKey.length <= 2048),
-        'bridge_protocol', 'Invalid repeat layout');
+        'bridge_protocol', str('gnome.bridge.invalid_repeat_layout'));
     return value;
 }
 // Delayed capture (#1363): the countdown pill. A reactive label in the Shell's
@@ -111,7 +118,7 @@ class CaptureCountdown {
         const style = RegionSelection.pillStyle(appearance.tokens ??
             RegionSelection.pillTokens(new Gio.Settings({schema_id: 'org.gnome.desktop.interface'}).get_string('color-scheme')));
         this._label = new St.Label({reactive: true, track_hover: true, text: CaptureCountdown.text(seconds), style,
-            accessible_name: 'Capture countdown'});
+            accessible_name: str('gnome.countdown.accessible_name')});
         this._label.connect('button-release-event', () => {
             this._settle(false);
             return Clutter.EVENT_STOP;
@@ -135,7 +142,7 @@ class CaptureCountdown {
         });
     }
     static text(remaining) {
-        return `Capturing in ${remaining} · Click to cancel`;
+        return str('gnome.countdown.label', {remaining});
     }
     _settle(expired) {
         if (!this._resolve)
@@ -155,7 +162,8 @@ class CaptureCountdown {
     }
 }
 // The recording helper's control bar, a frameless Qt window the Shell places.
-const RECORDING_BAR_TITLE = 'put.gd recording controls';
+// Legacy: a resident from before the frame named its bar (`bar`) relies on this title.
+const LEGACY_RECORDING_BAR_TITLE = 'put.gd recording controls';
 const RECORDING_STATES = ['ready', 'recording', 'paused'];
 const RECORDING_KINDS = ['region', 'monitor', 'desktop'];
 function overlaps(a, b) {
@@ -241,10 +249,11 @@ class BarWindow {
     }
 }
 
-// The ready ring just outside the recorded rectangle and, while recording, dim
-// strips over everything else except the bar. Plain non-reactive Shell actors:
-// input passes through them and none overlaps the recorded pixels, so the area
-// stream never contains them.
+// The bounds ring just outside the recorded rectangle and dim strips over
+// everything else except the bar (from ready through recording and paused;
+// scroll capture frames keep their own beat/state rule). Plain non-reactive
+// Shell actors: input passes through them and none overlaps the recorded
+// pixels, so the area stream never contains them.
 //
 // `beat` (a scroll capture, #1376): Mutter's area stream is driven by damage
 // inside its area. A page that has stopped moving sends nothing, and a newly
@@ -333,7 +342,7 @@ function bytesOf(stream) {
 const RegionSelection = {
     // No scrim on any monitor (#629): a one-line hint pill that fades after
     // about 2 s, then only a compact size label next to the selection.
-    hint: 'Drag to select · Esc to cancel',
+    hint: str('gnome.region_selection.hint'),
     hintHoldMs: 1700,
     hintFadeMs: 300,
     // Native fallback for older clients; keep this contracted to Theme.cpp.
@@ -344,7 +353,7 @@ const RegionSelection = {
     },
     pillStyle(tokens) {
         for (const key of ['surfaceRaised', 'text', 'borderStrong'])
-            check(/^#[0-9a-f]{6}$/i.test(tokens[key]), 'bridge_protocol', 'Invalid region theme token');
+            check(/^#[0-9a-f]{6}$/i.test(tokens[key]), 'bridge_protocol', str('gnome.bridge.invalid_region_theme_token'));
         return `background-color: ${tokens.surfaceRaised}; color: ${tokens.text}; border: 1px solid ${tokens.borderStrong}; border-radius: 999px; padding: 4px 12px; font-size: 10.5pt;`;
     },
     switchDisplay(region, monitors, current, backwards = false) {
@@ -435,12 +444,24 @@ const RegionSelection = {
         const logical = selected ? region : bounds;
         const output = logical ? this.outputSize(logical, outputs) : null;
         const size = output || logical;
-        const context = `${outputs.length > 1 ? `${display || 'Display 1'} · ` : ''}${selected ? '' : 'Entire display · '}${Math.round(size?.width ?? 0)} × ${Math.round(size?.height ?? 0)} ${output ? 'px' : 'logical px'} · `;
-        const accept = dragging ? (recording ? 'Release to choose recording area' : 'Release to capture') : recording ? 'Enter to choose'
-            : 'Enter to capture';
-        return context + accept + ' · Esc to cancel\n' + (dragging ? '' : 'Drag to select · ') +
-            'Arrows move · Shift+arrows resize' + (outputs.length > 1 ? ' · Tab next display' : '') +
-            (recording ? '\nStart recording comes next' : outcome ? `\n${outcome}` : '');
+        const measured = str('gnome.region_selection.size', {width: Math.round(size?.width ?? 0), height: Math.round(size?.height ?? 0),
+            unit: output ? str('gnome.region_selection.px') : str('gnome.region_selection.logical_px')});
+        const shown = selected ? measured : str('gnome.region_selection.entire_display', {size: measured});
+        const multipleDisplays = outputs.length > 1;
+        const context = multipleDisplays
+            ? str('gnome.region_selection.on_display', {display: display || str('gnome.region_selection.display', {number: 1}), context: shown})
+            : shown;
+        const accept = dragging ? (recording ? str('gnome.region_selection.release_to_choose_recording_area') : str('gnome.region_selection.release_to_capture'))
+            : recording ? str('gnome.region_selection.enter_to_choose') : str('gnome.region_selection.enter_to_capture');
+        const help = multipleDisplays
+            ? (dragging ? str('gnome.region_selection.help_tab') : str('gnome.region_selection.help_drag_tab'))
+            : (dragging ? str('gnome.region_selection.help') : str('gnome.region_selection.help_drag'));
+        const lines = [str('gnome.region_selection.first_line', {context, accept}), help];
+        if (recording)
+            lines.push(str('gnome.region_selection.recording_next'));
+        else if (outcome)
+            lines.push(outcome);
+        return lines.join('\n');
     },
 };
 
@@ -448,7 +469,7 @@ const RegionSelector = GObject.registerClass(class RegionSelector extends St.Wid
     // frozen (#629): the stage screenshot taken before selection, drawn as the
     // backdrop; without it the selector is transparent over the live desktop.
     _init(recording = false, outputs = null, outcome = '', frozen = null, appearance = {}) {
-        super._init({reactive: true, visible: false, accessible_name: recording ? 'Recording region' : 'Capture region', x: 0, y: 0});
+        super._init({reactive: true, visible: false, accessible_name: recording ? str('gnome.region_selection.recording_region') : str('gnome.region_selection.capture_region'), x: 0, y: 0});
         this._outputs = outputs;
         this._outcome = outcome;
         this.add_constraint(new Clutter.BindConstraint({source: global.stage, coordinate: Clutter.BindCoordinate.ALL}));
@@ -458,7 +479,7 @@ const RegionSelector = GObject.registerClass(class RegionSelector extends St.Wid
             this._backdrop.set_content(frozen);
             this.add_child(this._backdrop);
         }
-        this._rectangle = new St.Widget({visible: false, accessible_name: recording ? 'Recording region' : 'Capture region',
+        this._rectangle = new St.Widget({visible: false, accessible_name: recording ? str('gnome.region_selection.recording_region') : str('gnome.region_selection.capture_region'),
             clip_to_allocation: true, style: 'border: 3px solid black; background-color: transparent;'});
         this.add_child(this._rectangle);
         this._contrast = new St.Widget({visible: false, clip_to_allocation: true, style: 'border: 1px solid white; background-color: transparent;'});
@@ -613,13 +634,13 @@ const RegionSelector = GObject.registerClass(class RegionSelector extends St.Wid
         const rect = this._region;
         const monitor = this._monitor();
         const index = Main.layoutManager.monitors.indexOf(monitor);
-        const display = `Display ${index + 1}`;
+        const display = str('gnome.region_selection.display', {number: index + 1});
         // The full keyboard help and outcome stay in the accessible description.
         const instructions = RegionSelection.instructions(rect, this._recording, display, monitor, this._outputList(), !!this._start, this._outcome);
         this._instructionText = instructions;
-        const description = (rect && rect.width > 0 && rect.height > 0
-            ? `Region ${rect.width} × ${rect.height} at ${rect.x}, ${rect.y}.`
-            : 'No region selected.') + ` ${instructions}`;
+        const description = rect && rect.width > 0 && rect.height > 0
+            ? str('gnome.region_selection.region', {width: rect.width, height: rect.height, x: rect.x, y: rect.y, instructions})
+            : str('gnome.region_selection.no_region', {instructions});
         this._rectangle.get_accessible().set_description(description);
         this.get_accessible().set_description(description);
     }
@@ -651,7 +672,7 @@ const RegionSelector = GObject.registerClass(class RegionSelector extends St.Wid
                 this.show();
                 this._grab = Main.pushModal(this);
                 check(!this._grab.is_revoked(), 'busy_selecting',
-                    'GNOME cannot acquire the selection input grab');
+                    str('gnome.bridge.cannot_acquire_selection_grab'));
                 this._hint.ease({opacity: 0, delay: RegionSelection.hintHoldMs, duration: RegionSelection.hintFadeMs,
                     mode: Clutter.AnimationMode.EASE_OUT_QUAD});
             } catch (error) {
@@ -924,7 +945,7 @@ export default class PutgdExtension extends Extension {
         this._layoutSignal = Main.layoutManager.connect('monitors-changed', () => {
             for (const [id, request] of this._requests) {
                 if (request.action && request.action !== 'clipboard' && request.action !== 'countdown')
-                    this._drop(id, 'display_changed', 'Display layout changed during capture');
+                    this._drop(id, 'display_changed', str('gnome.bridge.display_layout_changed_during_capture'));
             }
         });
         this._sessionSignal = Main.sessionMode.connect('updated', () => {
@@ -932,9 +953,9 @@ export default class PutgdExtension extends Extension {
                 // A delay that ends on a locked screen captures nothing (#1363).
                 for (const [id, request] of this._requests) {
                     if (request.countdown)
-                        this._drop(id, 'session_locked', 'The screen was locked when the capture delay ended, so nothing was captured.');
+                        this._drop(id, 'session_locked', str('gnome.bridge.screen_locked_after_delay'));
                     else
-                        this._drop(id, 'helper_unavailable', 'GNOME session locked');
+                        this._drop(id, 'helper_unavailable', str('gnome.bridge.gnome_session_locked'));
                 }
                 this._hideRecordingFrame();
                 this._unwatchClicks();
@@ -949,7 +970,7 @@ export default class PutgdExtension extends Extension {
         this._clientWatch = Gio.bus_watch_name(Gio.BusType.SESSION, CLIENT,
             Gio.BusNameWatcherFlags.NONE, null, () => {
                 for (const id of this._requests.keys())
-                    this._drop(id, 'helper_unavailable', 'Resident application disconnected');
+                    this._drop(id, 'helper_unavailable', str('gnome.bridge.resident_application_disconnected'));
                 this._hideRecordingFrame();
                 this._unwatchClicks();
                 this._unwatchPointer();
@@ -976,9 +997,9 @@ export default class PutgdExtension extends Extension {
         const locked = Main.sessionMode.isLocked;
         for (const [id, request] of [...this._requests]) {
             if (locked && request.countdown)
-                this._drop(id, 'session_locked', 'The screen was locked when the capture delay ended, so nothing was captured.');
+                this._drop(id, 'session_locked', str('gnome.bridge.screen_locked_after_delay'));
             else
-                this._drop(id, 'helper_unavailable', 'GNOME extension disabled');
+                this._drop(id, 'helper_unavailable', str('gnome.bridge.gnome_extension_disabled'));
         }
         this._hideRecordingFrame();
         this._unwatchClicks();
@@ -1003,12 +1024,12 @@ export default class PutgdExtension extends Extension {
     }
 
     _authenticate(invocation) {
-        check(this._enabled && !Main.sessionMode.isLocked, 'helper_unavailable', 'GNOME user session is unavailable');
+        check(this._enabled && !Main.sessionMode.isLocked, 'helper_unavailable', str('gnome.bridge.gnome_user_session_unavailable'));
         const owner = Gio.DBus.session.call_sync('org.freedesktop.DBus',
             '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'GetNameOwner',
             new GLib.Variant('(s)', [CLIENT]), new GLib.VariantType('(s)'),
             Gio.DBusCallFlags.NONE, 1000, null).deep_unpack()[0];
-        check(owner === invocation.get_sender(), 'bridge_unauthorized', 'Request is not from the resident GNOME bridge');
+        check(owner === invocation.get_sender(), 'bridge_unauthorized', str('gnome.bridge.request_not_from_resident_gnome'));
     }
 
     async _run(invocation, operation) {
@@ -1025,7 +1046,7 @@ export default class PutgdExtension extends Extension {
                 this._drop(id);
             invocation.return_value(new GLib.Variant('(s)', [JSON.stringify({error: {
                 code: known ? error.bridgeCode : 'helper_failed',
-                message: known ? error.message : 'GNOME native request failed; inspect helper setup',
+                message: known ? error.message : str('gnome.bridge.native_request_failed'),
                 details: known ? {} : {api: request?.stage ?? 'control',
                     exceptionType: ['TypeError', 'ReferenceError', 'Error'].includes(error.name) ? error.name : 'native'},
             }})]));
@@ -1034,12 +1055,12 @@ export default class PutgdExtension extends Extension {
 
     _new(id, sender) {
         check(/^[0-9a-f-]{36}$/.test(id) && !this._requests.has(id),
-            'bridge_protocol', 'Request ID is invalid or already in use');
-        check(this._requests.size < 2048, 'busy_selecting', 'Too many pending GNOME bridge requests');
+            'bridge_protocol', str('gnome.bridge.request_id_invalid_already_use'));
+        check(this._requests.size < 2048, 'busy_selecting', str('gnome.bridge.too_many_pending_gnome_bridge'));
         const request = {id, sender, cancellable: new Gio.Cancellable(), data: null};
         request.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 120000, () => {
             request.timer = 0;
-            this._drop(id, 'transfer_timeout', 'GNOME source acquisition timed out');
+            this._drop(id, 'transfer_timeout', str('gnome.bridge.gnome_source_acquisition_timed_out'));
             return GLib.SOURCE_REMOVE;
         });
         this._requests.set(id, request);
@@ -1048,11 +1069,11 @@ export default class PutgdExtension extends Extension {
 
     _get(id, sender) {
         const request = this._requests.get(id);
-        check(request && request.sender === sender, 'bridge_protocol', 'Request ID is stale or does not belong to this caller');
+        check(request && request.sender === sender, 'bridge_protocol', str('gnome.bridge.request_id_stale'));
         return request;
     }
 
-    _drop(id, code = 'cancelled', message = 'GNOME acquisition cancelled') {
+    _drop(id, code = 'cancelled', message = str('gnome.bridge.gnome_acquisition_cancelled')) {
         const request = this._requests.get(id);
         if (!request)
             return;
@@ -1085,7 +1106,7 @@ export default class PutgdExtension extends Extension {
         if (request.error)
             throw request.error;
         check(this._enabled && this._requests.get(request.id) === request,
-            'cancelled', 'GNOME request cancelled');
+            'cancelled', str('gnome.bridge.gnome_request_cancelled'));
     }
 
     async _layout(cancellable) {
@@ -1094,18 +1115,18 @@ export default class PutgdExtension extends Extension {
                 'org.gnome.Mutter.DisplayConfig', 'GetCurrentState', null, null,
                 Gio.DBusCallFlags.NONE, 1000, cancellable, (connection, result) => {
                     try { resolve(connection.call_finish(result).deep_unpack()); }
-                    catch { reject(failure('capture_geometry', 'Mutter display configuration is unavailable')); }
+                    catch { reject(failure('capture_geometry', str('gnome.bridge.mutter_display_configuration_unavailable'))); }
                 });
         });
         const [serial, physical, logical] = state;
         return Main.layoutManager.monitors.map(monitor => {
             const configured = logical.find(entry => entry[0] === monitor.x && entry[1] === monitor.y);
-            check(configured && configured[5].length > 0, 'capture_geometry', 'Mutter logical monitor metadata is unavailable');
+            check(configured && configured[5].length > 0, 'capture_geometry', str('gnome.bridge.mutter_logical_monitor_metadata_unavailable'));
             const connectors = configured[5].map(spec => spec[0]).sort();
             const modes = connectors.map(connector => {
                 const output = physical.find(entry => entry[0][0] === connector);
                 const mode = output?.[1].find(entry => entry[6]['is-current']?.deep_unpack());
-                check(mode, 'capture_geometry', 'Mutter current native monitor mode is unavailable');
+                check(mode, 'capture_geometry', str('gnome.bridge.mutter_current_native_monitor_mode'));
                 return [mode[1], mode[2]];
             });
             return {identity: connectors.join('+'), logical: rectangle(monitor), density: configured[2],
@@ -1140,7 +1161,7 @@ export default class PutgdExtension extends Extension {
         // uploads preserve earlier links; explicit/local copies use InvalidateCopy.
         if (action === 'clipboard')
             this._copyEpoch++;
-        check(SOURCES.includes(action), 'source_unsupported', 'Unknown GNOME source action');
+        check(SOURCES.includes(action), 'source_unsupported', str('gnome.bridge.unknown_gnome_source_action'));
         const request = this._new(id, sender);
         request.action = action;
         request.stage = 'prepare';
@@ -1150,9 +1171,9 @@ export default class PutgdExtension extends Extension {
         if (action === 'window') {
             const window = global.display.focus_window;
             check(window && !this._residentWindow(window, sender),
-                'capture_target', 'Focus an external application window before capture');
+                'capture_target', str('gnome.bridge.focus_external_application_window_before'));
             const actor = window.get_compositor_private();
-            check(actor && !window.minimized, 'capture_target', 'Focused external window is unavailable');
+            check(actor && !window.minimized, 'capture_target', str('gnome.bridge.focused_external_window_unavailable'));
             request.window = window;
             request.actor = actor;
             request.frame = rectangle(window.get_frame_rect());
@@ -1163,7 +1184,7 @@ export default class PutgdExtension extends Extension {
         request.layout = action === 'clipboard' ? null : await this._layout(request.cancellable);
         this._alive(request);
         if (action === 'monitor')
-            check(request.layout[request.monitor], 'capture_target', 'The pointer is not over a monitor');
+            check(request.layout[request.monitor], 'capture_target', str('gnome.bridge.pointer_not_over_monitor'));
         return {version: 1, requestId: id};
     }
 
@@ -1176,7 +1197,7 @@ export default class PutgdExtension extends Extension {
     // Shows the countdown for a request and waits for it. A click cancels the
     // request; a drop (Release, lock, disable) ends the countdown through _drop.
     async _countdown(request, seconds, monitor, appearance) {
-        check(!request.countdown, 'bridge_protocol', 'A countdown is already running for this request');
+        check(!request.countdown, 'bridge_protocol', str('gnome.bridge.countdown_already_running_request'));
         const countdown = new CaptureCountdown(seconds, monitor, appearance);
         request.countdown = countdown;
         request.stage = 'countdown';
@@ -1184,8 +1205,8 @@ export default class PutgdExtension extends Extension {
         if (request.countdown === countdown)
             request.countdown = null;
         this._alive(request);
-        check(expired, 'cancelled', 'Capture countdown cancelled');
-        check(!Main.sessionMode.isLocked, 'session_locked', 'The screen was locked when the capture delay ended, so nothing was captured.');
+        check(expired, 'cancelled', str('gnome.bridge.capture_countdown_cancelled'));
+        check(!Main.sessionMode.isLocked, 'session_locked', str('gnome.bridge.screen_locked_after_delay'));
     }
 
     // Delayed capture (#1363) for everything but a live region: the countdown
@@ -1193,13 +1214,13 @@ export default class PutgdExtension extends Extension {
     // reads no pixels.
     CountdownAsync([id, json], invocation) {
         this._run(invocation, async sender => {
-            check(json.length <= 4096, 'bridge_protocol', 'Countdown options exceed the control-message limit');
+            check(json.length <= 4096, 'bridge_protocol', str('gnome.bridge.countdown_options_exceed_control_message'));
             const options = JSON.parse(json);
-            check(DELAYS.includes(options.seconds), 'bridge_protocol', 'Invalid capture delay');
+            check(DELAYS.includes(options.seconds), 'bridge_protocol', str('gnome.bridge.invalid_delay'));
             const request = this._new(id, sender);
             request.action = 'countdown';
             const monitor = Main.layoutManager.monitors[global.display.get_current_monitor()] ?? Main.layoutManager.primaryMonitor;
-            check(monitor, 'capture_geometry', 'No enabled monitor is available');
+            check(monitor, 'capture_geometry', str('gnome.bridge.no_enabled_monitor'));
             await this._countdown(request, options.seconds, monitor, options.appearance ?? {});
             this._finish(id);
             return {version: 1, requestId: id};
@@ -1216,19 +1237,19 @@ export default class PutgdExtension extends Extension {
             // holds, and must not show that menu (#924).
             if (!['desktop', 'window', 'monitor', 'repeat'].includes(action))
                 this._closeTrayMenu(sender);
-            // Recording selects its own region later; only the key press is relayed.
-            if (action === 'record' || action === 'scroll') {
+            // Recording, scroll and UI-opening commands need no frozen capture target; only the key press is relayed.
+            if (['record', 'scroll', 'scrolledit', 'uploadfiles', 'uploadencrypted', 'album', 'albumimages'].includes(action)) {
                 if (this._enabled)
                     this._dbus.emit_signal('Action', new GLib.Variant('(ss)', [action, id]));
                 return;
             }
             try {
-                await this._prepare(id, action === 'edit' || action === 'text' ? 'region' : action, sender);
+                await this._prepare(id, ['edit', 'text', 'copyimage', 'regionencrypted'].includes(action) ? 'region' : action, sender);
             } catch (error) {
                 const request = this._requests.get(id);
                 if (!request)
                     return;
-                request.error = error.bridgeCode ? error : failure('helper_failed', 'GNOME could not freeze the hotkey source');
+                request.error = error.bridgeCode ? error : failure('helper_failed', str('gnome.bridge.cannot_freeze_hotkey_source'));
             }
             if (this._enabled && this._requests.has(id))
                 this._dbus.emit_signal('Action', new GLib.Variant('(ss)', [action, id]));
@@ -1286,10 +1307,10 @@ export default class PutgdExtension extends Extension {
     PreviewAsync([id, json], invocation) {
         this._run(invocation, sender => {
             const request = this._get(id, sender);
-            check(json.length <= 4096, 'bridge_protocol', 'Region preview exceeds the control-message limit');
+            check(json.length <= 4096, 'bridge_protocol', str('gnome.bridge.region_preview_exceeds_control_message'));
             const options = JSON.parse(json);
             check(options.outcome === undefined || (typeof options.outcome === 'string' && options.outcome.length <= 256),
-                'bridge_protocol', 'Invalid capture outcome');
+                'bridge_protocol', str('gnome.bridge.invalid_capture_outcome'));
             // A request that already failed, in _prepare for example, keeps its error
             // for Acquire to report; throwing here would drop it.
             if (request.error || !this._enabled || request.action !== 'region' || request.started || request.preview || this._selector)
@@ -1311,7 +1332,7 @@ export default class PutgdExtension extends Extension {
     AcquireAsync([id, json], invocation) {
         this._run(invocation, async sender => {
             const request = this._get(id, sender);
-            check(!request.started, 'bridge_protocol', 'Source request has already been consumed');
+            check(!request.started, 'bridge_protocol', str('gnome.bridge.source_request_already_been_consumed'));
             this._alive(request);
             request.started = true;
             request.limits = limitsFrom(json);
@@ -1324,7 +1345,7 @@ export default class PutgdExtension extends Extension {
     async _capture(request) {
         const limits = request.limits;
         check(JSON.stringify(await this._layout(request.cancellable)) === JSON.stringify(request.layout),
-            'display_changed', 'Display layout changed before capture');
+            'display_changed', str('gnome.bridge.display_layout_changed_before_capture'));
         const parts = [];
         const frames = [];
         let total = 0;
@@ -1334,11 +1355,11 @@ export default class PutgdExtension extends Extension {
         if (request.action === 'window') {
             check(request.window.get_compositor_private() === request.actor && !request.window.minimized &&
                 JSON.stringify(rectangle(request.window.get_frame_rect())) === JSON.stringify(request.frame),
-            'capture_target', 'Frozen external window disappeared or changed geometry');
+            'capture_target', str('gnome.bridge.frozen_window_disappeared'));
             request.stage = 'window-texture';
             const actorGeometry = [request.actor.x, request.actor.y, request.actor.width, request.actor.height];
             const head = request.layout[request.window.get_monitor()];
-            check(head, 'display_changed', 'The focused window has no monitor');
+            check(head, 'display_changed', str('gnome.bridge.focused_window_no_monitor'));
             const content = request.actor.paint_to_content(null);
             let texture = content.get_texture();
             // paint_to_content renders at the ceiled resource scale: on a 1.5x
@@ -1350,7 +1371,7 @@ export default class PutgdExtension extends Extension {
                 : {pixels: [texture.get_width(), texture.get_height()], logical: actorGeometry};
             const [width, height] = grid.pixels;
             check(width > 0 && height > 0 && width * height <= limits.imagePixels && width * height * 4 <= limits.imageBytes,
-                'input_excessive', 'Frozen window exceeds image limits');
+                'input_excessive', str('gnome.bridge.frozen_window_exceeds_image_limits'));
             if (resample)
                 texture = this._resample(texture, actorGeometry, head.density, grid);
             const stream = Gio.MemoryOutputStream.new_resizable();
@@ -1358,7 +1379,7 @@ export default class PutgdExtension extends Extension {
             await Shell.Screenshot.composite_to_stream(texture, 0, 0, width, height, 1, null, 0, 0, 1, stream);
             this._alive(request);
             check(JSON.stringify(rectangle(request.window.get_frame_rect())) === JSON.stringify(request.frame),
-                'capture_target', 'Frozen window geometry changed during capture');
+                'capture_target', str('gnome.bridge.frozen_window_geometry_changed_during'));
             const data = bytesOf(stream);
             // Actor texture includes the compositor's frame/shadow; use its
             // actual logical extents instead of recapturing the current focus.
@@ -1368,7 +1389,7 @@ export default class PutgdExtension extends Extension {
             parts.push(data);
             total = data.length;
         } else {
-            check(request.layout.length > 0, 'capture_geometry', 'No enabled monitor is available');
+            check(request.layout.length > 0, 'capture_geometry', str('gnome.bridge.no_enabled_monitor'));
             const xs = request.layout.map(m => m.logical[0]);
             const ys = request.layout.map(m => m.logical[1]);
             const right = request.layout.map(m => m.logical[0] + m.logical[2]);
@@ -1385,16 +1406,16 @@ export default class PutgdExtension extends Extension {
                         throw result.error;
                     selected = result.selected;
                     // Pixels must not include another selector that started meanwhile.
-                    check(!this._selector, 'busy_selecting', 'Another GNOME region selection is active');
+                    check(!this._selector, 'busy_selecting', str('gnome.bridge.another_gnome_region_selection_active'));
                 } else {
-                    check(!this._selector, 'busy_selecting', 'Another GNOME region selection is active');
+                    check(!this._selector, 'busy_selecting', str('gnome.bridge.another_gnome_region_selection_active'));
                     // Screenshot first (#629): read the whole stage before the
                     // selector opens, so open menus stay in the frame it shows.
                     if (limits.regionMode === 'screenshot_first') {
                         request.stage = 'region-freeze';
                         const [content, scale] = await new Shell.Screenshot().screenshot_stage_to_content();
                         this._alive(request);
-                        check(content && Number.isFinite(scale) && scale > 0, 'capture_failed', 'GNOME could not freeze the desktop');
+                        check(content && Number.isFinite(scale) && scale > 0, 'capture_failed', str('gnome.bridge.cannot_freeze_desktop'));
                         frozen = {content, scale, texture: content.get_texture()};
                     }
                     const selector = new RegionSelector(false, request.layout.map(m => ({x: m.logical[0], y: m.logical[1], width: m.logical[2], height: m.logical[3], density: frozen ? frozen.scale : m.density})), request.limits.outcome, frozen?.content ?? null, request.limits.appearance ?? {});
@@ -1405,7 +1426,7 @@ export default class PutgdExtension extends Extension {
                     this._selector = null;
                     this._alive(request);
                 }
-                check(selected, 'cancelled', 'GNOME region selection cancelled');
+                check(selected, 'cancelled', str('gnome.bridge.gnome_region_selection_cancelled'));
                 selection = rectangle(selected);
                 // Area first, then the countdown, then the pixels (#1363). Screenshot
                 // first never counts down here: its delay ran before the freeze.
@@ -1414,22 +1435,22 @@ export default class PutgdExtension extends Extension {
                     const monitors = Main.layoutManager.monitors;
                     const monitor = monitors.find(m => centre[0] >= m.x && centre[0] < m.x + m.width && centre[1] >= m.y && centre[1] < m.y + m.height) ?? monitors[0];
                     await this._countdown(request, limits.delaySeconds, monitor, request.limits.appearance ?? {});
-                    check(!this._selector, 'busy_selecting', 'Another GNOME region selection is active');
+                    check(!this._selector, 'busy_selecting', str('gnome.bridge.another_gnome_region_selection_active'));
                     check(JSON.stringify(await this._layout(request.cancellable)) === JSON.stringify(request.layout),
-                        'display_changed', 'Display layout changed during the capture delay');
+                        'display_changed', str('gnome.bridge.display_layout_changed_during_delay'));
                     this._alive(request);
                 }
             } else if (request.action === 'monitor') {
                 selection = request.layout[request.monitor].logical;
             } else if (request.action === 'repeat') {
                 // The resident remembered this rectangle with the layout it was chosen on.
-                check(limits.area && limits.layoutKey, 'repeat_unavailable', 'There is no region to repeat yet. Capture a region first.');
+                check(limits.area && limits.layoutKey, 'repeat_unavailable', str('gnome.bridge.no_region_to_repeat'));
                 check(limits.layoutKey === this._layoutKey(request.layout),
-                    'repeat_layout_changed', 'The monitor layout changed since the last region capture. Capture a region again.');
+                    'repeat_layout_changed', str('gnome.bridge.monitor_layout_changed_since_last'));
                 selection = limits.area;
                 check(selection[0] >= selection0[0] && selection[1] >= selection0[1] &&
                     selection[0] + selection[2] <= selection0[0] + selection0[2] && selection[1] + selection[3] <= selection0[1] + selection0[3],
-                'capture_geometry', 'The remembered region lies outside the desktop');
+                'capture_geometry', str('gnome.bridge.remembered_region_lies_outside_desktop'));
             }
             // selectAsync removes its actors and modal grab before resolving.
             // Live selection reads the desktop now; Screenshot first cuts each
@@ -1443,13 +1464,13 @@ export default class PutgdExtension extends Extension {
                 const density = frozen ? frozen.scale : monitor.density;
                 const estimated = Math.ceil(width * density) * Math.ceil(height * density);
                 check(estimated <= limits.imagePixels - pixelCount && estimated * 4 <= limits.imageBytes - pixelCount * 4,
-                    'input_excessive', 'Monitor capture exceeds image limits');
+                    'input_excessive', str('gnome.bridge.monitor_capture_exceeds_image_limits'));
                 const stream = Gio.MemoryOutputStream.new_resizable();
                 request.stage = 'monitor-capture';
                 if (frozen) {
                     const [left, top, w, h] = RegionSelection.textureArea([x, y, width, height], frozen.scale,
                         frozen.texture.get_width(), frozen.texture.get_height());
-                    check(w > 0 && h > 0, 'display_changed', 'Frozen desktop does not cover the monitor');
+                    check(w > 0 && h > 0, 'display_changed', str('gnome.bridge.frozen_desktop_does_not_cover'));
                     await Shell.Screenshot.composite_to_stream(frozen.texture, left, top, w, h, frozen.scale, null, 0, 0, 1, stream);
                 } else {
                     await new Shell.Screenshot().screenshot_area(x, y, width, height, stream);
@@ -1459,7 +1480,7 @@ export default class PutgdExtension extends Extension {
                 const [pixelWidth, pixelHeight] = this._pngSize(data);
                 pixelCount += pixelWidth * pixelHeight;
                 check(pixelCount <= limits.imagePixels && pixelCount * 4 <= limits.imageBytes && data.length <= limits.imageBytes - total,
-                    'input_excessive', 'Monitor frames exceed image limits');
+                    'input_excessive', str('gnome.bridge.monitor_frames_exceed_image_limits'));
                 frames.push({...monitor, native: [0, 0, pixelWidth, pixelHeight], density: pixelWidth / width,
                     offset: total, length: data.length});
                 total += data.length;
@@ -1468,8 +1489,8 @@ export default class PutgdExtension extends Extension {
         }
         this._alive(request);
         check(JSON.stringify(await this._layout(request.cancellable)) === JSON.stringify(request.layout),
-            'display_changed', 'Display layout changed during capture');
-        check(total <= limits.imageBytes, 'input_excessive', 'Capture PNG exceeds image limits');
+            'display_changed', str('gnome.bridge.display_layout_changed_during_capture'));
+        check(total <= limits.imageBytes, 'input_excessive', str('gnome.bridge.capture_png_exceeds_image_limits'));
         request.data = new Uint8Array(total);
         let offset = 0;
         for (const part of parts) {
@@ -1490,13 +1511,13 @@ export default class PutgdExtension extends Extension {
     _resample(texture, [x, y, width, height], density, {pixels: [pixelWidth, pixelHeight], logical: [gx, gy]}) {
         const context = global.stage.context.get_backend().get_cogl_context();
         const target = Cogl.Texture2D.new_with_size(context, pixelWidth, pixelHeight);
-        check(target, 'capture_failed', 'GNOME could not allocate the window texture');
+        check(target, 'capture_failed', str('gnome.bridge.cannot_allocate_window_texture'));
         target.set_auto_mipmap(false);
         const framebuffer = Cogl.Offscreen.new_with_texture(target);
         try {
             framebuffer.allocate();
         } catch {
-            throw failure('capture_failed', 'GNOME could not allocate the window framebuffer');
+            throw failure('capture_failed', str('gnome.bridge.cannot_allocate_window_framebuffer'));
         }
         framebuffer.clear4f(Cogl.BufferBit.COLOR, 0, 0, 0, 0);
         framebuffer.orthographic(0, 0, pixelWidth, pixelHeight, 0, 1);
@@ -1513,13 +1534,13 @@ export default class PutgdExtension extends Extension {
 
     _pngSize(data) {
         check(data.length >= 24 && data[0] === 137 && data[1] === 80 && data[2] === 78 && data[3] === 71,
-            'bridge_protocol', 'Shell returned an invalid PNG');
+            'bridge_protocol', str('gnome.bridge.shell_returned_invalid_png'));
         const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
         return [view.getUint32(16), view.getUint32(20)];
     }
 
     async _clipboard(request) {
-        check(request.revision === this._revision, 'clipboard_changed', 'Clipboard changed before source acquisition');
+        check(request.revision === this._revision, 'clipboard_changed', str('gnome.bridge.clipboard_changed_before_source_acquisition'));
         const offered = this._selection.get_mimetypes(Meta.SelectionType.SELECTION_CLIPBOARD) ?? [];
         const candidates = [];
         if (offered.includes('text/uri-list'))
@@ -1531,7 +1552,7 @@ export default class PutgdExtension extends Extension {
             if (offered.includes(mime))
                 candidates.push(mime);
         }
-        check(candidates.length > 0, 'source_unsupported', 'Clipboard has no supported files, image, or plain text');
+        check(candidates.length > 0, 'source_unsupported', str('gnome.bridge.clipboard_no_supported_content'));
         for (const mime of candidates) {
             const bound = mime.startsWith('image/') ? request.limits.imageBytes : request.limits.textBytes;
             const stream = Gio.MemoryOutputStream.new_resizable();
@@ -1541,7 +1562,7 @@ export default class PutgdExtension extends Extension {
                 request.transferTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 5000, () => {
                     request.transferTimer = 0;
                     request.cancellable.cancel();
-                    reject(failure('transfer_timeout', 'Clipboard owner exceeded the five-second transfer deadline'));
+                    reject(failure('transfer_timeout', str('gnome.bridge.clipboard_owner_deadline')));
                     return GLib.SOURCE_REMOVE;
                 });
                 request.stage = 'clipboard-transfer';
@@ -1554,14 +1575,14 @@ export default class PutgdExtension extends Extension {
                             selection.transfer_finish(result);
                             resolve();
                         } catch {
-                            reject(failure('transfer_timeout', 'Clipboard owner did not complete its bounded transfer'));
+                            reject(failure('transfer_timeout', str('gnome.bridge.clipboard_owner_incomplete')));
                         }
                     });
             });
             this._alive(request);
-            check(request.revision === this._revision, 'clipboard_changed', 'Clipboard owner changed during source acquisition');
+            check(request.revision === this._revision, 'clipboard_changed', str('gnome.bridge.clipboard_owner_changed_during_source'));
             const data = bytesOf(stream);
-            check(data.length <= bound, 'input_excessive', 'Clipboard offer exceeds resource limits');
+            check(data.length <= bound, 'input_excessive', str('gnome.bridge.clipboard_offer_exceeds_resource_limits'));
             if (mime === 'text/uri-list') {
                 const text = new TextDecoder().decode(data);
                 const uris = text.split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith('#'));
@@ -1569,7 +1590,7 @@ export default class PutgdExtension extends Extension {
                 // image/text representation; mixed lists remain a batch error.
                 if (!uris.some(uri => uri.startsWith('file:')))
                     continue;
-                check(uris.length <= request.limits.maxFiles, 'input_excessive', 'Clipboard file offer exceeds file-count limits');
+                check(uris.length <= request.limits.maxFiles, 'input_excessive', str('gnome.bridge.clipboard_file_offer_exceeds_file'));
             }
             if (data.length === 0)
                 continue;
@@ -1577,14 +1598,14 @@ export default class PutgdExtension extends Extension {
             request.metadata = {version: 1, requestId: request.id, mime, bytes: data.length};
             return request.metadata;
         }
-        throw failure('source_unsupported', 'Clipboard offers no usable local files, image, or plain text');
+        throw failure('source_unsupported', str('gnome.bridge.clipboard_no_usable_content'));
     }
 
     ReadAsync([id, offset, maximum], invocation) {
         this._run(invocation, sender => {
             const request = this._get(id, sender);
             check(request.data && maximum > 0 && maximum <= CHUNK && offset < request.data.length,
-                'bridge_protocol', 'Transfer offset or chunk size is invalid');
+                'bridge_protocol', str('gnome.bridge.transfer_offset_chunk_size_invalid'));
             return {version: 1, requestId: id, offset,
                 data: GLib.base64_encode(request.data.subarray(offset, Math.min(offset + maximum, request.data.length)))};
         });
@@ -1601,8 +1622,8 @@ export default class PutgdExtension extends Extension {
     BeginCopyAsync([id, mime, length], invocation) {
         this._run(invocation, sender => {
             check(['image/png', 'text/plain;charset=utf-8', 'text/uri-list'].includes(mime),
-                'source_unsupported', 'Unsupported clipboard result MIME');
-            check(length > 0 && length <= 1099511627776, 'input_excessive', 'Clipboard result exceeds bridge limits');
+                'source_unsupported', str('gnome.bridge.unsupported_clipboard_result_mime'));
+            check(length > 0 && length <= 1099511627776, 'input_excessive', str('gnome.bridge.clipboard_result_exceeds_bridge_limits'));
             const request = this._new(id, sender);
             request.mime = mime;
             request.copyEpoch = ++this._copyEpoch;
@@ -1618,11 +1639,11 @@ export default class PutgdExtension extends Extension {
         this._run(invocation, sender => {
             const request = this._get(id, sender);
             check(request.parts && encoded.length <= 4 * Math.ceil(CHUNK / 3) && /^[A-Za-z0-9+/]*={0,2}$/.test(encoded),
-                'bridge_protocol', 'Clipboard result chunk is invalid');
+                'bridge_protocol', str('gnome.bridge.clipboard_result_chunk_invalid'));
             const data = GLib.base64_decode(encoded);
             check(data.length > 0 && data.length <= CHUNK && GLib.base64_encode(data) === encoded &&
                 offset === request.received && data.length <= request.expected - request.received,
-            'bridge_protocol', 'Clipboard result transfer offset is invalid');
+            'bridge_protocol', str('gnome.bridge.clipboard_result_transfer_offset_invalid'));
             request.parts.push(data);
             request.received += data.length;
             return {};
@@ -1632,9 +1653,9 @@ export default class PutgdExtension extends Extension {
     CommitCopyAsync([id], invocation) {
         this._run(invocation, sender => {
             const request = this._get(id, sender);
-            check(request.parts && request.received === request.expected, 'bridge_protocol', 'Clipboard result transfer is incomplete');
+            check(request.parts && request.received === request.expected, 'bridge_protocol', str('gnome.bridge.clipboard_result_transfer_incomplete'));
             check(request.copyEpoch === this._copyEpoch && request.revision === this._revision,
-                'copy_suppressed', 'Clipboard changed or a newer invocation superseded result copying');
+                'copy_suppressed', str('gnome.bridge.result_copy_superseded'));
             const data = new Uint8Array(request.expected);
             let offset = 0;
             for (const part of request.parts) {
@@ -1653,8 +1674,8 @@ export default class PutgdExtension extends Extension {
     // as screenshots. Release(id) cancels it.
     SelectAreaAsync([selection], invocation) {
         this._run(invocation, async sender => {
-            check(!this._selector, 'busy_selecting', 'Another GNOME region selection is active');
-            check(selection.length <= 4096, 'bridge_protocol', 'Invalid region appearance');
+            check(!this._selector, 'busy_selecting', str('gnome.bridge.another_gnome_region_selection_active'));
+            check(selection.length <= 4096, 'bridge_protocol', str('gnome.bridge.invalid_region_appearance'));
             const options = selection.startsWith('{') ? JSON.parse(selection) : {id: selection};
             const id = options.id;
             const request = this._new(id, sender);
@@ -1667,7 +1688,7 @@ export default class PutgdExtension extends Extension {
                 request.selector = null;
                 this._selector = null;
                 this._alive(request);
-                check(selected, 'cancelled', 'GNOME region selection cancelled');
+                check(selected, 'cancelled', str('gnome.bridge.gnome_region_selection_cancelled'));
                 this._finish(id);
                 return {version: 1, requestId: id, rect: rectangle(selected)};
             } finally {
@@ -1699,10 +1720,12 @@ export default class PutgdExtension extends Extension {
     // Only a control bar owned by a direct child of the authenticated resident,
     // and never a window Mutter has already unmanaged: its actor is still
     // listed while it fades out.
-    _recordingBar(sender, pid) {
+    // The resident names the bar's window (`marker`, the title its helper gave it), so the bar is found by
+    // what the resident says, never by words of this extension's own.
+    _recordingBar(sender, pid, marker) {
         const resident = this._clientPid(sender);
         const bars = global.get_window_actors().filter(actor => !actor.is_destroyed()).map(actor => actor.meta_window).filter(window =>
-            window && window.get_title() === RECORDING_BAR_TITLE && (!pid || window.get_pid() === pid) &&
+            window && window.get_title() === marker && (!pid || window.get_pid() === pid) &&
             this._parentPid(window.get_pid()) === resident);
         return bars.length === 1 ? bars[0] : null;
     }
@@ -1710,18 +1733,18 @@ export default class PutgdExtension extends Extension {
     // `current` throws once the frame has been hidden or the extension
     // disabled: the resident answers "ready" before the bar is placed, so a
     // cancel, a quit or a killed helper can arrive during any wait below.
-    async _placeRecordingBar(sender, pid, rect, current, scroll = false) {
+    async _placeRecordingBar(sender, pid, marker, rect, current, scroll = false) {
         const pause = ms => new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
             resolve();
             return GLib.SOURCE_REMOVE;
         }));
         const none = {placed: false, outside: false};
-        let window = this._recordingBar(sender, pid);
+        let window = this._recordingBar(sender, pid, marker);
         // Qt maps the bar a frame after the helper shows it.
         for (let waited = 0; !window && waited < 2000; waited += 50) {
             await pause(50);
             current();
-            window = this._recordingBar(sender, pid);
+            window = this._recordingBar(sender, pid, marker);
         }
         if (!window)
             return none;
@@ -1842,25 +1865,27 @@ export default class PutgdExtension extends Extension {
 
     ShowRecordingFrameAsync([json], invocation) {
         this._run(invocation, async sender => {
-            check(json.length <= 4096, 'bridge_protocol', 'Recording frame exceeds the control-message limit');
+            check(json.length <= 4096, 'bridge_protocol', str('gnome.bridge.recording_frame_exceeds_control_message'));
             const frame = JSON.parse(json);
             const rect = frame.rect;
             check(Array.isArray(rect) && rect.length === 4 && rect.every(Number.isSafeInteger) && rect[2] > 0 && rect[3] > 0 &&
                 RECORDING_STATES.includes(frame.state) && RECORDING_KINDS.includes(frame.kind) &&
                 (frame.pid === undefined || (Number.isSafeInteger(frame.pid) && frame.pid >= 0)) &&
-                (frame.beat === undefined || typeof frame.beat === 'boolean'),
-            'bridge_protocol', 'Invalid recording frame');
+                (frame.beat === undefined || typeof frame.beat === 'boolean') &&
+                (frame.bar === undefined || (typeof frame.bar === 'string' && frame.bar.length > 0 && frame.bar.length <= 256)),
+            'bridge_protocol', str('gnome.bridge.invalid_recording_frame'));
             // HideRecordingFrame, a lock, a vanished resident and disable() all end
             // a placement that is still waiting: it must not move the bar or
             // bring the frame and its beat back after they were taken down.
             const epoch = this._frameEpoch;
-            const bar = await this._placeRecordingBar(sender, frame.pid || 0, rect, () => {
-                check(this._enabled, 'helper_unavailable', 'GNOME extension disabled');
-                check(epoch === this._frameEpoch, 'cancelled', 'The recording frame was hidden while its bar was placed');
-            }, frame.beat === true);  // `beat` comes only with a scroll capture's frame (GnomeAdapter)
-            check(this._enabled && !Main.sessionMode.isLocked, 'helper_unavailable', 'GNOME user session is unavailable');
+            const scroll = frame.beat === true;
+            const bar = await this._placeRecordingBar(sender, frame.pid || 0, frame.bar ?? LEGACY_RECORDING_BAR_TITLE, rect, () => {
+                check(this._enabled, 'helper_unavailable', str('gnome.bridge.gnome_extension_disabled'));
+                check(epoch === this._frameEpoch, 'cancelled', str('gnome.bridge.recording_frame_hidden_while_bar'));
+            }, scroll);  // `beat` comes only with a scroll capture's frame (GnomeAdapter)
+            check(this._enabled && !Main.sessionMode.isLocked, 'helper_unavailable', str('gnome.bridge.gnome_user_session_unavailable'));
             this._recordingFrame ??= new RecordingFrame();
-            this._recordingFrame.show(rect, frame.kind, frame.state !== 'ready', bar.placed ? bar.rect : null, frame.beat === true);
+            this._recordingFrame.show(rect, frame.kind, !scroll || frame.state !== 'ready', bar.placed ? bar.rect : null, scroll);
             return {version: 1, bar};
         });
     }
@@ -2035,7 +2060,7 @@ export default class PutgdExtension extends Extension {
 
     BindAsync([json], invocation) {
         this._run(invocation, () => {
-            check(json.length <= 16384, 'bridge_protocol', 'Shortcut configuration exceeds control-message limits');
+            check(json.length <= 16384, 'bridge_protocol', str('gnome.bridge.shortcut_configuration_exceeds_control_message'));
             const requested = JSON.parse(json);
             this._unbind();
             const bindings = {};

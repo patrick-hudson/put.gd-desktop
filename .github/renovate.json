@@ -98,7 +98,13 @@
     {
       "description": "Version-only pins: re-derive their URLs, digests and commits.",
       "matchManagers": ["custom.regex"],
-      "matchFileNames": ["packaging/appimage/tools.lock.json", "packaging/sbom/tools.lock.json", "cmake/dependency-lock.json", "cmake/Dependencies.cmake"],
+      "matchFileNames": [
+        "packaging/appimage/tools.lock.json",
+        "packaging/sbom/tools.lock.json",
+        "cmake/dependency-lock.json",
+        "cmake/Dependencies.cmake",
+        "docs/user/s3.md"
+      ],
       "postUpgradeTasks": {
         "commands": ["python3 tools/maintenance/refresh_pins.py"],
         "fileFilters": ["packaging/appimage/tools.lock.json", "packaging/sbom/tools.lock.json", "cmake/dependency-lock.json"],
@@ -188,10 +194,10 @@
       "prBodyNotes": ["A Proton helper update is not complete as opened: re-run `tools/proton/provision_runtime.py`, then refresh `tools/proton/runtime-lock.json` (sourceReference for a new SDK), the notices and `tools/proton/notices/SOURCES.json` with the corresponding source (docs/user/proton-drive.md)."]
     },
     {
-      "description": "ky and TypeScript build the pinned ProtonDriveApps/sdk source (cli, incubating/account/js), which requires ky ^1.14 and TypeScript ^5.9. Stay on those majors until a new sourceReference moves them.",
+      "description": "ky and TypeScript build the pinned ProtonDriveApps/sdk source (cli, incubating/account/js), which requires ky ^2.0 and TypeScript ^5.9. Stay on those majors until a new sourceReference moves them.",
       "matchFileNames": ["tools/proton/package.json"],
       "matchPackageNames": ["ky"],
-      "allowedVersions": "<2"
+      "allowedVersions": "<3"
     },
     {
       "matchFileNames": ["tools/proton/package.json"],

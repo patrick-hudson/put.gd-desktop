@@ -4,9 +4,10 @@
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <utility>
+#include "putgd/strings/platform.h"
 namespace putgd {
 namespace {
-Error unavailable(const QString& check,QJsonObject details={}){details["check"]=check;return {"delay_unavailable","Couldn't show the capture countdown. Restart put.gd if this continues.",details};}
+Error unavailable(const QString& check,QJsonObject details={}){details["check"]=check;return {"delay_unavailable",putgd::strings::platform::countdown_process::couldnt_show_the_capture_countdown(),details};}
 }
 CountdownProcess::CountdownProcess(QString helper,QObject* parent):QObject(parent),helper_(helper.contains('/')?std::move(helper):QCoreApplication::applicationDirPath()+'/'+helper){
  deadline_.setSingleShot(true);
@@ -17,7 +18,7 @@ CountdownProcess::~CountdownProcess(){
  if(process_){process_->disconnect(this);process_->kill();process_->waitForFinished(1000);}
 }
 void CountdownProcess::start(int seconds,const QJsonObject& appearance,std::function<void(Error)> reply){
- if(process_){reply({"busy_selecting","Another capture countdown is running",{}});return;}
+ if(process_){reply({"busy_selecting",putgd::strings::platform::countdown_process::another_capture_countdown_is_running(),{}});return;}
  if(seconds<1||seconds>60){reply(unavailable("seconds"));return;}
  if(!QFileInfo(helper_).isExecutable()){reply(unavailable("helper_missing"));return;}
  reply_=std::move(reply);cancelling_=false;
@@ -26,10 +27,10 @@ void CountdownProcess::start(int seconds,const QJsonObject& appearance,std::func
  connect(child,&QProcess::errorOccurred,this,[this,child](QProcess::ProcessError error){if(process_==child&&error==QProcess::FailedToStart)finish(unavailable("start"));});
  connect(child,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this,child](int code,QProcess::ExitStatus status){
   if(process_!=child)return;
-  if(cancelling_||(status==QProcess::NormalExit&&code==cancelledExit))finish({"cancelled","Capture countdown cancelled",{}});
+  if(cancelling_||(status==QProcess::NormalExit&&code==cancelledExit))finish({"cancelled",putgd::strings::platform::countdown_process::capture_countdown_cancelled(),{}});
   else if(status==QProcess::NormalExit&&code==0)finish({});
   else if(status==QProcess::NormalExit&&code==hiddenExit)finish(countdownNotShown());
-  else if(status==QProcess::NormalExit&&code==buildExit)finish({"capture_unavailable","put.gd was updated while running. Quit and start it again.",{{"check","countdown_build"}}});
+  else if(status==QProcess::NormalExit&&code==buildExit)finish({"capture_unavailable",putgd::strings::platform::countdown_process::put_gd_was_updated_running(),{{"check","countdown_build"}}});
   else finish(unavailable("exit",{{"exitCode",code},{"crashed",status!=QProcess::NormalExit}}));
  });
  // The helper may take a moment to map its pill; the delay itself is its own.

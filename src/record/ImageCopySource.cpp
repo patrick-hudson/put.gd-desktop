@@ -24,6 +24,7 @@
 #include <ctime>
 #include <mutex>
 #include <vector>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
@@ -164,24 +165,24 @@ struct ImageCopySource::Impl {
  }
  bool connect(QString* reason){
   display=wl_display_connect(nullptr);
-  if(!display){*reason="Cannot connect to the Wayland compositor";return false;}
+  if(!display){*reason=putgd::strings::record::image_copy_source::cannot_connect_to_the_wayland();return false;}
   registry=wl_display_get_registry(display);static const wl_registry_listener listener={global,[](void*,wl_registry*,uint32_t){}};wl_registry_add_listener(registry,&listener,this);
   // Globals, then the objects they announce (output names, toplevel handles), then their done events.
-  for(int i=0;i<3;++i)if(wl_display_roundtrip(display)<0){*reason="The Wayland connection failed";return false;}
+  for(int i=0;i<3;++i)if(wl_display_roundtrip(display)<0){*reason=putgd::strings::record::image_copy_source::the_wayland_connection_failed();return false;}
   return true;
  }
  QString outputReason()const{
-  if(!copy)return QStringLiteral("The compositor does not offer ext-image-copy-capture-v1");
-  if(!outputSources)return QStringLiteral("The compositor does not offer ext-output-image-capture-source-manager-v1");
-  if(!shm)return QStringLiteral("The compositor does not offer wl_shm");
-  if(outputs.isEmpty())return QStringLiteral("Output capture needs wl_output version 4 for output names");
+  if(!copy)return putgd::strings::record::image_copy_source::the_compositor_does_not_offer();
+  if(!outputSources)return putgd::strings::record::image_copy_source::the_compositor_does_not_offer_2();
+  if(!shm)return putgd::strings::record::image_copy_source::the_compositor_does_not_offer_3();
+  if(outputs.isEmpty())return putgd::strings::record::image_copy_source::output_capture_needs_wl_output();
   return {};
  }
  QString windowReason()const{
   if(!outputReason().isEmpty())return outputReason();
-  if(!windowSources)return QStringLiteral("Window recording needs ext-foreign-toplevel-image-capture-source-manager-v1, which this compositor does not offer (labwc 0.20 or later and Mir 2.29 or later have it)");
-  if(!extList)return QStringLiteral("Window recording needs ext-foreign-toplevel-list-v1");
-  if(!wlrList)return QStringLiteral("Recording the active window needs zwlr-foreign-toplevel-management-v1");
+  if(!windowSources)return putgd::strings::record::image_copy_source::window_recording_needs_ext_foreign();
+  if(!extList)return putgd::strings::record::image_copy_source::window_recording_needs_ext_foreign_2();
+  if(!wlrList)return putgd::strings::record::image_copy_source::recording_the_active_window_needs();
   return {};
  }
  // Session --------------------------------------------------------------------
@@ -193,13 +194,13 @@ struct ImageCopySource::Impl {
   uint32_t chosen=0;bool found=false;for(const auto f:{uint32_t(WL_SHM_FORMAT_XRGB8888),uint32_t(WL_SHM_FORMAT_ARGB8888),uint32_t(WL_SHM_FORMAT_XBGR8888),uint32_t(WL_SHM_FORMAT_ABGR8888)})if(s->pendingFormats.contains(f)){chosen=f;found=true;break;}
   // Constraints come as a batch ended by done, in any order within it.
   const auto offered=s->pendingFormats;s->pendingFormats.clear();
-  if(!found||s->pendingSize.isEmpty()){s->ended=true;s->fail({"recording_unsupported","The compositor offers no 32-bit shared-memory capture format",{{"formats",int(offered.size())},{"width",s->pendingSize.width()},{"height",s->pendingSize.height()}}});return;}
+  if(!found||s->pendingSize.isEmpty()){s->ended=true;s->fail({"recording_unsupported",putgd::strings::record::image_copy_source::the_compositor_offers_no_32(),{{"formats",int(offered.size())},{"width",s->pendingSize.width()},{"height",s->pendingSize.height()}}});return;}
   const bool changed=(s->constraints||!s->ring.empty())&&(s->pendingSize!=s->size||chosen!=s->format);
   s->size=s->pendingSize;s->format=chosen;s->formats=offered;
   if(changed){s->reallocate=true;s->constraintChanges.fetch_add(1);}
   s->constraints=true;
  }
- static void sessionStopped(void* d,ext_image_copy_capture_session_v1*){auto* s=static_cast<Impl*>(d);s->ended=true;s->fail({"recording_target","The recorded window or output closed. The recording up to that point was kept.",{}});}
+ static void sessionStopped(void* d,ext_image_copy_capture_session_v1*){auto* s=static_cast<Impl*>(d);s->ended=true;s->fail({"recording_target",putgd::strings::record::image_copy_source::the_recorded_window_output_closed(),{}});}
  void fail(Error error){if(!failure)failure=std::move(error);}
  bool allocate(){
   dropClean();retireSlots();
@@ -234,7 +235,7 @@ struct ImageCopySource::Impl {
  void frameFailed(uint32_t reason){
   ext_image_copy_capture_frame_v1_destroy(frame);frame=nullptr;inFlight=nullptr;
   // Constraints: fresh ones and done follow; the loop reallocates then.
-  if(reason==EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_STOPPED){ended=true;fail({"recording_target","The recorded window or output closed. The recording up to that point was kept.",{}});}
+  if(reason==EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_STOPPED){ended=true;fail({"recording_target",putgd::strings::record::image_copy_source::the_recorded_window_output_closed(),{}});}
  }
  static void release(gpointer data){
   auto* slot=static_cast<Slot*>(data);const auto shared=slot->shared;bool drop=false;
@@ -269,9 +270,9 @@ struct ImageCopySource::Impl {
  Error startSession(){
   createSession();
   QElapsedTimer clock;clock.start();
-  while(!constraints&&!failure&&clock.elapsed()<openTimeoutMs)if(wl_display_roundtrip(display)<0)return {"recording_unavailable","The Wayland connection failed",{}};
+  while(!constraints&&!failure&&clock.elapsed()<openTimeoutMs)if(wl_display_roundtrip(display)<0)return {"recording_unavailable",putgd::strings::record::image_copy_source::the_wayland_connection_failed(),{}};
   if(failure)return failure;
-  if(!constraints)return {"recording_unavailable","The compositor did not describe the capture buffers",{{"protocol","ext-image-copy-capture-v1"}}};
+  if(!constraints)return {"recording_unavailable",putgd::strings::record::image_copy_source::the_compositor_did_not_describe(),{{"protocol","ext-image-copy-capture-v1"}}};
   return {};
  }
  // Own cursor ------------------------------------------------------------------
@@ -471,7 +472,7 @@ struct ImageCopySource::Impl {
   while(!stopping&&!ended){
    if(const quint64 wanted=refreshWanted.load();wanted!=generation)restartSession(wanted);
    if(reallocate&&!frame){
-    if(!allocate()){fail({"recording_io","Cannot allocate capture buffers",{}});break;}
+    if(!allocate()){fail({"recording_io",putgd::strings::record::image_copy_source::cannot_allocate_capture_buffers(),{}});break;}
     // The stream's caps follow the source's new size; the pipeline scales into the canvas.
     setCaps(waylandUprightSize(size,transform));
     if(last){gst_buffer_unref(last);last=nullptr;}
@@ -483,12 +484,12 @@ struct ImageCopySource::Impl {
    if(!frame&&constraints&&!reallocate)if(auto* slot=freeSlot())capture(slot);
    if(last&&monotonicNs()-lastPush>=keepaliveNs)keepalive();
    bool pending=false;
-   if(!wayland::flush(display,pending)){fail({"recording_target","The Wayland connection for recording was lost",{}});break;}
+   if(!wayland::flush(display,pending)){fail({"recording_target",putgd::strings::record::image_copy_source::the_wayland_connection_recording_was(),{}});break;}
    int wake=-1;{std::lock_guard guard(shared->lock);wake=shared->wake;}
    pollfd fds[2]={{wl_display_get_fd(display),short(POLLIN|(pending?POLLOUT:0)),0},{wake,POLLIN,0}};
    // A cursor move waiting for its turn is drawn when the interval is over, not at the next event.
    if(!wayland::pump(display,fds,2,ownCursor&&cursorDirty&&clean?int(std::clamp<qint64>((cursorIntervalNs-(monotonicNs()-lastPush))/1'000'000,1,16)):100)){
-    fail({"recording_target","The Wayland connection for recording was lost",{}});break;
+    fail({"recording_target",putgd::strings::record::image_copy_source::the_wayland_connection_recording_was(),{}});break;
    }
    if(fds[1].revents&POLLIN){uint64_t value=0;(void)!::read(wake,&value,sizeof value);}
   }
@@ -518,21 +519,21 @@ Error ImageCopySource::open(const Target& target,QSize* size,QString* identity,Q
   QList<WaylandToplevel> ext,wlr;for(auto* w:std::as_const(d_->extWindows))if(w->done)ext.append(w->current);for(auto* w:std::as_const(d_->wlrWindows))if(w->done)wlr.append(w->current);
   WaylandToplevel chosen;
   if(target.identity.isEmpty()){Error error;const auto active=matchActiveToplevel(ext,wlr,error);if(!active)return {"recording_target",error.message,error.details};chosen=*active;}
-  else{bool found=false;for(const auto& w:std::as_const(ext))if(w.identifier==target.identity){chosen=w;found=true;}if(!found)return {"recording_target","No window matches this identity. List windows with recording.windows.",{}};}
-  if(putgdAppId(chosen.appId))return {"recording_target","put.gd does not record its own windows",{}};
+  else{bool found=false;for(const auto& w:std::as_const(ext))if(w.identifier==target.identity){chosen=w;found=true;}if(!found)return {"recording_target",putgd::strings::record::image_copy_source::no_window_matches_identity_list(),{}};}
+  if(putgdAppId(chosen.appId))return {"recording_target",putgd::strings::record::image_copy_source::put_gd_does_not_record(),{}};
   for(auto* w:std::as_const(d_->extWindows))if(w->done&&w->current.identifier==chosen.identifier)d_->source=ext_foreign_toplevel_image_capture_source_manager_v1_create_source(d_->windowSources,static_cast<ext_foreign_toplevel_handle_v1*>(w->native));
   if(identity)*identity=chosen.identifier;if(appId)*appId=chosen.appId;
  }else{
   wl_output* output=nullptr;QString name=target.identity;
   if(name.isEmpty()&&d_->outputs.size()==1)name=d_->outputs.first().name;
   for(const auto& o:std::as_const(d_->outputs))if(o.name==name)output=o.native;
-  if(!output)return {"recording_target","No monitor has this name.",{{"identity",target.identity}}};
+  if(!output)return {"recording_target",putgd::strings::record::image_copy_source::no_monitor_has_name(),{{"identity",target.identity}}};
   d_->source=ext_output_image_capture_source_manager_v1_create_source(d_->outputSources,output);
   for(const auto& o:std::as_const(d_->outputs))if(o.native==output)d_->transform=o.transform;
   recorded=output;
   if(identity)*identity=name;
  }
- if(!d_->source)return {"recording_target","The recording source could not be created",{}};
+ if(!d_->source)return {"recording_target",putgd::strings::record::image_copy_source::the_recording_source_could_not(),{}};
  // The cursor is this source's to draw only for an upright output on a seat with a pointer:
  // a window source has no cursor session in wlroots, and a turned output's is not handled here.
  d_->ownCursor=pointer&&!target.window&&d_->seat&&d_->seatPointer&&d_->transform==WL_OUTPUT_TRANSFORM_NORMAL;
@@ -543,7 +544,7 @@ Error ImageCopySource::open(const Target& target,QSize* size,QString* identity,Q
   d_->openCursor();
   QElapsedTimer settle;settle.start();
   for(int trips=0;settle.elapsed()<cursorSettleMs;++trips){
-   if(wl_display_roundtrip(d_->display)<0)return {"recording_unavailable","The Wayland connection failed",{}};
+   if(wl_display_roundtrip(d_->display)<0)return {"recording_unavailable",putgd::strings::record::image_copy_source::the_wayland_connection_failed(),{}};
    d_->pumpCursor();
    if(!d_->cursorPixels.empty()||(trips>=2&&!d_->cursorIn))break;
   }
@@ -560,7 +561,7 @@ Error ImageCopySource::open(const Target& target,QSize* size,QString* identity,Q
    if(auto e=d_->startSession())return e;
   }
  }
- if(!d_->allocate())return {"recording_io","Cannot allocate capture buffers",{}};
+ if(!d_->allocate())return {"recording_io",putgd::strings::record::image_copy_source::cannot_allocate_capture_buffers(),{}};
  {std::lock_guard guard(d_->shared->lock);d_->shared->wake=eventfd(0,EFD_CLOEXEC|EFD_NONBLOCK);}
  d_->declared=waylandUprightSize(d_->size,d_->transform);
  if(size)*size=d_->declared;

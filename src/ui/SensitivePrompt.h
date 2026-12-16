@@ -6,6 +6,7 @@
 #include <QString>
 #include <QStringList>
 #include <QWidget>
+#include "core/Error.h"
 #include "core/SensitiveText.h"
 
 class QLabel;class QPushButton;
@@ -21,12 +22,18 @@ namespace putgd {
 struct SensitiveFindings {
  QList<QPair<QString,int>> found; // Quick redact category and count, in the editor's order
  bool complete=true;
- QString reason; // why checking did not finish: recognition_failed, truncated, too_large, patterns_skipped, name_unchecked, unavailable
+ // Why checking did not finish: recognition_failed, truncated, too_large, patterns_skipped, name_unchecked,
+ // matching_unfinished, language_missing, unavailable, or the PaddleOCR model's model_missing, model_outdated,
+ // model_corrupt, model_unsafe.
+ QString reason;
  QJsonObject json() const;
  bool any() const {for(const auto& entry:found)if(entry.second>0)return true;return false;}
 };
 // "The text was cut at its time limit", for reason codes
 QString sensitiveReasonText(const QString& reason);
+// The reason code for a recognition that failed: a PaddleOCR model that is missing, older, damaged or unsafe keeps
+// its own reason, so the prompt says what to do; anything else that can't run is "unavailable".
+QString sensitiveReasonFor(const Error& error);
 class SensitivePrompt final:public QWidget {
  Q_OBJECT
 public:
@@ -44,6 +51,9 @@ public:
   QJsonObject codes;
   // #2134: Not sensitive saves a false-alarm report for diagnostics; offered when anything was found or covered.
   bool falseAlarmAllowed=false;
+  // #2179: a page's item ("composer" or "row": where the draft stays when Cancel shares nothing); empty otherwise.
+  // A page never offers Open in editor.
+  QString page;
  };
  explicit SensitivePrompt(Model,QWidget* parent=nullptr);
  QJsonObject state() const;

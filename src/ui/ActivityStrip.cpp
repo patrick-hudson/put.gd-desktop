@@ -8,6 +8,7 @@
 #include <QPainterPath>
 #include <algorithm>
 #include <cmath>
+#include "putgd/strings/history.h"
 
 namespace putgd::Ui {
 namespace {
@@ -77,7 +78,7 @@ void ActivityStrip::start(const QString& text) {
     const bool changed = text != text_;
     text_ = text;
     setAccessibleName(text);
-    setAccessibleDescription(QStringLiteral("In progress"));
+    setAccessibleDescription(putgd::strings::history::activity_strip::in_progress());
     if (!active_) {
         // Reopened while it closes, the motion carries on from where it is.
         if (!isVisible() || revealed() <= 0) startedAt_ = now();

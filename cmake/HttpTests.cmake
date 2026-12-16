@@ -11,11 +11,8 @@ if(BUILD_TESTING)
   add_dependencies(test_http_uploader putgd-http-worker)
   add_test(NAME http_uploader_integration COMMAND test_http_uploader)
   set_tests_properties(http_uploader_integration PROPERTIES TIMEOUT 240)
-  # The UI catalog and the Settings GUI tests show the custom uploader form.
+  # The UI catalog shows the custom uploader form.
   if(TARGET putgd-ui-catalog)
     target_link_libraries(putgd-ui-catalog PRIVATE putgd_http)
   endif()
-  foreach(area IN LISTS PUTGD_SETTINGS_GUI_AREAS)
-    target_link_libraries(test_gui_settings_${area} PRIVATE putgd_http)
-  endforeach()
 endif()

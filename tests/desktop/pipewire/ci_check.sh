@@ -16,7 +16,7 @@ root=$(cd "$here/../../.." && pwd)
 if [ "${1:-}" = --install ]; then
     shift
     bash "$root/tools/ci/ubuntu-mirrors.sh"
-    bash "$root/tools/ci/install-packages.sh" --no-install-recommends pipewire-bin gstreamer1.0-tools libpipewire-0.3-dev gcc g++ pkg-config qt6-base-dev
+    bash "$root/tools/ci/install-packages.sh" --no-install-recommends pipewire-bin gstreamer1.0-tools libpipewire-0.3-dev gcc g++ pkg-config qt6-base-dev python3
     [ $# -gt 0 ] || exit 0
 fi
 [ $# -eq 1 ] || { sed -n 2,10p "$0"; exit 64; }
@@ -30,8 +30,13 @@ oldest=$(printf '%s\n1.5.81\n' "$daemon" | sort -V | head -1)
 
 w=$(mktemp -d)
 trap 'rm -rf "$w"' EXIT
-g++ -std=c++20 -fPIC -O1 -I"$root/src" -o "$w/recorder_properties" "$here/recorder_properties.cpp" \
-    "$root/src/record/WaylandAcquisition.cpp" $(pkg-config --cflags --libs Qt6Core)
+# WaylandAcquisition's messages come from the string catalog: its generated headers, the lookup
+# (putgd_strings) and the log it warns through (putgd_log), as cmake/Strings.cmake and Core.cmake build them.
+python3 "$root/tools/strings/generate.py" --catalog "$root/src/strings/en" --headers "$w/strings" \
+    --catalog-cpp "$w/strings/catalog.cpp"
+g++ -std=c++20 -fPIC -O1 -I"$root/src" -I"$w/strings" -o "$w/recorder_properties" "$here/recorder_properties.cpp" \
+    "$root/src/record/WaylandAcquisition.cpp" "$root/src/core/Strings.cpp" "$root/src/core/StringsList.cpp" "$w/strings/catalog.cpp" \
+    "$root/src/core/Log.cpp" "$root/src/core/RunMarker.cpp" "$root/src/core/CrashRecord.cpp" $(pkg-config --cflags --libs Qt6Core)
 read -r -a properties <<<"$("$w/recorder_properties")"
 echo "Recorder's pipewiresrc properties: ${properties[*]}"
 

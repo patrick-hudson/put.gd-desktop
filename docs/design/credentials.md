@@ -10,7 +10,8 @@ S3 never uses the environment/profile/IMDS credential chain. Each effective requ
 uses an explicit cached access key, secret key and optional session token. Credentials
 are resolved by a setup action; uploads and hotkeys cannot trigger unlock. Unless
 `preferences.unlockCredentialsAtStartup` is `false`, the resident starts one
-`unlockCredentials` job for each saved S3 keychain profile about three seconds after
+`unlockCredentials` job for each saved keychain profile that uses `CredentialStore`
+(S3, R2, B2, GCS, Nextcloud, WebDAV, custom uploaders with secrets, and keychain-mode SFTP) about three seconds after
 it starts. A locked desktop keyring may show its own unlock prompt for that read. A
 dismissed prompt leaves the cache empty until the user chooses Unlock.
 Missing credentials return `credential_setup_required` for the original destination.
@@ -34,10 +35,12 @@ has no `passphraseCredentials`. Storing and unlocking one destination's passphra
 a time, and a keychain passphrase entry takes the same one-at-a-time lock as any other
 keychain entry. Settings refuses a passphrase reference that another keychain entry also uses
 ([configuration](configuration.md#encrypted-links-setting)). `setup.credentialHint` reports
-`encryptPassphraseLoaded`, never the value. An upload never unlocks it: an encrypted upload whose
-passphrase isn't loaded fails with `encrypt_passphrase_locked`. The passphrase reaches only the encryption helper's standard input.
+`encryptPassphraseLoaded`, never the value. An upload never unlocks it: an encrypted upload that uses the destination's saved
+passphrase while it isn't loaded fails with `encrypt_passphrase_locked`. An upload given its own
+passphrase with `putgd-cli upload --encrypt --passphrase-file` doesn't use the saved one, so it doesn't
+need it loaded. The passphrase reaches only the encryption helper's standard input.
 History, the journal and diagnostics record only that a link has one. A passphrase given to one
-upload with `putgd-cli upload --passphrase-file` is held in memory for that request only.
+upload with `putgd-cli upload --encrypt --passphrase-file` is held in memory for that request only.
 
 `CredentialStore::unlock` reads a referenced OS secret with QtKeychain.
 `CredentialStore::save` writes it and caches it only after backend success.
@@ -45,6 +48,17 @@ Both jobs explicitly disable insecure fallback. Locked, unavailable or denied st
 return stable setup errors; backend diagnostic strings and secret data are excluded.
 QtKeychain may display the OS unlock prompt during that setup call, including the
 startup read.
+About 1 libsecret session in 256 can't exchange secrets with the Secret Service: when the
+session's Diffie-Hellman shared secret starts with a zero byte, oo7-daemon up to 0.7.3 built
+with OpenSSL (fixed upstream in oo7 commit 9427bc7) and libsecret 0.21.7 built with GnuTLS
+(fixed in libsecret 0.21.8) derive a different key from the other end. libsecret keeps one
+session for its whole process, so in such a resident every read answers "not found" and every
+store is refused (#2305). So a read that answers "not found" is made once more, and a store
+that fails with QtKeychain's `OtherError` (not access denied) is made once more unless a
+sign-out erased the entry since the save began. Before either repeat, put.gd drops libsecret's
+shared service (`secret_service_disconnect`, only when libsecret is already loaded), so the
+repeat runs on a new session. With KWallet the repeats still happen but nothing is reset. The
+resident's log records each repeat, and for a repeated read whether it succeeded.
 `setSession`/session-mode `save` retain credentials only in process memory. Restart
 requires explicit entry again. `forget` revokes future cache access. Already-sent
 requests drain using their original client/credential generation.
@@ -60,7 +74,7 @@ not an app password, or already revoked) gives `revoked` false with no error, so
 signed out; after the Server's origin changed, the binding check stops the old app password
 from being sent to revoke it, so users sign out first and remove leftovers under Devices &
 sessions; a keychain entry not read yet is read first so
-it can be revoked. Removing a Nextcloud destination in Settings waits for that sign-out and says
+it can be revoked. Removing a Nextcloud destination in Destinations waits for that sign-out and says
 when the server didn't confirm the revocation, then removes it. Sign-in and sign-out run one at a
 time per destination. A sign-in that finishes after it was cancelled, after the destination was
 removed or changed its server, or whose account lookup or keychain save fails, revokes the new
@@ -86,7 +100,7 @@ checks the bound origin against the destination and answers `credential_setup_re
 (`details.reason` `binding`) without sending anything when it differs. The account ID can only
 be checked after the authenticated `/ocs/v2.php/cloud/user` request: a mismatch there answers
 `credential_setup_required` and stops that operation before its next request. An app password made by hand is entered in
-Settings (Use an app password instead) or through the session socket; `putgd-cli` and the MCP
+Destinations (Use an app password instead) or through the session socket; `putgd-cli` and the MCP
 helper never carry it, as for every service.
 
 A custom HTTP uploader (#1361) stores named values instead of a key pair: one entry
@@ -146,10 +160,89 @@ the password and the key passphrase at most once each, answering ssh's own exact
 ([storage providers](storage-providers.md#sftp)): never ssh's command line or environment. The
 worker wipes both once sign-in ends, except that an upload keeps them until the request ends,
 since cleaning up a cancelled upload may need a new connection. A keychain-mode SFTP destination whose entry isn't loaded still connects,
-with the agent and key files. Switching it to the keychain in Settings fills an empty Reference with `putgd/<profile id>`
+with the agent and key files. Switching it to the keychain in Destinations fills an empty Reference with `putgd/<profile id>`
 (`putgd/sftp/<profile id>` if Reference is still empty when it is saved); a new SFTP
 destination starts in session mode, so startup unlock never asks the keychain about one that
 has nothing stored.
+
+A Google Cloud Storage destination (`gcs`, #2339) stores one named secret, `serviceAccountJson`,
+in `CredentialStore` (keychain default `putgd/gcs/<profile id>`, or session memory).
+`setup.storeCredentials` takes `{"values":{"serviceAccountJson":…}}`, structurally validated
+at setup time by `gcs::parseServiceAccountJson` (valid JSON up to 32 KB,
+`"type": "service_account"`, valid `client_email`, a PEM `private_key` envelope—`PRIVATE KEY`
+or `RSA PRIVATE KEY`—and an allowed Google HTTPS `token_uri`, with loopback HTTP permitted only
+when `apiUrl` is a literal loopback fixture); `putgd-gcs-worker` separately parses the PEM with
+OpenSSL and verifies that it is an RSA key of at least 1024 bits. `setup.credentialHint`
+reports `storedValues` and `missingValues` by name only, never the JSON, `client_email` or
+`private_key`. The Service Account JSON travels to `putgd-gcs-worker` only in its private
+standard-input request. As best-effort scrubbing (not guaranteed erasure of every copy in
+process memory), the worker overwrites its `QString` key, email and OAuth2 Bearer token buffers
+with `fill('\0')` and calls `OPENSSL_cleanse` on the temporary PEM byte buffer used during
+signing ([storage providers](storage-providers.md#google-cloud-storage)).
+
+A Dropbox destination (`dropbox`, #2359) stores up to two named values in `CredentialStore`
+(keychain default `putgd/dropbox/<profile id>`, or session memory): `appKey` (optional
+user-provided Dropbox App Console public-client App key validated by `dropbox::validAppKey`; no
+App secret is used; required only when no built-in App key is compiled in via
+`PUTGD_DROPBOX_APP_KEY`; custom apps must be configured with App folder access) and
+`oauthSessionJson` (the OAuth2 refresh/access token session bound to `(accountId, appKey,
+apiOrigin)`, written exclusively by OAuth2 PKCE sign-in and serialized token refresh; direct
+writes to `oauthSessionJson` through `setup.storeCredentials` are refused). Successful
+`setup.connectAccount` marks the keychain entry as written (`DestinationStatus::keychainWritten`),
+and client-only `setup.storeCredentials` updates commit conditionally through
+`CredentialStore::updateIfGeneration` (with bounded re-merge retries when a cached generation
+already exists) so a queued App key save cannot overwrite a freshly rotated or locked OAuth
+session. `setup.credentialHint` reports stored and missing names only, never refresh tokens,
+access tokens, authorization codes, or the App key value (during an active browser sign-in,
+`signInUrl` carries the public-client App key in OAuth's `client_id` parameter so the browser can
+open it). Secrets travel to `putgd-dropbox-worker` only over its private standard-input request
+and are scrubbed with `OPENSSL_cleanse` before the worker exits
+([storage providers](storage-providers.md#dropbox)).
+
+A Google Drive destination (`google-drive`, #2346) stores up to two named values in
+`CredentialStore` (keychain default `putgd/gdrive/<profile id>`, or session memory):
+`oauthClientJson` (optional user-provided Google Cloud Console Desktop app `"installed"` JSON,
+validated at setup time by `gdrive::parseOAuthClientJson`; required only when no built-in Desktop
+OAuth client is compiled in) and `oauthSessionJson` (the OAuth2 refresh/access token session bound
+to `(accountId, clientId, apiOrigin)`, written exclusively by OAuth2 sign-in and serialized token
+refresh; direct writes to `oauthSessionJson` through `setup.storeCredentials` are refused).
+Client-only `setup.storeCredentials` updates commit conditionally through
+`CredentialStore::updateIfGeneration` (re-merging against any newer cached generation on a pre-write
+`credential_stale` conflict) whenever a cached credential generation already exists—using ordinary
+`CredentialStore::save` only for an initial save with no cached entry—so a queued client save
+cannot overwrite a freshly rotated refresh session. `CredentialStore` reports
+`durableWriteCommitted` (`false` when no durable keychain write was confirmed, including pre-write
+rejections and skipped retries after a failed write; `true` with `eraseQueued`—reporting whether an
+erase job is pending in the queue, not confirmed deletion—when a durable keychain write already
+succeeded before cache commit detected staleness or erasure).
+`setup.credentialHint` reports stored and missing names only, never client secrets, refresh
+tokens, access tokens, or authorization codes. Secrets travel to `putgd-gdrive-worker` only over
+its private standard-input request and are scrubbed with `OPENSSL_cleanse` before the worker exits
+([storage providers](storage-providers.md#google-drive)).
+
+An Imgur destination (`imgur`) stores nothing in `CredentialStore`. Signed in, it keeps Imgur's
+session cookie in a browser profile put.gd owns for that destination, a 0700 folder under
+`<data home>/putgd/imgur/<profile id>/<browser kind>` (for a Snap browser,
+`~/snap/<snap>/common/putgd/imgur/<profile id>`; for Firefox from Flathub,
+`~/.var/app/org.mozilla.firefox/putgd/imgur/<profile id>`). This is the one sign-in kept outside
+the credential store, because a browser profile can't live in a keychain. It is never copied into
+settings, History, logs or diagnostics. **Sign out** (setup `signOut`) deletes every such folder
+for the destination and never deletes through a link: a folder that is a link fails sign-out with
+`imgur_browser_profile_denied`. An
+upload's delete keys are kept in History's store and redacted everywhere else.
+
+A Catbox destination (`catbox`) stores one optional named value, `userhash`, in
+`CredentialStore` (keychain default `putgd/catbox/<profile id>`, or session memory). It is checked
+as 8 to 128 letters and digits (`catbox::validUserhash`), and an empty value clears it
+(**Clear** on the destination's page). The page stores it only on **Save to keychain** or **Use for this
+session**, keeps the typed text masked and never in settings or view state, and `ui.catboxDestination`
+carries no userhash. `setup.credentialHint` reports only whether it is stored. It reaches
+`putgd-catbox-worker` only in the request line on standard input, only when the destination uploads
+with it or for a deletion, and the worker overwrites it before it exits. A reply that repeats it is
+quoted with `[userhash]` in its place, and a returned link that contains it is refused. A
+destination with `useUserhash` off doesn't need it, so its credentials don't count as required.
+Litterbox (`litterbox`) keeps no credentials: its reference is `{"mode":"session","reference":null}`
+and any value stored for it is refused ([storage providers](storage-providers.md#catbox-and-litterbox)).
 
 What is looked for as a credential in a server's replies and addresses is narrower
 than what is stored: see
@@ -157,26 +250,26 @@ than what is stored: see
 
 Configuration stores `{"mode":"keychain","reference":"putgd/profile-name"}` or
 `{"mode":"session","reference":null}`. Receipts preserve this reference to restore
-access to an original destination. They never preserve access keys, secret keys or session tokens. Expiring S3/B2
+access to an original destination. They never preserve access keys, secret keys, Service Account keys or session tokens. Expiring S3/R2/B2/GCS
 download URLs are bearer secrets retained as History links; they do not serve as
 object identity and their query values never enter logs or diagnostics.
-Access keys, secret keys and session tokens are never written to configuration,
+Access keys, secret keys, Service Account JSON keys and session tokens are never written to configuration,
 operation journals, payload spools, the persistent log or exported diagnostics.
 Operation journals and the History database can retain bearer download links in
 receipts; treat those private records as sensitive. **Test upload and link** opens
-its expiring S3 link or authorized B2 link but writes it to the destination-test
+its expiring S3/R2 link, authorized B2 link or V4 signed GCS link but writes it to the destination-test
 journal and result without its query or fragment, so they hold no signature, access
-key ID or download token (#1680). The resident strips these links at its storage
+key ID, `client_email` or download token (#1680, #2339). The resident strips these links at its storage
 test journal boundary, from every checkpoint of every storage destination test it
-writes (S3 and B2, and any later provider whose test goes through that writer), whatever the worker sends and
+writes (S3, R2, B2 and GCS, and any later provider whose test goes through that writer), whatever the worker sends and
 whatever provider a receipt names. The Custom uploader test writes its journal on
 its own path, which this boundary doesn't touch. During journal
-recovery, under the resident lock and before any S3 or B2 destination test starts
+recovery, under the resident lock and before any S3, B2 or GCS destination test starts
 (History recovery is not waited for), it also rewrites the same links in journals
-written by earlier builds. That pass covers only the S3 and B2 receipt links (the
+written by earlier builds. That pass covers only the S3, B2 and GCS receipt links (the
 receipt, a cleanup target, and both inside a finished result), and only in a
-journal whose own records show an S3 or B2 test: every destination saved by the
-records that save one (an S3 upload intent and the multipart check's records) names
+journal whose own records show an S3, B2 or GCS test: every destination saved by the
+records that save one (an S3/B2/GCS upload intent, multipart check, or GCS resumable check record) names
 that same provider, or, when none was saved, there is at least one receipt and every
 receipt carries non-empty B2 file and bucket IDs. A journal is not rewritten when its
 saved destinations disagree, when it saves an S3 destination but has receipts that all
@@ -200,9 +293,22 @@ A diagnostics package reduces each credential reference to its `mode` and never
 includes keychain data ([diagnostics.md](diagnostics.md#diagnostics-package)). Keys do live in memory and the SDK client until drained/destructed;
 this implementation does not promise locked or securely wiped process memory.
 
+The resident also keeps the last Backblaze B2 account authorization in memory (#2382). B2
+requests run in `putgd-b2-worker` (kept for the length of an upload operation, #2397, and
+one-shot outside one); a worker that finishes its request without an error
+returns the authorization it used: the token, API and download addresses, account ID, bucket ID,
+bucket type and the key's allowed capabilities. The resident gives it, on stdin with the keys, to
+the next worker for the same profile, credential reference, key, API address and bucket, which
+then skips `b2_authorize_account` and `b2_list_buckets`. It is reused for at most 12 hours (a B2
+token lasts 24, and a worker tries to authorize again when B2 says its token expired); an older one
+stays in memory, unused, until a later request replaces it, put.gd clears the cache before storing
+an authorization when it already holds 32 entries, or put.gd quits. A worker request that
+fails drops it, and **Test upload and link** always authorizes afresh. It is never written to
+History, a journal, the log, diagnostics or disk.
+
 The explicit GUI **Show** action can read an unlocked saved S3 secret access key through `setup.revealCredentialSecret`. It returns only that secret from the resident cache for the saved profile and accepted/observed revision; it does no keychain IO. If the cache is empty, unlock saved credentials explicitly first. The CLI rejects this method and the MCP helper does not expose it. The UI holds the revealed value read-only until Hide, a destination/provider change, page hide, close, reload, or credential clearing. Revealed saved values never become credential drafts, setup job records, snapshots, diagnostics, or checkpoints.
 
-Copying an expired S3/B2 History link reads only cached credentials. A missing
+Copying an expired S3/R2/B2/GCS History link reads only cached credentials. A missing
 cache returns `credential_setup_required` and offers **Unlock saved credentials**;
 History never unlocks as part of copying or browsing. The separate explicit
 `history.unlockLinkCredentials` action (also available through CLI/MCP) reads only
@@ -223,3 +329,8 @@ The locked/denied/success fixture uses the installed QtKeychain library against 
 isolated KWallet DBus protocol peer, following the
 [official backend protocol implementation](https://github.com/frankosterfeld/qtkeychain/blob/0.14.2/keychain_unix.cpp).
 It is a secret-store protocol proof, not a desktop unlock/prompt acceptance claim.
+`keychain_libsecret_integration` runs QtKeychain's libsecret backend against an isolated
+Secret Service. It doesn't reproduce the key mismatch: it opens plain sessions and makes the
+first one hand over no secret and refuse stores, so reads and stores pass only through the new
+session above. It also checks that an entry that really is missing is read exactly once more,
+and that a sign-out during a store, refused or not, leaves nothing in the cache or the keychain.

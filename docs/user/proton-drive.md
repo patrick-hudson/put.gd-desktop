@@ -23,7 +23,7 @@ the official CLI/account foundation for authentication. It does not reimplement
 Proton cryptography. This replaces the initial CLI-only candidate.
 
 In Destinations, add a Proton Drive destination. Non-secret edits save automatically.
-Choose Connect account and finish sign-in in the browser. Authentication stays in the desktop secret service
+Choose **Connect Proton Drive…** and finish sign-in in the browser. Authentication stays in the desktop secret service
 under put.gd's own namespace; it does not use the official Drive CLI's session.
 Choose a top-level folder in My files or explicitly create a new put.gd folder,
 and the selection saves automatically. Settings retain its display name alongside
@@ -73,7 +73,8 @@ error 200002) before any per-file limit, from 5.5 GiB to 100 TiB, so 200003 was 
 observed; see [the round-10 evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-round10-proton/README.md).
 
 Sharing is the destination default. Clear that choice for private uploads, or
-use Settings → Capture → Per-action exceptions to override publication per action. Private upload
+use Settings → Save & share → Capture output → Different output for some actions to override
+publication per action. Private upload
 creates no public link and leaves the clipboard unchanged. Existing folder and
 member access still applies. Hotkeys remain global app/action settings.
 
@@ -151,7 +152,11 @@ reconciliation. Missing requires a complete successful scoped listing; denial
 is uncertain. Sharing checks the recorded account, folder, name, node, revision
 and marker. SDK link mutations have no atomic revision precondition, so an
 external revision change can race the mutation; a fresh post-check suppresses
-an unconfirmed URL. Do not treat a link as an immutable revision URL.
+an unconfirmed URL. For a new link on a file it has just uploaded, put.gd sends
+that check while the link is being made, which saves a fraction of a second. A
+change someone else makes after that check and before the link comes back,
+usually under a second, is not noticed before put.gd returns the link. Do not
+treat a link as an immutable revision URL.
 
 Proton can answer a read made straight after an upload as if the new file were
 not there yet, or without the details put.gd stored with it. For the file the
@@ -188,15 +193,23 @@ closed as not planned on 2026-10-30. They would first need token refresh
 coordinated across helpers. Helper requests use bounded stdin/stdout;
 passwords and sessions never use argv.
 
-An upload's name check, transfer and link share one helper process, which the
-app keeps for that operation only and ends with it. The helper signs in once,
-keeps its connections, and answers each request in turn; the account stays
-locked to it meanwhile. The app starts it when the action is invoked, so it
-signs in while you choose a region or the capture is taken; Edit & upload
-starts it only when the edit is uploaded. A helper started for an action you
-cancel ends by itself. An upload you start while another is still waiting or
-running takes over that upload's helper when it finishes, already signed in,
-instead of starting its own. History actions and setup start a helper per request.
+An upload's name check, transfer and link share one helper process. The helper
+signs in once, keeps its connections, and answers each request in turn; the
+account stays locked to it meanwhile. The app starts it when the action is
+invoked, so it signs in during the region choice, the countdown, the capture and
+the sensitive text check; Edit & upload starts it only when the edit is
+uploaded. A helper started for an action you cancel ends by itself. An upload
+you start while another is still waiting or running takes over that upload's
+helper when it finishes, already signed in, instead of starting its own.
+
+After an upload, put.gd keeps the helper ready for 90 seconds, so the next
+capture or upload skips its start. A small file's link then arrives about a
+second sooner; tests with 3 to 5 MB files showed no overall gain. Meanwhile it is one
+extra background process, `putgd-proton-runtime`, using about 83 MB of memory.
+It ends by itself after the 90 seconds, and at once when you quit put.gd.
+Nothing is needed from you. A kept helper that doesn't answer within 2.5
+seconds, or was just slow, is replaced by a new one. History actions use a kept
+helper when one is waiting; otherwise they and setup start a helper per request.
 
 Proton answers each connection from one of several backends, some several
 times slower than others, and stays with it. So the helper sends its first
@@ -215,7 +228,8 @@ A helper keeps at most 64 SDK crypto-key entries and 64 file or folder
 metadata entries in memory, so the SDK does not fetch the same parent again.
 The helper's own folder and ownership checks never use that metadata: each is
 a new read from the service, and sharing reads the file before and after the
-link is made. The one exception is an upload that follows its own name check
+link is made (for a file just uploaded, the second read is sent while the link
+is being made, as described above). The one exception is an upload that follows its own name check
 within ten seconds, which uses that check's folder read. Both caches are discarded with the helper process and are never
 persisted. A file under 128 KiB uploads in one request.
 Timeouts/cancellation can leave an uncertain mutation, which the journal reconciles instead of hiding with another upload. SDK transport retries
@@ -332,8 +346,8 @@ The `proton_lab.py` commands below take it themselves when it is free, and reuse
 when the same session already holds it.
 
 Aurora was added on 2026-10-29 with an independent sign-in. On that Atomic host,
-use `~/.local/bin/putgd-proton-lab` for the commands below: its installed adapter
-uses canonical `/var/home/patrick/putgd-lab/` paths and the prepared native app.
+`proton_lab.py` works as on the other builders (it resolves `/home` to `/var/home`);
+`~/.local/bin/putgd-proton-lab` runs the keep-alive copy of it.
 The [Aurora builder guide](../lab/remote-builders.md#aurora-amd-fedora-45-builder)
 records the build, keyring and keep-alive setup. Its host has QEMU and `dpkg`
 for guests, so it lends its session to VMs like the other builders.
@@ -350,7 +364,7 @@ after VT-x was enabled in its firmware
 | Lab profile | `~/putgd-lab/proton/` with its own `config/`, `data/` and `state/` (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`); destination `proton-lab` |
 | Keychain entry | service `ch.proton.drive/putgd`, name `putgd/proton/lab-<host>`, in the builder's default Secret Service collection |
 | Registry | `~/putgd-lab/locks/proton-registry.json`, next to the lock: host, reference, app, keyring, last check and its outcome, nothing secret |
-| App | on f44, d69, k72 and m74: nightly 26.1023.1058 extracted into `~/putgd-lab/proton/app/` (AppImage on f44/m74, debian13 or ubuntu26.04 .deb on d69/k72, until [#518](https://github.com/patrick-hudson/put.gd-desktop/issues/518) is fixed); on aurora-amd: the installed native source build recorded in its registry |
+| App | nightly 26.1203.8061 (since 2026-12-03) extracted into `~/putgd-lab/proton/app/`: AppImage on f44/m74, debian13 or ubuntu26.04 .deb on d69/k72 (until [#518](https://github.com/patrick-hudson/put.gd-desktop/issues/518) is fixed), fedora45 .rpm on aurora-amd. `proton_lab.py` won't start one older than 26.1113 |
 | Bridge | `~/putgd-lab/proton/bridge/` holds the host relay and Bun 1.4.2 broker. `guest-bridge/` holds the relay built against Qt 6.4.2 on m74, for guests, and the same broker: one build, byte-identical on every builder (relay `12b70c49…`, broker `31a76c8d…`). The registry's `guests` entry records both hashes. |
 | Keep-alive | `~/.config/systemd/user/putgd-proton-keepalive.{service,timer}`, running a copy of the lab tools in `~/.local/libexec/putgd-proton/` |
 
@@ -370,7 +384,7 @@ The default collection is a **blank-password lab keyring**: gnome-keyring
   its collection was created through that interface and passes the synthetic
   check. The legacy bootstrap's compatibility fix is tracked in
   [#647](https://github.com/patrick-hudson/put.gd-desktop/issues/647); preserve the
-  existing collection and use the installed Aurora adapter.
+  existing collection.
 
 ### Commands
 
@@ -385,7 +399,7 @@ and `check`.
 | `lend RUN --session ID --owner NAME --purpose TEXT -- COMMAND` | lends the session to one disposable VM run on this builder for COMMAND (see below) |
 | `recover RECEIPTS --session ID --owner NAME` | finishes an interrupted lend from its receipts folder; the VM must be running |
 | `open` / `close --session ID` | under the desktop lock, shows the lab profile's Settings on the desktop (for a sign-in) and quits it |
-| `install-app FILE`, `seed HOST` | extracts an AppImage or .deb into the profile; creates the profile and its destination |
+| `install-app FILE`, `seed HOST` | extracts an AppImage, .deb or .rpm into the profile (26.1113 or newer); creates the profile and its destination |
 | `lab-keyring`, `keychain`, `install-keepalive`, `keepalive` | the keyring and keep-alive set-up above |
 | `register-guests --bootstrap-key KEY --golden PROFILE GOLDEN KNOWN_HOSTS ...` | records in the registry's `guests` entry what `lend` can boot: the guest bridge's hashes, and the bootstrap key path and each golden's path, SHA-256 and host-key pins |
 
@@ -461,7 +475,7 @@ the builder that lost it.
 
 | State | Meaning | What to do |
 | --- | --- | --- |
-| `signed_out` (`authentication_required`) | signed out, password changed, revoked in Proton's security settings, or a refused refresh; the official code then deletes the keychain entry | Patrick signs in again on that builder: `open` under the desktop lock, **Connect account**, then `close` and `check --new-folder` |
+| `signed_out` (`authentication_required`) | signed out, password changed, revoked in Proton's security settings, or a refused refresh; the official code then deletes the keychain entry | Patrick signs in again on that builder: `open` under the desktop lock, **Reconnect account…**, then `close` and `check --new-folder` |
 | `keychain_unavailable` | the default collection is missing or locked | `keychain`, then `lab-keyring` if needed; the session may still be valid, so check again before asking for a sign-in |
 | `needs_new_reference` | the entry exists but holds no usable session | Patrick signs in again on that builder |
 | `service_error` | Proton or the network failed; the session is not known to be lost | check again later |

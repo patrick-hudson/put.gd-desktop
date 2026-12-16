@@ -53,6 +53,11 @@ protected:
  virtual void catchEarlyPress(const QList<CaptureFrame>&){}
  // The selector's start was asked for; a catcher with no selector to feed stops.
  virtual void selectorStarted(){}
+ // At a hotkey that opens a live selector: its helper starts loading now, while
+ // the operation is accepted, and the selection takes it over.
+ void prestartSelector(const QString& action);
+ // After the press was handled: a helper it started that no selector took stops.
+ void dropUnclaimedSelector(){if(!region_.busy())region_.dropPrestart();}
  // A read output's image before it is checked against its frozen output.
  virtual Error checkOutput(const QImage&)const{return {};}
  // Reads the outputs of a capture; Budgie witnesses visibility around it.

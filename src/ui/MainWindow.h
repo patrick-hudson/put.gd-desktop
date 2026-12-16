@@ -6,7 +6,7 @@
 #include <functional>
 #include "FileDialog.h"
 #include "core/Error.h"
-class QListWidget;class QBoxLayout;class QHBoxLayout;class QToolButton;class QTabBar;class QStackedWidget;class QLabel;class QPushButton;class QMimeData;class QScrollArea;class QSpacerItem;
+class QMenu;class QListWidget;class QBoxLayout;class QHBoxLayout;class QVBoxLayout;class QToolButton;class QTabBar;class QStackedWidget;class QLabel;class QPushButton;class QMimeData;class QScrollArea;class QSpacerItem;
 namespace putgd {
 class UiSession;class SettingsWindow;class HistoryWindow;
 class MainWindow final:public QMainWindow {
@@ -30,21 +30,41 @@ public:
  HistoryWindow* history()const{return history_;}
  // The absolute path of a single dropped local PNG or JPEG file, else empty.
  static QString droppedImage(const QMimeData*);
+ // Every dropped local file's absolute path (Make an album: the resident leaves out what isn't an image), else empty.
+ static QStringList droppedFiles(const QMimeData*);
+ // Council 2026-12-02: Upload files… (encrypt: Upload encrypted files…) and Make an album from images…, the
+ // multi-select pickers. Each emits its chosen paths; a cancel does nothing, a failure shows under the command
+ // band with Try again. False while that picker is already open. owner: the window the album picker opens for
+ // (the composer when it shows), else this one.
+ bool chooseFilesToUpload(bool encrypt);FileDialog& uploadFilesDialog(){return *uploadChooser_;}bool uploadFilesEncrypted()const{return uploadEncrypted_;}
+ bool chooseAlbumImages(QWidget* owner=nullptr);FileDialog& albumImagesDialog(){return *albumChooser_;}
 signals:void settingsCreated(SettingsWindow*);void viewStateChanged();void actionRequested(const QString&);
  // Edit & upload from a source other than a region: "clipboard" or "file" with a path.
  void editRequested(const QString& source,const QString& path,bool captureStyle=false);void quitRequested();void aboutRequested();
+ // #2179: History's Share as one page, Page draft (N), Edit page and Edit as new page, for the composer.
+ void pageDraftAdded(const QJsonObject& answer);void pageDraftRequested();void pageEditRequested(const QString& historyId);
+ // Council 2026-12-02: Capture region (encrypted); Upload files… and Upload encrypted files… (to be opened by the
+ // resident, which checks the route first); files chosen for upload; Make an album from images…; images chosen in
+ // its picker or dropped on Make an album.
+ void encryptedActionRequested(const QString& action);void uploadFilesRequested(bool encrypt);void filesChosenForUpload(const QStringList& paths,bool encrypt);
+ void albumImagesRequested();void albumImagesChosen(const QStringList& paths);
 protected:
  bool eventFilter(QObject*,QEvent*)override;
 private:
  QString sourceGaps_; // the last capture-kind gaps seen, so statusChanged rebuilds the output popup only on change
  QHash<QString,QString> explanations_; // each action button's description
- void updateOutputSummary();void fitBand();void updateSaveStatus();void updateAvailability();void updateDelay();void refreshCommands();
- UiSession& session_;QToolButton* editButton_=nullptr;SettingsWindow* settings_=nullptr;HistoryWindow* history_=nullptr;QTabBar* tabs_;QStackedWidget* pages_;QToolButton* destination_=nullptr;QLabel *saveStatus_=nullptr,*version_=nullptr;QPushButton* versionLink_;QPushButton* updateLink_=nullptr;FileDialog* chooser_=nullptr;QLabel* explanation_=nullptr;QWidget* outputGroup_=nullptr;
+ // A picker's end: a failure shows under the command band with Try again (retry); a cancel or a choice hides it.
+ void chooserFinished(const FileDialog::Result&,std::function<void()> retry);
+ static QString chooserFailureText(const FileDialog::Result& result);
+ void fitBand();void updateSaveStatus();void updateAvailability();void updateDelay();void refreshCommands();
+ UiSession& session_;QToolButton* editButton_=nullptr;SettingsWindow* settings_=nullptr;HistoryWindow* history_=nullptr;QTabBar* tabs_;QStackedWidget* pages_;QLabel* saveStatus_=nullptr;FileDialog* chooser_=nullptr;
  // Edit an image file… whose chooser failed: its reason and Try again, under the command band.
  QWidget* chooserFailure_=nullptr;QLabel* chooserError_=nullptr;
- QWidget* outputWarning_=nullptr;QLabel* outputWarningText_=nullptr;QWidget* band_=nullptr;QList<QToolButton*> actionButtons_;bool fittingBand_=false,statusFitPending_=false;
- // The command band's two groups, laid out in one row or wrapped into two (fitBand).
- QBoxLayout* bandBox_=nullptr;QHBoxLayout *firstRow_=nullptr,*secondRow_=nullptr;QSpacerItem* firstRowEnd_=nullptr;QWidget* divider_=nullptr;bool bandWrapped_=false;
- QToolButton* delay_=nullptr; // the status band's Capture delay control
+ QWidget* outputWarning_=nullptr;QLabel* outputWarningText_=nullptr;QList<QToolButton*> actionButtons_;bool fittingBand_=false;
+ // Make an album, which carries the unfinished album's count badge, and the pickers of Upload files… and Make an album from images….
+ QToolButton* albumButton_=nullptr;FileDialog *uploadChooser_=nullptr,*albumChooser_=nullptr;bool uploadEncrypted_=false;
+ // What a failed chooser's Try again opens again.
+ std::function<void()> retryChooser_;
+ QMenu* delay_=nullptr;
 };
 }

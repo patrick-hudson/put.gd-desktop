@@ -45,20 +45,30 @@ ALLOWED = {
     'storage/proton': {'core', 'storage/worker'},
     'storage/s3': {'core', 'ipc', 'secrets', 'storage/worker'},
     'storage/sftp': {'core', 'secrets', 'storage/worker'},
+    'storage/gcs': {'core', 'secrets', 'storage/worker'},
+    'storage/gdrive': {'core', 'secrets', 'storage/worker'},
+    'storage/dropbox': {'core', 'secrets', 'storage/worker'},
+    # Uguu reuses the custom uploader's plain-HTTP and returned-address rules.
+    'storage/uguu': {'core', 'storage/http', 'storage/worker'},
+    'storage/catbox': {'core', 'secrets', 'storage/worker'},
+    'storage/imgur': {'core', 'storage/worker'},
     # #1941: the resident withholds a decoded code holding a secret from text.inspect with Quick redact's matcher
     # alone (the putgd_quick_redact library: Qt Core and Gui, no widgets); editor includes only core.
     'app': {'client', 'core', 'editor', 'ipc', 'secrets', 'encrypt'},
     # The edit document reads capture style data and geometry (#1893); core never includes the editor.
     'editor': {'core'},
-    'ui': {'client', 'core', 'ipc', 'platform'},
+    # #2179: the page composer sizes a page with the page core (PageBundle.h, EncryptPage.h, Qt Core only) and reads
+    # the container's size constants (EncryptCrypto.h); the interface links putgd_encrypt_page, never the crypto.
+    'ui': {'client', 'core', 'encrypt', 'ipc', 'platform'},
     'capture': {'core', 'ipc', 'platform', 'platform/x11', 'ui'},
     'record': {'core', 'ipc', 'platform', 'platform/wayland', 'platform/x11', 'ui'},
     'ocr': {'core', 'ipc'},
     # Encrypted links (#2079): the format and viewer (Qt Core and OpenSSL); only the CLI links the crypto.
     'encrypt': {'core'},
-    'cli': {'core', 'encrypt'},
+    # The CLI checks replies with the session protocol every client shares (#2199).
+    'cli': {'client', 'core', 'encrypt'},
     'main': {'app', 'core', 'platform', 'platform/budgie', 'platform/gnome', 'platform/hyprland', 'platform/kde', 'platform/wayland', 'platform/x11',
-             'storage/b2', 'storage/dav', 'storage/http', 'storage/proton', 'storage/s3', 'storage/sftp', 'ui'},
+             'storage/b2', 'storage/catbox', 'storage/dav', 'storage/dropbox', 'storage/gcs', 'storage/gdrive', 'storage/http', 'storage/imgur', 'storage/proton', 'storage/s3', 'storage/sftp', 'storage/uguu', 'ui'},
 }
 
 # (including file, included module): why that file may still do it.
@@ -81,6 +91,21 @@ TOLERATED = {
     ('src/ui/DavDestinationPanel.cpp', 'storage/dav'): 'the Nextcloud and WebDAV form reduces pasted addresses with the provider\'s rules',
     ('src/ui/SettingsDav.cpp', 'storage/dav'): 'Settings checks a sign-in page against the Nextcloud server with the provider\'s rules',
     ('src/ui/SftpPanel.cpp', 'storage/sftp'): 'the SFTP form reads a pasted address and checks its fields with the provider\'s rules',
+    ('src/ui/GcsPanel.cpp', 'storage/gcs'): 'the GCS form validates imported or pasted Service Account JSON with the provider\'s rules',
+    ('src/ui/SettingsWindow.cpp', 'storage/gcs'): 'Settings reads GCS defaults, link URLs and credential key names from the provider\'s rules',
+    ('src/ui/GDrivePanel.cpp', 'storage/gdrive'): 'the Google Drive form validates OAuth client JSON and folder settings with the provider\'s rules',
+    ('src/ui/SettingsGDrive.cpp', 'storage/gdrive'): 'Settings validates Google Drive sign-in URLs and defaults with the provider\'s rules',
+    ('src/ui/SettingsWindow.cpp', 'storage/gdrive'): 'Settings reads Google Drive defaults and credential key names from the provider\'s rules',
+    ('src/ui/DropboxPanel.cpp', 'storage/dropbox'): 'the Dropbox form validates App key overrides and folder settings with the provider\'s rules',
+    ('src/ui/SettingsDropbox.cpp', 'storage/dropbox'): 'Settings validates Dropbox sign-in URLs and defaults with the provider\'s rules',
+    ('src/ui/CatboxPanel.cpp', 'storage/catbox'): 'the Catbox and Litterbox form reads expiry choices and the userhash rule from the provider\'s rules',
+    ('src/ui/SettingsWindow.cpp', 'storage/catbox'): 'Settings reads Catbox and Litterbox defaults and credential key names from the provider\'s rules',
+    ('src/ui/SettingsWindow.cpp', 'storage/dropbox'): 'Settings reads Dropbox defaults and credential key names from the provider\'s rules',
+    ('src/ui/SettingsImgur.cpp', 'storage/imgur'): 'Settings names the types an Imgur destination takes with the provider\'s rules',
+    ('src/ui/ImgurPanel.cpp', 'storage/imgur'): 'the Imgur form checks a browser program and its settings with the provider\'s rules',
+    ('src/ui/SettingsWindow.cpp', 'storage/imgur'): 'Settings reads Imgur defaults from the provider\'s rules',
+    ('src/ui/UguuPanel.cpp', 'storage/uguu'): 'the Uguu form reduces a pasted server address and checks it with the provider\'s rules',
+    ('src/ui/SettingsWindow.cpp', 'storage/uguu'): 'Settings reads Uguu defaults from the provider\'s rules',
     ('src/ui/EditorWindow.h', 'editor'): 'the editor window hosts the canvas; editor and ui are not yet split',
     ('src/ui/ImageEditor.cpp', 'editor'): 'the image editor drives the edit document; editor and ui are not yet split',
     ('src/ui/QuickRedactRunner.h', 'editor'): 'the editor window runs Quick redact matching off its thread; editor and ui are not yet split',

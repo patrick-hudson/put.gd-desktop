@@ -1,0 +1,35 @@
+# mcp: Text the MCP helper returns: tools/mcp (used_by = ["mcp"]).
+# Every id here starts with mcp. The entry format is in tools/strings/generate.py.
+# Only the failure text the helper builds itself; tool descriptions and the server's
+# instructions stay English in tools/mcp/share_mcp/server.py. The helper runs from source,
+# so its generated module, tools/mcp/share_mcp/strings.py, is committed.
+
+[mcp.cli.invalid_response]
+text = "CLI output does not match the versioned response contract"
+used_by = ["mcp"]
+context = "MCP helper failure (invalid_response) when putgd-cli's reply isn't the versioned JSON response."
+
+[mcp.cli.timeout]
+text = "CLI deadline expired; a sent resident action may still run"
+used_by = ["mcp"]
+context = "MCP helper failure (cli_timeout) when putgd-cli didn't answer in time; the resident may still act on what was sent."
+
+[mcp.cli.unavailable]
+text = "Cannot launch the configured production CLI"
+used_by = ["mcp"]
+context = "MCP helper failure text when putgd-cli can't be started."
+
+[mcp.preview.editor_not_png]
+text = "Editor preview is not a PNG"
+used_by = ["mcp"]
+context = "MCP helper failure (invalid_response) when the editor preview the resident returned isn't a PNG."
+
+[mcp.preview.recording_not_png]
+text = "Recording preview is not a PNG"
+used_by = ["mcp"]
+context = "MCP helper failure (invalid_response) when the recording frame preview the resident returned isn't a PNG."
+
+[mcp.server.invalid_request]
+text = "Invalid tool argument fields or values"
+used_by = ["mcp"]
+context = "MCP helper failure (invalid_request) when a tool call's arguments are refused before reaching putgd-cli."

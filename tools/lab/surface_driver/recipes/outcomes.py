@@ -16,6 +16,7 @@ import re
 import shlex
 import sys
 import time
+import uuid
 from urllib.parse import urlsplit
 
 from ..api import RecipeBlocked, RecipeFailed, recipe
@@ -254,6 +255,18 @@ def _pattern(ctx):
     return scene, image
 
 
+def _scene_proof(ctx, data, **oracle):
+    # Bind only a successful local fixture oracle to the retained bytes.
+    # This alone never clears a frame for archival.
+    key = hashlib.sha256(data).hexdigest()
+    path = ctx.out.with_name(ctx.out.name+'-functional')/(key+'.scene.json')
+    proof = dict(schema=1, sha256=key, scene='smpte75-clock', controls='independent-review-required',
+                 source='guest-region', **oracle)
+    with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), 'w') as stream:
+        json.dump(proof, stream)
+    ctx.note('Scene proof sha256='+hashlib.sha256(path.read_bytes()).hexdigest())
+
+
 def _capture(ctx, scope, service, kind):
     if kind == 'region':
         _clipboard_reader(scope)  # Missing tools are infrastructure, before capture.
@@ -285,6 +298,8 @@ def _capture(ctx, scope, service, kind):
     Image, _, _ = image_modules()
     actual = Image.open(io.BytesIO(data))
     ctx.expect(pixels_equal(actual, expected), kind + ' pixels equal independent frozen pattern (tolerance=0)')
+    if kind == 'region' and ctx.out.name.startswith('region_upload-'):
+        _scene_proof(ctx, data, pixelOracle=True)
     ctx.note('pixel oracle: ' + str(actual.size) + ', tolerance=0')
     return detail
 
@@ -526,9 +541,10 @@ def recording_upload(ctx):
             ctx.expect(score > max(1.0, control + 1.0), 'moving clip beats frozen control by >1.0')
             _frame(ctx, 'recording-private-review')
             ctx.click('upload', window='review')
-            detail, _ = _complete(scope, service, moving, 'mp4')
+            detail, data = _complete(scope, service, moving, 'mp4')
             uploaded_score, duration = _measure(ctx, scene.record_helper, detail['local']['path'])
             ctx.expect(uploaded_score > max(1.0, control + 1.0), 'exact uploaded clip beats frozen control by >1.0')
+            _scene_proof(ctx, data, motionVerified=True)
             ctx.note(f'uploaded clip motion={uploaded_score}, durationMs={duration}, frozen={control}')
         finally:
             selectors._cancel_record(ctx, moving)
@@ -562,15 +578,40 @@ def edit_upload(ctx):
         ctx.expect(edited_pixels(Image.open(io.BytesIO(data)), original), 'solid redaction and annotations occupy the drawn image coordinates')
 
 
-def _file_manager_window(ctx, scope, manager):
-    """The desktop's own file manager, in the private family, on one synthetic file.
+# Bijection of the 16 hex digits onto visually distinct lowercase characters
+# (no 0/1/5/6/8/9/b/c/e/g/i/j/l/n/o/q/s/u/v/z lookalike pairs) so drawn-file OCR stays exact.
+_FILE_TAG_ALPHABET = str.maketrans('0123456789abcdef', 'hk234mp7rwatxdyf')
+
+# Directional monospace OCR lookalikes used only as a bounded fallback when exact
+# matching misses a drawn filename (e.g. Folio's slashed zero '0' read as 'o'/'d').
+_OCR_LOOKALIKES = {
+    '0': frozenset('0oOdDe689bB'),
+    '5': frozenset('5sS'),
+    '1': frozenset('1lIi'),
+    'w': frozenset('wuv'),
+}
+
+# Dark-theme luminance transfer curves (background floor, foreground span):
+# (60, 100) gives blue/colored selected rows (L~51 bg, L~159 fg) crisp black-on-white
+# contrast; (80, 120) uses lighter strokes that keep tight glyphs open when needed.
+_DARK_FILE_CURVES = ((60, 100), (80, 120))
+
+
+def _file_manager_window(ctx, scope, manager, count=1):
+    """The desktop's own file manager, in the private family, on `count` synthetic files.
 
     A running one must go first, as the notice's restart does: a plugin loads
     only at start, and it would run the entry outside the private family.
+    Returns the first file's name and the SHA-256 of every file, by name.
     """
-    label = 'fm-' + scope.token[:8]
-    name, data = label + '.txt', ('putgd file manager upload ' + scope.token + '\n').encode()
-    scope.write(scope.root + '/' + label + '/' + name, data)
+    label = 'fm-' + scope.token[:8].translate(_FILE_TAG_ALPHABET)
+    digests = {}
+    for index in range(count):
+        name = label + ('.txt' if count == 1 else '-' + str(index + 1) + '.txt')
+        data = ('putgd file manager upload ' + scope.token + ' ' + str(index + 1) + '\n').encode()
+        scope.write(scope.root + '/' + label + '/' + name, data)
+        digests[name] = hashlib.sha256(data).hexdigest()
+    name = sorted(digests)[0]
     if manager.get('quit'):
         ctx.shell(shlex.join(manager['quit']))  # Fails when none is running; the wait decides.
         running = 'pgrep -u "$(id -u)" -x ' + shlex.quote(manager['process'])
@@ -585,7 +626,7 @@ def _file_manager_window(ctx, scope, manager):
     # Some icon views export no file bounds; their list views do.
     if manager.get('view_keys'):
         ctx.keys(*manager['view_keys'])
-    return role, name, hashlib.sha256(data).hexdigest(), window
+    return role, name, digests, window
 
 
 def _show_banners(ctx, scope):
@@ -616,16 +657,159 @@ def _node_point(ctx, role, node):
     return box, tuple(round((value - box.get(origin, 0)) * scale) for value, origin in zip(point, ('screen_x', 'screen_y')))
 
 
-def _right_click_file(ctx, role, name, manager):
-    # Nautilus adds the file type to the cell's name.
-    query = {'owned': True, 'name': glob.escape(name) + '*', 'visible': True, 'showing': True, **manager.get('accessible', {})}
-    def files():
-        return [n for n in ctx.accessible(query) if n.get('rect') and min(n['rect'][2:]) > 0]
-    nodes = ctx.wait(files, 'the file is visible in ' + manager['process'], timeout=30)
-    # A row and its label both name the file; the smallest is on the name itself.
-    node = min(nodes, key=lambda n: n['rect'][2] * n['rect'][3])
-    box, point = _node_point(ctx, role, node)
+def _tsv_words(tsv):
+    """Yield (token, (left, top, width, height)) for every valid non-empty word box in TSV."""
+    for row in tsv.splitlines()[1:]:
+        columns = row.split('\t')
+        if len(columns) != 12:
+            continue
+        token = columns[11].strip()
+        if not token:
+            continue
+        try:
+            left, top, width, height = map(int, columns[6:10])
+        except ValueError:
+            continue
+        if width > 0 and height > 0:
+            yield token, (left, top, width, height)
+
+
+def _box_center(box):
+    left, top, width, height = box
+    return left + width // 2, top + height // 2
+
+
+def _boxes_overlap(first, second):
+    l1, t1, w1, h1 = first
+    l2, t2, w2, h2 = second
+    return l1 < l2 + w2 and l2 < l1 + w1 and t1 < t2 + h2 and t2 < t1 + h1
+
+
+def _drawn_file_match(token, word):
+    """True when `token` matches `word` allowing only bounded directional monospace lookalikes."""
+    if len(token) != len(word):
+        return False
+    dot = word.rfind('.')
+    stem_len = dot if dot > 0 else len(word)
+    if token[stem_len:] != word[stem_len:]:
+        return False
+    mismatches = 0
+    for expected, actual in zip(word[:stem_len], token[:stem_len]):
+        if actual == expected:
+            continue
+        if actual not in _OCR_LOOKALIKES.get(expected, ()):
+            return False
+        mismatches += 1
+    exact_stem = stem_len - mismatches
+    return exact_stem >= 4 and mismatches <= min(3, stem_len // 3)
+
+
+def _unique_fuzzy_center(tsvs, word):
+    """Return (cx, cy) iff lookalike matches across `tsvs` agree on one drawn token."""
+    boxes = []
+    for tsv in tsvs:
+        hits = [box for token, box in _tsv_words(tsv) if _drawn_file_match(token, word)]
+        if len(hits) > 1:
+            return None
+        boxes.extend(hits)
+    if not boxes:
+        return None
+    if not all(_boxes_overlap(a, b) for index, a in enumerate(boxes) for b in boxes[index + 1:]):
+        return None
+    return _box_center(boxes[0])
+
+
+def _exact_word(tsv, word, *, allow_lookalikes=True):
+    """(x, y) of a single-word filename token in tesseract's TSV, or None.
+
+    Prefers an exact match; when `allow_lookalikes` is true, falls back to a unique
+    bounded directional lookalike match so monospace glyph confusions (such as Folio's
+    slashed zero) do not flake while missing, wrong, truncated, or ambiguous tokens
+    stay rejected.
+    """
+    for token, box in _tsv_words(tsv):
+        if token == word:
+            return _box_center(box)
+    return _unique_fuzzy_center([tsv], word) if allow_lookalikes else None
+
+
+def _prepare_drawn_file(image, *, dark_curve=_DARK_FILE_CURVES[0]):
+    """Scale and contrast-normalize a file-manager window crop for Tesseract OCR.
+
+    Returns (prepared_image, is_dark).
+    """
+    Image, _, _ = image_modules()
+    gray = image.convert('L')
+    scaled = gray.resize((gray.width * 3, gray.height * 3), Image.Resampling.BICUBIC)
+    histogram = scaled.histogram()
+    dark = sum(histogram[:128]) >= sum(histogram[128:])
+    if not dark:
+        return scaled, False
+    floor, span = dark_curve
+    return scaled.point(lambda v: 255 if v <= floor else max(0, 255 - int((v - floor) * 255 / span))), True
+
+
+def _drawn_file(ctx, scope, role, name, manager):
+    """Read a drawn file row on screen when a file manager exports no row names to AT-SPI (Folio)."""
+    box = ctx.geometry(role)
+    scale = _head_scale(ctx, box)
+    x0, y0 = (round((box[k] - box.get(origin, 0)) * scale) for k, origin in (('x', 'screen_x'), ('y', 'screen_y')))
+    w0, h0 = (round(box[k] * scale) for k in ('width', 'height'))
+    tag = uuid.uuid4().hex[:8]
+    attempts = []
+    whitelist = ''.join(sorted(set('abcdefghijklmnopqrstuvwxyz0123456789-._') | set(name)))
+
+    def ocr(prepared):
+        stream = io.BytesIO()
+        prepared.save(stream, format='PNG')
+        attempts.append(None)
+        path = scope.root + '/file-' + tag + '-' + str(len(attempts)) + '.png'
+        scope.write(path, stream.getvalue())
+        read = ctx.shell('tesseract ' + shlex.quote(path) + ' - --psm 6 -c '
+                         + shlex.quote('tessedit_char_whitelist=' + whitelist) + ' tsv')
+        if read['returncode']:
+            ctx.blocked('tesseract could not read the drawn file list')
+        return read['stdout']
+
+    def read_file():
+        crop = ctx.target.capture_image(box.get('head', 0)).crop((x0, y0, x0 + w0, y0 + h0))
+        prepared, dark = _prepare_drawn_file(crop, dark_curve=_DARK_FILE_CURVES[0])
+        tsvs = [ocr(prepared)]
+        exact = _exact_word(tsvs[0], name, allow_lookalikes=False)
+        if exact is not None:
+            return exact
+        if dark:
+            for curve in _DARK_FILE_CURVES[1:]:
+                alt, _ = _prepare_drawn_file(crop, dark_curve=curve)
+                tsv = ocr(alt)
+                exact = _exact_word(tsv, name, allow_lookalikes=False)
+                if exact is not None:
+                    return exact
+                tsvs.append(tsv)
+        return _unique_fuzzy_center(tsvs, name)
+
+    line = ctx.wait(read_file, 'the file is visible in ' + manager['process'], timeout=30)
+    return box, (x0 + line[0] // 3, y0 + line[1] // 3)
+
+
+def _right_click_file(ctx, role, name, manager, select_all=False, scope=None):
+    if manager.get('files') == 'drawn':
+        box, point = _drawn_file(ctx, scope, role, name, manager)
+    else:
+        # Nautilus adds the file type to the cell's name.
+        query = {'owned': True, 'name': glob.escape(name) + '*', 'visible': True, 'showing': True, **manager.get('accessible', {})}
+        def files():
+            return [n for n in ctx.accessible(query) if n.get('rect') and min(n['rect'][2:]) > 0]
+        nodes = ctx.wait(files, 'the file is visible in ' + manager['process'], timeout=30)
+        # A row and its label both name the file; the smallest is on the name itself.
+        node = min(nodes, key=lambda n: n['rect'][2] * n['rect'][3])
+        box, point = _node_point(ctx, role, node)
     ctx.focus(role, raise_window=False)
+    if select_all:
+        # The file is listed, so the view is ready: select every file in the folder.
+        ctx.keys('Ctrl+A')
+        ctx.frame('file-manager-selection')
+        return box, point
     ctx.click_at(*point, button='right', head=box.get('head', 0))
     return box, point
 
@@ -739,25 +923,81 @@ def file_manager_upload(ctx):
         _clipboard_reader(scope)
         if manager.get('show_banners'):
             _show_banners(ctx, scope)
-        role, name, digest, window = _file_manager_window(ctx, scope, manager)
+        # #2287: several selected files, as a person uploads them: every one uploads and has its own History row.
+        role, name, digests, window = _file_manager_window(ctx, scope, manager, FILE_MANAGER_FILES)
         ctx.frame('file-manager-open')
         before = {o['id'] for o in ctx.call('operation.recent')['operations']}
-        clicked = _right_click_file(ctx, role, name, manager)
+        # Select all, then right-click one of them: every file manager keeps the selection for its menu.
+        _right_click_file(ctx, role, name, manager, select_all=True, scope=scope)
+        clicked = _right_click_file(ctx, role, name, manager, scope=scope)
         _click_menu_entry(ctx, scope, role, manager, clicked)
         oid = history._new_operation(ctx, before, 'files')['id']
-        notice = tray._notice(ctx, 'Upload complete')
+        # The lane copies each link as it finishes (#2289): the notice says so.
+        notice = tray._notice(ctx, 'Upload complete', FILE_MANAGER_NOTICE)
         tray._drawn_notice(ctx, notice)
         ctx.frame('upload-banner')
-        detail, uploaded = _complete(scope, service, oid, None)
-        ctx.expect(uploaded == digest, 'uploaded object SHA-256 equals the right-clicked file')
-        _auto_copy(ctx, scope, detail)
+        details = _complete_files(scope, service, oid, digests)
+        _auto_copy_batch(ctx, scope, details)
         ctx.expect(len([n for n in ctx.notifications() if n.get('summary') == 'Upload complete']) == 1, 'one upload banner')
-        ctx.expect(detail['name'] == name, 'History row names the right-clicked file')
         # GNOME keeps a window opened from elsewhere behind the focused one, so the
-        # file manager goes first: the frame must show the row, not cover it.
+        # file manager goes first: the frame must show the rows, not cover them.
         scope.stop(window)
-        _history(ctx, detail)
+        _history_rows(ctx, details)
         _frame(ctx, 'file-manager-history-row')
+
+
+FILE_MANAGER_FILES = 3
+# The notice counts every link, then says the clipboard has the last one as its own sentence
+# (src/strings/en/tray.toml: tray.copy.links, then tray.copy.holds_last; the test holds them equal).
+FILE_MANAGER_NOTICE = (str(FILE_MANAGER_FILES) + ' links copied to clipboard. '
+                       'Each link was copied as it finished; the clipboard has the last one.')
+
+
+def _complete_files(scope, service, oid, digests):
+    """One operation of every selected file: each uploaded, each its own durable record, each the exact bytes."""
+    ctx = scope.ctx
+    ctx.note('operationId=' + oid)
+    def terminal():
+        op = ctx.call('operation.inspect', {'id': oid})
+        return op if op['state'] in ('completed', 'failed', 'partial', 'cancelled') else None
+    op = ctx.wait(terminal, 'publication settled', timeout=120)
+    _frame(ctx, 'publication-result')
+    ctx.expect(op['state'] == 'completed', 'publication completed: ' + op['state'])
+    ctx.expect(len(op['items']) == len(digests), str(len(digests)) + ' selected files make ' + str(len(digests)) + ' uploads')
+    def stored():
+        rows = [r for r in ctx.call('history.list', {'limit': 100})['records'] if r.get('operationId') == oid]
+        return rows if len(rows) == len(digests) else None
+    records = ctx.wait(stored, str(len(digests)) + ' durable result records')
+    details, uploaded = [], {}
+    for record in records:
+        detail = ctx.call('history.detail', {'id': record['id']})
+        ctx.note('historyId=' + detail['id'] + ' name=' + detail['name'])
+        ctx.expect(detail['uploadStatus'] == 'uploaded' and detail['local']['status'] == 'saved',
+                   'remote and local writes confirmed for ' + detail['name'])
+        uploaded[detail['name']] = _object(scope, service, detail)
+        details.append(detail)
+    ctx.expect(uploaded == digests, 'every uploaded object SHA-256 equals its right-clicked file, by name')
+    return details
+
+
+def _auto_copy_batch(ctx, scope, details):
+    """Copy each link as it finishes (the lane's setting, #2289): the clipboard ends with one of this upload's links, never a joined list."""
+    links = [d['receipt']['directUrl'] for d in details]
+    def copied():
+        text = (_clipboard_bytes(scope, 'text/plain') or b'').decode('utf-8', 'replace').strip()
+        return text if text in links else None
+    link = ctx.wait(copied, 'auto-copy desktop clipboard holds exactly one of this upload\'s links, copied on its own, without a copy click')
+    ctx.note('auto_copy_last_link_index=' + str(links.index(link)) + ' of ' + str(len(links)) + '; independent desktop clipboard reader; no copy click')
+
+
+def _history_rows(ctx, details):
+    """History lists each uploaded file as its own row (#2287): selecting the files selects as many rows."""
+    ctx.view('ui.show', {'view': 'history'})
+    ids = sorted(d['id'] for d in details)
+    state = ctx.view('ui.history', {'action': 'select', 'ids': ids})
+    ctx.expect(sorted(state['selectedIds']) == ids, 'History contains and selects every uploaded file')
+    rows = (state.get('selectionSummary') or {}).get('items', 1)
+    ctx.expect(rows == len(ids), str(len(ids)) + ' uploaded files are ' + str(len(ids)) + ' History rows, not ' + str(rows))
 
 
 def _history(ctx, detail):
@@ -1026,11 +1266,78 @@ def window_recording(ctx):
             selectors._cancel_record(ctx, rid)
 
 
-# The agreed tray layout (#1532; docs/user/user-guide.md lists it), idle and with no update.
-TRAY_LAYOUT = ('Capture region', 'Repeat last region', 'Capture window', 'Capture monitor', 'Capture desktop',
-               'Capture scrolling region', 'Capture region & edit', 'Edit image', 'Record screen',
-               'Copy text from region', 'Upload clipboard', 'Capture delay: *', 'Capture output: *',
-               'Open put.gd', 'Settings', 'Quit put.gd')
+# The agreed consolidated tray layout (#1532, #2342; docs/user/user-guide.md lists it), idle and
+# with no update. It must list the idle top-level rows tests/integration/test_native_tray.cpp reads
+# from NativeTray's own menu, in that order; tests/desktop/test_surface_recipes_outcomes.py fails
+# PR CI when a tray row is added without it.
+TRAY_LAYOUT = ('Capture region', 'Other captures', 'Capture region & edit', 'Edit image',
+               'Copy from region', 'Record screen', 'Upload clipboard', 'Files & albums',
+               'Capture delay: *', 'Output: *', 'Open put.gd', 'Settings', 'Quit put.gd')
+# The depth-1 action submenus and their idle non-separator rows, in order.
+TRAY_SUBMENUS = {
+    'Other captures': ('Repeat last region', 'Capture window', 'Capture monitor',
+                       'Capture desktop', 'Capture scrolling region'),
+    'Edit image': ('Scroll capture & edit', 'Edit clipboard image', 'Edit an image file…'),
+    'Copy from region': ('Copy text from region', 'Copy image from region'),
+    'Files & albums': ('Upload files…', 'Make an album', 'Album from images…'),
+}
+# The tray's two conditional rows (council 2026-12-02, #2300, reparented into depth-1 submenus by
+# #2342), naming (submenu, row, after). Each has its own condition by design: Upload encrypted
+# files… shows wherever the file manager's encrypted entry does (OperationService::encryptedEntryState);
+# Capture region (encrypted) shows only once the check passed or the destination encrypts by default
+# (OperationService::encryptedRegionEntry).
+TRAY_CONDITIONAL = (('Other captures', 'Capture region (encrypted)', 'Capture scrolling region'),
+                    ('Files & albums', 'Upload encrypted files…', 'Upload files…'))
+
+
+def tray_layout(encrypted_region=False, encrypted_upload=False):
+    """Top-level tray rows put.gd shows in this state (conditional rows sit inside depth-1 submenus)."""
+    return TRAY_LAYOUT
+
+
+def tray_submenu_layout(submenu, encrypted_region=False, encrypted_upload=False):
+    """TRAY_SUBMENUS[submenu] with its conditional row when active, in agreed order."""
+    shown = {'Capture region (encrypted)': encrypted_region, 'Upload encrypted files…': encrypted_upload}
+    rows = []
+    for row in TRAY_SUBMENUS[submenu]:
+        rows.append(row)
+        rows += [extra for parent, extra, after in TRAY_CONDITIONAL
+                 if parent == submenu and after == row and shown[extra]]
+    return tuple(rows)
+
+
+def _lane_tray_layout(ctx):
+    """The top-level rows and submenu children the tray must show on the lane's loopback S3 destination.
+
+    S3 can always make encrypted links, so Upload encrypted files… shows inside Files & albums.
+    The lane never runs the encrypted-page check, so Capture region (encrypted) stays hidden inside
+    Other captures. Top-level rows stay 13 non-separator items (16 total with separators).
+    """
+    capabilities = ctx.call('capabilities')
+    entry = capabilities.get('uploadFiles', {}).get('encryptedEntry', {})
+    region = capabilities.get('encryptedRegion', {})
+    ctx.note('tray_encrypted_entries=' + json.dumps(dict(uploadFiles=entry, region=region), sort_keys=True))
+    ctx.expect(entry.get('shown') is True, 'the file manager\'s encrypted entry shows for the lane\'s S3 destination, '
+               'which can make encrypted links: ' + json.dumps(entry, sort_keys=True))
+    ctx.expect(region.get('shown') is False, 'Capture region (encrypted) is hidden while the lane\'s destination '
+               'has not passed its encrypted-page check and Encrypted links is off: ' + json.dumps(region, sort_keys=True))
+    return tray_layout(encrypted_upload=True)
+
+
+def _lane_tray_submenus():
+    return {name: tray_submenu_layout(name, encrypted_upload=True) for name in TRAY_SUBMENUS}
+
+
+def _verify_served_submenus(ctx, rows):
+    """Check submenu children put.gd served (NativeTray::menuActivity) against the lane oracle."""
+    by_label = {r.get('label'): r for r in rows if r.get('submenu')}
+    for name, expected in _lane_tray_submenus().items():
+        row = by_label.get(name)
+        ctx.expect(row is not None and isinstance(row.get('children'), list),
+                   'served tray menu includes submenu children for: ' + name)
+        actual = tuple(c.get('label', '') for c in row['children'] if c.get('visible'))
+        ctx.expect(actual == expected,
+                   f'tray submenu "{name}" served {list(actual)}, expected {list(expected)}')
 
 
 def _box(node):
@@ -1078,9 +1385,10 @@ def tray_menu(ctx):
 
 
 def _tray_menu_by_accessibility(ctx):
+    layout = _lane_tray_layout(ctx)
     tray._menu(ctx)
     rows = []
-    for name in TRAY_LAYOUT:
+    for name in layout:
         found = ctx.wait(lambda: tray._nodes(ctx, name, 'menu item'), 'tray menu row: ' + name, timeout=5)
         ctx.expect(len(found) == 1, 'tray menu shows one row: ' + name)
         rows.append(found[0])
@@ -1096,6 +1404,8 @@ def _tray_menu_by_accessibility(ctx):
               if n.get('name') and n.get('visible', True) and n.get('showing', True) and _menu_chain(n) in menus]
     extra = sorted({n['name'] for n in inside} - {r['name'] for r in rows})
     ctx.expect(not extra, 'tray menu shows only the agreed rows; also: ' + ', '.join(extra))
+    menu = tray._menu_activity(ctx)
+    _verify_served_submenus(ctx, [r for r in menu['rows'] if r.get('visible')])
     tray._menu_frame(ctx, 'tray-menu-agreed-layout')
     tray._press(ctx, 'region', 'menu item')
 
@@ -1111,16 +1421,18 @@ def _tray_menu_by_pixels(ctx):
     drawn popup must read as them in order; the click lands on the drawn Capture region row, and
     put.gd must record that row as the one the host reported clicked.
     """
+    layout = _lane_tray_layout(ctx)
     glyphs, item = tray._published_glyphs(ctx)
     with tray._tray_shown(ctx, item):
-        opened = tray._pixel_menu(ctx, TRAY_LAYOUT, glyphs)
+        opened = tray._pixel_menu(ctx, layout, glyphs)
         pressed = False
         try:
             labels = [r.get('label', '') for r in opened['rows']]
             ctx.note('tray_rows=' + json.dumps(labels, ensure_ascii=False))
-            ctx.expect(len(labels) == len(TRAY_LAYOUT) and all(_agreed(a, b) for a, b in zip(labels, TRAY_LAYOUT)),
+            ctx.expect(len(labels) == len(layout) and all(_agreed(a, b) for a, b in zip(labels, layout)),
                        'put.gd served its tray host the agreed rows, in order, and no other: ' + ', '.join(labels))
-            unread = [label for label in TRAY_LAYOUT if not opened['read'].get(label)]
+            _verify_served_submenus(ctx, opened['rows'])
+            unread = [label for label in layout if not opened['read'].get(label)]
             if unread:
                 ctx.blocked('the drawn tray menu could not be read for: ' + ', '.join(unread), 670)
             earlier = tray._menu_activity(ctx).get('clicked', [])

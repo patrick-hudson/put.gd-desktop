@@ -7,8 +7,8 @@ always matches the app. Everything else it shows is in `shots/`.
 
 `shots/` holds six screenshots copied unchanged from the put.gd website
 ([put.gd-site](https://github.com/patrick-hudson/put.gd-site) `public/_site/shots/`, commit
-`5e3aca5`, the `@2x` WebP files). They are real windows of put.gd 26.1111.4633 nightly (commit
-`4f80bcfffc047087d69a5e469a08d9f6397249f3`) on GNOME 50.6 (Wayland), Fedora Linux 44, taken by
+`1aba051` from put.gd-site PR #30, the `@2x` WebP files). They are real windows of put.gd 26.1201.7501
+stable (commit `72543132d6139b621d315c7194543ddbee70344c`) on GNOME 50.6 (Wayland), Fedora Linux 44, taken by
 the site's `tools/shots/` and recorded in its `shots.json`. Each comes in a dark and a light
 version, and the README picks one with `<picture>` and `prefers-color-scheme`, as GitHub's
 theme does. Uploads in them went to `demo.put.gd`, the site's demo destination.
@@ -30,12 +30,12 @@ editor, and the History thumbnails).
 
 ## Image checksums
 
-- `desktop-dark.webp`: `b42eed199e4c4974762d9fd2d5072d22ba3fec6a15a671258650b8ec60a86ab8`
-- `desktop-light.webp`: `9d1766826caf852d48cf77a6ffc33e2b274ea069ba3e8097e401adefdebfdcb2`
-- `edit-dark.webp`: `7953fcb69170d495323b147257be813004e45aac149e5aaee9aad70b3be1366b`
-- `edit-light.webp`: `fea2fd04300cdde30cbffafc483a9e302a373fbb1301c7a2a0d8a432257a4727`
-- `record-bar-dark.webp`: `2214c1aeb96e7ae2dda3b3f8ca5122045654f8ec5914c6ea0f40aa9393965bbc`
-- `record-bar-light.webp`: `2ff44364dbca9f74addccf25b7641ded0204ce54f3063578bc9cc68ae2606d57`
+- `desktop-dark.webp`: `c910a4b134fda3405b567b9c89a9401e0143a07dc84ef7c5b7d458c3ae561e07`
+- `desktop-light.webp`: `f3cc504a672221c49d250df6e97aa7623899b52bbe60122825fd65df9b65c5e6`
+- `edit-dark.webp`: `e3cf3add0292e9c3ba4921d39a657964978ae91dcccbd8b06ae10339c12f05d6`
+- `edit-light.webp`: `b15f599d6f0403143594cd356dea35b84ec6a4df4f70e601f00ddcdac1ec8f28`
+- `record-bar-dark.webp`: `cfcd5812b43d06267f819a7fb8c7161ad7d67552c044f75953fbc8ae1bfcc666`
+- `record-bar-light.webp`: `a334130b8dd98efa19d9dbcd2faae70de1e7d5f77aa6a8643a436055369a4243`
 
 Everything under `docs/readme/` exists only for the repository README. Nothing here is
 packaged, exported in the curated source archive or used by a test. The README claims no

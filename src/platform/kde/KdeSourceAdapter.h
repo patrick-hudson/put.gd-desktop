@@ -6,6 +6,7 @@
 #include "platform/wayland/LayerShellRegionOverlay.h"
 #include "platform/wayland/WaylandOutputs.h"
 #include "platform/wayland/RegionProcess.h"
+#include "platform/wayland/PressCatcher.h"
 #include "KWinWindows.h"
 #include "platform/CountdownProcess.h"
 #include "platform/wayland/CaptureExtras.h"
@@ -13,6 +14,7 @@
 #include "core/RecordingWindows.h"
 #include <QPointer>
 #include <QThread>
+#include <memory>
 namespace putgd {
 struct CaptureSequence;
 // Also the window list for window recordings (KWin window UUIDs).
@@ -33,8 +35,12 @@ public:
  void cancelAcquisition() override;
  void copy(const CopyPayload&,std::function<void(Error)>) override;
  void invalidateCopyEligibility() override;
+ void setShortcutStatePath(const QString& path){shortcuts_.setStatePath(path);}
  void setShortcutRecording(bool active,std::function<void(Error)> reply){shortcuts_.setRecording(active,std::move(reply));}
  void bindShortcuts(const QHash<QString,QString>&);
+ void rebindShortcuts(std::function<void(Error)> reply={}){shortcuts_.rebind(std::move(reply));}
+ void restoreShortcut(const QString& action,std::function<void(Error)> reply={}){shortcuts_.restoreShortcut(action,std::move(reply));}
+ void clearShortcut(const QString& action,std::function<void(Error)> reply={}){shortcuts_.clearShortcut(action,std::move(reply));}
  void setUiProcess(qint64 pid) override {uiProcess_=pid>0?pid:0;}
  // Delayed capture (#1363): putgd-region's countdown mode draws the pill on the
  // overlay layer; KWin's screensaver service and logind answer the lock check.
@@ -47,6 +53,9 @@ public:
 signals:
  void actionRequested(const QString&);void capabilitiesChanged();
 private:
+ // A region hotkey: the crosshair and the selector's helper start at the press,
+ // before the operation is accepted; whatever the press did not use stops.
+ void shortcutActivated(const QString& action);
  void verifyExternalWindow(const QString&,std::function<void(Error)>);
  QList<CaptureFrame> layout()const;
  bool unchanged(const QList<CaptureFrame>&,quint64)const;
@@ -73,5 +82,7 @@ private:
  KWinCapture capture_;DataControlClipboard clipboard_;KdeShortcuts shortcuts_;
  WaylandOutputs outputs_;WaylandRegionProcess region_;KWinWindows windows_;
  QPointer<LayerShellRegionOverlay> overlay_;QList<QThread*> workers_;quint64 generation_=0;
+ // The crosshair from the press until the selector maps (core route only).
+ std::unique_ptr<PressCatcher> catcher_;
 };
 }

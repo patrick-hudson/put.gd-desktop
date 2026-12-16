@@ -2,7 +2,8 @@
 #include "core/Settings.h"
 #include <QHostAddress>
 #include <QUrl>
-#include <QtTest>
+#include <QJsonArray>
+#include <QTest>
 using namespace putgd;
 class IpAddressContract : public QObject {
  Q_OBJECT

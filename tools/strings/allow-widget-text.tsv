@@ -1,0 +1,9 @@
+# Widget words read in code that are identities, not put.gd prose (tests/ci/test_strings.py
+# test_code_does_not_read_its_own_widget_text): path<TAB>sha1 of the matched text<TAB>why.
+src/storage/catbox/CatboxWorkerMain.cpp	159783eef812d3d567d846a51d63349b4758a701	Catbox's HTTP reply body, not a widget: the fixed English confirmation its API sends when a file is deleted
+src/ui/Dialog.cpp	6bb657de181f696c0a68b16ee683a218fefb7062	Qt's own QColorDialog button text (Qt's English, not put.gd's): found to rename it in sentence case
+src/ui/Dialog.cpp	89ac6dbc70ef721eae111d89b5bee74fb657b568	Qt's own QColorDialog button text (Qt's English, not put.gd's): found to rename it in sentence case
+src/ui/SettingsWindow.cpp	21da0ab22530010fa19e642afbc86a953a9a4db5	S3 storage class code in the storage class field, a setting value, not prose
+src/ui/SettingsWindow.cpp	f168e7cb1da2e45d5347816fee46e7413821aa93	S3 endpoint URL in the endpoint field: an address, not prose
+src/ui/SettingsWindow.cpp	eb34d781e41b18fc4b8a479c8c2ac863497f2070	The "auto" keyword a byte-limit field holds as its setting value (stored as "auto"), not prose
+src/ui/SettingsWindow.cpp	1e6debc87db6446e73116c6d95a21f24ec4bd22d	Path suffix of the reference field (a destination's folder path), not prose

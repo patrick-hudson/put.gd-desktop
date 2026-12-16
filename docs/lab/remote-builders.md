@@ -202,16 +202,18 @@ the bootstrap evidence does not establish VM or release-matrix acceptance.
 
 Patrick signed in independently on this builder. Its existing lab session uses
 reference `putgd/proton/lab-aurora-amd` and the native KWallet Secret Service
-collection `putgd lab`. Use its installed host adapter:
+collection `putgd lab`. `putgd-proton-lab` runs the keep-alive copy of `proton_lab.py`:
 
 ```sh
 ~/.local/bin/putgd-proton-lab status
 ~/.local/bin/putgd-proton-lab check --session ID --owner NAME
 ```
 
-The adapter in `~/.local/libexec/putgd-proton/aurora_lab.py` selects canonical
-profile and broker paths under `/var/home/patrick/putgd-lab/` and adds the native
-KDE session variables for GUI work. Its registry is
+`proton_lab.py` resolves the home folder itself, so it uses the canonical
+`/var/home/patrick/putgd-lab/` paths and keeps the KDE session variables. The
+`aurora_lab.py` adapter that did this, with its October copy of the lab tools, was
+retired on 2026-12-03 ([#2313](https://github.com/patrick-hudson/put.gd-desktop/issues/2313)),
+and Tier 1 runs the checkout's `proton_lab.py` here as on the other builders. Its registry is
 `~/putgd-lab/locks/proton-registry.json`. The weekly
 `putgd-proton-keepalive.timer` is enabled. Take `aurora-amd`'s Proton lock for
 session use and its desktop lock for GUI work, using the same commands as the
@@ -618,6 +620,7 @@ guest and sshd's restart cost the row its guest.
 | Live S3 (live rows) | A public upload, its CloudFront link in Firefox and its deletion; then the destination switched to expiring links (#1366): the link is signed for at most a day and records its expiry, the signed GET returns the file, the same URL unsigned gets 403, and the deletion leaves the origin without the object |
 | Live R2 (live rows) | Three uploads to a Cloudflare R2 destination with the bucket-scoped key: public links on `https://cf.ul.gy` and on the bucket's r2.dev address, then a presigned link (signed for at most a day, refused unsigned). Each GET returns the file; each delete from History leaves the origin without the object. A public GET after a delete is recorded, not judged, as either host may serve a cached copy |
 | Live Proton (live rows) | An upload; the recipient's download matches the saved bytes; after revoking, the link no longer resolves. A row with `"proton": false` leaves it out (—) until a Proton lend is proven on its golden |
+| Live Imgur (Mint on m74, Kubuntu on k72) | Check browser shows Imgur's file input and the guest's own Firefox (native on Mint, the Snap on Kubuntu); an anonymous region upload; the builder fetches the link (200, an image, the saved pixels); History's delete leaves the link answering Imgur's removed sign. A changed page is red; a person check, a rate limit or an unreachable Imgur is ⚪ with that reason, and a check is never answered ([imgur-canary.md](../testing/imgur-canary.md)) |
 
 A Live Proton attempt first lends the builder's session to the guest. Sometimes the attempt's
 own lend stops before the test and leaves nothing in the guest's keychain. That is: the Proton
@@ -683,6 +686,10 @@ Ubuntu GNOME (DEB) then Fedora 45 Budgie (RPM); k72 Kubuntu (DEB), aurora-amd Au
 (AppImage) and f44 Fedora GNOME (RPM) run one each. All seven rows run Live S3, Live R2 and
 Live Proton once d69's and m74's configs set `"live": true` and `"proton": true` for the Budgie
 and Hyprland rows.
+Live Imgur runs only on Mint (m74) and Kubuntu (k72) (`IMGUR_ROWS`): one distribution Firefox
+and one Snap Firefox, two anonymous uploads a night. Between nightlies the [daily Imgur
+canary](../testing/imgur-canary.md) on d69 (`putgd-imgur-canary.timer`, 15:20 UTC) uploads once
+through the newest published nightly's worker.
 
 labwc reports no window geometry, so the Budgie row places windows by their own pixels,
 and three labwc 0.20 behaviours need care:
@@ -837,6 +844,12 @@ not checked.
   lock goes to whoever takes it first.
 - On a GNOME host (f44), `acquire` also checks the tray host and refuses without it
   ([GNOME rows run with a tray host](#gnome-rows-run-with-a-tray-host)).
+- On a GNOME host, `acquire` and `release` also compare the `putgd@put.gd` version GNOME Shell
+  runs with the installed one. After a package upgrade Shell keeps the old extension until you
+  log out and in. Check the operation's capability. Keep Shell running for an
+  in-session upgrade test. To test the newly installed extension, run
+  `sudo -n systemctl restart gdm` while you hold the
+  lock. A version mismatch never blocks the lock.
 - `acquire` lists what's already on the host, such as an earlier holder's
   processes. Those aren't yours: leave them and tell your coordinator. `status`
   shows who released or broke the lock last.
@@ -926,7 +939,8 @@ Before you release:
 2. Remove anything temporary you added: desktop entries (then run
    `kbuildsycoca6 --noincremental`), user extension copies (then log out and in
    again, and check that the packaged extension loaded), packages you added (put back
-   the acquire-time version of any package you replaced), and
+   the acquire-time version of any package you replaced, or the newest version the
+   host's own repository offers), and
    `~/.local/share/putgd`, `~/.cache/putgd` or `~/.config/putgd` if your runs
    created them.
 3. Run `release HOST --session ID`. On the host it inventories `flatpak ps`
@@ -970,12 +984,28 @@ Before you release:
    scope gets the usual rules above. If a new item belongs to another session (its
    notes or its owner say so), name it with `--not-mine ID`; the receipt records
    it. Never use `--not-mine` for your own items.
-   Leave the putgd package as acquire found it: the same version, or none.
+   Leave the putgd package as acquire found it: the same version, or none, or the
+   host put back on its channel's newest published package.
    `acquire`, `release` and `status --check` say `no putgd package installed` when
    there is none (with `config files of deb <ver> only` if a removal left them). A
-   changed version counts as new, and a package that was there at acquire and is
-   gone blocks the release. Reinstall it, or give `--removed-ok REASON` when the
+   changed version counts as new, with one exception (#2252): a package that replaced
+   one there at acquire and is the newest version the host's own repository offers is
+   listed as "put back on the host's published package", doesn't block, and the
+   receipt records it under `check.restored`. "Newest the repository offers" is read from
+   the host's local package metadata: apt's candidate, only when `apt-cache madison`
+   lists it from a repository, or dnf's newest available version from its cache. So
+   refresh the package lists (`apt-get update`, `dnf makecache`) before you reinstall
+   from the repository. A dev or CI build, an older nightly, and a package installed
+   where there was none still block. A package that was there at acquire and is
+   gone blocks the release too. Reinstall it, or give `--removed-ok REASON` when the
    removal is intended; the receipt records the reason under `removedOk`.
+   Never use `--not-mine` for a package you installed or restored.
+
+   A refused release exits 1 and its last line starts with `NOT RELEASED:`, also
+   written to stderr (with `--json`, stdout stays the JSON reply and the line goes
+   only to stderr). Read the exit code and the whole output: don't pipe `release`
+   through `tail` or `grep`. On 2026-12-01 a `release ... | tail -1` hid a refusal
+   and the session held m74 for 35 more minutes.
 4. Tell the next session in the queue and your coordinator.
 
 Each release and break writes a JSON receipt to `~/putgd-lab/locks/history/` on
@@ -1119,7 +1149,8 @@ then start again from step 1.
    the attempt's evidence or the provider console. The prefix is the folder
    before the file name, with its trailing `/`:
    `acceptance/tier1-live/<32 hex>/` for S3, `putgd-tier1-<32 hex>/` for
-   Proton. If you can't pin them down, keep the guest and ask your
+   Proton, and `imgur/` with the key `imgur/<id>.<ext>` (the image's file name
+   on i.imgur.com) for Imgur. If you can't pin them down, keep the guest and ask your
    coordinator.
 2. **Pause the guest, then make sure the object is gone.** First run
    `python3 tools/lab/nightly_desktops.py --check-live-cleanup` (add
@@ -1134,7 +1165,12 @@ then start again from step 1.
    run `--check-live-cleanup` again: a check counts only while the VM stays
    paused, or its QEMU stays gone. A guest whose QEMU has exited can't run
    put.gd, so use the provider's console. put.gd can't delete a Proton file,
-   so use the Proton web app.
+   so use the Proton web app. For Imgur the command also asks the image's link
+   (`"imageGone"`). An anonymous image has no console: only the kept guest's
+   History holds its delete keys, so delete it there with **Delete from
+   destination** or **Retry deletion**, as for S3. A marker still naming
+   `Tier1-….png` means the upload's outcome was never known; check the guest's
+   History for the row first.
 
    ```sh
    python3 - work/lab-runs/RUN_NAME <<'EOF'
@@ -1369,7 +1405,19 @@ evidence is in [the 2026-10-23 lab sessions](https://github.com/patrick-hudson/p
 | d69 | `putgd/proton/lab-d69` | gnome-keyring `putgd lab` | extracted debian13 .deb (#518) | Cinnamon, GNOME and KDE goldens |
 | k72 | `putgd/proton/lab-k72` | KWallet `putgdlab` | extracted ubuntu26.04 .deb (#518) | Cinnamon and GNOME goldens (VT-x enabled 2026-10-30, [#659](https://github.com/patrick-hudson/put.gd-desktop/issues/659)) |
 | m74 | `putgd/proton/lab-m74` | gnome-keyring `putgd lab` | extracted AppImage | Cinnamon and GNOME goldens |
-| aurora-amd | `putgd/proton/lab-aurora-amd` | KWallet `putgd lab` | installed native source build; use `putgd-proton-lab` | Cinnamon and GNOME goldens |
+| aurora-amd | `putgd/proton/lab-aurora-amd` | KWallet `putgd lab` | extracted fedora45 .rpm; use `putgd-proton-lab` | Cinnamon and GNOME goldens |
+
+The Proton session check runs this lab app, not the build under test; a lend only
+moves the session to a guest, which tests its own installed build. On
+2026-12-03 every builder's lab app moved to 26.1203.8061-nightly; the October builds
+before it had no keychain retry and lost about one check in fifty to KDE's secret
+service ([#2313](https://github.com/patrick-hudson/put.gd-desktop/issues/2313)).
+`proton_lab.py` refuses a lab app older than 26.1113, the first nightly with that
+retry, and `check` adds a `warning` to its reply when the lab app is more than 14
+days old. Refresh one with `install-app` under the builder's Proton lock, then run
+`check`. The weekly keep-alive runs a copy of the lab tools in
+`~/.local/libexec/putgd-proton/`; run `install-keepalive` from a current checkout to
+refresh it (done on all five builders on 2026-12-03).
 
 Each builder's registry (`~/putgd-lab/locks/proton-registry.json`) lists the goldens it
 lends to under `guests`, with each one's path, SHA-256, bootstrap key and host-key
@@ -1402,13 +1450,39 @@ lend proof on 2026-10-29 and 2026-10-30 ([evidence](https://github.com/patrick-h
     `known_hosts-gnome` (GNOME golden on port 22220). The workstation keeps a
     copy of the pins and public key under `work/lab-bootstrap-<host>/`; the
     private key is the workstation's `work/lab-bootstrap/identity`.
-  - On aurora-amd, run `proton_lab.py` through its adapter, and give `lab.py` the
+  - On aurora-amd, `proton_lab.py` runs directly; give `lab.py` the
     canonical `/var/home/patrick/...` paths. Guarded overlay cleanup refuses
     the `/home` alias as a symlink component.
   - The Mint and Cinnamon golden takes the ubuntu24.04 .deb; the GNOME and KDE goldens
     are Ubuntu and Kubuntu 26.04 and take the ubuntu26.04 .deb.
 - **Lost session.** Patrick signs in again on that builder only. Nobody else signs in,
   signs out or copies a session.
+- **Public links.** All five sessions are in one Proton account, which is also the account
+  Patrick's own put.gd uploads to (its `put.gd` folder). A link a lab run leaves behind stays
+  public until someone revokes it
+  ([#2412](https://github.com/patrick-hudson/put.gd-desktop/issues/2412)). The lab tools
+  revoke their own links on every way out they can reach. A run that is killed, or whose
+  guest is lost, leaves its link for the sweep: `proton_lab.py sweep-links --session ID
+  --owner NAME`, under the builder's Proton lock. The sweep revokes only links in lab folders
+  directly in My files, named the way the lab's tools name the folders they make
+  (`putgd-lab-<host>-check-<stamp>`, `putgd-lab-<profile>-<stamp>`, `putgd-tier1-<32 hex>`).
+  It never touches `put.gd` or any other folder, even one a lab profile selects, only counts
+  their links, and revokes only when the signed-in account is the one the registry records. It
+  refuses to run while a lend or recover is running or a lent copy is outstanding. A link
+  younger than 12 hours may
+  belong to a run on another builder and is kept; `--older-than` can't go lower.
+  The sweep needs a provisioned helper source tree (`--runtime`, the `build/dependencies/
+  proton-runtime/build-source` of a checkout on that builder where
+  `tools/proton/provision_runtime.py` has run). Once a tree is recorded, `check` also sweeps:
+  on the first check more than 6 hours after the last complete sweep in revoke mode (even one
+  that found nothing to revoke), or on the next check after one that failed, was incomplete or
+  only listed. A failed sweep is a `linkSweep` warning in the check's reply, not a failed check,
+  with one exception: a sweep process that doesn't exit in time fails the check and leaves the
+  Proton lock held and blocked until that process has exited. d69 records `~/putgd-lab/proton-helper/src/...` (2026-12-08), so the
+  nightly's d69 checks sweep stale lab links regularly and report any sweep that failed. Use `--list-only` to look without revoking.
+  The registry's `lastLinkSweep` keeps the allow-list and each lab link's name, folder, time
+  and outcome, never a link. On 2026-12-08 an earlier, account-wide version of the sweep
+  revoked 25 leftover links, 8 to 52 days old, 9 of them in `put.gd`.
 
 ## Remote VM operating procedures
 

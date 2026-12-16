@@ -4,7 +4,9 @@
 #include "LocalIpc.h"
 #include "DiagnosticsBundle.h"
 #include "SetupService.h"
+#include "OcrModelService.h"
 #include "UpdateService.h"
+#include "PageService.h"
 #include <QPointer>
 #include <QSet>
 namespace putgd {
@@ -26,7 +28,11 @@ public:
  // method answers is recorded there, its entry's ID in details.errorLogId.
  void setErrorLog(ErrorLog* log) {errorLog_=log;}
  void setUpdateService(UpdateService* updates) {updates_=updates;}
+ void setOcrModelService(OcrModelService* models) {ocrModels_=models;}
+ // Share as one page (#2179): page.* methods and ui.snapshot's pageDraft.
+ void setPageService(PageService* pages) {pages_=pages;}
  void setUiDiagnostics(std::function<QJsonObject()> callback) {uiDiagnostics_=std::move(callback);}
+ void setCommandLineToolsDiagnostics(std::function<QJsonObject()> callback) {commandLineToolsDiagnostics_=std::move(callback);}
  void setUiQuit(std::function<void()> callback) {uiQuit_=std::move(callback);}
  void setUiViewState(std::function<QJsonObject()> callback) {uiViewState_=std::move(callback);}
  static QString defaultRuntimeDirectory();
@@ -47,6 +53,8 @@ public:
  void setDiagnosticsNotifications(std::function<void(const QJsonObject&)> saved,std::function<Error(const QString&)> reveal) {diagnosticsSaved_=std::move(saved);revealPackage_=std::move(reveal);}
  // history.openLink: the link a notification opens, by the same host opener (#326).
  void setLinkOpener(std::function<void(const QUrl&,std::function<void(const QJsonObject&)>)> open) {openLink_=std::move(open);}
+ // shortcuts.check, shortcuts.restore, shortcuts.clear: resident-owned backend actions.
+ void setShortcutControl(std::function<void(const QString&,const QString&,JsonReply)> control) {shortcutControl_=std::move(control);}
 private:
  void accept();
  // Records a session method's user-facing error in the error log, or resolves the
@@ -56,15 +64,18 @@ private:
  std::function<void(const QString&,std::function<void(Error)>)> uiActivation_;
  std::function<void(const QString&,const QJsonObject&,JsonReply)> uiCommand_;
  std::function<void(const QJsonObject&,JsonReply)> uploaderImport_;
- std::function<QJsonObject()> uiDiagnostics_,uiViewState_;
+ std::function<QJsonObject()> uiDiagnostics_,commandLineToolsDiagnostics_,uiViewState_;
  std::function<void()> uiQuit_;
  std::function<void(const QJsonObject&)> diagnosticsSaved_;
  std::function<Error(const QString&)> revealPackage_;
  std::function<void(const QUrl&,std::function<void(const QJsonObject&)>)> openLink_;
+ std::function<void(const QString&,const QString&,JsonReply)> shortcutControl_;
  QPointer<SetupService> setup_;
  QPointer<DestinationStatus> destinationStatus_;
  QPointer<DiagnosticsBundles> bundles_;
  QPointer<UpdateService> updates_;
+ QPointer<OcrModelService> ocrModels_;
+ QPointer<PageService> pages_;
  QPointer<ErrorLog> errorLog_;
  const QString residentEpoch_;
  const QString personToken_;

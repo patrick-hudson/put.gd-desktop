@@ -3,6 +3,7 @@
 #include <QPointer>
 #include <QRunnable>
 #include <utility>
+#include "putgd/strings/ui.h"
 namespace putgd {
 UiSession::UiSession(SessionClient& client,QObject* parent):QObject(parent),client_(client){previews_.setMaxThreadCount(1);previews_.setExpiryTimeout(1000);}
 UiSession::~UiSession(){previews_.clear();previews_.waitForDone();}
@@ -19,6 +20,8 @@ void UiSession::applySnapshot(const QJsonObject& data){const auto previous=revis
  if(data.contains("destinationStatus")&&data["destinationStatus"].toObject()!=destinationStatus_){destinationStatus_=data["destinationStatus"].toObject();emit destinationStatusChanged();}
  // The error log's revision and counts (#1753): an open Error log page reloads when they change.
  if(data.contains("errorLog")&&data["errorLog"].toObject()!=errorLog_){errorLog_=data["errorLog"].toObject();emit errorLogChanged();}
+ // #2179: the page draft's revision and row count; the composer re-reads the draft and History's Page draft (N) follows.
+ if(data.contains("pageDraft")&&data["pageDraft"].toObject()!=pageDraft_){pageDraft_=data["pageDraft"].toObject();emit pageDraftChanged();}
 }
 void UiSession::refreshSnapshot(std::function<void(Error)> callback){
  if(callback)snapshotCallbacks_.append(std::move(callback));
@@ -30,6 +33,11 @@ void UiSession::refreshSnapshot(std::function<void(Error)> callback){
 void UiSession::refreshSnapshotAfter(std::function<void(Error)> callback){
  if(!snapshotActive_){refreshSnapshot(std::move(callback));return;}
  nextSnapshotCallbacks_.append(std::move(callback));snapshotPending_=true;
+}
+void UiSession::whenCurrent(std::function<void(Error)> work){
+ if(!snapshotActive_&&!snapshotPending_){work({});return;}
+ // A snapshot asked for but not sent yet (one is in flight, or a save is) is the next one requested.
+ if(snapshotPending_)nextSnapshotCallbacks_.append(std::move(work));else snapshotCallbacks_.append(std::move(work));
 }
 void UiSession::invalidate(){++generation_;refreshSnapshot();}
 void UiSession::saveAsync(const QJsonObject& document,const QString& expected,std::function<void(Result)> callback){
@@ -44,7 +52,7 @@ void UiSession::reloadAsync(std::function<void(Result)> callback){
 void UiSession::setShortcutRecording(bool active,QObject* receiver,std::function<void(Error)> reply){
  QPointer<QObject> guard(receiver);
  auto complete=[guard,reply=std::move(reply)](Error error){if(guard&&reply)reply(error);};
- if(!shortcutRecording_){complete({"shortcut_recording_unavailable","put.gd isn't connected. Reopen Settings from the running app.",{}});return;}
+ if(!shortcutRecording_){complete({"shortcut_recording_unavailable",putgd::strings::ui::ui_session::put_gd_isnt_connected_reopen(),{}});return;}
  shortcutRecording_(active,std::move(complete));
 }
 void UiSession::background(std::function<QJsonObject(Error&)> work,QObject* receiver,SessionClient::Reply reply){

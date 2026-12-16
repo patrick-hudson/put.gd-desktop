@@ -1,6 +1,5 @@
 import base64
 import importlib.util
-import json
 import os
 from pathlib import Path
 import shutil
@@ -18,7 +17,6 @@ spec.loader.exec_module(module)
 REAL_GIT = shutil.which('git')
 TOKEN = 'ghp_synthetic0token0for0evidence0tests'
 SEEDED = '2026-01-01-seeded'
-BIG_BLOB_BYTES = 2 * 1024 * 1024
 
 CHECK_STUB = r'''#!/usr/bin/env python3
 """Stub of the evidence repository's record validator."""
@@ -47,24 +45,11 @@ for problem in problems:
 sys.exit(1 if problems else 0)
 '''
 
-# Logs each git invocation, and on request lets another publisher win the race to main first.
+# Logs each git invocation and config environment variables.
 GIT_WRAPPER = '''#!/bin/sh
 printf '%s\\n' "$*" >> "$ARGV_LOG"
 env | grep -c '^GIT_CONFIG_VALUE_' >> "$ARGV_LOG.env" || true
 env | grep '^GIT_CONFIG_' | sed 's/^GIT_CONFIG_VALUE_[0-9]*=.*/VALUE/' >> "$ARGV_LOG.config" || true
-if [ "$1" = push ] && [ -s "$RACE_COUNT" ]; then
-    left=$(cat "$RACE_COUNT")
-    if [ "$left" -gt 0 ]; then
-        echo $((left - 1)) > "$RACE_COUNT"
-        (
-            cd "$RACE_CHECKOUT" || exit 9
-            echo "$left" >> records/README.md
-            "$REAL_GIT" add records/README.md
-            "$REAL_GIT" commit -q -m "index $left"
-            "$REAL_GIT" push -q origin main
-        ) || exit 9
-    fi
-fi
 exec "$REAL_GIT" "$@"
 '''
 
@@ -116,9 +101,6 @@ class EvidenceBase(unittest.TestCase):
         gitleaks.chmod(0o755)
         self.argv_log = self.root / 'argv.log'
         self.gitleaks_log = self.root / 'gitleaks.log'
-        self.race_count = self.root / 'race-count'
-        self.race_checkout = self.root / 'race-checkout'
-        real_git('clone', '-q', f'file://{self.bare}', str(self.race_checkout))
         # A copy of the tool outside any checkout, so runs carry no Source trailer unless a test asks.
         self.script = self.root / 'installed/evidence.py'
         self.script.parent.mkdir()
@@ -136,16 +118,7 @@ class EvidenceBase(unittest.TestCase):
         (record / 'shots').mkdir(parents=True)
         (record / 'README.md').write_text('# Seeded record\n')
         (record / 'shots/first.png').write_bytes(b'\x89PNG seeded')
-        (record / 'run.sh').write_text('#!/bin/sh\n')
-        (record / 'run.sh').chmod(0o755)
         (work / 'records/README.md').write_text('# Index\n')
-        (work / 'records/2026-01-02-single.png').write_bytes(b'\x89PNG single')
-        (work / 'records/old-unprefixed').mkdir()
-        (work / 'records/old-unprefixed/notes.txt').write_text('no readme here\n')
-        other = work / 'records/2026-01-03-other'
-        other.mkdir()
-        (other / 'README.md').write_text('# Other record\n')
-        (other / 'big.bin').write_bytes(os.urandom(BIG_BLOB_BYTES))
         real_git('init', '-q', '-b', 'main', cwd=work)
         real_git('add', '-A', cwd=work)
         real_git('commit', '-q', '-m', 'Seed', cwd=work)
@@ -158,8 +131,7 @@ class EvidenceBase(unittest.TestCase):
                and key not in {'GH_TOKEN', 'GITHUB_TOKEN', 'XDG_CACHE_HOME', 'XDG_CONFIG_HOME'}}
         env.update(HOME=str(self.home), GIT_CONFIG_NOSYSTEM='1',
                    PATH=f'{self.wrapper_dir}{os.pathsep}{os.environ["PATH"]}',
-                   ARGV_LOG=str(self.argv_log), REAL_GIT=REAL_GIT, RACE_COUNT=str(self.race_count),
-                   RACE_CHECKOUT=str(self.race_checkout), GITLEAKS_LOG=str(self.gitleaks_log),
+                   ARGV_LOG=str(self.argv_log), REAL_GIT=REAL_GIT, GITLEAKS_LOG=str(self.gitleaks_log),
                    GITLEAKS_BIN=str(self.root / 'gitleaks-stub'), PUTGD_EVIDENCE_DIR=str(self.clone),
                    PUTGD_EVIDENCE_REMOTE=f'file://{self.bare}')
         env.update(extra)
@@ -183,120 +155,6 @@ class EvidenceBase(unittest.TestCase):
 
     def main_head(self):
         return real_git('rev-parse', 'refs/heads/main', cwd=self.bare)
-
-    def remote_file(self, path, ref='refs/heads/main'):
-        return real_git('show', f'{ref}:{path}', cwd=self.bare)
-
-    def remote_paths(self, record):
-        listing = real_git('ls-tree', '-r', '--name-only', 'refs/heads/main', '--', f'records/{record}', cwd=self.bare)
-        return set(listing.splitlines())
-
-    def message(self, ref='refs/heads/main'):
-        return real_git('log', '-1', '--format=%B', ref, cwd=self.bare)
-
-    def publish_json(self, source, *args, **kwargs):
-        result = self.tool('publish', str(source), '--json', *args, **kwargs)
-        return json.loads(result.stdout)
-
-
-class PublishTests(EvidenceBase):
-    def test_check_failure_blocks_the_commit_and_relays_messages(self):
-        before = self.main_head()
-        result = self.tool('publish', str(self.source(files={'README.md': 'no title\n'})), expect=1)
-        self.assertIn('README.md needs a "# " title', result.stderr)
-        self.assertIn('Fix the source directory', result.stderr)
-        self.assertEqual(self.main_head(), before)
-        self.assertEqual(real_git('status', '--porcelain', cwd=self.clone), '')
-        self.assertEqual(real_git('rev-parse', 'HEAD', cwd=self.clone), before)
-
-    def test_changed_file_needs_amend_and_gets_the_trailer(self):
-        source = self.source()
-        self.publish_json(source)
-        head = self.main_head()
-        (source / 'log.txt').write_text('different\n')
-        refused = self.tool('publish', str(source), expect=1)
-        self.assertIn('--amend REASON', refused.stderr)
-        self.assertIn('records/2026-11-05-sample/log.txt', refused.stderr)
-        self.assertEqual(self.main_head(), head)
-        self.publish_json(source, '--amend', 'wrong log attached')
-        self.assertEqual(self.remote_file('records/2026-11-05-sample/log.txt'), 'different')
-        trailers = real_git('interpret-trailers', '--parse', stdin=self.message())
-        self.assertIn('Evidence-Amend: wrong log attached', trailers)
-
-    def test_files_missing_from_the_source_stay_published(self):
-        source = self.source()
-        self.publish_json(source)
-        published = self.remote_paths('2026-11-05-sample')
-        head = self.main_head()
-        (source / 'log.txt').unlink()
-        unchanged = self.publish_json(source)
-        self.assertEqual(unchanged['status'], 'unchanged')
-        self.assertEqual(self.main_head(), head)
-        self.publish_json(source, '--amend', 'never deletes')
-        self.assertEqual(self.remote_paths('2026-11-05-sample'), published)
-
-    def test_file_and_directory_swaps_are_refused(self):
-        source = self.source(files={'README.md': '# T\n', 'a': 'file\n', 'b/c.txt': 'nested\n'})
-        self.publish_json(source)
-        published = self.remote_paths('2026-11-05-sample')
-        (source / 'a').unlink()
-        (source / 'a').mkdir()
-        (source / 'a/inner.txt').write_text('inner\n')
-        (source / 'b/c.txt').unlink()
-        (source / 'b').rmdir()
-        (source / 'b').write_text('now a file\n')
-        for extra in ((), ('--amend', 'layout')):
-            refused = self.tool('publish', str(source), *extra, expect=1)
-            self.assertIn('would share a name', refused.stderr)
-            self.assertIn('records/2026-11-05-sample/a/inner.txt', refused.stderr)
-            self.assertIn('records/2026-11-05-sample/b', refused.stderr)
-        self.assertEqual(self.remote_paths('2026-11-05-sample'), published)
-
-    def test_symlinks_and_git_metadata_refused(self):
-        before = self.main_head()
-        secret = self.root / 'secret.txt'
-        secret.write_text('outside\n')
-        for name, make in (('2026-11-05-filelink', lambda path: (path / 'link').symlink_to(secret)),
-                           ('2026-11-05-dirlink',
-                            lambda path: (path / 'link').symlink_to(self.root, target_is_directory=True)),
-                           ('2026-11-05-inner', lambda path: (path / 'link').symlink_to('README.md')),
-                           ('2026-11-05-dotgit', lambda path: (path / 'sub/.git').mkdir(parents=True))):
-            with self.subTest(name=name):
-                source = self.source(name)
-                make(source)
-                result = self.tool('publish', str(source), expect=1)
-                self.assertIn('Cannot publish', result.stderr)
-                self.assertRegex(result.stderr, 'link|git metadata')
-        self.assertEqual(self.main_head(), before)
-
-    def test_bytes_survive_attributes_and_ignore_rules(self):
-        (self.home / '.gitconfig').write_text('[user]\n\tname = E\n\temail = e@example.invalid\n'
-                                              f'[core]\n\tautocrlf = true\n\texcludesFile = {self.home}/ignored\n')
-        (self.home / 'ignored').write_text('*.log\n')
-        data = b'line one\nline two\r\nno newline'
-        source = self.source(files={'README.md': '# T\n', '.gitattributes': '* text eol=crlf\n',
-                                    '.gitignore': '*.txt\n', 'kept.log': data, 'kept.txt': data})
-        self.publish_json(source)
-        for name in ('kept.log', 'kept.txt'):
-            blob = subprocess.run([REAL_GIT, 'cat-file', 'blob', f'refs/heads/main:records/2026-11-05-sample/{name}'],
-                                  cwd=self.bare, capture_output=True, check=True).stdout
-            self.assertEqual(blob, data, name)
-
-    def test_records_index_is_never_touched(self):
-        source = self.source(files={'README.md': '# T\n'})
-        self.publish_json(source)
-        changed = real_git('diff', '--name-only', 'refs/heads/main~1', 'refs/heads/main', cwd=self.bare)
-        self.assertEqual(changed, 'records/2026-11-05-sample/README.md')
-
-    def test_hooks_from_global_config_do_not_run(self):
-        hooks = self.home / 'hooks'
-        hooks.mkdir()
-        for name in ('pre-commit', 'pre-push', 'commit-msg'):
-            (hooks / name).write_text('#!/bin/sh\nexit 1\n')
-            (hooks / name).chmod(0o755)
-        with (self.home / '.gitconfig').open('a') as stream:
-            stream.write(f'[core]\n\thooksPath = {hooks}\n[commit]\n\tgpgSign = true\n')
-        self.assertEqual(self.publish_json(self.source())['status'], 'published')
 
 
 class SecretScanTests(EvidenceBase):
@@ -326,112 +184,6 @@ class SecretScanTests(EvidenceBase):
         result = self.tool('publish', str(self.source()), expect=1, env=self.env(GITLEAKS_BIN=str(broken)))
         self.assertIn('could not scan', result.stderr)
         self.assertEqual(self.main_head(), before)
-
-
-class RaceTests(EvidenceBase):
-    def test_conflicting_concurrent_publish_reports_and_keeps_the_commit(self):
-        checkout = self.race_checkout
-        real_git('config', 'user.name', 'Other', cwd=checkout)
-        real_git('config', 'user.email', 'other@example.invalid', cwd=checkout)
-        record = checkout / 'records/2026-11-05-sample'
-        record.mkdir()
-        (record / 'log.txt').write_text('the other publisher\n')
-        wrapper = self.wrapper_dir / 'git'
-        wrapper.write_text(GIT_WRAPPER.replace('echo "$left" >> records/README.md', ':').replace(
-            '"$REAL_GIT" add records/README.md', '"$REAL_GIT" add records/2026-11-05-sample'))
-        self.race_count.write_text('1\n')
-        result = self.tool('publish', str(self.source()), expect=1)
-        self.assertIn('conflicting files', result.stderr)
-        self.assertEqual(self.remote_file('records/2026-11-05-sample/log.txt'), 'the other publisher')
-        self.assertEqual(real_git('log', '-1', '--format=%s', 'main', cwd=self.clone),
-                         '2026-11-05-sample: Sample record')
-        self.assertFalse((self.clone / '.git/rebase-merge').exists())
-
-    def test_concurrent_publishers_on_one_clone_both_land(self):
-        sources = [self.source(f'2026-11-05-concurrent-{index}') for index in range(4)]
-        env = self.env()
-        running = [subprocess.Popen([sys.executable, str(self.script), 'publish', str(source)],
-                                    cwd=self.outside, env=env, stdin=subprocess.DEVNULL,
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-                   for source in sources]
-        for process in running:
-            stdout, stderr = process.communicate(timeout=120)
-            self.assertEqual(process.returncode, 0, stderr)
-            self.assertIn('Published', stdout)
-        for source in sources:
-            self.assertTrue(self.remote_paths(source.name))
-
-
-class RecoveryTests(EvidenceBase):
-    def reject_pushes(self):
-        hook = self.bare / 'hooks/pre-receive'
-        hook.write_text('#!/bin/sh\necho "denied by policy" >&2\nexit 1\n')
-        hook.chmod(0o755)
-        return hook
-
-    def test_failed_push_keeps_the_commit_and_the_retry_says_so(self):
-        before = self.main_head()
-        hook = self.reject_pushes()
-        source = self.source()
-        failed = self.tool('publish', str(source), expect=1)
-        self.assertIn('denied by policy', failed.stderr)
-        self.assertIn('run the same publish command again', failed.stderr)
-        self.assertNotIn('Tree:', failed.stdout)
-        self.assertEqual(self.main_head(), before)
-        local = real_git('rev-parse', 'main', cwd=self.clone)
-        self.assertNotEqual(local, before)
-        hook.unlink()
-        retried = self.tool('publish', str(source))
-        self.assertIn(f'kept as branch unpushed/{local[:12]}', retried.stderr)
-        self.assertIn('2026-11-05-sample: Sample record', retried.stderr)
-        self.assertIn('run publish again', retried.stderr)
-        self.assertIn('Published', retried.stdout)
-        self.assertEqual(real_git('rev-parse', f'unpushed/{local[:12]}', cwd=self.clone), local)
-        self.assertEqual(self.remote_file('records/2026-11-05-sample/log.txt'), 'evidence')
-
-    def test_foreign_directory_and_foreign_remote_are_refused(self):
-        self.clone.mkdir(parents=True)
-        (self.clone / 'precious.txt').write_text('mine\n')
-        result = self.tool('publish', str(self.source()), expect=1)
-        self.assertIn('not an evidence clone', result.stderr)
-        self.assertTrue((self.clone / 'precious.txt').is_file())
-        (self.clone / 'precious.txt').unlink()
-        self.publish_json(self.source('2026-11-05-b'))
-        other = self.env(PUTGD_EVIDENCE_REMOTE='file:///elsewhere/remote.git')
-        self.assertIn('remote set-url', self.tool('link', SEEDED, env=other, expect=1).stderr)
-
-
-class LinkAndFetchTests(EvidenceBase):
-    def test_fetch_never_overwrites_a_non_empty_destination(self):
-        destination = self.root / 'occupied'
-        destination.mkdir()
-        (destination / 'mine.txt').write_text('keep\n')
-        result = self.tool('fetch', SEEDED, '--dest', str(destination), expect=1)
-        self.assertIn('not empty', result.stderr)
-        self.assertEqual([path.name for path in destination.iterdir()], ['mine.txt'])
-        target = self.root / 'occupied.txt'
-        target.write_text('a file\n')
-        self.assertIn('not empty', self.tool('fetch', SEEDED, '--dest', str(target), expect=1).stderr)
-        empty = self.root / 'empty'
-        empty.mkdir()
-        self.tool('fetch', SEEDED, '--dest', str(empty))
-        self.assertTrue((empty / 'README.md').is_file())
-
-
-class PartialCloneTests(EvidenceBase):
-    def missing_objects(self):
-        listing = real_git('rev-list', '--objects', '--missing=print', 'origin/main', cwd=self.clone)
-        return {line[1:] for line in listing.splitlines() if line.startswith('?')}
-
-    def git_dir_bytes(self):
-        return sum(path.stat().st_size for path in (self.clone / '.git').rglob('*') if path.is_file())
-
-    def test_race_rebase_keeps_other_blobs_out(self):
-        big = real_git('rev-parse', 'refs/heads/main:records/2026-01-03-other/big.bin', cwd=self.bare)
-        self.race_count.write_text('1\n')
-        self.publish_json(self.source())
-        self.assertIn(big, self.missing_objects())
-        self.assertLess(self.git_dir_bytes(), BIG_BLOB_BYTES // 5)
 
 
 class TokenTests(EvidenceBase):

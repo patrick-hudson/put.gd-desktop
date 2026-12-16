@@ -7,6 +7,9 @@ namespace putgd {
 struct HistoryQuery {
  int limit=50,offset=0;
  QString search,category,mime,profileId,uploadStatus,localStatus,remoteStatus,from,to;
+ // Keyset cursor: only records after this one (its created and id) in list order. A scan that pages with it
+ // can't skip a record when another request removes one it already passed, as OFFSET can.
+ QString afterCreated,afterId;
 };
 struct HistoryPage { QJsonArray records; qint64 total=0; Error error; QJsonObject toJson() const; };
 // The error log (#1753): user-facing errors, newest first. resolved -1 is either.
@@ -29,7 +32,12 @@ public:
  Error removeTextOperation(const QString& id);
  Operation operation(const QString&,Error* = nullptr) const;
  QList<Operation> recover(Error* = nullptr);
+ // #2436: forgets the key of any record (saved before put.gd checked links, or by an older writer) that pairs an
+ // encrypted link's key with an address that isn't safe, as every write does. The resident runs it once at startup.
+ Error forgetUnsafeKeys();
  Error indexPublications(const ProviderRegistry&);
+ QStringList previewIds(const QString& after,Error&,bool imagesOnly=false) const;
+ Error attachPreview(const QString& id,const QString& path);
  HistoryPage list(const HistoryQuery&) const;
  // History's counts: per-category totals of every stored file (all, images,
  // videos, text+other, failed; failed counts failed and unknown-outcome uploads),
@@ -106,6 +114,7 @@ private:
  // data folder (#56) reads them under the folder it is in now.
  void relocate(Operation&) const;
  QJsonObject relocate(QJsonObject record) const;
+ QJsonObject relocatePage(QJsonObject page,const QString& operationId) const;
  QString root_;
  QString connection_;
  QSqlDatabase db_;

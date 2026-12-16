@@ -3,17 +3,19 @@
 #include "PublicUrl.h"
 #include "IpAddress.h"
 #include <condition_variable>
+#include <future>
 #include <mutex>
 #include <vector>
+#include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
 constexpr bool s3SafeDeleteTransport = PUTGD_SDK_CURL_TRANSPORT;
 QString objectKey(const Destination& destination, const QString& candidate) {
     return s3ObjectKey(destination.settings, candidate);
 }
-Error accessError() { return {"credential_setup_required", "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them again in Destinations if they were for this session only.", {}}; }
-Error cancelled() { return {"cancelled", "Cancelled. Requests already sent to S3 may still have taken effect.", {}}; }
-Error busy() { return {"provider_busy", "Too many S3 requests are already waiting. Wait for current uploads to finish and try again.", {}}; }
+Error accessError() { return {"credential_setup_required", putgd::strings::storage::s3_provider::credentials_destination_are_locked_missing(), {}}; }
+Error cancelled() { return {"cancelled", putgd::strings::storage::s3::cancelled_requests_already_sent_to(), {}}; }
+Error busy() { return {"provider_busy", putgd::strings::storage::s3_provider::too_many_s3_requests_are(), {}}; }
 bool stopped(const std::shared_ptr<std::atomic_bool>& token) { return token && token->load(); }
 // Callback exceptions must neither redeliver a reply nor strand queue admission.
 template<class... Args> std::function<void(Args...)> once(std::function<void(Args...)> callback) {
@@ -23,7 +25,7 @@ template<class... Args> std::function<void(Args...)> once(std::function<void(Arg
     };
 }
 Error unexpected() {
-    return {"s3_transport_unknown", "The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again.", {}};
+    return {"s3_transport_unknown", putgd::strings::storage::s3::the_s3_helper_exited_unexpectedly_4(), {}};
 }
 
 }
@@ -44,6 +46,8 @@ struct S3Provider::State {
     std::mutex mutex;
     std::condition_variable drained;
     int queued = 0;
+    int sessions = 0;           // Operations holding openSession(); guarded by mutex.
+    int cleanups = 0;           // Kept workers being shut down; not requests, so not admission.
     bool closing = false;
     State(CredentialStore& store, S3UploadPolicy uploads, int laneLimit) : credentials(store), policy(uploads), maximumLanes(laneLimit) {
         lanes.push_back(std::make_unique<Lane>());
@@ -53,32 +57,58 @@ struct S3Provider::State {
         {
             std::unique_lock lock(mutex);
             closing = true;
-            drained.wait(lock, [this] { return queued == 0; });
+            drained.wait(lock, [this] { return queued == 0 && cleanups == 0; });
         }
         // Destroy clients and the last SDK owner on the same worker that made them.
         for (const auto& lane : lanes)
             if (lane->driver) lane->module->destroyDriver(lane->driver);
     }
-    void complete(Lane& lane, bool releaseIdleDriver = true) {
-        bool release = false;
-        {
-            std::lock_guard lock(mutex);
-            release = releaseIdleDriver && lane.queued == 1 && lane.driver;
-        }
-        if (release) {
+    // `cleanup`: the job closeSession() posted, counted apart from requests.
+    void complete(Lane& lane, bool releaseIdleDriver = true, bool cleanup = false) {
+        // Whether to release and the step to an idle lane happen under one lock, so a session that
+        // ends meanwhile either sees this job still queued (and this check then releases) or sees
+        // the lane idle (and posts its own release).
+        std::unique_lock lock(mutex);
+        if (releaseIdleDriver && lane.queued == 1 && lane.driver && sessions == 0) {
+            lock.unlock();
             // Keep this job counted until SDK shutdown finishes on its owner.
             // New admissions need not wait: their work is FIFO-queued behind
             // this cleanup and cannot access the driver until it returns.
             lane.module->destroyDriver(lane.driver);
             lane.driver = nullptr;
-            std::lock_guard lock(mutex);
+            lock.lock();
             lane.retained = false;
         }
-        std::lock_guard lock(mutex);
         --lane.queued;
-        --queued;
+        if (cleanup) --cleanups;
+        else --queued;
         queuedSnapshot.store(queued);
         drained.notify_all();
+    }
+    // The last session gone: each idle lane's kept worker is shut down on its own module worker.
+    void closeSession() {
+        // The caller (an operation ending, or Quit draining it) waits until those workers have exited,
+        // so none outlives the operation that kept it. Each release is queued on its lane while the
+        // admission lock is held, so no request admitted afterwards can run on the lane ahead of it.
+        std::vector<std::future<void>> exited;
+        std::vector<Lane*> unposted;
+        {
+            std::lock_guard lock(mutex);
+            if (--sessions > 0) return;
+            for (const auto& lane : lanes)
+                if (lane->queued == 0 && lane->driver) {
+                    ++lane->queued;
+                    ++cleanups;
+                    auto done = std::make_shared<std::promise<void>>();
+                    exited.push_back(done->get_future());
+                    auto* held = lane.get();
+                    try { held->module->post([this, held, done] { complete(*held, true, true); done->set_value(); }); }
+                    catch (...) { unposted.push_back(held); exited.pop_back(); }
+                }
+        }
+        // A release that couldn't be queued only gives its reservation back (complete() takes the lock).
+        for (auto* lane : unposted) complete(*lane, false, true);
+        for (auto& worker : exited) worker.wait();
     }
     // An idle lane first, then a new lane up to the limit, then the shortest queue.
     Lane& select() {
@@ -106,7 +136,7 @@ struct S3Provider::State {
             try { lane = &select(); }
             catch (...) {
                 lock.unlock();
-                fail({"s3_module_unavailable", "Couldn't start S3 support. Try again, or reinstall put.gd if it keeps failing.", {}});
+                fail({"s3_module_unavailable", putgd::strings::storage::s3_provider::couldnt_start_s3_support_again(), {}});
                 return;
             }
             ++lane->queued;
@@ -125,8 +155,12 @@ struct S3Provider::State {
                             [this](const QString& profile, const QJsonObject& reference) {
                                 return credentials.cached(profile, reference);
                             }, [&owner](const Destination& value) { return owner.readiness(value); }, error, cancellation);
-                        { std::lock_guard lock(mutex); lane->retained = lane->driver != nullptr; }
-                        if (lane->driver) work(*lane->driver);
+                        bool keep = false;
+                        { std::lock_guard lock(mutex); lane->retained = lane->driver != nullptr; keep = sessions > 0; }
+                        if (lane->driver) {
+                            lane->driver->keepWorker(keep);
+                            work(*lane->driver);
+                        }
                         else fail(error);
                     }
                 } catch (...) {
@@ -142,10 +176,18 @@ struct S3Provider::State {
             // Rare allocation failures may retain an idle driver until the next
             // accepted job or provider destruction, without losing admission.
             complete(*lane, false);
-            fail({"s3_module_unavailable", "Couldn't start S3 support. Try again, or reinstall put.gd if it keeps failing.", {}});
+            fail({"s3_module_unavailable", putgd::strings::storage::s3_provider::couldnt_start_s3_support_again(), {}});
         }
     }
 };
+std::shared_ptr<void> S3Provider::openSession(const Destination&) {
+    {
+        std::lock_guard lock(state_->mutex);
+        ++state_->sessions;
+    }
+    auto* state = state_.get();
+    return std::shared_ptr<void>(new char(0), [state](void* handle) { delete static_cast<char*>(handle); state->closeSession(); });
+}
 int S3Provider::maximumLanes() {
 #if defined(Q_OS_LINUX)
     return 32;
@@ -177,12 +219,13 @@ QJsonObject S3Provider::diagnostics() const {
 ProviderCapabilities S3Provider::capabilities(const Destination& destination) const {
     const auto prefix = s3StoredKey(destination.settings["objectPrefix"].toString()).toUtf8().size();
     ProviderCapabilities result{true, true, s3SafeDeleteTransport, true, true, s3SafeDeleteTransport, true, int(qMax(1, 1024 - prefix - (prefix ? 1 : 0))),
-            "Deletes only the uploaded object or version if it hasn't changed. Browser or CDN caches may keep serving it."};
+            putgd::strings::storage::s3_provider::deletes_only_the_uploaded_object()};
     // Larger files upload in parts; S3 itself stores objects of at most 5 TiB.
     result.maximumObjectBytes = s3MaximumObjectBytes;
     result.settlesUploads = true;
     // A presigned link signs one object, so an encrypted page can't fetch its data file beside it.
     result.encryptUnavailable.clear();
+    result.pageUnavailable.clear();
     result.encryptSplit = destination.settings["linkMode"].toString() != QLatin1String("presigned");
     return result;
 }
@@ -196,7 +239,7 @@ namespace {
 // before then still runs.
 Error settingsError(const QJsonObject& settings, bool current) {
     const QStringList fields{"bucket", "region", "endpoint", "objectPrefix", "storageClass", "aclMode", "publicUrlBase", "addressing", "connectTimeoutMs", "requestTimeoutMs", "lowSpeedBytesPerSecond", "lowSpeedTimeSeconds"};
-    auto bad = [] { return Error{"s3_settings_invalid", "Invalid S3 settings. Check Bucket, Endpoint, Addressing, Upload access request, Storage class, and Advanced connection settings.", {}}; };
+    auto bad = [] { return Error{"s3_settings_invalid", putgd::strings::storage::s3_provider::invalid_s3_settings_check_bucket(), {}}; };
     auto base = settings; base.remove("linkMode"); base.remove("linkValidityDays");
     if (base.keys().size() != fields.size()) return bad();
     if (settings.contains("linkMode") && !QStringList{"public", "presigned"}.contains(settings["linkMode"].toString())) return bad();
@@ -328,7 +371,7 @@ void S3Provider::testDestination(const Destination& destination, DurableCheckpoi
 namespace putgd {
 void S3Provider::refreshLink(const StorageReceipt& receipt, std::function<void(StatResult)> reply) {refreshLinkForCopy(receipt,{},std::move(reply));}
 void S3Provider::refreshLinkForCopy(const StorageReceipt& receipt, std::shared_ptr<std::atomic_bool> kill, std::function<void(StatResult)> reply) {
-    if(receipt.destination.settings["linkMode"]!="presigned") {reply({"unknown",receipt,{"link_refresh_unsupported","This link does not expire",{}}});return;}
+    if(receipt.destination.settings["linkMode"]!="presigned") {reply({"unknown",receipt,{"link_refresh_unsupported",putgd::strings::storage::common::link_does_not_expire(),{}}});return;}
     reply=once(std::move(reply));
     state_->run(*this,receipt.destination,kill,[receipt,kill,reply](S3Driver& driver){driver.refreshLinkForCopy(receipt,kill,reply);},
         [reply](Error e){reply({"unknown",{},e});});

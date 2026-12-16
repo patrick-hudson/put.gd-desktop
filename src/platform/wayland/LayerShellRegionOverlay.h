@@ -6,6 +6,7 @@
 #include <QSet>
 #include <thread>
 #include <functional>
+#include "putgd/strings/platform.h"
 class QWindow;
 class QScreen;
 struct wl_callback;
@@ -32,11 +33,12 @@ public:
  // the backdrop; otherwise the layer surfaces are transparent over the live desktop.
  explicit LayerShellRegionOverlay(QList<CaptureFrame>,QObject* parent=nullptr,bool recording=false,QString outcome={},bool frozen=false);
  ~LayerShellRegionOverlay() override;
- void start();void cancel(Error={"cancelled","Region selection cancelled",{}});
+ void start();void cancel(Error={"cancelled",putgd::strings::platform::layer_shell_region_overlay::region_selection_cancelled(),{}});
  // The first font metrics populate Qt's whole font database. This does it on a
  // worker; until it ends, surfaces map and draw the outline without the hint and
  // size pills, which follow. Call once after QApplication; join before it ends.
- [[nodiscard]] static std::thread preloadFonts();
+ // fontconfig: a warmFontconfig() worker, joined first on the new worker.
+ [[nodiscard]] static std::thread preloadFonts(std::thread fontconfig={});
  // Completes the selection with a logical rectangle, as a drag would (agent control).
  void select(const QRectF& logical);
  // A drag seen before these surfaces took input (kind: press, move or release; layout coordinates).

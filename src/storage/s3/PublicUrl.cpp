@@ -1,6 +1,7 @@
 #include "PublicUrl.h"
 #include <QRegularExpression>
 #include <QUrl>
+#include "putgd/strings/storage.h"
 namespace putgd {
 bool s3VirtualAddressing(const QJsonObject& settings) {
     const auto mode = settings["addressing"].toString();
@@ -54,18 +55,18 @@ QString publicObjectUrl(const QJsonObject& settings, const QString& key) {
     return s3LegacyPublicObjectUrl(settings, s3StoredKey(key));
 }
 QString s3RegionProblem(const QString& region) {
-    if (region.isEmpty()) return QStringLiteral("Enter the bucket's region, such as us-east-1. For Cloudflare R2, enter auto.");
+    if (region.isEmpty()) return putgd::strings::storage::public_url::enter_the_buckets_region_such();
     // Aws::Utils::IsValidDnsLabel: 1-63 ASCII letters, digits and hyphens,
     // starting and ending with a letter or digit.
     const auto alnum = [](QChar c) { return c.unicode() < 128 && c.isLetterOrNumber(); };
     bool valid = region.size() <= 63 && alnum(region.front()) && alnum(region.back());
     for (const auto c : region) valid = valid && (alnum(c) || c == '-');
-    if (!valid) return QStringLiteral("Region must be a region code such as us-east-1 (letters, digits, and hyphens, with no spaces). For Cloudflare R2, enter auto, not the location shown in the Cloudflare dashboard.");
+    if (!valid) return putgd::strings::storage::public_url::region_must_be_a_region();
     // The SDK reads "fips-" and "-fips" as a request for AWS FIPS endpoints, which it refuses
     // next to the endpoint put.gd always sets.
     // Case-sensitive, as the SDK checks it: "FIPS-lab" is an ordinary label to it.
     if (region.startsWith(QLatin1String("fips-")) || region.endsWith(QLatin1String("-fips")))
-        return QStringLiteral("Region takes the plain region code, such as us-east-1, without fips. For FIPS, enter the FIPS endpoint in Endpoint, such as https://s3-fips.us-east-1.amazonaws.com.");
+        return putgd::strings::storage::public_url::region_takes_the_plain_region();
     return {};
 }
 QString s3RegionProblem(const QString& region, const QString& endpoint) {
@@ -73,7 +74,7 @@ QString s3RegionProblem(const QString& region, const QString& endpoint) {
     // The SDK reads aws-global as AWS's global endpoint and retries a refused request in the region
     // the answer names; no other service is AWS, so it never gets that Region (#1699).
     if (region == QLatin1String("aws-global") && !s3AmazonEndpoint(endpoint))
-        return QStringLiteral("aws-global is only for Amazon S3. Enter the region this service gives for the bucket, such as us-east-1.");
+        return putgd::strings::storage::public_url::aws_global_is_only_amazon();
     return {};
 }
 bool s3CloudflareR2Endpoint(const QString& endpoint) {
@@ -90,13 +91,13 @@ QString s3EndpointProblem(const QString& endpoint, bool quoteTyped) {
     const auto path = url.path(QUrl::FullyEncoded);
     if (path.isEmpty() || path == QLatin1String("/")) return {};
     if (!quoteTyped)
-        return QStringLiteral("Endpoint takes only the service address. Remove the path after the hostname, put the bucket name in Bucket, and put any subfolder in Folder in bucket.");
+        return putgd::strings::storage::public_url::endpoint_takes_only_the_service();
     // The text after the host, exactly as the field shows it.
     const auto authority = endpoint.indexOf(QLatin1String("://"));
     const auto start = authority < 0 ? -1 : endpoint.indexOf('/', authority + 3);
     auto typed = start < 0 ? path : endpoint.mid(start);
     // Only the path: a pasted presigned URL's query or a fragment isn't repeated on screen.
     if (const auto end = typed.indexOf(QRegularExpression(QStringLiteral("[?#]"))); end >= 0) typed.truncate(end);
-    return QStringLiteral("Endpoint takes only the service address. Remove \"%1\" from the end of Endpoint, put the bucket name in Bucket, and put any subfolder in Folder in bucket.").arg(typed);
+    return putgd::strings::storage::public_url::endpoint_takes_only_the_service_2(typed);
 }
 }

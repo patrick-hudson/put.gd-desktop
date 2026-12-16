@@ -6,6 +6,7 @@
 #include "ipc/StdioDevice.h"
 #include "ui/Theme.h"
 #include "ui/CountdownPill.h"
+#include "ui/FontconfigWarmup.h"
 #include "platform/CountdownProcess.h"
 #include "core/Settings.h"
 #include "core/BuildInfo.h"
@@ -67,6 +68,10 @@ int main(int argc,char** argv) {
   qunsetenv("QT_QPA_PLATFORMTHEME");
   qunsetenv("QT_STYLE_OVERRIDE");
  }
+ // Fontconfig loads beside Qt's start-up, after the last change to the
+ // environment it reads; the pill font's preload below waits for it.
+ std::thread fontconfig=countdownMode?std::thread{}:putgd::warmFontconfig();
+ const auto joinFontconfig=qScopeGuard([&]{if(fontconfig.joinable())fontconfig.join();});
  int applicationArguments=countdownMode?1:argc;
  QApplication app(applicationArguments,argv); app.setQuitOnLastWindowClosed(false);
  if(plasmaFont) QGuiApplication::setFont(putgd::kdeDesktopFont(putgd::kdeGlobalsPaths()));
@@ -97,7 +102,7 @@ int main(int argc,char** argv) {
  }
  // Load the pill font while this process waits for its bootstrap; a surface does
  // not wait for it to map.
- std::thread fonts=putgd::LayerShellRegionOverlay::preloadFonts();
+ std::thread fonts=putgd::LayerShellRegionOverlay::preloadFonts(std::move(fontconfig));
  const auto joinFonts=qScopeGuard([&]{fonts.join();});
  app.setDesktopFileName("putgd-region");
  QCoreApplication::setOrganizationName("putgd"); QCoreApplication::setApplicationName("putgd-region");

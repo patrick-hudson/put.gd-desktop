@@ -122,16 +122,18 @@ still test each format, and the AppImage profile does not replace them.
 
 ## Hyprland (Omarchy) VM row
 
-Hyprland is accepted on Omarchy 4.5 in a VM only (no physical Hyprland machine);
-it is not a release gate. The nightly desktop check runs it with the AppImage. Both packages run on fresh overlays of
-`omarchy-hyprland-20261108`, profile `omarchy-hyprland`, with real keyboard and
-tablet input through QEMU ([Hyprland adapter](../desktops/hyprland.md),
+Hyprland was accepted on Omarchy 4.5 (`omarchy-hyprland-20261108`) in a VM only
+(no physical Hyprland machine); it is not a release gate. The nightly desktop
+check runs it with the AppImage on fresh overlays of the current golden
+`omarchy-hyprland-20261206` (Omarchy `4.6.0-1`, Hyprland `0.57.2-12`, OpenSSL
+`4.1.1-1`, Folio `0.8.4-1`, baked probe tools), profile `omarchy-hyprland`, with
+real keyboard and tablet input through QEMU ([Hyprland adapter](../desktops/hyprland.md),
 [Omarchy VM](../lab/omarchy-vm.md)).
 
 | Package | Golden | Must show |
 | --- | --- | --- |
-| AppImage (no Arch package installed) | `omarchy-hyprland-20261108` | Everything below, with Nautilus through the entry under **Scripts**; the AppImage has no Nautilus plugin |
-| Arch package (`pacman -U` after `pacman -Sy`) | same | Everything below, with the Nautilus plugin, which refuses while an AppImage resident runs; its dependencies pull the GStreamer plugins Omarchy lacks. With OpenSSL 3.6 (Omarchy 4.5, 2026-11-18) the package's `putgd-cli` and S3 and R2 libraries do not load, so this row waits for Omarchy to ship OpenSSL 4; the install script installs the AppImage there |
+| AppImage (no Arch package installed) | `omarchy-hyprland-20261206` (accepted on `omarchy-hyprland-20261108`) | Everything below; Folio (`0.8.4-1`) per-user plugin integration is implemented (`$XDG_DATA_HOME/folio/plugins/putgd/`, top-level right-click menu), full Omarchy 4.6 graphical re-acceptance pending (Nautilus was accepted on Omarchy 4.5 / `omarchy-hyprland-20261108` through **Scripts**) |
+| Arch package (`pacman -U` after `pacman -Sy`) | same | Everything below; Folio (`0.8.4-1`) packaged plugin integration is implemented (`/usr/share/folio/plugins/putgd/manifest.json`, top-level right-click menu, refusing while an AppImage resident runs), full Omarchy 4.6 graphical re-acceptance pending (the packaged Nautilus plugin was accepted on Omarchy 4.5 / `omarchy-hyprland-20261108`). `omarchy-hyprland-20261206` ships OpenSSL `4.1.1-1` (`libcrypto.so.4`), unblocking Arch-package re-verification after [#1525](https://github.com/patrick-hudson/put.gd-desktop/issues/1525) |
 
 - A drag that starts right after the region hotkey (from about 0.1 s) selects
   exactly what was dragged, on one and on two settled outputs. Just after an
@@ -155,12 +157,14 @@ tablet input through QEMU ([Hyprland adapter](../desktops/hyprland.md),
 - An output rotated and set back captures at the new geometry with the same
   resident.
 - A real upload to an isolated `acceptance/` prefix (credentials lent through
-  `tools/lab/provision_live_credentials.py`), from a hotkey and from Nautilus,
-  each link opened from put.gd in Chromium; then the objects, history,
-  profile and keychain entries are removed.
+  `tools/lab/provision_live_credentials.py`), from a hotkey and from the file
+  manager (Nautilus on Omarchy 4.5 / `omarchy-hyprland-20261108`; Folio on
+  Omarchy 4.6, live re-acceptance pending), each link opened from put.gd in
+  Chromium; then the objects, history, profile and keychain entries are removed.
 - Tray menu with one action run from it, notifications (a failure notice does
-  not return after a reboot), Nautilus upload menu, file dialogs,
-  System/Dark/Light.
+  not return after a reboot), file-manager upload menu (accepted on Nautilus in
+  Omarchy 4.5; Folio plugin implemented for Omarchy 4.6, graphical re-acceptance
+  pending), file dialogs, System/Dark/Light.
 
 ## Capture monitor, delay and repeat rows
 
@@ -196,9 +200,13 @@ Each row must show:
    Capture region ▾ menu (Repeat last region) and the status band's Capture delay
    control, and the two unbound Hotkeys rows; a hotkey capture stays immediate with
    a tray delay chosen.
-8. GNOME with the older extension loaded: `helper_outdated` for monitor, repeat and
-   any delay, the two rows in Desktop support details, window and desktop screenshots
-   still working, and a region capture refused with `helper_outdated` as it was before.
+8. GNOME with a helper lacking capture protocol 2 reports monitor, repeat
+   and delay unavailable. Verify window and desktop screenshots independently.
+   With version 25 loaded, install version 28 without restarting Shell. Check
+   both region modes from the tray and the existing shortcut. Cancel and
+   compare saved pixels with the selected area. Verify Copy image works but
+   its assigned shortcut reports `helper_outdated`. After logging back in,
+   confirm version 28 and use that shortcut.
 
 ## Screen recording rows
 
@@ -327,7 +335,7 @@ says. No PNG has a cursor, ring, bar or notification pixel.
 | Fractional scale, where the desktop has one | every row once, in order, seams at most one pixel |
 | Agent-only run through MCP, both drivers | the same result with no pointer or keyboard from the driver; the PNG found by the returned SHA-256 |
 | The hotkey and a real drag | the bar and ring visible beside the rectangle, an exact PNG |
-| GNOME with the extension loaded before the update | `helper_outdated` on the `scroll` hotkey only; the tray still starts a capture |
+| GNOME with version 25 loaded and version 28 installed | The tray and an assigned `scroll` hotkey start scrolling capture. An assigned `scrolledit` hotkey reports `helper_outdated` until the next login |
 | Live web pages in Firefox and Chromium (search results, the user guide, an encyclopedia article, a documentation page, a long pull request, a reference page longer than the cap, a news front page and a long thread, a question page, an article with a cookie banner), both drivers | every page under the cap whole, with pinned parts once and the bands equal to the browser's own picture outside them; a page over the cap `height_cap` with an exact prefix; never a wrong row ([known limits](../design/scroll-capture.md#known-limits)) |
 | Memory | the resident is back under the idle target after the work drains |
 

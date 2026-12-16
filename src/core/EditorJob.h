@@ -62,6 +62,11 @@ public:
  using EncryptHandler=std::function<void(bool on)>;
  void setEncryptHandler(EncryptHandler);
  EncryptHandler encryptHandler() const;
+ // The window's destination switcher chose another saved destination (empty: the operation's
+ // own). Called on the editor worker thread.
+ using DestinationHandler=std::function<void(const QString& profileId)>;
+ void setDestinationHandler(DestinationHandler);
+ DestinationHandler destinationHandler() const;
  // #2134: Not sensitive in a check's prompt or its editor. The worker hands over the original image as it was
  // staged (byte for byte, `suffix` png or jpg), the covered PNG and the helper's report JSON (checked against the
  // digests it announced), `from` prompt or editor. The resident saves the report and calls `done` once, from any
@@ -74,7 +79,7 @@ public:
  struct ReportResult {QString reportId;Error error;QJsonObject saved;};
  QList<ReportResult> takeReportResults();
 private:
- PhaseHandler phaseHandler_;int prompts_=0;EncryptHandler encryptHandler_;
+ PhaseHandler phaseHandler_;int prompts_=0;EncryptHandler encryptHandler_;DestinationHandler destinationHandler_;
  ReportHandler reportHandler_;QList<ReportResult> reportResults_;
  mutable std::mutex mutex_;
  QList<Pending> queue_;
@@ -87,6 +92,8 @@ private:
 // recentColors is set whenever the helper reached its checkpoint.
 // `check` (#1804) is how a check ended without an edit: clean, upload, cancel or expired.
 // `covered` (#1820): with a png, the counts of each kind the check covered automatically (redact kinds); empty after an edit.
+// `check` "upload_original" (#2183): the Too large to edit panel's Upload without editing; png holds the staged input
+// as it was staged (digest checked), with its width and height.
 struct EditorResult {QByteArray png;int width=0,height=0;Error error;std::optional<QStringList> recentColors;QString check;QJsonObject findings;QJsonObject covered;};
 
 // Synchronous supervision of `putgd-ui --edit-image`. Run on a background
@@ -104,18 +111,28 @@ public:
  static constexpr int maximumTextCopies=4;
  EditorJob(QString stagingRoot,QString helperPath={},int startupTimeoutMs=20000,int finalizeTimeoutMs=120000,int commandTimeoutMs=8000);
  // Custom colors the editor offers as quick picks; it reports them back.
+ EditorJob& withAnnotationDefaults(QJsonObject defaults){annotationDefaults_=std::move(defaults);return *this;}
  EditorJob& withRecentColors(QStringList colors){recentColors_=std::move(colors);return *this;}
  // An existing image can be edited and saved without a submission output.
  EditorJob& withSubmissionError(Error error){submissionError_=std::move(error);return *this;}
  // Whether the destination gives a link (commandtext::givesLinks): the upload bar says so, not the
  // label. Unset, the editor promises no link.
  EditorJob& withLinks(bool links){links_=links;return *this;}
+ // The route as data beside the summary: the destination's name and its sharing mode ("private", another
+ // upload mode, or "local"), so the editor never reads them from the summary's words.
+ EditorJob& withRoute(QString label,QString sharingMode){routeLabel_=std::move(label);sharingMode_=std::move(sharingMode);return *this;}
  // #2079: the Encrypt toggle beside Upload, {available, on, reason?, shown?} (#2145: shown false hides it); its changes come back through the session's encrypt handler.
  EditorJob& withEncrypt(QJsonObject encrypt){encrypt_=std::move(encrypt);return *this;}
+ // What the destination takes and where else the image could go (OperationService::uploadChoices):
+ // the editor says before Upload that the PNG won't fit, and its switcher's choice comes back
+ // through the session's destination handler. Empty: none.
+ EditorJob& withUpload(QJsonObject upload){upload_=std::move(upload);return *this;}
  // "dark" or "light": the helper's scheme, the interface's resolved one.
  EditorJob& withAppearance(QString scheme){appearance_=std::move(scheme);return *this;}
  // The saved text recognition languages (#1428) for Copy text and Quick redact.
  EditorJob& withTextLanguages(QStringList languages){textLanguages_=std::move(languages);return *this;}
+ // The selected text recognition engine (#2364): "tesseract" or "paddle" (default) + optional model directory.
+ EditorJob& withTextEngine(QString engine,QString modelDirectory={}){textEngine_=std::move(engine);textModelDirectory_=std::move(modelDirectory);return *this;}
  // Unhinged mode (#1937): the editor's text recognition uses every CPU.
  EditorJob& withAllCores(bool allCores){allCores_=allCores;return *this;}
  // #1618: Quick redact's saved words and patterns; each key reaches the editor only when its list is not empty.
@@ -127,8 +144,15 @@ public:
  // of a selection ("File 2 of 3: notes.png"). `cover` (#1820), a subset of
  // categories, is covered without asking: with nothing else found the helper
  // hands off the covered PNG, and Upload anyway keeps those covers.
- struct Check {QStringList categories;bool prompt=true,redact=true;QString file;QStringList cover={};};
+ // redact: Open in editor is offered (one file only). page (#2179): a page's check, "composer" when Cancel returns the
+ // draft to the composer, "row" when it stays on the page's History row; empty for every other check.
+ struct Check {QStringList categories;bool prompt=true,redact=true;QString file;QStringList cover={};QString page={};};
  EditorJob& withCheck(Check check){check_=std::move(check);return *this;}
+ // #2183: a capture over the admission opens the helper's Too large to edit panel instead of failing with
+ // input_excessive. Its Upload without editing ends the job with check "upload_original", the staged original
+ // in png and its size. Discard is cancelled; Save a copy… stays in the helper.
+ // `sensitiveCheck`: Check captures for sensitive text is on, so the panel says this image can't be checked.
+ EditorJob& withTooLarge(bool offer,bool sensitiveCheck=false){tooLarge_=offer;tooLargeChecks_=sensitiveCheck;return *this;}
  // #1893: the Settings capture style for the Style tool, and whether the document starts with it
  // on: a new capture while Capture style is on, or a file asked for with captureStyle (Edit again of an -original).
  // `maxPixels`: the largest styled image the configured image limits allow (the editor also keeps to its own admission).
@@ -149,12 +173,14 @@ public:
 private:
  EditorResult supervise(const std::function<bool(QFile&)>& stage,const QString& destination,qint64 outputBytes,const std::shared_ptr<EditorSession>&) const;
  CaptureStyle style_;bool styleStart_=false;qint64 styleMaxPixels_=admissionPixels;
- QString root_,helperPath_,appearance_=QStringLiteral("dark");QStringList recentColors_,textLanguages_,redactTerms_,redactPatterns_;
+ QJsonObject annotationDefaults_;
+ QString root_,helperPath_,appearance_=QStringLiteral("dark"),textEngine_,textModelDirectory_;QStringList recentColors_,textLanguages_,redactTerms_,redactPatterns_;
  bool allCores_=false;
  Error submissionError_;
- std::optional<bool> links_;
- QJsonObject encrypt_;
+ std::optional<bool> links_;QString routeLabel_,sharingMode_;
+ QJsonObject encrypt_,upload_;
  std::optional<Check> check_;
+ bool tooLarge_=false,tooLargeChecks_=false;
  int startupTimeoutMs_,finalizeTimeoutMs_,commandTimeoutMs_;
 };
 }

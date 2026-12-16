@@ -143,9 +143,36 @@ def main():
         for name in item.get('scriptFiles', {}):
             shutil.copy2(source / name, destination / name)
     records.append({'name': 'tessdata_fast', **item})
-    # Licence texts only: the Qt modules the image bundles and the ICU build
-    # shipped with Qt (tools/releases/appimage_notices.py).
-    for item in [*lock['qtLicenseSources'], lock['icu'], lock['mimalloc']]:
+    # CPU-only ONNX Runtime shared library for PaddleOCR (#2364), dlopened by putgd-ocr.
+    ort_cmd = ['python3', str(root / 'tools/releases/provision-ort.py'),
+               '--source', str(sources / 'onnxruntime'),
+               '--build', str(root / 'build/appimage-onnxruntime'),
+               '--prefix', str(prefix),
+               '--jobs', str(os.cpu_count() or 2)]
+    if args.skip_build:
+        ort_cmd.append('--skip-build')
+    run(*ort_cmd)
+    ort_manifest = json.loads((prefix / 'ort-runtime-manifest.json').read_text())
+    records.append({'name': 'onnxruntime', 'commit': ort_manifest['commit'], 'source': str(sources / 'onnxruntime')})
+    # Keep ICU private so build tools and unrelated dependencies retain their
+    # own ICU. Replace only Qt's three runtime libraries after linuxdeploy.
+    item = lock['icu']
+    source = sources / 'icu'
+    checkout(item, source)
+    patch = root / 'packaging/appimage/icu-23572.patch'
+    if hashlib.sha256(patch.read_bytes()).hexdigest() != item['patchSha256']:
+        raise ValueError('ICU-23572 patch differs from lock')
+    run('git', '-C', str(source), 'apply', str(patch))
+    if not args.skip_build:
+        build = root / 'build/appimage-icu'
+        build.mkdir()
+        subprocess.run([str(source / 'icu4c/source/configure'), '--prefix=' + str(prefix / 'icu'),
+                        *item['configure']], cwd=build, check=True)
+        run('make', '-C', str(build), '-j4')
+        run('make', '-C', str(build), 'install')
+    records.append({'name': 'icu', **item, 'source': str(source)})
+    # Licence texts only for the official Qt modules and mimalloc.
+    for item in [*lock['qtLicenseSources'], lock['mimalloc']]:
         name = item['repository'].rsplit('/', 1)[1].removesuffix('.git')
         source = sources / name
         checkout(item, source, license_only=True)

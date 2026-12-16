@@ -1,3 +1,4 @@
+#include "core/AnnotationDefaults.h"
 #include "ViewState.h"
 #include <QRegularExpression>
 #include <QJsonArray>
@@ -5,6 +6,7 @@
 #include <QJsonDocument>
 #include <QStringList>
 #include <cmath>
+#include "putgd/strings/ui.h"
 namespace putgd {
 namespace {
 const QStringList& s3Keys() {static const QStringList value{"linkMode","linkValidityDays","bucket","region","endpoint","objectPrefix","storageClass","aclMode","publicUrlBase","addressing","connectTimeoutMs","requestTimeoutMs","lowSpeedBytesPerSecond","lowSpeedTimeSeconds"};return value;}
@@ -14,18 +16,24 @@ const QStringList& r2Keys() {static const QStringList value{"accountId","jurisdi
 // Nextcloud and WebDAV (#1872): addresses, the folder, the plain HTTP switch and the account's name.
 const QStringList& davKeys() {static const QStringList value{"server","folder","allowInsecureHttp","accountName","address","linkBase"};return value;}
 const QStringList& sftpKeys() {static const QStringList value{"server","user","folder","publicUrlBase","hostKeyFingerprint","keyFile"};return value;}
-const QStringList& providerKeys(const QString& provider){return provider=="s3"?s3Keys():provider=="backblaze-b2"?b2Keys():provider=="cloudflare-r2"?r2Keys():provider=="nextcloud"||provider=="webdav"?davKeys():provider=="sftp"?sftpKeys():protonKeys();}
+const QStringList& gcsKeys() {static const QStringList value{"apiUrl","bucket","objectPrefix","linkMode","linkValidityDays","publicUrlBase","storageClass","connectTimeoutMs","requestTimeoutMs"};return value;}
+const QStringList& gdriveKeys() {static const QStringList value{"apiUrl","accountId","accountName","folderId","folderName","shareByDefault","connectTimeoutMs","requestTimeoutMs"};return value;}
+const QStringList& dropboxKeys() {static const QStringList value{"apiUrl","accountId","accountName","folderPath","folderName","shareByDefault","connectTimeoutMs","requestTimeoutMs"};return value;}
+// Uguu: the server address and its connection settings.
+const QStringList& uguuKeys() {static const QStringList value{"server","allowInsecureHttp","connectTimeoutMs","requestTimeoutMs"};return value;}
+// Catbox and Litterbox: the service address, how Catbox uploads and how long Litterbox keeps files.
+const QStringList& catboxKeys() {static const QStringList value{"apiUrl","useUserhash","expiry","connectTimeoutMs","requestTimeoutMs"};return value;}
+const QStringList& imgurKeys() {static const QStringList value{"account","browser","browserPath","uploadUrl","requestTimeoutMs"};return value;}
+const QStringList& providerKeys(const QString& provider){return provider=="s3"?s3Keys():provider=="backblaze-b2"?b2Keys():provider=="cloudflare-r2"?r2Keys():provider=="nextcloud"||provider=="webdav"?davKeys():provider=="sftp"?sftpKeys():provider=="gcs"?gcsKeys():provider=="google-drive"?gdriveKeys():provider=="dropbox"?dropboxKeys():provider=="uguu"?uguuKeys():provider=="catbox"||provider=="litterbox"?catboxKeys():provider=="imgur"?imgurKeys():protonKeys();}
 // A custom HTTP uploader (#1361) keeps lists of rows. A row marked secret may carry
 // its name only, so a typed or imported token can never ride in a checkpoint.
 const QStringList& uploaderScalars() {static const QStringList value{"allowInsecureHttp","body","connectTimeoutMs","data","dataSecret","deletionUrl","errorMessage","fileFormName","requestMethod","requestTimeoutMs","requestUrl","responseUrl","thumbnailUrl"};return value;}
 const QStringList& limitKeys() {static const QStringList value{"maxFiles","pendingOperations","concurrentUploads","maxFileBytes","maxBatchBytes","pendingArtifactBytes","pendingImageBytes","clipboardTextBytes","imagePixels","imageBytes","recordingAnimationSeconds","recordingAnimationEdge"};return value;}
-const QStringList& retentionKeys() {static const QStringList value{"failedArtifactDays","recentActivityLimit","previewCacheBytes","historyRetentionDays"};return value;}
+const QStringList& retentionKeys() {static const QStringList value{"failedArtifactDays","recentActivityLimit","previewCacheBytes","historyRetentionDays","keepHistoryThumbnails","unlimitedPreviews"};return value;}
 const QStringList& filterKeys() {static const QStringList value{"search","category","mime","profileId","uploadStatus","localStatus","remoteStatus","from","to"};return value;}
 bool fields(const QJsonValue& value,const QStringList& allowed){if(!value.isObject())return false;const auto object=value.toObject();for(auto it=object.begin();it!=object.end();++it)if(!allowed.contains(it.key()))return false;return true;}
 bool scalars(const QJsonValue& value,const QStringList& allowed,bool strings=false){if(!fields(value,allowed))return false;const auto object=value.toObject();for(auto v:object)if(strings?!v.isString():(v.isArray()||v.isObject()||v.isUndefined()))return false;return true;}
 bool stringArray(const QJsonValue& value,int maximum=1000);
-// Recent editor colors (a short string list), the diagnostics object (#74, #122)
-// and the appearance object (#60) are the only non-scalar preferences.
 bool appearanceDraft(const QJsonValue& value){
  if(!fields(value,{"theme","accent","overrides"}))return false;
  const auto appearance=value.toObject();const auto overrides=appearance["overrides"];
@@ -52,8 +60,10 @@ bool styleDraft(const QJsonValue& value){
  return scalars(QJsonObject{{"enabled",style["enabled"]},{"padding",style["padding"]},{"corners",style["corners"]},{"shadow",style["shadow"]}},{"enabled","padding","corners","shadow"});
 }
 bool preferencesDraft(const QJsonValue& value){
- auto object=value.toObject();const auto style=object.take("captureStyle");const auto sensitive=object.take("sensitiveTextCheck");const auto colors=object.take("editorRecentColors");const auto diagnostics=object.take("diagnostics");const auto appearance=object.take("appearance");const auto updates=object.take("updates");const auto languages=object.take("textRecognitionLanguages");const auto terms=object.take("quickRedactTerms");const auto patterns=object.take("quickRedactPatterns");
- return value.isObject()&&(languages.isUndefined()||stringArray(languages,3))&&(terms.isUndefined()||stringArray(terms,200))&&(patterns.isUndefined()||stringArray(patterns,50))&&scalars(object,{"scrollCaptureMaxHeight","scrollCaptureFromTop","scrollCaptureAutoScroll","notifications","launchAtLogin","uploadClipboardBehavior","regionSelectionMode","captureDelaySeconds","captureDelayShortcuts","recordingFrameRate","recordingMicrophone","recordingMicrophoneDevice","recordingClickHighlights","unlockCredentialsAtStartup","fileManagerFolders","fileManagerMenu","unhingedMode"})&&(colors.isUndefined()||stringArray(colors,6))
+ auto object=value.toObject();
+ if(!annotationDefaults::valid(object.take("annotationDefaults")))return false;
+ const auto style=object.take("captureStyle");const auto sensitive=object.take("sensitiveTextCheck");const auto colors=object.take("editorRecentColors");const auto diagnostics=object.take("diagnostics");const auto appearance=object.take("appearance");const auto updates=object.take("updates");const auto languages=object.take("textRecognitionLanguages");const auto terms=object.take("quickRedactTerms");const auto patterns=object.take("quickRedactPatterns");
+ return value.isObject()&&(languages.isUndefined()||stringArray(languages,3))&&(terms.isUndefined()||stringArray(terms,200))&&(patterns.isUndefined()||stringArray(patterns,50))&&scalars(object,{"historyPreviewQuality", "scrollCaptureMaxHeight","scrollCaptureFromTop","scrollCaptureAutoScroll","notifications","launchAtLogin","uploadClipboardBehavior","linkFormat","mainCaptureAction","regionSelectionMode","captureDelaySeconds","captureDelayShortcuts","recordingFrameRate","recordingMicrophone","recordingMicrophoneDevice","recordingClickHighlights","unlockCredentialsAtStartup","fileManagerFolders","fileManagerMenu","commandLineTools","unhingedMode","textRecognitionEngine"})&&(colors.isUndefined()||stringArray(colors,6))
   &&(diagnostics.isUndefined()||scalars(diagnostics,{"debugLogging","packageFolder"}))&&(appearance.isUndefined()||appearanceDraft(appearance))&&(updates.isUndefined()||scalars(updates,{"check","channel"}))&&(sensitive.isUndefined()||sensitiveDraft(sensitive))&&(style.isUndefined()||styleDraft(style));
 }
 bool stringArray(const QJsonValue& value,int maximum){if(!value.isArray()||value.toArray().size()>maximum)return false;for(auto v:value.toArray())if(!v.isString())return false;return true;}
@@ -103,16 +113,16 @@ bool encryptDraft(const QJsonValue& value){
  return QStringList{"off","on","passphrase"}.contains(encrypt["mode"].toString())&&(!encrypt.contains("passphraseCredentials")||scalars(encrypt["passphraseCredentials"],{"mode","reference"}));
 }
 bool safeProfile(const QJsonValue& value){
- if(!fields(value,{"id","label","provider","settings","credentials","encrypt"}))return false;
+ if(!fields(value,{"id","label","provider","settings","credentials","encrypt","otherUploads"}))return false;
  const auto profile=value.toObject();const auto provider=profile["provider"].toString();
- return profile["id"].isString()&&profile["label"].isString()&&QStringList{"s3","proton-drive","backblaze-b2","cloudflare-r2","custom-http","nextcloud","webdav","sftp"}.contains(provider)
-  &&providerSettings(provider,profile["settings"])&&scalars(profile["credentials"],{"mode","reference"})&&(!profile.contains("encrypt")||encryptDraft(profile["encrypt"]));
+ return profile["id"].isString()&&profile["label"].isString()&&QStringList{"s3","proton-drive","backblaze-b2","cloudflare-r2","custom-http","nextcloud","webdav","sftp","gcs","google-drive","dropbox","uguu","catbox","litterbox","imgur"}.contains(provider)
+  &&providerSettings(provider,profile["settings"])&&scalars(profile["credentials"],{"mode","reference"})&&(!profile.contains("encrypt")||encryptDraft(profile["encrypt"]))&&(!profile.contains("otherUploads")||profile["otherUploads"].isString());
 }
 bool safeDocument(const QJsonValue& value){
  if(!fields(value,{"schemaVersion","actions","profiles","archive","naming","limits","retention","preferences","captureDefaults"}))return false;
  const auto d=value.toObject();
  if(d.contains("captureDefaults")&&!scalars(d["captureDefaults"],{"destination","profileId","publicationMode"}))return false;
- if(d["schemaVersion"]!=1||!fields(d["actions"],{"region","window","desktop","clipboard","edit","scroll","record","monitor","repeat","text"}))return false;
+ if(d["schemaVersion"]!=1||!fields(d["actions"],{"region","window","desktop","clipboard","edit","scroll","record","monitor","repeat","text","copyimage","scrolledit","regionencrypted","uploadfiles","uploadencrypted","album","albumimages"}))return false;
  for(auto action:d["actions"].toObject())if(!scalars(action,{"destination","profileId","shortcut","publicationMode"}))return false;
  if(!d["profiles"].isArray()||d["profiles"].toArray().size()>32)return false;
  for(auto v:d["profiles"].toArray())if(!safeProfile(v))return false;
@@ -140,7 +150,7 @@ bool profileEditor(const QJsonValue& value,bool includeProviders=true){
  if(editor.contains("proton")&&!protonEditor(editor["proton"]))return false;
  if(editor.contains("r2")&&!scalars(editor["r2"],{"accountId","jurisdiction"},true))return false;
  if(!editor.contains("providers"))return true;
- if(!fields(editor["providers"],{"s3","proton-drive","backblaze-b2","cloudflare-r2","custom-http","nextcloud","webdav","sftp"}))return false;
+ if(!fields(editor["providers"],{"s3","proton-drive","backblaze-b2","cloudflare-r2","custom-http","nextcloud","webdav","sftp","gcs","google-drive","dropbox","uguu","catbox","litterbox","imgur"}))return false;
  const auto providers=editor["providers"].toObject();
  for(auto it=providers.begin();it!=providers.end();++it){
   if(!fields(it.value(),{"settings","credentials","editor"}))return false;
@@ -192,7 +202,7 @@ bool settingsState(const QJsonObject& s){
   if(job.contains("fingerprint")&&!QRegularExpression(QRegularExpression::anchoredPattern("[0-9a-f]{64}")).match(job["fingerprint"].toString()).hasMatch())return false;if(job["setupId"].toString().isEmpty()||!QStringList{"storeCredentials","unlockCredentials","testDestination","connectAccount","inspectAccount","createFolder","storeSharePassword","signOut","trustHostKey","storeEncryptPassphrase","unlockEncryptPassphrase"}.contains(job["kind"].toString()))return false;}
  return true;
 }
-bool historyState(const QJsonObject& s){if(s.contains("savedPath")&&(!s["savedPath"].isString()||s["savedPath"].toString().contains(QChar(0))||(!s["savedPath"].toString().isEmpty()&&!QDir::isAbsolutePath(s["savedPath"].toString()))))return false;for(const auto& key:QStringList{"gridMode","showCancelled","detailsOpen","detailsFromGallery","detailsWanted"})if(s.contains(key)&&!s[key].isBool())return false;if(s.contains("selectedItemId")&&!s["selectedItemId"].isString())return false;if(!fields(s,{"query","filters","selectedIds","deletionId","sharingId","filtersExpanded","managementExpanded","receiptExpanded","geometry","gridMode","showCancelled","selectedItemId","detailsOpen","detailsFromGallery","detailsWanted","galleryScroll","listScroll","savedPath"})||!fields(s["query"],filterKeys()+QStringList{"limit","offset"})||!scalars(s["filters"],filterKeys(),true)||!stringArray(s["selectedIds"])||!s["deletionId"].isString()||(s.contains("sharingId")&&!s["sharingId"].isString())||!geometry(s["geometry"]))return false;auto q=s["query"].toObject();for(auto it=q.begin();it!=q.end();++it)if(it.key()=="limit"||it.key()=="offset"){if(!it.value().isDouble()||std::floor(it.value().toDouble())!=it.value().toDouble()||it.value().toDouble()<0||it.value().toDouble()>2147483647)return false;}else if(!it.value().isString())return false;for(const auto& key:QStringList{"filtersExpanded","managementExpanded","receiptExpanded"})if(!s[key].isBool())return false;for(const auto& key:QStringList{"galleryScroll","listScroll"})if(s.contains(key)&&(!s[key].isDouble()||s[key].toDouble()<0||s[key].toDouble()>2147483647||std::floor(s[key].toDouble())!=s[key].toDouble()))return false;return true;}
+bool historyState(const QJsonObject& s){if(s.contains("savedPath")&&(!s["savedPath"].isString()||s["savedPath"].toString().contains(QChar(0))||(!s["savedPath"].toString().isEmpty()&&!QDir::isAbsolutePath(s["savedPath"].toString()))))return false;for(const auto& key:QStringList{"gridMode","filmstrip","showCancelled","detailsOpen","detailsFromGallery","detailsWanted"})if(s.contains(key)&&!s[key].isBool())return false;if(s.contains("selectedItemId")&&!s["selectedItemId"].isString())return false;if(!fields(s,{"query","filters","selectedIds","deletionId","sharingId","filtersExpanded","managementExpanded","receiptExpanded","geometry","gridMode","filmstrip","showCancelled","selectedItemId","detailsOpen","detailsFromGallery","detailsWanted","galleryScroll","listScroll","savedPath"})||!fields(s["query"],filterKeys()+QStringList{"limit","offset"})||!scalars(s["filters"],filterKeys(),true)||!stringArray(s["selectedIds"])||!s["deletionId"].isString()||(s.contains("sharingId")&&!s["sharingId"].isString())||!geometry(s["geometry"]))return false;auto q=s["query"].toObject();for(auto it=q.begin();it!=q.end();++it)if(it.key()=="limit"||it.key()=="offset"){if(!it.value().isDouble()||std::floor(it.value().toDouble())!=it.value().toDouble()||it.value().toDouble()<0||it.value().toDouble()>2147483647)return false;}else if(!it.value().isString())return false;for(const auto& key:QStringList{"filtersExpanded","managementExpanded","receiptExpanded"})if(!s[key].isBool())return false;for(const auto& key:QStringList{"galleryScroll","listScroll"})if(s.contains(key)&&(!s[key].isDouble()||s[key].toDouble()<0||s[key].toDouble()>2147483647||std::floor(s[key].toDouble())!=s[key].toDouble()))return false;return true;}
 }
 // The resolved appearance (#60), reported read-only for CLI/MCP readers.
 bool appearanceState(const QJsonValue& value){
@@ -204,18 +214,18 @@ bool appearanceState(const QJsonValue& value){
  return true;
 }
 Error validateUiState(const QJsonObject& state){
- if(QJsonDocument(state).toJson(QJsonDocument::Compact).size()>maximumUiStateBytes)return {"ui_state_too_large","Window state is over the 8 MB limit. Keep this window open and reduce what it holds before closing.",{}};
+ if(QJsonDocument(state).toJson(QJsonDocument::Compact).size()>maximumUiStateBytes)return {"ui_state_too_large",putgd::strings::ui::view_state::window_state_is_over_the(),{}};
  for(const auto& key:QStringList{"settings","history","activity"})if(state[key].isObject()&&state[key].toObject().contains("stateError")){
   const auto reason=state[key].toObject()["stateError"].toString();
-  if(reason=="ui_state_too_large")return {"ui_state_too_large","Window state is over the 8 MB limit. Keep this window open and reduce what it holds before closing.",{}};
-  if(reason=="request_awaiting_acceptance")return {"ui_request_pending","A request is still being processed. Wait for it to finish before closing this window.",{}};
-  return {"ui_state_unclassified","Your draft contains unsupported destination settings. Keep this window open and fix them before closing.",{}};
+  if(reason=="ui_state_too_large")return {"ui_state_too_large",putgd::strings::ui::view_state::window_state_is_over_the(),{}};
+  if(reason=="request_awaiting_acceptance")return {"ui_request_pending",putgd::strings::ui::view_state::a_request_is_still_being(),{}};
+  return {"ui_state_unclassified",putgd::strings::ui::view_state::your_draft_contains_unsupported_destination(),{}};
  }
  bool valid=fields(state,{"schemaVersion","settings","history","activity","main","appearance"})&&state["schemaVersion"]==1&&(!state.contains("appearance")||appearanceState(state["appearance"]));
  if(state.contains("main")){const auto main=state["main"].toObject();valid=valid&&fields(state["main"],{"page","geometry"})&&geometry(main["geometry"])&&main["page"].isDouble()&&main["page"].toDouble()==main["page"].toInt()&&main["page"].toInt()>=0&&main["page"].toInt()<=2;}
  if(state.contains("settings"))valid=valid&&state["settings"].isObject()&&settingsState(state["settings"].toObject());
  if(state.contains("history"))valid=valid&&state["history"].isObject()&&historyState(state["history"].toObject());
  if(state.contains("activity")){const auto s=state["activity"].toObject();valid=valid&&fields(state["activity"],{"selectedId","selectedItemId","collapsedIds","geometry"})&&s["selectedId"].isString()&&s["selectedItemId"].isString()&&stringArray(s["collapsedIds"],10000)&&geometry(s["geometry"]);}
- return valid?Error{}:Error{"ui_state_invalid","This window has unsupported settings or unsaved credential fields. Keep it open and fix or clear them before closing.",{}};
+ return valid?Error{}:Error{"ui_state_invalid",putgd::strings::ui::view_state::window_has_unsupported_settings_unsaved(),{}};
 }
 }

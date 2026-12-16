@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <algorithm>
 #include <cmath>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 QString pipewireSocket(const QProcessEnvironment& env) {
@@ -22,11 +23,11 @@ PipeWireConnection::~PipeWireConnection() { if (fd_ >= 0) ::close(fd_); }
 bool PipeWireConnection::open(const QProcessEnvironment& env, QString* failure) {
     if (fd_ >= 0) { ::close(fd_); fd_ = -1; }
     const QString path = pipewireSocket(env);
-    if (path.isEmpty()) { if (failure) *failure = QStringLiteral("no PipeWire socket in the session"); return false; }
+    if (path.isEmpty()) { if (failure) *failure = putgd::strings::record::wayland_acquisition::no_pipewire_socket_in_the(); return false; }
     sockaddr_un address{};
     address.sun_family = AF_UNIX;
     const QByteArray name = QFile::encodeName(path);
-    if (size_t(name.size()) >= sizeof(address.sun_path)) { if (failure) *failure = QStringLiteral("the PipeWire socket path is too long"); return false; }
+    if (size_t(name.size()) >= sizeof(address.sun_path)) { if (failure) *failure = putgd::strings::record::wayland_acquisition::the_pipewire_socket_path_is(); return false; }
     std::memcpy(address.sun_path, name.constData(), size_t(name.size()));
     // As libpipewire connects: a non-blocking stream socket, closed on exec.
     const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);

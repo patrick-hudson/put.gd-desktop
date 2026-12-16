@@ -16,7 +16,9 @@ public:
  std::optional<quint64> copiedRevision;
  quint64 clipboardRevision() const override {return revision;}
  std::optional<quint64> lastCopyRevision() const override {return copiedRevision;}
- QJsonObject capabilities() const override {return {{"region",true},{"clipboardImport",QJsonArray{"files","image","text"}},{"clipboardResult",QJsonArray{"files","image","text"}}};}
+ // The desktop's hotkey report (capabilities()["shortcuts"]); left out while empty.
+ QJsonObject shortcuts;
+ QJsonObject capabilities() const override {QJsonObject c{{"region",true},{"clipboardImport",QJsonArray{"files","image","text"}},{"clipboardResult",QJsonArray{"files","image","text"}}};if(!shortcuts.isEmpty())c["shortcuts"]=shortcuts;return c;}
  // The region selection mode each acquisition saw (#629), in order.
  QList<bool> screenshotFirst;
  void acquire(const QString&,const ResourceLimits&,std::function<void(PayloadResult)> cb) override {++reads;screenshotFirst.append(regionScreenshotFirst_);if(defer)acquisitions.append(cb);else cb({payload,{}});}
@@ -27,6 +29,10 @@ class OpaqueProvider final:public StorageProvider {
 public:
  mutable QMutex mutex;QHash<QString,StorageReceipt> objects;std::atomic_int uploads{0},deletes{0},checks{0};bool loseReply=false,failUpload=false,allowDelete=true,slowDelete=false,wrongStatDestination=false;QObject* dispatcher=nullptr;
  std::function<void()> capabilitiesGate;
+ std::function<Error(const Artifact&)> previewDownload;
+ Error downloadPreviewSource(const StorageReceipt&,const Artifact& target,std::shared_ptr<std::atomic_bool>)override{
+  return previewDownload(target);
+ }
  bool prepareUploads=false,deferChecks=false;QList<std::function<void()>> checkCompletions;
  // Read on upload worker threads and set by tests: atomic.
  std::atomic_bool deferUploads{false};QList<std::function<void()>> completions;QList<UploadRequest> requests;
@@ -52,11 +58,17 @@ public:
  QHash<QString,QString> deletionResults;std::function<void(const DeleteRequest&)> checkpointObserver;
  static QString fileId(const QString& candidate) {return "opaque:α/%?#:"+QString::fromLatin1(QCryptographicHash::hash(candidate.toUtf8(),QCryptographicHash::Sha256).toHex());}
  bool reportsUploadProgress() const override {return prepareUploads;}
- ProviderCapabilities capabilities(const Destination&) const override {if(capabilitiesGate)capabilitiesGate();ProviderCapabilities c{true,true,true,true,true,allowDelete,true,255,"Remove only the recorded opaque file revision"};c.maximumObjectBytes=maximumObjectBytes;if(encryptable)c.encryptUnavailable.clear();return c;}
+ ProviderCapabilities capabilities(const Destination&) const override {if(capabilitiesGate)capabilitiesGate();ProviderCapabilities c{true,true,true,true,true,allowDelete,true,255,"Remove only the recorded opaque file revision"};c.previewDownload=bool(previewDownload);c.maximumObjectBytes=maximumObjectBytes;if(encryptable)c.encryptUnavailable.clear();if(pageable)c.pageUnavailable.clear();c.acceptedTypes=acceptedTypes;return c;}
  // #2079: whether this destination type can take an encrypted page (its Test check still decides).
  bool encryptable=false;
+ // #2179: whether this destination type can show a put.gd page.
+ bool pageable=false;
+ // The only file types it takes (an image host, "Other uploads go to"); empty takes any.
+ QStringList acceptedTypes;
  QString serializationKey(const Destination& d,const QJsonObject& ref,const QString& name) const override {return d.settings["workspace"].toString()+":"+(ref.isEmpty()?fileId(name):ref["fileId"].toString());}
- Error validateSettings(const QJsonObject& s) const override {if(s.size()!=1||!s["workspace"].isString())return {"config_invalid","A workspace is required",{}};return {};}
+ // Set by a test to make this destination's saved settings unusable from then on.
+ std::atomic_bool refuseSettings{false};
+ Error validateSettings(const QJsonObject& s) const override {if(refuseSettings)return {"config_invalid","This synthetic destination's settings were made unusable",{}};if(s.size()!=1||!s["workspace"].isString())return {"config_invalid","A workspace is required",{}};return {};}
  void checkName(const Destination&,const QString& name,std::function<void(NameCheck)> cb, std::shared_ptr<std::atomic_bool> cancellation = {}) override {if(cancellation&&cancellation->load()){cb({"inconclusive",{},{},{"cancelled","Synthetic name check cancelled",{}}});return;}++checks;countRequest();QMutexLocker lock(&mutex);auto id=fileId(name);auto found=objects.value(id);NameCheck r{objects.contains(id)?"present":"absent",{{"format",1},{"fileId",id}},found.concurrencyToken,{}};lock.unlock();if(deferChecks)QMetaObject::invokeMethod(dispatcher,[this,cb,r]{checkCompletions.append([cb,r]{cb(r);});},Qt::QueuedConnection);else cb(r);}
  void upload(const UploadRequest& request,std::function<void(UploadResult)> cb) override {
   ++uploads;countRequest();

@@ -1,4 +1,5 @@
 #pragma once
+#include "putgd/strings/core.h"
 #include <QJsonValue>
 #include <QString>
 #include <QLocale>
@@ -63,10 +64,9 @@ inline QJsonValue fromDecimal(const QString& text, qint64 unit = MiB) {
 
 inline QString summary(qint64 bytes) {
     const auto unit = bytes >= GiB ? GiB : MiB;
-    const auto suffix = bytes >= GiB ? QString(" GB") : QString(" MB");
     auto whole = bytes / unit;
     auto hundredths = ((bytes % unit) * 100 + unit / 2) / unit;
-    if (bytes > 0 && !whole && !hundredths) return "<0.01 MB";
+    if (bytes > 0 && !whole && !hundredths) return strings::core::byte_size::under_hundredth_mb();
     if (hundredths == 100) {
         ++whole;
         hundredths = 0;
@@ -77,24 +77,23 @@ inline QString summary(qint64 bytes) {
         while (fraction.endsWith('0')) fraction.chop(1);
         result += '.' + fraction;
     }
-    return result + suffix;
+    return unit == GiB ? strings::core::byte_size::gb(result) : strings::core::byte_size::mb(result);
 }
 
 // Traditional display labels, with the same 1024-based arithmetic everywhere.
 // Sizes below 1 KB are KB too, never a raw byte count: 0 KB, <0.1 KB, 0.5 KB.
 inline QString fileSummary(qint64 bytes) {
-    if (bytes <= 0) return QStringLiteral("0 KB");
-    if (bytes <= 102) return QStringLiteral("<0.1 KB");
-    if (bytes < MiB) return QString("%1 KB").arg(QString::number(double(bytes) / 1024, 'f', bytes < 10 * 1024 ? 1 : 0));
+    if (bytes <= 0) return strings::core::byte_size::zero_kb();
+    if (bytes <= 102) return strings::core::byte_size::under_tenth_kb();
+    if (bytes < MiB) return strings::core::byte_size::kb(QString::number(double(bytes) / 1024, 'f', bytes < 10 * 1024 ? 1 : 0));
     return summary(bytes);
 }
 
 // The locale's digits with put.gd's own unit labels: Qt's traditional format writes "kB",
 // raw bytes below 1 KB, and translated units ("ko") in some locales.
 inline QString localized(qint64 bytes, int precision = 1, const QLocale& locale = QLocale()) {
-    if (bytes <= 0) return QStringLiteral("0 KB");
-    if (bytes <= 102) return QStringLiteral("<0.1 KB");
-    static const char* const units[] = {"KB", "MB", "GB", "TB", "PB", "EB"};
+    if (bytes <= 0) return strings::core::byte_size::zero_kb();
+    if (bytes <= 102) return strings::core::byte_size::under_tenth_kb();
     // The unit comes from whole powers of 1024; qint64 tops out below 8 EB.
     int unit = 0;
     for (qint64 scale = MiB; unit < 5 && bytes >= scale; scale *= 1024) {
@@ -102,18 +101,22 @@ inline QString localized(qint64 bytes, int precision = 1, const QLocale& locale 
         if (scale > std::numeric_limits<qint64>::max() / 1024) break;
     }
     const double value = double(bytes) / std::pow(1024.0, unit + 1);
-    return locale.toString(value, 'f', precision) + ' ' + QLatin1String(units[unit]);
+    const auto amount = locale.toString(value, 'f', precision);
+    switch (unit) {
+    case 0: return strings::core::byte_size::kb(amount);
+    case 1: return strings::core::byte_size::mb(amount);
+    case 2: return strings::core::byte_size::gb(amount);
+    case 3: return strings::core::byte_size::tb(amount);
+    case 4: return strings::core::byte_size::pb(amount);
+    default: return strings::core::byte_size::eb(amount);
+    }
 }
 inline QString admissionLimit(qint64 bytes) {
     // Rounded up for space requirements, but no space is still none.
-    if (bytes <= 0) return QStringLiteral("0 MB");
+    if (bytes <= 0) return strings::core::byte_size::zero_mb();
     constexpr double mib = 1024.0 * 1024, gib = mib * 1024, tib = gib * 1024;
-    if (bytes >= tib) return QString::number(bytes / tib, 'f', 1) + " TB";
-    if (bytes >= gib) return QString::number(bytes / gib, 'f', 1) + " GB";
-    return QString::number(qMax(1.0, std::ceil(bytes / mib)), 'f', 0) + " MB";
+    if (bytes >= tib) return strings::core::byte_size::tb(QString::number(bytes / tib, 'f', 1));
+    if (bytes >= gib) return strings::core::byte_size::gb(QString::number(bytes / gib, 'f', 1));
+    return strings::core::byte_size::mb(QString::number(qMax(1.0, std::ceil(bytes / mib)), 'f', 0));
 }
-inline QString labels(QString text) {
-    return text.replace(" KiB", " KB").replace(" MiB", " MB").replace(" GiB", " GB").replace(" TiB", " TB");
-}
-
 }

@@ -46,10 +46,10 @@ image hash from the table, and `zst-sha256` and `virtual-size` are also recorded
 | `p2c-provisioned-a1` (Cinnamon/X11 variant from historical run `p2c-a1`) | `ebc60005f72aaf67f1c14f51a16e09749cf09d91ad1890e50a0eedda30b40252` | `transfer-55342ecaa28c` | `transfer-f544391582e0` |
 | `gnome-wayland` (original Ubuntu GNOME install) | `ffb4aecd868da250b091c1ae9759552b71cfd3ffed12995b56560ace8f8602ad` | `transfer-8708f37d1464` | `transfer-c14ba36479ca` |
 | `kde-wayland` (original Kubuntu KDE install) | `a5b75be961ecff6bbbc0008667529648918f20f0458260971d8e077ba4e5bb7a` | `transfer-2fbac618586d` | `transfer-4af6c524fe18` |
-| `fedora44-budgie` (Budgie/Wayland) | `37f84c90fc165e6817ffc5dd969eaaf57a36c195dc04f0f3bcc269b5e1b83a80` | `fedora44-budgie`; verified 2026-11-08 | `fedora44-budgie`; verified 2026-11-08 |
-| `ubuntu-budgie-2604` (Budgie/Wayland) | `7719f71aa6dac412c7c5b58502f2d27530fa8485c6f978ef2d6be3302cd4ba74` | `ubuntu-budgie-2604`; verified 2026-11-08 | `ubuntu-budgie-2604`; verified 2026-11-08 |
+| `fedora44-budgie` (Budgie/Wayland) | `37f84c90fc165e6817ffc5dd969eaaf57a36c195dc04f0f3bcc269b5e1b83a80` | `fedora44-budgie`; verified 2026-11-08 | removed 2026-12-08 (use the `f44` copy) |
+| `ubuntu-budgie-2604` (Budgie/Wayland) | `7719f71aa6dac412c7c5b58502f2d27530fa8485c6f978ef2d6be3302cd4ba74` | `ubuntu-budgie-2604`; verified 2026-11-08 | removed 2026-12-08 (use the `f44` copy) |
 | `fedora45-budgie` (Budgie/Wayland) | `a6749512438d507ef2b2c47fe675955627464d9a5a85341002f91cd54fb401ad` | `fedora45-budgie`; verified 2026-11-08 | `fedora45-budgie`; verified 2026-11-08 |
-| `ubuntu-budgie-2404` (Budgie/X11) | `aeebdf7eba6d11f3598d4565cae78da34c70ee9be008cf77096882f35d0c7cf5` | `ubuntu-budgie-2404`; verified 2026-11-08 | `ubuntu-budgie-2404`; verified 2026-11-08 |
+| `ubuntu-budgie-2404` (Budgie/X11) | `aeebdf7eba6d11f3598d4565cae78da34c70ee9be008cf77096882f35d0c7cf5` | `ubuntu-budgie-2404`; verified 2026-11-08 | removed 2026-12-08 (use the `f44` copy) |
 
 Use the provisioned GNOME/KDE images for new provisioned runs of those profiles.
 Their manifests record `profile`, `sha256`, `standalone`, `virtualBytes`, source
@@ -90,7 +90,9 @@ image is on d69 only and is not in S3.
 
 The four Budgie images above are standalone **40 GiB** qcow2 files, each at
 `<name>/image.qcow2` with `source.manifest.json`, pinned `known_hosts`,
-`upload-metadata.json` and `restore-receipt.json` on both f44 and d69. All disk and
+`upload-metadata.json` and `restore-receipt.json` on f44. d69 keeps only
+`fedora45-budgie`, the nightly Budgie row; its other three copies were removed on
+2026-12-08. All disk and
 source files are read-only. They trust the existing per-builder bootstrap public
 keys from `work/lab-bootstrap-f44/identity` and `work/lab-bootstrap-d69/identity`;
 private keys stayed on their owning hosts. Login is the
@@ -252,8 +254,37 @@ and each builder's restore checked both hashes and `qemu-img check`. The
 
 ### Omarchy Hyprland golden
 
-Built on EC2 on 2026-11-08 from the Omarchy 4.5.0 ISO; see
-[Omarchy VM golden](omarchy-vm.md) for the facts and recipe.
+Current nightly golden (`omarchy-hyprland-20261206`), provisioned on `f44` on
+2026-12-06 from a disposable overlay of immutable `omarchy-hyprland-20261108`
+upgraded via `omarchy update -y` to Omarchy `4.6.0-1` (Hyprland `0.57.2-12`,
+kernel `7.3.6-11-omarchy`, GStreamer `1.28.9-3`, OpenSSL `4.1.1-1`, greetd
+`0.10.3-2.1`, Folio `0.8.4-1`) with all nightly `PACMAN_TOOLS` and
+`WAYLAND_TOOLS` pre-installed (`putgd` absent); see
+[Omarchy VM golden](omarchy-vm.md) for full details.
+
+| Item | Verified value |
+| --- | --- |
+| S3 image key | `linux/omarchy-hyprland-20261206/omarchy-hyprland-20261206.qcow2.zst` (`GLACIER_IR`, SSE-S3, uploaded directly from `f44` on 2026-12-06 via batched presigned multipart URLs, ETag `"92bc75fa70df0bcc146f339fae8749db-202"`) |
+| S3 sidecars | Same prefix (`STANDARD`, SSE-S3): `omarchy-hyprland-20261206.manifest.json`, `sidecars/known_hosts`, `sidecars/golden-boot-verify.png` |
+| Image SHA-256 | `3ba13d403f69b6dfa83296fe997da4135d44e9a15bc42b4b3ab1bbbf5051f202` |
+| Compressed SHA-256 | `ca80c1c890bf59efd9dddce3c9eba0f3c5a15d1e79b1a2e4487a0244d65aeda6` (`zstd --long=27`) |
+| Image / compressed / virtual bytes | 13,763,608,576 / 13,551,892,507 / 51,539,607,552 |
+| Sidecar SHA-256s | `omarchy-hyprland-20261206.manifest.json`: `8c38c953277c3029c089a62b7aee71f0a1dc9e731720be25c145188f2e99dd2b`; `known_hosts`: `a11d8d84e78f64a8c4f8757b8ec9328a67a8964c7de837eb01e3d050315ad999`; `golden-boot-verify.png`: `40b30f4033a4aa80d4e45ff7b1cba6f20087d358d3a4c29f7e0980915fa52d73` |
+| Host copies | `f44` (sealed here, 2026-12-06), `d69` and `m74` (streamed via workstation pipe with zero workstation disk writes, verified 2026-12-06; `m74` also holds `copy-receipt.json`): `~/work/put.gd/work/lab-images/omarchy-hyprland-20261206/image.qcow2`, with `known_hosts`, `omarchy-hyprland-20261206.manifest.json`, `golden-boot-verify.png` and `restore-sha256sums.txt` |
+| Bootstrap key | `~/work/put.gd/work/lab-bootstrap-omarchy/identity` on `f44`, `d69` and `m74` |
+
+Each host copy passed `sha256sum -c restore-sha256sums.txt`, `qemu-img info`
+(standalone `qcow2`, 48 GiB virtual size, no backing file) and `qemu-img check`
+(0 errors), and fresh disposable overlays on `f44` and `m74` passed
+`guestPreflight` (`attempt0`, `visible=true`), `prepare_pacman()`
+(`NIGHTLY_PACMAN_OK`, 0 packages moved), `prepare_omarchy_clipboard()`
+(`historyOff=true`) and visual screenshot verification before guarded overlay
+retirement. `d69` and `m74` `~/.config/putgd-nightly/config.json` point to
+`omarchy-hyprland-20261206` (previous configs backed up as
+`config.json.before-omarchy-20261206`).
+
+Previous immutable parent golden (`omarchy-hyprland-20261108`, preserved unchanged
+on `f44`, `m74` and S3; d69's copy was removed 2026-12-08), built on EC2 on 2026-11-08 from the Omarchy 4.5.0 ISO:
 
 | Item | Verified value |
 | --- | --- |
@@ -263,10 +294,10 @@ Built on EC2 on 2026-11-08 from the Omarchy 4.5.0 ISO; see
 | Compressed SHA-256 | `c56cfe7ddb2fe345663ff2c18f07c8ede9bc692ba6b2354267228dadb1eb2a1b` |
 | Image / compressed / virtual bytes | 4,923,523,072 / 4,869,090,452 / 51,539,607,552 |
 | Storage | Glacier Instant Retrieval, SSE-S3; small sidecars use Standard |
-| Host copies | `f44`, `d69` and `m74` (verified copy, `copy-receipt.json`, 2026-11-20, for the nightly row): `~/work/put.gd/work/lab-images/omarchy-hyprland-20261108/image.qcow2`, with `known_hosts`, the manifest and `restore-sha256sums.txt` |
+| Host copies | `f44` and `m74` (verified copy, `copy-receipt.json`, 2026-11-20; d69's copy was removed 2026-12-08): `~/work/put.gd/work/lab-images/omarchy-hyprland-20261108/image.qcow2`, with `known_hosts`, the manifest and `restore-sha256sums.txt` |
 | Bootstrap key | `~/work/put.gd/work/lab-bootstrap-omarchy/identity` on `f44`, `d69` and `m74` |
 
-The S3 object passed a download round trip on EC2 (both hashes and `qemu-img compare`),
+The 2026-11-08 S3 object passed a download round trip on EC2 (both hashes and `qemu-img compare`),
 and each builder's restore checked both hashes, the format, backing file and virtual size,
 and `qemu-img check`.
 

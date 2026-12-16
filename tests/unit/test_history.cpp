@@ -9,6 +9,9 @@
 #include <QFile>
 #include <QSqlDatabase>
 #include <QUuid>
+#include <chrono>
+#include <future>
+#include <thread>
 using namespace putgd;
 namespace {
 // Makes the last leaf page of one table unreadable, as a disk read error partway through a scan would:
@@ -269,6 +272,64 @@ private slots:
   QVERIFY(!QFile::exists(path+"-wal"));QVERIFY(corruptLastLeaf(path,"operations"));
   HistoryStore reopened(path);QVERIFY(!reopened.error());Error error;const auto recovered=reopened.recover(&error);
   QCOMPARE(error.code,QString("history_io"));QVERIFY(recovered.isEmpty());
+ }
+ // Read-then-write transactions (saveSharing, refreshLink, resolveErrors) must take BEGIN IMMEDIATE
+ // so they wait on SQLite's busy timeout instead of failing immediately with SQLITE_BUSY when another
+ // connection holds the write lock (#2368).
+ void readThenWriteTransactionsWaitForConcurrentWriter() {
+  QTemporaryDir d;const auto path=d.filePath("history.sqlite");
+  HistoryStore store(path);QVERIFY(!store.error());
+  Operation op;op.id="op-lock";op.created="2026-12-07T00:00:00.000Z";op.restore(OperationState::Completed);op.settings=Settings::fromValidated(Settings::defaults());
+  OperationItem item;item.artifact.id="item-lock";item.artifact.name="lock.txt";item.artifact.mime="text/plain";item.artifact.category="text";item.uploadStatus="uploaded";
+  item.receipt.destination={"opaque","p1","r1",{{"opaque","saved"}},{{"mode","session"},{"reference",QJsonValue::Null}}};
+  item.receipt.objectReference={{"schemaVersion",1},{"opaque","obj-1"},{"linkExpiresAt","2000-01-01T00:00:00.000Z"}};
+  item.receipt.publicationId="pub-lock";item.receipt.concurrencyToken="tok-1";item.receipt.directUrl="https://example.invalid/old";
+  op.items={item};
+  QVERIFY(!store.saveOperation(op));
+  QVERIFY(!store.saveError({{"id","err-lock"},{"time","2026-12-07T00:00:00.000Z"},{"kind","upload"},{"subject","sub-lock"},{"resolved",false}},100,{}));
+
+  auto runUnderWriteLock=[&](auto&& action)->Error {
+   std::promise<bool> locked;
+   auto lockedFuture=locked.get_future();
+   std::thread holder([&] {
+    const auto conn=QUuid::createUuid().toString();
+    {
+     auto db=QSqlDatabase::addDatabase("QSQLITE",conn);
+     db.setDatabaseName(path);
+     const bool ok=db.open()&&QSqlQuery(db).exec("BEGIN IMMEDIATE");
+     locked.set_value(ok);
+     if(ok) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(150));
+      QSqlQuery(db).exec("ROLLBACK");
+     }
+     db.close();
+    }
+    QSqlDatabase::removeDatabase(conn);
+   });
+   const bool held=lockedFuture.get();
+   Error err;
+   if(held) err=action();
+   holder.join();
+   if(!held) return Error{"test_setup","holder failed to acquire BEGIN IMMEDIATE",{}};
+   return err;
+  };
+
+  QJsonObject shareDoc{{"id","share-lock-1"},{"historyId","item-lock"},{"action","create"},{"state","completed"},{"status","shared"},{"receipt",item.receipt.toJson()},{"progress",QJsonObject{}}};
+  const Error shareErr=runUnderWriteLock([&]{return store.saveSharing(shareDoc,true);});
+  QVERIFY2(!shareErr,qPrintable(shareErr.code+": "+shareErr.message));
+  QCOMPARE(store.detail("item-lock")["shareOperationId"].toString(),QString("share-lock-1"));
+
+  StorageReceipt refreshed=item.receipt;
+  refreshed.directUrl="https://example.invalid/new";
+  refreshed.objectReference["linkExpiresAt"]="2099-01-01T00:00:00.000Z";
+  const Error refreshErr=runUnderWriteLock([&]{return store.refreshLink("item-lock",item.receipt,refreshed);});
+  QVERIFY2(!refreshErr,qPrintable(refreshErr.code+": "+refreshErr.message));
+  QCOMPARE(store.detail("item-lock")["link"].toString(),refreshed.directUrl);
+
+  QStringList resolvedIds;
+  const Error resolveErr=runUnderWriteLock([&]{return store.resolveErrors("sub-lock","2026-12-07T01:00:00.000Z","fixed",&resolvedIds);});
+  QVERIFY2(!resolveErr,qPrintable(resolveErr.code+": "+resolveErr.message));
+  QCOMPARE(resolvedIds,QStringList{"err-lock"});
  }
 };
 QTEST_GUILESS_MAIN(HistoryTest)

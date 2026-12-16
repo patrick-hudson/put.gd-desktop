@@ -25,7 +25,8 @@ to paste into a chat, a ticket or a pull request. put.gd takes screenshots, scro
 pages and screen recordings. You can mark up and redact an image, trim, cut and cover
 parts of a clip, or copy text and QR codes straight off your screen. Uploads go to
 storage you control: Amazon S3 or an S3-compatible server, Backblaze B2, Cloudflare R2,
-Nextcloud, Proton Drive, SFTP, WebDAV or a custom HTTP uploader. There is no put.gd
+Google Cloud Storage, Dropbox, Google Drive, Nextcloud, Proton Drive, SFTP, WebDAV or a custom HTTP uploader. For a quick
+public link you can also use Catbox or Litterbox, public hosts you don't control. There is no put.gd
 account and no put.gd cloud.
 
 If you've used ShareX on Windows or CleanShot X on a Mac, it's that idea, built for Linux.
@@ -89,18 +90,24 @@ A few desktops need one more thing:
 
 1. Open put.gd, go to **Destinations** and select **Add destination**. Choose from
    **Object storage** ([Amazon S3 / S3-compatible](https://app.put.gd/userguide/destinations-s3.html),
-   [Backblaze B2](https://app.put.gd/userguide/destinations-b2.html), [Cloudflare R2](https://app.put.gd/userguide/destinations-r2.html)),
-   **Cloud drives** ([Nextcloud](https://app.put.gd/userguide/destinations-nextcloud.html#nextcloud),
+   [Backblaze B2](https://app.put.gd/userguide/destinations-b2.html), [Cloudflare R2](https://app.put.gd/userguide/destinations-r2.html),
+   [Google Cloud Storage](docs/user/gcs.md)),
+   **Cloud drives** ([Dropbox](docs/user/dropbox.md), [Google Drive](docs/user/google-drive.md),
+   [Nextcloud](https://app.put.gd/userguide/destinations-nextcloud.html#nextcloud),
    [Proton Drive](https://app.put.gd/userguide/destinations-proton.html)),
    **File servers** ([SFTP](https://app.put.gd/userguide/destinations-sftp.html),
-   [WebDAV](https://app.put.gd/userguide/destinations-nextcloud.html#webdav)) or
+   [WebDAV](https://app.put.gd/userguide/destinations-nextcloud.html#webdav)),
+   **Public file hosts** ([Catbox and Litterbox](docs/user/catbox.md)) or
    [Custom uploader (HTTP)](https://app.put.gd/userguide/destinations-custom.html)
    (import a ShareX `.sxcu` file or fill in the request), then enter its details.
-2. Save credentials with **Save to keychain** (for Nextcloud select **Sign in…**, for
-   Proton Drive select **Connect account…** and pick a folder, and for SFTP you can rely
-   on your SSH agent and `~/.ssh/config`). Run the destination's test (**Test upload and
-   link** for most; for Proton Drive, **Check account and folder**, which checks access
-   without uploading), then **Make default** if it isn't already.
+2. Save credentials with **Save to keychain** (for Dropbox select **Sign in with Dropbox…**,
+   for Google Drive select **Sign in with Google…**,
+   for Nextcloud select **Sign in…**, for Proton Drive select **Connect account…** and pick a
+   folder, for SFTP you can rely on your SSH agent and `~/.ssh/config`, and Litterbox and
+   anonymous Catbox need none). Run the destination's test (**Test upload and link** for most;
+   for Proton Drive, **Check account and folder**, which checks access without uploading; for
+   Catbox and Litterbox, **Test connection**, which only checks that the host answers, not that
+   uploads or your account work), then **Make default** if it isn't already.
 3. Press a hotkey:
 
    | Hotkey | Captures |
@@ -162,13 +169,15 @@ middle, and redact or blur parts of the clip before you save or upload.
 **Copy text off the screen.** Drag over text you can't select (an error dialog, a slide,
 a video frame, a screenshot of a terminal) to put it on your clipboard, along with the text of any QR,
 Micro QR, Data Matrix or Aztec code it recognizes. Recognition runs on your computer in a
-sandboxed helper with no network access, and reads common non-Latin scripts when their
-language data is installed. put.gd never saves or uploads the text on its own. You can also select and copy
+sandboxed helper with no network access. PaddleOCR works offline from the first use. Its bundled
+PP-OCRv6 Tiny model covers English, Simplified Chinese and Latin-script languages. For other scripts,
+choose Tesseract in **Settings → Text & redaction** and install the language data you need.
+put.gd never saves or uploads the text on its own. You can also select and copy
 text in the editor, or run **Copy text** on local images in History.
 [Copy text →](https://app.put.gd/userguide/copy-text.html)
 
 **Find it again.** History keeps your captures in a list or a gallery, searchable by name
-and filterable. Copy a link again, refresh an expired S3, R2 or B2 link, show a link as a
+and filterable. Copy a link again, refresh an expired S3, R2, B2 or Google Cloud Storage link, show a link as a
 QR code for your phone, delete a remote upload where supported, or retry a failed upload.
 [History →](https://app.put.gd/userguide/history.html)
 
@@ -182,7 +191,7 @@ gives AI agents the same controls.
 | --- | --- |
 | **Desktops** | [Cinnamon](https://app.put.gd/userguide/desktops.html#cinnamon), [GNOME 50](https://app.put.gd/userguide/desktops.html#gnome), [KDE Plasma](https://app.put.gd/userguide/desktops.html#kde-plasma), [Budgie](https://app.put.gd/userguide/desktops.html#budgie), [Hyprland](https://app.put.gd/userguide/desktops.html#hyprland) (tested on Omarchy) |
 | **Packages** | Signed `apt` repos for Ubuntu 24.04 and 26.04, Linux Mint 22 and Debian 13 (DEB). Signed `dnf` repos for Fedora 44 and 45 (RPM). Signed `pacman` repo for Arch and Arch-based distributions. Self-updating AppImage for any other distribution with glibc 2.39 or newer and FUSE. x86_64 only. |
-| **Storage** | [Amazon S3 and S3-compatible servers](https://app.put.gd/userguide/destinations-s3.html#s3-compatible-services) (such as Garage), [Backblaze B2](https://app.put.gd/userguide/destinations-b2.html), [Cloudflare R2](https://app.put.gd/userguide/destinations-r2.html), [Nextcloud](https://app.put.gd/userguide/destinations-nextcloud.html#nextcloud), [Proton Drive](https://app.put.gd/userguide/destinations-proton.html) (experimental, links open a share page), [SFTP](https://app.put.gd/userguide/destinations-sftp.html) (using your OpenSSH client), [WebDAV](https://app.put.gd/userguide/destinations-nextcloud.html#webdav), and [custom HTTP uploaders](https://app.put.gd/userguide/destinations-custom.html) (ShareX `.sxcu`, tested with Zipline, Chibisafe and XBackBone) |
+| **Storage** | [Amazon S3 and S3-compatible servers](https://app.put.gd/userguide/destinations-s3.html#s3-compatible-services) (such as Garage), [Backblaze B2](https://app.put.gd/userguide/destinations-b2.html), [Cloudflare R2](https://app.put.gd/userguide/destinations-r2.html), [Google Cloud Storage](docs/user/gcs.md), [Nextcloud](https://app.put.gd/userguide/destinations-nextcloud.html#nextcloud), [Proton Drive](https://app.put.gd/userguide/destinations-proton.html) (experimental, links open a share page), [SFTP](https://app.put.gd/userguide/destinations-sftp.html) (using your OpenSSH client), [WebDAV](https://app.put.gd/userguide/destinations-nextcloud.html#webdav), and [custom HTTP uploaders](https://app.put.gd/userguide/destinations-custom.html) (ShareX `.sxcu`, tested with Zipline, Chibisafe and XBackBone) |
 
 [Your desktop](https://app.put.gd/userguide/desktops.html) says what put.gd can and can't do on each one.
 
@@ -207,7 +216,7 @@ gives AI agents the same controls.
 [Report a bug](https://github.com/patrick-hudson/put.gd-desktop/issues) ·
 [MIT license](LICENSE)
 
-<sub>Screenshots: put.gd 26.1111.4633 nightly on GNOME 50.6 (Wayland), Fedora Linux 44.
+<sub>Screenshots: put.gd 26.1201.7501 on GNOME 50.6 (Wayland), Fedora Linux 44.
 Demo media: [Sintel](https://commons.wikimedia.org/wiki/File:Sintel_trailer-1080p.ogv)
 © copyright Blender Foundation | durian.blender.org,
 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); NASA photos (public domain).</sub>

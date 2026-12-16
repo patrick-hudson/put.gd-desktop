@@ -579,6 +579,22 @@ def trim(ctx):
     _frame(ctx, 'after')
 
 
+@recipe('review.annotate', needs=('recording',), timeout=CAPTURE_BUDGET)
+def annotate(ctx):
+    rid = _open(ctx)
+    _select_time(ctx, rid, .25, .75)
+    _drive(ctx, rid, 'armAnnotation', kind='arrow')
+    _drive(ctx, rid, 'placeAnnotation', annotation={'points': [[28, 38], [120, 90]]})
+    state = _state(ctx, rid)
+    ctx.expect(state['armed'] == 'arrow' and state['selectedMaskId'], 'placing selects the arrow and stays armed')
+    _drive(ctx, rid, 'updateAnnotation', annotation={'size': 8, 'color': '#3b82f6'})
+    mark = _inspect(ctx, rid)['edit']['masks'][-1]
+    ctx.expect(mark['size'] == 8 and mark['color'] == '#3b82f6', 'annotation style reaches the edit')
+    _frame(ctx, 'arrow', None)
+    ctx.keys('Esc')
+    ctx.wait(lambda: _state(ctx, rid)['armed'] is None, 'Escape disarms the drawing tool')
+
+
 @recipe('review.add-mask', 'review.frame', 'review.mask-disarm', 'review.placement-cancel',
         'review.masks', 'review.mask-in-out', 'review.mask-delete', 'review.key-frame-nudge', needs=('recording',), timeout=EXPORT_BUDGET)
 def masks(ctx):
@@ -659,19 +675,19 @@ def edits_panel(ctx):
     ctx.expect(_drive(ctx, rid, 'viewerZoom', mode='actual')['viewer']['zoom'] == 'actual', 'viewerZoom actual shows 100 %')
     _drive(ctx, rid, 'viewerPan', dx=40, dy=0)
     ctx.expect(_drive(ctx, rid, 'viewerZoom', mode='fit')['viewer']['zoom'] == 'fit', 'viewerZoom fit restores Fit')
-    # Fold and unfold: below ~1180x720 the panel becomes the Edits overlay.
+    # Edits rail starts collapsed at every window size and opens/closes on demand.
     wide = _state(ctx, rid)['size']
     narrow = [1100, 700]
     _drive(ctx, rid, 'resize', width=narrow[0], height=narrow[1])
     ctx.wait(lambda: (s := _state(ctx, rid))['size'] == narrow and s['folded'],
-             'resize changes the window dimensions and folds the panel')
-    ctx.note('resize: 1100 × 700, Edits folded')
+             'resize changes the window dimensions with Edits rail collapsible')
+    ctx.note('resize: 1100 × 700, Edits rail collapsed')
     opened = _drive(ctx, rid, 'panel', open=True)
-    ctx.expect(opened['panel']['overlayOpen'], 'the Edits toggle opens the overlay')
+    ctx.expect(opened['panel']['overlayOpen'], 'the Edits toggle opens the Edits rail')
     _frame(ctx, 'overlay', None)
-    ctx.expect(not _drive(ctx, rid, 'panel', open=False)['panel']['overlayOpen'], 'the overlay closes')
+    ctx.expect(not _drive(ctx, rid, 'panel', open=False)['panel']['overlayOpen'], 'the Edits rail closes')
     _drive(ctx, rid, 'resize', width=wide[0], height=wide[1])
-    ctx.wait(lambda: not _state(ctx, rid)['folded'], 'the panel unfolds in a large window')
+    ctx.wait(lambda: _state(ctx, rid)['size'] == wide, 'resize restores the wide window')
 
 
 @recipe('review.wheel-lanes', 'review.timeline-zoom', needs=('recording',))

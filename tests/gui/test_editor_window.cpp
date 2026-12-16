@@ -1,6 +1,7 @@
 // The editor window never uploads without an explicit action, and uploads what the user cropped to.
 #include "ui/EditorWindow.h"
 #include "ui/SensitivePrompt.h"
+#include "core/PaddleModel.h"
 #include "ui/FileDialog.h"
 #include "ui/Theme.h"
 #include "ui/BlurRadius.h"
@@ -27,6 +28,7 @@
 #include <QGridLayout>
 #include <QVBoxLayout>
 #include <QRegularExpression>
+#include <tuple>
 #include <QScopeGuard>
 #include <QScrollArea>
 #include <QTemporaryDir>
@@ -62,6 +64,46 @@ class EditorWindowTest:public QObject {
  Q_OBJECT
  static QImage canvasImage(){QImage image(400,260,QImage::Format_RGB32);image.fill(QColor("#20242c"));return image;}
 private slots:
+ void photoStylesOnlyAffectNewMarks(){
+  EditDocument doc(canvasImage());EditorWindow window(doc);
+  window.setAnnotationDefaults({{"step",QJsonObject{{"color","#228844"},{"size",52}}},
+                                {"arrow",QJsonObject{{"color","#0066cc"},{"size",7}}},
+                                {"blur",QJsonObject{{"size",24},{"pixelate",true}}}});
+  window.selectTool(Tool::Step);
+  QVERIFY(window.canvas().placeMark());
+  QCOMPARE(doc.shapes().last().number,1);
+  QCOMPARE(doc.shapes().last().rect.width(),52);
+  QCOMPARE(doc.shapes().last().color,QColor("#228844"));
+  const auto first=doc.render();
+  window.selectTool(Tool::Arrow);
+  QCOMPARE(doc.render(),first);
+  window.canvas().select(doc.shapes().first().id);
+  window.findChild<QToolButton*>("colorSwatchBlue")->click();
+  window.canvas().select(0);
+  QCOMPARE(window.canvas().style().color,QColor("#0066cc"));
+  QCOMPARE(window.canvas().style().width,7);
+  QVERIFY(doc.undo());
+  window.canvas().select(doc.shapes().first().id);
+  QVERIFY(window.canvas().placeMark());
+  QCOMPARE(doc.shapes().last().width,7);
+  QCOMPARE(doc.shapes().last().color,QColor("#0066cc"));
+  const auto both=doc.render();
+  QVERIFY(doc.undo());QCOMPARE(doc.render(),first);
+  QVERIFY(doc.redo());QCOMPARE(doc.render(),both);
+  window.selectTool(Tool::Step);
+  QVERIFY(window.canvas().placeMark());
+  QCOMPARE(doc.shapes().last().number,2);
+  window.selectTool(Tool::Blur);
+  QVERIFY(window.canvas().placeMark());
+  QVERIFY(doc.shapes().last().pixelate);
+  QCOMPARE(doc.shapes().last().strength,24);
+  QString code,message;
+  const QJsonObject arrow{{"kind","arrow"},{"from",QJsonArray{20,30}},{"to",QJsonArray{90,60}},{"color","#ffffff"}};
+  window.applyCommands({QJsonObject{{"op","add"},{"shape",arrow}}},code,message);
+  QVERIFY2(code.isEmpty(),qPrintable(message));
+  QCOMPARE(doc.shapes().last().color,QColor(Qt::white));
+  QCOMPARE(doc.shapes().last().width,7);
+ }
  // #2117: the wheel over a toolbar control changes nothing: not its value, and not the canvas
  // beside it, which pans and zooms only under the pointer.
  void toolbarControlsIgnoreTheWheel(){
@@ -247,6 +289,37 @@ private slots:
    QCOMPARE(prompt.choices(),(QStringList{"edit","upload","cancel"}));QVERIFY(!prompt.choose("redact_upload"));
   }
  }
+ // A check PaddleOCR couldn't run says what is wrong with the model and what to do; "not available" stays for a
+ // helper, sandbox or ONNX Runtime that can't run at all.
+ void sensitivePromptNamesThePaddleModelProblem(){
+  const auto paddle=[](const QString& reason){QJsonObject details{{"engine","paddle"}};if(!reason.isEmpty())details["reason"]=reason;return Error{"engine_unavailable","PaddleOCR",details};};
+  QCOMPARE(sensitiveReasonFor(paddle("model_missing")),QString("model_missing"));
+  QCOMPARE(sensitiveReasonFor(paddle("model_outdated")),QString("model_outdated"));
+  QCOMPARE(sensitiveReasonFor(paddle("model_corrupt")),QString("model_corrupt"));
+  QCOMPARE(sensitiveReasonFor(paddle("model_unsafe")),QString("model_unsafe"));
+  QCOMPARE(sensitiveReasonFor(paddle("ort_missing")),QString("unavailable"));
+  QCOMPARE(sensitiveReasonFor(paddle({})),QString("unavailable"));
+  // A model reason only counts from PaddleOCR.
+  QCOMPARE(sensitiveReasonFor(Error{"engine_unavailable","Tesseract",{{"reason","model_missing"}}}),QString("unavailable"));
+  QCOMPARE(sensitiveReasonFor(Error{"text_helper_missing","",{}}),QString("unavailable"));
+  QCOMPARE(sensitiveReasonFor(Error{"helper_sandbox_unavailable","",{}}),QString("unavailable"));
+  QCOMPARE(sensitiveReasonFor(Error{"language_unavailable","",{{"engine","paddle"}}}),QString("language_missing"));
+  QCOMPARE(sensitiveReasonFor(Error{"text_job_timeout","",{}}),QString("recognition_failed"));
+  const QList<QPair<QString,QString>> lines{
+   {"model_missing","The PaddleOCR model isn't downloaded yet. Download it in Settings → Text & redaction, or switch to Tesseract."},
+   {"model_outdated","An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract."},
+   {"model_corrupt","The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract."},
+   {"model_unsafe",QStringLiteral("The PaddleOCR model folder failed safety checks. Check %1, or switch to Tesseract.").arg(paddleModel::displayDirectory())},
+   {"unavailable","Text recognition is not available."}};
+  for(const auto& [reason,line]:lines){
+   QCOMPARE(sensitiveReasonText(reason),line);
+   SensitivePrompt::Model model;model.findings.complete=false;model.findings.reason=reason;model.destination="Upload to Project archive · Shared link";
+   SensitivePrompt prompt(model);auto* summary=prompt.findChild<QLabel*>("sensitiveSummary");QVERIFY(summary);
+   QVERIFY2(summary->text().contains(line),qPrintable(summary->text()));
+   QVERIFY2(reason=="unavailable"||!summary->text().contains("not available"),qPrintable(summary->text()));
+   QCOMPARE(model.findings.json()["reason"].toString(),reason);
+  }
+ }
  // #2134: Not sensitive asks for a false-alarm report and leaves every choice where it was; its line says how it went,
  // and the panel grows to show it. Only offered when asked for.
  void sensitivePromptNotSensitiveKeepsTheChoices(){
@@ -301,6 +374,53 @@ private slots:
   auto covered=model;covered.findings.found={};covered.covered={{"key",1}};covered.codes={{"key",1}};covered.findings.complete=true;
   SensitivePrompt automatic(covered);
   QVERIFY2(automatic.findChild<QLabel*>("sensitiveSummary")->text().contains("put.gd already covered a QR code with a key."),qPrintable(automatic.findChild<QLabel*>("sensitiveSummary")->text()));
+ }
+ // The upload bar names the destination and its sharing from the route's data, never from the summary's words: a
+ // reworded summary still shows the destination's name and the right sharing, and a route that doesn't upload
+ // shows its summary.
+ void uploadBarReadsTheRouteNotTheSummary(){
+  EditDocument doc(canvasImage());EditorWindow window(doc);window.resize(1000,700);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+  auto* where=window.findChild<QLabel*>("editorDestination");auto* mode=window.findChild<QLabel*>("editorSharingMode");QVERIFY(where&&mode);
+  const QList<std::tuple<QString,bool,QString>> routes{{"private",false,"Private upload"},{"private",true,"Private upload"},{"share",true,"Shared link"},{"share",false,"Upload only"},{"default",true,"Shared link"}};
+  for(const auto& [sharing,links,expected]:routes){
+   window.setDestination("Reworded summary",QStringLiteral("Project archive"),sharing,links);
+   QCOMPARE(where->text(),QString("Project archive"));QCOMPARE(mode->text(),expected);}
+  window.setDestination("Save to the local archive","local","local",false);
+  QCOMPARE(where->text(),QString("Save to the local archive"));QVERIFY(mode->text().isEmpty());
+ }
+ // An edited PNG over its destination's limit: Upload hands nothing off, the notice says the exact size and
+ // the limit, and offers the saved destination that takes it, beside a switcher listing only those; choosing
+ // one reports it to the resident and the next Upload goes there.
+ void overLimitImageOffersADestinationThatTakesIt(){
+  constexpr qint64 mib=1024*1024;
+  EditDocument doc(canvasImage());EditorWindow window(doc);window.resize(1000,700);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+  window.setDestination("Upload to Catbox · Shared link","Catbox","share",true);
+  const auto rules=[](qint64 maximum){return QJsonObject{{"maximumObjectBytes",double(maximum)}};};
+  window.setUploadChoices({{"profileId","cat"},{"label","Catbox"},{"fileRules",rules(20*mib)},{"alternatives",QJsonArray{
+   QJsonObject{{"profileId","lit"},{"label","Litterbox"},{"fileRules",rules(1024*mib)},{"summary","Upload to Litterbox · Shared link"},{"sharingMode","share"},{"links",true}},
+   QJsonObject{{"profileId","tiny"},{"label","Tiny"},{"fileRules",rules(mib)},{"summary","Upload to Tiny"},{"sharingMode","share"}}}}});
+  // Nothing to say until Upload has the PNG.
+  QVERIFY(window.uploadState()["warning"].isNull());QVERIFY(!window.uploadState()["switcherShown"].toBool());
+  QVERIFY(!window.uploadProblem(5*mib));
+  const auto problem=window.uploadProblem(30*mib);QCOMPARE(problem.code,QString("destination_object_too_large"));
+  QSignalSpy chosen(&window,&EditorWindow::destinationChosen),uploads(&window,&EditorWindow::uploadRequested);
+  window.showUploadRefused(problem,30*mib);
+  auto state=window.uploadState();
+  QCOMPARE(state["warning"].toString(),QString("This image is 30 MB. Catbox accepts files up to 20 MB."));
+  QCOMPARE(state["bytes"].toDouble(),double(30*mib));QCOMPARE(state["action"].toString(),QString("Upload to Litterbox instead"));
+  QVERIFY(state["switcherShown"].toBool());
+  auto* choice=window.findChild<QComboBox*>("editorDestinationChoice");QVERIFY(choice&&choice->isVisible());
+  QCOMPARE(choice->count(),2);QCOMPARE(choice->itemData(1).toString(),QString("lit"));  // Tiny can't take 30 MB
+  QString refusal;QVERIFY(!window.chooseDestination("tiny",&refusal));QVERIFY2(refusal.contains("Tiny accepts files up to 1 MB"),qPrintable(refusal));
+  // Upload to Litterbox instead: chosen, reported, and Upload goes now.
+  window.findChild<QPushButton*>("editorUploadInstead")->click();
+  QCOMPARE(chosen.size(),1);QCOMPARE(chosen[0][0].toString(),QString("lit"));QCOMPARE(uploads.size(),1);
+  state=window.uploadState();QCOMPARE(state["profileId"].toString(),QString("lit"));QVERIFY(state["warning"].isNull());
+  QCOMPARE(window.findChild<QWidget*>("editorDestination")->accessibleName(),QString("Litterbox"));
+  QVERIFY(!window.uploadProblem(30*mib));
+  // Back to the capture's own destination.
+  QVERIFY(window.chooseDestination({},&refusal));QCOMPARE(chosen.size(),2);QCOMPARE(chosen[1][0].toString(),QString());
+  QCOMPARE(window.findChild<QWidget*>("editorDestination")->accessibleName(),QString("Catbox"));
  }
 };
 QTEST_MAIN(EditorWindowTest)

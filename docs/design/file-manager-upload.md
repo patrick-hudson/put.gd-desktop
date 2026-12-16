@@ -16,12 +16,22 @@ uploads](#encrypted-uploads), #2119). Where the destination can't encrypt at
 all, file managers that can hide it do ([When the encrypted entry
 hides](#when-the-encrypted-entry-hides), #2136).
 
+**Upload files…** in the command band's Upload clipboard ▾ and in the tray (council 2026-12-02,
+#2300) is the same upload from put.gd's own window: a multi-select chooser whose files go to
+`upload.files` on this route, as one History row per file, with no confirmation. **Upload encrypted
+files…** beside it shows exactly where this encrypted entry shows
+(`OperationService::encryptedEntryState()`) and is refused or redirected the same way
+(`OperationService::uploadFilesView`): no destination the route can take means no chooser opens, and
+with none set up the Destinations tab opens, as for this entry; a required check opens the
+destination's **Encrypted links** card instead of the chooser. The bar, the
+tray and the file managers can never disagree. Folders aren't offered there; the chooser picks files.
+
 The design, its council review and the decisions behind it are in
 [GitHub issue #1105](https://github.com/patrick-hudson/put.gd-desktop/issues/1105).
 
 ## Where the entry appears
 
-| Desktop | File manager | Entry | DEB/RPM | AppImage |
+| Desktop | File manager | Entry | DEB/RPM/Arch | AppImage |
 |---|---|---|---|---|
 | GNOME, Unity, Flashback, Budgie | Nautilus 43+ | top level (plugin); AppImage: Scripts submenu | plugin `libputgd-nautilus.so` | Nautilus script |
 | GNOME desktop icons (DING) | — | Scripts submenu | per-user script | per-user script |
@@ -32,10 +42,11 @@ The design, its council review and the decisions behind it are in
 | LXQt, LXDE | PCManFM-Qt, PCManFM | top level | FileManager-Actions file | per-user file |
 | Pantheon | Files | top level | Contractor `.contract` | per-user `.contract` |
 | COSMIC | COSMIC Files epoch-1.0.10+ | top level | per-user `context_actions` entry | per-user `context_actions` entry |
-| UKUI | Peony | top level, folders and desktop | plugin `libputgd-peony.so` | not supported (use the DEB) |
+| Hyprland (Omarchy 4.6+) | Folio | top level | Folio plugin `manifest.json` | per-user Folio plugin (`manifest.json` + `./upload`) |
+| UKUI | Peony | top level, folders and desktop | plugin `libputgd-peony.so` (DEB) | not supported (use the DEB) |
 
 Not supported: Deepin, COSMIC Files before epoch-1.0.10, the AppImage on UKUI
-and on Plasma 5.27, Enlightenment's EFM and Trinity. Supported package formats are DEB, RPM and AppImage.
+and on Plasma 5.27, Enlightenment's EFM and Trinity. Supported package formats are DEB, RPM, Arch (pacman) and AppImage.
 On Plasma 5.27 the whole AppImage doesn't run, not only its menu entry: started
 there, it shows a notification (a dialog with no notification server) saying it
 needs Plasma 6 or the DEB, then exits.
@@ -112,11 +123,13 @@ Per-user files:
 | DING | `$HOME/.local/share/nautilus/scripts/Upload with put.gd` and `Upload encrypted with put.gd` |
 | Caja | `$XDG_CONFIG_HOME/caja/scripts/Upload with put.gd` and `Upload encrypted with put.gd` |
 | COSMIC | `$XDG_CONFIG_HOME/cosmic/com.system76.CosmicFiles/v1/context_actions`, one entry each, backup `context_actions.putgd-backup` |
+| Folio | `$XDG_DATA_HOME/folio/plugins/putgd/manifest.json` and `upload` |
 
-The DEB and RPM install the same menu files under `/usr/share`, and their
-Nautilus, Caja and Peony plugins return both items.
+The DEB, RPM and Arch packages install the same menu files under `/usr/share` (including
+`/usr/share/folio/plugins/putgd/manifest.json`), and their Nautilus, Caja and (where provided) Peony plugins return both items.
 
-The AppImage's stable launcher (`putgd-upload`), icon copy (`putgd.svg`),
+The AppImage's stable launcher (`putgd-upload`, which passes the icon path to
+notifications via `PUTGD_UPLOAD_ICON`), icon copy (`putgd.svg`),
 ownership record (`<installation>.owned`), version stamp
 (`<installation>.stamp`) and watch problem record (`<installation>.problem`)
 live in `<dataRoot>/file-manager/`. The launcher finds the current AppImage the
@@ -172,18 +185,30 @@ What that looks like depends on the AppImage's age and the file manager:
   run the AppImage's launcher rather than the package's.
 
 At every start, the package's resident moves those copies out of the way. A
-per-user file moves only when all of these hold:
+running resident also does this when a package is installed, upgraded or
+removed (see [While put.gd runs](#while-putgd-runs)). A per-user file moves
+only when all of these hold:
 
 - **The package has its own copy.**
-  - For a menu file (Dolphin, Nemo, Thunar, PCManFM, Pantheon Files), the
+  - For a menu file (Dolphin, Nemo, Thunar, PCManFM, Pantheon Files, Folio), the
     highest-priority `XDG_DATA_DIRS` folder that has that file decides. It must
-    be root-owned, and so must the file. It must not be the user's own folder
-    under another name. The file must be a packaged put.gd file that offers both
-    entries, either in itself (Dolphin's service menu) or together with its
-    plain or encrypted sibling beside it.
-  - For a Files or Caja script, the package's plugin must be installed: a regular
-    `libputgd-nautilus.so` or `libputgd-caja.so` in that file manager's extension
-    folder.
+    be root-owned, and so must the file (and for Folio, the `folio/plugins/putgd`
+    plugin directory too, with no symlinks on the way). It must not be the user's
+    own folder under another name. The file must be a packaged put.gd file that
+    offers both entries, either in itself (Dolphin's service menu, Folio's
+    `manifest.json`) or together with its plain or encrypted sibling beside it.
+    For Folio, the package moves `manifest.json` and `upload` aside together only
+    when nothing else is in `$XDG_DATA_HOME/folio/plugins/putgd` and neither was
+    edited (rolling back if either move fails), and removes that empty folder so
+    it cannot shadow `/usr/share/folio/plugins/putgd`.
+  - For a Files or Caja script, the package's plugin must offer that entry. That
+    means a regular `libputgd-nautilus.so` or `libputgd-caja.so`, owned by root
+    like its folder, in that file manager's extension folder. Every plugin offers
+    **Upload with put.gd**, but only plugins built since #2119 offer **Upload
+    encrypted with put.gd**. Every running Files or Caja must also have loaded the
+    plugin now on disk, since they load plugins only when they start. Until then
+    the script stays. Restarting the file manager doesn't apply the menu again;
+    the script goes the next time put.gd does.
   - The GNOME desktop icons (DING) scripts are the exception, because the package
     writes its own scripts there (below).
 - **It is exactly what an AppImage wrote.** Its bytes match a template put.gd has
@@ -244,7 +269,31 @@ start, as below.
   edited, or isn't otherwise an exact earlier one, is left as it is and keeps
   that build's removal, which deletes any marked entry.
 
-Coexistence edge cases kept from #1105 are in #2138.
+- **When put.gd rewrites an entry** it keeps, a copy that still carries the
+  managed marker but was changed since put.gd wrote it is moved aside first,
+  under the same backup folder. One behind a linked folder can't be moved
+  safely, so it is left as it is. Either way, it is never overwritten.
+
+### While put.gd runs
+
+A running resident, from either installation, watches the system folders the
+menu depends on. These are each file manager's menu folder, the GNOME desktop
+icons and COSMIC Files entries, and the Files, Caja and Dolphin plugin folders.
+A folder that doesn't exist yet is watched through the nearest folder above it.
+When a package is installed, upgraded or removed, the resident applies the menu
+again about two seconds after the changes stop, without a restart:
+
+- **The AppImage** drops the copies the package now provides, and writes them
+  again when the package is removed.
+- **The package** moves the AppImage's copies aside as it does at start, and
+  writes the scripts a newly installed GNOME desktop icons extension needs, and
+  the entries for a newly installed COSMIC Files.
+
+Next to a package from before #2119, whose files offer only **Upload with
+put.gd**, a current AppImage keeps its own **Upload encrypted with put.gd** menu
+files, and its Files and Caja scripts as described above, until the package is
+updated. COSMIC Files isn't covered: there the AppImage defers to the package's
+entry if it has one.
 
 ## What happens
 
@@ -268,12 +317,15 @@ AppRun's `--upload` fast path). That short-lived client:
    exists.
 2. **Leaves the file manager's cgroup** when it was started from a
    D-Bus-activated file manager's transient `.service`, by re-running under
-   `systemd-run --user --scope`, so closing the file manager can't stop it.
+   `systemd-run --user --scope` (marking the re-exec with `PUTGD_UPLOAD_SCOPED`
+   and reporting startup over `PUTGD_UPLOAD_STARTED_FD`), so closing the file
+   manager can't stop it.
    The AppImage's launcher does this on the host before the image mounts.
 3. **Hands the selection to the resident.** Without one, it starts put.gd once
    (an exclusive start lock in `$XDG_RUNTIME_DIR/putgd/start.lock`) in its own
    scope, from `$HOME`, so it never keeps a USB stick busy or lives in the file
-   manager's cgroup. A resident started this way doesn't open Settings when
+   manager's cgroup. It sets `PUTGD_STARTED_FOR_UPLOAD=1` so a resident started
+   this way doesn't open Settings when
    there is no tray. Every `systemd-run` call passes
    `--expand-environment=no`, so a file named `${USER}.txt` stays itself.
 4. **Waits until put.gd holds its own copy** (the operation leaves `accepted`
@@ -285,11 +337,36 @@ The resident's `upload.files` refuses a request from another installation
 running AppImage, or the other way round). It checks every path before
 anything is accepted. Each must be an existing, readable regular file or
 folder; empty files, names the naming policy rejects (control characters,
-newlines, backslashes under original names), files over the Largest file
-limit or the destination's largest object, a batch over the Largest batch
-limit and a disk that can't hold the import are refused, naming every bad
-file. Nothing is uploaded then. A file that becomes unreadable while it is
-copied fails the whole operation, naming the file.
+newlines, backslashes under original names), more items than Files in a batch,
+a batch over the Largest batch limit and a disk that can't hold the import are
+refused, naming every bad file. Nothing is uploaded then.
+
+A file over the Largest file limit or over the destination's own size limit
+(a folder in zip mode by its zip's upper bound) is left out instead, and the
+rest of the selection uploads (#2428). It still counts toward Files in a batch.
+The reply lists it under `skipped` with its `path`, `code`
+(`destination_object_too_large` or `input_excessive`), `message`, `bytes` and
+`maximumObjectBytes`. The request's first operation carries `request.skipped`,
+`request.selected` (how many files the selection held after folders were expanded, a folder
+in zip mode counting as one) and `request.leftOut`,
+the sentence its notice and its History note use: "big.mov is 3.1 GB and Files
+accepts files up to 2 GB, so it wasn't sent." (several: "2 of these 5 files are
+too large for Files (up to 2 GB), so they weren't sent."). The notice is titled
+"4 of 5 files uploaded", with normal urgency. The whole selection is still
+refused when every item is too large, when anything else in it is refused, or
+when the destination named for other uploads refuses a file for its size. A
+copied file list follows the same rule.
+
+A selection refused before anything was sent is a rule refusal
+(`details.ruleRefusal`; [errors](../user/errors.md)): the resident records it in
+History as a muted **Selected file** or **Selected files** row whose state is
+**Didn't start**, with the reason and no Retry, and names that row in the
+refusal's `details.operationId` once it is saved. A selected file that is gone
+reads "old-invoice.pdf was moved or deleted. Select it again from where it is
+now." A gone file under a GVfs mount that has itself disappeared stays a
+failure, so the client's own network-share notice (below) still explains it.
+A file that becomes unreadable while it is copied fails the whole operation,
+naming the file.
 
 After an upgrade of the DEB or RPM, the old resident keeps running, and what
 the entry does depends on how old it is:
@@ -308,14 +385,21 @@ the entry does depends on how old it is:
 ## Destination
 
 File-manager uploads always upload; they never fall back to a local-only
-save. The destination is resolved once when the request is accepted and stored
+save, with two exceptions from the sensitive text check: a check that is
+cancelled, times out or can't run with **Keep a local copy** on, and the editor
+its **Open in editor** opens (#2407). That editor's **Upload to** switcher can
+move the upload to another saved destination, and a choice that can no longer
+be used when the edit is handed off keeps it on this computer only, with
+History saying why; both change the operation's `captureDefaults` route
+([image editor](image-editor.md#destination-limits-before-upload)). Otherwise
+the destination is resolved once when the request is accepted and stored
 with the operation, so a retry or a restarted resident uses the same one:
 
-1. the capture default destination (**Settings → Capture → Capture output**)
+1. the capture default destination (**Settings → Save & share → Capture output**)
    when it is an upload with a destination;
 2. otherwise the only destination, when there is exactly one;
-3. otherwise the request is refused with `destination_required` and Settings
-   opens on Destinations.
+3. otherwise the request is refused with `destination_required` and the
+   Destinations tab opens.
 
 Sharing follows the capture default's setting (destination default, share
 link or private). Keep a local copy still applies. Links are copied as for a
@@ -344,7 +428,7 @@ capture.
   as its own item, named by its file name (same names get the usual collision
   handling); symlinks are skipped. The file limit (`limits.maxFiles`, 100 by
   default, up to 10,000 in Settings → Advanced) counts the expanded files, and
-  a folder over it is refused by name.
+  a folder over it is refused by name. In zip mode a folder counts as one item.
 
 Mixed selections of files and folders follow these rules per item, in one
 upload.
@@ -379,7 +463,7 @@ Nothing asked to be encrypted is ever uploaded unencrypted:
   this destination." while it is on, since **Upload with put.gd** would then
   encrypt too. `encrypt_needs_link` says "Encrypted files open only from their
   link, and Sharing is set to Private upload. Change Sharing in Settings →
-  Capture, or select Upload with put.gd instead." (Encrypted links off) or "…,
+  Save & share, or select Upload with put.gd instead." (Encrypted links off) or "…,
   or turn off Encrypted links for this destination." (on). A request without an
   installation (putgd-cli, MCP) gets `encrypt_unavailable` ending "Or upload it
   without encryption." and `encrypt_needs_link` with its general message,
@@ -387,6 +471,12 @@ Nothing asked to be encrypted is ever uploaded unencrypted:
   and a file over a size limit (`encrypt_too_large`, `encrypt_split_unavailable`)
   fail each item before it is sent. The resident's failure notice says why, and
   History keeps the upload.
+- The destination's own file rules judge what each file uploads as: its
+  encrypted `.html` page and, over 64 MB, the `.bin` data file beside it, at
+  their largest sizes, so a file they refuse is refused before anything is
+  accepted, with the destinations that take it encrypted (#2405). A folder is
+  judged by its zip's upper bound and refused only when every form it could
+  take would be ([per-file rules](storage-providers.md#per-file-rules)).
 - A build from before the encrypted entry has no `--encrypt` option, so an old
   client refuses that command line with a usage error and uploads nothing. Before
   it sends an encrypted upload, the client reads `capabilities`; only a resident
@@ -431,7 +521,7 @@ answer until another item is selected. Everywhere else
 the entry stays, and choosing it is refused before anything is copied with the
 destination's reason: Dolphin with the Ubuntu 24.04 DEB and with the AppImage
 (service menus have no condition), Files and Caja with the AppImage (their
-Scripts entries), Thunar's Send To (read once, no variables), Pantheon's
+Scripts entries), Folio (static plugin manifest without background polling), Thunar's Send To (read once, no variables), Pantheon's
 Contractor, COSMIC, PCManFM (libfm ignores `ShowIfTrue`), and the DING script.
 
 On KF6 the native packages (DEB, RPM, Arch) split Dolphin's two entries:
@@ -466,6 +556,35 @@ or removed, for example because a folder or link stands in its place. The
 resident logs that failure and tries again at its next start or settings change,
 and until then the menus follow the marker as it is.
 
+## Image hosts
+
+When the destination **Upload with put.gd** goes to takes only some file types (an image host
+such as Imgur, or a custom uploader set to take **Images** only) and names no other destination
+for the rest ([other uploads](storage-providers.md#other-uploads-go-to)), the entry is offered
+only for files it takes, where a file manager can tell. The resident keeps a second marker,
+`upload-images-only` in the same `putgd/file-manager/` folder, holding the types it takes, one
+lowercase extension per line (a trailing `*` matches every extension it starts). It writes it
+at start and after every settings change, only when the answer changes, and removes it once
+the destination takes any file or names another for the rest.
+
+The Files (Nautilus), Caja and Peony plugins read it at each menu (one small read) and leave
+**Upload with put.gd** out unless every selected item's name ends in one of those extensions.
+They read names only: a folder is left out unless its own name ends in one of them. The rule is `putgd_fm_takes` in
+`src/filemanager/encrypted-entry.h`, the same plain C the plugins and the resident's tests
+share. **Upload encrypted with put.gd** keeps following its own marker.
+
+Static entries can't read it: Dolphin's service menu, Nemo, PCManFM-Qt, Thunar, Pantheon,
+COSMIC, the AppImage's Scripts entries and the DING script still show the entry. Choosing it
+for files the destination refuses is refused before anything is copied, as one rule refusal for
+the whole selection ("Imgur doesn't accept 1 of these 5 files (payload.txt). Choose where other
+uploads go in Destinations → Imgur, then upload again.", `destination_type_unsupported`). The
+client posts no notice of its own for a rule refusal: the resident posts **Upload didn't start**,
+with normal urgency and a **Choose what happens** button
+([errors](../user/errors.md#uploads-an-image-host-doesnt-take)). With another destination named,
+a mixed selection uploads: the files the image host takes go to it, the rest to the other
+destination, as two operations of one request with one notification. The client waits until
+both have their own copy of the files before it exits.
+
 ## Notifications without a tray
 
 Notifications go to `org.freedesktop.Notifications` whether or not a
@@ -488,5 +607,6 @@ the encrypted entry exactly as a menu does with
 at once, and an item's `encrypt` details (status, form, key) only once that item
 is encrypted. Without `installation`
 there is no identity check. Poll `operation.inspect` with the returned
-`operationId`. Both settings take `settings.patch` and MCP
+`operationId`, and with every ID in `operations` when the reply has it (a selection split
+between a destination and the one it names for other uploads). Both settings take `settings.patch` and MCP
 `patch_configuration` like any other.

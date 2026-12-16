@@ -17,13 +17,17 @@ EXACT_PATHS = frozenset({
     'tools/releases/native_metadata.py', 'CMakeLists.txt', 'CMakePresets.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md', '.gitignore',
     'docs/release/build.md', 'docs/user/proton-drive.md', 'tools/verify_dependencies.py', 'tools/releases/provision-sdk.sh',
     'tools/releases/build-appimage.sh', 'tools/releases/provision-appimage.py',
+    'tools/releases/provision-ort.py', 'tools/releases/debug_symbols.py',
     'tools/releases/portable_appimage.py', 'tools/releases/appimage_notices.py',
     'tools/releases/appimage_update.py', 'tools/releases/appimage_diagnostics.py',
     'tools/releases/http_retry.py', 'tools/releases/install-native-deps.sh',
+    'tools/releases/appimage_gst.py',
     'tools/maintenance/refresh_pins.py', 'tools/ci/sdk_cache.py', 'tools/ci/sdk-source.sh',
     'tools/ci/install-packages.sh',
     'tools/releases/appimage_complete_sources.py', 'tools/releases/audit_native.py',
     'tools/releases/audit_proton.py', 'tools/releases/release_identity.py',
+    # The build generates the string catalog's outputs from src/strings/en/ (cmake/Strings.cmake).
+    'tools/strings/generate.py',
 })
 PREFIXES = ('src', 'cmake', 'packaging/linux', 'packaging/appimage', 'integrations/gnome', 'tools/proton')
 EXCLUDED_COMPONENTS = frozenset({
@@ -84,7 +88,7 @@ def _included(path):
     parts = path.split('/')
     if any(p in EXCLUDED_COMPONENTS for p in parts):
         return False
-    if any(p in ('credentials.txt', 'AGENTS.md', 'CLAUDE.md', 'MEMORY.md') or p == '.env' or p.startswith('.env.') for p in parts):
+    if any(p in ('credentials.txt', 'GDriveBuiltInOAuth.h', 'DropboxBuiltInOAuth.h', 'AGENTS.md', 'CLAUDE.md', 'MEMORY.md') or p == '.env' or p.startswith('.env.') for p in parts):
         return False
     return path in EXACT_PATHS or any(path == prefix or path.startswith(prefix + '/') for prefix in PREFIXES)
 

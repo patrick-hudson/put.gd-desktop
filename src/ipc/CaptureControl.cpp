@@ -3,11 +3,12 @@
 #include <QJsonParseError>
 #include <QStringList>
 #include <limits>
+#include "putgd/strings/resident.h"
 namespace putgd {
 namespace {bool known(const QString& type){return QStringList{"bootstrap","ready","preview","begin","handoff","handoff_done","cursor_image","result","accept","cancel","cancelled","error","pointer","takeover"}.contains(type);}}
 CaptureControl::CaptureControl(QIODevice& device,QObject* parent):QObject(parent),device_(&device){rate_.start();connect(&device,&QIODevice::readyRead,this,&CaptureControl::read);connect(&device,&QIODevice::bytesWritten,this,[this]{write();});}
 void CaptureControl::stop(){stopped_=true;input_.clear();scanned_=0;output_.clear();}
-void CaptureControl::fail(){if(stopped_)return;stop();emit failed({"capture_protocol","The capture helper connection failed",{}});}
+void CaptureControl::fail(){if(stopped_)return;stop();emit failed({"capture_protocol",putgd::strings::resident::capture_control::the_capture_helper_connection_failed(),{}});}
 bool CaptureControl::send(const QString& type,const QJsonObject& payload){
  if(stopped_||!device_||!known(type)||sent_==std::numeric_limits<quint64>::max())return false;
  const auto bytes=QJsonDocument(QJsonObject{{"version",1},{"sequence",QString::number(sent_+1)},{"type",type},{"payload",payload}}).toJson(QJsonDocument::Compact)+'\n';if(bytes.size()>maximumFrameBytes||output_.size()+device_->bytesToWrite()+bytes.size()>maximumFrameBytes+16384){fail();return false;}++sent_;output_+=bytes;QPointer<CaptureControl> guard(this);write();return guard&&!stopped_;

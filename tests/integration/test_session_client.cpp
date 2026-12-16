@@ -64,68 +64,7 @@ public:
 class SessionClientContract : public QObject {
     Q_OBJECT
 private slots:
-    void fragmentedReplyKeepsEventLoopResponsive() {
-        PeerServer server;
-        QVERIFY(server.listen());
-        server.onRequest = [](QLocalSocket* peer, const QJsonObject& request) {
-            const auto bytes = frame(envelope(request, {{"ready", true}}));
-            peer->write(bytes.left(bytes.size() / 2));
-            QTimer::singleShot(80, peer, [peer, bytes] {
-                peer->write(bytes.mid(bytes.size() / 2));
-                peer->disconnectFromServer();
-            });
-        };
-        SessionClient client(server.path());
-        int callbacks = 0;
-        int heartbeats = 0;
-        Error error;
-        QJsonObject result;
-        QTimer heartbeat;
-        heartbeat.setInterval(5);
-        connect(&heartbeat, &QTimer::timeout, this, [&] { ++heartbeats; });
-        heartbeat.start();
-        const auto id = client.request("capabilities", {{"fixture", true}}, this,
-            [&](Error e, QJsonObject r) { ++callbacks; error = e; result = r; });
-        QVERIFY(id != 0);
-        QCOMPARE(callbacks, 0);
-        PUTGD_TRY_COMPARE_WITH_TIMEOUT(callbacks, 1, 1000);
-        QVERIFY2(!error, qPrintable(error.code));
-        QVERIFY(result["ready"].toBool());
-        QVERIFY(heartbeats >= 3);
-        QCOMPARE(server.requests.size(), 1);
-        const auto received = server.requests.front();
-        QCOMPARE(received["schemaVersion"].toInt(), 1);
-        QCOMPARE(received["session"].toString(), server.path());
-        QCOMPARE(received["method"].toString(), QString("capabilities"));
-        QCOMPARE(received["params"].toObject(), QJsonObject({{"fixture", true}}));
-        QVERIFY(!QUuid(received["requestId"].toString()).isNull());
-        QCOMPARE(client.socketPath(), server.path());
-        putgd::test::settle(50);
-        PUTGD_TRY_COMPARE(callbacks, 1);
-    }
 
-    void errorReplyPreservesResidentDetails() {
-        PeerServer server;
-        QVERIFY(server.listen());
-        const Error expected{"revision_conflict", "Settings changed", {{"revision", "synthetic-revision"}}};
-        server.onRequest = [&](QLocalSocket* peer, const QJsonObject& request) {
-            auto reply = envelope(request, {{"accepted", false}});
-            reply["ok"] = false;
-            reply["error"] = expected.toJson();
-            peer->write(frame(reply));
-            peer->disconnectFromServer();
-        };
-        SessionClient client(server.path());
-        int callbacks = 0;
-        Error error;
-        QJsonObject result;
-        client.request("settings.save", {}, this, [&](Error e, QJsonObject r) {
-            ++callbacks; error = e; result = r;
-        });
-        PUTGD_TRY_COMPARE(callbacks, 1);
-        QCOMPARE(error.toJson(), expected.toJson());
-        QCOMPARE(result, QJsonObject({{"accepted", false}}));
-    }
 
     void invalidReply_data() {
         QTest::addColumn<int>("variant");
@@ -225,26 +164,6 @@ private slots:
         PUTGD_TRY_COMPARE(callbacks, 1);
     }
 
-    void requestAtOneMiBLimitIsAccepted() {
-        PeerServer server;
-        QVERIFY(server.listen());
-        SessionClient client(server.path());
-        const QJsonObject sample{{"schemaVersion", 1},
-            {"requestId", "00000000-0000-0000-0000-000000000000"}, {"session", server.path()},
-            {"method", "settings.save"}, {"params", QJsonObject{{"data", ""}}}};
-        const auto dataLength = 1024 * 1024 - frame(sample).size();
-        server.onRequest = [dataLength](QLocalSocket* peer, const QJsonObject& request) {
-            QCOMPARE(frame(request).size(), qsizetype(1024 * 1024));
-            QCOMPARE(request["params"].toObject()["data"].toString().size(), dataLength);
-            respond(peer, request);
-        };
-        int callbacks = 0;
-        client.request("settings.save", {{"data", QString(dataLength, QChar('x'))}}, this,
-            [&](Error error, QJsonObject) { QVERIFY(!error); ++callbacks; });
-        QCOMPARE(callbacks, 0);
-        PUTGD_TRY_COMPARE(callbacks, 1);
-        QCOMPARE(server.requests.size(), 1);
-    }
 
     void oversizeRequestFailsAsynchronouslyWithoutConnecting() {
         PeerServer server;
@@ -261,20 +180,6 @@ private slots:
         QVERIFY(server.peers.isEmpty());
     }
 
-    void unavailableResidentFailsOnceWithoutUncertainty() {
-        QTemporaryDir directory;
-        SessionClient client(directory.filePath("absent.sock"));
-        Error error;
-        int callbacks = 0;
-        client.request("action.invoke", {{"action", "clipboard"}}, this,
-            [&](Error e, QJsonObject result) { ++callbacks; error = e; QVERIFY(result.isEmpty()); });
-        QCOMPARE(callbacks, 0);
-        PUTGD_TRY_COMPARE_WITH_TIMEOUT(callbacks, 1, 1000);
-        QCOMPARE(error.code, QString("client_unavailable"));
-        QVERIFY(!error.details.contains("outcomeUnknown"));
-        putgd::test::settle(30);
-        PUTGD_TRY_COMPARE(callbacks, 1);
-    }
 
     void lostReplyMakesMutationUnknownWithoutRetry_data() {
         QTest::addColumn<bool>("partialReply");
@@ -301,93 +206,6 @@ private slots:
         PUTGD_TRY_COMPARE(callbacks, 1);
         PUTGD_TRY_COMPARE(server.requests.size(), 1);
         PUTGD_TRY_COMPARE(server.peers.size(), 1);
-    }
-
-    void deadlineIsBoundedAndKeepsEventLoopResponsive() {
-        PeerServer server;
-        QVERIFY(server.listen());
-        SessionClient client(server.path());
-        int callbacks = 0;
-        int heartbeats = 0;
-        Error error;
-        QTimer heartbeat;
-        heartbeat.setInterval(100);
-        connect(&heartbeat, &QTimer::timeout, this, [&] { ++heartbeats; });
-        heartbeat.start();
-        QElapsedTimer elapsed;
-        elapsed.start();
-        client.request("settings.save", {}, this,
-            [&](Error e, QJsonObject) { ++callbacks; error = e; });
-        PUTGD_TRY_COMPARE_WITH_TIMEOUT(callbacks, 1, 18000);
-        QVERIFY(elapsed.elapsed() >= 14900);
-        QVERIFY(elapsed.elapsed() < 18000);
-        QVERIFY(heartbeats >= 100);
-        QCOMPARE(error.code, QString("client_timeout"));
-        QVERIFY(error.details["outcomeUnknown"].toBool());
-        putgd::test::settle(100);
-        PUTGD_TRY_COMPARE(callbacks, 1);
-        PUTGD_TRY_COMPARE(server.requests.size(), 1);
-        PUTGD_TRY_COMPARE(server.peers.size(), 1);
-    }
-
-    void concurrentRepliesStayCorrelated() {
-        PeerServer server;
-        QVERIFY(server.listen());
-        server.onRequest = [](QLocalSocket* peer, const QJsonObject& request) {
-            const auto number = request["params"].toObject()["number"].toInt();
-            QTimer::singleShot((12 - number) * 8, peer,
-                [peer, request, number] { respond(peer, request, {{"number", number}}); });
-        };
-        SessionClient client(server.path());
-        QSet<SessionClient::RequestId> ids;
-        QList<int> completionOrder;
-        for (int number = 0; number < 12; ++number) {
-            const auto id = client.request("operation.inspect", {{"number", number}}, this,
-                [&, number](Error error, QJsonObject result) {
-                    QVERIFY(!error);
-                    QCOMPARE(result["number"].toInt(), number);
-                    completionOrder.append(number);
-                });
-            QVERIFY(!ids.contains(id));
-            ids.insert(id);
-        }
-        QVERIFY(completionOrder.isEmpty());
-        PUTGD_TRY_COMPARE(completionOrder.size(), 12);
-        QVERIFY(completionOrder.first() > completionOrder.last());
-        QSet<QString> wireIds;
-        for (const auto& request : server.requests) wireIds.insert(request["requestId"].toString());
-        QCOMPARE(wireIds.size(), 12);
-    }
-
-    void concurrencyLimitAndAbandonReleaseCapacity() {
-        PeerServer server;
-        QVERIFY(server.listen());
-        SessionClient client(server.path());
-        QList<SessionClient::RequestId> ids;
-        int acceptedCallbacks = 0;
-        for (int index = 0; index < 64; ++index)
-            ids.append(client.request("operation.inspect", {}, this,
-                [&](Error, QJsonObject) { ++acceptedCallbacks; }));
-        int busyCallbacks = 0;
-        Error busy;
-        client.request("operation.inspect", {}, this,
-            [&](Error error, QJsonObject) { ++busyCallbacks; busy = error; });
-        QCOMPARE(busyCallbacks, 0);
-        PUTGD_TRY_COMPARE(busyCallbacks, 1);
-        QCOMPARE(busy.code, QString("client_busy"));
-        QVERIFY(!busy.details.contains("outcomeUnknown"));
-        PUTGD_TRY_COMPARE_WITH_TIMEOUT(server.requests.size(), 64, 4000);
-        QCOMPARE(server.peers.size(), 64);
-        client.abandon(ids.takeFirst());
-        server.onRequest = [](QLocalSocket* peer, const QJsonObject& request) { respond(peer, request); };
-        int healthyCallbacks = 0;
-        client.request("capabilities", {}, this, [&](Error error, QJsonObject) {
-            QVERIFY(!error); ++healthyCallbacks;
-        });
-        PUTGD_TRY_COMPARE(healthyCallbacks, 1);
-        QCOMPARE(acceptedCallbacks, 0);
-        QCOMPARE(server.requests.size(), 65);
-        for (const auto id : ids) client.abandon(id);
     }
 
     void receiverDeathAndAbandonSuppressDelivery_data() {

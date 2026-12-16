@@ -7,7 +7,10 @@
 #include "storage/sftp/SftpCommon.h"
 #include <QJsonDocument>
 #include <QTemporaryDir>
-#include <QtTest>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QTest>
 #include "fixtures/Waits.h"
 using namespace putgd;
 

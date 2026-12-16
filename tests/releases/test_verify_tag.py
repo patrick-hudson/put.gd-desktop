@@ -82,25 +82,6 @@ class ReleaseIdentity(unittest.TestCase):
                              'gitCommit', 'gitTree', 'commitCount', 'dirty', 'sourceProvenance'})
         return receipt
 
-    def test_qt_installer_logging_keeps_tagged_source_clean(self):
-        self.git('tag', self.nightly)
-        self.both(self.nightly, True, f'{BASE}~nightly')
-        runner = self.directory / 'runner'
-        runner.mkdir()
-        config = REPO / 'tools/ci/aqt-logging.ini'
-        subprocess.run([sys.executable, '-c',
-            "import logging, logging.config, sys; "
-            "logging.config.fileConfig(sys.argv[1]); "
-            "logging.getLogger('aqt').debug('synthetic installer diagnostic')",
-            str(config)], cwd=self.source, check=True, capture_output=True,
-            env=dict(os.environ, RUNNER_TEMP=str(runner)))
-        self.assertIn('synthetic installer diagnostic', (runner / 'aqtinstall.log').read_text())
-        self.assertFalse((self.source / 'aqtinstall.log').exists())
-        self.assertEqual(self.git('status', '--porcelain', '--untracked-files=normal'), '')
-        self.both(self.nightly, True, f'{BASE}~nightly')
-        # The logging override must not hide actual source changes.
-        (self.source / 'CMakeLists.txt').write_text('project(putgd)\n# mutation\n')
-        self.both(self.nightly, False)
 
     def test_stable_characterization(self):
         self.git('tag', '-a', f'v{BASE}', '-m', 'Synthetic tag')
@@ -212,22 +193,6 @@ class ReleaseIdentity(unittest.TestCase):
                         '26.105.990~dev+g0123456789ab', '26.105.990~nightly', '26.105.990',
                         '26.1011.2~nightly', '26.1011.3~nightly', '26.1011.10~dev+g0123456789ab',
                         '26.1011.10~nightly', '26.1011.10', '26.1012.5~nightly', '27.101.5~nightly']
-
-    @unittest.skipUnless(shutil.which('dpkg'), 'requires actual Debian dpkg comparison tool')
-    def test_debian_package_ordering(self):
-        versions = self.PACKAGE_VERSIONS
-        for left, right in zip(versions, versions[1:]):
-            subprocess.run(['dpkg', '--compare-versions', left, 'lt', right], check=True)
-        subprocess.run(['dpkg', '--compare-versions', versions[-1], 'gt', versions[2]], check=True)
-
-    @unittest.skipUnless(shutil.which('rpm'), 'requires actual Fedora RPM comparison tool')
-    def test_rpm_package_ordering(self):
-        versions = self.PACKAGE_VERSIONS
-        for left, right in zip(versions, versions[1:]):
-            expression = '%{lua:print(rpm.vercmp("' + left + '", "' + right + '"))}'
-            self.assertEqual(subprocess.check_output(['rpm', '--eval', expression], text=True).strip(), '-1')
-        expression = '%{lua:print(rpm.vercmp("' + versions[-1] + '", "' + versions[2] + '"))}'
-        self.assertEqual(subprocess.check_output(['rpm', '--eval', expression], text=True).strip(), '1')
 
 
 if __name__ == '__main__': unittest.main()

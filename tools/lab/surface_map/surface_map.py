@@ -52,6 +52,7 @@ ROW_FIELDS = ('host', 'placement', 'guest', 'destination', 'review', 'review_rea
 OFFSCREEN_ONLY_CAPTURES = {
     '00-tray-upload-status', '00-tray-menu-idle', '00-tray-menu-uploading',
     '00-tray-menu-proton-busy', '00-tray-output-submenu', '00-tray-edit-submenu',
+    '00-tray-other-captures-submenu', '00-tray-copy-submenu', '00-tray-files-albums-submenu',
 }
 
 

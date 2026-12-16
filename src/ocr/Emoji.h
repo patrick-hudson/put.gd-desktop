@@ -31,6 +31,9 @@ public:
  int count()const{return count_;}
  int side()const{return side_;}
  int coarseSide()const{return coarseSide_;}
+ // Conservative upper bound (in 4 * coarseSum units) on 4 * coarseSum - fullSum
+ // for this template set, or -1 if unvalidated / coarse pruning is disabled.
+ int coarseToFullSlack()const{return coarseToFullSlack_;}
  QString text(int index)const;
  int style(int index)const;
  double aspect(int index)const;   // ink box width over height
@@ -53,6 +56,7 @@ private:
  const uint8_t* coarse_=nullptr;
  const uint8_t* pixels_=nullptr;
  int count_=0,side_=0,coarseSide_=0;
+ int coarseToFullSlack_=-1;
  qsizetype stringBytes_=0,bytes_=0;
  bool mapped_=false;   // the built-in data, pages of the executable
 };

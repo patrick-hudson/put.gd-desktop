@@ -29,6 +29,15 @@ public:
         // libcurl trusts this run's certificate alone (src/core/CaBundle.h).
         qputenv("PUTGD_CA_BUNDLE", certificate().toLocal8Bit());
         fixture.destination.settings["endpoint"] = endpoint;
+        // These tests end connections by plan (reset, drop), never by a timeout. A TLS handshake
+        // through this Python front, unlike the plain fixture's TCP connect that the kernel
+        // completes, needs the front's thread to run: on a busy runner it took longer than the
+        // fixture's 0.5 s connect timeout, and the name check, a lookup or a DELETE then failed
+        // with curl 28 instead of following the plan (#2062). No timeout here can expire before
+        // the fixture's own deadline gives up on the call.
+        fixture.destination.settings["connectTimeoutMs"] = 600000;
+        fixture.destination.settings["requestTimeoutMs"] = 600000;
+        fixture.destination.settings["lowSpeedTimeSeconds"] = 600;
     }
     ~TlsFront() { qunsetenv("PUTGD_CA_BUNDLE"); process.terminate(); process.waitForFinished(); }
     QString certificate() const { return directory.filePath("cert.pem"); }
@@ -640,7 +649,11 @@ private slots:
         QCOMPARE(uploaded.error.code, QString("s3_upload_interrupted"));
         QCOMPARE(f.events("PUT").size(), 0);
     }
-    // A deletion cancelled while its DELETE couldn't connect sends no further attempt (#2051).
+    // A deletion cancelled while its DELETE couldn't connect sends no further attempt once the
+    // helper has the cancellation (#2051): it ends cancelled, not failed after all three attempts,
+    // and nothing reached S3. The cancellation crosses into the helper process through the driver,
+    // so on a busy runner it can arrive after the 0.25 s wait and let one more attempt start; that
+    // attempt is reset too, and still sends nothing (#2062).
     void cancelledDeleteIsNotSentAgain() {
         S3Fixture f;
         f.reset();
@@ -649,7 +662,7 @@ private slots:
         QVERIFY2(uploaded.status == "uploaded", qPrintable(uploaded.error.code + ": " + uploaded.error.message));
         front.arm(1, 3);
         auto cancellation = std::make_shared<std::atomic_bool>(false);
-        // Cancel as soon as the DELETE's first connection is reset: inside the 0.25 s before the next attempt.
+        // Cancel as soon as the DELETE's first connection is reset.
         std::atomic_bool done{false};
         std::thread watcher([&] {
             while (!done.load() && !front.connections().contains("reset")) std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -664,7 +677,8 @@ private slots:
         });
         done.store(true);
         watcher.join();
-        QCOMPARE(front.connections(), QStringList({"pass", "reset"}));
+        const auto connections = front.connections();
+        QVERIFY2(connections == QStringList({"pass", "reset"}) || connections == QStringList({"pass", "reset", "reset"}), qPrintable(connections.join(' ')));
         QCOMPARE(result.status, QString("failed"));
         QCOMPARE(result.error.code, QString("cancelled"));
         QCOMPARE(phases, QStringList({"object_intent", "object_cancelled"}));

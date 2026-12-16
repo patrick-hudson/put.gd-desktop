@@ -7,7 +7,7 @@ class QFormLayout;class QLabel;class QLineEdit;class QPushButton;
 namespace putgd {
 class FileDialog;
 namespace Ui { class Banner; }
-// Settings → Destinations → SFTP (#1871): Server, User, Folder on server, Link address,
+// Destinations → SFTP (#1871): Server, User, Folder on server, Link address,
 // and the optional SSH key (#1892), Password and Key passphrase. A pasted sftp:// or user@host:/path
 // address fills User and Folder too. The line under Folder says what ssh resolves the
 // address to; a test that met an unknown or changed host key offers Trust key, and one

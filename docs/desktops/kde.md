@@ -27,6 +27,14 @@ requesting current screen pixels. The selected layout stays fixed throughout;
 layout changes cancel acquisition. Native compositor evidence must verify that
 neither the current nor a previous selection outline appears in the saved image.
 It never substitutes a screen picker for region selection.
+For a live selection's hotkey (region, Edit & upload, Copy text, Copy image; not
+screenshot first), the resident's press catcher (overlay layer namespace
+`putgd-region-catcher`) shows the crosshair from the press and keeps an early drag,
+going away at its release (#2387). Without a drag it goes away once the selector has had
+the pointer for 100 ms; see
+[architecture](../design/architecture.md). It needs `wp_cursor_shape_manager_v1`, which
+Plasma 6 has, and without it the selector alone shows the crosshair; `wp_viewporter`
+only lets its buffer be one pixel.
 Wayland pointer positions are fractional. Each drag end becomes the logical pixel
 that contains the hotspot (floor), so a drag from pixel A to pixel B selects B−A,
 as on X11 and in the GNOME extension's selector. Rounding to the nearest edge added

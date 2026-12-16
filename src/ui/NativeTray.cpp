@@ -3,6 +3,7 @@
 #include "core/ActivationToken.h"
 #include "core/Settings.h"
 #include "TrayMenu.h"
+#include "putgd/strings/tray.h"
 #include <QSet>
 #include <QKeySequence>
 #include "IconArt.h"
@@ -107,6 +108,7 @@ constexpr auto notificationPath = "/org/freedesktop/Notifications";
 constexpr int callTimeoutMs = 1500;
 // A dismissal command (notifications::dismissCommand) that has not ended by then is stopped.
 constexpr int dismissTimeoutMs = 900;
+constexpr int maxGroupItems = 128;
 bool knownId(int id) { return traymenu::known(id); }
 bool validNames(const QStringList& names) {
  if (names.size() > 32) return false;
@@ -115,7 +117,7 @@ bool validNames(const QStringList& names) {
 }
 // dbusmenu's shortcut property: one list of key names per chord.
 QList<QStringList> shortcutKeys(const QString& text) {
- QList<QStringList> keys;const QKeySequence shortcut(text);
+ QList<QStringList> keys;const auto shortcut=QKeySequence::fromString(text,QKeySequence::PortableText);
  for(int i=0;i<shortcut.count();++i){const auto chord=shortcut[i];const auto modifiers=chord.keyboardModifiers();QStringList parts;if(modifiers&Qt::ControlModifier)parts<<"Control";if(modifiers&Qt::AltModifier)parts<<"Alt";if(modifiers&Qt::ShiftModifier)parts<<"Shift";if(modifiers&Qt::MetaModifier)parts<<"Super";parts<<QKeySequence(chord.key()).toString(QKeySequence::PortableText);keys.append(parts);}
  return keys;
 }
@@ -163,8 +165,7 @@ QByteArray pngBytes(const QImage& source) {
 }
 NativeImages brandIcon(const IconArt::TrayIcon& icon=IconArt::TrayIcon{Theme::trayTints(false).idle}) {
  NativeImages result;
- QList<int> sizes{24,48,72};if(icon.glyph==IconArt::TrayGlyph::Turkey&&!icon.recording&&icon.percent!=-2)sizes.append(16);
- for (int size : sizes) {
+ for (int size : IconArt::trayPixelSizes) {
   const auto image=IconArt::liftTrayAtSize(icon,size);
   NativeImage wire{image.width(), image.height(), QByteArray(image.width() * image.height() * 4, '\0')};
   for (int y = 0; y < image.height(); ++y) for (int x = 0; x < image.width(); ++x) {
@@ -201,10 +202,11 @@ public:
  // not that click dispatches anything; an old one belonged to an earlier click.
  void provideActivationToken(const QString& token);
  QString takeActivationToken();
- void aboutToShow(){emit q_->menuAboutToShow();}
+ // A change made while answering AboutToShow goes out as ItemsPropertiesUpdated only (setMenu).
+ void aboutToShow(){answeringAboutToShow_=true;emit q_->menuAboutToShow();answeringAboutToShow_=false;}
  void menuShowing(){emit q_->menuShown(false);}
  void setActivity(const QColor& color,const QString& description,int percent,int recording,const QString& title,IconArt::TrayGlyph glyph,bool done);
- void notify(const QString& title, const QString& message, bool warning, const QUrl& link, const QList<NotificationAction>& actions);
+ void notify(const QString& title, const QString& message, bool warning, const QUrl& link, const QList<NotificationAction>& actions, std::function<void()> undelivered);
  // The update entry's label, empty while it is hidden, and the layout revision
  // that changes with it.
  uint menuRevision() const { return menuRevision_; }
@@ -258,6 +260,7 @@ private:
  void closedCheck(bool deadline=false);
  traymenu::State menuState_;
  uint menuRevision_ = 1;
+ bool answeringAboutToShow_ = false;
  QString activationToken_;
  QElapsedTimer activationTokenAge_;
  void closeNotification(uint id);
@@ -495,17 +498,20 @@ int NativeTray::notificationTimeoutMs(const QString& server,bool actions) {
  if(!actions||server=="gnome-shell"||server=="Plasma")return 10000;
  return 0;
 }
-void NativeTrayPrivate::notify(const QString& title, const QString& message, bool warning, const QUrl& link, const QList<NotificationAction>& actions) {
+void NativeTrayPrivate::notify(const QString& title, const QString& message, bool warning, const QUrl& link, const QList<NotificationAction>& actions, std::function<void()> undelivered) {
  // Notifications don't need a tray (#1105): GNOME without a StatusNotifier
  // extension has none, and a file-manager upload's result must still show.
- if (notificationsInFlight_ >= 8) return;
+ // Too many unanswered already: a notice that must not be lost is said another way (Sol A7).
+ if (notificationsInFlight_ >= 8) { if (undelivered) QTimer::singleShot(0, q_, undelivered); return; }
  auto call = QDBusMessage::createMethodCall(notificationService, notificationPath, notificationService, "Notify");
  QVariantMap hints{{"urgency", QVariant::fromValue(static_cast<uchar>(warning ? 2 : 1))}, {"desktop-entry", "putgd"}};
  // Critical until seen; transient only where the server would restore it after a restart (#1298).
  if (warning && putgd::notifications::failuresTransient(notificationServer_)) hints.insert("transient", true);
- QStringList names=link.isEmpty()?QStringList{}:QStringList{"default","Open in browser"};
+ QStringList names=link.isEmpty()?QStringList{}:QStringList{"default",putgd::strings::tray::native_tray::open_in_browser()};
  QHash<QString,QString> values;
  for(const auto& action:actions)if(action.key!="default"){names<<action.key<<action.label;values.insert(action.key,action.value);}
+ // A click on a notification without a link does what its onClick button does.
+ if(link.isEmpty())for(const auto& action:actions)if(action.onClick&&action.key!="default"){names<<"default"<<action.label;values.insert("default",action.key+'\n'+action.value);break;}
  const int timeout=NativeTray::notificationTimeoutMs(notificationServer_,!values.isEmpty());
  // Cinnamon removes an app's non-resident notifications as soon as one of its
  // windows takes focus, buttons and all; a resident one stays until used (#151).
@@ -516,9 +522,11 @@ void NativeTrayPrivate::notify(const QString& title, const QString& message, boo
  const auto generation=notificationGeneration_;
  const auto serial=++notifySerial_;const auto summary=title.left(512);
  auto* pending = new QDBusPendingCallWatcher(bus_.asyncCall(call, callTimeoutMs), this);
- connect(pending, &QDBusPendingCallWatcher::finished, this, [this,generation,serial,summary,link,values,resident](QDBusPendingCallWatcher* p) {
+ connect(pending, &QDBusPendingCallWatcher::finished, this, [this,generation,serial,summary,link,values,resident,undelivered](QDBusPendingCallWatcher* p) {
   const QDBusPendingReply<uint> result=*p;
   --notificationsInFlight_; p->deleteLater();
+  // No notification server on the bus: the caller may say it another way.
+  if(undelivered&&result.isError()){const auto type=p->error().type();if(type==QDBusError::ServiceUnknown||type==QDBusError::UnknownObject||type==QDBusError::UnknownInterface||type==QDBusError::UnknownMethod||type==QDBusError::NoReply||type==QDBusError::Timeout||type==QDBusError::TimedOut)undelivered();}
   // closeNotifications() ran before this id was known: it is closed now.
   const bool late=generation==notificationGeneration_&&serial<=closeThrough_;
   if(late&&arriving_>0)--arriving_;
@@ -603,10 +611,12 @@ void NativeTrayPrivate::closeNotification(uint id) {
 void NativeTrayPrivate::notificationActivated(uint id,const QString& action) {
  // A button or a click on the body uses a resident notification up, and its token with it.
  closeNotification(id);const auto token=notificationTokens_.take(id);
- if(action!="default"&&notificationActions_.value(id).contains(action)) {
-  const auto value=notificationActions_.take(id).value(action);notificationLinks_.remove(id);
-  QTimer::singleShot(0,q_,[guard=QPointer<NativeTray>(q_),action,value,token] {
-   if(guard)emit guard->notificationAction(action,value,token);
+ if(notificationActions_.value(id).contains(action)) {
+  auto value=notificationActions_.take(id).value(action);notificationLinks_.remove(id);
+  // The body's click, as its onClick button.
+  auto key=action;if(action=="default"){key=value.section('\n',0,0);value=value.section('\n',1);}
+  QTimer::singleShot(0,q_,[guard=QPointer<NativeTray>(q_),key,value,token] {
+   if(guard)emit guard->notificationAction(key,value,token);
   });
   return;
  }
@@ -624,7 +634,7 @@ void NativeTrayPrivate::notificationClosed(uint id,uint) {
 void NativeTrayPrivate::setActivity(const QColor& color,const QString& description,int percent,int recording,const QString& title,IconArt::TrayGlyph glyph,bool done) {
  percent=qBound(-2,percent,100);
  const bool iconChanged=color!=color_||percent!=percent_||recording!=recording_||glyph!=glyph_||done!=done_;
- const auto tooltipTitle=title.isEmpty()?(percent==-2?QString("Last action failed"):percent>=0?QString("Uploading"):QString("put.gd")):title;
+ const auto tooltipTitle=title.isEmpty()?(percent==-2?putgd::strings::tray::native_tray::last_action_failed():percent>=0?putgd::strings::tray::native_tray::uploading():QString("put.gd")):title;
  const bool textChanged=description!=activityText_||tooltipTitle!=activityTitle_;
  if(!iconChanged&&!textChanged)return;
  color_=color;activityText_=description;activityTitle_=tooltipTitle;percent_=percent;recording_=recording;glyph_=glyph;done_=done;
@@ -690,7 +700,7 @@ bool TrayExport::handleMessage(const QDBusMessage& m, const QDBusConnection& bus
  const auto args = m.arguments(); const auto member = m.member(); const auto sig = m.signature();
  auto reply = [&](const QList<QVariant>& values = {}) { return bus.send(m.createReply(values)); };
  auto error = [&](const char* name = "org.freedesktop.DBus.Error.InvalidArgs") {
-  return bus.send(m.createErrorReply(QString::fromLatin1(name), "Invalid or unsupported tray request"));
+  return bus.send(m.createErrorReply(QString::fromLatin1(name), putgd::strings::tray::native_tray::invalid_request()));
  };
  auto dispatchId = [this](int id, const QString& token) {
   if (traymenu::dispatches(id, owner_->menuState())) owner_->dispatch(traymenu::action(id), token);
@@ -736,7 +746,7 @@ bool TrayExport::handleMessage(const QDBusMessage& m, const QDBusConnection& bus
  }
  if (member == "GetGroupProperties" && sig == "aias") {
   auto ids = qdbus_cast<QList<int>>(args.at(0)); const auto names = qdbus_cast<QStringList>(args.at(1));
-  if (ids.size() > 64 || !validNames(names)) return error();
+  if (ids.size() > maxGroupItems || !validNames(names)) return error();
   if (ids.isEmpty()) for (int id = 0; id <= traymenu::count(); ++id) ids.append(id);
   NativePropertyList values;
   for (int id : std::as_const(ids)) if (knownId(id)) values.append({id, menuProperties(id, owner_->menuState(), names)});
@@ -760,7 +770,7 @@ bool TrayExport::handleMessage(const QDBusMessage& m, const QDBusConnection& bus
   return reply();
  }
  if (member == "EventGroup" && sig == "a(isvu)") {
-  const auto events = qdbus_cast<NativeEvents>(args.at(0)); if (events.size() > 64) return error();
+  const auto events = qdbus_cast<NativeEvents>(args.at(0)); if (events.size() > maxGroupItems) return error();
   QList<int> missing; bool found = false;
   for (const auto& e : events) {
    if (!knownId(e.id)) missing.append(e.id);
@@ -775,7 +785,7 @@ bool TrayExport::handleMessage(const QDBusMessage& m, const QDBusConnection& bus
   const auto revision=owner_->menuRevision();owner_->aboutToShow();return reply({revision!=owner_->menuRevision()});
  }
  if (member == "AboutToShowGroup" && sig == "ai") {
-  const auto ids = qdbus_cast<QList<int>>(args.at(0)); if (ids.size() > 64) return error();
+  const auto ids = qdbus_cast<QList<int>>(args.at(0)); if (ids.size() > maxGroupItems) return error();
   QList<int> missing; bool found = false;
   for (int id : ids) { if (knownId(id)) found = true; else missing.append(id); }
   if (!ids.isEmpty() && !found) return error();
@@ -795,14 +805,20 @@ void NativeTray::setActivity(const QColor& color,const QString& description,int 
 void NativeTray::setUpdateLabel(const QString& label) {d_->setUpdateLabel(label);}
 void NativeTray::setMenu(const traymenu::State& state) {d_->setMenu(state);}
 QJsonObject NativeTray::menuActivity() const {
- QJsonArray rows;
- for (int id : traymenu::children(0)) {
-  if (traymenu::kind(id) == traymenu::Kind::Separator) continue;
-  const auto shown = traymenu::shown(id, d_->menuState());
-  rows.append(QJsonObject{{"id", id}, {"name", traymenu::name(id)}, {"label", shown.label}, {"visible", shown.visible},
-   {"enabled", shown.enabled}, {"submenu", traymenu::kind(id) == traymenu::Kind::Submenu}});
- }
- return {{"shows", d_->menuShows}, {"opened", d_->menuOpened}, {"closed", d_->menuClosed}, {"clicked", d_->menuClicks}, {"rows", rows}};
+ std::function<QJsonArray(int)> collect = [&](int parentId) {
+  QJsonArray rows;
+  for (int id : traymenu::children(parentId)) {
+   if (traymenu::kind(id) == traymenu::Kind::Separator) continue;
+   const auto shown = traymenu::shown(id, d_->menuState());
+   const bool submenu = traymenu::kind(id) == traymenu::Kind::Submenu;
+   QJsonObject row{{"id", id}, {"name", traymenu::name(id)}, {"label", shown.label}, {"visible", shown.visible},
+    {"enabled", shown.enabled}, {"submenu", submenu}};
+   if (submenu) row.insert("children", collect(id));
+   rows.append(row);
+  }
+  return rows;
+ };
+ return {{"shows", d_->menuShows}, {"opened", d_->menuOpened}, {"closed", d_->menuClosed}, {"clicked", d_->menuClicks}, {"rows", collect(0)}};
 }
 void NativeTrayPrivate::setMenu(const traymenu::State& state) {
  if(state==menuState_)return;
@@ -821,12 +837,19 @@ void NativeTrayPrivate::setMenu(const traymenu::State& state) {
   if(!gone.isEmpty())removed.append({id,gone});
  }
  auto properties=QDBusMessage::createSignal("/Menu",menuInterface,"ItemsPropertiesUpdated");properties.setArguments({QVariant::fromValue(changed),QVariant::fromValue(removed)});bus_.send(properties);
+ // Not while answering AboutToShow. GNOME's AppIndicator host calls GetLayout and then AboutToShow
+ // when the menu opens; a LayoutUpdated then starts a second layout read that cancels the first one's
+ // property read, after the first has already marked the changes made while the menu was closed as
+ // read. The menu then shows those rows as they were before (a hidden Upload encrypted files…, a
+ // stale Capture output). The layout itself never changes (rows only change properties), the
+ // property signal still goes out, and the true reply lets a host that reads it re-read the layout.
+ if(answeringAboutToShow_)return;
  auto signal=QDBusMessage::createSignal("/Menu",menuInterface,"LayoutUpdated");signal.setArguments({menuRevision_,0});bus_.send(signal);
 }
 void NativeTrayPrivate::setUpdateLabel(const QString& label) {
  auto state=menuState_;state.update=label;setMenu(state);
 }
-void NativeTray::notify(const QString& title, const QString& message, bool warning, const QUrl& link, const QList<NotificationAction>& actions) { d_->notify(title, message, warning, link, actions); }
+void NativeTray::notify(const QString& title, const QString& message, bool warning, const QUrl& link, const QList<NotificationAction>& actions, std::function<void()> undelivered) { d_->notify(title, message, warning, link, actions, std::move(undelivered)); }
 int NativeTray::closeNotifications(std::function<void()> gone) { return d_->closeNotifications(std::move(gone)); }
 }
 #include "NativeTray.moc"

@@ -3,6 +3,7 @@
 #include <QHash>
 #include <QRandomGenerator>
 #include <QUuid>
+#include "putgd/strings/core.h"
 
 namespace putgd {
 namespace {
@@ -13,7 +14,7 @@ bool safeCharacter(QChar character) {
 }
 
 Error invalidName() {
- return {"filename_invalid", "A filename can't be empty or contain path separators or control characters.", {}};
+ return {"filename_invalid", putgd::strings::core::upload_naming::a_filename_cant_be_empty(), {}};
 }
 
 Error checkName(const QString& name) {
@@ -73,11 +74,11 @@ QString randomName(const RandomNameSettings& random) {
 Error UploadNaming::validateTemplate(const QString& format) {
  if (auto error = checkName(format)) return error;
  for (qsizetype index = 0; index < format.size(); ++index) {
-  if (format[index] == '}') return {"filename_template_invalid", "A filename template contains an unmatched closing brace", {}};
+  if (format[index] == '}') return {"filename_template_invalid", putgd::strings::core::upload_naming::a_filename_contains_an_unmatched(), {}};
   if (format[index] != '{') continue;
   const auto end = format.indexOf('}', index + 1);
   if (end < 0 || !tokens().contains(format.mid(index + 1, end - index - 1)))
-   return {"filename_template_invalid", "A filename template contains an unknown or unclosed token", {}};
+   return {"filename_template_invalid", putgd::strings::core::upload_naming::a_filename_contains_an_unknown(), {}};
   index = end;
  }
  return {};

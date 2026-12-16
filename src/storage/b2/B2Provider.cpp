@@ -1,13 +1,15 @@
 #include "B2Provider.h"
 #include "storage/worker/ProviderExchange.h"
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
-Error accessError() { return {"credential_setup_required", "Credentials for this destination are locked or missing. Unlock saved credentials, or enter the B2 application key and select Save to keychain or Use for this session.", {}}; }
-Error parseError(const QJsonObject& value) { return {value["code"].toString("b2_failed"), value["message"].toString("Backblaze B2 request failed"), value["details"].toObject()}; }
+Error accessError() { return {"credential_setup_required", putgd::strings::storage::b2_provider::credentials_destination_are_locked_missing(), {}}; }
+Error parseError(const QJsonObject& value) { return {value["code"].toString("b2_failed"), value["message"].toString(putgd::strings::storage::b2_provider::backblaze_b2_request_failed()), value["details"].toObject()}; }
 // Errors the worker reports before any request that could change B2.
 bool definite(const QString& code) {
     static const QStringList codes{"b2_settings_invalid", "b2_protocol", "b2_authentication_failed", "b2_key_restricted", "b2_bucket_not_found",
@@ -17,7 +19,18 @@ bool definite(const QString& code) {
 }
 }
 B2Provider::B2Provider(CredentialStore& credentials, b2::UploadPolicy policy) : credentials_(credentials), policy_(policy) {}
-B2Provider::~B2Provider() { stopping_ = true; }
+B2Provider::~B2Provider() { stopping_ = true; pool_.shutdown(); }
+QString B2Provider::sessionScope(const Destination& destination) {
+    const auto material = QJsonDocument(QJsonObject{
+        {"profile", destination.profileId},
+        {"credentials", destination.credentialReference},
+        {"apiUrl", destination.settings["apiUrl"]},
+        {"bucket", destination.settings["bucket"]}}).toJson(QJsonDocument::Compact);
+    return QString::fromLatin1(QCryptographicHash::hash(material, QCryptographicHash::Sha256).toHex());
+}
+std::shared_ptr<void> B2Provider::openSession(const Destination& destination) {
+    return pool_.openSession(sessionScope(destination));
+}
 QString B2Provider::workerPath() {
     const auto app = QDir::cleanPath(QCoreApplication::applicationDirPath());
 #ifdef PUTGD_B2_BUILD_APP_DIR
@@ -25,7 +38,7 @@ QString B2Provider::workerPath() {
 #endif
     return QDir(app).absoluteFilePath("putgd-b2-worker");
 }
-QJsonObject B2Provider::diagnostics() const { return {{"activeHelpers", active_.load()}, {"protocolVersion", 1}}; }
+QJsonObject B2Provider::diagnostics() const { return {{"activeHelpers", active_.load()}, {"retainedHelpers", pool_.retainedWorkers()}, {"protocolVersion", 1}}; }
 ProviderCapabilities B2Provider::capabilities(const Destination& destination) const {
     ProviderCapabilities caps;
     // No conditional create in B2: the worker checks the name's versions before the
@@ -39,9 +52,9 @@ ProviderCapabilities B2Provider::capabilities(const Destination& destination) co
     caps.maximumObjectBytes = b2::maximumFileBytes;
     // An authorized link's token is in its query, which a page's relative ./NAME.bin drops.
     caps.encryptUnavailable.clear();
+    caps.pageUnavailable.clear();
     caps.encryptSplit = destination.settings["linkMode"].toString() == QLatin1String("public");
-    caps.deletionEffect = "Deletes exactly the uploaded B2 file version by its ID. put.gd never uploads over a visible file, so the name then shows "
-                          "nothing, or an older version that was hidden before the upload. Authorized links stop working when they expire.";
+    caps.deletionEffect = putgd::strings::storage::b2_provider::deletes_exactly_the_uploaded_b2();
     return caps;
 }
 QString B2Provider::serializationKey(const Destination& destination, const QJsonObject& object, const QString& candidate) const {
@@ -54,7 +67,7 @@ QJsonObject B2Provider::call(const QString& method, const Destination& destinati
                              std::shared_ptr<std::atomic_bool> cancellation, std::function<void(const UploadProgress&)> progress,
                              DurableCheckpoint checkpoint, std::shared_ptr<std::atomic_bool> kill, std::function<int()> lanes) {
     if (uncertain) *uncertain = false;
-    if (stopping_.load()) { error = {"operation_cancelled", "put.gd is closing, so the request didn't start.", {}}; return {}; }
+    if (stopping_.load()) { error = {"operation_cancelled", putgd::strings::storage::common::put_gd_is_closing_so(), {}}; return {}; }
     if (auto e = b2::validateSettings(destination.settings)) { error = e; return {}; }
     const auto credential = credentials_.cached(destination.profileId, destination.credentialReference);
     if (!credential || credential->accessKey.isEmpty() || credential->secretKey.isEmpty()) { error = accessError(); return {}; }
@@ -62,28 +75,63 @@ QJsonObject B2Provider::call(const QString& method, const Destination& destinati
     params["method"] = method;
     params["destination"] = destination.toJson();
     params["credentials"] = QJsonObject{{"keyId", credential->accessKey}, {"applicationKey", credential->secretKey}};
+    // A B2 authorization token lasts 24 hours; one reused for up to 12 is renewed by the worker if B2 says it expired.
+    const auto sessionKey = destination.profileId + '\n' + QJsonDocument(destination.credentialReference).toJson(QJsonDocument::Compact) + '\n' +
+        QCryptographicHash::hash((credential->accessKey + ':' + credential->secretKey).toUtf8(), QCryptographicHash::Sha256).toHex() + '\n' +
+        destination.settings["apiUrl"].toString() + '\n' + destination.settings["bucket"].toString();
+    constexpr qint64 sessionLifetimeMs = 12LL * 3600 * 1000;
+    if (method != "testDestination") {
+        std::lock_guard lock(sessionsMutex_);
+        const auto found = sessions_.constFind(sessionKey);
+        if (found != sessions_.cend() && found->age.isValid() && !found->age.hasExpired(sessionLifetimeMs)) params["session"] = found->value;
+    }
     ++active_;
     struct Release { std::atomic_int& count; ~Release() { --count; } } release{active_};
-    const bool mutation = method != "checkName" && method != "stat";
-    const auto ending = worker::unconfirmedEnding(method, mutation, "the bucket", ", so the file may already be uploaded. Select Retry upload to check before sending again.");
+    // Reconcile and refreshLink only read the bucket (a download authorization changes nothing in it).
+    const bool mutation = !QStringList{"checkName", "stat", "reconcile", "refreshLink"}.contains(method);
+    const auto helper = putgd::strings::storage::brand::backblaze_b2();
+    const auto unconfirmed = [&](worker::Unconfirmed how, const QString& upload) {
+        return worker::unconfirmedMessage(how, helper, method, mutation, worker::Place::Bucket, {}, upload);
+    };
     const worker::ExchangePolicy policy{"b2", "B2", "B2", "b2_transport_unknown",
-        "Couldn't start the Backblaze B2 helper. Reinstall put.gd.",
-        "The Backblaze B2 helper stopped responding" + ending,
-        "The Backblaze B2 helper exited without confirming the result" + ending,
+        putgd::strings::storage::exchange::start_installation(helper),
+        unconfirmed(worker::Unconfirmed::Stalled, putgd::strings::storage::exchange::stalled_upload_bucket(helper)),
+        unconfirmed(worker::Unconfirmed::Exited, putgd::strings::storage::exchange::exited_upload_bucket(helper)),
         {"upload", "remove", "testDestination"}, mutation, true};
     // File data has no request timeout (#1782), only the worker's stall limit: never cut a worker
     // while one of its requests may still be inside that limit.
     const auto perRequest = qMax(destination.settings["requestTimeoutMs"].toInt(600000), qMax(destination.settings["connectTimeoutMs"].toInt(10000), 30000));
-    const auto final = worker::exchange(workerPath(), method, std::move(params), perRequest,
-                                        policy, stopping_, error, uncertain, cancellation, progress, checkpoint, kill, std::move(lanes));
+    const auto sentSession = params.value("session").toObject();
+    const auto scopeKey = sessionScope(destination);
+    const auto workerIdentity = QString::fromLatin1(QCryptographicHash::hash(sessionKey.toUtf8(), QCryptographicHash::Sha256).toHex());
+    const auto evictionKey = QString::fromLatin1(QCryptographicHash::hash(
+        (destination.profileId + '\n' + QJsonDocument(destination.credentialReference).toJson(QJsonDocument::Compact)).toUtf8(),
+        QCryptographicHash::Sha256).toHex());
+    const bool allowKeep = method != QLatin1String("testDestination");
+    const auto final = pool_.exchange(workerPath(), method, std::move(params), perRequest,
+                                      policy, stopping_, error, uncertain, scopeKey, workerIdentity, evictionKey,
+                                      allowKeep, cancellation, progress, checkpoint, kill, std::move(lanes));
+    auto result = final["result"].toObject();
+    const auto session = result.take("session").toObject();
+    {
+        // Kept only after a request that worked: any failure, an authorization one included, drops it.
+        std::lock_guard lock(sessionsMutex_);
+        if (error || !final["ok"].toBool() || session.isEmpty()) sessions_.remove(sessionKey);
+        else if (sentSession != session) {
+            if (sessions_.size() >= 32) sessions_.clear();
+            Session kept{session, {}};
+            kept.age.start();
+            sessions_.insert(sessionKey, kept);
+        }
+    }
     if (error) return {};
     if (!final["ok"].toBool()) {
         error = parseError(final["error"].toObject());
         if (uncertain) *uncertain = final["uncertain"].toBool() && !definite(error.code);
-        return final["result"].toObject();
+        return result;
     }
     if (uncertain) *uncertain = false;
-    return final["result"].toObject();
+    return result;
 }
 void B2Provider::checkName(const Destination& destination, const QString& candidate, std::function<void(NameCheck)> reply, std::shared_ptr<std::atomic_bool> cancellation) {
     Error e;
@@ -92,7 +140,7 @@ void B2Provider::checkName(const Destination& destination, const QString& candid
 }
 void B2Provider::upload(const UploadRequest& request, std::function<void(UploadResult)> reply) {
     if (request.condition != "absent") {
-        reply({"failed", {}, {"unsupported_capability", "Backblaze B2 can't safely replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.", {}}});
+        reply({"failed", {}, {"unsupported_capability", putgd::strings::storage::b2::backblaze_b2_cant_safely_replace(), {}}});
         return;
     }
     // A new large upload starts with a part plan; an existing journal keeps its own.
@@ -116,7 +164,7 @@ void B2Provider::upload(const UploadRequest& request, std::function<void(UploadR
     const auto status = r["status"].toString();
     if (status == "uploaded" && !e) { reply({"uploaded", StorageReceipt::fromJson(r["receipt"].toObject()), {}}); return; }
     if (status == "collision") { reply({"collision", {}, e}); return; }
-    reply({uncertain || status == "unknown" ? "unknown" : "failed", {}, e ? e : Error{"b2_failed", "Backblaze B2 upload failed", {}}});
+    reply({uncertain || status == "unknown" ? "unknown" : "failed", {}, e ? e : Error{"b2_failed", putgd::strings::storage::b2_provider::backblaze_b2_upload_failed(), {}}});
 }
 void B2Provider::stat(const StorageReceipt& receipt, std::function<void(StatResult)> reply) {
     Error e;

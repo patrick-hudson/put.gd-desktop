@@ -6,7 +6,7 @@
 #include <functional>
 class QCheckBox;class QFormLayout;class QLabel;class QLineEdit;class QPushButton;
 namespace putgd {
-// Settings → Destinations → Nextcloud or WebDAV (#1872). Nextcloud: the server, the
+// Destinations → Nextcloud or WebDAV (#1872). Nextcloud: the server, the
 // account (Sign in through the browser, or an app password in the Credentials card
 // below), and the folder. WebDAV: the folder address and an optional link address; its
 // user and password are in the Credentials card. Settings builds the rows with its own

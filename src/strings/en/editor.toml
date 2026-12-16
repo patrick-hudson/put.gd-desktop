@@ -1,0 +1,2319 @@
+# editor: The image editor: src/editor and its windows in src/ui (EditorWindow, ImageEditor, Quick redact).
+# Every id here starts with editor. The entry format is in tools/strings/generate.py.
+
+[editor.blur_radius.blur_radius]
+text = "Blur radius"
+context = "User text from src/ui/BlurRadius.h."
+
+[editor.blur_radius.blur_radius_in_image_pixels]
+text = "Blur radius in image pixels, %{minimum} to %{maximum}"
+params = {minimum = "int", maximum = "int"}
+context = "User text from src/ui/BlurRadius.h."
+
+[editor.blur_radius.px]
+text = "px"
+context = "User text from src/ui/BlurRadius.h."
+
+[editor.editor_canvas.annotation_text]
+text = "Annotation text"
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.arrow]
+text = "Arrow"
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.blur]
+text = "Blur"
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.ellipse]
+text = "Ellipse"
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.from_x_y_to_x]
+text = "from %{x}, %{y} to %{x_2}, %{y_2}"
+params = {x = "int", y = "int", x_2 = "int", y_2 = "int"}
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.highlight]
+text = "Highlight"
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.image_being_edited]
+text = "Image being edited"
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.line]
+text = "Line"
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.mark]
+text = "Mark"
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.no_marks]
+text = "No marks."
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.number_shape_centred_at_x]
+text = "number %{shape} centred at x %{x}, y %{y}, %{width} px across"
+params = {shape = "int", x = "int", y = "int", width = "int"}
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.pen_stroke]
+text = "Pen stroke"
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.rectangle]
+text = "Rectangle"
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.redaction]
+text = "Redaction"
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.select_affected_text]
+text = "Select affected text"
+context = "User text from src/editor/EditorCanvas.cpp."
+
+
+[editor.editor_canvas.some_text_will_be_cut]
+text = "Some text will be cut off by this crop"
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.some_text_will_be_cut_2]
+text = "Some text will be cut off in the saved image"
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.step]
+text = "Step"
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.text_at_x_x_y]
+text = "\"%{text}\" at x %{x}, y %{y}, %{font_pixels} px"
+params = {text = "string", x = "int", y = "int", font_pixels = "int"}
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.text_label]
+text = "Text label"
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.text_will_be_cut_off]
+text = "Text will be cut off"
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.type_then_press_enter]
+text = "Type, then press Enter"
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_canvas.x_x_y_y_width]
+text = "x %{x}, y %{y}, %{width} × %{height} px"
+params = {x = "int", y = "int", width = "int", height = "int"}
+context = "User text from src/editor/EditorCanvas.cpp."
+
+[editor.editor_commands.a_pen_stroke_needs_points]
+text = "A pen stroke needs points"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.a_pen_stroke_uses_points]
+text = "A pen stroke uses points"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.a_redaction_is_always_opaque]
+text = "A redaction is always opaque black and a blur has no color"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.a_step_needs_at_x]
+text = "A step needs at [x, y]"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.a_step_uses_an_at]
+text = "A step uses an at point (its centre) and an optional size"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.add_needs_only_a_shape]
+text = "add needs only a shape object"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.an_existing_shape_cannot_change]
+text = "An existing shape cannot change kind"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.arrow_points_must_differ]
+text = "Arrow points must differ"
+context = "User text from src/editor/EditorCommands.cpp."
+
+
+[editor.editor_commands.at_lies_outside_the_image]
+text = "at lies outside the image"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.at_must_be_x_y]
+text = "at must be [x, y]"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.backdrop_must_be_an_object]
+text = "backdrop must be an object"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.blur_strength_must_be_an]
+text = "Blur strength must be an integer from 2 to 64"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.box_shapes_need_rect]
+text = "Box shapes need rect"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.box_shapes_use_rect]
+text = "Box shapes use rect"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.color_must_be_rrggbb]
+text = "Color must be #RRGGBB"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.command_index_value]
+text = "Command %{index}: %{value}"
+params = {index = "int", value = "string"}
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.crop_lies_outside_the_image]
+text = "Crop lies outside the image"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.crop_needs_rect_x_y]
+text = "crop needs rect [x, y, width, height]"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.each_command_must_be_an]
+text = "Each command must be an object"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.font_must_be_a_family]
+text = "font must be a family name of at most 100 printable characters; empty means the default"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.from_must_be_x_y]
+text = "from must be [x, y]"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.line_points_must_differ]
+text = "Line points must differ"
+context = "User text from src/editor/EditorCommands.cpp."
+
+
+[editor.editor_commands.no_shape_has_id]
+text = "No shape has this id"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.no_text_at_that_point]
+text = "No text at that point"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.number_must_be_an_integer]
+text = "number must be an integer from 1 to 999"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.only_pen_strokes_have_points]
+text = "Only pen strokes have points"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.only_steps_have_a_number]
+text = "Only steps have a number and a size"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.only_text_shapes_have_a]
+text = "Only text shapes have a font"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.only_text_shapes_have_text]
+text = "Only text shapes have text"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.op_must_be_add_update]
+text = "op must be add, update, remove, crop, resetCrop, undo, redo or style"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.points_must_be_1_to]
+text = "points must be 1 to 2000 [x, y] points"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.rect_must_be_x_y]
+text = "rect must be [x, y, width, height] with positive size"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.remove_needs_shapeid]
+text = "remove needs shapeId"
+context = "Message text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.resetcrop_has_no_fields]
+text = "resetCrop has no fields"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.shape_has_unsupported_fields]
+text = "Shape has unsupported fields"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.shape_kind_must_be_redact]
+text = "Shape kind must be redact, blur, arrow, line, rectangle, ellipse, pen, step, text or highlight"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.shape_lies_outside_the_image]
+text = "Shape lies outside the image"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.size_must_be_an_integer]
+text = "size must be an integer from 16 to 256 pixels"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.snap_applies_to_highlights_must]
+text = "snap applies to highlights and must be none, text, word or line"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.snap_word_line_needs_at]
+text = "snap word or line needs at [x, y]"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.snap_word_line_takes_an]
+text = "snap word or line takes an at point, not rect"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.style_applies_to_blurs_must]
+text = "style applies to blurs and must be blur or pixelate"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.style_needs_at_least_one]
+text = "style needs at least one of enabled, preset, backdrop, padding, corners and shadow"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.supply_1_to_100_commands]
+text = "Supply 1 to 100 commands"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.text_must_be_one_nonempty]
+text = "Text must be one nonempty line of at most 500 characters"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.text_needs_at_text]
+text = "Text needs at and text"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.text_size_must_be_an]
+text = "Text size must be an integer from 8 to 200 pixels"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.text_uses_an_at_point]
+text = "Text uses an at point; its box follows the text"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.to_must_be_x_y]
+text = "to must be [x, y]"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.update_needs_shapeid_a_shape]
+text = "update needs shapeId and a shape object"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_commands.width_must_be_an_integer]
+text = "Width must be an integer from 1 to 64"
+context = "User text from src/editor/EditorCommands.cpp."
+
+[editor.editor_text.a_redact_mark_the_crop]
+text = "A Redact mark or the crop changed before recognition finished"
+context = "User text from src/ui/EditorText.cpp."
+
+[editor.editor_text.recognition_was_cancelled]
+text = "Recognition was cancelled"
+context = "User text from src/ui/EditorText.cpp."
+
+[editor.editor_window.a_binary_code_is_neither]
+text = "A binary code is neither copied nor shown"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.a_code_that_holds_a]
+text = "A code that holds a secret is not copied for an agent"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.a_mark_is_being_dragged]
+text = "A mark is being dragged. Try again when the drag ends."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.a_mark_was_still_being]
+text = "A mark was still being dragged, so nothing was added. Try again."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.a_mark_was_still_being_2]
+text = "A mark was still being dragged while Quick redact waited"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.a_redact_mark_the_crop]
+text = "A Redact mark or the crop changed while Quick redact was matching"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.a_redaction_the_crop_changed]
+text = "A redaction or the crop changed, so nothing was added. Try again."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.a_visual_effect_only]
+text = "a visual effect only"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.action_must_be_a_string]
+text = "action must be a string"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.add_a_backdrop_padding_rounded]
+text = "Add a backdrop, padding, rounded corners, and a shadow"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.add_suggested_redact_marks_by]
+text = "Add suggested Redact marks by type"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.add_words_patterns_in_settings]
+text = "Add words or patterns in Settings → Text & redaction → My redaction list"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.all_of_these]
+text = "All of these"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.apply_crop]
+text = "Apply crop"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.apply_crop_enter]
+text = "Apply crop (Enter)"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.arrow]
+text = "Arrow"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.arrow_head_x]
+text = "Arrow head X"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.arrow_head_y]
+text = "Arrow head Y"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.arrow_tail_x]
+text = "Arrow tail X"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.arrow_tail_y]
+text = "Arrow tail Y"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.arrows]
+text = "Arrows"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.aztec_code]
+text = "Aztec code"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.black]
+text = "Black"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.block_size]
+text = "Block size"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.blue]
+text = "Blue"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.blur]
+text = "Blur"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.blur_radius]
+text = "Blur radius"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.blur_style]
+text = "Blur style"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.blur_style_blur]
+text = "Blur style: blur"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.blur_style_pixelate]
+text = "Blur style: pixelate"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.blurstyle_needs_style_blur_pixelate]
+text = "blurStyle needs style blur or pixelate"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.cancel]
+text = "Cancel"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.cancel_crop]
+text = "Cancel crop"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.cancel_crop_esc]
+text = "Cancel crop (Esc)"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.card_numbers]
+text = "Card numbers"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.check_the_image_before_uploading]
+text = "Check the image before uploading. Detection can miss text."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.choose_another_location]
+text = "Choose another location…"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.choose_redact_blur_arrow_line]
+text = "Choose redact, blur, arrow, line, rectangle, ellipse, pen, highlight or step first; add text with editor.apply"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.clear_quick_redact_suggestions_keeping]
+text = "Clear Quick redact suggestions, keeping marks you drew"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.click_a_mark_to_select]
+text = "Click a mark to select it."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.click_the_image_to_place]
+text = "Click the image to place a label. Enter finishes the text."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.click_to_drop_the_next]
+text = "Click to drop the next numbered step. Numbers count up; set the next one below."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.close_editor]
+text = "Close editor"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.codes]
+text = "Codes"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.color]
+text = "Color"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.copied_what]
+text = "Copied %{what}"
+params = {what = "string"}
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.copy]
+text = "Copy"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.copy_all_recognized_text_qr]
+text = "Copy all recognized text and QR code content"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.copy_all_text]
+text = "Copy all text"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.copy_edited_image_to_clipboard]
+text = "Copy edited image to clipboard (Ctrl+Shift+C)"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.copy_full_file_path]
+text = "Copy full file path"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.copy_full_path]
+text = "Copy full path"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.copy_image]
+text = "Copy image"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.copy_path]
+text = "Copy path"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.copy_selected_text_ctrl_c]
+text = "Copy selected text (Ctrl+C)"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.copy_selection]
+text = "Copy selection"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.copy_text]
+text = "Copy text"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.copying]
+text = "Copying…"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.couldnt_open_folder]
+text = "Couldn't open folder"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.couldnt_open_the_folder_select]
+text = "Couldn't open the folder. Select Copy path instead."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.couldnt_open_the_link]
+text = "Couldn't open the link."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.couldnt_open_the_link_on]
+text = "Couldn't open the link on this desktop."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.couldnt_save_reason]
+text = "Couldn't save: %{reason}"
+params = {reason = "string"}
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.couldnt_save_where_why]
+text = "Couldn't save %{where}: %{why}."
+params = {where = "string", why = "string"}
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.covers_with_an_opaque_redaction]
+text = "covers with an opaque redaction"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.crop]
+text = "Crop"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.crop_area]
+text = "Crop area"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.custom_color]
+text = "Custom color"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.custom_color_topic]
+text = "Custom color"
+context = "User text from src/ui/EditorWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+
+[editor.editor_window.cycle_marks]
+text = "Cycle marks"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.deselect]
+text = "Deselect"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.details]
+text = "Details"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.diameter]
+text = "Diameter"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.discard_edits]
+text = "Discard edits"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.discard_edits_close]
+text = "Discard edits and close"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.discard_edits_close_your_unsaved]
+text = "Discard edits and close?\nYour unsaved edits will be lost. Copies you saved stay."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.discard_edits_close_your_unsaved_2]
+text = "Discard edits and close?\nYour unsaved edits will be lost."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.discard_edits_topic]
+text = "Discard edits"
+context = "User text from src/ui/EditorWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+
+[editor.editor_window.discard_has_no_other_parameters]
+text = "discard has no other parameters"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.dismiss_save_feedback]
+text = "Dismiss save feedback"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.dismisssavedcopy_has_no_other_parameters]
+text = "dismissSavedCopy has no other parameters"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.drag_across_text_to_highlight]
+text = "Drag across text to highlight it; the box snaps to the lines. Click a word, double-click a line, Shift-click to add a word. Hold Alt for a free box."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.drag_across_words_to_select]
+text = "Drag across words to select them. Shift+click extends, double-click takes the line, Ctrl+A takes everything, Ctrl+C copies."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.drag_from_the_tail_to]
+text = "Drag from the tail to the point of the arrow."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.drag_over_an_area_to]
+text = "Drag over an area to blur it."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.drag_over_an_area_to_2]
+text = "Drag over an area to pixelate it."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.drag_over_information_to_cover]
+text = "Drag over private information to cover it with a redaction, an opaque black box."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.drag_to_choose_the_area]
+text = "Drag to choose the area to keep, or set it below, then apply the crop."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.drag_to_circle_a_with]
+text = "Drag to circle a detail with an outline. Hold Shift for a circle."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.drag_to_draw_a_straight]
+text = "Drag to draw a straight line. Hold Shift to keep it at 45°."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.drag_to_draw_freehand]
+text = "Drag to draw freehand."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.drag_to_frame_a_with]
+text = "Drag to frame a detail with an outline."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.drag_to_move_it]
+text = "Drag to move it."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.edit_has_no_other_destination]
+text = "This edit has no other destination to choose."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.edit_has_no_upload_destination]
+text = "This edit has no upload destination."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.edit_image]
+text = "Edit image"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.edit_image_topic]
+text = "Edit image"
+context = "User text from src/ui/EditorWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+
+[editor.editor_window.ellipse]
+text = "Ellipse"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.email_addresses]
+text = "Email addresses"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.encrypt]
+text = "Encrypt"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.encrypt_cant_be_changed_right]
+text = "Encrypt can't be changed right now."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.encrypt_upload_only_someone_with]
+text = "Encrypt this upload. Only someone with the full link can open it"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.encrypted_image_uploads_as_a]
+text = "Encrypted, this image uploads as a page with a data file beside it, which %{label}'s links can't serve. Turn off Encrypt or choose another destination."
+params = {label = "string"}
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.end_x]
+text = "End X"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.end_y]
+text = "End Y"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.entry_in_the_center_of]
+text = "%{entry} in the center of the image (Insert)"
+params = {entry = "string"}
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.escape]
+text = "Escape"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.file]
+text = "This file"
+context = "User text from src/ui/EditorWindow.h."
+
+[editor.editor_window.fit]
+text = "Fit"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.fit_percent]
+text = "Fit · %{percent}%"
+params = {percent = "int"}
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.focus_properties]
+text = "Focus properties"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.font]
+text = "Font"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.geometry_needs_rect_x_y]
+text = "geometry needs rect [x, y, width, height]"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.geometrydetails_has_no_other_parameters]
+text = "geometryDetails has no other parameters"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.green]
+text = "Green"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.head_x]
+text = "Head X"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.head_y]
+text = "Head Y"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.height]
+text = "Height"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.highlight]
+text = "Highlight"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.image]
+text = "This image"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.image_copied]
+text = "Image copied"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.insert]
+text = "Insert"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.inspect_has_no_other_parameters]
+text = "inspect has no other parameters"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.ip_addresses]
+text = "IP addresses"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.keep_editing]
+text = "Keep editing"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.keyboard_help]
+text = "Keyboard help"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.keyboardhelp_has_no_other_parameters]
+text = "keyboardHelp has no other parameters"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.keys_tokens]
+text = "Keys and tokens"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.label_cant_take_encrypted_uploads]
+text = "%{label} can't take encrypted uploads. Turn off Encrypt or choose another destination."
+params = {label = "string"}
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.large]
+text = "Large"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.line]
+text = "Line"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.line_end_x]
+text = "Line end X"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.line_end_y]
+text = "Line end Y"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.line_start_x]
+text = "Line start X"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.line_start_y]
+text = "Line start Y"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.line_width]
+text = "Line width"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.look]
+text = "Look"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.mark]
+text = "Mark"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.medium]
+text = "Medium"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.medium_4_px]
+text = "Medium · 4 px"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.micro_qr_code]
+text = "Micro QR code"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.move]
+text = "Move"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.move_10_px]
+text = "Move 10 px"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.my_redaction_list]
+text = "My redaction list"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.my_username_name]
+text = "My username and name"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.name_in_image_pixels_minimum]
+text = "%{name} in image pixels, %{minimum_blur} to %{maximum_blur}"
+params = {name = "string", minimum_blur = "int", maximum_blur = "int"}
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.next_number]
+text = "Next number"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.next_step_number]
+text = "Next step number"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.no_annotation_text_will_be]
+text = "No annotation text will be clipped"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.no_discard_confirmation_is_open]
+text = "No discard confirmation is open"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.no_matches_found_check_the]
+text = "No matches found. Check the image manually."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.no_save_failure_details_are]
+text = "No save failure details are showing"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.no_saved_destination_with_id]
+text = "No saved destination with this ID can take this image."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.no_shape_has_id]
+text = "No shape has this id"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.no_text_found]
+text = "No text found"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.no_text_was_found]
+text = "No text was found"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.nothing_is_waiting_keep_editing]
+text = "Nothing is waiting for Keep editing"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.number]
+text = "Number"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.off]
+text = "Off"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.off_the_image_is_saved]
+text = "Off: the image is saved and uploaded as it is."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.on]
+text = "On"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.only_an_http_https_link]
+text = "Only an http or https link opens"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.open_link]
+text = "Open link"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.orange]
+text = "Orange"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.padding]
+text = "Padding"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.padding_a_backdrop_rounded_corners]
+text = "padding, a backdrop, rounded corners and a shadow"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.pan_canvas]
+text = "Pan canvas"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.pan_canvas_farther]
+text = "Pan canvas farther"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.pan_needs_delta_dx_dy]
+text = "pan needs delta [dx, dy] in canvas pixels"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.path_copied]
+text = "Path copied"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.pen]
+text = "Pen"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.pen_stroke]
+text = "Pen stroke"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.phone_numbers]
+text = "Phone numbers"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.pixelate]
+text = "Pixelate"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.pixelated_text_can_sometimes_be]
+text = "Pixelated text can sometimes be recovered."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.pixelation]
+text = "Pixelation"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.place_arrow]
+text = "Place arrow"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.place_blur]
+text = "Place blur"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.place_ellipse]
+text = "Place ellipse"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.place_has_no_other_parameters]
+text = "place has no other parameters"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.place_highlight]
+text = "Place highlight"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.place_line]
+text = "Place line"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.place_mark]
+text = "Place mark"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.place_pen_stroke]
+text = "Place pen stroke"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.place_pixelation]
+text = "Place pixelation"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.place_rectangle]
+text = "Place rectangle"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.place_redaction]
+text = "Place redaction"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.place_step]
+text = "Place step"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.place_text_label]
+text = "Place text label"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.png_image]
+text = "PNG image"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.position_size]
+text = "Position and size"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.propertieswidth_needs_pixels_from_200]
+text = "propertiesWidth needs pixels from 200 to 10000; the panel is capped at one third of the window"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.puts_the_image_on_a]
+text = "Puts the image on a backdrop with padding, rounded corners and a shadow when you save or upload it. The image itself isn't changed."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.qr_code]
+text = "QR code"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.quick_redact]
+text = "Quick redact"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.quick_redact_added_no_marks]
+text = "Quick redact added no marks because the edit was submitted or discarded."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.quick_redact_is_already_waiting]
+text = "Quick redact is already waiting for recognition"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.reads_the_original_image_marks]
+text = "Reads the original image. Marks you added are not included, and Blur does not hide text from it."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.reads_the_text_in_the]
+text = "reads the text in the image"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.recent_custom_colors]
+text = "Recent custom colors"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.recognizing]
+text = "Recognizing…"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.word_count]
+one = "1 word"
+other = "%{count} words"
+count = "count"
+params = {count = "number"}
+context = "The Text panel's status once recognition finishes: how many words it found, grouped the user's way (1,234)."
+
+[editor.editor_window.character_count]
+one = "1 character"
+other = "%{count} characters"
+count = "count"
+params = {count = "number"}
+context = "What Copy text copied, put into editor.editor_window.copied_what: characters of text, grouped the user's way."
+
+[editor.editor_window.rect_values_must_be_integers]
+text = "rect values must be integers"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.rectangle]
+text = "Rectangle"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.red]
+text = "Red"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.redact]
+text = "Redact"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.redaction]
+text = "Redaction"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.redacttext_key_entry_index_error]
+text = "redactText %{key} entry %{index}: %{error}"
+params = {key = "string", index = "int", error = "string"}
+context = "Message text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.redacttext_key_must_be_strings]
+text = "redactText %{key} must be strings (entry %{index})"
+params = {key = "string", index = "int"}
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.redacttext_terms_patterns_need_the]
+text = "redactText terms and patterns need the list category"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.redo_2]
+text = "Redo"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.redo_ctrl_shift_z]
+text = "Redo (Ctrl+Shift+Z)"
+context = "User text from src/ui/EditorWindow.cpp."
+
+
+[editor.editor_window.remove_mark]
+text = "Remove mark"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.remove_selected_mark]
+text = "Remove selected mark (Delete)"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.remove_suggestions]
+text = "Remove suggestions"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.removemark_has_no_other_parameters]
+text = "removeMark has no other parameters"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.removesuggestions_has_no_other_parameters]
+text = "removeSuggestions has no other parameters"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.resize]
+text = "Resize"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.resize_10_px]
+text = "Resize 10 px"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.save_a_copy]
+text = "Save a copy…"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.save_a_copy_failed]
+text = "Save a copy failed"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.save_a_copy_first]
+text = "Save a copy first"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.save_a_copy_topic]
+text = "Save a copy"
+context = "User text from src/ui/EditorWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+
+[editor.editor_window.save_a_report_diagnostics_that]
+text = "Save a report for diagnostics that the check found something that isn't sensitive"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.save_edited_image_to_a]
+text = "Save edited image to a file (Ctrl+S)"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.save_failure_details]
+text = "Save failure details"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.save_to]
+text = "Save to"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.saved_a_copy]
+text = "Saved a copy"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.saved_an_earlier_copy]
+text = "Saved an earlier copy"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.saved_copy_actions]
+text = "Saved copy actions"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.saved_look]
+text = "Saved look"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.savedetails_has_no_other_parameters]
+text = "saveDetails has no other parameters"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.saving_a_copy]
+text = "Saving a copy…"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.select]
+text = "Select"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.select_a_mark_choose_crop]
+text = "Select a mark or choose Crop first"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.select_a_mark_first]
+text = "Select a mark first"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.select_move]
+text = "Select and move"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.select_needs_shapeid_null_to]
+text = "select needs shapeId, or null to clear the selection"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.selectaffectedtext_has_no_other_parameters]
+text = "selectAffectedText has no other parameters"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.not_sensitive]
+text = "Not sensitive"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.shapeid_must_be_a_shape]
+text = "shapeId must be a shape id or null"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.shared_link]
+text = "Shared link"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.show_in_folder]
+text = "Show in folder"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.size]
+text = "Size"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.size_in_image_pixels]
+text = "Size in image pixels"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.small]
+text = "Small"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.square_circle_45_line]
+text = "Square, circle, 45° line"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.start_x]
+text = "Start X"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.start_y]
+text = "Start Y"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.step]
+text = "Step"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.step_number]
+text = "Step number"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.stepnumber_needs_number_from_1]
+text = "stepNumber needs number from 1 to 999"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.style]
+text = "Style"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.style_image]
+text = "Style this image"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.style_look]
+text = "Style look"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.style_padding]
+text = "Style padding"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.tab]
+text = "Tab"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.tail_x]
+text = "Tail X"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.tail_y]
+text = "Tail Y"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.delete_key]
+text = "Delete"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.text_not_copied_because_your]
+text = "Text not copied because your clipboard changed"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.text_label]
+text = "Text"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.text_size_in_image_pixels]
+text = "Text size in image pixels"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.that_geometry_is_empty_unchanged]
+text = "That geometry is empty, unchanged or outside the image"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.the_clipboard_is_not_available]
+text = "The clipboard is not available"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.the_code]
+text = "the code"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.the_copy]
+text = "the copy"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.the_covered_pixels_are_removed]
+text = "The covered pixels are removed from saved and uploaded images."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.the_discard_confirmation_is_open]
+text = "The discard confirmation is open; answer it first (keepEditing or confirmDiscard)"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.the_edit_was_already_submitted]
+text = "The edit was already submitted or discarded"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.the_edited_image_could_not]
+text = "the edited image could not be encoded"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.the_text_was_cut_at]
+text = "The text was cut at a size or time limit."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.there_are_no_suggested_marks]
+text = "There are no suggested marks to remove"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.there_is_no_code_with]
+text = "There is no code with that index"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.there_is_no_mark_to]
+text = "There is no mark to select"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.there_is_no_recognized_text]
+text = "There is no recognized text to copy"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.thick_8_px]
+text = "Thick · 8 px"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.thin_2_px]
+text = "Thin · 2 px"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.too_large_to_style_the]
+text = "Too large to style: the image is saved and uploaded as it is."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.undo_2]
+text = "Undo"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.undo_ctrl_z]
+text = "Undo (Ctrl+Z)"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.upload]
+text = "Upload"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.upload_edited_image_ctrl_enter]
+text = "Upload edited image (Ctrl+Enter)"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.upload_failed]
+text = "Upload failed"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.upload_to_label]
+text = "Upload to %{label}"
+params = {label = "string"}
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.upload_to_label_instead]
+text = "Upload to %{label} instead"
+params = {label = "string"}
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.not_uploaded]
+text = "Not uploaded"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.use_words_patterns_from_settings]
+text = "Use words and patterns from Settings → Text & redaction → My redaction list"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.white]
+text = "White"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.width]
+text = "Width"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.width_height_px_becomes_width]
+text = "%{width} × %{height} px becomes %{width_2} × %{height_2} px."
+params = {width = "int", height = "int", width_2 = "int", height_2 = "int"}
+context = "User text from src/ui/EditorWindow.cpp."
+
+
+[editor.editor_window.x]
+text = "X"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.x_position]
+text = "X position"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.y]
+text = "Y"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.y_position]
+text = "Y position"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.yellow]
+text = "Yellow"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.your_redaction_list_is_empty]
+text = "Your redaction list is empty. Add words in Settings → Text & redaction → My redaction list."
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.zoom]
+text = "Zoom"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.zoom_ctrl_plus_ctrl_minus]
+text = "Zoom (Ctrl+plus, Ctrl+minus), fit (Ctrl+0), or 100% (Ctrl+1)"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.zoom_in]
+text = "Zoom in"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.zoom_needs_percent_from_2]
+text = "zoom needs percent from 2 to 3200"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.editor_window.zoom_out]
+text = "Zoom out"
+context = "User text from src/ui/EditorWindow.cpp."
+
+[editor.image_editor.a_copy_is_still_being]
+text = "A copy is still being saved"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.a_report_capture_was_already]
+text = "A report for this capture was already saved"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.apply_needs_only_a_commands]
+text = "apply needs only a commands array"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.cancel_has_no_parameters]
+text = "cancel has no parameters"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.check_free_disk_space_again]
+text = "Check free disk space and try again."
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.choose_a_folder_outside_put]
+text = "Choose a folder outside put.gd's temporary folder."
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.choose_a_path_outside_editor]
+text = "Choose a path outside private editor staging"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.copy_has_no_parameters]
+text = "copy has no parameters"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.couldnt_encode_the_edited_image]
+text = "Couldn't encode the edited image as PNG. The upload didn't start. Select Upload again, or select Save a copy… instead."
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.couldnt_save_the_report]
+text = "Couldn't save the report"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.decide_needs_choice_redact_upload]
+text = "decide needs choice redact_upload, edit, upload or cancel"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.destination_takes_profileid_a_saved]
+text = "destination takes profileId: a saved destination's ID, or \"\" for the capture's own"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.discarding]
+text = "Discarding…"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.edited_image_is_size_over]
+text = "Edited image is %{size}, over the %{output_bytes} limit. The upload didn't start. Crop it and select Upload again, or select Save a copy… instead."
+params = {size = "string", output_bytes = "string"}
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.encrypt_takes_on]
+text = "encrypt takes on: true or false"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.filedialog_needs_action_open_inspect]
+text = "fileDialog needs action open, inspect or cancel"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.from_to_must_be_word]
+text = "from and to must be word indexes of this result"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.handing_off_upload]
+text = "Handing off for upload…"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.inspect_has_no_parameters]
+text = "inspect has no parameters"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.it_wasnt_saved_in_time]
+text = "It wasn't saved in time. Try again."
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.maxedge_must_be_an_integer]
+text = "maxEdge must be an integer from 64 to 1600"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.open_in_editor_is_not]
+text = "Open in editor is not offered for this capture"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.preparing_the_edited_image]
+text = "Preparing the edited image…"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.preview_accepts_only_maxedge]
+text = "preview accepts only maxEdge"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.put_gds_temporary_copy_of]
+text = "put.gd's temporary copy of the capture changed."
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.raise_takes_only_an_optional]
+text = "raise takes only an optional activationToken"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.recognize_has_no_parameters]
+text = "recognize has no parameters"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.redact_upload_is_not_offered]
+text = "Redact and upload is not offered for this capture: nothing was found to cover"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.redacttext_must_be_the_only]
+text = "redactText must be the only command in its batch"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.report_saved_diagnostics]
+text = "Report saved for diagnostics."
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.reportfalsealarm_has_no_parameters]
+text = "reportFalseAlarm has no parameters"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.request_a_smaller_maxedge]
+text = "Request a smaller maxEdge"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.save_a_copy_is_already]
+text = "Save a copy is already open"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.savecopy_needs_an_absolute_png]
+text = "saveCopy needs an absolute .png path and optional overwrite boolean"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.saving_a_report_diagnostics]
+text = "Saving a report for diagnostics…"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.not_sensitive_is_offered_only]
+text = "Not sensitive is offered only while a capture the sensitive text check flagged waits for a decision, or in the editor that check opened"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.submit_has_no_parameters]
+text = "submit has no parameters"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.that_recognition_result_is_no]
+text = "That recognition result is no longer current; inspect the editor again"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_capture_couldnt_be_read]
+text = "The capture couldn't be read."
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_capture_is_too_large]
+text = "The capture is too large to edit: inspect it, then submit to upload it without editing, saveCopy, or cancel"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_capture_is_waiting_a]
+text = "The capture is waiting for a decision: use operation.decide"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_capture_moved_on_before]
+text = "The capture moved on before the report was ready. Try again."
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_capture_was_already_decided]
+text = "The capture was already decided"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_capture_was_already_decided_2]
+text = "The capture was already decided."
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_capture_was_already_uploaded]
+text = "The capture was already uploaded or discarded"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_clipboard_did_not_answer]
+text = "the clipboard did not answer in time"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_clipboard_request_couldnt_be]
+text = "The clipboard request couldn't be sent."
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_covered_image_couldnt_be]
+text = "The covered image couldn't be encoded."
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_desktop_did_not_bring]
+text = "The desktop did not bring the editor forward; it may show a \"ready\" notice or highlight its taskbar entry. Click that to show the editor."
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_edit_was_already_submitted]
+text = "The edit was already submitted or discarded"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_edited_image_could_not]
+text = "the edited image could not be encoded as PNG"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_edited_image_is_size]
+text = "the edited image is %{size}, over the %{copy_bytes} clipboard limit"
+params = {size = "string", copy_bytes = "string"}
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_editors_staging_isnt_available]
+text = "The editor's private staging isn't available."
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_file_exists_pass_overwrite]
+text = "The file exists; pass overwrite to replace it"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_image_could_not_be]
+text = "the image could not be prepared for the clipboard"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_image_is_still_being]
+text = "The image is still being copied"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_image_is_still_being_2]
+text = "The image is still being copied or saved"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_preview_could_not_be]
+text = "The preview could not be encoded"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_preview_could_not_be_2]
+text = "The preview could not be rendered"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.the_report_is_still_being]
+text = "The report is still being saved"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.image_editor.unknown_editor_command]
+text = "Unknown editor command"
+context = "User text from src/ui/ImageEditor.cpp."
+
+[editor.quick_redact.aws_access_key_ids]
+text = "AWS access key IDs"
+context = "User text from src/editor/QuickRedact.cpp."
+
+
+
+
+[editor.quick_redact.discord_bot_tokens_age_secret]
+text = "Discord bot tokens, age secret keys, Tailscale keys and kubeadm tokens"
+context = "User text from src/editor/QuickRedact.cpp."
+
+
+
+[editor.quick_redact.github_tokens_ghp_gho_ghu]
+text = "GitHub tokens (ghp_, gho_, ghu_, ghs_, ghr_, github_pat_)"
+context = "User text from src/editor/QuickRedact.cpp."
+
+[editor.quick_redact.gitlab_tokens_glpat_the_other]
+text = "GitLab tokens (glpat- and the other gl prefixes)"
+context = "User text from src/editor/QuickRedact.cpp."
+
+[editor.quick_redact.json_web_tokens]
+text = "JSON web tokens"
+context = "User text from src/editor/QuickRedact.cpp."
+
+
+
+[editor.quick_redact.n2fa_qr_code_withheld]
+text = "[2FA QR code withheld]"
+context = "User text from src/editor/QuickRedact.cpp."
+
+
+[editor.quick_redact.n2fa_setup_keys_recovery_codes]
+text = "2FA setup keys, recovery codes and numbered seed phrases"
+context = "User text from src/editor/QuickRedact.cpp."
+
+[editor.quick_redact.openai_anthropic_google_hugging_face]
+text = "OpenAI, Anthropic, Google, Hugging Face, npm, PyPI, SendGrid, DigitalOcean, Shopify, Twilio, Mailgun, Square, Docker Hub, Grafana, Vault, Postman, New Relic, Linear, Atlassian and Sentry tokens"
+context = "User text from src/editor/QuickRedact.cpp."
+
+
+[editor.quick_redact.passwords_in_command_line_flags]
+text = "Passwords in command-line flags (--password=, mysql -p…, curl -u user:password) and in cookies"
+context = "User text from src/editor/QuickRedact.cpp."
+
+[editor.quick_redact.passwords_in_connection_strings_postgres]
+text = "Passwords in connection strings (postgres://user:password@…)"
+context = "User text from src/editor/QuickRedact.cpp."
+
+[editor.quick_redact.pem_key_blocks]
+text = "PEM private-key blocks"
+context = "User text from src/editor/QuickRedact.cpp."
+
+[editor.quick_redact.qr_code_with_a_key]
+text = "[QR code with a key withheld]"
+context = "User text from src/editor/QuickRedact.cpp."
+
+[editor.quick_redact.qr_codes_holding_a_2fa]
+text = "QR codes holding a 2FA secret, a Wi-Fi password or a key"
+context = "User text from src/editor/QuickRedact.cpp."
+
+
+
+
+
+[editor.quick_redact.slack_discord_teams_zapier_google]
+text = "Slack, Discord, Teams, Zapier, Google Chat and Azure webhook URLs, and Telegram bot tokens"
+context = "User text from src/editor/QuickRedact.cpp."
+
+[editor.quick_redact.slack_tokens_xox_xapp]
+text = "Slack tokens (xox…, xapp-)"
+context = "User text from src/editor/QuickRedact.cpp."
+
+[editor.quick_redact.stripe_secret_keys_sk_rk]
+text = "Stripe secret keys (sk_, rk_, whsec_)"
+context = "User text from src/editor/QuickRedact.cpp."
+
+
+[editor.quick_redact.unbroken_hex_base64_runs_of]
+text = "Unbroken hex or base64 runs of 32 characters or more, except digests beside a hash word"
+context = "User text from src/editor/QuickRedact.cpp."
+
+[editor.quick_redact.values_beside_below_a_password]
+text = "Values beside or below a password, key or Wi-Fi label, in several languages"
+context = "User text from src/editor/QuickRedact.cpp."
+
+[editor.quick_redact.values_of_secret_named_settings]
+text = "Values of secret-named settings (PASSWORD=, API_KEY:, \"client_secret\": …)"
+context = "User text from src/editor/QuickRedact.cpp."
+
+[editor.quick_redact.wi_fi_qr_code_withheld]
+text = "[Wi-Fi QR code withheld]"
+context = "User text from src/editor/QuickRedact.cpp."
+
+[editor.editor_canvas.pan_help]
+text = "Alt+arrow keys pan the image; Alt+Shift+arrow keys pan farther."
+context = "Editor canvas accessible summary: how to pan. The last sentence of every summary."
+
+[editor.editor_canvas.crop_area_summary]
+text = "Crop area %{box}. Arrow keys move it, Shift+arrow keys resize it, Enter applies, Escape cancels."
+params = {box = "string"}
+context = "Editor canvas accessible summary while cropping. box is the crop rectangle, such as x 10, y 20, 300 × 200 px."
+
+[editor.editor_canvas.crop_affected_text]
+text = "Affected text selected: \"%{text}\". The crop is still pending."
+params = {text = "string"}
+context = "Editor canvas accessible summary while cropping with a text mark selected that the crop cuts."
+
+[editor.editor_canvas.shape_selected_summary]
+text = "%{kind} %{index} of %{count} selected, %{where}. Arrow keys move it, Shift+arrow keys resize it, Delete removes it, [ and ] cycle marks, Tab leaves the canvas for properties, Escape deselects."
+params = {kind = "string", index = "int", count = "int", where = "string"}
+context = "Editor canvas accessible summary of the selected mark. kind is its name (Arrow), where its position."
+
+[editor.editor_canvas.marks_none_selected]
+one = "%{count} mark, none selected."
+other = "%{count} marks, none selected."
+count = "count"
+params = {count = "int"}
+context = "Editor canvas accessible summary when marks exist but none is selected."
+
+[editor.editor_canvas.next_step_is_number]
+text = "The next step is number %{number}."
+params = {number = "int"}
+context = "Editor canvas accessible summary with the Step tool."
+
+[editor.editor_canvas.cycle_marks_help]
+text = "[ and ] cycle marks; Escape deselects. Tab leaves the canvas."
+context = "Editor canvas accessible summary when marks exist."
+
+[editor.editor_canvas.insert_places_redaction]
+text = "Insert places a redaction in the middle."
+context = "Editor canvas accessible summary with the Redact tool."
+
+[editor.editor_canvas.insert_places_blur]
+text = "Insert places a blur in the middle."
+context = "Editor canvas accessible summary with the Blur tool."
+
+[editor.editor_canvas.insert_places_arrow]
+text = "Insert places an arrow in the middle."
+context = "Editor canvas accessible summary with the Arrow tool."
+
+[editor.editor_canvas.insert_places_rectangle]
+text = "Insert places a rectangle in the middle."
+context = "Editor canvas accessible summary with the Rectangle tool."
+
+[editor.editor_canvas.insert_places_highlight]
+text = "Insert places a highlight in the middle."
+context = "Editor canvas accessible summary with the Highlight tool."
+
+[editor.editor_canvas.insert_places_text_label]
+text = "Insert places a text label in the middle."
+context = "Editor canvas accessible summary with the Text tool."
+
+[editor.editor_canvas.insert_places_step]
+text = "Insert places a step in the middle."
+context = "Editor canvas accessible summary with the Step tool."
+
+[editor.editor_canvas.insert_places_pen_stroke]
+text = "Insert places a pen stroke in the middle."
+context = "Editor canvas accessible summary with the Pen tool."
+
+[editor.editor_canvas.insert_places_ellipse]
+text = "Insert places an ellipse in the middle."
+context = "Editor canvas accessible summary with the Ellipse tool."
+
+[editor.editor_canvas.insert_places_line]
+text = "Insert places a line in the middle."
+context = "Editor canvas accessible summary with the Line tool."
+
+[editor.editor_canvas.insert_places_mark]
+text = "Insert places a mark in the middle."
+context = "Editor canvas accessible summary for a tool with no named kind."
+
+[editor.editor_canvas.crop_cuts_text_select_affected]
+text = "Some text will be cut off by this crop. Select affected text to move or edit it."
+context = "Accessible description of the canvas banner while a crop cuts text marks."
+
+[editor.editor_canvas.saved_image_cuts_text_select_affected]
+text = "Some text will be cut off in the saved image. Select affected text to move or edit it."
+context = "Accessible description of the canvas banner when text marks reach past the image."
+
+[editor.editor_canvas.image_anchor]
+text = "Image anchor: x %{x}, y %{y} px."
+params = {x = "int", y = "int"}
+context = "Accessible description of the text field while typing a text mark."
+
+[editor.editor_canvas.image_anchor_clipped]
+text = "Image anchor: x %{x}, y %{y} px. Some annotation text will be clipped in the saved image."
+params = {x = "int", y = "int"}
+context = "Accessible description of the text field when the text reaches past the image."
+
+[editor.editor_commands.arrows_use_from_and_to_points]
+text = "Arrows use from and to points"
+context = "Agent error in editor.apply: an arrow given rect or at."
+
+[editor.editor_commands.lines_use_from_and_to_points]
+text = "Lines use from and to points"
+context = "Agent error in editor.apply: a line given rect or at."
+
+[editor.editor_commands.arrows_need_from_and_to_points]
+text = "Arrows need from and to points"
+context = "Agent error in editor.apply: a new arrow without from and to."
+
+[editor.editor_commands.lines_need_from_and_to_points]
+text = "Lines need from and to points"
+context = "Agent error in editor.apply: a new line without from and to."
+
+[editor.editor_commands.preset_must_be]
+text = "preset must be %{presets}"
+params = {presets = "string"}
+context = "Agent error in editor.apply style: an unknown preset. presets is a comma list of preset ids."
+
+[editor.editor_commands.undo_has_no_fields]
+text = "undo has no fields"
+context = "Agent error in editor.apply: undo given fields."
+
+[editor.editor_commands.redo_has_no_fields]
+text = "redo has no fields"
+context = "Agent error in editor.apply: redo given fields."
+
+[editor.editor_commands.nothing_to_undo]
+text = "Nothing to undo"
+context = "Agent error in editor.apply: undo with no history."
+
+[editor.editor_commands.nothing_to_redo]
+text = "Nothing to redo"
+context = "Agent error in editor.apply: redo with nothing undone."
+
+[editor.image_editor.couldnt_copy_the_image]
+text = "Couldn't copy the image: %{reason}"
+params = {reason = "string"}
+context = "Editor agent reply when the copy failed. reason is a lower-case clause."
+
+[editor.image_editor.couldnt_save_the_copy]
+text = "Couldn't save the copy: %{reason}"
+params = {reason = "string"}
+context = "Editor agent reply when Save a copy failed. reason says why."
+
+[editor.editor_window.color_named]
+text = "Color %{name}"
+params = {name = "string"}
+context = "Accessible name of a color swatch in the editor. name is a color name (Red) or a hex code (#ff8800)."
+
+[editor.editor_window.color_name_hex]
+text = "%{name} (%{hex})"
+params = {name = "string", hex = "string"}
+context = "Tooltip of a preset color swatch: its name, then its hex code."
+
+[editor.editor_window.recent_custom_color]
+text = "Recent custom color %{hex}"
+params = {hex = "string"}
+context = "Tooltip of a recent custom color swatch. hex is its #rrggbb code."
+
+[editor.editor_window.padding_small]
+text = "Padding: small"
+context = "Accessible name of the Style tool's Small padding choice."
+
+[editor.editor_window.padding_medium]
+text = "Padding: medium"
+context = "Accessible name of the Style tool's Medium padding choice."
+
+[editor.editor_window.padding_large]
+text = "Padding: large"
+context = "Accessible name of the Style tool's Large padding choice."
+
+[editor.editor_window.px_unit]
+text = "px"
+context = "Unit after an editor spin box's number (text size, position, size), separated by a space."
+
+[editor.editor_window.upload_to]
+text = "Upload to"
+context = "Accessible name of the editor's destination choice."
+
+[editor.editor_window.size_backdrop_unreadable]
+text = "%{size} The backdrop picture can't be read, so Graphite is used."
+params = {size = "string"}
+context = "Style tool note when the backdrop picture is unreadable. size is the size sentence before it."
+
+[editor.editor_window.private_upload]
+text = "Private upload"
+context = "Editor footer: the capture's sharing mode when it uploads privately."
+
+[editor.editor_window.upload_only]
+text = "Upload only"
+context = "Editor footer: the capture's sharing mode when it uploads without a link."
+
+[editor.editor_window.upload_summary_key]
+text = "%{summary} (Ctrl+Enter)"
+params = {summary = "string"}
+context = "Tooltip of the editor's Upload when there is no sharing mode to name. summary says what Upload does."
+
+[editor.editor_window.upload_edited_image_private]
+text = "Upload edited image to %{destination} as a private upload (Ctrl+Enter)"
+params = {destination = "string"}
+context = "Tooltip of the editor's Upload for a private destination."
+
+[editor.editor_window.upload_edited_image_shared_link]
+text = "Upload edited image to %{destination} with a shared link (Ctrl+Enter)"
+params = {destination = "string"}
+context = "Tooltip of the editor's Upload for a destination that shares links."
+
+[editor.editor_window.upload_edited_image_without_link]
+text = "Upload edited image to %{destination} without a link (Ctrl+Enter)"
+params = {destination = "string"}
+context = "Tooltip of the editor's Upload for a destination that uploads without a link."
+
+[editor.editor_window.suggested_category]
+text = "Suggested: %{category}"
+params = {category = "string"}
+context = "Editor properties note on a Quick redact suggestion. category is its category name."
+
+[editor.editor_window.document_styled_edited]
+text = "Document %{width} × %{height} px · Styled %{styled_width} × %{styled_height} px · Edited"
+params = {width = "int", height = "int", styled_width = "int", styled_height = "int"}
+context = "Editor document info for a styled, edited image."
+
+[editor.editor_window.document_styled_unchanged]
+text = "Document %{width} × %{height} px · Styled %{styled_width} × %{styled_height} px · Unchanged"
+params = {width = "int", height = "int", styled_width = "int", styled_height = "int"}
+context = "Editor document info for a styled, unedited image."
+
+[editor.editor_window.document_edited]
+text = "Document %{width} × %{height} px · Edited"
+params = {width = "int", height = "int"}
+context = "Editor document info for an edited image."
+
+[editor.editor_window.document_unchanged]
+text = "Document %{width} × %{height} px · Unchanged"
+params = {width = "int", height = "int"}
+context = "Editor document info for an unedited image."
+
+[editor.editor_window.discard]
+text = "Discard…"
+context = "The editor's Cancel button once there are edits."
+
+[editor.editor_window.zoom_fit_to_window_help]
+text = "%{percent}% · Fit to window. %{help}"
+params = {percent = "int", help = "string"}
+context = "Accessible description of the editor's zoom button when fitted. help is its tooltip."
+
+[editor.editor_window.zoom_custom_help]
+text = "%{percent}% · Custom zoom. %{help}"
+params = {percent = "int", help = "string"}
+context = "Accessible description of the editor's zoom button at a set zoom. help is its tooltip."
+
+[editor.editor_window.name_in_image_pixels]
+text = "%{name} in image pixels"
+params = {name = "string"}
+context = "Accessible name of a geometry field. name is the field, such as X position."
+
+[editor.editor_window.couldnt_copy_the_image]
+text = "Couldn't copy the image: %{reason}"
+params = {reason = "string"}
+context = "Editor failure line when Copy image failed."
+
+[editor.editor_window.saved_name]
+text = "Saved %{name}"
+params = {name = "string"}
+context = "Editor note after Save a copy. name is the file name."
+
+[editor.editor_window.earlier_copy_saved_name]
+text = "Earlier copy saved: %{name}"
+params = {name = "string"}
+context = "Editor note for a copy saved before the latest edit. name is the file name."
+
+[editor.editor_window.path_couldnt_open_the_folder]
+text = "%{path}\n\nCouldn't open the folder. Select Copy path instead."
+params = {path = "string"}
+context = "Editor save error details when Show in folder failed. path is the saved file."
+
+[editor.editor_window.problem_crop_then_upload]
+text = "%{problem} Crop it, then select Upload again."
+params = {problem = "string"}
+context = "Editor upload warning when the image is too large for every destination. problem is a whole sentence."
+
+[editor.editor_window.action_has_no_other_parameters]
+text = "%{action} has no other parameters"
+params = {action = "code"}
+context = "Agent error: an editor action given parameters it does not take. action is the action's API name."
+
+[editor.editor_window.tool_must_be]
+text = "tool must be select, redact, blur, crop, arrow, line, rectangle, ellipse, pen, highlight, text, step, copyText or style"
+context = "Agent error: editor tool action with an unknown tool. The words are API names."
+
+[editor.editor_window.choose_the_step_tool_first]
+text = "Choose the Step tool or select a step first"
+context = "Agent error: stepNumber without the Step tool."
+
+[editor.editor_window.choose_the_crop_tool_first]
+text = "Choose the Crop tool first"
+context = "Agent error: applyCrop or cancelCrop without a pending crop."
+
+[editor.editor_window.action_must_be]
+text = "action must be inspect, tool, select, removeMark, removeSuggestions, selectNext, selectPrevious, selectAffectedText, place, geometry, applyCrop, cancelCrop, zoom, fit, actualSize, pan, propertiesWidth, blurStyle, stepNumber, keyboardHelp, geometryDetails, showSavedCopy, copySavedPath, saveDetails, dismissSavedCopy, discard, keepEditing or confirmDiscard"
+context = "Agent error: an unknown editor action. The words are API names."
+
+[editor.editor_window.code_kind_binary]
+text = "%{kind} · binary, %{bytes} bytes"
+params = {kind = "string", bytes = "int"}
+context = "Editor code list: a code's kind when its content is binary."
+
+[editor.editor_window.couldnt_copy_the_text]
+text = "Couldn't copy the text: %{reason}"
+params = {reason = "string"}
+context = "Editor feedback when copying recognized text failed."
+
+[editor.editor_window.select_words_to_copy]
+text = "Select words to copy"
+context = "Agent error: copy text with nothing selected."
+
+[editor.editor_window.redacttext_takes_categories]
+text = "redactText takes categories: 1 to %{count} of %{kinds}"
+params = {count = "int", kinds = "string"}
+context = "Agent error for redactText categories. kinds is the category ids as an \"and\" list (putgd::strings::list)."
+
+[editor.editor_window.redacttext_takes_categories_optional]
+text = "redactText takes categories: 1 to %{count} of %{kinds}, with optional terms and patterns"
+params = {count = "int", kinds = "string"}
+context = "Agent error for redactText with unknown fields. kinds is the category ids as an \"and\" list (putgd::strings::list)."
+
+[editor.editor_window.redacttext_terms_count]
+text = "redactText terms are 1 to %{most} words or phrases of up to 100 characters on one line"
+params = {most = "int"}
+context = "Agent error for redactText terms."
+
+[editor.editor_window.redacttext_patterns_count]
+text = "redactText patterns are 1 to %{most} regular expressions of up to 500 characters"
+params = {most = "int"}
+context = "Agent error for redactText patterns."
+
+[editor.editor_window.removed_suggested_redactions]
+one = "Removed %{count} suggested redaction"
+other = "Removed %{count} suggested redactions"
+count = "count"
+params = {count = "int"}
+context = "Quick redact result after Remove suggestions."
+
+[editor.editor_window.added_suggested_redactions]
+one = "Added %{count} suggested redaction"
+other = "Added %{count} suggested redactions"
+count = "count"
+params = {count = "int"}
+context = "Quick redact result line."
+
+[editor.editor_window.pattern_skipped]
+text = "Pattern %{number} didn't finish and was skipped."
+params = {number = "int"}
+context = "Quick redact result line for a pattern that timed out. number counts from 1."
+
+[editor.editor_window.skipped_my_username_lookup_timed_out]
+text = "Skipped 'My username and name'. Account lookup timed out."
+context = "Quick redact result line when the account lookup timed out."
+
+[editor.editor_window.key_brackets]
+text = "[ / ]"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.key_shift_arrows]
+text = "Shift+arrows"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.key_ctrl_arrows]
+text = "Ctrl+arrows"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.key_ctrl_shift_arrows]
+text = "Ctrl+Shift+arrows"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.key_alt_arrows]
+text = "Alt+arrows"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.key_alt_shift_arrows]
+text = "Alt+Shift+arrows"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.key_shift_drag]
+text = "Shift+drag"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.key_ctrl_z]
+text = "Ctrl+Z"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.key_ctrl_shift_z]
+text = "Ctrl+Shift+Z"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.key_ctrl_shift_c]
+text = "Ctrl+Shift+C"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.tool_key]
+text = "%{tool} (%{key})"
+params = {tool = "string", key = "string"}
+context = "Tooltip of an editor tool button: its name, then its key."
+
+[editor.editor_window.tool_key_detail]
+text = "%{tool} (%{key}) — %{note}"
+params = {tool = "string", key = "string", note = "string"}
+context = "Tooltip of an editor tool button with a note: its name, its key, then a lower-case clause."
+
+[editor.editor_window.mark_selected_name]
+text = "%{title} selected"
+params = {title = "string"}
+context = "The editor's tool heading, read by a screen reader while a mark is selected; title is the mark's kind as the heading shows it (\"Arrow\")."
+
+[editor.editor_window.tool_name]
+text = "%{title} tool"
+params = {title = "string"}
+context = "The editor's tool heading, read by a screen reader; title is the tool's name as the heading shows it (\"Arrow\", \"Pixelate\")."

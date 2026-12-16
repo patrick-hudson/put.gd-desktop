@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QPointer>
 #include <QUuid>
+#include "putgd/strings/platform.h"
 
 namespace putgd {
 namespace {
@@ -36,8 +37,8 @@ QJsonObject HyprlandClicks::clickCapability() const {
     const bool available = socket && lua_;
     QJsonObject capability{{"available", available}, {"route", "hyprland-mouse-binds"}, {"drawnBy", "recorder"},
                            {"targets", available ? QJsonArray{"monitor", "desktop", "region", "window"} : QJsonArray{}}};
-    if (!socket) { capability["reason"] = "hyprland_ipc_unavailable"; capability["message"] = "Hyprland's sockets are not reachable, so put.gd cannot watch clicks."; }
-    else if (!lua_) { capability["reason"] = "hyprland_lua_unavailable"; capability["message"] = luaError_.isEmpty() ? QStringLiteral("This Hyprland session cannot run put.gd's Lua binds, so recordings cannot highlight clicks.") : luaError_; }
+    if (!socket) { capability["reason"] = "hyprland_ipc_unavailable"; capability["message"] = putgd::strings::platform::hyprland_clicks::hyprlands_sockets_are_not_reachable(); }
+    else if (!lua_) { capability["reason"] = "hyprland_lua_unavailable"; capability["message"] = luaError_.isEmpty() ? putgd::strings::platform::hyprland_clicks::hyprland_session_cannot_run_put() : luaError_; }
     return capability;
 }
 QString HyprlandClicks::armScript(const QString& token, bool bind) {
@@ -102,7 +103,7 @@ void HyprlandClicks::arm(RecordingClicks::Reply reply) {
                 const auto text = QString::fromUtf8(answer.left(300)).trimmed();
                 // The legacy hyprland.conf parser has no Lua: nothing can be bound at runtime.
                 guard->lua_ = false;
-                guard->luaError_ = "Hyprland did not run put.gd's Lua bind, so recordings cannot highlight clicks here: " + text;
+                guard->luaError_ = putgd::strings::platform::hyprland_clicks::lua_bind_refused(text);
                 error = {"click_route_unavailable", guard->luaError_, {}};
             }
             if (error) { reply(error, {}); return; }

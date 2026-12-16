@@ -5,7 +5,7 @@
 add_library(putgd_http_rules STATIC src/storage/http/HttpCommon.cpp src/storage/http/HttpTemplate.cpp)
 set_target_properties(putgd_http_rules PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(putgd_http_rules PUBLIC src)
-target_link_libraries(putgd_http_rules PUBLIC putgd_build_options Qt6::Core)
+target_link_libraries(putgd_http_rules PUBLIC putgd_build_options putgd_strings Qt6::Core)
 add_library(putgd_http STATIC src/storage/http/HttpProvider.cpp src/storage/http/HttpImport.cpp)
 target_link_libraries(putgd_http PRIVATE putgd_provider_exchange PUBLIC putgd_http_rules putgd_core putgd_credentials PRIVATE Qt6::Core)
 add_executable(putgd-http-worker src/storage/http/HttpWorkerMain.cpp)

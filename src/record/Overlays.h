@@ -13,6 +13,7 @@
 class QTimer;
 #include <functional>
 #include "ui/RegionSelection.h"
+#include "putgd/strings/record.h"
 
 class QCheckBox;
 class QComboBox;
@@ -29,8 +30,8 @@ namespace putgd::record {
 // through the resident) decides, and the helper shows only the bar.
 enum class SurfaceMode { X11, LayerShell, Compositor };
 SurfaceMode surfaceMode();
-// The window title the GNOME Shell extension uses to find and place the bar.
-inline constexpr const char* controlBarTitle = "put.gd recording controls";
+// The bar's window title; the resident passes it to the GNOME Shell extension, which finds the bar by it.
+QString controlBarTitle();
 // What the helper's bars share (the recording bar, the scroll capture's bar):
 // the screens in Qt logical pixels, X11 root pixels as a logical rectangle
 // (each screen's piece mapped at its own scale), and, on a layer-shell
@@ -49,7 +50,7 @@ public:
     explicit SelectionOverlay(QObject* parent = nullptr);
     ~SelectionOverlay() override;
     void start();
-    void cancel(Error error = {"cancelled", "Region selection cancelled.", {}});
+    void cancel(Error error = {"cancelled", putgd::strings::record::overlays::region_selection_cancelled(), {}});
     // Completes the selection with root pixels, as a drag release would.
     void complete(const QRect& rootRect);
 signals:
@@ -73,21 +74,21 @@ private:
     bool dragging_ = false, finished_ = false;
 };
 
-// The ready bounds (a ring just outside the recorded rectangle) and, while
-// recording, four dim strips covering everything outside it. Every window is
-// transparent for input, bypasses the window manager (X11) or is an overlay
-// layer surface (KDE Wayland) and stays on top; none of them overlaps the
-// recorded pixels, so the capture never sees them. Rectangles are X11 root
-// pixels or, on Wayland, logical desktop pixels. On KDE Wayland the strips
-// exist, clear, from the ready ring on, so they map before the control bar
-// and stay below it (#127).
+// The bounds (a ring just outside the recorded rectangle) and four dim strips
+// covering everything outside it. Every window is transparent for input,
+// bypasses the window manager (X11) or is an overlay layer surface (KDE
+// Wayland) and stays on top; none of them overlaps the recorded pixels, so the
+// capture never sees them. Rectangles are X11 root pixels or, on Wayland,
+// logical desktop pixels. The dim strips map before the ring and before the
+// control bar, so the ring and controls stay above them (#127, #599).
 class BoundsOverlay final : public QObject {
     Q_OBJECT
 public:
     explicit BoundsOverlay(QObject* parent = nullptr);
     ~BoundsOverlay() override;
-    void showBounds(const QRect& rootRect);
+    void showBounds(const QRect& rootRect, bool dimmed = false);
     void setDimmed(bool dimmed);
+    bool isDimmed() const { return dimmed_; }
     // A clear one-pixel surface at `at`, committed again on every beat(): damage
     // on its output that changes no pixel. KWin's region stream delivers a
     // repaint reliably only when more damage follows it, so the scroll capture
@@ -234,6 +235,8 @@ private:
 // with %token% placeholders (and %INDICATORS% for the painted tick) becomes the
 // root's stylesheet, with a matching palette, and again on every scheme change.
 QString formatLabel(const QString& format, const QString& codec);
+QString formatTitle(const QString& format, const QString& codec);
+QString formatPurpose(const QString& format, const QString& codec);
 // Why to pick this output; shown as the combo item tooltip and in the review status.
 QString formatHint(const QString& format, const QString& codec);
 }

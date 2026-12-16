@@ -31,7 +31,7 @@ The user guide gives the same table in plain words:
 | The chat or email service the link is sent through | **No.** It receives the full link, key included. When that service is outside your trust boundary, set a passphrase and send it another way. |
 | Anyone the full link is forwarded to | **No**, unless a passphrase is set (see below) |
 | The recipient's browser history, synced history, and extensions that can read tabs or history | **No.** The key stays in the address bar like any bearer link. |
-| Someone on the network path of a plain `http` link | **No.** An active attacker can serve another page in its place, one that reads the fragment. The protection is that the Test check refuses a link that isn't https (loopback excepted), so encrypted uploads never get a plain `http` link. |
+| Someone on the network path of a plain `http` link | **No.** An active attacker can serve another page in its place, one that reads the fragment. The protection is that put.gd never gives out such a link: the Test check refuses a destination whose test link isn't https (loopback excepted), and every upload's own link is checked again, with the key forgotten when it fails ([An upload's own link](#an-uploads-own-link)). |
 | Someone who can *change* files in the bucket and swaps the page for one that steals the key | **No** for the page on its own. Stated as a known limit. `putgd-cli open` verifies the page before decrypting. |
 | Recipient's device or browser compromised | No |
 
@@ -141,17 +141,28 @@ The object at the destination has a random name and says nothing about the file.
 
 ## The viewer page
 
-`src/encrypt/viewer.html` is the one viewer. It is about 12 KB, with one inline script and one
-inline style and nothing loaded from anywhere else. Its exact bytes are compiled into put.gd
-(`cmake/Encrypt.cmake`) and pinned by SHA-256 in `viewerSha256` (`src/encrypt/EncryptPage.cpp`):
+`src/encrypt/viewer.html` is the viewer put.gd writes. It is about 64 KB, with one inline script
+and one inline style and nothing loaded from anywhere else. It also shows
+[pages](share-as-one-page.md#the-page-format), plain or encrypted. Its exact bytes are compiled into
+put.gd (`cmake/Encrypt.cmake`) and pinned by SHA-256 in `viewerSha256` (`src/encrypt/EncryptPage.cpp`):
 
 ```
-3f271e733ddbb3ab7921d52a7dc8256a8eb6fdbb7a61409371a4961ef6f3d042
+c93c6a1d630d664fadb63e53c2c1339ef51b4d013634b289b871b7b8ad6a1aa6
 ```
 
-`tools/encrypt/pin_viewer.py` rewrites the two CSP hashes and `viewerSha256` after an edit and
-prints the new hash for this document; `--check` changes nothing and fails when a hash is out
-of date. The unit test `encrypt_format_contract` checks the compiled-in viewer against the pin,
+Links already shared carry the viewer they were made with, so every earlier viewer is kept as
+`src/encrypt/viewers/<sha256>.html`, compiled in with its pin, and `putgd-cli open` accepts a page
+that matches any of them. The earlier ones are the first viewer, `3f271e73…`, and the first to
+show [albums](share-as-one-page.md), `46f18173…` (nightly 26.1202.7925), and the album
+redesign's, `e50c62a8…` (nightly 26.1203.8038). The plain form and album
+bundles are accepted only with a viewer that shows albums (`viewerShowsPages`: the current one,
+`46f18173…` and `e50c62a8…`); the first viewer shows single files only.
+
+`tools/encrypt/pin_viewer.py` rewrites the two CSP hashes and `viewerSha256` after an edit, keeps
+the previous viewer under `src/encrypt/viewers/` and adds its pin to the earlier pins (`--replace`
+drops it instead, only for a viewer that was never released: dropping a released pin would
+stop `putgd-cli open` from accepting links already shared with it), and prints the new hash for this document; `--check` changes nothing and fails
+when a hash is out of date. The unit test `encrypt_format_contract` checks the compiled-in viewer against the pin,
 and the encryption helper refuses to encrypt with a viewer that doesn't match
 (`encrypt_viewer_changed`). A change to the viewer is therefore always a deliberate, reviewed
 change to this hash. The CSP allows no fetch except, in the two-file form, the page's own
@@ -166,6 +177,7 @@ element, and nothing else changed:
 | --- | --- |
 | One page | `<script id="putgd-sealed" type="application/octet-stream" data-form="inline">` + base64 of the container + `</script>` |
 | Page and data file | `<script id="putgd-sealed" type="application/octet-stream" data-form="split" data-bin="NAME.bin"></script>`, and the CSP's `connect-src 'none'` becomes `connect-src 'self'` |
+| Plain page | `data-form="plain"` with base64 of the unencrypted stream; only for a [put.gd page](share-as-one-page.md#the-plain-page), never for a single file |
 
 `NAME` is 1 to 128 characters of `A–Z`, `a–z`, `0–9`, `_` and `-`.
 
@@ -185,8 +197,10 @@ sets `referrer` to `no-referrer` and `robots` to `noindex, nofollow`.
 
 ### After decrypting
 
-- **Images** (PNG, JPEG, GIF, WebP, AVIF, BMP and SVG) show in an `<img>`; a click switches
-  between fit and actual size. SVG shows only as an image, so its scripts never run.
+- **Images** (PNG, JPEG, GIF, WebP, AVIF, BMP and SVG) show in an `<img>` in their own shape; a
+  click opens the [picture viewer](share-as-one-page.md#the-picture-viewer), which zooms, pans and
+  shows actual pixels. A tall capture shows as a full-width preview with **View full length**. SVG
+  shows only as an image, so its scripts never run.
 - **Video** (MP4, WebM, Ogg, QuickTime) and **audio** (MP3, Ogg, WAV, WebM, MP4, FLAC) play in
   the browser's player.
 - **Plain text** up to 4 MB shows as text.
@@ -209,7 +223,7 @@ sets `referrer` to `no-referrer` and `robots` to `noindex, nofollow`.
 A one-page link works offline once loaded; a two-file link needs its `./NAME.bin` fetch
 first. The viewer works in phone browsers through the QR code: WebCrypto works in current iOS
 and Android browsers. Browsers offer WebCrypto only on secure pages
-(https, or this computer), so on a plain `http` page the viewer decrypts nothing and says
+(https, or this computer), so on a plain `http` page from anywhere but a loopback address the viewer decrypts nothing and says
 "This browser decrypts only on secure pages. Ask for an https link." That refusal is not a
 protection against a network attacker, who can serve another page in its place. It sends no
 request with the key and keeps the key only in the address bar, which also puts it in the browser's
@@ -226,6 +240,10 @@ whose `size` isn't a whole number from 0 to 2 GB.
 | Up to 64 MB (67,108,864 bytes) | One self-contained `.html` page. Works on every destination that serves HTML as a page. |
 | Over 64 MB, up to 2 GB (2,147,483,648 bytes) | The page plus `NAME.bin` beside it. The page fetches `./NAME.bin` from its own origin, so no CORS setup is needed. This needs a destination with a public Link address; per-object presigned or authorized links can't serve it. |
 | Over 2 GB, or over 64 MB where the destination can't serve two files | Nothing uploads. The item fails before anything is sent, with `encrypt_too_large` or `encrypt_split_unavailable`. Turn off **Encrypt** to upload it as an ordinary link. |
+
+A destination's own file rules (a size limit, refused or accepted types) apply to what uploads,
+the page and the data file, not to the file itself
+([per-file rules](storage-providers.md#per-file-rules), #2405).
 
 The one-page form holds base64, so its page is about a third larger than the file. The page
 gets a random name of 12 letters and digits (`EncryptJob::randomName`), never the capture's own
@@ -343,8 +361,21 @@ Encryption sits in the shared pipeline between the immutable artifact and naming
    - `encrypt_too_large`: the file is over 2 GB, the largest file the format encrypts.
    - `encrypt_split_unavailable`: the file is over 64 MB, so it needs the page and a data file
      beside it, and the destination's links can't serve the two side by side (S3 and R2 with
-     expiring links, B2 with authorized links, custom uploaders). An SFTP destination without
-     a Link address can't encrypt any file, so it answers `encrypt_unavailable`.
+     expiring links, B2 with authorized links, GCS with V4 signed links, custom uploaders). An SFTP destination without
+     a Link address can't encrypt any file, so it answers `encrypt_unavailable`. Such a
+     destination isn't offered as an alternative for an encrypted file over 64 MB
+     (`FileUploads::servesSplit`).
+   - `destination_object_too_large` or `destination_type_unsupported`: the destination's file
+     rules refuse the page or the data file (#2405). `FileUploads::fileProblem` checks them at
+     their largest sizes (`encrypt::encryptedSize`) before anything is encrypted, wherever a
+     plain file is checked: `upload.files`, the artifact store and `uploadRefusal`. After
+     encrypting, `encryptItems` checks what was written by its exact size before it is sent,
+     removes a refused page and data file while they still hold what encrypting wrote, and
+     fails the item. The message says what goes out ("Encrypted, this file uploads as a page of
+     up to 79 KB. Backup accepts files up to 50 KB."), and the destinations it names take the
+     file encrypted. While **Encrypt** is on, the editor and the recording review check the page
+     themselves, from the frames `uploadChoices` sends (`encryptedForms`), so their warning,
+     **Upload to … instead** and **Upload to** switcher judge the page, not the PNG or the clip.
    - `encrypt_failed` (or `encrypt_viewer_changed`): the encryption helper is missing, failed, timed out
      or wrote files that didn't match its answer, or the resident couldn't create the job's
      output files ([process boundaries](#process-boundaries)). Only files the resident created
@@ -386,7 +417,9 @@ Encryption sits in the shared pipeline between the immutable artifact and naming
    its own once-only mark (`incompleteUploadReported` in `encrypt.data`), apart from the page's.
 6. **Retry** sends the same page and data file again, so a link already shared keeps working.
    An item a Retry sends that was never encrypted (it failed or was cancelled first) is encrypted
-   then. While Forget key writes the operation's record, `operation.retry`,
+   then. A Retry checks the destination's file rules first: an encrypted item by the exact page
+   and data file encrypting wrote, one not encrypted yet by the largest page, and again before
+   each part is sent ([Retry and the file rules](storage-providers.md#retry-and-the-file-rules)). While Forget key writes the operation's record, `operation.retry`,
    `operation.retryLocalSave` and `operation.copy` answer `operation_busy`, so none of them
    can write the key back.
 7. **The link** is the destination's link for the page, then `#` and the key
@@ -395,7 +428,9 @@ Encryption sits in the shared pipeline between the immutable artifact and naming
 
 When every file of an upload is encrypted and its link is copied, the notification's title is
 `Encrypted link copied` (`Encrypted links copied` for several) and its body is `Encrypted link copied
-to clipboard.` (`Encrypted links copied to clipboard.` for several), followed by `Send the passphrase separately.` when a passphrase is set.
+to clipboard.` (for several, the number: `3 encrypted links copied to clipboard.` when they were
+copied as one list, `3 encrypted links copied to clipboard. Each link was copied as it finished; the clipboard has the last one.` when each was
+copied as its file finished), followed by `Send the passphrase separately.` when a passphrase is set.
 
 An item's `encrypt` record:
 
@@ -414,18 +449,20 @@ An item's `encrypt` record:
   available) and `encrypted`. Private paths and the data file's upload journal are left out of
   `history.detail` and `operation.inspect`.
 - Encrypted items show a lock glyph in both the list and the gallery. **Copy link**, **Copy
-  links**, **Open in browser** and **Show QR code** include the key.
+  links**, **Copy as Markdown**, **Open in browser** and **Show QR code** include the key. In the
+  Markdown and HTML link formats (#2180) an encrypted link is named `Encrypted file`, never by
+  the file's name, and never gets the image form: it opens the decrypting page.
 - **Forget key** (`history.forgetKey`) removes the key from the History record and from its
   operation's journal in one transaction (`HistoryStore::forgetEncryptKey`), so put.gd can't open
-  the file or show its link again. Copy link, Open in browser and Show QR code stop being
-  offered. The file stays at the destination, and anyone who already has the full link can
+  the file or show its link again. Copy link, Copy as Markdown, Open in browser and Show QR code
+  stop being offered. The file stays at the destination, and anyone who already has the full link can
   still open it until the file is deleted there. `history_not_encrypted` answers for an item that
   isn't an encrypted link, and `history_busy` while its upload runs, a Retry included, or another
   History change of it is being written (`OperationService::holdOperation`): "This upload is
   running, or History is already changing it. Wait a moment, then select Forget key again."
-- History's row menu offers **Forget key…** for a single-file row. For a row with several
-  files it offers **Forget key for NAME…**, for the file chosen in the details pane (the
-  first until another is chosen), once that file is encrypted and its key isn't forgotten. An
+- History's row menu offers **Forget key…** on a file's row, once that file is encrypted and
+  its key isn't forgotten. Every stored file has its own row, also a file uploaded with
+  others in one selection (#2287), so the action always names exactly that file. An
   encrypted row says **Encrypted** or "Encrypted, key forgotten" in its tooltip, its
   accessible text and a failed row's description.
 - A forgotten key stays forgotten whatever copy of the operation a writer saves later, such as
@@ -490,7 +527,9 @@ failed check never fails the Test; it only decides whether encrypted uploads may
    destination serves a page.
 3. The destination's link for the uploaded page must be https, except a loopback address
    (`localhost`, `127.0.0.1`, `::1`). On plain http anyone on the network path could replace
-   the page and read the key, and browsers don't offer WebCrypto there. Any other link fails
+   the page, plain or encrypted, and read an encrypted page's key, and browsers don't offer
+   WebCrypto there. The reason reads "The link address isn't https. On plain http anyone on the
+   network path could replace the page." Any other link fails
    the check, and the test page is cleaned up as in step 6 without being fetched.
 4. `putgd-cli --encrypt-probe -` fetches the link as a visitor would: the link on standard input
    (a presigned signature never reaches a command line), no cookies, no cache, at most three
@@ -524,7 +563,7 @@ load a record whose revision isn't the destination's current one is dropped, so 
 outlives the keys it ran with across a restart. A check made with session-only credentials is never written, so like the
 destination's own Test it ends with the session. A check is made with session-only credentials
 when the destination's `credentials.mode` is `session` and it uses the keys of S3, B2, R2,
-Nextcloud or WebDAV (`SetupService::storesKeys`), a custom uploader's named secret values, or,
+Nextcloud or WebDAV (`SetupService::storesKeys`), a Google Cloud Storage Service Account key, a custom uploader's named secret values, or,
 for SFTP, a password or key passphrase that the session cache holds. That standing is decided
 once, when the check is recorded (`DestinationStatus::sessionOnlyNow`), and kept with the record,
 so switching the destination's credential storage later never writes it. An SFTP destination that signs in with the SSH agent
@@ -541,6 +580,62 @@ ran on its current keys, which includes every destination set up before the chec
 (#2118). Settings compares the fingerprint with the destination as edited, so an edited
 connection shows `changed` when a check ran on the saved connection, and stays `untested` when
 none did. Either way **On** isn't offered until a Test of that connection passes.
+
+## An upload's own link
+
+The Test check judges one test page. A destination can still answer a real upload with another
+link, such as a custom uploader whose response template gives `http://<another host>/…`. So the
+link of every encrypted upload and every album is checked by the same rule as the Test check
+(#2436): `OperationItem::safePageLink` accepts a valid absolute https address with a host, or
+http to `localhost`, `127.0.0.1` or `::1`. The Test check calls the same function.
+
+When the link isn't safe, put.gd gives out no link:
+
+- `OperationItem::linkAvailable` and History's stored `link` require a safe link, so nothing is
+  copied, opened, shown as a QR code or sent in a notification, and no agent or History reply
+  carries a link. The upload still counts as uploaded.
+- An encrypted item's key is forgotten at once, as **Forget key** does. The item's error is
+  `page_link_insecure` ([failure codes](../user/errors.md#encrypted-links)), which the tray
+  notification shows. History's row says "Uploaded · Link not given out (plain http)". An
+  encrypted album is an encrypted item: it loses its key and gets the same message. A plain album
+  gets the same error and the same row text, its message says "album", and it has no key to
+  forget, so its page still opens for anyone who has its address.
+- The receipt stays whole, so **Delete from destination** and its Retry work as they do for any
+  upload on that destination, with the same limits: a destination that can't delete safely offers
+  no Delete, and a split upload's data file that can't be deleted safely stays.
+  The address isn't secret once the key is gone. Nothing presents it as a link.
+
+The key is the secret, so no record may pair it with an address that isn't safe:
+
+- Every path that settles an upload checks the link before it commits: a fresh upload, a Retry
+  that reconciles an earlier upload as its own, and a name collision that turns out to be its
+  own. A split upload's data file is checked on the same three paths. When the data file's
+  link isn't safe, the key is forgotten before the data file's receipt is written. The page is
+  still sent, so the item settles as uploaded, and Delete covers the page and its data file as for
+  any split upload.
+- `HistoryStore::persistOperation` forgets the key of any encrypted item whose page or data
+  address isn't safe, on every write by any writer. A checkpoint rewrites that item's History
+  record even when the checkpoint didn't name it as changed.
+- At startup the resident runs `HistoryStore::forgetUnsafeKeys` once, beside
+  `indexPublications`. It checks each keyed item's page address, data address and renewed
+  address (`item_state.shareReceipt`) with the same rule, and forgets the keys of the items that
+  fail, with `page_link_insecure`. A record an older put.gd wrote this way is cleaned there. An
+  error stops startup, which retries.
+- A renewed link (`HistoryStore::refreshLink`) for an encrypted item or an album that isn't safe
+  is refused with `page_link_insecure`, and the saved receipt stays.
+- History's database runs with `PRAGMA secure_delete=ON`, so a forgotten key (Forget key, or
+  this path) leaves no copy in the file's freed pages. History uses SQLite's default rollback
+  journal (no WAL), which is deleted at each commit. Measured on a 10,000-record History of
+  53 MB, forgetting a key took 7.2 ms with it on and 8.0 ms with it off. The fsync at commit
+  dominates, so the cost isn't measurable.
+
+What stays outside this guarantee is a copy on the user's own computer that only someone with
+local access to their files could read: a rollback journal left by a hard crash in the middle of a
+commit (the next open rolls it back and deletes it), core dumps and swap. The same database holds
+every safe link's key so that Retry works, so that reader has those keys anyway.
+
+The rule judges the link put.gd gives out. Where a destination later redirects a browser is the
+Test check's step 5.
 
 ## Where it works
 
@@ -559,21 +654,26 @@ capabilities JSON gives them as `encryptedLinks` (true when `encryptUnavailable`
 | S3 and Cloudflare R2 with expiring (presigned) links | One page only, up to 64 MB |
 | Backblaze B2 with public links | Both forms |
 | Backblaze B2 with authorized links | One page only: the token is in the link's query, which the page's `./NAME.bin` drops |
+| Google Cloud Storage with public links (default `storage.googleapis.com` or Link domain) | Both forms |
+| Google Cloud Storage with expiring (V4 signed) links | One page only, up to 64 MB: the V4 signature is in the link's query, which `./NAME.bin` drops |
+| Dropbox | No: Dropbox serves share links through Dropbox's viewer rather than raw static HTML/JS hosting |
+| Google Drive | No: Google Drive serves share links through Drive's viewer rather than raw static HTML/JS hosting |
 | WebDAV with a Link address | Both forms, if the web server serves `.html` as `text/html` |
 | SFTP with a Link address | Both forms, if the web server serves `.html` as `text/html`. Without a Link address: "Encrypted links need a Link address for this destination." |
 | Custom uploaders (HTTP) | One page only, and only when the Test check passes. The server names what it stores, so the link has the server's name, not put.gd's random one. |
 | Nextcloud | No: "Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there." |
 | Proton Drive | No: "Proton Drive already encrypts files end to end." |
+| Catbox, Litterbox | No: "Catbox serves HTML files as plain text, so an encrypted page can't open there." (or Litterbox) |
 
-Every destination that can encrypt still needs a passed Test check, with an https link, before
-its first encrypted upload. Where a destination can never encrypt (Nextcloud, Proton Drive, SFTP
-without a Link address), put.gd offers nothing about it (#2145): Settings shows no **Encrypted
-links** card, the editor and recording review show no **Encrypt** toggle, and the tray shows no
+Every destination that can encrypt still needs a passed Test check, with an https link (or an
+http link on this computer), before its first encrypted upload. Where a destination can never encrypt (Dropbox, Google Drive, Nextcloud, Proton Drive, Catbox,
+Litterbox, SFTP without a Link address), put.gd offers nothing about it (#2145): its page in Destinations shows no **Encrypted
+links** card (it reads each type's `encryptUnavailable` from the resident's `capabilities`), the editor and recording review show no **Encrypt** toggle, and the tray shows no
 **Capture region (encrypted)**. File managers hide **Upload encrypted with put.gd** where they
 can (#2136; the user guide lists the ones that keep it). The one exception is a mode still on
 there, which keeps the card and the toggle so **Off** stays reachable. The configuration refuses
-**On** and **On with a passphrase** on Nextcloud and Proton Drive
-([configuration](configuration.md#encrypted-links-setting)); an SFTP destination keeps its mode
+**On** and **On with a passphrase** on Dropbox, Google Drive, Nextcloud, Proton Drive, Catbox and
+Litterbox ([configuration](configuration.md#encrypted-links-setting)); an SFTP destination keeps its mode
 when its Link address is cleared. A request that asks to encrypt on any of them is refused with
 `encrypt_unavailable`.
 
@@ -581,7 +681,7 @@ when its Link address is cleared. A request that asks to encrypt on any of them 
 
 A destination's default is its profile's `encrypt` key, `{mode, passphraseCredentials}`, with
 `mode` `off` (also when absent), `on` or `passphrase`
-([configuration](configuration.md#encrypted-links-setting)). Settings → Destinations shows it as
+([configuration](configuration.md#encrypted-links-setting)). The destination's page in Destinations shows it as
 **Encrypted links**: **Off**, **On** or **On with a passphrase**, on every destination that can
 encrypt. On one that can't, the card isn't there (#2145); an SFTP destination's card appears as
 soon as a **Link address** is typed in the form and goes when it is cleared. A mode still on
@@ -596,7 +696,7 @@ store, stays typed when it is refused, and is cleared with the other typed secre
 Settings closes. Saving a destination whose **Encrypted links** mode didn't change leaves its
 `encrypt` object exactly as saved, `passphraseCredentials` included. Agents drive it with
 `ui.encryptedLinks` (MCP `drive_encrypted_links`): `inspect`, `mode`, `unlock`, `test` and `show`. Its `available` says
-whether encryption can be turned on there, `shown` whether Settings shows the card (false where
+whether encryption can be turned on there, `shown` whether the destination's page shows the card (false where
 the destination can never encrypt and its mode is off, with `reason` saying why), `modeEnabled` whether the choice can change and
 `saved` whether the file has the mode shown, with nothing for this
 destination still waiting to save. `mode` answers only once the file has the new
@@ -613,22 +713,29 @@ Nextcloud, SFTP without a Link address) has no card and no toggle at all (#2145)
 could only ever say no. The exception is a mode still on there, which keeps both so **Off** stays
 reachable.
 
-- **Settings.** Under the choice, the **Encrypted links** card says what **On** needs and why,
+- **Destinations.** Under the choice, the destination's **Encrypted links** card says what **On** needs and why,
   and shows its own **Test upload and link**, which starts the destination's own test as the
-  header button does. While it runs the card says "Testing upload, link and encrypted page…".
+  header button does. While it runs the card says "Testing upload, link and how put.gd's links
+  open…". The check proves put.gd's viewer pages, plain or encrypted, which encrypted links and
+  [albums](share-as-one-page.md) both open in, so the card speaks of both.
   When the check passes, the card's status refresh offers **On** in place and the button goes.
-  The words depend on the check: never run ("Needs one passed Test upload and link first. The
-  test checks that this destination opens encrypted pages in a browser over https."), never run
+  The words depend on the check: passed ("Test upload and link showed this destination opens
+  put.gd's encrypted links and albums in a browser over https (or over http on this
+  computer)."), never run ("Needs one passed Test upload and link first. The test checks that
+  this destination opens put.gd's encrypted links and albums in a browser over https (or over
+  http on this computer)."), never run
   on a destination whose uploads already passed, such as one set up before the check existed
   ("Needs one more Test upload and link. Uploads work here, but the test hasn't checked that
-  encrypted pages open in a browser over https."), changed ("Needs Test upload and link again.
-  The destination changed after its last encrypted-page check."), and failed (the check's
-  reason, then "Fix that, then select Test upload and link again."). With **On** saved and the
+  put.gd's encrypted links and albums open in a browser over https (or over http on this
+  computer)."), changed ("Needs Test upload
+  and link again. The destination changed after its last check for encrypted links and albums."),
+  and failed (the check's reason, or "This destination didn't pass the check for encrypted links and
+  albums.", then "Fix that, then select Test upload and link again."). With **On** saved and the
   check no longer passing, the card adds "Encrypted uploads here fail until it passes."
   `ui.encryptedLinks` answers the card's words as `reason` and drives its button with `test`.
 - **Per upload.** `OperationService::encryptOptions` words the reason for the editor, recording
   review and the upload's own failure. It names the destination and points at **Test upload and
-  link** in Settings → Destinations, with the check's reason when it failed.
+  link** in Destinations → *destination name*, with the check's reason when it failed.
 - **Requests.** An otherwise eligible `upload.files` with `encrypt.enabled: true` (`putgd-cli
   upload --encrypt`) or `action.invoke` with `encrypt: true`, whose destination can encrypt but
   hasn't passed the encrypted-page check, is refused with `encrypt_check_required` before
@@ -638,9 +745,20 @@ reachable.
   refusal; then the later admission checks, such as the files' existence and size, the queue
   limit and an output being chosen. A destination whose own setting encrypts still fails per
   item, so **Retry upload** works once the check passes.
+  A capture request with `encrypt: true` (`action.invoke`, which the **Capture region (encrypted)**
+  hotkey sends) whose destination can never encrypt (its `encryptUnavailable` isn't empty, or its
+  provider is missing from this build: "This destination is unavailable.") is refused at the same
+  point with `encrypt_unavailable` (#2464): the destination's reason, then "Or upload it without
+  encryption.", with `details.profileId`. A destination that takes only some types is handled
+  first: its encrypted capture follows its **Other uploads** link when that destination can
+  encrypt (`encryptingProfile`), and otherwise gets the image host's refusal
+  (`imageHostEncryptRefusal`, "Choose where other uploads go in Destinations → <name>…"). It is a destination rule
+  (`ruleRefusal`), so the notice is "Upload didn't start" at normal urgency, and nothing is
+  captured or added to History. `upload.files` already refused that case before anything is
+  copied (#2136).
 - **Tray.** **Capture region (encrypted)** stays where it is. It shows when the region's
   destination can encrypt, and also when that destination encrypts by default but its check
-  no longer passes. Selecting it then opens Settings at that destination's **Encrypted links**
+  no longer passes. Selecting it then opens Destinations at that destination's **Encrypted links**
   card (the UI's `encryptedLinks:<profileId>` view), with **Test upload and link** focused, and
   captures nothing. No new tray row and no dialog. `ui.encryptedLinks` `show` opens the same
   `encryptedLinks:<profileId>` target for agents. All of this is for destinations that can
@@ -655,7 +773,7 @@ reachable.
 
 The passphrase is kept like any other secret, in its own keychain entry or for this session
 only, never in `config.json` ([credentials](credentials.md)). `setup.storeEncryptPassphrase`
-saves it from Settings, `setup.unlockEncryptPassphrase` reads it, and the startup credential read
+saves it from the destination's page, `setup.unlockEncryptPassphrase` reads it, and the startup credential read
 loads a saved one. The startup read starts one job for every saved entry, even past the cap
 of 32 setup jobs at once. The two run one at a time per destination and take the passphrase
 entry's keychain lock. A passphrase reference shared with any other keychain entry, a
@@ -687,6 +805,12 @@ has a passphrase and the page size, and the Test check's HTTP status, content ty
 - **Memory wiping is best effort.** put.gd wipes the key, the passphrase bytes, the derived keys
   and the decrypted buffers that OpenSSL works on. Qt strings that held the passphrase or the
   link make their own copies, so put.gd can't promise that memory is wiped.
+- **A printout can show the key.** With the browser's "Headers and footers" print option on, the
+  printout carries the page's full address, the key after `#` included. The page can't remove it:
+  Chromium takes the address for the header before the page's own print handler runs. Whoever has
+  the printout can then open the link while it stays at the destination, including videos and files
+  the printout can't show; a link with a passphrase still needs the passphrase. Turn off headers and
+  footers in the print dialog before printing an encrypted page.
 
 ## Testing
 

@@ -8,17 +8,20 @@
 
 namespace putgd::IconArt {
 namespace {
-QPainterPath arrow() {
+// The upward arrow is open to the foot of the P. Keep the same silhouette
+// in the launcher and panel, with a wider diagonal opening at 16 px.
+QPainterPath brandMark(bool tiny=false) {
  QPainterPath p;
- p.moveTo(12,2);p.lineTo(20,10);p.lineTo(15,10);p.lineTo(15,16);
- p.lineTo(9,16);p.lineTo(9,10);p.lineTo(4,10);p.closeSubpath();
- return p;
-}
-QPainterPath tray() {
- QPainterPath p;
- p.moveTo(2,13);p.lineTo(6,13);p.lineTo(6,18);p.quadTo(6,19,7,19);
- p.lineTo(17,19);p.quadTo(18,19,18,18);p.lineTo(18,13);p.lineTo(22,13);
- p.lineTo(22,18);p.quadTo(22,23,17,23);p.lineTo(7,23);p.quadTo(2,23,2,18);p.closeSubpath();
+ p.moveTo(3,23);p.lineTo(3,9);p.quadTo(3,2,10,2);p.lineTo(21,2);
+ p.lineTo(21,12);p.quadTo(21,19,14,19);p.lineTo(11,19);
+ if(tiny){
+  p.lineTo(11,16);p.lineTo(14.5,12.5);p.lineTo(14.5,15);p.lineTo(18,15);
+  p.lineTo(18,6);p.lineTo(7.5,6);p.lineTo(7.5,9);p.lineTo(10.5,9);p.lineTo(7.5,12);
+ }else{
+  p.lineTo(11,15);p.lineTo(14,12);p.lineTo(14,15);p.lineTo(17,15);
+  p.lineTo(17,6);p.lineTo(8,6);p.lineTo(8,9);p.lineTo(11,9);p.lineTo(7.5,12.5);
+ }
+ p.lineTo(7.5,18.5);p.closeSubpath();
  return p;
 }
 QPainterPath disc(qreal x,qreal y,qreal radius) {QPainterPath p;p.addEllipse(QPointF(x,y),radius,radius);return p;}
@@ -110,14 +113,19 @@ QPainterPath treeSilhouette() {
  stand.lineTo(17.5,21);stand.quadTo(17.5,23.25,15.25,23.25);stand.lineTo(8.75,23.25);stand.quadTo(6.5,23.25,6.5,21);stand.closeSubpath();
  return tree.united(star).united(stand);
 }
-const QPainterPath& glyphOutline(TrayGlyph glyph) {
- static const QPainterPath mark=arrow().united(tray()),bird=turkeySilhouette(),fir=treeSilhouette();
- return glyph==TrayGlyph::Turkey?bird:glyph==TrayGlyph::Tree?fir:mark;
+const QPainterPath& glyphOutline(TrayGlyph glyph,bool tiny=false,bool badged=false) {
+ static const QPainterPath mark=brandMark(),bird=turkeySilhouette(),fir=treeSilhouette();
+ // Tuck the mark below the recording/error disc so the arrow still has a tip.
+ static const QPainterPath compact=QTransform(.75,0,0,.75,-.75,6).map(mark);
+ static const QPainterPath tinyMark=brandMark(true);
+ if(glyph==TrayGlyph::Turkey)return bird;
+ if(glyph==TrayGlyph::Tree)return fir;
+ if(badged)return compact;
+ return tiny?tinyMark:mark;
 }
-const QPainterPath& glyphShape(TrayGlyph glyph,bool small=false) {
+const QPainterPath& turkeyShape(bool small) {
  static const QPainterPath bird=glyphOutline(TrayGlyph::Turkey).subtracted(turkeyDetails()),tinyBird=smallTurkey(false).subtracted(smallTurkey(true));
- if(small&&glyph==TrayGlyph::Turkey)return tinyBird;
- return glyph==TrayGlyph::Turkey?bird:glyphOutline(glyph);
+ return small?tinyBird:bird;
 }
 QImage canvas(int scale) {
  QImage result(24*scale,24*scale,QImage::Format_ARGB32);
@@ -133,8 +141,29 @@ QImage liftTrayAtSize(const TrayIcon& icon,int pixels) {
  const auto& light=Theme::trayTints(true);const auto& tints=Theme::trayTints(color==light.idle||color==light.capture||color==light.process||color==light.upload||color==light.error);
  const bool failed=percent==-2;
  const auto glyph=failed?tints.error:color;
- const auto shown=failed||recording?TrayGlyph::Mark:icon.glyph;const bool small=pixels==16&&shown==TrayGlyph::Turkey;const auto& shape=glyphShape(shown,small);
+ const auto shown=failed||recording?TrayGlyph::Mark:icon.glyph;
+ const bool small=pixels==16&&shown==TrayGlyph::Turkey;
+ const auto& outline=glyphOutline(shown,pixels==16,failed||recording);
+ const auto& shape=shown==TrayGlyph::Turkey?turkeyShape(small):outline;
  if(percent<0) p.fillPath(shape,glyph);
+ else if(shown==TrayGlyph::Mark&&percent>0&&percent<100){
+  // The P ends in a point. At 10% the outline can hide all the green,
+  // especially on the smaller mark under the recording badge. Clear the
+  // point, then meet the ordinary height at 50% without holding a plateau.
+  const auto bounds=shape.boundingRect();
+  const qreal height=bounds.height();
+  // Allow four solid rows plus half the blended edge. Bound that allowance
+  // on tiny frames and account for the thicker scaled outline at high DPI.
+  const qreal start=qBound(height/6,4.5/scale,height*.4);
+  const qreal depth=percent<=10?start*percent/10:
+                    percent<50?start+(height*.5-start)*(percent-10)/40:height*percent/100;
+  // A rectangular clip snaps to whole rows. Blend the advancing edge over
+  // one physical pixel so small changes still show on a 16 px panel.
+  const qreal level=bounds.bottom()-depth;
+  QLinearGradient fill(0,level-.5/scale,0,level+.5/scale);
+  fill.setColorAt(0,glyph);fill.setColorAt(1,tints.upload);
+  p.fillPath(shape,fill);
+ }
  else {
   p.fillPath(shape,glyph);
   const auto bounds=shape.boundingRect();const auto level=bounds.bottom()-bounds.height()*qBound(0,percent,100)/100.0;
@@ -147,7 +176,7 @@ QImage liftTrayAtSize(const TrayIcon& icon,int pixels) {
  }
  // Thinner on the seasonal art, whose feathers and gap the full contour would close.
  p.setPen(QPen(Theme::trayOutline(),shown==TrayGlyph::Mark?0.65:0.45,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
- p.setBrush(Qt::NoBrush);if(!small)p.drawPath(glyphOutline(shown));
+ p.setBrush(Qt::NoBrush);if(!small)p.drawPath(outline);
  // The done badge: bottom-right, so the seasonal glyph's head or star stays whole,
  // a disc in the upload tint with a check cut out of it.
  if(icon.done){
@@ -171,9 +200,15 @@ QImage liftTrayAtSize(const TrayIcon& icon,int pixels) {
 }
 QImage liftApp(const QColor& color,int scale) {
  auto image=canvas(scale);QPainter p(&image);p.setRenderHint(QPainter::Antialiasing);
- p.setPen(Qt::NoPen);p.setBrush(Theme::brandTile());p.drawPath(Ui::roundedPath(QRectF(0,0,24,24),5));
- p.translate(2.4,2);p.scale(0.8,0.8);
- p.fillPath(tray(),Theme::brandTray());p.fillPath(arrow(),color);
+ p.setPen(Qt::NoPen);p.setBrush(Theme::brandTile());p.drawPath(Ui::roundedPath(QRectF(0,0,24,24),5.5,Ui::AllCorners,0));
+ p.translate(2.4,2.4);p.scale(0.8,0.8);
+ p.fillPath(glyphOutline(TrayGlyph::Mark),color);
+ QPainterPath fold;
+ fold.moveTo(3,12.5);fold.lineTo(7.5,12.5);fold.lineTo(3,17);fold.closeSubpath();
+ p.fillPath(fold,Theme::brandFold());
+ QPainterPath ribbon;
+ ribbon.moveTo(3,23);ribbon.lineTo(3,17);ribbon.lineTo(7.5,12.5);ribbon.lineTo(7.5,18.5);ribbon.closeSubpath();
+ p.fillPath(ribbon,Theme::brandRibbon());
  return image;
 }
 QImage symbol(const QString& name,const QColor& color,int scale,const QColor& secondaryColor) {
@@ -206,6 +241,16 @@ QImage symbol(const QString& name,const QColor& color,int scale,const QColor& se
   QPainterPath corners;corners.moveTo(8,3);corners.lineTo(3,3);corners.lineTo(3,8);corners.moveTo(3,16);corners.lineTo(3,21);corners.lineTo(8,21);
   corners.moveTo(16,3);corners.lineTo(21,3);corners.lineTo(21,8);corners.moveTo(16,21);corners.lineTo(21,21);corners.lineTo(21,16);p.drawPath(corners);
   p.drawLine(QPointF(8,8),QPointF(16,8));p.drawLine(QPointF(12,8),QPointF(12,17));
+ } else if(name=="copy-image") {
+  // Copy image from region (#2178): a picture, one peak and a sun, inside the region's selection
+  // corners. Few parts, with clear space between them, so it reads at 16 px (council on #2185).
+  QPainterPath corners;corners.moveTo(8,3);corners.lineTo(3,3);corners.lineTo(3,8);corners.moveTo(3,16);corners.lineTo(3,21);corners.lineTo(8,21);
+  corners.moveTo(16,3);corners.lineTo(21,3);corners.lineTo(21,8);corners.moveTo(16,21);corners.lineTo(21,21);corners.lineTo(21,16);p.drawPath(corners);
+  // The peak stands on a ground line, so it never reads as a warning triangle.
+  // The washed area, then the two slopes and the ground, each stroked once.
+  QPainterPath peak;peak.moveTo(9.5,16.5);peak.lineTo(13.5,10.5);peak.lineTo(17,16.5);peak.closeSubpath();wash(peak);
+  QPainterPath slopes;slopes.moveTo(9.5,16.5);slopes.lineTo(13.5,10.5);slopes.lineTo(17,16.5);p.drawPath(slopes);p.drawLine(QPointF(6,16.5),QPointF(18,16.5));
+  fill(color);p.drawEllipse(QPointF(8.8,9.6),1.4,1.4);
  } else if(name=="qr-code") {
   // Show QR code (#1428): three finder squares and a few modules.
   rounded(3,3,7,7,1.5);rounded(14,3,7,7,1.5);rounded(3,14,7,7,1.5);
@@ -332,21 +377,37 @@ QImage symbol(const QString& name,const QColor& color,int scale,const QColor& se
  } else if(name=="open-external") {
   QPainterPath box;box.moveTo(11,5);box.lineTo(5,5);box.lineTo(5,21);box.lineTo(21,21);box.lineTo(21,13);p.drawPath(box);
   p.drawLine(11,13,21,3);p.drawLine(14,3,21,3);p.drawLine(21,3,21,10);
- } else if(name=="back"||name=="forward"||name=="up") {
-  // The fallback file dialog's toolbar (#259): one arrow, turned.
+ } else if(name=="back"||name=="forward"||name=="up"||name=="down") {
+  // The fallback file dialog's toolbar (#259): one arrow, turned; down moves a page's item (#2179).
   if(name=="forward"){p.translate(24,0);p.scale(-1,1);}
-  if(name=="up"){p.translate(12,12);p.rotate(90);p.translate(-12,-12);}
+  if(name=="up"||name=="down"){p.translate(12,12);p.rotate(name=="up"?90:-90);p.translate(-12,-12);}
   line(color);p.drawLine(QPointF(7,12),QPointF(20,12));
   line(color);QPainterPath head;head.moveTo(11,5);head.lineTo(4,12);head.lineTo(11,19);p.drawPath(head);
+ } else if(name=="check") {
+  QPainterPath tick;tick.moveTo(4,12);tick.lineTo(10,18);tick.lineTo(20,6);p.drawPath(tick);
+ } else if(name=="folder") {
+  p.drawPath(folder());
  } else if(name=="folder-new"||name=="save") {
   p.drawPath(folder());p.drawLine(12,10,12,17);
   if(name=="save"){p.drawLine(8,13,12,17);p.drawLine(12,17,16,13);}else p.drawLine(8,13,16,13);
+ } else if(name=="lock-open") {
+  // An unencrypted page (#2179): the padlock with its shackle lifted and swung open, its body unwashed.
+  QPainterPath shackle;shackle.moveTo(16,11);shackle.lineTo(16,7);shackle.cubicTo(16,2.5,8,2.5,8,7);shackle.lineTo(8,8);p.drawPath(shackle);
+  p.drawPath(Ui::roundedPath(QRectF(5,11,14,10),2));p.drawLine(QPointF(12,15),QPointF(12,17.5));
  } else if(name=="lock") {
   // Encrypted links (#2079): a padlock, the body filled at secondary weight.
   QPainterPath shackle;shackle.moveTo(8,11);shackle.lineTo(8,8);shackle.cubicTo(8,3.5,16,3.5,16,8);shackle.lineTo(16,11);p.drawPath(shackle);
   QPainterPath body;body.addPath(Ui::roundedPath(QRectF(5,11,14,10),2));wash(body);p.drawPath(body);p.drawLine(QPointF(12,15),QPointF(12,17.5));
+ } else if(name=="page-stack") {
+  // Share as one page (#2179): a page in front of the sheets behind it, washed like a selected tile.
+  QPainterPath front;front.addPath(Ui::roundedPath(QRectF(3.9,8.9,12.2,12.2),2));wash(front);p.drawPath(front);
+  QPainterPath back;back.moveTo(7.5,5.5);back.lineTo(17,5.5);back.quadTo(19,5.5,19,7.5);back.lineTo(19,17.5);p.drawPath(back);
+  QPainterPath far;far.moveTo(11,2.5);far.lineTo(20,2.5);far.quadTo(22,2.5,22,4.5);far.lineTo(22,13.5);p.drawPath(far);
  } else if(name=="eye") {
   QPainterPath eye;eye.moveTo(2,12);eye.cubicTo(7,4,17,4,22,12);eye.cubicTo(17,20,7,20,2,12);eye.closeSubpath();p.drawPath(eye);p.drawEllipse(QPointF(12,12),3,3);
+ } else if(name=="view-strip") {
+  p.drawPath(Ui::roundedPath(QRectF(3,4,18,11),1.8));
+  for(int x:{3,10,17})p.drawLine(x,19,x+4,19);
  } else if(name=="view-list") {
   for(int y:{5,12,19}){p.drawPoint(QPointF(4,y));p.drawLine(9,y,21,y);}
  } else if(name=="view-grid") {

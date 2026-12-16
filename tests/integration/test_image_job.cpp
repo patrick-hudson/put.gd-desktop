@@ -1,5 +1,6 @@
 #include "core/ImageJob.h"
-#include <QtTest>
+#include <QFileInfo>
+#include <QTest>
 #include <QBuffer>
 #include <QImage>
 #include <QFile>

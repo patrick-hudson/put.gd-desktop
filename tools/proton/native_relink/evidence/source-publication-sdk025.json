@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "tag": "proton-sources-0.25.0-crypto2.2.0-bun1.4.5",
+  "releaseId": 473098220,
+  "prerelease": true,
+  "latestRequested": false,
+  "gitCommit": "4f24efb180911f8a55fae0578c0ea72bc188366e",
+  "published": true,
+  "releaseUrl": "https://github.com/patrick-hudson/put.gd-desktop/releases/tag/proton-sources-0.25.0-crypto2.2.0-bun1.4.5",
+  "publishedUtc": "2026-12-08T01:17:13Z",
+  "assets": [
+    {
+      "id": 848126478,
+      "name": "putgd-proton-corresponding-source.tar.gz.part1",
+      "size": 1300000000,
+      "state": "uploaded",
+      "digest": "sha256:aee27e889ee485b970b75ab665d0a4a9951e70c0c7fb75f15373bada56647ec4",
+      "browser_download_url": "https://github.com/patrick-hudson/put.gd-desktop/releases/download/proton-sources-0.25.0-crypto2.2.0-bun1.4.5/putgd-proton-corresponding-source.tar.gz.part1"
+    },
+    {
+      "id": 848126472,
+      "name": "putgd-proton-corresponding-source.tar.gz.part2",
+      "size": 1114020798,
+      "state": "uploaded",
+      "digest": "sha256:1011c46d5013f55466cef05825a1c1acdc04ff0f2f6a69910a522b64b35e513d",
+      "browser_download_url": "https://github.com/patrick-hudson/put.gd-desktop/releases/download/proton-sources-0.25.0-crypto2.2.0-bun1.4.5/putgd-proton-corresponding-source.tar.gz.part2"
+    },
+    {
+      "id": 848126476,
+      "name": "SHA256SUMS",
+      "size": 974,
+      "state": "uploaded",
+      "digest": "sha256:076b7ec977a9d4baa31002a6e76b88514fb8f1315e763d7c233e8fa50bd1a5bd",
+      "browser_download_url": "https://github.com/patrick-hudson/put.gd-desktop/releases/download/proton-sources-0.25.0-crypto2.2.0-bun1.4.5/SHA256SUMS"
+    }
+  ],
+  "helperSha256": "148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b",
+  "transportSha256": "f2e7839b7901c8b588bf6d9c4bc36fde6d1a0f8b133daa56685b6d4c39d2a9d9",
+  "transportBytes": 2414020798,
+  "publisher": "tools/releases/publish_proton_sources.py (gh 2.97.0; GODEBUG=http2client=0)",
+  "publicReadback": {
+    "tool": "tools/releases/proton_sources.py --catalog tools/proton/notices/SOURCES.json on d69 (downloads the public catalog URLs)",
+    "partsVerified": true,
+    "combinedVerified": true,
+    "innerPacketsVerified": 6,
+    "helperRebuildPacketSha256": "123ec96ebecb8087ebe786149836a2eabfb974f9b8a174d57ded4040519f9c80",
+    "buildControlsPacketSha256": "5872148a3e65187f1660e613d9930ed2688f51a2b9b05d0989fc52d3c3f256d7"
+  },
+  "unchangedPacketsFrom": "proton-sources-0.23.0-crypto2.2.0-bun1.4.5"
+}

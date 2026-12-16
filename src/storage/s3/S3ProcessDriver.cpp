@@ -13,38 +13,39 @@
 #include <QProcessEnvironment>
 #include <QUuid>
 #include <mutex>
+#include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
 QJsonObject build(){return QJsonDocument::fromJson(buildManifestJson()).object();}
-Error unavailable(){return {"s3_module_unavailable","S3 support is missing or doesn't match this build. Restart put.gd after an update, or reinstall put.gd if it stays unavailable.",{}};}
+Error unavailable(){return {"s3_module_unavailable",putgd::strings::storage::s3::s3_support_is_missing_doesnt(),{}};}
 bool noEffects(const Error& error){return error && error.code != "s3_transport_unknown";}
 Error invalidRequest(const QString& method,const QJsonObject& request){
- if(method=="stat"||method=="remove")return {"receipt_invalid","Recorded storage receipt is invalid",{}};
+ if(method=="stat"||method=="remove")return {"receipt_invalid",putgd::strings::storage::s3_process_driver::recorded_storage_receipt_is_invalid(),{}};
  if(method=="checkName"){
   Destination destination;
   if(request["destination"].isObject()&&s3wire::decode(request["destination"].toObject(),destination)){
    auto prefix=destination.settings["objectPrefix"].toString();
    if(!prefix.isEmpty()&&!prefix.endsWith('/'))prefix+='/';
    const auto key=prefix+request["candidate"].toString();
-   if(key.toUtf8().size()>1024||key.contains(QChar(0)))return {"s3_key_invalid","The object key exceeds S3's 1 KB limit or contains a null character. Use a shorter file name or Folder in bucket.",{}};
+   if(key.toUtf8().size()>1024||key.contains(QChar(0)))return {"s3_key_invalid",putgd::strings::storage::s3::the_object_key_exceeds_s3s(),{}};
   }
  }
  if(method=="upload"){
   Artifact artifact;
-  if(!request["artifact"].isObject()||!s3wire::decode(request["artifact"].toObject(),artifact))return {"artifact_invalid","Retained artifact metadata is invalid",{}};
+  if(!request["artifact"].isObject()||!s3wire::decode(request["artifact"].toObject(),artifact))return {"artifact_invalid",putgd::strings::storage::s3_process_driver::retained_artifact_metadata_is_invalid(),{}};
   const auto candidate=request["candidate"].toString();
-  if(candidate.toUtf8().size()>1024||candidate.contains(QChar(0)))return {"s3_key_invalid","The object key exceeds S3's 1 KB limit or contains a null character. Use a shorter file name or Folder in bucket.",{}};
-  return {"s3_precondition_invalid","Persist an exact object key and write precondition before upload",{}};
+  if(candidate.toUtf8().size()>1024||candidate.contains(QChar(0)))return {"s3_key_invalid",putgd::strings::storage::s3::the_object_key_exceeds_s3s(),{}};
+  return {"s3_precondition_invalid",putgd::strings::storage::s3::persist_an_exact_object_key(),{}};
  }
- return {"s3_request_invalid","Storage request does not match its supported schema",{}};
+ return {"s3_request_invalid",putgd::strings::storage::s3_process_driver::storage_request_does_not_match(),{}};
 }
 // What the helper may have done before it ended (#2028): an upload may have stored the file,
 // a deletion may have deleted it, and requests that change nothing are simply tried again.
 Error uncertain(const QString& method={}){
- if(method=="upload")return {"s3_transport_unknown","The S3 helper exited unexpectedly, so the file may already be in S3. Select Retry upload to check before sending again.",{}};
- if(method=="remove")return {"s3_transport_unknown","The S3 helper exited unexpectedly, so the file may already be deleted. Check the bucket before you retry the deletion.",{}};
- if(QStringList{"checkName","stat","refreshLink","reconcile"}.contains(method))return {"s3_transport_unknown","The S3 helper exited unexpectedly. Try again.",{}};
- return {"s3_transport_unknown","The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again.",{}};
+ if(method=="upload")return {"s3_transport_unknown",putgd::strings::storage::s3_process_driver::the_s3_helper_exited_unexpectedly(),{}};
+ if(method=="remove")return {"s3_transport_unknown",putgd::strings::storage::s3_process_driver::the_s3_helper_exited_unexpectedly_2(),{}};
+ if(QStringList{"checkName","stat","refreshLink","reconcile"}.contains(method))return {"s3_transport_unknown",putgd::strings::storage::s3_process_driver::the_s3_helper_exited_unexpectedly_3(),{}};
+ return {"s3_transport_unknown",putgd::strings::storage::s3::the_s3_helper_exited_unexpectedly_4(),{}};
 }
 QString helperPath(){
  if(QDir::cleanPath(QCoreApplication::applicationDirPath())==QString::fromUtf8(PUTGD_S3_BUILD_APP_DIR))return QString::fromUtf8(PUTGD_S3_WORKER_PATH);
@@ -59,7 +60,13 @@ public:
  Error startFailure()const{return startError_?startError_:unavailable();}
  // `kill` and `cancellation` stop the startup handshake too: the helper is killed, and
  // startFailure() then says it was stopped (Quit, #1602), never that S3 is missing.
+ void keepWorker(bool keep)override{keep_=keep;}
  bool prepare(const std::shared_ptr<std::atomic_bool>& kill={},const std::shared_ptr<std::atomic_bool>& cancellation={}){
+  // A kept worker that has ended since its last call, or said anything while idle, is replaced. This
+  // thread runs no event loop, so this short wait (1 ms; Qt doesn't poll at all for 0) is what lets
+  // QProcess notice an exit.
+  if(process_&&process_->state()!=QProcess::NotRunning)process_->waitForFinished(1);
+  if(process_&&(process_->state()==QProcess::NotRunning||failed_))resetProcess();
   if(process_)return ready_&&!failed_;
   startError_={};
   ready_=activated_=activationAcknowledged_=terminal_=failed_=cancelSent_=checkpointException_=false;reply_={};pending_.reset();
@@ -82,7 +89,7 @@ public:
    // missing or incompatible one: the message says whether trying again helps, as for the custom
    // uploader's helper (#1598). Qt's text can name the wrong cause, so it stays in the details.
    const auto reason=process_->errorString();output_.failedToStart(reason);
-   startError_={"s3_module_unavailable",worker::startFailureMessage(worker::classifyStartFailure(helperPath(),reason),unavailable().message,QStringLiteral("Couldn't start S3 support")),{{"reason",reason}}};
+   startError_={"s3_module_unavailable",worker::startFailureMessage(worker::classifyStartFailure(helperPath(),reason),unavailable().message,worker::StartSubject::S3Support),{{"reason",reason}}};
    failed_=true;resetProcess();return false;
   }
   output_.started(process_->processId(),{{"generation",qint64(generation_)}});
@@ -91,7 +98,7 @@ public:
   QElapsedTimer clock;clock.start();
   const auto stop=[&]{return (kill&&kill->load())||(cancellation&&cancellation->load());};
   while(!ready_&&!failed_&&process_->state()!=QProcess::NotRunning&&clock.elapsed()<10000){
-   if(stop()){process_->kill();process_->waitForFinished(5000);startError_={"cancelled","Cancelled before S3 support started, so nothing was sent.",{}};failed_=true;break;}
+   if(stop()){process_->kill();process_->waitForFinished(5000);startError_={"cancelled",putgd::strings::storage::s3_process_driver::cancelled_before_s3_support_started(),{}};failed_=true;break;}
    process_->waitForReadyRead(20);
   }
   if(!ready_||failed_){failed_=true;resetProcess();return false;}
@@ -99,7 +106,7 @@ public:
  }
  void checkName(const Destination& destination,const QString& candidate,std::function<void(NameCheck)> callback, std::shared_ptr<std::atomic_bool> cancellation = {})override{
   QJsonObject result;auto error=run("checkName",{{"destination",destination.toJson()},{"candidate",candidate}},destination,cancellation, {},result);
-  NameCheck value;if(error||!s3wire::decode(result,value))value={"inconclusive",{}, {},error?error:uncertain("checkName")};callback(std::move(value));
+  NameCheck value;if(error||!decoded(s3wire::decode(result,value)))value={"inconclusive",{}, {},error?error:uncertain("checkName")};callback(std::move(value));
  }
  void upload(const UploadRequest& request,std::function<void(UploadResult)> callback)override{
   // A multipart journal is acknowledged by the caller's durable store. Callers
@@ -108,37 +115,39 @@ public:
   lanes_=request.extraLanes;trace_=request.trace;
   QJsonObject result;auto error=run("upload",s3wire::encode(request),request.destination,request.cancellation,std::move(journal),result,request.progress);
   lanes_={};trace_={};
-  UploadResult value;if(error||!s3wire::decode(result,value))value={noEffects(error)?"failed":"unknown",{},error?error:uncertain("upload")};callback(std::move(value));
+  UploadResult value;if(error||!decoded(s3wire::decode(result,value)))value={noEffects(error)?"failed":"unknown",{},error?error:uncertain("upload")};callback(std::move(value));
  }
  void refreshLink(const StorageReceipt& receipt,std::function<void(StatResult)> callback)override{refreshLinkForCopy(receipt,{},std::move(callback));}
  void refreshLinkForCopy(const StorageReceipt& receipt,std::shared_ptr<std::atomic_bool> kill,std::function<void(StatResult)> callback)override{
   QJsonObject result;auto error=run("refreshLink",receipt.toJson(),receipt.destination,{}, {},result,{},kill);
-  StatResult value;if(error||!s3wire::decode(result,value,receipt))value={"unknown",{},error?error:uncertain("refreshLink")};callback(std::move(value));
+  StatResult value;if(error||!decoded(s3wire::decode(result,value,receipt)))value={"unknown",{},error?error:uncertain("refreshLink")};callback(std::move(value));
  }
  void stat(const StorageReceipt& receipt,std::function<void(StatResult)> callback)override{statForRemoval(receipt,{},std::move(callback));}
  void statForRemoval(const StorageReceipt& receipt,std::shared_ptr<std::atomic_bool> kill,std::function<void(StatResult)> callback)override{
   QJsonObject result;auto error=run("stat",receipt.toJson(),receipt.destination,{}, {},result,{},kill);
-  StatResult value;if(error||!s3wire::decode(result,value,receipt))value={"unknown",{},error?error:uncertain("stat")};callback(std::move(value));
+  StatResult value;if(error||!decoded(s3wire::decode(result,value,receipt)))value={"unknown",{},error?error:uncertain("stat")};callback(std::move(value));
  }
  void reconcile(const UploadRequest& request,std::function<void(StatResult)> callback)override{
   QJsonObject result;auto error=run("reconcile",s3wire::encode(request),request.destination,request.cancellation,{},result);
-  StatResult value;if(error||!s3wire::decode(result,value))value={"unknown",{},error?error:uncertain("reconcile")};callback(std::move(value));
+  StatResult value;if(error||!decoded(s3wire::decode(result,value)))value={"unknown",{},error?error:uncertain("reconcile")};callback(std::move(value));
  }
  void remove(const DeleteRequest& request,DurableCheckpoint checkpoint,std::function<void(DeleteResult)> callback)override{
   QJsonObject result;auto error=run("remove",s3wire::encode(request),request.receipt.destination,request.cancellation,std::move(checkpoint),result,{},request.kill);
-  DeleteResult value;if(error||!s3wire::decode(result,value))value={noEffects(error)?"failed":"unknown",noEffects(error)?request.progress:QJsonObject{},error?error:uncertain("remove")};callback(std::move(value));
+  DeleteResult value;if(error||!decoded(s3wire::decode(result,value)))value={noEffects(error)?"failed":"unknown",noEffects(error)?request.progress:QJsonObject{},error?error:uncertain("remove")};callback(std::move(value));
  }
  void abandon(const Destination& destination,const QJsonObject& journal,std::function<void(Error)> callback)override{
   QJsonObject result;auto error=run("abandon",{{"destination",destination.toJson()},{"journal",journal}},destination,{},{},result);
-  Error value;if(!error&&(result.size()!=1||!result["error"].isObject()||!s3wire::decode(result["error"].toObject(),value)))error=uncertain();callback(error?error:value);
+  Error value;if(!error&&!decoded(result.size()==1&&result["error"].isObject()&&s3wire::decode(result["error"].toObject(),value)))error=uncertain();callback(error?error:value);
  }
  void testDestination(const Destination& destination,DurableCheckpoint checkpoint,std::function<void(QJsonObject,Error)> callback)override{
   QJsonObject result;auto error=run("testDestination",{{"destination",destination.toJson()}},destination,{},std::move(checkpoint),result);
   Error replyError;
-  if(error||result.size()!=2||!result["result"].isObject()||!result["error"].isObject()||!s3wire::decode(result["error"].toObject(),replyError)||!s3wire::decodeTestDestinationResult(result["result"].toObject()))callback({},error?error:uncertain());
+  if(error||!decoded(result.size()==2&&result["result"].isObject()&&result["error"].isObject()&&s3wire::decode(result["error"].toObject(),replyError)&&s3wire::decodeTestDestinationResult(result["result"].toObject())))callback({},error?error:uncertain());
   else callback(result["result"].toObject(),replyError);
  }
 private:
+ // A result that doesn't decode means the worker can't be trusted: a kept one is not used again.
+ bool decoded(bool valid){if(!valid&&process_)resetProcess();return valid;}
  qint64 checkpointLimit()const{return limits_.checkpointDeadlineMs>0?limits_.checkpointDeadlineMs:300000;}
  QJsonObject envelope()const{return {{"role","s3-worker"},{"nonce",nonce_},{"generation",QString::number(generation_)}};}
  bool validEnvelope(const QJsonObject& object)const{return object["role"]=="s3-worker"&&object["nonce"]==nonce_&&object["generation"]==QString::number(generation_);}
@@ -169,6 +178,9 @@ private:
    failed_=true;return;
   }
   if(type=="checkpoint"&&activated_&&activationAcknowledged_&&!terminal_&&object.size()==5&&object["kind"]=="result"&&object["data"].isObject()&&!pending_){terminal_=true;reply_=object["data"].toObject();exitDeadline_.start();answer("result","terminal",{});return;}
+  // A kept worker says it is ready for the next call once it has the acknowledgement: in place of a
+  // normal exit, the sign that nothing went wrong after its result.
+  if(type=="idle"&&activeKeep_&&terminal_&&!idle_&&object.size()==3){idle_=true;return;}
   if(type!="observed"||!activated_||!activationAcknowledged_||terminal_||object.size()!=6||!object["kind"].isString()||!object["rpc"].isString()||!object["data"].isObject()||pending_){failed_=true;return;}
   activity_.restart();
   const auto kind=object["kind"].toString(),rpc=object["rpc"].toString();bool ok=false;const auto number=rpc.toULongLong(&ok);
@@ -204,11 +216,24 @@ private:
   answer("checkpoint",pendingRpc_,{{"error",s3wire::encode(error)}});pending_.reset();pendingRpc_.clear();activity_.restart();
  }
  Error run(const QString& method,const QJsonObject& request,const Destination& destination,const std::shared_ptr<std::atomic_bool>& cancellation,DurableCheckpoint checkpoint,QJsonObject& result,std::function<void(const UploadProgress&)> progress={},const std::shared_ptr<std::atomic_bool>& kill={}){
+  // A kept worker that died while it waited can still look alive to QProcess for a moment. If it never
+  // acknowledged this activation, nothing reached S3, so the call runs once more on a new worker.
+  bool retry=false;
+  auto again=checkpoint;auto progressAgain=progress;
+  const auto error=runOnce(method,request,destination,cancellation,std::move(checkpoint),result,std::move(progress),kill,retry);
+  if(!retry)return error;
+  return runOnce(method,request,destination,cancellation,std::move(again),result,std::move(progressAgain),kill,retry);
+ }
+ Error runOnce(const QString& method,const QJsonObject& request,const Destination& destination,const std::shared_ptr<std::atomic_bool>& cancellation,DurableCheckpoint checkpoint,QJsonObject& result,std::function<void(const UploadProgress&)> progress,const std::shared_ptr<std::atomic_bool>& kill,bool& retryable){
+  retryable=false;
   if(!s3wire::validateRequest(method,request))return invalidRequest(method,request);
-  destination_=destination;checkpoint_=std::move(checkpoint);rpc_=0;activeMethod_=method;
+  const bool reused=keep_&&process_!=nullptr;
+  destination_=destination;checkpoint_=std::move(checkpoint);rpc_=0;activeMethod_=method;idle_=false;
   progress_=std::move(progress);uploadBytes_=method=="upload"?request["artifact"].toObject()["bytes"].toInteger():0;
-  if(!prepare(kill,cancellation)){progress_={};return startFailure();}
+  // A kept driver outlives its calls: nothing of this one stays behind when its worker can't start.
+  if(!prepare(kill,cancellation)){checkpoint_={};progress_={};destination_={};return startFailure();}
   auto activate=envelope();activate["method"]=method;activate["request"]=request;
+  activeKeep_=keep_;if(activeKeep_)activate["keep"]=true;
   // SDK CURL bounds each HTTP exchange; allow the complete driver's bounded
   // call chain, slow local artifact hashing and durable persistence separately.
   // A multipart upload makes up to three attempts per part plus its create,
@@ -254,12 +279,19 @@ private:
    if((!activationAcknowledged_&&workDeadline.elapsed()>10000)||
       (activationAcknowledged_&&!pending_&&activity_.elapsed()>(limits_.childSilenceMs>0?limits_.childSilenceMs:15000))||workDeadline.elapsed()>totalBudget||
       (pending_&&checkpointDeadline_.elapsed()>checkpointLimit())||(terminal_&&exitDeadline_.elapsed()>5000)||(cancelSent_&&cancelDeadline.elapsed()>cancellationGrace))failed_=true;
+   if(activeKeep_&&idle_)break;
   }
   // Process EOF may leave a final complete frame buffered.
   if(!failed_&&process_->bytesAvailable())process_->waitForReadyRead(1);
-  const bool success=!failed_&&!checkpointException_&&terminal_&&process_->state()==QProcess::NotRunning&&process_->exitStatus()==QProcess::NormalExit&&process_->exitCode()==0;
+  // A one-shot worker's result counts only after it exits normally; a kept one's after it says it is idle.
+  const bool success=!failed_&&!checkpointException_&&terminal_&&(activeKeep_?idle_&&process_->state()!=QProcess::NotRunning:
+                     process_->state()==QProcess::NotRunning&&process_->exitStatus()==QProcess::NormalExit&&process_->exitCode()==0);
   if(success)result=reply_;
-  resetProcess();checkpoint_={};progress_={};destination_={};return success?Error{}:uncertain(method);
+  retryable=!success&&reused&&!activationAcknowledged_&&!cancelSent_&&!(kill&&kill->load())&&!(cancellation&&cancellation->load());
+  // A kept worker that was asked to cancel is not used again.
+  if(success&&activeKeep_&&!cancelSent_){activated_=activationAcknowledged_=terminal_=idle_=cancelSent_=checkpointException_=false;reply_={};pending_.reset();}
+  else resetProcess();
+  activeKeep_=false;checkpoint_={};progress_={};destination_={};return success?Error{}:uncertain(method);
  }
  void closePrepared(){
   if(process_&&ready_&&!activated_&&!failed_){auto value=envelope();value["cancel"]=true;control_->send("shutdown",value);process_->waitForFinished(10000);}
@@ -282,6 +314,7 @@ private:
  std::function<void(const UploadProgress&)> progress_;qint64 uploadBytes_=0;
  std::function<int(int)> lanes_;std::function<void(const QJsonObject&)> trace_;
  bool ready_=false,activated_=false,activationAcknowledged_=false,terminal_=false,failed_=false,cancelSent_=false,checkpointException_=false;qint64 stderrBytes_=0;
+ bool keep_=false,activeKeep_=false,idle_=false;
  Error startError_;
  HelperOutput output_{"putgd-s3-worker",logS3(),true};
 };

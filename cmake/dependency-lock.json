@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "awsSdk": {
     "repository": "https://github.com/aws/aws-sdk-cpp.git",
-    "release": "1.11.940",
-    "commit": "4ea3296c80688fccb671b16cb1b4ac6c1bae226a",
+    "release": "1.11.949",
+    "commit": "0f4214cc5946a895219053a1a8bc3dc0dc7d79f9",
     "submodules": [
       {
         "path": "crt/aws-crt-cpp",
@@ -88,6 +88,151 @@
       {
         "path": "src/core/qrcodegen/qrcodegen.hpp",
         "sha256": "b779c3b156cf7a57ce789d6fee4fc991ccc2913774d26c909d22bb8f26b2a793"
+      }
+    ]
+  },
+  "onnxRuntime": {
+    "repository": "https://github.com/microsoft/onnxruntime.git",
+    "release": "1.32.0",
+    "commit": "fab30a46491a40f5e4c968b80e8a59acbbb91b53",
+    "apiVersion": 21,
+    "headers": {
+      "repository": "https://salsa.debian.org/deeplearning-team/onnxruntime.git",
+      "release": "1.23.2",
+      "commit": "6fb9b818bd07257db3ae988adee1c101c2f4f5f0"
+    },
+    "files": [
+      {
+        "path": "src/ocr/ort/onnxruntime_c_api.h",
+        "sha256": "71125e66180a991d65c9bdbad4aa20daaa1f7a48c7a5c0fa5f18f250ac839a02"
+      },
+      {
+        "path": "src/ocr/ort/onnxruntime_ep_c_api.h",
+        "sha256": "b92778f50c36ecdf53d0344e0129a78b306afed653f81bba8a9597e3e6e9546f"
+      },
+      {
+        "path": "packaging/linux/onnxruntime-LICENSE",
+        "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
+      }
+    ],
+    "configure": [
+      "-Donnxruntime_BUILD_SHARED_LIB=ON",
+      "-DFETCHCONTENT_TRY_FIND_PACKAGE_MODE=NEVER",
+      "-Donnxruntime_BUILD_UNIT_TESTS=OFF",
+      "-Donnxruntime_BUILD_BENCHMARKS=OFF",
+      "-Donnxruntime_ENABLE_PYTHON=OFF",
+      "-Donnxruntime_ENABLE_TRAINING=OFF",
+      "-Donnxruntime_ENABLE_TRAINING_OPS=OFF",
+      "-Donnxruntime_ENABLE_TRAINING_APIS=OFF",
+      "-Donnxruntime_ENABLE_LAZY_TENSOR=OFF",
+      "-Donnxruntime_ENABLE_CPUINFO=ON",
+      "-Donnxruntime_USE_FULL_PROTOBUF=OFF",
+      "-Donnxruntime_DISABLE_ML_OPS=ON",
+      "-Donnxruntime_DISABLE_SPARSE_TENSORS=ON",
+      "-Donnxruntime_DISABLE_OPTIONAL_TYPE=ON",
+      "-Donnxruntime_DISABLE_CONTRIB_OPS=OFF",
+      "-Donnxruntime_DISABLE_RTTI=ON",
+      "-Donnxruntime_ENABLE_LTO=OFF",
+      "-DProtobuf_USE_STATIC_LIBS=ON"
+    ],
+    "embedded": [
+      {
+        "name": "abseil-cpp",
+        "version": "20250814.0",
+        "license": "Apache-2.0",
+        "repository": "https://github.com/abseil/abseil-cpp",
+        "depsKey": "abseil_cpp",
+        "sha1": "a9eb1d648cbca4d4d788737e971a6a7a63726b07"
+      },
+      {
+        "name": "re2",
+        "version": "2024-07-02",
+        "license": "BSD-3-Clause",
+        "repository": "https://github.com/google/re2",
+        "depsKey": "re2",
+        "sha1": "646e1728269cde7fcef990bf4a8e87b047882e88"
+      },
+      {
+        "name": "protobuf",
+        "version": "6.33.6",
+        "license": "BSD-3-Clause",
+        "repository": "https://github.com/protocolbuffers/protobuf",
+        "depsKey": "protobuf",
+        "sha1": "051fee744fcca04dab37eb009d49aa3e9546acda"
+      },
+      {
+        "name": "date",
+        "version": "3.0.1",
+        "license": "MIT",
+        "repository": "https://github.com/HowardHinnant/date",
+        "depsKey": "date",
+        "sha1": "2dac0c81dc54ebdd8f8d073a75c053b04b56e159"
+      },
+      {
+        "name": "boost-mp11",
+        "version": "1.82.0",
+        "license": "BSL-1.0",
+        "repository": "https://github.com/boostorg/mp11",
+        "depsKey": "mp11",
+        "sha1": "9bc9e01dffb64d9e0773b2e44d2f22c51aace063"
+      },
+      {
+        "name": "nlohmann-json",
+        "version": "3.11.3",
+        "license": "MIT",
+        "repository": "https://github.com/nlohmann/json",
+        "depsKey": "json",
+        "sha1": "5e88795165cc8590138d1f47ce94ee567b85b4d6"
+      },
+      {
+        "name": "cpuinfo",
+        "version": "0.0.0+git.66ee79c0",
+        "commit": "66ee79c038d70dad9f08705b2c9b3e58f6d8f512",
+        "license": "BSD-2-Clause",
+        "repository": "https://github.com/pytorch/cpuinfo",
+        "depsKey": "pytorch_cpuinfo",
+        "sha1": "6e2be17c110e4f4184b059303c722b3c5bd080a6"
+      },
+      {
+        "name": "microsoft-gsl",
+        "version": "4.2.1",
+        "license": "MIT",
+        "repository": "https://github.com/microsoft/GSL",
+        "depsKey": "microsoft_gsl",
+        "sha1": "1094e3bb7a8af763dcb136ccd676e6e75e614eec"
+      },
+      {
+        "name": "safeint",
+        "version": "3.0.28",
+        "license": "MIT",
+        "repository": "https://github.com/dcleblanc/SafeInt",
+        "depsKey": "safeint",
+        "sha1": "23f252040ff6cb9f1fd18575b32fa8fb5928daac"
+      },
+      {
+        "name": "flatbuffers",
+        "version": "23.5.26",
+        "license": "Apache-2.0",
+        "repository": "https://github.com/google/flatbuffers",
+        "depsKey": "flatbuffers",
+        "sha1": "59422c3b5e573dd192fead2834d25951f1c1670c"
+      },
+      {
+        "name": "onnx",
+        "version": "1.23.2",
+        "license": "Apache-2.0",
+        "repository": "https://github.com/onnx/onnx",
+        "depsKey": "onnx",
+        "sha1": "8846de32ab45e653c2cd651d8d6c4c299fb1583d"
+      },
+      {
+        "name": "eigen",
+        "version": "5.0.1+git.bc3b3987",
+        "commit": "bc3b39870ecb690a623a3f49149a358b95c5781d",
+        "license": "MPL-2.0",
+        "repository": "https://github.com/eigen-mirror/eigen",
+        "depsKey": "eigen",
+        "sha1": "18eca78e961ac5e9123ccdff5035ab340dcc5e11"
       }
     ]
   }

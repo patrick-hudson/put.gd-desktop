@@ -58,6 +58,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace putgd::scroll {
@@ -405,7 +406,7 @@ class ScrollTracker {
   void storeCellTally(const Signature& cur, long long pos, const std::vector<uint16_t>& sigs, const std::vector<uint8_t>& have,
                       long long from, Tally& t) const;
   void judge(Candidate& c, const Tally& bands, const Tally& cells, int y0, int y1,
-             bool allowAllMovingCols = false) const;
+             bool allowAllMovingCols = false, int minOverlapOverride = -1) const;
   bool stillTile(size_t i) const;
   bool boxed(const Candidate& c) const;
   int texturedRowCount(const Signature& sig) const;
@@ -413,6 +414,7 @@ class ScrollTracker {
                      const std::vector<uint16_t>& incl) const;
   void searchPass(const Signature& cur, const Signature& ref, int expected, const std::vector<uint16_t>& incl,
                   std::vector<Candidate>& out, double floorOverride = -1.0) const;
+  std::vector<Candidate> searchNarrowOverlap(const Signature& cur, const Signature& ref, int expected) const;
   double storeCoarseShare(const Signature& cur, long long pos, double abortBelow) const;
   std::vector<int> pickPeaks(const std::vector<float>& coarse, double floor, long long center) const;
   // redrawn: not still, yet the same picture drawn anew in place (see kRedrawTolerance).
@@ -435,6 +437,7 @@ class ScrollTracker {
   bool lookAlike(const Signature& cur, long long pos, const std::vector<long long>& known) const;
   double wholeCells(const Signature& cur, const Signature& ref, int d) const;
   double selfRepeat(const Signature& sig, int y0, int y1, long long sigPos) const;
+  bool repeatingMatch(const Signature& cur, const Candidate& c) const;
   // Frames skipped since the last placed frame (a frame that only stood
   // still while nothing was proved does not end the count).
   int skipsSincePlaced_ = 0;
@@ -462,7 +465,63 @@ class ScrollTracker {
     std::vector<uint16_t> bands;   // full-frame band values when all blocks were kept
     uint32_t serial = 0;
     long long pos = 0;
+    // The placed frame (serial) at which the columns that may be static were
+    // last brought up to date in px (keepCopy); 0 never. And per block, what
+    // the excluded rectangle covered in that frame.
+    uint32_t syncedAt = 0;
+    // Per block: the serial of the copy that kept it as a row of the screen
+    // the page never moved through (see pageRows_).
+    std::vector<uint32_t> beyond;
+    std::vector<uint8_t> excl;
   };
+  // Static columns: a column of the screen that never shows the page (a side
+  // pane of a chat window, the window's own edge, a page's empty margin) looks
+  // the same in every frame. No pair of frames can tell its flat cells from
+  // the page's, so they were left to the colour vote and to the plain fill,
+  // which drew whatever flat thing a row passed under. Such a column is drawn
+  // as a taller window would show it: its top as the topmost frame shows it,
+  // its bottom as the bottommost frame does, and its own plain row between.
+  // Watched per cell column over every placed pair, against the pixels of the
+  // frame placed before (not the latest frame that stood still): the cells
+  // that ever changed (each once), and whether the page's step ever brought
+  // something to the column (a cell that changed, shows something other than
+  // the first frame showed there, and shows what the cell a step away showed
+  // before). A column out once is out for good. The steps the page made are
+  // kept too: a page that repeats at every one of them (a table of equal rows
+  // scrolled by whole rows) never changes at any place of the screen either,
+  // and is told from a pane only by looking like itself a step away
+  // (drawStaticColumns).
+  void noteStatic(const FrameView& frame, int d);
+  uint32_t printAt(const uint8_t* row, int c) const;
+  // anchored: per block of a pinned part, 1 where its rules draw it at the image's top, 2 at its end.
+  // fromFrames: per row of the image and cell (words per row), the cells a
+  // frame wrote or three frames voted a plain colour for in the page's area;
+  // empty when not needed.
+  void drawStaticColumns(const std::vector<uint8_t>& anchored, const std::vector<uint64_t>& fromFrames);
+  std::vector<int> staticCols_;         // the cell columns still static, ascending
+  std::vector<uint8_t> isStatic_;       // the same per cell column
+  std::vector<int> watchCols_;          // columns still watched for pane/arrival (static or persistent non-page pane)
+  std::vector<uint8_t> isWatched_;      // the same per cell column
+  std::vector<std::pair<int, int>> staticRuns_;  // staticCols_ as runs [first, past)
+  std::vector<std::pair<int, int>> watchRuns_;   // watchCols_ as runs [first, past)
+  std::vector<std::pair<int, int>> trackRuns_;   // watchRuns_ with the cell on either side: what is watched
+  void staticRuns();
+  std::vector<uint32_t> colChanged_;    // per cell column: its cells that ever changed
+  std::vector<uint32_t> colArrived_;    // per cell column: count of cells the page's step brought to it
+  std::vector<int> stepsSeen_;          // the distinct distances the page moved between placed frames (the first 16)
+  std::vector<uint8_t> everChanged_;    // per frame row and cell: it changed in some placed pair
+  std::vector<uint8_t> staticPx_;       // the last placed frame's pixels in the watched columns
+  std::vector<uint8_t> pxChanged_;      // per pixel column: a pixel of it changed in some placed pair while watched
+  std::vector<uint8_t> rowChanged_;     // per frame row: a watched pixel of it changed in the pair being placed
+  std::vector<uint32_t> firstPrint_;    // per frame row and cell: a fingerprint of all the cell's pixels in the first frame
+  std::vector<uint8_t> changedNow_;     // per block: a cell of a static column changed in the pair being placed
+  std::vector<uint8_t> exclWas_;        // per block: under the excluded rectangle in the frame placed before
+  // Cells (frame row, cell column) of static columns that changed in the last
+  // moving pair where the page's step uncovered them, so nothing could tell
+  // whether the page brought them: perhaps the page's, seen once.
+  std::vector<std::pair<int, int>> freshCells_;
+  int staticPairs_ = 0;                 // placed pairs counted
+  bool staticOff_ = false;              // the whole view moved once: nothing is taken as static
   void keepCopy(const FrameView& frame, const Signature& cur, FrameCopy& copy, long long pos, bool all, int fromRow);
   void placeFrame(const FrameView& frame, Signature& cur, const Signature* ref, int d, long long pos,
                   TrackResult& r);
@@ -503,6 +562,36 @@ class ScrollTracker {
   long long extentLo0_ = 0, extentHi0_ = 0;  // the image's extent before the last placed frame (compose)
   int pageBgBin_ = -1;             // the colour bin most often behind text that moved with the page; -1 none yet
   bool pageBackgroundBin(int bin) const;
+  // The page's own background as a colour, not a brightness: in a dark window
+  // a title bar, a pane, a box and the desktop under the window's edge are as
+  // bright as the page and of other colours. The colours seen behind the text
+  // that moved with the page (learn), the commonest kept with their counts
+  // (when all are in use the rarest gives way), and all that were counted.
+  struct SeenColour {
+    uint32_t colour = 0;
+    uint64_t count = 0;
+  };
+  std::array<SeenColour, 16> behindColours_{};
+  uint64_t behindColourAll_ = 0;
+  size_t behindColourLast_ = 0;
+  void noteBehindColour(uint32_t colour);
+  // The first screen's commonest colour, or one behind an eighth or more of
+  // the text that moved with the page so far.
+  bool pageBackgroundColour(uint32_t colour) const;
+  // Per block row of the screen: it is not the same in every frame (two cells
+  // or more looked otherwise than the placed frame before showed them at the
+  // same place, while the page moved). The rows above the first and under the
+  // last such row never show the page: a title bar, an input bar, the
+  // window's edge, the desktop beside it. Their plain cells are not in the
+  // page's area (flushPending), the topmost and the bottommost frame keep
+  // them whole (keepCopy), and finish() draws what no frame's votes settled
+  // there as those screens show it.
+  std::vector<uint8_t> pageRows_;
+  // Per block row: only the page's own background colour counts as a plain vote there.
+  void strictRows(std::vector<uint8_t>& out, int* first = nullptr, int* last = nullptr) const;
+  // The excluded rectangle per block as it lay when last_ was taken (a moved bar
+  // uncovers cells that then differ from that frame without the screen changing).
+  std::vector<uint8_t> exclRef_;
 
   TrackerCanvas& canvas_;
   TrackerOptions opts_;

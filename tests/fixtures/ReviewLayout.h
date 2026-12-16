@@ -1,8 +1,11 @@
 #pragma once
 #include "record/ReviewWindow.h"
 #include "ui/Ui.h"
+#include <QComboBox>
 #include <QLabel>
 #include <QLayout>
+#include <QStyle>
+#include <QStyleOptionComboBox>
 #include <QToolButton>
 #include <algorithm>
 
@@ -32,6 +35,19 @@ inline QString reviewFooterProblem(record::ReviewWindow& window) {
     }
     const auto state = window.inspect();
     if (state["uploadSummary"].toString().isEmpty()) return {};
+    // Where the clip won't fit its destination, the destination switcher stands in for the menu: it names
+    // the destination Upload goes to and its sharing, in full.
+    if (auto* choice = window.findChild<QComboBox*>("uploadDestinationChoice"); choice && choice->isVisibleTo(&window)) {
+        if (!window.rect().contains(QRect(choice->mapTo(&window, QPoint()), choice->size()))) return "Destination switcher is not reachable";
+        const auto upload = state["upload"].toObject();
+        if (!choice->currentText().startsWith(upload["destination"].toString()) || !choice->toolTip().contains(upload["destination"].toString())) return "Destination switcher doesn't name where Upload goes";
+        QStyleOptionComboBox option;
+        option.initFrom(choice);
+        option.currentText = choice->currentText();
+        const auto text = choice->style()->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, choice);
+        if (text.width() < choice->fontMetrics().horizontalAdvance(choice->currentText())) return QString("Destination switcher text is cut: '%1' in %2 px").arg(choice->currentText()).arg(text.width());
+        return {};
+    }
     auto* output = window.findChild<QToolButton*>("uploadDestinationMenu");
     if (!output || !output->isVisibleTo(&window) || !output->menu()
         || !window.rect().contains(QRect(output->mapTo(&window, QPoint()), output->size()))) return "Destination menu is not visible and reachable";

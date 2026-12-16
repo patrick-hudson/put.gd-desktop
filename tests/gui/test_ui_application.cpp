@@ -2,6 +2,10 @@
 // never photographs a credential the user is typing.
 #include "ui/UiApplicationController.h"
 #include "ui/MainWindow.h"
+#include "ui/SettingsWindow.h"
+#include "core/CommandText.h"
+#include <QComboBox>
+#include <QMenu>
 #include "ui/AboutWindow.h"
 #include "fixtures/ControlDevice.h"
 #include "fixtures/UiSessionFixture.h"
@@ -12,8 +16,15 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
+#include "ui/Theme.h"
 #include <QToolButton>
-#include <QtTest>
+#include <QStyleOptionToolButton>
+#include "ui/Ui.h"
+#include <QCoreApplication>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QTemporaryDir>
+#include <QTest>
 #include "fixtures/Waits.h"
 using namespace putgd;using namespace putgd::test;
 static MainWindow* mainWindow(){MainWindow* window=nullptr;for(auto* widget:QApplication::topLevelWidgets())if(auto* candidate=qobject_cast<MainWindow*>(widget))window=candidate;return window;}
@@ -21,6 +32,47 @@ static QToolButton* railButton(MainWindow* window,const QString& action){for(aut
 class UiApplicationTest:public QObject {
  Q_OBJECT
 private slots:
+ void trayUploadStartsVisibleAndKeepsRising(){
+  // Some hosts take the first IconPixmap. The replay checks for an exact
+  // opaque upload pixel in every size, even at the 10% starting level.
+  QCOMPARE(IconArt::trayPixelSizes[0],24);
+  for(bool light:{false,true}){
+   const auto& t=Theme::trayTints(light);
+   for(int recording:{0,1,2})for(int size:IconArt::trayPixelSizes){
+    QImage previous;
+    int filled=0;
+    for(int percent:{10,20,30,40,50,75,100}){
+     const auto frame=IconArt::liftTrayAtSize({t.process,percent,recording},size);
+     int pixels=0;
+     for(int y=0;y<size;++y)for(int x=0;x<size;++x)
+      if(frame.pixel(x,y)==t.upload.rgba())++pixels;
+     QVERIFY(pixels>0);
+     QVERIFY(pixels>=filled);
+     QVERIFY(frame!=previous);
+     previous=frame;filled=pixels;
+    }
+   }
+  }
+ }
+ void traySuppliesNativePanelFrames(){
+  const auto& t=Theme::trayTints(false);
+  using G=IconArt::TrayGlyph;
+  QList<IconArt::TrayIcon> states{{t.idle,-1,1},{t.idle,-1,2},{t.error,-2}};
+  for(auto glyph:{G::Mark,G::Turkey,G::Tree}){
+   states.append({t.idle,-1,0,glyph});
+   states.append({t.process,50,0,glyph});
+   states.append({t.upload,-1,0,glyph,true});
+  }
+  for(const auto& state:states){
+   const auto icon=Ui::trayIcon(state);
+   for(int size:{16,22,24,48,72}){
+    const QSize frame(size,size);
+    QVERIFY(icon.availableSizes().contains(frame));
+    const auto expected=QPixmap::fromImage(IconArt::liftTrayAtSize(state,size));
+    QCOMPARE(icon.pixmap(frame,1.0).toImage(),expected.toImage());
+   }
+  }
+ }
  // A capture started from the rail saves the open edits first and hides every
  // put.gd window for a screen action, so none of them lands in the image.
  void railActionsFlushSettingsAndHideScreenWindowsBeforeDispatch_data(){QTest::addColumn<QString>("action");for(const auto& name:Settings::actionNames())QTest::newRow(qPrintable(name))<<name;}
@@ -31,6 +83,87 @@ private slots:
   // The synthetic rejection keeps the fixture from capturing anything.
   fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject&){if(method!="action.invoke")return;++invoked;mainVisible=window->isVisible();aboutVisible=about->isVisible();savedAtInvocation=settings.document()["archive"].toObject()["root"].toString();fixture.client.failOnce[method]={"fixture_capture_rejected","Synthetic rejection",{}};};
   auto* button=railButton(window,action);QVERIFY(button);button->click();PUTGD_TRY_COMPARE(invoked,1);QCOMPARE(savedAtInvocation,output);QCOMPARE(mainVisible,action=="clipboard");QCOMPARE(aboutVisible,action=="clipboard");
+ }
+ void silverMainCaptureFollowsTheSavedChoice(){
+  QTemporaryDir dir;
+  SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto doc=Settings::developmentTemplate();
+  auto archive=doc["archive"].toObject();archive["keepUploads"]=true;doc["archive"]=archive;
+  auto actions=doc["actions"].toObject();
+  auto edit=actions["edit"].toObject();edit["destination"]="local";edit["profileId"]=QJsonValue::Null;
+  actions["edit"]=edit;doc["actions"]=actions;
+  QVERIFY(settings.save(doc,{}));
+  CredentialStore secrets;UiSessionFixture fixture(settings,secrets);
+  MainWindow window(fixture.session);window.navigate("settings");window.show();
+  QVERIFY(window.settings()->showPage("Capture"));
+  auto* combo=window.findChild<QComboBox*>("mainCaptureAction");
+  QVERIFY(combo);QCOMPARE(combo->currentData().toString(),QString("region"));
+  QSignalSpy requests(&window,&MainWindow::actionRequested);
+  for(const QString id:{"edit","window","monitor","desktop","scroll","region"}){
+   combo->setCurrentIndex(combo->findData(id));
+   PUTGD_TRY_COMPARE(Settings::fromValidated(settings.document()).mainCaptureAction,id);
+   auto* lead=railButton(&window,id);QVERIFY(lead);
+   PUTGD_TRY_VERIFY(lead->isVisible()&&lead->property("inlineOutput").isValid());
+   QCOMPARE(lead->property("inlineOutput").toString(),commandtext::outputName(settings.document(),Settings::effectiveAction(settings.document(),id)));
+   lead->click();QCOMPARE(requests.size(),1);QCOMPARE(requests.takeFirst().first().toString(),id);
+   QVERIFY(lead->menu());
+   auto* sources=window.findChild<QMenu*>("editSourceMenu");QVERIFY(sources);
+   bool inMenu=false;
+   for(auto* row:lead->menu()->actions())if(row->menu()==sources&&row->isVisible())inMenu=true;
+   QCOMPARE(inMenu,id=="edit");
+   if(id!="edit"){
+    auto* secondary=railButton(&window,"edit");
+    QCOMPARE(secondary->menu(),sources);
+    QVERIFY(secondary->property("uiAttachedChevron").toBool());
+   }
+   int alternatives=0;
+   for(auto* row:lead->menu()->actions()){
+    if(!row->isVisible()||!Settings::mainCaptureChoices().contains(row->data().toString()))continue;
+    QVERIFY(row->data()!=id);++alternatives;
+    row->trigger();QCOMPARE(requests.size(),1);QCOMPARE(requests.takeFirst().first().toString(),row->data().toString());
+   }
+   QCOMPARE(alternatives,5);
+   QCOMPARE(combo->currentData().toString(),id);
+  }
+ }
+ void silverKeepsTheMenuTargetsBesideTheirActions(){
+  QTemporaryDir dir;
+  SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  QVERIFY(settings.save(Settings::developmentTemplate(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(settings,secrets);
+  MainWindow window(fixture.session);window.show();
+  auto* capture=railButton(&window,"region");auto* edit=railButton(&window,"edit");
+  QVERIFY(capture&&edit);
+  for(int width:{1440,1060,1440}){
+   window.resize(width,800);
+   PUTGD_TRY_VERIFY(edit->geometry().left()-capture->geometry().right()-1>=Ui::space(Ui::Space::m));
+   for(const auto& id:{"edit","text","clipboard","album"}){
+    auto* button=railButton(&window,id);
+    QVERIFY(button&&button->isVisible()&&button->menu());
+    QStyleOptionToolButton option;
+    option.initFrom(button);
+    option.features=QStyleOptionToolButton::MenuButtonPopup|QStyleOptionToolButton::HasMenu;
+    option.subControls=QStyle::SC_ToolButton|QStyle::SC_ToolButtonMenu;
+    auto* style=button->style();
+    const auto arrow=style->subControlRect(QStyle::CC_ToolButton,&option,QStyle::SC_ToolButtonMenu,button);
+    QVERIFY(arrow.width()>=Ui::scaled(24));
+    QCOMPARE(style->hitTestComplexControl(QStyle::CC_ToolButton,&option,arrow.center(),button),QStyle::SC_ToolButtonMenu);
+    QCOMPARE(style->hitTestComplexControl(QStyle::CC_ToolButton,&option,QPoint(arrow.left()-1,arrow.center().y()),button),QStyle::SC_ToolButton);
+   }
+  }
+ }
+ // Council 2026-12-02 (amendment 2): Make an album carries the unfinished album's item count, "•" for typed text
+ // only, and nothing for an empty draft. A wrong count hides an album someone left unshared, or invents one.
+ void albumBadgeCountsTheUnfinishedAlbum(){
+  QTemporaryDir dir;SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(settings.save(Settings::developmentTemplate(),{}));CredentialStore secrets;UiSessionFixture fixture(settings,secrets);
+  MainWindow window(fixture.session);auto* album=railButton(&window,"album");QVERIFY(album);
+  const auto draft=[&](int rows,bool typed){fixture.session.applySnapshot(QJsonObject{{"pageDraft",QJsonObject{{"revision",double(10+rows*2+typed)},{"rows",rows},{"typed",typed}}}});};
+  const auto badge=[&]{return album->property("countBadge").toString();};
+  QCOMPARE(badge(),QString());
+  draft(4,true);QCOMPARE(badge(),QString("4"));QVERIFY(album->toolTip().contains("4 items"));QVERIFY(album->accessibleDescription().contains("4 items"));
+  draft(1,false);QCOMPARE(badge(),QString("1"));QVERIFY(album->toolTip().contains("Unfinished album: 1 item,"));
+  draft(0,true);QCOMPARE(badge(),QString("•"));QVERIFY(album->toolTip().contains("Unfinished album"));
+  draft(0,false);QCOMPARE(badge(),QString());QVERIFY(!album->toolTip().contains("Unfinished"));
  }
  // A credential typed but not stored yet stays in its window: the screen
  // capture does not start while it could show it.

@@ -263,8 +263,8 @@ def appearance(ctx):
     original = get(ctx)['document']['preferences'].get('appearance', {}).get('theme', 'system')
     frame(ctx, 'before', 0)
     try:
-        for index, theme in ((1, 'dark'), (2, 'light'), (0, 'system')):
-            choose(ctx, 'appearanceTheme', index)
+        for theme in ('light', 'dark', 'system'):
+            live_click(ctx, 'schemeCard_' + theme)
             saved(ctx, 'preferences.appearance.theme', theme, 0)
             ctx.wait(lambda: state(ctx)['appearance']['theme'] == theme, 'appearance preference is live')
             actual = state(ctx)['appearance']
@@ -295,6 +295,8 @@ def combo(identifier, control, path, section, values):
 
 combo('capture.after-upload', 'uploadClipboardBehavior', 'preferences.uploadClipboardBehavior',
       4, ((1, 'list'), (0, 'each_link')))
+combo('capture.link-format', 'linkFormat', 'preferences.linkFormat',
+      4, ((1, 'markdown'), (2, 'html'), (0, 'link')))
 combo('capture.region-mode', 'regionSelectionMode', 'preferences.regionSelectionMode',
       1, ((1, 'screenshot_first'), (0, 'live')))
 combo('advanced.history-retention', 'historyRetentionChoice', 'retention.historyRetentionDays',
@@ -812,7 +814,7 @@ def reset_limits(ctx):
                           'pendingImageBytes': 67108864, 'clipboardTextBytes': 16777216,
                           'imagePixels': 100000000, 'imageBytes': 536870912},
                 'retention': {'failedArtifactDays': 7, 'recentActivityLimit': 100,
-                              'previewCacheBytes': 268435456, 'historyRetentionDays': None}}
+                              'previewCacheBytes': 1073741824, 'historyRetentionDays': None}}
     changed = {'limits': {key: (1073741824 if value == 'auto' else max(1, value // 2))
                           for key, value in defaults['limits'].items()},
                'retention': {'failedArtifactDays': 3, 'recentActivityLimit': 23,
@@ -981,15 +983,12 @@ def exercise_disclosure(ctx, control, section):
         opened_state = ctx.wait(lambda: (s if s.expanded else None)
                                if (s := observe(control)) else None, control + ' expands')
     description = opened_state.control.get('description', '').removeprefix('Explanation shown. ')
-    if control == 'shortcutHelpToggle':
-        ctx.expect(any('Escape cancels' in text for text in opened_state.text), 'shortcut instructions are rendered accessibly')
-    else:
-        ctx.expect(bool(description) and any(description in text for text in opened_state.text),
-                   control + ' renders its actual help description')
+    ctx.expect(bool(description) and any(description in text for text in opened_state.text),
+               control + ' renders its actual help description')
     # A checked glyph alone cannot prove that its help body was drawn. Bind
     # the expanded text to the actual disappearance of that body on collapse,
     # even when another caption repeats the same words.
-    needle = 'Escape cancels' if control == 'shortcutHelpToggle' else description
+    needle = description
     expanded_count = sum(needle in text for text in opened_state.text)
     frame(ctx, control + '-expanded', section)
     live_click(ctx, control)
@@ -1010,12 +1009,6 @@ def capture_help(ctx):
         exercise_disclosure(ctx, name, 1)
 
 
-@recipe('shortcuts-page.help')
-def shortcut_help(ctx):
-    opened(ctx, 2)
-    exercise_disclosure(ctx, 'shortcutHelpToggle', 2)
-
-
 @recipe('shortcuts-page.refresh', timeout=120)
 def shortcut_refresh(ctx):
     opened(ctx, 2)
@@ -1030,7 +1023,7 @@ def shortcut_refresh(ctx):
     else:
         ctx.expect(fixture.observe().get('available') is False, 'native shortcut channel is actually unavailable')
     ctx.note('native channel before Check again: ' + json.dumps(fixture.observe(), sort_keys=True))
-    live_click(ctx, 'refreshShortcutSupport')
+    live_click(ctx, 'refreshShortcutSupport' if fixture.state == 'conflict' else 'refreshShortcutBanner')
     ctx.note('native channel after Check again: ' + json.dumps(fixture.observe(), sort_keys=True))
     if fixture.state == 'conflict':
         ctx.wait(lambda: fixture.observe().get('bindings', {}).get('region', {}).get('bound') is True,

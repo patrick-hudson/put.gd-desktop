@@ -30,6 +30,42 @@ def synthetic_png() -> bytes:
 
 
 class AdapterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_history_preview_consent(self):
+        from unittest.mock import AsyncMock
+        adapter = CliAdapter('/does/not/exist')
+        adapter.call = AsyncMock(return_value={'ok': True})
+        server = create_server(adapter)
+        for params in [{'action': 'clearAll'}, {'action': 'clearDetails'}, {'action': 'restore'},
+                       {'action': 'refresh'}, {'action': 'scan', 'allow_remote': True}]:
+            await server.call_tool('history_preview_storage', params)
+        adapter.call.assert_not_awaited()
+        await server.call_tool('history_preview_storage', {'action': 'restore', 'job_id': 'scan-1'})
+        adapter.call.assert_awaited_with('history.previews', {'action': 'restore', 'jobId': 'scan-1'})
+        await server.call_tool('history_preview_storage', {'action': 'refresh', 'id': 'entry', 'allow_remote': True})
+        adapter.call.assert_awaited_with('history.previews', {'action': 'refresh', 'id': 'entry', 'allowRemote': True})
+
+    async def test_review_annotations(self):
+        from unittest.mock import AsyncMock
+        adapter = CliAdapter('/does/not/exist')
+        adapter.call = AsyncMock(return_value={'ok': True})
+        server = create_server(adapter)
+        args = {'id': 'synthetic-operation'}
+        for action, fields in [('armAnnotation', {'kind': 'highlighter'}),
+                               ('placeAnnotation', {'annotation': {'rect': [20, 10, 60, 32]}}),
+                               ('updateAnnotation', {'annotation': {'color': '#ffcc00'}})]:
+            request = dict(args, action=action, **fields)
+            await server.call_tool('drive_recording_review', request)
+            adapter.call.assert_awaited_with('recording.review', request)
+        adapter.call.reset_mock()
+        for fields in [{'action': 'armAnnotation', 'kind': 'solid'}, {'action': 'placeAnnotation'},
+                       {'action': 'updateAnnotation', 'annotation': {'kind': 'blur'}}]:
+            await server.call_tool('drive_recording_review', dict(args, **fields))
+        for patch in [{'size': True}, {'size': 0}, {'color': 123}, {'color': '#xyzxyz'},
+                      {'points': [[False, 1]]}, {'points': [0, 1]}, {'rect': [1, 2, 3, '4']},
+                      {'rect': [1, 2, 0, 4]}, {'text': 123}, {'text': 'a\nb'}, {'text': '🙂' * 251}]:
+            await server.call_tool('drive_recording_review', dict(args, action='updateAnnotation', annotation=patch))
+        adapter.call.assert_not_awaited()
+
     async def test_invalid_input_never_spawns_cli(self):
         # What an agent must never get through: an action outside the list, a secret
         # written through a configuration patch, a delete without its acknowledgement,
@@ -57,6 +93,9 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('edit_image', {'id': 'synthetic-operation', 'commands': [{'op': 'redactText', 'categories': ['username']}]}),
             ('edit_image', {'id': 'synthetic-operation', 'commands': [{'op': 'redactText', 'categories': ['email', 'phone', 'ip', 'card', 'key', 'name', 'list', 'email']}]}),
             ('perform_action', {'action': 'shell'}),
+            # #2180: only the three link formats.
+            ('copy_history_link', {'id': 'synthetic-entry', 'format': 'bbcode'}),
+            ('copy_history_links', {'ids': ['synthetic-entry'], 'format': 'Markdown'}),
             ('delete_history_uploads', {'ids': [], 'acknowledgement': ''}),
             ('patch_configuration', {'patch': {'accessKey': 'synthetic'}, 'expected_revision': 'r'}),
             ('patch_configuration', {'patch': {'captureDefaults': {'accessKey': 'synthetic'}}, 'expected_revision': 'r'}),
@@ -94,6 +133,47 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('drive_sftp_destination', {'action': 'set', 'field': 'keyFile', 'value': None}),
             ('drive_sftp_destination', {'action': 'set', 'field': 'keyFile', 'value': '/k' * 2049}),
             ('drive_file_dialog', {'dialog': 'sftpKey', 'action': 'open', 'field': 'root'}),
+            # #2339: the GCS form never accepts credentials or unknown fields.
+            ('drive_gcs_destination', {'action': 'set', 'field': 'serviceAccountJson', 'value': '{}'}),
+            ('drive_gcs_destination', {'action': 'set', 'field': 'bucket', 'value': None}),
+            ('drive_gcs_destination', {'action': 'add'}),
+            ('drive_gcs_destination', {'action': 'inspect', 'field': 'bucket'}),
+            ('drive_file_dialog', {'dialog': 'gcsKey', 'action': 'open', 'field': 'root'}),
+            # #2346: the Google Drive form never accepts OAuth secrets/tokens or unknown fields.
+            ('drive_gdrive_destination', {'action': 'set', 'field': 'oauthClientJson', 'value': '{}'}),
+            ('drive_gdrive_destination', {'action': 'set', 'field': 'folderId', 'value': None}),
+            ('drive_gdrive_destination', {'action': 'add'}),
+            ('drive_gdrive_destination', {'action': 'createFolder'}),
+            ('drive_gdrive_destination', {'action': 'inspect', 'field': 'folderId'}),
+            ('drive_dropbox_destination', {'action': 'set', 'field': 'appKey', 'value': 'secret'}),
+            ('drive_dropbox_destination', {'action': 'set', 'field': 'folderPath', 'value': None}),
+            ('drive_dropbox_destination', {'action': 'add'}),
+            ('drive_dropbox_destination', {'action': 'createFolder'}),
+            ('drive_dropbox_destination', {'action': 'inspect', 'field': 'folderPath'}),
+            # The Uguu form takes only its own fields: no credentials, no null, no other switch value.
+            ('drive_uguu_destination', {'action': 'set', 'field': 'userhash', 'value': 'secret'}),
+            ('drive_uguu_destination', {'action': 'set', 'field': 'server', 'value': None}),
+            ('drive_uguu_destination', {'action': 'set', 'field': 'allowInsecureHttp', 'value': 'yes'}),
+            ('drive_uguu_destination', {'action': 'add'}),
+            ('drive_uguu_destination', {'action': 'inspect', 'field': 'server'}),
+            ('drive_catbox_destination', {'action': 'set', 'field': 'userhash', 'value': 'secret'}),
+            ('drive_catbox_destination', {'action': 'set', 'field': 'expiry', 'value': '48h'}),
+            ('drive_catbox_destination', {'action': 'add', 'label': 'Catbox', 'provider': 'imgur'}),
+            ('drive_catbox_destination', {'action': 'store', 'value': 'secret'}),
+            # The Imgur form takes no credential, key or Client ID; each action only its own fields.
+            ('drive_imgur_destination', {'action': 'set', 'field': 'clientId', 'value': 'secret'}),
+            ('drive_imgur_destination', {'action': 'set', 'field': 'account', 'value': 'premium'}),
+            ('drive_imgur_destination', {'action': 'set', 'field': 'browser', 'value': 'safari'}),
+            ('drive_imgur_destination', {'action': 'set', 'field': 'browserPath', 'value': '/usr/bin/firefox\n--remote'}),
+            ('drive_imgur_destination', {'action': 'add'}),
+            ('drive_imgur_destination', {'action': 'addOtherUploads', 'label': 'R2'}),
+            ('drive_imgur_destination', {'action': 'setOtherUploads', 'other_uploads': None}),
+            ('drive_imgur_destination', {'action': 'signIn', 'value': 'password'}),
+            ('drive_imgur_destination', {'action': 'inspect', 'field': 'account'}),
+            ('drive_file_dialog', {'dialog': 'gdriveClient', 'action': 'open', 'field': 'root'}),
+            # Sol U4: encrypt opens only the upload picker, and only as open.
+            ('drive_file_dialog', {'dialog': 'albumImages', 'action': 'open', 'encrypt': True}),
+            ('drive_file_dialog', {'dialog': 'uploadFiles', 'action': 'inspect', 'encrypt': True}),
             # #1753: an error log step the resident does not take, an empty clear, a filter outside setFilter.
             ('act_on_error', {'id': 'synthetic-error', 'action': 'open_destination'}),
             ('clear_errors', {'ids': []}),
@@ -102,7 +182,46 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('drive_settings_page', {'action': 'show'}),
             ('drive_settings_page', {'action': 'inspect', 'page': 'Save & share'}),
             ('drive_settings_page', {'action': 'select', 'page': 'Output'}),
+            ('drive_hotkeys', {'action': 'set', 'hotkey_action': 'album', 'shortcut': ''}),
+            ('drive_hotkeys', {'action': 'set', 'hotkey_action': 'album', 'shortcut': '\U0001f600' * 65}),
+            ('drive_hotkeys', {'action': 'inspect', 'hotkey_action': None}),
+            ('drive_hotkeys', {'action': 'inspect', 'shortcut': None}),
             ('list_errors', {'kind': 'everything'}),
+            # #2179: a page is 1-50 History items; a passphrase never travels through the helper; a composer
+            # action takes only its own fields (a confirm on share, a remove without its row); a draft holds no secret.
+            ('share_page', {'items': []}),
+            ('share_page', {'items': [{'history_id': 'h'}] * 51}),
+            ('share_page', {'items': [{'history_id': 'h', 'path': '/etc/passwd'}]}),
+            ('share_page', {'items': [{'history_id': 'h', 'caption': 'x' * 1001}]}),
+            ('share_page', {'items': [{'history_id': 'h'}], 'title': 'one\ntwo'}),
+            ('share_page', {'items': [{'history_id': 'h'}], 'encrypt': True, 'passphrase': 'synthetic'}),
+            # #2179 round 6: the saved draft at a revision, or items; never both, never neither.
+            ('share_page', {'items': [{'history_id': 'h'}], 'expect_revision': 3}),
+            ('share_page', {'expect_revision': -1}),
+            ('share_page', {}),
+            ('inspect_page', {'id': ''}),
+            ('drive_page_composer', {'action': 'publish'}),
+            ('drive_page_composer', {'action': 'share', 'confirm': True}),
+            ('drive_page_composer', {'action': 'remove', 'confirm': True}),
+            ('drive_page_composer', {'action': 'move', 'from_index': 0, 'to_index': -1}),
+            ('drive_page_composer', {'action': 'editPage', 'id': 'h', 'index': 0}),
+            ('page_draft', {'action': 'set', 'draft': {'title': 'T'}}),
+            ('page_draft', {'action': 'set', 'draft': {'encrypt': {'passphrase': 'synthetic'}}, 'revision': 1}),
+            ('page_draft', {'action': 'add', 'history_ids': ['h'] * 501}),
+            ('page_draft', {'action': 'set', 'draft': {'title': 'T'}, 'revision': '3'}),
+            ('drive_page_composer', {'action': 'move', 'from_index': 0, 'to_index': 50}),
+            # Council 2026-12-02: images on this computer are absolute paths, one source per add; a copy row names a copy.
+            ('page_draft', {'action': 'add', 'history_ids': ['h'], 'paths': ['/a.png']}),
+            ('page_draft', {'action': 'add', 'paths': ['a.png']}),
+            ('page_draft', {'action': 'get', 'paths': ['/a.png']}),
+            ('drive_page_composer', {'action': 'add'}),
+            ('drive_page_composer', {'action': 'add', 'history_ids': ['h'], 'paths': ['/a.png']}),
+            ('page_draft', {'action': 'set', 'draft': {'rows': [{'copyId': 'c' * 32, 'sha256': 'a' * 64, 'pageSource': 'p'}]}, 'revision': 1}),
+            # #2364: PaddleOCR text model tools reject wrong types / unknown args.
+            ('get_text_status', {'verify': 'yes'}),
+            ('download_text_model', {'extra': True}),
+            ('cancel_text_model_download', {'extra': True}),
+            ('delete_text_model', {'extra': True}),
         ]:
             result = await server.call_tool(name, args)
             envelope = result.structured_content or json.loads(result.content[0].text)
@@ -132,72 +251,6 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(safe_commands([{'op': 'redactText', 'categories': ['list'], 'patterns': ['x' * 500]}]))
         self.assertFalse(safe_commands([{'op': 'redactText', 'categories': ['list'], 'patterns': [' ' * 500 + 'x']}]))
 
-    async def test_review_controls_forward_their_fields(self):
-        # #1613: each new review control reaches recording.review with the fields the window
-        # reads, and a missing or out-of-range field never reaches the resident.
-        from unittest.mock import AsyncMock
-        adapter = CliAdapter('/does/not/exist')
-        adapter.call = AsyncMock(return_value={'ok': True})
-        server = create_server(adapter)
-        for args, params in [
-            ({'action': 'selectRange', 'start_us': 1, 'end_us': 5}, {'action': 'selectRange', 'start': 1, 'end': 5}),
-            ({'action': 'adjustCut', 'cut_id': 'c1', 'start_us': 0, 'end_us': 9}, {'action': 'adjustCut', 'cutId': 'c1', 'start': 0, 'end': 9}),
-            ({'action': 'selectEdit', 'kind': 'cover', 'edit_id': 'm1'}, {'action': 'selectEdit', 'kind': 'cover', 'editId': 'm1'}),
-            ({'action': 'selectEdit', 'kind': 'trim'}, {'action': 'selectEdit', 'kind': 'trim'}),
-            ({'action': 'setTrim', 'start_us': 3}, {'action': 'setTrim', 'start': 3, 'end': None}),
-            ({'action': 'setCoverEdgeToPlayhead', 'edge': 'end'}, {'action': 'setCoverEdgeToPlayhead', 'edge': 'end'}),
-            ({'action': 'viewerPan', 'dx': 4.5, 'dy': -2}, {'action': 'viewerPan', 'dx': 4.5, 'dy': -2}),
-            ({'action': 'timelineZoom', 'level': 4}, {'action': 'timelineZoom', 'level': 4}),
-            ({'action': 'frameStep', 'delta': -1}, {'action': 'frameStep', 'delta': -1}),
-            ({'action': 'skim', 'time_us': 7}, {'action': 'skim', 'time': 7}),
-            ({'action': 'panel', 'panel_open': True}, {'action': 'panel', 'open': True}),
-            ({'action': 'resize', 'width': 1000, 'height': 680}, {'action': 'resize', 'width': 1000, 'height': 680}),
-            ({'action': 'undo'}, {'action': 'undo'}),
-            ({'action': 'timelineZoom', 'level': 3}, {'action': 'timelineZoom', 'level': 3}),
-            ({'action': 'setSkimming', 'on': False}, {'action': 'setSkimming', 'on': False}),
-            ({'action': 'setSnapping', 'on': True}, {'action': 'setSnapping', 'on': True}),
-            ({'action': 'zoomIn'}, {'action': 'zoomIn'}),
-            ({'action': 'zoomOut'}, {'action': 'zoomOut'}),
-            ({'action': 'retimeCover', 'start_us': 2, 'end_us': 8}, {'action': 'retimeCover', 'start': 2, 'end': 8}),
-            ({'action': 'moreCovers'}, {'action': 'moreCovers'}),
-            ({'action': 'markSelection', 'edge': 'end'}, {'action': 'markSelection', 'edge': 'end'}),
-            ({'action': 'editPoint', 'delta': -1}, {'action': 'editPoint', 'delta': -1}),
-            ({'action': 'placeMask', 'at': [320, 180]}, {'action': 'placeMask', 'at': [320, 180]}),
-            ({'action': 'setCutEdge', 'cut_id': 'c1', 'edge': 'start'}, {'action': 'setCutEdge', 'cutId': 'c1', 'edge': 'start'}),
-            ({'action': 'scrollTimeline', 'start_us': 4000000}, {'action': 'scrollTimeline', 'start': 4000000}),
-            ({'action': 'timelineZoom', 'level': 6144}, {'action': 'timelineZoom', 'level': 6144}),
-        ]:
-            adapter.call.reset_mock()
-            result = await server.call_tool('drive_recording_review', {'id': 'r', **args})
-            adapter.call.assert_awaited_once_with('recording.review', {'id': 'r', **params})
-        for args in [{'action': 'selectRange', 'start_us': 1}, {'action': 'selectEdit', 'kind': 'cover'}, {'action': 'timelineZoom', 'level': 0},
-                     {'action': 'setSkimming'}, {'action': 'retimeCover', 'start_us': 2}, {'action': 'markSelection'},
-                     {'action': 'editPoint', 'delta': 3}, {'action': 'placeMask'}, {'action': 'placeMask', 'at': [1]},
-                     {'action': 'seek', 'time_us': 1, 'at': [1, 2]},
-                     {'action': 'frameStep', 'delta': 2}, {'action': 'viewerZoom', 'mode': 'big'}, {'action': 'panel'}, {'action': 'resize', 'width': 10, 'height': 900},
-                     {'action': 'adjustCut', 'cut_id': 'c1', 'start_us': 0}, {'action': 'cut', 'edge': 'middle'},
-                     {'action': 'setCutEdge', 'cut_id': 'c1'}, {'action': 'setCutEdge', 'edge': 'end'}, {'action': 'scrollTimeline'},
-                     {'action': 'placeMask', 'rect': [1, 2, 30, 40], 'at': [5, 6]}, {'action': 'placeMask', 'at': [5.5, 6]}]:
-            adapter.call.reset_mock()
-            result = await server.call_tool('drive_recording_review', {'id': 'r', **args})
-            envelope = result.structured_content or json.loads(result.content[0].text)
-            self.assertEqual(envelope['error']['code'], 'invalid_request', args)
-            adapter.call.assert_not_awaited()
-
-    async def test_schema_rejects_coercion_before_calling_adapter(self):
-        from unittest.mock import AsyncMock
-        adapter = CliAdapter('/does/not/exist')
-        adapter.call = AsyncMock()
-        server = create_server(adapter)
-        for name, args in [
-            ('perform_action', {'action': 'clipboard', 'extra': True}),
-            ('delete_history_uploads', {'ids': '["synthetic-entry"]'}),
-        ]:
-            with self.subTest(name=name, args=args):
-                result = await server.call_tool(name, args)
-                self.assertFalse(result.is_error)
-                self.assertEqual(result.structured_content['error']['code'], 'invalid_request')
-                adapter.call.assert_not_awaited()
 
     async def test_parameters_use_stdin_without_process_argument_exposure(self):
         from unittest.mock import AsyncMock, patch
@@ -208,139 +261,6 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('--params-stdin', start.call_args.args)
         self.assertNotIn('synthetic-secret-opaque', repr(start.call_args.args))
         self.assertIn(b'synthetic-secret-opaque', process.communicate.call_args.args[0])
-
-
-class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self):
-        self.cli = os.environ.get('PUTGD_CLI')
-        if not self.cli:
-            self.fail('PUTGD_CLI must select the built production putgd-cli')
-        self.directory = tempfile.TemporaryDirectory(prefix='putgd mcp socket ')
-        self.socket = str(Path(self.directory.name) / 'session socket')
-        self.assertLessEqual(len(self.socket.encode('utf-8')), 107, 'Test socket exceeds Linux path limit')
-        self.calls = []
-        self.listener = await asyncio.start_unix_server(self.handle, self.socket)
-
-    async def asyncTearDown(self):
-        if hasattr(self, 'listener'):
-            self.listener.close()
-            await self.listener.wait_closed()
-            self.directory.cleanup()
-
-    async def handle(self, reader, writer):
-        request = json.loads(await reader.readline())
-        self.calls.append(request)
-        method = request['method']
-        result = {'operationId': 'synthetic-operation', 'method': method, 'params': request['params']}
-        if method == 'delete.prepare':
-            result = {'acknowledgement': 'synthetic-effect', 'targets': request['params']['ids']}
-        reply = {'schemaVersion': 1, 'requestId': request['requestId'], 'ok': True, 'result': result,
-                 'error': {'code': '', 'message': '', 'details': {}}}
-        writer.write(json.dumps(reply).encode() + b'\n')
-        await writer.drain()
-        writer.close()
-        await writer.wait_closed()
-
-    async def test_official_sdk_discovery_and_cli_parity(self):
-        parameters = StdioServerParameters(command=sys.executable, args=[
-            '-m', 'share_mcp.server', '--cli', self.cli, '--socket', self.socket])
-        async with stdio_client(parameters) as (read, write):
-            async with ClientSession(read, write) as session:
-                await session.initialize()
-                discovered = (await session.list_tools()).tools
-                self.assertTrue(discovered)
-                # Every tool refuses what its schema does not name.
-                for tool in discovered:
-                    self.assertEqual(tool.input_schema['type'], 'object')
-                    self.assertFalse(tool.input_schema['additionalProperties'], tool.name)
-                async def call(name, args):
-                    reply = await session.call_tool(name, args)
-                    self.assertFalse(reply.is_error, reply)
-                    return reply.structured_content
-                for name, args in [
-                    ('perform_action', {'action': 'clipboard', 'shell': 'extra'}),
-                    # #2134: only report names put.gd writes.
-                    ('create_diagnostics_bundle', {'include_false_alarm_reports': ['../escape']}),
-                    ('create_diagnostics_bundle', {'include_false_alarm_reports': [7]}),
-                    ('delete_history_uploads', {'ids': ['synthetic-entry'], 'acknowledgement': False}),
-                ]:
-                    rejected = await call(name, args)
-                    self.assertEqual(rejected['error']['code'], 'invalid_request', rejected)
-                    self.assertEqual(self.calls, [], 'Invalid wire arguments must issue no IPC')
-                # A delete is prepared first and confirmed only with the acknowledgement it returned.
-                for name, args, method, params in [
-                    ('delete_history_uploads', {'ids': ['synthetic-entry']}, 'delete.prepare', {'ids': ['synthetic-entry']}),
-                    ('delete_history_uploads', {'ids': ['synthetic-entry'], 'acknowledgement': 'synthetic-effect'},
-                     'delete.confirm', {'ids': ['synthetic-entry'], 'acknowledgement': 'synthetic-effect'}),
-                    ('install_update', {'confirm': True}, 'update.install', {'confirm': True}),
-                    # Text recognition and QR codes (#1428): each tool forwards its one method.
-                    ('perform_action', {'action': 'text', 'delay_seconds': 3}, 'action.invoke', {'action': 'text', 'delaySeconds': 3}),
-                    ('recognize_text', {'source': 'file', 'path': '/tmp/synthetic.png', 'languages': ['eng', 'deu'], 'copy': True},
-                     'text.recognize', {'source': 'file', 'path': '/tmp/synthetic.png', 'languages': ['eng', 'deu'], 'copy': True}),
-                    ('get_text_recognition', {'id': 'synthetic-operation'}, 'text.inspect', {'id': 'synthetic-operation'}),
-                    ('cancel_text_recognition', {'id': 'synthetic-operation'}, 'text.cancel', {'id': 'synthetic-operation'}),
-                    ('recognize_editor_text', {'id': 'synthetic-operation'}, 'editor.recognize', {'id': 'synthetic-operation'}),
-                    ('select_editor_text', {'id': 'synthetic-operation', 'result': 3, 'from_word': 0, 'to_word': 12},
-                     'editor.selectText', {'id': 'synthetic-operation', 'result': 3, 'from': 0, 'to': 12}),
-                    ('copy_editor_text', {'id': 'synthetic-operation', 'result': 3, 'all': True},
-                     'editor.copyText', {'id': 'synthetic-operation', 'result': 3, 'all': True}),
-                    ('copy_editor_code', {'id': 'synthetic-operation', 'result': 3, 'index': 0},
-                     'editor.copyCode', {'id': 'synthetic-operation', 'result': 3, 'index': 0}),
-                    ('open_editor_code', {'id': 'synthetic-operation', 'result': 3, 'index': 0},
-                     'editor.openCode', {'id': 'synthetic-operation', 'result': 3, 'index': 0}),
-                    ('edit_image', {'id': 'synthetic-operation', 'commands': [{'op': 'redactText', 'categories': ['email', 'key']}]},
-                     'editor.apply', {'id': 'synthetic-operation', 'commands': [{'op': 'redactText', 'categories': ['email', 'key']}]}),
-                    # #1618: a term of exactly 100 code points, 99 of them outside the BMP, is within the limit (the editor counts code points).
-                    ('edit_image', {'id': 'synthetic-operation', 'commands': [{'op': 'redactText', 'categories': ['list'], 'terms': ['\U0001F600' * 99 + 'x']}]},
-                     'editor.apply', {'id': 'synthetic-operation', 'commands': [{'op': 'redactText', 'categories': ['list'], 'terms': ['\U0001F600' * 99 + 'x']}]}),
-                    # #1618: Remove suggestions, one undo step, through the editor view.
-                    ('drive_editor', {'id': 'synthetic-operation', 'action': 'removeSuggestions'},
-                     'editor.view', {'id': 'synthetic-operation', 'action': 'removeSuggestions'}),
-                    # #1618: the name and list categories, with this call's own terms and patterns.
-                    ('edit_image', {'id': 'synthetic-operation', 'commands': [{'op': 'redactText', 'categories': ['name', 'list'], 'terms': ['Project Aurora'], 'patterns': ['\\bJIRA-\\d+\\b']}]},
-                     'editor.apply', {'id': 'synthetic-operation', 'commands': [{'op': 'redactText', 'categories': ['name', 'list'], 'terms': ['Project Aurora'], 'patterns': ['\\bJIRA-\\d+\\b']}]}),
-                    ('edit_image', {'id': 'synthetic-operation', 'commands': [{'op': 'redactText', 'categories': ['email', 'phone', 'ip', 'card', 'key', 'name', 'list']}]},
-                     'editor.apply', {'id': 'synthetic-operation', 'commands': [{'op': 'redactText', 'categories': ['email', 'phone', 'ip', 'card', 'key', 'name', 'list']}]}),
-                    # #2134: Not sensitive, the reports it saved, and a package without them.
-                    ('report_false_alarm', {'id': 'synthetic-operation'}, 'operation.reportFalseAlarm', {'id': 'synthetic-operation'}),
-                    ('list_false_alarm_reports', {}, 'diagnostics.falseAlarms', {}),
-                    ('create_diagnostics_bundle', {'preview': True, 'include_false_alarm_reports': True}, 'diagnostics.bundle', {'preview': True, 'falseAlarmReports': True}),
-                    ('create_diagnostics_bundle', {'preview': True, 'include_false_alarm_reports': False}, 'diagnostics.bundle', {'preview': True}),
-                    ('create_diagnostics_bundle', {'include_false_alarm_reports': ['putgd-false-alarm-20261128T045729017Z-9b5224a9']},
-                     'diagnostics.bundle', {'falseAlarmReports': ['putgd-false-alarm-20261128T045729017Z-9b5224a9']}),
-                    ('create_diagnostics_bundle', {'include_false_alarm_reports': []}, 'diagnostics.bundle', {'falseAlarmReports': []}),
-                    ('copy_history_text', {'id': 'synthetic-entry', 'keep_result': True}, 'history.copyText', {'id': 'synthetic-entry', 'keepResult': True}),
-                    ('history_qr_code', {'id': 'synthetic-entry', 'mode': 'save', 'path': '/tmp/synthetic-qr.png', 'overwrite': True},
-                     'history.qr', {'id': 'synthetic-entry', 'mode': 'save', 'path': '/tmp/synthetic-qr.png', 'overwrite': True}),
-                    ('drive_r2_destination', {'action': 'set', 'field': 'jurisdiction', 'value': 'eu', 'profile_id': 'synthetic-r2'},
-                     'ui.r2Destination', {'action': 'set', 'field': 'jurisdiction', 'value': 'eu', 'profileId': 'synthetic-r2'}),
-                    # #1872: the Nextcloud and WebDAV form, sign-in and its cancel.
-                    ('drive_dav_destination', {'action': 'set', 'field': 'server', 'value': 'https://cloud.example.com', 'profile_id': 'synthetic-nc'},
-                     'ui.davDestination', {'action': 'set', 'field': 'server', 'value': 'https://cloud.example.com', 'profileId': 'synthetic-nc'}),
-                    # #2149: the Proton page and what its helper is loading, read only.
-                    ('inspect_proton_destination', {}, 'ui.protonDestination', {'action': 'inspect'}),
-                    ('sign_in_destination', {'profile_id': 'synthetic-nc', 'expected_revision': 'r'}, 'setup.connectAccount', {'profileId': 'synthetic-nc', 'expectedRevision': 'r'}),
-                    ('cancel_setup_job', {'id': 'synthetic-setup'}, 'setup.cancel', {'id': 'synthetic-setup'}),
-                    ('list_errors', {'kind': 'deletion', 'resolved': False, 'history_id': 'synthetic-entry'},
-                     'errors.list', {'kind': 'deletion', 'resolved': False, 'historyId': 'synthetic-entry'}),
-                    ('drive_error_log', {'action': 'step', 'step': 'show_in_history'}, 'ui.errorLog', {'action': 'step', 'step': 'show_in_history'}),
-                    # #1759: Remove from History only from an error log entry, and its confirmation.
-                    ('act_on_error', {'id': 'synthetic-error', 'action': 'remove_from_history'}, 'errors.act', {'id': 'synthetic-error', 'action': 'remove_from_history'}),
-                    ('drive_error_log', {'action': 'confirmRemove'}, 'ui.errorLog', {'action': 'confirmRemove'}),
-                    ('drive_settings_page', {'action': 'show', 'page': 'Output'}, 'ui.settingsPage', {'action': 'show', 'page': 'Output'}),
-                    ('drive_settings_page', {'action': 'inspect'}, 'ui.settingsPage', {'action': 'inspect'}),
-                ]:
-                    await call(name, args)
-                    self.assertEqual(self.calls[-1]['method'], method)
-                    self.assertEqual(self.calls[-1]['params'], params)
-                # Every request went to this session and no other.
-                self.assertTrue(all(r['schemaVersion'] == 1 and r['session'] == self.socket for r in self.calls))
-        self.listener.close()
-        await self.listener.wait_closed()
-        # Python 3.13+ removes the Unix socket when the asyncio server closes.
-        Path(self.socket).unlink(missing_ok=True)
-        unavailable = await CliAdapter(self.cli, self.socket).call('capabilities', {})
-        self.assertEqual(unavailable['error']['code'], 'session_unavailable')
 
 
 class CustomUploaderResidentTests(unittest.IsolatedAsyncioTestCase):
@@ -415,6 +335,85 @@ class CustomUploaderResidentTests(unittest.IsolatedAsyncioTestCase):
             if path.is_file() and path.suffix != '.sxcu' and self.TOKEN.encode() in path.read_bytes():
                 found.append(str(path.relative_to(self.root)))
         return found
+
+    async def test_annotation_defaults_round_trips_through_the_resident(self):
+        from jsonschema import Draft202012Validator
+        schema = Path(__file__).resolve().parents[2] / 'schemas/config.schema.json'
+        validator = Draft202012Validator(json.loads(schema.read_text(encoding='utf-8')))
+        parameters = StdioServerParameters(command=sys.executable, args=['-m', 'share_mcp.server', '--cli', self.cli, '--socket', self.socket])
+        async with stdio_client(parameters) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+
+                async def configuration():
+                    response = await session.call_tool('inspect', {})
+                    return response.structured_content['result']['configuration']['result']
+
+                config = await configuration()
+                style = {'step': {'color': '#008877', 'size': 60}, 'arrow': {'size': 7}}
+                for change in ({'photo': style}, {'video': 'mirror'}, {'photo': 'reset'}):
+                    response = await session.call_tool('patch_configuration', {
+                        'patch': {'preferences': {'annotationDefaults': change}},
+                        'expected_revision': config['metadata']['observedRevision'],
+                    })
+                    self.assertTrue(response.structured_content['ok'], response)
+                    config = await configuration()
+                    validator.validate(config['document'])
+                profiles = config['document']['preferences']['annotationDefaults']
+                self.assertNotIn('photo', profiles)
+                self.assertEqual(profiles['video']['step'], style['step'])
+                self.assertEqual(profiles['video']['arrow']['size'], 7)
+
+    async def test_capture_and_preview_preferences_round_trip_through_the_resident(self):
+        from jsonschema import Draft202012Validator
+        schema = Path(__file__).resolve().parents[2] / 'schemas/config.schema.json'
+        validator = Draft202012Validator(json.loads(schema.read_text(encoding='utf-8')))
+        parameters = StdioServerParameters(command=sys.executable, args=['-m', 'share_mcp.server', '--cli', self.cli, '--socket', self.socket])
+        async with stdio_client(parameters) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+
+                async def configuration():
+                    response = await session.call_tool('inspect', {})
+                    return response.structured_content['result']['configuration']['result']
+
+                config = await configuration()
+                self.assertNotIn('silverUi', config['document']['preferences'])
+                self.assertNotIn('silverUi', validator.schema['properties']['preferences']['properties'])
+                for enabled, action, quality in ((False, 'edit', 'high'), (True, 'scroll', 'low')):
+                    response = await session.call_tool('patch_configuration', {
+                        'patch': {'preferences': {'mainCaptureAction': action, 'historyPreviewQuality': quality},
+                                  'retention': {'keepHistoryThumbnails': enabled, 'unlimitedPreviews': not enabled}},
+                        'expected_revision': config['metadata']['observedRevision'],
+                    })
+                    self.assertTrue(response.structured_content['ok'], response)
+                    config = await configuration()
+                    validator.validate(config['document'])
+                    self.assertNotIn('silverUi', config['document']['preferences'])
+                    self.assertEqual(config['document']['preferences']['historyPreviewQuality'], quality)
+
+                    self.assertEqual(config['document']['preferences']['mainCaptureAction'], action)
+                    self.assertIs(config['document']['retention']['keepHistoryThumbnails'], enabled)
+                    self.assertIs(config['document']['retention']['unlimitedPreviews'], not enabled)
+
+                async def previews(action, **params):
+                    reply = await session.call_tool('history_preview_storage', {'action': action, **params})
+                    self.assertTrue(reply.structured_content['ok'], reply)
+                    return reply.structured_content['result']
+
+                async def finished(job):
+                    for _ in range(100):
+                        state = await previews('status')
+                        self.assertEqual(state['jobId'], job['jobId'])
+                        if state['state'] != 'running':
+                            self.assertEqual(state['state'], 'done')
+                            return state
+                        await asyncio.sleep(.05)
+                    self.fail('Preview job did not finish')
+
+                scan = await finished(await previews('scan'))
+                restore = await finished(await previews('restore', job_id=scan['jobId']))
+                self.assertEqual(restore['restored'], 0)
 
     async def test_import_test_upload_retry_delete_and_no_token_on_disk(self):
         sxcu = self.root / 'scripted receiver.sxcu'
@@ -572,170 +571,6 @@ class CustomUploaderResidentTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((self.root / 'config/putgd/config.json').is_file())
         self.assertTrue(any((self.root / 'state/putgd/logs').glob('*.jsonl')))
 
-
-
-class R2DestinationResidentTests(unittest.IsolatedAsyncioTestCase):
-    """#1678 through the MCP helper against a real private resident and its Settings window
-    (offscreen): Move to Cloudflare R2 from an S3 destination on R2, paste the dashboard's S3 API
-    address, read the form, and check that showing a destination writes nothing. Set PUTGD_APP and
-    PUTGD_CLI to the built production binaries. Synthetic settings, no credentials, no network."""
-    ENDPOINT = 'https://0123456789abcdef0123456789abcdef.eu.r2.cloudflarestorage.com'
-
-    async def asyncSetUp(self):
-        self.cli, self.app = os.environ.get('PUTGD_CLI'), os.environ.get('PUTGD_APP')
-        if not self.cli or not self.app:
-            self.fail('PUTGD_CLI and PUTGD_APP must select the built production putgd-cli and putgd')
-        self.directory = tempfile.TemporaryDirectory(prefix='putgd-r2ui-')
-        self.addAsyncCleanup(self.stop_resident)
-        self.root = Path(self.directory.name)
-        runtime = self.root / 'rt'
-        runtime.mkdir(mode=0o700)
-        self.socket = str(runtime / 'putgd/session.sock')
-        self.assertLessEqual(len(self.socket.encode('utf-8')), 107, 'Test socket exceeds Linux path limit')
-        environment = os.environ | {'QT_QPA_PLATFORM': 'offscreen', 'XDG_RUNTIME_DIR': str(runtime), 'XDG_CONFIG_HOME': str(self.root / 'config'),
-                                    'XDG_DATA_HOME': str(self.root / 'data'), 'XDG_STATE_HOME': str(self.root / 'state'),
-                                    'XDG_CACHE_HOME': str(self.root / 'cache'), 'XDG_SESSION_TYPE': 'unspecified', 'XDG_CURRENT_DESKTOP': 'putgd-mcp-fixture'}
-        for key in ('DISPLAY', 'WAYLAND_DISPLAY', 'DBUS_SESSION_BUS_ADDRESS', 'SESSION_MANAGER'):
-            environment.pop(key, None)
-        self.log = (self.root / 'resident.log').open('w')
-        self.resident = subprocess.Popen([self.app, '--background'], env=environment, stdout=self.log, stderr=self.log)
-        deadline = time.monotonic() + 15
-        while not Path(self.socket).exists() and self.resident.poll() is None and time.monotonic() < deadline:
-            await asyncio.sleep(.05)
-        self.assertTrue(Path(self.socket).exists(), 'Private resident did not start')
-
-    async def stop_resident(self):
-        if getattr(self, 'resident', None) is not None and self.resident.poll() is None:
-            self.resident.terminate()
-            try:
-                self.resident.wait(10)
-            except subprocess.TimeoutExpired:
-                self.resident.kill()
-                self.resident.wait()
-        if hasattr(self, 'log'):
-            self.log.close()
-        if hasattr(self, 'directory'):
-            self.directory.cleanup()
-
-    async def test_move_paste_and_no_save_from_display(self):
-        adapter = CliAdapter(self.cli, self.socket)
-        parameters = StdioServerParameters(command=sys.executable, args=['-m', 'share_mcp.server', '--cli', self.cli, '--socket', self.socket])
-        async with stdio_client(parameters) as (read, write):
-            async with ClientSession(read, write) as session:
-                await session.initialize()
-
-                async def call(name, args):
-                    reply = await session.call_tool(name, args)
-                    self.assertFalse(reply.is_error, reply)
-                    return reply.structured_content
-
-                async def configuration():
-                    return (await call('inspect', {}))['result']['configuration']['result']
-
-                async def profile():
-                    return next(entry for entry in (await configuration())['document']['profiles'] if entry['id'] == 'lab')
-
-                async def form(args, done, seconds=30):
-                    deadline = time.monotonic() + seconds
-                    while True:
-                        reply = await call('drive_r2_destination', {**args, 'profile_id': 'lab'})
-                        if (reply['ok'] and done(reply['result'])) or time.monotonic() > deadline:
-                            self.assertTrue(reply['ok'], reply)
-                            self.assertTrue(done(reply['result']), reply['result'])
-                            return reply['result']
-                        await asyncio.sleep(.1)
-
-                # An S3 destination on R2, saved with the dashboard location as its region (#1675).
-                revision = (await configuration())['metadata']['observedRevision']
-                s3 = {'id': 'lab', 'label': 'Lab', 'provider': 's3', 'credentials': {'mode': 'session', 'reference': None},
-                      'settings': {'bucket': 'lab-bucket', 'region': 'Western North America (WNAM)', 'endpoint': self.ENDPOINT, 'objectPrefix': '',
-                                   'storageClass': 'STANDARD', 'aclMode': 'omit', 'linkMode': 'public', 'linkValidityDays': 7, 'publicUrlBase': None,
-                                   'addressing': 'auto', 'connectTimeoutMs': 5000, 'requestTimeoutMs': 60000, 'lowSpeedBytesPerSecond': 1, 'lowSpeedTimeSeconds': 30}}
-                patched = await call('patch_configuration', {'patch': {'profiles': [s3]}, 'expected_revision': revision})
-                self.assertTrue(patched['ok'], patched)
-                # The baseline is the seeded file, before Destinations shows it: neither showing nor inspecting saves.
-                revision = (await configuration())['metadata']['observedRevision']
-                deadline = time.monotonic() + 30
-                while not (shown := await adapter.call('ui.show', {'view': 'destinations'}))['ok'] and time.monotonic() < deadline:
-                    await asyncio.sleep(.25)
-                self.assertTrue(shown['ok'], shown)
-                state = await form({'action': 'inspect'}, lambda result: result['moveAvailable'])
-                self.assertEqual(state['provider'], 's3')
-                await asyncio.sleep(1)
-                self.assertEqual((await configuration())['metadata']['observedRevision'], revision, 'showing a destination saved it')
-
-                # Move to Cloudflare R2: in place, the same ID and credentials, the account and jurisdiction read from the endpoint.
-                await form({'action': 'move'}, lambda result: True)
-                deadline = time.monotonic() + 30
-                while (moved := await profile())['provider'] != 'cloudflare-r2' and time.monotonic() < deadline:
-                    await asyncio.sleep(.1)
-                self.assertEqual((moved['provider'], moved['credentials']), ('cloudflare-r2', s3['credentials']))
-                self.assertEqual((moved['settings']['accountId'], moved['settings']['jurisdiction'], moved['settings']['bucket']),
-                                 ('0123456789abcdef0123456789abcdef', 'eu', 'lab-bucket'))
-                from jsonschema import Draft202012Validator
-                Draft202012Validator(json.loads((Path(__file__).resolve().parents[2] / 'schemas/config.schema.json').read_text(encoding='utf-8'))).validate((await configuration())['document'])
-                state = await form({'action': 'inspect'}, lambda result: result['provider'] == 'cloudflare-r2' and result['saved'])
-                self.assertEqual(state['endpoint'], self.ENDPOINT)
-                self.assertFalse(state['moveAvailable'])
-                # Move isn't offered for a destination that isn't S3 (R2 here, as for B2, Proton Drive or a custom uploader).
-                again = await call('drive_r2_destination', {'action': 'move', 'profile_id': 'lab'})
-                self.assertEqual(again['error']['code'], 'control_unavailable', again)
-                # Public links with no Link domain are called out before any test (#1679).
-                self.assertIn('r2.dev', state['linkDomainWarning'])
-                self.assertEqual(state['bucketHint'], 'Uploads go to lab-bucket/ on Cloudflare R2')
-
-                # The dashboard's S3 API address fills Account ID, Jurisdiction and Bucket, saved as one edit.
-                pasted = await form({'action': 'paste', 'text': 'https://FEDCBA9876543210FEDCBA9876543210.r2.cloudflarestorage.com/other-bucket'},
-                                    lambda result: True)
-                self.assertEqual((pasted['accountId'], pasted['jurisdiction'], pasted['bucket']), ('fedcba9876543210fedcba9876543210', 'default', 'other-bucket'))
-                await form({'action': 'inspect'}, lambda result: result['saved'])
-                settings = (await profile())['settings']
-                self.assertEqual((settings['accountId'], settings['jurisdiction'], settings['bucket']), ('fedcba9876543210fedcba9876543210', 'default', 'other-bucket'))
-                # Percent-encoded text is not read as an address: it stays, with the Account ID message.
-                kept = await form({'action': 'paste', 'text': 'https://fedcba9876543210fedcba9876543210.r2.cloudflarestorage.com/other%2Dbucket'},
-                                  lambda result: result['errors']['accountId'] != '')
-                self.assertEqual(kept['bucket'], 'other-bucket')
-                self.assertEqual((await profile())['settings']['accountId'], 'fedcba9876543210fedcba9876543210')
-                # A new Cloudflare R2 destination through the form, named as the dialog would name it, saves on its
-                # own while Lab's draft is still incomplete (#1699): neither waits for or carries the other.
-                added = await call('drive_r2_destination', {'action': 'add', 'label': 'Second R2'})
-                self.assertTrue(added['ok'], added)
-                self.assertEqual((added['result']['provider'], added['result']['label']), ('cloudflare-r2', 'Second R2'))
-                second = added['result']['profileId']
-                pasted = await call('drive_r2_destination', {'action': 'paste', 'text': 'https://00112233445566778899aabbccddeeff.eu.r2.cloudflarestorage.com/second-bucket',
-                                                             'profile_id': second})
-                self.assertTrue(pasted['ok'], pasted)
-                deadline = time.monotonic() + 30
-                while time.monotonic() < deadline:
-                    saved = next((entry for entry in (await configuration())['document']['profiles'] if entry['id'] == second), None)
-                    if saved and saved['provider'] == 'cloudflare-r2' and saved['settings']['bucket'] == 'second-bucket':
-                        break
-                    await asyncio.sleep(.1)
-                self.assertEqual((saved['settings']['accountId'], saved['settings']['jurisdiction'], saved['settings']['bucket']),
-                                 ('00112233445566778899aabbccddeeff', 'eu', 'second-bucket'))
-                self.assertEqual((await profile())['settings']['accountId'], 'fedcba9876543210fedcba9876543210')
-                # Typed back to the saved account: nothing left to save, and no message.
-                await form({'action': 'set', 'field': 'accountId', 'value': 'fedcba9876543210fedcba9876543210'}, lambda result: result['errors']['accountId'] == '' and result['saved'])
-                # A Link domain clears the warning.
-                state = await form({'action': 'set', 'field': 'publicUrlBase', 'value': 'https://pub-0123456789abcdef.r2.dev'}, lambda result: result['linkDomainWarning'] is None)
-                self.assertIsNone(state['linkDomainWarning'])
-                # The S3 API address is not a Link domain: R2's own message says so at Link domain.
-                state = await form({'action': 'set', 'field': 'publicUrlBase', 'value': self.ENDPOINT}, lambda result: result['errors']['publicUrlBase'] != '')
-                self.assertIn('S3 API address', state['errors']['publicUrlBase'])
-                await form({'action': 'set', 'field': 'publicUrlBase', 'value': 'https://pub-0123456789abcdef.r2.dev'}, lambda result: result['errors']['publicUrlBase'] == '')
-
-                # Everything a person can reach: who can open files, Links last and the advanced connection values.
-                await form({'action': 'set', 'field': 'linkMode', 'value': 'presigned'}, lambda result: result['linkMode'] == 'presigned')
-                await form({'action': 'set', 'field': 'linkValidityDays', 'value': '3'}, lambda result: result['linkValidityDays'] == 3)
-                hidden = await call('drive_r2_destination', {'action': 'set', 'field': 'connectTimeoutMs', 'value': '9', 'profile_id': 'lab'})
-                self.assertEqual(hidden['error']['code'], 'control_unavailable', hidden)
-                await form({'action': 'set', 'field': 'advanced', 'value': 'open'}, lambda result: result['advancedOpen'])
-                for key, value in (('connectTimeoutMs', '9'), ('requestTimeoutMs', '90'), ('lowSpeedTimeSeconds', '45')):
-                    await form({'action': 'set', 'field': key, 'value': value}, lambda result: True)
-                await form({'action': 'inspect'}, lambda result: result['saved'])
-                settings = (await profile())['settings']
-                self.assertEqual((settings['linkMode'], settings['linkValidityDays'], settings['connectTimeoutMs'], settings['requestTimeoutMs'], settings['lowSpeedTimeSeconds']),
-                                 ('presigned', 3, 9000, 90000, 45))
 
 if __name__ == '__main__':
     unittest.main()

@@ -24,7 +24,11 @@ public:
  explicit BudgieShortcuts(QObject* parent=nullptr);
  ~BudgieShortcuts() override;
  void bind(const QHash<QString,QString>&);
+ void rebind();
+ void restoreShortcut(const QString& action,std::function<void(Error)> reply={});
+ void clearShortcut(const QString& action,std::function<void(Error)> reply={});
  void setRecording(bool,std::function<void(Error)>);
+ QString lastActivationToken()const{return backend_?backend_->lastActivationToken():QString{};}
  // {"backend","service","available"?,"error"?,"bindings":{...}}; "available" is omitted while the
  // backend is still being chosen.
  QJsonObject capabilities()const;

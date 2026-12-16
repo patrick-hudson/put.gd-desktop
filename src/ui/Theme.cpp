@@ -5,8 +5,8 @@
 
 namespace putgd::Theme {
 namespace {
-// put.gd's visual language (2026-10-26): warm charcoal surfaces, neutral primary
-// actions and a restrained amber accent, with a parallel warm off-white light
+// Silver uses charcoal surfaces, neutral primary actions and an amber accent,
+// with a parallel off-white light
 // palette (not an inversion). Active and locked text meet WCAG AA (4.5:1) on bg,
 // surface, surfaceRaised and selected; inactive text meets 3:1. Accent and icons
 // meet 3:1 on them. Control outlines and the icons' secondary tone meet 3:1 on
@@ -15,26 +15,26 @@ namespace {
 // pair, held to the same rules on the selected fill; test_theme checks both
 // schemes.
 const Palette dark{
- QColor(0x121212),QColor(0x191919),QColor(0x202020),QColor(0x2A2A2A),QColor(0x333230),QColor(255,255,255,18),QColor(0x737373),
- QColor(0xF0F0EC),QColor(0xC4C4BF),QColor(0xAAAAA6),QColor(0x7B7B77),
- QColor(0xE8B66D),QColor(0xF0C887),QColor(0x24201A),QColor(0xE8C591),
- QColor(0x91BCA2),QColor(0xE8B66D),QColor(0xE59B93),QColor(0xEFB4AE),QColor(0x29372E),QColor(0x332C22),QColor(0x3D2A29),
+ QColor(0x101012),QColor(0x18181B),QColor(0x202023),QColor(0x2A2A2E),QColor(0x343438),QColor(255,255,255,18),QColor(0x737373),
+ QColor(0xF5F5F5),QColor(0xC6C6CB),QColor(0xAAAAB2),QColor(0x7B7B77),
+ QColor(0xE5BF78),QColor(0xF0C887),QColor(0x24201A),QColor(0xF5F5F5),
+ QColor(0x93C59B),QColor(0xE8B66D),QColor(0xE59B93),QColor(0xEFB4AE),QColor(0x29372E),QColor(0x332C22),QColor(0x3D2A29),
  QColor(0xD6D6D2),QColor(0x777773),
  QColor(0x7C7C78),
  QColor(0xF0F0EC),QColor(0x848480),
- QColor(0x2E2E2C),QColor(0x7C7C78),QColor(0xF0524F),
- QColor(0xDEDED8),QColor(0xF0F0EC),
+ QColor(0x2A2A2E),QColor(0x737373),QColor(0xF0524F),
+ QColor(0xEAEAEC),QColor(0xF0F0EC),
 };
 const Palette light{
- QColor(0xEDEDEA),QColor(0xFFFFFF),QColor(0xF5F5F2),QColor(0xFFFFFF),QColor(0xECEBE6),QColor(0,0,0,20),QColor(0x8E8E87),
- QColor(0x292926),QColor(0x484844),QColor(0x62625B),QColor(0x878780),
- QColor(0x8F5B20),QColor(0x774816),QColor(0xFFFFFF),QColor(0x80521D),
- QColor(0x386A4B),QColor(0x8F5B20),QColor(0xA44139),QColor(0x8F322B),QColor(0xDFEDE3),QColor(0xEEE5D8),QColor(0xF4E0DE),
+ QColor(0xE5E5E8),QColor(0xF6F6F7),QColor(0xFDFDFD),QColor(0xEEEEEF),QColor(0xE8E8EB),QColor(0,0,0,20),QColor(0x81818A),
+ QColor(0x202024),QColor(0x44444B),QColor(0x606068),QColor(0x878780),
+ QColor(0x855911),QColor(0x774816),QColor(0xFFFFFF),QColor(0x202024),
+ QColor(0x346644),QColor(0x8F5B20),QColor(0xA44139),QColor(0x8F322B),QColor(0xDFEDE3),QColor(0xEEE5D8),QColor(0xF4E0DE),
  QColor(0x383834),QColor(0x86867E),
  QColor(0x82827B),
  QColor(0x292926),QColor(0x787874),
- QColor(0xF0EFEA),QColor(0x82827B),QColor(0xC8302B),
- QColor(0x292926),QColor(0x3A3A37),
+ QColor(0xEEEEEF),QColor(0x81818A),QColor(0xC8302B),
+ QColor(0x202024),QColor(0x3A3A37),
 };
 struct Token {const char* name;QColor Palette::* member;};
 constexpr Token table[]{
@@ -56,13 +56,15 @@ std::atomic<Scheme> active{Scheme::Dark};
 double channel(double c){return c<=0.03928?c/12.92:std::pow((c+0.055)/1.055,2.4);}
 double luminance(const QColor& c){return 0.2126*channel(c.redF())+0.7152*channel(c.greenF())+0.0722*channel(c.blueF());}
 }
-const Palette& palette(Scheme scheme){return scheme==Scheme::Light?light:dark;}
+const Palette& palette(Scheme scheme){
+ return scheme==Scheme::Light?light:dark;
+}
 const Palette& current(){return palette(active.load());}
 Scheme scheme(){return active.load();}
-QColor preferencePage(){return scheme()==Scheme::Light?QColor(0xF5F5F2):current().bg;}
-QColor preferenceCard(){return scheme()==Scheme::Light?QColor(0xFFFFFF):current().surface;}
-QColor preferenceBorder(){return scheme()==Scheme::Light?QColor(0xE2E1DB):current().border;}
-QColor preferenceSeparator(){return scheme()==Scheme::Light?QColor(0xECEBE6):current().border;}
+QColor preferencePage(){return current().bg;}
+QColor preferenceCard(){return current().surface;}
+QColor preferenceBorder(){return current().border;}
+QColor preferenceSeparator(){return current().border;}
 QString name(Scheme scheme){return scheme==Scheme::Light?QStringLiteral("light"):QStringLiteral("dark");}
 QJsonObject tokens(Scheme scheme){
  QJsonObject result;const auto& values=palette(scheme);

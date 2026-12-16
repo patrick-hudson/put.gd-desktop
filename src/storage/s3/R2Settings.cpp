@@ -3,6 +3,7 @@
 #include <QRegularExpression>
 #include "PublicUrl.h"
 #include <QUrl>
+#include "putgd/strings/storage.h"
 namespace putgd::r2 {
 namespace {
 // Whole-string matches (\A...\z): "^...$" would also accept a trailing newline, and a saved
@@ -72,15 +73,15 @@ std::optional<QJsonObject> fromS3Settings(const QJsonObject& s3) {
 QString problem(const QJsonObject& settings, const QString& field) {
     const auto value = settings[field];
     if (field == QLatin1String("accountId")) {
-        if (value.toString().isEmpty()) return QStringLiteral("Enter the Account ID to finish setting up this destination. It is in R2 overview → Account details.");
+        if (value.toString().isEmpty()) return putgd::strings::storage::r2_settings::enter_the_account_id_to();
         if (!value.isString() || !accountIdValid(value.toString()))
-            return QStringLiteral("Account ID must be 32 lowercase hex characters (0–9 and a–f) from R2 overview → Account details.");
+            return putgd::strings::storage::r2_settings::account_id_must_be_32();
     } else if (field == QLatin1String("jurisdiction")) {
-        if (!value.isString() || !jurisdictionValid(value.toString())) return QStringLiteral("Change Jurisdiction to Default, EU, or FedRAMP.");
+        if (!value.isString() || !jurisdictionValid(value.toString())) return putgd::strings::storage::r2_settings::change_jurisdiction_to_eu_fedramp();
     } else if (field == QLatin1String("bucket")) {
-        if (value.toString().isEmpty()) return QStringLiteral("Enter a bucket name to finish setting up this destination.");
+        if (value.toString().isEmpty()) return putgd::strings::storage::r2_settings::enter_a_bucket_name_to();
         if (!value.isString() || !bucketValid(value.toString()))
-            return QStringLiteral("R2 bucket names have 3–63 lowercase letters, digits and hyphens, and start and end with a letter or digit.");
+            return putgd::strings::storage::r2_settings::r2_bucket_names_have_3();
     } else if (field == QLatin1String("publicUrlBase") && !value.isNull()) {
         // The bucket's public address: its r2.dev address or a custom domain, HTTPS, with no
         // credentials, query or fragment. The S3 API address never serves public reads.
@@ -88,32 +89,32 @@ QString problem(const QJsonObject& settings, const QString& field) {
         const QUrl url(text, QUrl::StrictMode);
         if (!value.isString() || text.isEmpty() || text.contains('\n') || !url.isValid() || url.scheme() != QLatin1String("https") || url.host().isEmpty() ||
             !url.userInfo().isEmpty() || url.hasQuery() || url.hasFragment())
-            return QStringLiteral("Enter the bucket's public address, such as https://pub-….r2.dev or your custom domain, without a query or fragment.");
+            return putgd::strings::storage::r2_settings::enter_the_buckets_address_such();
         if (s3CloudflareR2Endpoint(text))
-            return QStringLiteral("That is the bucket's S3 API address, which doesn't serve public links. Enter its r2.dev address or a custom domain.");
+            return putgd::strings::storage::r2_settings::that_is_the_buckets_s3();
     }
     return {};
 }
 Error validate(const QJsonObject& settings) {
     for (auto it = settings.begin(); it != settings.end(); ++it)
-        if (!settingKeys().contains(it.key())) return {"s3_settings_invalid", "Invalid Cloudflare R2 settings: " + it.key() + " is not one of them", {}};
+        if (!settingKeys().contains(it.key())) return {"s3_settings_invalid", putgd::strings::storage::r2_settings::settings_unknown_field(it.key()), {}};
     for (const auto& key : settingKeys())
-        if (!settings.contains(key)) return {"s3_settings_invalid", "Invalid Cloudflare R2 settings: " + key + " is missing", {}};
+        if (!settings.contains(key)) return {"s3_settings_invalid", putgd::strings::storage::r2_settings::settings_missing_field(key), {}};
     for (const auto& field : {QStringLiteral("accountId"), QStringLiteral("jurisdiction"), QStringLiteral("bucket"), QStringLiteral("publicUrlBase")})
         if (const auto message = problem(settings, field); !message.isEmpty()) return fieldError(field, message);
     const auto link = settings["linkMode"].toString();
     const auto days = settings["linkValidityDays"];
     if ((link != QLatin1String("public") && link != QLatin1String("presigned")) || !days.isDouble() || days.toDouble() != days.toInt() || days.toInt() < 1 || days.toInt() > 7)
-        return {"s3_settings_invalid", "Invalid Cloudflare R2 settings: links are public or expire after 1–7 days", {}};
+        return {"s3_settings_invalid", putgd::strings::storage::r2_settings::invalid_cloudflare_r2_settings_links(), {}};
     // The S3 rules the resident applies to the derived settings (#1699): checked here too, so Move
     // never switches the form to settings the resident then refuses.
     const auto prefix = settings["objectPrefix"];
     if (!prefix.isString() || prefix.toString().toUtf8().size() > 1022 || prefix.toString().contains(QChar(0)))
-        return fieldError(QStringLiteral("objectPrefix"), QStringLiteral("Folder in bucket is at most 1022 bytes."));
+        return fieldError(QStringLiteral("objectPrefix"), putgd::strings::storage::r2_settings::folder_in_bucket_is_at());
     for (const auto& key : {QStringLiteral("connectTimeoutMs"), QStringLiteral("requestTimeoutMs"), QStringLiteral("lowSpeedBytesPerSecond"), QStringLiteral("lowSpeedTimeSeconds")}) {
         const auto value = settings[key];
         if (!value.isDouble() || value.toDouble() < 1 || value.toDouble() > 2147483647 || value.toDouble() != qint64(value.toDouble()))
-            return fieldError(key, QStringLiteral("Advanced connection settings must be whole numbers of at least 1."));
+            return fieldError(key, putgd::strings::storage::r2_settings::advanced_connection_settings_must_be());
     }
     return {};
 }

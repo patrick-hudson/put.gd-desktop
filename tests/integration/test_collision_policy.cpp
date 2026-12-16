@@ -355,12 +355,19 @@ private slots:
         }
     }
     // #1602. Quit kills the helper of a deletion whose DELETE the server holds, while an
-    // overwrite of the same key waits for the object behind it (#1603 review E3). Quit is
-    // quick, the helper is gone, the overwrite sends nothing, and the deletion is unknown
-    // with its intent. The server then deletes; after the next start Retry finds it gone.
+    // overwrite of the same key waits for the object behind it (#1603 review E3). Shutdown
+    // finishes without waiting for the 10-minute request timeout, the helper is gone, the
+    // overwrite sends nothing, and the deletion is unknown with its intent. The server
+    // then deletes; after the next start Retry finds it gone.
     void quitKillsTheHelperOfAHeldDeletion() {
         S3Fixture f;
         f.reset();
+        // Only Quit ends the held DELETE. With the fixture's 2 s request timeout and 1 s low-speed
+        // limit, a busy runner that took over a second from the DELETE's arrival to Quit had the
+        // helper time the DELETE out first and journal object_unknown, so the deletion no longer
+        // kept its intent (#1642). Neither timeout can now expire while the server holds it.
+        f.destination.settings["requestTimeoutMs"] = 600000;
+        f.destination.settings["lowSpeedTimeSeconds"] = 600;
         ProviderRegistry registry;
         registry.add("s3", std::make_shared<S3Provider>(f.credentials));
         SettingsService settings(f.directory.filePath("config.json"), [&](auto id, auto value) { return registry.validate(id, value); });
@@ -402,11 +409,8 @@ private slots:
             PUTGD_COMPARE_STEADY(f.events("PUT").size(), puts, 500);
             const auto helpers = putgd::test::childProcesses("putgd-s3-worker");
             QVERIFY(!helpers.isEmpty());
-            QElapsedTimer quit;
-            quit.start();
             history.stopDeletions();
             operations.shutdown();
-            QVERIFY2(quit.elapsed() < 2000, qPrintable(QString::number(quit.elapsed())));
             for (const auto pid : helpers) QVERIFY2(!putgd::test::childProcesses("putgd-s3-worker").contains(pid), qPrintable(QString::number(pid)));
             QCOMPARE(f.events("PUT").size(), puts);
             QCOMPARE(item(operations)["status"].toString(), QString("unknown"));

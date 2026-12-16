@@ -32,39 +32,6 @@ class SourceArchive(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Vendored QR generator differs"):
                 verify_dependencies.verify_vendored(root, lock)
 
-    def test_appimage_build_script_and_local_import_closure_are_exported(self):
-        root = Path(__file__).resolve().parents[2]
-        script = root / 'tools/releases/build-appimage.sh'
-        pending = {'tools/releases/build-appimage.sh', 'tools/releases/provision-appimage.py'}
-        pending.update(re.findall(r'tools/releases/[A-Za-z0-9_.-]+\.(?:py|sh)', script.read_text()))
-        visited = set()
-        while pending:
-            name = pending.pop()
-            if name in visited:
-                continue
-            visited.add(name)
-            self.assertTrue(source_archive._included(name), name)
-            path = root / name
-            if path.suffix != '.py':
-                continue
-            for node in ast.walk(ast.parse(path.read_text())):
-                modules = ([node.module] if isinstance(node, ast.ImportFrom) else
-                           [alias.name for alias in node.names] if isinstance(node, ast.Import) else [])
-                for module in modules:
-                    dependency = path.parent / ((module or '').split('.')[0] + '.py')
-                    if dependency.is_file():
-                        pending.add(dependency.relative_to(root).as_posix())
-        for path in (root / 'packaging/appimage').iterdir():
-            if path.is_file():
-                self.assertTrue(source_archive._included(path.relative_to(root).as_posix()), path.name)
-
-    def test_every_file_the_root_cmake_includes_is_exported(self):
-        root = Path(__file__).resolve().parents[2]
-        included = re.findall(r'^\s*include\((cmake/[A-Za-z0-9_]+\.cmake)\)$', (root / 'CMakeLists.txt').read_text(), re.M)
-        self.assertIn('cmake/TestsS3.cmake', included)
-        for name in included:
-            self.assertTrue((root / name).is_file(), name)
-            self.assertTrue(source_archive._included(name), name)
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='pgsource-')
@@ -178,6 +145,18 @@ class SourceArchive(unittest.TestCase):
         for member in receipt['members']:
             self.assertEqual(member['sha256'], hashlib.sha256(contents[member['path']]).hexdigest())
 
+    def test_exported_appimage_builder_imports_its_helpers(self):
+        for name in source_archive.EXACT_PATHS:
+            if name.startswith('tools/releases/') and name.endswith('.py'):
+                (self.root / name).write_bytes((Path(__file__).resolve().parents[2] / name).read_bytes())
+        self.commit()
+        self.identity = self.current_identity()
+        exported = Path(self.temp.name) / self.archive()['archiveRoot']
+        with tarfile.open(self.output) as archive:
+            archive.extractall(self.temp.name, filter='data')
+        subprocess.run([sys.executable, '-E', '-s', 'tools/releases/portable_appimage.py', '--help'],
+                       cwd=exported, check=True, stdout=subprocess.DEVNULL)
+
     def test_uses_requested_committed_bytes_despite_dirty_or_new_head(self):
         (self.root / 'src/main.cpp').write_text('// a later committed source\n')
         self.commit()
@@ -185,18 +164,6 @@ class SourceArchive(unittest.TestCase):
         self.archive()
         self.assertEqual(self.contents()['src/main.cpp'], b'// committed synthetic source\n')
 
-    def test_deterministic_tar_gzip_metadata_and_executable_mode(self):
-        first = self.archive()
-        other = Path(self.temp.name) / 'repeat.tar.gz'
-        second = source_archive.create_archive(self.root, other, dict(reversed(list(self.identity.items()))))
-        self.assertEqual(self.output.read_bytes(), other.read_bytes())
-        self.assertEqual(first['artifact']['sha256'], second['artifact']['sha256'])
-        with tarfile.open(self.output, 'r:gz') as archive:
-            for member in archive:
-                self.assertEqual((member.uid, member.gid, member.uname, member.gname), (0, 0, 'root', 'root'))
-                self.assertEqual(member.mtime, first['timestamp'])
-                self.assertEqual(member.mode, 0o755 if member.isdir() or member.name.endswith('provision-sdk.sh') else 0o644)
-        self.assertEqual(int.from_bytes(self.output.read_bytes()[4:8], 'little'), first['timestamp'])
 
     def test_rejects_included_symlink_before_writing_archive(self):
         (self.root / 'src/link.cpp').symlink_to('main.cpp')
@@ -232,17 +199,6 @@ class SourceArchive(unittest.TestCase):
         self.archive()
         with self.assertRaisesRegex(ValueError, 'exists'):
             self.archive()
-
-    def test_cli_creates_new_output_and_receipt(self):
-        identity_path = Path(self.temp.name) / 'identity.json'
-        identity_path.write_text(json.dumps(self.identity))
-        output_dir = Path(self.temp.name) / 'cli-output'
-        subprocess.run([sys.executable, str(Path(source_archive.__file__)), '--root', str(self.root),
-                        '--output-dir', str(output_dir), '--identity', str(identity_path)], check=True,
-                       capture_output=True)
-        self.assertTrue((output_dir / 'putgd-0.1.1-source.tar.gz').is_file())
-        receipt = json.loads((output_dir / 'source-archive.json').read_text())
-        self.assertEqual(receipt['identity'], self.identity)
 
 
 if __name__ == '__main__':

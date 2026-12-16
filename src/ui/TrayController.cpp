@@ -1,4 +1,6 @@
 #include "TrayController.h"
+#include "core/StringsList.h"
+#include "app/FileUploads.h"
 #include "core/SensitiveText.h"
 #include <QScopeGuard>
 #include <QJsonDocument>
@@ -26,7 +28,6 @@
 #include <QCoreApplication>
 #include <QAction>
 #include <QActionGroup>
-#include <QKeySequence>
 #include <QMenu>
 #include <QWidgetAction>
 #include <QLabel>
@@ -39,15 +40,22 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <utility>
+#include <optional>
 #include <algorithm>
+#include "putgd/strings/tray.h"
+#include "putgd/strings/core.h"
 
 namespace putgd {
 namespace {
 bool meaningfulError(const QJsonObject& error) {
  const auto code=error["code"].toString();return !code.isEmpty()&&code!="copy_suppressed";
 }
-const QString idleTooltip = QStringLiteral("put.gd");
-const QString seasonalTooltip = QStringLiteral("put.gd - Happy Holidays!");
+
+// put.gd's list style ("A and B", "A, B and C").
+QString andList(const QStringList& items){return strings::list(items,strings::Conjunction::And);}
+QString orList(const QStringList& items){return strings::list(items,strings::Conjunction::Or);}
+const QString idleTooltip = strings::core::name::product();
+const QString seasonalTooltip = strings::tray::tooltip::seasonal();
 // Which way a link or folder opened on the host (#326), never the target itself.
 void logOpened(const QString& target,const QJsonObject& result) {
  auto fields=result;fields["target"]=target;
@@ -87,14 +95,18 @@ bool recordingHandedOver(const QJsonObject& operation) {
 QString phaseLabel(const QJsonObject& operation) {
  const auto phase=operation["phase"].toString(operation["state"].toString());
  if(const auto recording=commandtext::recordingPhase(operation);!recording.isEmpty())return recording;
- if(phase=="preflight")return "Checking destination";
- if(phase=="saving_local")return "Saving local copy";
- if(phase=="checking")return "Checking for sensitive text"; // #1804
- if(phase=="sensitive_text_found")return "Review before uploading";
- if(phase=="sharing")return "Creating share link";
- if(phase=="reconciling")return "Checking previous upload";
+ 
+ // checking: #1804. Each phase id the operations use has its words; the id picks them, never the reverse.
+ static const QHash<QString,QString(*)()> phases{{"preflight",[](){return strings::tray::phase::preflight();}},{"saving_local",[](){return strings::tray::phase::saving_local();}},
+  {"checking",[](){return strings::tray::phase::checking();}},{"sensitive_text_found",[](){return strings::tray::phase::review();}},{"sharing",[](){return strings::tray::phase::sharing();}},{"reconciling",[](){return strings::tray::phase::reconciling();}},
+  {"preparing",[](){return strings::tray::phase::preparing();}},{"queued",[](){return strings::tray::phase::queued();}},{"acquiring",[](){return strings::tray::phase::acquiring();}},{"accepted",[](){return strings::tray::phase::accepted();}},
+  {"uploading",[](){return strings::tray::phase::uploading();}},{"finalizing",[](){return strings::tray::phase::finalizing();}},{"encrypting",[](){return strings::tray::phase::encrypting();}},{"starting",[](){return strings::tray::phase::starting();}},
+  {"editing",[](){return strings::tray::phase::editing();}},{"running",[](){return strings::tray::phase::running();}}};
+ if(phase.isEmpty())return strings::tray::phase::preparing();
+ if(const auto words=phases.value(phase))return words();
+ // Legacy fallback for a phase id this table doesn't know yet: the id itself, readable.
  auto text=phase;text.replace('_',' ');
- return text.isEmpty()?QString("Preparing"):text.left(1).toUpper()+text.mid(1);
+ return text.left(1).toUpper()+text.mid(1);
 }
 struct TransferCounts {
  int running=0,waiting=0,done=0,failed=0;qint64 sent=0,total=0;bool known=false;
@@ -108,16 +120,16 @@ struct TransferCounts {
    if(progress&&progress->bytesTotal)total+=*progress->bytesTotal;
   }
  }
- // ": 12 MB of 40 MB (30%) · 2 uploading, 3 waiting, 1 done"
- QString summary() const {
-  QString text;
-  if(total>0)text=": "+ByteSize::summary(sent)+" of "+ByteSize::summary(total)+QString(" (%1%)").arg(qBound(0,int(100.0*sent/total),100));
-  else if(known)text=": "+ByteSize::summary(sent)+" transferred";
-  QStringList parts{QString("%1 uploading").arg(running)};
-  if(waiting)parts<<QString("%1 waiting").arg(waiting);
-  if(done)parts<<QString("%1 done").arg(done);
-  if(failed)parts<<QString("%1 failed").arg(failed);
-  return text+" · "+parts.join(", ");
+ // "Uploading: 12 MB of 40 MB (30%) · 2 uploading, 3 waiting, 1 done"
+ QString summary(const QString& phase) const {
+  auto text=phase;
+  if(total>0)text=strings::tray::activity::sent_of_total(phase,ByteSize::summary(sent),ByteSize::summary(total),qBound(0,int(100.0*sent/total),100));
+  else if(known)text=strings::tray::activity::sent_transferred(phase,ByteSize::summary(sent));
+  auto counts=strings::tray::activity::uploading_count(running);
+  if(waiting)counts=strings::tray::activity::counts_next(counts,strings::tray::activity::waiting_count(waiting));
+  if(done)counts=strings::tray::activity::counts_next(counts,strings::tray::activity::done_count(done));
+  if(failed)counts=strings::tray::activity::counts_next(counts,strings::tray::activity::failed_count(failed));
+  return strings::tray::activity::with_counts(text,counts);
  }
 };
 QString activityLine(const QJsonObject& operation) {
@@ -127,27 +139,30 @@ QString activityLine(const QJsonObject& operation) {
   // Several files transferring at once (#28, #175): the count and the combined
   // bytes, the way History's active row reads.
   TransferCounts counts;counts.add(items);
-  if(counts.running>1)return text+counts.summary();
+  if(counts.running>1)return counts.summary(text);
   for(qsizetype index=0;index<items.size();++index) {
    const auto item=items[index].toObject();if(item["uploadStatus"]!="uploading")continue;
-   if(items.size()>1)text+=QString(" file %1/%2").arg(index+1).arg(items.size());
+   if(items.size()>1)text=strings::tray::activity::file_of(text,index+1,items.size());
    const auto progress=UploadProgress::fromJson(item["uploadProgress"].toObject());
+   const auto source=ByteSize::summary(item["artifact"].toObject()["bytes"].toInteger());
    if(progress&&progress->bytesTransferred) {
-    text+=": "+ByteSize::summary(*progress->bytesTransferred);
+    const auto sent=ByteSize::summary(*progress->bytesTransferred);
     if(progress->bytesTotal) {
-     text+=" of "+ByteSize::summary(*progress->bytesTotal);
-     if(*progress->bytesTotal>0)text+=QString(" (%1%)").arg(int(100.0 * *progress->bytesTransferred / *progress->bytesTotal));
+     const auto total=ByteSize::summary(*progress->bytesTotal);
+     text=*progress->bytesTotal>0?strings::tray::activity::sent_of_total(text,sent,total,int(100.0 * *progress->bytesTransferred / *progress->bytesTotal))
+                                 :strings::tray::activity::sent_of_unknown_total(text,sent,total);
     } else {
-     text+=" transferred · Source size: "+ByteSize::summary(item["artifact"].toObject()["bytes"].toInteger());
-     const auto estimate=transferPercent(item);if(estimate>=0)text+=QString(" · Estimated %1%").arg(estimate);
+     text=strings::tray::activity::sent_source_size(text,sent,source);
+     const auto estimate=transferPercent(item);if(estimate>=0)text=strings::tray::activity::estimated(text,estimate);
     }
-   } else text+=" · Source size: "+ByteSize::summary(item["artifact"].toObject()["bytes"].toInteger());
+   } else text=strings::tray::activity::source_size(text,source);
    break;
   }
  }
  return text;
 }
-QString activityText(const QJsonArray& observations) {
+// shown, when given, receives the ids of the operations that have a line.
+QString activityText(const QJsonArray& observations,QStringList* shown=nullptr) {
  auto earlier=[](const auto& a,const auto& b){
   const auto left=a["created"].toString(),right=b["created"].toString();return left==right?a["id"].toString()<b["id"].toString():left<right;
  };
@@ -157,8 +172,8 @@ QString activityText(const QJsonArray& observations) {
   if(position==displayed.end()&&displayed.size()==3)continue;
   displayed.insert(position,operation);if(displayed.size()>3)displayed.removeLast();
  }
- QStringList lines;for(const auto& operation:displayed)lines.append(activityLine(operation));
- if(observations.size()>3)lines.append(QString("%1 more in progress").arg(observations.size()-3));
+ QStringList lines;for(const auto& operation:displayed){lines.append(activityLine(operation));if(shown)shown->append(operation["id"].toString());}
+ if(observations.size()>3)lines.append(strings::tray::activity::more_in_progress(observations.size()-3));
  return lines.join('\n');
 }
 // The tooltip's title, its text and the icon's colour each switch on the one
@@ -177,21 +192,22 @@ QString activityName(Activity activity) {
  return "idle";
 }
 // uploaded: the work that completed sent something to its destination, not only a local copy.
-QString completeText(bool uploaded){return uploaded?QStringLiteral("Upload complete"):QStringLiteral("Saved");}
+QString completeText(bool uploaded){return uploaded?strings::tray::activity::title_uploaded():strings::tray::activity::title_saved();}
 QString activityTitle(Activity activity,const QString& identity,bool uploaded) {
  switch(activity) {
- case Activity::Failed: return "Last action failed";
+ case Activity::Failed: return strings::tray::activity::title_failed();
  case Activity::Complete: return completeText(uploaded);
- case Activity::Uploading: return "Uploading";
- case Activity::Processing: return "Processing";
- case Activity::Capturing: return "Capturing";
+ case Activity::Uploading: return strings::tray::activity::title_uploading();
+ case Activity::Processing: return strings::tray::activity::title_processing();
+ case Activity::Capturing: return strings::tray::activity::title_capturing();
  case Activity::Idle: return identity;
  }
  return identity;
 }
-QString activityStatus(Activity activity,const QString& attentionLabel,const QString& lines,bool uploaded) {
+// attentionStatus: TrayController::attentionStatus(), the failure's sentence.
+QString activityStatus(Activity activity,const QString& attentionStatus,const QString& lines,bool uploaded) {
  switch(activity) {
- case Activity::Failed: return attentionLabel+QString(". Open the tray menu to review.")+(lines.isEmpty()?QString{}:"\n"+lines);
+ case Activity::Failed: return attentionStatus+(lines.isEmpty()?QString{}:"\n"+lines);
  case Activity::Complete: return completeText(uploaded);
  case Activity::Capturing: case Activity::Processing: case Activity::Uploading: case Activity::Idle: return lines;
  }
@@ -244,11 +260,11 @@ TrayController::TrayController(OperationService& operations,
  connect(&operations_,&OperationService::sensitivePromptShown,this,[this](const QString& id){announceSensitivePrompt(id);});
  connect(&operations_.scroll(),&ScrollCaptureService::warning,this,[this](const QString&,const QString& message,const QString& reason){
   logError("capture",{"scroll_"+reason,message,{{"reason",reason}}},"scroll:"+reason,"scroll");
-  if(reason=="top_not_reached")notifyMessage("scroll_top_not_reached","Scrolling capture incomplete",message,true);
-  else if(reason=="lost_track")notifyMessage("scroll_lost_track","Scrolling capture incomplete",message,true);
-  else if(reason=="done")notifyMessage("scroll_blank_stretch","Scrolling capture stopped",message,true);
-  else if(reason=="found_again")notifyMessage("scroll_found_again","Scrolling capture may have gaps",message,true);
-  else notifyMessage("scroll_height_cap","Scrolling capture stopped",message,true);});
+  if(reason=="top_not_reached")notifyMessage("scroll_top_not_reached",putgd::strings::tray::tray_controller::scrolling_capture_incomplete(),message,true);
+  else if(reason=="lost_track")notifyMessage("scroll_lost_track",putgd::strings::tray::tray_controller::scrolling_capture_incomplete(),message,true);
+  else if(reason=="done")notifyMessage("scroll_blank_stretch",putgd::strings::tray::tray_controller::scrolling_capture_stopped(),message,true);
+  else if(reason=="found_again")notifyMessage("scroll_found_again",putgd::strings::tray::tray_controller::scrolling_capture_may_have_gaps(),message,true);
+  else notifyMessage("scroll_height_cap",putgd::strings::tray::tray_controller::scrolling_capture_stopped(),message,true);});
  // put.gd's own notices stay out of a scroll capture: those on screen are
  // closed, later ones wait for the capture's end. The capture starts
  // noticeGoneMs after the server has reported them closed (a popup fades
@@ -273,22 +289,23 @@ TrayController::TrayController(OperationService& operations,
   for(const auto& managers:std::exchange(heldFileManagerNotices_,{}))notifyFileManagerMenu(managers);
   // A prompt announced during the capture, if it still waits (#1829).
   for(const auto& id:std::exchange(heldSensitivePrompts_,{}))if(operations_.sensitivePromptWaiting(id))announceSensitivePrompt(id);
-  for(const auto& n:std::exchange(heldNotices_,{}))notifyMessage(n.code,n.title,n.message,n.warning,n.link,n.diagnosticsOperation,n.revealPath,n.diagnosticsLabel);
+  for(const auto& view:std::exchange(heldRefusalViews_,{}))showView(view);
+  for(const auto& n:std::exchange(heldNotices_,{}))notifyMessage(n.code,n.title,n.message,n.warning,n.link,n.diagnosticsOperation,n.revealPath,n.diagnosticsLabel,n.chooseProfile);
  },Qt::QueuedConnection);
  // A recording that ended itself on its byte budget says why (#225).
  connect(&operations_.recording(),&RecordingService::budgetStopped,this,[this](const QString&,const QJsonObject& stop) {
   logError("recording",{"recording_budget_stopped",stop["message"].toString(),{}},{},Settings::recordingActionName());
-  if(available())notifyMessage("recording_budget_stopped","Recording stopped",stop["message"].toString(),true);
+  if(available())notifyMessage("recording_budget_stopped",putgd::strings::tray::tray_controller::recording_stopped(),stop["message"].toString(),true);
  });
  // History could not save some results; a restart's recovery saves them (#1579). Once per session.
  connect(&operations_,&OperationService::historyResultsUnsaved,this,[this]{
-  logError("history",{"history_results_unsaved","Couldn't save recent items to History. Restart put.gd to finish saving them.",{}},"history_results_unsaved");
-  if(operations_.settingsSnapshot().notifications)notifyMessage("history_results_unsaved","History not saved","Couldn't save recent items to History. Restart put.gd to finish saving them.",true);
+  logError("history",{"history_results_unsaved",putgd::strings::tray::tray_controller::history_results_unsaved(),{}},"history_results_unsaved");
+  if(operations_.settingsSnapshot().notifications)notifyMessage("history_results_unsaved",putgd::strings::tray::tray_controller::history_not_saved(),putgd::strings::tray::tray_controller::history_results_unsaved(),true);
  });
  // Uploads an automatic cleanup could not abort, once for each (#226).
  connect(&operations_,&OperationService::incompleteUploadsKept,this,[this](const QJsonObject& notice) {
   logError("upload",{"incomplete_uploads_kept",notice["message"].toString(),{{"count",notice["count"]},{"bytes",notice["bytes"]}}});
-  if(available())notifyMessage("incomplete_uploads_kept","Incomplete uploads left",notice["message"].toString(),true);
+  if(available())notifyMessage("incomplete_uploads_kept",putgd::strings::tray::tray_controller::incomplete_uploads_left(),notice["message"].toString(),true);
  });
 #ifdef Q_OS_LINUX
  if (!qobject_cast<QApplication*>(QCoreApplication::instance())) {
@@ -299,6 +316,7 @@ TrayController::TrayController(OperationService& operations,
    else if(key=="show-in-folder")showSavedPackage(value);
    else if(key.startsWith("restart-file-manager-"))restartFileManager(value);
    else if(key=="show-sensitive")operations_.raiseSensitivePrompt(value,token);
+   else if(key==chooseOtherUploadsKey){activationToken_=token;const auto clear=qScopeGuard([this]{activationToken_.clear();});chooseOtherUploads(value);}
   });
   connect(native_.get(), &NativeTray::menuAboutToShow,this,&TrayController::refreshMenu);
   connect(native_.get(), &NativeTray::availabilityResolved, this, &TrayController::availabilityResolved);
@@ -361,7 +379,7 @@ TrayController::TrayController(OperationService& operations,
  connect(&panel_,&PanelTone::changed,this,[this]{iconColor_=QColor();retintMenu();refreshActivity();});
  // The calendar's glyph takes over at local midnight with no restart.
  connect(&calendar_,&TrayCalendar::glyphChanged,this,&TrayController::refreshActivity);
- connect(&operations_,&OperationService::operationError,this,[this](const QString& id,QJsonObject operation){operation["id"]=id;latchFailure({"archive_failed","Local save failed",{}},operation);});
+ connect(&operations_,&OperationService::operationError,this,[this](const QString& id,QJsonObject operation){operation["id"]=id;latchFailure({"archive_failed",putgd::strings::tray::tray_controller::local_save_failed(),{}},operation);});
  // Copy text (#1428): one notification after the clipboard has the text. It
  // carries counts only, never what was recognized, and has no action buttons.
  connect(&operations_,&OperationService::textFinished,this,[this](const QString& id,const QJsonObject& record,const QString& notification){
@@ -369,23 +387,58 @@ TrayController::TrayController(OperationService& operations,
   if(record["state"]=="failed") {
    const auto error=record["error"].toObject();const Error failure{error["code"].toString(),error["message"].toString(),error["details"].toObject()};
    latchFailure(failure,{{"id",id},{"action",Settings::textActionName()},{"state","failed"},{"error",error}});
-   if(operations_.settingsSnapshot().notifications)notifyMessage("operation_failed","Text recognition failed",failure.message,true);
+   if(operations_.settingsSnapshot().notifications)notifyMessage("operation_failed",putgd::strings::tray::tray_controller::text_recognition_failed(),failure.message,true);
    return;
   }
-  if(!notification.isEmpty()&&operations_.settingsSnapshot().notifications)notifyMessage("text_"+record["copyStatus"].toString(),"Copy text",notification,false);
+  if(!notification.isEmpty()&&operations_.settingsSnapshot().notifications)notifyMessage("text_"+record["copyStatus"].toString(),putgd::strings::tray::tray_controller::copy_text(),notification,false);
+ });
+ // Copy image (#2178): one notification once the clipboard has the picture. It
+ // names the size only and has no action buttons; there is no file to open.
+ connect(&operations_,&OperationService::imageCopyFinished,this,[this](const QString& id,const QJsonObject& record){
+  refreshActivity();
+  const bool notify=operations_.settingsSnapshot().notifications;
+  if(record["state"]=="failed") {
+   const auto error=record["error"].toObject();const Error failure{error["code"].toString(),error["message"].toString(),error["details"].toObject()};
+   latchFailure(failure,{{"id",id},{"action",Settings::imageCopyActionName()},{"state","failed"},{"error",error}});
+   if(notify)notifyMessage("operation_failed",putgd::strings::tray::tray_controller::copy_image_failed(),failure.message,true);
+   return;
+  }
+  if(record["state"]!="completed"||!notify)return;
+  if(record["copyStatus"]=="copied")notifyMessage("image_copied",putgd::strings::tray::tray_controller::copy_image(),strings::tray::notice::image_copied(record["width"].toInt(),record["height"].toInt()),false);
+  else if(record["copyStatus"]=="suppressed")notifyMessage("image_copy_suppressed",putgd::strings::tray::tray_controller::copy_image(),putgd::strings::tray::tray_controller::image_not_copied_clipboard_changed(),false);
  });
  connect(&operations_,&OperationService::storageActivityChanged,this,&TrayController::refreshActivity);
+ // A file manager's request a destination rule refused before any operation existed (build note 3).
+ connect(&operations_,&OperationService::ruleRefused,this,&TrayController::notifyRefusal);
  // Not every tray host asks before it shows the menu (Cinnamon's does not), so the
  // output summary, the shortcuts and the capture delay follow the configuration
  // when it changes, not when the menu opens.
  connect(&operations_,&OperationService::settingsAccepted,this,&TrayController::refreshMenu);
  connect(&operations_, &OperationService::observationsChanged, this, &TrayController::refreshActivity);
  refreshActivity();
+ // Build note 1 (Sol A13): a split request's parts are gathered from each finished attempt's own record, as it ended,
+ // never read back later from History, where a Retry may already have made it a request of its own. The last part to
+ // end says the request's one notice.
+ connect(&operations_,&OperationService::outcome,this,[this](const QJsonObject& operation){collectSplitPart(operation);});
+ // Sol A18: a split part copied by hand while its sibling still uploads reports its final copy here, not as an outcome.
+ connect(&operations_,&OperationService::copyFinished,this,[this](const QJsonObject& operation,const QJsonObject&){collectSplitPart(operation);});
  connect(&operations_, &OperationService::resultReady, this, [this](const QString& id) {
   operations_.inspect(id, [guard = QPointer<TrayController>(this)](Error error, QJsonObject operation) {
    if (!guard || error) return;
-   for(const auto& value:operation["items"].toArray()){const auto item=value.toObject();if(item["uploadStatus"]=="uploaded")guard->failedItems_.remove(item["artifact"].toObject()["id"].toString());}if(guard->failedItems_.isEmpty()&&guard->attentionLabel_=="Failed uploads")guard->errorPending_=false;
+   for(const auto& value:operation["items"].toArray()){const auto item=value.toObject();if(item["uploadStatus"]=="uploaded")guard->failedItems_.remove(item["artifact"].toObject()["id"].toString());}if(guard->failedItems_.isEmpty()&&guard->attention_==Attention::FailedUploads)guard->errorPending_=false;
    const auto state = operation["state"].toString();
+   // A part of a split request: the request's one notice says it (collectSplitPart). Forgotten here first, before any
+   // early return, so a later Retry of that part notifies on its own (Sol A19).
+   // Keyed to the attempt (its invocation): a Retry of a split part has a new one and notifies on its own (CodeRabbit).
+   const bool splitPart=guard->splitOutcomes_.remove(operation["id"].toString()+':'+operation["invocation"].toString());
+   // A destination rule stopped it before anything was stored: not a failure (image-only council 2026-12-08).
+   // A part of a split request is counted as that part's outcome instead (Sol A3).
+   if(refusedByRule(operation)&&!splitPart){
+    guard->refreshActivity();
+    const auto error=operation["error"].toObject();
+    guard->notifyRefusal({error["code"].toString(),error["message"].toString(),error["details"].toObject()});
+    return;
+   }
    bool failed=meaningfulError(operation["error"].toObject())||state=="failed"||state=="partial"||state=="interrupted";
    for(const auto& value:operation["items"].toArray()) {
     const auto item=value.toObject();
@@ -397,12 +450,14 @@ TrayController::TrayController(OperationService& operations,
    if(!guard->operations_.settingsSnapshot().notifications)return;
    if ((state == "completed" || state == "partial") && operation["copyStatus"] == "pending")
     return;
+   if(splitPart)return;
+
    QUrl link;
 #ifdef Q_OS_LINUX
    const auto items=operation["items"].toArray();
    if(guard->native_&&items.size()==1) {
-    const auto item=OperationItem::fromJson(items.first().toObject());
-    if(item.linkAvailable())link=QUrl(item.link());
+    // The link the operation gives out (Operation::publicJson): only one safe to open (#2436).
+    if(const auto given=items.first().toObject()["link"].toString();!given.isEmpty())link=QUrl(given);
    }
 #endif
    // A failed upload offers a diagnostics package for just that operation (#122).
@@ -413,24 +468,39 @@ TrayController::TrayController(OperationService& operations,
  });
 }
 
-// What went wrong, in plain words, from an operation or item error code (#152).
-QString TrayController::failureReason(const QJsonObject& error) {
- const auto code=error["code"].toString();
+namespace {
+// What went wrong, in plain words, from an operation or item error code (#152): a clause to follow
+// "Upload failed: " or sit in brackets, and the same reason as a sentence of its own. First match wins.
+struct Reason { QString (*clause)(); QString (*sentence)(); };
+std::optional<Reason> knownReason(const QString& code) {
+ 
  auto has=[&](std::initializer_list<const char*> parts){for(const auto* part:parts)if(code.contains(QLatin1String(part)))return true;return false;};
- if(code=="diagnostics_no_destination")return "no upload destination is set up";
- if(code=="diagnostics_destination_failing")return "the last upload to the destination failed with a credential or configuration error";
- if(code=="diagnostics_destination_unavailable")return "the destination's connection test failed";
- if(has({"permission_denied","access_denied","multipart_permission"}))return "access denied by the destination";
- if(has({"authentication_failed","credentials_invalid","credential_invalid"}))return "the destination rejected the saved credentials";
- if(has({"setup_required","account_changed"}))return "the destination needs to be set up again in Settings";
- if(has({"credential_store_unavailable","keychain_unavailable"}))return "couldn't read the saved credentials from the keyring";
- if(has({"mfa_required"}))return "the destination requires multi-factor authentication";
- if(has({"bucket_not_found"}))return "the bucket doesn't exist";
- if(has({"region_mismatch"}))return "the bucket is in a different region than configured";
- if(has({"acl_incompatible"}))return "the bucket doesn't accept the destination's access setting";
- if(has({"object_too_large"}))return "the file is larger than the destination accepts";
- if(has({"folder_unavailable"}))return "the destination folder isn't available";
- if(has({"timeout","transport"}))return "couldn't reach the destination";
+ if(code=="diagnostics_no_destination")return Reason{[](){return strings::tray::reason::no_destination();},[](){return strings::tray::reason_sentence::no_destination();}};
+ if(code=="diagnostics_destination_failing")return Reason{[](){return strings::tray::reason::destination_failing();},[](){return strings::tray::reason_sentence::destination_failing();}};
+ if(code=="diagnostics_destination_unavailable")return Reason{[](){return strings::tray::reason::connection_test_failed();},[](){return strings::tray::reason_sentence::connection_test_failed();}};
+ if(has({"permission_denied","access_denied","multipart_permission"}))return Reason{[](){return strings::tray::reason::access_denied();},[](){return strings::tray::reason_sentence::access_denied();}};
+ if(has({"authentication_failed","credentials_invalid","credential_invalid"}))return Reason{[](){return strings::tray::reason::credentials_rejected();},[](){return strings::tray::reason_sentence::credentials_rejected();}};
+ if(has({"setup_required","account_changed"}))return Reason{[](){return strings::tray::reason::setup_again();},[](){return strings::tray::reason_sentence::setup_again();}};
+ if(has({"credential_store_unavailable","keychain_unavailable"}))return Reason{[](){return strings::tray::reason::keyring_unreadable();},[](){return strings::tray::reason_sentence::keyring_unreadable();}};
+ if(has({"mfa_required"}))return Reason{[](){return strings::tray::reason::mfa_required();},[](){return strings::tray::reason_sentence::mfa_required();}};
+ if(has({"bucket_not_found"}))return Reason{[](){return strings::tray::reason::bucket_missing();},[](){return strings::tray::reason_sentence::bucket_missing();}};
+ if(has({"region_mismatch"}))return Reason{[](){return strings::tray::reason::region_mismatch();},[](){return strings::tray::reason_sentence::region_mismatch();}};
+ if(has({"acl_incompatible"}))return Reason{[](){return strings::tray::reason::acl_incompatible();},[](){return strings::tray::reason_sentence::acl_incompatible();}};
+ if(has({"object_too_large"}))return Reason{[](){return strings::tray::reason::too_large();},[](){return strings::tray::reason_sentence::too_large();}};
+ if(has({"folder_unavailable"}))return Reason{[](){return strings::tray::reason::folder_unavailable();},[](){return strings::tray::reason_sentence::folder_unavailable();}};
+ if(has({"timeout","transport"}))return Reason{[](){return strings::tray::reason::unreachable();},[](){return strings::tray::reason_sentence::unreachable();}};
+ return std::nullopt;
+}
+// The reason as a sentence of its own: a known code's sentence, else the error's own message, already one.
+QString failureSentence(const QJsonObject& error) {
+ if(const auto known=knownReason(error["code"].toString()))return known->sentence();
+ return error["message"].toString().trimmed();
+}
+}
+QString TrayController::failureReason(const QJsonObject& error) {
+ if(const auto known=knownReason(error["code"].toString()))return known->clause();
+ // Legacy: any other error's message is another area's sentence, cut down to a clause here to follow
+ // "Upload failed: ". Its producer has no clause form for it yet.
  auto message=error["message"].toString().trimmed();
  while(message.endsWith('.'))message.chop(1);
  if(message.isEmpty())return {};
@@ -444,11 +514,19 @@ QString TrayController::diagnosticsActionText(const QJsonObject& operation) {
   const auto status=value.toObject()["uploadStatus"].toString();
   uploaded|=QStringList{"uploading","uploaded","failed","unknown","conflict","skipped"}.contains(status);
  }
- if(uploaded)return "Save diagnostics for this upload";
+ if(uploaded)return putgd::strings::tray::tray_controller::save_diagnostics_upload();
+ // #2427: it names what the person did, never "operation" (voice rule 2).
  const auto action=operation["action"].toString();
- return QStringList{"region","window","desktop","edit"}.contains(action)?QString("Save diagnostics for this capture"):action=="record"?QString("Save diagnostics for this recording"):QString("Save diagnostics for this operation");
+ if(QStringList{"region","window","desktop","edit","monitor","scroll","scrolledit","regionencrypted","repeat"}.contains(action))return putgd::strings::tray::tray_controller::save_diagnostics_capture();
+ if(action=="record")return putgd::strings::tray::tray_controller::save_diagnostics_recording();
+ if(action=="text")return putgd::strings::tray::tray_controller::save_diagnostics_text_recognition();
+ if(action=="copyimage")return putgd::strings::tray::tray_controller::save_diagnostics_image_copy();
+ if(action=="page")return putgd::strings::tray::tray_controller::save_diagnostics_album();
+ // Upload clipboard, Upload with put.gd, Upload files… and a diagnostics upload: an upload, even one that stored nothing.
+ return putgd::strings::tray::tray_controller::save_diagnostics_upload();
 }
 QString TrayController::completionTitle(const QJsonObject& operation) {
+ if(refusedByRule(operation))return refusalTitle();
  const auto items=operation["items"].toArray();bool localOnly=!items.isEmpty(),problem=operation["state"]!="completed"||meaningfulError(operation["error"].toObject()),localFailed=false;
  for(const auto& value:items){const auto item=value.toObject();const auto local=item["local"].toObject();localOnly&=item["uploadStatus"]=="local_only";localFailed|=local["status"]=="failed"||meaningfulError(local["error"].toObject());problem|=item["uploadStatus"]=="failed"||meaningfulError(item["error"].toObject())||localFailed;}
  // #2079: an encrypted link copied says so in the title, as the design words it.
@@ -457,13 +535,21 @@ QString TrayController::completionTitle(const QJsonObject& operation) {
  const auto copyInfo=operation["copy"].toObject();
  const bool copiedEncrypted=copyInfo.contains("encrypted")?copyInfo["encrypted"].toBool():encrypted;
  const int copiedLinks=copyInfo.contains("copied")?copyInfo["copied"].toInt():int(items.size());
- if(!problem)return localOnly?QString("Saved locally"):copiedEncrypted&&operation["copyStatus"]=="copied"?QString(copiedLinks>1?"Encrypted links copied":"Encrypted link copied"):QString("Upload complete");
- if((localFailed&&localOnly)||operation["error"].toObject()["code"]=="archive_failed")return "Local save failed";
- return "Finished with errors";
+ // #2179: a page says "page" where an upload says "link"; not copied, it keeps the upload's wording.
+ 
+ if(!problem&&operation["action"]=="page")return operation["copyStatus"]=="copied"?(copiedEncrypted?strings::tray::completion::album_link_copied_encrypted():strings::tray::completion::album_link_copied()):strings::tray::completion::upload_complete();
+ // #2428: files left out for their size: "4 of 5 files uploaded".
+ if(const auto request=operation["request"].toObject();!problem&&!localOnly&&request.contains("skipped")&&!items.isEmpty()){
+  int uploaded=0;for(const auto& value:items)uploaded+=value.toObject()["uploadStatus"]=="uploaded";
+  return strings::tray::completion::some_files_uploaded(uploaded,request["selected"].toInt());
+ }
+ if(!problem)return localOnly?strings::tray::completion::saved_locally_title():copiedEncrypted&&operation["copyStatus"]=="copied"?(copiedLinks>1?strings::tray::completion::encrypted_links_copied():strings::tray::completion::encrypted_link_copied()):strings::tray::completion::upload_complete();
+ if((localFailed&&localOnly)||operation["error"].toObject()["code"]=="archive_failed")return strings::tray::completion::local_save_failed();
+ return strings::tray::completion::finished_with_errors();
 }
-QString TrayController::completionMessage(const QJsonObject& operation,bool hasLink) {
- const auto error=operation["error"].toObject();const auto items=operation["items"].toArray();const auto state=operation["state"].toString();
- if(items.isEmpty()&&meaningfulError(error)&&!error["message"].toString().isEmpty())return error["message"].toString();
+QString TrayController::copySentence(const QJsonObject& operation) {
+ 
+ const auto items=operation["items"].toArray();
  const auto copy=operation["copyStatus"].toString();
  bool localOnly=!items.isEmpty();
  for(const auto& value:items)localOnly=localOnly&&value.toObject()["uploadStatus"]=="local_only";
@@ -472,25 +558,239 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
  // the link still is.
  bool encrypted=!items.isEmpty(),passphrase=false;
  for(const auto& value:items){const auto encrypt=value.toObject()["encrypt"].toObject();encrypted&=encrypt["status"]=="encrypted";passphrase|=encrypt["passphrase"].toBool();}
- // #2127: one request's several links are copied once, as one list. The notice counts the links the
- // clipboard commit actually held (a removed or failed one isn't among them), and what was to be copied.
+ // The notice counts the links the clipboard commits actually held (a removed or failed one isn't among
+ // them), and what was to be copied. With "list" (#2127) several links went once, as one list; with
+ // each_link (#2289) each went on its own as its file finished, so the clipboard holds the last.
  const auto copyInfo=operation["copy"].toObject();
  const int links=copyInfo.contains("copied")?copyInfo["copied"].toInt():1,wanted=copyInfo.contains("links")?copyInfo["links"].toInt():1;
  const bool copiedEncrypted=copyInfo.contains("encrypted")?copyInfo["encrypted"].toBool():encrypted;
- const QString copied=copy=="copied"?(localOnly?"Result copied to clipboard.":copiedEncrypted?(links>1?QStringLiteral("%1 encrypted links copied to clipboard.").arg(links):QStringLiteral("Encrypted link copied to clipboard."))+(passphrase?QStringLiteral(" Send the passphrase separately."):QString()):links>1?QStringLiteral("%1 links copied to clipboard.").arg(links):QStringLiteral("Link copied to clipboard.")):copy=="failed"?(localOnly?"Couldn't copy the result.":wanted>1?"Couldn't copy the links.":"Couldn't copy the link."):
-  copy=="suppressed"?(localOnly?"Result not copied because your clipboard changed. Copy it from History.":wanted>1?"Links not copied because your clipboard changed. Copy them from History.":"Link not copied because your clipboard changed. Copy it from History."):QString{};
+ const bool oneAtATime=links>1&&copyInfo["separately"].toBool();
+ const bool page=operation["action"]=="page";
+ // Every clipboard sentence is a whole catalog sentence picked from the copy's state; a notice says them in order.
+ // #2180: a Markdown or HTML copy says so, since the clipboard doesn't hold a bare link.
+ const auto format=copyInfo["format"].toString();const bool asText=!localOnly&&(format=="markdown"||format=="html");
+ const int as=!asText?0:format=="html"?1:2;
+ const auto pick=[as](const QString& clipboard,const QString& html,const QString& markdown){return as==0?clipboard:as==1?html:markdown;};
+ // History's Copy link is the bare link, so a Markdown copy that didn't land names the action that gives it back.
+ const bool suppressedMarkdown=!localOnly&&format=="markdown";
+ QStringList said;
+ if(copy=="copied"&&page){
+  said<<(copiedEncrypted?pick(strings::tray::copy::album_encrypted(),strings::tray::copy::album_encrypted_html(),strings::tray::copy::album_encrypted_markdown()):pick(strings::tray::copy::album(),strings::tray::copy::album_html(),strings::tray::copy::album_markdown()));
+  if(copiedEncrypted&&passphrase)said<<strings::tray::copy::send_passphrase();
+ } else if(copy=="copied"&&localOnly)said<<strings::tray::copy::result();
+ else if(copy=="copied"){
+  if(links>1)said<<(copiedEncrypted?pick(strings::tray::copy::links_encrypted(links),strings::tray::copy::links_encrypted_html(links),strings::tray::copy::links_encrypted_markdown(links)):pick(strings::tray::copy::links(links),strings::tray::copy::links_html(links),strings::tray::copy::links_markdown(links)));
+  else said<<(copiedEncrypted?pick(strings::tray::copy::link_encrypted(),strings::tray::copy::link_encrypted_html(),strings::tray::copy::link_encrypted_markdown()):pick(strings::tray::copy::link(),strings::tray::copy::link_html(),strings::tray::copy::link_markdown()));
+  // #2289: links copied one at a time each replaced the one before, so a paste gives only the last.
+  // Sr Manager 2026-12-08: said as its own sentence after the count, not as "one at a time".
+  if(oneAtATime)said<<strings::tray::copy::holds_last();
+  if(copiedEncrypted&&passphrase)said<<strings::tray::copy::send_passphrase();
+ } else if(copy=="failed")said<<(localOnly?strings::tray::copy::result_failed():wanted>1?strings::tray::copy::links_failed():strings::tray::copy::link_failed());
+ else if(copy=="suppressed")said<<(localOnly?strings::tray::copy::result_suppressed():wanted>1?(suppressedMarkdown?strings::tray::copy::links_suppressed_markdown():strings::tray::copy::links_suppressed())
+                                                                  :(suppressedMarkdown?strings::tray::copy::link_suppressed_markdown():strings::tray::copy::link_suppressed()));
+ // #2289: each_link copied some of several links, then a clipboard change or a failed copy stopped the rest.
+ else if(copy=="partial"&&!localOnly&&!page&&links>0&&wanted>links){
+  if(copiedEncrypted)said<<(oneAtATime?pick(strings::tray::copy::partial_encrypted_separately(links,wanted),strings::tray::copy::partial_encrypted_html_separately(links,wanted),strings::tray::copy::partial_encrypted_markdown_separately(links,wanted))
+                                       :pick(strings::tray::copy::partial_encrypted(links,wanted),strings::tray::copy::partial_encrypted_html(links,wanted),strings::tray::copy::partial_encrypted_markdown(links,wanted)));
+  else said<<(oneAtATime?pick(strings::tray::copy::partial_separately(links,wanted),strings::tray::copy::partial_html_separately(links,wanted),strings::tray::copy::partial_markdown_separately(links,wanted))
+                        :pick(strings::tray::copy::partial(links,wanted),strings::tray::copy::partial_html(links,wanted),strings::tray::copy::partial_markdown(links,wanted)));
+  // History's Copy link is the bare link, so the rest of a Markdown copy names the action that gives it back;
+  // History has no HTML copy, so the rest of one is plain links.
+  said<<pick(strings::tray::copy::rest(),strings::tray::copy::rest_html(),strings::tray::copy::rest_markdown());
+  if(copiedEncrypted&&passphrase)said<<strings::tray::copy::send_passphrase();
+ }
+ return said.join(' ');
+}
+void TrayController::collectSplitPart(const QJsonObject& operation) {
+ const auto request=operation["request"].toObject();const auto parts=request["parts"].toArray();const auto requestId=request["id"].toString();
+ const auto state=operation["state"].toString();const auto id=operation["id"].toString();
+ if(parts.size()<2||requestId.isEmpty()||requestsDone_.contains(requestId)||!QStringList{"completed","partial","failed","interrupted","cancelled"}.contains(state))return;
+ // Its own notice is the request's, whatever comes next for it.
+ splitOutcomes_.insert(id+':'+operation["invocation"].toString());if(splitOutcomes_.size()>512)splitOutcomes_.erase(splitOutcomes_.begin());
+ // Still copying (a hand copy of a part whose list waits): its copyFinished brings the final record (Sol A18).
+ if((state=="completed"||state=="partial")&&operation["copyStatus"]=="pending")return;
+ auto& finished=requestParts_[requestId];finished.insert(id,operation);
+ QList<QJsonObject> ordered;for(const auto& part:parts)if(finished.contains(part.toString()))ordered.append(finished.value(part.toString()));
+ if(ordered.size()<parts.size())return;
+ requestParts_.remove(requestId);requestsDone_.insert(requestId);if(requestsDone_.size()>256)requestsDone_.erase(requestsDone_.begin());
+ if(!operations_.settingsSnapshot().notifications)return;
+ const auto snapshot=operations_.settingsSnapshot();
+ const auto notice=requestNotice(ordered,[&snapshot](const QString& profileId){const auto label=snapshot.profiles.value(profileId).value("label").toString().trimmed();return label.isEmpty()?profileId:label;});
+ if(notice.refusal){notifyRefusal(notice.refusal);return;}
+ if(notice.message.isEmpty())return;
+ notifyMessage("operation_request",notice.title,notice.message,notice.warning,{},saveDiagnostics_?notice.diagnosticsOperation:QString(),{},notice.diagnosticsOperation.isEmpty()?QString():strings::tray::tray_controller::save_diagnostics_upload());
+}
+// Image-only council 2026-12-08, build note 1 (Sol A3, A5, A15, A16, A20-A22): one notice for a split request, from
+// every part's finished record. Each part is first reduced to what happened to it, then the request is said from those:
+//   title     every part refused by a rule        -> the refusal itself ("Upload didn't start", Choose what happens)
+//             a part failed, unknown, interrupted,
+//             or uploaded with a lost link/copy   -> "Finished with errors", warning, diagnostics on that part
+//             a part refused or cancelled         -> "N of M uploaded" (files across the request), normal urgency
+//             everything uploaded                 -> the upload's own title ("Upload complete", encrypted variants)
+//   body      what uploaded (one sentence when all did), each part's problems in its own words, failures (merged when
+//             their reason is the same), unknown, interrupted, cancelled, refusals' causes, then the copy sentence.
+//   copy      only parts that produced links count; anything copied beats suppressed or failed.
+TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObject>& parts,const std::function<QString(const QString&)>& label) {
+ struct Part {
+  QString id,label,refusal,reason,failedName,unknownName,cancelledWord,operationReason;
+  int requested=0,uploaded=0,failed=0,unknown=0,cancelled=0,skipped=0,conflicts=0,localFailed=0,linkProblems=0;
+  bool interrupted=false;
+  bool real() const {return failed||unknown||localFailed||linkProblems||interrupted||!operationReason.isEmpty();}
+ };
+ 
+ QList<Part> said;QJsonArray items;
+ // What the clipboard's commits held, from the parts that had links to copy.
+ int links=0,copied=0;bool encrypted=true,separately=false,anyCopied=false,allCopied=true;QStringList otherStatuses;QString format;
+ for(const auto& operation:parts){
+  Part part;part.id=operation["id"].toString();
+  const auto profileId=operation["destination"].toObject()["profileId"].toString();
+  part.label=operation["request"].toObject()["label"].toString();if(part.label.isEmpty())part.label=label(profileId);part.label=part.label.left(120);
+  const auto stored=int(operation["items"].toArray().size());
+  part.requested=operation["request"].toObject()["files"].toInt(stored>0?stored:1);
+  const auto error=operation["error"].toObject();const auto state=operation["state"].toString();
+  if(refusedByRule(operation)){
+   part.refusal=error["details"].toObject()["cause"].toString();if(part.refusal.isEmpty())part.refusal=error["message"].toString();
+   said.append(part);continue;
+  }
+  for(const auto& value:operation["items"].toArray()){
+   const auto item=value.toObject();items.append(item);
+   const auto status=item["uploadStatus"].toString();const auto name=item["artifact"].toObject()["name"].toString();
+   const auto share=item["shareStatus"].toString();const auto local=item["local"].toObject();
+   if(status=="uploaded"){++part.uploaded;if(share=="failed"||share=="unknown"||share=="changed")++part.linkProblems;}
+   else if(status=="unknown"){++part.unknown;if(part.unknownName.isEmpty())part.unknownName=name;}
+   else if(status=="cancelled")++part.cancelled;
+   // Sol A23: a file the collision policy skipped (its name exists) is neither uploaded nor failed.
+   else if(status=="skipped")++part.skipped;
+   // Two files of one upload with the same name, with overwrite on: neither uploads (CodeRabbit).
+   else if(status=="conflict")++part.conflicts;
+   else if(status=="failed"||meaningfulError(item["error"].toObject())){++part.failed;if(part.failedName.isEmpty())part.failedName=name;if(part.reason.isEmpty())part.reason=failureReason(item["error"].toObject());}
+   if(local["status"]=="failed"||meaningfulError(local["error"].toObject()))++part.localFailed;
+  }
+  if(stored==0){
+   // Ended before it stored anything: cancelled (Sol A20) or failed as a whole.
+   if(state=="cancelled"||operation["cancelled"].toBool())part.cancelled=part.requested;
+   else if(state!="completed"){part.failed=part.requested;part.reason=failureReason(error);}
+  } else if(state=="cancelled"&&part.uploaded+part.failed+part.unknown+part.cancelled+part.skipped+part.conflicts<stored)part.cancelled=stored-part.uploaded-part.failed-part.unknown-part.skipped-part.conflicts;
+  part.interrupted=state=="interrupted";
+  if(part.reason.isEmpty()&&meaningfulError(error))part.reason=failureReason(error);
+  // An operation error on a part that otherwise uploaded (a copy's error is the copy sentence's).
+  if(!part.failed&&!part.unknown&&meaningfulError(error)&&!error["code"].toString().startsWith(QLatin1String("copy_"))&&state!="cancelled")part.operationReason=failureSentence(error);
+  // The copy: only a part with links to copy says anything about the clipboard (Sol A16).
+  const auto copy=operation["copy"].toObject();const auto status=operation["copyStatus"].toString();
+  if(copy["links"].toInt()>0){
+   links+=copy["links"].toInt();copied+=copy["copied"].toInt();encrypted&=copy["encrypted"].toBool(false);
+   if(copy.contains("format"))format=copy["format"].toString();
+   if(copy["separately"].toBool()||(copy.contains("listed")&&!copy["listed"].toBool()&&copy["copied"].toInt()>0))separately=true;
+   anyCopied|=copy["copied"].toInt()>0;allCopied&=status=="copied";
+   if(status!="copied"&&status!="partial"&&!status.isEmpty())otherStatuses.append(status);
+  }
+  said.append(part);
+ }
+ RequestNotice notice;
+ bool allRefused=true,real=false,anyRefusedOrCancelled=false;int requested=0,uploaded=0;
+ for(const auto& part:std::as_const(said)){
+  allRefused&=!part.refusal.isEmpty();real|=part.real();anyRefusedOrCancelled|=!part.refusal.isEmpty()||part.cancelled>0||part.skipped>0||part.conflicts>0;
+  requested+=part.requested;uploaded+=part.uploaded;
+  if(part.real()&&notice.diagnosticsOperation.isEmpty())notice.diagnosticsOperation=part.id;
+ }
+ if(allRefused){
+  for(const auto& operation:parts){const auto error=operation["error"].toObject();notice.refusal={error["code"].toString(),error["message"].toString(),error["details"].toObject()};break;}
+  notice.title=refusalTitle();notice.message=notice.refusal.message;return notice;
+ }
+ // The copy sentence (Sol A21): anything copied beats a suppressed or failed copy of another part.
+ QJsonObject copy{{"links",links},{"copied",copied},{"encrypted",anyCopied&&encrypted}};
+ if(!format.isEmpty())copy["format"]=format;if(separately&&copied>1)copy["separately"]=true;
+ const auto copyStatus=links==0?QString():anyCopied?(allCopied&&copied>=links?QStringLiteral("copied"):QStringLiteral("partial")):otherStatuses.contains("suppressed")?QStringLiteral("suppressed"):otherStatuses.value(0);
+ // #2428: files left out for their size, named once for the request.
+ QJsonObject leftOut;for(const auto& operation:parts)if(const auto request=operation["request"].toObject();request.contains("leftOut")){leftOut=request;break;}
+ QJsonObject merged{{"items",items},{"copy",copy},{"copyStatus",copyStatus},{"state",real||anyRefusedOrCancelled?"partial":"completed"},{"action",parts.value(0)["action"]}};
+ if(!leftOut.isEmpty())merged["request"]=QJsonObject{{"skipped",leftOut["skipped"]},{"selected",leftOut["selected"]}};
+ const auto copiedSentence=copySentence(merged);
+ QStringList body;
+ if(!real&&!anyRefusedOrCancelled){
+  // "3 files uploaded to Imgur and 1 to Files."
+  QStringList each;for(int i=0;i<said.size();++i)each.append(i==0?strings::tray::request::first_uploaded_to(said[i].uploaded,said[i].label):strings::tray::request::next_uploaded_to(said[i].uploaded,said[i].label));
+  body.append(strings::tray::request::uploaded(andList(each)));
+  if(!leftOut.isEmpty())body.append(leftOut["leftOut"].toString());
+  notice.title=completionTitle(merged);
+ } else {
+  // #2428: what the request named, files left out for their size included.
+  notice.title=real?strings::tray::completion::finished_with_errors():strings::tray::request::some_uploaded(uploaded,qMax(leftOut.contains("selected")?leftOut["selected"].toInt():requested,uploaded));
+  notice.warning=real;if(!real)notice.diagnosticsOperation.clear();
+  // What uploaded, each with what went wrong after it (Sol A15, A22: every problem, not only the first).
+  QStringList later;
+  for(const auto& part:std::as_const(said)){
+   if(!part.uploaded){
+    // Sol A24: a part that uploaded nothing still says its lost local copies, naming its destination.
+    if(part.localFailed)later.append(strings::tray::request::local_failed_for(part.localFailed,part.label));
+    continue;
+   }
+   body.append(strings::tray::request::part_uploaded(part.uploaded,part.label));
+   if(part.linkProblems)body.append(strings::tray::request::link_problems(part.linkProblems));
+   if(part.localFailed)body.append(strings::tray::request::local_failed(part.localFailed));
+   if(!part.operationReason.isEmpty())body.append(part.operationReason);
+  }
+  // Failures, one sentence when their reason is the same.
+  QList<Part> failing;for(const auto& part:std::as_const(said))if(part.failed)failing.append(part);
+  bool sameReason=failing.size()>1;for(const auto& part:std::as_const(failing))sameReason&=part.reason==failing.first().reason;
+  if(sameReason){
+   QStringList each;for(int i=0;i<failing.size();++i)each.append(i==0?strings::tray::request::first_failed_to(failing[i].failed,failing[i].label):strings::tray::request::next_failed_to(failing[i].failed,failing[i].label));
+   const auto& reason=failing.first().reason;
+   body.append(reason.isEmpty()?strings::tray::request::failed(andList(each)):strings::tray::request::failed_because(andList(each),reason));
+  } else for(const auto& part:std::as_const(failing)){
+   if(part.failed==1&&!part.failedName.isEmpty())body.append(part.reason.isEmpty()?strings::tray::request::named_failed(part.failedName,part.label):strings::tray::request::named_failed_because(part.failedName,part.label,part.reason));
+   else body.append(part.reason.isEmpty()?strings::tray::request::files_failed(part.failed,part.label):strings::tray::request::files_failed_because(part.failed,part.label,part.reason));
+  }
+  for(const auto& part:std::as_const(said)){
+   if(part.unknown)body.append(part.unknown==1&&!part.unknownName.isEmpty()?strings::tray::request::named_unknown(part.unknownName,part.label):strings::tray::request::files_unknown(part.unknown,part.label));
+   if(part.interrupted)body.append(strings::tray::request::interrupted(part.label));
+   // Cancelled is neither failed nor unknown (Sol A20).
+   if(part.cancelled)body.append(strings::tray::request::cancelled(part.cancelled,part.label));
+   if(part.conflicts)body.append(strings::tray::request::conflicts(part.conflicts,part.label));
+   if(part.skipped)body.append(strings::tray::request::skipped(part.skipped,part.label));
+  }
+  body+=later;
+  for(const auto& part:std::as_const(said))if(!part.refusal.isEmpty())body.append(part.refusal);
+  if(!leftOut.isEmpty())body.append(leftOut["leftOut"].toString());
+ }
+ if(!copiedSentence.isEmpty())body.append(copiedSentence);
+ notice.message=body.join(' ');
+ return notice;
+}
+QString TrayController::completionMessage(const QJsonObject& operation,bool hasLink) {
+ const auto error=operation["error"].toObject();const auto items=operation["items"].toArray();const auto state=operation["state"].toString();
+ if(items.isEmpty()&&meaningfulError(error)&&!error["message"].toString().isEmpty())return error["message"].toString();
+ const auto copy=operation["copyStatus"].toString();
+ bool localOnly=!items.isEmpty();
+ for(const auto& value:items)localOnly=localOnly&&value.toObject()["uploadStatus"]=="local_only";
+ const QString copied=copySentence(operation);
+ const bool page=operation["action"]=="page";
  // #1820: a covered upload whose original, before covering, couldn't be kept locally says so, whatever the upload's outcome.
- const QString originalNote=operation["sensitive"].toObject()["original"].toObject()["status"]=="failed"?QStringLiteral("Couldn't save the unredacted original locally."):QString();
+ 
+ const QString originalNote=operation["sensitive"].toObject()["original"].toObject()["status"]=="failed"?strings::tray::completion::original_not_saved():QString();
  if(!QStringList{"failed","partial","interrupted"}.contains(state)) {
-  if(localOnly)return "Saved locally"+(copy=="copied"?QString(" and copied to clipboard."):copy=="failed"?QString(", but couldn't copy the result."):copy=="suppressed"?QString(", but not copied because your clipboard changed. Copy it from History."):QString("."));
-  QStringList parts{items.size()>1?QString("%1 files uploaded.").arg(items.size()):QString("Uploaded.")};
+  if(localOnly)return copy=="copied"?strings::tray::completion::saved_locally_copied():copy=="failed"?strings::tray::completion::saved_locally_copy_failed():copy=="suppressed"?strings::tray::completion::saved_locally_copy_suppressed():strings::tray::completion::saved_locally();
+  // Whole sentences, said in order.
+  QStringList parts{page?strings::tray::completion::album_uploaded():items.size()>1?strings::tray::completion::files_uploaded(items.size()):strings::tray::completion::uploaded()};
+  // Image-only council 2026-12-08: an upload its own destination sent to the linked one says where and why.
+  if(const auto request=operation["request"].toObject();request.contains("routedFrom")){
+   const auto to=request["label"].toString(),from=request["routedFrom"].toObject()["label"].toString();const auto because=request["because"].toString();
+   // because is the route's own clause, said after the destination it names ("takes only images").
+   if(page)parts.first()=strings::tray::completion::routed_album(to,from,because);
+   else if(items.size()>1)parts.first()=request["reason"].toString("type")==QLatin1String("type")?strings::tray::completion::routed_files_type(items.size(),to,from):strings::tray::completion::routed_files(items.size(),to,from,because);
+   else parts.first()=strings::tray::completion::routed_one(to,from,because);
+  }
+  // #2428: what was left out for its size takes the place of the count the title already gives.
+  if(const auto request=operation["request"].toObject();request.contains("leftOut")){if(request.contains("routedFrom"))parts.append(request["leftOut"].toString());else parts.first()=request["leftOut"].toString();}
   // #1820: what the sensitive text check covered on its own, never after a check that couldn't finish.
   if(const auto sensitive=operation["sensitive"].toObject();sensitive["complete"].toBool(false))if(const auto covered=coveredSentence(sensitive["covered"].toObject());!covered.isEmpty())parts.append(covered);
   if(!originalNote.isEmpty())parts.append(originalNote);
   if(!copied.isEmpty())parts.append(copied);
   // #1871: an SFTP upload without a Link address says where the file went; the clipboard is left as it was.
-  if(!hasLink&&items.size()==1){const auto receipt=items.first().toObject()["receipt"].toObject();const auto place=receipt["objectReference"].toObject()["location"].toString();if(receipt["destination"].toObject()["providerId"]=="sftp"&&!place.isEmpty())parts.append("Saved to "+place+".");}
-  if(hasLink)parts.append("Click to open in browser.");
+  if(!hasLink&&items.size()==1){const auto receipt=items.first().toObject()["receipt"].toObject();const auto place=receipt["objectReference"].toObject()["location"].toString();if(receipt["destination"].toObject()["providerId"]=="sftp"&&!place.isEmpty())parts.append(strings::tray::completion::saved_to(place));}
+  // #2436: a page whose link wasn't given out (plain http) says why, once.
+  for(const auto& value:items)if(const auto error=value.toObject()["error"].toObject();error["code"]==QLatin1String("page_link_insecure")){parts.append(error["message"].toString());break;}
+  if(hasLink)parts.append(strings::tray::completion::click_to_open());
   return parts.join(' ');
  }
  // Failed or partial: the first item error names the failure; the operation's own
@@ -508,7 +808,12 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
   }
  }
  const auto cause=failureReason(!itemError.isEmpty()?itemError:meaningfulError(error)?error:QJsonObject{});
- const auto what=localFailed&&!uploaded&&failed==1?QString("Local save failed"):state=="interrupted"?QString("Upload interrupted"):QString("Upload failed");
+ // What failed, with its cause when known.
+ const auto what=[&]{
+  if(localFailed&&!uploaded&&failed==1)return cause.isEmpty()?strings::tray::completion::local_failed():strings::tray::completion::local_failed_because(cause);
+  if(state=="interrupted")return cause.isEmpty()?strings::tray::completion::upload_interrupted():strings::tray::completion::upload_interrupted_because(cause);
+  return cause.isEmpty()?strings::tray::completion::upload_failed():strings::tray::completion::upload_failed_because(cause);
+ };
  // An uploaded file whose link step did not finish is on the storage: say that,
  // and name the History action its link state offers (#1399).
  // A link still wanted (intent create, not confirmed or not yet made) is finished by
@@ -518,25 +823,40 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
   // Only a file still stored as uploaded gets Finish share link, as in History.
   if(share=="unknown"||share=="changed"){++unconfirmed;if(share=="unknown"&&wanted&&OperationItem::shareableRemote(item["remoteStatus"].toString()))++finishable;else ++inspect;}
   else if(share=="failed"||(share=="private"&&wanted)){++unmade;if(share=="failed"){++create;if(linkCause.isEmpty())linkCause=failureReason(item["error"].toObject());}else if(OperationItem::shareableRemote(item["remoteStatus"].toString()))++finishable;else ++inspect;}}
- QString link;
+ // problem: a tray.share_problem clause; actions: the History actions that fix it, as an or-list.
+ QString problem,actionList;
  if(const int links=unconfirmed+unmade){
-  const auto subject=items.size()>1?QString(links==1?"1 share link ":"%1 share links ").arg(links):QString("the share link ");
-  const auto outcome=unconfirmed&&unmade?QString("couldn't be created or confirmed"):unconfirmed?QString("couldn't be confirmed"):QString("couldn't be created");
+  
+  // The cause is named for one link that couldn't be made (unconfirmed is then 0).
+  const bool because=links==1&&unmade&&!linkCause.isEmpty();
+  if(items.size()<=1)problem=unconfirmed?strings::tray::share_problem::the_confirmed():because?strings::tray::share_problem::the_created_because(linkCause):strings::tray::share_problem::the_created();
+  else if(links==1)problem=unconfirmed?strings::tray::share_problem::one_confirmed():because?strings::tray::share_problem::one_created_because(linkCause):strings::tray::share_problem::one_created();
+  else problem=unconfirmed&&unmade?strings::tray::share_problem::many_created_or_confirmed(links):unconfirmed?strings::tray::share_problem::many_confirmed(links):strings::tray::share_problem::many_created(links);
+  
   QStringList actions;if(finishable){bool stored=true;for(const auto& value:items)if(!QStringList{"uploaded","skipped","conflict","local_only"}.contains(value.toObject()["uploadStatus"].toString()))stored=false;// The label History shows: HistoryModel::finishShareLabel counts every link the retry may make.
    int made=0;for(const auto& value:items){const auto item=value.toObject();const auto share=item["shareStatus"].toString();
     if(item["uploadStatus"]=="uploaded"&&item["receipt"].toObject()["directUrl"].toString().isEmpty()&&((item["shareIntent"]=="create"&&QStringList{"unknown","private","failed"}.contains(share))||share=="not_requested"))++made;}
-   actions<<(stored?QString(qMax(made,finishable)>1?"Finish share links":"Finish share link"):QString("Retry upload"));}if(inspect)actions<<"Inspect link";if(create)actions<<"Create share link";
-  link=subject+outcome+(links==1&&unmade&&!linkCause.isEmpty()?": "+linkCause:QString{})+". Select "+actions.join(" or ")+" in History.";
+   actions<<(stored?(qMax(made,finishable)>1?strings::tray::history_action::finish_links():strings::tray::history_action::finish_link()):strings::tray::history_action::retry_upload());}if(inspect)actions<<strings::tray::history_action::inspect_link();if(create)actions<<strings::tray::history_action::create_link();
+  actionList=orList(actions);
  }
- QString text;
- if(!link.isEmpty()&&uploaded==items.size())text=(items.size()>1?QString("%1 files uploaded, but ").arg(uploaded):QString("Uploaded, but "))+link;
- else if(items.size()>1)text=QString("%1 of %2 files uploaded. ").arg(uploaded).arg(items.size())+QString("%1 failed").arg(items.size()-uploaded)+(cause.isEmpty()?".":": "+cause+".")+(link.isEmpty()?QString{}:" "+link);
- else text=what+(cause.isEmpty()?".":": "+cause+".");
- if(savedLocally)text+=savedLocally==1?" A local copy was saved.":QString(" %1 local copies were saved.").arg(savedLocally);
- if(!originalNote.isEmpty())text+=" "+originalNote;
- if(!copied.isEmpty())text+=" "+copied;
- if(hasLink)text+=" Click to open in browser.";
- return text;
+ // Whole sentences, said in order.
+ QStringList text;
+ if(!problem.isEmpty()&&uploaded==items.size())text<<(items.size()>1?strings::tray::completion::files_uploaded_link_problem(uploaded,problem,actionList):strings::tray::completion::uploaded_link_problem(problem,actionList));
+ else if(items.size()>1){
+  const int total=int(items.size());
+  text<<(cause.isEmpty()?strings::tray::completion::some_failed(uploaded,total,total-uploaded):strings::tray::completion::some_failed_because(uploaded,total,total-uploaded,cause));
+  if(!problem.isEmpty())text<<strings::tray::completion::link_problem(problem,actionList);
+ }
+ else text<<what();
+ if(savedLocally)text<<strings::tray::completion::local_copies_saved(savedLocally);
+ if(!originalNote.isEmpty())text<<originalNote;
+ // #2428: what was left out for its size, after what went wrong with the rest.
+ if(const auto request=operation["request"].toObject();request.contains("leftOut"))text<<request["leftOut"].toString();
+ if(!copied.isEmpty())text<<copied;
+ // #2436: an uploaded page whose link wasn't given out says why here too, in a batch that partly failed.
+ for(const auto& value:items)if(const auto item=value.toObject();item["uploadStatus"]=="uploaded"&&item["error"].toObject()["code"]==QLatin1String("page_link_insecure")){text<<item["error"].toObject()["message"].toString();break;}
+ if(hasLink)text<<strings::tray::completion::click_to_open();
+ return text.join(' ');
 }
 
 TrayController::~TrayController() {
@@ -558,7 +878,7 @@ void TrayController::retintMenu() {
  const auto tint=Theme::trayTints(panel_.light()).idle;
  // Menu entry IDs name actions, not glyphs: map each one, so an ID without its
  // own IconArt glyph never falls back to the generic file.
- static const QHash<QString,QString> glyphs{{"region","region"},{"repeat","refresh"},{"edit","edit"},{"edit-sources","edit"},{"window","window"},{"monitor","monitor"},{"desktop","desktop"},{"scroll","scroll"},{"text","copy-text"},{"record","record"},{"clipboard","clipboard"},{"preferences","preferences"},{"history","history"},{"update","download"}};
+ static const QHash<QString,QString> glyphs{{"region","region"},{"other-captures","desktop"},{"trayRegionEncrypted","lock"},{"repeat","refresh"},{"edit","edit"},{"edit-sources","edit"},{"window","window"},{"monitor","monitor"},{"desktop","desktop"},{"scroll","scroll"},{"scrolledit","scroll"},{"copy-sources","copy"},{"text","copy-text"},{"copyimage","copy-image"},{"record","record"},{"trayShowRecording","record"},{"clipboard","clipboard"},{"files-and-albums","upload"},{"preferences","preferences"},{"history","history"},{"update","download"},{"trayUploadFiles","upload"},{"trayUploadEncryptedFiles","lock"},{"trayAlbum","page-stack"},{"trayAlbumImages","images"},{"trayAlbumHost","preferences"}};
  for(auto* action:std::as_const(menuRows_))if(const auto glyph=glyphs.value(action->data().toString());!glyph.isEmpty())action->setIcon(Ui::icon(glyph,tint));
 }
 QJsonObject TrayController::trayTint()const {
@@ -567,6 +887,9 @@ QJsonObject TrayController::trayTint()const {
 QJsonObject TrayController::trayMenuState()const {
  auto state=native_?native_->menuActivity():QJsonObject{{"native",false}};
  state["settle"]=menuSettle_.state();
+ // The unfinished album the Make an album row and the bar's badge count (council 2026-12-02), and the row's text.
+ {traymenu::State album;album.albumItems=pageDraft_.value("rows").toInt();album.albumTyped=pageDraft_.value("typed").toBool();const auto label=traymenu::unfinishedAlbum(album);
+  state["album"]=QJsonObject{{"items",album.albumItems},{"typed",album.albumTyped},{"label",label.isEmpty()?Settings::actionLabel("album"):label}};}
  return state;
 }
 QJsonObject TrayController::trayIconState()const {
@@ -585,22 +908,48 @@ void TrayController::cancelUploads() {
 }
 void TrayController::acknowledgeFailures(){const auto view=attentionView_;failedItems_.clear();errorPending_=false;failureShown_=false;failureTimer_.stop();attentionOperation_.clear();refreshActivity();showView(view);}
 void TrayController::refreshMenu() {
- QHash<QString,QString> shortcuts;const auto settings=operations_.settingsSnapshot();const auto shortcutStatus=operations_.shortcutStatus();const auto bindings=shortcutStatus["bindings"].toObject();for(const auto& action:Settings::shortcutOrder()){const auto binding=bindings[action].toObject();if(!shortcutStatus["available"].toBool()||!binding["bound"].toBool()||!binding["error"].toString().isEmpty()||!binding["error"].toObject().isEmpty()||binding["requested"].toString()!=settings.actions.value(action).shortcut)continue;QStringList actual;if(binding["actual"].isString())actual<<binding["actual"].toString();else for(const auto& value:binding["actual"].toArray())actual<<value.toString();actual.removeAll(QString{});if(!actual.isEmpty())shortcuts.insert(action,actual.first());}
- const auto attention=attentionLabel_=="Failed uploads"?QString("Failed uploads (%1)").arg(failedItems_.size()):attentionLabel_;
+ QHash<QString,QString> shortcuts;const auto settings=operations_.settingsSnapshot();const auto shortcutStatus=operations_.shortcutStatus();
+ // The key the desktop holds for the configured one, as the Hotkeys page names it (KDE reports Ctrl+Shift+1 as Ctrl+!).
+ for(const auto& action:Settings::shortcutOrder())if(const auto key=commandtext::boundHotkey(shortcutStatus,action,settings.actions.value(action).shortcut);!key.isEmpty())shortcuts.insert(action,key);
+ const auto attention=attention_==Attention::FailedUploads?strings::tray::menu::failed_uploads_count(failedItems_.size()):attentionLabel();
  int files=0,uploads=0;bool uploading=false;for(const auto& value:operations_.activeObservations()){
   const auto op=value.toObject();if(op["destination"].toObject()["providerId"].toString().isEmpty()||(op["action"]=="record"&&!recordingHandedOver(op)))continue;uploading=true;++uploads;
   for(const auto& v:op["items"].toArray()){const auto item=v.toObject();if(item["uploadStatus"]=="uploading"||item["uploadStatus"]=="pending")++files;}
  }
  traymenu::State state;
- for(const auto& value:operations_.activeObservations())if(const auto phase=commandtext::recordingPhase(value.toObject());!phase.isEmpty())state.recording=phase;
- state.upload=!uploading?QString{}:files?QString("Uploading %1 %2…").arg(files).arg(files==1?"file":"files"):QString("Preparing upload…");
+ for(const auto& value:operations_.activeObservations())if(const auto phase=commandtext::recordingPhase(value.toObject());!phase.isEmpty()){const auto op=value.toObject();state.recording=phase;state.recordingPhase=op["phase"].toString(op["state"].toString());}
+ state.upload=!uploading?QString{}:files?strings::tray::menu::uploading_files(files):strings::tray::menu::preparing_upload();
  state.uploads=uploads;state.attention=errorPending_;state.attentionLabel=attention;state.shortcuts=shortcuts;
  // The words the window's status band and output popup use (commandtext::outputSummary).
  const auto output=commandtext::outputSummary(settings.document);state.output=output.tray;state.outputRows=output.rows;
+ // "Other uploads go to": a default that takes only some types (an image host) says so, and where the rest go (council 2026-12-08).
+ // Information only, like the rows around it: unmixed, right after "All actions: …", "PNG, JPEG and GIF only" or
+ // "Other uploads: Files"; mixed, one line per image-only destination in use, naming it. Names elide on their own.
+ {const auto name=[&](const QString& profileId){auto label=settings.profiles.value(profileId).value("label").toString().trimmed();if(label.isEmpty())label=profileId;return label.size()>32?label.left(31)+QChar(0x2026):label;};
+  QStringList inUse;
+  const auto used=[&](const QJsonObject& route){if(route.value("destination").toString()=="upload"){const auto id=route.value("profileId").toString();if(!id.isEmpty()&&!inUse.contains(id))inUse.append(id);}};
+  used(settings.document.contains("captureDefaults")?settings.document.value("captureDefaults").toObject():Settings::effectiveAction(settings.document,"region"));
+  for(const auto& action:Settings::presentationOrder())used(Settings::effectiveAction(settings.document,action));
+  int at=1;
+  for(const auto& id:std::as_const(inUse)){
+   const auto types=FileUploads::acceptedTypes(settings,operations_.providers(),id);if(types.isEmpty()||state.outputRows.size()>=9)continue;
+   // These rows start with the phrase: its line-start form ("Images").
+   const auto phrase=FileUploads::typePhrase(types,true);
+   const auto link=FileUploads::otherUploads(settings,operations_.providers(),id);
+   
+   const auto row=output.mixed?(link.isEmpty()?strings::tray::menu::types_only_named(name(id),phrase):strings::tray::menu::other_uploads_named(name(id),name(link)))
+                              :(link.isEmpty()?strings::tray::menu::types_only(phrase):strings::tray::menu::other_uploads(name(link)));
+   if(output.mixed)state.outputRows.append(row);else state.outputRows.insert(qMin(at++,int(state.outputRows.size())),row);
+  }}
  state.delay=settings.captureDelaySeconds;state.hotkeysDelay=settings.captureDelayShortcuts;state.update=updateLabel_;
  // #2118: the row also shows when the destination encrypts by default but its check no longer passes;
  // selecting it then opens that destination's Encrypted links card instead of capturing.
- {const auto encrypt=operations_.encryptStateFor("region");state.encryptedRegion=encrypt["available"].toBool()||(encrypt["checkRequired"].toBool()&&encrypt["setting"].toString("off")!="off");}
+ state.encryptedRegion=operations_.encryptedRegionEntry()["shown"].toBool();
+ // Council 2026-12-02: Upload encrypted files… shows where the file manager's encrypted entry does, and the
+ // Make an album row counts the unfinished album.
+ state.encryptedUpload=operations_.encryptedEntryState()["shown"].toBool();
+ state.albumItems=pageDraft_.value("rows").toInt();state.albumTyped=pageDraft_.value("typed").toBool();
+ state.albumsAvailable=operations_.albumEntry()["available"].toBool();
 #ifdef Q_OS_LINUX
  if(native_){native_->setMenu(state);return;}
 #endif
@@ -609,7 +958,7 @@ void TrayController::refreshMenu() {
   const auto shown=traymenu::shown(it.key(),state);auto* entry=it.value();
   if(traymenu::kind(it.key())!=traymenu::Kind::Separator){
    // Tab-separated menu text displays a shortcut without registering another key handler.
-   const auto key=QKeySequence(shown.shortcut).toString(QKeySequence::NativeText);
+   const auto key=commandtext::hotkeyText(shown.shortcut);
    entry->setText(QString(shown.label).replace('&',QStringLiteral("&&"))+(key.isEmpty()?QString{}:"\t"+key));
   }
   entry->setVisible(shown.visible);entry->setEnabled(shown.enabled);if(shown.toggle>=0)entry->setChecked(shown.toggle==1);
@@ -686,9 +1035,11 @@ void TrayController::refreshActivity() {
  if(workingStage(shown_)&&shown_!=target){if(!dwellTimer_.isActive())dwellTimer_.start(int(qMax(qint64(1),stageDwellMs-shownClock_.elapsed())));}
  else dwellTimer_.stop();
  const auto shown=shown_;
- QString recordingStatus;int recording=0;for(const auto& value:observations){const auto op=value.toObject();if(op["action"]=="record"&&op["state"]=="recording"){recordingStatus=phaseLabel(op);if(op["phase"]=="recording")recording=1;else if(op["phase"]=="paused"&&!recording)recording=2;}}
- auto activity=activityText(observations);if(!recordingStatus.isEmpty()&&!activity.contains(recordingStatus))activity+=(activity.isEmpty()?QString{}:"\n")+recordingStatus;
- auto text=activityStatus(shown,attentionLabel_,activity,completeUploaded_);
+ QString recordingStatus,recordingId;int recording=0;for(const auto& value:observations){const auto op=value.toObject();if(op["action"]=="record"&&op["state"]=="recording"){recordingStatus=phaseLabel(op);recordingId=op["id"].toString();if(op["phase"]=="recording")recording=1;else if(op["phase"]=="paused"&&!recording)recording=2;}}
+ // A recording without its own line (more than three operations run) gets one: whether it has a line is read from
+ // the operations shown, never from the words of the lines.
+ QStringList lined;auto activity=activityText(observations,&lined);if(!recordingStatus.isEmpty()&&!lined.contains(recordingId))activity+=(activity.isEmpty()?QString{}:"\n")+recordingStatus;
+ auto text=activityStatus(shown,attentionStatus(),activity,completeUploaded_);
  const auto color=activityColor(shown,Theme::trayTints(panel_.light()));
  // Uploading fills with the real progress while bytes move. Once they are confirmed (a share
  // link being made, or the walk to Complete) it is full; in a gap between transfers it keeps its level.
@@ -698,10 +1049,11 @@ void TrayController::refreshActivity() {
  const auto glyph=calendar_.glyph();const bool seasonal=glyph!=IconArt::TrayGlyph::Mark;
  // Only an idle tray makes the greeting its title. Preparation, recording,
  // review and local saving keep their ordinary title above the activity rows.
- const auto& identity=seasonal&&text.isEmpty()?seasonalTooltip:idleTooltip;
+ const bool greetingTitle=shown==Activity::Idle&&seasonal&&text.isEmpty();
+ const auto& identity=greetingTitle?seasonalTooltip:idleTooltip;
  const auto tooltipTitle=activityTitle(shown,identity,completeUploaded_);
  // Status keeps the title; the greeting stays on as the last line, so the season doesn't hide it.
- if(seasonal&&tooltipTitle!=seasonalTooltip)text=text.isEmpty()||text==tooltipTitle?seasonalTooltip:text+"\n"+seasonalTooltip;
+ if(seasonal&&!greetingTitle)text=text.isEmpty()||text==tooltipTitle?seasonalTooltip:text+"\n"+seasonalTooltip;
  if(tooltipTitle==activityTitle_&&color==iconColor_&&percent==iconPercent_&&recording==iconRecording_&&text==activityText_&&glyph==iconGlyph_&&done==iconDone_)return;
 #ifdef Q_OS_LINUX
  if(native_)native_->setActivity(color,text,percent,recording,tooltipTitle,glyph,done);
@@ -715,14 +1067,37 @@ void TrayController::refreshActivity() {
  if(text!=activityText_||tooltipTitle!=activityTitle_)logging::debug(logUi(),"Tray tooltip changed",{{"title",tooltipTitle},{"activity",text}});
  iconColor_=color;iconPercent_=percent;iconRecording_=recording;iconGlyph_=glyph;iconDone_=done;activityText_=text;activityTitle_=tooltipTitle;
 }
+QString TrayController::attentionStatus()const{
+ 
+ switch(attention_){
+  case Attention::Action:return strings::tray::attention::action();
+  case Attention::FailedUploads:return strings::tray::attention::failed_uploads();
+  case Attention::LocalSave:return strings::tray::attention::local_save();
+  case Attention::Destination:return strings::tray::attention::destination();
+  case Attention::Capture:return strings::tray::attention::capture();
+ }
+ return {};
+}
+QString TrayController::attentionLabel()const{
+ switch(attention_){
+  case Attention::Action:return putgd::strings::tray::tray_controller::action_failed();
+  case Attention::FailedUploads:return strings::tray::menu::failed_uploads();
+  case Attention::LocalSave:return putgd::strings::tray::tray_controller::local_save_failed();
+  case Attention::Destination:return putgd::strings::tray::tray_controller::destination_error();
+  case Attention::Capture:return putgd::strings::tray::tray_controller::capture_failed();
+ }
+ return {};
+}
 void TrayController::latchFailure(const Error& error,const QJsonObject& operation) {
+ // A destination rule's refusal is not a failure: no badge, nothing under Failed uploads.
+ if(isRuleRefusal(error)||refusedByRule(operation))return;
  auto cause=error;bool uploadFailed=false,localFailed=error.code=="archive_failed";
  for(const auto& value:operation["items"].toArray()){const auto item=value.toObject();const auto itemError=item["error"].toObject(),local=item["local"].toObject();uploadFailed|=item["uploadStatus"]!="uploaded"&&(item["uploadStatus"]=="failed"||meaningfulError(itemError)||operation["state"]=="interrupted")&&!operation["destination"].toObject()["providerId"].toString().isEmpty();localFailed|=local["status"]=="failed"||meaningfulError(local["error"].toObject());if(!cause&&meaningfulError(itemError))cause={itemError["code"].toString(),itemError["message"].toString(),itemError["details"].toObject()};}
- attentionOperation_=operation["id"].toString();attentionLabel_="Action failed";attentionView_="history";
+ attentionOperation_=operation["id"].toString();attention_=Attention::Action;attentionView_="history";
  const bool setup=QStringList{"output_required","profile_not_found","provider_unavailable","invalid_destination","destination_unavailable","s3_settings_invalid","b2_settings_invalid","config_invalid","credential_setup_required"}.contains(cause.code);
- if(uploadFailed){for(const auto& value:operation["items"].toArray()){const auto item=value.toObject();if(item["uploadStatus"]!="uploaded"&&(item["uploadStatus"]=="failed"||item["uploadStatus"]=="unknown"||meaningfulError(item["error"].toObject())||operation["state"]=="interrupted"))failedItems_.insert(item["artifact"].toObject()["id"].toString(operation["id"].toString()));}attentionLabel_="Failed uploads";attentionView_="historyFailed";}
- else if(localFailed||setup){attentionLabel_=localFailed?"Local save failed":"Destination error";const QJsonObject recovery{{"action",operation["action"].toString("region")},{"code",localFailed?"archive_failed":cause.code},{"message",localFailed&&cause.message.isEmpty()?"Couldn't save a local copy. Check the local-copy folder.":cause.message}};attentionView_="actionRecovery:"+QString::fromUtf8(QJsonDocument(recovery).toJson(QJsonDocument::Compact));}
- else if(!operation["id"].toString().isEmpty()&&operation["items"].toArray().isEmpty()&&QStringList{"region","window","desktop","edit","record"}.contains(operation["action"].toString()))attentionLabel_="Capture failed";
+ if(uploadFailed){for(const auto& value:operation["items"].toArray()){const auto item=value.toObject();if(item["uploadStatus"]!="uploaded"&&(item["uploadStatus"]=="failed"||item["uploadStatus"]=="unknown"||meaningfulError(item["error"].toObject())||operation["state"]=="interrupted"))failedItems_.insert(item["artifact"].toObject()["id"].toString(operation["id"].toString()));}attention_=Attention::FailedUploads;attentionView_="historyFailed";}
+ else if(localFailed||setup){attention_=localFailed?Attention::LocalSave:Attention::Destination;const QJsonObject recovery{{"action",operation["action"].toString("region")},{"code",localFailed?"archive_failed":cause.code},{"message",localFailed&&cause.message.isEmpty()?putgd::strings::tray::tray_controller::local_copy_failed():cause.message}};attentionView_="actionRecovery:"+QString::fromUtf8(QJsonDocument(recovery).toJson(QJsonDocument::Compact));}
+ else if(!operation["id"].toString().isEmpty()&&operation["items"].toArray().isEmpty()&&QStringList{"region","window","desktop","edit","record"}.contains(operation["action"].toString()))attention_=Attention::Capture;
  flashError();
 }
 void TrayController::flashError() {
@@ -776,6 +1151,21 @@ void TrayController::runCommand(const QString& action) {
   else invokeAction("region", false, {{"encrypt", true}});
  }
  else if (action == "edit-file") showView("editFile");
+ // Council 2026-12-02: the picker for Upload files…, decided as ui.show decides it (OperationService::uploadFilesView):
+ // an encrypted upload whose destination's check hasn't passed opens its Encrypted links card instead, and a route
+ // that can't take the files says why; nothing uploads unencrypted.
+ else if (action == "upload-files" || action == "upload-files-encrypted") {
+  Error refusal;const auto view = operations_.uploadFilesView(action == "upload-files-encrypted", refusal);
+  if (!view.isEmpty()) showView(view);
+  else if (refusal) notifyFailure(refusal);
+ }
+ // The album composer on the current draft, and the image picker that adds to it. With no destination
+ // that can show an album and nothing unfinished, the reason is shown instead (OperationService::albumEntry).
+ else if ((action == "album" || action == "album-images") && albumRefused()) {}
+ else if (action == "album") showView("page");
+ else if (action == "album-images") showView("albumImages");
+ // No destination can show an album: Destinations, to add one or link one for other uploads.
+ else if (action == "album-host") showView("destinations");
  else if (action == "capture-settings") showView("captureSettings");
  else if (action == "settings") showSettings();
  else if (action == "history") showHistory();
@@ -785,16 +1175,48 @@ void TrayController::runCommand(const QString& action) {
  else if (action == "update") showView("updates");
  else if (action == "quit") { const auto quit = quit_; quit(); }
 }
+void TrayController::setPageDraft(const QJsonObject& snapshot) {
+ if(snapshot==pageDraft_)return;
+ pageDraft_=snapshot;refreshMenu();
+}
 void TrayController::showView(const QString& view) {
  const auto open = openView_;
  open(view, activationToken_);
 }
-void TrayController::invokeShortcut(const QString& action) {
+void TrayController::invokeShortcut(const QString& action, const QString& activationToken) {
  // This tray's own open menu holds the keyboard and mouse a selection needs,
  // so close it first. A desktop or window capture keeps it in the picture (#341).
  if (menu_ && menu_->isVisible() && !QStringList{"desktop", "window", "monitor", "repeat"}.contains(action)) menu_->hide();
+ const auto previousToken = std::exchange(activationToken_, activationToken);
+ const auto restoreToken = qScopeGuard([this, previousToken] { activationToken_ = previousToken; });
+ // The five hotkey-only commands dispatch with the tray's exact semantics, never falling back to unencrypted.
+ if (action == Settings::regionEncryptedActionName()) {
+  const auto encrypt = operations_.encryptStateFor("region");
+  if (encrypt["checkRequired"].toBool() && !encrypt["profileId"].toString().isEmpty()) { showView("encryptedLinks:" + encrypt["profileId"].toString()); return; }
+  invokeAction("region", true, {{"encrypt", true}});
+  return;
+ }
+ if (action == Settings::uploadFilesActionName() || action == Settings::uploadEncryptedActionName()) {
+  Error refusal;
+  const auto view = operations_.uploadFilesView(action == Settings::uploadEncryptedActionName(), refusal);
+  if (!view.isEmpty()) showView(view);
+  else if (refusal) notifyFailure(refusal);
+  return;
+ }
+ if ((action == Settings::albumActionName() || action == Settings::albumImagesActionName()) && albumRefused()) return;
+ if (action == Settings::albumActionName()) { showView("page"); return; }
+ if (action == Settings::albumImagesActionName()) { showView("albumImages"); return; }
  // A hotkey starts at once: only a row chosen in the menu waits for the menu to go (runMenuCommand, #2081).
  invokeAction(action, true);
+}
+bool TrayController::albumRefused() {
+ if (pageDraft_.value("rows").toInt() > 0 || pageDraft_.value("typed").toBool()) return false;
+ const auto entry = operations_.albumEntry();
+ if (entry["available"].toBool()) return false;
+ // A destination rule's refusal ("Imgur can't show albums."), with its Choose what happens.
+ if (const auto refusal = entry["refusal"].toObject(); !refusal.isEmpty()) { notifyRefusal({refusal["code"].toString(), refusal["message"].toString(), refusal["details"].toObject()}); return true; }
+ notifyFailure({entry["reasonCode"].toString(), entry["reason"].toString(), {}});
+ return true;
 }
 void TrayController::invokeAction(const QString& action, bool fromShortcut, const QJsonObject& options) {
  // The tray opens or raises a recording; its shortcut toggles it.
@@ -811,16 +1233,20 @@ void TrayController::invokeAction(const QString& action, bool fromShortcut, cons
  // A sensitive text finding (#1804) is answered by the person at the prompt.
  effective["sensitiveText"] = "prompt";
  const bool capture=action!=Settings::recordingActionName();
- if(capture){++startPending_;startTimer_.start();failureShown_=false;completeShown_=false;failureTimer_.stop();completeTimer_.stop();refreshActivity();}
+ // Drawn one event-loop turn later, still long before the journal accepts the
+ // work: painting the icon and its menu first held the selector back by about
+ // 3 ms on every desktop, more after the kernel had reclaimed that code.
+ if(capture){++startPending_;startTimer_.start();failureShown_=false;completeShown_=false;failureTimer_.stop();completeTimer_.stop();QTimer::singleShot(0,this,&TrayController::refreshActivity);}
  operations_.invoke(action, [guard = QPointer<TrayController>(this), fromShortcut,action,capture](Error error, QJsonObject) {
   // Accepted work is an observation by now; a refusal ends the press.
   if (guard && capture) {guard->startPending_=qMax(0,guard->startPending_-1);if(!guard->startPending_)guard->startTimer_.stop();guard->refreshActivity();}
-  if (guard && !error && guard->errorLog_) guard->errorLog_->resolve("action.invoke:"+action,"It worked when tried again");
+  if (guard && !error && guard->errorLog_) guard->errorLog_->resolve("action.invoke:"+action,putgd::strings::tray::tray_controller::it_worked_when_tried_again());
   if (guard && error) {
    qWarning("Action rejected: %s", qPrintable(error.code));
    if (error.code != "busy_selecting") guard->logError(ErrorLog::kindForAction(action),error,"action.invoke:"+action,action);
    // A second Copy text press while one runs: say so and change nothing else.
-   if (error.code == "text_busy") { if (guard->operations_.settingsSnapshot().notifications) guard->notifyMessage("text_busy", "Copy text", error.message, false); return; }
+   if (error.code == "text_busy") { if (guard->operations_.settingsSnapshot().notifications) guard->notifyMessage("text_busy", putgd::strings::tray::tray_controller::copy_text(), error.message, false); return; }
+   if (error.code == "copy_image_busy") { if (guard->operations_.settingsSnapshot().notifications) guard->notifyMessage("copy_image_busy", putgd::strings::tray::tray_controller::copy_image(), error.message, false); return; }
    if (fromShortcut) {
     // Re-entry must not map a view over selection or startup recovery.
     if (error.code == "busy_selecting" || error.code == "initializing") return;
@@ -876,10 +1302,10 @@ int TrayController::closeOwnNotifications(std::function<void()> gone) {
  return 0;
 #endif
 }
-void TrayController::notifyMessage(const QString& code, const QString& title, const QString& message, bool warning,const QUrl& link,const QString& diagnosticsOperation,const QString& revealPath,const QString& diagnosticsLabel) {
+void TrayController::notifyMessage(const QString& code, const QString& title, const QString& message, bool warning,const QUrl& link,const QString& diagnosticsOperation,const QString& revealPath,const QString& diagnosticsLabel,const QString& chooseProfile) {
  Q_UNUSED(link);Q_UNUSED(diagnosticsOperation);Q_UNUSED(revealPath);Q_UNUSED(diagnosticsLabel);
  if(holdNotices_&&operations_.scroll().active()){
-  if(heldNotices_.size()<32)heldNotices_.append({code,title,message,warning,link,diagnosticsOperation,revealPath,diagnosticsLabel});
+  if(heldNotices_.size()<32)heldNotices_.append({code,title,message,warning,link,diagnosticsOperation,revealPath,diagnosticsLabel,chooseProfile});
   return;
  }
  // Each toast, so "a toast appeared" can be matched to its cause (#250). The
@@ -890,11 +1316,20 @@ void TrayController::notifyMessage(const QString& code, const QString& title, co
 #ifdef Q_OS_LINUX
  if (native_) {
   QList<NotificationAction> actions;
-  if(!diagnosticsOperation.isEmpty())actions.append({"save-diagnostics",diagnosticsLabel.isEmpty()?QString("Save diagnostics for this operation"):diagnosticsLabel,diagnosticsOperation});
-  if(!revealPath.isEmpty())actions.append({"show-in-folder","Show in folder",revealPath});
-  native_->notify(title, message, warning,link,actions);
+  if(!diagnosticsOperation.isEmpty())actions.append({"save-diagnostics",diagnosticsLabel.isEmpty()?putgd::strings::tray::tray_controller::save_diagnostics():diagnosticsLabel,diagnosticsOperation});
+  if(!revealPath.isEmpty())actions.append({"show-in-folder",putgd::strings::tray::tray_controller::show_in_folder(),revealPath});
+  // A rule refusal Other uploads can fix: the button and a click on the notice open the setting.
+  if(!chooseProfile.isEmpty())actions.append({chooseOtherUploadsKey,chooseOtherUploadsLabel(),chooseProfile,true});
+  // No notification server answered: a refusal opens the non-error dialog instead of being dropped.
+  std::function<void()> undelivered;
+  // Never into a scrolling capture's frames (CodeRabbit): the dialog waits for the capture's end, as notices do.
+  if(code==refusalCode)undelivered=[guard=QPointer<TrayController>(this),title,message,chooseProfile]{if(!guard)return;
+   const auto view="uploadRefused:"+QString::fromUtf8(QJsonDocument(QJsonObject{{"title",title},{"message",message},{"profileId",chooseProfile}}).toJson(QJsonDocument::Compact));
+   if(guard->holdNotices_){if(guard->heldRefusalViews_.size()<8)guard->heldRefusalViews_.append(view);return;}
+   guard->showView(view);};
+  native_->notify(title, message, warning,link,actions,std::move(undelivered));
  }
- else if (tray_) showTrayMessage(title, message, warning, {});
+ else if (tray_) showTrayMessage(title, message, warning, chooseProfile.isEmpty()?QList<NotificationAction>{}:QList<NotificationAction>{{chooseOtherUploadsKey,chooseOtherUploadsLabel(),chooseProfile,true}});
 #else
  if (tray_) tray_->showMessage(title, message, warning ? QSystemTrayIcon::Warning : QSystemTrayIcon::Information);
 #endif
@@ -919,7 +1354,7 @@ void TrayController::closeTrayNotification(uint id,int attempt) {
   if(reply.isError()&&!trayKnownClosed_.contains(id)&&operations_.scroll().active()){
    if(attempt>=2){
     --trayClosesInFlight_;trayClosingIds_.removeAll(id);trayOpen_.append(id);
-    operations_.scroll().failPreparation({"notification_close_failed","Couldn't close a put.gd notification. Dismiss it and try capturing again.",{}});
+    operations_.scroll().failPreparation({"notification_close_failed",putgd::strings::tray::tray_controller::notification_close_failed(),{}});
     return;
    }
    QTimer::singleShot(500,this,[this,id,attempt]{--trayClosesInFlight_;if(operations_.scroll().active())closeTrayNotification(id,attempt+1);else {trayClosingIds_.removeAll(id);if(!trayKnownClosed_.contains(id))trayOpen_.append(id);}});
@@ -972,16 +1407,23 @@ void TrayController::sendTrayMessage(const QString& title, const QString& messag
   const auto icon=warning?QSystemTrayIcon::Warning:QSystemTrayIcon::Information;
   if(actions.isEmpty()){tray->showMessage(title,message,icon);return;}
   // A waiting sensitive text prompt (#1829): a click on the balloon brings it forward.
+  // A rule refusal Other uploads can fix: a click on the balloon opens the setting, as the notice's button does (CodeRabbit).
+  if(actions.first().key==QLatin1String(chooseOtherUploadsKey)){
+   const auto clicked=trayRestartClick_=connect(tray,&QSystemTrayIcon::messageClicked,this,[this,tray,id=actions.first().value]{if(tray&&!tray->geometry().contains(QCursor::pos()))chooseOtherUploads(id);},Qt::SingleShotConnection);
+   tray->showMessage(title,message,icon,balloonMs);
+   QTimer::singleShot(balloonMs,this,[clicked]{disconnect(clicked);});
+   return;
+  }
   if(actions.first().key=="show-sensitive"){
    const auto clicked=trayRestartClick_=connect(tray,&QSystemTrayIcon::messageClicked,this,[this,tray,id=actions.first().value]{if(tray&&!tray->geometry().contains(QCursor::pos()))operations_.raiseSensitivePrompt(id,{});},Qt::SingleShotConnection);
-   tray->showMessage(title,message+" Click to show it.",icon,balloonMs);
+   tray->showMessage(title,message+' '+strings::tray::notice::click_to_show(),icon,balloonMs);
    QTimer::singleShot(balloonMs,this,[clicked]{disconnect(clicked);});
    return;
   }
   // No notification server, as on a plain LXDE: Qt's balloon has no buttons, so a click on it restarts.
   // Qt reports a click on the tray icon as a click on the balloon too; that one only dismisses it.
   const auto clicked=trayRestartClick_=connect(tray,&QSystemTrayIcon::messageClicked,this,[tray,name=actions.first().value]{if(tray&&!tray->geometry().contains(QCursor::pos()))restartFileManager(name);},Qt::SingleShotConnection);
-  tray->showMessage(title,message+" Click to restart it.",icon,balloonMs);
+  tray->showMessage(title,message+' '+strings::tray::notice::click_to_restart(),icon,balloonMs);
   QTimer::singleShot(balloonMs,this,[clicked]{disconnect(clicked);});
  };
  auto bus=QDBusConnection::sessionBus();
@@ -991,6 +1433,7 @@ void TrayController::sendTrayMessage(const QString& title, const QString& messag
  QStringList names;QHash<QString,QString> values;QVariantMap hints{{"urgency",QVariant::fromValue(static_cast<uchar>(warning?2:1))}};
  if(transient)hints.insert("transient",true);
  for(const auto& action:actions){names<<action.key<<action.label;values.insert(action.key,action.value);}
+ for(const auto& action:actions)if(action.onClick){names<<"default"<<action.label;values.insert("default",action.key+'\n'+action.value);break;}
  // Buttons stay until used, as NativeTray's do where the server has no list to keep them in.
  if(!values.isEmpty()){
   hints.insert("resident",true);
@@ -1020,25 +1463,27 @@ void TrayController::trayNotificationAction(uint id,const QString& key) {
  // A resident notification isn't removed by its server when used; put.gd closes it.
  auto close=QDBusMessage::createMethodCall("org.freedesktop.Notifications","/org/freedesktop/Notifications","org.freedesktop.Notifications","CloseNotification");
  close<<id;QDBusConnection::sessionBus().asyncCall(close);
+ if(key=="default"){const auto chosen=value.section('\n',0,0);if(chosen==chooseOtherUploadsKey)chooseOtherUploads(value.section('\n',1));return;}
  if(key.startsWith("restart-file-manager-"))restartFileManager(value);
  else if(key=="show-sensitive")operations_.raiseSensitivePrompt(value,{});
+ else if(key==chooseOtherUploadsKey)chooseOtherUploads(value);
 }
 #endif
 void TrayController::setUpdateStatus(const QJsonObject& status) {
  const auto result=status["result"].toObject();
  // Stable only; a repository install keeps the item although put.gd does not notify.
- const auto label=status["channel"]=="stable"&&result["updateAvailable"].toBool()?"Update available: "+result["latest"].toString():QString();
+ const auto label=status["channel"]=="stable"&&result["updateAvailable"].toBool()?strings::tray::menu::update_version(result["latest"].toString()):QString();
  if(label==updateLabel_)return;
  updateLabel_=label;
  refreshMenu();
 }
 void TrayController::notifyUpdate(const QJsonObject& result) {
  if(!available())return;
- notifyMessage("update_available","Update available","put.gd "+result["latest"].toString()+" is available. Download it in Settings → General → Updates.",false,QUrl(result["notesUrl"].toString()));
+ notifyMessage("update_available",strings::tray::update::title(),strings::tray::update::body(result["latest"].toString()),false,QUrl(result["notesUrl"].toString()));
 }
 void TrayController::notifyDesktopSetup(const QString& code, const QString& message) {
  if(code != "gnome_login_required" && code != "gnome_extension_updated")logError("desktop_setup",{code,message,{}},"desktop:"+code);
- notifyMessage(code, "Desktop setup", message, code != "gnome_login_required" && code != "gnome_extension_updated");
+ notifyMessage(code, strings::tray::notice::desktop_setup(), message, code != "gnome_login_required" && code != "gnome_extension_updated");
 }
 void TrayController::logError(const QString& kind,const Error& error,const QString& subject,const QString& action) {
  if(!errorLog_||!ErrorLog::userFacing(error))return;
@@ -1046,27 +1491,44 @@ void TrayController::logError(const QString& kind,const Error& error,const QStri
  errorLog_->record(kind,error,context);
 }
 void TrayController::notifyFailure(const Error& error) {
+ if(isRuleRefusal(error)){notifyRefusal(error);return;}
  if(error)latchFailure(error);
- if (error) notifyMessage(error.code,"Action failed", error.message, true);
+ if (error) notifyMessage(error.code,strings::tray::tray_controller::action_failed(), error.message, true);
+}
+void TrayController::notifyRefusal(const Error& error) {
+ if(!error)return;
+ logging::info(logUi(),"Upload refused by a destination rule",{{"code",error.code},{"profileId",error.details.value("profileId")},{"refusedBy",error.details.value("refusedBy")}});
+ if(!operations_.settingsSnapshot().notifications)return;
+ // "Choose what happens" only where Other uploads can fix it, and only while that destination is still saved.
+ const auto profileId=error.details.value("profileId").toString();
+ const bool choose=otherUploadsFixes(error.details)&&!profileId.isEmpty()&&operations_.settingsSnapshot().profiles.contains(profileId);
+ notifyMessage(refusalCode,refusalTitle(),error.message,false,{},{},{},{},choose?profileId:QString());
+}
+void TrayController::chooseOtherUploads(const QString& profileId) {
+ // Destinations → <name> with its Other uploads "Go to" box focused; Destinations alone when it has been removed.
+ if(!profileId.isEmpty()&&operations_.settingsSnapshot().profiles.contains(profileId))showView("otherUploads:"+profileId);
+ else showView("destinations");
 }
 void TrayController::saveDiagnostics(const QString& operationId) {
  if(!saveDiagnostics_||operationId.isEmpty())return;
  saveDiagnostics_(operationId,[guard=QPointer<TrayController>(this),operationId](Error error,QJsonObject result) {
   if(!guard)return;
   if(error)guard->logError("diagnostics",error,"diagnostics.bundle:"+operationId);
-  if(error)guard->notifyMessage("diagnostics_not_saved","Diagnostics not saved",error.message,true);
+  if(error)guard->notifyMessage("diagnostics_not_saved",strings::tray::diagnostics::not_saved(),error.message,true);
   else guard->notifyDiagnosticsSaved(result);
  });
 }
 void TrayController::notifyDiagnosticsSaved(const QJsonObject& result) {
  const QFileInfo file(result["path"].toString());if(file.fileName().isEmpty())return;
  // With diagnostics.bundle upload (#123, #158) it also says where the package went.
- QString uploaded=" Nothing was uploaded.";
- const auto uploadError=result["uploadError"].toObject();
- if(result.contains("link"))uploaded=" Uploaded to "+result["upload"].toObject()["label"].toString()+(result["linkCopied"].toBool()?". Link copied.":".");
- else if(uploadError["code"]=="diagnostics_link_unavailable")uploaded=" Uploaded to "+result["upload"].toObject()["label"].toString()+" (no link available).";
- else if(!uploadError.isEmpty()){const auto reason=failureReason(uploadError);uploaded=" Not uploaded"+(reason.isEmpty()?QString("."):": "+reason+".");}
- notifyMessage("diagnostics_saved","Diagnostics saved",file.fileName()+" ("+ByteSize::summary(result["bytes"].toInteger())+") in "+QDir::toNativeSeparators(file.absolutePath())+"."+uploaded,false,{},{},file.absoluteFilePath());
+ 
+ auto uploaded=strings::tray::diagnostics::nothing_uploaded();
+ const auto uploadError=result["uploadError"].toObject();const auto label=result["upload"].toObject()["label"].toString();
+ if(result.contains("link"))uploaded=result["linkCopied"].toBool()?strings::tray::diagnostics::uploaded_link_copied(label):strings::tray::diagnostics::uploaded(label);
+ else if(uploadError["code"]=="diagnostics_link_unavailable")uploaded=strings::tray::diagnostics::uploaded_no_link(label);
+ else if(!uploadError.isEmpty()){const auto reason=failureReason(uploadError);uploaded=reason.isEmpty()?strings::tray::diagnostics::not_uploaded():strings::tray::diagnostics::not_uploaded_because(reason);}
+ const auto where=strings::tray::diagnostics::saved_in(file.fileName(),ByteSize::summary(result["bytes"].toInteger()),QDir::toNativeSeparators(file.absolutePath()));
+ notifyMessage("diagnostics_saved",strings::tray::diagnostics::saved(),where+' '+uploaded,false,{},{},file.absoluteFilePath());
 }
 namespace {
 QString fileManagerName(const QString& name){
@@ -1076,20 +1538,21 @@ QString fileManagerName(const QString& name){
 }
 void TrayController::notifyFileManagerMenu(const QStringList& restartable) {
  if(holdNotices_){heldFileManagerNotices_.append(restartable);return;}
- QString message=QStringLiteral("Added \"Upload with put.gd\" and \"Upload encrypted with put.gd\" to your file manager's right-click menu.");
+ 
+ auto message=strings::tray::notice::file_manager_added();
  if(!restartable.isEmpty()){
   // Short, what matters first: some servers cut a body at about 80 characters.
   // "If it's missing": a file manager that hasn't shown a menu yet needs no restart.
-  message=QStringLiteral("Added put.gd's upload entries to your right-click menu. Restart %1 if they're missing (closes its open windows).").arg(fileManagerName(restartable.first()));
+  message=strings::tray::notice::file_manager_restart(fileManagerName(restartable.first()));
  }
- logging::info(logUi(),"Notification shown",{{"notificationId",qint64(++notifications_)},{"summary","file_manager_menu"},{"title","File manager menu"},{"notificationText",message},{"warning",false}});
+ logging::info(logUi(),"Notification shown",{{"notificationId",qint64(++notifications_)},{"summary","file_manager_menu"},{"title",strings::tray::notice::file_manager_menu()},{"notificationText",message},{"warning",false}});
 #ifdef Q_OS_LINUX
  // One button per file manager; each key is unique, its value names the file manager.
- QList<NotificationAction> actions;for(const auto& name:restartable)actions.append({"restart-file-manager-"+name,"Restart "+fileManagerName(name),name});
- if(native_){native_->notify("File manager menu",message,false,{},actions);return;}
- if(tray_)showTrayMessage("File manager menu",message,false,actions);
+ QList<NotificationAction> actions;for(const auto& name:restartable)actions.append({"restart-file-manager-"+name,strings::tray::notice::restart_file_manager(fileManagerName(name)),name});
+ if(native_){native_->notify(strings::tray::notice::file_manager_menu(),message,false,{},actions);return;}
+ if(tray_)showTrayMessage(strings::tray::notice::file_manager_menu(),message,false,actions);
 #else
- if(tray_)tray_->showMessage("File manager menu",message,QSystemTrayIcon::Information);
+ if(tray_)tray_->showMessage(strings::tray::notice::file_manager_menu(),message,QSystemTrayIcon::Information);
 #endif
 }
 // #1804, #1829: one notice per prompt a person is shown, on every desktop: a tray host may open the menu on
@@ -1103,17 +1566,17 @@ void TrayController::announceSensitivePrompt(const QString& id) {
  // Never into a scrolling capture's frames: it goes out after the capture, if the prompt still waits.
  if(holdNotices_){if(!heldSensitivePrompts_.contains(id)&&heldSensitivePrompts_.size()<32)heldSensitivePrompts_.append(id);return;}
  if(prompt>0){announcedSensitive_.insert(id,prompt);while(announcedSensitive_.size()>64)announcedSensitive_.erase(announcedSensitive_.begin());}
- const auto message=QStringLiteral("A capture needs review before it uploads.");
- logging::info(logUi(),"Notification shown",{{"notificationId",qint64(++notifications_)},{"summary","sensitive_text_found"},{"title","Review before uploading"},{"notificationText",message},{"warning",false},{"operationId",id}});
+ const auto message=strings::tray::notice::review_message();const auto title=strings::tray::phase::review();
+ logging::info(logUi(),"Notification shown",{{"notificationId",qint64(++notifications_)},{"summary","sensitive_text_found"},{"title",title},{"notificationText",message},{"warning",false},{"operationId",id}});
 #ifdef Q_OS_LINUX
- const QList<NotificationAction> actions{{"show-sensitive","Show",id}};
- if(native_){native_->notify("Review before uploading",message,false,{},actions);return;}
- if(tray_)showTrayMessage("Review before uploading",message,false,actions);
+ const QList<NotificationAction> actions{{"show-sensitive",strings::tray::notice::show(),id}};
+ if(native_){native_->notify(title,message,false,{},actions);return;}
+ if(tray_)showTrayMessage(title,message,false,actions);
 #else
- if(tray_)tray_->showMessage("Review before uploading",message,QSystemTrayIcon::Information);
+ if(tray_)tray_->showMessage(title,message,QSystemTrayIcon::Information);
 #endif
 }
-void TrayController::notifyFileManagerProblem(const QString& message) {logError("other",{"file_manager_menu_problem",message,{}},"file_manager_menu");notifyMessage("file_manager_menu_problem","File manager menu",message,true);}
+void TrayController::notifyFileManagerProblem(const QString& message) {logError("other",{"file_manager_menu_problem",message,{}},"file_manager_menu");notifyMessage("file_manager_menu_problem",strings::tray::notice::file_manager_menu(),message,true);}
 bool TrayController::restartFileManager(const QString& name) {
  const auto script=FileManagerIntegration::restartScript(name);
  if(script.isEmpty())return false;
@@ -1125,19 +1588,19 @@ void TrayController::showSavedPackage(const QString& path) {
  const auto error=revealPackage(path,true);if(!error)return;
  qWarning("Show in folder refused: %s",qPrintable(error.code));
  logError("diagnostics",error);
- notifyMessage("show_in_folder_refused","Show in folder failed",error.message,true);
+ notifyMessage("show_in_folder_refused",strings::tray::diagnostics::show_failed(),error.message,true);
 }
 Error TrayController::revealPackage(const QString& path,bool savedHere) {
  static const QRegularExpression name("^putgd-diagnostics-[0-9]{8}-[0-9]{6}Z(-[0-9]+)?\\.zip$");
  const QFileInfo file(path);
- if(!QDir::isAbsolutePath(path)||(!savedHere&&!name.match(file.fileName()).hasMatch()))return {"invalid_request","Show in folder takes the absolute path of a saved put.gd diagnostics package",{}};
- if(!file.isFile()||file.isSymLink())return {"diagnostics_package_missing","Couldn't find the diagnostics package.",{{"path",path}}};
+ if(!QDir::isAbsolutePath(path)||(!savedHere&&!name.match(file.fileName()).hasMatch()))return {"invalid_request",strings::tray::diagnostics::reveal_invalid(),{}};
+ if(!file.isFile()||file.isSymLink())return {"diagnostics_package_missing",strings::tray::diagnostics::package_missing(),{{"path",path}}};
 #ifdef Q_OS_LINUX
  // The file manager selects the package; without one, the portal or gio opens its folder.
  host::showInFolder(file.absoluteFilePath(),[](const QJsonObject& result){logOpened("diagnostics-folder",result);});
  return {};
 #else
- return {"diagnostics_reveal_unsupported","Show in folder is not supported on this platform",{}};
+ return {"diagnostics_reveal_unsupported",strings::tray::diagnostics::reveal_unsupported(),{}};
 #endif
 }
 }

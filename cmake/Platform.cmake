@@ -10,7 +10,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   # supervisor, shared by every desktop adapter (#1363).
   add_library(putgd_session_lock STATIC src/platform/SessionLock.cpp src/platform/CountdownProcess.cpp)
   target_include_directories(putgd_session_lock PUBLIC src)
-  target_link_libraries(putgd_session_lock PUBLIC Qt6::Core putgd_build_options putgd_build_identity PRIVATE Qt6::DBus)
+  target_link_libraries(putgd_session_lock PUBLIC Qt6::Core putgd_build_options putgd_build_identity putgd_strings PRIVATE Qt6::DBus)
   add_library(putgd_x11_listeners STATIC src/platform/x11/X11Clipboard.cpp src/platform/x11/X11Shortcuts.cpp)
   target_link_libraries(putgd_x11_listeners PUBLIC putgd_app putgd_session_lock Qt6::Gui PRIVATE PkgConfig::PUTGD_XCB PkgConfig::PUTGD_XCB_XINPUT Qt6::DBus)
   pkg_check_modules(PUTGD_XCB_DAMAGE REQUIRED IMPORTED_TARGET xcb-damage)
@@ -20,10 +20,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_link_libraries(putgd_x11 PUBLIC putgd_app putgd_x11_listeners putgd_visual Qt6::Widgets PRIVATE PkgConfig::PUTGD_XCB PkgConfig::PUTGD_XCB_DAMAGE Qt6::DBus)
   add_library(putgd_capture_control STATIC src/ipc/CaptureControl.cpp)
   target_include_directories(putgd_capture_control PUBLIC src)
-  target_link_libraries(putgd_capture_control PUBLIC Qt6::Core putgd_build_options)
+  target_link_libraries(putgd_capture_control PUBLIC Qt6::Core putgd_build_options putgd_strings)
   add_library(putgd_x11_native_snapshot STATIC src/platform/x11/X11NativeSnapshot.cpp)
   target_include_directories(putgd_x11_native_snapshot PUBLIC src)
-  target_link_libraries(putgd_x11_native_snapshot PUBLIC Qt6::Core putgd_build_options PRIVATE PkgConfig::PUTGD_XCB)
+  target_link_libraries(putgd_x11_native_snapshot PUBLIC Qt6::Core putgd_build_options putgd_strings PRIVATE PkgConfig::PUTGD_XCB)
   add_library(putgd_capture_cursor STATIC src/platform/x11/CaptureCursorCache.cpp)
   target_include_directories(putgd_capture_cursor PUBLIC src)
   target_link_libraries(putgd_capture_cursor PUBLIC Qt6::Core putgd_build_options PRIVATE PkgConfig::PUTGD_XCB)
@@ -135,13 +135,41 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_custom_command(OUTPUT "${protocol_dir}/xdg-shell-protocol.c"
     COMMAND "${PUTGD_WAYLAND_SCANNER}" private-code "${xdg_shell_protocol}" "${protocol_dir}/xdg-shell-protocol.c"
     DEPENDS "${xdg_shell_protocol}" VERBATIM)
-  # Shared visibility probes and Hyprland's catcher use the same layer protocol.
+  # Shared visibility probes and the press catcher use the same layer protocol.
   list(FILTER putgd_hyprland_protocol_sources EXCLUDE REGEX "wlr-layer-shell")
-  target_sources(putgd_wayland PRIVATE src/platform/wayland/SurfaceVisibility.cpp
+  target_sources(putgd_wayland PRIVATE src/platform/wayland/SurfaceVisibility.cpp src/platform/wayland/PressCatcher.cpp
     "${protocol_dir}/wlr-layer-shell-unstable-v1-client-protocol.h"
     "${protocol_dir}/wlr-layer-shell-unstable-v1-protocol.c" "${protocol_dir}/xdg-shell-protocol.c")
+  # The press catcher's crosshair and its one-pixel buffer stretched over an
+  # output: cursor-shape-v1 (staging since wayland-protocols 1.32, whose code
+  # names the tablet tool) and viewporter, from the installed package.
+  set(putgd_catcher_protocols
+    "${PUTGD_WAYLAND_PROTOCOLS_DIR}/stable/viewporter/viewporter.xml"
+    "${PUTGD_WAYLAND_PROTOCOLS_DIR}/staging/cursor-shape/cursor-shape-v1.xml"
+    "${PUTGD_WAYLAND_PROTOCOLS_DIR}/unstable/tablet/tablet-unstable-v2.xml")
+  set(putgd_catcher_extras ON)
+  foreach(protocol_xml IN LISTS putgd_catcher_protocols)
+    if(NOT EXISTS "${protocol_xml}")
+      set(putgd_catcher_extras OFF)
+    endif()
+  endforeach()
+  if(putgd_catcher_extras)
+    foreach(protocol_xml IN LISTS putgd_catcher_protocols)
+      get_filename_component(protocol_name "${protocol_xml}" NAME_WE)
+      add_custom_command(OUTPUT "${protocol_dir}/${protocol_name}-client-protocol.h"
+        COMMAND "${PUTGD_WAYLAND_SCANNER}" client-header "${protocol_xml}" "${protocol_dir}/${protocol_name}-client-protocol.h"
+        DEPENDS "${protocol_xml}" VERBATIM)
+      add_custom_command(OUTPUT "${protocol_dir}/${protocol_name}-protocol.c"
+        COMMAND "${PUTGD_WAYLAND_SCANNER}" private-code "${protocol_xml}" "${protocol_dir}/${protocol_name}-protocol.c"
+        DEPENDS "${protocol_xml}" VERBATIM)
+      target_sources(putgd_wayland PRIVATE "${protocol_dir}/${protocol_name}-client-protocol.h" "${protocol_dir}/${protocol_name}-protocol.c")
+    endforeach()
+    set_source_files_properties(src/platform/wayland/PressCatcher.cpp PROPERTIES COMPILE_DEFINITIONS PUTGD_CATCHER_CURSOR_SHAPE=1)
+  else()
+    message(STATUS "wayland-protocols lacks cursor-shape-v1: the press catcher shows no crosshair")
+  endif()
   add_library(putgd_hyprland STATIC src/platform/hyprland/HyprlandIpc.cpp src/platform/hyprland/HyprlandClicks.cpp src/platform/hyprland/HyprlandShortcuts.cpp
-    src/platform/hyprland/HyprlandSourceAdapter.cpp src/platform/hyprland/HyprlandWayland.cpp src/platform/hyprland/PressCatcher.cpp src/platform/hyprland/ToplevelMapping.cpp
+    src/platform/hyprland/HyprlandSourceAdapter.cpp src/platform/hyprland/HyprlandWayland.cpp src/platform/hyprland/ToplevelMapping.cpp
     ${putgd_hyprland_protocol_sources} "${protocol_dir}/ext-foreign-toplevel-list-v1-client-protocol.h")
   target_include_directories(putgd_hyprland PRIVATE "${protocol_dir}")
   target_link_libraries(putgd_hyprland PUBLIC putgd_wayland PRIVATE PkgConfig::PUTGD_WAYLAND PkgConfig::PUTGD_XKBCOMMON Threads::Threads)

@@ -1,0 +1,3 @@
+# OCR inputs are verified byte-for-byte at configure time and in the helper.
+src/ocr/ppocrv6-tiny/* -text
+src/core/PaddleModelManifest.h text eol=lf

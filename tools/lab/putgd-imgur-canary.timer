@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the Imgur canary daily at 15:20 UTC, clear of the 12:30 UTC Tier 1 run
+
+[Timer]
+OnCalendar=*-*-* 15:20:00 UTC
+Persistent=true
+Unit=putgd-imgur-canary.service
+
+[Install]
+WantedBy=timers.target

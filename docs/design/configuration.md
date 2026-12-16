@@ -11,7 +11,7 @@ absolute paths, hotkey syntax, and cross-profile references.
 | Folder | Linux |
 | --- | --- |
 | Configuration: `config.json` and its `config.json.lock` | `$XDG_CONFIG_HOME/putgd`, normally `~/.config/putgd` |
-| Data: `history.sqlite`, `artifacts/`, `previews/`, `destination-tests/`, `destination-status.json`, editor and recording staging, `resident.lock` | `$XDG_DATA_HOME/putgd`, normally `~/.local/share/putgd` |
+| Data: `history.sqlite`, `artifacts/`, `previews/`, `destination-tests/`, `destination-status.json`, `page-draft.json` (the [page draft](share-as-one-page.md#the-draft), the unfinished album), `album-copies/` (its [copies of images from this computer](share-as-one-page.md#images-from-this-computer)), `models/paddleocr/` (optional downloaded PaddleOCR model pack), editor and recording staging, `resident.lock` | `$XDG_DATA_HOME/putgd`, normally `~/.local/share/putgd` |
 
 These are Qt's `GenericConfigLocation` and `GenericDataLocation` plus `putgd`, so they
 do not depend on Qt's organization or application name. The screen-recording helper
@@ -117,16 +117,19 @@ the last accepted in-memory settings and the bad file so it can be corrected.
 | Field | Meaning and default |
 | --- | --- |
 | `schemaVersion` | `1` |
-| `actions` | Exactly `region`, `window`, `desktop`, `clipboard`, plus optional `edit` (Capture region & edit), `monitor` (Capture monitor), `repeat` (Repeat last region) and `text` (Copy text from region). An absent `edit` inherits the region route with no hotkey and an absent `monitor` copies the desktop route with no hotkey; saved documents include both |
+| `actions` | Exactly `region`, `window`, `desktop`, `clipboard`, plus optional `edit` (Capture region & edit), `scroll` (Capture scrolling region), `record` (Record screen), `monitor` (Capture monitor), `repeat` (Repeat last region), `text` (Copy text from region), `copyimage` (Copy image from region), `scrolledit` (Capture scrolling region & edit), `regionencrypted` (Capture region (encrypted)), `uploadfiles` (Upload files…), `uploadencrypted` (Upload encrypted files…), `album` (Make an album) and `albumimages` (Make an album from images…). An absent `edit` inherits the region route with no hotkey and an absent `monitor` copies the desktop route with no hotkey; saved documents include both |
 | `actions.monitor` | Capture monitor (#1363): the monitor the pointer is on, at its native size. A full action like `desktop`, with its own `destination`, `profileId`, `shortcut` and optional `publicationMode`, so output routing and per-action exceptions treat it like the other captures |
 | `actions.text` | Copy text from region (#1428): a hotkey-only entry `{shortcut}`, with nothing else accepted. It copies the text and QR codes in a selected region and stores nothing, so it has no destination, archive, naming or place under per-action exceptions, and it is exempt from `output_required`. An absent entry is added with no key when the document is read. Its hotkey is unassigned by default. See [text recognition](text-recognition.md#operations-journal-and-clipboard) |
+| `actions.copyimage` | Copy image from region (#2178): a hotkey-only entry `{shortcut}`, with nothing else accepted. It copies a selected region's pixels to the clipboard as a PNG with no metadata and stores nothing: no file, upload, journal row or History entry, and no sensitive text check, because nothing is shared. It has no destination, archive, naming or place under per-action exceptions, and it is exempt from `output_required`. An absent entry is added with no key when the document is read. Its hotkey is unassigned by default |
+| `actions.scrolledit` | Capture scrolling region & edit (#2183): a hotkey-only entry `{shortcut}`, with nothing else accepted. It always follows the `edit` route, as `repeat` follows `region`. It starts a scrolling capture that opens in the editor (`edit` with source `scroll`). An absent entry is added with no key when the document is read. Its hotkey is unassigned by default |
 | `actions.repeat` | Repeat last region (#1363): a hotkey-only entry `{shortcut}`. It captures the rectangle of the last region capture again with the `region` action's output, and never has a route of its own. Absent entries read as no key |
+| `actions.regionencrypted`, `uploadfiles`, `uploadencrypted`, `album`, `albumimages` | Shortcut-only entries `{shortcut}`, with nothing else accepted and no independent output route (`regionencrypted` follows the encrypted region capture route; `uploadfiles` and `uploadencrypted` open the file-upload chooser on the file-upload route; `album` and `albumimages` open the album composer or its image picker). Absent entries read as unbound (`""`) and default to unbound |
 | Each action's `destination` | `upload` by default; `local` disables uploads; `default` inherits `captureDefaults` |
 | Each action's `profileId` | A configured profile ID, or `null` until destination setup |
-| Each action's `shortcut` | One Qt PortableText combination; empty means unbound; independent of output inheritance |
+| Each action's `shortcut` | One Qt PortableText combination; empty means unbound; independent of output inheritance. Every new or modified binding outside the permitted bare/Shift-only key list (`F1`–`F24`, `Print`, `Pause`, `ScrollLock`, and media/browser/volume/launch keys) requires Ctrl, Alt, or Meta (`Tab`, `Backtab`, `Escape`, and bare modifiers are always rejected). Legacy keys without Ctrl, Alt, or Meta that are already saved in an accepted configuration are grandfathered on load and while unchanged |
 | Each action's `publicationMode` | Optional `default`, `share` or `private`; `default` uses the destination's sharing preference |
 | `captureDefaults` | Optional shared output: `destination` (`upload` or `local`), `profileId` (configured ID or `null`), and `publicationMode` (`default`, `share` or `private`) |
-| `profiles` | At most 32 provider destinations; empty on fresh startup. Array order is the display order of Settings → Destinations and the Destination dropdowns only; everything else refers to profiles by `id`. Reorder with `settings.reorderProfiles` (see [cli.md](../automation/cli.md)) |
+| `profiles` | At most 32 provider destinations; empty on fresh startup. Array order is the display order of the Destinations tab and the Destination dropdowns only; everything else refers to profiles by `id`. Reorder with `settings.reorderProfiles` (see [cli.md](../automation/cli.md)) |
 | Each profile's `id`, `label`, `provider` | Unique stable ID, display label, registered adapter ID |
 | Each profile's `settings` | Non-secret settings validated by its provider adapter |
 | Each profile's `credentials` | `keychain` plus a nonempty `reference`, or `session` plus `null` reference |
@@ -155,30 +158,37 @@ the last accepted in-memory settings and the bad file so it can be corrected.
 | `limits.imagePixels`, `imageBytes` | 100 million pixels and 512 MiB |
 | `retention.failedArtifactDays` | 7; zero disables age expiry, not the pending-byte budget. The resident applies it on its own a minute after start and then hourly (#202), as well as on **Clean artifacts** (`cache.clear`). When cleanup retires a failed item's artifact, it first aborts the item's incomplete multipart upload, best effort (see [s3.md](../user/s3.md)) |
 | `retention.recentActivityLimit` | 100 visible recent entries; does not prune history |
-| `retention.previewCacheBytes` | 256 MiB, image previews and video posters together; zero disables retained previews and History's previews made on selection (`history.preview`) |
+| `retention.previewCacheBytes` | 1,073,741,824 bytes for new configurations. Existing values, including 0 (disabled) and 256 MiB, survive upgrades because the old format did not distinguish an explicit limit from the default. |
+| `retention.keepHistoryThumbnails` | Optional boolean, defaults to true. Thumbnails and posters stay outside the rolling limit until their History entry goes away. |
+| `retention.unlimitedPreviews` | Optional boolean, defaults to false. Removes the rolling limit when the byte count is positive. The disk reserve still applies. |
+| `preferences.historyPreviewQuality` | `high` (default) adds a detailed preview up to 1,280 px when useful. `low` stores only thumbnails. |
 | `retention.historyRetentionDays` | `null` means no automatic record expiry |
 | `retention.logDays` | Optional, default 14 (1–365): days to keep persistent log files and false-alarm reports ([diagnostics.md](diagnostics.md#retention)) |
 | `retention.logBytes` | Optional, default 50 MiB (1 MiB–1 GiB): total size of persistent log files; the oldest go first. False-alarm reports have the same limit, counted on their own |
-| `preferences.uploadClipboardBehavior` | `each_link` (default, including when absent in older configurations) copies every successful upload link individually; `list` copies an ordered list once overlapping uploads settle. With `each_link`, one upload of several files (a folder uploaded file by file, several files chosen at once) still copies its links once, as one ordered list (#2127). With `list`, its links join the list of any overlapping uploads |
-| `preferences.regionSelectionMode` | Optional, default `live` (also when absent): region screenshots select over the live desktop, and an open menu must close first (#341). `screenshot_first` captures every monitor before the selector opens; you drag over that frozen frame, open menus included, and the result is cut from it with no second capture (#629). put.gd's own tray menu closes before either mode starts, on GNOME too (#924). Applies to Capture region and Capture region & edit; recording always selects live. Settings → Capture → Region selection, `settings.patch` and MCP `patch_configuration` set it |
-| `preferences.captureDelaySeconds` | Optional integer, `0` (default, also when absent), `3`, `5` or `10`: the delay the tray's and the main window's Capture region, Repeat last region, Capture window, Capture monitor, Capture desktop, Capture region & edit and Copy text from region wait before capturing (scrolling capture and recording never wait), with a countdown that can be cancelled. Chosen in Settings → Capture → Capture delay, in the tray's **Capture delay** submenu and in the main window's **Capture delay** status-band control. A hotkey capture is immediate unless `preferences.captureDelayShortcuts` is on, and `action.invoke` (CLI, MCP `perform_action`) takes its own `delaySeconds` and ignores this preference. `settings.patch` and MCP `patch_configuration` set it. See [capture delay](capture-delay.md) |
+| `preferences.uploadClipboardBehavior` | `each_link` (default, including when absent in older configurations) copies every successful upload link individually, as each file finishes, including each file of one upload of several (a folder uploaded file by file, several files chosen at once; #2289); `list` copies an ordered list once overlapping uploads settle, and one upload of several files puts its links in that list in file order (#2127) |
+| `preferences.linkFormat` | Optional, `link` (default, also when absent), `markdown` or `html` (#2180): how automatic upload copies and Activity's Copy result write each link. `markdown` writes `![name](url)` and `html` writes `<img src alt>` only for PNG, JPEG, GIF, WebP, AVIF, BMP and SVG files (by the recorded MIME type) on a destination whose link serves the file itself (S3, B2, R2, GCS, SFTP, and WebDAV only when the link, compared by scheme, host, port with its default filled in, and path, differs from the receipt's `objectReference.target`, the file's WebDAV address, which asks for the sign-in; a receipt without a target gets the named link), or from a custom uploader when the link's path, query left out, ends in an image extension; the link itself is never fetched to check; everything else, encrypted links included, gets `[name](url)` or `<a href>`. An encrypted link is named `Encrypted file`. History's Copy link always copies the bare link; Copy as Markdown and `history.copyLink`/`history.copyLinks` `format` choose per copy. Settings → Save & share → Link format, `settings.patch` and MCP `patch_configuration` set it |
+| `preferences.regionSelectionMode` | Optional, default `live` (also when absent): region screenshots select over the live desktop, and an open menu must close first (#341). `screenshot_first` captures every monitor before the selector opens; you drag over that frozen frame, open menus included, and the result is cut from it with no second capture (#629). put.gd's own tray menu closes before either mode starts, on GNOME too (#924). Applies to Capture region, Capture region & edit, Copy text from region and Copy image from region; recording always selects live. Settings → Capture → Region selection, `settings.patch` and MCP `patch_configuration` set it |
+| `preferences.captureDelaySeconds` | Optional integer, `0` (default, also when absent), `3`, `5` or `10`: the delay the tray's and the main window's Capture region, Repeat last region, Capture window, Capture monitor, Capture desktop, Capture region & edit, Copy text from region and Copy image from region wait before capturing (scrolling capture and recording never wait), with a countdown that can be cancelled. Chosen in Settings → Capture → Capture delay, in the tray's **Capture delay** submenu and in **Capture delay** under the main capture arrow. A hotkey capture is immediate unless `preferences.captureDelayShortcuts` is on, and `action.invoke` (CLI, MCP `perform_action`) takes its own `delaySeconds` and ignores this preference. `settings.patch` and MCP `patch_configuration` set it. See [capture delay](capture-delay.md) |
 | `preferences.captureDelayShortcuts` | Optional boolean, `false` by default (also when absent): whether a capture started by a hotkey also waits `preferences.captureDelaySeconds`. Settings → Capture → Capture delay → **Also delay captures started by a hotkey**; `settings.patch` and MCP `patch_configuration` set it. See [capture delay](capture-delay.md) |
 | `preferences.recordingFrameRate` | Optional integer, `30` (default when absent) or `60`. Settings → Capture → Screen recording → Frame rate, `settings.patch` and MCP `patch_configuration` set it. New recordings use it when `recording.prepare` omits `fps`; an explicit `fps` wins. See [adaptive rate and progress](recording/session-contract.md#frame-rate) |
 | `preferences.recordingMicrophone` | Optional boolean, default `false` (also when absent): the recording bar's Microphone toggle, remembered. The microphone is opened only while the toggle is on and released when the recording stops. See [Microphone](recording/microphone-and-clicks.md#microphone) |
 | `preferences.recordingMicrophoneDevice` | Optional string, default empty (the system default input): the sound server's source name of the input to record, as `recording.microphones` lists it; at most 256 characters, no control characters. Settings → Capture → Screen recording → Microphone. The monitor of an output is never used |
 | `preferences.recordingClickHighlights` | Optional boolean, default `false`: a ring at the pointer on each click in recordings, where the desktop offers the clicks. Settings → Capture → Screen recording → Click highlights. See [Click highlights](recording/microphone-and-clicks.md#click-highlights) |
-| `preferences.textRecognitionLanguages` | Optional array of 1 to 3 different Tesseract language identifiers, such as `eng`, `deu` or `chi_sim`, in order. Each matches `^[a-z]{3,4}(_[a-z0-9]+){0,2}$` and is not `osd` or `equ`. Absent means the desktop locale's language when its data is installed, then English, and lines in another script may be [read again in their language](text-recognition.md#pages-in-another-script); a saved list turns that off. Validation checks only the pattern, the count and uniqueness. Whether the data is installed is checked when a recognition starts, and a saved language whose data is gone is skipped when another loads. Settings → Capture → Text recognition, `settings.patch` and MCP `patch_configuration` set it. See [text recognition](text-recognition.md#languages-and-where-data-is-read-from) |
-| `preferences.quickRedactTerms` | Optional array of up to 200 strings, absent by default: words or phrases the editor's Quick redact **My redaction list** suggests covering, matched case-insensitively against recognized text. Each is 1 to 100 code points after Qt's trimming, on one line (no line feed, carriage return, U+2028 or U+2029), with at least one letter or digit; the schema keeps only the line-break rule and a minimum length of 1. Every save path (Settings, `settings.patch` and MCP `patch_configuration`) trims each one and drops exact repeats after trimming, in the order written, so case variants such as `projectalpha` and `ProjectAlpha` are both kept (matching ignores case; saving does not merge them); a no-break space inside a word is kept. A bad entry fails with `config_invalid` naming its position (`/preferences/quickRedactTerms/2`), "Word 3: An entry is longer than 100 characters." and so on, never the value. It is plain configuration, not a keychain item: it is the user's own words on their own machine. It is never uploaded or logged, and a diagnostics package keeps only `{"count": N}` ([diagnostics](diagnostics.md)). Settings → Capture → Text recognition → Always suggest redacting (one entry per line; an empty box removes the key), `settings.patch` and MCP `patch_configuration` set it. The editor gets it in its bootstrap frame. See [text recognition](text-recognition.md#the-editor) |
-| `preferences.quickRedactPatterns` | Optional array of up to 50 strings, absent by default: regular expressions (PCRE2, case as written) that **My redaction list** matches against the OCR text as shown (no NFKC, digit or case folding): each visual line, and each pair of consecutive lines joined with a line break. Each is 1 to 500 code points as written (it is not trimmed when it runs; trimming, Qt's `QChar::isSpace`, only decides whether it is blank) on one line (no line feed, carriage return, U+2028 or U+2029), must not be blank, must compile as written and must not match empty text. The shape of a pattern is not judged. At run time PCRE2's `(*LIMIT_MATCH=10000)(*LIMIT_DEPTH=10000)` is put in front of it and a child process the editor kills at its deadline supplies the time bound. Every save path drops exact repeats, as written; the schema enforces the 500 limit and the line-break rule. A bad one fails with `config_invalid` naming its position, such as "Pattern 2: This pattern does not compile: … at offset 5." or "Pattern 2: This pattern matches empty text.", never the pattern. Settings → Capture → Text recognition → Patterns (regular expressions), one per line; Settings does not save until each pattern is fixed. Stored, sent and left out of diagnostics like `quickRedactTerms` |
-| `preferences.sensitiveTextCheck` | Optional object `{enabled, kinds}`, absent by default (off, with `card`, `key` and `list` on `warn` and the rest `off`). `enabled` is a boolean. `kinds` maps any of the Quick redact categories `email`, `phone`, `ip`, `card`, `key`, `name` and `list` to `off`, `warn` or `redact` ([#1820](https://github.com/patrick-hudson/put.gd-desktop/issues/1820)). With `enabled` true, an image capture going to a destination has its text recognized before it uploads. `redact` kinds are covered and uploaded without asking. put.gd asks only when it finds a `warn` kind or can't finish checking ([checking captures before uploading](text-recognition.md#checking-captures-before-uploading)). #1804's older form, `categories` (1 to 7 different category names), is still read: a kind `kinds` doesn't name is `warn` when `categories` lists it and `off` otherwise. Without `categories` the defaults apply, so a `settings.patch` of one kind keeps the others. The object needs `kinds` or `categories`; every kind `off` is allowed and checks nothing. Anything else fails with `config_invalid`. Settings writes all seven kinds and drops `categories`. Settings → Capture → Text recognition → Before uploading, Apply to all kinds and one choice per kind. Holds no user text, so diagnostics keep it as it is |
+| `preferences.textRecognitionEngine` | Optional. An absent key selects **PaddleOCR (default)** on new installations and upgrades. This uses PP-OCRv6 Tiny bundled in `putgd-ocr` and permits Tesseract fallback if PaddleOCR is unavailable. Explicit `"paddle"` (**PaddleOCR only**) and `"tesseract"` (**Tesseract**) pin the engine. Settings → Text & redaction, `settings.patch` and MCP `patch_configuration` control this choice for Copy text, Quick redact and the sensitive-text check. Choosing the default removes the key. No selection starts a download. See [PaddleOCR](text-recognition.md#paddleocr-engine-2364) |
+| `preferences.textRecognitionLanguages` | Optional array of 1 to 3 different Tesseract language identifiers, such as `eng`, `deu` or `chi_sim`, in order. Each matches `^[a-z]{3,4}(_[a-z0-9]+){0,2}$` and is not `osd` or `equ`. Absent means the desktop locale's language when its data is installed, then English, and lines in another script may be [read again in their language](text-recognition.md#pages-in-another-script); a saved list turns that off. When using PaddleOCR, `PP-OCRv6 Tiny` covers English (`eng`), Simplified Chinese (`chi_sim`), and the Latin-script languages listed in `paddle.pack.languages`, while automatic script detection is off; uncovered language selections or an uncovered desktop locale in Automatic mode (such as Cyrillic, Arabic, Hebrew, Japanese, Korean, Greek, Indic/SE Asian, or Traditional Chinese) are reported as skipped or `language_unavailable` rather than silently treated as covered. Validation checks only the pattern, the count and uniqueness. Whether the data is installed is checked when a recognition starts, and a saved language whose data is gone is skipped when another loads. Settings → Text & redaction → Text recognition, `settings.patch` and MCP `patch_configuration` set it. See [text recognition](text-recognition.md#languages-and-where-data-is-read-from) |
+| `preferences.quickRedactTerms` | Optional array of up to 200 strings, absent by default: words or phrases the editor's Quick redact **My redaction list** suggests covering, matched case-insensitively against recognized text. Each is 1 to 100 code points after Qt's trimming, on one line (no line feed, carriage return, U+2028 or U+2029), with at least one letter or digit; the schema keeps only the line-break rule and a minimum length of 1. Every save path (Settings, `settings.patch` and MCP `patch_configuration`) trims each one and drops exact repeats after trimming, in the order written, so case variants such as `projectalpha` and `ProjectAlpha` are both kept (matching ignores case; saving does not merge them); a no-break space inside a word is kept. A bad entry fails with `config_invalid` naming its position (`/preferences/quickRedactTerms/2`), "Word 3: An entry is longer than 100 characters." and so on, never the value. It is plain configuration, not a keychain item: it is the user's own words on their own machine. It is never uploaded or logged, and a diagnostics package keeps only `{"count": N}` ([diagnostics](diagnostics.md)). Settings → Text & redaction → My redaction list → Words and phrases (one entry per line; an empty box removes the key), `settings.patch` and MCP `patch_configuration` set it. The editor gets it in its bootstrap frame. See [text recognition](text-recognition.md#the-editor) |
+| `preferences.quickRedactPatterns` | Optional array of up to 50 strings, absent by default: regular expressions (PCRE2, case as written) that **My redaction list** matches against the OCR text as shown (no NFKC, digit or case folding): each visual line, and each pair of consecutive lines joined with a line break. Each is 1 to 500 code points as written (it is not trimmed when it runs; trimming, Qt's `QChar::isSpace`, only decides whether it is blank) on one line (no line feed, carriage return, U+2028 or U+2029), must not be blank, must compile as written and must not match empty text. The shape of a pattern is not judged. At run time PCRE2's `(*LIMIT_MATCH=10000)(*LIMIT_DEPTH=10000)` is put in front of it and a child process the editor kills at its deadline supplies the time bound. Every save path drops exact repeats, as written; the schema enforces the 500 limit and the line-break rule. A bad one fails with `config_invalid` naming its position, such as "Pattern 2: This pattern does not compile: … at offset 5." or "Pattern 2: This pattern matches empty text.", never the pattern. Settings → Text & redaction → My redaction list → Regular expressions, one per line; Settings does not save until each pattern is fixed. Stored, sent and left out of diagnostics like `quickRedactTerms` |
+| `preferences.sensitiveTextCheck` | Optional object `{enabled, kinds}`, absent by default (off, with `card`, `key` and `list` on `warn` and the rest `off`). `enabled` is a boolean. `kinds` maps any of the Quick redact categories `email`, `phone`, `ip`, `card`, `key`, `name` and `list` to `off`, `warn` or `redact` ([#1820](https://github.com/patrick-hudson/put.gd-desktop/issues/1820)). With `enabled` true, an image capture going to a destination has its text recognized before it uploads. `redact` kinds are covered and uploaded without asking. put.gd asks only when it finds a `warn` kind or can't finish checking ([checking captures before uploading](text-recognition.md#checking-captures-before-uploading)). #1804's older form, `categories` (1 to 7 different category names), is still read: a kind `kinds` doesn't name is `warn` when `categories` lists it and `off` otherwise. Without `categories` the defaults apply, so a `settings.patch` of one kind keeps the others. The object needs `kinds` or `categories`; every kind `off` is allowed and checks nothing. Anything else fails with `config_invalid`. Settings writes all seven kinds and drops `categories`. Settings → Text & redaction → Sensitive text → Check captures for sensitive text before uploading, Apply to all kinds and one choice per kind. Holds no user text, so diagnostics keep it as it is |
 | `preferences.scrollCaptureMaxHeight` | Optional integer 2,000 to 60,000, default `30000` (also when absent): the tallest image a scrolling capture may make, in pixels. The smaller of it, `limits.imagePixels / width` and `limits.imageBytes / (4 × width)` applies, and for the editor route also the editor's 24 MP admission. Settings → Capture → Scrolling capture → Maximum height, `settings.patch` and MCP `patch_configuration` set it; `scroll.prepare` may pass a `maxHeight` of its own for one capture. A capture that reaches it ends `height_cap` with a warning ([scrolling capture](scroll-capture.md#output-and-limits)) |
 | `preferences.scrollCaptureFromTop` | Optional boolean, default `false` (also when absent): auto-scroll takes the page to its top first, when it begins before anything has moved, so the image starts at the top. It applies to auto-scroll only. Settings → Capture → Scrolling capture → Auto-scroll goes to the top first |
 | `preferences.scrollCaptureAutoScroll` | Optional boolean, default `false` (also when absent): a scrolling capture starts with auto-scroll on, put.gd turning the page; `false` waits for the user to scroll. The bar's **Auto-scroll** switches either way during a capture, and `scroll.prepare` may pass a `driver` of its own. Settings → Capture → Scrolling capture → Start with auto-scroll ([scrolling capture](scroll-capture.md#drivers)) |
 | `preferences.fileManagerFolders` | Optional, `zip` (default, also when absent) or `files`: how a folder chosen with Upload with put.gd in a file manager, or passed to `upload.files` (CLI, MCP `upload_files`), uploads, as one `<folder>.zip` or file by file (`limits.maxFiles` counts the expanded files). Settings → General → File manager → Folders. See [file-manager-upload.md](file-manager-upload.md#folders) |
 | `preferences.fileManagerMenu` | Optional boolean, default `true`: the AppImage's per-user Upload with put.gd entries; `false` removes the files it wrote. DEB/RPM entries are system files and always on. See [file-manager-upload.md](file-manager-upload.md#turning-it-on) |
+| `preferences.commandLineTools` | Optional boolean, default `true` ([#2530](https://github.com/patrick-hudson/put.gd-desktop/issues/2530)): whether an AppImage install manages `putgd` and `putgd-cli` shims in `~/.local/bin` pointing at the running AppImage (`putgd-cli` dispatches through `AppRun --cli` without desktop entry registration or supervisor overhead). Backs off when a native system install (`/usr/bin/putgd`, `/usr/bin/putgd-cli`, or another system install outside `~/.local/bin`) exists, refuses to overwrite or delete non-managed or user-edited files, skips isolated sessions (`XDG_CONFIG_HOME` / `XDG_DATA_HOME` outside `$HOME` defaults unless `PUTGD_CLI_PATH_ALLOW_ISOLATED=1`), canonicalizes `/home` ↔ `/var/home`, and reports live state under `diagnostics.commandLineTools` (`active`, `native_installed`, `conflict`, `disabled`, `skipped_isolated`, `error`, `not_appimage`, plus `inPath`). Settings → General → **Command line** (AppImage only), `settings.patch`, and MCP `patch_configuration` set it |
 | `preferences.notifications`, `launchAtLogin` | `true`, `false` |
 | `preferences.updates` | Optional, default `{"check": true, "channel": "build"}`, both keys optional. `check`: look for a newer version once a day (one request to app.put.gd with nothing identifying). `channel`: `build` follows this installation's channel (Settings stores it when you pick the build's own), or `stable` or `nightly` to watch that one; an AppImage then offers to switch to it ([updates.md](updates.md#switching-channels)). Stable notifies once per new version, remembered per channel; nightly only shows it in Settings. Development and source builds never check. Checks disabled at build time report `disabled_at_build` ([updates.md](updates.md)) |
-| `preferences.unlockCredentialsAtStartup` | Optional, default `true`: read saved keychain S3 credentials once when put.gd starts. A locked keyring shows its own unlock prompt then; uploads and hotkeys never unlock |
+| `preferences.unlockCredentialsAtStartup` | Optional, default `true`: read saved keychain destination credentials (and Encrypted links passphrases) once when put.gd starts. A locked keyring shows its own unlock prompt then; uploads and hotkeys never unlock |
+| `preferences.mainCaptureAction` | Optional string, one of `region` (default), `edit`, `window`, `monitor`, `desktop` or `scroll`. Sets the [Silver](appearance.md#silver-layout) header button (**Settings → Capture → Main capture button**). |
 | `preferences.appearance` | Optional. `theme`: `system` (default, also when absent) follows the desktop's light or dark preference, `dark` or `light`. `accent` (null) and `overrides` (`{"dark": {}, "light": {}}`) are reserved for custom colours (#197) and must keep those values. See [appearance](appearance.md) |
 | `preferences.captureStyle` | Optional, absent by default (off): `{enabled, backdrop, padding, corners, shadow}` ([#1893](https://github.com/patrick-hudson/put.gd-desktop/issues/1893)). `enabled` (required) is a boolean; with it `false` or the key absent no capture is styled and every capture, upload and local copy is unchanged (an edit is styled only when the style is turned on in it, or when a file is opened with `captureStyle: true`; see [capture style](capture-style.md)). `backdrop` is `{kind, color, colorEnd, picture}`: `kind` is `color`, `gradient` (`color` to `colorEnd`, from the canvas's top-left corner to its bottom-right corner), `picture` (needs `picture`, an absolute path of at most 4,096 characters) or `none` (transparent). Colours are `#rrggbb` in either case; the effective style uses lowercase. `padding` is `small`, `medium` (default) or `large`, in proportion to the capture; `corners` and `shadow` are booleans, `true` by default. A missing `backdrop` is Graphite's gradient. With `enabled` true, region, window, monitor, desktop, Repeat last region and scrolling captures are styled before they upload or are saved, and Capture region & edit of a new capture opens with the style on. Settings → Capture → Capture style, `settings.patch` and MCP `patch_configuration` set it. See [capture style](capture-style.md) |
 | `preferences.editorRecentColors` | Optional, written by put.gd: up to 6 lowercase `#rrggbb` custom editor colors, most recent first |
@@ -363,10 +373,10 @@ Null derives an object URL from endpoint/bucket/addressing. `addressing` is path
 virtual or auto; virtual rejects dotted buckets and literal IP endpoints, and auto
 uses virtual only for an AWS host with an undotted bucket. Path mode is required for
 the development dotted bucket. Validation performs no network or secret-store IO.
-For S3-compatible services, the endpoint must support conditional writes. An `s3`
-profile whose endpoint host is an R2 account endpoint signs with `auto` whatever
-`region` holds; new R2 destinations use the `cloudflare-r2` provider below. Backblaze B2's S3 API lacks conditional writes,
-so Test connection fails there; use the `backblaze-b2` provider instead. See
+An `s3` profile whose endpoint host is an R2 account endpoint signs with `auto` whatever
+`region` holds; new R2 destinations use the `cloudflare-r2` provider below. An endpoint
+that refuses conditional writes (a 501 `NotImplemented` whose message contains "header you provided"), such as Backblaze B2's S3 API, works: put.gd
+checks the condition with a HEAD and sends the request without it (#2398). See
 [S3-compatible services](../user/s3.md#s3-compatible-services).
 
 `backblaze-b2` profiles (#282) hold exactly `apiUrl`, `bucket`, `objectPrefix`,
@@ -390,6 +400,75 @@ region `auto`, path addressing, ACL omit and storage class STANDARD; the S3 rule
 then apply to those settings. Credentials are a keychain or session reference to the
 R2 API token's access key ID and secret. Receipts record the `cloudflare-r2`
 destination. See [Cloudflare R2](../user/r2.md).
+
+`gcs` profiles (#2339) hold exactly `apiUrl` (default `https://storage.googleapis.com`; must be
+the official GCS origin `https://storage.googleapis.com` with default port 443 and empty or `/`
+path, or plain HTTP only to a literal loopback host — `127.0.0.1`, `::1`, or `localhost` — for
+offline local fixtures), `bucket` (GCS naming rules: 3–63 characters, or up to 222 characters for
+dotted domain-verified names with 1–63 character labels; lowercase letters, digits, hyphens,
+underscores and dots; no IPv4 literals, `goog*`, `*google*` or `*g00gle*`), `objectPrefix` (at
+most 900 bytes, no leading `/`, `//`, control characters, `\`, `.` or `..` segments, or
+`.well-known/acme-challenge/`), `linkMode` (`public` or `signed`, default `public`),
+`linkValidityDays` (1–7, default 7), `publicUrlBase` (null, HTTPS, or literal loopback HTTP on
+`127.0.0.1`, `::1` or `localhost` for fixtures; used only in `public` mode — when null, public
+links use `<apiUrl>/<bucket>/<object>`, which is `https://storage.googleapis.com/<bucket>/<object>`
+in production), `storageClass` (`DEFAULT`, `STANDARD`, `NEARLINE`, `COLDLINE` or `ARCHIVE`),
+`connectTimeoutMs` and `requestTimeoutMs` (schema `$defs/gcsSettings`). Credentials are a keychain
+or session reference (keychain default `putgd/gcs/<profile id>`) to one named secret,
+`serviceAccountJson`. Validation performs no network or secret-store IO. See
+[Google Cloud Storage](../user/gcs.md).
+
+`dropbox` profiles (#2359) hold exactly `apiUrl` (default `https://api.dropboxapi.com`; must be
+`https://api.dropboxapi.com` with default port 443 and empty or `/` path, or literal loopback HTTP
+`127.0.0.1` / `::1` / `localhost` for offline tests—empty is invalid), `accountId` (stable Dropbox
+`account_id` such as `dbid:...`, empty when signed out), `accountName` (display label shown as
+Signed in as, never used for API requests), `folderPath` (`""` for the App folder root—`/Apps/put.gd`
+in official builds, or the custom app's dedicated folder when configured with App folder access—or a
+validated `/Subfolder` path inside it, matched case-insensitively),
+`folderName` (display label for the chosen folder), `shareByDefault` (boolean, default `true`),
+`connectTimeoutMs` (1,000–120,000, default 10,000), and `requestTimeoutMs` (1,000–3,600,000,
+default 600,000). Credentials use `CredentialStore` (keychain default `putgd/dropbox/<profile id>`,
+or session memory) with named values `appKey` (optional custom public-client App key) and
+`oauthSessionJson` (managed exclusively by OAuth2 PKCE sign-in and token refresh). `encrypt.mode`
+must stay `off`. Validation performs no network or secret-store IO. See
+[Dropbox](../user/dropbox.md).
+
+`uguu` profiles hold `server` (the base address of a self-hosted nokonoko/Uguu install, such as
+`https://files.example.com` or `https://example.com/uguu`; empty until set, and an upload is refused
+while it is; no username, query, fragment, trailing `/` or `/upload`), `allowInsecureHttp`
+(boolean, default `false`; plain `http://` to another computer needs it, a literal loopback host
+doesn't), `connectTimeoutMs` (1,000–120,000, default 10,000) and `requestTimeoutMs`
+(1,000–3,600,000, default 600,000). Uguu takes no credentials: `credentials` is a session
+reference with `reference: null`. `encrypt.mode` must stay `off`. Validation performs no network
+IO. See [Uguu](../user/uguu.md).
+
+`google-drive` profiles (#2346) hold exactly `apiUrl` (default `https://www.googleapis.com`; must
+be `https://www.googleapis.com` with default port 443 and empty or `/` path, or literal loopback
+HTTP `127.0.0.1` / `::1` / `localhost` for offline tests—empty is invalid), `accountId` (stable
+Google Drive `about.user.permissionId`, empty when signed out), `accountName` (display label shown
+as Signed in as, never used for API requests), `folderId` (`"root"` for My Drive root, a validated
+Drive folder ID, or empty before choosing a folder), `folderName` (display label for the chosen
+folder), `shareByDefault` (boolean, default `true`: create an `anyone`/`reader` share link on
+upload vs. keep private), `connectTimeoutMs` (1,000–120,000 ms, default 10,000) and
+`requestTimeoutMs` (1,000–3,600,000 ms, default 600,000) (schema `$defs/googleDriveSettings`).
+Credentials are a keychain or session reference (keychain default `putgd/gdrive/<profile id>`)
+holding named values `oauthClientJson` (optional user Desktop OAuth client JSON) and
+`oauthSessionJson` (managed exclusively by OAuth2 sign-in and token refresh). `encrypt.mode` must
+stay `off`. Validation performs no network or secret-store IO. See
+[Google Drive](../user/google-drive.md).
+
+`catbox` profiles hold exactly `apiUrl` (must be `https://catbox.moe/user/api.php`, or a literal
+loopback HTTP `127.0.0.1` / `::1` / `localhost` fixture for offline tests), `useUserhash` (boolean,
+default `false`: anonymous uploads; `true`: uploads carry the userhash, are kept permanently and can
+be deleted from History), `connectTimeoutMs` (1,000–120,000, default 10,000) and `requestTimeoutMs`
+(1,000–3,600,000, default 600,000) (schema `$defs/catboxSettings`). Credentials are a keychain or
+session reference (keychain default `putgd/catbox/<profile id>`) holding one optional named value,
+`userhash`. `litterbox` profiles hold exactly `apiUrl` (must be
+`https://litterbox.catbox.moe/resources/internals/api.php`, or a loopback fixture), `expiry` (`1h`,
+`12h`, `24h` or `72h`, default `24h`), `connectTimeoutMs` and `requestTimeoutMs` as above (schema
+`$defs/litterboxSettings`), and their credentials are `{"mode":"session","reference":null}`:
+Litterbox keeps none. `encrypt.mode` must stay `off` on both. Validation performs no network or
+secret-store IO. See [Catbox and Litterbox](../user/catbox.md).
 
 `nextcloud` profiles (#1872) hold exactly `server` (the install's base address: http(s), host,
 port and a subfolder install path, no `/index.php`, `/s/…`, `/remote.php/…` or trailing `/`;
@@ -445,7 +524,7 @@ while SSH key holds a path, so a destination without one is saved as before #189
 null already saved is kept as null); a key file
 ssh can't use yet still saves, with its problem shown beside the field. The check fingerprint below covers every field,
 so trusting a key, like any other change, makes an earlier test stale. A new SFTP destination
-has credentials `{"mode":"session","reference":null}`; switching it to the keychain in Settings fills an empty Reference field with
+has credentials `{"mode":"session","reference":null}`; switching it to the keychain in Destinations fills an empty Reference field with
 `putgd/<profile id>`, and if Reference is still empty when it is saved in keychain mode, Settings
 uses `putgd/sftp/<profile id>`. A keychain-mode destination without a reference is refused (`config_invalid`). Validation performs no network, process or secret-store IO. See
 [SFTP](../user/sftp.md).
@@ -478,12 +557,12 @@ undergoing disk encoding, not total RSS. A new acquired image that cannot fit fa
 with `image_memory_limit`; the app does not silently substitute a later clipboard.
 Encoding workspace, native frozen monitor frames and the current clipboard result
 are separate transient/ownership costs. Retry artifacts and previews live on disk;
-previewCacheBytes bounds disk bytes rather than a preloaded image heap.
+the rolling limit applies to disk space. The browser loads images on demand.
 
 ## Encrypted links setting
 
 A profile's optional `encrypt` key (#2079) is the destination's default for new uploads to it.
-It is the **Encrypted links** setting in Settings → Destinations; [encrypted links](encrypted-links.md)
+It is the **Encrypted links** setting on the destination's page in Destinations; [encrypted links](encrypted-links.md)
 has the design.
 
 ```json
@@ -497,7 +576,9 @@ has the design.
   keychain reference that any destination's `credentials.reference` or another destination's
   passphrase also uses is refused. Saving one would replace the other.
 - `mode` `on` or `passphrase` is refused on Proton Drive, which already encrypts end to end,
-  and on Nextcloud, whose share links download HTML files.
+  on Nextcloud, whose share links download HTML files, on Google Drive and Dropbox, whose links
+  open a viewer page, and on Catbox and Litterbox, which serve HTML files as plain text. The
+  schema keeps the same list.
 - An invalid `encrypt` fails at `/profiles/encrypt` with "Choose Off, On or On with a passphrase
   for Encrypted links.", "This destination type can't encrypt links. Set Encrypted links to Off.", "The
   Encrypted links passphrase needs its own keychain reference, not the destination's." or "The
@@ -506,9 +587,29 @@ has the design.
 The passphrase itself is never in this file ([credentials](credentials.md)). The setting
 affects uploads accepted after it changes; one upload can turn encryption on or off for itself.
 Other destinations that can't encrypt, such as SFTP without a Link address, keep the setting,
-and their encrypted uploads fail with `encrypt_unavailable`. Settings shows such a destination's
-**Encrypted links** card only while its mode is still on, so **Off** stays reachable (#2145). `encrypt` is not part of the connection
+and their encrypted uploads fail with `encrypt_unavailable`. The destination's page shows its **Encrypted links** card only while its mode is still on, so **Off** stays reachable (#2145). `encrypt` is not part of the connection
 fingerprint below, so changing it keeps the destination's check records.
+
+## Other uploads go to
+
+A profile's optional `otherUploads` key names another saved destination for what this one
+refuses because of its type. It is meant for a destination that takes only some file types,
+such as an image host (`acceptedTypes` in its capabilities,
+[storage providers](storage-providers.md#other-uploads-go-to)).
+
+```json
+"otherUploads": "r2-1"
+```
+
+- The value is another profile's `id`. A link to the profile itself, or to a profile that has
+  an `otherUploads` of its own, fails at `/profiles/otherUploads` with "Other uploads go to
+  must name another saved destination." or "Other uploads go to must name a destination that
+  doesn't send its own uploads elsewhere." One step only, so a chain never forms.
+- A link to a profile that isn't saved is no error: `Settings::normalized` drops it before
+  validation, from any document, whoever edited it. Removing the linked destination in
+  Destinations removes the link with it.
+- Without the key (**Don't upload**, the default), nothing follows: a request holding anything
+  the destination refuses doesn't start. A new destination is never linked for the user.
 
 ## Destination checks
 
@@ -529,6 +630,12 @@ A record counts only while it matches the destination as saved now:
   | --- | --- |
   | `s3` | `endpoint`, `bucket`, `region`, `addressing`, `objectPrefix`, `storageClass`, `aclMode`, `linkMode`, `publicUrlBase` |
   | `backblaze-b2` | `apiUrl`, `bucket`, `objectPrefix`, `linkMode`, `publicUrlBase` |
+  | `gcs` | `apiUrl`, `bucket`, `objectPrefix`, `linkMode`, `publicUrlBase`, `storageClass` |
+  | `dropbox` | `apiUrl`, `accountId`, `folderPath`, `shareByDefault` |
+  | `google-drive` | `apiUrl`, `accountId`, `folderId`, `shareByDefault` |
+  | `uguu` | `server`, `allowInsecureHttp` |
+  | `catbox` | `apiUrl`, `useUserhash` |
+  | `litterbox` | `apiUrl` (its `expiry` only changes how long files stay) |
   | `proton-drive` | `accountRootUid`, `folderUid` |
   | `custom-http` | `requestMethod`, `requestUrl`, `allowInsecureHttp`, `body`, `fileFormName`, `headers`, `parameters`, `arguments`, `secrets`, `data`, `dataSecret`, `responseUrl`, `deletionUrl`, `accepts` |
 
@@ -538,7 +645,7 @@ A record counts only while it matches the destination as saved now:
   types it accepts, which decide the synthetic file its test sends. Left out, so
   changing them keeps the record: the label, the destination's place in the list,
   being the capture default or an action's destination, timeouts and slow-transfer
-  limits, S3/B2 link validity days, the Proton folder name, share preferences and
+  limits, S3/B2/GCS link validity days, the Proton folder name, share preferences and
   share password, and a custom uploader's thumbnail URL and error message. A provider
   with no list is fingerprinted by all of its settings.
 - **Credential revision.** A count per destination, kept in the same file. Every
@@ -561,7 +668,7 @@ for the changed settings replaces it, and new credentials outdate it for good. R
 its record.
 
 **Session-only keys.** A destination in `mode: session` whose provider keeps keys (S3,
-Backblaze B2, a custom uploader with secret values) has its record and revision in
+Backblaze B2, Cloudflare R2, Google Cloud Storage, Dropbox, Google Drive, Nextcloud, WebDAV, Catbox with a userhash, a custom uploader with secret values) has its record and revision in
 memory only; neither is written to the file. Its keys end with the resident, so after
 a restart it is untested. A destination with no keys, such as a custom uploader
 without secret values (saved in `mode: session`), and every keychain destination are
@@ -588,6 +695,10 @@ What updates the record:
   link outcome stays unknown. The refusals are `s3_authentication_failed`,
   `s3_permission_denied`, `s3_bucket_not_found`, `b2_authentication_failed`,
   `b2_permission_denied`, `b2_key_restricted`, `b2_bucket_not_found`,
+  `gcs_authentication_failed`, `gcs_permission_denied`, `gcs_bucket_not_found`,
+  `gcs_key_invalid`,
+  `gdrive_auth_failed`, `gdrive_permission_denied`, `gdrive_folder_unavailable`,
+  `gdrive_folder_required`, `gdrive_client_required`, `gdrive_scope_missing`,
   `proton_credentials_invalid`, `proton_account_changed`, `proton_folder_unavailable`,
   `http_authentication_failed`, and the Proton helper's own `authentication_required`,
   `permission_denied`, `account_changed` and `destination_unavailable`, which only the
@@ -622,8 +733,8 @@ a timeout, is therefore shown after a restart as untested.
 `result.configuration.result.destinationStatus`) carry `destinationStatus`, keyed by
 profile ID, with an entry for every configured destination against its saved settings
 and current credential revision. An untested entry is `{state: "untested"}`. A passed
-entry adds `source` and `fingerprint`; a failed one adds `errorCode` too. Settings →
-Destinations shows it: **Connected** (Proton: **Account and folder checked**), **Test
+entry adds `source` and `fingerprint`; a failed one adds `errorCode` too. The
+Destinations tab shows it: **Connected** (Proton: **Account and folder checked**), **Test
 failed** (Proton: **Check failed**), **Needs testing** after an upload failure
 (Proton: **Needs checking**), and **Ready to test** (Proton: **Configured**)
 otherwise. Needs-credentials, signed-out and folder states come first. **Make

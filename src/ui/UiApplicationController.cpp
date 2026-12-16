@@ -1,17 +1,28 @@
 #include "UiApplicationController.h"
+#include "core/Log.h"
+#include "Theme.h"
+#include <QSettings>
+#include "Dialog.h"
 #include "FileDialog.h"
 #include "SettingsWindow.h"
 #include "HistoryWindow.h"
 #include "MainWindow.h"
 #include "AboutWindow.h"
+#include "PageComposer.h"
 #include "ViewState.h"
 #include "WindowActivation.h"
 #include <QApplication>
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QCloseEvent>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QWindow>
+#include <QTimer>
+#include <memory>
 #include <utility>
+#include "putgd/strings/core.h"
+#include "putgd/strings/ui.h"
 namespace putgd {
 UiApplicationController::UiApplicationController(UiSession& session,UiControl& control,QJsonObject state,QObject* parent)
  :QObject(parent),session_(session),control_(control),saved_(std::move(state)) {
@@ -23,7 +34,7 @@ UiApplicationController::UiApplicationController(UiSession& session,UiControl& c
   // A timeout is not evidence of suspension: discard capture and restore via
   // the ordered private pipe. The supervisor also restores if this pipe dies.
   control_.send("shortcutRecording",{{"active",false}});
-  finishShortcutRecordingRequests({"shortcut_recording_timeout","Hotkeys could not be paused. Try recording again.",{}});
+  finishShortcutRecordingRequests({"shortcut_recording_timeout",putgd::strings::ui::ui_application_controller::hotkeys_could_not_be_paused(),{}});
  });
  // #60: the setting picks the scheme and "system" follows the desktop live;
  // CLI/MCP patches arrive through the same accepted revisions.
@@ -33,9 +44,9 @@ UiApplicationController::UiApplicationController(UiSession& session,UiControl& c
  connect(&session_,&UiSession::accepted,this,&UiApplicationController::followAppearance);
  connect(&session_,&UiSession::statusChanged,this,&UiApplicationController::followAppearance);
  session_.setShortcutRecordingHandler([this](bool active,std::function<void(Error)> reply){
-  if(exiting_){reply({"ui_stopping","The interface is closing.",{}});return;}
+  if(exiting_){reply({"ui_stopping",putgd::strings::ui::ui_application_controller::the_interface_is_closing(),{}});return;}
   const auto sequence=control_.send("shortcutRecording",{{"active",active}});
-  if(sequence.isEmpty()){reply({"ui_unavailable","The interface connection is unavailable.",{}});return;}
+  if(sequence.isEmpty()){reply({"ui_unavailable",putgd::strings::ui::ui_application_controller::the_interface_connection_is_unavailable(),{}});return;}
   recordingRequests_.insert(sequence,{active,std::move(reply)});recordingDeadline_.start();
  });
  connect(&control_,&UiControl::failed,this,[this](Error error){finishShortcutRecordingRequests(error);});
@@ -47,27 +58,106 @@ UiApplicationController::UiApplicationController(UiSession& session,UiControl& c
   // Keep editing disabled until the resident acknowledges cancellation.
   if(closeSequence_.isEmpty()){
    if(closing_){closing_->setEnabled(true);closing_->show();openViews_.insert(closing_);}
-   closing_.clear();notify({"ui_checkpoint_timeout","Still saving window state. Your draft is open. Try closing the window again.",{}});return;
+   closing_.clear();notify({"ui_checkpoint_timeout",putgd::strings::ui::ui_application_controller::still_saving_window_state_your(),{}});return;
   }
   closeCancelSequence_=control_.send("closeCancel",{{"replyTo",closeSequence_}});
  });
  connect(&control_,&UiControl::frame,this,&UiApplicationController::receive);
 }
 UiApplicationController::~UiApplicationController(){
- exiting_=true;session_.setShortcutRecordingHandler({});finishShortcutRecordingRequests({"ui_stopping","The interface is closing.",{}});actionDelay_.stop();captureDelay_.stop();checkpointDelay_.stop();closeDeadline_.stop();
+ exiting_=true;session_.setShortcutRecordingHandler({});finishShortcutRecordingRequests({"ui_stopping",putgd::strings::ui::ui_application_controller::the_interface_is_closing(),{}});actionDelay_.stop();captureDelay_.stop();checkpointDelay_.stop();closeDeadline_.stop();
  disconnect(&control_,nullptr,this,nullptr);
  // QWidget destruction emits hide events. Remove filters and callbacks before
  // state/timer members are destroyed, then let the view owners release widgets.
- for(auto* window:QList<QWidget*>{main_.get(),about_.get()})
+ for(auto* window:QList<QWidget*>{main_.get(),about_.get(),page_.get()})
   if(window){window->removeEventFilter(this);disconnect(window,nullptr,this,nullptr);}
 }
+PageComposer* UiApplicationController::composer(){
+ if(page_)return page_.get();
+ page_=std::make_unique<PageComposer>(session_);page_->installEventFilter(this);
+ connect(page_.get(),&PageComposer::historyRequested,this,[this]{if(auto* window=view("history")){openViews_.insert(window);window->show();window->raise();window->activateWindow();}});
+ // Council 2026-12-02: the composer's Add images… opens the picker; files dropped on it go in as the picker's do.
+ connect(page_.get(),&PageComposer::addImagesRequested,this,&UiApplicationController::chooseAlbumImages);
+ connect(page_.get(),&PageComposer::imagesDropped,this,&UiApplicationController::addAlbumImages);
+ // Open Destinations: that destination's Encrypted links card, focused on what the reason needs; with no
+ // destination that can show a page, the Destinations tab.
+ connect(page_.get(),&PageComposer::destinationsRequested,this,[this](const QString& profileId,const QString& focus){
+  auto* window=view("destinations");if(!window)return;
+  if(!profileId.isEmpty()){main_->showDestination(profileId);main_->settings()->showEncryptedLinks(profileId,focus=="passphrase"?focus:QString());}
+  openViews_.insert(window);window->show();window->raise();window->activateWindow();
+ });
+ return page_.get();
+}
+void UiApplicationController::chooseAlbumImages(){
+ if(exiting_||quitting_||closing_)return;
+ // The picker needs put.gd's window to exist; view() makes it (hidden) and comes back here.
+ if(!main_){view("albumImages");return;}
+ main_->chooseAlbumImages(page_&&page_->isVisible()?static_cast<QWidget*>(page_.get()):nullptr);
+}
+void UiApplicationController::uploadFiles(const QStringList& paths,bool encrypt){
+ if(exiting_||quitting_||closing_||paths.isEmpty())return;
+ // A person chose these files, so a sensitive text finding asks them (#1804).
+ QJsonObject params{{"paths",QJsonArray::fromStringList(paths)},{"sensitiveText","prompt"}};if(encrypt)params["encrypt"]=QJsonObject{{"enabled",true}};
+ session_.request("upload.files",params,this,[this](Error error,QJsonObject){if(error&&!exiting_)uploadRefused(error);});
+}
+void UiApplicationController::requestUploadFiles(bool encrypt){
+ if(exiting_||quitting_||closing_||uploadFilesWaiting_)return;
+ // Sol L3: as prepareAction, a pending settings autosave is waited for, and one that can't be saved refuses Upload files….
+ if(main_&&main_->existingSettings()&&!main_->existingSettings()->flushAutosave()){
+  uploadFilesWaiting_=true;QTimer::singleShot(actionDelay_.interval(),this,[this,encrypt]{uploadFilesWaiting_=false;requestUploadFiles(encrypt);});return;}
+ if(main_&&main_->existingSettings())if(const auto error=main_->existingSettings()->actionSaveError();error){notify(error);return;}
+ QJsonObject params{{"view","uploadFiles"}};if(encrypt)params["encrypt"]=true;
+ session_.request("ui.show",params,this,[this](Error error,QJsonObject){if(error&&!exiting_&&error.code!="encrypt_check_required")uploadRefused(error);});
+}
+void UiApplicationController::showOtherUploads(const QString& profileId){
+ if(!main_)return;
+ bool saved=false;for(const auto& value:session_.document()["profiles"].toArray())saved|=!profileId.isEmpty()&&value.toObject()["id"].toString()==profileId;
+ if(!saved){main_->navigate("destinations");return;}
+ main_->showDestination(profileId);main_->settings()->showOtherUploads(profileId);
+}
+QMessageBox* UiApplicationController::showUploadRefused(QWidget* parent,const QString& message,const QString& profileId){
+ // Not an error (image-only council 2026-12-08): the neutral dialog, with "Choose what happens" where Other uploads can fix it.
+ auto* box=Ui::notice(parent,putgd::strings::core::window::title(putgd::strings::ui::ui_application_controller::upload_didnt_start_topic()),message,Ui::DialogTone::Neutral);
+ box->setObjectName("uploadRefusedNotice");box->setWindowModality(Qt::NonModal);
+ if(!profileId.isEmpty()){
+  auto* choose=box->addButton(putgd::strings::ui::ui_application_controller::choose_what_happens(),QMessageBox::AcceptRole);choose->setObjectName("uploadRefusedChoose");
+  // Never uploads or replays anything: it opens the setting.
+  connect(choose,&QPushButton::clicked,this,[this,profileId]{if(auto* window=view("destinations")){openViews_.insert(window);window->show();window->raise();window->activateWindow();}showOtherUploads(profileId);});
+  box->setDefaultButton(choose);
+ }
+ box->show();return box;
+}
+void UiApplicationController::uploadRefused(const Error& error){
+ // A destination rule's refusal is not an error: the neutral dialog instead of "Error — put.gd".
+ if(isRuleRefusal(error)){
+  QWidget* parent=QApplication::activeWindow();if(!parent)parent=main_.get();
+  showUploadRefused(parent,error.message,otherUploadsFixes(error.details)?error.details.value("profileId").toString():QString());
+  return;
+ }
+ // #2118/#2119: the destination's Encrypted links card says why and offers Test upload and link; nothing uploaded.
+ if(error.code=="encrypt_check_required"){const auto id=error.details.value("profileId").toString();if(auto* window=id.isEmpty()?nullptr:view("encryptedLinks:"+id)){openViews_.insert(window);window->show();window->raise();window->activateWindow();return;}}
+ notify(error);
+}
+void UiApplicationController::showComposer(){auto* page=composer();openViews_.insert(page);page->show();page->raise();page->activateWindow();}
+// Council 2026-12-02: images from this computer go into the unfinished album; the composer opens or is raised at once
+// and says what is happening.
+void UiApplicationController::addAlbumImages(const QStringList& paths){
+ if(paths.isEmpty()||exiting_||quitting_)return;
+ composer()->addImages(paths);showComposer();
+ // After the picker or a drop the desktop may give focus back to put.gd's window (the picker's parent) only after this,
+ // or refuse an activation that comes without input of its own (KWin), leaving the composer behind History. One that
+ // isn't active shortly after is mapped again on Wayland, which desktops focus, as the editor's prompt does on labwc.
+ whenActivated(page_.get(),400,[page=QPointer<QWidget>(page_.get())](bool active){
+  if(active||!page||!page->isVisible()||!QGuiApplication::platformName().startsWith(QLatin1String("wayland")))return;
+  const QPointer<QWidget> focused=page->focusWidget();page->hide();page->show();page->raise();page->activateWindow();if(focused)focused->setFocus(Qt::ActiveWindowFocusReason);});
+}
 QWidget* UiApplicationController::view(const QString& name){
- if(name.startsWith("historyCancelAll:")||name=="historyFailed"||name.startsWith("actionRecovery:")||name.startsWith("errors:")||name.startsWith("encryptedLinks:")||QStringList{"settings","updates","history","activity","destinations","editFile","captureSettings","errors"}.contains(name)){
+ if(name.startsWith("historyCancelAll:")||name=="historyFailed"||name.startsWith("actionRecovery:")||name.startsWith("errors:")||name.startsWith("encryptedLinks:")||name.startsWith("otherUploads:")||name.startsWith("uploadRefused:")||QStringList{"settings","updates","history","activity","destinations","editFile","captureSettings","errors","uploadFiles","uploadFiles:encrypted","albumImages"}.contains(name)){
   if(!main_){
    main_=std::make_unique<MainWindow>(session_);
    connect(main_.get(),&MainWindow::settingsCreated,this,[this](SettingsWindow* settings){
     connect(settings,&SettingsWindow::appearancePreview,this,[this](const QString& theme){themePreview_=theme;followAppearance();});
-    if(saved_.contains("settings")&&!settings->restoreViewState(saved_["settings"].toObject()))notify({"ui_state_invalid","Couldn't restore your saved settings draft.",{}});
+    if(saved_.contains("settings")&&!settings->restoreViewState(saved_["settings"].toObject()))notify({"ui_state_invalid",putgd::strings::ui::ui_application_controller::couldnt_restore_your_saved_settings(),{}});
    });
    // Pending drafts and destination setup keep their existing eager lifecycle.
    // Clean retained settings can wait until navigation or an agent command;
@@ -76,31 +166,79 @@ QWidget* UiApplicationController::view(const QString& name){
    bool active=settingsState["dirty"].toBool()||settingsState["conflict"].toBool()||settingsState["autosaveBlocked"].toBool()||!settingsState["setupJobs"].toArray().isEmpty()||!settingsState["provisionalProfile"].toObject().isEmpty();
    for(const auto& editor:settingsState["profileEditors"].toArray())active|=editor.toObject()["providers"].toObject().size()>1;
    if(active)main_->settings();
-   if(saved_.contains("history")&&!main_->history()->restoreViewState(saved_["history"].toObject()))notify({"ui_state_invalid","Couldn't restore your saved History state.",{}});
+   {
+    // Only the layout survives a resident restart. Searches, item IDs and
+    // selection belong exclusively to the live session checkpoint.
+    auto* layout=new QSettings(logging::stateRoot()+"/history.ini",QSettings::IniFormat,main_.get());
+    auto* history=main_->history();
+    if(!saved_.contains("history")){
+     const auto mode=layout->value("view").toString();
+     if(mode=="gallery"||mode=="filmstrip")history->chooseView(mode);
+    }
+    connect(history,&HistoryWindow::viewChosen,layout,[layout](const QString& mode){layout->setValue("view",mode);});
+   }
+   if(saved_.contains("history")&&!main_->history()->restoreViewState(saved_["history"].toObject()))notify({"ui_state_invalid",putgd::strings::ui::ui_application_controller::couldnt_restore_your_saved_history(),{}});
    if(saved_.contains("main"))main_->restoreViewState(saved_["main"].toObject(),name=="editFile");
    main_->installEventFilter(this);connect(main_.get(),&MainWindow::viewStateChanged,this,[this]{dirtyCheckpoint_=true;checkpointDelay_.start();});
    // A Wayland window may never report a move: checkpoint once it exists, so
    // ui.viewState carries the appearance in use (#60).
    dirtyCheckpoint_=true;checkpointDelay_.start();
    connect(main_.get(),&MainWindow::quitRequested,this,&UiApplicationController::requestQuit);
-   connect(main_.get(),&MainWindow::actionRequested,this,&UiApplicationController::requestAction);
+   connect(main_.get(),&MainWindow::actionRequested,this,[this](const QString& action){requestAction(action);});
    connect(main_.get(),&MainWindow::editRequested,this,&UiApplicationController::requestEdit);
+   // Council 2026-12-02: Capture region (encrypted), Upload files…, Make an album from images… and dropped images.
+   connect(main_.get(),&MainWindow::encryptedActionRequested,this,[this](const QString& action){requestAction(action,{{"encrypt",true}});});
+   // The resident decides what Upload files… opens (OperationService::uploadFilesView), as for the tray and agents;
+   // a check that must pass first has opened its card already.
+   connect(main_.get(),&MainWindow::uploadFilesRequested,this,&UiApplicationController::requestUploadFiles);
+   connect(main_.get(),&MainWindow::filesChosenForUpload,this,&UiApplicationController::uploadFiles);
+   connect(main_.get(),&MainWindow::albumImagesRequested,this,&UiApplicationController::chooseAlbumImages);
+   connect(main_.get(),&MainWindow::albumImagesChosen,this,&UiApplicationController::addAlbumImages);
    connect(main_.get(),&MainWindow::aboutRequested,this,[this]{if(auto* about=view("about")){openViews_.insert(about);about->show();about->raise();about->activateWindow();}});
+   // #2179: History's Share as one page / Add to page draft, Page draft (N), Edit page and Edit as new page.
+   // #2288: the composer takes the added rows before it shows, so it opens at their size.
+   connect(main_.get(),&MainWindow::pageDraftAdded,this,[this](const QJsonObject& answer){composer()->showAdded(answer);showComposer();});
+   connect(main_.get(),&MainWindow::pageDraftRequested,this,[this]{showComposer();});
+   // #2288: a closed composer shows once the page's rows are in the draft, so it opens at their size, and within 300 ms
+   // whatever the answer (a press answers within 400 ms). An open one is raised at once.
+   connect(main_.get(),&MainWindow::pageEditRequested,this,[this](const QString& id){
+    auto* page=composer();if(page->isVisible()){showComposer();page->editPage(id);return;}
+    // Never while the interface is closing (Sol S4). While a screen capture has the windows hidden, the composer waits
+    // with them: a capture that doesn't go ahead shows it as it shows them (cubic). Before they are hidden, and for
+    // actions that hide nothing, it shows at once; a capture that hides windows later hides it too (Sol S7).
+    const auto show=[this,shown=std::make_shared<bool>(false)]{if(std::exchange(*shown,true)||exiting_||quitting_||closing_)return;
+     if(!actionWindows_.isEmpty()){if(!actionWindows_.contains(page_.get()))actionWindows_.append(page_.get());return;}showComposer();};
+    QTimer::singleShot(300,this,show);page->editPage(id,[show](Error){show();});
+   });
   }
   // The tray's "Edit image > From a file" shows the main window, then its picker.
   if(name=="editFile"){QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get())]{if(main)main->chooseImageToEdit();});return main_.get();}
+  // Council 2026-12-02: Upload files… (the resident checked its route first) and Make an album from images…, as editFile.
+  if(name.startsWith("uploadFiles")){uploadPickerPending_=true;QTimer::singleShot(0,main_.get(),[this,main=QPointer<MainWindow>(main_.get()),encrypt=name.endsWith(":encrypted")]{uploadPickerPending_=false;if(main)main->chooseFilesToUpload(encrypt);});return main_.get();}
+  if(name=="albumImages"){albumPickerPending_=true;QTimer::singleShot(0,this,[this]{albumPickerPending_=false;chooseAlbumImages();});return main_.get();}
   // Scrolled once the window is shown and laid out, as editFile opens its picker.
   if(name=="captureSettings"){main_->navigate("settings");QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get())]{if(main)main->showCaptureSettings();});return main_.get();}
   if(name=="updates"){main_->navigate("settings");QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get())]{if(main)main->settings()->showUpdates();});return main_.get();}
   // #2118: "encryptedLinks:<profile id>" opens that destination at its Encrypted links card and its Test.
   // A destination that isn't there (removed meanwhile) refuses the activation rather than show another.
   if(name.startsWith("encryptedLinks:")){const auto id=name.mid(15);main_->showDestination(id);if(!main_->settings()->showEncryptedLinks(id))return nullptr;return main_.get();}
+  // "Choose what happens" (image-only council 2026-12-08): "otherUploads:<profile id>" opens that destination with its
+  // Other uploads "Go to" box focused; a destination removed meanwhile opens Destinations.
+  if(name.startsWith("otherUploads:")){showOtherUploads(name.mid(13));return main_.get();}
+  // A destination rule's refusal no notification server could show: the non-error dialog, over the main window.
+  if(name.startsWith("uploadRefused:")){const auto data=QJsonDocument::fromJson(name.mid(14).toUtf8()).object();QTimer::singleShot(0,this,[this,data]{if(main_)showUploadRefused(main_.get(),data["message"].toString(),data["profileId"].toString());});return main_.get();}
   if(name=="historyFailed"){main_->navigate("history");main_->history()->showFailedUploads();return main_.get();}
   // Settings → Error log (#1753); "errors:<target JSON>" opens it on one entry.
   if(name=="errors"||name.startsWith("errors:")){const auto target=name=="errors"?QJsonObject{}:QJsonDocument::fromJson(name.mid(7).toUtf8()).object();main_->navigate("settings");QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get()),target]{if(main)main->showErrorLog(target);});return main_.get();}
   if(name.startsWith("historyCancelAll:")){QStringList ids;for(const auto& id:QJsonDocument::fromJson(name.mid(17).toUtf8()).array())if(id.isString())ids<<id.toString();main_->navigate("history");QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get()),ids]{if(main)main->history()->confirmUploads(ids);});return main_.get();}
   if(name.startsWith("actionRecovery:")){const auto data=QJsonDocument::fromJson(name.mid(15).toUtf8()).object();main_->showActionFailure(data["action"].toString(),{data["code"].toString(),data["message"].toString(),{}});return main_.get();}
   main_->navigate(name);return main_.get();
+ }
+ // #2179: the page composer. "page:edit:<history id>" only opens it: ui.page editPage, sent right after, loads the
+ // page (with asNew), so the page isn't loaded twice. "page:returned" says the draft came back from a page that
+ // didn't share.
+ if(name=="page"||name=="page:returned"||name.startsWith("page:edit:")){
+  auto* page=composer();if(name=="page:returned")page->showReturned();else page->load();return page;
  }
  if(name=="about"){
   if(!about_){about_=std::make_unique<AboutWindow>(session_.build());about_->installEventFilter(this);}
@@ -138,9 +276,11 @@ void UiApplicationController::checkpoint(){
 void UiApplicationController::notify(const Error& error){
  QWidget* parent=closing_?closing_.data():QApplication::activeWindow();
  if(!parent)parent=main_?static_cast<QWidget*>(main_.get()):about_.get();
- auto* notice=new QMessageBox(QMessageBox::Warning,"Error — put.gd",error.message,QMessageBox::Ok,parent);
- notice->setTextFormat(Qt::PlainText);notice->setWindowModality(Qt::NonModal);
- notice->setAttribute(Qt::WA_DeleteOnClose);notice->show();
+ errorNotice(parent,error)->show();
+}
+QMessageBox* UiApplicationController::errorNotice(QWidget* parent,const Error& error){
+ auto* notice=Ui::notice(parent,putgd::strings::core::window::title(putgd::strings::ui::ui_application_controller::error_topic()),error.message,Ui::DialogTone::Error);
+ notice->setObjectName("errorNotice");notice->setWindowModality(Qt::NonModal);return notice;
 }
 void UiApplicationController::allowClose(){
  exiting_=true;actionDelay_.stop();captureDelay_.stop();pendingAction_.clear();checkpointDelay_.stop();closeDeadline_.stop();
@@ -159,12 +299,16 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   auto it=recordingRequests_.find(payload["replyTo"].toString());if(it==recordingRequests_.end())return;
   const auto request=std::move(it.value());recordingRequests_.erase(it);if(recordingRequests_.isEmpty())recordingDeadline_.stop();
   const auto value=payload["error"].toObject();Error error{value["code"].toString(),value["message"].toString(),value["details"].toObject()};
-  if(!error&&payload["active"]!=request.active)error={"ui_protocol","Unexpected reply while pausing or restoring hotkeys.",{}};
+  if(!error&&payload["active"]!=request.active)error={"ui_protocol",putgd::strings::ui::ui_application_controller::unexpected_reply_pausing_restoring_hotkeys(),{}};
   if(request.reply)request.reply(error);
   return;
  }
  if(type=="activate"){
   const auto name=payload["view"].toString();
+  // Sol L4: Upload files… and Make an album from images… open their picker; while it is already open the activation is
+  // refused, never acknowledged for a picker that won't open (or one opened for the other kind of upload).
+  if(main_&&!closing_&&pendingAction_.isEmpty()&&((name.startsWith("uploadFiles")&&(uploadPickerPending_||main_->uploadFilesDialog().isOpen()))||(name=="albumImages"&&(albumPickerPending_||main_->albumImagesDialog().isOpen())))){
+   control_.send("activationFailed",{{"replyTo",sequence},{"view",name},{"error",QJsonObject{{"code","file_dialog_open"},{"message",putgd::strings::ui::ui_application_controller::a_file_chooser_is_already()}}}});return;}
   auto* window=closing_||!pendingAction_.isEmpty()?nullptr:view(name);
   if(!window){control_.send("activationFailed",{{"replyTo",sequence},{"view",name}});return;}
   openViews_.insert(window);
@@ -177,18 +321,40 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   const auto name=payload["command"].toString();const auto params=payload["params"].toObject();
   auto answer=[guard=QPointer<UiApplicationController>(this),sequence](Error error,QJsonObject result){if(guard&&!guard->exiting_)guard->control_.send("commandResult",{{"replyTo",sequence},{"error",error.toJson()},{"result",result}});};
   Error error;QJsonObject result;
-  if(payload["version"]!=1)error={"ui_command_unsupported","This window does not support that command version.",{{"version",payload["version"]}}};
-  else if(!QStringList{"moveDestination","diagnostics","historySaveDiagnostics","history","historyQr","fileDialog","customUploader","r2Destination","davDestination","sftpDestination","protonDestination","errorLog","encryptedLinks","settingsPage"}.contains(name))error={"ui_command_unknown","This window does not support that command.",{}};
-  else if(!main_||!main_->isVisible()||closing_)error={"ui_view_closed",name=="historySaveDiagnostics"||name=="history"||name=="historyQr"?"Open History before driving it.":name=="fileDialog"?"Open put.gd's window (History or Settings) before driving it.":"Open Settings before driving it.",{}};
+  if(payload["version"]!=1)error={"ui_command_unsupported",putgd::strings::ui::ui_application_controller::window_does_not_support_that(),{{"version",payload["version"]}}};
+  else if(!QStringList{"moveDestination","diagnostics","historySaveDiagnostics","history","historyQr","fileDialog","customUploader","r2Destination","davDestination","sftpDestination","gcsDestination","gdriveDestination","dropboxDestination","catboxDestination","protonDestination","errorLog","encryptedLinks","settingsPage","hotkeys","page","uguuDestination","imgurDestination"}.contains(name))error={"ui_command_unknown",putgd::strings::ui::ui_application_controller::window_does_not_support_that_2(),{}};
+  // #2179: ui.page drives the composer; the resident opens it first for open and editPage.
+  else if(name=="page"){
+   if(closing_||!page_||!page_->isVisible()){answer({"ui_view_closed",putgd::strings::ui::ui_application_controller::open_the_album_before_driving(),{}},{});return;}
+   page_->command(params,answer);return;
+  }
+  // Make an album from images… also opens from the composer, with put.gd's window closed.
+  else if(name=="fileDialog"&&params["dialog"]=="albumImages"&&!closing_&&((main_&&main_->isVisible())||(page_&&page_->isVisible()))){
+   const auto action=params["action"].toString();
+   // No picker has opened while put.gd's window was never made; open makes it (hidden) and opens the picker next.
+   if(!main_){if(action=="open")chooseAlbumImages();answer({},{{"dialog","albumImages"},{"open",action=="open"},{"mode","openMany"},{"last",QJsonValue::Null}});return;}
+   auto& chooser=main_->albumImagesDialog();
+   if(action=="open"&&chooser.isOpen()){answer({"file_dialog_open",putgd::strings::ui::ui_application_controller::make_an_album_from_images(),{}},chooser.state());return;}
+   if(action=="open")chooseAlbumImages();else if(action=="cancel")chooser.cancel();
+   auto state=chooser.state();state["dialog"]="albumImages";answer({},state);return;
+  }
+  else if(!main_||!main_->isVisible()||closing_)error={"ui_view_closed",name=="historySaveDiagnostics"||name=="history"||name=="historyQr"?putgd::strings::ui::ui_application_controller::open_history_before_driving_it():putgd::strings::ui::ui_application_controller::open_put_gds_window_before(),{}};
   // #259: the open, save and folder choosers, as their buttons open them.
   else if(name=="fileDialog"){
    const auto dialog=params["dialog"].toString(),action=params["action"].toString();
    auto withDialog=[answer,dialog](Error e,QJsonObject r){if(!e)r["dialog"]=dialog;answer(e,r);};
    if(dialog=="editImage"){
     auto& chooser=main_->editImageDialog();
-    if(action=="open"&&chooser.isOpen()){withDialog({"file_dialog_open","Edit an image file is already open.",{}},{});return;}
+    if(action=="open"&&chooser.isOpen()){withDialog({"file_dialog_open",putgd::strings::ui::ui_application_controller::edit_an_image_file_is(),{}},{});return;}
     if(action=="open")main_->chooseImageToEdit();else if(action=="cancel")chooser.cancel();
     withDialog({},chooser.state());return;
+   }
+   // Council 2026-12-02: Upload files…; ui.show uploadFiles encrypt opens the encrypted one after its check.
+   if(dialog=="uploadFiles"){
+    auto& chooser=main_->uploadFilesDialog();
+    if(action=="open"&&chooser.isOpen()){withDialog({"file_dialog_open",putgd::strings::ui::ui_application_controller::upload_files_is_already_open(),{}},chooser.state());return;}
+    if(action=="open")main_->chooseFilesToUpload(false);else if(action=="cancel")chooser.cancel();
+    auto state=chooser.state();state["encrypt"]=main_->uploadFilesEncrypted();withDialog({},state);return;
    }
    if(dialog=="historySaveAs"){main_->history()->saveAsDialogCommand(action,params["id"].toString(),withDialog);return;}
    if(action=="open"&&dialog=="outputFolder")main_->navigate("settings");
@@ -202,6 +368,8 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   else if(name=="errorLog"){if(params["action"]!="inspect")main_->navigate("settings");main_->settings()->errorLogCommand(params,answer);return;}
   // #2151: a Settings page by key, shown or read as a user sees it; inspect changes nothing on screen.
   else if(name=="settingsPage"){if(params["action"]=="show")main_->navigate("settings");main_->settings()->settingsPageCommand(params,answer);return;}
+  // Settings → Hotkeys: inspect rows and page state, or set, clear, restore or check hotkeys through the page's path.
+  else if(name=="hotkeys"){main_->settings()->hotkeysCommand(params,answer);return;}
   // #1428: history.qr show, after the resident refreshed the link.
   else if(name=="historyQr"){main_->history()->showQrCode(params,answer);return;}
   // #1361: the Custom uploader form in Destinations; its secret values never leave the window.
@@ -212,6 +380,18 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   else if(name=="davDestination"){main_->settings()->davCommand(params,answer);return;}
   // #1871: the SFTP form in Destinations; it carries no credentials.
   else if(name=="sftpDestination"){main_->settings()->sftpCommand(params,answer);return;}
+  // #2339: the Google Cloud Storage form in Destinations; it carries no credentials.
+  else if(name=="gcsDestination"){main_->settings()->gcsCommand(params,answer);return;}
+  // #2346: the Google Drive form in Destinations; it carries no credentials.
+  else if(name=="gdriveDestination"){main_->settings()->gdriveCommand(params,answer);return;}
+  // #2359: the Dropbox form in Destinations; it carries no credentials.
+  else if(name=="dropboxDestination"){main_->settings()->dropboxCommand(params,answer);return;}
+  // The Uguu form in Destinations; Uguu takes no credentials.
+  else if(name=="uguuDestination"){main_->settings()->uguuCommand(params,answer);return;}
+  // The Catbox and Litterbox form in Destinations; it carries no userhash.
+  else if(name=="catboxDestination"){main_->settings()->catboxCommand(params,answer);return;}
+  // The Imgur form and any destination's "Other uploads go to"; Imgur takes no credentials.
+  else if(name=="imgurDestination"){main_->settings()->imgurCommand(params,answer);return;}
   // #2149: the Proton page and what its helper is loading; inspect only.
   else if(name=="protonDestination"){main_->settings()->protonCommand(params,answer);return;}
   // #2079: the Encrypted links card of the destination shown; a passphrase is typed in the window only.
@@ -235,7 +415,7 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   if(closeCancelSequence_.isEmpty()||payload["replyTo"]!=closeCancelSequence_)return;
   closeSequence_.clear();closeCancelSequence_.clear();closeDeadline_.stop();
   if(closing_){closing_->setEnabled(true);closing_->show();openViews_.insert(closing_);}
-  closing_.clear();notify({"ui_close_cancelled","Closing took too long. Your draft is still open. Try closing the window again.",{}});return;
+  closing_.clear();notify({"ui_close_cancelled",putgd::strings::ui::ui_application_controller::closing_took_too_your_draft(),{}});return;
  }
  if(type=="closeAccepted"||type=="closeRejected"){
   if(closeSequence_.isEmpty()||payload["replyTo"]!=closeSequence_)return;
@@ -247,7 +427,7 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   if(closing_){closing_->setEnabled(true);closing_->show();openViews_.insert(closing_);}
   closing_.clear();
   const auto error=payload["error"].toObject();
-  notify({error["code"].toString(),error["message"].toString("Couldn't save your draft. Keep this window open."),{}});
+  notify({error["code"].toString(),error["message"].toString(putgd::strings::ui::ui_application_controller::couldnt_save_your_draft_keep()),{}});
  }
 }
 bool UiApplicationController::eventFilter(QObject* object,QEvent* event){
@@ -280,9 +460,9 @@ void UiApplicationController::clearPendingAction(bool restore){
  actionDelay_.stop();captureDelay_.stop();pendingAction_.clear();pendingOptions_={};const auto windows=std::exchange(actionWindows_,{});
  if(restore)for(auto window:windows)if(window){openViews_.insert(window);window->show();window->raise();window->activateWindow();}
 }
-void UiApplicationController::requestAction(const QString& action){
+void UiApplicationController::requestAction(const QString& action,const QJsonObject& options){
  if(exiting_||quitting_||closing_||!pendingAction_.isEmpty()||!Settings::invocableActionNames().contains(action))return;
- pendingAction_=action;pendingOptions_={};prepareAction();
+ pendingAction_=action;pendingOptions_=options;prepareAction();
 }
 void UiApplicationController::requestEdit(const QString& source,const QString& path,bool captureStyle){
  if(exiting_||quitting_||closing_||!pendingAction_.isEmpty()||(source!="clipboard"&&source!="file"))return;
@@ -298,14 +478,14 @@ void UiApplicationController::prepareAction(){
  // Clipboard and file sources capture nothing, so windows stay in place.
  const bool screen=pendingAction_!="clipboard"&&!pendingOptions_.contains("source");
  if(screen&&main_&&main_->existingSettings()&&main_->existingSettings()->hasCredentialInputs()){
-  pendingAction_.clear();notify({"credentials_not_stored","Save or clear unfinished credentials in Destinations before taking a screen capture.",{}});return;
+  pendingAction_.clear();notify({"credentials_not_stored",putgd::strings::ui::ui_application_controller::save_clear_unfinished_credentials_in(),{}});return;
  }
  if(const auto error=validateUiState(snapshot());error){pendingAction_.clear();notify(error);return;}
  if(!screen){invokeAction();return;}
  for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QDialog*>(widget);dialog&&dialog!=about_.get()&&dialog->isVisible()){
   pendingAction_.clear();dialog->raise();dialog->activateWindow();return;
  }
- for(auto* window:QList<QWidget*>{about_.get(),main_.get()})if(window&&window->isVisible()){actionWindows_.append(window);window->hide();}
+ for(auto* window:QList<QWidget*>{about_.get(),main_.get(),page_.get()})if(window&&window->isVisible()){actionWindows_.append(window);window->hide();}
  // Let the compositor unmap our windows and restore the external focus.
  captureDelay_.start();
 }
@@ -320,7 +500,7 @@ void UiApplicationController::invokeAction(){
   actionDispatching_=false;if(exiting_||quitting_||closing_){clearPendingAction(false);return;}
   if(error){clearPendingAction(true);notify(error);return;}
   clearPendingAction(false);
-  if(screen){if(about_)about_->close();if(main_)main_->close();}
+  if(screen){if(about_)about_->close();if(page_)page_->close();if(main_)main_->close();}
  });
 }
 void UiApplicationController::requestQuit(){

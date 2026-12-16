@@ -186,14 +186,22 @@ def package_source(item):
 
 def compare(baseline, current, not_mine=()):
     """Split the host's items into ones present at acquire and ones that appeared since. A package
-    whose source (deb, rpm) has no package at all any more is listed as removed."""
+    whose source (deb, rpm) has no package at all any more is listed as removed. A package that
+    replaced one of the same source and is the newest version the host's own repository offers
+    (collect_inventory marks it published) is the host put back on its channel's package: it is
+    listed as restored, not left (#2252). A dev or CI build, or a package where there was none,
+    is still left."""
     known = {item['key'] for item in baseline}
     sources = {package_source(item) for item in current if item['kind'] == 'package'}
+    had = {package_source(item) for item in baseline if item['kind'] == 'package'}
     new = [item for item in current if item['key'] not in known]
+    restored = {item['key'] for item in new
+                if item['kind'] == 'package' and item.get('published') is True and package_source(item) in had}
     claimed = set(not_mine)
-    excused = {item['key'] for item in new if claimed & {item['id'], item['key']}}
-    return {'left': [item for item in new if item['key'] not in excused],
+    excused = {item['key'] for item in new if claimed & {item['id'], item['key']} and item['key'] not in restored}
+    return {'left': [item for item in new if item['key'] not in excused | restored],
             'notMine': [item for item in new if item['key'] in excused],
+            'restored': [item for item in new if item['key'] in restored],
             'preexisting': [item for item in current if item['key'] in known],
             'removed': [item for item in baseline if item['kind'] == 'package' and package_source(item) not in sources],
             'unmatchedNotMine': sorted(claimed - {identity for item in new for identity in (item['id'], item['key'])})}
@@ -369,6 +377,36 @@ def mem_available():
         return None
 
 
+def repository_version(source, run=execute):
+    """The newest putgd version this host's configured repositories offer for SOURCE (deb, rpm),
+    from their local metadata only, or None when that can't be told. For deb it is apt's candidate,
+    and only if a repository (not the dpkg status file) lists it: a hand-installed build newer than
+    the repository is apt's candidate too. For rpm it is dnf's newest available version from its
+    cache, which never includes an installed package."""
+    try:
+        if source == 'deb':
+            code, output = run(['apt-cache', 'show', '--no-all-versions', 'putgd'])
+            candidate = next((line.split(':', 1)[1].strip() for line in output.splitlines()
+                              if line.startswith('Version:')), None) if code == 0 else None
+            code, output = run(['apt-cache', 'madison', 'putgd'])
+            listed = {fields[1].strip() for fields in (line.split('|') for line in output.splitlines())
+                      if len(fields) >= 3} if code == 0 else set()
+            return candidate if candidate in listed else None
+        code, output = run(['dnf', '-C', '-q', 'repoquery', '--available', '--latest-limit=1',
+                            '--qf', '%{evr}\n', 'putgd'])
+        lines = output.split() if code == 0 else []
+        return lines[0] if len(lines) == 1 else None
+    except LockError:  # a hung package manager: unknown, so the package stays an ordinary item
+        return None
+
+
+def published_package(item, source, version, run):
+    """Mark a package item published when VERSION is the newest its host's repository offers."""
+    if version and repository_version(source, run) == version:
+        item['published'] = True
+        item['detail'] += ' (the newest in this host\'s repository)'
+
+
 def collect_inventory(home, run=execute, own=None, environment=process_environment, orphaned=process_orphaned,
                       parent=process_parent, tmp=tmp_usage, memory=mem_available, cgroup=process_cgroup):
     """List what a desktop session can leave on this host: matching processes in the desktop
@@ -436,10 +474,19 @@ def collect_inventory(home, run=execute, own=None, environment=process_environme
     code, output = run(['rpm', '-q', '--qf', '%{VERSION}-%{RELEASE}', 'putgd'])
     if code == 0:
         add('package', 'putgd', 'package:rpm:' + output.strip(), 'rpm putgd ' + output.strip())
+        try:  # dnf's EVR names a non-zero epoch
+            code, epoch = run(['rpm', '-q', '--qf', '%{EPOCHNUM}', 'putgd'])
+        except LockError:  # a hung rpm: unknown, so the package stays an ordinary item
+            code, epoch = None, ''
+        if code == 0 and epoch.strip().isdigit():
+            published_package(items[-1], 'rpm', ('' if epoch.strip() == '0' else epoch.strip() + ':')
+                              + output.strip(), run)
     code, output = run(['dpkg-query', '-W', '-f', '${db:Status-Abbrev} ${Version}', 'putgd'])
     status, _, version = output.partition(' ')
     if code == 0 and status[1:2] not in ('', 'n', 'c'):
         add('package', 'putgd', 'package:deb:' + version.strip(), 'deb putgd ' + version.strip())
+        if status == 'ii':  # fully installed with no error flag; never a half-installed or unpacked one
+            published_package(items[-1], 'deb', version.strip(), run)
     if len(items) == packages:
         notes.append('no putgd package installed' + (f' (config files of deb {version.strip()} only)'
                                                       if code == 0 and status[1:2] == 'c' else ''))
@@ -458,8 +505,10 @@ def collect_inventory(home, run=execute, own=None, environment=process_environme
     return items, notes
 
 
-def probe_tray_host(source, timeout=8):
-    """Run the tray host probe (gnome_tray_host.probe_source) on the desktop session bus."""
+def probe_tray_host(source, timeout=8 + 3):
+    """Run the tray host probe (gnome_tray_host.probe_source) on the desktop session bus.
+    8 s for the tray check plus its own 3 s for the best-effort put.gd extension check, so a slow
+    extension check can't turn a slow but successful tray check into a refused acquire."""
     environment = dict(os.environ)
     environment.setdefault('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')
     environment.setdefault('DBUS_SESSION_BUS_ADDRESS', f'unix:path={environment["XDG_RUNTIME_DIR"]}/bus')
@@ -690,7 +739,11 @@ class Desktop:
                                 'acquired it. Stop or remove yours (exact PIDs only) and check again; name '
                                 "another session's item with --not-mine ID" +
                                 ('. Move /tmp scratch you still need to ~/work/tmp (tools/lab/scratch.py): '
-                                 '/tmp here is RAM' if any(item['kind'] == 'tmp' for item in blocking) else ''),
+                                 '/tmp here is RAM' if any(item['kind'] == 'tmp' for item in blocking) else '') +
+                                ('. A putgd package counts as put back only at the version it had when you '
+                                 "acquired, or at the newest version this host's own repository offers: refresh "
+                                 'the package lists and reinstall it from there'
+                                 if any(item['kind'] == 'package' for item in blocking) else ''),
                                 check=check, notes=notes)
             if check['removed'] and not removed_ok:
                 raise LockError(f'Not released: {len(check["removed"])} putgd package(s) installed when you acquired '
@@ -828,6 +881,8 @@ def remote(payload):
         elif action == 'release':
             reply = desktop.release(payload['session'], payload.get('verified_clean', False),
                                     payload.get('not_mine', ()), payload.get('removed_ok'))
+            if payload.get('extension_probe'):  # warn only: a stale put.gd extension never blocks a release
+                reply = dict(reply, putgdExtension=probe_tray_host(payload['extension_probe']).get('putgd'))
         elif action == 'break':
             reply = desktop.break_lock(payload['session'], payload['reason'])
         elif action == 'held':
@@ -943,6 +998,8 @@ def describe(reply):
             lines += describe_items('appeared since the lock was taken', check['left'])
         if check['notMine']:
             lines += describe_items('named --not-mine', check['notMine'])
+        if check.get('restored'):
+            lines += describe_items("put back on the host's published package", check['restored'])
         if check.get('removed'):
             lines += describe_items('removed since the lock was taken', check['removed'])
         if check['preexisting'] and action == 'release' and reply['ok']:
@@ -960,9 +1017,20 @@ def describe(reply):
     tray = reply.get('trayHost')
     if tray and tray.get('ready'):
         lines.append(f'  tray host: {tray.get("extension")} {tray.get("state")}, StatusNotifierWatcher host registered')
+    extension = reply.get('putgdExtension') or (tray or {}).get('putgd')
+    stale = tray_host_module().stale_putgd_extension({'putgd': extension}) if extension and reply['ok'] else None
+    if stale:
+        lines.append('  note: ' + stale)
     if action == 'release' and reply['ok']:
         lines.append('  Tell the next session in the queue and your coordinator')
+    if action == 'release' and not reply['ok'] and not reply.get('unreachable'):
+        lines.append(refused_line(reply))
     return lines
+
+
+def refused_line(reply):
+    """A refused release's last line, so `release ... | tail -1` still shows that the lock is held (#2252)."""
+    return f'NOT RELEASED: {reply["host"]} (exit 1): {reply["message"]}'
 
 
 def explain_tray_host(reply):
@@ -1018,7 +1086,8 @@ def held_command(args, run):
 
 
 def add_tray_host(payload, args, parser):
-    """An acquire of a GNOME desktop carries the tray host probe, or records why it is skipped."""
+    """An acquire of a GNOME desktop carries the tray host probe, or records why it is skipped.
+    A release carries it too, only to warn when GNOME runs an older put.gd extension than installed."""
     if payload['action'] == 'acquire' and args.resource == 'desktop' and args.host in GNOME_HOSTS:
         if args.no_tray_host is None:
             payload['tray_probe'] = tray_host_module().probe_source()
@@ -1026,6 +1095,8 @@ def add_tray_host(payload, args, parser):
             parser.error('--no-tray-host needs a reason')
         else:
             payload['purpose'] = f'{args.purpose} [no tray host: {args.no_tray_host.strip()}]'
+    elif payload['action'] == 'release' and args.resource == 'desktop' and args.host in GNOME_HOSTS:
+        payload['extension_probe'] = tray_host_module().probe_source()  # the loaded put.gd extension version
     elif getattr(args, 'no_tray_host', None) is not None:
         parser.error('--no-tray-host applies only to the desktop of a GNOME host: ' + ', '.join(sorted(GNOME_HOSTS)))
 
@@ -1080,7 +1151,10 @@ def run_command(args, command, parser, run=subprocess.run, popen=subprocess.Pope
                 process.wait()
                 return 1
     if args.release:
-        released = lock_call('release', verified_clean=True)
+        release = {}
+        if args.resource == 'desktop' and args.host in GNOME_HOSTS:  # the same warn-only note as `release`
+            release['extension_probe'] = tray_host_module().probe_source()
+        released = lock_call('release', verified_clean=True, **release)
         if code == 0 and not released['ok']:
             return 3 if released.get('unreachable') else 1
     return code
@@ -1162,6 +1236,9 @@ def main(argv=None, run=subprocess.run, popen=subprocess.Popen):
     else:
         for reply in replies:
             print('\n'.join(describe(reply)))
+    if args.action == 'release' and not replies[0]['ok'] and not replies[0].get('unreachable'):
+        # Also on stderr, which a `| tail` or `| grep` on stdout doesn't swallow.
+        print(refused_line(replies[0]), file=sys.stderr)
     if any(reply.get('unreachable') for reply in replies):
         return 3
     return 0 if all(reply['ok'] for reply in replies) else 1

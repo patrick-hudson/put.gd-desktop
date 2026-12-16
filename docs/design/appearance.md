@@ -1,5 +1,25 @@
 # Appearance and themes
 
+## Silver layout
+
+Silver is the only desktop layout. The resident and its helpers use the same
+palette, with gold accents in both light and dark schemes. Older configurations
+keep their theme and capture preferences. The next save drops the obsolete
+layout choice.
+
+Go to **Settings → Capture → Main capture button** and choose
+**Default action**. The button starts with **Capture region**. You can also
+choose **Capture region & edit**, **Capture window**, **Capture monitor**,
+**Capture desktop** or **Capture scrolling region**. The header changes as
+soon as the setting saves. Its second line shows where that action sends the
+capture. The arrow lets you use another action once without changing the default.
+
+If you choose **Capture region & edit**, use the arrow's **Edit** submenu for
+a scrolling edit, a clipboard image or a file. Choosing a main button leaves
+the tray, shortcuts and per-action output settings unchanged.
+
+## Light and dark schemes
+
 put.gd's windows (dashboard, settings, history, editor, about) come in a dark
 and a light scheme (#60 phase 1). `preferences.appearance.theme` picks one:
 
@@ -148,7 +168,7 @@ each at least 3:1 on typical panels of its kind:
 | Stage | Dark panels | Light panels | Source |
 | --- | --- | --- | --- |
 | Idle | `#D6D6D2` | `#383834` | the `icon` token |
-| Capturing | `#E8B66D` | `#8F5B20` | the `accent` token |
+| Capturing | `#E5BF78` | `#855911` | the `accent` token |
 | Processing | `#8DB4E8` | `#2F5E9E` | the tray's own blue |
 | Uploading fill, Complete | `#62D69B` | `#1F7A4A` | the tray's own green |
 | Failed | `#E59B93` | `#A44139` | the `danger` token |
@@ -174,6 +194,11 @@ The PNG is encoded directly, so no Qt image plugin is loaded into the resident.
 Every other host keeps the pixmap only
 ([#1294](https://github.com/patrick-hudson/put.gd-desktop/issues/1294)).
 
+The Qt tray icon and the resident's StatusNotifier item offer every glyph at
+24, 48, 72, 22 and 16 physical pixels, in that order. Hosts that use the first
+frame still get 24 px. Plasma can select 22 px and GNOME can select 16 px
+directly, including during uploads and while a badge is visible.
+
 ### Seasonal glyphs
 
 The tray icon follows the local calendar, every year: a turkey from November 1
@@ -181,9 +206,8 @@ to 30, a Christmas tree from December 1 to 31, and the ordinary mark otherwise.
 Both are vector silhouettes in `src/ui/IconArt.cpp`, using the same panel tints
 as the mark. The turkey uses a compact bowl and a rounded optical drawing for
 16 physical pixels, rasterized directly instead of shrinking a larger bitmap.
-The Qt tray icon and the resident's StatusNotifier item offer that frame alongside
-24/48/72 px frames; the host selects the size it needs. The larger turkey frames
-use their own vector silhouette. December's broad, three-tier fir uses a separate
+The larger turkey frames use their own vector silhouette. December's broad,
+three-tier fir uses a separate
 five-point star and a shallow tray-shaped stand, leaving most of the frame for
 the tree. Nothing else about the app icon changes.
 
@@ -203,6 +227,13 @@ head and the tree's star, so the seasonal glyph stays when no top-right badge
 shows. No glyph animates.
 
 ### Activity stages
+
+At the 10% starting level, the green fill on the Folded P reaches past its
+pointed foot and outline, even when recording or pause makes the P smaller.
+The fill rises smoothly from there and reaches the middle at 50%. Above
+that it follows the percentage of the glyph's height. The turkey and tree
+use their full height throughout. This affects only the drawing. The tooltip
+continues to report the transfer's actual progress.
 
 The icon shows one stage at a time, worked out from the active operations'
 own states (`TrayController::stageOf`), and the furthest stage any of them has
@@ -250,7 +281,9 @@ accessibility tools.
 which not every host sends), `clicked` (the last eight rows a host reported clicked, each
 `{id, name, label}`) and `rows` (the top-level rows served now, in order, separators left out,
 each `{id, name, label, visible, enabled, submenu}`); `{"native": false}` for the Qt fallback
-tray. Both carry `settle`, the last wait of a screen-reading row chosen in the menu (#2081),
+tray. Both carry `album`, the unfinished album the **Make an album** row counts (council 2026-12-02):
+`{items, typed, label}`, where `label` is the row's text ("Continue album (4)",
+"Continue album" for a typed title only, else "Make an album"). Both also carry `settle`, the last wait of a screen-reading row chosen in the menu (#2081),
 empty until the first such row: `{command, awaitedClose, closeWaitMs, fadeMs, fadeSource,
 waitMs}`, plus `rebasedOnClose` when a late close restarted the fade. `waitMs` is the wait put.gd
 scheduled from the click, not a measured start time. Such a row first waits for the host's close

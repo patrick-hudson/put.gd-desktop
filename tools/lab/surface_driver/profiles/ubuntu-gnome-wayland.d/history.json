@@ -69,7 +69,7 @@
     "role": "frame"
   },
   "control_names": {
-    "historyCategories": [
+    "historyCategoryMenu": [
       "Show history items"
     ],
     "historyList": [

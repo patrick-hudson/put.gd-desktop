@@ -52,13 +52,13 @@
     "qt": "6.12.1",
     "layerShellQt": {
       "repository": "https://github.com/KDE/layer-shell-qt.git",
-      "release": "6.8.3",
-      "commit": "aec8e40027e62823d8e1ac696f9f593715c74965"
+      "release": "6.8.4",
+      "commit": "034a61bc3d1dce51906803eeaa8752abff4c297c"
     },
     "extraCmakeModules": {
       "repository": "https://github.com/KDE/extra-cmake-modules.git",
-      "release": "6.32.0",
-      "commit": "f694cada1ca4cba20bbf3848b2b142ec7f6a5de5"
+      "release": "6.33.0",
+      "commit": "5e732414679bf7c0ce0fc2b6be62b8791d5895db"
     },
     "qtLicenseSources": [
       {
@@ -90,7 +90,9 @@
     "icu": {
       "repository": "https://github.com/unicode-org/icu.git",
       "release": "73.2",
-      "commit": "680f521746a3bd6a86f25f25ee50a62d88b489cf"
+      "commit": "680f521746a3bd6a86f25f25ee50a62d88b489cf",
+      "patchSha256": "6a36eba4cc1b144cb7f944fe8460a1dc76d01fdf45a79d02daceacd465c23995",
+      "configure": ["--disable-static", "--disable-tests", "--disable-samples", "--disable-extras", "--with-data-packaging=library"]
     },
     "qtKeychain": {
       "repository": "https://github.com/frankosterfeld/qtkeychain.git",
@@ -142,8 +144,8 @@
     },
     "zxing": {
       "repository": "https://github.com/zxing-cpp/zxing-cpp.git",
-      "release": "3.1.1",
-      "commit": "287c85df6f961c8efbfb5ffd736cd9457b8b890e",
+      "release": "3.2.2",
+      "commit": "16f1d281f280700abb73ea14b16f6af197a98a09",
       "configure": [
         "-DZXING_READERS=ON",
         "-DZXING_WRITERS=OFF",

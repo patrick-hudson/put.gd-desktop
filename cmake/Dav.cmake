@@ -5,7 +5,7 @@
 add_library(putgd_dav_rules STATIC src/storage/dav/DavCommon.cpp)
 set_target_properties(putgd_dav_rules PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(putgd_dav_rules PUBLIC src)
-target_link_libraries(putgd_dav_rules PUBLIC putgd_build_options putgd_http_rules Qt6::Core)
+target_link_libraries(putgd_dav_rules PUBLIC putgd_build_options putgd_strings putgd_http_rules Qt6::Core)
 add_library(putgd_dav STATIC src/storage/dav/DavProvider.cpp)
 target_link_libraries(putgd_dav PRIVATE putgd_provider_exchange PUBLIC putgd_dav_rules putgd_core putgd_credentials PRIVATE Qt6::Core)
 add_executable(putgd-webdav-worker src/storage/dav/DavWorkerMain.cpp)

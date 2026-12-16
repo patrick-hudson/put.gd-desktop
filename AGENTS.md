@@ -113,16 +113,19 @@ a title that names the behavior someone would notice (a conventional commit pref
 titles, the symptom on issue titles), one problem each, issues saying what happened, what
 was expected and how to reproduce it, and PR bodies giving **Problem.**, **Change.** and
 **Verification.**
-Before a pull request merges, run the Sol review loop in `docs/automation/sol-review-loop.md`
-(the `sol-loop` skill): an independent Sol review, fixes for what it finds, and a comment on the
-pull request listing each finding and what was done. Merge only when that comment says approved
-for the current head. CodeRabbit and cubic are optional.
+Before a pull request merges, run the independent review loop in `docs/automation/sol-review-loop.md`
+(the `sol-loop` skill). Gemini 4 Neon reviews non-Neon work, including Astra and Claude changes.
+GPT-6.1 Sol reviews Neon-authored work. Apply the same rule to docs and rechecks.
+Address findings and post the reviewer, verdict and outcomes on the pull request.
+Merge only with the selected reviewer's approval on the current head. CodeRabbit and cubic are optional.
 Every comment an agent leaves on GitHub starts with the attribution note in
 `docs/automation/github-comments.md` (the `leaving-pr-comments` skill), except text Patrick
 asks to have posted word for word without attribution.
 Promote `nightly` to `main` only through `tools/releases/promote.py --open` (a `release:
 promote nightly YY.MDD.N` pull request from `nightly`, merged with a merge commit);
-its merge tags the stable `vYY.MDD.N` and stages its draft. There is no candidate
+its merge tags the stable `vYY.MDD.N` and stages its draft. The one exception is an
+older nightly the user names: build that promotion by hand as the runbook's
+"Promoting an older nightly" says. There is no candidate
 channel; stable publication stays manual after exact-asset acceptance. Never
 create, move or delete `v*` tags by hand. Hotfixes target `main` and are merged
 back into `nightly` by pull request. When the user asks for a release, follow
@@ -154,6 +157,10 @@ UI design work and every UI design review, including council reviews of UI work,
 against `docs/design/design-manifesto.md` (Rams' ten principles, the Pragmatic Design Manifesto,
 its interaction sources and its twelve-item review list); council reviewers are never told a
 target score.
+Every string a person or an agent reads comes from the English catalog in `src/strings/en/`,
+never a literal in code; `tests/ci/test_strings.py` enforces it. Log lines, codes and keys, MCP tool
+descriptions, the pinned `src/encrypt/viewer.html` and `.desktop`/AppStream files stay outside it. Add or change a string, and move
+a branch's old literals in, as `docs/design/strings.md` says.
 New windows reuse the app style (`putgd::Ui`, `src/ui/Ui.h`) and IconArt glyphs, and every interactive
 capability stays controllable through session methods, `putgd-cli` and the MCP helper.
 The wheel over a closed control scrolls the page and never changes the value. Build an ordinary

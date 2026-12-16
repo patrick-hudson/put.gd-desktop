@@ -1,6 +1,8 @@
 #include "TextJob.h"
+#include "putgd/strings/core.h"
 #include "HelperFiles.h"
 #include "BuildInfo.h"
+#include "PaddleModel.h"
 #include "ParentDeath.h"
 #include "ipc/UiControl.h"
 #include <QCoreApplication>
@@ -148,7 +150,15 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
   struct rlimit limit{};const int last=::getrlimit(RLIMIT_NOFILE,&limit)==0&&limit.rlim_cur<65536?int(limit.rlim_cur):65536;
   for(int fd=textjob::outputDescriptor+1;fd<last;++fd)::fcntl(fd,F_SETFD,FD_CLOEXEC);
  });
- process.start(helperPath_,QStringList{});
+ QStringList helperArgs;
+ const QString effectiveEngine=!options.engine.isEmpty()?options.engine:engine_;
+ const QString effectiveModelDir=!options.modelDirectory.isEmpty()?options.modelDirectory:modelDirectory_;
+ if(!effectiveEngine.isEmpty())helperArgs<<QStringLiteral("--engine")<<effectiveEngine;
+ if(!effectiveModelDir.isEmpty())helperArgs<<QStringLiteral("--model-dir")<<effectiveModelDir;
+#ifdef PUTGD_TESTING_HOOKS
+ if(allowUnverifiedModelForTesting_)helperArgs<<QStringLiteral("--unverified-test-model");
+#endif
+ process.start(helperPath_,helperArgs);
  bool started=false;
  while(!started&&!protocolFailed&&!stopped()){
   if(process.waitForStarted(int(std::clamp<qint64>(timeoutMs_-clock.elapsed(),1,50)))){started=true;break;}
@@ -171,7 +181,48 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
  control.stop();
  if(!error&&(!started||process.state()!=QProcess::NotRunning||process.exitStatus()!=QProcess::NormalExit||process.exitCode()!=0||!ready||!result))error=textjob::failure("text_job_failed");
  if(error)return {};
- if(childError){error=childError;return {};}
+ if(childError){
+  error=childError;
+  if(effectiveEngine.isEmpty()||effectiveEngine==QLatin1String("paddle")){
+   if(error.code==QLatin1String("engine_unavailable")){
+    if(effectiveModelDir.isEmpty()){
+     error.details[QStringLiteral("engine")]=QStringLiteral("paddle");
+     error.message=putgd::strings::core::text_job::paddleocr_could_not_start(paddleModel::ortInstallHint());
+     return {};
+    }
+    // Sol R7 #2: keep diagnostic verification bounded by the job's remaining
+    // deadline and responsive to cancellation after the helper exits.
+    if(stopped())return {};
+    const qint64 remainingMs=timeoutMs_-clock.elapsed();
+    if(remainingMs<=0){error=textjob::failure("text_job_timeout");return {};}
+    const auto status=paddleModel::inspect(
+     effectiveModelDir,true,paddleModel::defaultPack(),
+     [&]{return (cancelled&&cancelled->load())||clock.elapsed()>=timeoutMs_;},
+     int(std::min<qint64>(remainingMs,5000)));
+    if(stopped())return {};
+    error.details[QStringLiteral("engine")]=QStringLiteral("paddle");
+    if(status.error==QLatin1String("reader_lock_busy")||status.error==QLatin1String("reader_lock_changed")||status.error==QLatin1String("cancelled"))return {};
+    if(!status.installed){
+     // An older pack is its own reason, so the check before uploading can say "update" rather than "damaged".
+     error.details[QStringLiteral("reason")]=status.state==QLatin1String("missing")?QStringLiteral("model_missing"):status.state==QLatin1String("unsafe")?QStringLiteral("model_unsafe")
+      :status.error==QLatin1String("outdated_pack")?QStringLiteral("model_outdated"):QStringLiteral("model_corrupt");
+     error.message=status.state==QLatin1String("corrupt")&&status.error==QLatin1String("outdated_pack")
+      ?putgd::strings::core::text_job::an_older_paddleocr_model_pack()
+      :status.state==QLatin1String("corrupt")
+      ?putgd::strings::core::text_job::the_paddleocr_model_files_are()
+      :status.state==QLatin1String("unsafe")
+      ?putgd::strings::core::text_job::the_paddleocr_model_folder_failed(paddleModel::displayDirectory(effectiveModelDir.isEmpty()?paddleModel::defaultDirectory():effectiveModelDir))
+      :putgd::strings::core::text_job::paddleocr_model_is_not_downloaded();
+    }else{
+     error.message=putgd::strings::core::text_job::paddleocr_could_not_start(paddleModel::ortInstallHint());
+    }
+   }else if(error.code==QLatin1String("language_unavailable")){
+    error.details[QStringLiteral("engine")]=QStringLiteral("paddle");
+    error.message=putgd::strings::core::text_job::paddleocrs_model_pack_does_not();
+   }
+  }
+  return {};
+ }
  // The output is read through the descriptor opened here, never by a path.
  struct stat status{};
  if(::fstat(output.fd,&status)!=0||status.st_size!=bytes){error=textjob::failure("text_incompatible");return {};}

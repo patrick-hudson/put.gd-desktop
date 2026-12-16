@@ -4,12 +4,20 @@ import { NullCache, type EntityResult } from '@protontech/drive-sdk/cache';
 // for node metadata. Nothing is written to disk or outlives the process.
 export class RequestCache<T> extends NullCache<T> {
     private readonly entries = new Map<string, { value: T; tags: readonly string[] }>();
-    private answering = true;
+    // Fresh reads under way. Reads can overlap (one stopped while the SDK still waits, and the
+    // read made after it), so the cache answers again only when the last of them has ended.
+    private freshReads = 0;
+    private get answering(): boolean { return this.freshReads === 0; }
     // Runs a read the cache must not answer: every lookup misses meanwhile, so the SDK
-    // fetches from the service. What it fetched is stored and answers later lookups.
-    async fresh<R>(read: () => Promise<R>): Promise<R> {
-        this.answering = false;
-        try { return await read(); } finally { this.answering = true; }
+    // fetches from the service. What it fetched is stored and answers later lookups. A read
+    // stopped by `signal` ends its hold on the cache then, once, whenever the read itself ends:
+    // what it still does is no one's answer.
+    async fresh<R>(read: () => Promise<R>, signal?: AbortSignal): Promise<R> {
+        let held = true;
+        const end = () => { if (held) { held = false; --this.freshReads; } };
+        ++this.freshReads;
+        if (signal?.aborted) end(); else signal?.addEventListener('abort', end, { once: true });
+        try { return await read(); } finally { signal?.removeEventListener('abort', end); end(); }
     }
     override async clear(): Promise<void> { this.entries.clear(); }
     override async setEntity(key: string, value: T, tags: string[] = []): Promise<void> {

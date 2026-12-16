@@ -8,6 +8,8 @@ import re
 
 CHANNELS = ('stable', 'nightly')
 FEED_SCHEMA = 1
+V1_DOWNLOADS = 'https://github.com/patrick-hudson/put.gd-desktop/releases/download'
+ORG_DOWNLOADS = 'https://github.com/putgd/put.gd-desktop/releases/download'
 # Feed asset key -> the release asset name it matches.
 ASSET_PATTERNS = {
     'ubuntu24.04': re.compile(r'^putgd-[^/]+-ubuntu24\.04-x86_64\.deb$'),
@@ -47,6 +49,11 @@ def feed(channel, release, sums, generated_at):
         if not name:
             continue
         entry = {'name': name, 'url': names[name]['browser_download_url'], 'size': names[name]['size']}
+        # Older clients require the exact original path before following redirects.
+        # Keep notes canonical so updated clients can select the new repository.
+        path = f"{release['tag_name']}/{name}"
+        if entry['url'] == f'{ORG_DOWNLOADS}/{path}':
+            entry['url'] = f'{V1_DOWNLOADS}/{path}'
         if name in sums:
             entry['sha256'] = sums[name]
         if key == 'appimage' and name + '.zsync' in names:

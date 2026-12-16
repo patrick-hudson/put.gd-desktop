@@ -32,7 +32,9 @@ itself and its helpers, so their Qt warnings reach that pipe instead of the jour
 (`putgd-b2-worker`, #282) also writes nothing to disk; its stderr is read and discarded,
 and its outcome is recorded with the upload or deletion that started it. The custom
 uploader worker (`putgd-http-worker`, #1361), the Nextcloud and WebDAV worker
-(`putgd-webdav-worker`, #1872) and the SFTP worker (`putgd-sftp-worker`, #1871) follow the same
+(`putgd-webdav-worker`, #1872), the SFTP worker (`putgd-sftp-worker`, #1871) and
+the Google Cloud Storage worker (`putgd-gcs-worker`, #2339) and the Google Drive worker
+(`putgd-gdrive-worker`, #2346) follow the same
 rule: no log files. The SFTP worker's files are put.gd's own `known_hosts` and its `known_hosts.lock`, written on
 **Trust key** and kept, and private temporary known_hosts files and an askpass socket directory,
 which it removes; its stderr goes to `/dev/null`. An SFTP destination's server, user, folder and SSH key path are redacted in a package, its profile shows
@@ -73,8 +75,8 @@ Records at the default level:
   refused it), `Sharing finished`, and
   `Operation finished` (state, duration since acceptance, bytes, per-status item counts
   and every item error), and `Automatic copy not attempted` (warning: a link was
-  available but the per-link copy ordering never queued it; `behavior`, `links`, `held`
-  and `cursor`, see #478).
+  available but no automatic copy of it was ever queued; `operationId`, `action`,
+  `behavior` and `links`, see #478).
 - **Clipboard** (`putgd.clipboard`, #473): one record per copy of an operation's
   result. `Automatic copy finished` follows an upload or local save that copies its
   result on its own; `Copy finished` follows an explicit copy (Activity's **Copy
@@ -282,7 +284,7 @@ The last 10 records are kept in `unclean-exits.json`. `diagnostics.uncleanExit` 
 ## Crash records
 
 Every put.gd executable (`putgd`, `putgd-ui`, `putgd-capture`, `putgd-region`,
-`putgd-record`, `putgd-s3-worker`, `putgd-b2-worker`, `putgd-http-worker`, `putgd-webdav-worker` and `putgd-sftp-worker`) links a small crash handler (#124,
+`putgd-record`, `putgd-s3-worker`, `putgd-b2-worker`, `putgd-http-worker`, `putgd-webdav-worker`, `putgd-sftp-worker`, `putgd-gcs-worker`, `putgd-gdrive-worker`, `putgd-dropbox-worker` and `putgd-catbox-worker`) links a small crash handler (#124,
 `src/core/CrashHandler.cpp`) that installs itself before `main`, from the
 executable's `.preinit_array`. ld.so runs that before any shared library's
 constructor, so the handler is in place before any other code in the process
@@ -331,7 +333,7 @@ audit rejects a crash-handled program that doesn't export it.
   `putgd-crash` lines become one `Helper crash record` (level `error`, field
   `crash`), outside the 64 KiB per-generation output bound, before `Helper crashed`.
   The storage workers (`putgd-b2-worker`, `putgd-http-worker`, `putgd-webdav-worker`,
-  `putgd-sftp-worker`) are the exception: their stderr isn't kept, so a worker's crash record
+  `putgd-sftp-worker`, `putgd-gcs-worker`, `putgd-gdrive-worker`, `putgd-dropbox-worker`, `putgd-catbox-worker`) are the exception: their stderr isn't kept, so a worker's crash record
   is lost. The action it was running (an upload, deletion, destination test or setup job) still
   ends with an error, or with an unknown outcome when the worker stopped before answering.
 
@@ -377,9 +379,13 @@ PUTGD_TEST_CRASH=putgd-ui:abort:2000 ./build/dev/putgd           # the UI helper
 PUTGD_TEST_CRASH=putgd-record:overflow:1000:worker ./build/dev/putgd   # a stack overflow on a recorder thread
 ```
 
-Configuring a release build with the trigger fails, and the native package audit
-(`tools/releases/audit_native.py`) rejects any packaged binary that contains
-`PUTGD_TEST_CRASH`. `tests/unit/test_crash_handler.cpp` crashes a child process
+Configuring a release build with the trigger fails (and tagged release builds refuse
+`BUILD_TESTING=ON`), and the package audits (`tools/releases/audit_native.py`, also run for
+AppImage via `validate_inventory`) reject any packaged executable, private runtime library
+or ELF file that contains `PUTGD_TEST_CRASH` or any listed `BUILD_TESTING`-only or removed
+test hook (`PUTGD_TESTING_HOOKS` / `PUTGD_ENABLE_UNVERIFIED_TEST_MODEL`:
+`PUTGD_TEST_FALSE_ALARM_DELAY_MS`, `PUTGD_RECORD_REVIEW_DELAY_MS`, `PUTGD_UPDATE_SYSTEM_ROOT`,
+`PUTGD_VERSION_COUNT_URL`, `--unverified-test-model`, as well as removed test/lab hooks). `tests/unit/test_crash_handler.cpp` crashes a child process
 with each path (file, stderr, a library loaded later, the trigger) and symbolizes
 its frames. It also overflows the main thread, a `std::thread`, a `QThread` and a
 thread that a dlopen'd library starts, and checks that every thread gets its
@@ -518,9 +524,9 @@ own pixels.
 | `environment` | `desktop` (each part of `XDG_CURRENT_DESKTOP` that is a known desktop name, `unknown` otherwise), `sessionType` (`x11`, `wayland`, `tty`, `mir` or `unknown`), the OS `ID` and `VERSION_ID` (`unknown` when not a plain token), kernel, architecture and `qtRuntime` |
 | `capture` | `action` (`region`, `window`, `monitor`, `desktop`, `scroll`, `clipboard` or `files` for the file manager's **Upload with put.gd**), `source` (`capture`, `clipboard` or `file`), `mode` (`prompt` or `report`), `format` (`png` or `jpg`), `bytes`, `devicePixelRatio` when known and, for a selection with more than one checkable image, `file` such as `2 of 3`, counted among the selection's PNG and JPEG files only. Never a file name in this field |
 | `image` | `width` and `height` |
-| `settings` | `sensitiveTextCheck` (enabled, and each kind `off`, `warn` or `redact`), `textRecognitionLanguages`, `unhingedMode`, `quickRedact` as `{terms: N, patterns: M}` counts only, `captureStyle` on or off, `keepLocalCopy`, and `destination` as `{provider}` only |
+| `settings` | `sensitiveTextCheck` (enabled, and each kind `off`, `warn` or `redact`), `textRecognitionEngine` (`tesseract` or `paddle`), `textRecognitionLanguages`, `unhingedMode`, `quickRedact` as `{terms: N, patterns: M}` counts only, `captureStyle` on or off, `keepLocalCopy`, and `destination` as `{provider}` only |
 | `check` | `found`, `covered`, `complete`, `reason`, `codes`, `categories` and `automatic` |
-| `recognition` | `engine` (`name` `tesseract`, `version`, `scale`, `bands`, `banded`), `languagesUsed`, `languagesSkipped`, `detection`, `truncated`, `engineStartMs`, `recognizeMs`, `totalMs`, `cropOffset`, and how many `candidates` and `codes` were read. `scale` is the largest scale a panel was read at, so 2 means read at twice the size. Boxes are already mapped back to the image's pixels |
+| `recognition` | `engine` (`name` `tesseract` or `paddle`, `version`, `scale`, `bands`, `banded`), `languagesUsed`, `languagesSkipped`, `detection`, `truncated`, `engineStartMs`, `recognizeMs`, `totalMs`, `cropOffset`, and how many `candidates` and `codes` were read. `scale` is the largest scale a panel was read at, so 2 means read at twice the size. Boxes are already mapped back to the image's pixels |
 | `findings[]` | Each match: `kind`, `automatic` (covered without asking), `rule`, `text` (the recognized text of the match), `words` (indexes into `words.list`), `lines`, `box`, `marks` (the cover rectangles placed), `covered` and `confidence` as `{lowest, mean}` |
 | `words` | `total`, `listed`, `omitted` and `list[]` of `{text, box, confidence, line, second}`: every recognized word. Past 50,000 words, or when the helper's compact JSON would pass 8 MiB, only the words on each match's lines and two lines either side; if that is still over, only the matched words themselves, halved until it fits. 8 MiB is the helper's trimming target; the hard limit is the transport's 9 MiB (`EditorJob::maximumReportJsonBytes`), past which the resident refuses the report with `edit_output_invalid`. Findings are never cut, so one whose findings alone pass 8 MiB is saved if it stays under 9 MiB. A finding's `words` index points into `list`, or is `-1` for a word left out |
 | `codes[]` | QR codes covered as secrets: `kind` (`otp`, `wifi` or `key`) and `box`, never their content |
@@ -573,6 +579,11 @@ by retention` and `False alarm reports cleared`.
 their pictures or text: `directory`, `reports` (newest first, each with `name`,
 `created`, `bytes`, `operationId`, `reportedFrom`, `found` and `covered`), `count`,
 `bytes` and `retention` (`days` and `bytes`).
+
+In test builds (`PUTGD_TESTING_HOOKS`, `BUILD_TESTING=ON` with an empty `PUTGD_RELEASE_TAG`),
+`PUTGD_TEST_FALSE_ALARM_DELAY_MS` (clamped to `0–60000` ms) delays false-alarm report
+preparation in `putgd-ui` so integration tests can cancel a capture mid-report; release
+builds compile it out.
 
 ### An exception to the diagnostics rules
 
@@ -736,7 +747,7 @@ skipped or failed upload still answers successfully with `path`, plus
   (changing the settings, or entering new credentials and pressing Test connection,
   clears it), and its **Test connection**
   must pass now with the credentials already loaded. An S3 Test connection writes
-  and removes a small test object, as in Settings. A passing check is reused for 10
+  and removes a small test object, as on the destination's page. A passing check is reused for 10
   minutes while the settings revision stays the same, so the dialog's check and the
   upload test the destination once.
 - **Upload:** through the normal operation pipeline as one item of an internal
@@ -744,11 +755,19 @@ skipped or failed upload still answers successfully with `path`, plus
   the operation's) whatever the naming templates say. A name clash renames, never
   overwrites. The package is not archived a second time, and its link is copied
   only with `copyLink`.
-- **Sharing:** on S3 the link is the object's public URL: on a public-read bucket
-  anyone with the link can download the package. On Proton Drive the share link
+- **Sharing:** on S3, R2, B2 and GCS in public mode the link is the object's public URL:
+  on a public-read bucket anyone with the link can download the package. On S3/R2 presigned,
+  B2 authorized and GCS V4 signed destinations the warning reflects the destination's
+  `linkValidityDays` expiry (and the package should still be deleted from History when no
+  longer needed). On Proton Drive the share link
   expires after 7 days: Proton reported a link created at 17:48:43Z expiring
   7 days later, and the link opened without a Proton session (checked live
   on 2026-10-20, [evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-round10-proton/README.md)).
+  On Catbox the warning says anyone with the link can download the package until it is deleted
+  in History, and on Litterbox until Litterbox deletes it at the destination's expiry, which can't
+  come sooner. An anonymous Catbox destination is refused, and nothing is uploaded
+  (`diagnostics_destination_unsuitable`), because the package could never be deleted.
+  `diagnostics.uploadTarget` answers `available: false` with that reason.
 - **History:** the upload is an ordinary history entry (operation action
   `diagnostics`). On S3 it can be deleted from the destination like any upload.
   Proton refuses remote deletion (`unsupported_capability`), as for every
@@ -764,8 +783,9 @@ The reply adds `upload` (`profileId`, `label`, `provider`, `publicLink`,
 | Code | Meaning |
 | --- | --- |
 | `diagnostics_no_destination` | No action uploads anywhere; the package is local only |
-| `diagnostics_destination_failing` | The last upload to this destination failed with a credential or configuration error (`details.lastError`, `details.operationId`); fix it in Settings first |
+| `diagnostics_destination_failing` | The last upload to this destination failed with a credential or configuration error (`details.lastError`, `details.operationId`); fix it in Destinations first |
 | `diagnostics_destination_unavailable` | Test connection failed (`details.error`) |
+| `diagnostics_destination_unsuitable` | The destination is Catbox with anonymous uploads, whose files can't be deleted (`details.profileId`); choose another destination, or switch it to uploads with the userhash |
 | `diagnostics_link_unavailable` | Uploaded, but the destination gives it no link (an S3 profile without a public URL) |
 | a provider code | The upload itself failed, such as `s3_permission_denied`; `details.operationId` names the operation |
 
@@ -891,12 +911,12 @@ operation, item, deletion, link change or setup IDs, and its next steps as butto
 | Unlock saved credentials | `history.unlockCredentials` for the item's original destination (the keyring may prompt), or `setup.unlockCredentials` for the destination. Offered only when the credentials aren't loaded (`credential_setup_required`, or the keyring didn't answer or refused access), never for a key the destination refused (`s3_permission_denied`, `credential_invalid` …), which offers Open destination settings |
 | Open destination settings | opens Destinations on that destination |
 | Retry deletion, Retry upload, Retry local copy, Copy again, Test connection again | `delete.retry`, `operation.retry`, `operation.retryLocalSave`, `operation.copy` or `setup.testDestination`; offered only for a failed outcome, never for a refused call, whose repeat could do something else (a refused share-only retry is not an upload retry) |
-| Remove from History only | offered for `destination_removed` while the item is in History. Opens History's deletion dialog for the file from a new `delete.prepare`, so it says the same and refuses the same: no button while an earlier deletion may have reached the destination or a link change hasn't finished, and none when the destination is in Settings again (`destination_not_removed`). Its button runs `history.forget`; the file stays where it was uploaded |
+| Remove from History only | offered for `destination_removed` while the item is in History. Opens History's deletion dialog for the file from a new `delete.prepare`, so it says the same and refuses the same: no button while an earlier deletion may have reached the destination or a link change hasn't finished, and none when the destination is in Destinations again (`destination_not_removed`). Its button runs `history.forget`; the file stays where it was uploaded |
 | Show in History | opens History with the item selected |
 | Save diagnostics for this operation | a local package for that operation |
 
 A resolved entry keeps Show in History and Save diagnostics, not the steps that would
-fix it. An entry whose destination was removed from Settings (`destination_removed`)
+fix it. An entry whose destination was removed from Destinations (`destination_removed`)
 offers neither Unlock, Open destination settings nor Retry, and offers Remove from
 History only. **Technical details** shows the entry as recorded, with **Copy details**.
 

@@ -1,5 +1,5 @@
 #include "platform/kde/KWinTransfer.h"
-#include <QtTest>
+#include <QTest>
 #include <QSignalSpy>
 #include <unistd.h>
 #include <cstring>

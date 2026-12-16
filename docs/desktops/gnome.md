@@ -40,8 +40,11 @@ script runs as root and can't set per-user GNOME state.
   no longer matches, or anything added to the directory reports `foreign_user_copy`
   and leaves it alone. GNOME loads a user copy ahead of a package's, so an older
   manual copy must be removed before the package can load. A
-  copy it owns is kept in step with the running AppImage (never downgraded) and is
-  removed if a system copy later appears.
+  copy it owns is kept in step with the running AppImage (never downgraded): a change
+  to any of its files, `strings.js` included, refreshes it. A refresh at the same
+  extension version can report `ready` without asking for a logout; the running Shell
+  keeps the old text until the next login. It is removed if a system
+  copy later appears.
 - `putgd --remove-gnome-extension` (or `putgd.AppImage --remove-gnome-extension`)
   removes that owned copy and its setting, then asks you to log out to unload it.
   Quit put.gd first. Deleting the directory by hand also works.
@@ -63,38 +66,49 @@ A deliberate off switch stays off: an entry in `disabled-extensions`
 `desktop.setup.recheck` session methods, `putgd-cli` and the MCP helper report the
 same value: `ready`, `login_required` ("Log out and back in once to finish setting up
 put.gd."), or one of the failures in [errors](../user/errors.md#gnome-50-setup-states).
-A notification and the capture status in the app say the same thing. The state is
-derived from the running Shell and the loaded extension, so it stays honest after any
-change made outside put.gd. A connected but older extension asks for a logout when
-that would load the update: `install_failed` is reported even while the old extension
-runs, and so is any other state a logout can't fix. `settings_unavailable` is the
-exception that stays `login_required`, because the files are already in place and a
-loaded extension proves it is enabled.
+First-time setup and setup failures can trigger a notification. A staged update
+alone stays quiet. When the older extension is connected, `gnome_extension_updated`
+means a new login will load the staged version. A failed installation or a disabled
+extension keeps its own recovery step. If a settings read fails after staging,
+the connected extension already proves it is enabled.
 
 The resident rechecks at start, when the Shell's bus owner changes, and on
-`desktop.setup.recheck`. It reads the session's `XDG_CONFIG_HOME` and `XDG_DATA_HOME`
-from the systemd user manager so a resident with a private environment (the lab
-harness) cannot read one dconf database and write another.
+`desktop.setup.recheck`. Every `gsettings` call runs with the `HOME`, `XDG_CONFIG_HOME`,
+`XDG_DATA_HOME`, `XDG_RUNTIME_DIR`, `XDG_DATA_DIRS`, `XDG_CONFIG_DIRS` and `DCONF_PROFILE` of
+the running dconf-service (unset where it has none). put.gd starts `ca.desrt.dconf` on the
+session bus and takes its unique owner's PID and UID (the same user's only). It then reads
+`/proc/<pid>/environ` and checks the owner didn't change meanwhile. dconf-service writes the
+settings, so a resident with a private environment (the lab harness) reads the same database
+it writes. If any step fails, put.gd doesn't write `enabled-extensions`: setup still reads
+the list and reports what it finds, and only a step that would change the list stops with
+`settings_unavailable` (#2307). Where the Shell finds extension files (the AppImage's user
+copy, a system copy) follows the session's `HOME`, `XDG_DATA_HOME` and `XDG_DATA_DIRS` from
+the systemd user manager's `Environment` property on the session bus, or the resident's
+own values when the manager doesn't answer.
 
 Check `gnome-extensions info putgd@put.gd` and retain the loaded
 path/version in the acceptance receipt.
 
-After upgrading an enabled extension, log out of GNOME and log back in before
-verifying the new version. Replacing the installed files or checking their hashes
-alone does not establish which code the current Shell session has loaded.
-The resident compares the `extensionVersion` the loaded extension reports in
-`Hello` with the packaged `metadata.json` version (compiled in from
-`integrations/gnome/metadata.json`). While an older one is loaded,
-`capabilities` reports `helper.outdated: true` with `extensionVersion` and
-`packagedExtensionVersion`, the setup state is `login_required` unless a logout can't
-load the update (see **One state** above), window and desktop
-screenshots keep working (an extension too old to report `uiProcessVersion` refuses
-window capture with `helper_incompatible` while the put.gd UI is open), and a region capture, a window recording, `recording.windows`
-or a region recording that needs the Shell's selector is refused with
-`helper_outdated`: "The put.gd GNOME Shell extension was updated. Log out and back in
-once to load the new version." (#131), or the setup state's own message when a logout
-can't help. A recording request that already carries its
-rectangle skips that selector check.
+GNOME keeps the extension it loaded at login. After an update, check the running
+Shell's `Hello` reply. Its `extensionVersion` and the build's `packagedExtensionVersion`
+appear in `capabilities.source.helper`. An older version sets `outdated: true`.
+The next normal login loads the staged update. Verify the new version again then.
+
+- Live and screenshot-first region selection require extension 25 or later,
+  `captureVersion: 2` and `previewVersion: 1`. Both pass appearance and outcome
+  to the selector. Capture region, Copy text and Copy image use the same check.
+- Desktop and window screenshots have separate checks. A helper without
+  `uiProcessVersion: 1` cannot capture windows while the put.gd UI is open.
+- Recording accepts protocols 1 through 3. Interactive region recording needs
+  extension 17 or later for appearance. A supplied rectangle skips selection.
+  Listing windows needs protocol 2 or 3. Click highlights need protocol 3.
+- A shortcut can require a newer extension than its action. Check the action
+  under `capture` and the key under `shortcuts.bindings` separately.
+
+An unsupported operation reports `helper_outdated` for an older extension or
+`helper_incompatible` for an incompatible current protocol. The message names
+the affected feature and gives the setup step when one is available.
+
 Bump `metadata.json`'s `version` whenever the extension's D-Bus interface changes.
 
 The native resident does not initialize Qt Wayland; the on-demand graphical helper uses the session's Wayland platform. Capture and clipboard actions remain available through the production CLI and GUI. Leave the clipboard hotkey unset until the user explicitly assigns one. Binding diagnostics report the actual result for every configured action; existing Shell/system bindings are never overwritten.
@@ -134,6 +148,12 @@ Cinnamon leaves `org.cinnamon.muffin attach-modal-dialogs` off by default. A
 user who turns it on gets attached put.gd dialogs there, because the X11 modal
 hint is not covered by this setting
 ([evidence](https://github.com/patrick-hudson/put.gd-evidence/tree/3268fed84fc28f2ecfbb274bb1a9a2ba17816c59/records/2026-11-07-gnome-attached-dialogs)).
+
+Because they aren't attached, Mutter places put.gd's dialogs by its rule for
+an ordinary window with a parent. It centres them left to right and a third of
+the way down the parent's spare height, so a short dialog opens above the
+parent's centre (#2237). Attaching would centre them but bring back the drag
+above, so put.gd keeps this placement.
 
 ## Acceptance boundary
 
@@ -210,9 +230,11 @@ Recording protocol 1 (`recordingVersion: 1` in `Hello`) serves screen
 recording, which must not show its own surfaces on GNOME. `SelectArea(id)`
 runs the same St selector as a region screenshot and answers only the
 logical rectangle (no capture); `Release(id)` cancels it. `ShowRecordingFrame`
-takes `{rect, kind, state: ready|recording|paused, pid}` and draws the ready
-ring and, while recording or paused, dim strips as non-reactive Shell actors
-outside the rectangle, and moves the recording helper's control bar (window
+takes `{rect, kind, state: ready|recording|paused, pid}` and draws the bounds
+ring and, from `ready` through `recording` and `paused` (scrolling capture
+frames with `beat: true` keep their own `ready` behavior), dim strips with a
+hole for the bar as non-reactive Shell actors outside the rectangle, and moves
+the recording helper's control bar (window
 title `put.gd recording controls`) out of the rectangle with
 `move_frame`/`make_above`. The bar is accepted only when its process's parent
 (from `/proc/PID/stat`) is the authenticated resident, so a request cannot move
@@ -270,12 +292,8 @@ adds Capture monitor, Repeat last region and the capture countdown:
   resident asks logind whether the session is locked (for up to two seconds)
   before it lets a helper error from a counting request stand.
 
-While an extension older than the packaged one is loaded, window and desktop
-screenshots work as before and a region capture is refused with `helper_outdated`,
-as it already was for any older loaded extension. `monitor`, `repeat` and any
-delayed capture answer `helper_outdated` too until the next login loads the
-packaged one, and Desktop support details shows **Monitor capture** and **Delayed
-capture** rows with that reason.
+Monitor, repeat and delay require capture protocol 2. They remain available
+across compatible updates. Repeat also needs a remembered region.
 See [capture monitor, delay and repeat](../design/capture-delay.md).
 
 Recording protocol 2 (`recordingVersion: 2`, extension version 19) adds
@@ -310,8 +328,8 @@ press seen by both hooks is reported once. Ten injected clicks from 50 ms down
 to 0 ms long were all reported. Nothing is grabbed, consumed or polled.
 
 The resident watches from Record to Stop (`RecordingClicks`,
-`src/core/RecordingClicks.h`) and needs `recordingVersion >= 3`: with an older
-extension loaded, `recording.capabilities` reports `clickHighlights.available:
+`src/core/RecordingClicks.h`) and needs `recordingVersion: 3`. Without it,
+`recording.capabilities` reports `clickHighlights.available:
 false` with `helper_outdated` or `helper_incompatible`, and a recording that
 has the remembered preference on starts without rings. The route is
 `gnome-shell-extension`, the rings are drawn by the recorder into the clip, and
@@ -328,7 +346,7 @@ the helper (`overlay {visible, rect, inside}`), which keeps the bar's rows out o
 GNOME gives put.gd no key for the length of a capture: the `scroll` hotkey pressed again
 finishes it, where one is bound.
 
-**Auto-scroll's pause (#1531, extension version 25).** The packaged extension reports pointer motion during auto-scroll and gives keyboard focus back to the page. Log out and log in once after the update.
+**Auto-scroll's pause (#1531, extension version 25).** The packaged extension reports pointer motion during auto-scroll and gives keyboard focus back to the page. The next login picks up pointer watching from version 24 and focus return from version 25.
 
 Before the pointer watch, the helper saw the pointer only on its
 bar's window. A mouse moved while the helper's pointer was in the page for a wheel step went
@@ -345,8 +363,8 @@ motion the helper had already overtaken is undone once. The watch ends a moment 
 auto-scroll pauses or stops; nothing is watched while a person scrolls.
 
 With extension 23 or older still loaded, the resident does not ask: the bar's own window is the
-only witness, as before. **After updating put.gd, log out and back in once** to load
-extension 24.
+only witness. The next login enables the pointer watch with extension 24 or
+later when it advertises `pointerWatchVersion: 1`.
 
 Scrolling capture ([design](../design/scroll-capture.md)) adds the `scroll` action (extension
 version 22). The extension selects the region and draws the ring (`SelectArea`,
@@ -372,25 +390,40 @@ The actor is the only one inside the area, a new frame replaces it and its timer
 ends both. `gnome_ui_ownership_contract` covers the timer.
 
 A scrolling capture needs the extension at version 22 or later (`ScrollShell::selectsRegions` also
-requires `recordingVersion` 1 or later). An extension loaded before the update (below version 22)
-ignores `beat` and has no `scroll` in its `ACTIONS`: the `scroll` shortcut reports `bound: false` with
-`helper_outdated` until the next login, and every start (tray, main window, CLI, MCP) gets the region
-error (`helper_outdated`, else `region_unavailable`) instead of a capture. Log out and back in once,
-as for any extension update ([Setup](#setup)).
+requires recording protocol 1, 2 or 3). Below version 22, scrolling capture
+and its assigned hotkey report `helper_outdated`. An unassigned key reads
+`disabled`. Follow the [setup guidance](#setup) if you need scrolling capture
+before your next login.
+
+## Copy image from region
+
+Copy image from region (#2178) adds the `copyimage` action to the extension's hotkey list
+(extension **version 26**). It prepares a native region selection as `text` does, and the adapter
+keeps its prepared hotkey tickets by action. Its picture goes to the clipboard through the
+extension (`St.Clipboard`), which the Shell owns, so it stays pasteable after the action ends. A
+session with version 25 loaded can copy the image from the tray, main window,
+CLI or MCP. Only its assigned hotkey reports `helper_outdated` until the next
+login. An unassigned hotkey reads `disabled`.
+
+## Capture scrolling region & edit
+
+Capture scrolling region & edit (#2183) adds the `scrolledit` action to the extension's hotkey list
+(extension **version 27**). Like `scroll`, its key press is only relayed: the scrolling capture
+selects its own region. A session that still has an extension older than version 27 loaded reports `helper_outdated`
+for its hotkey when one is assigned (an unassigned one reads `disabled`), until the next login.
 
 ## Copy text
 
 Copy text ([design](../design/text-recognition.md)) adds the `text` action to the extension's hotkey
-list (extension **version 23**; the packages now carry version 25). The extension prepares a native region selection
+list (extension **version 23**). The extension prepares a native region selection
 for `text` as it does for `edit`, and the adapter keeps the prepared hotkey tickets for it by action.
 A text capture never changes the rectangle that **Repeat last region** remembers.
 
-As with every extension update, a session that still has version 22 loaded must log out and in
-once ([Setup](#setup)). Until then:
+With version 22 loaded and a current update staged, the next login enables
+the new features. Until then:
 
-- `GnomeAdapter` refuses region preparation for `text` with the existing "log out once" step
-  (`helper_outdated`), so **Copy text from region** reports it, as Capture region and region
-  recording do, and `capture.text` in capabilities says the same.
+- Copy text from a region and Capture region report `helper_outdated`.
+  The corresponding capabilities give the same error.
 - The `text` hotkey reads `helper_outdated`, and a saved `text` hotkey that version 22 does not
   know is not counted as a failed restore.
 - `text.recognize` from `window`, `monitor`, `desktop`, `clipboard`, `file` and `history`, the

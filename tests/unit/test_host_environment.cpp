@@ -5,7 +5,11 @@
 #include <QFile>
 #include <QTemporaryDir>
 #include <QScopeGuard>
-#include <QtTest>
+#include <QCoreApplication>
+#include <QFileInfo>
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QTest>
 #include <fcntl.h>
 #include <signal.h>
 #include <unistd.h>

@@ -8,7 +8,9 @@
 #include "platform/x11/CaptureArtifactLease.h"
 #include "ipc/StdioDevice.h"
 #include "ui/Theme.h"
+#include "ui/FontconfigWarmup.h"
 #include "core/BuildInfo.h"
+#include "core/ImageFormat.h"
 #include <QApplication>
 #include <QWindow>
 #include <QScreen>
@@ -36,6 +38,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <X11/Xcursor/Xcursor.h>
+#include "putgd/strings/platform.h"
 #undef None
 #undef CursorShape
 #undef Bool
@@ -125,10 +128,14 @@ int main(int argc,char** argv){
  QGuiApplication::setDesktopSettingsAware(false);
  qunsetenv("QT_QPA_PLATFORMTHEME");
  qunsetenv("QT_STYLE_OVERRIDE");
+ // Fontconfig loads beside Qt's start-up, after the last change to the
+ // environment it reads; the pill font's preload below waits for it.
+ std::thread fontconfig=putgd::warmFontconfig();
+ const auto joinFontconfig=qScopeGuard([&]{if(fontconfig.joinable())fontconfig.join();});
  QApplication app(argc,argv);app.setQuitOnLastWindowClosed(false);QCoreApplication::setOrganizationName("putgd");QCoreApplication::setApplicationName("putgd-capture");QCoreApplication::setApplicationVersion(putgd::buildVersion());
  // Load the pill font while this process connects to X and waits for
  // bootstrap and preview; the outline never waits for it (#1063).
- std::thread fonts=putgd::NativeRegionOverlay::preloadFonts();
+ std::thread fonts=putgd::NativeRegionOverlay::preloadFonts(std::move(fontconfig));
  const auto joinFonts=qScopeGuard([&]{fonts.join();});
  putgd::StdioDevice pipes(handles.input(),handles.output());if(!pipes.isOpen())return 2;putgd::CaptureControl control(pipes);
  putgd::X11NativeSnapshot native;putgd::X11Capture resolver;putgd::X11SourceAdapter source(nullptr,true);
@@ -156,13 +163,13 @@ int main(int argc,char** argv){
   if(QJsonDocument(details).toJson(QJsonDocument::Compact).size()>putgd::CaptureControl::detailBytes)details=QJsonObject{{"stage",details["stage"]},{"check",details["check"]},{"truncated",true}};
   message["reason"]=error.code=="cancelled"?QString{}:error.message.left(putgd::CaptureControl::reasonChars);message["details"]=details;
   control.send(error.code=="cancelled"?"cancelled":"error",message);QTimer::singleShot(0,&app,&QCoreApplication::quit);};
- const auto stageError=[](const char* code,const char* message,const char* stage,const char* check){return putgd::Error{QString::fromLatin1(code),QString::fromLatin1(message),{{"stage",stage},{"check",check}}};};
+ const auto stageError=[](const char* code,const QString& message,const char* stage,const char* check){return putgd::Error{QString::fromLatin1(code),message,{{"stage",stage},{"check",check}}};};
  const auto rejectProtocol=[&]{
   // A fatal frame must stop the decoder immediately: another frame may already
   // be buffered in the same read, before the event loop observes app.exit().
   cancelled=true;settled=true;selection.reset();deadline.stop();control.stop();source.cancelAcquisition();app.exit(4);
  };
- QObject::connect(&deadline,&QTimer::timeout,&app,[&]{if(ready){selection.reset();finish(stageError("capture_timeout","The capture helper timed out",acquisitionStarted?"acquire":begun?"select":"prepare","helper_deadline"));source.cancelAcquisition();}else app.exit(3);});
+ QObject::connect(&deadline,&QTimer::timeout,&app,[&]{if(ready){selection.reset();finish(stageError("capture_timeout",putgd::strings::platform::main::the_capture_helper_timed_out(),acquisitionStarted?"acquire":begun?"select":"prepare","helper_deadline"));source.cancelAcquisition();}else app.exit(3);});
  QObject::connect(&pipes,&QIODevice::readChannelFinished,&app,[&]{cancelled=true;settled=true;selection.reset();deadline.stop();control.stop();source.cancelAcquisition();app.exit(3);});
  QObject::connect(&control,&putgd::CaptureControl::failed,&app,[&]{cancelled=true;settled=true;selection.reset();deadline.stop();control.stop();source.cancelAcquisition();app.exit(3);});
  // Selection may finish before durable BEGIN. Retain geometry only until both
@@ -184,12 +191,12 @@ int main(int argc,char** argv){
     struct Encoded {QString hash; qint64 bytes=0; int width=0,height=0;putgd::Error error;};auto encoded=std::make_shared<Encoded>();
     const auto output=path,dev=device,ino=inode;const auto acceptedLimits=limits;
     encoder=QThread::create([encoded,image=std::move(result.payload.image),output,dev,ino,acceptedLimits]()mutable{
-     auto fail=[&](const char* code,const char* check){encoded->error={QString::fromLatin1(code),"Capture encoding failed",{{"stage","encode"},{"check",check},{"width",encoded->width},{"height",encoded->height}}};};
+     auto fail=[&](const char* code,const char* check){encoded->error={QString::fromLatin1(code),putgd::strings::platform::main::capture_encoding_failed(),{{"stage","encode"},{"check",check},{"width",encoded->width},{"height",encoded->height}}};};
      encoded->width=image.width();encoded->height=image.height();
      const qint64 pixels=qint64(image.width())*image.height();if(image.isNull()||pixels>acceptedLimits.imagePixels||image.sizeInBytes()>acceptedLimits.imageBytes){fail("input_excessive","image_limits");return;}
      const int fd=::open(QFile::encodeName(output).constData(),O_RDWR|O_CLOEXEC|O_NOFOLLOW);struct stat s{};if(fd<0||::fstat(fd,&s)||!identity(s,dev,ino)||s.st_size!=0){if(fd>=0)::close(fd);fail("capture_io","artifact_identity");return;}
      BoundedFile file(std::min(acceptedLimits.maxFileBytes,pixels*4+pixels*4/1000+encoded->height+65536));if(!file.open(fd,QIODevice::ReadWrite,QFileDevice::AutoCloseHandle)){::close(fd);fail("capture_io","artifact_open");return;}
-     if(!image.save(&file,"PNG")||!file.flush()){fail(file.exceeded()?"input_excessive":"encoding_failed",file.exceeded()?"png_budget":"png_write");return;}image={};encoded->bytes=file.size();if(encoded->bytes<45||encoded->bytes>acceptedLimits.maxFileBytes||encoded->bytes>pixels*4+pixels*4/1000+encoded->height+65536){fail("input_excessive","png_bytes");return;}file.seek(0);QCryptographicHash hash(QCryptographicHash::Sha256);if(!hash.addData(&file)){fail("capture_io","artifact_hash");return;}encoded->hash=QString::fromLatin1(hash.result().toHex());
+     if(!image.save(&file,"PNG",putgd::capturePngQuality)||!file.flush()){fail(file.exceeded()?"input_excessive":"encoding_failed",file.exceeded()?"png_budget":"png_write");return;}image={};encoded->bytes=file.size();if(encoded->bytes<45||encoded->bytes>acceptedLimits.maxFileBytes||encoded->bytes>pixels*4+pixels*4/1000+encoded->height+65536){fail("input_excessive","png_bytes");return;}file.seek(0);QCryptographicHash hash(QCryptographicHash::Sha256);if(!hash.addData(&file)){fail("capture_io","artifact_hash");return;}encoded->hash=QString::fromLatin1(hash.result().toHex());
     });
     auto* worker=encoder;QObject::connect(worker,&QThread::finished,&app,[&,worker,encoded]{encoder=nullptr;worker->deleteLater();if(settled||cancelled)return;if(encoded->error){finish(encoded->error);return;}putgd::Error changed;if(!native.unchanged(frozen,changed)){finish(changed);return;}resultSent=true;auto reply=envelope();reply["bytes"]=QString::number(encoded->bytes);reply["sha256"]=encoded->hash;reply["width"]=encoded->width;reply["height"]=encoded->height;
      // The resident remembers a captured region for Repeat last region (#1363).

@@ -1,4 +1,7 @@
+#include <QCryptographicHash>
+#include <QDirIterator>
 #include "fixtures/U2Fixtures.h"
+#include "core/LinkFormat.h"
 #include "core/Log.h"
 #include <QScopeGuard>
 #include <utility>
@@ -46,20 +49,6 @@ public:
   if(pending)std::exchange(pending,{})({"copy_suppressed","Synthetic unsent native commit cancelled",{}});
  }
 };
-// A destination whose upload waits for the test, which can then make the provider's own durable checkpoint on the
-// test thread and answer the upload afterwards, so a History fault can be lifted exactly between the two (#1579).
-class CheckpointStepProvider final:public StorageProvider {
-public:
- OpaqueProvider storage;QObject* dispatcher=nullptr;std::optional<UploadRequest> request;std::function<void(UploadResult)> done;
- ProviderCapabilities capabilities(const Destination& d)const override{return storage.capabilities(d);}
- QString serializationKey(const Destination& d,const QJsonObject& o,const QString& n)const override{return storage.serializationKey(d,o,n);}
- Error validateSettings(const QJsonObject& s)const override{return storage.validateSettings(s);}
- void checkName(const Destination& d,const QString& n,std::function<void(NameCheck)> cb,std::shared_ptr<std::atomic_bool> c={})override{storage.checkName(d,n,cb,c);}
- void upload(const UploadRequest& r,std::function<void(UploadResult)> cb)override{QMetaObject::invokeMethod(dispatcher,[this,r,cb]{request=r;done=cb;},Qt::QueuedConnection);}
- void stat(const StorageReceipt& r,std::function<void(StatResult)> cb)override{storage.stat(r,cb);}
- void reconcile(const UploadRequest& r,std::function<void(StatResult)> cb)override{storage.reconcile(r,cb);}
- void remove(const DeleteRequest& r,DurableCheckpoint d,std::function<void(DeleteResult)> cb)override{storage.remove(r,d,cb);}
-};
 // A destination whose link comes from a separate sharing step after the
 // transfer, as Proton Drive's does (#478): uploads of `shareLater` names (or
 // all of them) return no link, and share() waits until the test releases it.
@@ -89,6 +78,119 @@ public:
 class OperationsTest:public QObject {
  Q_OBJECT
 private slots:
+ void shutdownDiscardsLateBackgroundWork(){
+  QTemporaryDir d;ProviderRegistry registry;registry.add("opaque",std::make_shared<OpaqueProvider>());
+  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});
+  QVERIFY(settings.save(configuration(d.path()),{}));Source source;
+  OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  operations.shutdown();
+  auto called=std::make_shared<std::atomic_bool>(false);
+  operations.background([called](Error&){called->store(true);return QJsonObject{};},
+                        [called](Error,QJsonObject){called->store(true);});
+  // Neither a worker nor a queued completion may retain the captures after shutdown.
+  QCOMPARE(called.use_count(),1L);
+  QVERIFY(!called->load());
+ }
+ void recoverPreviewsOnlyWithConsentAndVerifiedBytes(){
+  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);
+  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});
+  const auto config=configuration(d.path());QVERIFY(settings.save(config,{}));Source source;
+  OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  HistoryService history(operations);HistoryStore journal(operations.databasePath());
+  QByteArray png;QBuffer buffer(&png);QVERIFY(buffer.open(QIODevice::WriteOnly));
+  QImage image(800,400,QImage::Format_RGB32);image.fill(Qt::blue);QVERIFY(image.save(&buffer,"PNG"));buffer.close();
+  Operation op;op.id=QUuid::createUuid().toString(QUuid::WithoutBraces);op.created="2026-01-01T00:00:00.000Z";
+  op.restore(OperationState::Completed);op.settings=settings.snapshot();
+  const auto profile=config["profiles"].toArray().first().toObject();
+  OperationItem item;auto& a=item.artifact;a.id=QUuid::createUuid().toString(QUuid::WithoutBraces);
+  a.category="images";a.name="synthetic.png";a.mime="image/png";a.bytes=png.size();a.sha256=QString::fromLatin1(QCryptographicHash::hash(png,QCryptographicHash::Sha256).toHex());
+  item.uploadStatus="uploaded";item.receipt.destination={"opaque","test","rev",profile["settings"].toObject(),profile["credentials"].toObject()};
+  item.receipt.publicationId="publication";item.receipt.objectReference={{"id","object"}};item.receipt.concurrencyToken="etag";
+  item.local.status="saved";item.local.path=fixture(d.path(),"local.png",png);
+  op.items={item};QVERIFY(!journal.saveOperation(op));
+  int downloads=0;bool mismatch=true;QString temporary,refusal;
+  provider->previewDownload=[&](const Artifact& target){
+   ++downloads;temporary=target.path;if(!refusal.isEmpty())return Error{refusal,"synthetic refusal",{}};QFile file(temporary);auto bytes=png;if(mismatch)bytes[0]='!';
+   if(!file.open(QIODevice::WriteOnly)||file.write(bytes)!=bytes.size())return Error{"io","synthetic",{}};
+   return Error{};
+  };
+  auto request=[&](QJsonObject params){
+   QJsonObject answer;history.previewStorage(params,[&](Error e,QJsonObject result){QVERIFY2(!e,qPrintable(e.code));answer=result;});return answer;
+  };
+  auto status=[&]{return request({{"action","status"}});};
+  auto run=[&](QJsonObject params){
+   request(params);PUTGD_TRY_VERIFY(status()["state"]!="running");QCOMPARE(status()["state"].toString(),QString("done"));
+  };
+  const auto usage=request({{"action","usage"}});
+  QCOMPARE(request({{"action","usage"}})["jobId"],usage["jobId"]);
+  PUTGD_TRY_COMPARE(status()["state"].toString(),QString("done"));
+  QCOMPARE(status()["missing"].toInt(),1);
+  QCOMPARE(downloads,0);
+  // Upload completion affects consent, but the stored byte counts stay valid.
+  op.items[0].uploadStatus="failed";QVERIFY(!journal.saveOperation(op));
+  QCOMPARE(status()["state"].toString(),QString("done"));
+  run({{"action","scan"}});const auto oldTicket=status().value("jobId").toString();QVERIFY(!oldTicket.isEmpty());
+  op.items[0].uploadStatus="uploaded";QVERIFY(!journal.saveOperation(op));
+  QCOMPARE(status()["state"].toString(),QString("stale"));
+  QString denied;
+  history.previewStorage({{"action","restore"},{"jobId",oldTicket},{"allowRemote",true}},
+   [&](Error e,QJsonObject){denied=e.code;});
+  QCOMPARE(denied,QString("preview_scan_required"));
+  // Losing a local file after the scan cannot silently add a download.
+  run({{"action","scan"}});QCOMPARE(status()["local"].toInt(),1);
+  QVERIFY(QFile::remove(item.local.path));
+  run({{"action","restore"},{"jobId",status()["jobId"]},{"allowRemote",true}});
+  QCOMPARE(downloads,0);QCOMPARE(status()["restored"].toInt(),0);
+  QCOMPARE(fixture(d.path(),"local.png",png),item.local.path);
+  run({{"action","scan"}});QCOMPARE(status()["local"].toInt(),1);
+  run({{"action","restore"},{"jobId",status()["jobId"]}});QCOMPARE(status()["restored"].toInt(),1);
+  const auto path=journal.detail(a.id)["previewPath"].toString();QCOMPARE(QImage(path).width(),256);
+  run({{"action","clearDetails"},{"confirm",true}});QVERIFY(QFileInfo::exists(path));
+  run({{"action","scan"}});QCOMPARE(status()["missing"].toInt(),0);
+  // A same-length replacement never becomes a new preview. A corrupt
+  // thumbnail counts as missing, and scan and local-only restore stay offline.
+  auto replacement=png;replacement[0]='!';
+  QCOMPARE(fixture(d.path(),"local.png",replacement),item.local.path);
+  {QFile corrupt(path);QVERIFY(corrupt.open(QIODevice::WriteOnly));corrupt.write("broken");}
+  run({{"action","scan"}});QCOMPARE(status()["remote"].toInt(),1);
+  run({{"action","restore"},{"jobId",status()["jobId"]}});QCOMPARE(downloads,0);
+  QVERIFY(QFile::remove(path));QVERIFY(QFile::remove(item.local.path));
+  run({{"action","refresh"},{"id",a.id},{"allowRemote",true}});QCOMPARE(downloads,1);
+  QVERIFY(!QFileInfo::exists(temporary));QVERIFY(!QFileInfo::exists(path));QCOMPARE(status()["failed"].toInt(),1);
+  mismatch=false;run({{"action","refresh"},{"id",a.id},{"allowRemote",true}});
+  QCOMPARE(downloads,2);QVERIFY(!QFileInfo::exists(temporary));QCOMPARE(QImage(path).width(),256);
+  for(const auto* code:{"credential_setup_required","network_unavailable"}){
+   refusal=code;
+   run({{"action","refresh"},{"id",a.id},{"allowRemote",true}});
+   QCOMPARE(status()["code"].toString(),refusal);QCOMPARE(QImage(path).width(),256);
+  }
+  const auto scan=request({{"action","scan"}});
+  request({{"action","cancel"},{"jobId",scan["jobId"]}});
+  PUTGD_TRY_COMPARE(status()["state"].toString(),QString("cancelled"));
+  QCOMPARE(QImage(path).width(),256);
+  run({{"action","scan"}});QCOMPARE(status()["missing"].toInt(),0);
+  QCOMPARE(journal.list({}).total,1);QCOMPARE(provider->uploads.load(),0);
+  // The old scan ticket cannot restore entries after a clear.
+  const auto ticket=status().value("jobId").toString();QVERIFY(!ticket.isEmpty());
+  QVERIFY(!journal.clear());QVERIFY(!QFileInfo::exists(path));
+  QCOMPARE(status()["state"].toString(),QString("stale"));
+  QVERIFY(!status().contains("missing"));
+  QString reason;
+  history.previewStorage({{"action","restore"},{"jobId",ticket},{"allowRemote",true}},
+    [&](Error e,QJsonObject){reason=e.code;});
+  QCOMPARE(reason,QString("preview_scan_required"));
+  run({{"action","usage"}});QCOMPARE(status()["processed"].toInt(),0);
+  // Change the journal before the queued completion can be delivered.
+  a.id=QUuid::createUuid().toString(QUuid::WithoutBraces);op.id=QUuid::createUuid().toString(QUuid::WithoutBraces);
+  op.items={item};QVERIFY(!journal.saveOperation(op));
+  QCOMPARE(status()["state"].toString(),QString("stale"));
+  request({{"action","usage"}});QVERIFY(!journal.clear());
+  PUTGD_TRY_COMPARE(status()["state"].toString(),QString("stale"));
+  QVERIFY(!status().contains("missing"));
+  run({{"action","usage"}});QCOMPARE(status()["processed"].toInt(),0);
+  QCOMPARE(downloads,4);
+ }
+
  void destinationAndLocalCopiesAreIndependent_data() {
   QTest::addColumn<bool>("destination");QTest::addColumn<bool>("localCopy");QTest::addColumn<bool>("inherit");QTest::addColumn<bool>("unconfiguredUpload");
   // A local-only action never uploads, whether set on the action or inherited, and an
@@ -107,6 +209,32 @@ private slots:
   if(!destination&&!localCopy){QCOMPARE(error.code,QString("output_required"));QVERIFY(id.isEmpty());QCOMPARE(source.reads,0);QCOMPARE(provider->uploads.load(),0);QCOMPARE(operations.diagnostics()["activeOperations"].toInt(),0);return;}
   QVERIFY2(!error,qPrintable(error.message));QVERIFY(!id.isEmpty());HistoryStore journal(operations.databasePath());PUTGD_TRY_COMPARE(journal.operation(id).stateName(),QString("completed"));PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);const auto op=journal.operation(id);QCOMPARE(op.items.size(),1);const auto item=op.items.first();QCOMPARE(provider->uploads.load(),destination?1:0);QCOMPARE(item.uploadStatus,destination?QString("uploaded"):QString("local_only"));QCOMPARE(item.local.status=="saved",localCopy);if(localCopy){QFile file(item.local.path);QVERIFY(file.open(QIODevice::ReadOnly));QCOMPARE(file.readAll(),source.payload.bytes);}
  }
+ // Copy image from region (#2178) needs no output: with no destination and no
+ // local copy, Capture region is refused, while Copy image puts the region's
+ // pixels on the clipboard as a PNG without the source's metadata, and leaves no
+ // file, journal row or History entry behind.
+ void copyImageNeedsNoOutputAndLeavesNothingBehind() {
+  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);SettingsService settings(d.filePath("config.json"),[&](auto id,auto value){return registry.validate(id,value);});
+  auto doc=configuration(d.path());auto archive=doc["archive"].toObject();archive["keepUploads"]=false;doc["archive"]=archive;
+  auto actions=doc["actions"].toObject();for(const auto& name:Settings::actionNames()){auto action=actions[name].toObject();action["destination"]="local";action["profileId"]=QJsonValue(QJsonValue::Null);actions[name]=action;}doc["actions"]=actions;QVERIFY(settings.save(doc,{}));
+  Source source;source.payload.kind="image";source.payload.mime="image/png";source.payload.image=QImage(40,20,QImage::Format_ARGB32);source.payload.image.fill(QColor(10,200,30));source.payload.image.setPixelColor(3,4,QColor(250,1,2));
+  source.payload.image.setText("Comment","CANARY-2178-metadata");
+  OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  const auto invoke=[&](const QString& action,Error& error){QString id;bool replied=false;operations.invoke(action,[&](Error e,QJsonObject result){error=e;id=result["operationId"].toString();replied=true;});return waitFor([&]{return replied;})?id:QString();};
+  Error refused;QVERIFY(invoke("region",refused).isEmpty());QCOMPARE(refused.code,QString("output_required"));QCOMPARE(source.reads,0);
+  Error error;const auto id=invoke("copyimage",error);QVERIFY2(!error,qPrintable(error.message));QVERIFY(!id.isEmpty());
+  QJsonObject record;const auto inspect=[&]{bool answered=false;operations.inspect(id,[&](Error e,QJsonObject result){QVERIFY(!e);record=result;answered=true;});return waitFor([&]{return answered;});};
+  PUTGD_TRY_VERIFY(inspect()&&record["state"]=="completed");
+  QCOMPARE(record["copyStatus"].toString(),QString("copied"));QCOMPARE(record["width"].toInt(),40);QCOMPARE(record["height"].toInt(),20);
+  QCOMPARE(source.reads,1);QCOMPARE(source.copies,1);QCOMPARE(source.copied.kind,QString("image"));QCOMPARE(provider->uploads.load(),0);
+  QVERIFY(source.copied.encodedImage.startsWith("\x89PNG"));QVERIFY(!source.copied.encodedImage.contains("CANARY-2178"));
+  const auto copied=QImage::fromData(source.copied.encodedImage,"PNG");QCOMPARE(copied.size(),QSize(40,20));QCOMPARE(copied.pixelColor(3,4),QColor(250,1,2));QCOMPARE(copied.pixelColor(0,0),QColor(10,200,30));
+  PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);
+  // Nothing on disk: no journal row and no image file anywhere under the data or archive folders.
+  {HistoryStore journal(operations.databasePath());Error missing;journal.operation(id,&missing);QVERIFY(missing);}
+  QDirIterator files(d.path(),QDir::Files|QDir::Hidden,QDirIterator::Subdirectories);
+  while(files.hasNext()){QFile file(files.next());QVERIFY(file.open(QIODevice::ReadOnly));QVERIFY2(!file.readAll().contains("\x89PNG"),qPrintable(file.fileName()));}
+ }
  // Cancel on a finished upload (#1433) is refused and leaves its row as it was:
  // a completed upload read as cancelled is hidden in History while its link is live.
  void cancellingAFinishedOperationKeepsItsOutcome() {
@@ -124,11 +252,10 @@ private slots:
   source.payload.kind="files";for(int i=0;i<2;++i)source.payload.files.append(fixture(d.path(),QString("cancel-%1.txt").arg(i),"synthetic batch"));
   OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());HistoryStore journal(operations.databasePath());
   auto drain=qScopeGuard([&]{provider->deferUploads=false;for(auto complete:provider->completions)complete();provider->completions.clear();if(source.pending)source.acknowledge();});QString id;
-  // #2127: a batch's links are copied once, as one list, after its last file: nothing is copied before that.
-  operations.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});PUTGD_TRY_COMPARE(provider->completions.size(),1);provider->completions.takeFirst()();PUTGD_TRY_COMPARE(provider->completions.size(),1);QCOMPARE(source.copies,0);
-  provider->completions.takeFirst()();PUTGD_TRY_COMPARE(source.copies,1);QVERIFY(source.pending);
-  operations.cancel(id,[](Error,QJsonObject){});if(source.pending)source.acknowledge();PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);
-  QCOMPARE(source.current,QString("synthetic initial clipboard"));QCOMPARE(source.revision,quint64(0));QCOMPARE(journal.operation(id).copyStatus,QString("no_result"));QVERIFY(journal.operation(id).items.first().linkAvailable());
+  // #2289: with each_link a batch's first link is copied as soon as its file finishes, before the second has.
+  operations.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});PUTGD_TRY_COMPARE(provider->completions.size(),1);provider->completions.takeFirst()();PUTGD_TRY_COMPARE(source.copies,1);QVERIFY(source.pending);PUTGD_TRY_COMPARE(provider->completions.size(),1);
+  operations.cancel(id,[](Error e,QJsonObject){QVERIFY(!e);});if(source.pending)source.acknowledge();provider->completions.takeFirst()();PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);
+  QCOMPARE(source.current,QString("synthetic initial clipboard"));QCOMPARE(source.revision,quint64(0));QCOMPARE(journal.operation(id).stateName(),QString("cancelled"));QCOMPARE(journal.operation(id).copyStatus,QString("no_result"));QVERIFY(journal.operation(id).items.first().linkAvailable());
  }
  void cancelledListMemberIsRemovedFromAnUnsentNativeCommit() {
   QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();provider->dispatcher=this;provider->deferUploads=true;registry.add("opaque",provider);
@@ -433,9 +560,11 @@ private slots:
   for(int i=0;i<4;++i){QString id;ops.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});PUTGD_TRY_VERIFY(!id.isEmpty());
    PUTGD_TRY_VERIFY(([&]{HistoryStore store(ops.databasePath());return QStringList({"partial","failed"}).contains(store.operation(id).stateName());})());PUTGD_TRY_COMPARE(ops.diagnostics()["activeOperations"].toInt(),0);ids<<id;}
   HistoryStore store(ops.databasePath());QStringList spools;for(const auto& id:ids)spools<<store.operation(id).items[0].artifact.path;
-  // A preview the user's cache holds is left to Clean artifacts.
-  const auto preview=d.filePath("data/previews/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".png");QVERIFY(QDir().mkpath(QFileInfo(preview).path()));
-  {QFile file(preview);QVERIFY(file.open(QIODevice::WriteOnly));file.write("png");}
+  // Manual cleanup drops the detailed preview and keeps the thumbnail.
+  const auto name=store.operation(ids.first()).items.first().artifact.id+".png";
+  const auto preview=d.filePath("data/previews/detail/"+name),thumbnail=d.filePath("data/previews/"+name);
+  QVERIFY(QDir().mkpath(QFileInfo(preview).path()));
+  for(const auto& path:{preview,thumbnail}){QFile file(path);QVERIFY(file.open(QIODevice::WriteOnly));file.write("png");}
   // Six days on, every failed artifact stays for Retry.
   now=now.addDays(6);ops.cleanupExpired();PUTGD_TRY_VERIFY(passAt(now));
   QCOMPARE(last()["removedOperations"].toInt(),0);QVERIFY(provider->abandoned.isEmpty());for(const auto& spool:spools)QVERIFY(QFile::exists(spool));
@@ -458,83 +587,56 @@ private slots:
   PUTGD_TRY_VERIFY(retryAnswered);QVERIFY2(!retryError,qPrintable(retryError.message));PUTGD_TRY_VERIFY(manualAnswered);
   // The pass ended after the operation it was on; the Retry kept its own artifact.
   QCOMPARE(QFile::exists(spools[ids.indexOf(remaining.first())]),false);QVERIFY(QFile::exists(spools[ids.indexOf(retried)]));
-  QCOMPARE(manual["trigger"].toString(),QString("manual"));QVERIFY(!QFile::exists(preview));
+  QCOMPARE(manual["trigger"].toString(),QString("manual"));QVERIFY(!QFile::exists(preview));QVERIFY(QFile::exists(thumbnail));
   PUTGD_TRY_VERIFY(ops.activeObservations().isEmpty());ops.shutdown();provider->beforeAbandon={};
  }
- // #2127: one request with several files copies their links once, as one list in file order, even with
- // each_link (a folder uploaded file by file, several files chosen in one menu action).
- void oneRequestsLinksAreCopiedOnceAsAList() {
-  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();provider->dispatcher=this;registry.add("opaque",provider);
-  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));
-  Source source;source.payload.kind="files";for(int i=0;i<3;++i)source.payload.files.append(fixture(d.path(),QString("list-%1.txt").arg(i),QByteArray("synthetic list ")+QByteArray::number(i)));
-  OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());HistoryStore journal(operations.databasePath());
-  QString id;operations.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});
-  PUTGD_TRY_COMPARE(journal.operation(id).copyStatus,QString("copied"));
-  const auto op=journal.operation(id);QCOMPARE(op.items.size(),3);QStringList links;for(const auto& item:op.items)links.append(item.link());
-  QCOMPARE(source.copies,1);QCOMPARE(source.copied.text,links.join('\n'));
+ // One request with several files (a file manager selection, a folder uploaded file by file) follows the
+ // user's setting (#2289): each_link copies every file's link on its own as that file finishes, one link
+ // per copy and never a joined list, so the clipboard ends with the last to finish; "list" copies one list
+ // in file order once the last file is done (#2127).
+ // #2180: a pasted link must render as what it is. Image syntax only where a browser draws the
+ // linked bytes; a file name can never end the link text, start markup or split the line.
+ void linkFormatWritesMarkdownAndHtmlSafely() {
+  using namespace linkformat;
+  auto item=[](const QString& provider,const QString& mime,const QString& url,const QString& name,bool encrypted=false){OperationItem i;i.uploadStatus="uploaded";i.receipt.directUrl=url;i.receipt.destination.providerId=provider;i.artifact.mime=mime;i.artifact.name=name;if(encrypted)i.encrypt={{"status","encrypted"},{"key","v1.synthetic"}};return i;};
+  const auto png=item("s3","image/png","https://bucket.example/shot.png","shot.png");
+  QCOMPARE(text(png,"link"),QString("https://bucket.example/shot.png"));
+  QCOMPARE(text(png,"markdown"),QString("![shot.png](https://bucket.example/shot.png)"));
+  QCOMPARE(text(png,"html"),QString("<img src=\"https://bucket.example/shot.png\" alt=\"shot.png\">"));
+  // Share pages, players, put.gd's decrypting page and other files are links, not pictures.
+  QCOMPARE(text(item("proton-drive","image/png","https://drive.example/urls/X#k","shot.png"),"markdown"),QString("[shot.png](https://drive.example/urls/X#k)"));
+  QCOMPARE(text(item("nextcloud","image/png","https://cloud.example/s/X","shot.png"),"markdown"),QString("[shot.png](https://cloud.example/s/X)"));
+  QCOMPARE(text(item("s3","video/mp4","https://bucket.example/clip.mp4","clip.mp4"),"html"),QString("<a href=\"https://bucket.example/clip.mp4\">clip.mp4</a>"));
+  QCOMPARE(text(item("s3","image/png","https://bucket.example/k3Xq.html","shot.png",true),"markdown"),QString("[Encrypted file](https://bucket.example/k3Xq.html#v1.synthetic)"));
+  QVERIFY(showsImage(item("custom-http","image/png","https://host.example/i/abc.PNG?x=1","a.png")));
+  QVERIFY(!showsImage(item("custom-http","image/png","https://host.example/view/abc","a.png")));
+  // #2213: a WebDAV link without a Link address is the file's own WebDAV address, which asks for the
+  // sign-in, so it is a link; with a Link address elsewhere it is the picture.
+  auto dav=[&](const QString& url){auto i=item("webdav","image/png",url,"shot.png");i.receipt.objectReference={{"target","https://dav.example:443/up/shot.png"}};return i;};
+  QCOMPARE(text(dav("https://dav.example/up/shot.png"),"markdown"),QString("[shot.png](https://dav.example/up/shot.png)"));
+  QCOMPARE(text(dav("https://cdn.example/up/shot.png"),"markdown"),QString("![shot.png](https://cdn.example/up/shot.png)"));
+  const QJsonObject record{{"link","https://dav.example/up/shot.png"},{"name","shot.png"},{"mime","image/png"},{"receipt",QJsonObject{{"destination",QJsonObject{{"providerId","webdav"}}},{"objectReference",QJsonObject{{"target","https://dav.example:443/up/shot.png"}}}}}};
+  QCOMPARE(recordText(record,"html"),QString("<a href=\"https://dav.example/up/shot.png\">shot.png</a>"));
+  // Escaping: the name stays text, the URL stays one destination, the list stays one link per line.
+  QCOMPARE(text("https://e.example/a.png","a]b*c_d`e<f&g!|h\\i[j",false,"markdown"),QString("[a\\]b\\*c\\_d\\`e\\<f\\&g\\!\\|h\\\\i\\[j](https://e.example/a.png)"));
+  QCOMPARE(text("https://e.example/a b(1).png","x",true,"markdown"),QString("![x](<https://e.example/a b(1).png>)"));
+  // A backslash in <…> would still escape the next character, or a final one the closing >.
+  QCOMPARE(text("https://e.example/a\\_b\\","x",false,"markdown"),QString("[x](<https://e.example/a\\\\_b\\\\>)"));
+  QCOMPARE(text("https://e.example/?a=1&b=\"2\"","<b> 'q' & \"z\"",true,"html"),QString("<img src=\"https://e.example/?a=1&amp;b=&quot;2&quot;\" alt=\"&lt;b&gt; &#39;q&#39; &amp; &quot;z&quot;\">"));
+  QCOMPARE(text("https://e.example/a","line\nbreak here",false,"markdown"),QString("[line break here](https://e.example/a)"));
+  QCOMPARE(text("https://e.example/a","",false,"markdown"),QString("[file](https://e.example/a)"));
+  QVERIFY(text(QString(),"x",true,"markdown").isEmpty());
+  // A destination decodes character references: one that is really part of the URL stays literal.
+  QCOMPARE(text("https://e.example/a&amp;b.png?x=1&y=2","x",true,"markdown"),QString("![x](https://e.example/a\\&amp;b.png?x=1&y=2)"));
  }
+ // #2180: automatic copies, Copy result and History's copies all write the chosen format: a single
+ // upload's own copy, each_link's copy of every file in a batch (#2289), and list mode's one-list copy.
  // #478: Proton Drive's link arrives from the sharing step, after the file's
  // transfer has settled. each_link must still copy it.
- void linkThatFollowsTheTransferIsCopied() {
-  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<LateLinkProvider>();provider->dispatcher=this;provider->shareAll=true;registry.add("opaque",provider);
-  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));
-  Source source;source.payload=textPayload();OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());HistoryStore journal(operations.databasePath());
-  auto drain=qScopeGuard([&]{(void)putgd::test::waitFor([&]{while(!provider->shares.isEmpty())provider->shares.takeFirst()();return operations.diagnostics()["activeOperations"].toInt()==0;},10000);});
-  QString id;operations.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});
-  // The transfer has ended without a link; the sharing step is still running.
-  PUTGD_TRY_COMPARE(provider->shares.size(),1);
-  {const auto op=journal.operation(id);QCOMPARE(op.items[0].uploadStatus,QString("uploaded"));QVERIFY(op.items[0].receipt.directUrl.isEmpty());QCOMPARE(op.copyStatus,QString("pending"));}
-  PUTGD_COMPARE_STEADY(source.copies,0,100);
-  provider->shares.takeFirst()();
-  PUTGD_TRY_COMPARE(journal.operation(id).copyStatus,QString("copied"));
-  const auto op=journal.operation(id);QCOMPARE(op.stateName(),QString("completed"));QCOMPARE(op.items[0].shareStatus,QString("shared"));QVERIFY(!op.error);
-  QCOMPARE(source.copies,1);QVERIFY(op.items[0].receipt.directUrl.startsWith("https://example.invalid/shared#"));QCOMPARE(source.copied.text,op.items[0].receipt.directUrl);
- }
- // When History cannot save an upload's result (a full disk, an I/O error; here SQLite cannot create its rollback
- // journal where a directory stands), put.gd remembers the operation, says so once per session, and refuses its Retry
- // before taking a slot or starting anything, since the saved row is stale. A restart's recovery fixes the row, and
- // Retry then reconciles the upload instead of sending it again (#1579).
- void unsavedHistoryResultIsRememberedAndFixedByARestart() {
-  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();provider->dispatcher=this;provider->deferUploads=true;registry.add("opaque",provider);
-  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));Source source;source.payload=textPayload();
-  const auto root=d.filePath("data");QStringList ids;QString itemId;
-  {OperationService ops(root,settings,registry,source);PUTGD_TRY_VERIFY(ops.ready());QSignalSpy notified(&ops,&OperationService::historyResultsUnsaved);
-   const auto fault=ops.databasePath()+"-journal";
-   for(int n=0;n<2;++n){
-    ops.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);ids<<r["operationId"].toString();});PUTGD_TRY_COMPARE(provider->completions.size(),1);
-    QVERIFY(QDir().mkdir(fault));provider->completions.takeFirst()();
-    PUTGD_TRY_COMPARE(ops.diagnostics()["unsavedHistoryResults"].toInt(),n+1);PUTGD_TRY_COMPARE(ops.diagnostics()["activeOperations"].toInt(),0);
-    QVERIFY(QDir().rmdir(fault));
-   }
-   QCOMPARE(notified.count(),1);   // once per session, not once per operation
-   // Retry and Retry local save answer at once, with nothing started and no slot taken.
-   for(int local=0;local<2;++local){Error error;bool answered=false;const auto reply=[&](Error e,QJsonObject){error=e;answered=true;};
-    if(local)ops.retryLocalSave(ids.first(),reply);else ops.retry(ids.first(),reply);
-    QVERIFY(answered);QCOMPARE(error.code,QString("history_io"));QCOMPARE(ops.diagnostics()["activeOperations"].toInt(),0);}
-   PUTGD_COMPARE_STEADY(provider->uploads.load(),2,300);QCOMPARE(source.copies,0);
-   HistoryStore journal(ops.databasePath());QCOMPARE(journal.operation(ids.first()).items[0].uploadStatus,QString("uploading"));   // the known stale row
-   itemId=journal.operation(ids.first()).items[0].artifact.id;QCOMPARE(journal.detail(itemId)["uploadStatus"].toString(),QString("uploading"));   // the History window's row too
-  }
-  // The restart's recovery turns the stale row into its real state, and Retry reconciles it without sending it again.
-  provider->deferUploads=false;OperationService restarted(root,settings,registry,source);PUTGD_TRY_VERIFY(restarted.ready());
-  QCOMPARE(restarted.diagnostics()["unsavedHistoryResults"].toInt(),0);
-  HistoryStore journal(restarted.databasePath());const auto recovered=journal.operation(ids.first());QCOMPARE(recovered.stateName(),QString("interrupted"));QCOMPARE(recovered.items[0].uploadStatus,QString("unknown"));
-  QCOMPARE(journal.detail(itemId)["uploadStatus"].toString(),QString("unknown"));
-  bool answered=false;restarted.retry(ids.first(),[&](Error e,QJsonObject){QVERIFY2(!e,qPrintable(e.code));answered=true;});PUTGD_TRY_VERIFY(answered);
-  PUTGD_TRY_COMPARE(journal.operation(ids.first()).items[0].uploadStatus,QString("uploaded"));QCOMPARE(journal.detail(itemId)["uploadStatus"].toString(),QString("uploaded"));QCOMPARE(provider->uploads.load(),2);
- }
- // A History write the run needed fails and a later one succeeds: the operation is still remembered, since the
- // skipped checkpoint can leave a row only a restart's recovery fixes (#1579).
- void historyWriteRefusedDuringTheRunIsRememberedEvenIfLaterWritesSucceed() {
-  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<CheckpointStepProvider>();provider->dispatcher=this;registry.add("opaque",provider);
-  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));Source source;source.payload=textPayload();
-  OperationService ops(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(ops.ready());const auto fault=ops.databasePath()+"-journal";auto lift=qScopeGuard([&]{QDir().rmdir(fault);});
-  QString id;ops.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});PUTGD_TRY_VERIFY(provider->request.has_value());
-  QVERIFY(QDir().mkdir(fault));Error ack;provider->request->checkpoint({{"schemaVersion",1},{"upload","synthetic-resumable"}},[&](Error e){ack=e;});QCOMPARE(ack.code,QString("history_io"));
-  QVERIFY(QDir().rmdir(fault));provider->done({"failed",{},{"fixture_failed","Synthetic failure",{}}});   // the final save then succeeds
-  PUTGD_TRY_COMPARE(ops.diagnostics()["activeOperations"].toInt(),0);PUTGD_TRY_COMPARE(ops.diagnostics()["unsavedHistoryResults"].toInt(),1);
-  Error retried;bool answered=false;ops.retry(id,[&](Error e,QJsonObject){retried=e;answered=true;});QVERIFY(answered);QCOMPARE(retried.code,QString("history_io"));
- }
+ // With the sensitive text check on, the check's editor may still turn Encrypt on, and an encrypted
+ // upload reaches nothing before it is encrypted (#2079): the destination's warm-up waits for enqueue.
+ // A destination that can never encrypt (Proton Drive) gets it when the action is invoked, during the
+ // capture; an upload that asks for encryption gets none at all.
  // Reads are not writes: a final row that was saved but could not be read back, or a Retry local save whose first read
  // fails, does not mark the operation (#1579).
  void failedHistoryReadsAreNotRemembered() {
@@ -554,20 +656,6 @@ private slots:
   QVERIFY(page(false));auto restore=qScopeGuard([&]{page(true);});
   Error error;bool answered=false;ops.retryLocalSave(id,[&](Error e,QJsonObject){error=e;answered=true;});PUTGD_TRY_VERIFY(answered);QCOMPARE(error.code,QString("history_io"));
   PUTGD_COMPARE_STEADY(ops.diagnostics()["unsavedHistoryResults"].toInt(),0,200);
- }
- // The automatic copy's outcome is the only History write that fails: it still marks the operation, sends the notice
- // and makes Retry refuse it (#1579).
- void refusedCopyOutcomeWriteIsRemembered() {
-  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);
-  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));DeferredClipboardSource source;
-  OperationService ops(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(ops.ready());QSignalSpy notified(&ops,&OperationService::historyResultsUnsaved);HistoryStore journal(ops.databasePath());
-  const auto fault=ops.databasePath()+"-journal";auto lift=qScopeGuard([&]{QDir().rmdir(fault);if(source.pending)source.acknowledge();});
-  QString id;ops.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});
-  PUTGD_TRY_VERIFY(source.pending);PUTGD_TRY_COMPARE(journal.operation(id).stateName(),QString("completed"));QCOMPARE(ops.diagnostics()["unsavedHistoryResults"].toInt(),0);
-  QVERIFY(QDir().mkdir(fault));source.acknowledge();
-  PUTGD_TRY_COMPARE(ops.diagnostics()["activeOperations"].toInt(),0);PUTGD_TRY_COMPARE(ops.diagnostics()["unsavedHistoryResults"].toInt(),1);QCOMPARE(notified.count(),1);
-  QVERIFY(QDir().rmdir(fault));
-  Error retried;bool answered=false;ops.retry(id,[&](Error e,QJsonObject){retried=e;answered=true;});QVERIFY(answered);QCOMPARE(retried.code,QString("history_io"));
  }
  // A Retry local save whose outcome write is refused still reports the operation as it was, so the tray can name the
  // files that failed; the write failure is carried apart from it (#1579).

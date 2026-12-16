@@ -2,6 +2,7 @@
 #include "core/Error.h"
 #include <QObject>
 #include <functional>
+#include "putgd/strings/platform.h"
 namespace putgd {
 // Asks the session's screen lockers whether the screen is locked (#341).
 // XInput2 raw keys reach put.gd even while a locker holds the keyboard grab,
@@ -17,5 +18,5 @@ void querySessionLocked(QObject* context,std::function<void(bool locked)> done);
 // presenting every ordinary surface while the session is locked or the output
 // is off, and not every desktop has a lock query (Budgie's gtklock sets none).
 // The layer-shell countdown reports it, and nothing is captured.
-inline Error countdownNotShown() { return {QStringLiteral("session_locked"),QStringLiteral("The countdown was not on screen when the capture delay ended (a locked or blanked screen), so nothing was captured."),{{QStringLiteral("check"),QStringLiteral("countdown_presented")}}}; }
+inline Error countdownNotShown() { return {QStringLiteral("session_locked"),putgd::strings::platform::session_lock::the_countdown_was_not_on(),{{QStringLiteral("check"),QStringLiteral("countdown_presented")}}}; }
 }

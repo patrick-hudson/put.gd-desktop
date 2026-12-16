@@ -30,6 +30,7 @@ struct FileManagerContext {
  QString stateRoot;   // put.gd's state folder, for entries moved aside (#2132); empty: logging::stateRoot()
  QString replacedStamp; // tests: the backup folder's name under file-manager-replaced; empty: the current UTC time
  uint systemOwner=0;    // who owns the package's menu files and their folders: root; tests use their own uid
+ QString procRoot;      // tests: where running processes are listed; empty: /proc (#2138, plugins loaded by a running Files or Caja)
 };
 struct FileManagerResult {
  Error error;               // e.g. {"cosmic_context_actions_unparseable",...}: nothing written to that file
@@ -76,11 +77,18 @@ public:
  // Writes the marker, its one line `why` (a provider ID, or no-destination), when hidden, and
  // removes it when not. Only a change touches the file; `changed` says whether one did.
  static Error setEncryptedEntryHidden(const QString& dataRoot,bool hidden,const QString& why,bool* changed=nullptr);
+ // "Other uploads go to": <dataRoot>/file-manager/upload-images-only (PUTGD_FM_IMAGES_ONLY), which
+ // the Nautilus, Caja and Peony plugins read to offer "Upload with put.gd" only for the types
+ // Upload with put.gd's destination takes, while it takes only some and links no other.
+ static QString imagesOnlyMarker(const QString& dataRoot);
+ // Writes the marker with `types` (lowercase extensions, one per line), or removes it when empty.
+ static Error setImagesOnly(const QString& dataRoot,const QStringList& types,bool* changed=nullptr);
  // The /bin/sh -c script that restarts a restartable file manager, its name as $1; empty for any other name.
  static QString restartScript(const QString& name);
- // The existing system directories whose put.gd files (menu files, plugins) make
- // per-user ones duplicates; a DEB or RPM installed beside the AppImage lands there.
- static QStringList systemDirectories(const FileManagerContext&);
+ // #2138 L1: the folders a running resident watches to apply again when a package is installed,
+ // upgraded or removed: each system folder a pass reads, or while it is missing, the nearest
+ // folder above it that exists, up to its data or library root (or above a root that doesn't exist yet).
+ static QStringList watchedDirectories(const FileManagerContext&);
  static QString launcherPath(const FileManagerContext&);
  static QString cosmicPath(const FileManagerContext&);
 };

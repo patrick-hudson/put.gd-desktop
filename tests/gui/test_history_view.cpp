@@ -1,21 +1,33 @@
 // History actions that remove or cancel something: each reaches exactly the
 // confirmed targets. Layout, copy and view states are left to acceptance and
 // the rendered catalog, except a layout that puts a control out of reach.
+#include <QSplitter>
+#include <QVBoxLayout>
+#include <QAccessible>
 #include <QDateTime>
+#include <QJsonDocument>
+#include <QFile>
+#include <QMimeData>
+#include <memory>
 #include <QApplication>
 #include <QDialog>
+#include <QCheckBox>
 #include <QLabel>
 #include <QListView>
-#include <QListWidget>
+#include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalSpy>
 #include <QTimer>
 #include <QToolButton>
+#include "ui/HistoryDrag.h"
+#include "ui/ViewState.h"
 #include "ui/HistoryModel.h"
 #include "ui/HistoryWindow.h"
 #include "ui/Ui.h"
+#include "putgd/strings/history.h"
+#include <QTemporaryFile>
 #include "fixtures/UiSessionFixture.h"
 #include "fixtures/Waits.h"
 using namespace putgd;using namespace putgd::test;
@@ -43,6 +55,117 @@ class HistoryGui:public QObject {
  static QDialog* deletionDialog(){for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QDialog*>(widget);dialog&&dialog->isVisible()&&dialog->objectName()=="confirmAction"&&dialog->windowTitle()=="Delete from destination — put.gd")return dialog;return nullptr;}
  static void selectRow(QListView* view,int row){view->selectionModel()->select(view->model()->index(row,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);view->setCurrentIndex(view->model()->index(row,0));}
 private slots:
+ void feedbackDoesNotMoveTheWorkArea(){
+  QWidget area;
+  area.resize(720,460);
+  auto* box=new QVBoxLayout(&area);
+  auto* work=new QPushButton(&area);
+  box->addWidget(work);
+  auto* message=Ui::floatingFeedback(&area);
+  area.show();
+  PUTGD_TRY_VERIFY(work->isVisible());
+  const auto position=work->geometry();
+  Ui::feedback(message,strings::history::window::stored_link_copied());
+  auto* dismiss=area.findChild<QToolButton*>("dismissFeedback");
+  PUTGD_TRY_VERIFY(dismiss&&dismiss->isVisible());
+  QCOMPARE(work->geometry(),position);
+  dismiss->click();
+  QVERIFY(!message->isVisible());
+  Ui::feedback(message,strings::history::window::stored_link_copied());
+  PUTGD_TRY_VERIFY(message->isVisible());
+  Ui::feedback(message,{});
+  QVERIFY(!message->isVisible());
+  QCOMPARE(work->geometry(),position);
+ }
+ void filmstripKeepsSelectionAndVerifiesRetainedBytes(){
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));
+  QVERIFY(settings.save(configuration(d.path(),true),{}));
+  ProviderRegistry registry;Source source;
+  OperationService operations(d.filePath("data"),settings,registry,source);
+  PUTGD_TRY_VERIFY(operations.ready());
+  {
+   HistoryStore ledger(operations.databasePath());
+   for(int i=0;i<2;++i){
+    Operation op;op.id=QString("frame%1").arg(i);op.action="region";
+    op.created=QDateTime::currentDateTimeUtc().addSecs(-i).toString(Qt::ISODateWithMs);
+    op.restore(OperationState::Completed);op.settings=settings.snapshot();
+    OperationItem item;auto& file=item.artifact;
+    file.id=QString("item%1").arg(i);file.name=file.id+".png";file.mime="image/png";file.category="images";
+    item.uploadStatus="local_only";item.local.status="saved";item.local.path=d.filePath(file.name);
+    QImage image(640,360,QImage::Format_RGB32);image.fill(Qt::blue);QVERIFY(image.save(item.local.path));
+    QFile original(item.local.path);QVERIFY(original.open(QIODevice::ReadOnly));file.bytes=original.size();
+    file.sha256=QString::fromLatin1(QCryptographicHash::hash(original.readAll(),QCryptographicHash::Sha256).toHex());
+    original.close();file.previewPath=d.filePath(file.id+"-thumb.png");
+    QVERIFY(image.scaled(120,68).save(file.previewPath));
+    if(i){image.fill(Qt::red);QVERIFY(image.save(item.local.path));}
+    op.items.append(item);QVERIFY(!ledger.saveOperation(op));
+   }
+  }
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);
+  HistoryWindow view(fixture.session);view.resize(1280,800);view.show();
+  auto* strip=view.findChild<QListView*>("historyFilmstrip");
+  auto* list=view.findChild<QListView*>("historyList");
+  QVERIFY(strip);QCOMPARE(strip->selectionModel(),list->selectionModel());
+  PUTGD_TRY_COMPARE(strip->model()->rowCount(),2);
+  QCOMPARE(view.historyState()["view"].toString(),QString("list"));
+  auto* controls=view.findChild<QWidget*>("historyHeader");QVERIFY(controls);
+  const int top=controls->mapTo(&view,QPoint()).y();
+  const auto change=[&](QString name){
+   view.command({{"action","setView"},{"view",name}},[](Error error,QJsonObject){QVERIFY(!error);});
+   QCOMPARE(view.historyState()["view"].toString(),name);
+   const auto state=view.saveViewState();
+   QVERIFY(!validateUiState({{"schemaVersion",1},{"history",state}}));
+   PUTGD_TRY_COMPARE(controls->mapTo(&view,QPoint()).y(),top);
+   HistoryWindow restored(fixture.session);
+   QVERIFY(restored.restoreViewState(state));
+   QCOMPARE(restored.historyState()["view"].toString(),name);
+  };
+  change("filmstrip");PUTGD_TRY_VERIFY(strip->isVisible());
+  PUTGD_TRY_COMPARE(view.historyState()["previewSource"].toString(),QString("local"));
+  strip->setFocus();QTest::keyClick(strip,Qt::Key_Right);
+  PUTGD_TRY_COMPARE(view.historyState()["previewSource"].toString(),QString("thumbnail"));
+  QCOMPARE(strip->currentIndex().row(),1);
+  QTest::keyClick(strip,Qt::Key_Space);PUTGD_TRY_VERIFY(view.historyState()["previewExpanded"].toBool());
+  QVERIFY(!QApplication::activeModalWidget());
+  QVERIFY(!strip->isVisible());
+  auto* enlarged=view.findChild<QPushButton*>("historyEnlargedStage");
+  QVERIFY(enlarged&&enlarged->isVisible());
+  QTest::keyClick(enlarged,Qt::Key_Left);
+  PUTGD_TRY_COMPARE(view.historyState()["previewSource"].toString(),QString("local"));
+  QCOMPARE(strip->currentIndex().row(),0);
+  QVERIFY(enlarged->isVisible());
+  QTest::keyClick(enlarged,Qt::Key_Right);
+  PUTGD_TRY_COMPARE(view.historyState()["previewSource"].toString(),QString("thumbnail"));
+  QVERIFY(enlarged->isVisible());
+  QTest::keyClick(enlarged,Qt::Key_Escape);
+  PUTGD_TRY_VERIFY(strip->isVisible()&&strip->hasFocus());
+  QCOMPARE(strip->currentIndex().row(),1);
+  auto* stage=view.findChild<QPushButton*>("historyStage");QVERIFY(stage);
+  QTest::keyClick(stage,Qt::Key_Return);
+  PUTGD_TRY_VERIFY(view.historyState()["previewExpanded"].toBool());
+  view.command({{"action","closePreview"}},[](Error e,QJsonObject){QVERIFY(!e);});
+  QVERIFY(!view.historyState()["previewExpanded"].toBool());
+  change("gallery");QCOMPARE(list->currentIndex().row(),1);
+  change("list");QVERIFY(!strip->isVisible());QCOMPARE(list->currentIndex().row(),1);
+  PUTGD_TRY_VERIFY(view.historyState()["canExpandPreview"].toBool());
+  view.command({{"action","expandPreview"}},[](Error e,QJsonObject){QVERIFY(!e);});
+  auto* viewer=view.findChild<QDialog*>("historyExpandedPreview");
+  QVERIFY(viewer&&viewer->isVisible());
+  QCOMPARE(viewer->windowFlags().testFlag(Qt::FramelessWindowHint),Ui::WindowHeader::customFrame());
+  QCOMPARE(viewer->findChildren<QWidget*>("documentName").size(),1);
+  QTest::keyClick(viewer,Qt::Key_Escape);
+  change("filmstrip");QCOMPARE(strip->currentIndex().row(),1);
+  QTest::keyClick(stage,Qt::Key_Return);
+  PUTGD_TRY_VERIFY(enlarged->isVisible());
+  fixture.client.failOnce["history.list"]={"history_io","Synthetic read failure",{}};
+  view.command({{"action","setFilter"},{"key","mime"},{"value","image/png"}},[](Error e,QJsonObject){QVERIFY(!e);});
+  QVERIFY(view.findChild<QLabel*>("historyFiltering")->isVisible());
+  QVERIFY(!enlarged->isVisible()&&!strip->isVisible()&&!stage->isVisible());
+  PUTGD_TRY_VERIFY(view.findChild<QPushButton*>("historyRetryLoading")->isVisible());
+  QVERIFY(!strip->isVisible()&&!stage->isVisible());
+  view.command({{"action","retryLoading"}},[](Error e,QJsonObject){QVERIFY(!e);});
+  PUTGD_TRY_VERIFY(strip->isVisible()&&stage->isVisible());
+ }
 
  // A journal whose recovery failed says why, not "waiting to initialize" forever (#1576).
  void failedJournalRecoveryShowsItsError(){
@@ -79,23 +202,6 @@ private slots:
  }
  // Delete prepares exactly the selected files, cancelling sends no delete, and
  // a selected row that leaves the list on a reload is never acted on.
- void closedDetailsPutTheSelectionBarInTheHeader(){
-  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));Source source;source.payload=textPayload();OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
-  for(int i=0;i<3;++i){operations.invoke("clipboard",[](Error e,QJsonObject){QVERIFY(!e);});PUTGD_TRY_COMPARE(provider->uploads.load(),i+1);PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);}
-  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow window(fixture.session);window.resize(1500,900);window.show();auto* list=window.findChild<QListView*>("historyList");auto* model=qobject_cast<HistoryModel*>(list->model());PUTGD_TRY_COMPARE(model->rowCount(),3);
-  fixture.server.setUiCommand([&](const QString&,const QJsonObject& params,JsonReply reply){window.command(params,std::move(reply));});
-  auto drive=[&](const QJsonObject& params){Error error;QJsonObject result;bool done=false;fixture.client.request("ui.history",params,&window,[&](Error e,QJsonObject r){error=e;result=r;done=true;});if(!putgd::test::waitFor([&]{return done;},5000))error={"timeout","ui.history did not answer",{}};return std::pair{error,result};};
-  QVERIFY(!drive({{"action","toggleDetails"}}).first);
-  const QStringList chosen{model->record(0)["id"].toString(),model->record(1)["id"].toString()};
-  QVERIFY(!drive({{"action","select"},{"ids",QJsonArray::fromStringList(chosen)}}).first);PUTGD_TRY_VERIFY(window.findChild<QPushButton*>("historyDeleteSelected")->isVisible());
-  QStringList prepared;fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject& params){if(method=="delete.prepare")for(const auto& id:params["ids"].toArray())prepared<<id.toString();};
-  bool seenOpen=false;QTimer cancel;cancel.setInterval(10);connect(&cancel,&QTimer::timeout,this,[&]{if(deletionDialog()){seenOpen=true;window.command({{"action","cancelConfirmation"}},[](Error e,QJsonObject){QVERIFY(!e);});}});cancel.start();
-  window.findChild<QPushButton*>("historyDeleteSelected")->click();PUTGD_TRY_VERIFY(seenOpen);PUTGD_TRY_VERIFY(!deletionDialog());cancel.stop();prepared.sort();auto expected=chosen;expected.sort();QCOMPARE(prepared,expected);QCOMPARE(provider->deletes.load(),0);
-  // A reload that drops one selected row leaves the other selected and Delete refuses.
-  {HistoryStore ledger(operations.databasePath());QVERIFY(!ledger.expireBefore(QDateTime::fromString(model->record(1)["created"].toString(),Qt::ISODateWithMs).addMSecs(1).toUTC().toString(Qt::ISODateWithMs)));}window.refresh();
-  PUTGD_TRY_COMPARE(model->rowCount(),1);PUTGD_TRY_COMPARE(window.historyState()["selectedRows"].toInt(),1);QCOMPARE(window.historyState()["selectedIds"].toArray(),(QJsonArray{chosen[0]}));
-  prepared.clear();QCOMPARE(drive({{"action","deleteSelected"}}).first.code,QString("history_selection_invalid"));PUTGD_VERIFY_STEADY(prepared.isEmpty()&&provider->deletes.load()==0,50);
- }
  // Retrying a failed deletion acts only on the selected row's deletion.
  void deletionRecoveryFollowsOnlyTheSelectedTarget(){
   QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));Source source;source.payload=textPayload();OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
@@ -112,28 +218,38 @@ private slots:
   std::unique_ptr<QDialog> dialog(HistoryWindow::deletionConfirmation(&parent,{{"targets",targets}},names,{}));dialog->show();QCoreApplication::processEvents();QVERIFY(!dialog->findChild<QPushButton*>("confirmActionButton"));
   QSignalSpy accepted(dialog.get(),&QDialog::accepted);dialog->findChild<QPushButton*>("confirmCancel")->click();QVERIFY(!dialog->isVisible());QCOMPARE(accepted.count(),0);
  }
+ // #2179: deleting an item that is also on a live page says the page keeps its copy. Without the line the
+ // user takes the item for gone from the web while the page still shows it.
+ void deletionOfAnItemOnALivePageNamesThePage(){
+  QWidget parent;parent.resize(1060,680);parent.show();
+  const QJsonObject receipt{{"destination",QJsonObject{{"providerId","s3"},{"profileId","archive"},{"settings",QJsonObject{{"bucket","captures"}}}}},{"objectReference",QJsonObject{{"key","step.png"}}}};
+  const QJsonArray onPages{QJsonObject{{"historyId","page-1"},{"title","Reset a destination"},{"itemCount",3},{"deletable",true},{"state","uploaded"}}};
+  std::unique_ptr<QDialog> dialog(HistoryWindow::deletionConfirmation(&parent,{{"targets",QJsonArray{QJsonObject{{"historyId","item-1"},{"receipt",receipt},{"onPages",onPages}}}}},{{"item-1","step.png"}},{}));
+  auto* line=dialog->findChild<QLabel*>("deleteConfirmationPagesLine");QVERIFY(line);QVERIFY2(line->text().contains("Reset a destination"),qPrintable(line->text()));QVERIFY2(line->text().contains("which keeps its own copy"),qPrintable(line->text()));
+  // A batch with the page itself names the one item also on another page, and says what stays visible if the page's deletion fails.
+  const QJsonObject untitled{{"historyId","page-2"},{"title",""},{"itemCount",3},{"deletable",true},{"state","uploaded"}};
+  const QJsonArray batch{QJsonObject{{"historyId","page-1"},{"receipt",receipt}},QJsonObject{{"historyId","item-1"},{"receipt",receipt},{"onPages",onPages}},QJsonObject{{"historyId","item-2"},{"receipt",receipt},{"onPages",QJsonArray{onPages.first(),untitled}}}};
+  std::unique_ptr<QDialog> both(HistoryWindow::deletionConfirmation(&parent,{{"targets",batch}},{{"page-1","Reset a destination"},{"item-1","step.png"},{"item-2","forget-menu.png"}},{},0,{"page-1"}));
+  QStringList lines;for(auto* label:both->findChildren<QLabel*>("deleteConfirmationPagesLine"))lines.append(label->text());
+  QVERIFY2(lines.contains("forget-menu.png is also in an untitled album (3 items), which keeps its own copy. Delete that album to take it down."),qPrintable(lines.join('|')));
+  QVERIFY2(lines.contains("If “Reset a destination” can't be deleted, the selected items stay visible on it."),qPrintable(lines.join('|')));
+  // #2179 CodeRabbit: a selected page with a second copy (or a partial one) keeps it even when its deletion succeeds,
+  // and the confirmation says so: selected on its own, or with an item on it.
+  const auto leftover=[&](const QJsonArray& targets,const QHash<QString,QString>& titles){std::unique_ptr<QDialog> d(HistoryWindow::deletionConfirmation(&parent,{{"targets",targets}},titles,{},0,{"page-1"}));
+   QStringList out;for(auto* label:d->findChildren<QLabel*>("deleteConfirmationPagesLine"))out.append(label->text());return out;};
+  const auto alone=leftover({QJsonObject{{"historyId","page-1"},{"receipt",receipt},{"page",true},{"secondCopy",true}}},{{"page-1","Reset a destination"}});
+  QVERIFY2(alone.contains("“Reset a destination” may have a second copy put.gd can't delete, which deleting it doesn't take down."),qPrintable(alone.join('|')));
+  const auto withItem=leftover({QJsonObject{{"historyId","page-1"},{"receipt",receipt},{"page",true},{"partialCopy",true}},QJsonObject{{"historyId","item-1"},{"receipt",receipt},{"onPages",onPages}}},{{"page-1","Reset a destination"},{"item-1","step.png"}});
+  QVERIFY2(withItem.contains("If “Reset a destination” can't be deleted, the selected item stays visible on it."),qPrintable(withItem.join('|')));
+  QVERIFY2(withItem.contains("“Reset a destination” may have a partial copy put.gd can't delete, which deleting it doesn't take down."),qPrintable(withItem.join('|')));
+  // On several pages, the item asks to delete only the pages put.gd can delete, and names what to do about the rest.
+  auto unsure=untitled;unsure["state"]="unknown";unsure["deletable"]=false;unsure["destinationLabel"]="Archive";auto kept=onPages.first().toObject();kept["historyId"]="page-3";kept["title"]="Onboarding";kept["deletable"]=false;kept["destinationLabel"]="Proton Drive";
+  std::unique_ptr<QDialog> several(HistoryWindow::deletionConfirmation(&parent,{{"targets",QJsonArray{QJsonObject{{"historyId","item-1"},{"receipt",receipt},{"onPages",QJsonArray{onPages.first(),unsure,kept}}}}}},{{"item-1","step.png"}},{}));
+  QCOMPARE(several->findChild<QLabel*>("deleteConfirmationPagesLine")->text(),QString("It's also in albums (“Reset a destination”, an untitled album (3 items) and “Onboarding”), which keep their own copies. Delete “Reset a destination” to remove it from that album. put.gd can't delete “Onboarding” from Proton Drive. The upload status of the untitled album (3 items) is unknown. Check Archive."));
+ }
  // A link whose object was removed is never offered for copying.
  // An uploaded file whose link was not confirmed is finished by one click: the link-only
  // retry for exactly its operation, which makes the link once and uploads nothing (#1496).
- void unconfirmedLinkIsFinishedInOneClick(){
-  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<LinkStepFixture>();registry.add("opaque",provider);SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));Source source;source.payload=textPayload();OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
-  operations.invoke("clipboard",[](Error e,QJsonObject){QVERIFY(!e);});PUTGD_TRY_COMPARE(provider->shares.load(),1);PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);
-  // As after a crash in the link step: the operation is interrupted, not partial (m74 acceptance, #1512).
-  {HistoryStore ledger(operations.databasePath());auto op=ledger.operation(ledger.recent(1).first().toObject()["id"].toString());QCOMPARE(op.stateName(),QString("partial"));op.restore(OperationState::Interrupted);QVERIFY(!ledger.saveOperation(op));}
-  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow window(fixture.session);window.resize(1100,700);window.show();fixture.server.setUiCommand([&](const QString& name,const QJsonObject& p,JsonReply reply){QCOMPARE(name,QString("history"));window.command(p,std::move(reply));});
-  auto* list=window.findChild<QListView*>("historyList");auto* model=qobject_cast<HistoryModel*>(list->model());PUTGD_TRY_COMPARE(model->rowCount(),1);
-  const auto row=model->record(0);const auto itemId=row["id"].toString(),operationId=row["operationId"].toString();
-  QCOMPARE(model->index(0).data(HistoryModel::PrimaryActionRole).toString(),QString("Finish share link"));QCOMPARE(HistoryModel::statusText(row),QString("Share link not finished"));
-  PUTGD_TRY_COMPARE(window.historyState()["finishableIds"].toArray(),QJsonArray{itemId});
-  // The pane keeps the state when the file has no local copy (m74 acceptance, #1512).
-  selectRow(list,0);auto paneSays=[&](const QString& text){for(auto* label:window.findChildren<QLabel*>())if(label->isVisible()&&label->text().contains(text))return true;return false;};PUTGD_TRY_VERIFY(paneSays("Share link not finished. No local copy"));
-  QJsonObject retry;fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject& p){if(method=="operation.retry")retry=p;};provider->loseReply=false;
-  auto drive=[&](const QJsonObject& p){bool done=false;Error error;fixture.client.request("ui.history",p,&window,[&](Error e,QJsonObject){error=e;done=true;});PUTGD_TRY_VERIFY(done);QVERIFY2(!error,qPrintable(error.message));};
-  drive({{"action","select"},{"ids",QJsonArray{itemId}}});drive({{"action","finishShareLink"}});
-  PUTGD_TRY_COMPARE(retry["scope"].toString(),QString("sharing"));QCOMPARE(retry["id"].toString(),operationId);
-  PUTGD_TRY_COMPARE(provider->shares.load(),2);PUTGD_TRY_VERIFY(model->linkAvailable(0));PUTGD_TRY_VERIFY(window.historyState()["finishableIds"].toArray().isEmpty());
-  QCOMPARE(provider->storage.uploads.load(),1);QCOMPARE(provider->inspections.load(),1);
- }
  // Finish share link is offered only when the retry would do nothing but links; the
  // operation's own items count, so a file hidden by a filter or page still blocks it.
  void finishShareLinkNeedsEveryUploadDone(){
@@ -147,36 +263,51 @@ private slots:
   QCOMPARE(HistoryModel::statusText(row(changed,{changed})),QString("Share link changed"));
   auto noIntent=file;noIntent["shareIntent"]="";noIntent["linkFinishable"]=false;QCOMPARE(HistoryModel::statusText(row(noIntent,{noIntent})),QString("Share link status unknown"));
  }
+ // #2436: an uploaded page whose link wasn't given out says so, also when a sibling's link was copied.
+ void withheldPageLinkIsSaidEvenWhenASiblingCopied(){
+  const QJsonObject file{{"id","file-a"},{"operationId","op"},{"uploadStatus","uploaded"},{"shareStatus","shared"},{"error",QJsonObject{{"code","page_link_insecure"},{"message","The destination answered with a plain http link."}}},{"receipt",QJsonObject{}}};
+  auto row=file;row["records"]=QJsonArray{file};row["operation"]=QJsonObject{{"state","completed"},{"copyStatus","copied"},{"items",QJsonArray{file}}};
+  QCOMPARE(HistoryModel::statusText(row),QString("Uploaded · Link not given out (plain http)"));
+ }
+ // #2449: the details pane's Link row says a withheld link wasn't given out, not that none was requested.
+ // The inspector's Upload, Local copy, Link and Remote file rows leave out what the outcome line already says. That
+ // is read from the facts' keys: across every state below the rows are the ones the old word search showed, and
+ // rewording every fact changes none of them.
  // The tray counts an unknown-outcome upload as failed and opens Failed uploads:
- // that page lists it and its sidebar count includes it (#1539).
+ // that page lists it and its heading count includes it (#1539).
  void failedUploadsListAndCountUnknownOutcomes() {
   QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
   {HistoryStore ledger(operations.databasePath());for(const auto& status:QStringList{"uploaded","failed","unknown"}){Operation op;op.id="operation-"+status;op.created="2026-11-14T00:00:00.000Z";op.restore(status=="unknown"?OperationState::Interrupted:OperationState::Completed);op.settings=settings.snapshot();OperationItem item;item.artifact.id="item-"+status;item.artifact.name=status+".png";item.artifact.mime="image/png";item.artifact.category="images";item.uploadStatus=status;op.items.append(item);QVERIFY(!ledger.saveOperation(op));}}
-  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow window(fixture.session);window.show();window.showFailedUploads();
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow window(fixture.session);window.show();
+  auto* categories=window.findChild<QToolButton*>("historyCategoryMenu");QVERIFY(categories&&categories->menu());
+  auto* failed=categories->menu()->actions().last();QCOMPARE(failed->data().toString(),QString("failed"));
+  failed->trigger();QVERIFY(failed->isChecked());
   auto* list=window.findChild<QListView*>("historyList");PUTGD_TRY_COMPARE(list->model()->rowCount(),2);
   for(int row=0;row<2;++row){const auto record=qobject_cast<HistoryModel*>(list->model())->record(row);QVERIFY(HistoryModel::failed(record));QVERIFY(HistoryModel::retryUpload(record));QVERIFY(HistoryModel::statusText(record).startsWith("Upload failed"));}
-  auto* categories=window.findChild<QListWidget*>("historyCategories");PUTGD_TRY_COMPARE(categories->item(5)->data(Ui::NavigationDelegate::TrailingRole).toString(),QString("2"));
+  PUTGD_TRY_COMPARE(window.findChild<QLabel*>("historyCount")->text(),strings::history::window::items(2));
+  categories->menu()->actions().first()->trigger();
+  PUTGD_TRY_COMPARE(list->model()->rowCount(),3);QVERIFY(!failed->isChecked());
  }
+ // A refused request that stored no file is a row of All items, so All items counts it (#2430, k72 recheck).
+ // #2287: four images from one file-manager upload are four History rows, each with its own file. Retry upload
+ // re-runs the whole upload, so a file's row says how many uploads it starts and names the others.
+ // #2287: a file of a batch shows what happened to it, not to its batch: one waiting while another uploads, one done
+ // while the rest run, and an uploaded one of a partly failed batch is uploaded, not failed.
  // A file name with no break opportunity wraps inside the details pane rather than
  // widening it past the window, where its close button and Copy link were cut off.
- void unbrokenFileNameStaysInsideTheDetailsPane() {
-  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
-  // A hyphen never breaks before a digit, so the whole name is one run.
-  const QString name="Tier1-0fdcf967b2bf47e781b6d9903002e2230fdcf967b2bf47e781b6d9903002e223";
-  {HistoryStore ledger(operations.databasePath());Operation op;op.id="long-name";op.created="2026-11-19T00:00:00.000Z";op.restore(OperationState::Completed);op.settings=settings.snapshot();OperationItem item;item.artifact.id="long-name-item";item.artifact.name=name+".png";item.artifact.mime="image/png";item.artifact.category="images";item.uploadStatus="uploaded";op.items.append(item);QVERIFY(!ledger.saveOperation(op));}
-  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow window(fixture.session);window.resize(1280,746);window.show();
-  auto* list=window.findChild<QListView*>("historyList");PUTGD_TRY_COMPARE(list->model()->rowCount(),1);selectRow(list,0);
-  auto* title=window.findChild<QLabel*>("historyTitle");PUTGD_TRY_VERIFY(title->isVisible()&&title->text()==name);
-  auto* pane=window.findChild<QScrollArea*>("historyInspectorScroll");auto* close=window.findChild<QToolButton*>("historyDetailsClose");
-  PUTGD_TRY_VERIFY(close->isVisible());
-  // The name alone is wider than the pane, so it has to wrap inside it.
-  QVERIFY(QFontMetrics(title->font()).horizontalAdvance(name)>pane->viewport()->width());
-  // Nothing in the pane is laid out past its edge: its content fits and the close button shows.
-  PUTGD_VERIFY_STEADY(pane->widget()->width()<=pane->viewport()->width()&&pane->viewport()->rect().contains(QRect(close->mapTo(pane->viewport(),QPoint()),close->size())),200);
-  // The title wrapped onto more than one line and got the height to show all of them.
-  QVERIFY(title->heightForWidth(title->width())>QFontMetrics(title->font()).height());
-  QVERIFY(title->height()>=title->heightForWidth(title->width()));
- }
+ // Responsive layout: the details pane takes a share of a wide window. Made narrower again, the pane
+ // goes back to its width at the window's right edge and the list gets the rest (m74, 2026-12-02: the
+ // splitter kept the wide slot, leaving an empty strip beside the pane and eliding the list).
+ // #2182: a History row drags out as its saved local file, or as its live link when it
+ // has no local copy; a row with neither starts no drag. A wrong kind or format order
+ // fails silently in the drop target (a link where a file was wanted, nothing attached).
+ // #2179: a page row drags its link only, an encrypted page's key included, never a file, even when its
+ // record names a file on disk: a dropped page file would hand over the bundle instead of the shared page.
+ // The page goes through the store as an encrypted page operation, so the keyed link is the one History builds.
+ // #2179: a page whose upload was cancelled offers Edit page, never Edit as new page, which is for a page that was
+ // shared. Without it the cancelled page offers no way back, and its items must be found and added again by hand.
+ // Council 2026-12-02: an untitled album is named by its item count. Albums shared before the rename say "Page · N
+ // items": both prefixes are untitled, so an old row never reads as a title the user typed, and shows as an album.
  void offlineSearchUsesOriginalReceiptsAndRemovedLinksAreDisabled() {
   QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
   {HistoryStore ledger(operations.databasePath());Operation op;op.id="synthetic-operation";op.created="2020-01-01T00:00:00.000Z";op.restore(OperationState::Completed);op.settings=settings.snapshot();OperationItem item;item.artifact.id="old-item";item.artifact.name="old-image.png";item.artifact.mime="image/png";item.artifact.category="images";item.uploadStatus="uploaded";item.remoteStatus="removed";item.receipt.directUrl="https://example.invalid/original.png";op.items.append(item);QVERIFY(!ledger.saveOperation(op));}

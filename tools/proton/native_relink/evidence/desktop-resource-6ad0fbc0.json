@@ -1,0 +1,2038 @@
+{
+  "schemaVersion": 1,
+  "issue": 2317,
+  "status": "passed",
+  "recordedUtc": "2026-12-03T22:07:31.384502+00:00",
+  "helperSha256": "6ad0fbc08dcf81f374826adeffd028dbde9ef3bd33edbcee584fd756614dad4b",
+  "sourcePins": {
+    "sdk": "8a44654aece1609f0f7218be51c205103945abd8",
+    "crypto": "68b93b7d2cadd043cd08203710af382706ed1458",
+    "openpgp": "36198c3369ab8d4a02d70372d62f1aa8bc247dcb",
+    "bun": "a7733435cf40429e3b35c36072769df2052b80f1",
+    "webkit": "d6375c72affe0f70222cdcb45012b10f0bf3a9d5",
+    "tinycc": "05f0fafaa3be31e31d7b4b5c17dc60f62c991171",
+    "argon2id": "6fc76bcf69fbe07b5ec532a7912772d28f1ea43a"
+  },
+  "historicalProofTransferred": false,
+  "scope": "Current-helper Proton P6 on the nightly push-CI packages of 44769f6ef (CI run 47200470504, not a published nightly), installed on physical Cinnamon X11, GNOME Wayland and KDE Wayland, including a link password saved in each desktop keychain and a link made with it (#2314). Not stable release acceptance or acceptance of later nightly merges.",
+  "packageProducer": {
+    "workflow": "ci.yml",
+    "event": "push",
+    "branch": "nightly",
+    "run": 47200470504,
+    "conclusion": "success",
+    "headSha": "44769f6ef1c72db6114d85ad44e82b17f04859c6",
+    "requiredMergeCommit": "44769f6ef1c72db6114d85ad44e82b17f04859c6",
+    "artifacts": [
+      "release-native-ubuntu24.04",
+      "release-native-ubuntu26.04",
+      "release-native-debian13",
+      "release-native-fedora44",
+      "release-native-fedora45",
+      "release-native-archlinux",
+      "release-appimage"
+    ],
+    "published": false,
+    "statement": "CI packages from the nightly push run of the #2318 merge, not a published nightly. Their build identity is 26.1203.8079-nightly; no release with that tag exists.",
+    "assetsVerifiedAgainst": "SHA-256 of the downloaded CI artifacts, rechecked on every host before install"
+  },
+  "packageVersion": "26.1203.8079-nightly",
+  "testedEmbeddedCatalogSha256": "7bc1aed8a019380f170728ac96b1159676eb2d42a8cb906eac60f99f4cd8f38b",
+  "embeddedCatalogRetainsBuildTimePendingFlags": true,
+  "requiredResourceEvidence": {
+    "postUseIdleWindows": 2,
+    "minimumSecondsPerWindow": 300,
+    "idleRssMiBMaximum": 40,
+    "idlePssMiBMaximum": 40,
+    "idleCpuOneCorePercentStrictUpperBound": 0.5,
+    "idleSwapBytes": 0,
+    "idleHelperProcesses": 0,
+    "hostLoadOneMinuteMaximum": 1,
+    "nativeSettlingSeconds": 180
+  },
+  "observation": {
+    "wholeProductFamilySampling": true,
+    "sampleCadenceSeconds": 0.2,
+    "scope": "Same-UID putgd-prefixed processes, including CLI and all product helpers; PID/PPID/startTicks/executable, RSS/PSS/private memory, CPU ticks, swap and load retained. Finite sampling is not an exhaustive exec trace.",
+    "identity": "Installed helper SHA-256 and manifest checked before the resident started; socket peer UID/PID/startTicks and installed --version-json commit/tree/executable hashes checked.",
+    "privateProfile": true,
+    "sessionSocketUtf8Bytes": 66,
+    "busSocketUtf8Bytes": 18,
+    "noAccountLoginOrSecretsInExport": true,
+    "linkPassword": "A random synthetic link password is saved through setup.storeSharePassword on the session socket (the method Settings uses), the profile points at the reference it returns, a 64 KiB upload makes a link with it, and the reference is cleared. The password is never printed or stored by the driver; its keychain entry stays as lab state.",
+    "locks": "Each host ran under one session holding its desktop lock (desktop_lock.py run), its Proton lock and its quiet lease for the whole run; all were released afterwards, with putgd put back at the newest version in the host's own repository."
+  },
+  "desktops": [
+    {
+      "host": "m74",
+      "desktop": "cinnamon",
+      "sessionType": "x11",
+      "build": {
+        "schemaVersion": 1,
+        "version": "26.1203.8079-nightly",
+        "baseVersion": "26.1203.8079",
+        "packageVersion": "26.1203.8079~nightly",
+        "gitCommit": "44769f6ef1c72db6114d85ad44e82b17f04859c6",
+        "gitTree": "afaf4aa96d809b18c4733fa1565cc782a6fe1a46",
+        "commitCount": 8079,
+        "dirty": false,
+        "sourceProvenance": "git"
+      },
+      "functionalRun": "p8m1",
+      "functionalPassed": 27,
+      "functionalTotal": 27,
+      "cases": [
+        {
+          "name": "account-folder",
+          "passed": true,
+          "state": "completed",
+          "seconds": 8.37346520787105
+        },
+        {
+          "name": "editor-private",
+          "passed": true,
+          "state": "completed",
+          "seconds": 2.27,
+          "operationId": "0b1af32d-e301-4317-806f-130db6fabf0d",
+          "helpersObserved": [
+            {
+              "pid": 1239687,
+              "startTicks": "373240992"
+            }
+          ]
+        },
+        {
+          "name": "history.share",
+          "passed": true,
+          "state": "shared",
+          "seconds": 2.560117200948298
+        },
+        {
+          "name": "history.inspectLink",
+          "passed": true,
+          "state": "shared",
+          "seconds": 2.1565539450384676
+        },
+        {
+          "name": "history.revokeLink",
+          "passed": true,
+          "state": "revoked",
+          "seconds": 2.6326958178542554
+        },
+        {
+          "name": "link-password",
+          "passed": true,
+          "state": "completed",
+          "seconds": 4.15,
+          "operationId": "bdb6a6ba-e7c8-4ca0-aef5-986dbb802059",
+          "helpersObserved": [
+            {
+              "pid": 1239931,
+              "startTicks": "373241956"
+            }
+          ],
+          "helperGoneAfter": 0.01,
+          "passwordSave": {
+            "state": "completed",
+            "error": "",
+            "savedElsewhere": false,
+            "seconds": 0.26
+          }
+        },
+        {
+          "name": "file-64k",
+          "passed": true,
+          "state": "completed",
+          "seconds": 4.51,
+          "operationId": "1f25cdd8-b30c-4ac7-9928-0e9add3b86a5",
+          "helpersObserved": [
+            {
+              "pid": 1240061,
+              "startTicks": "373242378"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "file-1m",
+          "passed": true,
+          "state": "completed",
+          "seconds": 6.06,
+          "operationId": "b8e55eeb-83d4-4ef7-97f9-26a189f5ad92",
+          "helpersObserved": [
+            {
+              "pid": 1241662,
+              "startTicks": "373242832"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "file-8m",
+          "passed": true,
+          "state": "completed",
+          "seconds": 8.32,
+          "operationId": "6b625a6e-6637-4bdd-a341-ba8de66d89ad",
+          "helpersObserved": [
+            {
+              "pid": 1242752,
+              "startTicks": "373243443"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "batch-3",
+          "passed": true,
+          "state": "completed",
+          "seconds": 8.83,
+          "operationId": "57d132ae-8456-4442-9437-0fec776ad112",
+          "helpersObserved": [
+            {
+              "pid": 1242976,
+              "startTicks": "373244277"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "text-small",
+          "passed": true,
+          "state": "completed",
+          "seconds": 3.21,
+          "operationId": "da34062c-409c-454f-b866-eece16cf8280",
+          "helpersObserved": [
+            {
+              "pid": 1243214,
+              "startTicks": "373245161"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "back-to-back",
+          "passed": true,
+          "state": "completed",
+          "seconds": 7.34,
+          "helperGoneAfter": 0.02
+        },
+        {
+          "name": "desktop-now",
+          "passed": true,
+          "state": "completed",
+          "seconds": 4.8,
+          "operationId": "5e7e5e5e-6953-4c12-997f-03fae8787345",
+          "helpersObserved": [
+            {
+              "pid": 1243567,
+              "startTicks": "373246220"
+            }
+          ],
+          "helperGoneAfter": 0.02
+        },
+        {
+          "name": "desktop-delay3",
+          "passed": true,
+          "state": "completed",
+          "seconds": 7.49,
+          "operationId": "a7422ebf-59ce-4887-9874-59ab27e11104",
+          "helpersObserved": [
+            {
+              "pid": 1243745,
+              "startTicks": "373246703"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "desktop-delay3-again",
+          "passed": true,
+          "state": "completed",
+          "seconds": 7.59,
+          "operationId": "55e27bde-44a9-4d59-aa24-1db9d6fc4f77",
+          "helpersObserved": [
+            {
+              "pid": 1243951,
+              "startTicks": "373247452"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "monitor-delay3",
+          "passed": true,
+          "state": "completed",
+          "seconds": 7.67,
+          "operationId": "6a5240ac-be01-46d1-9afc-2d27a67207d8",
+          "helpersObserved": [
+            {
+              "pid": 1244160,
+              "startTicks": "373248212"
+            }
+          ],
+          "helperGoneAfter": 0.02
+        },
+        {
+          "name": "region-complete",
+          "passed": true,
+          "state": "completed",
+          "seconds": 7.34,
+          "operationId": "4daf2dde-6d27-4c50-b4c7-84049cc6649d",
+          "helpersObserved": [
+            {
+              "pid": 1244381,
+              "startTicks": "373248981"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "region-cancel",
+          "passed": true,
+          "state": "cancelled",
+          "seconds": 1.7,
+          "operationId": "3224b683-9cba-47ea-838d-83e0023c2565",
+          "helpersObserved": [
+            {
+              "pid": 1244543,
+              "startTicks": "373249717"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "cancel-countdown",
+          "passed": true,
+          "state": "cancelled",
+          "seconds": 1.66,
+          "operationId": "9cceb9b2-40d9-4e39-964b-a4055f09395d",
+          "helpersObserved": [
+            {
+              "pid": 1244617,
+              "startTicks": "373249888"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "after-cancel",
+          "passed": true,
+          "state": "completed",
+          "seconds": 3.42,
+          "operationId": "b3b90958-193e-4555-83d1-afeb17258e29",
+          "helpersObserved": [
+            {
+              "pid": 1244688,
+              "startTicks": "373250055"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "history-picture",
+          "passed": true,
+          "state": "completed",
+          "seconds": 4.61,
+          "operationId": "8aee8272-2cd1-4720-8d15-c05a91405936",
+          "helpersObserved": [
+            {
+              "pid": 1244814,
+              "startTicks": "373250702"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "link-answers",
+          "passed": true,
+          "state": "200",
+          "seconds": 0.87
+        },
+        {
+          "name": "revoke-all",
+          "passed": true,
+          "state": "17 revoked",
+          "seconds": 44.16,
+          "helperGoneAfter": 0.02
+        },
+        {
+          "name": "sequential-desktop-1",
+          "passed": true,
+          "state": "completed",
+          "seconds": 5.34,
+          "operationId": "4befaec6-8c7c-4879-9195-037197d2aebc",
+          "helpersObserved": [
+            {
+              "pid": 1246080,
+              "startTicks": "373255672"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "sequential-desktop-2",
+          "passed": true,
+          "state": "completed",
+          "seconds": 5.23,
+          "operationId": "8cc5815e-f310-4a28-8c43-aa8dd86599d4",
+          "helpersObserved": [
+            {
+              "pid": 1246249,
+              "startTicks": "373256206"
+            }
+          ],
+          "helperGoneAfter": 0.02
+        },
+        {
+          "name": "sequential-desktop-3",
+          "passed": true,
+          "state": "completed",
+          "seconds": 8.4,
+          "operationId": "720da3ee-cafe-4ea6-89a6-9bcb4503052b",
+          "helpersObserved": [
+            {
+              "pid": 1246416,
+              "startTicks": "373256732"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "revoke-additions",
+          "passed": true,
+          "state": "3 revoked",
+          "seconds": 8.06,
+          "helperGoneAfter": 0.01
+        }
+      ],
+      "unknownFindings": [],
+      "uiExit": {
+        "code": 0,
+        "generation": 1,
+        "status": "normal"
+      },
+      "updateBeforeIdle": {
+        "enabled": true,
+        "checking": false,
+        "attemptedAt": "2026-12-03T21:51:16Z",
+        "checkedAt": "2026-12-03T21:51:16Z",
+        "nextCheckAt": "2026-12-04T21:09:39Z"
+      },
+      "settlingSeconds": 180,
+      "installedBinaries": {
+        "putgd": {
+          "sha256": "3d83e0efdf5e076b8856827fcc0d781e1166f6b6fd83af130366474ba5063977",
+          "build": {
+            "schemaVersion": 1,
+            "version": "26.1203.8079-nightly",
+            "baseVersion": "26.1203.8079",
+            "packageVersion": "26.1203.8079~nightly",
+            "gitCommit": "44769f6ef1c72db6114d85ad44e82b17f04859c6",
+            "gitTree": "afaf4aa96d809b18c4733fa1565cc782a6fe1a46",
+            "commitCount": 8079,
+            "dirty": false,
+            "sourceProvenance": "git"
+          }
+        },
+        "putgd-cli": {
+          "sha256": "380d0911f8b33f4a07316ee4b6082ba5c61b060a3436b591febb4e103010a622",
+          "build": {
+            "schemaVersion": 1,
+            "version": "26.1203.8079-nightly",
+            "baseVersion": "26.1203.8079",
+            "packageVersion": "26.1203.8079~nightly",
+            "gitCommit": "44769f6ef1c72db6114d85ad44e82b17f04859c6",
+            "gitTree": "afaf4aa96d809b18c4733fa1565cc782a6fe1a46",
+            "commitCount": 8079,
+            "dirty": false,
+            "sourceProvenance": "git"
+          }
+        },
+        "putgd-ui": {
+          "sha256": "8fedefb5e5dcdb0b0d7a445654d768ae27a0fd661b9278d9bc30bd76848186c4",
+          "build": {
+            "schemaVersion": 1,
+            "version": "26.1203.8079-nightly",
+            "baseVersion": "26.1203.8079",
+            "packageVersion": "26.1203.8079~nightly",
+            "gitCommit": "44769f6ef1c72db6114d85ad44e82b17f04859c6",
+            "gitTree": "afaf4aa96d809b18c4733fa1565cc782a6fe1a46",
+            "commitCount": 8079,
+            "dirty": false,
+            "sourceProvenance": "git"
+          }
+        }
+      },
+      "resident": {
+        "pid": 1239449,
+        "startTicks": "373239399"
+      },
+      "sameUsedResidentTwoDisjointWindows": true,
+      "idleWindows": [
+        {
+          "index": 1,
+          "elapsed": 300.958084337879,
+          "cpuPercent": 0.003322721840817282,
+          "rssPeak": 12300288,
+          "pssPeak": 8508416,
+          "gates": {
+            "rss": true,
+            "pss": true,
+            "cpu": true,
+            "swap": true,
+            "quiet": true,
+            "noHelpers": true
+          },
+          "hostLoadMaxima": [
+            0.5595703125,
+            0.68896484375,
+            0.73388671875
+          ],
+          "preflight": {
+            "qemuCount": 0,
+            "builders": [],
+            "uptime": "15:54:19 up 43 days,  4:52, 49 users,  load average: 0.27, 0.68, 0.73",
+            "lockSession": "p6-2317-m74",
+            "lockPurpose": "Proton helper 6ad0fbc0 P6: install CI deb, upload/link/password/revoke, idle windows (#2317)"
+          },
+          "privateCleanPeak": 3457024,
+          "privateDirtyPeak": 4759552,
+          "swapPeak": 0
+        },
+        {
+          "index": 2,
+          "elapsed": 300.9600697350688,
+          "cpuPercent": 0.0033226999212230606,
+          "rssPeak": 13303808,
+          "pssPeak": 9235456,
+          "gates": {
+            "rss": true,
+            "pss": true,
+            "cpu": true,
+            "swap": true,
+            "quiet": true,
+            "noHelpers": true
+          },
+          "hostLoadMaxima": [
+            0.77490234375,
+            0.513671875,
+            0.64013671875
+          ],
+          "preflight": {
+            "qemuCount": 0,
+            "builders": [],
+            "uptime": "15:59:20 up 43 days,  4:57, 49 users,  load average: 0.52, 0.51, 0.64",
+            "lockSession": "p6-2317-m74",
+            "lockPurpose": "Proton helper 6ad0fbc0 P6: install CI deb, upload/link/password/revoke, idle windows (#2317)"
+          },
+          "privateCleanPeak": 4202496,
+          "privateDirtyPeak": 4759552,
+          "swapPeak": 0
+        }
+      ],
+      "activeRun": "p8m2",
+      "activeFamilyPeakBytes": {
+        "Rss": 297345024,
+        "Pss": 239994880,
+        "Private_Clean": 81694720,
+        "Private_Dirty": 153350144,
+        "Swap": 0
+      },
+      "activePeakHostLoads": {
+        "Rss": [
+          0.4716796875,
+          0.4462890625,
+          0.55908203125
+        ],
+        "Pss": [
+          0.42529296875,
+          0.4365234375,
+          0.556640625
+        ],
+        "Private_Clean": [
+          0.4716796875,
+          0.4462890625,
+          0.55908203125
+        ],
+        "Private_Dirty": [
+          0.42529296875,
+          0.4365234375,
+          0.556640625
+        ],
+        "Swap": [
+          0.41552734375,
+          0.4345703125,
+          0.5576171875
+        ]
+      },
+      "activeHostLoadMax": 0.5595703125,
+      "activeNumbersAreDiagnostic": true,
+      "activePassed": true,
+      "residentLibraries": [
+        "ld-linux-x86-64.so.2",
+        "libEGL.so.1.1.0",
+        "libGLX.so.0.0.0",
+        "libGLdispatch.so.0.0.0",
+        "libLerc.so.4",
+        "libOpenGL.so.0.0.0",
+        "libQt6Core.so.6.4.2",
+        "libQt6DBus.so.6.4.2",
+        "libQt6Gui.so.6.4.2",
+        "libQt6Sql.so.6.4.2",
+        "libQt6Svg.so.6.4.2",
+        "libQt6Widgets.so.6.4.2",
+        "libX11.so.6.4.0",
+        "libXau.so.6.0.0",
+        "libXdmcp.so.6.0.0",
+        "libb2.so.1.0.4",
+        "libblkid.so.1.1.0",
+        "libbrotlicommon.so.1.1.0",
+        "libbrotlidec.so.1.1.0",
+        "libbsd.so.0.12.1",
+        "libbz2.so.1.0.4",
+        "libc.so.6",
+        "libcap.so.2.66",
+        "libdbus-1.so.3.32.4",
+        "libdeflate.so.0",
+        "libdouble-conversion.so.3.1",
+        "libexpat.so.1.9.1",
+        "libffi.so.8.1.4",
+        "libfontconfig.so.1.12.1",
+        "libfreetype.so.6.20.1",
+        "libgcc_s.so.1",
+        "libgcrypt.so.20.4.3",
+        "libgio-2.0.so.0.8000.0",
+        "libglib-2.0.so.0.8000.0",
+        "libgmodule-2.0.so.0.8000.0",
+        "libgobject-2.0.so.0.8000.0",
+        "libgomp.so.1.0.0",
+        "libgpg-error.so.0.34.0",
+        "libgraphite2.so.3.2.1",
+        "libharfbuzz.so.0.60830.0",
+        "libicudata.so.74.2",
+        "libicui18n.so.74.2",
+        "libicuuc.so.74.2",
+        "libjbig.so.0",
+        "libjpeg.so.8.2.2",
+        "liblcms2.so.2.0.14",
+        "liblz4.so.1.9.4",
+        "liblzma.so.5.4.5",
+        "libm.so.6",
+        "libmd.so.0.1.0",
+        "libmd4c.so.0.4.8",
+        "libmng.so.2.0.2",
+        "libmount.so.1.1.0",
+        "libpcre2-16.so.0.11.2",
+        "libpcre2-8.so.0.11.2",
+        "libpng16.so.16.43.0",
+        "libqgif.so",
+        "libqicns.so",
+        "libqico.so",
+        "libqjpeg.so",
+        "libqmng.so",
+        "libqsqlite.so",
+        "libqsvg.so",
+        "libqt6keychain.so.0.14.2",
+        "libqtga.so",
+        "libqtiff.so",
+        "libqwbmp.so",
+        "libqwebp.so",
+        "libselinux.so.1",
+        "libsharpyuv.so.0.0.1",
+        "libsqlite3.so.0.8.6",
+        "libstdc++.so.6.0.33",
+        "libsystemd.so.0.38.0",
+        "libtiff.so.6.0.1",
+        "libwayland-client.so.0.22.0",
+        "libwebp.so.7.1.8",
+        "libwebpdemux.so.2.0.14",
+        "libwebpmux.so.3.0.13",
+        "libxcb-damage.so.0.0.0",
+        "libxcb-keysyms.so.1.0.0",
+        "libxcb-randr.so.0.1.0",
+        "libxcb-render.so.0.0.0",
+        "libxcb-xfixes.so.0.0.0",
+        "libxcb-xinput.so.0.1.0",
+        "libxcb.so.1.1.0",
+        "libxkbcommon.so.0.0.0",
+        "libz.so.1.3",
+        "libzstd.so.1.5.5"
+      ],
+      "qtPlatformLibrariesByProcess": {
+        "putgd": [],
+        "putgd-capture": [
+          "libqxcb.so"
+        ],
+        "putgd-cli": [],
+        "putgd-proton-ru": [],
+        "putgd-record": [],
+        "putgd-ui": [
+          "libqxcb.so"
+        ]
+      },
+      "helpersLeft": [],
+      "sampleCadenceSeconds": 0.2,
+      "processScope": "Same-UID putgd-prefixed processes, including CLI and all product helpers; PID/PPID/startTicks/executable, RSS/PSS/private memory, CPU ticks, swap and load retained. Finite sampling is not an exhaustive exec trace.",
+      "environment": {
+        "os": "Linux Mint 22.3",
+        "desktop": "Cinnamon 6.6.9+zena",
+        "compositor": "Muffin 6.6.3+zena",
+        "qt": "6.4.2"
+      },
+      "installedPackage": {
+        "file": "putgd-26.1203.8079-nightly-ubuntu24.04-x86_64.deb",
+        "sha256": "b57599c9f67ccb9b623d6756d7f502a43dd46bdb020b038c48b18fbe0d5b17f5",
+        "helperSha256": "6ad0fbc08dcf81f374826adeffd028dbde9ef3bd33edbcee584fd756614dad4b",
+        "helperPath": "/usr/libexec/putgd/proton/putgd-proton-runtime",
+        "identity": {
+          "schemaVersion": 1,
+          "runtime": "putgd-proton-runtime",
+          "appVersion": "external-drive-put_gd@0.1.1-alpha",
+          "sdkVersion": "js@0.23.0",
+          "bunVersion": "1.4.5",
+          "protocolVersion": 1
+        },
+        "sourceCatalogSha256": "7bc1aed8a019380f170728ac96b1159676eb2d42a8cb906eac60f99f4cd8f38b"
+      },
+      "automaticUploadLinkItemsShared": 20,
+      "extensionActiveForCapture": null,
+      "regionHelperLifetimes": [
+        {
+          "name": "region-complete",
+          "passed": true,
+          "state": "completed",
+          "seconds": 7.34,
+          "operationId": "4daf2dde-6d27-4c50-b4c7-84049cc6649d",
+          "helpersObserved": [
+            {
+              "pid": 1244381,
+              "startTicks": "373248981"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "region-cancel",
+          "passed": true,
+          "state": "cancelled",
+          "seconds": 1.7,
+          "operationId": "3224b683-9cba-47ea-838d-83e0023c2565",
+          "helpersObserved": [
+            {
+              "pid": 1244543,
+              "startTicks": "373249717"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        }
+      ],
+      "retainedNumericArchive": {
+        "host": "m74",
+        "archive": "/home/patrick/archives/proton-p6-6ad0fbc0/m74-numeric.tar.gz",
+        "sha256": "d3360761d232e801896afcbc3e7e39c142d86f94fe8bd63ef7b6b6d1ebdbde83",
+        "bytes": 718428,
+        "memberFileCount": 32,
+        "verifiedReadback": true,
+        "excluded": "Private profiles, credentials, login, capability URLs, payloads and raw captures."
+      },
+      "status": "passed"
+    },
+    {
+      "host": "f44",
+      "desktop": "gnome-shell",
+      "sessionType": "wayland",
+      "build": {
+        "schemaVersion": 1,
+        "version": "26.1203.8079-nightly",
+        "baseVersion": "26.1203.8079",
+        "packageVersion": "26.1203.8079~nightly",
+        "gitCommit": "44769f6ef1c72db6114d85ad44e82b17f04859c6",
+        "gitTree": "afaf4aa96d809b18c4733fa1565cc782a6fe1a46",
+        "commitCount": 8079,
+        "dirty": false,
+        "sourceProvenance": "git"
+      },
+      "functionalRun": "p8f3",
+      "functionalPassed": 23,
+      "functionalTotal": 23,
+      "cases": [
+        {
+          "name": "account-folder",
+          "passed": true,
+          "state": "completed",
+          "seconds": 6.405661519151181
+        },
+        {
+          "name": "editor-private",
+          "passed": true,
+          "state": "completed",
+          "seconds": 2.33,
+          "operationId": "f9043728-5aa0-40b0-b427-e9606c687d4c",
+          "helpersObserved": [
+            {
+              "pid": 768315,
+              "startTicks": "278531650"
+            }
+          ]
+        },
+        {
+          "name": "history.share",
+          "passed": true,
+          "state": "shared",
+          "seconds": 2.6226657298393548
+        },
+        {
+          "name": "history.inspectLink",
+          "passed": true,
+          "state": "shared",
+          "seconds": 1.9040793790481985
+        },
+        {
+          "name": "history.revokeLink",
+          "passed": true,
+          "state": "revoked",
+          "seconds": 2.363156722392887
+        },
+        {
+          "name": "link-password",
+          "passed": true,
+          "state": "completed",
+          "seconds": 3.61,
+          "operationId": "9ffc84dc-2e7b-4772-93a8-625c224ecb8e",
+          "helpersObserved": [
+            {
+              "pid": 768612,
+              "startTicks": "278532580"
+            }
+          ],
+          "helperGoneAfter": 0.01,
+          "passwordSave": {
+            "state": "completed",
+            "error": "",
+            "savedElsewhere": false,
+            "seconds": 0.32
+          }
+        },
+        {
+          "name": "file-64k",
+          "passed": true,
+          "state": "completed",
+          "seconds": 3.28,
+          "operationId": "e0415d32-e313-4188-beac-aa2824e94cbf",
+          "helpersObserved": [
+            {
+              "pid": 768780,
+              "startTicks": "278532950"
+            }
+          ],
+          "helperGoneAfter": 0.02
+        },
+        {
+          "name": "file-1m",
+          "passed": true,
+          "state": "completed",
+          "seconds": 6.84,
+          "operationId": "3f622658-926a-4a59-b47c-3b3e8f69fd27",
+          "helpersObserved": [
+            {
+              "pid": 768902,
+              "startTicks": "278533282"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "file-8m",
+          "passed": true,
+          "state": "completed",
+          "seconds": 16.36,
+          "operationId": "88ce6ebe-7e58-43ec-af00-b2c5335baef4",
+          "helpersObserved": [
+            {
+              "pid": 769148,
+              "startTicks": "278533968"
+            }
+          ],
+          "helperGoneAfter": 0.12
+        },
+        {
+          "name": "batch-3",
+          "passed": true,
+          "state": "completed",
+          "seconds": 8.79,
+          "operationId": "73517763-dcaf-4aab-a9d3-d75f185363eb",
+          "helpersObserved": [
+            {
+              "pid": 769632,
+              "startTicks": "278535615"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "text-small",
+          "passed": true,
+          "state": "completed",
+          "seconds": 3.48,
+          "operationId": "101f0e25-0c7a-446b-9e2b-5a072d9b19da",
+          "helpersObserved": [
+            {
+              "pid": 769928,
+              "startTicks": "278536495"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "back-to-back",
+          "passed": true,
+          "state": "completed",
+          "seconds": 7.37,
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "desktop-now",
+          "passed": true,
+          "state": "completed",
+          "seconds": 5.08,
+          "operationId": "4ebdb81e-8379-4cb9-8d6f-b26375726927",
+          "helpersObserved": [
+            {
+              "pid": 770276,
+              "startTicks": "278537582"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "desktop-delay3",
+          "passed": true,
+          "state": "completed",
+          "seconds": 6.86,
+          "operationId": "43d1cecc-a198-4bdc-b3e0-a2a99d188fed",
+          "helpersObserved": [
+            {
+              "pid": 770451,
+              "startTicks": "278538091"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "desktop-delay3-again",
+          "passed": true,
+          "state": "completed",
+          "seconds": 6.99,
+          "operationId": "be11cf45-a874-498e-9d45-ced7aad32108",
+          "helpersObserved": [
+            {
+              "pid": 770690,
+              "startTicks": "278538778"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "monitor-delay3",
+          "passed": true,
+          "state": "completed",
+          "seconds": 7.99,
+          "operationId": "594f247f-8e74-4c6a-8173-392585188943",
+          "helpersObserved": [
+            {
+              "pid": 770898,
+              "startTicks": "278539480"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "region-complete",
+          "passed": true,
+          "state": "completed",
+          "seconds": 7.85,
+          "operationId": "671e5dc6-798b-43bf-891b-62c5b33b124a",
+          "helpersObserved": [
+            {
+              "pid": 771127,
+              "startTicks": "278540280"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "region-cancel",
+          "passed": true,
+          "state": "cancelled",
+          "seconds": 1.67,
+          "operationId": "4f6af8b5-96ca-4036-a433-3826746a1fc5",
+          "helpersObserved": [
+            {
+              "pid": 771308,
+              "startTicks": "278541065"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "cancel-countdown",
+          "passed": true,
+          "state": "cancelled",
+          "seconds": 1.61,
+          "operationId": "e8d3af25-e44e-461a-a155-8eac96b2ed6f",
+          "helpersObserved": [
+            {
+              "pid": 771382,
+              "startTicks": "278541233"
+            }
+          ],
+          "helperGoneAfter": 0.12
+        },
+        {
+          "name": "after-cancel",
+          "passed": true,
+          "state": "completed",
+          "seconds": 3.62,
+          "operationId": "89fbb4e2-3093-48fe-92e4-9c1ff2958817",
+          "helpersObserved": [
+            {
+              "pid": 771454,
+              "startTicks": "278541406"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "history-picture",
+          "passed": true,
+          "state": "completed",
+          "seconds": 4.73,
+          "operationId": "4512cbc0-fc81-4e2e-b7f9-df7fadaa6f31",
+          "helpersObserved": [
+            {
+              "pid": 771618,
+              "startTicks": "278542072"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "link-answers",
+          "passed": true,
+          "state": "200",
+          "seconds": 0.45
+        },
+        {
+          "name": "revoke-all",
+          "passed": true,
+          "state": "17 revoked",
+          "seconds": 44.3,
+          "helperGoneAfter": 0.01
+        }
+      ],
+      "unknownFindings": [],
+      "uiExit": {
+        "code": 0,
+        "generation": 1,
+        "status": "normal"
+      },
+      "updateBeforeIdle": {
+        "enabled": true,
+        "checking": false,
+        "attemptedAt": "2026-12-03T21:47:33Z",
+        "checkedAt": "2026-12-03T21:47:33Z",
+        "nextCheckAt": "2026-12-04T21:46:01Z"
+      },
+      "settlingSeconds": 180,
+      "installedBinaries": {
+        "putgd": {
+          "sha256": "bcb760d1f83defb2d987ce2ae6ca85a2951de5ce50c81de9533f4b53123391f3",
+          "build": {
+            "schemaVersion": 1,
+            "version": "26.1203.8079-nightly",
+            "baseVersion": "26.1203.8079",
+            "packageVersion": "26.1203.8079~nightly",
+            "gitCommit": "44769f6ef1c72db6114d85ad44e82b17f04859c6",
+            "gitTree": "afaf4aa96d809b18c4733fa1565cc782a6fe1a46",
+            "commitCount": 8079,
+            "dirty": false,
+            "sourceProvenance": "git"
+          }
+        },
+        "putgd-cli": {
+          "sha256": "213240e812758dfe5a2879fca29372a9b1f06f2df947a7f45cb04f6badc1a58f",
+          "build": {
+            "schemaVersion": 1,
+            "version": "26.1203.8079-nightly",
+            "baseVersion": "26.1203.8079",
+            "packageVersion": "26.1203.8079~nightly",
+            "gitCommit": "44769f6ef1c72db6114d85ad44e82b17f04859c6",
+            "gitTree": "afaf4aa96d809b18c4733fa1565cc782a6fe1a46",
+            "commitCount": 8079,
+            "dirty": false,
+            "sourceProvenance": "git"
+          }
+        },
+        "putgd-ui": {
+          "sha256": "2a1848bae34121765b76942c6f40f1fd9decf7317ab396153d46c01e7d866a89",
+          "build": {
+            "schemaVersion": 1,
+            "version": "26.1203.8079-nightly",
+            "baseVersion": "26.1203.8079",
+            "packageVersion": "26.1203.8079~nightly",
+            "gitCommit": "44769f6ef1c72db6114d85ad44e82b17f04859c6",
+            "gitTree": "afaf4aa96d809b18c4733fa1565cc782a6fe1a46",
+            "commitCount": 8079,
+            "dirty": false,
+            "sourceProvenance": "git"
+          }
+        }
+      },
+      "resident": {
+        "pid": 768082,
+        "startTicks": "278530020"
+      },
+      "sameUsedResidentTwoDisjointWindows": true,
+      "idleWindows": [
+        {
+          "index": 1,
+          "elapsed": 300.9007458980195,
+          "cpuPercent": 0.0033233550053708323,
+          "rssPeak": 13762560,
+          "pssPeak": 9199616,
+          "gates": {
+            "rss": true,
+            "pss": true,
+            "cpu": true,
+            "swap": true,
+            "quiet": true,
+            "noHelpers": true
+          },
+          "hostLoadMaxima": [
+            0.97607421875,
+            0.69384765625,
+            0.5849609375
+          ],
+          "preflight": {
+            "qemuCount": 0,
+            "builders": [],
+            "uptime": "15:50:36 up 32 days,  5:47,  5 users,  load average: 0.21, 0.69, 0.58",
+            "lockSession": "p6-2317-f44",
+            "lockPurpose": "Proton helper 6ad0fbc0 P6: install CI rpm, upload/link/password/revoke, idle windows (#2317)"
+          },
+          "privateCleanPeak": 3612672,
+          "privateDirtyPeak": 5394432,
+          "swapPeak": 0
+        },
+        {
+          "index": 2,
+          "elapsed": 300.8210398629308,
+          "cpuPercent": 0.0,
+          "rssPeak": 13762560,
+          "pssPeak": 9199616,
+          "gates": {
+            "rss": true,
+            "pss": true,
+            "cpu": true,
+            "swap": true,
+            "quiet": true,
+            "noHelpers": true
+          },
+          "hostLoadMaxima": [
+            0.2294921875,
+            0.3896484375,
+            0.4833984375
+          ],
+          "preflight": {
+            "qemuCount": 0,
+            "builders": [],
+            "uptime": "15:55:37 up 32 days,  5:52,  5 users,  load average: 0.07, 0.39, 0.48",
+            "lockSession": "p6-2317-f44",
+            "lockPurpose": "Proton helper 6ad0fbc0 P6: install CI rpm, upload/link/password/revoke, idle windows (#2317)"
+          },
+          "privateCleanPeak": 3612672,
+          "privateDirtyPeak": 5394432,
+          "swapPeak": 0
+        }
+      ],
+      "activeRun": "p8f4",
+      "activeFamilyPeakBytes": {
+        "Rss": 358850560,
+        "Pss": 266858496,
+        "Private_Clean": 74518528,
+        "Private_Dirty": 164216832,
+        "Swap": 0
+      },
+      "activePeakHostLoads": {
+        "Rss": [
+          0.61083984375,
+          0.326171875,
+          0.408203125
+        ],
+        "Pss": [
+          0.64208984375,
+          0.33740234375,
+          0.41162109375
+        ],
+        "Private_Clean": [
+          0.61083984375,
+          0.326171875,
+          0.408203125
+        ],
+        "Private_Dirty": [
+          0.61083984375,
+          0.326171875,
+          0.408203125
+        ],
+        "Swap": [
+          0.126953125,
+          0.22265625,
+          0.376953125
+        ]
+      },
+      "activeHostLoadMax": 1.0908203125,
+      "activeNumbersAreDiagnostic": true,
+      "activePassed": true,
+      "residentLibraries": [
+        "ld-linux-x86-64.so.2",
+        "libEGL.so.1.1.0",
+        "libGLX.so.0.0.0",
+        "libGLdispatch.so.0.0.0",
+        "libLayerShellQtInterface.so.6.7.5",
+        "libOpenGL.so.0.0.0",
+        "libQt6Core.so.6.11.2",
+        "libQt6DBus.so.6.11.2",
+        "libQt6Gui.so.6.11.2",
+        "libQt6Sql.so.6.11.2",
+        "libQt6WaylandClient.so.6.11.2",
+        "libQt6Widgets.so.6.11.2",
+        "libX11.so.6.4.0",
+        "libXau.so.6.0.0",
+        "libXext.so.6.4.0",
+        "libb2.so.1.0.4",
+        "libblkid.so.1.1.0",
+        "libbrotlicommon.so.1.2.0",
+        "libbrotlidec.so.1.2.0",
+        "libbz2.so.1.0.8",
+        "libc.so.6",
+        "libcrypto.so.3.5.9",
+        "libdbus-1.so.3.38.3",
+        "libdouble-conversion.so.3.4.0",
+        "libffi.so.8.2.0",
+        "libfontconfig.so.1.16.0",
+        "libfreetype.so.6.20.6",
+        "libgcc_s-16-20260819.so.1",
+        "libgio-2.0.so.0.8800.4",
+        "libglib-2.0.so.0.8800.4",
+        "libgmodule-2.0.so.0.8800.4",
+        "libgobject-2.0.so.0.8800.4",
+        "libgomp.so.1.0.0",
+        "libgraphite2.so.3.2.1",
+        "libharfbuzz.so.0.61410.0",
+        "libicudata.so.77.1",
+        "libicui18n.so.77.1",
+        "libicuuc.so.77.1",
+        "liblzma.so.5.8.2",
+        "libm.so.6",
+        "libmount.so.1.1.0",
+        "libpcre2-16.so.0.15.0",
+        "libpcre2-8.so.0.15.0",
+        "libpng16.so.16.58.0",
+        "libqsqlite.so",
+        "libqt6keychain.so.0.16.0",
+        "libselinux.so.1",
+        "libsqlite3.so.3.51.2",
+        "libstdc++.so.6.0.36",
+        "libsystemd.so.0.42.0",
+        "libwayland-client.so.0.26.0",
+        "libwayland-cursor.so.0.26.0",
+        "libxcb-damage.so.0.0.0",
+        "libxcb-keysyms.so.1.0.0",
+        "libxcb-randr.so.0.1.0",
+        "libxcb-render.so.0.0.0",
+        "libxcb-xfixes.so.0.0.0",
+        "libxcb-xinput.so.0.1.0",
+        "libxcb.so.1.1.0",
+        "libxkbcommon.so.0.13.1",
+        "libxml2.so.2.12.10",
+        "libz.so.1.3.1.zlib-ng",
+        "libzstd.so.1.5.7"
+      ],
+      "qtPlatformLibrariesByProcess": {
+        "putgd": [],
+        "putgd-cli": [],
+        "putgd-proton-ru": [],
+        "putgd-record": [],
+        "putgd-ui": [
+          "libqwayland.so"
+        ]
+      },
+      "helpersLeft": [],
+      "sampleCadenceSeconds": 0.2,
+      "processScope": "Same-UID putgd-prefixed processes, including CLI and all product helpers; PID/PPID/startTicks/executable, RSS/PSS/private memory, CPU ticks, swap and load retained. Finite sampling is not an exhaustive exec trace.",
+      "environment": {
+        "os": "Fedora Linux 44 Workstation",
+        "desktop": "GNOME 50.6",
+        "compositor": "Mutter 50.6",
+        "qt": "6.11.2",
+        "trayHost": "appindicatorsupport@rgcjonas.gmail.com ACTIVE",
+        "putgdExtension": "putgd@put.gd version 27 ACTIVE"
+      },
+      "installedPackage": {
+        "file": "putgd-26.1203.8079-nightly-fedora44-x86_64.rpm",
+        "sha256": "17f210e6eaacc8320c882a038ea1714810d289482159b33d2dafe93aa58ce94e",
+        "helperSha256": "6ad0fbc08dcf81f374826adeffd028dbde9ef3bd33edbcee584fd756614dad4b",
+        "helperPath": "/usr/libexec/putgd/proton/putgd-proton-runtime",
+        "identity": {
+          "schemaVersion": 1,
+          "runtime": "putgd-proton-runtime",
+          "appVersion": "external-drive-put_gd@0.1.1-alpha",
+          "sdkVersion": "js@0.23.0",
+          "bunVersion": "1.4.5",
+          "protocolVersion": 1
+        },
+        "sourceCatalogSha256": "7bc1aed8a019380f170728ac96b1159676eb2d42a8cb906eac60f99f4cd8f38b"
+      },
+      "automaticUploadLinkItemsShared": 17,
+      "extensionActiveForCapture": true,
+      "regionHelperLifetimes": [
+        {
+          "name": "region-complete",
+          "passed": true,
+          "state": "completed",
+          "seconds": 7.85,
+          "operationId": "671e5dc6-798b-43bf-891b-62c5b33b124a",
+          "helpersObserved": [
+            {
+              "pid": 771127,
+              "startTicks": "278540280"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "region-cancel",
+          "passed": true,
+          "state": "cancelled",
+          "seconds": 1.67,
+          "operationId": "4f6af8b5-96ca-4036-a433-3826746a1fc5",
+          "helpersObserved": [
+            {
+              "pid": 771308,
+              "startTicks": "278541065"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        }
+      ],
+      "retainedNumericArchive": {
+        "host": "f44",
+        "archive": "/home/patrick/archives/proton-p6-6ad0fbc0/f44-numeric.tar.gz",
+        "sha256": "090650510a06078ef0afe174b6542ef2a0e7e0d5295b1beb1fffa5b8fb9621ea",
+        "bytes": 683096,
+        "memberFileCount": 47,
+        "verifiedReadback": true,
+        "excluded": "Private profiles, credentials, login, capability URLs, payloads and raw captures."
+      },
+      "status": "passed"
+    },
+    {
+      "host": "k72",
+      "desktop": "plasmashell",
+      "sessionType": "wayland",
+      "build": {
+        "schemaVersion": 1,
+        "version": "26.1203.8079-nightly",
+        "baseVersion": "26.1203.8079",
+        "packageVersion": "26.1203.8079~nightly",
+        "gitCommit": "44769f6ef1c72db6114d85ad44e82b17f04859c6",
+        "gitTree": "afaf4aa96d809b18c4733fa1565cc782a6fe1a46",
+        "commitCount": 8079,
+        "dirty": false,
+        "sourceProvenance": "git"
+      },
+      "functionalRun": "p8k1",
+      "functionalPassed": 27,
+      "functionalTotal": 27,
+      "cases": [
+        {
+          "name": "account-folder",
+          "passed": true,
+          "state": "completed",
+          "seconds": 7.994425036013126
+        },
+        {
+          "name": "editor-private",
+          "passed": true,
+          "state": "completed",
+          "seconds": 2.6,
+          "operationId": "22295013-d3db-4c5f-8019-3a6f9ed758ce",
+          "helpersObserved": [
+            {
+              "pid": 2378613,
+              "startTicks": "301366195"
+            }
+          ]
+        },
+        {
+          "name": "history.share",
+          "passed": true,
+          "state": "shared",
+          "seconds": 2.6302556986920536
+        },
+        {
+          "name": "history.inspectLink",
+          "passed": true,
+          "state": "shared",
+          "seconds": 2.2075209100730717
+        },
+        {
+          "name": "history.revokeLink",
+          "passed": true,
+          "state": "revoked",
+          "seconds": 2.805606345180422
+        },
+        {
+          "name": "link-password",
+          "passed": true,
+          "state": "completed",
+          "seconds": 3.62,
+          "operationId": "9d3c52ec-19d3-460f-a4a2-6356c5b632d7",
+          "helpersObserved": [
+            {
+              "pid": 2379073,
+              "startTicks": "301367208"
+            }
+          ],
+          "helperGoneAfter": 0.01,
+          "passwordSave": {
+            "state": "completed",
+            "error": "",
+            "savedElsewhere": false,
+            "seconds": 0.29
+          }
+        },
+        {
+          "name": "file-64k",
+          "passed": true,
+          "state": "completed",
+          "seconds": 3.48,
+          "operationId": "7293279a-1ae4-4e5f-bcf0-b8ff7d6bd212",
+          "helpersObserved": [
+            {
+              "pid": 2379324,
+              "startTicks": "301367579"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "file-1m",
+          "passed": true,
+          "state": "completed",
+          "seconds": 5.72,
+          "operationId": "7aa07f31-8764-4854-9c20-31d11b4a17c6",
+          "helpersObserved": [
+            {
+              "pid": 2379465,
+              "startTicks": "301367929"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "file-8m",
+          "passed": true,
+          "state": "completed",
+          "seconds": 13.86,
+          "operationId": "bda0d5a1-f00f-466f-94d9-5200beaad76d",
+          "helpersObserved": [
+            {
+              "pid": 2379648,
+              "startTicks": "301368503"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "batch-3",
+          "passed": true,
+          "state": "completed",
+          "seconds": 9.1,
+          "operationId": "8f3b1937-d002-403b-9a35-d5b10b61c135",
+          "helpersObserved": [
+            {
+              "pid": 2380133,
+              "startTicks": "301369891"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "text-small",
+          "passed": true,
+          "state": "completed",
+          "seconds": 2.99,
+          "operationId": "a28ecaef-dd60-40c2-ba67-5a5efd9cc7d1",
+          "helpersObserved": [
+            {
+              "pid": 2380464,
+              "startTicks": "301370802"
+            }
+          ],
+          "helperGoneAfter": 0.02
+        },
+        {
+          "name": "back-to-back",
+          "passed": true,
+          "state": "completed",
+          "seconds": 6.9,
+          "helperGoneAfter": 0.02
+        },
+        {
+          "name": "desktop-now",
+          "passed": true,
+          "state": "completed",
+          "seconds": 5.26,
+          "operationId": "296200d8-a00b-4516-908c-c05b11feb88e",
+          "helpersObserved": [
+            {
+              "pid": 2380839,
+              "startTicks": "301371794"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "desktop-delay3",
+          "passed": true,
+          "state": "completed",
+          "seconds": 6.9,
+          "operationId": "04a1aa45-c6a0-497c-95de-7150f9cd4a35",
+          "helpersObserved": [
+            {
+              "pid": 2381011,
+              "startTicks": "301372321"
+            }
+          ],
+          "helperGoneAfter": 0.12
+        },
+        {
+          "name": "desktop-delay3-again",
+          "passed": true,
+          "state": "completed",
+          "seconds": 7.06,
+          "operationId": "e7f29240-3203-4aba-9d5c-c526a6904e50",
+          "helpersObserved": [
+            {
+              "pid": 2381282,
+              "startTicks": "301373023"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "monitor-delay3",
+          "passed": true,
+          "state": "completed",
+          "seconds": 8.39,
+          "operationId": "c91d2233-40af-496b-879c-4d7b9deeaf45",
+          "helpersObserved": [
+            {
+              "pid": 2381548,
+              "startTicks": "301373730"
+            },
+            {
+              "pid": 2381654,
+              "startTicks": "301374081"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "region-complete",
+          "passed": true,
+          "state": "completed",
+          "seconds": 7.16,
+          "operationId": "bfeb673a-5ff5-4419-b3c5-716c32d3128b",
+          "helpersObserved": [
+            {
+              "pid": 2381800,
+              "startTicks": "301374569"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "region-cancel",
+          "passed": true,
+          "state": "cancelled",
+          "seconds": 1.64,
+          "operationId": "f6f8f80d-e805-4edf-b3e3-a9cd65f8352b",
+          "helpersObserved": [
+            {
+              "pid": 2382212,
+              "startTicks": "301375286"
+            }
+          ],
+          "helperGoneAfter": 0.26
+        },
+        {
+          "name": "cancel-countdown",
+          "passed": true,
+          "state": "cancelled",
+          "seconds": 1.69,
+          "operationId": "77f59b05-1134-43d3-874d-3ae4ae8883fd",
+          "helpersObserved": [
+            {
+              "pid": 2382299,
+              "startTicks": "301375478"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "after-cancel",
+          "passed": true,
+          "state": "completed",
+          "seconds": 3.36,
+          "operationId": "4f5da250-5b7f-4cf6-afaf-8ebbb98fe6bb",
+          "helpersObserved": [
+            {
+              "pid": 2382376,
+              "startTicks": "301375646"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "history-picture",
+          "passed": true,
+          "state": "completed",
+          "seconds": 5.35,
+          "operationId": "aba1bdf6-9a94-45dd-93f2-7d97039ef880",
+          "helpersObserved": [
+            {
+              "pid": 2382616,
+              "startTicks": "301376288"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "link-answers",
+          "passed": true,
+          "state": "200",
+          "seconds": 0.62
+        },
+        {
+          "name": "revoke-all",
+          "passed": true,
+          "state": "17 revoked",
+          "seconds": 45.6,
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "sequential-desktop-1",
+          "passed": true,
+          "state": "completed",
+          "seconds": 4.47,
+          "operationId": "7cccf9e3-003e-4ccf-b8ec-b676a80de228",
+          "helpersObserved": [
+            {
+              "pid": 2384239,
+              "startTicks": "301381449"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "sequential-desktop-2",
+          "passed": true,
+          "state": "completed",
+          "seconds": 4.49,
+          "operationId": "a60c0054-cb25-40b5-8f15-376165202e27",
+          "helpersObserved": [
+            {
+              "pid": 2384398,
+              "startTicks": "301381897"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "sequential-desktop-3",
+          "passed": true,
+          "state": "completed",
+          "seconds": 5.73,
+          "operationId": "62760996-4b37-4342-b20a-51158068a1aa",
+          "helpersObserved": [
+            {
+              "pid": 2384594,
+              "startTicks": "301382347"
+            }
+          ],
+          "helperGoneAfter": 0.02
+        },
+        {
+          "name": "revoke-additions",
+          "passed": true,
+          "state": "3 revoked",
+          "seconds": 7.53,
+          "helperGoneAfter": 0.01
+        }
+      ],
+      "unknownFindings": [],
+      "uiExit": {
+        "code": 0,
+        "generation": 1,
+        "status": "normal"
+      },
+      "updateBeforeIdle": {
+        "enabled": true,
+        "checking": false,
+        "attemptedAt": "2026-12-03T21:25:23Z",
+        "checkedAt": "2026-12-03T21:25:23Z",
+        "nextCheckAt": "2026-12-04T20:31:10Z"
+      },
+      "settlingSeconds": 180,
+      "installedBinaries": {
+        "putgd": {
+          "sha256": "384ff493790acf8d6231d470fb6d5b8a5777ab38ed1658b4646fe52a7d5b3ec2",
+          "build": {
+            "schemaVersion": 1,
+            "version": "26.1203.8079-nightly",
+            "baseVersion": "26.1203.8079",
+            "packageVersion": "26.1203.8079~nightly",
+            "gitCommit": "44769f6ef1c72db6114d85ad44e82b17f04859c6",
+            "gitTree": "afaf4aa96d809b18c4733fa1565cc782a6fe1a46",
+            "commitCount": 8079,
+            "dirty": false,
+            "sourceProvenance": "git"
+          }
+        },
+        "putgd-cli": {
+          "sha256": "157edea93003e0f22748d2877f25597c7f57e26b2c04dda7d4e9a003cbea62c1",
+          "build": {
+            "schemaVersion": 1,
+            "version": "26.1203.8079-nightly",
+            "baseVersion": "26.1203.8079",
+            "packageVersion": "26.1203.8079~nightly",
+            "gitCommit": "44769f6ef1c72db6114d85ad44e82b17f04859c6",
+            "gitTree": "afaf4aa96d809b18c4733fa1565cc782a6fe1a46",
+            "commitCount": 8079,
+            "dirty": false,
+            "sourceProvenance": "git"
+          }
+        },
+        "putgd-ui": {
+          "sha256": "46b5fbdec0444ded052228c663cd16d37ae9ee86987208e94cceca5fe80ec5f8",
+          "build": {
+            "schemaVersion": 1,
+            "version": "26.1203.8079-nightly",
+            "baseVersion": "26.1203.8079",
+            "packageVersion": "26.1203.8079~nightly",
+            "gitCommit": "44769f6ef1c72db6114d85ad44e82b17f04859c6",
+            "gitTree": "afaf4aa96d809b18c4733fa1565cc782a6fe1a46",
+            "commitCount": 8079,
+            "dirty": false,
+            "sourceProvenance": "git"
+          }
+        }
+      },
+      "resident": {
+        "pid": 2378381,
+        "startTicks": "301364609"
+      },
+      "sameUsedResidentTwoDisjointWindows": true,
+      "idleWindows": [
+        {
+          "index": 1,
+          "elapsed": 300.8926454670727,
+          "cpuPercent": 0.009970333423547554,
+          "rssPeak": 12173312,
+          "pssPeak": 8175616,
+          "gates": {
+            "rss": true,
+            "pss": true,
+            "cpu": true,
+            "swap": true,
+            "quiet": true,
+            "noHelpers": true
+          },
+          "hostLoadMaxima": [
+            0.3837890625,
+            0.49658203125,
+            0.3271484375
+          ],
+          "preflight": {
+            "qemuCount": 0,
+            "builders": [],
+            "uptime": "15:28:26 up 34 days, 21:13, 12 users,  load average: 0.16, 0.50, 0.33",
+            "lockSession": "p6-2317-k72",
+            "lockPurpose": "Proton helper 6ad0fbc0 P6: install CI deb, upload/link/password/revoke, idle windows (#2317)"
+          },
+          "privateCleanPeak": 2535424,
+          "privateDirtyPeak": 4833280,
+          "swapPeak": 0
+        },
+        {
+          "index": 2,
+          "elapsed": 300.7912726448849,
+          "cpuPercent": 0.006649129086804345,
+          "rssPeak": 12173312,
+          "pssPeak": 8176640,
+          "gates": {
+            "rss": true,
+            "pss": true,
+            "cpu": true,
+            "swap": true,
+            "quiet": true,
+            "noHelpers": true
+          },
+          "hostLoadMaxima": [
+            0.56689453125,
+            0.31982421875,
+            0.283203125
+          ],
+          "preflight": {
+            "qemuCount": 0,
+            "builders": [],
+            "uptime": "15:33:27 up 34 days, 21:18, 12 users,  load average: 0.16, 0.28, 0.27",
+            "lockSession": "p6-2317-k72",
+            "lockPurpose": "Proton helper 6ad0fbc0 P6: install CI deb, upload/link/password/revoke, idle windows (#2317)"
+          },
+          "privateCleanPeak": 2535424,
+          "privateDirtyPeak": 4833280,
+          "swapPeak": 0
+        }
+      ],
+      "activeRun": "p8k2",
+      "activeFamilyPeakBytes": {
+        "Rss": 334622720,
+        "Pss": 275791872,
+        "Private_Clean": 84488192,
+        "Private_Dirty": 162725888,
+        "Swap": 0
+      },
+      "activePeakHostLoads": {
+        "Rss": [
+          0.5205078125,
+          0.33447265625,
+          0.287109375
+        ],
+        "Pss": [
+          0.5205078125,
+          0.33447265625,
+          0.287109375
+        ],
+        "Private_Clean": [
+          0.478515625,
+          0.32861328125,
+          0.28515625
+        ],
+        "Private_Dirty": [
+          0.5205078125,
+          0.33447265625,
+          0.287109375
+        ],
+        "Swap": [
+          0.4326171875,
+          0.31103515625,
+          0.279296875
+        ]
+      },
+      "activeHostLoadMax": 1.11865234375,
+      "activeNumbersAreDiagnostic": true,
+      "activePassed": true,
+      "residentLibraries": [
+        "ld-linux-x86-64.so.2",
+        "libEGL.so.1.1.0",
+        "libGLX.so.0.0.0",
+        "libGLdispatch.so.0.0.0",
+        "libLayerShellQtInterface.so.6.6.4",
+        "libOpenGL.so.0.0.0",
+        "libQt6Core.so.6.10.2",
+        "libQt6DBus.so.6.10.2",
+        "libQt6Gui.so.6.10.2",
+        "libQt6Sql.so.6.10.2",
+        "libQt6WaylandClient.so.6.10.2",
+        "libQt6Widgets.so.6.10.2",
+        "libX11.so.6.4.0",
+        "libXau.so.6.0.0",
+        "libXdmcp.so.6.0.0",
+        "libatomic.so.1.2.0",
+        "libb2.so.1.0.4",
+        "libblkid.so.1.1.0",
+        "libbrotlicommon.so.1.2.0",
+        "libbrotlidec.so.1.2.0",
+        "libbz2.so.1.0.4",
+        "libc.so.6",
+        "libdbus-1.so.3.38.3",
+        "libdouble-conversion.so.3.1",
+        "libexpat.so.1.11.2",
+        "libffi.so.8.2.0",
+        "libfontconfig.so.1.16.1",
+        "libfreetype.so.6.20.5",
+        "libgcc_s.so.1",
+        "libgio-2.0.so.0.8800.0",
+        "libglib-2.0.so.0.8800.0",
+        "libgmodule-2.0.so.0.8800.0",
+        "libgobject-2.0.so.0.8800.0",
+        "libgomp.so.1.0.0",
+        "libgraphite2.so.3.2.1",
+        "libharfbuzz.so.0.61232.0",
+        "libicudata.so.78.2",
+        "libicui18n.so.78.2",
+        "libicuuc.so.78.2",
+        "libm.so.6",
+        "libmd4c.so.0.5.2",
+        "libmount.so.1.1.0",
+        "libpcre2-16.so.0.14.0",
+        "libpcre2-8.so.0.14.0",
+        "libpng16.so.16.57.0",
+        "libqsqlite.so",
+        "libqt6keychain.so.0.15.0",
+        "libselinux.so.1",
+        "libsqlite3.so.0.8.6",
+        "libstdc++.so.6.0.35",
+        "libsystemd.so.0.42.0",
+        "libwayland-client.so.0.24.0",
+        "libwayland-cursor.so.0.24.0",
+        "libxcb-damage.so.0.0.0",
+        "libxcb-keysyms.so.1.0.0",
+        "libxcb-randr.so.0.1.0",
+        "libxcb-render.so.0.0.0",
+        "libxcb-xfixes.so.0.0.0",
+        "libxcb-xinput.so.0.1.0",
+        "libxcb.so.1.1.0",
+        "libxkbcommon.so.0.13.1",
+        "libz.so.1.3.1",
+        "libzstd.so.1.5.7"
+      ],
+      "qtPlatformLibrariesByProcess": {
+        "putgd": [],
+        "putgd-cli": [],
+        "putgd-proton-ru": [],
+        "putgd-record": [],
+        "putgd-region": [
+          "libqwayland.so"
+        ],
+        "putgd-ui": [
+          "libqwayland.so"
+        ]
+      },
+      "helpersLeft": [],
+      "sampleCadenceSeconds": 0.2,
+      "processScope": "Same-UID putgd-prefixed processes, including CLI and all product helpers; PID/PPID/startTicks/executable, RSS/PSS/private memory, CPU ticks, swap and load retained. Finite sampling is not an exhaustive exec trace.",
+      "environment": {
+        "os": "Kubuntu 26.04",
+        "desktop": "Plasma 6.6.6",
+        "compositor": "KWin 6.6.6",
+        "qt": "6.10.2"
+      },
+      "installedPackage": {
+        "file": "putgd-26.1203.8079-nightly-ubuntu26.04-x86_64.deb",
+        "sha256": "c834f2be79b4ee6c320bf93751b4801ea5293cd437dfef043842399d45889ee2",
+        "helperSha256": "6ad0fbc08dcf81f374826adeffd028dbde9ef3bd33edbcee584fd756614dad4b",
+        "helperPath": "/usr/libexec/putgd/proton/putgd-proton-runtime",
+        "identity": {
+          "schemaVersion": 1,
+          "runtime": "putgd-proton-runtime",
+          "appVersion": "external-drive-put_gd@0.1.1-alpha",
+          "sdkVersion": "js@0.23.0",
+          "bunVersion": "1.4.5",
+          "protocolVersion": 1
+        },
+        "sourceCatalogSha256": "7bc1aed8a019380f170728ac96b1159676eb2d42a8cb906eac60f99f4cd8f38b"
+      },
+      "automaticUploadLinkItemsShared": 20,
+      "extensionActiveForCapture": null,
+      "regionHelperLifetimes": [
+        {
+          "name": "region-complete",
+          "passed": true,
+          "state": "completed",
+          "seconds": 7.16,
+          "operationId": "bfeb673a-5ff5-4419-b3c5-716c32d3128b",
+          "helpersObserved": [
+            {
+              "pid": 2381800,
+              "startTicks": "301374569"
+            }
+          ],
+          "helperGoneAfter": 0.01
+        },
+        {
+          "name": "region-cancel",
+          "passed": true,
+          "state": "cancelled",
+          "seconds": 1.64,
+          "operationId": "f6f8f80d-e805-4edf-b3e3-a9cd65f8352b",
+          "helpersObserved": [
+            {
+              "pid": 2382212,
+              "startTicks": "301375286"
+            }
+          ],
+          "helperGoneAfter": 0.26
+        }
+      ],
+      "retainedNumericArchive": {
+        "host": "k72",
+        "archive": "/home/patrick/archives/proton-p6-6ad0fbc0/k72-numeric.tar.gz",
+        "sha256": "b6847c0a4337ad56667745b1cff25385c9a00bd3fa9e7e425822c94965d52236",
+        "bytes": 460025,
+        "memberFileCount": 32,
+        "verifiedReadback": true,
+        "excluded": "Private profiles, credentials, login, capability URLs, payloads and raw captures."
+      },
+      "status": "passed"
+    }
+  ],
+  "unknownRecovery": {
+    "liveUnknownObserved": false,
+    "retryWithoutReuploadConditionalCase": "not triggered; no live item ended unknown or changed. No live read-count or recovery claim."
+  },
+  "findings": [
+    {
+      "finding": "On f44 the first attempt (p8f1) failed region-complete and region-cancel with helper_outdated.",
+      "cause": "The RPM upgrade from 26.1202.7925 replaced putgd@put.gd version 25 with version 27, and GNOME Shell keeps running the loaded extension code until the user logs out and in; the resident correctly reported the loaded helper as outdated.",
+      "currentProductFailure": false,
+      "resolution": "systemctl restart gdm (AutomaticLogin), extension version 27 and AppIndicator tray ACTIVE, wall frame verified live; the whole run repeated without reinstalling as p8f3/p8f4 and passed. p8f1 is kept in the f44 numeric archive.",
+      "installCheckGap": "install.py checks that putgd@put.gd is ACTIVE after disable/enable, which is also true for the old loaded version; it does not compare the loaded version with the installed metadata.json."
+    },
+    {
+      "finding": "The m74 History frame shows a Cinnamon 'Action failed: No upload destination is set up' notification.",
+      "cause": "Not from the tested resident: its private-profile log records only 'Upload complete' notifications and no warning notification. Cinnamon keeps earlier lab residents' critical notifications, as the 34dda9fa receipt established for the same host.",
+      "currentProductFailure": false,
+      "labStateArtifact": true
+    },
+    {
+      "finding": "The f44 History frame (p8f3/history.png) is stale: its clock reads 15:46 CST and it shows the region overlay of the functional run, not History at the end.",
+      "cause": "The GNOME wall VNC served an old frame for that request; a later frame at 16:06 CST was live.",
+      "currentProductFailure": false,
+      "acceptanceAssessment": "The UI exit (code 0, normal), helper absence and idle gates come from the resident and /proc, not from the picture."
+    }
+  ],
+  "activeLoadScope": "Active process-family peaks are diagnostic with actual host loads retained (one-minute load peaks 0.56 on m74, 1.09 on f44 and 1.12 on k72 during the active runs). Every accepted idle sample is below one for the one-minute load, with no VM/build process, no swap and no helper.",
+  "differencesFromPreviousReceipt": [
+    "Packages are push-CI artifacts of nightly 44769f6ef (run 47200470504), not a published nightly.",
+    "New link-password case on every desktop: a link password saved in the desktop keychain through setup.storeSharePassword, then a link made with it (#2314).",
+    "f44 needed a GNOME re-login after the upgrade because the put.gd extension version changed (25 to 27).",
+    "After each run putgd was put back at the newest version in the host's own repository (26.1203.8061), as desktop_lock.py now requires; the tested package does not stay installed."
+  ],
+  "installerAudits": {
+    "passed": true,
+    "count": 7,
+    "receipt": "tools/proton/native_relink/evidence/installers-6ad0fbc0.json",
+    "receiptSha256": "71c4c58b3077b5b370cc855ca3df011cddf081b3e48d162f2443aa7bf0e68cdd",
+    "scope": "Three DEBs, two RPMs, Arch package and AppImage integrity/extraction/embedded-runtime/advisory audits at the tested commit. No VM clean-install lifecycle claim."
+  },
+  "notRun": [],
+  "evidenceRecord": {
+    "repository": "patrick-hudson/put.gd-evidence",
+    "record": "2026-12-03-proton-helper-6ad0fbc0",
+    "commit": "879081b4897575e9beb4a5b70617d09b425e3455"
+  }
+}

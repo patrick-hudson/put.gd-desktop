@@ -1,9 +1,10 @@
 #include "DataControlSourceAdapter.h"
 #include <QJsonArray>
 #include <QPointer>
+#include "putgd/strings/platform.h"
 namespace putgd {
 namespace {
-const auto captureUnavailable="Capture is not available on this desktop";
+const auto captureUnavailable=putgd::strings::platform::data_control_source_adapter::capture_is_not_available_on();
 }
 DataControlSourceAdapter::DataControlSourceAdapter(QObject* parent):QObject(parent) {
  connect(&clipboard_,&DataControlClipboard::changed,this,[this]{
@@ -23,7 +24,7 @@ std::optional<quint64> DataControlSourceAdapter::lastCopyRevision()const {
 }
 QJsonObject DataControlSourceAdapter::capabilities()const {
  const QJsonObject capture{{"available",false},{"error",captureUnavailable}};
- return {{"adapter","wayland-data-control"},{"capture",QJsonObject{{"region",capture},{"text",capture},{"window",capture},{"desktop",capture}}},{"clipboard",clipboard_.status()},{"shortcuts",QJsonObject{{"available",false}}}};
+ return {{"adapter","wayland-data-control"},{"capture",QJsonObject{{"region",capture},{"text",capture},{"copyimage",capture},{"window",capture},{"desktop",capture}}},{"clipboard",clipboard_.status()},{"shortcuts",QJsonObject{{"holder","none"},{"available",false}}}};
 }
 Error DataControlSourceAdapter::unavailable()const {
  return {"source_unsupported",clipboard_.status()["error"].toString(),{}};
@@ -33,7 +34,7 @@ SourceAdapter::PreparedAcquisition DataControlSourceAdapter::prepareAcquisition(
  const auto revision=clipboard_.revision();const auto connectedAtInvocation=connected_;
  QPointer<DataControlSourceAdapter> guard(this);
  return [guard,revision,connectedAtInvocation](const ResourceLimits& limits,std::function<void(PayloadResult)> cb){
-  if(!guard){cb({{},{"source_unavailable","Desktop adapter closed",{}}});return;}
+  if(!guard){cb({{},{"source_unavailable",putgd::strings::platform::data_control_source_adapter::desktop_adapter_closed(),{}}});return;}
   // The connection may have finished since the invocation; that isn't a clipboard change.
   const auto current=guard->clipboard_.revision();
   if(!guard->clipboard_.available()){cb({{},guard->unavailable()});return;}

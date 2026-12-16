@@ -1,14 +1,14 @@
 # The interface libraries, down to putgd_ui_application.
 add_library(putgd_ui_control STATIC src/ipc/UiControl.cpp src/ipc/StdioDevice.cpp)
 target_include_directories(putgd_ui_control PUBLIC src)
-target_link_libraries(putgd_ui_control PUBLIC Qt6::Core putgd_build_options)
+target_link_libraries(putgd_ui_control PUBLIC Qt6::Core putgd_build_options putgd_strings)
 add_library(putgd_ui_supervisor STATIC src/app/UiProcessController.cpp)
 target_link_libraries(putgd_ui_supervisor PUBLIC putgd_ui_control putgd_build_identity putgd_log)
 # The session.sock request/reply envelope and deadlines, Core-only, so the
 # resident's own --upload client never brings QtNetwork into the resident.
 add_library(putgd_session_protocol STATIC src/client/SessionProtocol.cpp)
 target_include_directories(putgd_session_protocol PUBLIC src)
-target_link_libraries(putgd_session_protocol PUBLIC Qt6::Core putgd_build_options)
+target_link_libraries(putgd_session_protocol PUBLIC Qt6::Core putgd_build_options putgd_strings)
 add_library(putgd_client STATIC src/client/SessionClient.cpp)
 target_include_directories(putgd_client PUBLIC src)
 target_link_libraries(putgd_client PUBLIC putgd_session_protocol Qt6::Core putgd_build_options)
@@ -20,10 +20,10 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 add_library(putgd_ui_state STATIC src/ui/ViewState.cpp)
 target_include_directories(putgd_ui_state PUBLIC src)
-target_link_libraries(putgd_ui_state PUBLIC Qt6::Core putgd_build_options)
-add_library(putgd_visual STATIC src/ui/Ui.cpp src/ui/RoundedBox.cpp src/ui/IconArt.cpp src/ui/Theme.cpp src/ui/WindowButtons.cpp)
+target_link_libraries(putgd_ui_state PUBLIC Qt6::Core putgd_build_options putgd_strings)
+add_library(putgd_visual STATIC src/ui/Ui.cpp src/ui/Dialog.cpp src/ui/RoundedBox.cpp src/ui/IconArt.cpp src/ui/Theme.cpp src/ui/WindowButtons.cpp)
 target_include_directories(putgd_visual PUBLIC src)
-target_link_libraries(putgd_visual PUBLIC Qt6::Widgets putgd_build_options)
+target_link_libraries(putgd_visual PUBLIC Qt6::Widgets putgd_build_options putgd_strings)
 # Links and folders opened on the host (#326): the desktop portal and the file
 # manager over D-Bus, else a launcher with the host's environment. The resident
 # and putgd-ui share it.
@@ -98,20 +98,20 @@ target_link_libraries(putgd_dialog_attachment PUBLIC Qt6::Core putgd_build_optio
 add_library(putgd_preview_reader STATIC src/ui/PreviewReader.cpp)
 target_include_directories(putgd_preview_reader PUBLIC src)
 target_link_libraries(putgd_preview_reader PUBLIC Qt6::Gui putgd_build_options)
-add_library(putgd_ui STATIC src/ui/MainWindow.cpp src/ui/ErrorLogPage.cpp src/ui/UiWindow.cpp src/ui/WindowActivation.cpp src/ui/UiSession.cpp src/ui/SettingsWindow.cpp src/ui/ActivityStrip.cpp src/ui/CustomUploaderPanel.cpp src/ui/SftpPanel.cpp src/ui/EncryptedLinksPanel.cpp src/ui/DavDestinationPanel.cpp src/ui/SettingsDav.cpp src/ui/ShortcutEditor.cpp
-  src/ui/HistoryWindow.cpp src/ui/HistoryModel.cpp src/ui/QrCodeWindow.cpp)
-target_link_libraries(putgd_ui PUBLIC putgd_core putgd_client putgd_ui_state putgd_visual putgd_fonts putgd_appearance putgd_file_dialog PRIVATE putgd_capture_style_render putgd_s3_wire putgd_host_open putgd_shortcut_keyboard putgd_preview_reader)
+add_library(putgd_ui STATIC src/ui/MainWindow.cpp src/ui/ErrorLogPage.cpp src/ui/UiWindow.cpp src/ui/WindowActivation.cpp src/ui/UiSession.cpp src/ui/SettingsWindow.cpp src/ui/AnnotationPreferences.cpp src/ui/ActivityStrip.cpp src/ui/CustomUploaderPanel.cpp src/ui/SftpPanel.cpp src/ui/GcsPanel.cpp src/ui/GDrivePanel.cpp src/ui/SettingsGDrive.cpp src/ui/DropboxPanel.cpp src/ui/SettingsDropbox.cpp src/ui/UguuPanel.cpp src/ui/CatboxPanel.cpp src/ui/ImgurPanel.cpp src/ui/OtherUploadsCard.cpp src/ui/SettingsImgur.cpp src/ui/EncryptedLinksPanel.cpp src/ui/DavDestinationPanel.cpp src/ui/SettingsDav.cpp src/ui/ShortcutEditor.cpp
+  src/ui/HistoryWindow.cpp src/ui/HistoryModel.cpp src/ui/HistoryDrag.cpp src/ui/QrCodeWindow.cpp src/ui/PageComposer.cpp)
+target_link_libraries(putgd_ui PUBLIC putgd_core putgd_client putgd_ui_state putgd_visual putgd_fonts putgd_appearance putgd_file_dialog putgd_encrypt_page PRIVATE putgd_editor putgd_capture_style_render putgd_s3_wire putgd_host_open putgd_shortcut_keyboard putgd_preview_reader)
 # Editing model and canvas for the on-demand editor helper; no storage or IPC.
 # #1941: Quick redact's matcher (Qt Core and Gui, no widgets), so the resident can withhold a decoded code
 # that holds a secret from text.inspect; #2134: and the false-alarm report builder the editor helper runs on its
 # matches, kept here for the same reason (no widgets, unit-testable alone).
 add_library(putgd_quick_redact STATIC src/editor/QuickRedact.cpp src/editor/FalseAlarmReport.cpp)
 target_include_directories(putgd_quick_redact PUBLIC src)
-target_link_libraries(putgd_quick_redact PUBLIC Qt6::Gui putgd_build_options)
+target_link_libraries(putgd_quick_redact PUBLIC Qt6::Gui putgd_build_options putgd_strings)
 add_library(putgd_editor STATIC src/editor/EditDocument.cpp src/editor/EditorCommands.cpp src/editor/EditorCanvas.cpp src/editor/HighlightFilter.cpp src/editor/TextLayer.cpp)
 target_include_directories(putgd_editor PUBLIC src)
 target_link_libraries(putgd_editor PUBLIC Qt6::Widgets putgd_build_options putgd_visual putgd_capture_style_render putgd_quick_redact)
-add_library(putgd_editor_window STATIC src/ui/EditorWindow.cpp src/ui/EditorText.cpp src/ui/AccountName.cpp src/ui/QuickRedactRunner.cpp src/ui/SensitivePrompt.cpp)
+add_library(putgd_editor_window STATIC src/ui/EditorWindow.cpp src/ui/EditorText.cpp src/ui/AccountName.cpp src/ui/QuickRedactRunner.cpp src/ui/SensitivePrompt.cpp src/ui/TooLargePrompt.cpp)
 target_link_libraries(putgd_editor_window PUBLIC putgd_editor putgd_ui putgd_visual PRIVATE putgd_host_open)
 add_library(putgd_ui_application STATIC src/ui/UiApplicationController.cpp)
 target_link_libraries(putgd_ui_application PUBLIC putgd_ui putgd_about putgd_ui_control)

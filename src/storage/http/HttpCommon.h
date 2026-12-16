@@ -36,10 +36,19 @@ inline QString dataSecretKey() { return QStringLiteral("data"); }
 QStringList secretKeys(const QJsonObject& settings);
 // A short name for a stored value, as Settings and messages show it ("header Authorization").
 QString secretLabel(const QString& key);
+// What a stored value is, so a message about it can be one whole sentence per kind: a
+// header, parameter or argument row's value, an Other secret value, or the request body.
+enum class SecretKind { Header, Parameter, Argument, Other, Body };
+SecretKind secretKind(const QString& key);
+// The stored value's own name: the row name after its list, empty for the request body.
+QString secretName(const QString& key);
 // What a file is to an uploader: image, text or file (anything else, recordings included).
 QString artifactKind(const QString& mime, const QString& category);
 // Whether this uploader takes that kind: "file" takes everything.
 bool acceptsKind(const QJsonObject& settings, const QString& kind);
+// The file extensions an uploader that takes Images only is said to take (ProviderCapabilities::acceptedTypes):
+// the image formats put.gd itself makes or a file manager commonly holds. The worker still checks each file's kind.
+QStringList imageTypes();
 bool loopbackHost(const QString& host);
 // HTTPS, or HTTP to a literal loopback host, or any HTTP when the destination allows it.
 bool transportAllowed(const QUrl&, bool allowInsecureHttp);
@@ -121,6 +130,7 @@ struct SxcuImport {
     QJsonObject settings;
     QMap<QString, QString> secrets;
     QStringList notes;               // what was adapted or left out, for the user
+    qsizetype plainHttpNote = -1;    // the index in notes of plainHttpNote(), or -1: code finds that note by this
     // The texts the import recognised as credentials, for checks on what a caller saves
     // later (an ID, a label). Never shown, saved or logged.
     QStringList recognised;

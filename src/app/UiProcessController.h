@@ -3,6 +3,7 @@
 #include "core/Log.h"
 #include <QHash>
 #include <QProcess>
+#include <QSet>
 #include <QTimer>
 #include <functional>
 namespace putgd {
@@ -23,6 +24,8 @@ public:
  // Forwards one command to an open view; the helper validates and answers it.
  using CommandReply=std::function<void(Error,QJsonObject)>;
  void command(const QString& name,const QJsonObject& params,CommandReply reply);
+ // Tests: the command deadline (10 s).
+ void setCommandDeadlineForTesting(int ms){commandDeadline_.setInterval(ms);}
  void invalidate();
  void shutdown(std::function<void()> finished={});
  QJsonObject status()const;
@@ -55,6 +58,9 @@ private:
  QHash<QString,QString> pendingTokens_;
  QHash<QString,Activation> activations_;
  QHash<QString,CommandReply> commands_;QTimer commandDeadline_;
+ // Commands the deadline already answered (ui_command_timeout): a result the window sends for one later is dropped,
+ // not taken as a protocol error that stops the window (a Share waiting on page.share, say).
+ QSet<QString> expiredCommands_;
  QJsonObject state_,lastExit_;
  HelperOutput output_{"putgd-ui",logUi()};
  qsizetype stateBytes_=0;

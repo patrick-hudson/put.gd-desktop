@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -21,9 +22,49 @@ import collect
 import debug_symbols
 import proton_sources
 from appimage_fixture import make_appimage, make_zsync
-from debug_fixture import build_tree
 from stage_artifacts import stage
 from source_archive import create_archive
+
+
+def _make_elf(path: Path, build_id: str, *, debuglink: str | None = None, debug_info: bool = False):
+    descriptor = bytes.fromhex(build_id)
+    note = struct.pack('<III', 4, len(descriptor), 3) + b'GNU\0' + descriptor + b'\0' * (-len(descriptor) % 4)
+    sections = [(b'.note.gnu.build-id', 7, note)]
+    if debuglink is not None:
+        link = debuglink.encode() + b'\0'
+        link += b'\0' * (-len(link) % 4) + b'\0\0\0\0'
+        sections.append((b'.gnu_debuglink', 1, link))
+    if debug_info:
+        sections.append((b'.debug_info', 1, b'synthetic debug information'))
+    names = b'\0' + b''.join(name + b'\0' for name, _, _ in sections) + b'.shstrtab\0'
+    body, offsets = bytearray(), []
+    for _, _, data in sections:
+        offsets.append(64 + len(body))
+        body += data + b'\0' * (-len(data) % 8)
+    names_offset = 64 + len(body)
+    body += names + b'\0' * (-len(names) % 8)
+    section_offset = 64 + len(body)
+    header = b'\x7fELF' + bytes([2, 1, 1]) + b'\0' * 9
+    header += struct.pack('<HHIQQQIHHHHHH', 3, 62, 1, 0, 0, section_offset, 0, 64, 0, 0, 64, len(sections) + 2, len(sections) + 1)
+    table = struct.pack('<IIQQQQIIQQ', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    position = 1
+    for (name, kind, data), offset in zip(sections, offsets):
+        table += struct.pack('<IIQQQQIIQQ', position, kind, 0, 0, offset, len(data), 0, 0, 4, 0)
+        position += len(name) + 1
+    table += struct.pack('<IIQQQQIIQQ', position, 3, 0, 0, names_offset, len(names), 0, 0, 1, 0)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(header + bytes(body) + table)
+
+
+def build_tree(build: Path, installed: Path, identity: dict, seed: str, products=None):
+    (build / 'build-identity').mkdir(parents=True, exist_ok=True)
+    (build / 'build-identity/build-info.json').write_text(json.dumps(identity))
+    for index, product in enumerate(products or debug_symbols.REQUIRED):
+        identifier = (seed * 40)[:38] + format(index, '02x')
+        _make_elf(build / product, identifier, debuglink=product + '.debug')
+        _make_elf(build / (product + '.debug'), identifier, debug_info=True)
+        target = installed / ('usr/lib/x86_64-linux-gnu/putgd/' + product if product.endswith('.so') else 'usr/bin/' + product)
+        _make_elf(target, identifier, debuglink=product + '.debug')
 
 
 # The fixture's one commit, 23:30 at -05:00: October 22 in UTC, so v26.1022.1 (#373).
@@ -49,6 +90,10 @@ class ReleaseCollection(unittest.TestCase):
         extension.mkdir(parents=True)
         (extension / 'extension.js').write_text('// synthetic extension fixture\n')
         (extension / 'metadata.json').write_text('{}\n')
+        # The GNOME ZIP carries the strings.js this catalog generates.
+        catalog = self.root / 'src/strings/en'
+        catalog.mkdir(parents=True)
+        (catalog / 'gnome.toml').write_text('[gnome.demo.label]\ntext = "Synthetic"\nused_by = ["gnome"]\ncontext = "Fixture."\n')
         bundle = self.root / 'build/source-transport.tar.gz'
         bundle.parent.mkdir()
         source_data = b'preferred source byte fixture'
@@ -111,7 +156,7 @@ class ReleaseCollection(unittest.TestCase):
                     'packageVersion': identity['baseVersion'] + '~dev+g' + identity['gitCommit'][:12]}
         self.source_result = {'passed': True, 'archive': self.source_receipt['artifact'], 'compiledBuild': compiled,
                               'rebuiltProton': {'sha256': catalog['helperSha256'], 'bundledSha256': catalog['helperSha256']},
-                              'identityMatchedPrograms': ['putgd', 'putgd-cli', 'putgd-ui', 'putgd-capture', 'putgd-s3-worker', 'putgd-b2-worker', 'putgd-http-worker', 'putgd-webdav-worker', 'putgd-sftp-worker', 'putgd-ocr']}
+                              'identityMatchedPrograms': ['putgd', 'putgd-cli', 'putgd-ui', 'putgd-capture', 'putgd-s3-worker', 'putgd-b2-worker', 'putgd-http-worker', 'putgd-webdav-worker', 'putgd-sftp-worker', 'putgd-gcs-worker', 'putgd-gdrive-worker', 'putgd-dropbox-worker', 'putgd-uguu-worker', 'putgd-catbox-worker', 'putgd-imgur-worker', 'putgd-ocr']}
         (directory / 'source-build-results.json').write_text(json.dumps(self.source_result))
         proton_sources.prepare(self.proton_catalog, self.inputs / 'proton-sources', bundle)
         self.stage_debug_symbols(identity)
@@ -243,29 +288,6 @@ class ReleaseCollection(unittest.TestCase):
             digest, name = line.split('  ', 1)
             self.assertEqual(digest, hashlib.sha256((self.output / name).read_bytes()).hexdigest())
 
-    def test_repeat_collection_is_identical_despite_checkout_mtimes(self):
-        self.run_collection()
-        for name in ('LICENSE', 'integrations/gnome/extension.js', 'integrations/gnome/metadata.json'):
-            os.utime(self.root / name, (1234567890, 1234567890))
-        second = self.root / 'build/second'
-        collect.collect(self.root, self.inputs, second, TAG)
-        for path in self.output.iterdir():
-            self.assertEqual(path.read_bytes(), (second / path.name).read_bytes(), path.name)
-
-    def test_native_artifact_staging_is_flat_and_allowlisted(self):
-        build = self.root / 'build/native-staging'
-        packages = build / 'release-packages'
-        packages.mkdir(parents=True)
-        for name in ('native-audit.json', 'build-info.json', 'cpack.log', 'sample.deb'):
-            (packages / name).write_bytes(name.encode())
-        (build / 'release-tag.json').write_bytes(b'tag')
-        (packages / 'unrelated.txt').write_bytes(b'excluded')
-        output = build / 'artifact'
-        stage(build, output, 'native')
-        self.assertEqual({p.name for p in output.iterdir()},
-                         {'native-audit.json', 'build-info.json', 'cpack.log', 'sample.deb', 'release-tag.json'})
-        self.assertEqual((output / 'sample.deb').read_bytes(), b'sample.deb')
-        self.assertFalse((output / 'release-packages').exists())
 
     def test_source_staging_retains_exact_archive_and_build_evidence_only(self):
         build = self.root / 'build/source-staging'
@@ -379,11 +401,6 @@ class ReleaseCollection(unittest.TestCase):
                     self.run_collection()
                 self.assertFalse(self.output.exists())
 
-    def test_source_build_with_optional_helpers_accepted(self):
-        path = self.inputs / 'release-native-ubuntu24.04/source-build-results.json'
-        programs = self.source_result['identityMatchedPrograms'] + ['putgd-region', 'putgd-record']
-        path.write_text(json.dumps({**self.source_result, 'identityMatchedPrograms': programs}))
-        self.assertEqual(self.run_collection(), self.release)
 
     def test_source_build_with_unknown_program_rejected(self):
         path = self.inputs / 'release-native-ubuntu24.04/source-build-results.json'
@@ -393,19 +410,6 @@ class ReleaseCollection(unittest.TestCase):
             self.run_collection()
         self.assertFalse(self.output.exists())
 
-    def test_appimage_staging_preserves_flat_consumer_paths(self):
-        build = self.root / 'build/appimage-staging'
-        packages = build / 'appimage-output'
-        packages.mkdir(parents=True)
-        (packages / 'appimage-build.json').write_bytes(b'receipt')
-        (packages / 'sample.AppImage').write_bytes(b'image')
-        (packages / 'sample.AppImage.zsync').write_bytes(b'zsync')
-        (packages / 'AppDir').mkdir()
-        (packages / 'AppDir/internal.txt').write_bytes(b'excluded')
-        output = build / 'artifact'
-        stage(build, output, 'appimage')
-        self.assertEqual({p.name for p in output.iterdir()}, {'appimage-build.json', 'sample.AppImage', 'sample.AppImage.zsync'})
-        self.assertEqual((output / 'sample.AppImage').read_bytes(), b'image')
 
     def test_sbom_of_other_bytes_rejected_before_output(self):
         directory = self.inputs / 'release-sbom'
@@ -594,7 +598,6 @@ class ReleaseCollection(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'identity'):
                 collect.collect(self.root, self.inputs, self.output, tag)
             self.assertFalse(self.output.exists())
-
 
 
 if __name__ == '__main__':

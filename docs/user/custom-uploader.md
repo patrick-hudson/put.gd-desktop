@@ -115,7 +115,7 @@ or `Data`. put.gd treats every such value it keeps as a secret:
   link with a user name is refused, and its host is checked only for pointing at this
   computer.
 - The ID and label check for a new destination runs in put.gd's resident process, which
-  `putgd-cli` and the MCP helper also use. Importing in Settings into an existing
+  `putgd-cli` and the MCP helper also use. Importing in Destinations into an existing
   destination uses the file's name, already checked, only when it replaces the default
   label "Custom uploader".
 - A credential that is exactly a fallback put.gd generates (`imported-uploader-2`,
@@ -124,7 +124,7 @@ or `Data`. put.gd treats every such value it keeps as a secret:
   `putgd/http/backup`) is not caught: that reference is written to the configuration and
   can appear in the error when another destination already uses it.
 
-The values are held in the Settings window until **Store credentials** puts them in
+The values are held in the Settings window until **Save to keychain** or **Use for this session** puts them in
 the system keychain or, for this session only, in memory, exactly as S3 keys are. They
 are never written to `config.json`, the Settings draft, the window's state checkpoint,
 logs, History or a diagnostics package. A diagnostics package shows which rows a
@@ -362,8 +362,13 @@ Confirming it journals the intent, then sends one GET of the recorded deletion U
 - A lost reply leaves the deletion unknown; **Retry** asks the server again and finds
   the file gone. A redirect that put.gd does not follow is unknown too, since the server
   received the request. The one exception is the confirmation form's reply: when that
-  POST answers with a redirect, the link served the whole file just before, and the same
-  address answers a whole 404 or 410 just after, the file is removed. XBackBone answers
+  POST answers with a whole 301, 302, 303, 307 or 308 that has a `Location`, the link
+  answered a whole 200 just before, and the link's check just after ends at the same final
+  address with a whole 404 or 410, the file is removed. That 200 isn't compared with the file:
+  XBackBone's link is a page about the file, not the file. What shows the deletion is the same
+  final address going from 200 to 404 or 410 across put.gd's request. When the two checks end
+  at different final addresses, for example because the link redirected to a login page once,
+  they can't confirm removal through this exception. XBackBone answers
   its confirmation form with a redirect both when it deletes the file and when it refuses
   to, and only the link tells the two apart (#2100). A deletion URL that names a stored value follows no redirect
   to another host, since the server could have written the value into the address it

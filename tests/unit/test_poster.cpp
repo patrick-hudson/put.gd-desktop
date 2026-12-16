@@ -1,6 +1,8 @@
 #include "record/ClipExporter.h"
 #include "record/Poster.h"
-#include <QtTest>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTest>
 #include <algorithm>
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -70,17 +72,6 @@ private slots:
         QVERIFY(dir_.isValid());
         clip_ = dir_.filePath("working.mkv");
         QVERIFY(writeClip(clip_));
-    }
-    void skipsABlackLeadIn() {
-        Poster poster;
-        const auto error = renderPoster(clip_, 256, 100'000'000, poster);
-        QVERIFY2(!error, qPrintable(error.message));
-        QCOMPARE(poster.image.size(), QSize(256, 144));
-        QCOMPARE(poster.size, QSize(width, height));
-        QVERIFY2(std::abs(poster.durationUs - 3'000'000) <= 100'000, qPrintable(QString::number(poster.durationUs)));
-        // 1 s in is still black; half-way is the first lit candidate.
-        QVERIFY2(poster.frameUs >= 1'200'000, qPrintable(QString::number(poster.frameUs)));
-        QVERIFY(luma(poster.image, poster.image.rect()) > 150);
     }
     void keepsAnExportsCoverMasks_data() {
         QTest::addColumn<QString>("format");

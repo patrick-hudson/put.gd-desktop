@@ -1,0 +1,145 @@
+# encrypt: Encrypted links: src/encrypt.
+# Every id here starts with encrypt. The entry format is in tools/strings/generate.py.
+
+[encrypt.encrypt_crypto.couldnt_read_the_file]
+text = "couldn't read the file"
+context = "Message text from src/encrypt/EncryptCrypto.cpp."
+
+[encrypt.encrypt_crypto.couldnt_write_the_encrypted_file]
+text = "couldn't write the encrypted file"
+context = "Message text from src/encrypt/EncryptCrypto.cpp."
+
+[encrypt.encrypt_crypto.couldnt_write_the_opened_file]
+text = "Couldn't write the opened file."
+context = "Message text from src/encrypt/EncryptCrypto.cpp."
+
+[encrypt.encrypt_crypto.encrypted_link_needs_a_newer]
+text = "This encrypted link needs a newer put.gd."
+context = "Message text from src/encrypt/EncryptCrypto.cpp."
+
+[encrypt.encrypt_crypto.encryption_failed]
+text = "encryption failed"
+context = "Message text from src/encrypt/EncryptCrypto.cpp."
+
+[encrypt.encrypt_crypto.key_derivation_failed]
+text = "key derivation failed"
+context = "Message text from src/encrypt/EncryptCrypto.cpp."
+
+[encrypt.encrypt_crypto.link_is_incomplete_damaged]
+text = "This link is incomplete or damaged."
+context = "Message text from src/encrypt/EncryptCrypto.cpp."
+
+[encrypt.encrypt_crypto.link_needs_its_passphrase]
+text = "This link needs its passphrase."
+context = "Message text from src/encrypt/EncryptCrypto.cpp."
+
+[encrypt.encrypt_crypto.that_passphrase_doesnt_open_link]
+text = "That passphrase doesn't open this link."
+context = "Message text from src/encrypt/EncryptCrypto.cpp."
+
+[encrypt.encrypt_crypto.the_file_is_too_large]
+text = "the file is too large"
+context = "Message text from src/encrypt/EncryptCrypto.cpp."
+
+[encrypt.encrypt_crypto.the_file_name_is_too]
+text = "the file name is too long"
+context = "Message text from src/encrypt/EncryptCrypto.cpp."
+
+[encrypt.encrypt_crypto.the_key_is_invalid]
+text = "the key is invalid"
+context = "Message text from src/encrypt/EncryptCrypto.cpp."
+
+[encrypt.encrypt_crypto.the_passphrase_must_be_one]
+text = "the passphrase must be one line of at most 1024 bytes"
+context = "Message text from src/encrypt/EncryptCrypto.cpp."
+
+[encrypt.encrypt_job_main.builds_encrypted_link_viewer_doesnt]
+text = "This build's encrypted-link viewer doesn't match its pinned hash."
+context = "Message text from src/encrypt/EncryptJobMain.cpp."
+
+[encrypt.encrypt_job_main.couldnt_make_a_key]
+text = "Couldn't make a key."
+context = "Message text from src/encrypt/EncryptJobMain.cpp."
+
+[encrypt.encrypt_job_main.couldnt_open_the_file_the]
+text = "Couldn't open the file for the page's bundle."
+context = "Message text from src/encrypt/EncryptJobMain.cpp."
+
+[encrypt.encrypt_job_main.couldnt_open_the_file_the_2]
+text = "Couldn't open the file for the page."
+context = "Message text from src/encrypt/EncryptJobMain.cpp."
+
+[encrypt.encrypt_job_main.couldnt_open_the_file_the_3]
+text = "Couldn't open the file for the encrypted page."
+context = "Message text from src/encrypt/EncryptJobMain.cpp."
+
+[encrypt.encrypt_job_main.couldnt_open_the_file_the_4]
+text = "Couldn't open the file for the encrypted data file."
+context = "Message text from src/encrypt/EncryptJobMain.cpp."
+
+[encrypt.encrypt_job_main.couldnt_read_the_file_to]
+text = "Couldn't read the file to encrypt."
+context = "Message text from src/encrypt/EncryptJobMain.cpp."
+
+[encrypt.encrypt_job_main.couldnt_read_the_pages_items]
+text = "Couldn't read the page's items."
+context = "Message text from src/encrypt/EncryptJobMain.cpp."
+
+[encrypt.encrypt_job_main.couldnt_write_the_encrypted_data]
+text = "Couldn't write the encrypted data file."
+context = "Message text from src/encrypt/EncryptJobMain.cpp."
+
+[encrypt.encrypt_job_main.couldnt_write_the_encrypted_page]
+text = "Couldn't write the encrypted page."
+context = "Message text from src/encrypt/EncryptJobMain.cpp."
+
+[encrypt.encrypt_job_main.couldnt_write_the_page]
+text = "Couldn't write the page."
+context = "Message text from src/encrypt/EncryptJobMain.cpp."
+
+[encrypt.encrypt_job_main.couldnt_write_the_pages_bundle]
+text = "Couldn't write the page's bundle."
+context = "Message text from src/encrypt/EncryptJobMain.cpp."
+
+[encrypt.encrypt_job_main.item_index_name_changed_after]
+text = "Item %{index} (%{name}) changed after you selected Share, so the upload didn't start."
+params = {index = "int", name = "string"}
+context = "Message text from src/encrypt/EncryptJobMain.cpp."
+
+[encrypt.encrypt_job_main.page_holds_more_than_64]
+text = "This page holds more than 64 MB."
+context = "Message text from src/encrypt/EncryptJobMain.cpp."
+
+[encrypt.encrypt_job_main.the_encryption_request_is_invalid]
+text = "The encryption request is invalid."
+context = "Message text from src/encrypt/EncryptJobMain.cpp."
+
+[encrypt.encrypt_job_main.the_encryption_request_is_too]
+text = "The encryption request is too large."
+context = "Message text from src/encrypt/EncryptJobMain.cpp."
+
+[encrypt.encrypt_page.page_isnt_put_gds_encrypted]
+text = "This page isn't put.gd's encrypted-link viewer, or it was changed."
+context = "Message text from src/encrypt/EncryptPage.cpp."
+
+[encrypt.page_bundle.album_is_damaged]
+text = "This album is damaged."
+context = "Message text from src/encrypt/PageBundle.cpp."
+
+[encrypt.page_bundle.put_gd_album]
+text = "put.gd album"
+context = "Message text from src/encrypt/PageBundle.cpp."
+
+[encrypt.encrypt_crypto.failed]
+text = "Couldn't encrypt the file: %{reason}."
+params = {reason = "string"}
+context = "Encryption failure: reason is a lower-case clause from encrypt.encrypt_crypto (\"the key is invalid\")."
+
+[encrypt.encrypt_job_main.page_request_invalid]
+text = "The page request is invalid: %{rule}."
+params = {rule = "code"}
+context = "Album encryption failure: rule names the album manifest rule the request broke."
+
+[encrypt.encrypt_crypto.no_random_bytes]
+text = "no random bytes"
+context = "Why encryption failed, as a clause inside encrypt.encrypt_crypto.failed: the system gave no random bytes for the key."

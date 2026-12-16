@@ -5,14 +5,14 @@ Verify both part hashes, concatenate in numeric order, verify the combined hash,
 then extract and verify every packet against the catalog. The updated transport
 has its own permanent release URLs; earlier published packets remain available.
 
-The current helper-rebuild packet supplies the patched SDK/account and approved
-GPL crypto 2.2.0 source graph plus locked dependencies. Its build-only Bun npm
-packages are still 1.4.4: the helper is compiled with the official Bun 1.4.5
-executable below, never with those packages, and the overlay's lockfiles name 1.4.5.
+The current helper-rebuild packet supplies the patched SDK 0.25.0/account and
+approved GPL crypto 2.2.0 source graph plus matching locked dependencies (including
+ky 2.2.0 and Bun 1.4.5 npm metadata). Compile the helper with the official Bun 1.4.5
+executable below.
 The application source archive supplies the applicationSourceOverlay files listed
 in SOURCES.json. Verify their hashes before copying them over build-source/.
 The overlay includes package.json and package-lock.json; use the matching packet's
-dependencies. The older Bun 1.4.2 dependency tree is not the current rebuild input.
+dependencies. Earlier SDK 0.23.0 and Bun 1.4.2/1.4.4 dependency trees are not current rebuild inputs.
 
 Obtain the official Linux x64 Bun 1.4.5 release archive identified in
 tools/proton/runtime-lock.json. Verify its SHA-256, extract the executable and

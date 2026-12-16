@@ -1,6 +1,7 @@
 #include "SanitizedPng.h"
 #include <QSet>
 #include <array>
+#include "putgd/strings/core.h"
 namespace putgd {
 namespace {
 const std::array<quint32,256>& crcTable(){
@@ -13,7 +14,7 @@ quint32 crc(const char* data,qsizetype size){
  return c^0xffffffffU;
 }
 quint32 be32(const char* p){return (quint32(quint8(p[0]))<<24)|(quint32(quint8(p[1]))<<16)|(quint32(quint8(p[2]))<<8)|quint32(quint8(p[3]));}
-Error rejected(){return {"edit_output_invalid","The editor returned an image that is not a sanitized PNG",{}};}
+Error rejected(){return {"edit_output_invalid",putgd::strings::core::sanitized_png::the_editor_returned_an_image(),{}};}
 }
 Error inspectSanitizedPng(const QByteArray& png,QSize* size){
  static const QByteArray signature=QByteArray::fromHex("89504e470d0a1a0a");

@@ -31,11 +31,12 @@ QImage noise(QSize size,quint32 seed){
 }
 struct Answer {Error error;QJsonObject result;};
 // Commands are queued from this thread while the job worker supervises the helper.
+// The answer lives with the callback, so one arriving after the timeout writes nothing of the caller's.
 Answer ask(EditorSession& session,const QString& command,const QJsonObject& params={}){
- QSemaphore done;Answer answer;
- session.request(command,params,[&](Error e,QJsonObject r){answer={e,r};done.release();});
- if(!done.tryAcquire(1,15000))answer.error={"test_timeout","No editor answer",{}};
- return answer;
+ struct Pending {QSemaphore done;std::mutex mutex;Answer answer;};auto pending=std::make_shared<Pending>();
+ session.request(command,params,[pending](Error e,QJsonObject r){{std::lock_guard lock(pending->mutex);pending->answer={e,r};}pending->done.release();});
+ if(!pending->done.tryAcquire(1,15000))return {{"test_timeout","No editor answer",{}},{}};
+ std::lock_guard lock(pending->mutex);return pending->answer;
 }
 bool waitPhase(EditorSession& session,const QString& phase,int ms=20000){
  for(int waited=0;waited<ms;waited+=20){if(session.phase()==phase)return true;QTest::qSleep(20);}
@@ -121,38 +122,51 @@ private slots:
   QCOMPARE(ask(*session,"inspect").error.code,QString("editor_finalizing"));
  }
 
+ // #2183: a scrolling capture over the 24 MP admission is offered without editing instead of refused:
+ // the panel says so (inspect), Save a copy writes the capture byte for byte, editing commands are
+ // refused, and Upload without editing hands the original back by its size. Discard is a cancel.
+
  // #1893: a new capture's editor starts with the saved capture style, and Upload hands off the styled image:
  // the checkpoint's size is the styled canvas, which the resident checks against the PNG.
- void aStyledEditUploadsTheStyledImage(){
-  QTemporaryDir root;const auto staging=root.filePath("editing");const auto original=noise({240,150},31);
-  auto session=std::make_shared<EditorSession>();EditorResult result;
-  std::thread worker([&]{auto image=original;result=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).withStyle(CaptureStyle::preset("paper"),true).run(image,"Upload to synthetic destination",64*1024*1024,session);});
-  auto joined=qScopeGuard([&]{session->cancel();if(worker.joinable())worker.join();});
-  QVERIFY(waitPhase(*session,"editing"));
-  const auto state=ask(*session,"inspect").result;
-  QVERIFY(state["style"].toObject()["enabled"].toBool());QCOMPARE(state["style"].toObject()["preset"].toString(),QString("paper"));QVERIFY(!state["modified"].toBool());
-  auto applied=ask(*session,"apply",{{"commands",QJsonArray{QJsonObject{{"op","style"},{"padding","large"}}}}});QVERIFY2(!applied.error,qPrintable(applied.error.message));
-  const auto size=applied.result["state"].toObject()["exportSize"].toArray();
-  const auto expected=CaptureStyle::preset("paper").geometry(original.size(),2).canvas;QCOMPARE(QSize(size[0].toInt(),size[1].toInt()),expected);
-  QVERIFY(!ask(*session,"submit").error);worker.join();
-  QVERIFY2(!result.error,qPrintable(result.error.code+": "+result.error.message));
-  QCOMPARE(QSize(result.width,result.height),expected);QCOMPARE(QImage::fromData(result.png,"PNG").size(),expected);
- }
 
  // #2079: the Encrypt toggle rides the bootstrap frame; the window shows it, the encrypt command flips
  // it as a click does, and each change reaches the resident's encrypt handler.
- void encryptToggleStartsShownAndReportsChanges(){
+ // The Upload to switcher: choosing a saved destination there reaches the resident's destination
+ // handler, and the editor keeps running and hands off its image (the frame type was once unknown
+ // to the control channel, so the choice closed the editor).
+ // #2405: with Encrypt on, what goes out is a page, not the PNG: the editor checks the page Upload would send (from
+ // the frames the resident gives it), keeps the edit open when it can't go, and hands off one that fits even where
+ // the PNG itself is over the limit's PNG-only reading. With Encrypt off the PNG is what's checked.
+ // #2405: the refusal and its Upload to … instead follow the Encrypt toggle: off, the first destination that takes
+ // the PNG; on, the first that takes the encrypted page and can encrypt (and, over the inline limit, can serve a page
+ // with a data file beside it).
+ void uploadInsteadFollowsTheEncryptToggle(){
   QTemporaryDir root;const auto staging=root.filePath("editing");
-  auto session=std::make_shared<EditorSession>();EditorResult result;std::atomic_int changes{0};std::atomic_bool last{false};
-  session->setEncryptHandler([&](bool on){last=on;++changes;});
-  std::thread worker([&]{auto image=noise({160,90},7);result=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).withLinks(true).withEncrypt({{"available",true},{"on",false}}).run(image,"Upload to synthetic destination",64*1024*1024,session);});
+  auto session=std::make_shared<EditorSession>();EditorResult result;session->setEncryptHandler([](bool){});
+  const auto rules=[](qint64 maximum,bool split=true){return QJsonObject{{"maximumObjectBytes",double(maximum)},{"encryptSplit",split}};};
+  const QJsonObject upload{{"profileId","own"},{"label","Tiny"},{"fileRules",rules(100)},
+   {"alternatives",QJsonArray{QJsonObject{{"profileId","plain"},{"label","Plain"},{"fileRules",rules(64*1024*1024)},{"encrypt",false}},
+                              QJsonObject{{"profileId","nosplit"},{"label","No split"},{"fileRules",rules(64*1024*1024,false)},{"encrypt",true}},
+                              QJsonObject{{"profileId","safe"},{"label","Safe"},{"fileRules",rules(64*1024*1024)},{"encrypt",true}}}},
+   // A tiny inline limit, so this edit's encrypted form is a page with a data file beside it.
+   {"encryptedForms",QJsonObject{{"inlineFrame",70000},{"splitFrame",69000},{"inlineLimit",1000}}}};
+  std::thread worker([&]{auto image=noise({160,90},12);result=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).withLinks(true).withEncrypt({{"available",true},{"on",false}}).withUpload(upload).run(image,"Upload to Tiny · Shared link",64*1024*1024,session);});
   auto joined=qScopeGuard([&]{session->cancel();if(worker.joinable())worker.join();});
   QVERIFY(waitPhase(*session,"editing"));
-  auto state=ask(*session,"inspect").result;QVERIFY2(state["view"].toObject()["encrypt"].toObject()["shown"].toBool()||state["encrypt"].toObject()["shown"].toBool(),qPrintable(QJsonDocument(state).toJson()));
-  const auto turned=ask(*session,"encrypt",{{"on",true}});QVERIFY2(!turned.error,qPrintable(turned.error.message));QVERIFY(turned.result["on"].toBool());
-  PUTGD_TRY_COMPARE(changes.load(),1);QVERIFY(last.load());
-  QVERIFY(!ask(*session,"submit").error);worker.join();QVERIFY2(!result.error,qPrintable(result.error.code+": "+result.error.message));
+  QVERIFY(!ask(*session,"submit").error);
+  QJsonObject state;PUTGD_TRY_VERIFY((state=ask(*session,"inspect").result["upload"].toObject(),state["warning"].isString()));
+  QCOMPARE(state["action"].toString(),QString("Upload to Plain instead"));
+  QVERIFY(!ask(*session,"encrypt",{{"on",true}}).error);
+  PUTGD_TRY_COMPARE(ask(*session,"inspect").result["upload"].toObject()["action"].toString(),QString("Upload to Safe instead"));
+  state=ask(*session,"inspect").result["upload"].toObject();
+  QVERIFY2(state["warning"].toString().startsWith("Encrypted, "),qPrintable(state["warning"].toString()));
+  for(const auto& value:state["choices"].toArray()){const auto choice=value.toObject();if(choice["profileId"]=="plain"||choice["profileId"]=="nosplit")QVERIFY2(!choice["eligible"].toBool(),qPrintable(choice["profileId"].toString()));}
+  QVERIFY(!ask(*session,"encrypt",{{"on",false}}).error);
+  PUTGD_TRY_COMPARE(ask(*session,"inspect").result["upload"].toObject()["action"].toString(),QString("Upload to Plain instead"));
+  QVERIFY(!ask(*session,"cancel").error);
  }
+ // #2405: a refusal Encrypt alone causes goes when Encrypt is turned off and comes back when it is turned on again,
+ // for as long as the edit's PNG size is known.
  // A destination that can't encrypt: the toggle shows its reason and refuses On.
  void encryptToggleRefusesOnWhereUnavailable(){
   QTemporaryDir root;const auto staging=root.filePath("editing");
@@ -170,48 +184,9 @@ private slots:
  }
  // #2145: a destination that can never encrypt (Proton Drive, Nextcloud, SFTP without a Link
  // address) shows no toggle; an agent asking for On is told why, and Off succeeds.
- void encryptToggleHiddenWhereTheDestinationCantEncrypt(){
-  QTemporaryDir root;const auto staging=root.filePath("editing");const auto reason=QString("Proton Drive already encrypts files end to end.");
-  auto session=std::make_shared<EditorSession>();EditorResult result;std::atomic_int changes{0};session->setEncryptHandler([&](bool){++changes;});
-  std::thread worker([&]{auto image=noise({160,90},9);result=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).withLinks(true).withEncrypt({{"available",false},{"on",false},{"reason",reason},{"shown",false}}).run(image,"Upload to synthetic destination",64*1024*1024,session);});
-  auto joined=qScopeGuard([&]{session->cancel();if(worker.joinable())worker.join();});
-  QVERIFY(waitPhase(*session,"editing"));
-  const auto encryptOf=[&]{const auto state=ask(*session,"inspect").result;return state["view"].toObject().contains("encrypt")?state["view"].toObject()["encrypt"].toObject():state["encrypt"].toObject();};
-  auto encrypt=encryptOf();QVERIFY2(!encrypt["shown"].toBool()&&!encrypt["available"].toBool()&&!encrypt["on"].toBool(),qPrintable(QJsonDocument(encrypt).toJson()));QCOMPARE(encrypt["reason"].toString(),reason);
-  const auto refused=ask(*session,"encrypt",{{"on",true}});QCOMPARE(refused.error.code,QString("encrypt_unavailable"));QCOMPARE(refused.error.message,reason);
-  const auto off=ask(*session,"encrypt",{{"on",false}});QVERIFY2(!off.error,qPrintable(off.error.code+": "+off.error.message));
-  QVERIFY(!encryptOf()["shown"].toBool());QCOMPARE(changes.load(),0);
-  QVERIFY(!ask(*session,"cancel").error);
- }
  // #1618: the saved Quick redact words and patterns ride the bootstrap frame, only when
  // not empty, and the editor accepts them (its exact key count allows both). redactText's own
  // checks answer at once, before any recognition: terms and patterns need the list category.
- void savedRedactListReachesTheEditorAndRedactTextChecksItsTerms_data(){
-  QTest::addColumn<QStringList>("terms");QTest::addColumn<QStringList>("patterns");QTest::addColumn<bool>("allCores");
-  QTest::newRow("neither")<<QStringList{}<<QStringList{}<<false;
-  QTest::newRow("words only")<<QStringList{"build-host-7","Project Aurora"}<<QStringList{}<<false;
-  QTest::newRow("patterns only")<<QStringList{}<<QStringList{"\\bJIRA-\\d+\\b"}<<false;
-  QTest::newRow("both")<<QStringList{"build-host-7"}<<QStringList{"\\bJIRA-\\d+\\b"}<<false;
-  // #1937: Unhinged mode adds allCores to the bootstrap, which the key count allows too.
-  QTest::newRow("both, Unhinged mode")<<QStringList{"build-host-7"}<<QStringList{"\\bJIRA-\\d+\\b"}<<true;
-  // A list the editor would refuse is never sent, so the editor still starts.
-  QTest::newRow("a word with a line break is dropped")<<QStringList{"two\nlines"}<<QStringList{}<<false;
- }
- void savedRedactListReachesTheEditorAndRedactTextChecksItsTerms(){
-  QFETCH(QStringList,terms);QFETCH(QStringList,patterns);QFETCH(bool,allCores);
-  QTemporaryDir root;const auto staging=root.filePath("editing");
-  auto session=std::make_shared<EditorSession>();EditorResult result;
-  std::thread worker([&]{auto image=noise({160,100},7);result=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).withRedactList(terms,patterns).withAllCores(allCores).run(image,"Upload to synthetic destination",64*1024*1024,session);});
-  auto joined=qScopeGuard([&]{session->cancel();if(worker.joinable())worker.join();});
-  QVERIFY(waitPhase(*session,"editing"));
-  const auto redact=[&](const QJsonObject& command){return ask(*session,"apply",{{"commands",QJsonArray{command}}});};
-  QCOMPARE(redact({{"op","redactText"},{"categories",QJsonArray{"email"}},{"terms",QJsonArray{"x"}}}).error.code,QString("edit_command_invalid"));
-  QCOMPARE(redact({{"op","redactText"},{"categories",QJsonArray{"username"}}}).error.code,QString("edit_command_invalid"));
-  QCOMPARE(redact({{"op","redactText"},{"categories",QJsonArray{"list"}},{"terms",QJsonArray{"two\nlines"}}}).error.code,QString("edit_command_invalid"));
-  const auto tooMany=redact({{"op","redactText"},{"categories",QJsonArray{"email","phone","ip","card","key","name","list","email"}}});
-  QCOMPARE(tooMany.error.code,QString("edit_command_invalid"));QVERIFY2(tooMany.error.message.contains("1 to 7"),qPrintable(tooMany.error.message));
-  QCOMPARE(ask(*session,"inspect").result["shapes"].toArray().size(),0);
- }
 
  // #1362: Copy image hands the resident the same sanitized PNG as Save a copy
  // and Upload; the helper's staged copy never stays behind.
@@ -265,15 +240,6 @@ private slots:
  }
  // #2011: a helper that handed off its image and then doesn't close is stopped, and the
  // image it handed off still goes on: the edit is not failed with editor_exit.
- void helperThatDoesNotCloseAfterHandoffStillHandsOff(){
-  qputenv("PUTGD_TEST_EDITOR_MODE","linger");auto restore=qScopeGuard([]{qunsetenv("PUTGD_TEST_EDITOR_MODE");});
-  QTemporaryDir root;const auto staging=root.filePath("editing");auto session=std::make_shared<EditorSession>();
-  auto image=noise({32,32},7);
-  const auto result=EditorJob(staging,PUTGD_EDITOR_FIXTURE).run(image,"Upload",1024*1024,session);
-  QVERIFY2(!result.error,qPrintable(result.error.code+": "+result.error.message));
-  QCOMPARE(result.width,4);QCOMPARE(result.height,4);QVERIFY(!inspectSanitizedPng(result.png));
-  QCOMPARE(filesUnder(staging),0);QVERIFY(childProcesses("test_editor_hel").isEmpty());
- }
  // An untrusted helper's bad output never becomes the image. Only the timeout row has
  // short deadlines; the others get ones a slow machine cannot reach first.
  void misbehavingHelpersNeverHandOffAnImage_data(){

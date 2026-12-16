@@ -10,7 +10,10 @@
 #include <QProcess>
 #include <QThread>
 #include <QTimer>
-#include <QtTest>
+#include <QCoreApplication>
+#include <QDeadlineTimer>
+#include <QProcessEnvironment>
+#include <QTest>
 #include <atomic>
 #include <cstdio>
 #include <memory>

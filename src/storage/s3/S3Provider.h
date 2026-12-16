@@ -31,6 +31,9 @@ public:
     void reconcile(const UploadRequest&, std::function<void(StatResult)>) override;
     void remove(const DeleteRequest&, DurableCheckpoint, std::function<void(DeleteResult)>) override;
     void abandonUpload(const Destination&, const QJsonObject& journal, std::function<void(Error)>) override;
+    // While an operation holds one, each lane keeps its worker between requests, so a name check,
+    // upload and link share one process and its connection; the workers exit when the last ends.
+    std::shared_ptr<void> openSession(const Destination&) override;
     // Explicit setup operation, synthetic bytes only; public GET has no AWS credentials.
     void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>);
 private:

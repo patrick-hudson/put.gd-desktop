@@ -10,6 +10,12 @@
 # Fedora 45's fontconfig doesn't. A `leak:` rule matches any frame of the allocation
 # stack, and fontconfig never calls back into put.gd, so this can't hide a put.gd leak.
 leak:FcConfigGetFonts
+# The same 320 bytes in 3 allocations, parsed earlier: the capture and Wayland region
+# helpers start fontconfig on a worker before Qt (src/ui/FontconfigWarmup.h, #2387), so
+# the first parse runs FcInit -> (fontconfig internals) -> XML_ParseBuffer instead of
+# going through FcConfigGetFonts. FcInit's frame is fontconfig's own; the put.gd frame
+# below it only calls it.
+leak:FcInit
 
 # libdbus on Ubuntu 26.04: the read buffer of the bus connection that QtDBus's own
 # thread services (QDBusConnectionManager -> libdbus -> _dbus_read ->

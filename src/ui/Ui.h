@@ -7,18 +7,21 @@
 #include "Theme.h"
 #include "IconArt.h"
 #include "RoundedBox.h"
+#include "Dialog.h"
 #include <QFont>
 #include <QIcon>
 #include <QList>
 #include <QLabel>
+#include <QLayout>
 #include <QPointer>
 #include <QProxyStyle>
 #include <QStyledItemDelegate>
 #include <QTabBar>
 #include <QStringList>
 #include <QWidget>
+#include "putgd/strings/ui.h"
 
-class QPushButton;class QApplication;class QLineEdit;class QMessageBox;
+class QPushButton;class QApplication;class QLineEdit;
 class QGridLayout;class QFormLayout;class QAbstractButton;class QAbstractScrollArea;class QFontMetricsF;class QBoxLayout;class QFrame;class QHBoxLayout;class QLabel;class QMenu;class QToolButton;
 class QHeaderView;class QComboBox;class QAbstractItemView;
 
@@ -30,14 +33,19 @@ namespace putgd::Ui {
 // Geometry in logical pixels at the default text scale.
 namespace Metric {
 constexpr int space = 4, control = 36, controlCompact = 28, compactRadius = 5, iconTarget = 32, radius = 6, segmentRadius = 6, trackRadius = 10, swatchRadius = 4, smallRadius = 4, containerRadius = 10, segmentInset = 4;
-constexpr int header = 56, commandBand = 60, statusBand = 40, icon = 20, splitZone = 26;
+constexpr int header = 56, icon = 20, splitZone = 26;
 // A split button's menu half: a full 32 px pointer target with the same small
 // chevron (combo boxes and menu buttons keep splitZone for their chevron).
 constexpr int splitArrow = 32;
 constexpr int navRow = 38, destinationRow = 68, historyRow = 76, thumbWidth = 80, thumbHeight = 50;
-constexpr int sidebar = 216, historySidebar = sidebar, settingsSidebar = sidebar, destinationSidebar = sidebar, inspector = 340;
+constexpr int sidebar = 216, settingsSidebar = sidebar, destinationSidebar = sidebar, inspector = 340;
 // Each form family measures its labels up to this bound.
 constexpr int labelGutter = 220;
+// Responsive content (ColumnRule): one readable column up to contentColumn; two columns of at
+// least twoColumnMinimum and at most twoColumnMaximum each where both fit; the History details pane
+// takes historyDetailsShare percent of the list page up to historyDetailsMaximum.
+constexpr int contentColumn = 880, twoColumnMinimum = 600, twoColumnMaximum = 760;
+constexpr int historyDetailsShare = 30, historyDetailsMaximum = 560;
 }
 // Type sizes and minimum line boxes in logical pixels.
 namespace Type {
@@ -104,6 +112,10 @@ int railWidth();
 inline int pageHeaderTop() { return space(Space::l); }
 // Text vertically centred on its ink, elided to the rectangle.
 void paintText(QPainter&, const QRectF&, const QString&, const QColor&, const QFont&, Qt::Alignment = Qt::AlignLeft | Qt::AlignVCenter, Qt::TextElideMode = Qt::ElideRight);
+// A chip: a short fact about a row ("Images only"), metadata text in a quiet outlined box. The
+// "chip" role draws a QLabel this way; delegates paint the same with paintChip at its chipSize.
+QSize chipSize(const QString&);
+void paintChip(QPainter&, const QPointF& topLeft, const QString&, bool enabled = true);
 
 class Style final : public QProxyStyle {
     Q_OBJECT
@@ -163,7 +175,10 @@ public:
     void setText(const QString&);
     void setIcon(const QIcon&); // Null restores the tone's glyph.
     void setAction(const QString& text); // Empty hides the action.
-    void setDismissible(bool, const QString& name = QStringLiteral("Dismiss notice"));
+    void setDismissible(bool, const QString& name = putgd::strings::ui::ui::dismiss_notice());
+    // Fills the box with the tone's surface (warningSurface for Warning), for a standing notice the
+    // page leads with. Error banners are always filled.
+    void setTinted(bool);
     QLabel* textLabel() const { return text_; }
     QPushButton* actionButton() const { return action_; }
     QToolButton* dismissButton() const { return dismiss_; }
@@ -184,6 +199,7 @@ private:
     QPushButton* action_;
     QToolButton* dismiss_;
     bool stacked_ = false;
+    bool tinted_ = false;
 };
 // Normal readable text with an amber alert glyph; include a word naming the problem.
 QLabel* warningLabel(const QString& text, QWidget* parent = nullptr);
@@ -263,7 +279,7 @@ private:
     bool revealable_ = false;
     QString revealText_;
     QString revealTitle_;
-    QString revealActionName_ = QStringLiteral("Show full text");
+    QString revealActionName_ = putgd::strings::ui::ui::show_full_text();
     QPointer<QWidget> popup_;
 };
 
@@ -378,13 +394,6 @@ private:
 };
 // An item view drawn on the surface behind it (no Base fill of its own).
 void transparentView(QAbstractScrollArea*);
-// A confirmation that names its action: the title, the consequence and its
-// concrete target in text, Cancel (initially focused, Escape) and the named
-// action. The action is QMessageBox::Yes underneath and window titles stay as
-// they were, so agents and tests that find a dialog and press Yes keep working. True when the action was chosen.
-bool confirm(QWidget* parent, const QString& title, const QString& text, const QString& action, bool destructive = false);
-// The same component for asynchronous session control; caller opens and owns it.
-QMessageBox* confirm(QWidget* parent, const QString& title, const QString& text, const QString& action, const QString& safe, bool destructive);
 // One gutter for a page, or a family of forms including hidden pages
 // (widest label, capped at 240 scaled px). Choices cap at 400 scaled px;
 // text and path fields grow. Call once a page's forms are built.
@@ -392,6 +401,57 @@ void alignForms(QWidget* page, const QList<QFormLayout*>& sharedForms = {});
 // Side by side while the watched widget is at least threshold px wide,
 // stacked below that: never two cramped columns.
 void responsiveColumns(QBoxLayout*, QWidget* watched, int threshold);
+// Responsive content (visual-language.md, "Responsive layout"). A page's content grows with the
+// window up to one readable column (single); when two columns of at least minimum fit side by side
+// with columnGap() between them, pages that can split use two of at most maximum each. Widths are
+// logical px: single and maximum follow the text size, minimum follows it only up to 1.25x, so a
+// large-text window still splits once its columns hold their rows inline (measured in the catalog).
+struct ColumnRule { int single = Metric::contentColumn, minimum = Metric::twoColumnMinimum, maximum = Metric::twoColumnMaximum; };
+// Rows of a short caption and a compact value (Hotkeys): they split sooner and stay narrower, so a
+// caption never sits far from its value.
+constexpr ColumnRule keyRows{640, 400, 560};
+int columnGap();
+bool splitsInto2(int room, const ColumnRule& rule = {});
+int contentWidth(int room, bool splits, const ColumnRule& rule = {});
+// Sections in one column, or in two when each gets at least the two-column minimum. Reading order
+// runs down the left column, then the right: the first sections go left, split where the two
+// column heights come closest. The split is kept while sections grow or shrink (a disclosure
+// opening never moves a section to the other column) and chosen again only when the column count or
+// the shown sections change. Only placement (setGeometry) commits a split; measuring is side-effect free.
+class CardColumns final : public QLayout {
+public:
+    explicit CardColumns(QWidget* parent = nullptr);
+    ~CardColumns() override;
+    void setRule(const ColumnRule& rule) { rule_ = rule; splitKey_.clear(); invalidate(); }
+    // Choose the split again at the next placement: for a change that settles the sections' layout
+    // (rows stacking or unstacking), not for one the user makes.
+    void resetSplit() { splitKey_.clear(); invalidate(); }
+    // Whether these sections would use two columns at this width: two columns fit and every
+    // shown section's minimum width fits one of them.
+    bool splitsAt(int width) const { return plan(width, false).columns == 2; }
+    void addItem(QLayoutItem*) override;
+    int count() const override { return int(items_.size()); }
+    QLayoutItem* itemAt(int index) const override { return items_.value(index); }
+    QLayoutItem* takeAt(int index) override;
+    QSize sizeHint() const override;
+    QSize minimumSize() const override;
+    Qt::Orientations expandingDirections() const override { return Qt::Horizontal; }
+    bool hasHeightForWidth() const override { return true; }
+    int heightForWidth(int width) const override;
+    void setGeometry(const QRect&) override;
+    // The columns used at the current width, and the items each holds in order.
+    int columns() const { return placed_.columns; }
+    int columnOf(QLayoutItem*) const;
+private:
+    struct Plan { int columns = 1, split = 0, column = 0, height = 0; QList<QLayoutItem*> shown; };
+    Plan plan(int width, bool commit) const;
+    int itemHeight(QLayoutItem*, int width) const;
+    QList<QLayoutItem*> items_;
+    ColumnRule rule_;
+    mutable QList<QLayoutItem*> splitKey_;
+    mutable int split_ = -1;
+    Plan placed_;
+};
 // Show a title from its beginning when it is not being edited. Keep the normal
 // shrinkable line-edit geometry so long names cannot displace adjacent actions.
 void showTextStartWhenUnfocused(QLineEdit*);
@@ -449,11 +509,11 @@ void styleForm(QFormLayout*);
 void alignChoices(QWidget* owner,const QList<QFormLayout*>& family);
 void alignFormValue(QLabel* caption,QLabel* value);
 void role(QWidget*,const char*);
+QLabel* floatingFeedback(QWidget* area,const QList<QWidget*>& companions = {});
 void feedback(QLabel*,const QString&,bool error=false);
 void success(QLabel*,const QString&);
 QToolButton* helpButton(const QString& title,const QString& description,QWidget* control,QWidget* parent);
 // The same help dialog without a button (a menu entry opens it).
-void showHelp(const QString& title,const QString& description,QWidget* parent);
 QWidget* settingLabel(const QString& title,const QString& description,QWidget* control,QWidget* parent);
 QWidget* settingRow(const QString& title,const QString& description,QWidget* control,QWidget* parent);
 // Applies the bundled font and the scheme palette to a window and its

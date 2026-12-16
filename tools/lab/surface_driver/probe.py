@@ -757,8 +757,17 @@ def hyprland_parse(clients, monitors, layers, active):
     Hyprland does not report a z-order. Its drawing order is fixed by kind:
     background and bottom layers, tiled windows, floating windows (the one
     focused last on top, as Hyprland raises a floating window it focuses),
-    fullscreen windows, the top layer, the overlay layer. A window on a
-    workspace no output shows is reported minimized, so it never answers a pick.
+    fullscreen windows, floating windows drawn over a fullscreen one, the top
+    layer, the overlay layer. A window on a workspace no output shows is
+    reported minimized, so it never answers a pick.
+
+    Hyprland 0.57 draws a floating window over the fullscreen window of its
+    workspace when it is allowed over fullscreen: its own `allowedOverFullscreen`
+    flag (a dialog that opens over a fullscreen window has it), pinned, or in the
+    fullscreen window's group (Renderer.cpp renderWorkspaceWindowsFullscreen,
+    CWindow::isAllowedOverFullscreen). Omarchy 4.6 sets
+    `misc:on_focus_under_fullscreen = 1`, so put.gd's History takes over a
+    fullscreen kiosk and its confirmations open over it (#2433).
     """
     shown = set()
     for monitor in monitors:
@@ -767,13 +776,25 @@ def hyprland_parse(clients, monitors, layers, active):
             if workspace:
                 shown.add(workspace)
     focused = (active or {}).get('address')
+    covered = {}
+    for client in clients:
+        if client.get('mapped', True) and int(client.get('fullscreen') or 0) >= 2:
+            covered.setdefault((client.get('workspace') or {}).get('id'), set()).add(str(client['address']))
     rows = []
     for client in clients:
         if not client.get('mapped', True):
             continue
         rect = [int(v) for v in list(client['at']) + list(client['size'])]
         fullscreen = int(client.get('fullscreen') or 0) >= 2
-        band = 3 if fullscreen else 2 if client.get('floating') else 1
+        workspace = (client.get('workspace') or {}).get('id')
+        over = covered.get(workspace)
+        # Another shown workspace's fullscreen window (a special workspace drawn after this one)
+        # may still cover it, so it is lifted only when its own workspace's is the only one shown.
+        alone = not any(other != workspace and other in shown for other in covered)
+        above_fullscreen = bool(over and alone and client.get('floating') and not fullscreen and (
+            client.get('allowedOverFullscreen') is True or client.get('pinned') is True
+            or over & {str(a) for a in client.get('grouped') or []}))
+        band = 3.5 if above_fullscreen else 3 if fullscreen else 2 if client.get('floating') else 1
         recency = client.get('focusHistoryID')
         rows.append(((band, -(recency if isinstance(recency, int) and recency >= 0 else 1 << 20)), {
             'id': str(client['address']), 'title': client.get('title') or '', 'pid': _real_pid(client.get('pid')),
@@ -1263,7 +1284,7 @@ def toplevel_pixels_activate(compositor, window_id):
     return module.activate(module.socket_path(), window_id)
 
 
-def wlr_outputs():
+def wlr_outputs(*, strict=False):
     """Each enabled output's logical rectangle from wlr-output-management (wlr-randr --json)."""
     try:
         reply = subprocess.run(['wlr-randr', '--json'], capture_output=True, text=True, timeout=5)
@@ -1272,6 +1293,9 @@ def wlr_outputs():
         outputs = None
     if not isinstance(outputs, list):
         raise RuntimeError('wlr-randr could not list the outputs')
+    if strict and (any(not isinstance(o, dict) or not isinstance(o.get('enabled'), bool) for o in outputs)
+                   or sum(o['enabled'] for o in outputs) != 1):
+        raise RuntimeError('History placement requires one known enabled output')
     return wlr_output_rects(outputs)
 
 
@@ -1377,6 +1401,16 @@ class AmbiguousNotification(RuntimeError):
     def __init__(self, message, frames):
         super().__init__(message)
         self.frames = frames
+
+
+# These must escape the AT-SPI walk: a window-relative row can disappear
+# under a "within" filter before the host sees why its placement failed.
+class HistoryDisplayError(Exception):
+    pass
+
+
+class HistoryDisplayMiss(HistoryDisplayError):
+    pass
 
 
 class WaylandPlacement:
@@ -1501,6 +1535,22 @@ class WaylandPlacement:
         # A dialog shows in AT-SPI before its first buffer: its capture is a 1x1 placeholder.
         deadline = time.monotonic() + self.MAP_SETTLE
         image = grim(found[0]['id'])
+        display = self.compositor.get('history_display')
+        if display and title == 'put.gd' and owned(pid):
+            # Never pair a later repaint with this snapshot or search just one
+            # head of a larger desktop. Only a miss permits a new pair.
+            if image[:2] != (width, height):
+                raise HistoryDisplayMiss('History is resizing')
+            try:
+                if display['rect'] != [0, 0, *display['size']] or wlr_outputs(strict=True) != [display['rect']]:
+                    raise HistoryDisplayError('History placement requires the complete single output')
+                content = place_pixels(self.compositor, title, found[0]['wm_class'], image, display_screen(display))['rect']
+            except RuntimeError as error:
+                if str(error).startswith(("the window's pixels are not found on the outputs (",
+                                          'the window has no distinctive pixels on the outputs')):
+                    raise HistoryDisplayMiss(str(error)) from None
+                raise HistoryDisplayError(str(error)) from None
+            return {'dx': content[0] - x, 'dy': content[1] - y, 'window_id': found[0]['id'], 'frame': content}
         while image[:2] != (width, height) and time.monotonic() < deadline:
             time.sleep(.2)
             image = grim(found[0]['id'])
