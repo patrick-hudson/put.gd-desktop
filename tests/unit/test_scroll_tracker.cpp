@@ -365,6 +365,43 @@ void testPaneMargins() {
   }
 }
 
+// #2657: the panel stays put and a narrow stripe can redraw independently.
+// Neither should let a look-alike row extend the image by an extra 15–23 px.
+void testPanelOverlap() {
+  const Buf rows = numberedRows(28, 1200);
+  const auto trial = [&](int side, int width, int step, int stripe, bool hinted) {
+    const int left = side + 8;
+    MemoryCanvas canvas(rows.w);
+    ScrollTracker tracker(canvas);
+    const auto view = [&](int y) {
+      Buf frame = cropFrame(rows, y, 800);
+      for (int r = 0; r < frame.h; ++r) {
+        auto* row = frame.px.data() + r * frame.w * 4;
+        std::memmove(row + left * 4, row + (frame.w - width) * 4, width * 4);
+        std::memset(row, 240, left * 4);
+        std::memset(row + (left + width) * 4, 240, (frame.w - left - width) * 4);
+        if (stripe ? r >= 100 && r < 180 : r % 27 >= 11) std::memset(row, 40, side * 4);
+        if (y && stripe) std::memset(row + (left + width - 80) * 4, r % 6 < 3 ? 200 : 60, stripe * 4);
+      }
+      return frame;
+    };
+    const Buf first = view(0), second = view(step);
+    tracker.addFrame(first.view());
+    const TrackerHint hint{true, step, step / 2, 80, step / 80};
+    const auto result = tracker.addFrame(second.view(), hinted ? hint : TrackerHint{});
+    check("uncertain panel overlap keeps the previous position",
+          result.status == TrackStatus::NoMovement && result.hintsKept && result.position == 0);
+    const auto totals = tracker.finish();
+    check("panel cannot add a false seam", canvas.image(totals.top, totals.bottom) == first.px);
+  };
+  for (bool hinted : {false, true}) {
+    trial(144, 1088, 400, 0, hinted);
+    trial(144, 992, 240, 16, hinted);
+    trial(248, 992, 80, 4, hinted);
+    trial(0, 992, 240, 16, hinted);
+  }
+}
+
 // The plain gutter next to a stationary control is not enough to
 // veto a move, even with a weak score or a thin tip on the control.
 void testPaneGutters() {
@@ -534,6 +571,7 @@ int main() {
   testSplitSnap();
   testBoxedSnap();
   testPaneMargins();
+  testPanelOverlap();
   testPaneGutters();
   for (Split split : {Split::Whole, Split::Partial, Split::Reverse, Split::Takeover})
     testSnapScroll(false, false, split);
