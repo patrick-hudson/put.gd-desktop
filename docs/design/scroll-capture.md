@@ -453,6 +453,16 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   when it is the only one where auto-scroll's hint says the page is.
 - A place found again needs `recoverCells` (0.95) agreement from its layer's cells and `recoverKeepShare` (0.80) agreement over its candidate tile area, with `keepShare` as a floor. Another place fitting within `recoverTie` (0.05) makes it ambiguous.
 - Under auto-scroll's hint, a pair match outside the hint's tolerance that moved more than half the frame's height from the last placed frame also needs `recoverCells` from its layer's cells, as a place found again does. The other checks still apply on top, for example after skipped frames or where the image already holds every row of the frame. If the pair match is refused, an image match at the same offset must pass the usual checks of a place found again. On the X11 ruler page under a starved X server, a late frame of the first step was placed 452 rows up at 0.75 of its cells, against 1.00 where the page was, and the image kept 425 extra rows. Moves of up to half a frame off the hint get no new requirement: under load the frames come late and the page is often some way past the hint, and a sticky header that appears while the page moves keeps a true move under `recoverCells` ([#1999](https://github.com/patrick-hudson/put.gd-desktop/issues/1999)).
+- On a table of 40 px rows, an 80 px jump can leave nearly every column looking
+  stationary. The retry that looks for changing content uses a lower threshold for
+  moving area. If it finds no changing region, the tracker keeps the original candidates
+  for the whole-overlap check. Otherwise a perfect match can disappear from that check
+  ([#2626](https://github.com/patrick-hudson/put.gd-desktop/issues/2626)).
+  A jump can also arrive ahead of the wheel hint. If there is no chosen match and the
+  decision is unambiguous, the tracker can recover a single candidate with at least
+  16 rows of evidence and at least half a frame of overlap. Its cells, bands and whole
+  overlap must all agree within tolerance, and fewer than 99% of the textured cells
+  may agree in place. The usual checks against the image still apply.
 - When the expected offset breaks a tie and the pick agrees in less than 90% of the whole overlap (`wholeCells`, `kWholeShare`), the tracker may switch to another match. It does so only when exactly one other accepted match scores within `tieCells` of the pick or better, moves a nonzero, shorter distance in the same direction, and agrees in at least 90% of the whole overlap. Otherwise the pick goes on through the usual checks. At the page's end the page moves less than the step: the true +2 and a look-alike at +28 tied in their own cells, the hint chose +28 (0.47 of the whole overlap against 1.00), and the image got 26 rows too many. The switch goes only to a shorter move because a longer move leaves fewer rows to compare, and a few repeated rows can agree even at the wrong offset: on a repeating page with a panel over the true overlap, a move one period longer agreed in all of its rows ([#1999](https://github.com/patrick-hudson/put.gd-desktop/issues/1999)).
 - After skipped frames, without a hint, a pair match is rejected if the frame or its reference repeats itself about as well as the pair matches (`selfRepeat`, within `kRepeatMargin` of 0.05). If the image lookup cannot find the place either, the frame is skipped, the tracker is lost under the rule above and the bar asks to scroll back; repeated rows alone do not prove the place (#1556).
 - With no hint, no skipped frames in a row and a placed move before it, a pair match that turns back against that move by more than half the frame's height loses to another accepted match that goes on the way the page went. The other match must reach `recoverCells`, score no more than `recoverTie` below the turn back, move at least as many tiles, and share at least half the moving columns of whichever match has fewer. A turn back that passes the whole-overlap check (`wholeAgrees`) stays where it is. For example, a person flicking back hard after a pause is placed where the page went. On GitHub's pull request page with frames dropped, the turn back was a look-alike one table away, and taking it left every later frame a table short ([#1797](https://github.com/patrick-hudson/put.gd-desktop/issues/1797)).
@@ -598,10 +608,19 @@ The stream alone does not prove the end: one that sent no frame (a damage-driven
 while the screen is still) has nothing from after the steps, and one that went stale sends
 its last picture again with new times. So every end is taken from a fresh frame of the
 screen itself (image copy: a new capture session; PipeWire: the stream linked again; X11: a
-grab after the call), which must show the page where it was. A fresh frame the tracker
-cannot place is no end: auto-scroll steps on, or goes back when lost. (KWin's stream stopped sending new pictures while Chrome went on
-scrolling, twice on 2026-11-14, and the restarted stream's first frame came 33 to 56 s
-later showing the page elsewhere.) The capture then finishes by itself.
+grab after the call), which must show the page where it was. If the fresh frame shows movement,
+auto-scroll continues. A skipped frame leads to another step or recovery. An ignored
+frame cannot reuse an earlier frame's proof of stillness. On 2026-11-14 KWin twice
+stopped sending new pictures while Chrome kept scrolling. The first frame after
+restarting the stream arrived 33 to 56 seconds later and showed a different position.
+
+The tracker can also return `NoMovement` while keeping the previous reference and
+wheel hints (`hintsKept`). It could not establish where the new picture belongs.
+On a nonblank final frame that result hands the wheel back with `pausedBy: lost`
+and leaves `reachedEnd` false. The user can continue scrolling, finish or cancel.
+A blank stretch still follows the [blank-page rule](#known-limits). On the GTK 4
+ruler in #2626, treating the uncertain result as proof of the end saved only 30 of
+100 rows even though the screen already showed rows 18–37, numbered from zero.
 
 **Scroll to the top first** (`preferences.scrollCaptureFromTop`, off by default; it applies
 to auto-scroll only) runs when auto-scroll begins before anything has moved. Steps up of
