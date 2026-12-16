@@ -1034,10 +1034,10 @@ def autosave_status(ctx):
     enabled = before['document']['preferences']['notifications']
     _frame(ctx, 'before', None)
     _click_history_node(ctx, {'name': 'Show desktop notifications', 'role': 'check box'})
-    def refused():
-        rows = _nodes(ctx, name='Settings save status')
-        return rows[0] if len(rows) == 1 and rows[0].get('description') else None
-    ctx.wait(refused, 'shell save status carries the refused-save explanation')
+    def retry_visible():
+        return _nodes(ctx, name='Retry saving', role='push button')
+    ctx.wait(lambda: retry_visible() and 'Retry saving' in _result(ctx.call('ui.diagnostics', {'action': 'inspect'}))['autosave'],
+             'Settings explains the refused save and offers Retry saving')
     ctx.expect(_result(ctx.call('settings.get'))['document'] == before['document'],
                'refused write preserves the accepted configuration')
     ctx.frame('changes-not-saved')
@@ -1045,10 +1045,10 @@ def autosave_status(ctx):
     _click_history_node(ctx, {'name': 'Retry saving', 'role': 'push button'})
     ctx.wait(lambda: _result(ctx.call('settings.get'))['document']['preferences']['notifications'] != enabled,
              'real Retry saving commits the pending edit')
-    ctx.wait(lambda: all(not n.get('description') for n in _nodes(ctx, name='Settings save status')),
-             'accepted save clears the shell failure explanation')
+    ctx.wait(lambda: not retry_visible() and not _result(ctx.call('ui.diagnostics', {'action': 'inspect'}))['autosave'],
+             'accepted save clears the Settings failure banner')
     _frame(ctx, 'after', None)
-    ctx.review('Inspect the status-band captions in saved frames: Settings save automatically and Changes not saved.')
+    ctx.review('Check the Settings error banner and Retry saving button disappear after the successful retry.')
 
 
 COMMAND_LABELS = {'region': 'Capture region', 'window': 'Capture window', 'desktop': 'Capture desktop',
@@ -1187,7 +1187,7 @@ def _selected_page(ctx, label):
     # Some Qt versions omit the native tab's selected projection. Require one
     # unambiguous visible page container instead. Qt 6.4 can retain SHOWING on
     # virtual QListWidget items after their actual container becomes hidden.
-    witnesses = {'History': {'name': 'Show history items', 'role': 'list'},
+    witnesses = {'History': {'name': 'Show history items'},
                  'Destinations': {'name': 'Add destination', 'role': 'push button'},
                  'Settings': {'name': 'Settings categories', 'role': 'list'}}
     visible = {page: len(_nodes(ctx, **query)) == 1 for page, query in witnesses.items()}
@@ -1209,8 +1209,7 @@ def navigation(ctx):
         # Preserve the actual transition when a desktop omits a page witness.
         # Only fixed public landmark names, states and rectangles are logged.
         tabs = _nodes(ctx, role='page tab', name=page)
-        landmarks = {'historyRow': ('All items', 'list item'),
-                     'historyList': ('Show history items', 'list'),
+        landmarks = {'historyList': ('History items and upload activity', 'list'),
                      'settingsRow': ('General', 'list item'),
                      'settingsList': ('Settings categories', 'list'),
                      'destinationButton': ('Add destination', 'push button')}

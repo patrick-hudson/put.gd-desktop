@@ -14,7 +14,7 @@
 #include <QCheckBox>
 #include <QLabel>
 #include <QListView>
-#include <QListWidget>
+#include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
@@ -274,14 +274,19 @@ private slots:
  // is read from the facts' keys: across every state below the rows are the ones the old word search showed, and
  // rewording every fact changes none of them.
  // The tray counts an unknown-outcome upload as failed and opens Failed uploads:
- // that page lists it and its sidebar count includes it (#1539).
+ // that page lists it and its heading count includes it (#1539).
  void failedUploadsListAndCountUnknownOutcomes() {
   QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
   {HistoryStore ledger(operations.databasePath());for(const auto& status:QStringList{"uploaded","failed","unknown"}){Operation op;op.id="operation-"+status;op.created="2026-11-14T00:00:00.000Z";op.restore(status=="unknown"?OperationState::Interrupted:OperationState::Completed);op.settings=settings.snapshot();OperationItem item;item.artifact.id="item-"+status;item.artifact.name=status+".png";item.artifact.mime="image/png";item.artifact.category="images";item.uploadStatus=status;op.items.append(item);QVERIFY(!ledger.saveOperation(op));}}
-  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow window(fixture.session);window.show();window.showFailedUploads();
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow window(fixture.session);window.show();
+  auto* categories=window.findChild<QToolButton*>("historyCategoryMenu");QVERIFY(categories&&categories->menu());
+  auto* failed=categories->menu()->actions().last();QCOMPARE(failed->data().toString(),QString("failed"));
+  failed->trigger();QVERIFY(failed->isChecked());
   auto* list=window.findChild<QListView*>("historyList");PUTGD_TRY_COMPARE(list->model()->rowCount(),2);
   for(int row=0;row<2;++row){const auto record=qobject_cast<HistoryModel*>(list->model())->record(row);QVERIFY(HistoryModel::failed(record));QVERIFY(HistoryModel::retryUpload(record));QVERIFY(HistoryModel::statusText(record).startsWith("Upload failed"));}
-  auto* categories=window.findChild<QListWidget*>("historyCategories");PUTGD_TRY_COMPARE(categories->item(5)->data(Ui::NavigationDelegate::TrailingRole).toString(),QString("2"));
+  PUTGD_TRY_COMPARE(window.findChild<QLabel*>("historyCount")->text(),strings::history::window::items(2));
+  categories->menu()->actions().first()->trigger();
+  PUTGD_TRY_COMPARE(list->model()->rowCount(),3);QVERIFY(!failed->isChecked());
  }
  // A refused request that stored no file is a row of All items, so All items counts it (#2430, k72 recheck).
  // #2287: four images from one file-manager upload are four History rows, each with its own file. Retry upload

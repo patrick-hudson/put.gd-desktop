@@ -6,7 +6,7 @@
 #include <functional>
 #include <QPointer>
 #include <QSet>
-class QTextDocument;class QGridLayout;class QCheckBox;class QDialog;class QMessageBox;class QSplitter;class QListWidget;class QVBoxLayout;class QScrollArea;class QStackedWidget;class QResizeEvent;class QListView;class QLabel;class QPushButton;class QPlainTextEdit;class QTimer;class QAction;class QLineEdit;class QComboBox;class QProgressBar;class QToolButton;
+class QTextDocument;class QGridLayout;class QCheckBox;class QDialog;class QMessageBox;class QSplitter;class QVBoxLayout;class QScrollArea;class QStackedWidget;class QResizeEvent;class QListView;class QLabel;class QPushButton;class QPlainTextEdit;class QTimer;class QAction;class QLineEdit;class QComboBox;class QProgressBar;class QToolButton;
 namespace putgd {
 class FileDialog;class QrCodeWindow;namespace Ui { class ElidedLabel;class Banner; }
 class HistoryStrip;class HistoryStage;
@@ -136,7 +136,7 @@ private:
  // over the list on request (Enter, Show details) instead of squeezing it.
  bool compact()const{return compact_;}void setDetailsOpen(bool);void openSelectedDetails();
  void inspectSelectedDeletion();void deletionAction(const QString&);QJsonObject selectedDeletion_;QHash<QString,QString> deletionNames_;QLabel* deletionStatus_=nullptr;QPushButton *deletionRetry_=nullptr,*deletionCancel_=nullptr,*deletionForget_=nullptr;void forgetSelectedDeletion();
- void updateHeading();bool previewRetry_=false;Ui::ElidedLabel* heading_=nullptr;
+ void updateHeading();bool previewRetry_=false;QToolButton* heading_=nullptr;
  UiSession& session_;HistoryModel* model_=nullptr;QListView*table_=nullptr;QSplitter* split_=nullptr;QScrollArea* inspectorScroll_=nullptr;QStackedWidget*list_=nullptr;QLabel *status_=nullptr,*count_=nullptr,*preview_=nullptr,*empty_=nullptr,*title_=nullptr,*outcome_=nullptr,*activeLabel_=nullptr;QPlainTextEdit *details_=nullptr;QWidget*summary_=nullptr;QLabel*capabilityHint_=nullptr;QSet<QString> outcomeSaid_;QPushButton*changeLocalCopies_=nullptr;QPushButton*chooseOtherUploads_=nullptr;QLineEdit*link_=nullptr;QLabel* linkExpiry_=nullptr;QLabel* browserFeedback_=nullptr;QWidget* previousLink_=nullptr;QLineEdit* previousUrl_=nullptr;QComboBox*items_=nullptr;QProgressBar*progress_=nullptr;QWidget* activeBanner_=nullptr;QToolButton *grid_=nullptr;QCheckBox*showCancelled_=nullptr;QPushButton *copy_=nullptr,*open_=nullptr,*share_=nullptr,*revoke_=nullptr,*inspectLink_=nullptr,*retry_=nullptr,*cancel_=nullptr,*copyImage_=nullptr,*saveAs_=nullptr,*editAgain_=nullptr,*saveDiagnostics_=nullptr;
  QString unlockLinkItemId_,unlockLinkFormat_;
  // Copy text and Show QR code (#1428), beside Edit again and Copy link.
@@ -148,9 +148,9 @@ private:
  QString shownItemId_,shownPreviewPath_;
  FileDialog* chooser_=nullptr;
  QToolButton *filtersToggle_=nullptr,*clearFilters_=nullptr,*detailsBack_=nullptr,*detailsClose_=nullptr;QWidget *selectionBar_=nullptr,*emptyState_=nullptr;QLabel *selectionCount_=nullptr,*selectionLinkHint_=nullptr,*emptyBody_=nullptr;QPushButton *copyLinks_=nullptr,*deleteSelected_=nullptr,*resetView_=nullptr,*retryLoading_=nullptr,*remove_=nullptr;bool compact_=false,detailsOpen_=false,detailsFromGallery_=false,restoreDetailsOpen_=false,restoreScroll_=false;int galleryScroll_=0,listScroll_=0;
- QListWidget* categories_=nullptr;QWidget *footerBar_=nullptr,*footerRow_=nullptr;QWidget* columns_=nullptr;bool restoringCategory_=false;
- // The page heading's count note (P1), the pager's position (P2) and the sidebar's totals (P9).
- void updateCountNote();void updatePager();void updateCategoryCounts();QString countNote()const;QJsonObject pageState()const;
+ void chooseCategory(const QString& key);QString category_;QHash<QString,QAction*> categories_;QWidget *footerBar_=nullptr,*footerRow_=nullptr;QWidget* columns_=nullptr;
+ // The page heading's count note and the pager's position.
+ void updateCountNote();void updatePager();QString countNote()const;QJsonObject pageState()const;
  void goToPage(int page);int pageCount()const;int pagerTotal_=0;
  // Details (P6): wanted stays as chosen (and across sessions) in the wide list;
  // the gallery and compact window open the pane on request.

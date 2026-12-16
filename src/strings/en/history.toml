@@ -2178,7 +2178,7 @@ context = "Accessible description of the list while History filters."
 [history.window.nothing_in]
 text = "Nothing in %{category}"
 params = {category = "string"}
-context = "Empty state title when a category has no items; category is its sidebar name."
+context = "Empty state title when a category has no items; category is its menu name."
 
 [history.window.no_matching_items]
 text = "No matching items"

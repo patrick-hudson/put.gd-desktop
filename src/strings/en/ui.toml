@@ -123,7 +123,7 @@ text = "Capture all enabled monitors, including desktop panels."
 context = "User text from src/ui/MainWindow.cpp."
 
 [ui.main_window.capture_delay_in_the_status]
-text = "• Capture delay in the status bar applies to every capture except scrolling capture and recording."
+text = "• Capture delay in the main capture menu applies to every capture except scrolling capture and recording."
 context = "User text from src/ui/MainWindow.cpp."
 
 [ui.main_window.capture_region_encrypted]
@@ -295,7 +295,7 @@ text = "Select a scrollable area. Auto-scroll stops at the bottom. Select Done t
 context = "User text from src/ui/MainWindow.cpp."
 
 [ui.main_window.select_the_output_summary_in]
-text = "• Select the output summary in the status bar to see where each action goes. Results and recovery steps are in History."
+text = "• Select the output summary in the main capture menu to see where each action goes. Results and recovery steps are in History."
 context = "User text from src/ui/MainWindow.cpp."
 
 [ui.main_window.settings]

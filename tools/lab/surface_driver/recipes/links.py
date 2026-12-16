@@ -151,5 +151,6 @@ def shell_version_link(ctx):
         def trigger():
             ctx.view('ui.show', {'view': 'history'})
             ctx.click('applicationMenu', window='history')
-            ctx.click('appVersionLink', window='applicationMenuPopup')
+            _accessible_click(ctx, {'owned': True, 'pid': ctx.geometry('history')['pid'],
+                                    'name': 'put.gd version *', 'role': 'menu item'})
         open_and_verify(ctx, trigger, _value(release, 'expect'))

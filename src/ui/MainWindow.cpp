@@ -193,13 +193,9 @@ QString unavailableSource(const QJsonObject& diagnostics,const QString& action){
 MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),session_(session){
  chooser_=new FileDialog(this);uploadChooser_=new FileDialog(this);albumChooser_=new FileDialog(this);
  setObjectName("putgdMainWindow");setWindowTitle("put.gd");setWindowIcon(Ui::icon("brand"));
- // At the 1,440 px default the command band takes two rows (Capture, then the other three groups); it
- // needs about 1,660 px for one (fitBand).
  resize(1440,880);setMinimumSize(1060,680);
  const QHash<QString,QString> glyphs{{"region","region"},{"window","window"},{"monitor","monitor"},{"desktop","desktop"},{"clipboard","clipboard"},{"edit","edit"},{"scroll","scroll"},{"record","record"},{"text","copy-text"},{"album","page-stack"}};
- // The application menu holds only what the window does not already show:
- // help, updates, About and Quit. Capture commands live in the command band
- // and the pages in the header's navigation, once each.
+ // Keep help, updates, the release link, About and Quit in the application menu.
  auto* menu=new QMenu(this);menu->setObjectName("applicationMenuPopup");
  auto* helpAction=menu->addAction(putgd::strings::ui::main_window::how_capture_actions_work());helpAction->setObjectName("captureActionsHelp");
  auto* updatesAction=menu->addAction(putgd::strings::ui::main_window::check_updates());updatesAction->setObjectName("checkForUpdates");
@@ -379,9 +375,9 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  auto* captureMenu=findChild<QMenu*>("captureRegionMenu");
  captureMenu->addSeparator();
  auto* outputMenu=new QMenu(captureMenu);outputMenu->setObjectName("captureOutputMenu");
- captureMenu->addMenu(outputMenu);
+ captureMenu->addMenu(outputMenu)->setObjectName("captureOutputSubmenu");
  auto* outputRows=new QWidgetAction(outputMenu);outputRows->setObjectName("captureOutputRows");auto* outputBody=new QWidget;outputBody->setFocusPolicy(Qt::NoFocus);auto* outputGrid=new QGridLayout(outputBody);outputGrid->setContentsMargins(space(Space::m),space(Space::m),space(Space::m),space(Space::m));outputGrid->setSpacing(space(Space::s));outputRows->setDefaultWidget(outputBody);outputMenu->addAction(outputRows);connect(outputMenu,&QMenu::aboutToShow,outputMenu,[outputMenu]{populateOutputRows(outputMenu);});outputMenu->addSeparator();auto* changeOutput=outputMenu->addAction(putgd::strings::ui::main_window::change_output());changeOutput->setObjectName("changeCaptureOutput");
- delay_=new QMenu(captureMenu);delay_->setObjectName("captureDelayMenu");captureMenu->addMenu(delay_);
+ delay_=new QMenu(captureMenu);delay_->setObjectName("captureDelayMenu");captureMenu->addMenu(delay_)->setObjectName("captureDelaySubmenu");
  {auto* delays=delay_;auto* group=new QActionGroup(delays);
   for(const int seconds:Settings::captureDelayChoices()){
    auto* choice=delays->addAction(commandtext::delayChoice(seconds));choice->setCheckable(true);choice->setData(seconds);choice->setObjectName(QStringLiteral("captureDelay%1").arg(seconds));group->addAction(choice);
