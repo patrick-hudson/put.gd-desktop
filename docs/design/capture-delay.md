@@ -5,9 +5,9 @@ Each one is native on every desktop adapter; no portal picker stands in for any 
 
 | Addition | What it does | How it is started |
 | --- | --- | --- |
-| Capture monitor | Captures the monitor the pointer is on, at that monitor's native size | The `monitor` action: tray, **Capture monitor** under the main capture arrow, a hotkey (unbound by default), `action.invoke`, MCP `perform_action` |
+| Capture monitor | Captures the monitor the pointer is on, at that monitor's native size | The `monitor` action: tray, **Capture monitor** on the main button when selected as the default or under its arrow otherwise, a hotkey (unbound by default), `action.invoke`, MCP `perform_action` |
 | Delayed capture | Waits 3, 5 or 10 seconds before a region, window, monitor or desktop capture, a repeat, Capture region & edit, Copy text from region or Copy image from region; scrolling capture and recording never wait | `delaySeconds` on `action.invoke`; the tray and the main window pass `preferences.captureDelaySeconds`, and so does a hotkey when `preferences.captureDelayShortcuts` is on |
-| Repeat last region | Captures the rectangle of the last region capture again, with no selector | The `repeat` action: tray, the Capture region split button's ▾ menu (also on a right-click), a hotkey (unbound by default), `action.invoke`, MCP |
+| Repeat last region | Captures the rectangle of the last region capture again, with no selector | The `repeat` action: tray, the main capture button's ▾ menu (also on a right-click), a hotkey (unbound by default), `action.invoke`, MCP |
 
 ## Capture monitor
 
