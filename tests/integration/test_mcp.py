@@ -364,7 +364,7 @@ class CustomUploaderResidentTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(profiles['video']['step'], style['step'])
                 self.assertEqual(profiles['video']['arrow']['size'], 7)
 
-    async def test_silver_preference_round_trips_through_the_resident(self):
+    async def test_capture_and_preview_preferences_round_trip_through_the_resident(self):
         from jsonschema import Draft202012Validator
         schema = Path(__file__).resolve().parents[2] / 'schemas/config.schema.json'
         validator = Draft202012Validator(json.loads(schema.read_text(encoding='utf-8')))
@@ -379,17 +379,17 @@ class CustomUploaderResidentTests(unittest.IsolatedAsyncioTestCase):
 
                 config = await configuration()
                 self.assertNotIn('silverUi', config['document']['preferences'])
-                self.assertIs(validator.schema['properties']['preferences']['properties']['silverUi']['default'], True)
+                self.assertNotIn('silverUi', validator.schema['properties']['preferences']['properties'])
                 for enabled, action, quality in ((False, 'edit', 'high'), (True, 'scroll', 'low')):
                     response = await session.call_tool('patch_configuration', {
-                        'patch': {'preferences': {'silverUi': enabled, 'mainCaptureAction': action, 'historyPreviewQuality': quality},
+                        'patch': {'preferences': {'mainCaptureAction': action, 'historyPreviewQuality': quality},
                                   'retention': {'keepHistoryThumbnails': enabled, 'unlimitedPreviews': not enabled}},
                         'expected_revision': config['metadata']['observedRevision'],
                     })
                     self.assertTrue(response.structured_content['ok'], response)
                     config = await configuration()
                     validator.validate(config['document'])
-                    self.assertIs(config['document']['preferences']['silverUi'], enabled)
+                    self.assertNotIn('silverUi', config['document']['preferences'])
                     self.assertEqual(config['document']['preferences']['historyPreviewQuality'], quality)
 
                     self.assertEqual(config['document']['preferences']['mainCaptureAction'], action)

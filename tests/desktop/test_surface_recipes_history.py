@@ -295,7 +295,7 @@ class FakeContext(Context):
         elif control == 'historyAddFilteruploadStatus':
             self.focused_control = 'historyChoiceuploadStatus'
         elif control not in {
-            'historySearch', 'historyCategories', 'historyFiltersExpanded',
+            'historySearch', 'historyCategoryMenu', 'historyFiltersExpanded',
             'historyAddFilteruploadStatus', 'historyChoiceuploadStatus', 'historyDetails',
             'historySelectionMore', 'historyInspectorMore', 'historyManagementExpanded',
             'deleteConfirmationDetailsExpanded',
@@ -306,13 +306,13 @@ class FakeContext(Context):
         self.events.append(('keys', sequence))
         for key in sequence:
             if key == 'Home':
-                if self.focused_control == 'historyCategories':
+                if self.focused_control == 'historyCategoryMenu':
                     self.category_index = 0
-                    self.query.update(category='', uploadStatus='')
                 elif self.focused_control == 'historyList':
                     self.selected = ['image-1']
-            elif key == 'Down' and self.focused_control == 'historyCategories':
+            elif key == 'Down' and self.focused_control == 'historyCategoryMenu':
                 self.category_index += 1
+            elif key == 'Return' and self.focused_control == 'historyCategoryMenu':
                 category = ['', 'images', 'videos', 'text+other', ''][self.category_index]
                 self.query.update(category=category, uploadStatus='failed' if self.category_index == 4 else '')
             elif key == 'Down' and self.focused_control == 'historyChoiceuploadStatus':
@@ -498,6 +498,12 @@ class FakeContext(Context):
 
 
 class HistoryRecipeTests(unittest.TestCase):
+    def test_category_menu_commits_each_choice_and_resets_failed(self):
+        ctx = FakeContext(needs=('app-profile', 'history_rows'))
+        history.categories(ctx)
+        self.assertEqual((ctx.query['category'], ctx.query['uploadStatus']), ('', ''))
+
+
     def test_refused_window_inventory_never_counts_as_absence(self):
         ctx = FakeContext()
         def windows(query):

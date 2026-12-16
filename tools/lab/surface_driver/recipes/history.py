@@ -295,7 +295,7 @@ def search(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('history.categories', needs=('standard-layout','history_rows'))
+@recipe('history.categories', needs=('app-profile','history_rows'))
 def categories(ctx):
     _open(ctx)
     _frame(ctx, 'before')
@@ -303,14 +303,14 @@ def categories(ctx):
     choices = (('', ''), ('images', ''), ('videos', ''), ('text+other', ''), ('', 'failed'))
     counts = ctx.fixture('history_rows')['category_counts']
     for index, (category, upload) in enumerate(choices):
-        ctx.click('historyCategories', window='history')
-        ctx.keys('Home', *(['Down'] * index))
+        ctx.click('historyCategoryMenu', window='history')
+        ctx.keys('Home', *(['Down'] * index), 'Return')
         ctx.wait(lambda: not _state(ctx)['busy'] and _state(ctx)['query']['category'] == category
-                 and _state(ctx)['query']['uploadStatus'] == upload, 'sidebar applies ' + str(index))
+                 and _state(ctx)['query']['uploadStatus'] == upload, 'category menu applies ' + str(index))
         ctx.expect(_state(ctx)['total'] == counts['failed' if upload else category], 'category total agrees with fixture')
         _frame(ctx, 'category-' + str(index))
-    ctx.click('historyCategories', window='history')
-    ctx.keys('Home')
+    ctx.click('historyCategoryMenu', window='history')
+    ctx.keys('Home', 'Return')
     ctx.wait(lambda: _state(ctx)['query']['category'] == '' and _state(ctx)['query']['uploadStatus'] == '', 'All items resets Failed')
     _frame(ctx, 'after')
 
@@ -1055,6 +1055,15 @@ COMMAND_LABELS = {'region': 'Capture region', 'window': 'Capture window', 'deskt
                   'edit': 'Capture region & edit', 'record': 'Record screen', 'clipboard': 'Upload clipboard'}
 
 
+def _show_command(ctx, action):
+    # Promote secondary scopes through the real setting before testing their
+    # button, including disabled-output tooltips and shortcut descriptions.
+    if action in ('region', 'window', 'desktop'):
+        from .settings import patch
+        patch(ctx, {'preferences': {'mainCaptureAction': action}})
+    return _command_control(action)
+
+
 def _command_control(action):
     # A command with a ▾ menu (Capture region, Capture region & edit, Upload
     # clipboard since #2300) is a split QToolButton. Qt 6.10 exports it over
@@ -1077,7 +1086,7 @@ def command_tooltips(ctx):
             _frame(ctx, 'before')
         config = _result(ctx.call('settings.get'))['document']
         for action, label in labels.items():
-            node = _hover_history_node(ctx, _command_control(action))
+            node = _hover_history_node(ctx, _show_command(ctx, action))
             def tooltip():
                 rows = _nodes(ctx, role='tool tip')
                 texts = [html.unescape(n.get('text') or n.get('name', '')) for n in rows]
@@ -1235,7 +1244,7 @@ def quit_application(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('shell.output-summary', needs=('standard-layout','settings-action-routes'), timeout=240)
+@recipe('shell.output-summary', needs=('app-profile','settings-action-routes'), timeout=240)
 def output_summary(ctx):
     routes = ctx.fixture('settings-action-routes')
     routes.add('clipboard', routes.profile_ids[1])
@@ -1243,7 +1252,10 @@ def output_summary(ctx):
     _frame(ctx, 'before')
     # This fixture adds a clipboard route different from the default. The
     # live summary name changes with that configuration, unlike the catalog.
-    _click_history_node(ctx, {'name': 'Mixed outputs'})
+    box, _, point = _window_node(ctx, 'history', _command_control('region'))
+    ctx.click_at(*point, button='right', head=box.get('head', 0))
+    ctx.wait(lambda: _nodes(ctx, name='Mixed outputs'), 'capture menu exposes the output submenu')
+    ctx.hover_accessible({'owned': True, 'pid': box['pid'], 'name': 'Mixed outputs'})
     _wait_menu(ctx, 'Change output')
     pid = ctx.geometry('history')['pid']
     actions = ctx.accessible({'owned': True, 'pid': pid, 'visible': True, 'showing': True,
@@ -1437,7 +1449,7 @@ def _shell_command_recipe(interaction, action):
         _open(ctx)
         _window_buttons_ready(ctx)
         _frame(ctx, 'before')
-        _exercise_command(ctx, action, lambda _: _click_history_node(ctx, _command_control(action)), external_focus=False)
+        _exercise_command(ctx, action, lambda _: _click_history_node(ctx, _show_command(ctx, action)), external_focus=False)
         # The initial query is already known. Reopen only for the saved result
         # frame; resetting every browsing control adds unrelated native input.
         ctx.view('ui.show', {'view': 'history'})

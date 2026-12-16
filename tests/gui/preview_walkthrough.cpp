@@ -28,7 +28,6 @@ int main(int argc,char** argv){
  QDir output(args[1]);QTemporaryDir dir;
  if(!dir.isValid()||!output.exists())return 2;
  auto doc=configuration(dir.path(),true);
- auto prefs=doc["preferences"].toObject();prefs["silverUi"]=Theme::silver();doc["preferences"]=prefs;
  SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});
  if(!settings.save(doc,{}))return 2;
  ProviderRegistry providers;Source source;OperationService operations(dir.filePath("data"),settings,providers,source);

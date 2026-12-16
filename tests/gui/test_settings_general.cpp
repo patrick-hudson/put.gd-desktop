@@ -36,7 +36,6 @@ private slots:
    QVERIFY(theme["enabled"].toBool());
   };
   checkThemeRow();
-  if(!Theme::silver()){QVERIFY(!setting->isHidden());return;}
   QVERIFY(setting->isHidden());
   auto* dark=window.findChild<QRadioButton*>("schemeCard_dark");
   auto* light=window.findChild<QRadioButton*>("schemeCard_light");
@@ -300,40 +299,32 @@ private slots:
   QVERIFY(!validateUiState({{"schemaVersion",1},{"settings",window.settings()->saveViewState()}}));
   QCOMPARE(SettingsService(path,validate).snapshot().annotationDefaults,service.snapshot().annotationDefaults);
  }
- void silverPreferenceSavesWithoutRestylingTheRunningWindow(){
+ void advancedHasNoLayoutSwitchAndStillSavesPreferences(){
   QTemporaryDir dir;
   const auto path=dir.filePath("config.json");
   auto validate=[](auto,auto){return Error{};};
   SettingsService service(path,validate);
   QVERIFY(service.save(threeDestinations(),{}));
   CredentialStore secrets;UiSessionFixture fixture(service,secrets);
-  const bool started=Theme::silver();
   MainWindow window(fixture.session);window.navigate("settings");window.show();
   window.settings()->showPage("Advanced");
-  auto* toggle=window.findChild<QCheckBox*>("silverUi");
-  QVERIFY(toggle);PUTGD_TRY_VERIFY(toggle->isVisible());
-  QVERIFY(toggle->isChecked());
-  auto* hint=window.findChild<QLabel*>("silverUiHint");
-  QVERIFY(hint&&hint->isVisible()&&!hint->text().isEmpty());
-  for(bool enabled:{false,true}){
-   QTest::keyClick(toggle,Qt::Key_Space);
-   PUTGD_TRY_COMPARE(service.snapshot().silverUi,enabled);
-   SettingsService reopened(path,validate);
-   QCOMPARE(reopened.snapshot().silverUi,enabled);
-   QCOMPARE(reopened.document()["preferences"].toObject()["silverUi"],QJsonValue(enabled));
-   QCOMPARE(Theme::silver(),started);
-   QVERIFY(!validateUiState({{"schemaVersion",1},{"settings",window.settings()->saveViewState()}}));
-  }
-  // Reverse the choice while the first save is still queued at the resident.
+  QVERIFY(!window.findChild<QWidget*>("silverUi"));
+  QVERIFY(!window.findChild<QWidget*>("silverUiHint"));
+  auto* control=window.findChild<QCheckBox*>("unhingedMode");
+  QVERIFY(control);PUTGD_TRY_VERIFY(control->isVisible());
   fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="settings.save";};
-  QTest::keyClick(toggle,Qt::Key_Space);
+  QTest::keyClick(control,Qt::Key_Space);
   PUTGD_TRY_COMPARE(fixture.client.held.size(),1);
-  QTest::keyClick(toggle,Qt::Key_Space);
+  QTest::keyClick(control,Qt::Key_Space);
   QVERIFY(fixture.client.release());
   PUTGD_TRY_COMPARE(fixture.client.held.size(),1);
-  QCOMPARE(service.document()["preferences"].toObject()["silverUi"],QJsonValue(false));
+  QVERIFY(service.snapshot().unhingedMode);
   QVERIFY(fixture.client.release());
-  PUTGD_TRY_COMPARE(service.document()["preferences"].toObject()["silverUi"],QJsonValue(true));
+  PUTGD_TRY_VERIFY(!service.snapshot().unhingedMode);
+  SettingsService reopened(path,validate);
+  QVERIFY(!reopened.snapshot().unhingedMode);
+  QVERIFY(!reopened.document()["preferences"].toObject().contains("silverUi"));
+  QVERIFY(!validateUiState({{"schemaVersion",1},{"settings",window.settings()->saveViewState()}}));
  }
  // History retention's Forever choice is known by the state the choice leaves, never by the words in the field.
  void retentionForeverFollowsTheChoiceNotItsWords(){

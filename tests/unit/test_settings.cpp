@@ -1,5 +1,4 @@
 #include "core/SettingsService.h"
-#include "core/SilverUi.h"
 #include "core/CommandText.h"
 #include "core/TextJobProtocol.h"
 #include "core/CpuShare.h"
@@ -187,28 +186,38 @@ private slots:
         }
     }
     // #1937: Unhinged mode is off unless set, and with it off every share is today's.
-    void silverUiIsOnByDefaultAndAnExplicitEnvironmentWins() {
-        auto doc=putgd::Settings::developmentTemplate();
-        const auto validator=[](const QString&,const QJsonObject&){return putgd::Error{};};
-        QVERIFY(putgd::Settings{}.silverUi);
-        QVERIFY(!doc["preferences"].toObject().contains("silverUi"));
-        QVERIFY(putgd::Settings::fromValidated(doc).silverUi);
+    void legacyLayoutIsRetiredOnNextSave() {
+        QTemporaryDir dir;
+        const auto path=dir.filePath("config.json");
+        auto doc=putgd::Settings::defaults();
         auto preferences=doc["preferences"].toObject();
-        for(bool choice:{true,false}){
-            preferences["silverUi"]=choice;
-            doc["preferences"]=preferences;
-            QVERIFY(!putgd::Settings::validate(doc,validator));
-            const auto saved=putgd::Settings::fromValidated(doc).silverUi;
-            QCOMPARE(saved,choice);
-            QCOMPARE(putgd::silverui::resolve(saved,{}),choice);
-            QCOMPARE(putgd::silverui::resolve(saved,"invalid"),choice);
-            QVERIFY(putgd::silverui::resolve(saved,"1"));
-            QVERIFY(!putgd::silverui::resolve(saved,"0"));
+        preferences["mainCaptureAction"]="scroll";
+        doc["preferences"]=preferences;
+        for (bool choice:{true,false}) {
+            auto legacy=doc;
+            auto old=preferences;
+            old["silverUi"]=choice;
+            legacy["preferences"]=old;
+            const auto bytes=QJsonDocument(legacy).toJson();
+            replace(path,bytes);
+            putgd::SettingsService service(path);
+            QCOMPARE(service.document(),doc);
+            QCOMPARE(read(path),bytes);
+            QVERIFY(!service.patch({{"preferences",QJsonObject{{"silverUi",choice}}}},service.revision()));
+            QVERIFY(service.patch({{"preferences",QJsonObject{{"captureDelaySeconds",5}}}},service.revision()));
+            auto expected=doc;
+            auto saved=preferences;
+            saved["captureDelaySeconds"]=5;
+            expected["preferences"]=saved;
+            QCOMPARE(QJsonDocument::fromJson(read(path)).object(),expected);
+            QCOMPARE(putgd::SettingsService(path).document(),expected);
         }
         for(const auto& bad:{QJsonValue(1),QJsonValue("true"),QJsonValue(QJsonValue::Null)}){
             preferences["silverUi"]=bad;
             doc["preferences"]=preferences;
-            QCOMPARE(putgd::Settings::validate(doc,validator).details["path"].toString(),QString("/preferences/silverUi"));
+            replace(path,QJsonDocument(doc).toJson());
+            putgd::SettingsService service(path);
+            QVERIFY(service.revision().isEmpty());
         }
     }
 

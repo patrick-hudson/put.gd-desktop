@@ -4,8 +4,6 @@
 #include "ui/MainWindow.h"
 #include "ui/SettingsWindow.h"
 #include "core/CommandText.h"
-#include "core/SilverUi.h"
-#include <QScopedValueRollback>
 #include <QComboBox>
 #include <QMenu>
 #include "ui/AboutWindow.h"
@@ -87,7 +85,6 @@ private slots:
   auto* button=railButton(window,action);QVERIFY(button);button->click();PUTGD_TRY_COMPARE(invoked,1);QCOMPARE(savedAtInvocation,output);QCOMPARE(mainVisible,action=="clipboard");QCOMPARE(aboutVisible,action=="clipboard");
  }
  void silverMainCaptureFollowsTheSavedChoice(){
-  QScopedValueRollback<bool> silver(silverui::enabled,true);
   QTemporaryDir dir;
   SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});
   auto doc=Settings::developmentTemplate();
@@ -130,7 +127,6 @@ private slots:
   }
  }
  void silverKeepsTheMenuTargetsBesideTheirActions(){
-  if(!Theme::silver())return;
   QTemporaryDir dir;
   SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});
   QVERIFY(settings.save(Settings::developmentTemplate(),{}));

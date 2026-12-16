@@ -150,10 +150,6 @@ context = "User text from src/ui/MainWindow.cpp."
 text = "Change output"
 context = "User text from src/ui/MainWindow.cpp."
 
-[ui.main_window.changes_not_saved]
-text = "Changes not saved"
-context = "User text from src/ui/MainWindow.cpp."
-
 [ui.main_window.check_updates]
 text = "Check for updates"
 context = "User text from src/ui/MainWindow.cpp."
@@ -304,10 +300,6 @@ context = "User text from src/ui/MainWindow.cpp."
 
 [ui.main_window.settings]
 text = "Settings"
-context = "User text from src/ui/MainWindow.cpp."
-
-[ui.main_window.settings_save_automatically]
-text = "Settings save automatically"
 context = "User text from src/ui/MainWindow.cpp."
 
 [ui.main_window.settings_save_share_sets_the]
@@ -1366,11 +1358,6 @@ context = "User text from src/ui/MainWindow.cpp: what the version link does."
 text = "Open Settings → General → Updates to view put.gd %{version}"
 params = {version = "code"}
 context = "User text from src/ui/MainWindow.cpp: Update available link tooltip; version is the newer release."
-
-[ui.main_window.update_name]
-text = "Update available: put.gd %{version}"
-params = {version = "code"}
-context = "User text from src/ui/MainWindow.cpp: Update available link accessible name; version is the newer release."
 
 [ui.main_window.delay_wait_hotkeys]
 text = "Wait %{seconds} seconds before captures (hotkeys wait too)"

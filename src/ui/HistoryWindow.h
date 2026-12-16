@@ -87,7 +87,7 @@ private:
  // notice() is the same line for a warning with no entry. Neither is kept in view state.
  static constexpr int errorNoticeMs=12000;
  // The status line's notes put.gd clears later carry a kind, so clearing one never reads its words.
- enum class StatusNote { None, Instruction, DeletionProgress, DeletionAccepted };
+ enum class StatusNote { None, DeletionProgress, DeletionAccepted };
  void setStatus(const QString& text,StatusNote note);StatusNote statusNote()const;StatusNote statusNote_=StatusNote::None;QString statusNoteText_;
  void notify(const Error&,const QString& success={},StatusNote note=StatusNote::None);void showError(const QString& text,const QJsonObject& target);void notice(const QString& text);void dismissNotice();
  void localError(const QString& kind,const QString& code,const QString& text,const QString& historyId={},const QString& operationId={});

@@ -166,7 +166,7 @@ QWidget* UiApplicationController::view(const QString& name){
    bool active=settingsState["dirty"].toBool()||settingsState["conflict"].toBool()||settingsState["autosaveBlocked"].toBool()||!settingsState["setupJobs"].toArray().isEmpty()||!settingsState["provisionalProfile"].toObject().isEmpty();
    for(const auto& editor:settingsState["profileEditors"].toArray())active|=editor.toObject()["providers"].toObject().size()>1;
    if(active)main_->settings();
-   if(Theme::silver()){
+   {
     // Only the layout survives a resident restart. Searches, item IDs and
     // selection belong exclusively to the live session checkpoint.
     auto* layout=new QSettings(logging::stateRoot()+"/history.ini",QSettings::IniFormat,main_.get());

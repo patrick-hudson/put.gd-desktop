@@ -182,14 +182,6 @@ class Fixtures(FixtureCase):
                 with self.subTest(destination=destination,name=name),self.assertRaises(RecipeBlocked):
                     self.ctx.fixture(name)
 
-    def test_standard_layout_is_scoped_to_one_recipe(self):
-        profile = self.ctx.fixture('standard-layout')
-        self.assertIs(profile, self.ctx.fixture('app-profile'))
-        self.assertEqual(Scope.restart.call_args.args[0]['PUTGD_SILVER'], '0')
-        self.assertEqual(self.ctx.manager.close(), [])
-        self.ctx.fixture('app-profile')
-        self.assertNotIn('PUTGD_SILVER', Scope.restart.call_args.args[0])
-
     def test_seeded_config_references_no_provider_or_credentials(self):
         doc=seeded_config('/tmp/new')
         self.assertEqual(doc['profiles'],[])

@@ -2164,10 +2164,6 @@ context = "Inspector button when the preview couldn't be made."
 text = "Credentials loaded. Choose Retry deletion to try again."
 context = "Inspector note after saved credentials were unlocked for a deletion."
 
-[history.window.select_to_inspect]
-text = "Select an item to inspect its files and share link."
-context = "History's status line when nothing is selected."
-
 [history.window.temporary_files_kept]
 one = "Temporary files cleared, but an incomplete upload couldn't be removed. %{reason}"
 other = "Temporary files cleared, but %{count} incomplete uploads couldn't be removed. %{reason}"
