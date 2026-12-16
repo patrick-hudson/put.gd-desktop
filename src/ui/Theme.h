@@ -10,8 +10,6 @@ namespace putgd::Theme {
 // painting and IconArt glyphs read it when they draw, so a scheme change
 // reaches every open window without a restart. Phase 2 (a custom accent and
 // per-token overrides) supplies user values for these same tokens.
-// Opt-in desktop prototype. Read once so view state and paint tokens agree.
-bool silver();
 enum class Scheme { Dark, Light };
 struct Palette {
  QColor well,bg,surface,surfaceRaised,selected,border,borderStrong;
@@ -33,7 +31,6 @@ struct Palette {
 };
 const Palette& palette(Scheme);
 const Palette& current();
-// Settings pages and preference cards have a separate light surface ladder.
 QColor preferencePage();
 QColor preferenceCard();
 QColor preferenceBorder();

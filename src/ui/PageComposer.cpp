@@ -469,7 +469,7 @@ PageComposer::PageComposer(UiSession& session,QWidget* parent):QWidget(parent,Qt
  notesScroll_=new QScrollArea(surface);notesScroll_->setObjectName("pageNotesScroll");notesScroll_->setFrameShape(QFrame::NoFrame);notesScroll_->setWidgetResizable(true);Ui::transparentView(notesScroll_);notesScroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
  notesBox_=new QWidget(notesScroll_);notesBox_->setObjectName("pageNotes");notesLayout_=new QVBoxLayout(notesBox_);notesLayout_->setContentsMargins(0,0,0,0);notesLayout_->setSpacing(space(Space::xs));notesScroll_->setWidget(notesBox_);notesBox_->setAutoFillBackground(false);notesScroll_->hide();
  surfaceBox->addWidget(notesScroll_);
- if(Theme::silver())receipt_=Ui::floatingFeedback(surface);
+ receipt_=Ui::floatingFeedback(surface);
  saveDelay_=new QTimer(this);saveDelay_->setSingleShot(true);saveDelay_->setInterval(400);connect(saveDelay_,&QTimer::timeout,this,[this]{save();});
  addingDelay_=new QTimer(this);addingDelay_->setSingleShot(true);addingDelay_->setInterval(400);connect(addingDelay_,&QTimer::timeout,this,[this]{if(adding_>0){addingShown_=true;updateLines();updateBand();}});
  markTimer_=new QTimer(this);markTimer_->setSingleShot(true);markTimer_->setInterval(2500);connect(markTimer_,&QTimer::timeout,this,[this]{marked_.clear();for(auto* row:rowWidgets_)row->setMarked(false);});

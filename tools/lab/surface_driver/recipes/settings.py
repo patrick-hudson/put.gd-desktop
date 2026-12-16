@@ -259,12 +259,12 @@ def navigation(ctx):
 
 @recipe('settings.theme')
 def appearance(ctx):
-    opened(ctx, 0, fixture='standard-layout')
+    opened(ctx, 0)
     original = get(ctx)['document']['preferences'].get('appearance', {}).get('theme', 'system')
     frame(ctx, 'before', 0)
     try:
-        for index, theme in ((1, 'dark'), (2, 'light'), (0, 'system')):
-            choose(ctx, 'appearanceTheme', index)
+        for theme in ('light', 'dark', 'system'):
+            live_click(ctx, 'schemeCard_' + theme)
             saved(ctx, 'preferences.appearance.theme', theme, 0)
             ctx.wait(lambda: state(ctx)['appearance']['theme'] == theme, 'appearance preference is live')
             actual = state(ctx)['appearance']

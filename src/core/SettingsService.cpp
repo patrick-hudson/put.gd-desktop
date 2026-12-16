@@ -72,6 +72,13 @@ LoadedSettings loadValidated(const QString& path,const ProfileValidator& validat
             error = {"config_invalid", putgd::strings::core::settings_service::configuration_must_be_a_valid(), {{"offset", parseError.offset}}};
         else {
             candidate = json.object();
+            // Retire the old layout choice only on disk input. Keep the revision
+            // of the original bytes so the next ordinary save remains guarded.
+            auto preferences = candidate["preferences"].toObject();
+            if (preferences.value("silverUi").isBool()) {
+                preferences.remove("silverUi");
+                candidate["preferences"] = preferences;
+            }
             error = Settings::validate(candidate, validator, credentialValidator, true);
         }
     }

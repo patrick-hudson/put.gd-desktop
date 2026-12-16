@@ -24,7 +24,6 @@ class SettingsGui:public QObject {
  Q_OBJECT
 private slots:
  void presignedDestinationShowsExpiry(){
-  if(!Theme::silver())return;
   QTemporaryDir dir;
   SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
   auto doc=threeDestinations();auto profiles=doc["profiles"].toArray();

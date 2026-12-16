@@ -4339,14 +4339,6 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Unavailable"
 context = "User text from src/ui/SettingsWindow.cpp."
 
-[settings.settings_window.enable_silver_ui]
-text = "Enable Silver UI"
-context = "Advanced appearance preference for the next launch."
-
-[settings.settings_window.silver_restart]
-text = "Restart put.gd to switch."
-context = "Shown under the Silver UI checkbox. Closing just the window does not restart put.gd."
-
 [settings.settings_window.unhinged_mode]
 text = "Unhinged mode"
 context = "User text from src/ui/SettingsWindow.cpp."
@@ -6005,10 +5997,6 @@ context = "Settings › Advanced › Diagnostics: accessible name of the log sum
 [settings.settings_window.add_destination]
 text = "Add destination"
 context = "Destinations: button that adds a destination."
-
-[settings.settings_window.no_destinations_yet]
-text = "No destinations yet\nAdd a destination to start uploading."
-context = "Destinations: the list when there are none. Two lines."
 
 [settings.settings_window.rename_destination]
 text = "Rename destination"

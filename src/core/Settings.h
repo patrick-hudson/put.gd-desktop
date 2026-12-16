@@ -131,8 +131,6 @@ struct Settings {
     // encode, video posters, History previews) uses every CPU instead of a share,
     // at normal priority. Memory guards stay, scaled to the RAM available. Off by default.
     bool unhingedMode = false;
-    static constexpr bool defaultSilverUi = true;
-    bool silverUi = defaultSilverUi;
     // Only an omitted choice permits fallback. Never persist the resolved engine.
     QString textRecognitionEngine = "paddle";
     QString recognitionEngine(bool paddleAvailable) const {

@@ -1619,10 +1619,6 @@ context = "Message text from src/core/Settings.cpp."
 text = "The recording microphone toggle is true or false."
 context = "Message text from src/core/Settings.cpp."
 
-[core.settings.silver_ui_boolean]
-text = "Enable Silver UI must be true or false."
-context = "Validation of the optional preferences.silverUi boolean."
-
 [core.settings.unhinged_mode_is]
 text = "Unhinged mode is true or false."
 context = "Message text from src/core/Settings.cpp."
@@ -1898,7 +1894,7 @@ context = "Message text from src/core/UploadNaming.cpp."
 
 [core.command_text.local_only]
 text = "Local only"
-context = "Output words for captures that are only saved locally, in the tray's Capture output submenu, the status band and its popup."
+context = "Output words for captures that are only saved locally, in the tray and main capture output submenus."
 
 [core.command_text.private_upload_unavailable]
 text = "Private upload unavailable"
@@ -1969,7 +1965,7 @@ context = "Only first row of the output popup when every action uploads to the d
 [core.command_text.capture_output]
 text = "Capture output: %{output}"
 params = {output = "string"}
-context = "The main window's status band control: the default output words."
+context = "The main capture menu's output summary: the default output words."
 
 [core.command_text.tray_output]
 text = "Output: %{mode}"

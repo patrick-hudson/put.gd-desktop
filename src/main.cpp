@@ -1,4 +1,3 @@
-#include "core/SilverUi.h"
 #include "ui/Ui.h"
 #include "putgd/strings/resident.h"
 #include "core/AllocatorPolicy.h"
@@ -299,7 +298,6 @@ int main(int argc,char* argv[]) {
  // An install whose settings predate this run is not counted as new (VersionCountService).
  const bool olderInstall=QFileInfo::exists(locations.configPath());
  putgd::SettingsService settings(locations.configPath(),[&providers](const auto& id,const auto& value) {return providers.validate(id,value);},nullptr,[&providers](const auto& id,const auto& value){return providers.validateCredentials(id,value);},[&providers](const auto& id,const auto& value){return providers.validateStored(id,value);});
- putgd::silverui::initialize(settings.snapshot().silverUi);
  if(auto* graphical=qobject_cast<QApplication*>(&app))putgd::Ui::apply(*graphical);
  auto gdriveProfilesMutex=std::make_shared<std::mutex>();
  auto gdriveProfiles=std::make_shared<QJsonArray>();

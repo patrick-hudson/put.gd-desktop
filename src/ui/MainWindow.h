@@ -6,7 +6,7 @@
 #include <functional>
 #include "FileDialog.h"
 #include "core/Error.h"
-class QListWidget;class QBoxLayout;class QHBoxLayout;class QVBoxLayout;class QToolButton;class QTabBar;class QStackedWidget;class QLabel;class QPushButton;class QMimeData;class QScrollArea;class QSpacerItem;
+class QMenu;class QListWidget;class QBoxLayout;class QHBoxLayout;class QVBoxLayout;class QToolButton;class QTabBar;class QStackedWidget;class QLabel;class QPushButton;class QMimeData;class QScrollArea;class QSpacerItem;
 namespace putgd {
 class UiSession;class SettingsWindow;class HistoryWindow;
 class MainWindow final:public QMainWindow {
@@ -32,9 +32,6 @@ public:
  static QString droppedImage(const QMimeData*);
  // Every dropped local file's absolute path (Make an album: the resident leaves out what isn't an image), else empty.
  static QStringList droppedFiles(const QMimeData*);
- // The rows whole groups of these widths take within `available` px, as each row's first group: filled from the
- // last group back, so the fewest rows and the lead's group alone on the first of two.
- static QList<int> bandPlan(const QList<int>& groups,int divider,int available);
  // Council 2026-12-02: Upload files… (encrypt: Upload encrypted files…) and Make an album from images…, the
  // multi-select pickers. Each emits its chosen paths; a cancel does nothing, a failure shows under the command
  // band with Try again. False while that picker is already open. owner: the window the album picker opens for
@@ -59,18 +56,15 @@ private:
  // A picker's end: a failure shows under the command band with Try again (retry); a cancel or a choice hides it.
  void chooserFinished(const FileDialog::Result&,std::function<void()> retry);
  static QString chooserFailureText(const FileDialog::Result& result);
- void updateOutputSummary();void fitBand();void updateSaveStatus();void updateAvailability();void updateDelay();void refreshCommands();
- UiSession& session_;QToolButton* editButton_=nullptr;SettingsWindow* settings_=nullptr;HistoryWindow* history_=nullptr;QTabBar* tabs_;QStackedWidget* pages_;QToolButton* destination_=nullptr;QLabel *saveStatus_=nullptr,*version_=nullptr;QPushButton* versionLink_;QPushButton* updateLink_=nullptr;FileDialog* chooser_=nullptr;QLabel* explanation_=nullptr;QWidget* outputGroup_=nullptr;
+ void fitBand();void updateSaveStatus();void updateAvailability();void updateDelay();void refreshCommands();
+ UiSession& session_;QToolButton* editButton_=nullptr;SettingsWindow* settings_=nullptr;HistoryWindow* history_=nullptr;QTabBar* tabs_;QStackedWidget* pages_;QLabel* saveStatus_=nullptr;FileDialog* chooser_=nullptr;
  // Edit an image file… whose chooser failed: its reason and Try again, under the command band.
  QWidget* chooserFailure_=nullptr;QLabel* chooserError_=nullptr;
- QWidget* outputWarning_=nullptr;QLabel* outputWarningText_=nullptr;QWidget* band_=nullptr;QList<QToolButton*> actionButtons_;bool fittingBand_=false,statusFitPending_=false;
- // The command band's four groups (Settings::actionTable), each kept whole on one of up to four rows (fitBand):
- // bandStarts_ is the first group of each row, the dividers sit between groups on one row.
- QVBoxLayout* bandBox_=nullptr;QList<QWidget*> bandGroups_,bandDividers_;QList<QHBoxLayout*> bandRows_;QList<int> bandStarts_;
+ QWidget* outputWarning_=nullptr;QLabel* outputWarningText_=nullptr;QList<QToolButton*> actionButtons_;bool fittingBand_=false;
  // Make an album, which carries the unfinished album's count badge, and the pickers of Upload files… and Make an album from images….
  QToolButton* albumButton_=nullptr;FileDialog *uploadChooser_=nullptr,*albumChooser_=nullptr;bool uploadEncrypted_=false;
  // What a failed chooser's Try again opens again.
  std::function<void()> retryChooser_;
- QToolButton* delay_=nullptr; // the status band's Capture delay control
+ QMenu* delay_=nullptr;
 };
 }

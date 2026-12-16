@@ -43,7 +43,6 @@
 #include <QShowEvent>
 #include <QTimer>
 #include <QSlider>
-#include <QStatusBar>
 #include <QStyleFactory>
 #include <QStyleOption>
 #if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
@@ -139,7 +138,7 @@ void field(QPainter* p, const QRectF& rect, const QStyleOption* option, const QW
     const bool enabled = option->state & QStyle::State_Enabled;
     const bool locked = lockedLook(option, widget);
     QColor stroke = enabled ? controlOutline() : locked ? t().borderStrong : controlStroke();
-    if (Theme::silver() && Theme::scheme() == Theme::Scheme::Light && enabled && widget && widget->property("uiFullWidth").toBool())
+    if (Theme::scheme() == Theme::Scheme::Light && enabled && widget && widget->property("uiFullWidth").toBool())
         stroke = t().textMuted.lighter(135);
     if (widget && widget->property("invalid").toBool()) stroke = t().danger;
     else if (focused && enabled) stroke = t().accent;
@@ -173,8 +172,7 @@ Look buttonLook(const QString& roleName, const QStyleOption* option, bool flat, 
         look.text = enabled ? (roleName == "version" ? (hover ? c.textSecondary : c.textMuted) : c.link) : c.textDisabled;
         look.underline = hover;
     } else if (roleName == "primary") {
-        const auto fill = widget ? widget->property("uiPrimaryFill").value<QColor>() : QColor();
-        look.fill = enabled ? (down ? c.textSecondary : hover ? c.primaryHover : fill.isValid() ? fill : c.primary) : c.surfaceRaised;
+        look.fill = enabled ? (down ? c.textSecondary : hover ? c.primaryHover : c.primary) : c.surfaceRaised;
         look.text = enabled ? c.bg : c.textDisabled;
     } else if (roleName == "lead") {
         look.fill = !enabled ? c.surfaceRaised : down ? c.selected : hover ? mix(c.lead, c.selected, 0.35) : c.lead;
@@ -694,12 +692,9 @@ void Style::polish(QWidget* widget) {
     const bool locked = isLocked(widget);
     const bool buttonControl = qobject_cast<QAbstractButton*>(widget);
     const bool bodyControl = qobject_cast<QComboBox*>(widget) || buttonControl;
-    bool statusBand = false;
-    for (auto* parent = widget->parentWidget(); parent && !widget->isWindow(); parent = parent->parentWidget())
-        if (qobject_cast<QStatusBar*>(parent)) { statusBand = true; break; }
     const int monoPixels = widget->property("uiMonoPixels").toInt();
     const bool bannerMessage = widget->property("uiBannerMessage").toBool();
-    if (name.isEmpty() && tone.isEmpty() && binding.isEmpty() && !locked && !bodyControl && !monoPixels && !statusBand && !bannerMessage) return;
+    if (name.isEmpty() && tone.isEmpty() && binding.isEmpty() && !locked && !bodyControl && !monoPixels && !bannerMessage) return;
     const auto& c = t();
     QColor colour;
     QFont f;
@@ -732,9 +727,7 @@ void Style::polish(QWidget* widget) {
     else setFont = false;
     if (compactControl(widget) && bodyControl && name != "textAction") { f = font(Type::technical); setFont = true; }
     if (widget->property("uiStrong").toBool()) f.setWeight(QFont::DemiBold);
-    if (statusBand) { f = font(Type::technical); colour = c.textSecondary; setFont = true; }
     if (monoPixels) { f = monoFont(monoPixels); setFont = true; }
-    // One type size per side of the status band; an error keeps its colour, not a larger size.
     if (widget->property("uiStatus").toBool()) { f = font(13); colour = c.textSecondary; setFont = true; }
     if (auto* edit = qobject_cast<QLineEdit*>(widget); setFont && edit && edit->text().isEmpty() && !monoPixels && name != "technical" && name != "path" && name != "mono" && name != "link") f.setFamily(uiFamily());
     // An outcome's tone outranks the slot's quiet colour: an error in a muted
@@ -894,7 +887,7 @@ static int splitLabelPadding(const QWidget* widget, int inset) {
 
 static int splitArrowWidth(const QWidget* widget) {
     if (attachedChevron(widget)) return scaled(24);
-    return scaled(Theme::silver() && widget && widget->property("captureAction").isValid() ? 26 : Metric::splitArrow);
+    return scaled(widget && widget->property("captureAction").isValid() ? 26 : Metric::splitArrow);
 }
 
 QSize Style::sizeFromContents(ContentsType type, const QStyleOption* option, const QSize& contents, const QWidget* widget) const {
@@ -2699,7 +2692,7 @@ Segmented::Segmented(QWidget* parent) : QTabBar(parent) {
 }
 QSize Segmented::tabSizeHint(int index) const {
     const QFontMetrics metrics(Ui::labelFont(true));
-    if (Theme::silver() && objectName() == "mainNavigation")
+    if (objectName() == "mainNavigation")
         return {metrics.horizontalAdvance(tabText(index)) + 30, std::max(scaled(40), metrics.height() + 20)};
     return {std::max(110, metrics.horizontalAdvance(tabText(index)) + 44), std::max(scaled(40), metrics.height() + 20)};
 }

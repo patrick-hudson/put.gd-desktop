@@ -143,7 +143,7 @@
       "role": "label"
     },
     "destinationsEmpty": {
-      "name": "No destinations yet*",
+      "name": "Where should captures go?",
       "role": "label"
     }
   },

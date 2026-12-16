@@ -1,4 +1,3 @@
-#include "core/SilverUi.h"
 #include "EditorJob.h"
 #include "putgd/strings/core.h"
 #include "DestinationRules.h"
@@ -449,7 +448,7 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
   }
   protocolFailed=true;
  });
- auto environment=silverui::helperEnvironment();
+ auto environment=QProcessEnvironment::systemEnvironment();
  if(environment.value("QT_QPA_PLATFORM").isEmpty()&&environment.value("DISPLAY").isEmpty()&&environment.value("WAYLAND_DISPLAY").isEmpty())
   environment.insert("QT_QPA_PLATFORM","offscreen");
  process.setProcessEnvironment(environment);

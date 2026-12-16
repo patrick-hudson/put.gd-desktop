@@ -39,8 +39,7 @@ public:
  // beside the stored files, so the All items and day counts include them; paging stays by stored files.
  qint64 noFileRows()const{return noFileCounted_?noFileRows_:0;}
  qint64 noFileRows(const QDate& day)const{return noFileCounted_?noFileByDate_.value(day):0;}
- // The same, whatever filter this page has: the sidebar's All items.
- qint64 allNoFileRows()const{return noFileRows_;}const UiHistoryQuery& query()const{return query_;}
+ const UiHistoryQuery& query()const{return query_;}
  // Stored files the page holds (history.list records, not grouped rows).
  int filesReturned()const{return records_.size();}
  // Failed uploads: no day sections; the time column carries the date.
