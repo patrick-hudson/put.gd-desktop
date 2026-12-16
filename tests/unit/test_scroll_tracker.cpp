@@ -239,19 +239,33 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false) {
     Buf page = numberedRows();
     MemoryCanvas canvas{page.w};
     int steps = 0, delivered = -1;
-    int64_t time = 0;
+    int64_t time = 0, sentAt = 0;
+    bool delayed = false, approaching = false;
     bool uncertain = false;
     int offset = 0;
     bool scroll(int n) override {
       ++steps;
+      sentAt = time;
       offset = std::clamp(offset + 80 * n, 0, page.h - 800);
       return true;
     }
-    bool movePointer(int, int) override { return true; }
+    bool movePointer(int, int) override {
+      approaching = steps == 1;
+      return true;
+    }
     int64_t nowMs() override { return time; }
     void sleepMs(int ms) override { time += ms; }
     std::optional<RunFrame> nextFrame(int ms) override {
       time += ms;
+      // A late frame during the second pointer approach starts the rest
+      // timer before the wheel is sent. Its own frame arrives 120 ms
+      // later, in the gap after 100 ms of quiet and before the next visit.
+      if (delayed && steps == 1 && approaching) {
+        approaching = false;
+        offset += 80;
+        return freshFrame(0);
+      }
+      if (delayed && steps == 2 && time - sentAt < 120) return {};
       if (steps > 2 || steps == delivered) return {};
       delivered = steps;
       return freshFrame(0);
@@ -271,20 +285,21 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false) {
   } page;
   page.uncertain = uncertainEnd;
   if (clamped) {
-    page.page = numberedRows(72, 1120, 9);
-    // Give the calibration notch a distinct leading strip. The second
-    // step then starts at the same numbered row as testClampedSnap.
-    const auto strip = makePage(page.page.w, 80);
+    page.delayed = true;
+    page.page = numberedRows(70, 1200, 9);
+    // The two leading strips leave the page at row 74 for the clamp.
+    const auto strip = makePage(page.page.w, 160);
     std::copy(strip.px.begin(), strip.px.end(), page.page.px.begin());
   }
   std::atomic<bool> stop{false}, discard{false};
   SessionOptions opts;
   opts.autoScroll = true;
   opts.maxNotches = clamped ? 4 : 1;
+  opts.pointer = clamped;
   bool early = false;
   opts.onFrame = [&](const TrackResult& r, const TrackerHint& hint, int64_t) {
     if (clamped && page.steps == 2 && r.offset == 240)
-      early = hint.notchPixels == 80 && hint.sentNotches == 4 && r.expected < 100;
+      early = hint.notchPixels == 80 && hint.sentNotches == 4 && r.expected == 0;
   };
   opts.idleLimitMs = 10000;
   opts.onProgress = [&](const SessionProgress& p) {
@@ -293,7 +308,7 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false) {
   ScrollSession session(page, page, page, page, opts);
   const auto end = session.run(stop, discard);
   check("both snap steps placed", session.tracker().height() == page.page.h);
-  if (clamped) check("early clamped frame received the sent step", early);
+  if (clamped) check("frame in the step gap received the sent step", early);
   if (uncertainEnd) {
     check("unproved frame hands back the wheel", stop && end == SessionEnd::Finished && !session.stats().reachedEnd);
   } else {
