@@ -5291,44 +5291,62 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       byExp = false;
     }
   }
-  // A mostly stationary frame can give a repeating inner pane a high
-  // coverage score at the wrong offset, or even an exact match inside
-  // the voting bands (#2652). A stationary margin that disagrees at
-  // that offset rules out both explanations as a whole-page jump.
-  const auto fixedMargin = [&](int step) {
-    const auto fixed = [&](int c) {
-      bool disagrees = false;
-      for (int y = 0; y < height_; ++y) {
-        const size_t i = size_t(y / opts_.blockRows) * cells_ + c;
-        if (excl_[i] || exclRef_[i]) continue;
-        if (cur.cellRow(y)[c] != ref.cellRow(y)[c] || cur.sampleRow(y)[c] != ref.sampleRow(y)[c]) return false;
-        const int other = y + step;
-        if (other < 0 || other >= height_ || exclRef_[size_t(other / opts_.blockRows) * cells_ + c]) continue;
-        if (cur.cellRow(y)[c] != ref.cellRow(other)[c] || cur.sampleRow(y)[c] != ref.sampleRow(other)[c])
-          disagrees = true;
+  // A narrow repeating pane can win even at the wrong offset (#2652).
+  // Look for an isolated fixed mark in otherwise plain margins on both
+  // sides, including the part of a margin inside the voting area. A
+  // scrollbar, header or detailed side pane must be free to pin normally.
+  const auto fixedMargin = [&](int step, bool weak) {
+    int marked = 0;
+    const auto margin = [&](int c, int direction) {
+      bool plain = false;
+      for (; c >= 0 && c < cells_; c += direction) {
+        int background = -1, balance = 0, detail = 0;
+        bool conflict = false;
+        for (int y = 0; y < height_; ++y) {
+          const size_t i = size_t(y / opts_.blockRows) * cells_ + c;
+          if (excl_[i] || exclRef_[i] || closed_[i]) continue;
+          const auto matches = [&](int row) {
+            return cur.cellRow(y)[c] == ref.cellRow(row)[c] && cur.sampleRow(y)[c] == ref.sampleRow(row)[c];
+          };
+          if (!matches(y)) return plain;
+          // Cancel unlike rows in pairs. A mark in the first row
+          // must not become the background for the whole column.
+          if (!balance) background = y;
+          if (matches(background)) {
+            ++balance;
+          } else {
+            --balance;
+            if (++detail > opts_.blockRows && !weak) return plain;
+          }
+          const int other = y + step;
+          if (other < 0 || other >= height_) continue;
+          const size_t j = size_t(other / opts_.blockRows) * cells_ + c;
+          if (!exclRef_[j] && !closed_[j] && !matches(other)) conflict = true;
+        }
+        if (background < 0) break;
+        plain |= detail == 0;
+        // A mark one cell wide can straddle a cell boundary.
+        // A weak jump that also loses to standing still can be
+        // contradicted by a repeating column at the pane edge too.
+        if (conflict && ++marked > 2 && !weak) return false;
       }
-      return disagrees;
+      return plain;
     };
-    for (int c = 0; c < cellLo_; ++c)
-      if (fixed(c)) return true;
-    for (int c = cellHi_; c < cells_; ++c)
-      if (fixed(c)) return true;
-    return false;
+    return margin(0, 1) && margin(cells_ - 1, -1) && marked != 0;
   };
   if (pick >= 0 && share >= opts_.stillMostly && boxed(cands[size_t(pick)])) {
     const Candidate& c = cands[size_t(pick)];
-    if (fixedMargin(c.d)) return noMovement(false);
+    const double score = c.bands < kWholeShare ? wholeCells(cur, ref, c.d) : 1.0;
+    const bool weak = score < share;
+    if (fixedMargin(c.d, weak)) return noMovement(false);
     // A blank margin has no such detail. A weak match can still
     // lose to both standing still and a rival with perfect local
     // scores when the repeating cells are counted. That rival may
     // have too little evidence to place, but it makes the jump unsafe.
-    if (c.bands < kWholeShare) {
-      const double score = wholeCells(cur, ref, c.d);
-      if (score < share)
-        for (const Candidate& other : cands)
-          if (other.bands == 1.0 && other.cells == 1.0 && wholeCells(cur, ref, other.d) > score + kStillMargin)
-            return noMovement(false);
-    }
+    if (weak)
+      for (const Candidate& other : cands)
+        if (other.bands == 1.0 && other.cells == 1.0 && wholeCells(cur, ref, other.d) > score + kStillMargin)
+          return noMovement(false);
   }
   // The pair's place, also when the image's check refuses it: the image
   // lookup that finds the same place again confirms it, as before.

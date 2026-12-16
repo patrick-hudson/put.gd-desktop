@@ -311,7 +311,7 @@ void testBoxedSnap() {
 // match in the voting area can duplicate a fixed mark in the margin.
 void testPaneMargins() {
   const Buf rows = numberedRows(28, 1200);
-  const auto trial = [&](int left, int width, int start, bool mark, TrackerHint hint, bool moves) {
+  const auto trial = [&](int left, int width, int start, int markX, TrackerHint hint, bool moves, int markY = 100) {
     Buf page = rows;
     for (int y = 0; y < page.h; ++y) {
       auto* row = page.px.data() + y * page.w * 4;
@@ -319,8 +319,8 @@ void testPaneMargins() {
       std::memcpy(row + left * 4, rows.px.data() + (y * page.w + start) * 4, width * 4);
     }
     Buf a = cropFrame(page, 0, 800), b = cropFrame(page, 400, 800);
-    if (mark)
-      for (Buf* frame : {&a, &b}) std::memset(frame->px.data() + 100 * page.w * 4, 0, 32);
+    if (markX >= 0)
+      for (Buf* frame : {&a, &b}) std::memset(frame->px.data() + 4 * (markY * page.w + markX), 0, 32);
     MemoryCanvas canvas(page.w);
     ScrollTracker tracker(canvas);
     tracker.addFrame(a.view());
@@ -334,10 +334,34 @@ void testPaneMargins() {
   };
   for (TrackerHint hint : {TrackerHint{}, TrackerHint{true, 272, 143, 64, 5}}) {
     for (int start : {0, 128, 640}) {
-      trial(320, 640, start, true, hint, false);
-      trial(320, 640, start, false, hint, start == 640);
+      trial(320, 640, start, 0, hint, false);
+      trial(320, 640, start, -1, hint, start == 640);
     }
-    trial(48, 992, 0, false, hint, true);
+    trial(48, 992, 0, -1, hint, true);
+  }
+  trial(48, 1088, 192, -1, {true, 272, 143, 64, 5}, false);
+  for (int x : {128, 316, 1104}) trial(320, 640, 640, x, {}, false);
+  trial(320, 640, 640, 0, {}, false, 0);
+
+  // A stationary scrollbar or header must allow the first move and
+  // subsequent moves once the tracker has learned the pinned blocks.
+  for (bool header : {false, true}) {
+    MemoryCanvas canvas(rows.w);
+    ScrollTracker tracker(canvas);
+    for (int y = 0; y <= 400; y += 80) {
+      Buf frame = cropFrame(rows, y, 800);
+      for (int r = 0; r < frame.h; ++r) {
+        auto* row = frame.px.data() + r * rows.w * 4;
+        if (header) {
+          for (int x : {0, 1232}) std::memset(row + x * 4, r < 40 ? 40 : 240, 48 * 4);
+        } else {
+          std::memset(row, r >= 100 && r < 180 ? 40 : 240, 16 * 4);
+        }
+      }
+      const auto jump = tracker.addFrame(frame.view(), {true, 80, 40, 80, 1});
+      check("fixed chrome permits a proved move", jump.position == y);
+    }
+    check("stationary chrome was pinned", tracker.finish().pinnedRegions > 0);
   }
 }
 
