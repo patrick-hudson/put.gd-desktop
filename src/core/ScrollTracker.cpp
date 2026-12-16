@@ -5128,6 +5128,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     const bool disputed = hinted && (pick >= 0 || why == SkipReason::Ambiguous);
     if (whole >= 0 && (!disputed || resolvesWeakMatches(cands[size_t(whole)].d))) {
       pick = whole;
+      byExp = false;
       why = SkipReason::None;
       wholeMove = true;
     }
