@@ -229,6 +229,10 @@ struct TrackerHint {
   bool known = false;
   int offset = 0;
   int uncertainty = 0;
+  // A discrete wheel step already sent but not yet seen to move. Only
+  // exact whole-notch snaps can use this separately from the timing hint.
+  int notchPixels = 0;
+  int sentNotches = 0;
 };
 
 // A rectangle of the frame in frame pixels: x, y its top left corner. Empty

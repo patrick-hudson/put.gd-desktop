@@ -211,6 +211,11 @@ void testClampedSnap() {
   }
   check("no wheel evidence for tied matches", track(after, {}).reason == SkipReason::Ambiguous);
   check("step outside wheel estimate stays ambiguous", track(after, {true, 80, 32}).reason == SkipReason::Ambiguous);
+  // The buffer arrived during the next approach, before the next send.
+  check("three of four notches arrived early", track(after, {true, 64, 26, 80, 4}).position == 240);
+  check("two notches cannot explain three", track(after, {true, 64, 26, 80, 2}).reason == SkipReason::Ambiguous);
+  check("fractional notch stays ambiguous", track(after, {true, 64, 26, 81, 4}).reason == SkipReason::Ambiguous);
+  check("late move stays ambiguous", track(after, {true, 400, 10, 80, 5}).reason == SkipReason::Ambiguous);
   Buf changed = after;
   changed.px[4 * (100 * page.w + 4)] ^= 1;
   check("scrollbar margin does not vote", track(changed, wheel).position == 240);
@@ -228,7 +233,7 @@ void testClampedSnap() {
   check("second exact overlap preserves ambiguity", track(repeated, wheel).reason == SkipReason::Ambiguous);
 }
 
-void testSnapScroll(bool uncertainEnd) {
+void testSnapScroll(bool uncertainEnd, bool clamped = false) {
   using namespace putgd::record;
   struct Page : RunInjector, RunFrames, RunClock, SessionCanvas {
     Buf page = numberedRows();
@@ -236,7 +241,12 @@ void testSnapScroll(bool uncertainEnd) {
     int steps = 0, delivered = -1;
     int64_t time = 0;
     bool uncertain = false;
-    bool scroll(int) override { ++steps; return true; }
+    int offset = 0;
+    bool scroll(int n) override {
+      ++steps;
+      offset = std::clamp(offset + 80 * n, 0, page.h - 800);
+      return true;
+    }
     bool movePointer(int, int) override { return true; }
     int64_t nowMs() override { return time; }
     void sleepMs(int ms) override { time += ms; }
@@ -247,7 +257,7 @@ void testSnapScroll(bool uncertainEnd) {
       return freshFrame(0);
     }
     std::optional<RunFrame> freshFrame(int) override {
-      auto* pixels = page.px.data() + 4 * page.w * 80 * std::min(steps, 2);
+      auto* pixels = page.px.data() + 4 * page.w * offset;
       // The stream went quiet. Only the final fresh frame shows a
       // changed patch that cannot be placed against the last frame.
       if (uncertain && steps > 2) std::memset(pixels, 0, 4 * page.w * 160);
@@ -260,17 +270,30 @@ void testSnapScroll(bool uncertainEnd) {
     void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
   } page;
   page.uncertain = uncertainEnd;
+  if (clamped) {
+    page.page = numberedRows(72, 1120, 9);
+    // Give the calibration notch a distinct leading strip. The second
+    // step then starts at the same numbered row as testClampedSnap.
+    const auto strip = makePage(page.page.w, 80);
+    std::copy(strip.px.begin(), strip.px.end(), page.page.px.begin());
+  }
   std::atomic<bool> stop{false}, discard{false};
   SessionOptions opts;
   opts.autoScroll = true;
-  opts.maxNotches = 1;
+  opts.maxNotches = clamped ? 4 : 1;
+  bool early = false;
+  opts.onFrame = [&](const TrackResult& r, const TrackerHint& hint, int64_t) {
+    if (clamped && page.steps == 2 && r.offset == 240)
+      early = hint.notchPixels == 80 && hint.sentNotches == 4 && r.expected < 100;
+  };
   opts.idleLimitMs = 10000;
   opts.onProgress = [&](const SessionProgress& p) {
     if (p.state == SessionState::Paused && p.pausedBy == HandBack::NoMovement) stop = true;
   };
   ScrollSession session(page, page, page, page, opts);
   const auto end = session.run(stop, discard);
-  check("both snap steps placed", session.tracker().height() == 960);
+  check("both snap steps placed", session.tracker().height() == page.page.h);
+  if (clamped) check("early clamped frame received the sent step", early);
   if (uncertainEnd) {
     check("unproved frame hands back the wheel", stop && end == SessionEnd::Finished && !session.stats().reachedEnd);
   } else {
@@ -306,6 +329,7 @@ int main() {
   testClampedSnap();
   testSnapScroll(false);
   testSnapScroll(true);
+  testSnapScroll(false, true);
   if (g_fail) return 1;
   std::puts("PASS scroll_tracker_contract (bounded memory-safety workload)");
   return 0;

@@ -5088,7 +5088,12 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // every competing move fails the whole overlap and the shorter step
   // matches even plain cells in the voting columns, without any tolerance.
   const auto resolvesTie = [&](int d) {
-    if (d <= 0 || std::abs(d - expected) > uncertainty) return false;
+    if (d <= 0) return false;
+    // A discrete jump can arrive ahead of the animation estimate. Require
+    // an exact number of measured notches, no more than actually sent.
+    const bool snap = expected >= 0 && d > expected && hint.notchPixels > 0 &&
+                      d % hint.notchPixels == 0 && d / hint.notchPixels <= hint.sentNotches;
+    if (!snap && std::abs(d - expected) > uncertainty) return false;
     for (const Candidate& other : cands) {
       if (other.d == d) continue;
       if ((other.accepted && other.d <= d) || wholeCells(cur, ref, other.d) >= kWholeShare) return false;
