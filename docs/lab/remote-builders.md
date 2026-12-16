@@ -30,7 +30,9 @@ appropriate physical machine. Provision missing profiles and record local fallba
 For Fedora 44 GNOME 50 Wayland, use a fresh overlay of the verified
 [`fedora-gnome-wayland` golden](remote-golden-images.md) on f44. Check the
 host workload and quiet lease, keep the guest visible on the [wall](remote-vm-displays.md),
-verify the tray host inside the guest and retire the overlay after verified evidence
+install `gnome-shell-extension-appindicator` inside the guest, start a fresh guest
+session, then enable the extension and verify the registered tray host before
+starting put.gd (except for explicit no-tray tests). Retire the overlay after verified evidence
 export. The physical desktop on f44 can run a different Fedora version.
 
 ## Graphical acceptance on the physical desktops
