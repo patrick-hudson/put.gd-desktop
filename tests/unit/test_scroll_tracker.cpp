@@ -2301,6 +2301,181 @@ void testFollowingRepeatingTable() {
             setupOk && probeRes.status == TrackStatus::Skipped && probeRes.reason == SkipReason::Ambiguous &&
                 probeRes.position == 120 && tracker.top() == 0 && tracker.bottom() == 460);
     }
+    // 23. #2703 consolidated stationary-hover 40 -> 152 control (h = 800,
+    //     py = 400, r0 = ((y + 400) / 40) * 40 - y, R*85/100, G*93/100):
+    //     stationary hover tints both single-frame repeating copies of the
+    //     112-row -688 slice; joint-frame overlapRepeats must still refuse the
+    //     false -688 placement across the full 10-frame sequence while keeping
+    //     the no-hover sequence, stationary-hover anchored reversal/return,
+    //     unique-header hover jump entering the joint loop, and numbered-row
+    //     stationary-hover controls exact.
+    {
+      auto applyHover400 = [&](Buf& f, int y) {
+        const int r0 = ((y + 400) / 40) * 40 - y;
+        for (int yy = std::max(0, r0); yy < std::min(h, r0 + 40); ++yy)
+          for (int x = 0; x < w; ++x) {
+            uint8_t* q = &f.px[size_t(yy * w + x) * 4];
+            q[2] = uint8_t(q[2] * 85 / 100);
+            q[1] = uint8_t(q[1] * 93 / 100);
+          }
+      };
+      // 23a. Exact 2-frame 40 -> 152 (true displacement +112, must not place -688).
+      {
+        Buf f0 = cropFrame(tablePage, 40, h);
+        Buf f1 = cropFrame(tablePage, 152, h);
+        applyHover400(f0, 40);
+        applyHover400(f1, 152);
+        MemoryCanvas canvas(w);
+        ScrollTracker tracker(canvas);
+        tracker.addFrame(f0.view(), {}, 0);
+        const auto r = tracker.addFrame(f1.view(), {}, 33);
+        const bool ok = (r.status == TrackStatus::Skipped && r.reason == SkipReason::Ambiguous && tracker.height() == h) ||
+                        (r.status == TrackStatus::Placed && r.position == 112 && tracker.height() == h + 112);
+        check("stationary hover 40->152 (h=800) does not place wrong -688 jump", ok);
+      }
+      // 23b. Full 10-frame sequence [40,152,187,306,361,392,464,522,600,620] with hover vs no-hover.
+      const std::vector<int> hoverSeq = {40, 152, 187, 306, 361, 392, 464, 522, 600, 620};
+      {
+        MemoryCanvas canvas(w);
+        ScrollTracker tracker(canvas);
+        int wrong = 0;
+        for (size_t i = 0; i < hoverSeq.size(); ++i) {
+          Buf f = cropFrame(tablePage, hoverSeq[i], h);
+          applyHover400(f, hoverSeq[i]);
+          const auto r = tracker.addFrame(f.view(), {}, static_cast<long long>(i) * 33);
+          if (r.status == TrackStatus::Placed && r.position != hoverSeq[i] - hoverSeq[0]) ++wrong;
+        }
+        check("stationary hover 10-frame sequence has zero silent wrong placements",
+              wrong == 0 && tracker.top() >= 0 && tracker.height() <= hoverSeq.back() - hoverSeq.front() + h);
+      }
+      {
+        MemoryCanvas canvas(w);
+        ScrollTracker tracker(canvas);
+        bool ok = true;
+        for (size_t i = 0; i < hoverSeq.size(); ++i) {
+          const Buf f = cropFrame(tablePage, hoverSeq[i], h);
+          const auto r = tracker.addFrame(f.view(), {}, static_cast<long long>(i) * 33);
+          if (r.status != TrackStatus::Placed || r.state != TrackState::Following ||
+              r.position != hoverSeq[i] - hoverSeq[0])
+            ok = false;
+        }
+        check("no-hover 10-frame sequence [40..620] stays exact",
+              ok && tracker.top() == 0 && tracker.bottom() == hoverSeq.back() - hoverSeq.front() + h);
+      }
+      // 23c. Stationary-hover genuine reversal and anchored return on unique page.
+      {
+        const Buf uniq = makePage(w, 1600);
+        MemoryCanvas canvas(w);
+        ScrollTracker tracker(canvas);
+        bool ok = true;
+        for (int y : {0, 120, 240, 360, 240, 120, 0}) {
+          Buf f = cropFrame(uniq, y, h);
+          applyHover400(f, y);
+          const auto r = tracker.addFrame(f.view());
+          if (r.status != TrackStatus::Placed || r.state != TrackState::Following || r.position != y) ok = false;
+        }
+        check("stationary hover genuine reversal and return on unique page stays exact",
+              ok && tracker.top() == 0 && tracker.bottom() == 1160);
+      }
+      // 23d. Stationary-hover anchored return after entering Lost recovers at exact coordinate.
+      {
+        const Buf uniq = makePage(w, 2800);
+        MemoryCanvas canvas(w);
+        ScrollTracker tracker(canvas);
+        bool ok = true;
+        for (int y : {0, 140, 280, 420, 560}) {
+          Buf f = cropFrame(uniq, y, h);
+          applyHover400(f, y);
+          const auto r = tracker.addFrame(f.view());
+          if (r.status != TrackStatus::Placed || r.state != TrackState::Following || r.position != y) ok = false;
+        }
+        for (int y : {1600, 1720, 1840}) {
+          Buf f = cropFrame(uniq, y, h);
+          applyHover400(f, y);
+          const auto r = tracker.addFrame(f.view());
+          if (r.status != TrackStatus::Skipped) ok = false;
+        }
+        if (tracker.state() != TrackState::Lost) ok = false;
+        TrackResult lastRec;
+        for (int y : {460, 520, 580}) {
+          Buf f = cropFrame(uniq, y, h);
+          applyHover400(f, y);
+          lastRec = tracker.addFrame(f.view());
+          if (lastRec.status != TrackStatus::Skipped && lastRec.position != y) ok = false;
+        }
+        check("stationary hover anchored return after loss recovers at exact coordinate",
+              ok && lastRec.status == TrackStatus::Placed && lastRec.position == 580 &&
+                  tracker.state() == TrackState::Following && tracker.top() == 0 && tracker.bottom() == 1380);
+      }
+      // 23e. Stationary-hover positive control that enters the joint-frame loop
+      //      on a true near-exact candidate: 40 -> 600 on tablePage puts the
+      //      240-row overlap [600..840) (containing unique header y=800) clear
+      //      of py=400 in both frames while a smaller-offset period-shift peer
+      //      (-240) is accepted, so joint overlapRepeats runs and must NOT
+      //      falsely reject the true +560 placement.
+      {
+        Buf f0 = cropFrame(tablePage, 40, h);
+        Buf f1 = cropFrame(tablePage, 600, h);
+        applyHover400(f0, 40);
+        applyHover400(f1, 600);
+        MemoryCanvas canvas(w);
+        ScrollTracker tracker(canvas);
+        tracker.addFrame(f0.view(), {}, 0);
+        const auto r = tracker.addFrame(f1.view(), {}, 33);
+        check("stationary hover 40->600 unique-header jump enters joint check and stays exact",
+              r.status == TrackStatus::Placed && r.state == TrackState::Following && r.position == 560 &&
+                  tracker.top() == 0 && tracker.bottom() == 1360);
+      }
+      // 23f. Stationary-hover numbered-row table control (distinct per-row text
+      //      across columns so row identities stay clear under a 40 px hover)
+      //      tracks forward and reverse without false rejection.
+      {
+        const int numRows = 50, rowH = 40;
+        Buf numPage{w, numRows * rowH, std::vector<uint8_t>(size_t(w * numRows * rowH) * 4, 255)};
+        auto fillR = [&](int x0, int y0, int x1, int y1, uint8_t r, uint8_t g, uint8_t b) {
+          for (int yy = std::max(0, y0); yy < std::min(numPage.h, y1); ++yy)
+            for (int xx = std::max(0, x0); xx < std::min(w, x1); ++xx) {
+              uint8_t* p = &numPage.px[size_t(yy * w + xx) * 4];
+              p[0] = b; p[1] = g; p[2] = r; p[3] = 255;
+            }
+        };
+        auto drawG = [&](int x0, int y0, int count, uint32_t seed) {
+          for (int i = 0; i < count; ++i) {
+            uint32_t v = (seed + uint32_t(i) * 2654435761u) ^ (uint32_t(i) * 2246822519u);
+            v = (v ^ (v >> 16)) * 3266489917u;
+            for (int dy = 0; dy < 14; ++dy)
+              for (int dx = 0; dx < 6; ++dx)
+                if ((v >> ((dx + dy * 3) & 31)) & 1u) {
+                  const int xx = x0 + i * 9 + dx, yy = y0 + dy;
+                  if (xx >= 0 && xx < w && yy >= 0 && yy < numPage.h) {
+                    uint8_t* p = &numPage.px[size_t(yy * w + xx) * 4];
+                    p[0] = 44; p[1] = 32; p[2] = 24; p[3] = 255;
+                  }
+                }
+          }
+        };
+        for (int r = 0; r < numRows; ++r) {
+          const int y = r * rowH;
+          const uint8_t br = (r % 2 == 0) ? 244 : 255;
+          const uint8_t bg = (r % 2 == 0) ? 247 : 255;
+          const uint8_t bb = (r % 2 == 0) ? 251 : 255;
+          fillR(0, y, w, y + rowH, br, bg, bb);
+          fillR(0, y + rowH - 1, w, y + rowH, 212, 220, 230);
+          drawG(24, y + 12, 68, uint32_t(r + 1) * 7919u);
+        }
+        MemoryCanvas canvas(w);
+        ScrollTracker tracker(canvas);
+        bool ok = true;
+        for (int y : {0, 120, 240, 360, 240, 120, 0}) {
+          Buf f = cropFrame(numPage, y, h);
+          applyHover400(f, y);
+          const auto r = tracker.addFrame(f.view());
+          if (r.status != TrackStatus::Placed || r.state != TrackState::Following || r.position != y) ok = false;
+        }
+        check("stationary hover numbered-row table tracks forward and reverse",
+              ok && tracker.top() == 0 && tracker.bottom() == 1160);
+      }
+    }
   }
 }
 
