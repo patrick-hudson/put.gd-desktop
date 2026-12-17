@@ -720,10 +720,19 @@ if the helper finished placing the pointer before the request and has not moved 
 again or restarted auto-scroll. The reply can pause auto-scroll but cannot move
 the pointer. A wheel event already sent can reach the page after the pause.
 
-In a [matched Hyprland guest test](https://github.com/patrick-hudson/put.gd-desktop/issues/1554#issuecomment-7790209108),
-both the nightly parent and the build with the cursor check paused on motion in
+Before each wheel step on Hyprland, the helper lets the pointer settle beside
+the wheel point and asks for a fresh position. It waits up to 250 ms before
+moving onto the point. If the pointer has moved more than four logical pixels,
+auto-scroll pauses and leaves it there. If the position cannot be confirmed,
+the bar says **Can’t check the pointer** (`pausedBy: pointer_unavailable`).
+In either case the helper skips the wheel step and the return to rest. The
+capture keeps following the page as you scroll.
+
+In an [earlier matched Hyprland guest test](https://github.com/patrick-hudson/put.gd-desktop/issues/1554#issuecomment-7790209108),
+before this extra check, both the nightly parent and the build with periodic
+cursor checks paused on motion in
 20 of 20 trials and finished on the first **Done** click in 20 of 20. These runs
-showed no improvement over the parent. In five separate trials with the check,
+showed no improvement over the parent. In five separate trials with periodic checks alone,
 a single nudge inside the wheel opening never paused auto-scroll. Raw input
 confirmed each nudge, but the first independent cursor query already showed
 the next automatic position.
@@ -831,7 +840,7 @@ region** (which is Done during a capture) are the controls.
 | `lost` | Lost the page (Auto-scroll lost the page, after it gave up) | Scroll back a little |
 | `scrollingToTop` | Scrolling to the top… | Move the mouse to pause |
 | `autoScrolling` | Auto-scrolling | Move the mouse to pause |
-| `paused` | Paused (mouse moved) / Paused (scrolled) / Found the page again / Nothing scrolled here | Scroll, or select Auto-scroll / Scroll the page yourself |
+| `paused` | Paused (mouse moved) / Paused (scrolled) / Found the page again / Nothing scrolled here / Can’t check the pointer | Scroll, or select Auto-scroll / Scroll the page yourself |
 | `resuming` | Auto-scroll in a moment… | Let go of the mouse |
 | `finishing` | Saving… | |
 
@@ -961,7 +970,7 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
 - [#1557](https://github.com/patrick-hudson/put.gd-desktop/issues/1557): small white boxes can cover content in captures you scroll yourself on Cinnamon.
 - [#1558](https://github.com/patrick-hudson/put.gd-desktop/issues/1558): on Cinnamon, captures you scroll yourself can still lose the page where Firefox redraws scaled pictures a little differently as a scroll starts or stops; 60 frames a second (#2064) made it rarer.
 - [#1547](https://github.com/patrick-hudson/put.gd-desktop/issues/1547): if even a single wheel notch moves by an exact period and no intermediate frame arrives, the pictures cannot distinguish that movement from rest.
-- [#1554](https://github.com/patrick-hudson/put.gd-desktop/issues/1554): on Hyprland a short mouse movement entirely inside a wheel opening can go unseen. The page receives motion there. If the next automatic move replaces the position before the compositor samples it, auto-scroll can continue. Delayed input can also leave the pointer away from the intended click target.
+- [#1554](https://github.com/patrick-hudson/put.gd-desktop/issues/1554): on Hyprland a short mouse movement entirely inside a wheel opening can go unseen. The page receives motion there. The final position check cannot detect motion that happens after the compositor samples the pointer, or a nudge that stays within the four-pixel tolerance. Delayed input can also leave the pointer away from the intended click target.
 - [#1537](https://github.com/patrick-hudson/put.gd-desktop/issues/1537): a playing video can hold a capture you scroll yourself for minutes.
 
 - **A cookie banner at the bottom under a sticky header** leaves the tracker a narrow band to
