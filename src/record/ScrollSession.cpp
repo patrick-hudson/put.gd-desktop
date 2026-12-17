@@ -790,15 +790,21 @@ bool ScrollSession::pointerStillHere() {
     const auto began = clock_.nowMs();
     const auto deadline = began + 250;
     opts_.checkPointer(reply);
-    while (!interrupted()) {
-        if (pausedNow()) { handBack(HandBack::Pointer); return false; }
-        const auto left = deadline - clock_.nowMs();
+    for (;;) {
+        // Observe the reply before the flags that may have caused it. A
+        // cancelled request is not evidence of motion or lost IPC.
         const auto status = reply->load();
-        if (left <= 0 || status == PointerCheck::Unavailable) {
-            handBack(HandBack::PointerUnavailable);
+        const auto left = deadline - clock_.nowMs();
+        const bool moved = pausedNow() || status == PointerCheck::Moved;
+        if (interrupted()) return false;
+        if (moved) { handBack(HandBack::Pointer); return false; }
+        // A clear reply on the last tick is usable, one after it is not.
+        if (status == PointerCheck::Unavailable || left < 0 ||
+            (left == 0 && status == PointerCheck::Pending)) {
+            const bool taken = pausedNow();
+            if (!interrupted()) handBack(taken ? HandBack::Pointer : HandBack::PointerUnavailable);
             return false;
         }
-        if (status == PointerCheck::Moved) { handBack(HandBack::Pointer); return false; }
         if (status == PointerCheck::Clear) {
             // The page has not received the wheel yet. Do not spend its
             // response budget waiting for the compositor.
@@ -809,7 +815,6 @@ bool ScrollSession::pointerStillHere() {
         }
         if (!pump(int(std::min<int64_t>(left, 5)))) return false;
     }
-    return false;
 }
 
 // One wheel step with the pointer's visit (#1514): in beside the wheel point,

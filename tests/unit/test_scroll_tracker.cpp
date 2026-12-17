@@ -670,14 +670,14 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
 // The frame source advances a virtual clock while the request is outstanding.
 void testWheelPointerCheck() {
   using namespace putgd::record;
-  enum class Trial { Clear, Nudge, Disconnect, Timeout, Stop, Cancel, Takeover, Restart };
-  for (auto trial : {Trial::Clear, Trial::Nudge, Trial::Disconnect, Trial::Timeout,
+  enum class Trial { Clear, LastClear, LastNudge, Nudge, Disconnect, Timeout, Stop, Cancel, Takeover, Restart };
+  for (auto trial : {Trial::Clear, Trial::LastClear, Trial::LastNudge, Trial::Nudge, Trial::Disconnect, Trial::Timeout,
                      Trial::Stop, Trial::Cancel, Trial::Takeover, Trial::Restart}) {
     struct Page : RunFrames, RunClock, RunInjector, SessionCanvas {
       Buf page = numberedRows();
       MemoryCanvas canvas{page.w};
       int64_t time = 0, asked = -1, wheeled = -1;
-      int moves = 0;
+      int moves = 0, fresh = 0;
       std::atomic<bool> stop{false}, discard{false};
       bool paused = false;
       unsigned serial = 0;
@@ -685,7 +685,8 @@ void testWheelPointerCheck() {
       int64_t nowMs() override { return time; }
       void sleepMs(int ms) override { time += ms; }
       bool movePointer(int, int) override { ++moves; return true; }
-      bool scroll(int) override { wheeled = time; stop = true; return true; }
+      bool scroll(int) override { wheeled = time; return true; }
+      std::optional<RunFrame> freshFrame(int) override { ++fresh; return {}; }
       std::optional<RunFrame> nextFrame(int ms) override {
         time += ms;
         if (tick) tick();
@@ -700,6 +701,9 @@ void testWheelPointerCheck() {
     } page;
     SessionOptions opts;
     opts.pointer = opts.blindVisits = true;
+    opts.away = RunPoint{16, -34};
+    opts.fromTop = trial == Trial::Stop;
+    opts.responseMs = 600;
     opts.request = [&] { return std::pair{page.serial, true}; };
     opts.paused = [&] { return page.paused; };
     HandBack reason = HandBack::None;
@@ -707,15 +711,21 @@ void testWheelPointerCheck() {
       if (p.pausedBy != HandBack::None) { reason = p.pausedBy; page.stop = true; }
     };
     opts.checkPointer = [&](std::shared_ptr<std::atomic<PointerCheck>> reply) {
-      check("one check per approach", page.asked < 0 && page.moves == 1);
+      check("one check per approach", page.asked < 0 && page.moves == 2);
       page.asked = page.time;
       page.tick = [&, reply] {
+        // The 60 ms approach counts against the 600 ms page response
+        // budget. Waiting for a reply must not consume any of the rest.
+        if (page.wheeled >= 0 && page.time - page.wheeled >= 500) page.stop = true;
         const auto delay = page.time - page.asked;
         if (delay < 15) return;
         if (trial == Trial::Cancel) page.discard = true;
         if (trial == Trial::Stop) page.stop = true;
         if (trial == Trial::Takeover) page.paused = true;
-        if (trial == Trial::Disconnect) reply->store(PointerCheck::Unavailable);
+        if (trial == Trial::Disconnect || trial == Trial::Takeover || trial == Trial::Stop || trial == Trial::Cancel)
+          reply->store(PointerCheck::Unavailable);
+        if (delay == 250 && trial == Trial::LastClear) reply->store(PointerCheck::Clear);
+        if (delay == 250 && trial == Trial::LastNudge) reply->store(PointerCheck::Moved);
         if (trial == Trial::Restart) {
           page.serial = 2;
           reply->store(PointerCheck::Clear);
@@ -728,14 +738,18 @@ void testWheelPointerCheck() {
     ScrollSession session(page, page, page, page, opts);
     const auto end = session.run(page.stop, page.discard);
     check("check after approach", page.asked >= 0);
-    if (trial == Trial::Clear) {
-      check("wait for delayed clear", page.moves == 2 && page.wheeled - page.asked == 115);
+    if (trial == Trial::Clear || trial == Trial::LastClear) {
+      check("wait for delayed clear", page.wheeled - page.asked == (trial == Trial::Clear ? 115 : 250));
+      check("rest, approach, placement, return and no early retry", page.moves == 4 && page.time - page.wheeled >= 500);
     } else {
-      check("no placement, wheel or return on uncertainty", page.moves == 1 && page.wheeled < 0);
+      check("no placement, wheel or return on uncertainty", page.moves == 2 && page.wheeled < 0);
     }
-    if (trial == Trial::Nudge || trial == Trial::Takeover) check("hand wins", reason == HandBack::Pointer);
+    if (trial == Trial::Nudge || trial == Trial::LastNudge || trial == Trial::Takeover) check("hand wins", reason == HandBack::Pointer);
     if (trial == Trial::Disconnect || trial == Trial::Timeout)
       check("no invented motion", reason == HandBack::PointerUnavailable && page.time - page.asked < 400);
+    if (trial == Trial::Stop) check("Done still requests the final screen on the way up", page.fresh == 1);
+    if (trial == Trial::Cancel || trial == Trial::Stop || trial == Trial::Restart)
+      check("interruption is not a handback", session.stats().handBacks == 0);
     if (trial == Trial::Cancel || trial == Trial::Stop)
       check("interrupt pending check", end == (trial == Trial::Cancel ? SessionEnd::Discarded : SessionEnd::Finished)
             && page.time - page.asked < 100);

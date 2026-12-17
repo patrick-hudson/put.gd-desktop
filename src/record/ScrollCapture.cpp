@@ -982,7 +982,10 @@ void ScrollCapture::sessionProgress(const QJsonObject& p) {
         dropAutoSurfaces();
         debugLog(QStringLiteral("scroll: auto-scroll handed the wheel back (%1)").arg(by.isEmpty() ? QStringLiteral("off") : by));
     }
-    if (current && driver == "user" && !by.isEmpty()) pausedBy_ = by;
+    // A real motion can reach the GUI before the worker's timeout report.
+    // Keep that observation for this run. Resume clears the previous reason.
+    if (current && driver == "user" && !by.isEmpty() &&
+        !(pausedBy_ == "pointer" && by == "pointer_unavailable")) pausedBy_ = by;
     if (bar_) {
         bar_->setHeight(p["height"].toInt());
         bar_->setPicture(p["picture"].toBool());
