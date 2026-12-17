@@ -115,7 +115,7 @@ QJsonObject GcsProvider::call(const QString& method, const Destination& destinat
         putgd::strings::storage::exchange::start_installation(helper),
         unconfirmed(worker::Unconfirmed::Stalled, putgd::strings::storage::exchange::stalled_upload_bucket(helper)),
         unconfirmed(worker::Unconfirmed::Exited, putgd::strings::storage::exchange::exited_upload_bucket(helper)),
-        {QStringLiteral("upload"), QStringLiteral("remove"), QStringLiteral("testDestination")}, mutation, true};
+        {QStringLiteral("upload"), QStringLiteral("remove"), QStringLiteral("testDestination")}, mutation, true, method == "upload" ? strings::storage::recovery::check_before_resending() : QString{}};
     const auto perRequest = qMax(destination.settings["requestTimeoutMs"].toInt(600000),
                                  qMax(destination.settings["connectTimeoutMs"].toInt(10000), 30000));
     const auto scopeKey = sessionScope(destination);

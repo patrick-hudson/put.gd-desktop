@@ -96,7 +96,7 @@ using FactRole=HistoryModel::FactRole;
 // A row's detail line as the model's facts (HistoryModel::FactsRole).
 QList<Fact> rowFactsOf(const QModelIndex& index){return index.data(HistoryModel::FactsRole).value<QList<Fact>>();}
 // A failed row's status without its failure label: the facts after it, or all of them when it doesn't lead.
-QList<Fact> failureDetailFacts(const QJsonObject& record){auto facts=HistoryModel::statusFacts(record);if(!facts.isEmpty()&&facts.first().role==FactRole::Label)facts.removeFirst();return facts;}
+QList<Fact> failureDetailFacts(const QJsonObject& record,HistoryModel::Presentation presentation=HistoryModel::Presentation::Row){auto facts=HistoryModel::statusFacts(record,{},presentation);if(!facts.isEmpty()&&facts.first().role==FactRole::Label)facts.removeFirst();return facts;}
 QStringList factWords(const QList<Fact>& facts){QStringList words;for(const auto& fact:facts)if(!fact.text.isEmpty())words.append(fact.text);return words;}
 // A filter's name mid-sentence, by its key ("Remove upload state filter").
 QString filterName(const QString& key){
@@ -155,17 +155,6 @@ QString factSpan(const Fact& fact,const QColor& neutral,bool outcome){return met
 // Council 2026-12-02: Edit album and Edit as new album say they start an unfinished album.
 QString editAlbumTip(){return strings::history::window::opens_album_as_an_unfinished();}
 QString editAsNewTip(){return strings::history::window::opens_a_copy_of_album();}
-// #2179: a failed page's row shows only the cause: its Edit page or Retry upload button sits beside the row, or,
-// with the row selected, under the inspector's full message, which keeps "Select Edit page…". The text never
-// follows the selection, so the row keeps its height.
-QString withoutNextStep(const QJsonObject& record,const QString& text){
- const auto action=HistoryModel::isPage(record)?HistoryModel::pageRecovery(record):QString();if(action.isEmpty())return text;
- // An album that failed before albums were called that says "Select Edit page" (council 2026-12-02).
- // Legacy: the stored page error (OperationService's English) names its next step; until it carries the step
- // apart, the row cuts it off by finding the action's words in it.
- auto at=text.lastIndexOf(" Select "+action+" ");if(at<0&&HistoryModel::pageRecoveryAction(record)==HistoryModel::RowAction::EditAlbum)at=text.lastIndexOf(QStringLiteral(" Select Edit page "));
- return at<0||text.indexOf(" · ",at)>=0?text:text.left(at);
-}
 // #2179: a failed page's cause in a few words, for a gallery tile too narrow for its whole first clause:
 // "Item 3 changed". Empty when the failure has no short form; the tooltip and accessible text keep the message.
 QString pageShortCause(const QJsonObject& record){
@@ -187,7 +176,7 @@ QString linkStateFeedback(const QString& state){
  if(state==QLatin1String("pending"))return strings::history::window::link_state_pending();
  return strings::history::window::link_state_code(state);
 }
-QString failureDescription(const QModelIndex& index){const auto record=index.data(HistoryModel::RecordRole).toJsonObject();QStringList parts{record["name"].toString(index.data().toString()),HistoryModel::encryptedLabel(record),HistoryModel::failureLabel(record),index.data(HistoryModel::CreatedRole).toString(),factWords(failureDetailFacts(record)).join(QStringLiteral(" · ")),HistoryModel::retryScope(record)};parts.removeAll({});QString out=parts.value(0);for(int i=1;i<parts.size();++i)out=strings::history::window::spoken_next(out,parts[i]);return out;}
+QString failureDescription(const QModelIndex& index){const auto record=index.data(HistoryModel::RecordRole).toJsonObject();QStringList parts{record["name"].toString(index.data().toString()),HistoryModel::encryptedLabel(record),HistoryModel::failureLabel(record),index.data(HistoryModel::CreatedRole).toString(),factWords(failureDetailFacts(record,HistoryModel::Presentation::Full)).join(QStringLiteral(" · ")),HistoryModel::retryScope(record)};parts.removeAll({});return strings::list(parts,strings::Conjunction::None);}
 // Beside the actions the detail keeps one line; on a line of its own its facts wrap
 // whole, and only a fact wider than the row elides.
 void compactFailureDetail(QTextDocument& document,const QModelIndex& index,int width,int skip=0,bool wrap=false){
@@ -549,7 +538,7 @@ void HistoryWindow::metadataDocument(QTextDocument& document,const QModelIndex& 
  const auto record=index.data(HistoryModel::RecordRole).toJsonObject();const auto& t=Theme::current();const bool failed=HistoryModel::failed(record);
  // What the row says, as facts: a failed row's status, else its detail line. Every choice below reads their roles,
  // tones and keys, never their words.
- auto facts=failed?HistoryModel::statusFacts(record):rowFactsOf(index);
+ auto facts=failed?HistoryModel::statusFacts(record,{},HistoryModel::Presentation::Row):rowFactsOf(index);
  if(failed)for(auto& fact:facts)fact.outcome=true;
  Q_UNUSED(createdColumn);
  // A wide row's one detail line: kind · size · destination · state. State
@@ -612,7 +601,6 @@ void HistoryWindow::metadataDocument(QTextDocument& document,const QModelIndex& 
  if(failed&&!separated){
   // Something to read before going on: body size, the destination in the label.
   auto line=rowFactsOf(index);if(line.isEmpty())line=HistoryModel::statusFacts(record);
-  if(!line.isEmpty())line.last().text=withoutNextStep(record,line.last().text);
   const auto label=line.value(0).text;const auto detail=failurePhrases(line.mid(1),true);const auto body=Ui::font(Ui::Type::body);document.setDefaultFont(body);
   document.setHtml("<span style=\"color:"+t.danger.name()+";font-size:"+QString::number(body.pixelSize())+"px\">"+label.toHtmlEscaped()+"</span><span style=\"color:"+t.textSecondary.name()+";font-size:"+QString::number(body.pixelSize())+"px\">"+detail.toHtmlEscaped()+"</span>");
  }
@@ -825,19 +813,18 @@ public:
    return layout;};
   // The time takes only spare room on the last line; it never displaces the failure text.
   caption.failure=lay(line);
-  // #2179: a failed page's tile gives its cause, the first clause of its message, whole across the two lines,
+  // #2179: a failed page's tile gives its cause, whole across the two lines,
   // giving up the time before a word of it. When it still doesn't fit, the short cause ("Item 3 changed") stands
   // in; a failure without one elides by words, and "Details in ⋯" only when less than two words of it fit. The
   // tooltip and accessible text keep the whole message. Edit page or Retry upload on the picture is the next step.
-  if(const auto record=i.data(HistoryModel::RecordRole).toJsonObject();HistoryModel::isPage(record)){// Legacy: the first clause of the stored page error (OperationService's English), until page errors carry
-   // their cause apart; pageShortCause is the coded form.
-   auto cause=facts.size()>1?HistoryModel::joined(facts.mid(1)).section(". ",0,0).section(", so ",0,0).trimmed():QString{};while(!cause.isEmpty()&&QStringLiteral(".!?…").contains(cause.back()))cause.chop(1);
+  if(const auto record=i.data(HistoryModel::RecordRole).toJsonObject();HistoryModel::isPage(record)){
+   const auto cause=HistoryModel::joined(facts.mid(1));
    caption.failure=lay(cause.isEmpty()?label:withDetails(cause));
    if(const auto brief=pageShortCause(record);caption.failure->lineCount()>2&&lay(caption.failure->text(),false)->lineCount()>2){
     if(!brief.isEmpty())caption.failure=lay(withDetails(brief));else{
     // Start from the words the first two lines hold, then drop words until the cause and its ellipsis fit.
     const auto held=caption.failure->lineAt(1);auto words=cause.left(qMax(0,held.textStart()+held.textLength()-int(label.size())-3)).split(' ',Qt::SkipEmptyParts);std::shared_ptr<QTextLayout> elided;
-    for(;words.size()>=2;words.removeLast()){auto text=words.join(' ');while(!text.isEmpty()&&QStringLiteral(",;:·").contains(text.back()))text.chop(1);elided=lay(withDetails(text+QChar(0x2026)));if(elided->lineCount()<=2)break;elided.reset();}
+    for(;words.size()>=2;words.removeLast()){const auto text=words.join(' ');elided=lay(withDetails(text+QChar(0x2026)));if(elided->lineCount()<=2)break;elided.reset();}
     caption.failure=elided?elided:lay(withDetails(strings::history::window::details_in()));}}}
   else if(caption.failure->lineCount()>2){auto fallback=lay(withDetails(strings::history::window::details_in()));if(fallback->lineCount()<=2)caption.failure=fallback;}
   // A failure that fits one line whole keeps it, and the time takes the second line the caption reserves anyway.
@@ -2048,7 +2035,7 @@ void HistoryWindow::openBrowser(const QString& url){
 void HistoryWindow::operationAction(const QString& method,const QJsonObject& extra){if(model_->busy())return;const auto rows=table_->selectionModel()->selectedRows();if(rows.size()!=1)return;const auto selected=model_->record(rows.first().row());const auto id=selected["operationId"].toString();if(id.isEmpty())return;auto params=extra;params["id"]=id;
  // #2287: Cancel on one file of a running batch stops only that file; the others go on.
  if(method=="operation.cancel"&&selected.value("item").isObject())params["itemId"]=selected["id"].toString();
- const bool oneFile=params.contains("itemId");const bool links=extra["scope"]=="sharing";session_.request(method,params,this,[g=QPointer<HistoryWindow>(this),method,links,id,oneFile](Error e,QJsonObject result){if(g&&method=="operation.cancel"&&e.code=="operation_inactive"){Ui::feedback(g->status_,strings::history::window::that_upload_had_already_finished(),false);g->refresh();return;}if(g){const auto message=method=="operation.cancel"?HistoryModel::cancelFeedback(oneFile):method=="operation.retry"&&links?strings::history::window::finish_link_requested():method=="operation.retry"?strings::history::window::upload_retry_requested():method=="operation.retryLocalSave"?strings::history::window::local_save_retry_requested():result["copyStatus"]=="copied"?strings::history::window::copied_to_clipboard():strings::history::window::nothing_was_copied_to_the();const bool copyFailed=method=="operation.copy"&&result["copyStatus"]!="copied";const auto reason=result["error"].toObject()["message"].toString();const auto copyFailure=reason.isEmpty()?strings::history::window::nothing_was_copied():strings::history::window::nothing_was_copied_because(reason);if(e)g->notify(e);else if(copyFailed&&QStringList{"failed","partial"}.contains(result["copyStatus"].toString()))g->showError(copyFailure,QJsonObject{{"operationId",id},{"kind","copy"}});else if(copyFailed)g->notice(copyFailure);else if(method=="operation.copy")Ui::feedback(g->status_,message);
+ const bool oneFile=params.contains("itemId");const bool links=extra["scope"]=="sharing";session_.request(method,params,this,[g=QPointer<HistoryWindow>(this),method,links,id,oneFile](Error e,QJsonObject result){if(g&&method=="operation.cancel"&&e.code=="operation_inactive"){Ui::feedback(g->status_,strings::history::window::that_upload_had_already_finished(),false);g->refresh();return;}if(g){const auto message=method=="operation.cancel"?HistoryModel::cancelFeedback(oneFile):method=="operation.retry"&&links?strings::history::window::finish_link_requested():method=="operation.retry"?strings::history::window::upload_retry_requested():method=="operation.retryLocalSave"?strings::history::window::local_save_retry_requested():strings::history::window::copied_to_clipboard();const bool copyFailed=method=="operation.copy"&&result["copyStatus"]!="copied";const auto reason=result["error"].toObject()["message"].toString();const auto copyFailure=reason.isEmpty()?strings::history::window::nothing_was_copied():strings::history::window::nothing_was_copied_because(reason);if(e)g->notify(e);else if(copyFailed&&QStringList{"failed","partial"}.contains(result["copyStatus"].toString()))g->showError(copyFailure,QJsonObject{{"operationId",id},{"kind","copy"}});else if(copyFailed)g->notice(copyFailure);else if(method=="operation.copy")Ui::feedback(g->status_,message);
  // Retry and cancellation are requests. The row and inspector own their outcome.
  g->refresh();}});}
 // #1496: the link-only retry. The resident refuses it if any file still needs its upload.
@@ -2259,7 +2246,7 @@ void HistoryWindow::updateSummary(){
   QStringList lost;for(const auto& value:held.value("items").toArray())if(value.toObject().value("sha256").toString()==QLatin1String("covered-copy-lost"))lost<<"“"+value.toObject().value("name").toString()+"”";
   if(!lost.isEmpty())row(strings::history::window::covered_copy(),strings::history::window::covered_lost(putgd::strings::list(lost,putgd::strings::Conjunction::None)));
   QStringList partials;for(const auto& value:held.value("partials").toArray())partials<<value.toString();
-  if(!partials.isEmpty())row(strings::history::window::partial_copies(),partials.size()==1?strings::history::window::partial_copy_at(putgd::strings::list(partials,putgd::strings::Conjunction::None)):strings::history::window::partial_copies_at(putgd::strings::list(partials,putgd::strings::Conjunction::None)));}
+  if(!partials.isEmpty())row(strings::history::window::partial_copies(),strings::history::window::partial_locations(partials.size(),putgd::strings::list(partials,putgd::strings::Conjunction::None)));}
  if(const auto name=HistoryModel::shownName(data);name!=title_->text()&&QFileInfo(name).completeBaseName()!=title_->text()){fileRow=int(rows.size());row(strings::history::window::file_field(),name);}
  // The recorded outcomes use the same grid; the type row already
  // names the format. The upload state is a row too unless the line under
@@ -2595,7 +2582,7 @@ void HistoryWindow::prepareDelete(const QStringList& ids,int skipped){
   if(!g)return;if(e){const auto name=names.value(e.details["historyId"].toString());g->showError(name.isEmpty()?e.message:strings::history::window::named_failure(name,e.message),errorTarget(e,e.details["historyId"].toString(),"deletion"));return;}
   g->deletionNames_=names;QPointer<QDialog> dialog=deletionConfirmation(g,preview,names,g->session_.document()["profiles"].toArray(),skipped,pages);const int result=dialog->exec();if(!g)return;const auto forgetIds=dialog?dialog->property("forgetIds").toJsonArray():QJsonArray{};delete dialog.data();
   // #1759: Remove from History only, for files whose destination was removed.
-  if(result==forgetResult){g->session_.request("history.forget",{{"ids",forgetIds}},g,[g,count=forgetIds.size()](Error e,QJsonObject r){if(!g)return;if(e)g->notify(e);else if(r["removed"].toInt()==count)Ui::feedback(g->status_,count==1?strings::history::window::forgot_one():strings::history::window::removed_from_history_the_files());else g->notice(strings::history::window::forgot_some(r["removed"].toInt(),count));g->refresh();});return;}
+  if(result==forgetResult){g->session_.request("history.forget",{{"ids",forgetIds}},g,[g,count=forgetIds.size()](Error e,QJsonObject r){if(!g)return;if(e)g->notify(e);else if(r["removed"].toInt()==count)Ui::feedback(g->status_,strings::history::window::forgot(count));else g->notice(strings::history::window::forgot_some(r["removed"].toInt(),count));g->refresh();});return;}
   const bool accepted=result==QDialog::Accepted;if(!accepted)return;
   g->deleteAccepting_=true;emit g->viewStateChanged();g->session_.request("delete.confirm",{{"ids",QJsonArray::fromStringList(ids)},{"acknowledgement",preview["acknowledgement"]}},g,[g](Error failure,QJsonObject data){if(!g)return;g->deleteAccepting_=false;emit g->viewStateChanged();g->notify(failure,strings::history::window::deletion_started_results_will_update(),StatusNote::DeletionAccepted);if(!failure){g->deletionId_=data["deleteOperationId"].toString();g->deletionAnnounce_=true;emit g->viewStateChanged();g->deletionTimer_->start();}});
  });
@@ -2619,7 +2606,7 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
  const auto first=names.value(targets.first().toObject()["historyId"].toString(),strings::history::deletion::this_file());
  auto* heading=new QLabel(targets.size()==1?strings::history::deletion::heading_one(first):strings::history::deletion::heading_files(targets.size()),dialog);heading->setObjectName("deleteConfirmationHeading");heading->setTextFormat(Qt::PlainText);heading->setWordWrap(true);Ui::role(heading,"sectionTitle");box->addWidget(heading);
  const bool proton=std::any_of(targets.begin(),targets.end(),[](const QJsonValue& value){return value.toObject()["receipt"].toObject()["destination"].toObject()["providerId"]=="proton-drive";});
- if(proton){heading->setText(targets.size()==1?strings::history::deletion::heading_proton_one():strings::history::deletion::heading_proton_many());dialog->setWindowTitle(putgd::strings::core::window::title(strings::history::deletion::title_proton()));}
+ if(proton){heading->setText(strings::history::deletion::heading_proton(targets.size()));dialog->setWindowTitle(putgd::strings::core::window::title(strings::history::deletion::title_proton()));}
  // #1759: a destination removed from Destinations can't be reached; the file stays where it went.
  QStringList removed,forgettable;int sharing=0;for(const auto& value:targets)if(value.toObject()["destinationRemoved"].toBool()){removed<<value.toObject()["historyId"].toString();if(value.toObject()["forgettable"].toBool())forgettable<<value.toObject()["historyId"].toString();else if(value.toObject()["retainedBy"]=="sharing")++sharing;}
  if(!removed.isEmpty()){heading->setText(removed.size()==1?strings::history::deletion::heading_removed_one(names.value(removed.first(),strings::history::deletion::this_file_start())):strings::history::deletion::heading_removed_many(removed.size()));dialog->setWindowTitle(putgd::strings::core::window::title(strings::history::deletion::title_removed()));}
@@ -2632,7 +2619,7 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
  // Paragraphs, one per line.
  QStringList consequence{proton?strings::history::deletion::proton():onePage?strings::history::deletion::one_album():!pageCount?strings::history::deletion::each_file():pageCount==targets.size()?strings::history::deletion::each_album():strings::history::deletion::each_item()};
  if(!removed.isEmpty()){
-  consequence={removed.size()==1?strings::history::deletion::removed_one():strings::history::deletion::removed_many()};
+  consequence={strings::history::deletion::removed(removed.size())};
   if(removed.size()<targets.size())consequence<<strings::history::deletion::others_separately(targets.size()-removed.size());
   // Each record kept says why: an earlier deletion that may have reached the destination, or a link change not settled yet.
   if(removed.size()-forgettable.size()-sharing>0)consequence<<strings::history::deletion::kept_earlier(removed.size()-forgettable.size()-sharing);
@@ -2641,16 +2628,16 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
  if(skipped>0)consequence<<strings::history::deletion::skipped(skipped);
  auto* text=new QLabel(consequence.join('\n'),dialog);text->setObjectName("deleteConfirmationText");text->setTextFormat(Qt::PlainText);text->setWordWrap(true);box->addWidget(text);
  bool unsupported=!removed.isEmpty();QStringList effects;QMap<QString,int> providerCounts;for(const auto& value:targets)++providerCounts[value.toObject()["receipt"].toObject()["destination"].toObject()["providerId"].toString()];
- for(auto it=providerCounts.cbegin();it!=providerCounts.cend();++it){const bool plural=it.value()>1;QString effect;using Effect=QString(*)();const auto said=[plural](Effect one,Effect many){return plural?many():one();};
+ for(auto it=providerCounts.cbegin();it!=providerCounts.cend();++it){QString effect;
   if(!removed.isEmpty())break;
-  if(it.key()=="proton-drive"){unsupported=true;effect=said([](){return strings::history::deletion::effect_proton_one();},[](){return strings::history::deletion::effect_proton_many();});}
-  else if(it.key()=="cloudflare-r2")effect=said([](){return strings::history::deletion::effect_r2_one();},[](){return strings::history::deletion::effect_r2_many();});
-  else if(it.key()=="s3"){bool versioned=true;for(const auto& value:targets){const auto receipt=value.toObject()["receipt"].toObject();if(receipt["destination"].toObject()["providerId"]==it.key()&&receipt["objectReference"].toObject()["versionId"].toString().isEmpty())versioned=false;}effect=versioned?said([](){return strings::history::deletion::effect_s3_versions_one();},[](){return strings::history::deletion::effect_s3_versions_many();}):said([](){return strings::history::deletion::effect_s3_one();},[](){return strings::history::deletion::effect_s3_many();});}
-  else if(it.key()=="sftp")effect=said([](){return strings::history::deletion::effect_sftp_one();},[](){return strings::history::deletion::effect_sftp_many();});
-  else if(it.key()=="backblaze-b2")effect=said([](){return strings::history::deletion::effect_b2_one();},[](){return strings::history::deletion::effect_b2_many();});
-  else if(it.key()=="gcs")effect=said([](){return strings::history::deletion::effect_gcs_one();},[](){return strings::history::deletion::effect_gcs_many();});
-  else if(it.key()=="google-drive")effect=said([](){return strings::history::deletion::effect_google_drive_one();},[](){return strings::history::deletion::effect_google_drive_many();});
-  else if(it.key()=="dropbox")effect=said([](){return strings::history::deletion::effect_dropbox_one();},[](){return strings::history::deletion::effect_dropbox_many();});
+  if(it.key()=="proton-drive"){unsupported=true;effect=strings::history::deletion::effect_proton(it.value());}
+  else if(it.key()=="cloudflare-r2")effect=strings::history::deletion::effect_r2(it.value());
+  else if(it.key()=="s3"){bool versioned=true;for(const auto& value:targets){const auto receipt=value.toObject()["receipt"].toObject();if(receipt["destination"].toObject()["providerId"]==it.key()&&receipt["objectReference"].toObject()["versionId"].toString().isEmpty())versioned=false;}effect=versioned?strings::history::deletion::effect_s3_versions(it.value()):strings::history::deletion::effect_s3(it.value());}
+  else if(it.key()=="sftp")effect=strings::history::deletion::effect_sftp(it.value());
+  else if(it.key()=="backblaze-b2")effect=strings::history::deletion::effect_b2(it.value());
+  else if(it.key()=="gcs")effect=strings::history::deletion::effect_gcs(it.value());
+  else if(it.key()=="google-drive")effect=strings::history::deletion::effect_google_drive(it.value());
+  else if(it.key()=="dropbox")effect=strings::history::deletion::effect_dropbox(it.value());
   else for(const auto& value:targets){const auto target=value.toObject();if(target["receipt"].toObject()["destination"].toObject()["providerId"]==it.key()&&!target["effect"].toString().isEmpty()&&!effects.contains(target["effect"].toString()))effects.append(target["effect"].toString());}
   if(!effect.isEmpty())effects.append(effect);
  }if(!effects.isEmpty()){auto* effect=new QLabel(effects.join("\n"),dialog);effect->setObjectName("deleteConfirmationEffect");effect->setTextFormat(Qt::PlainText);effect->setWordWrap(true);Ui::role(effect,"secondary");box->addWidget(effect);}
@@ -2661,8 +2648,8 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
   QStringList itemNames;
   for(const auto& value:targets){const auto target=value.toObject();if(pageTargets.contains(target.value("historyId").toString()))continue;++items;const auto on=target.value("onPages").toArray();onPages.append(on);itemNames.append(names.value(target.value("historyId").toString()));for(const auto& page:on){const auto o=page.toObject();if(pageTargets.contains(o.value("historyId").toString())){alsoItems=true;if(pageNames.isEmpty()||pageNames.first().isEmpty())pageNames=QStringList{o.value("title").toString().trimmed()};}}}
   // Name the page being deleted: "this page" is ambiguous when an item's other pages are named next.
-  if(pageCount)lines<<(alsoItems?(pageCount==1&&!pageNames.value(0).isEmpty()?strings::history::deletion::items_in_named(strings::history::deletion::quoted(pageNames.value(0))):pageCount==1?strings::history::deletion::items_in_that():strings::history::deletion::items_in_those())
-                               :pageCount==1?strings::history::deletion::items_keep_one():strings::history::deletion::items_keep_many());
+  if(pageCount)lines<<(alsoItems?(pageCount==1&&!pageNames.value(0).isEmpty()?strings::history::deletion::items_in_named(strings::history::deletion::quoted(pageNames.value(0))):strings::history::deletion::items_in_albums(pageCount))
+                               :strings::history::deletion::items_keep(pageCount));
   lines+=pagesLine(onPages,items,pageTargets,targets.size()>1?itemNames:QStringList{});
   // #2179: a selected page that may have a second or partial copy keeps it even when its deletion succeeds.
   {QStringList left;bool seconds=false,partials=false;
@@ -2709,7 +2696,7 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
  QObject::connect(cancel,&QPushButton::clicked,dialog,&QDialog::reject);if(action)QObject::connect(action,&QPushButton::clicked,dialog,&QDialog::accept);
  if(!forgettable.isEmpty()){
   // Remove from History only: the dialog ends with forgetResult and keeps the IDs to forget.
-  auto* forget=new QPushButton(forgettable.size()==1?strings::history::deletion::forget_one():strings::history::deletion::forget_many(forgettable.size()),dialog);forget->setObjectName("forgetHistoryRecords");forget->setAccessibleName(forget->text());forget->setAutoDefault(false);
+  auto* forget=new QPushButton(strings::history::deletion::forget(forgettable.size()),dialog);forget->setObjectName("forgetHistoryRecords");forget->setAccessibleName(forget->text());forget->setAutoDefault(false);
   buttons->addWidget(forget);dialog->setProperty("forgetIds",QJsonArray::fromStringList(forgettable));QObject::connect(forget,&QPushButton::clicked,dialog,[dialog]{dialog->done(forgetResult);});
  }
  const auto available=(parent?parent->screen():QGuiApplication::primaryScreen())->availableGeometry();const int height=qMax(1,qMin(available.height(),parent?parent->window()->height():available.height())-40),width=qMin(Ui::scaled(560),available.width()-40);box->setSizeConstraint(QLayout::SetNoConstraint);dialog->setMaximumSize(qMin(Ui::scaled(720),available.width()-40),height);// #2179: page lines make the text above the targets taller; the budget keeps every target whole up to the window's height.
@@ -2740,7 +2727,7 @@ void HistoryWindow::forgetSelectedDeletion(){
  QString state;for(const auto& v:selectedDeletion_["items"].toArray())if(v.toObject()["historyId"]==file)state=v.toObject()["status"].toString();
  const auto name="“"+currentDetail_.value("name").toString()+"”";
  const auto why=state=="version_retained"?strings::history::window::its_deletion_left_an_earlier():strings::history::window::not_safely_deleted();
- if(!Ui::confirm(this,strings::history::window::remove_from_history_only_topic(),strings::history::window::forget_confirm(name,why),strings::history::deletion::forget_one(),true))return;
+ if(!Ui::confirm(this,strings::history::window::remove_from_history_only_topic(),strings::history::window::forget_confirm(name,why),strings::history::deletion::forget(1),true))return;
  deletionForget_->setEnabled(false);
  session_.request("history.forget",{{"ids",QJsonArray{file}}},this,[g=QPointer<HistoryWindow>(this)](Error e,QJsonObject r){if(!g)return;g->deletionForget_->setEnabled(true);
   if(e)g->notify(e);else if(r["removed"].toInt()==1)Ui::feedback(g->status_,strings::history::window::removed_from_history_put_gd());else g->notice(strings::history::window::cant_remove_file_from_history());g->refresh();});
@@ -3129,8 +3116,8 @@ QStringList HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,
    using It=QString(*)(const QString&);using Named=QString(*)(const QString&,const QString&);using Count=QString(*)(qint64,const QString&);
    const auto pick=[&](It it,Named named,Count count){return subject==Subject::Named?named(onlyItem,onThese):subject==Subject::It?it(onThese):count(itemsOn,onThese);};
    said<<(allSecond?pick([](const QString& albums){return strings::history::deletion::pages_it_second(albums);},[](const QString& item, const QString& albums){return strings::history::deletion::pages_named_second(item, albums);},[](qint64 count, const QString& albums){return strings::history::deletion::pages_count_second(count, albums);}):pick([](const QString& albums){return strings::history::deletion::pages_it(albums);},[](const QString& item, const QString& albums){return strings::history::deletion::pages_named(item, albums);},[](qint64 count, const QString& albums){return strings::history::deletion::pages_count(count, albums);}));
-   if(!seconds.isEmpty()&&!allSecond)said<<(seconds.size()==1?strings::history::deletion::some_second(these(seconds,true)):strings::history::deletion::some_seconds(these(seconds,true)));
-   if(!partials.isEmpty()){if(partials.size()==pages.size())said<<strings::history::deletion::all_partials();else said<<(partials.size()==1?strings::history::deletion::some_partial(these(partials,true)):strings::history::deletion::some_partials(these(partials,true)));}
+   if(!seconds.isEmpty()&&!allSecond)said<<(strings::history::deletion::second_copies(seconds.size(),these(seconds,true)));
+   if(!partials.isEmpty()){if(partials.size()==pages.size())said<<strings::history::deletion::all_partials();else said<<(strings::history::deletion::partial_copies(partials.size(),these(partials,true)));}
    // Only when every page is deletable does deleting them take the selected items down. Otherwise the sentence is
    // about the pages alone: with several selected items, not each one is on every page.
    // A second or partial copy on a page put.gd can delete stays whatever the deletion does: that deletion takes down
@@ -3138,24 +3125,23 @@ QStringList HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,
    bool leftovers=false;for(const auto& page:std::as_const(deletable))if(second(page)||page.value("state").toString()=="partial")leftovers=true;
    if(!deletable.isEmpty()&&leftovers)said<<(deletable.size()==pages.size()?strings::history::deletion::take_known_all():strings::history::deletion::take_known(these(deletable)));
    else if(!deletable.isEmpty())said<<(deletable.size()==pages.size()?(itemsOn>1?strings::history::deletion::take_all_them():strings::history::deletion::take_all_it())
-                                    :itemsOn>1?(deletable.size()==1?strings::history::deletion::take_that_album(these(deletable)):strings::history::deletion::take_those_albums(these(deletable)))
-                                    :(deletable.size()==1?strings::history::deletion::remove_from_that(these(deletable)):strings::history::deletion::remove_from_those(these(deletable))));
+                                    :itemsOn>1?(strings::history::deletion::take_albums(deletable.size(),these(deletable)))
+                                    :(strings::history::deletion::remove_from_albums(deletable.size(),these(deletable))));
    for(auto it=kept.cbegin();it!=kept.cend();++it){const bool all=it.value().size()==pages.size();
     if(!it.key().isEmpty())said<<(all?strings::history::deletion::kept_all_at(it.key()):strings::history::deletion::kept_at(these(it.value()),it.key()));
     else said<<(all?strings::history::deletion::kept_all():it.value().size()>1?strings::history::deletion::kept_theirs(these(it.value())):strings::history::deletion::kept_its(these(it.value())));}
    if(!unknown.isEmpty()){QStringList checks;for(const auto& page:std::as_const(unknown))if(const auto at=where(page);!at.isEmpty()&&!checks.contains(at))checks.append(at);const bool all=unknown.size()==pages.size();
     said<<(all?strings::history::deletion::unknown_all():strings::history::deletion::unknown_some(these(unknown)));
-    said<<(!checks.isEmpty()?strings::history::deletion::check_places(both(checks)):unknown.size()==1?strings::history::deletion::check_its():strings::history::deletion::check_theirs());}
+    said<<(!checks.isEmpty()?strings::history::deletion::check_places(both(checks)):strings::history::deletion::check_locations(unknown.size()));}
   }
   lines<<said.join(' ');
  }
  // A page in this deletion can still fail to delete, and then it keeps showing the selected items on it.
  if(!deleting.isEmpty()&&itemsOnDeleting>0){
   mentioned.clear();QStringList names;for(const auto& page:deleting.mid(0,3))names.append(name(page));
-  const bool one=itemsOnDeleting==1;
-  if(deleting.size()==1)lines<<(one?strings::history::deletion::if_one_item(names.first()):strings::history::deletion::if_one_items(names.first()));
-  else if(deleting.size()>3)lines<<(one?strings::history::deletion::if_many_item(deleting.size(),both(names)):strings::history::deletion::if_many_items(deleting.size(),both(names)));
-  else lines<<(one?strings::history::deletion::if_some_item(either(names)):strings::history::deletion::if_some_items(either(names)));
+  if(deleting.size()==1)lines<<(strings::history::deletion::if_one_fail(itemsOnDeleting,names.first()));
+  else if(deleting.size()>3)lines<<(strings::history::deletion::if_many_fail(itemsOnDeleting,deleting.size(),both(names)));
+  else lines<<(strings::history::deletion::if_some_fail(itemsOnDeleting,either(names)));
  }
  return lines;
 }

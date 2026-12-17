@@ -608,7 +608,7 @@ QJsonObject GDriveProvider::invokeWorker(const QString& method, const Destinatio
         unconfirmed(worker::Unconfirmed::Stalled, putgd::strings::storage::exchange::stalled_upload_in_service(service)),
         unconfirmed(worker::Unconfirmed::Exited, putgd::strings::storage::exchange::exited_upload_in_service(service)),
         {QStringLiteral("upload"), QStringLiteral("remove"), QStringLiteral("share"), QStringLiteral("testDestination")},
-        mutation, true};
+        mutation, true, method == "upload" ? strings::storage::recovery::check_before_resending() : QString{}};
     // Sign-in waits up to 20 minutes for the browser (3 * 7m + 1m = 22m silence budget).
     const qint64 perRequest = method == QLatin1String("signIn")
                                   ? 7LL * 60 * 1000

@@ -1,3 +1,4 @@
+#include "core/Recovery.h"
 #include "core/ByteSize.h"
 #include "S3Driver.h"
 #include "S3Journal.h"
@@ -244,6 +245,9 @@ template<class E> Error wireError(const E& error, S3Stage stage, qint64 elapsedM
              {"sdkRetryable", error.ShouldRetry()}, {"requestStage", s3StageName(stage)},
              {"elapsedMs", qMin(elapsedMs, qint64(86400000))}, {"serviceCode", QStringList{"AccessControlListNotSupported", "AccessDenied", "InvalidAccessKeyId", "SignatureDoesNotMatch", "ExpiredToken", "PreconditionFailed", "ConditionalRequestConflict", "InvalidRequest", "ObjectLocked", "SlowDown", "RequestTimeout", "InternalError", "ServiceUnavailable", "InvalidToken", "TokenRefreshRequired", "RequestTimeTooSkewed", "RequestExpired", "NoSuchBucket", "InvalidBucketName", "AuthorizationHeaderMalformed", "PermanentRedirect", "NoSuchUpload", "EntityTooLarge", "EntityTooSmall", "InvalidPart", "InvalidPartOrder", "BadDigest", "XAmzContentSHA256Mismatch", "NotImplemented"}.contains(name) ? name : QString("Unclassified")}};
     addRequestIds(error, details);
+    if (code == "s3_multipart_missing") return recoveryError(code, message, strings::storage::recovery::resend(), details);
+    if (name == "BadDigest" && code != "s3_retention_blocked" && code != "s3_mfa_required" && code != "precondition_changed")
+        return recoveryError(code, message, strings::storage::recovery::retry_digest(), details);
     return {code, message, details};
 }
 template<class E> bool absent(const E& error) { return int(error.GetResponseCode()) == 404; }
@@ -771,7 +775,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
         error.details["incompleteUpload"] = true;
         const auto unresolvedText = putgd::strings::storage::s3_driver::multipart_unresolved();
         error.message = error.message.isEmpty() ? unresolvedText : putgd::strings::storage::common::two_sentences(error.message, unresolvedText);
-        return {"unknown", {}, error};
+        return {"unknown", {}, recoveryError(error.code, error.message, strings::storage::recovery::retry_unresolved(), error.details)};
     };
     auto collided = [&](Error error) -> UploadResult {
         if (abort(uploadId, key)) return {"collision", {}, error};
@@ -813,7 +817,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
         // If S3 refuses to abort it, nothing new is created: a new upload ID would replace the
         // journal, and with it the only record of the old upload's parts.
         if (s3KeyAddressable(request.resume["key"].toString()) && !abort(previous, s3StoredKey(request.resume["key"].toString()))) {
-            Error error{"publication_unknown", putgd::strings::storage::s3_driver::couldnt_clean_up_an_unfinished(), {}};
+            auto error = recoveryError("publication_unknown", putgd::strings::storage::s3_driver::couldnt_clean_up_an_unfinished(), strings::storage::recovery::retry_abort(), {});
             error.details["incompleteUpload"] = true;
             return {"unknown", {}, error};
         }
@@ -901,7 +905,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
             if (outcome.IsSuccess()) uploadId = qt(outcome.GetResult().GetUploadId());
             else if (!ambiguous(outcome.GetError()) || attempt == 2) return {"failed", {}, partError(outcome.GetError(), S3Stage::UploadCreate, timer.elapsed(), 0)};
         }
-        if (uploadId.isEmpty()) return {"failed", {}, {"s3_multipart_invalid", putgd::strings::storage::s3_driver::s3_started_a_multipart_upload(), {}}};
+        if (uploadId.isEmpty()) return {"failed", {}, recoveryError("s3_multipart_invalid", putgd::strings::storage::s3_driver::s3_started_a_multipart_upload(), strings::storage::recovery::retry(), {})};
     }
     journal["uploadId"] = uploadId;
     journal["key"] = key;
@@ -1024,7 +1028,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
                 }
                 if (!lanes.error) {
                     // Another lane's error ends the attempt; this part is sent again on retry.
-                    lanes.error = sent.error ? sent.error : Error{"s3_multipart_invalid", putgd::strings::storage::s3_driver::a_multipart_upload_part_failed(), {}};
+                    lanes.error = sent.error ? sent.error : recoveryError("s3_multipart_invalid", putgd::strings::storage::s3_driver::a_multipart_upload_part_failed(), strings::storage::recovery::retry(), {});
                     lanes.ended = true;
                 }
             }
@@ -1052,7 +1056,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
                     lanes.busy[lane] = true;
                 } catch (...) {
                     if (lane == 0 && !lanes.error) {
-                        lanes.error = {"s3_multipart_invalid", putgd::strings::storage::s3_driver::couldnt_start_uploading_parts_file(), {}};
+                        lanes.error = recoveryError("s3_multipart_invalid", putgd::strings::storage::s3_driver::couldnt_start_uploading_parts_file(), strings::storage::recovery::retry(), {});
                         lanes.ended = true;
                     }
                 }
@@ -1067,7 +1071,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
     // so the key decides, whatever error another lane reported first.
     if (lanes.vanished) return settle(lanes.vanishedError, false);
     if (lanes.error) return fail(lanes.error);
-    if (int(done.size()) != parts) return fail({"s3_multipart_invalid", putgd::strings::storage::s3_driver::a_multipart_upload_part_failed(), {}});
+    if (int(done.size()) != parts) return fail(recoveryError("s3_multipart_invalid", putgd::strings::storage::s3_driver::a_multipart_upload_part_failed(), strings::storage::recovery::retry(), {}));
     report("uploading", completed);
     journal["phase"] = s3UploadPhaseName(S3UploadPhase::Completing);
     if (auto error = save(journal)) return fail(error);
@@ -1581,10 +1585,11 @@ void NetworkS3Driver::upload(const UploadRequest& request, std::function<void(Up
         // None got the whole file to S3, which keeps no partial object.
         if (last.code == "s3_transport_unknown") last.code = "s3_upload_interrupted";
         last.message = putgd::strings::storage::common::two_sentences(last.message, putgd::strings::storage::s3_driver::never_received());
-        reply({"failed", {}, last});
+        reply({"failed", {}, recoveryError(last.code, last.message, strings::storage::recovery::retry(), last.details)});
         return;
     }
-    reply({"unknown", {}, {"publication_unknown", putgd::strings::storage::s3_driver::upload_unconfirmed(last.message), last.details}});
+    reply({"unknown", {}, recoveryError("publication_unknown", strings::storage::s3_driver::upload_unconfirmed(),
+                                        strings::storage::recovery::retry_after_attempt(last.message), last.details)});
 }
 void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint save, std::function<void(DeleteResult)> reply) {
     QJsonObject progress = request.progress;

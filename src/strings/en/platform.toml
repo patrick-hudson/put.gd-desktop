@@ -63,15 +63,15 @@ text = "Budgie's shortcut backend isn't available."
 context = "User text from src/platform/budgie/BudgieShortcuts.cpp."
 
 [platform.budgie_shortcuts.no_put_gd_hotkey_is]
-text = "No put.gd hotkey is bound for this action"
+text = "No put.gd hotkey is bound for this action."
 context = "User text from src/platform/budgie/BudgieShortcuts.cpp."
 
 [platform.budgie_shortcuts.put_gds_hotkeys_are_paused]
-text = "put.gd's hotkeys are paused while a hotkey is being recorded"
+text = "put.gd's hotkeys are paused while a hotkey is being recorded."
 context = "User text from src/platform/budgie/BudgieShortcuts.cpp."
 
 [platform.budgie_shortcuts.the_session_bus_is_unavailable]
-text = "The session bus is unavailable"
+text = "The session bus is unavailable."
 context = "User text from src/platform/budgie/BudgieShortcuts.cpp."
 
 [platform.budgie_source_adapter.build_has_no_region_selector]
@@ -838,11 +838,11 @@ text = "Hyprland's reply is not JSON"
 context = "User text from src/platform/hyprland/HyprlandIpc.cpp."
 
 [platform.hyprland_shortcuts.another_client_already_registered_put]
-text = "Another client already registered put.gd's hotkeys (putgd:*) in this Hyprland session"
+text = "Another client already registered put.gd's hotkeys (putgd:*) in this Hyprland session."
 context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
 
 [platform.hyprland_shortcuts.cannot_connect_to_the_wayland]
-text = "Cannot connect to the Wayland compositor for hotkeys"
+text = "Cannot connect to the Wayland compositor for hotkeys."
 context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
 
 [platform.hyprland_shortcuts.hyprland_hotkeys_support_a_single]
@@ -850,35 +850,35 @@ text = "Hyprland hotkeys support a single key combination."
 context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
 
 [platform.hyprland_shortcuts.hyprlands_bind_list_does_not]
-text = "Hyprland's bind list does not show this hotkey"
+text = "Hyprland's bind list does not show this hotkey."
 context = "User text from src/platform/hyprland/HyprlandShortcuts.cpp."
 
 [platform.hyprland_shortcuts.key_has_no_hyprland_key]
-text = "This key has no Hyprland key name"
+text = "This key has no Hyprland key name."
 context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
 
 [platform.hyprland_shortcuts.keypad_keys_cannot_be_bound]
-text = "Keypad keys cannot be bound on Hyprland"
+text = "Keypad keys cannot be bound on Hyprland."
 context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
 
 [platform.hyprland_shortcuts.put_gds_hyprland_binds_did_not]
-text = "put.gd's Hyprland binds did not clear after reload"
+text = "put.gd's Hyprland binds did not clear after reload."
 context = "User text from src/platform/hyprland/HyprlandShortcuts.cpp."
 
 [platform.hyprland_shortcuts.the_compositor_did_not_answer]
-text = "The compositor did not answer the shortcut protocol query"
+text = "The compositor did not answer the shortcut protocol query."
 context = "User text from src/platform/hyprland/HyprlandShortcuts.cpp."
 
 [platform.hyprland_shortcuts.the_compositor_does_not_offer]
-text = "The compositor does not offer hyprland-global-shortcuts-v1"
+text = "The compositor does not offer hyprland-global-shortcuts-v1."
 context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
 
 [platform.hyprland_shortcuts.the_hyprland_shortcut_protocol_has_not]
-text = "The Hyprland shortcut protocol has not connected"
+text = "The Hyprland shortcut protocol has not connected."
 context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
 
 [platform.hyprland_shortcuts.the_wayland_connection_hotkeys_was]
-text = "The Wayland connection for hotkeys was lost"
+text = "The Wayland connection for hotkeys was lost."
 context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
 
 [platform.hyprland_source_adapter.build_has_no_region_selector]
@@ -1026,7 +1026,7 @@ text = "A saved hotkey could not be restored."
 context = "User text from src/platform/kde/KdeShortcuts.cpp."
 
 [platform.kde_shortcuts.current_kglobalaccel_shortcut_api_is]
-text = "Current KGlobalAccel shortcut API is unavailable"
+text = "Current KGlobalAccel shortcut API is unavailable."
 context = "User text from src/platform/kde/KdeShortcuts.cpp."
 
 [platform.kde_shortcuts.hotkey_configuration_changed]
@@ -1070,7 +1070,7 @@ text = "Unknown hotkey action."
 context = "User text from src/platform/kde/KdeShortcuts.cpp."
 
 [platform.kde_shortcuts.waiting_the_compositor_keyboard_map]
-text = "Waiting for the compositor keyboard map and current layout"
+text = "Waiting for the compositor keyboard map and current layout."
 context = "User text from src/platform/kde/KdeShortcuts.cpp."
 
 [platform.kde_shortcuts.waiting_the_compositor_keyboard_map_2]
@@ -1565,7 +1565,7 @@ params = {method = "code", reason = "string"}
 context = "A shortcut's error in status() (Settings, putgd-cli, agents) when a GlobalShortcuts portal call fails: method is the D-Bus method (CreateSession, BindShortcuts), reason the D-Bus error's own message."
 
 [platform.portal_global_shortcuts.the_desktop_portal_offers_no]
-text = "The desktop portal offers no GlobalShortcuts interface"
+text = "The desktop portal offers no GlobalShortcuts interface."
 context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
 
 [platform.portal_global_shortcuts.the_portal_did_not_bind]
@@ -1573,7 +1573,7 @@ text = "The portal did not bind the hotkeys."
 context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
 
 [platform.portal_global_shortcuts.the_portal_did_not_report]
-text = "The portal did not report this hotkey"
+text = "The portal did not report this hotkey."
 context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
 
 [platform.portal_global_shortcuts.the_portal_did_not_report_2]
@@ -1581,7 +1581,7 @@ text = "The portal did not report its hotkeys."
 context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
 
 [platform.portal_global_shortcuts.the_portal_refused_a_globalshortcuts]
-text = "The portal refused a GlobalShortcuts session"
+text = "The portal refused a GlobalShortcuts session."
 context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
 
 [platform.region_process.region_selection_cancelled]
@@ -2151,7 +2151,7 @@ params = {path = "path"}
 context = "Error message from src/platform/budgie/BudgieClicks.cpp: click highlights on labwc."
 
 [platform.budgie_shortcuts.cannot_export]
-text = "Cannot export %{object_path} on the session bus"
+text = "Cannot export %{object_path} on the session bus."
 params = {object_path = "code"}
 context = "Error message from src/platform/budgie/BudgieShortcuts.cpp: the D-Bus object labwc binds call."
 
@@ -2259,7 +2259,7 @@ params = {bind = "code"}
 context = "Error message from src/platform/hyprland/HyprlandShortcuts.cpp: bind is the other bind's description, or its dispatcher and argument."
 
 [platform.hyprland_shortcuts.already_bound_lua]
-text = "Hyprland already binds this key: a Lua bind"
+text = "Hyprland already binds this key: a Lua bind."
 context = "Error message from src/platform/hyprland/HyprlandShortcuts.cpp: the other bind is a Lua bind with no description."
 
 [platform.hyprland_source_adapter.capture_denied]

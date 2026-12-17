@@ -214,8 +214,8 @@ def _check(entry, errors):
         undeclared = sorted(set(names) - entry.params.keys())
         if undeclared:
             errors.append(f"{ident}: {form} uses undeclared %{{{undeclared[0]}}}")
-        # English drops the number in a singular ("Clear one entry"); any other param belongs in every form.
-        missing = sorted(set(entry.params) - set(names) - ({entry.count} if form == "one" else set()))
+        # A count can select grammar alone ("Its parts" / "Their parts"). Other params belong in every form.
+        missing = sorted(set(entry.params) - set(names) - ({entry.count} if entry.plural else set()))
         if entry.plural and missing:
             errors.append(f"{ident}: {form} doesn't use %{{{missing[0]}}}")
     unused = sorted(set(entry.params) - used_anywhere)

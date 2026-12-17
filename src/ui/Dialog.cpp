@@ -414,7 +414,7 @@ void showHelp(const QString& title, const QString& description, QWidget* parent)
     dialog->open();
 }
 
-QString askText(QWidget* parent, const QString& topic, const QString& label, const QString& initial, const QString& action, bool* accepted, bool* edited) {
+QString askText(QWidget* parent, const QString& topic, const QString& label, const QString& initial, const QString& action, bool* accepted) {
     TextQuestion dialog(parent);
     dialog.setObjectName(QStringLiteral("askText"));
     dialog.topic = topic;
@@ -436,11 +436,8 @@ QString askText(QWidget* parent, const QString& topic, const QString& label, con
             named(initial);
         }
     }
-    bool changed = false;
-    QObject::connect(&dialog, &QInputDialog::textValueChanged, &dialog, [&changed] { changed = true; });
     const bool ok = dialog.exec() == QDialog::Accepted;
     if (accepted) *accepted = ok;
-    if (edited) *edited = changed;
     return ok ? dialog.textValue().trimmed() : QString();
 }
 

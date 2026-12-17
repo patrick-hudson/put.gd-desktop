@@ -369,8 +369,7 @@ QString readdedMessage(const QString& status,const QString& found,bool credentia
  QStringList sentences{credentials?strings::resident::history_service::started_other_credentials():strings::resident::history_service::started_before_removal()};
  if(found=="own")sentences<<strings::resident::history_service::file_still_there();
  else if(found=="unknown"){
-  // Legacy: the check's own message, inside parentheses without its full stop, until it has a clause form.
-  auto reason=checkError.message.trimmed();while(reason.endsWith('.'))reason.chop(1);
+  const auto& reason=checkError.message;
   sentences<<(reason.isEmpty()?strings::resident::history_service::not_checked():strings::resident::history_service::not_checked_because(reason));
  }else sentences<<(wayOut?strings::resident::history_service::check_or_remove():strings::resident::history_service::check_file());
  if(credentials)sentences<<strings::resident::history_service::restore_credentials();

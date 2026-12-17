@@ -256,17 +256,17 @@ FalseAlarmReports::Saved FalseAlarmReports::save(const QByteArray& original,cons
  Saved saved;
  if(original.isEmpty()||(originalSuffix!="png"&&originalSuffix!="jpg")){error={"invalid_request",putgd::strings::resident::false_alarm_reports::a_alarm_report_needs_the(),{}};return saved;}
  std::lock_guard guard(lock());
- if(!ownedFolder(directory_)){error={"false_alarm_unavailable",putgd::strings::resident::false_alarm_reports::couldnt_save_the_report_the(),{}};return saved;}
+ if(!ownedFolder(directory_)){error={"false_alarm_unavailable",putgd::strings::resident::false_alarm_reports::couldnt_save_the_report_the(),{},strings::resident::false_alarm_reports::report_reason_the()};return saved;}
  const auto stamp=now.toUTC().toString(QStringLiteral("yyyyMMdd'T'HHmmsszzz"));
  QString name;
  for(int attempt=0;attempt<16&&name.isEmpty();++attempt){
   const auto candidate=QStringLiteral("putgd-false-alarm-%1Z-%2").arg(stamp).arg(QRandomGenerator::system()->generate(),8,16,QLatin1Char('0'));
   if(!QFileInfo::exists(QDir(directory_).filePath(candidate))&&!QFileInfo::exists(QDir(directory_).filePath("."+candidate)))name=candidate;
  }
- if(name.isEmpty()){error={"false_alarm_unavailable",putgd::strings::resident::false_alarm_reports::couldnt_save_the_report_again(),{}};return saved;}
+ if(name.isEmpty()){error={"false_alarm_unavailable",putgd::strings::resident::false_alarm_reports::couldnt_save_the_report_again(),{},strings::resident::false_alarm_reports::report_reason_again()};return saved;}
  // Written under a hidden name, then renamed: a list or a package never sees half a report.
  const auto partial=QDir(directory_).filePath("."+name),final=QDir(directory_).filePath(name);
- if(!QDir().mkdir(partial)||!QFile::setPermissions(partial,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner)){error={"false_alarm_unavailable",putgd::strings::resident::false_alarm_reports::couldnt_save_the_report_check(),{}};return saved;}
+ if(!QDir().mkdir(partial)||!QFile::setPermissions(partial,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner)){error={"false_alarm_unavailable",putgd::strings::resident::false_alarm_reports::couldnt_save_the_report_check(),{},strings::resident::false_alarm_reports::report_reason_check()};return saved;}
  const auto originalName=QStringLiteral("original.")+originalSuffix;
  QJsonArray files{QJsonObject{{"name",originalName},{"bytes",double(original.size())},{"sha256",sha256(original)}}};
  if(!covered.isEmpty())files.append(QJsonObject{{"name","covered.png"},{"bytes",double(covered.size())},{"sha256",sha256(covered)}});
@@ -275,7 +275,7 @@ FalseAlarmReports::Saved FalseAlarmReports::save(const QByteArray& original,cons
  const auto json=QJsonDocument(report).toJson(QJsonDocument::Compact);
  const bool ok=writePrivate(QDir(partial).filePath(originalName),original)&&(covered.isEmpty()||writePrivate(QDir(partial).filePath("covered.png"),covered))
   &&writePrivate(QDir(partial).filePath("report.json"),json)&&QDir().rename(partial,final);
- if(!ok){removeReport(partial);error={"false_alarm_write_failed",putgd::strings::resident::false_alarm_reports::couldnt_save_the_report_check(),{}};return saved;}
+ if(!ok){removeReport(partial);error={"false_alarm_write_failed",putgd::strings::resident::false_alarm_reports::couldnt_save_the_report_check(),{},strings::resident::false_alarm_reports::report_reason_check()};return saved;}
  saved.name=name;saved.path=final;saved.bytes=original.size()+covered.size()+json.size();
  saved.pruned=[&]{
   // Retention as for the logs, with the lock already held.

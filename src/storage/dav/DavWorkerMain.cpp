@@ -1,3 +1,4 @@
+#include "core/Recovery.h"
 // putgd-webdav-worker: one Nextcloud or WebDAV request per process (#1872).
 //
 // The resident writes one request line on stdin: {schemaVersion:1, method, destination,
@@ -748,7 +749,7 @@ private:
         // A definite 412 is someone else's file at the name: a collision, never reconciled into ours.
         if (r.status == 412) return {{"status", "collision"}};
         if (!r.ok()) {
-            if (r.status == 404 || r.status == 409) { error = nextcloud() ? Error{"webdav_folder_missing", putgd::strings::storage::dav_worker_main::the_nextcloud_folder_disappeared_during(), {}} : folderMissing(); return {{"status", "failed"}}; }
+            if (r.status == 404 || r.status == 409) { error = nextcloud() ? recoveryError("webdav_folder_missing", putgd::strings::storage::dav_worker_main::the_nextcloud_folder_disappeared_during(), strings::storage::recovery::recreate_folder(), {}) : folderMissing(); return {{"status", "failed"}}; }
             error = failure(r, target, "upload");
             uncertain = uncertainAfter(r);
             return {{"status", uncertain ? "unknown" : "failed"}};

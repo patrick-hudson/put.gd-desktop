@@ -281,10 +281,8 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  // The line always reads "Couldn't save the report. <reason>", whoever gave the reason.
  const auto falseAlarmFailed=[&](const QString& code,QString reason){
   falseAlarmPending=false;falseAlarmDeadline.stop();falseAlarmId.clear();files.discardReport();
-  static const QString prefix=putgd::strings::editor::image_editor::couldnt_save_the_report();
-  reason=reason.trimmed();if(reason.startsWith(prefix))reason=reason.mid(prefix.size()).trimmed();while(reason.startsWith('.')||reason.startsWith(':'))reason=reason.mid(1).trimmed();
-  if(!reason.isEmpty()&&!reason.endsWith('.'))reason+='.';
-  const auto text=reason.isEmpty()?prefix+'.':prefix+". "+reason;
+  const auto text=reason.isEmpty()?strings::editor::image_editor::couldnt_save_the_report()
+                                  :strings::editor::image_editor::report_failed(reason);
   showFalseAlarm("failed",text);
   if(auto reply=std::exchange(falseAlarmReply,{}))reply({},code,text);
  };

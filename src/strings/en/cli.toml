@@ -466,23 +466,23 @@ text = "The passphrase file must hold one line of at most 1 KB."
 context = "Cli text from src/cli/SessionRequest.cpp."
 
 [cli.update_check.build_does_not_check_updates]
-text = "This build does not check for updates"
+text = "This build does not check for updates."
 context = "Cli text from src/cli/UpdateCheck.cpp."
 
 [cli.update_check.cannot_read_the_update_feed]
-text = "Cannot read the update feed"
+text = "Cannot read the update feed."
 context = "Cli text from src/cli/UpdateCheck.cpp."
 
 [cli.update_check.cannot_start_the_software_updater]
-text = "Cannot start the software updater"
+text = "Cannot start the software updater."
 context = "Cli text from src/cli/UpdateCheck.cpp."
 
 [cli.update_check.installation_does_not_update_from]
-text = "This installation does not update from put.gd's repository"
+text = "This installation does not update from put.gd's repository."
 context = "Cli text from src/cli/UpdateCheck.cpp."
 
 [cli.update_check.no_software_updater_is_installed]
-text = "No software updater is installed"
+text = "No software updater is installed."
 context = "Cli text from src/cli/UpdateCheck.cpp."
 
 [cli.update_check.the_update_feed_is_larger]
@@ -502,23 +502,23 @@ text = "this build has no usable release key"
 context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.cannot_prepare_the_download_beside]
-text = "Cannot prepare the download beside the AppImage"
+text = "Cannot prepare the download beside the AppImage."
 context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.cannot_read_the_releases_sha256sums]
-text = "Cannot read the release's SHA256SUMS"
+text = "Cannot read the release's SHA256SUMS."
 context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.cannot_save_the_updates_state]
-text = "Cannot save the update's state"
+text = "Cannot save the update's state."
 context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.cannot_write_the_download]
-text = "Cannot write the download"
+text = "Cannot write the download."
 context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.cannot_write_the_download_beside]
-text = "Cannot write the download beside the AppImage"
+text = "Cannot write the download beside the AppImage."
 context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.couldnt_create_a_temporary_folder]
@@ -530,11 +530,11 @@ text = "Couldn't remove an earlier update's temporary folder."
 context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.installing_another_channels_version_is]
-text = "Installing another channel's version is a channel switch, which must be asked for"
+text = "Installing another channel's version is a channel switch, which must be asked for."
 context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.is_the_newest_version_on]
-text = "This is the newest version on the channel"
+text = "This is the newest version on the channel."
 context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.method_is_zsync_download]
@@ -546,7 +546,7 @@ text = "--method and --state take a value"
 context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.only_appimage_builds_install_updates]
-text = "Only AppImage builds install updates themselves"
+text = "Only AppImage builds install updates themselves."
 context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.release_doesnt_include_an_appimage]
@@ -566,7 +566,7 @@ text = "The release's AppImage size is invalid."
 context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.the_releases_sha256sums_doesnt_list]
-text = "The release's SHA256SUMS doesn't list the AppImage"
+text = "The release's SHA256SUMS doesn't list the AppImage."
 context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.the_releases_sha256sums_has_no]
@@ -607,7 +607,7 @@ params = {channel = "code", latest = "code", current = "code"}
 context = "putgd-cli update install refusal: channel is the update channel (stable or nightly), latest its newest version, current this build's version."
 
 [cli.update_install.no_channel_permalink]
-text = "This AppImage doesn't follow put.gd's %{channel} update permalink, so it can't switch channels"
+text = "This AppImage doesn't follow put.gd's %{channel} update permalink, so it can't switch channels."
 params = {channel = "code"}
 context = "putgd-cli update install refusal: channel is this build's update channel (stable or nightly)."
 
@@ -665,7 +665,7 @@ text = "Usage: putgd-cli page share ID[:CAPTION]... [--title T] [--profile ID] [
 context = "putgd-cli page's usage line. Commands, options and the upper-case value names are typed as is."
 
 [cli.update_install.no_release_yet]
-text = "There's no %{channel} release yet"
+text = "There's no %{channel} release yet."
 params = {channel = "code"}
 context = "putgd-cli update install refusal for a channel switch: channel is stable or nightly."
 

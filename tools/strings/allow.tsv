@@ -380,7 +380,6 @@ src/ui/SettingsWindow.cpp	b2464742da10348ac70cfdd5b51d877cf61f0779	part of an ob
 src/ui/SettingsWindow.cpp	87ea5dfc8b8e384d848979496e706390b497e547	JSON key or data value: "id"	6
 src/ui/SettingsWindow.cpp	dc76e9f0c0006e8f919e0c515c66dbba3982f785	JSON key or data value: "root"
 src/ui/SettingsWindow.cpp	9fa302e1b03e3d89a06e8cf4d8a1109e3884aea3	JSON key or data value: "folders"
-src/ui/SettingsWindow.cpp	fded71622b8d1efefcd5e4b0cda7cae8baeb9ae5	a size figure passed to a catalog entry, formatted as ByteSize does: "1,024 GB"	2
 src/ui/SettingsWindow.cpp	02ab610f42452d706ba305f258e0f91fd271be3b	JSON key or data value: "reference"	2
 src/ui/SettingsWindow.cpp	1925f793093581c47a5c6b2e414506b1cbae280d	JSON key or data value: "command"	2
 src/ui/SettingsWindow.cpp	c692273deb2772da307ffe37041fef77bf4baa97	JSON key or data value: "version"
@@ -404,11 +403,8 @@ src/ui/HistoryModel.cpp	d644afb860fcc1f6ea35a8862c4ef6ed1e973101	QLocale date pa
 src/ui/HistoryModel.cpp	a72e0f9ee4a93c85cf378414e20c4f993b43df0f	QLocale date pattern: the locale supplies the words, not prose
 src/ui/HistoryModel.cpp	8b05b23e62ed60bd909979e86aaa18a0cdff85d9	QLocale date pattern: the locale supplies the words, not prose
 src/ui/HistoryModel.cpp	eb9df2d051d9d6b5204be355d5c29f2013840fe3	brand name: a provider shown by its own name
-src/ui/HistoryModel.cpp	4acd368e9c538fe1b19814eb138b3b125a2d726c	legacy: strips the old advice from error messages stored in older History rows
-src/ui/HistoryModel.cpp	152cf12af5f7f6ed35684ce6e7006aa470a04d7f	legacy: strips the old advice from error messages stored in older History rows
 src/ui/HistoryModel.cpp	6ae999552a0d2dca14d62e2bc8b764d377b1dd6c	JSON key or state code the scanner reads as prose
 src/ui/HistoryWindow.cpp	35ab37ca6c013e37233552c78410b85ad74c2c42	rich-text markup around catalog text	2
-src/ui/HistoryWindow.cpp	06a3e4e422580617c2e7c71932b151dd191e2028	legacy: finds the next step in a stored page error written before albums were called that
 src/ui/HistoryWindow.cpp	58bdb05d89f53f180c996b8f36a0691909770cca	style role or icon name, not prose	16
 src/ui/HistoryWindow.cpp	2776eaf44a5ef278171fc959b4a4cacf6bbec77f	rich-text markup around catalog text	2
 src/ui/HistoryWindow.cpp	490f29fa167abf679048525b092745e1f75b9319	rich-text markup around catalog text
@@ -416,7 +412,6 @@ src/ui/HistoryWindow.cpp	57f5f5efbc5990f5230aa95359042338b856707b	QAccessible ke
 src/ui/HistoryWindow.cpp	6d8c9b124d521027647b4f270cb2872798f9264e	QAccessible key binding name, not prose
 src/ui/HistoryWindow.cpp	2b9eceb7a86a9f577ef80586c5c1d7fde9ff493d	QAccessible key binding name, not prose
 src/ui/HistoryWindow.cpp	e059fc6904f0a3146139802d09bc08d1c34f0e25	style role or icon name, not prose	3
-src/ui/HistoryWindow.cpp	f4451814b704c4d3c1c08450f5f593dc0c436235	cuts a page error (OperationService's and the storage workers' English, written today or stored) at its first clause for a narrow gallery tile; the site is listed in legacy-surgery.tsv until page errors carry their cause apart (#2483)
 src/ui/HistoryWindow.cpp	4bb4ca75941b7bbc5bc6a12be44b22fc9c8d234e	style role or icon name, not prose
 src/ui/HistoryWindow.cpp	a8e7d6a83b978608b85632c7dcc269293265de3b	style role or icon name, not prose
 src/ui/HistoryWindow.cpp	0b1e95cfd9775191a7224d0a218ae79187e80c1d	JSON key or state code the scanner reads as prose

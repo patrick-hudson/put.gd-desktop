@@ -1,3 +1,4 @@
+#include "core/Recovery.h"
 #include "S3ProcessDriver.h"
 #include "S3WorkerProtocol.h"
 #include "S3Multipart.h"
@@ -42,7 +43,7 @@ Error invalidRequest(const QString& method,const QJsonObject& request){
 // What the helper may have done before it ended (#2028): an upload may have stored the file,
 // a deletion may have deleted it, and requests that change nothing are simply tried again.
 Error uncertain(const QString& method={}){
- if(method=="upload")return {"s3_transport_unknown",putgd::strings::storage::s3_process_driver::the_s3_helper_exited_unexpectedly(),{}};
+ if(method=="upload")return recoveryError("s3_transport_unknown", putgd::strings::storage::s3_process_driver::the_s3_helper_exited_unexpectedly(), strings::storage::recovery::check_before_resending(), {});
  if(method=="remove")return {"s3_transport_unknown",putgd::strings::storage::s3_process_driver::the_s3_helper_exited_unexpectedly_2(),{}};
  if(QStringList{"checkName","stat","refreshLink","reconcile"}.contains(method))return {"s3_transport_unknown",putgd::strings::storage::s3_process_driver::the_s3_helper_exited_unexpectedly_3(),{}};
  return {"s3_transport_unknown",putgd::strings::storage::s3::the_s3_helper_exited_unexpectedly_4(),{}};

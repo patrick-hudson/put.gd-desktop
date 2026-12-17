@@ -67,8 +67,6 @@ public:
  // request's order. {title, message, warning, diagnosticsOperation}.
  struct RequestNotice { QString title, message; bool warning = false; QString diagnosticsOperation; Error refusal; };
  static RequestNotice requestNotice(const QList<QJsonObject>& parts, const std::function<QString(const QString& profileId)>& label);
- // A provider or operation error as a short lower-case phrase.
- static QString failureReason(const QJsonObject& error);
  // What the tray icon and tooltip are showing, as one value. The tooltip's title
  // and text, the icon's colour, its fill and its badge each switch on it.
  // Capturing, Processing and Uploading are working stages, in pipeline order:

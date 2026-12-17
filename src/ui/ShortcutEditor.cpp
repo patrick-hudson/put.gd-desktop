@@ -39,11 +39,6 @@ int placedWidth(const QWidget* widget, int fallback) {
  return widget->testAttribute(Qt::WA_Resized) && widget->width() > 0 ? widget->width() : fallback;
 }
 
-QString endSentence(QString text) {
- text = text.trimmed();
- if (!text.isEmpty() && !text.endsWith('.') && !text.endsWith('!') && !text.endsWith('?')) text += '.';
- return text;
-}
 
 QStringList actualList(const QJsonValue& value) {
  QStringList out;
@@ -1458,11 +1453,11 @@ void ShortcutEditor::refreshAll() {
    bannerAction = putgd::strings::settings::shortcut_editor::check_again();
   } else if (h == QLatin1String("budgie")) {
    bannerText = err.isEmpty() ? putgd::strings::settings::shortcut_editor::budgie_gave_put_gd_no()
-                              : putgd::strings::settings::shortcut_editor::budgie_refused(endSentence(err));
+                              : putgd::strings::settings::shortcut_editor::budgie_refused(err);
    bannerAction = putgd::strings::settings::shortcut_editor::check_again();
   } else if (h == QLatin1String("portal")) {
    bannerText = err.isEmpty() ? putgd::strings::settings::shortcut_editor::your_desktops_shortcut_portal_refused()
-                              : putgd::strings::settings::shortcut_editor::portal_refused(endSentence(err));
+                              : putgd::strings::settings::shortcut_editor::portal_refused(err);
    bannerAction = putgd::strings::settings::shortcut_editor::check_again();
   } else {
    bannerText = putgd::strings::settings::shortcut_editor::desktop_doesnt_let_apps_hotkeys();
@@ -1689,7 +1684,7 @@ void ShortcutEditor::startRecording(const QString& action) {
  recordingControl_(true, [guard, generation](Error error) {
   if (!guard || generation != guard->recordingGeneration_) return;
   if (error) {
-   guard->finishRecording(false, putgd::strings::settings::shortcut_editor::recording_failed(endSentence(error.message)));
+   guard->finishRecording(false, putgd::strings::settings::shortcut_editor::recording_failed(error.message));
    return;
   }
   guard->prepareTimer_.stop();
@@ -1767,7 +1762,7 @@ void ShortcutEditor::finishRecording(bool announceCancel, const QString& prepare
    guard->resumingActionRestoreTarget_.clear();
    if (error) {
     if (error.code != QLatin1String("shortcut_recording_interrupted")) {
-     guard->announce(putgd::strings::settings::shortcut_editor::restore_hotkeys_failed(endSentence(error.message)));
+     guard->announce(putgd::strings::settings::shortcut_editor::restore_hotkeys_failed(error.message));
     }
     for (auto& cb : list) {
      if (cb) cb(error);
@@ -1817,10 +1812,10 @@ void ShortcutEditor::clearRow(const QString& action, bool focusRow, std::functio
     guard->userEditPending_.remove(action);
     guard->pendingSince_.remove(action);
     if (guard->pendingAnnouncement_.action == action && guard->pendingAnnouncement_.editGeneration == clearEditGen) guard->pendingAnnouncement_ = {};
-    guard->prepareErrors_[action] = putgd::strings::settings::shortcut_editor::clear_hotkey_failed(endSentence(error.message));
+    guard->prepareErrors_[action] = putgd::strings::settings::shortcut_editor::clear_hotkey_failed(error.message);
     if (!shortcuts.isEmpty()) guard->setStatus(shortcuts);
     else guard->refreshAll();
-    guard->announce(putgd::strings::settings::shortcut_editor::couldnt_clear_action_hotkey_message(Settings::actionLabel(action), endSentence(error.message)));
+    guard->announce(putgd::strings::settings::shortcut_editor::couldnt_clear_action_hotkey_message(Settings::actionLabel(action), error.message));
    } else if (!shortcuts.isEmpty()) {
     guard->setStatus(shortcuts);
    } else {
@@ -1874,7 +1869,7 @@ void ShortcutEditor::triggerCheck(std::function<void(Error)> done) {
    guard->checking_ = false;
    if (error) {
     if (!shortcuts.isEmpty()) guard->setStatus(shortcuts);
-    guard->checkError_ = putgd::strings::settings::shortcut_editor::check_hotkeys_failed(endSentence(error.message));
+    guard->checkError_ = putgd::strings::settings::shortcut_editor::check_hotkeys_failed(error.message);
     guard->refreshAll();
     guard->announce(guard->checkError_);
     if (done) done(error);
@@ -1979,7 +1974,7 @@ void ShortcutEditor::triggerRestore(const QString& action, std::function<void(Er
    if (guard->pendingAnnouncement_.action == action && guard->pendingAnnouncement_.editGeneration == editGen) {
     guard->pendingAnnouncement_ = {};
    }
-   guard->announce(endSentence(error.message));
+   guard->announce(error.message);
   } else if (auto* row = guard->rows_.value(action); row && row->editGeneration == editGen) {
    if (row->bridge->text() != target) row->bridge->setText(target);
    row->keyButton->setFocus(Qt::OtherFocusReason);
@@ -2178,7 +2173,7 @@ bool ShortcutEditor::eventFilter(QObject* object, QEvent* event) {
        guard->pendingSince_.remove(action);
        if (guard->pendingAnnouncement_.action == action && guard->pendingAnnouncement_.editGeneration == editGen) guard->pendingAnnouncement_ = {};
        if (resumeErr.code != QLatin1String("shortcut_recording_interrupted")) {
-        guard->prepareErrors_.insert(action, putgd::strings::settings::shortcut_editor::restore_hotkey_failed(endSentence(resumeErr.message)));
+        guard->prepareErrors_.insert(action, putgd::strings::settings::shortcut_editor::restore_hotkey_failed(resumeErr.message));
        }
        guard->refreshAll();
        return;
@@ -2347,7 +2342,7 @@ void ShortcutEditor::setHotkeyFromAgent(const QString& action, const QString& po
    guard->pendingSince_.remove(action);
    if (guard->pendingAnnouncement_.action == action && guard->pendingAnnouncement_.editGeneration == editGen) guard->pendingAnnouncement_ = {};
    if (resumeErr.code != QLatin1String("shortcut_recording_interrupted")) {
-    guard->prepareErrors_.insert(action, putgd::strings::settings::shortcut_editor::restore_hotkey_failed(endSentence(resumeErr.message)));
+    guard->prepareErrors_.insert(action, putgd::strings::settings::shortcut_editor::restore_hotkey_failed(resumeErr.message));
    }
    guard->refreshAll();
    if (reply) reply(resumeErr, false);

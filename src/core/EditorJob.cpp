@@ -479,7 +479,7 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
    reportId.clear();
    if(checkpoint)continue;
    auto frame=envelope(nonce);frame["reportId"]=saved.reportId;frame["ok"]=!saved.error;
-   if(saved.error){frame["code"]=saved.error.code.left(64);frame["message"]=saved.error.message.left(256);}
+   if(saved.error){frame["code"]=saved.error.code.left(64);frame["message"]=(saved.error.withoutLead.isEmpty()?saved.error.message:saved.error.withoutLead).left(256);}
    else{frame["name"]=saved.saved.value("name").toString().left(128);frame["bytes"]=QString::number(saved.saved.value("bytes").toInteger());}
    if(control.send("reportResult",frame).isEmpty()){protocolFailed=true;break;}
   }

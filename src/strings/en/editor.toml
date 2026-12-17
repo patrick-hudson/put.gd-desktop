@@ -581,7 +581,7 @@ params = {reason = "string"}
 context = "User text from src/ui/EditorWindow.cpp."
 
 [editor.editor_window.couldnt_save_where_why]
-text = "Couldn't save %{where}: %{why}."
+text = "Couldn't save %{where}. %{why}"
 params = {where = "string", why = "string"}
 context = "User text from src/ui/EditorWindow.cpp."
 
@@ -1596,7 +1596,7 @@ text = "Couldn't encode the edited image as PNG. The upload didn't start. Select
 context = "User text from src/ui/ImageEditor.cpp."
 
 [editor.image_editor.couldnt_save_the_report]
-text = "Couldn't save the report"
+text = "Couldn't save the report."
 context = "User text from src/ui/ImageEditor.cpp."
 
 [editor.image_editor.decide_needs_choice_redact_upload]
@@ -2317,3 +2317,8 @@ context = "The editor's tool heading, read by a screen reader while a mark is se
 text = "%{title} tool"
 params = {title = "string"}
 context = "The editor's tool heading, read by a screen reader; title is the tool's name as the heading shows it (\"Arrow\", \"Pixelate\")."
+
+[editor.image_editor.report_failed]
+text = "Couldn't save the report. %{reason}"
+params = {reason = "string"}
+context = "Not sensitive report. The editor or resident gives a separate reason."
