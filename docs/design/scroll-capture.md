@@ -485,7 +485,20 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   without a time (the replay tool) count two frames. It finds a later frame again in the
   image it has built, so scrolling back brings it back.
   After loss without a wheel hint, a partial match at rest cannot reset the lost
-  state. To restore tracking on its own, a match must fit inside the image
+  state. A repeated picture can match almost everywhere except for a label.
+  The tracker compares a proposed return to the last position with the
+  last placed frame, including when the page seems still. Elsewhere it
+  checks written cells. A plain colour also counts if it leads by at
+  least two votes and was seen in the page area. Added and missing
+  detail both count. Pinned, excluded and known dynamic areas do not.
+  The comparison counts disagreements and matching textured cells.
+  A row conflicts when disagreements cover at least an eighth of the
+  voting width and fewer than 80% of the compared cells agree. Missing
+  detail also conflicts if differing plain cells replace vertical detail
+  across at least an eighth of the voting width, even if the rest agrees.
+  By default eight conflicting rows block immediate recovery.
+  A still frame with that conflict leaves the tracker lost.
+  To restore tracking on its own, a match must fit inside the image
   as it stood before the last frame extended it. The new rows are still
   waiting to be written. By default, at least 95% of the informative cells
   compared with the image must agree, and the number of rows with agreement
@@ -493,7 +506,13 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   the tracker holds the proposed position
   for one frame without writing it. The next frame must independently find a
   different position, and matching the two frames must give exactly the distance
-  between those positions without relying on expected motion. A duplicate frame
+  between those positions without relying on expected motion. The tracker
+  checks for conflicts again, only in rows shared by those two frames.
+  It ignores differences that change at the same page coordinate. It
+  also ignores a strip of uniform colour that stays in place on screen
+  when a visible edge shows that it did not move with the page. This
+  lets a new fixed bar or a repaint pass while a different label moving
+  with the picture can still block confirmation. A duplicate frame
   cannot confirm a position ([#1847](https://github.com/patrick-hudson/put.gd-desktop/issues/1847)).
 - When a page repeats almost exactly, a small mark can reveal that it moved
   a full period. When no frames have been skipped and at least 99.5% of
