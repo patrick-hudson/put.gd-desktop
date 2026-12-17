@@ -190,7 +190,10 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   side bar where the first screen showed it. An input field can line up with a
   short topic above the messages. In columns where the page moved, a pinned
   part that extends below the last moving block row counts as a footer if
-  its widened mask starts no higher than one block above that row. It stays
+  its widened mask starts no higher than one block above that row. A change
+  in width can split off the input field's upper edge. A part that ends in
+  the last moving block row also counts if it meets the same height limit
+  and touches a pinned block immediately below in a moving column. It stays
   separate from other pinned parts above the page and is anchored at the
   bottom. The search for matching background blocks stops one block above
   the last moving block row, so a footer cannot claim a topic bar of the same
@@ -242,13 +245,14 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   of the image's two ends that nothing wrote and whose vote's lead is below three is
   drawn from them (never under the excluded rectangle, where a loose pinned part lies,
   under a part pinned at the other end or in a part of the page that changes in
-  place). In the block row shared with a bar, a slow step can leave a
-  single sighting of its edge over a message. Under the same restrictions,
-  when the vote's lead is below three, the tracker can also replace an
-  unproved cell there. At the bottom it takes the cell from the bottommost
-  frame in columns where the page moved. At the top it takes the cell from
-  the topmost frame only if every pixel in it has the first screen's most
-  common colour. Both corrections preserve proved cells, drawn pinned parts
+  place). A slow step can leave a single sighting of a bar's edge over a
+  message. Under the same restrictions, when the vote's lead is below
+  three, the tracker can also replace an unproved cell in the block row
+  shared with a bar. At the bottom it takes the cell from the bottommost
+  frame in columns where the page moved. At the top the first step can
+  carry the edge into the next block row, so the correction covers both
+  rows of blocks. It takes a cell from the topmost frame only if every
+  pixel in it has the first screen's most common colour. Both corrections preserve proved cells, drawn pinned parts
   and content marked as changing in place. A line along the frame's first or last
   block row that the next frame shows unchanged at the same place, the page moved, is
   not written as seen once: 16 cells with texture or more, and nine in ten of the row's
