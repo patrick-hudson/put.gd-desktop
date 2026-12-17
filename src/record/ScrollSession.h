@@ -238,6 +238,12 @@ struct SessionOptions {
     // helper puts up its rest and watch surfaces): where the pointer rests
     // between wheel steps. Must not block long.
     std::function<std::optional<RunPoint>()> beforeAuto;
+    // Optional per-wheel-point rest spot (frame pixels) for a visit to `at`.
+    // When unset or returning std::nullopt, visits return to `away`. Used on
+    // Plasma Wayland so visits to a distant fallback wheel point rest beside
+    // `at` on the watch surface instead of oscillating across hundreds of
+    // pixels and triggering KWin's Shake Cursor effect (#2717).
+    std::function<std::optional<RunPoint>(RunPoint at)> restForVisit;
     // Requests from other threads: auto-scroll on or off (a serial that
     // changes with every request, and the wish), and a count of commands
     // that changes with every one (they count against the idle bound).
