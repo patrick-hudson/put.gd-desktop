@@ -1479,7 +1479,8 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
       for (int eIdx : exactIdx) {
         if (eIdx == i) continue;
         const Candidate& ex = cands[size_t(eIdx)];
-        if ((c.cellsKept < ex.cellsKept - 0.05 || c.bandsKept < ex.bandsKept - 0.05) && sameCols(ex, c)) {
+        if (c.cells <= ex.cells && (c.cellsKept < ex.cellsKept - 0.05 || c.bandsKept < ex.bandsKept - 0.05) &&
+            sameCols(ex, c)) {
           drop[size_t(i)] = 1;
           c.accepted = false;
           break;
@@ -6014,6 +6015,10 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     repeatCache.emplace_back(step, v);
     return v;
   };
+  const auto clearRepeatCache = [&]() {
+    pairShareCache.clear();
+    repeatCache.clear();
+  };
   // After pruning a repeating match, refuse a survivor when another accepted
   // non-repeating match in the same columns covers a strictly larger overlap
   // (e.g., a stationary hover highlight making a wrong offset look unique while
@@ -6598,12 +6603,14 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     if (!redrawPick) pairD = d;
     if (refused(cands[size_t(pick)], false)) {
       bool retried = false;
+      bool repeatVetoed = false;
       const bool usePrev = prevHasPos_ && prevSig();
       const Signature* other = usePrev ? prevSig() : &ref;
       const long long otherPos = usePrev ? prevPos_ : lastPos_;
       const bool otherViewMoved = usePrev ? prevViewMoved_ : viewMoved_;
       if (!otherViewMoved && state_ != TrackState::Lost &&
           observeOnce(cur, *other, pos, otherPos, &cands, pick, true)) {
+        clearRepeatCache();
         refreshRefIncl(lastPos_);
         Tally tb, tc;
         bandTally(cur, ref, d, tb);
@@ -6612,20 +6619,28 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
         refreshed.d = d;
         judge(refreshed, tb, tc, std::max(0, -d), std::min(height_, height_ - d));
         if (refreshed.accepted && !refused(refreshed, false)) {
-          cands[size_t(pick)] = std::move(refreshed);
-          retried = true;
+          if (!hinted && !mark && !expMayStand() && cachedRepeats(d)) {
+            repeatVetoed = true;
+            repeatRejected = true;
+            repeatFloor = std::max(repeatFloor, refreshed.cells);
+          } else {
+            cands[size_t(pick)] = std::move(refreshed);
+            retried = true;
+          }
         }
       }
       if (!retried) {
-        refusedCandPos = pos;
-        hasRefusedCand = true;
-        refusedKnown = false;
+        if (!repeatVetoed) {
+          refusedCandPos = pos;
+          hasRefusedCand = true;
+          refusedKnown = false;
+        }
         pick = -1;
-        why = SkipReason::Contradicted;
+        why = repeatVetoed ? SkipReason::Ambiguous : SkipReason::Contradicted;
         // A far place off the hint that the check refused is no pair's place
         // the image lookup may confirm leniently: found there again, it must
         // pass the check of a place found again (Sol on #2002).
-        if (hinted && !hintSays(d) && 2 * std::abs(d) > height_) pairD = INT_MIN;
+        if (repeatVetoed || (hinted && !hintSays(d) && 2 * std::abs(d) > height_)) pairD = INT_MIN;
       }
     }
   }
@@ -6696,6 +6711,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       share < opts_.stillFallback && share >= restMinShare) {
     if (prevHasPos_ && prevPos_ == lastPos_ && prevSig() &&
         observeOnce(cur, *prevSig(), lastPos_, lastPos_, nullptr, -1, true)) {
+      clearRepeatCache();
       still = stillFrame(cur, ref, lastPos_, &share);
       if (still) return noMovement(true);
     }
@@ -6742,6 +6758,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
           3 * inside >= height_ && !repeatingMatch(cur, uc) && !lookAlike(cur, fpos, {})) {
         if (prevHasPos_ && prevSig() && !prevViewMoved_ && (state_ != TrackState::Lost || prevPlaceKnown_) &&
             observeOnce(cur, *prevSig(), fpos, prevPos_, &found, storeUnexp, true)) {
+          clearRepeatCache();
           refreshRefIncl(lastPos_);
           Tally tb, tc;
           std::vector<uint16_t> sigs;
@@ -6783,9 +6800,11 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
     if (fp >= 0 && (elsewhere || skipRun_ > 0) && !hintSays(found[size_t(fp)].d) && refused(found[size_t(fp)], true)) {
       bool retried = false;
+      bool storeRepeatVetoed = false;
       const long long fpos = lastPos_ + found[size_t(fp)].d;
       if (prevHasPos_ && prevSig() && !prevViewMoved_ && state_ != TrackState::Lost &&
           observeOnce(cur, *prevSig(), fpos, prevPos_, &found, fp, true)) {
+        clearRepeatCache();
         refreshRefIncl(lastPos_);
         Tally tb, tc;
         std::vector<uint16_t> sigs;
@@ -6798,18 +6817,23 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
         judge(refreshed, tb, tc, int(std::clamp<long long>(top_ - fpos, 0, height_)),
               int(std::clamp<long long>(bottom_ - fpos, 0, height_)));
         if (refreshed.accepted && !refused(refreshed, true)) {
-          found[size_t(fp)] = std::move(refreshed);
-          retried = true;
+          if (repeatRejected && !hintSays(refreshed.d) &&
+              (std::abs(refreshed.d) > height_ - opts_.minOverlapRows || cachedRepeats(refreshed.d))) {
+            storeRepeatVetoed = true;
+          } else {
+            found[size_t(fp)] = std::move(refreshed);
+            retried = true;
+          }
         }
       }
       if (!retried) {
-        if (!hasRefusedCand) {
+        if (!storeRepeatVetoed && !hasRefusedCand) {
           refusedCandPos = fpos;
           hasRefusedCand = true;
           refusedKnown = true;
         }
         fp = -1;
-        fw = SkipReason::Contradicted;
+        fw = storeRepeatVetoed ? SkipReason::Ambiguous : SkipReason::Contradicted;
       }
     }
     // A place found elsewhere in the image must be the only one there that fits.

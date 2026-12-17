@@ -2174,13 +2174,18 @@ void testFollowingRepeatingTable() {
       const Buf p = makeSteadyPage(80, 40, 3, false, 15);
       MemoryCanvas canvas(sw);
       ScrollTracker tracker(canvas);
-      bool noWrong = true;
-      for (int i = 0; i <= 10; ++i) {
+      bool setupOk = true;
+      for (int i = 0; i < 10; ++i) {
         const int y = i * 246;
         const auto res = tracker.addFrame(cropFrame(p, y, 480).view());
-        if (res.status == TrackStatus::Placed && res.position != y) noWrong = false;
+        if (res.status != TrackStatus::Placed || res.state != TrackState::Following || res.position != y ||
+            tracker.top() != 0 || tracker.bottom() != y + 480 || tracker.height() != y + 480)
+          setupOk = false;
       }
-      check("rejected repeating step does not jump far back in saved image", noWrong);
+      const auto probe = tracker.addFrame(cropFrame(p, 2460, 480).view());
+      const bool probeOk = probe.status == TrackStatus::Skipped && probe.reason == SkipReason::Ambiguous &&
+                           tracker.top() == 0 && tracker.bottom() == 2694 && tracker.height() == 2694;
+      check("rejected repeating step does not jump far back in saved image", setupOk && probeOk);
     }
     // 21b. Genuine direction reversal control with S15/S18 active: steady
     //      forward scroll then genuine reverse across unique headers stays exact.
@@ -2222,6 +2227,79 @@ void testFollowingRepeatingTable() {
       ok &= lost.state == TrackState::Lost && rec.status == TrackStatus::Placed && rec.position == 1200 &&
             rec2.status == TrackStatus::Placed && rec2.position == 1280 && tracker.state() == TrackState::Following;
       check("distant unique saved-image recovery stays exact with S18 guard", ok && tracker.height() == 2400);
+    }
+    // 22. CodeRabbit PRRT_kwDOVAOkmM7FoQHU control: when pair-retry observeOnce
+    //     marks the sole distinguishing animated banner dynamic, the repeat
+    //     cache must be invalidated and the refreshed unhinted overlap rechecked
+    //     so the newly self-repeating match is refused as Ambiguous.
+    {
+      constexpr int rw = 760, rh = 340;
+      Buf repPage{rw, 800, std::vector<uint8_t>(size_t(rw) * 800 * 4, 250)};
+      for (int r = 0; r < 800 / 40; ++r) {
+        const uint32_t tpl = uint32_t(r % 4);
+        for (int dy = 0; dy < 40; ++dy) {
+          uint8_t* row = &repPage.px[size_t((r * 40 + dy) * rw) * 4];
+          const uint8_t bg = (tpl & 1u) ? 242 : 255;
+          for (int x = 0; x < rw; ++x) {
+            row[4 * x + 0] = bg;
+            row[4 * x + 1] = bg;
+            row[4 * x + 2] = bg;
+            row[4 * x + 3] = 255;
+          }
+          if (dy >= 6 && dy < 34) {
+            for (int x = 32; x < rw - 32; x += 8) {
+              uint32_t v =
+                  (tpl + 1u) * 2654435761u ^ uint32_t(dy / 4) * 2246822519u ^ uint32_t(x / 8) * 3266489917u;
+              v ^= v >> 16;
+              if ((v & 3u) == 0u) {
+                for (int dx = 0; dx < 6; ++dx) {
+                  row[4 * (x + dx) + 0] = 30;
+                  row[4 * (x + dx) + 1] = 30;
+                  row[4 * (x + dx) + 2] = 30;
+                }
+              }
+            }
+          }
+        }
+      }
+      auto paintBanner = [&](Buf& f, int viewY, uint32_t seed) {
+        for (int py = 240; py < 280; ++py) {
+          const int y = py - viewY;
+          if (y < 0 || y >= f.h) continue;
+          for (int x = 0; x < rw; ++x) {
+            uint8_t v = 255;
+            if (seed == 1) v = (py & 1) ? 10 : 50;
+            else if (seed == 2) v = (py & 1) ? 90 : 130;
+            else v = (py & 1) ? 160 : 200;
+            uint8_t* q = &f.px[size_t(y * rw + x) * 4];
+            q[0] = v;
+            q[1] = v;
+            q[2] = v;
+            q[3] = 255;
+          }
+        }
+      };
+      MemoryCanvas canvas(rw);
+      ScrollTracker tracker(canvas);
+      bool setupOk = true;
+      for (int i = 0; i < 4; ++i) {
+        Buf f = cropFrame(repPage, i * 40, rh);
+        paintBanner(f, i * 40, 1);
+        const auto r = tracker.addFrame(f.view(), i ? TrackerHint{true, 40, 16} : TrackerHint{}, i * 33);
+        if (r.status != TrackStatus::Placed || r.position != i * 40 || tracker.top() != 0 ||
+            tracker.bottom() != i * 40 + rh)
+          setupOk = false;
+      }
+      Buf stillF = cropFrame(repPage, 120, rh);
+      paintBanner(stillF, 120, 2);
+      const auto stillRes = tracker.addFrame(stillF.view(), {}, 4 * 33);
+      setupOk &= stillRes.status == TrackStatus::NoMovement && stillRes.position == 120;
+      Buf probeF = cropFrame(repPage, 100, rh);
+      paintBanner(probeF, 100, 3);
+      const auto probeRes = tracker.addFrame(probeF.view(), {}, 5 * 33);
+      check("post-observeOnce pair retry rechecks unhinted repeat without stale cache",
+            setupOk && probeRes.status == TrackStatus::Skipped && probeRes.reason == SkipReason::Ambiguous &&
+                probeRes.position == 120 && tracker.top() == 0 && tracker.bottom() == 460);
     }
   }
 }
