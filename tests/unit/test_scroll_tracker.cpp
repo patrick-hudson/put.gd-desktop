@@ -122,6 +122,49 @@ void testMovingTextRedraw() {
     check("unverified redraw stays unplaced", capture(change).status == TrackStatus::Skipped);
 }
 
+// A scaled image below a block of unchanged detail. Changing the filter
+// spreads the same edge vertically without moving its centre.
+void testMovingDiagramRedraw() {
+  constexpr int w = 480, h = 400;
+  enum class Change { Filter, Different, Shifted, Repeated, NoAnchor };
+  auto run = [&](Change change) {
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    TrackResult result;
+    int i = 0;
+    for (int pos : {0, 16, 32, 48, 53, 73, 97, 121}) {
+      const bool redraw = pos >= 73;
+      Buf frame{w, h, std::vector<uint8_t>(w * h * 4, 255)};
+      for (int y = 0; y < h; ++y) {
+        const int row = y + pos;
+        const bool image = row >= 190 || change == Change::NoAnchor;
+        for (int x = 24; x < w - 24; ++x) {
+          const auto value = [&](int z) {
+            if (!image && change == Change::Repeated) z %= 16;
+            unsigned v = unsigned(z) * 2654435761u ^ unsigned(x / 8) * 2246822519u;
+            v = (v ^ (v >> 16)) * 3266489917u;
+            return 48 + int((v ^ (v >> 13)) % 144);
+          };
+          int grey = value(row);
+          if (image && redraw) {
+            const int z = row + (change == Change::Different ? 67 : change == Change::Shifted ? 1 : 0);
+            grey = (value(z - 1) + 6 * value(z) + value(z + 1)) / 8;
+          }
+          auto* p = &frame.px[size_t(y * w + x) * 4];
+          p[0] = p[1] = p[2] = uint8_t(grey);
+        }
+      }
+      result = tracker.addFrame(frame.view(), {}, i++ * 17);
+      if (redraw && change != Change::Filter) return result;
+      check("diagram follows the measured step", result.status == TrackStatus::Placed && result.position == pos);
+    }
+    return result;
+  };
+  run(Change::Filter);
+  for (Change change : {Change::Different, Change::Shifted, Change::Repeated, Change::NoAnchor})
+    check("diagram needs unique unchanged detail and a common displacement", run(change).status == TrackStatus::Skipped);
+}
+
 void testForwardAndStaticAndScrollBack() {
   const int w = 320, h = 240;
   const Buf page = makePage(w, 1200);
@@ -833,6 +876,7 @@ int main() {
     check("newest target", history.matches(250019, 119, 500, 4));
   }
   testMovingTextRedraw();
+  testMovingDiagramRedraw();
   testForwardAndStaticAndScrollBack();
   testExcludedBarAndStickyHeader();
   testChatBars(24, {2, 6, 12, 14, 16, 16, 14, 12, 6, 2});
