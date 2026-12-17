@@ -220,20 +220,23 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   percentage points lower are marked unaccepted and dropped so tile-rounding ties cannot
   hand the vote to a weaker stripe alias, even when a still side column or small animated
   box lowers whole-overlap area or cells without dropping below the rival, while a dense
-  independent side pane cannot prune a slightly redrawn main page. When a candidate also
-  agrees with the driver's scroll hint (`|d - expected| <= uncertainty`) with at least
-  97.5% kept-band and kept-cell agreement (`bandsKept >= 0.975`, `cellsKept >= 0.975`),
-  it drops off-hint rivals (`|d - expected| > uncertainty`) in mostly the same columns
-  whose kept-cell or kept-band agreement is more than 5 percentage points lower even if
-  an animated box over the text column dilutes whole-overlap cells more on the shorter
-  overlap (`#2734`), without pruning another on-hint candidate. In addition, when a
-  refused off-hint pair match moves more than half a screen or in the opposite direction
-  to the hint, the tracker clears `pairD` so a later saved-image lookup at that offset
-  must pass the full recovery and look-alike checks. For the remaining
+  independent side pane cannot prune a slightly redrawn main page. For a candidate that
+  agrees with the driver's scroll hint (`|d - expected| <= uncertainty`), the kept-band and
+  kept-cell floors are 97.5% (`bandsKept >= 0.975`, `cellsKept >= 0.975`) instead of 99%;
+  the `area` and `other` conditions still apply. It marks unaccepted and drops off-hint
+  rivals (`|d - expected| > uncertainty`) in mostly the same columns whose kept-cell or
+  kept-band agreement is more than 5 percentage points lower, whatever their whole-overlap
+  cell agreement, because an animated box over the text takes a larger share of a shorter
+  overlap ([#2734](https://github.com/patrick-hudson/put.gd-desktop/issues/2734)). This
+  hint rule never drops another on-hint candidate. For the remaining
   candidates, the tracker compares how much
   of each column's height a candidate's moving tiles span against the overlap tile rows
   `(height - |d|) / 32` (at least 1), clamped to `1.0` so a narrow overlap or saved-image
-  match cannot exceed a full-overlap column share.
+  match cannot exceed a full-overlap column share. Known limit: an animated box on a
+  striped page can still cause a misplacement, most often when it covers the text. The
+  hint-confirmed rule covers only auto-scroll frames with a hint whose true match meets
+  the limits above. A person's own scrolling has no hint and gets only the 99% rule
+  ([#2734](https://github.com/patrick-hudson/put.gd-desktop/issues/2734)).
 - Chrome sometimes switches from grey text edges to coloured ones while the page moves
   ([#1764](https://github.com/patrick-hudson/put.gd-desktop/issues/1764)). Without a hint, the
   tracker can reconsider a forward step of up to a quarter of the frame height that
@@ -763,7 +766,7 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   may have fewer: a match with at least half of them, agreeing in every lane, is taken
   when it is the only one where auto-scroll's hint says the page is.
 - A place found again needs `recoverCells` (0.95) agreement from its layer's cells and `recoverKeepShare` (0.80) agreement over its candidate tile area, with `keepShare` as a floor. Another place fitting within `recoverTie` (0.05) makes it ambiguous.
-- Under auto-scroll's hint, a pair match outside the hint's tolerance that moved more than half the frame's height from the last placed frame also needs `recoverCells` from its layer's cells, as a place found again does. The other checks still apply on top, for example after skipped frames or where the image already holds every row of the frame. If the pair match is refused, an image match at the same offset must pass the usual checks of a place found again. On the X11 ruler page under a starved X server, a late frame of the first step was placed 452 rows up at 0.75 of its cells, against 1.00 where the page was, and the image kept 425 extra rows. Moves of up to half a frame off the hint get no new requirement: under load the frames come late and the page is often some way past the hint, and a sticky header that appears while the page moves keeps a true move under `recoverCells` ([#1999](https://github.com/patrick-hudson/put.gd-desktop/issues/1999)).
+- Under auto-scroll's hint, a pair match outside the hint's tolerance that moved more than half the frame's height from the last placed frame also needs `recoverCells` from its layer's cells, as a place found again does. The other checks still apply on top, for example after skipped frames or where the image already holds every row of the frame. If such a pair match is refused, or a refused off-hint match of any size moves in the opposite direction to the hint, an image match at the same offset must pass the usual checks of a place found again ([#2734](https://github.com/patrick-hudson/put.gd-desktop/issues/2734)). On the X11 ruler page under a starved X server, a late frame of the first step was placed 452 rows up at 0.75 of its cells, against 1.00 where the page was, and the image kept 425 extra rows. The pair match itself gets no new requirement for moves of up to half a frame off the hint: under load the frames come late and the page is often some way past the hint, and a sticky header that appears while the page moves keeps a true move under `recoverCells` ([#1999](https://github.com/patrick-hudson/put.gd-desktop/issues/1999)).
 - On a table of 40 px rows, an 80 px jump can leave nearly every column looking
   stationary. The retry that looks for changing content uses a lower threshold for
   moving area. If it finds no changing region, the tracker keeps the original candidates
