@@ -290,7 +290,7 @@ matters.
 `packaging/install.sh`, which put.gd-site serves as `https://app.put.gd/install`, is generated from
 `packaging/install.sh.in` by `tools/strings/substitute.py` and committed. Its text comes from the
 string catalog. Edit the template, `arch_libcrypto` included, then regenerate the script and commit
-both files; `tests/ci/test_strings.py` fails when the committed script is stale. The steps are in
+both files. Use the template substitution tool's `--check` option to verify the committed script as described in
 [interface strings](../design/strings.md#the-install-script).
 
 - **Arch Linux itself** (`ID=arch` in os-release, and no `omarchy-update`): installed natively as before,
