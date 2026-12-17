@@ -53,6 +53,7 @@
 #include <numeric>
 #include <tuple>
 #include <map>
+#include <set>
 #include <unordered_map>
 
 #if defined(__SSE2__)
@@ -6363,7 +6364,8 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
 // plain row between. A pane with no such gap (a list down its whole height) is
 // at the top, as the first screen shows it, over its plain row; only what is
 // thin at its foot goes to the end.
-void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, const std::vector<uint64_t>& fromFrames) {
+void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, const std::vector<uint64_t>& fromFrames,
+                                      const std::vector<uint64_t>& gaps) {
   const int C = cells_, R = blockRowCount_, P = opts_.cellPx, BR = opts_.blockRows, H = height_, W = width_;
   if (staticOff_ || watchCols_.empty() || int(watchCols_.size()) == C || staticPairs_ < kStaticMinPairs) return;
   const FrameCopy& top = topCopy_;
@@ -6786,6 +6788,7 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
   // pixel column next to them.
   struct Shared {
     int cell, from, to, beside;
+    std::set<uint32_t> marginColours{};
   };
   std::vector<Shared> shared;
   const auto isPane = [&](int c) { return kind[size_t(c)] == kPane; };
@@ -6892,28 +6895,77 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
   while (pageRow0 < R && !pageRows_[size_t(pageRow0)]) ++pageRow0;
   while (pageRow1 >= 0 && !pageRows_[size_t(pageRow1)]) --pageRow1;
   if (pageRow0 > pageRow1) return;
+  const auto markedCell = [&](const std::vector<uint64_t>& bits, long long p, int c) {
+    return (bits[size_t(p - top_) * size_t(words) + size_t(c >> 6)] >> (c & 63)) & 1ull;
+  };
   std::vector<uint8_t> row(size_t(W) * 4), run;
+  // The first whole cell beside the pane can be held back too. Look
+  // for a flat margin through the next pixel, with more than one colour
+  // down it. Only the shared cell is always kept beside a watched run.
+  // Beyond it use the page's settled pixels if the copy is out of date.
+  for (Shared& s : shared) {
+    const int next = s.beside + (s.beside > s.from ? P : -P);
+    if (next < 0 || next >= W || isPane(next / P)) continue;
+    bool flat = true;
+    for (const FrameCopy* copy : {&top, &bot}) {
+      for (int y = (pageRow0 + 1) * BR; flat && y < pageRow1 * BR; ++y) {
+        if (hid(*copy, s.from, y) || hid(*copy, s.beside, y) || hid(*copy, next, y)) continue;
+        const long long p = copy->pos + y;
+        if (p < top_ || p >= bottom_) continue;
+        const int c = s.beside / P;
+        const auto current = [&](int cell) { return copy->tag[size_t(y / BR) * C + cell] == copy->serial; };
+        const bool savedCell = current(c), savedNext = current(next / P);
+        const bool pageCell = !savedCell && markedCell(fromFrames, p, c);
+        if (!savedNext && !markedCell(fromFrames, p, next / P)) continue;
+        if ((!savedNext || pageCell) && !canvas_.readRow(p, row.data())) continue;
+        const uint32_t colour = savedNext ? at(*copy, next, y) : px(&row[size_t(next) * 4]);
+        for (int x = s.from; x < s.to; ++x)
+          if (at(*copy, x, y) != colour) flat = false;
+        if (savedCell || pageCell)
+          for (int x = c * P; x < (c + 1) * P; ++x)
+            if ((savedCell ? at(*copy, x, y) : px(&row[size_t(x) * 4])) != colour) flat = false;
+        s.marginColours.insert(colour);
+      }
+    }
+    if (!flat || s.marginColours.size() < 2) s.marginColours.clear();
+  }
   for (long long p = top_; p < bottom_; ++p) {
     if (!store_->has(p)) continue;
-    const uint64_t* wrote = &fromFrames[size_t(p - top_) * size_t(words)];
     const long long yt = p - top.pos, yb = p - bot.pos;
     // Not in the page's first and last block rows of the screen: a bar's
     // first or last rows may share them with the page.
     const FrameCopy* screen = yt >= 0 && yt < pageRow1 * BR ? &top : yb >= (pageRow0 + 1) * BR && yb < H ? &bot : nullptr;
     bool read = false;
     for (const Shared& s : shared) {
-      if ((wrote[s.cell >> 6] >> (s.cell & 63)) & 1ull) continue;
+      if (markedCell(fromFrames, p, s.cell)) continue;
+      const int c = s.beside / P;
+      const bool gap = !s.marginColours.empty() && markedCell(gaps, p, c) && !store_->hidden(p, c);
+      const int y = screen == &top ? int(yt) : int(yb);
       if (screen) {
-        const long long y = screen == &top ? yt : yb;
-        if (screen->excl[size_t(std::min(int(y) / BR, R - 1)) * C + size_t(s.cell)]) continue;
+        if (hid(*screen, s.from, y)) continue;
         canvas_.writeSpan(p, s.from, s.to, &screen->px[(size_t(y) * W + size_t(s.from)) * 4]);
-        continue;
+        if (!gap || hid(*screen, s.beside, y)) continue;
       }
       if (!read && !canvas_.readRow(p, row.data())) break;
       read = true;
-      run.resize(size_t(s.to - s.from) * 4);
-      for (int x = s.from; x < s.to; ++x) std::memcpy(&run[size_t(x - s.from) * 4], &row[size_t(s.beside) * 4], 4);
-      canvas_.writeSpan(p, s.from, s.to, run.data());
+      int from = s.from, to = s.to, beside = s.beside;
+      // Continue only a known background, never the next cell's ink.
+      // Where the shared cell came from a screen, keep it as drawn.
+      if (gap) {
+        const int next = beside + (beside > from ? P : -P);
+        const uint32_t colour = px(&row[size_t(next) * 4]);
+        if (markedCell(fromFrames, p, next / P) && s.marginColours.contains(colour) &&
+            (!screen || at(*screen, s.from, y) == colour)) {
+          from = screen ? c * P : std::min(from, c * P);
+          to = screen ? (c + 1) * P : std::max(to, (c + 1) * P);
+          beside = next;
+        } else if (screen) {
+          continue;
+        }
+      }
+      run.resize(size_t(to - from) * 4);
+      for (int x = from; x < to; ++x) std::memcpy(&run[size_t(x - from) * 4], &row[size_t(beside) * 4], 4);
+      canvas_.writeSpan(p, from, to, run.data());
     }
   }
 }
@@ -7564,6 +7616,14 @@ TrackTotals ScrollTracker::finish() {
     }
     return best;
   };
+  // Keep the actual holes before the fill marks them written. Unlike
+  // fromFrames this accounts for pinned parts, both end screens and
+  // even a single plain vote.
+  std::vector<uint64_t> gaps(fromFrames.size());
+  if (!gaps.empty()) {
+    const size_t start = size_t(top_ - store_->origin) * store_->words;
+    for (size_t i = 0; i < gaps.size(); ++i) gaps[i] = ~store_->prov[start + i];
+  }
   const auto pass = [&](long long from, long long to, long long step) {
     std::fill(known.begin(), known.end(), 0);
     std::vector<long long> written(size_t(C), LLONG_MIN);
@@ -7625,7 +7685,7 @@ TrackTotals ScrollTracker::finish() {
     std::vector<uint8_t> anchored(size_t(R) * C, 0);
     for (size_t i = 0; i < anchored.size(); ++i)
       if (label[i] >= 0) anchored[i] = topAnchored[size_t(label[i])] ? 1 : 2;
-    drawStaticColumns(anchored, fromFrames);
+    drawStaticColumns(anchored, fromFrames, gaps);
   }
   return totals_;
 }

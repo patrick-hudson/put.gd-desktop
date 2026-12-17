@@ -506,8 +506,9 @@ class ScrollTracker {
   // anchored: per block of a pinned part, 1 where its rules draw it at the image's top, 2 at its end.
   // fromFrames: per row of the image and cell (words per row), the cells a
   // frame wrote or three frames voted a plain colour for in the page's area;
-  // empty when not needed.
-  void drawStaticColumns(const std::vector<uint8_t>& anchored, const std::vector<uint64_t>& fromFrames);
+  // empty when not needed. gaps: cells left for the plain fill after the overlays.
+  void drawStaticColumns(const std::vector<uint8_t>& anchored, const std::vector<uint64_t>& fromFrames,
+                         const std::vector<uint64_t>& gaps);
   std::vector<int> staticCols_;         // the cell columns still static, ascending
   std::vector<uint8_t> isStatic_;       // the same per cell column
   std::vector<int> watchCols_;          // columns still watched for pane/arrival (static or persistent non-page pane)

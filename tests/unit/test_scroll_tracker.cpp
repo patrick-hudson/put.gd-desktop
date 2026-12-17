@@ -328,6 +328,59 @@ void testChatBars(int topicY, const std::vector<int>& steps) {
   check("whole input field at the end", exact(end + bottom, end + h, &frame[bottom * w]));
 }
 
+// A highlighted message starts in the cell shared with the side pane.
+// The first whole cell is also blank up to the square beside the text.
+void testChatHighlight(bool early) {
+  constexpr int w = 640, h = 903, left = 99, right = 544, end = 1792;
+  const auto ground = [=](int row) {
+    // Across both bar overlaps, between the screens and in the upper
+    // half of the last screen, also without a highlight on the first.
+    for (int start : {319, 860, 1008, 1800})
+      if ((early || start >= h) && row >= start && row < start + 65) return 0x282C33u;
+    return 0x1F2228u;
+  };
+  const Buf texture = makePage(w, h + end);
+  std::vector<uint32_t> frame(w * h, 0x3A3F46);
+  MemoryCanvas canvas(w);
+  ScrollTracker tracker(canvas);
+  for (int pos = 0; pos <= end; pos += 112) {
+    for (int y = 0; y < h; ++y) {
+      const int row = y + pos;
+      auto* line = &frame[y * w];
+      if (y % 31 < 14) std::memcpy(line + 12, &texture.px[(y * w + 12) * 4], 76 * 4);
+      line[left - 1] = 0x30343A;
+      if (y < 35 || y >= h - 58) {
+        std::fill(line + left, line + right, 0x262A30);
+        if (y % 22 < 14) std::memcpy(line + 125, &texture.px[(y * w + 125) * 4], 160 * 4);
+        continue;
+      }
+      std::fill(line + left, line + right, ground(row));
+      if (row % 62 < 28) std::fill_n(line + left + 14, 30, 0x6CC070);
+      if (row >= 960 && row < 970) line[left + 13] = 0xDD8877;
+      if (row % 20 < 11)
+        std::memcpy(line + 160, &texture.px[(row * w + 160) * 4], 320 * 4);
+    }
+    const auto result = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
+    check("highlight frame placed", result.status == TrackStatus::Placed && result.position == pos);
+  }
+  const auto totals = tracker.finish();
+  check("highlight capture height", totals.top == 0 && totals.bottom == end + h);
+  if (totals.top != 0 || totals.bottom != end + h) return;
+  const auto image = canvas.image(0, totals.bottom);
+  for (int y = 35; y < end + h - 58; ++y) {
+    for (int x = left - 1; x <= left + 14; ++x) {
+      uint32_t expected = ground(y);
+      if (x == left - 1) expected = 0x30343A;
+      if (x == left + 13 && y >= 960 && y < 970) expected = 0xDD8877;
+      if (x == left + 14 && y % 62 < 28) expected = 0x6CC070;
+      if (std::memcmp(&image[(y * w + x) * 4], &expected, 3)) {
+        check("message background reaches the pane without changing its border or the square", false);
+        return;
+      }
+    }
+  }
+}
+
 void testInvalidInputsAndHeightCap() {
   const int w = 240, h = 200;
   const Buf page = makePage(w, 900);
@@ -1237,6 +1290,8 @@ int main() {
   testImageOnlyRedraw();
   testForwardAndStaticAndScrollBack();
   testExcludedBarAndStickyHeader();
+  testChatHighlight(true);
+  testChatHighlight(false);
   testChatBars(24, {2, 6, 12, 14, 16, 16, 14, 12, 6, 2});
   // A longer first step carries the topic edge into the next block.
   testChatBars(12, {11, 3, 14, 16, 16, 14, 12, 8, 6});
