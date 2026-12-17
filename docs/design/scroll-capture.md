@@ -198,6 +198,18 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   show more blue where green rises to the right and more red where it falls. Reversed
   or vertical fringes alone cannot verify the step. A competing match or a contradiction
   in the saved image still blocks it.
+- Firefox can change how it scales a diagram as scrolling starts
+  ([#1558](https://github.com/patrick-hudson/put.gd-desktop/issues/1558)). The same
+  forward-step limits, unique landmarks and vetoes apply. At least a tenth of the
+  frame height must consist of rows where the visible voting cells keep their means
+  and sampled colours and the matching detail spans a quarter of the voting width.
+  The tracker checks changed textured cells with nine visible rows around them,
+  including the cell's own row. It needs at least 256 such cells and at least a fifth
+  of the textured cells. More than a tenth of the checked cells must brighten beyond
+  the usual tolerance and more than a tenth must darken beyond it. Averaging over
+  seven rows must bring at least 90% within tolerance. Moving the comparison up or
+  down one row must cut that agreement by more than 20 percentage points in each
+  direction. The tracker never shifts the proposed step to make the diagram fit.
 - Parts that stay where they are while the rest moves (a header, a footer, a side bar, a
   floating box) do not vote, and are in the image once: what is pinned at the top as the
   first screen showed it, what is pinned at the bottom as the last screen showed it, a
