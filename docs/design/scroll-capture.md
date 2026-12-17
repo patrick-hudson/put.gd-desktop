@@ -211,22 +211,6 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   seven rows must bring at least 90% within tolerance. Moving the comparison up or
   down one row must cut that agreement by more than 20 percentage points in each
   direction. The tracker never shifts the proposed step to make the diagram fit.
-- A coloured picture can fill the selection and leave no intact rows. If the ordinary
-  search finds no match and the check above has no competing match, the tracker can
-  measure a short forward step independently. The same following and no-hint rules
-  apply. The previous frame must end at the bottom of the capture, with no pinned,
-  excluded or dynamic content in the comparison. The frame must have at least 192 rows
-  and 32 voting columns of cells. An accepted or strong cell match blocks this search.
-  The first 32 rows of the new frame must have a unique match in the previous one,
-  and searching back must return to the same rows. At the other end, 64 seven-row
-  averages must identify the same step in both directions. Both searches compare
-  every possible start, including adjacent rows. The step must be at most a quarter
-  of the frame height. At least 16 rows spanning a tenth of the frame height must
-  carry matching coloured edges across a quarter of the voting width.
-  Through the overlap, each column must agree in brightness and sampled red, green
-  and blue after averaging over seven rows. Each block of up to 32 comparisons must
-  favour the measured step over its neighbours in brightness. Repeating matches
-  and contradictions in the saved picture still veto the step.
 - A faster wheel step can leave only a paragraph and the top of a diagram in common.
   Without a hint, the tracker can verify a forward step larger than a quarter and
   up to three quarters of the frame height when the previous frame ends at the
@@ -242,6 +226,23 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   must agree within tolerance. The seven-row check above now needs 99% agreement.
   Coloured text edges alone cannot confirm a long step. The saved image can still
   reject it.
+- A coloured picture can fill the selection and leave no intact rows. If the ordinary
+  search finds no match and the checks above have no competing match, the tracker can
+  measure a short forward step independently. The same following and no-hint rules
+  apply. The previous frame must end at the bottom of the capture. Neither frame
+  may have an excluded area. There must be no pinned area and no dynamic content
+  detected anywhere in the capture. The frame must have at least 192 rows
+  and 32 voting columns of cells. An accepted or strong cell match blocks this search.
+  The first 32 rows of the new frame must have a unique match in the previous one,
+  and searching back must return to the same rows. At the other end, 64 seven-row
+  averages must identify the same step in both directions. Both searches compare
+  every possible start, including adjacent rows. The step must be at most a quarter
+  of the frame height. At least 16 rows spanning a tenth of the frame height must
+  carry matching coloured edges across a quarter of the voting width.
+  Through the overlap, each column must agree in brightness and sampled red, green
+  and blue after averaging over seven rows. Each block of up to 32 comparisons must
+  favour the measured step over its neighbours in brightness. Repeating matches
+  and contradictions in the saved picture still veto the step.
 - Parts that stay where they are while the rest moves (a header, a footer, a side bar, a
   floating box) do not vote, and are in the image once: what is pinned at the top as the
   first screen showed it, what is pinned at the bottom as the last screen showed it, a
