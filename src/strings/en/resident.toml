@@ -7,15 +7,15 @@ context = "Message text from src/app/AppImageInstall.cpp."
 
 [resident.app_image_install.couldnt_create_a_backup_of]
 text = "Couldn't create a backup of the current AppImage."
-context = "Message text from src/app/AppImageInstall.cpp."
+context = "User feedback and command results for installing an AppImage update."
 
 [resident.app_image_install.couldnt_find_the_appimage_file]
 text = "Couldn't find the AppImage file to replace."
-context = "Message text from src/app/AppImageInstall.cpp."
+context = "User feedback and command results for installing an AppImage update."
 
 [resident.app_image_install.couldnt_replace_the_appimage_with]
 text = "Couldn't replace the AppImage with the new version."
-context = "Message text from src/app/AppImageInstall.cpp."
+context = "User feedback and command results for installing an AppImage update."
 
 [resident.app_image_install.in_app_updates_replace_appimages]
 text = "In-app updates replace AppImages on Linux only."
@@ -35,7 +35,7 @@ context = "Message text from src/app/AppImageInstall.cpp."
 
 [resident.app_image_install.the_appimage_put_gd_is]
 text = "The AppImage put.gd is running from is missing or invalid."
-context = "Message text from src/app/AppImageInstall.cpp."
+context = "User feedback and command results for installing an AppImage update."
 
 [resident.app_image_install.the_appimages_folder_is_on]
 text = "The AppImage's folder is on a read-only file system."
@@ -43,15 +43,15 @@ context = "Message text from src/app/AppImageInstall.cpp."
 
 [resident.app_image_install.the_downloaded_file_isnt_an]
 text = "The downloaded file isn't an AppImage. Your current AppImage wasn't changed."
-context = "Message text from src/app/AppImageInstall.cpp."
+context = "User feedback and command results for installing an AppImage update."
 
 [resident.app_image_install.the_version_doesnt_match_channels]
 text = "The new version doesn't match this channel's update metadata. Your current AppImage wasn't changed."
-context = "Message text from src/app/AppImageInstall.cpp."
+context = "User feedback and command results for installing an AppImage update."
 
 [resident.app_image_install.the_version_doesnt_match_the]
 text = "The new version doesn't match the release's SHA256SUMS. Your current AppImage wasn't changed."
-context = "Message text from src/app/AppImageInstall.cpp."
+context = "User feedback and command results for installing an AppImage update."
 
 [resident.app_image_install.there_isnt_enough_free_space]
 text = "There isn't enough free space beside the AppImage for the new version."
@@ -59,40 +59,40 @@ context = "Message text from src/app/AppImageInstall.cpp."
 
 [resident.app_image_install.too_many_older_appimage_backups]
 text = "Too many older AppImage backups are in this folder. Remove old backup files and try again."
-context = "Message text from src/app/AppImageInstall.cpp."
+context = "User feedback and command results for installing an AppImage update."
 
 [resident.capture_control.the_capture_helper_connection_failed]
 text = "The capture helper connection failed"
-context = "Message text from src/ipc/CaptureControl.cpp."
+context = "User feedback and command results for controlling a capture."
 
 [resident.diagnostics_bundle.a_diagnostics_package_is_already]
 text = "A diagnostics package is already being created. Try again when it finishes."
-context = "Message text from src/app/DiagnosticsBundle.cpp."
+context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.a_file_already_exists_at]
 text = "A file already exists at that path. Choose another name or a folder."
-context = "Message text from src/app/DiagnosticsBundle.cpp."
+context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.anonymous_catbox_uploads_cant_be]
 text = "Anonymous Catbox uploads can't be deleted, so put.gd doesn't send a diagnostics package there. Choose another destination, or switch this one to uploads with your userhash."
-context = "Message text from src/app/DiagnosticsBundle.cpp."
+context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.anyone_with_the_catbox_link]
 text = "Anyone with the Catbox link can download this package until you delete it in History."
-context = "Message text from src/app/DiagnosticsBundle.cpp."
+context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.anyone_with_the_dropbox_link]
 text = "Anyone with the Dropbox link can download this package until you revoke the link or delete the file in History."
-context = "Message text from src/app/DiagnosticsBundle.cpp."
+context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.anyone_with_the_google_drive]
 text = "Anyone with the Google Drive link can download this package until you revoke the link or delete the file in History."
-context = "Message text from src/app/DiagnosticsBundle.cpp."
+context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.proton_link_expires]
 text = "Anyone with the link can download this package until the link expires in %{days} days."
 params = {days = "int"}
-context = "Message text from src/app/DiagnosticsBundle.cpp."
+context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.anyone_with_the_link_can_2]
 text = "Anyone with the link can download this package until your Uguu server removes it. put.gd can't delete it; delete it on the server when it is no longer needed."
@@ -100,23 +100,23 @@ context = "Message text from src/app/DiagnosticsBundle.cpp."
 
 [resident.diagnostics_bundle.cannot_create_the_diagnostics_folder]
 text = "Cannot create the diagnostics folder"
-context = "Message text from src/app/DiagnosticsBundle.cpp."
+context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.cannot_write_the_diagnostics_package]
 text = "Cannot write the diagnostics package"
-context = "Message text from src/app/DiagnosticsBundle.cpp."
+context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.connection_test_failed_destination_so]
 text = "Connection test failed for this destination, so the upload didn't start."
-context = "Message text from src/app/DiagnosticsBundle.cpp."
+context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.couldnt_upload_the_diagnostics_package]
 text = "Couldn't upload the diagnostics package. The local copy was saved."
-context = "Message text from src/app/DiagnosticsBundle.cpp."
+context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.diagnostics_bundle_takes_operation_an]
 text = "diagnostics.bundle takes operation (an ID), since (1m to 365d, such as 7d or 24h), includeNames, output (an absolute .zip path or folder), preview, falseAlarmReports, and upload with profileId and copyLink"
-context = "Message text from src/app/DiagnosticsBundle.cpp."
+context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.no_destination_has_id]
 text = "No destination has this ID"
@@ -124,7 +124,7 @@ context = "Message text from src/app/DiagnosticsBundle.cpp."
 
 [resident.diagnostics_bundle.no_upload_destination_is_set]
 text = "No upload destination is set up"
-context = "Message text from src/app/DiagnosticsBundle.cpp."
+context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.no_upload_destination_is_set_2]
 text = "No upload destination is set up, so the upload didn't start. The package was saved locally."
@@ -132,7 +132,7 @@ context = "Message text from src/app/DiagnosticsBundle.cpp."
 
 [resident.diagnostics_bundle.on_a_read_bucket_anyone]
 text = "On a public-read bucket, anyone with the link can download this package. Delete it from History when it is no longer needed."
-context = "Message text from src/app/DiagnosticsBundle.cpp."
+context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.resident_cannot_test_destinations]
 text = "This resident cannot test destinations."
@@ -140,59 +140,59 @@ context = "Message text from src/app/DiagnosticsBundle.cpp."
 
 [resident.diagnostics_bundle.the_diagnostics_package_uploaded_but]
 text = "The diagnostics package uploaded, but this destination doesn't create links."
-context = "Message text from src/app/DiagnosticsBundle.cpp."
+context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.the_last_upload_to_destination]
 text = "The last upload to this destination failed due to a credential or configuration error, so the upload didn't start. Fix the destination in Destinations, then try again."
-context = "Message text from src/app/DiagnosticsBundle.cpp."
+context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.the_output_folder_does_not]
 text = "The output folder does not exist"
-context = "Message text from src/app/DiagnosticsBundle.cpp."
+context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.the_output_path_must_be]
 text = "The output path must be a folder or end in .zip"
-context = "Message text from src/app/DiagnosticsBundle.cpp."
+context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.encrypt_check.couldnt_find_a_free_name]
 text = "Couldn't find a free name for the test page."
-context = "Message text from src/app/EncryptCheck.cpp."
+context = "User feedback and command results for testing encrypted links."
 
 [resident.encrypt_check.couldnt_open_the_test_pages]
 text = "Couldn't open the test page's link."
-context = "Message text from src/app/EncryptCheck.cpp."
+context = "User feedback and command results for testing encrypted links."
 
 [resident.encrypt_check.couldnt_write_the_test_page]
 text = "Couldn't write the test page."
-context = "Message text from src/app/EncryptCheck.cpp."
+context = "User feedback and command results for testing encrypted links."
 
 [resident.encrypt_check.destination_gives_no_link_an]
 text = "This destination gives no link for an upload."
-context = "Message text from src/app/EncryptCheck.cpp."
+context = "User feedback and command results for testing encrypted links."
 
 [resident.encrypt_check.the_destination_changed_the_test]
 text = "The destination changed the test page's bytes, so put.gd's encrypted links and albums can't open there."
-context = "Message text from src/app/EncryptCheck.cpp."
+context = "User feedback and command results for testing encrypted links."
 
 [resident.encrypt_check.the_destination_makes_browsers_download]
 text = "The destination makes browsers download .html files instead of opening them."
-context = "Message text from src/app/EncryptCheck.cpp."
+context = "User feedback and command results for testing encrypted links."
 
 [resident.encrypt_check.the_destinations_settings_revision_is]
 text = "The destination's settings revision is missing."
-context = "Message text from src/app/EncryptCheck.cpp."
+context = "User feedback and command results for testing encrypted links."
 
 [resident.encrypt_check.the_link_address_isnt_https]
 text = "The link address isn't https. On plain http anyone on the network path could replace the page."
-context = "Message text from src/app/EncryptCheck.cpp."
+context = "User feedback and command results for testing encrypted links."
 
 [resident.encrypt_check.the_link_ends_on_a]
 text = "The link ends on a plain http address. On plain http anyone on the network path could replace the page."
-context = "Message text from src/app/EncryptCheck.cpp."
+context = "User feedback and command results for testing encrypted links."
 
 [resident.encrypt_check.the_test_page_didnt_upload]
 text = "The test page didn't upload."
-context = "Message text from src/app/EncryptCheck.cpp."
+context = "User feedback and command results for testing encrypted links."
 
 [resident.error_log.action_failed]
 text = "Couldn't complete this action."
@@ -200,59 +200,59 @@ context = "Fallback in the error log when the failed action provided no message.
 
 [resident.error_log.copied]
 text = "Copied"
-context = "User text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.error_log.couldnt_confirm_whether_the_file]
 text = "Couldn't confirm whether the file was deleted. Check the destination before retrying."
-context = "Message text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.error_log.credentials_loaded]
 text = "Credentials loaded"
-context = "Message text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.error_log.custom_uploader]
 text = "Custom uploader"
-context = "User text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.error_log.deleted_from_the_destination]
 text = "Deleted from the destination"
-context = "Message text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.error_log.destination_cant_safely_the_recorded]
 text = "This destination can't safely delete the recorded file."
-context = "Message text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.error_log.finished]
 text = "Finished"
-context = "User text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.error_log.link_changed]
 text = "Link changed"
-context = "Message text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.error_log.link_created]
 text = "Link created"
-context = "Message text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.error_log.only_some_of_the_links]
 text = "Only some of the links were copied to the clipboard."
-context = "Message text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.error_log.removed_from_history]
 text = "Removed from History"
-context = "Message text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.error_log.saved]
 text = "Saved"
-context = "User text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.error_log.test_connection_passed]
 text = "Test connection passed"
-context = "Message text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.error_log.the_deletion_failed]
 text = "The deletion failed."
-context = "Message text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.error_log.the_error_log_queue_is]
 text = "The error log queue is full, so this entry wasn't saved."
@@ -260,23 +260,23 @@ context = "Message text from src/app/ErrorLog.cpp."
 
 [resident.error_log.the_file_at_the_destination]
 text = "The file at the destination changed after upload, so it wasn't deleted."
-context = "Message text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.error_log.the_file_is_hidden_but]
 text = "The file is hidden, but an older version is still stored at the destination."
-context = "Message text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.error_log.the_file_was_deleted_but]
 text = "The file was deleted, but an earlier version is still stored at the destination."
-context = "Message text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.error_log.the_link_couldnt_be_copied]
 text = "The link couldn't be copied to the clipboard."
-context = "Message text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.error_log.uploaded]
 text = "Uploaded"
-context = "User text from src/app/ErrorLog.cpp."
+context = "User feedback and command results for the error log."
 
 [resident.false_alarm_reports.a_alarm_report_needs_the]
 text = "A false-alarm report needs the original image."
@@ -284,15 +284,15 @@ context = "Message text from src/app/FalseAlarmReports.cpp."
 
 [resident.false_alarm_reports.couldnt_save_the_report_again]
 text = "Couldn't save the report. Try again."
-context = "Message text from src/app/FalseAlarmReports.cpp."
+context = "User feedback and command results for reporting a sensitive text false alarm."
 
 [resident.false_alarm_reports.couldnt_save_the_report_check]
 text = "Couldn't save the report. Check free disk space and try again."
-context = "Message text from src/app/FalseAlarmReports.cpp."
+context = "User feedback and command results for reporting a sensitive text false alarm."
 
 [resident.false_alarm_reports.couldnt_save_the_report_the]
 text = "Couldn't save the report: the diagnostics folder isn't available."
-context = "Message text from src/app/FalseAlarmReports.cpp."
+context = "User feedback and command results for reporting a sensitive text false alarm."
 
 [resident.false_alarm_reports.the_editors_report_is_not]
 text = "The editor's report is not in the expected form."
@@ -300,7 +300,7 @@ context = "Message text from src/app/FalseAlarmReports.cpp."
 
 [resident.file_manager_integration.cannot_move_a_changed_file]
 text = "Cannot move a changed file manager entry aside"
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_move_a_changed_file_2]
 text = "Cannot move a changed file manager script aside"
@@ -308,19 +308,19 @@ context = "Message text from src/app/FileManagerIntegration.cpp."
 
 [resident.file_manager_integration.cannot_move_a_replaced_file]
 text = "Cannot move a replaced file manager entry aside"
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_remove_a_file_manager]
 text = "Cannot remove a file manager entry"
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_remove_the_file_manager]
 text = "Cannot remove the file manager record"
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_remove_the_file_managers]
 text = "Cannot remove the file manager's encrypted-entry marker"
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_remove_the_file_managers_2]
 text = "Cannot remove the file manager's images-only marker"
@@ -328,7 +328,7 @@ context = "Message text from src/app/FileManagerIntegration.cpp."
 
 [resident.file_manager_integration.cannot_update_the_appimages_file]
 text = "Cannot update the AppImage's file manager record"
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_update_the_appimages_file_2]
 text = "Cannot update the AppImage's file manager launcher"
@@ -336,15 +336,15 @@ context = "Message text from src/app/FileManagerIntegration.cpp."
 
 [resident.file_manager_integration.cannot_write_a_file_manager]
 text = "Cannot write a file manager entry"
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_write_cosmic_files_context]
 text = "Cannot write COSMIC Files' context actions"
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_write_the_file_manager]
 text = "Cannot write the file manager launcher"
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_write_the_file_manager_2]
 text = "Cannot write the file manager record"
@@ -356,7 +356,7 @@ context = "Message text from src/app/FileManagerIntegration.cpp."
 
 [resident.file_manager_integration.cannot_write_the_file_managers]
 text = "Cannot write the file manager's encrypted-entry marker"
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_write_the_file_managers_2]
 text = "Cannot write the file manager's images-only marker"
@@ -364,86 +364,86 @@ context = "Message text from src/app/FileManagerIntegration.cpp."
 
 [resident.file_manager_integration.couldnt_back_up_cosmic_files]
 text = "Couldn't back up COSMIC Files context actions."
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.couldnt_read_cosmic_files_context]
 text = "Couldn't read COSMIC Files context actions. Left the file unchanged."
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.couldnt_update_cosmic_files_context]
 text = "Couldn't update COSMIC Files context actions."
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.couldnt_watch_appimage_being_deleted]
 text = "Couldn't watch for this AppImage being deleted, so its file manager menu entries may stay behind if you remove it. Selecting one later cleans them up."
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.file_manager_integration_needs_absolute]
 text = "File manager integration needs absolute XDG directories"
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.file_manager_integration_needs_an]
 text = "File manager integration needs an accessible AppImage file"
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.the_appimage_discovery_script_is]
 text = "The AppImage discovery script is missing"
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.the_file_manager_launcher_is]
 text = "The file manager launcher is missing"
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.the_file_manager_launcher_is_not]
 text = "The file manager launcher is not managed by put.gd"
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.the_file_managers_encrypted_entry]
 text = "The file manager's encrypted-entry marker isn't a file put.gd can replace"
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.the_file_managers_images_only]
 text = "The file manager's images-only marker isn't a file put.gd can replace"
-context = "Message text from src/app/FileManagerIntegration.cpp."
+context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_uploads.choose_a_destination_in_settings]
 text = "Choose a default destination in Settings → Save & share, then try again."
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.not_enough_free_disk_space]
 text = "Not enough free disk space. This upload needs %{disk_bytes}. The disk with put.gd's data folder has %{free_bytes} free, and put.gd reserves %{kept}. Free up at least %{step} and try again."
 params = {disk_bytes = "string", free_bytes = "string", kept = "string", step = "string"}
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.left_cant_serve_an_encrypted]
 text = "%{destination} can't serve an encrypted file this large, which uploads as a page with its data in a file beside it."
 params = {destination = "string"}
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload. destination is the destination name."
 
 [resident.file_uploads.name_cant_take_encrypted_uploads]
 text = "%{name} can't take encrypted uploads. Turn off Encrypt or choose another destination."
 params = {name = "string"}
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.name_doesnt_support_uploads_choose]
 text = "%{name} doesn't support private uploads. Choose another destination."
 params = {name = "string"}
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.name_is_bytes_over_the]
 text = "%{name} is %{bytes}, over the Largest file limit of %{limit}, so it wasn't sent."
 params = {name = "string", bytes = "string", limit = "string"}
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.name_is_bytes_own_accepts]
 text = "%{name} is %{bytes} and %{own} accepts files up to %{limit}, so it wasn't sent."
 params = {name = "string", bytes = "string", own = "string", limit = "string"}
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.name_is_too_large_own]
 text = "%{name} is too large for %{own}, so it wasn't sent."
 params = {name = "string", own = "string"}
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.no_destination_has_id]
 text = "No destination has this ID"
@@ -451,12 +451,12 @@ context = "Message text from src/app/FileUploads.cpp."
 
 [resident.file_uploads.no_upload_destination_is_set]
 text = "No upload destination is set up. Add one in Destinations, then try again."
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.upload_to_name]
 text = "Private upload to %{name}"
 params = {name = "string"}
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.upload_to_name_2]
 text = "Upload to %{name}"
@@ -466,15 +466,15 @@ context = "Message text from src/app/FileUploads.cpp."
 [resident.file_uploads.upload_to_name_shared_link]
 text = "Upload to %{name} · Shared link"
 params = {name = "string"}
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.helper_supervisor.malformed_helper_error]
 text = "Malformed helper error"
-context = "Message text from src/app/HelperSupervisor.cpp."
+context = "User feedback and command results for starting or contacting a helper."
 
 [resident.helper_supervisor.malformed_helper_result]
 text = "Malformed helper result"
-context = "Message text from src/app/HelperSupervisor.cpp."
+context = "User feedback and command results for starting or contacting a helper."
 
 [resident.helper_supervisor.put_gd_is_shutting_down]
 text = "put.gd is shutting down."
@@ -692,39 +692,39 @@ context = "Message text from src/app/HistoryService.cpp."
 
 [resident.local_server.a_newer_deletion_of_file]
 text = "A newer deletion of this file took over. Retry or check it from the file's entry in History."
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.a_resident_process_already_owns]
 text = "A resident process already owns this session"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.cannot_create_runtime_directory]
 text = "Cannot create runtime directory"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.cannot_establish_whether_the_existing]
 text = "Cannot establish whether the existing session is stale"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.cannot_listen_on_user_session]
 text = "Cannot listen on user session socket"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.cannot_remove_stale_session_socket]
 text = "Cannot remove stale session socket"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.cannot_restrict_runtime_permissions]
 text = "Cannot restrict runtime permissions"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.couldnt_open_the_link_in]
 text = "Couldn't open the link in your browser."
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.couldnt_remove_file_from_history]
 text = "Couldn't remove this file from History because a share link change hasn't finished. Check its link in History first."
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.couldnt_remove_file_from_history_2]
 text = "Couldn't remove this file from History because an earlier deletion may have reached the destination. Check the file there first."
@@ -736,15 +736,15 @@ context = "Message text from src/app/LocalServer.cpp."
 
 [resident.local_server.error_log_entry_doesnt_offer]
 text = "This error log entry doesn't offer that step"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.existing_endpoint_is_not_an]
 text = "Existing endpoint is not an owned session socket"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.files_destination_is_back_in]
 text = "This file's destination is back in Destinations, so put.gd can delete it there. Delete it from History instead."
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.invalid_request_fields_parameter_types]
 text = "Invalid request fields or parameter types"
@@ -752,11 +752,11 @@ context = "Message text from src/app/LocalServer.cpp."
 
 [resident.local_server.it_worked_when_tried_again]
 text = "It worked when tried again"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.item_is_no_longer_in]
 text = "This item is no longer in History."
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.link_is_no_longer_available]
 text = "This link is no longer available."
@@ -764,23 +764,23 @@ context = "Message text from src/app/LocalServer.cpp."
 
 [resident.local_server.logs_cleared_but_the_alarm]
 text = "Logs cleared, but the false-alarm reports folder isn't put.gd's own folder, so its reports weren't deleted."
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.no_destination_has_id]
 text = "No destination has this ID."
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.no_user_runtime_directory]
 text = "No user runtime directory"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.reports_cant_be_saved_here]
 text = "Reports can't be saved here"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.request_must_be_a_json]
 text = "Request must be a JSON object"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.request_schemaversion_must_be_1]
 text = "Request schemaVersion must be 1"
@@ -788,39 +788,39 @@ context = "Message text from src/app/LocalServer.cpp."
 
 [resident.local_server.request_targets_a_different_resident]
 text = "Request targets a different resident session"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.resident_cannot_create_diagnostics_packages]
 text = "This resident cannot create diagnostics packages"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.resident_cannot_import_an_uploader]
 text = "This resident cannot import an uploader file"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.resident_cannot_manage_paddleocr_models]
 text = "This resident cannot manage PaddleOCR models"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.resident_cannot_open_a_file]
 text = "This resident cannot open a file manager"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.resident_cannot_open_links]
 text = "This resident cannot open links"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.resident_cant_share_albums]
 text = "This resident can't share albums."
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.resident_does_not_check_updates]
 text = "This resident does not check for updates"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.resident_has_no_application_quit]
 text = "This resident has no application quit handler"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.resident_has_no_graphical_interface]
 text = "This resident has no graphical interface"
@@ -828,31 +828,31 @@ context = "Message text from src/app/LocalServer.cpp."
 
 [resident.local_server.resident_has_no_interface_view]
 text = "This resident has no interface view state"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.resident_has_no_setup_service]
 text = "This resident has no setup service"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.resident_has_no_shortcut_backend]
 text = "This resident has no shortcut backend."
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.resident_keeps_no_error_log]
 text = "This resident keeps no error log"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.runtime_directory_has_a_different]
 text = "Runtime directory has a different owner"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.runtime_directory_must_not_be]
 text = "Runtime directory must not be a symbolic link"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.settings_changed_elsewhere_reload_before]
 text = "Settings changed elsewhere. Reload before saving."
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.the_error_log_queue_is]
 text = "The error log queue is full, so this entry wasn't saved."
@@ -860,115 +860,115 @@ context = "Message text from src/app/LocalServer.cpp."
 
 [resident.local_server.unknown_deletion_method]
 text = "Unknown deletion method"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.unknown_operation_method]
 text = "Unknown operation method"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.unknown_session_method]
 text = "Unknown session method"
-context = "Message text from src/app/LocalServer.cpp."
+context = "User feedback and command results for requests sent to the running app."
 
 [resident.login_startup.an_existing_login_startup_entry]
 text = "An existing login startup entry is not managed by put.gd"
-context = "Message text from src/app/LoginStartup.cpp."
+context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.an_existing_login_startup_script]
 text = "An existing login startup script is not managed by put.gd"
-context = "Message text from src/app/LoginStartup.cpp."
+context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.cannot_configure_the_user_login]
 text = "Cannot configure the user login startup monitor"
-context = "Message text from src/app/LoginStartup.cpp."
+context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.cannot_create_login_startup_directory]
 text = "Cannot create login startup directory"
-context = "Message text from src/app/LoginStartup.cpp."
+context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.cannot_create_login_startup_script]
 text = "Cannot create login startup script directory"
-context = "Message text from src/app/LoginStartup.cpp."
+context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.cannot_read_login_startup_entry]
 text = "Cannot read login startup entry"
-context = "Message text from src/app/LoginStartup.cpp."
+context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.cannot_read_login_startup_script]
 text = "Cannot read login startup script"
-context = "Message text from src/app/LoginStartup.cpp."
+context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.cannot_remove_login_startup_entry]
 text = "Cannot remove login startup entry"
-context = "Message text from src/app/LoginStartup.cpp."
+context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.cannot_remove_login_startup_script]
 text = "Cannot remove login startup script"
-context = "Message text from src/app/LoginStartup.cpp."
+context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.login_startup_an_absolute_executable]
 text = "Login startup requires an absolute executable path"
-context = "Message text from src/app/LoginStartup.cpp."
+context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.login_startup_an_absolute_script]
 text = "Login startup requires an absolute script path"
-context = "Message text from src/app/LoginStartup.cpp."
+context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.login_startup_an_accessible_appimage]
 text = "Login startup requires an accessible AppImage file"
-context = "Message text from src/app/LoginStartup.cpp."
+context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.login_startup_an_accessible_executable]
 text = "Login startup requires an accessible executable"
-context = "Message text from src/app/LoginStartup.cpp."
+context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.login_startup_script_is_not]
 text = "Login startup script is not managed by put.gd"
-context = "Message text from src/app/LoginStartup.cpp."
+context = "User feedback and command results for starting put.gd at login."
 
 [resident.main.a_recording_is_running_install]
 text = "A recording is running. Install the update after it finishes"
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.a_scrolling_capture_is_running]
 text = "A scrolling capture is running. Install the update after it finishes"
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.an_upload_is_running_install]
 text = "An upload is running. Install the update after it finishes"
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.couldnt_create_the_destination_test]
 text = "Couldn't create the destination test folder."
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.couldnt_open_the_destination_test]
 text = "Couldn't open the destination test log."
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.couldnt_read_the_destination_test]
 text = "Couldn't read the destination test log."
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.couldnt_save_the_destination_test]
 text = "Couldn't save the destination test log."
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.couldnt_write_the_destination_test]
 text = "Couldn't write the destination test log to disk."
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.credentials_were_stored_during_the]
 text = "New credentials were stored during the check. Test again."
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.desktop_does_not_support_restoring]
 text = "This desktop does not support restoring hotkeys."
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.destination_doesnt_support_connection_tests]
 text = "This destination doesn't support connection tests."
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.destination_is_unavailable]
 text = "This destination is unavailable."
@@ -980,59 +980,59 @@ context = "Message text from src/main.cpp."
 
 [resident.main.imgur_has_no_setup_step]
 text = "Imgur has no setup step of this kind"
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.no_put_gd_installed_gnome]
 text = "no put.gd-installed GNOME extension copy was found."
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.provider_has_no_account_setup]
 text = "This provider has no account setup"
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.put_gd_is_reading_its]
 text = "put.gd is reading its saved credentials"
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.put_gd_opened_imgur_com]
 text = "put.gd opened imgur.com/upload, but couldn't copy the image. Open it from History, or drag the file into the page."
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.removed_the_gnome_extension_copy]
 text = "Removed the GNOME extension copy installed by put.gd. Log out and back in to unload it."
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.show_upload_history]
 text = "Show upload history"
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.show_upload_history_same_as]
 text = "Show upload history (same as --history)"
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.start_in_tray_after_setup]
 text = "Start in tray after setup"
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.the_destination_test_log_is]
 text = "The destination test log is invalid. The existing log was kept."
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.the_destination_test_recorded_too]
 text = "The destination test recorded too many steps and stopped."
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.the_destination_test_was_cancelled]
 text = "The destination test was cancelled before every check finished."
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.the_destination_was_removed_its]
 text = "The destination was removed while its host key was trusted"
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.the_test_file_may_not]
 text = "The test file may not be reachable or may still be at the destination. Check the destination and remove the test file if it is still there."
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.the_test_file_may_not_2]
 text = "The test file may not be reachable, may still be in Google Drive, or the resumable upload check didn't complete. Check Google Drive and test again."
@@ -1044,11 +1044,11 @@ context = "Message text from src/main.cpp."
 
 [resident.main.the_test_image_may_not]
 text = "The test image may not have uploaded or may still be on Imgur. Check its link and test again."
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.main.unknown_shortcut_control_action]
 text = "Unknown shortcut control action."
-context = "Message text from src/main.cpp."
+context = "User feedback and command results for app startup and destination tests."
 
 [resident.ocr_model_service.cancel_the_active_model_download]
 text = "Cancel the active model download before deleting the model."
@@ -1085,15 +1085,15 @@ context = "Message text from src/app/OcrModelService.cpp."
 
 [resident.operation_clipboard.a_link_was_created_but]
 text = "A link was created, but it wasn't copied automatically. Copy it from History."
-context = "Message text from src/app/OperationClipboard.cpp."
+context = "User feedback and command results for clipboard actions."
 
 [resident.operation_clipboard.no_successful_links_to_copy]
 text = "No successful links to copy"
-context = "Message text from src/app/OperationClipboard.cpp."
+context = "User feedback and command results for clipboard actions."
 
 [resident.operation_clipboard.wasnt_copied_because_your_clipboard]
 text = "Wasn't copied because your clipboard changed, another copy started or the action was cancelled."
-context = "Message text from src/app/OperationClipboard.cpp."
+context = "User feedback and command results for clipboard actions."
 
 [resident.operation_image_copy.a_scrolling_capture_is_already]
 text = "A scrolling capture is already running. Stop or cancel it first."
@@ -1113,39 +1113,39 @@ context = "Message text from src/app/OperationImageCopy.cpp."
 
 [resident.operation_image_copy.copies_image]
 text = "Copies image"
-context = "Message text from src/app/OperationImageCopy.cpp."
+context = "User feedback and command results for clipboard actions."
 
 [resident.operation_image_copy.copy_image_from_region_isnt]
 text = "Copy image from region isn't available on this desktop yet."
-context = "Message text from src/app/OperationImageCopy.cpp."
+context = "User feedback and command results for clipboard actions."
 
 [resident.operation_image_copy.copy_image_is_already_selecting]
 text = "Copy image is already selecting a region. Finish or cancel it first."
-context = "Message text from src/app/OperationImageCopy.cpp."
+context = "User feedback and command results for clipboard actions."
 
 [resident.operation_image_copy.couldnt_encode_the_image]
 text = "Couldn't encode the image."
-context = "Message text from src/app/OperationImageCopy.cpp."
+context = "User feedback and command results for clipboard actions."
 
 [resident.operation_image_copy.desktop_cant_select_a_region]
 text = "This desktop can't select a region"
-context = "Message text from src/app/OperationImageCopy.cpp."
+context = "User feedback and command results for clipboard actions."
 
 [resident.operation_image_copy.the_copyimage_action_takes_delayseconds]
 text = "The copyimage action takes delaySeconds 0, 3, 5 or 10"
-context = "Message text from src/app/OperationImageCopy.cpp."
+context = "User feedback and command results for clipboard actions."
 
 [resident.operation_image_copy.the_selected_region_delivered_no]
 text = "The selected region delivered no image"
-context = "Message text from src/app/OperationImageCopy.cpp."
+context = "User feedback and command results for clipboard actions."
 
 [resident.operation_image_copy.the_selected_region_exceeds_the]
 text = "The selected region exceeds the image size limit."
-context = "Message text from src/app/OperationImageCopy.cpp."
+context = "User feedback and command results for clipboard actions."
 
 [resident.operation_image_copy.there_isnt_enough_memory_to]
 text = "There isn't enough memory to copy this image."
-context = "Message text from src/app/OperationImageCopy.cpp."
+context = "User feedback and command results for clipboard actions."
 
 [resident.operation_image_copy.too_many_actions_are_in]
 text = "Too many actions are in progress. Wait for some to finish, or raise Queued actions in Settings → Advanced → Resource limits."
@@ -1903,31 +1903,31 @@ context = "Message text from src/app/OperationService.h."
 [resident.page_service.album_holds_content_limit_over]
 text = "This album holds %{content}, %{limit} over the %{limit_2} limit. Remove an item, or share it on its own."
 params = {content = "string", limit = "string", limit_2 = "string"}
-context = "Message text from src/app/PageService.cpp."
+context = "User feedback and command results for creating and sharing albums."
 
 [resident.page_service.album_is_already_being_shared]
 text = "This album is already being shared. Wait a moment, then check it."
-context = "Message text from src/app/PageService.cpp."
+context = "User feedback and command results for creating and sharing albums."
 
 [resident.page_service.an_album_row_names_an]
 text = "An album row names an image copy put.gd doesn't have. Add the image again."
-context = "Message text from src/app/PageService.cpp."
+context = "User feedback and command results for creating and sharing albums."
 
 [resident.page_service.choose_a_destination_the_album]
 text = "Choose a destination for the album, or add one in Destinations."
-context = "Message text from src/app/PageService.cpp."
+context = "User feedback and command results for creating and sharing albums."
 
 [resident.page_service.couldnt_save_the_unfinished_album]
 text = "Couldn't save the unfinished album. Check free disk space and try again."
-context = "Message text from src/app/PageService.cpp."
+context = "User feedback and command results for creating and sharing albums."
 
 [resident.page_service.history_entry_isnt_an_album]
 text = "This History entry isn't an album."
-context = "Message text from src/app/PageService.cpp."
+context = "User feedback and command results for creating and sharing albums."
 
 [resident.page_service.history_record_not_found]
 text = "History record not found"
-context = "Message text from src/app/PageService.cpp."
+context = "User feedback and command results for creating and sharing albums."
 
 [resident.page_service.invalid_request_fields_parameter_types]
 text = "Invalid request fields or parameter types"
@@ -1936,7 +1936,7 @@ context = "Message text from src/app/PageService.cpp."
 [resident.page_service.label_needs_a_passed_test]
 text = "%{label} needs a passed Test upload and link before it can show an album."
 params = {label = "string"}
-context = "Message text from src/app/PageService.cpp."
+context = "User feedback and command results for creating and sharing albums. label is the display label."
 
 [resident.page_service.no_destination_has_id]
 text = "No destination has this ID"
@@ -1948,23 +1948,23 @@ context = "Message text from src/app/PageService.cpp."
 
 [resident.page_service.temporary_files_are_being_cleared]
 text = "Temporary files are being cleared. Wait a moment, then select Share again."
-context = "Message text from src/app/PageService.cpp."
+context = "User feedback and command results for creating and sharing albums."
 
 [resident.page_service.the_album_has_no_items]
 text = "The album has no items. Add images, or items from History, first."
-context = "Message text from src/app/PageService.cpp."
+context = "User feedback and command results for creating and sharing albums."
 
 [resident.page_service.the_captions_names_are_too]
 text = "The captions and names are too long for one album. Shorten some captions."
-context = "Message text from src/app/PageService.cpp."
+context = "User feedback and command results for creating and sharing albums."
 
 [resident.page_service.the_encrypted_links_passphrase_isnt]
 text = "The Encrypted links passphrase isn't loaded. Unlock it in Destinations."
-context = "Message text from src/app/PageService.cpp."
+context = "User feedback and command results for creating and sharing albums."
 
 [resident.page_service.the_unfinished_album_changed_since]
 text = "The unfinished album changed since it was read. Check it, then share again."
-context = "Message text from src/app/PageService.cpp."
+context = "User feedback and command results for creating and sharing albums."
 
 [resident.page_service.the_unfinished_album_changed_since_2]
 text = "The unfinished album changed since it was read. Read it again, then make the change."
@@ -1972,7 +1972,7 @@ context = "Message text from src/app/PageService.cpp."
 
 [resident.recording_backend.microphone_recording_is_not_available]
 text = "Microphone recording is not available on this installation."
-context = "Message text from src/app/RecordingBackend.h."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_backend.screen_recording_is_not_available]
 text = "Screen recording is not available on this installation"
@@ -1984,15 +1984,15 @@ context = "Message text from src/app/RecordingHelperBackend.cpp."
 
 [resident.recording_helper_backend.screen_recording_is_unavailable]
 text = "Screen recording is unavailable"
-context = "Message text from src/app/RecordingHelperBackend.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_helper_backend.the_microphone_list_could_not]
 text = "The microphone list could not be read."
-context = "Message text from src/app/RecordingHelperBackend.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_helper_backend.the_recording_session_was_discarded]
 text = "The recording session was discarded"
-context = "Message text from src/app/RecordingHelperBackend.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.a_recording_is_already_running]
 text = "A recording is already running. Stop or cancel it first."
@@ -2000,28 +2000,28 @@ context = "Message text from src/app/RecordingService.cpp."
 
 [resident.recording_service.an_is_running_so_the]
 text = "An export is running, so the change wasn't applied"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.an_is_still_finishing_again]
 text = "An export is still finishing. Try again when it's done."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.another_is_running_so_one]
 text = "Another export is running, so this one didn't start. Try again when it finishes."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.another_recording_command_is_still]
 text = "Another recording command is still being acknowledged"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.cannot_write_the_copy]
 text = "Cannot write the copy"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.click_highlights_are_not_available]
 text = "Click highlights are not available for a %{kind} recording on this desktop"
 params = {kind = "string"}
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.click_highlights_are_not_available_2]
 text = "Click highlights are not available on this desktop"
@@ -2029,44 +2029,44 @@ context = "Message text from src/app/RecordingService.cpp."
 
 [resident.recording_service.codec_is_not_supported_here]
 text = "This codec is not supported here"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.couldnt_create_the_temporary_recording]
 text = "Couldn't create the temporary recording folder."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.desktop_does_not_list_windows]
 text = "This desktop does not list windows for recording; a window target without an identity records the focused window"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.desktop_doesnt_report_mouse_clicks]
 text = "This desktop doesn't report mouse clicks to put.gd, so click highlights aren't available."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.desktop_doesnt_report_pointer_position]
 text = "This desktop doesn't report pointer position for recordings, so click highlights aren't available."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.device_is_the_name_of]
 text = "device is the name of an input device"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.edit_takes_the_current_revision]
 text = "edit takes the current revision and 1 to 100 commands"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.encrypt_is]
 text = "encrypt is true or false"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.not_enough_free_disk_space]
 text = "Not enough free disk space to record. %{free_bytes} is free, put.gd reserves %{reserved_bytes} for the system, and a recording needs %{minimum_budget_bytes} more. Free up at least %{shortfall} and try again."
 params = {free_bytes = "string", reserved_bytes = "string", minimum_budget_bytes = "string", shortfall = "string"}
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.format_audio_changed_since_the]
 text = "Format or audio changed since the upload failed, so the upload didn't start. Select Upload again."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.format_audio_changed_since_the_2]
 text = "Format or audio changed since the export failed. Select Save a copy… again."
@@ -2074,7 +2074,7 @@ context = "Message text from src/app/RecordingService.cpp."
 
 [resident.recording_service.free_up_space_in_put]
 text = "Free up space in put.gd's data folder, then record again"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.free_up_space_in_put_2]
 text = "Free up space in put.gd's data folder before the next recording"
@@ -2086,51 +2086,51 @@ context = "Message text from src/app/RecordingService.cpp."
 
 [resident.recording_service.microphone_recording_is_not_available]
 text = "Microphone recording is not available on this installation."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.microphone_recording_is_not_supported]
 text = "Microphone recording is not supported here"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.no_active_recording_has_id]
 text = "No active recording has this ID"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.no_external_window_has_focus]
 text = "No external window has focus; focus one or pass its identity from recording.windows"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.no_external_window_has_identity]
 text = "No external window has this identity; recording.windows lists them"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.no_microphone_is_available]
 text = "No microphone is available."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.no_recording_is_active]
 text = "No recording is active"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.no_region_selection_is_open]
 text = "No region selection is open"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.output_format_is_not_supported]
 text = "This output format is not supported here"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.pipewire_stopped_the_recording_was]
 text = "PipeWire stopped while the recording was starting. Try again."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.preview_takes_a_clip_time]
 text = "preview takes a clip time in microseconds and an optional maxEdge of 64 to 1600"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.profileid_names_a_saved_destination]
 text = "profileId names a saved destination"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.put_gd_is_shutting_down]
 text = "put.gd is shutting down."
@@ -2138,24 +2138,24 @@ context = "Message text from src/app/RecordingService.cpp."
 
 [resident.recording_service.put_gds_own_windows_are_not]
 text = "put.gd's own windows are not recorded; focus another window or pass its identity from recording.windows"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.raise_largest_file_in_settings]
 text = "Raise Largest file in Settings → Advanced → Resource limits to record longer."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.recording_cancelled]
 text = "Recording cancelled."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.recording_source_isnt_supported_on]
 text = "This recording source isn't supported on this desktop."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.recording_stopped_at_at_because]
 text = "Recording stopped at %{at} because the disk is nearly full. Free up disk space before recording again (%{free_bytes} free, %{reserved_bytes} reserved, %{budget} recording limit). The clip so far is ready for review."
 params = {at = "string", free_bytes = "string", reserved_bytes = "string", budget = "string"}
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.recording_stopped_at_at_because_2]
 text = "Recording stopped at %{at} because the disk is nearly full. Free up disk space before recording again (%{budget} recording limit). The clip so far is ready for review."
@@ -2169,7 +2169,7 @@ context = "Message text from src/app/RecordingService.cpp."
 
 [resident.recording_service.region_selection_cancelled]
 text = "Region selection cancelled."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.screen_recording_is_not_available]
 text = "Screen recording is not available on this installation"
@@ -2177,115 +2177,115 @@ context = "Message text from src/app/RecordingService.cpp."
 
 [resident.recording_service.select_takes_rect_x_y]
 text = "select takes rect [x, y, width, height] with a positive size"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.system_audio_capture_is_not]
 text = "System audio capture is not supported here"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_audio_sources_can_be]
 text = "The audio sources can be changed only while the recording is ready"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_desktop_shell_returned_an]
 text = "The desktop shell returned an invalid selection"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_edit_proposal_is_malformed]
 text = "The edit proposal is malformed"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_edit_revision_moved_inspect]
 text = "The edit revision moved; inspect and retry"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_edit_was_not_answered]
 text = "The edit was not answered"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_edits_changed_before_change]
 text = "The edits changed before this change arrived, so it wasn't applied"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_exported_clip_exceeds_the]
 text = "The exported clip exceeds the Largest file limit. Trim it, change format, or raise Largest file in Settings → Advanced → Resource limits."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_file_already_exists_pass]
 text = "The file already exists; pass overwrite to replace it"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_produced_no_file]
 text = "The export produced no file"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_recording_ended]
 text = "The recording ended"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_recording_ended_before_it]
 text = "The recording ended before it started."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_recording_ended_without_a]
 text = "The recording ended without a usable clip"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_recording_helper_failed]
 text = "The recording helper failed"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_recording_helper_stopped_responding]
 text = "The recording helper stopped responding, so the recording could not be kept"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_recording_session_has_ended]
 text = "The recording session has ended."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_review_controls_are_disabled]
 text = "The review controls are disabled while an export runs"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_screen_stream_ended_the]
 text = "The screen stream ended while the recording was starting. Try again."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.there_is_no_failed_to]
 text = "There is no failed export to retry"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.unknown_recording_command]
 text = "Unknown recording command"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.upload_cant_go_to_another]
 text = "This upload can't go to another destination."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.upload_didnt_start_because_format]
 text = "Upload didn't start because format or audio changed. Select Upload again."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.upload_takes_the_edit_revision]
 text = "upload takes the edit revision it was reviewed at"
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.your_edits_changed_since_the]
 text = "Your edits changed since the upload failed, so the upload didn't start. Select Upload to upload the updated clip."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.your_edits_changed_so_the]
 text = "Your edits changed, so the upload didn't start. Check your edits, then select Upload again."
-context = "Message text from src/app/RecordingService.cpp."
+context = "User feedback and command results for screen recording and review requests."
 
 [resident.scroll_backend.scrolling_capture_is_not_available]
 text = "Scrolling capture is not available on this installation"
-context = "Message text from src/app/ScrollBackend.h."
+context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_capture_service.a_scroll_command_is_pending]
 text = "A scroll command is pending"
-context = "Message text from src/app/ScrollCaptureService.cpp."
+context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_capture_service.a_scrolling_capture_is_already]
 text = "A scrolling capture is already running. Stop or cancel it first."
@@ -2293,15 +2293,15 @@ context = "Message text from src/app/ScrollCaptureService.cpp."
 
 [resident.scroll_capture_service.command_is_unavailable_in_state]
 text = "Command is unavailable in this state"
-context = "Message text from src/app/ScrollCaptureService.cpp."
+context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_capture_service.could_not_reach_the_top]
 text = "Could not reach the top of the page. The image starts partway down."
-context = "Message text from src/app/ScrollCaptureService.cpp."
+context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_capture_service.desktop_doesnt_have_a_region]
 text = "This desktop doesn't have a region selector for scrolling capture."
-context = "Message text from src/app/ScrollCaptureService.cpp."
+context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_capture_service.finished_by_itself_after_10]
 text = "Finished by itself after 10 minutes without scrolling."
@@ -2309,11 +2309,11 @@ context = "Message text from src/app/ScrollCaptureService.cpp."
 
 [resident.scroll_capture_service.invalid_scrolling_capture_parameters]
 text = "Invalid scrolling capture parameters"
-context = "Message text from src/app/ScrollCaptureService.cpp."
+context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_capture_service.lost_track_of_the_page]
 text = "Lost track of the page before finishing. The image ends where it last matched."
-context = "Message text from src/app/ScrollCaptureService.cpp."
+context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_capture_service.no_output_is_enabled_choose]
 text = "No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Save & share."
@@ -2321,11 +2321,11 @@ context = "Message text from src/app/ScrollCaptureService.cpp."
 
 [resident.scroll_capture_service.no_scrolling_capture_has_id]
 text = "No scrolling capture has this ID"
-context = "Message text from src/app/ScrollCaptureService.cpp."
+context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_capture_service.nothing_was_scrolled_10_minutes]
 text = "Nothing was scrolled for 10 minutes, so the capture ended without an image."
-context = "Message text from src/app/ScrollCaptureService.cpp."
+context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_capture_service.put_gd_is_shutting_down]
 text = "put.gd is shutting down."
@@ -2333,15 +2333,15 @@ context = "Message text from src/app/ScrollCaptureService.cpp."
 
 [resident.scroll_capture_service.scroll_stopped_where_the_page]
 text = "Auto-scroll stopped where the page showed nothing. If the page goes on, scroll past the blank part yourself."
-context = "Message text from src/app/ScrollCaptureService.cpp."
+context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_capture_service.scrolling_capture_cancelled]
 text = "Scrolling capture cancelled."
-context = "Message text from src/app/ScrollCaptureService.cpp."
+context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_capture_service.scrolling_capture_ended]
 text = "Scrolling capture ended"
-context = "Message text from src/app/ScrollCaptureService.cpp."
+context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_capture_service.scrolling_capture_is_unavailable]
 text = "Scrolling capture is unavailable"
@@ -2349,20 +2349,20 @@ context = "Message text from src/app/ScrollCaptureService.cpp."
 
 [resident.scroll_capture_service.scrolling_capture_produced_an_invalid]
 text = "Scrolling capture produced an invalid image. Try again."
-context = "Message text from src/app/ScrollCaptureService.cpp."
+context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_capture_service.session_ended]
 text = "Session ended"
-context = "Message text from src/app/ScrollCaptureService.cpp."
+context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_capture_service.stopped_at_cap_px_the]
 text = "Stopped at %{cap} px. The page continues below."
 params = {cap = "string"}
-context = "Message text from src/app/ScrollCaptureService.cpp."
+context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_capture_service.the_capture_is_stopping]
 text = "The capture is stopping"
-context = "Message text from src/app/ScrollCaptureService.cpp."
+context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_helper_backend.a_scrolling_capture_is_already]
 text = "A scrolling capture is already running. Stop or cancel it first."
@@ -2374,55 +2374,55 @@ context = "Message text from src/app/ScrollHelperBackend.cpp."
 
 [resident.scroll_helper_backend.scrolling_capture_isnt_available_because]
 text = "Scrolling capture isn't available because putgd-record is missing. Reinstall put.gd."
-context = "Message text from src/app/ScrollHelperBackend.cpp."
+context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_helper_backend.the_scrolling_capture_was_cancelled]
 text = "The scrolling capture was cancelled."
-context = "Message text from src/app/ScrollHelperBackend.cpp."
+context = "User feedback and command results for scrolling capture requests."
 
 [resident.setup_service.account_setup_is_unavailable]
 text = "Account setup is unavailable"
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.another_setup_step_is_already]
 text = "Another setup step is already running. Wait for it to finish."
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.cancelled_credentials_werent_changed]
 text = "Cancelled. Credentials weren't changed."
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.choose_on_with_a_passphrase]
 text = "Choose On with a passphrase for Encrypted links on this destination first."
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.destination_has_no_secret_values]
 text = "This destination has no secret values to store"
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.destination_has_no_stored_secret]
 text = "This destination has no stored secret key"
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.destination_is_not_saved_yet]
 text = "This destination is not saved yet"
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.destination_stores_an_access_key]
 text = "This destination stores an access key and secret key"
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.destination_stores_named_values_not]
 text = "This destination stores named values, not an access key"
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.enter_all_required_secrets_destination]
 text = "Enter all required secrets for this destination, or select Unlock saved credentials first."
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.fix_the_settings_error_before]
 text = "Fix the settings error before continuing."
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.fix_the_settings_error_before_2]
 text = "Fix the settings error before viewing credentials."
@@ -2430,27 +2430,27 @@ context = "Message text from src/app/SetupService.cpp."
 
 [resident.setup_service.invalid_setup_fields_parameter_types]
 text = "Invalid setup fields or parameter types"
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.only_google_drive_dropbox_destinations]
 text = "Only Google Drive and Dropbox destinations support sign-out options."
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.resident_has_no_destination_test]
 text = "This resident has no destination test"
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.save_the_destination_before_showing]
 text = "Save the destination before showing credentials"
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.save_the_destination_first]
 text = "Save the destination first."
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.select_unlock_saved_credentials_first]
 text = "Select Unlock saved credentials first so storing an App key doesn't erase your saved Dropbox sign-in. Credentials weren't changed."
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.select_unlock_saved_credentials_first_2]
 text = "Select Unlock saved credentials first so storing an OAuth client doesn't erase your saved Google Drive sign-in. Credentials weren't changed."
@@ -2466,31 +2466,31 @@ context = "Message text from src/app/SetupService.cpp."
 
 [resident.setup_service.settings_changed_elsewhere_reload_before]
 text = "Settings changed elsewhere. Reload before continuing."
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.settings_changed_elsewhere_save_reload]
 text = "Settings changed elsewhere. Save or reload before continuing."
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.setup_job_is_no_longer]
 text = "Setup job is no longer available in this resident"
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.the_connection_test_passed_but]
 text = "The connection test passed, but the encrypted-link check was cancelled. Test again to check encrypted links."
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.setup_service.the_destination_changed_during_the]
 text = "The destination changed during the test. Test again."
-context = "Message text from src/app/SetupService.cpp."
+context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.stdio_device.cannot_open_interface_control_pipes]
 text = "Cannot open interface control pipes"
-context = "Message text from src/ipc/StdioDevice.cpp."
+context = "User feedback and command results for reading or writing a command response."
 
 [resident.stdio_device.interface_control_pipes_are_not]
 text = "Interface control pipes are not implemented on this platform"
-context = "Message text from src/ipc/StdioDevice.cpp."
+context = "User feedback and command results for reading or writing a command response."
 
 [resident.storage_locations.cannot_create_the_journal_lock]
 text = "Cannot create the journal lock file"
@@ -2498,68 +2498,68 @@ context = "Message text from src/app/StorageLocations.cpp."
 
 [resident.storage_locations.cannot_create_the_put_gd]
 text = "Cannot create the put.gd data folder"
-context = "Message text from src/app/StorageLocations.cpp."
+context = "User feedback and command results for local data and temporary folders."
 
 [resident.storage_locations.cannot_remove_the_emptied_staging]
 text = "Cannot remove the emptied staging folder"
-context = "Message text from src/app/StorageLocations.cpp."
+context = "User feedback and command results for local data and temporary folders."
 
 [resident.storage_locations.cannot_resolve_the_put_gd]
 text = "Cannot resolve the put.gd configuration and data folders"
-context = "Message text from src/app/StorageLocations.cpp."
+context = "User feedback and command results for local data and temporary folders."
 
 [resident.storage_locations.couldnt_move_put_gds_files]
 text = "Couldn't move put.gd's files into their new folder. Remaining files stay staged and moving resumes at the next start."
-context = "Message text from src/app/StorageLocations.cpp."
+context = "User feedback and command results for local data and temporary folders."
 
 [resident.storage_locations.moving_put_gds_files_was]
 text = "Moving put.gd's files was interrupted. It will resume the next time put.gd starts."
-context = "Message text from src/app/StorageLocations.cpp."
+context = "User feedback and command results for local data and temporary folders."
 
 [resident.text_service.an_older_paddleocr_model_pack]
 text = "An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract."
-context = "Message text from src/app/TextService.cpp."
+context = "User feedback and command results for text recognition and redaction."
 
 [resident.text_service.invalid_text_recognition_parameters]
 text = "Invalid text recognition parameters"
-context = "Message text from src/app/TextService.cpp."
+context = "User feedback and command results for text recognition and redaction."
 
 [resident.text_service.operation_not_found]
 text = "Operation not found"
-context = "Message text from src/app/TextService.cpp."
+context = "User feedback and command results for text recognition and redaction."
 
 [resident.text_service.paddleocr_model_is_not_downloaded]
 text = "PaddleOCR model is not downloaded. Download it in Settings → Text & redaction, or switch to Tesseract."
-context = "Message text from src/app/TextService.cpp."
+context = "User feedback and command results for text recognition and redaction."
 
 [resident.text_service.paddleocrs_model_pack_does_not]
 text = "PaddleOCR's model pack does not support this language. Switch to Tesseract for other languages."
-context = "Message text from src/app/TextService.cpp."
+context = "User feedback and command results for text recognition and redaction."
 
 [resident.text_service.source_holds_no_image_to]
 text = "This source holds no image to read"
-context = "Message text from src/app/TextService.cpp."
+context = "User feedback and command results for text recognition and redaction."
 
 [resident.text_service.the_paddleocr_model_files_are]
 text = "The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract."
-context = "Message text from src/app/TextService.cpp."
+context = "User feedback and command results for text recognition and redaction."
 
 [resident.text_service.the_paddleocr_model_folder_failed]
 text = "The PaddleOCR model folder failed safety checks. Check %{default_directory}, or switch to Tesseract."
 params = {default_directory = "string"}
-context = "Message text from src/app/TextService.cpp."
+context = "User feedback and command results for text recognition and redaction."
 
 [resident.text_service.the_source_answered_before_it]
 text = "The source answered before it was asked"
-context = "Message text from src/app/TextService.cpp."
+context = "User feedback and command results for text recognition and redaction."
 
 [resident.ui_control.the_interface_connection_failed_reopen]
 text = "The interface connection failed. Reopen the window from the tray."
-context = "Message text from src/ipc/UiControl.cpp."
+context = "User feedback and command results for opening and controlling put.gd windows."
 
 [resident.ui_process_controller.close_some_windows_reduce_the]
 text = "Close some windows or reduce the draft before closing this window."
-context = "Message text from src/app/UiProcessController.cpp."
+context = "User feedback and command results for opening and controlling put.gd windows."
 
 [resident.ui_process_controller.hotkey_recording_is_unavailable_in]
 text = "Hotkey recording is unavailable in this session."
@@ -2567,7 +2567,7 @@ context = "Message text from src/app/UiProcessController.cpp."
 
 [resident.ui_process_controller.open_put_gds_window_before]
 text = "Open put.gd's window before driving it."
-context = "Message text from src/app/UiProcessController.cpp."
+context = "User feedback and command results for opening and controlling put.gd windows."
 
 [resident.ui_process_controller.the_installed_ui_version_does_not]
 text = "The installed UI version does not match the running app. Restart put.gd after pending uploads finish."
@@ -2575,15 +2575,15 @@ context = "Message text from src/app/UiProcessController.cpp."
 
 [resident.ui_process_controller.the_window_closed_before_answering]
 text = "The window closed before answering."
-context = "Message text from src/app/UiProcessController.cpp."
+context = "User feedback and command results for opening and controlling put.gd windows."
 
 [resident.ui_process_controller.the_window_could_not_be]
 text = "The window could not be opened. Try opening it again from the tray."
-context = "Message text from src/app/UiProcessController.cpp."
+context = "User feedback and command results for opening and controlling put.gd windows."
 
 [resident.ui_process_controller.the_window_did_not_answer]
 text = "The window did not answer in time. Check it before retrying."
-context = "Message text from src/app/UiProcessController.cpp."
+context = "User feedback and command results for opening and controlling put.gd windows."
 
 [resident.update_service.an_update_is_already_being]
 text = "An update is already being installed."
@@ -2659,95 +2659,95 @@ context = "Message text from src/app/UpdateService.cpp."
 
 [resident.upload_client.cannot_exchange_a_complete_response]
 text = "Cannot exchange a complete response with the resident"
-context = "Message text from src/app/UploadClient.cpp."
+context = "User feedback and command results for sending files to an upload destination."
 
 [resident.upload_client.couldnt_find_the_put_gd]
 text = "Couldn't find the put.gd AppImage. Start put.gd once, then try again."
-context = "Message text from src/app/UploadClient.cpp."
+context = "User feedback and command results for sending files to an upload destination."
 
 [resident.upload_client.couldnt_read_these_items_because]
 text = "Couldn't read these items because they have no local path: %{others}"
 params = {others = "string"}
-context = "Message text from src/app/UploadClient.cpp."
+context = "User feedback and command results for sending files to an upload destination."
 
 [resident.upload_client.dismiss]
 text = "Dismiss"
-context = "User text from src/app/UploadClient.cpp."
+context = "User feedback and command results for sending files to an upload destination."
 
 [resident.upload_client.no_files_were_selected]
 text = "No files were selected."
-context = "Message text from src/app/UploadClient.cpp."
+context = "User feedback and command results for sending files to an upload destination."
 
 [resident.upload_client.put_gd_didnt_confirm_the]
 text = "put.gd didn't confirm the upload. Check History before trying again."
-context = "User text from src/app/UploadClient.cpp."
+context = "User feedback and command results for sending files to an upload destination."
 
 [resident.upload_client.put_gd_didnt_start_open]
 text = "put.gd didn't start. Open it from your applications menu, then try again."
-context = "Message text from src/app/UploadClient.cpp."
+context = "User feedback and command results for sending files to an upload destination."
 
 [resident.upload_client.put_gd_is_still_starting]
 text = "put.gd is still starting. Try again in a moment."
-context = "Message text from src/app/UploadClient.cpp."
+context = "User feedback and command results for sending files to an upload destination."
 
 [resident.upload_client.put_gd_isnt_responding_again]
 text = "put.gd isn't responding. Try again in a moment."
-context = "Message text from src/app/UploadClient.cpp."
+context = "User feedback and command results for sending files to an upload destination."
 
 [resident.upload_client.put_gd_stopped_before_the]
 text = "put.gd stopped before the upload finished. Check History, then try again."
-context = "User text from src/app/UploadClient.cpp."
+context = "User feedback and command results for sending files to an upload destination."
 
 [resident.upload_client.put_gd_stopped_responding_before]
 text = "put.gd stopped responding before it confirmed the upload. Check History before trying again."
-context = "Message text from src/app/UploadClient.cpp."
+context = "User feedback and command results for sending files to an upload destination."
 
 [resident.upload_client.put_gd_was_just_updated]
 text = "put.gd was just updated. Select Quit put.gd in the tray menu or the main window, or log out and back in, then try again."
-context = "Message text from src/app/UploadClient.cpp."
+context = "User feedback and command results for sending files to an upload destination."
 
 [resident.upload_client.put_gd_was_updated_quit]
 text = "put.gd was updated. Quit put.gd and open it again, then try again."
-context = "Message text from src/app/UploadClient.cpp."
+context = "User feedback and command results for sending files to an upload destination."
 
 [resident.upload_client.resident_request_exceeded_its_deadline]
 text = "Resident request exceeded its deadline"
-context = "Message text from src/app/UploadClient.cpp."
+context = "User feedback and command results for sending files to an upload destination."
 
 [resident.upload_client.too_many_items_were_selected]
 text = "Too many items were selected at once (%{size}). Select fewer, or upload their folder instead."
 params = {size = "int"}
-context = "Message text from src/app/UploadClient.cpp."
+context = "User feedback and command results for sending files to an upload destination."
 
 [resident.upload_client.upload_didnt_start]
 text = "Upload didn't start"
-context = "User text from src/app/UploadClient.cpp."
+context = "User feedback and command results for sending files to an upload destination."
 
 [resident.upload_client.upload_interrupted]
 text = "Upload interrupted"
-context = "User text from src/app/UploadClient.cpp."
+context = "User feedback and command results for sending files to an upload destination."
 
 [resident.upload_client.upload_status_unknown]
 text = "Upload status unknown"
-context = "User text from src/app/UploadClient.cpp."
+context = "User feedback and command results for sending files to an upload destination."
 
 [resident.file_uploads.cant_be_read]
 text = "can't be read"
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.contains_no_files_to_upload]
 text = "contains no files to upload"
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.exceeds_the_files_in_a]
 text = "exceeds the Files in a batch limit of %{max_files}"
 params = {max_files = "int"}
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.folder_could_zip_to_bound]
 text = "folder could zip to %{bound} (this destination's limit is %{object_limit})"
 params = {bound = "string", object_limit = "string"}
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.folder_could_zip_to_bound_2]
 text = "folder could zip to %{bound} (exceeds the Largest file limit of %{max_file_bytes})"
@@ -2759,42 +2759,42 @@ one = "folder has more than %{max_files} file (the Files in a batch limit). Uplo
 other = "folder has more than %{max_files} files (the Files in a batch limit). Upload it as a .zip, or raise the limit in Settings → Advanced → Resource limits."
 count = "max_files"
 params = {max_files = "int"}
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.is_not_a_regular_file]
 text = "is not a regular file or folder"
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.is_not_an_absolute_path]
 text = "is not an absolute path"
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.is_empty]
 text = "is empty"
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.is_size_destinations_limit_is]
 text = "is %{size} (this destination's limit is %{object_limit})"
 params = {size = "string", object_limit = "string"}
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.is_size_exceeds_the_largest]
 text = "is %{size} (exceeds the Largest file limit of %{max_file_bytes})"
 params = {size = "string", max_file_bytes = "string"}
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.name_contains_a_control_character]
 text = "name contains a control character, newline, or backslash"
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.no_longer_exists]
 text = "no longer exists"
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.totals_batch_exceeds_the_largest]
 text = "totals %{batch} (exceeds the Largest batch limit of %{max_batch_bytes})"
 params = {batch = "string", max_batch_bytes = "string"}
-context = "Message text from src/app/FileUploads.cpp."
+context = "User feedback and command results for preparing files for upload."
 
 [resident.file_uploads.running_from_appimage]
 text = "put.gd is already running from the AppImage. Quit it first from the tray menu or window, or use that installation's menu entry."

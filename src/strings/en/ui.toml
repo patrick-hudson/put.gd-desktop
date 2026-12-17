@@ -3,60 +3,60 @@
 
 [ui.about_window.about_put_gd]
 text = "About put.gd"
-context = "User text from src/ui/AboutWindow.cpp."
+context = "Short label in About put.gd."
 
 [ui.about_window.build_details]
 text = "Build details"
-context = "User text from src/ui/AboutWindow.cpp."
+context = "Short label in About put.gd."
 
 [ui.about_window.build_state]
 text = "Build state"
-context = "User text from src/ui/AboutWindow.cpp."
+context = "Short label in About put.gd."
 
 [ui.about_window.clean_source_tree]
 text = "Clean source tree"
-context = "User text from src/ui/AboutWindow.cpp."
+context = "Short label in About put.gd."
 
 [ui.about_window.close]
 text = "Close"
-context = "User text from src/ui/AboutWindow.cpp."
+context = "Button label in About put.gd."
 
 [ui.about_window.commit]
 text = "Commit"
-context = "User text from src/ui/AboutWindow.cpp."
+context = "Short label in About put.gd."
 
 [ui.about_window.copied]
 text = "Copied"
-context = "User text from src/ui/AboutWindow.cpp."
+context = "Short label in About put.gd."
 
 [ui.about_window.copy_build_details]
 text = "Copy build details"
-context = "User text from src/ui/AboutWindow.cpp."
+context = "Short label in About put.gd."
 
 [ui.about_window.modified_source_tree]
 text = "Modified source tree"
-context = "User text from src/ui/AboutWindow.cpp."
+context = "Short label in About put.gd."
 
 [ui.about_window.put_gd_website]
 text = "put.gd website"
-context = "User text from src/ui/AboutWindow.cpp."
+context = "Button label in About put.gd."
 
 [ui.about_window.screen_capture_file_sharing]
 text = "Screen capture and file sharing"
-context = "User text from src/ui/AboutWindow.cpp."
+context = "Text shown to users in About put.gd."
 
 [ui.about_window.unknown]
 text = "Unknown"
-context = "User text from src/ui/AboutWindow.cpp."
+context = "Text shown to users in About put.gd."
 
 [ui.countdown_pill.capture_countdown]
 text = "Capture countdown"
-context = "User text from src/ui/CountdownPill.h."
+context = "Accessible name for a control in the capture countdown."
 
 [ui.countdown_pill.capturing_in_remaining_click_to]
 text = "Capturing in %{remaining} · Click to cancel"
 params = {remaining = "int"}
-context = "User text from src/ui/CountdownPill.h."
+context = "Text shown to users in the capture countdown."
 
 [ui.dialog.add_to_custom_colors_2]
 text = "&Add to custom colors"
@@ -64,19 +64,19 @@ context = "User text from src/ui/Dialog.cpp."
 
 [ui.dialog.cancel]
 text = "Cancel"
-context = "User text from src/ui/Dialog.cpp."
+context = "Short label in shared dialogs."
 
 [ui.dialog.error]
 text = "Error"
-context = "User text from src/ui/Dialog.cpp."
+context = "Short label in shared dialogs."
 
 [ui.dialog.help]
 text = "Help"
-context = "User text from src/ui/Dialog.cpp."
+context = "Accessible name for a control in shared dialogs."
 
 [ui.dialog.help_topic]
 text = "Help"
-context = "User text from src/ui/Dialog.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in shared dialogs. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.dialog.pick_screen_color_2]
 text = "&Pick screen color"
@@ -84,207 +84,207 @@ context = "User text from src/ui/Dialog.cpp."
 
 [ui.dialog.use_color]
 text = "Use color"
-context = "User text from src/ui/Dialog.cpp."
+context = "Short label in shared dialogs."
 
 [ui.dialog.warning]
 text = "Warning"
-context = "User text from src/ui/Dialog.cpp."
+context = "Short label in shared dialogs."
 
 [ui.file_dialog.a_chosen_location_is_not]
 text = "A chosen location is not a local file."
-context = "User text from src/ui/FileDialog.cpp."
+context = "Text shown to users in the file chooser."
 
 [ui.file_dialog.the_chosen_location_is_not]
 text = "The chosen location is not a local file."
-context = "User text from src/ui/FileDialog.cpp."
+context = "Text shown to users in the file chooser."
 
 [ui.file_dialog.the_window_closed]
 text = "The window closed."
-context = "User text from src/ui/FileDialog.cpp."
+context = "Text shown to users in the file chooser."
 
 [ui.main_window.about_put_gd]
 text = "About put.gd"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Menu item in the main window."
 
 [ui.main_window.add_a_countdown_before_captures]
 text = "Add a countdown before captures"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Text shown to users in the main window."
 
 [ui.main_window.again]
 text = "Try again"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Button label in the main window."
 
 [ui.main_window.all_files]
 text = "All files"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.capture_all_enabled_monitors_including]
 text = "Capture all enabled monitors, including desktop panels."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Text shown to users in the main window."
 
 [ui.main_window.capture_delay_in_the_status]
 text = "• Capture delay in the main capture menu applies to every capture except scrolling capture and recording."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Text shown to users in the main window."
 
 [ui.main_window.capture_region_encrypted]
 text = "Capture region (encrypted)"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Menu item in the main window."
 
 [ui.main_window.capture_the_active_app_window]
 text = "Capture the active app window, including its frame where supported."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Text shown to users in the main window."
 
 [ui.main_window.capture_the_monitor_the_pointer]
 text = "Capture the monitor the pointer is on, at its native size."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Text shown to users in the main window."
 
 [ui.main_window.capture_upload_actions]
 text = "Capture and upload actions"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Accessible name for a control in the main window."
 
 [ui.main_window.captures_have_no_output_choose]
 text = "New captures have no output. Choose a destination or turn on Keep a local copy."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Text shown to users in the main window."
 
 [ui.main_window.change_output]
 text = "Change output"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.check_updates]
 text = "Check for updates"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.choose_files_on_computer_to]
 text = "Choose files on this computer to upload. Choosing them starts the upload."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Instructions in the main window."
 
 [ui.main_window.copy_a_selected_regions_image]
 text = "Copy a selected region's image to the clipboard only\nNot added to History. The sensitive text check doesn't run."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Text shown to users in the main window."
 
 [ui.main_window.copy_image_from_region]
 text = "Copy image from region"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.copy_release_link]
 text = "Copy release link"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Button label in the main window."
 
 [ui.main_window.desktop_capture]
 text = "Desktop capture"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.destination_doesnt_support_uploads_change]
 text = "This destination doesn't support private uploads. Change Sharing or Destination in Settings → Save & share."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Text shown to users in the main window."
 
 [ui.main_window.destinations]
 text = "Destinations"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.dismiss]
 text = "Dismiss"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.dismiss_action_error]
 text = "Dismiss action error"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.dismiss_release_link_notification]
 text = "Dismiss release link notification"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Accessible name for a control in the main window."
 
 [ui.main_window.drag_to_select_a_screen]
 text = "Drag to select a screen region (Esc to cancel). Open its menu for Repeat last region."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Keyboard guidance in the main window."
 
 [ui.main_window.each_button_saves_finished_settings]
 text = "• Each button saves finished Settings edits, then starts its action."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Text shown to users in the main window."
 
 [ui.main_window.edit_an_image_file]
 text = "Edit an image file…"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Menu item in the main window."
 
 [ui.main_window.edit_an_image_file_topic]
 text = "Edit an image file"
-context = "User text from src/ui/MainWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in the main window. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.main_window.edit_clipboard_image]
 text = "Edit clipboard image"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Menu item in the main window."
 
 [ui.main_window.error_topic]
 text = "Error"
-context = "User text from src/ui/MainWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in the main window. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.main_window.exceptions]
 text = "Exceptions"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.files_destination_takes]
 text = "Files this destination takes"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.history]
 text = "History"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.how_capture_actions_work]
 text = "How capture actions work"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.images]
 text = "Images"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.keep_local_copies]
 text = "Keep local copies"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.main_navigation]
 text = "Main navigation"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Accessible name for a control in the main window."
 
 [ui.main_window.make_an_album_from_images]
 text = "Make an album from images"
-context = "User text from src/ui/MainWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Text shown to users in the main window. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.main_window.monitor_capture]
 text = "Monitor capture"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.open_settings_save_share_to]
 text = "Open Settings → Save & share to change the output"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Tooltip in the main window."
 
 [ui.main_window.put_images_into_one_album]
 text = "Put images into one album with one link. Open its menu to add images from this computer; images dropped here are added too. Nothing is shared until you select Share."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Text shown to users in the main window."
 
 [ui.main_window.quit_put_gd]
 text = "Quit put.gd"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Menu item in the main window."
 
 [ui.main_window.region_capture]
 text = "Region capture"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.review_destination]
 text = "Review destination"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.screen_captures_hide_window_clipboard]
 text = "• Screen captures hide this window. Clipboard uploads keep it open."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Text shown to users in the main window."
 
 [ui.main_window.select_a_screen_region_copy]
 text = "Select a screen region and copy the text in it. Open its menu for Copy image from region."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Instructions in the main window."
 
 [ui.main_window.select_a_screen_region_to]
 text = "Select a screen region to redact, blur, crop, or annotate before uploading. Open its menu for Capture scrolling region & edit, or to edit an existing image; a PNG or JPEG dropped here opens too."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Instructions in the main window."
 
 [ui.main_window.select_a_screen_region_to_2]
 text = "Select a screen region to record. Stopping opens the review window before uploading."
@@ -292,63 +292,63 @@ context = "User text from src/ui/MainWindow.cpp."
 
 [ui.main_window.select_a_scrollable_area_scroll]
 text = "Select a scrollable area. Auto-scroll stops at the bottom. Select Done to finish manually."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Instructions in the main window."
 
 [ui.main_window.select_the_output_summary_in]
 text = "• Select the output summary in the main capture menu to see where each action goes. Results and recovery steps are in History."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Text shown to users in the main window."
 
 [ui.main_window.settings]
 text = "Settings"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.settings_save_share_sets_the]
 text = "• Settings → Save & share sets the destination and Keep a local copy. With neither on, capture actions are unavailable, except Copy text and Copy image from region, which only use the clipboard."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Text shown to users in the main window."
 
 [ui.main_window.settings_save_status]
 text = "Settings save status"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Accessible name for a control in the main window."
 
 [ui.main_window.shared_uploads_copy_a_link]
 text = "• Shared uploads copy a link. Private uploads create none."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Text shown to users in the main window."
 
 [ui.main_window.store_clear_unfinished_credentials_before]
 text = "• Store or clear unfinished credentials before a screen capture."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Text shown to users in the main window."
 
 [ui.main_window.the_upload_destination_is_unavailable]
 text = "The upload destination is unavailable. Choose an output in Settings → Save & share."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Text shown to users in the main window."
 
 [ui.main_window.unfinished_album_no_items_yet]
 text = "Unfinished album: no items yet, not shared yet. Select to continue it."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Text shown to users in the main window."
 
 [ui.main_window.update_available]
 text = "Update available"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.main_window.upload_copied_local_files_an]
 text = "Upload copied local files, an image, or plain text, in that order. Text URLs are uploaded as text. Open its menu to upload files from this computer."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Text shown to users in the main window."
 
 [ui.main_window.upload_encrypted_files]
 text = "Upload encrypted files…"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Menu item in the main window."
 
 [ui.main_window.upload_encrypted_files_topic]
 text = "Upload encrypted files"
-context = "User text from src/ui/MainWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in the main window. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.main_window.upload_files_topic]
 text = "Upload files"
-context = "User text from src/ui/MainWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in the main window. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.main_window.window_capture]
 text = "Window capture"
-context = "User text from src/ui/MainWindow.cpp."
+context = "Short label in the main window."
 
 [ui.page_composer.a_folder]
 text = "a folder"
@@ -742,80 +742,80 @@ context = "User text from src/ui/PageComposer.cpp."
 
 [ui.qr_code_window.close]
 text = "Close"
-context = "User text from src/ui/QrCodeWindow.cpp."
+context = "Button label in the QR code window."
 
 [ui.qr_code_window.not_copied_because_your_clipboard]
 text = "Not copied because your clipboard changed."
-context = "User text from src/ui/QrCodeWindow.cpp."
+context = "Text shown to users in the QR code window."
 
 [ui.qr_code_window.copy_image]
 text = "Copy image"
-context = "User text from src/ui/QrCodeWindow.cpp."
+context = "Button label in the QR code window."
 
 [ui.qr_code_window.copy_the_qr_code_as]
 text = "Copy the QR code as a 1,024 px PNG"
-context = "User text from src/ui/QrCodeWindow.cpp."
+context = "Tooltip in the QR code window."
 
 [ui.qr_code_window.png_image]
 text = "PNG image"
-context = "User text from src/ui/QrCodeWindow.cpp."
+context = "Short label in the QR code window."
 
 [ui.qr_code_window.qr_code_copied]
 text = "QR code copied."
-context = "User text from src/ui/QrCodeWindow.cpp."
+context = "Text shown to users in the QR code window."
 
 [ui.qr_code_window.qr_code_of_the_link]
 text = "QR code of the link"
-context = "User text from src/ui/QrCodeWindow.cpp."
+context = "Accessible name for a control in the QR code window."
 
 [ui.qr_code_window.qr_code_saved]
 text = "QR code saved."
-context = "User text from src/ui/QrCodeWindow.cpp."
+context = "Text shown to users in the QR code window."
 
 [ui.qr_code_window.save]
 text = "Save…"
-context = "User text from src/ui/QrCodeWindow.cpp."
+context = "Button label in the QR code window."
 
 [ui.qr_code_window.save_qr_code]
 text = "Save QR code…"
-context = "User text from src/ui/QrCodeWindow.cpp."
+context = "Accessible name for a control in the QR code window."
 
 [ui.qr_code_window.save_qr_code_topic]
 text = "Save QR code"
-context = "User text from src/ui/QrCodeWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in the QR code window. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.qr_code_window.save_the_qr_code_as]
 text = "Save the QR code as a 1,024 px PNG"
-context = "User text from src/ui/QrCodeWindow.cpp."
+context = "Tooltip in the QR code window."
 
 [ui.region_overlay.capture_region]
 text = "Capture region"
-context = "User text from src/ui/RegionOverlay.cpp."
+context = "Accessible name for a control in the region selector."
 
 [ui.region_overlay.display_active_screen]
 text = "Display %{active_screen}"
 params = {active_screen = "int"}
-context = "User text from src/ui/RegionOverlay.cpp."
+context = "Short label in the region selector."
 
 [ui.region_overlay.display_changed_during_region_selection]
 text = "Display changed during region selection"
-context = "User text from src/ui/RegionOverlay.cpp."
+context = "Text shown to users in the region selector."
 
 [ui.region_overlay.display_geometry_changed_during_region]
 text = "Display geometry changed during region selection"
-context = "User text from src/ui/RegionOverlay.cpp."
+context = "Text shown to users in the region selector."
 
 [ui.region_overlay.display_rotation_changed_during_region]
 text = "Display rotation changed during region selection"
-context = "User text from src/ui/RegionOverlay.cpp."
+context = "Text shown to users in the region selector."
 
 [ui.region_overlay.display_scale_changed_during_region]
 text = "Display scale changed during region selection"
-context = "User text from src/ui/RegionOverlay.cpp."
+context = "Text shown to users in the region selector."
 
 [ui.region_overlay.region_selection_cancelled]
 text = "Region selection cancelled."
-context = "User text from src/ui/RegionOverlay.h."
+context = "Command feedback for users and agents in the region selector."
 
 [ui.region_selection.display_1]
 text = "Display 1"
@@ -823,143 +823,143 @@ context = "User text from src/ui/RegionSelection.h."
 
 [ui.region_selection.drag_to_select_esc_to]
 text = "Drag to select · Esc to cancel"
-context = "User text from src/ui/RegionSelection.h."
+context = "Keyboard guidance in the region selector."
 
 [ui.region_selection.enter_to_capture]
 text = "Enter to capture"
-context = "User text from src/ui/RegionSelection.h."
+context = "Short label in the region selector."
 
 [ui.region_selection.enter_to_choose]
 text = "Enter to choose"
-context = "User text from src/ui/RegionSelection.h."
+context = "Short label in the region selector."
 
 [ui.region_selection.logical_px]
 text = "logical px"
-context = "User text from src/ui/RegionSelection.h."
+context = "Short label in the region selector."
 
 [ui.region_selection.px]
 text = "px"
-context = "User text from src/ui/RegionSelection.h."
+context = "Short label in the region selector."
 
 [ui.region_selection.release_to_capture]
 text = "Release to capture"
-context = "User text from src/ui/RegionSelection.h."
+context = "Short label in the region selector."
 
 [ui.region_selection.release_to_choose_recording_area]
 text = "Release to choose recording area"
-context = "User text from src/ui/RegionSelection.h."
+context = "Text shown to users in the region selector."
 
 [ui.region_selector.region_selection_cancelled]
 text = "Region selection cancelled."
-context = "User text from src/ui/RegionSelector.h."
+context = "Command feedback for users and agents in the region selector."
 
 [ui.sensitive_prompt.a_language_chosen_in_settings]
 text = "A language chosen in Settings has no data installed, so text in it wasn't read."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.a_pattern_in_your_redaction]
 text = "A pattern in your redaction list didn't finish in time."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.an_older_paddleocr_model_pack]
 text = "An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.apply_suggested_redactions_upload_now]
 text = "Apply suggested redactions and upload now"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Tooltip in the sensitive text warning."
 
 [ui.sensitive_prompt.cancel]
 text = "Cancel"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Button label in the sensitive text warning."
 
 [ui.sensitive_prompt.cancel_sharing_album_it_stays]
 text = "Cancel sharing this album. It stays on its History row."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Tooltip in the sensitive text warning."
 
 [ui.sensitive_prompt.cancel_sharing_album_your_unfinished]
 text = "Cancel sharing this album. Your unfinished album stays."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.cancel_upload_saves_locally_keep]
 text = "Cancel upload. Saves locally if Keep a local copy is on."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.capture]
 text = "This capture"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Short label in the sensitive text warning."
 
 [ui.sensitive_prompt.check_before_sharing_topic]
 text = "Check before sharing"
-context = "User text from src/ui/SensitivePrompt.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in the sensitive text warning. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.sensitive_prompt.check_before_uploading_topic]
 text = "Check before uploading"
-context = "User text from src/ui/SensitivePrompt.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in the sensitive text warning. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.sensitive_prompt.check_the_image_before_sharing]
 text = "Check the image before sharing. Detection can miss text."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.check_the_image_before_uploading]
 text = "Check the image before uploading. Detection can miss text."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.couldnt_finish_checking_capture]
 text = "Couldn't finish checking this capture"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Status or error for users in the sensitive text warning."
 
 [ui.sensitive_prompt.couldnt_finish_checking_item_before]
 text = "Couldn't finish checking this item before sharing"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Status or error for users in the sensitive text warning."
 
 [ui.sensitive_prompt.couldnt_look_up_your_account]
 text = "Couldn't look up your account name in time."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Status or error for users in the sensitive text warning."
 
 [ui.sensitive_prompt.cover_the_suggested_text_in]
 text = "Cover the suggested text in this item and go on"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Tooltip in the sensitive text warning."
 
 [ui.sensitive_prompt.edit_suggested_redactions_before_uploading]
 text = "Edit suggested redactions before uploading"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Tooltip in the sensitive text warning."
 
 [ui.sensitive_prompt.image]
 text = "This image"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Short label in the sensitive text warning."
 
 [ui.sensitive_prompt.keep_item_as_it_is]
 text = "Keep this item as it is and go on"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Tooltip in the sensitive text warning."
 
 [ui.sensitive_prompt.keep_only_the_automatic_redactions]
 text = "Keep only the automatic redactions in this item and go on"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.matching_didnt_finish_in_time]
 text = "Matching didn't finish in time."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.open_in_editor]
 text = "Open in editor"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Button label in the sensitive text warning."
 
 [ui.sensitive_prompt.recognition_stopped_at_its_time]
 text = "Recognition stopped at its time or size limit, so part of the image was not read."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.redact]
 text = "Redact and continue"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Button label in the sensitive text warning."
 
 [ui.sensitive_prompt.redact_upload]
 text = "Redact and upload"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Button label in the sensitive text warning."
 
 [ui.sensitive_prompt.save_a_report_diagnostics_that]
 text = "Save a report for diagnostics that this item isn't sensitive. It changes nothing in the album. Sharing still waits for your choice."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Tooltip in the sensitive text warning."
 
 [ui.sensitive_prompt.save_a_report_diagnostics_that_2]
 text = "Save a report for diagnostics that this isn't sensitive. The upload still waits for your choice."
@@ -967,36 +967,36 @@ context = "User text from src/ui/SensitivePrompt.cpp."
 
 [ui.sensitive_prompt.not_sensitive]
 text = "Not sensitive"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Button label in the sensitive text warning."
 
 [ui.sensitive_prompt.sensitive_text_found]
 text = "Sensitive text found"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Short label in the sensitive text warning."
 
 [ui.sensitive_prompt.sensitive_text_found_topic]
 text = "Sensitive text found"
-context = "User text from src/ui/SensitivePrompt.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Window title in the sensitive text warning. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.sensitive_prompt.subject_shows_codes]
 text = "%{subject} shows %{codes}."
 params = {subject = "string", codes = "string"}
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.text_recognition_failed]
 text = "Text recognition failed."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.text_recognition_is_not_available]
 text = "Text recognition is not available."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.the_capture]
 text = "The capture"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Short label in the sensitive text warning."
 
 [ui.sensitive_prompt.the_capture_with_the_suggested]
 text = "The capture with the suggested redactions"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Accessible name for a control in the sensitive text warning."
 
 [ui.sensitive_prompt.the_image_is_over_24]
 text = "The image is over 24 megapixels, too large to read."
@@ -1004,40 +1004,40 @@ context = "User text from src/ui/SensitivePrompt.cpp."
 
 [ui.sensitive_prompt.the_paddleocr_model_files_are]
 text = "The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.the_paddleocr_model_folder_failed]
 text = "The PaddleOCR model folder failed safety checks. Check %{display_directory}, or switch to Tesseract."
 params = {display_directory = "string"}
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.the_paddleocr_model_isnt_downloaded]
 text = "The PaddleOCR model isn't downloaded yet. Download it in Settings → Text & redaction, or switch to Tesseract."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.upload_anyway]
 text = "Upload anyway"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Short label in the sensitive text warning."
 
 [ui.sensitive_prompt.upload_capture_without_redactions]
 text = "Upload capture without new redactions"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.upload_with_only_automatic_redactions]
 text = "Upload with only automatic redactions applied"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.with_automatic_redactions_only]
 text = "Continue with automatic redactions only"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.without_redacting]
 text = "Continue without redacting"
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Button label in the sensitive text warning."
 
 [ui.sensitive_prompt.your_choice_applies_to_item]
 text = "Your choice applies to this item. Cancel shares nothing. The album stays on its History row behind Edit album."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.your_choice_applies_to_item_2]
 text = "Your choice applies to this item. Cancel shares nothing. Your unfinished album stays."
@@ -1045,88 +1045,88 @@ context = "User text from src/ui/SensitivePrompt.cpp."
 
 [ui.too_large_prompt.close]
 text = "Close"
-context = "User text from src/ui/TooLargePrompt.cpp."
+context = "Short label in the image size warning."
 
 [ui.too_large_prompt.close_the_saved_copy_stays]
 text = "Close. The saved copy stays."
-context = "User text from src/ui/TooLargePrompt.cpp."
+context = "Text shown to users in the image size warning."
 
 [ui.too_large_prompt.close_without_uploading_the_saved]
 text = "Close without uploading. The saved copy stays."
-context = "User text from src/ui/TooLargePrompt.cpp."
+context = "Text shown to users in the image size warning."
 
 [ui.too_large_prompt.discard]
 text = "Discard"
-context = "User text from src/ui/TooLargePrompt.cpp."
+context = "Short label in the image size warning."
 
 [ui.too_large_prompt.discard_the_capture]
 text = "Discard the capture"
-context = "User text from src/ui/TooLargePrompt.cpp."
+context = "Tooltip in the image size warning."
 
 [ui.too_large_prompt.keep_in_archive]
 text = "Keep in archive"
-context = "User text from src/ui/TooLargePrompt.cpp."
+context = "Short label in the image size warning."
 
 [ui.too_large_prompt.keep_the_capture_in_the]
 text = "Keep the capture in the local archive as it is"
-context = "User text from src/ui/TooLargePrompt.cpp."
+context = "Text shown to users in the image size warning."
 
 [ui.too_large_prompt.png_image]
 text = "PNG image"
-context = "User text from src/ui/TooLargePrompt.cpp."
+context = "Short label in the image size warning."
 
 [ui.too_large_prompt.save_a_copy]
 text = "Save a copy…"
-context = "User text from src/ui/TooLargePrompt.cpp."
+context = "Button label in the image size warning."
 
 [ui.too_large_prompt.save_a_copy_failed]
 text = "Save a copy failed"
-context = "User text from src/ui/TooLargePrompt.cpp."
+context = "Text shown to users in the image size warning."
 
 [ui.too_large_prompt.save_a_copy_failed_press]
 text = "Save a copy failed. Press Enter to show the full text."
-context = "User text from src/ui/TooLargePrompt.cpp."
+context = "Screen reader description in the image size warning."
 
 [ui.too_large_prompt.save_a_copy_topic]
 text = "Save a copy"
-context = "User text from src/ui/TooLargePrompt.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in the image size warning. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.too_large_prompt.save_the_capture_to_a]
 text = "Save the capture to a file without editing"
-context = "User text from src/ui/TooLargePrompt.cpp."
+context = "Tooltip in the image size warning."
 
 [ui.too_large_prompt.saving_a_copy]
 text = "Saving a copy…"
-context = "User text from src/ui/TooLargePrompt.cpp."
+context = "Action or status in the image size warning."
 
 [ui.too_large_prompt.to_edit_capture_a_shorter]
 text = "To edit, capture a shorter part of the page. At this width, the limit is %{fits} px tall."
 params = {fits = "string"}
-context = "User text from src/ui/TooLargePrompt.cpp."
+context = "Text shown to users in the image size warning."
 
 [ui.too_large_prompt.too_large_to_edit]
 text = "Too large to edit"
-context = "User text from src/ui/TooLargePrompt.cpp."
+context = "Short label in the image size warning."
 
 [ui.too_large_prompt.too_large_to_edit_topic]
 text = "Too large to edit"
-context = "User text from src/ui/TooLargePrompt.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Window title in the image size warning. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.too_large_prompt.upload_the_capture_as_it]
 text = "Upload the capture as it is"
-context = "User text from src/ui/TooLargePrompt.cpp."
+context = "Tooltip in the image size warning."
 
 [ui.too_large_prompt.upload_without_editing]
 text = "Upload without editing"
-context = "User text from src/ui/TooLargePrompt.cpp."
+context = "Button label in the image size warning."
 
 [ui.ui.application_menu]
 text = "Application menu"
-context = "User text from src/ui/Ui.cpp."
+context = "Short label in shared window controls."
 
 [ui.ui.blurred_text_can_sometimes_be]
 text = "Blurred text can sometimes be recovered."
-context = "User text from src/ui/Ui.cpp."
+context = "Text shown to users in shared window controls."
 
 [ui.ui.blurred_text_can_sometimes_be_2]
 text = "Blurred text can sometimes be recovered. Select Switch to Redact for secrets (existing blurs aren't converted)."
@@ -1134,151 +1134,151 @@ context = "User text from src/ui/Ui.cpp."
 
 [ui.ui.close]
 text = "Close"
-context = "User text from src/ui/Ui.cpp."
+context = "Menu item in shared window controls."
 
 [ui.ui.close_window]
 text = "Close window"
-context = "User text from src/ui/Ui.cpp."
+context = "Short label in shared window controls."
 
 [ui.ui.collapsed]
 text = "Collapsed"
-context = "User text from src/ui/Ui.cpp."
+context = "Screen reader description in shared window controls."
 
 [ui.ui.copy_link]
 text = "Copy link"
-context = "User text from src/ui/Ui.cpp."
+context = "Button label in shared window controls."
 
 [ui.ui.couldnt_open_the_browser]
 text = "Couldn't open the browser"
-context = "User text from src/ui/Ui.cpp."
+context = "Label in shared window controls."
 
 [ui.ui.dismiss_notice]
 text = "Dismiss notice"
-context = "User text from src/ui/Ui.h."
+context = "Short label in shared window controls."
 
 [ui.ui.enter]
 text = "Enter"
-context = "User text from src/ui/Ui.cpp."
+context = "Short label in shared window controls."
 
 [ui.ui.existing_blurs_arent_converted]
 text = "Existing blurs aren't converted"
-context = "User text from src/ui/Ui.cpp."
+context = "Tooltip in shared window controls."
 
 [ui.ui.expanded]
 text = "Expanded"
-context = "User text from src/ui/Ui.cpp."
+context = "Screen reader description in shared window controls."
 
 [ui.ui.maximize]
 text = "Maximize"
-context = "User text from src/ui/Ui.cpp."
+context = "Short label in shared window controls."
 
 [ui.ui.minimize]
 text = "Minimize"
-context = "User text from src/ui/Ui.cpp."
+context = "Short label in shared window controls."
 
 [ui.ui.output_details_press_enter_to]
 text = "Output details. Press Enter to show the full text."
-context = "User text from src/ui/Ui.cpp."
+context = "Screen reader description in shared window controls."
 
 [ui.ui.restore]
 text = "Restore"
-context = "User text from src/ui/Ui.cpp."
+context = "Short label in shared window controls."
 
 [ui.ui.show_full_text]
 text = "Show full text"
-context = "User text from src/ui/Ui.h."
+context = "Short label in shared window controls."
 
 [ui.ui.space]
 text = "Space"
-context = "User text from src/ui/Ui.cpp."
+context = "Short label in shared window controls."
 
 [ui.ui.to_redact]
 text = "Switch to Redact"
-context = "User text from src/ui/Ui.cpp."
+context = "Short label in shared window controls."
 
 [ui.ui_application_controller.a_file_chooser_is_already]
 text = "A file chooser is already open."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Text shown to users in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.choose_what_happens]
 text = "Choose what happens"
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Short label in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.closing_took_too_your_draft]
 text = "Closing took too long. Your draft is still open. Try closing the window again."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Text shown to users in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.couldnt_restore_your_saved_history]
 text = "Couldn't restore your saved History state."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Status or error for users in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.couldnt_restore_your_saved_settings]
 text = "Couldn't restore your saved settings draft."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Status or error for users in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.couldnt_save_your_draft_keep]
 text = "Couldn't save your draft. Keep this window open."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Status or error for users in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.edit_an_image_file_is]
 text = "Edit an image file is already open."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Text shown to users in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.error_topic]
 text = "Error"
-context = "User text from src/ui/UiApplicationController.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in opening and controlling put.gd windows. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.ui_application_controller.hotkeys_could_not_be_paused]
 text = "Hotkeys could not be paused. Try recording again."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Text shown to users in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.make_an_album_from_images]
 text = "Make an album from images is already open."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Text shown to users in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.open_history_before_driving_it]
 text = "Open History before driving it."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Text shown to users in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.open_put_gds_window_before]
 text = "Open put.gd's window before driving it."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Text shown to users in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.open_the_album_before_driving]
 text = "Open the album before driving it."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Text shown to users in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.save_clear_unfinished_credentials_in]
 text = "Save or clear unfinished credentials in Destinations before taking a screen capture."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Text shown to users in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.still_saving_window_state_your]
 text = "Still saving window state. Your draft is open. Try closing the window again."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Text shown to users in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.the_interface_connection_is_unavailable]
 text = "The interface connection is unavailable."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Command feedback for users and agents in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.the_interface_is_closing]
 text = "The interface is closing."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Command feedback for users and agents in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.unexpected_reply_pausing_restoring_hotkeys]
 text = "Unexpected reply while pausing or restoring hotkeys."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Command feedback for users and agents in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.upload_didnt_start_topic]
 text = "Upload didn't start"
-context = "User text from src/ui/UiApplicationController.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in opening and controlling put.gd windows. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.ui_application_controller.upload_files_is_already_open]
 text = "Upload files is already open."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Text shown to users in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.window_does_not_support_that]
 text = "This window does not support that command version."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Command feedback for users and agents in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.window_does_not_support_that_2]
 text = "This window does not support that command."
@@ -1286,143 +1286,143 @@ context = "User text from src/ui/UiApplicationController.cpp."
 
 [ui.ui_session.put_gd_isnt_connected_reopen]
 text = "put.gd isn't connected. Reopen Settings from the running app."
-context = "User text from src/ui/UiSession.cpp."
+context = "Command feedback for users and agents in opening and controlling put.gd windows."
 
 [ui.view_state.a_request_is_still_being]
 text = "A request is still being processed. Wait for it to finish before closing this window."
-context = "User text from src/ui/ViewState.cpp."
+context = "Text shown to users in restoring window layout."
 
 [ui.view_state.window_has_unsupported_settings_unsaved]
 text = "This window has unsupported settings or unsaved credential fields. Keep it open and fix or clear them before closing."
-context = "User text from src/ui/ViewState.cpp."
+context = "Command feedback for users and agents in restoring window layout."
 
 [ui.view_state.window_state_is_over_the]
 text = "Window state is over the 8 MB limit. Keep this window open and reduce what it holds before closing."
-context = "User text from src/ui/ViewState.cpp."
+context = "Text shown to users in restoring window layout."
 
 [ui.view_state.your_draft_contains_unsupported_destination]
 text = "Your draft contains unsupported destination settings. Keep this window open and fix them before closing."
-context = "User text from src/ui/ViewState.cpp."
+context = "Text shown to users in restoring window layout."
 
 [ui.main_window.scrolling_unavailable]
 text = "Scrolling capture is unavailable: %{reason}"
 params = {reason = "code"}
-context = "User text from src/ui/MainWindow.cpp: a capture action's unavailable reason; reason is the adapter's reason code (region_unavailable)."
+context = "Text shown to users in the main window. A capture action's unavailable reason; reason is the adapter's reason code (region_unavailable). reason is the explanation of the failure."
 
 [ui.main_window.copy_text_unavailable]
 text = "Copy text is unavailable."
-context = "User text from src/ui/MainWindow.cpp: Copy text can't run here and the desktop gave no reason."
+context = "Text shown to users in the main window. Copy text can't run here and the desktop gave no reason."
 
 [ui.main_window.copy_text_unavailable_with]
 text = "Copy text is unavailable: %{reason}"
 params = {reason = "string"}
-context = "User text from src/ui/MainWindow.cpp: Copy text can't run here; reason is the desktop's own message."
+context = "Text shown to users in the main window. Copy text can't run here; reason is the desktop's own message. reason is the explanation of the failure."
 
 [ui.main_window.action_unavailable]
 text = "%{action} is unavailable on this desktop."
 params = {action = "string"}
-context = "User text from src/ui/MainWindow.cpp: a capture action can't run on this desktop; action is its name (Region capture)."
+context = "Text shown to users in the main window. A capture action can't run on this desktop; action is its name (Region capture)."
 
 [ui.main_window.action_unavailable_with]
 text = "%{action} is unavailable on this desktop: %{reason}"
 params = {action = "string", reason = "string"}
-context = "User text from src/ui/MainWindow.cpp: a capture action can't run on this desktop; action is its name, reason is the desktop's own message."
+context = "Text shown to users in the main window. A capture action can't run on this desktop; action is its name, reason is the desktop's own message. reason is the explanation of the failure."
 
 [ui.main_window.help_item]
 text = "%{action}: %{explanation}"
 params = {action = "string", explanation = "string"}
-context = "User text from src/ui/MainWindow.cpp: one action in How capture actions work: its name, then what it does."
+context = "Short label in the main window. One action in How capture actions work: its name, then what it does."
 
 [ui.main_window.help_item_copy_image]
 text = "%{action} (in Copy text's menu): Copy a selected region's image to the clipboard only. Not added to History. The sensitive text check doesn't run."
 params = {action = "string"}
-context = "User text from src/ui/MainWindow.cpp: Copy image from region in How capture actions work, on one line; action is its name."
+context = "Text shown to users in the main window. Copy image from region in How capture actions work, on one line; action is its name."
 
 [ui.main_window.help_item_upload_files]
 text = "%{action} (in Upload clipboard's menu): %{explanation}"
 params = {action = "string", explanation = "string"}
-context = "User text from src/ui/MainWindow.cpp: Upload files in How capture actions work; action is its name, explanation what it does."
+context = "Text shown to users in the main window. Upload files in How capture actions work; action is its name, explanation what it does."
 
 [ui.main_window.version_name]
 text = "put.gd version %{version}"
 params = {version = "code"}
-context = "User text from src/ui/MainWindow.cpp: the version link's accessible name and tooltip."
+context = "Short label in the main window. The version link's accessible name and tooltip."
 
 [ui.main_window.version_page]
 text = "Open the v%{version} release on GitHub"
 params = {version = "code"}
-context = "User text from src/ui/MainWindow.cpp: what the version link does."
+context = "Tooltip in the main window. What the version link does."
 
 [ui.main_window.update_tooltip]
 text = "Open Settings → General → Updates to view put.gd %{version}"
 params = {version = "code"}
-context = "User text from src/ui/MainWindow.cpp: Update available link tooltip; version is the newer release."
+context = "Tooltip in the main window. Update available link tooltip; version is the newer release."
 
 [ui.main_window.delay_wait_hotkeys]
 text = "Wait %{seconds} seconds before captures (hotkeys wait too)"
 params = {seconds = "int"}
-context = "User text from src/ui/MainWindow.cpp: capture delay tooltip; seconds is 3, 5 or 10 (Settings::captureDelayChoices), never 1."
+context = "Text shown to users in the main window. Capture delay tooltip; seconds is 3, 5 or 10 (Settings::captureDelayChoices), never 1. seconds is the time in seconds."
 
 [ui.main_window.delay_wait_not_hotkeys]
 text = "Wait %{seconds} seconds before captures (hotkeys capture immediately)"
 params = {seconds = "int"}
-context = "User text from src/ui/MainWindow.cpp: capture delay tooltip; seconds is 3, 5 or 10 (Settings::captureDelayChoices), never 1."
+context = "Text shown to users in the main window. Capture delay tooltip; seconds is 3, 5 or 10 (Settings::captureDelayChoices), never 1. seconds is the time in seconds."
 
 [ui.main_window.delay_description]
 text = "%{tooltip}. Scrolling capture and recording never wait."
 params = {tooltip = "string"}
-context = "User text from src/ui/MainWindow.cpp: capture delay accessible description; tooltip is the delay tooltip, a sentence without its period."
+context = "Tooltip in the main window. Capture delay accessible description; tooltip is the delay tooltip, a sentence without its period."
 
 [ui.main_window.unfinished_album]
 one = "Unfinished album: 1 item, not shared yet. Select to continue it."
 other = "Unfinished album: %{count} items, not shared yet. Select to continue it."
 count = "count"
 params = {count = "int"}
-context = "User text from src/ui/MainWindow.cpp: Make an album's tooltip while an album is unfinished."
+context = "Text shown to users in the main window. Make an album's tooltip while an album is unfinished. count is the number of items."
 
 [ui.main_window.edit_unavailable]
 text = "Region capture unavailable: %{reasons} Existing images can still be edited."
 params = {reasons = "string"}
-context = "User text from src/ui/MainWindow.cpp: Region capture and edit can't capture; reasons are whole sentences."
+context = "Text shown to users in the main window. Region capture and edit can't capture; reasons are whole sentences."
 
 [ui.main_window.text_unavailable]
 text = "Unavailable: %{reasons} Copy image from region still works from this button's menu."
 params = {reasons = "string"}
-context = "User text from src/ui/MainWindow.cpp: Copy text can't run but Copy image can; reasons are whole sentences."
+context = "Text shown to users in the main window. Copy text can't run but Copy image can; reasons are whole sentences."
 
 [ui.main_window.clipboard_unavailable]
 text = "Unavailable: %{reasons} Upload files… in this button's menu goes where the file manager's Upload with put.gd goes."
 params = {reasons = "string"}
-context = "User text from src/ui/MainWindow.cpp: Upload clipboard can't run; reasons are whole sentences."
+context = "Text shown to users in the main window. Upload clipboard can't run; reasons are whole sentences."
 
 [ui.main_window.unavailable_reasons]
 text = "Unavailable: %{reasons}"
 params = {reasons = "string"}
-context = "User text from src/ui/MainWindow.cpp: an action can't run; reasons are whole sentences."
+context = "Text shown to users in the main window. An action can't run; reasons are whole sentences."
 
 [ui.main_window.output_line]
 text = "Output: %{output}"
 params = {output = "string"}
-context = "User text from src/ui/MainWindow.cpp: an action button's description line saying where its results go."
+context = "Short label in the main window. An action button's description line saying where its results go."
 
 [ui.main_window.choose_output_for]
 text = "Choose an output for %{actions}."
 params = {actions = "string"}
-context = "User text from src/ui/MainWindow.cpp: actions are action names joined with \", \"."
+context = "Instructions in the main window. Actions are action names joined with \", \"."
 
 [ui.main_window.output_warning_description]
 text = "%{warning} Opens Settings → Save & share."
 params = {warning = "string"}
-context = "User text from src/ui/MainWindow.cpp: the no-output warning's accessible description; warning is the shown warning."
+context = "Screen reader description in the main window. The no-output warning's accessible description; warning is the shown warning."
 
 [ui.main_window.chooser_failed]
 text = "Couldn't open the file chooser."
-context = "User text from src/ui/MainWindow.cpp: the file chooser failed with no reason."
+context = "Status or error for users in the main window. The file chooser failed with no reason."
 
 [ui.main_window.chooser_failed_with]
 text = "Couldn't open the file chooser: %{reason}."
 params = {reason = "string"}
-context = "User text from src/ui/MainWindow.cpp: the file chooser failed; reason is FileDialog::Result::clause, a lower-case clause."
+context = "Status or error for users in the main window. The file chooser failed; reason is FileDialog::Result::clause, a lower-case clause. reason is the explanation of the failure."
 
 [ui.file_dialog.local_only_many_clause]
 text = "a chosen location is not a local file"
@@ -1438,7 +1438,7 @@ context = "Lower-case clause from src/ui/FileDialog.cpp for \"Couldn't open the 
 
 [ui.main_window.copy_image_from_region_still]
 text = "Copy image from region still works from this button's menu."
-context = "User text from src/ui/MainWindow.cpp: a line in Copy text's tooltip when Copy text can't run but Copy image can."
+context = "Text shown to users in the main window. A line in Copy text's tooltip when Copy text can't run but Copy image can."
 
 [ui.page_composer.list.more]
 text = "%{items} and %{count} more"
@@ -1787,99 +1787,99 @@ context = "User text from src/ui/PageComposer.cpp (the album window): names is a
 [ui.region_selection.size]
 text = "%{width} × %{height} %{unit}"
 params = {width = "int", height = "int", unit = "string"}
-context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): the selection's size; unit is px or logical px."
+context = "Region dimensions in the screen reader description. The unit distinguishes physical pixels from logical pixels."
 
 [ui.region_selection.entire_display]
 text = "Entire display · %{size}"
 params = {size = "string"}
-context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): nothing selected yet; size is the display's size."
+context = "Region selector — nothing selected yet; size is the display's size."
 
 [ui.region_selection.on_display]
 text = "%{display} · %{context}"
 params = {display = "string", context = "string"}
-context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): with several displays, which one the size is on."
+context = "Region selector — with several displays, which one the size is on."
 
 [ui.region_selection.first_line]
 text = "%{context} · %{accept} · Esc to cancel"
 params = {context = "string", accept = "string"}
-context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): the hint's first line: the size, how to accept, how to cancel."
+context = "Region selector — the hint's first line: the size, how to accept, how to cancel."
 
 [ui.region_selection.help]
 text = "Arrows move · Shift+arrows resize"
-context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): the hint's keyboard line while dragging, one display."
+context = "Region selector — the hint's keyboard line while dragging, one display."
 
 [ui.region_selection.help_drag]
 text = "Drag to select · Arrows move · Shift+arrows resize"
-context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): the hint's keyboard line, one display."
+context = "Region selector — the hint's keyboard line, one display."
 
 [ui.region_selection.help_tab]
 text = "Arrows move · Shift+arrows resize · Tab next display"
-context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): the hint's keyboard line while dragging, several displays."
+context = "Region selector — the hint's keyboard line while dragging, several displays."
 
 [ui.region_selection.help_drag_tab]
 text = "Drag to select · Arrows move · Shift+arrows resize · Tab next display"
-context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): the hint's keyboard line, several displays."
+context = "Region selector — the hint's keyboard line, several displays."
 
 [ui.region_selection.recording_next]
 text = "Start recording comes next"
-context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): the hint's last line when choosing a recording area."
+context = "Region selector — the hint's last line when choosing a recording area."
 
 [ui.region_selection.no_region]
 text = "No region selected. %{instructions}"
 params = {instructions = "string"}
-context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): accessible description with nothing selected; instructions is the hint."
+context = "Region selector — screen reader description before selection. instructions contains the keyboard hint."
 
 [ui.region_selection.region]
 text = "Region %{width} × %{height} at %{x}, %{y}. %{instructions}"
 params = {width = "string", height = "string", x = "string", y = "string", instructions = "string"}
-context = "User text from src/ui/RegionSelection.h (the region picker's hint, C++ twin of the GNOME extension's): accessible description of the selection, in logical pixels; instructions is the hint."
+context = "Region selector — screen reader description of the selection. Dimensions and coordinates use logical pixels. instructions contains the keyboard hint."
 
 [ui.sensitive_prompt.already_covered]
 text = "put.gd already covered %{covered}."
 params = {covered = "string"}
-context = "User text from src/ui/SensitivePrompt.cpp: covered names the kinds of sensitive text put.gd covered."
+context = "Text shown to users in the sensitive text warning. Covered names the kinds of sensitive text put.gd covered."
 
 [ui.sensitive_prompt.album_not_shared]
 text = "This album hasn't been shared yet."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.not_uploaded]
 text = "It hasn't been uploaded."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.nothing_uploaded]
 text = "Nothing has been uploaded yet."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Status or error for users in the sensitive text warning."
 
 [ui.sensitive_prompt.file_redact]
 text = "%{file} · Redact and upload or Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."
 params = {file = "string"}
-context = "User text from src/ui/SensitivePrompt.cpp: the file being checked, from a file-manager selection; file is its name, cut in the middle to fit."
+context = "Text shown to users in the sensitive text warning. The file being checked, from a file-manager selection; file is its name, cut in the middle to fit."
 
 [ui.sensitive_prompt.file_upload]
 text = "%{file} · Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."
 params = {file = "string"}
-context = "User text from src/ui/SensitivePrompt.cpp: the file being checked, from a file-manager selection; file is its name, cut in the middle to fit."
+context = "Text shown to users in the sensitive text warning. The file being checked, from a file-manager selection; file is its name, cut in the middle to fit."
 
 [ui.too_large_prompt.summary]
 text = "This capture is %{width} × %{height} px (%{megapixels} megapixels), over the editor's %{limit}-megapixel limit."
 params = {width = "string", height = "string", megapixels = "string", limit = "string"}
-context = "User text from src/ui/TooLargePrompt.cpp: numbers are formatted in English (1,920)."
+context = "Text shown to users in the image size warning. Numbers are formatted in English (1,920). width is the width in pixels. height is the height in pixels."
 
 [ui.too_large_prompt.summary_unchecked]
 text = "This capture is %{width} × %{height} px (%{megapixels} megapixels), over the editor's %{limit}-megapixel limit. put.gd can't check an image this large for sensitive text."
 params = {width = "string", height = "string", megapixels = "string", limit = "string"}
-context = "User text from src/ui/TooLargePrompt.cpp: numbers are formatted in English (1,920); the capture would upload unchecked."
+context = "Text shown to users in the image size warning. Numbers are formatted in English (1,920); the capture would upload unchecked. width is the width in pixels. height is the height in pixels."
 
 [ui.too_large_prompt.save_failed]
 text = "Couldn't save the copy: %{error}"
 params = {error = "string"}
-context = "User text from src/ui/TooLargePrompt.cpp: error is the save's own message."
+context = "Status or error for users in the image size warning. Error is the save's own message."
 
 [ui.too_large_prompt.saved]
 text = "Saved %{name}"
 params = {name = "string"}
-context = "User text from src/ui/TooLargePrompt.cpp: name is the saved file's name."
+context = "Short label in the image size warning. Name is the saved file's name."
 
 [ui.qr_code_window.title]
 text = "QR code: %{name}"

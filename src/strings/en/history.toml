@@ -129,19 +129,19 @@ context = "Last sentence when other uploads go to another destination."
 
 [history.activity_strip.in_progress]
 text = "In progress"
-context = "User text from src/ui/ActivityStrip.cpp."
+context = "Screen reader description in the activity strip in History."
 
 [history.other_uploads.go_to]
 text = "Go to"
-context = "User text from src/ui/OtherUploadsCard.cpp."
+context = "Short label in the Other uploads card."
 
 [history.other_uploads.picker_name]
 text = "Other uploads go to"
-context = "User text from src/ui/OtherUploadsCard.cpp."
+context = "Accessible name for a control in the Other uploads card."
 
 [history.other_uploads.title]
 text = "Other uploads"
-context = "User text from src/ui/OtherUploadsCard.cpp."
+context = "Short label in the Other uploads card."
 
 # History's rows (src/ui/HistoryModel.cpp). A row's detail line and status are facts (chips) the window shows
 # separated by " · "; each entry here is one whole fact.
@@ -872,154 +872,154 @@ context = "The row's status said as the first sentence of the inspector's note; 
 
 [history.window.a_newer_upload_replaced_file]
 text = "A newer upload replaced this file, so this link may show the newer version. Deleting still targets the original upload."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the selected item in History."
 
 [history.window.a_qr_code_needs_the]
 text = "A QR code needs the item and its link"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in QR codes in History."
 
 [history.window.active_filters]
 text = "Active filters"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.active_upload_progress]
 text = "Active upload progress"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.add_a_filter]
 text = "Add a filter"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in History."
 
 [history.window.add_a_history_filter]
 text = "Add a history filter"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.advanced_file_details]
 text = "Advanced file details"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.advanced_original_receipt_details]
 text = "Advanced original receipt details"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.all_filters]
 text = "All filters…"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Menu item in the History toolbar, filters and item list."
 
 [history.window.all_items]
 text = "All items"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.already_missing]
 text = "Already missing"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History."
 
 [history.window.an_earlier_attempt_may_have]
 text = "An earlier attempt may have left a second copy that put.gd can't find or delete."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History item details."
 
 [history.window.any]
 text = "Any"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.any_date]
 text = "Any date"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.any_destination]
 text = "Any destination"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Choice in the History toolbar, filters and item list."
 
 [history.window.any_type_e_g_image]
 text = "Any type, e.g. image/png"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Empty field hint in the History toolbar, filters and item list."
 
 [history.window.available]
 text = "Available"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.back_to_gallery]
 text = "Back to gallery"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.back_to_gallery_esc]
 text = "Back to gallery (Esc)"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the History toolbar, filters and item list."
 
 [history.window.back_to_list]
 text = "Back to list"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.back_to_list_esc]
 text = "Back to list (Esc)"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the History toolbar, filters and item list."
 
 [history.window.cancel_active_capture_upload]
 text = "Cancel active capture or upload"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.cancel_all_size]
 text = "Cancel all (%{size})…"
 params = {size = "int"}
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in upload activity in History."
 
 [history.window.cancel_all_uploads_topic]
 text = "Cancel all uploads"
-context = "User text from src/ui/HistoryWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in the selection bar in History. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.window.cancel_count_active_uploads_stops]
 text = "Cancel %{count} active uploads?\nStops uploads that were running when this dialog opened. Newer uploads keep running."
 params = {count = "int"}
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the selection bar in History. count is the number of items."
 
 [history.window.cancel_count_uploads]
 text = "Cancel %{count} uploads"
 params = {count = "int"}
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the selection bar in History. count is the number of items."
 
 [history.window.cancel_deletion]
 text = "Cancel deletion"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in the History toolbar, filters and item list."
 
 [history.window.cancel_upload]
 text = "Cancel this upload"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in History."
 
 [history.window.cancellation_requested]
 text = "Cancellation requested."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the History toolbar, filters and item list."
 
 [history.window.cancelled]
 text = "Cancelled"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.capture]
 text = "Capture"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the selected item in History."
 
 [history.window.capture_a_region_upload_your]
 text = "Capture a region or upload your clipboard to get started. Captures and uploads appear here."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the History toolbar, filters and item list."
 
 [history.window.choose_what_happens]
 text = "Choose what happens"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in the History toolbar, filters and item list."
 
 [history.window.choose_where_other_uploads_go]
 text = "Choose where other uploads go in Destinations"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the History toolbar, filters and item list."
 
 [history.window.clear_active_filters_search_category]
 text = "Clear active filters. Search and category stay selected."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the History toolbar, filters and item list."
 
 [history.window.clear_filters]
 text = "Clear filters"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.clear_history_records]
 text = "Clear history records…"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Menu item in the History toolbar, filters and item list."
 
 [history.window.clear_history_records_2]
 text = "Clear history records"
@@ -1027,35 +1027,35 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.clear_history_records_topic]
 text = "Clear history records"
-context = "User text from src/ui/HistoryWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in the History toolbar, filters and item list. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.window.clear_history_temporary_files]
 text = "Clear history or temporary files"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the History toolbar, filters and item list."
 
 [history.window.clear_local_history_records_uploaded]
 text = "Clear local history records?\nUploaded files and saved local copies stay. Items with an unfinished deletion or share link change stay in History."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the History toolbar, filters and item list."
 
 [history.window.clear_search]
 text = "Clear search"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.clear_search_filters]
 text = "Clear search and filters"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in the History toolbar, filters and item list."
 
 [history.window.clear_selection]
 text = "Clear selection"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.clear_selection_esc]
 text = "Clear selection (Esc)"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the History toolbar, filters and item list."
 
 [history.window.clear_temporary_files]
 text = "Clear temporary files…"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Menu item in the History toolbar, filters and item list."
 
 [history.window.clear_temporary_files_2]
 text = "Clear temporary files"
@@ -1063,59 +1063,59 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.clear_temporary_files_topic]
 text = "Clear temporary files"
-context = "User text from src/ui/HistoryWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in the History toolbar, filters and item list. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.window.close_details]
 text = "Close details"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.close_details_esc]
 text = "Close details (Esc)"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the History toolbar, filters and item list."
 
 [history.window.close_preview]
 text = "Close preview"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.conflict]
 text = "Conflict"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.content_type]
 text = "Content type"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.copy_as_markdown]
 text = "Copy as Markdown"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.copy_available_links_from_selection]
 text = "Copy available links from selection, one per line"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the History toolbar, filters and item list."
 
 [history.window.copy_details]
 text = "Copy details"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Menu item in History."
 
 [history.window.copy_image]
 text = "Copy image"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in the History toolbar, filters and item list."
 
 [history.window.copy_links_as_markdown]
 text = "Copy links as Markdown"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Menu item in the History item menu."
 
 [history.window.copy_path]
 text = "Copy path"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.copy_text]
 text = "Copy text"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.copy_text_from_image]
 text = "Copy text from image"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.copy_text_from_image_2]
 text = "Copy text from this image"
@@ -1123,79 +1123,79 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.copy_text_needs_the_local]
 text = "Copy text needs the local copy. Turn on Keep a local copy in Settings → Save & share for future captures."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in Copy text in History."
 
 [history.window.copy_text_only_works_on]
 text = "Copy text only works on PNG and JPEG images"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in Copy text in History."
 
 [history.window.copy_the_local_original_image]
 text = "Copy the local original image"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the selected item in History."
 
 [history.window.couldnt_copy_the_text]
 text = "Couldn't copy the text"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in Copy text in History."
 
 [history.window.couldnt_finish_saving_the_original]
 text = "Couldn't finish saving the original file."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in saving a copy from History."
 
 [history.window.couldnt_load_history]
 text = "Couldn't load history"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in the History toolbar, filters and item list."
 
 [history.window.couldnt_open_the_browser_copy]
 text = "Couldn't open the browser. Copy the link instead."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in History item actions."
 
 [history.window.couldnt_open_the_original_selected]
 text = "Couldn't open the original or selected destination file."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in saving a copy from History."
 
 [history.window.couldnt_open_the_saved_copys]
 text = "Couldn't open the saved copy's folder. Select Copy path to open it manually."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in saving a copy from History."
 
 [history.window.couldnt_read_the_history_database]
 text = "Couldn't read the history database on this computer."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in the History toolbar, filters and item list."
 
 [history.window.couldnt_read_the_saved_original]
 text = "Couldn't read the saved original file."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in saving a copy from History."
 
 [history.window.couldnt_write_the_selected_destination]
 text = "Couldn't write the selected destination file."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in saving a copy from History."
 
 [history.window.counting_items]
 text = "Counting items"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in History page navigation."
 
 [history.window.covered_copy]
 text = "Covered copy"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.create_share_link]
 text = "Create share link"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in the History toolbar, filters and item list."
 
 [history.window.not_created_upload_failed]
 text = "Not created (upload failed)"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History item details."
 
 [history.window.creating_share_link]
 text = "Creating share link"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.credentials_unlocked_select_copy_as]
 text = "Credentials unlocked. Select Copy as Markdown again."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the History toolbar, filters and item list."
 
 [history.window.credentials_unlocked_select_refresh_copy]
 text = "Credentials unlocked. Select Refresh and copy link."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the History toolbar, filters and item list."
 
 [history.window.deleted_from_destination]
 text = "Deleted from destination"
@@ -1203,7 +1203,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.deletes_cached_previews_temporary_upload]
 text = "Deletes detailed previews and temporary upload files. Thumbnails stay with History. Failed uploads that still need them can't be retried."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the History toolbar, filters and item list."
 
 [history.window.deleting_from_destination]
 text = "Deleting from destination"
@@ -1211,84 +1211,84 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.deletion_not_requested]
 text = "Deletion not requested"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 
 [history.window.destinations]
 text = "Destinations"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the selection bar in History."
 
 [history.window.details]
 text = "Details"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.details_open_when_you_select]
 text = "Details open when you select an item"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the History toolbar, filters and item list."
 
 [history.window.details_stay_closed]
 text = "Details stay closed"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.device]
 text = "This device"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.dismiss]
 text = "Dismiss"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the History toolbar, filters and item list."
 
 [history.window.dismiss_error]
 text = "Dismiss this error"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.dismiss_saved_copy]
 text = "Dismiss saved copy"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.edit]
 text = "Edit…"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in the History toolbar, filters and item list."
 
 [history.window.edit_as_new_album]
 text = "Edit as new album"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.edit_image]
 text = "Edit image…"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Action or status in History."
 
 [history.window.edit_the_saved_copy_earlier]
 text = "Edit the saved copy. Earlier marks are already flattened."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in History."
 
 [history.window.editing_needs_a_saved_local]
 text = "Editing needs a saved local PNG or JPEG copy."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Input validation or command response in editing a file from History."
 
 [history.window.encrypted_put_gd_album]
 text = "Encrypted put.gd album"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.every_filter_shown]
 text = "Every filter shown"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.exact_remote_state]
 text = "Exact remote state"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.expand_preview]
 text = "Expand preview"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.expand_preview_enter_space]
 text = "Expand preview (Enter or Space)"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the History toolbar, filters and item list."
 
 [history.window.expired_refreshes_on_copy]
 text = "Expired (refreshes on copy)"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.failed_2]
 text = "Failed"
@@ -1296,27 +1296,27 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.failed_uploads]
 text = "Failed uploads"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in the History toolbar, filters and item list."
 
 [history.window.file_details_appear_after_acquisition]
 text = "File details appear after acquisition."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the selected item in History."
 
 [history.window.file_size_pixel_dimensions_destination]
 text = "File size, pixel dimensions, destination and outcomes"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.file_type]
 text = "File type"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.files]
 text = "Files"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the selection bar in History."
 
 [history.window.filter]
 text = "Filter"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.filter_3]
 text = "+ Filter"
@@ -1324,39 +1324,39 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.filter_history]
 text = "Filter history"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.filter_menu]
 text = "Filter menu"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.filtering_history]
 text = "Filtering history…"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Label in the History toolbar, filters and item list."
 
 [history.window.forget_key]
 text = "Forget key…"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Action or status in History."
 
 [history.window.from]
 text = "From"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History filters."
 
 [history.window.from_date]
 text = "From date"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.delete_from_destination]
 text = "Delete from destination…"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Action or status in History."
 
 [history.window.gallery_view]
 text = "Gallery view"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.not_given_out_plain_http]
 text = "Not given out (plain http)"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History item details."
 
 [history.window.hidden_old_version_still_stored]
 text = "Hidden (old version still stored)"
@@ -1364,81 +1364,81 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.hidden_old_version_stored]
 text = "Hidden (old version stored)"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.hide_details]
 text = "Hide details"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.history_cleared]
 text = "History cleared."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the History toolbar, filters and item list."
 
 [history.window.history_items_upload_activity]
 text = "History items and upload activity"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.history_topic]
 text = "History"
-context = "User text from src/ui/HistoryWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Window title in the History toolbar, filters and item list. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.window.history_status]
 text = "History status"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.history_unavailable]
 text = "History unavailable"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the History toolbar, filters and item list."
 
 [history.window.history_view]
 text = "History view"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.images]
 text = "Images"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.include_cancelled]
 text = "Include cancelled"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.inspect_link]
 text = "Inspect link"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in the History toolbar, filters and item list."
 
 [history.window.is_already_the_saved_local]
 text = "This is already the saved local file."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in saving a copy from History."
 
 [history.window.item_details_copied]
 text = "Item details copied."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the History item menu."
 
 [history.window.item_index_changed]
 text = "Item %{index} changed"
 params = {index = "int"}
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.item_index_has_no_copy]
 text = "Item %{index} has no copy left"
 params = {index = "int"}
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History."
 
 [history.window.items_in_album]
 text = "Items in this album"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.keep_uploading]
 text = "Keep uploading"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the selection bar in History."
 
 [history.window.link]
 text = "Link"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.link_copied_as_markdown]
 text = "Link copied as Markdown."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History item actions."
 
 [history.window.link_revoked]
 text = "Link revoked"
@@ -1446,135 +1446,135 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.list_view]
 text = "List view"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.local_capture]
 text = "Local capture"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.local_copy]
 text = "Local copy"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.local_copy_settings]
 text = "Local-copy settings"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in the History toolbar, filters and item list."
 
 [history.window.local_copy_state]
 text = "Local-copy state"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.local_file_unavailable]
 text = "Local file unavailable"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History item details."
 
 [history.window.local_only]
 text = "Local only"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.local_original_unavailable]
 text = "Local original unavailable"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History item details."
 
 [history.window.local_save_failed]
 text = "Local save failed"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History item details."
 
 [history.window.local_save_retry_requested]
 text = "Local save retry requested"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item actions."
 
 [history.window.locked_to_failed_failed_uploads]
 text = "Locked to Failed while Failed uploads is selected"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the History toolbar, filters and item list."
 
 [history.window.make_an_album]
 text = "Make an album"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.making_a_preview]
 text = "Making a preview…"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Action or status in History item details."
 
 [history.window.manage]
 text = "Manage"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.manage_history]
 text = "Manage history"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.more_file_actions]
 text = "More file actions"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.more_selection_actions]
 text = "More selection actions"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.n1_more]
 text = "+1 more"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History filters."
 
 [history.window.needs_a_local_copy_turn]
 text = "Needs a local copy. Turn on Keep a local copy in Settings → Save & share for future captures."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the selected item in History."
 
 [history.window.needs_a_saved_local_copy]
 text = "Needs a saved local copy"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the selected item in History."
 
 [history.window.needs_a_saved_local_image]
 text = "Needs a saved local image"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the selected item in History."
 
 [history.window.needs_attention]
 text = "Needs attention"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the History toolbar, filters and item list."
 
 [history.window.next]
 text = "Next"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in the History toolbar, filters and item list."
 
 [history.window.next_page_alt_right]
 text = "Next page (Alt+Right)"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the History toolbar, filters and item list."
 
 [history.window.no_items_yet]
 text = "No items yet"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in the History toolbar, filters and item list."
 
 [history.window.no_local_copy_requested]
 text = "No local copy requested"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in History item details."
 
 [history.window.no_preview_file_type]
 text = "No preview for this file type"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in History item details."
 
 [history.window.no_share_link_available]
 text = "No share link available"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Empty field hint in the History toolbar, filters and item list."
 
 [history.window.no_share_link_requested]
 text = "No share link requested"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in History item details."
 
 [history.window.no_stored_files]
 text = "No stored files"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in the selection bar in History."
 
 [history.window.no_text_found]
 text = "No text found"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in Copy text in History."
 
 [history.window.no_upload_requested]
 text = "No upload requested"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in History item details."
 
 [history.window.nothing_to_drag_item_has]
 text = "Nothing to drag. This item has no local copy or live link."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in History."
 
 [history.window.nothing_was_copied]
 text = "Nothing was copied to the clipboard."
@@ -1591,67 +1591,67 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.old_version_stored]
 text = "Old version stored"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.only_png_jpeg_images_can]
 text = "Only PNG and JPEG images can be edited"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the selected item in History."
 
 [history.window.open]
 text = "Open"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in the History toolbar, filters and item list."
 
 [history.window.open_destination_settings]
 text = "Open destination settings"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in the History toolbar, filters and item list."
 
 [history.window.open_error_log]
 text = "Open error log"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.open_in_browser]
 text = "Open in browser"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.open_selected_item_details_enter]
 text = "Open selected item details (Enter)"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Screen reader description in History."
 
 [history.window.open_settings_save_share_to]
 text = "Open Settings → Save & share to turn on Keep a local copy"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the History toolbar, filters and item list."
 
 [history.window.opens_a_copy_of_album]
 text = "Opens a copy of this album to change and share as a new link. The shared album stays as it is."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History."
 
 [history.window.opens_album_as_an_unfinished]
 text = "Opens this album as an unfinished album to change and share. Nothing is shared until you select Share."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History."
 
 [history.window.original_destination]
 text = "Original destination"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.original_image_copied]
 text = "Original image copied."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in saving a copy from History."
 
 [history.window.other_files]
 text = "Other files"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.other_recorded_state]
 text = "Other recorded state"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Choice in the History toolbar, filters and item list."
 
 [history.window.over_the_album_limit]
 text = "Over the album limit"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.partial_copies]
 text = "Partial copies"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.press_enter_details_menu_actions_2]
 text = "Press Enter for details or Menu for actions."
@@ -1659,59 +1659,59 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.press_enter_space_to_expand]
 text = "Press Enter or Space to expand preview"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Screen reader description in the History toolbar, filters and item list."
 
 [history.window.previews_are_turned_off]
 text = "Previews are turned off"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.previous]
 text = "Previous"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in the History toolbar, filters and item list."
 
 [history.window.previous_link_unavailable]
 text = "Previous link — unavailable"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Label in the History toolbar, filters and item list."
 
 [history.window.previous_page_alt_left]
 text = "Previous page (Alt+Left)"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the History toolbar, filters and item list."
 
 [history.window.qr_code]
 text = "QR code"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in the History toolbar, filters and item list."
 
 [history.window.reading_text]
 text = "Reading text…"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Action or status in Copy text in History."
 
 [history.window.not_recorded]
 text = "Not recorded"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.recordings]
 text = "Recordings"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.refresh_copy_as_markdown]
 text = "Refresh and copy as Markdown"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the History toolbar, filters and item list."
 
 [history.window.refresh_copy_link]
 text = "Refresh and copy link"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the selected item in History."
 
 [history.window.remote_deletion_not_requested]
 text = "Remote deletion not requested"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.remote_deletion_state]
 text = "Remote-deletion state"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.remote_file]
 text = "Remote file"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.remote_file_changed]
 text = "Remote file changed"
@@ -1719,7 +1719,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.remote_file_state]
 text = "Remote file state"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.remote_status_unknown]
 text = "Remote status unknown"
@@ -1727,11 +1727,11 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.remove_from_history_only]
 text = "Remove from History only…"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Action or status in History."
 
 [history.window.remove_only_the_history_record]
 text = "Remove only the History record. Its destination was removed, so the remote file stays."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the selected item in History."
 
 [history.window.replaced_by_newer_upload]
 text = "Replaced by newer upload"
@@ -1739,11 +1739,11 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.not_requested]
 text = "Not requested"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.revoke_link]
 text = "Revoke link…"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in the History toolbar, filters and item list."
 
 [history.window.safe_delete_unavailable]
 text = "Safe delete unavailable"
@@ -1751,83 +1751,83 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.save_a_copy]
 text = "Save a copy…"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in the History toolbar, filters and item list."
 
 [history.window.save_a_copy_of_the]
 text = "Save a copy of the local original"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in History."
 
 [history.window.save_a_redacted_diagnostics_package]
 text = "Save a redacted diagnostics package (.zip) for this upload"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the History toolbar, filters and item list."
 
 [history.window.save_as_is_already_open]
 text = "Save as is already open."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in saving a copy from History."
 
 [history.window.save_as_needs_a_selected]
 text = "Save as needs a selected file with a retained local original."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in saving a copy from History."
 
 [history.window.save_diagnostics]
 text = "Save diagnostics…"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in the History toolbar, filters and item list."
 
 [history.window.save_diagnostics_upload]
 text = "Save diagnostics for this upload"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History."
 
 [history.window.save_failed]
 text = "Save failed"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the History toolbar, filters and item list."
 
 [history.window.save_original_file_as_topic]
 text = "Save original file as"
-context = "User text from src/ui/HistoryWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in saving a copy from History. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.window.saved]
 text = "Saved"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.saved_copy_path_copied]
 text = "Saved copy path copied."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History item details."
 
 [history.window.search_history]
 text = "Search history"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Empty field hint in the History toolbar, filters and item list."
 
 [history.window.search_history_by_file_name]
 text = "Search history by file name"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.second_copy]
 text = "Second copy"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.select_a_capture_to_preview]
 text = "Select a capture to preview"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Instructions in the History toolbar, filters and item list."
 
 [history.window.select_a_file_in_capture]
 text = "Select a file in this capture"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.selected_item_details_copied]
 text = "Selected item details copied."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History."
 
 [history.window.selected_items]
 text = "Selected items"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Label in the History toolbar, filters and item list."
 
 [history.window.selection_actions]
 text = "Selection actions"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.selection_count_total_size_destinations]
 text = "Selection count, total size, destinations and upload states"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.share_link_changed]
 text = "Share link changed"
@@ -1843,99 +1843,99 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.show_advanced_receipt_details]
 text = "Show advanced receipt details"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.show_all_active_uploads_in]
 text = "Show all active uploads in History"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Screen reader description in upload activity in History."
 
 [history.window.show_all_filters]
 text = "Show all filters"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in History filters."
 
 [history.window.show_all_items]
 text = "Show all items"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.show_details]
 text = "Show details"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.show_details_enter]
 text = "Show details (Enter)"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in History."
 
 [history.window.show_history_items]
 text = "Show history items"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.show_in_folder]
 text = "Show in folder"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in the History toolbar, filters and item list."
 
 [history.window.show_qr_code]
 text = "Show QR code"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.show_selected_item_details_enter]
 text = "Show selected item details (Enter)"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in the History toolbar, filters and item list."
 
 [history.window.show_the_link_as_a]
 text = "Show the link as a QR code"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in History."
 
 [history.window.shown_more]
 text = "+%{shown} more"
 params = {shown = "int"}
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.size]
 text = "Size"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.delete_count_from_destination]
 text = "Delete %{size} from destination…"
 params = {size = "int"}
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Action or status in the History item menu."
 
 [history.window.size_more_active]
 text = "%{size} more active"
 params = {size = "int"}
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in upload activity in History."
 
 [history.window.size_selected]
 text = "%{size} selected"
 params = {size = "int"}
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History item menu."
 
 [history.window.skipped]
 text = "Skipped"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.status_unknown]
 text = "Status unknown"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the History toolbar, filters and item list."
 
 [history.window.stored_at_the_destination]
 text = "Stored at the destination"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.stored_link_copied]
 text = "Stored link copied."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History item actions."
 
 [history.window.stored_share_link]
 text = "Stored share link"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Accessible name for a control in the History toolbar, filters and item list."
 
 [history.window.technical_filters]
 text = "Technical filters"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.temporary_files_cleared]
 text = "Temporary files cleared."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the History toolbar, filters and item list."
 
 [history.window.text_3]
 text = "Text"
@@ -1943,76 +1943,76 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.text_not_copied_clipboard_changed]
 text = "Text not copied because your clipboard changed"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in Copy text in History."
 
 [history.window.text_recognition_failed]
 text = "Text recognition failed"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in Copy text in History."
 
 [history.window.text_recognition_is_still_running]
 text = "Text recognition is still running"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in Copy text in History."
 
 [history.window.text_recognition_was_cancelled]
 text = "Text recognition was cancelled."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in Copy text in History."
 
 [history.window.that_file_not_on_page]
 text = "That file is not on the History page shown; search or page to it first."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in saving a copy from History."
 
 [history.window.that_upload_had_already_finished]
 text = "That upload had already finished."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History item actions."
 
 [history.window.the_link_was_not_copied]
 text = "The link was not copied."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History item actions."
 
 [history.window.the_stored_preview_couldnt_be]
 text = "The stored preview couldn't be read."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History item details."
 
 [history.window.through]
 text = "Through"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History filters."
 
 [history.window.through_date]
 text = "Through date"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.to_date]
 text = "To date"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.count_of_total]
 text = "%{total} of %{to_integer}"
 params = {total = "string", to_integer = "string"}
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History page navigation."
 
 [history.window.total_size]
 text = "Total size"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the selection bar in History."
 
 [history.window.type]
 text = "Type"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.unavailable_destination]
 text = "Unavailable destination"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Choice in the History toolbar, filters and item list."
 
 [history.window.unlock_saved_credentials]
 text = "Unlock saved credentials"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in the History toolbar, filters and item list."
 
 [history.window.unlocking_saved_credentials]
 text = "Unlocking saved credentials…"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Action or status in the History toolbar, filters and item list."
 
 [history.window.private_upload]
 text = "Private upload"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.upload_2]
 text = "Upload"
@@ -2020,19 +2020,19 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.upload_retry_requested]
 text = "Upload retry requested"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item actions."
 
 [history.window.upload_state]
 text = "Upload state"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.upload_states]
 text = "Upload states"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the selection bar in History."
 
 [history.window.upload_status_unknown]
 text = "Upload status unknown"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History item details."
 
 [history.window.uploading_2]
 text = "Uploading"
@@ -2040,15 +2040,15 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.view_image]
 text = "View image"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.wait_the_current_copy_to]
 text = "Wait for the current copy to finish."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in saving a copy from History."
 
 [history.window.wait_the_current_share_link]
 text = "Wait for the current share link request to finish."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History."
 
 [history.window.waiting_deletion]
 text = "Waiting for deletion"
@@ -2056,19 +2056,19 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.waiting_local_save]
 text = "Waiting for local save"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.waiting_put_gd_to_finish]
 text = "Waiting for put.gd to finish starting…"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History."
 
 [history.window.waiting_to_save]
 text = "Waiting to save"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.waiting_to_upload]
 text = "Waiting to upload"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.link_expired_on]
 text = "Link expired on %{when}"
@@ -3309,76 +3309,76 @@ context = "Selected albums may keep copies their deletion doesn't reach; count i
 [history.window.action_takes_no_key]
 text = "%{action} takes no %{key}"
 params = {action = "string", key = "string"}
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands. key is the key name."
 
 [history.window.add_to_unfinished_album]
 text = "Add to unfinished album"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in album sharing from History."
 
 [history.window.adds_to_your_unfinished_album]
 text = "Adds to your unfinished album. Discard it in its window to start a new album."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in album sharing from History."
 
 [history.window.album_cant_be_edited]
 text = "This album can't be edited."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History commands."
 
 [history.window.album_cant_be_edited_its]
 text = "This album can't be edited while it's being shared."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History commands."
 
 [history.window.album_was_shared_again_as]
 text = "This album was shared again as a new album."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.cancel]
 text = "Cancel"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.cancel_deletion_requests_not_sent]
 text = "Cancel deletion requests not yet sent"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in deletion in History."
 
 [history.window.cant_remove_file_from_history]
 text = "Can't remove this file from History yet because a deletion or link change started."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in deletion in History."
 
 [history.window.custom_uploader]
 text = "Custom uploader"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in deletion in History."
 
 [history.window.deletion_has_stopped_requests_already]
 text = "Deletion has stopped. Requests already sent can't be cancelled."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in deletion in History."
 
 [history.window.deletion_started_results_will_update]
 text = "Deletion started. Results will update as each file finishes."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in deletion in History."
 
 [history.window.deletion_updated_requests_already_sent]
 text = "Deletion updated. Requests already sent can't be undone."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in deletion in History."
 
 [history.window.entry_has_no_file]
 text = "This entry has no file."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in album sharing from History."
 
 [history.window.filters]
 text = "Filters"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History commands."
 
 [history.window.filters_size]
 text = "Filters · %{size}"
 params = {size = "int"}
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History commands."
 
 [history.window.forget_encrypted_links_key_put]
 text = "Forget this encrypted link's key?\nput.gd can't open the file or show its link again. Anyone who already has the full link can still open it until you delete the file at the destination."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in History."
 
 [history.window.forget_key_topic]
 text = "Forget key"
-context = "User text from src/ui/HistoryWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in History. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.window.history_has_no_load_failure]
 text = "History has no load failure to retry."
@@ -3386,88 +3386,88 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.its_deletion_left_an_earlier]
 text = "Its deletion left an earlier version at the destination, so the file may still be there."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in deletion in History."
 
 [history.window.key_forgotten]
 text = "Key forgotten."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in forgetting an encrypted link key in History."
 
 [history.window.no_deletion_confirmation_is_open]
 text = "No deletion confirmation is open."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.no_error_is_showing_in]
 text = "No error is showing in History."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.none_of_the_selected_items]
 text = "None of the selected items can go in an album."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in album sharing from History."
 
 [history.window.none_of_those_items_is]
 text = "None of those items is on the History page shown; search or page to them first."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.nothing_to_add]
 text = "Nothing to add."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in album sharing from History."
 
 [history.window.open_a_deletion_confirmation_before]
 text = "Open a deletion confirmation before copying its technical details."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.open_a_deletion_confirmation_files]
 text = "Open a deletion confirmation for files whose destination was removed first."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Button label in History commands."
 
 [history.window.open_cancel_all_before_answering]
 text = "Open Cancel all before answering its confirmation."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.put_the_selected_items_in]
 text = "Put the selected items in one album with one link"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in album sharing from History."
 
 [history.window.remove_from_history_only_topic]
 text = "Remove from History only"
-context = "User text from src/ui/HistoryWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in deletion in History. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.window.removed_from_history_put_gd]
 text = "Removed from History. put.gd no longer tracks this file at its destination."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in deletion in History."
 
 [history.window.revoke_share_link_topic]
 text = "Revoke share link"
-context = "User text from src/ui/HistoryWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in sharing a file from History. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.window.row_has_no_operation_to]
 text = "This row has no operation to package."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in diagnostics from History."
 
 [history.window.rows_selected]
 text = "%{rows} selected"
 params = {rows = "int"}
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the selection bar in History."
 
 [history.window.save_a_copy_before_its]
 text = "Save a copy before using its path."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.save_diagnostics_is_offered_failed]
 text = "Save diagnostics is offered for failed, partial and interrupted uploads only."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in diagnostics from History."
 
 [history.window.saving_diagnostics_upload]
 text = "Saving diagnostics for this upload…"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in diagnostics from History."
 
 [history.window.select_a_file_whose_deletion]
 text = "Select a file whose deletion is waiting for its destination's credentials."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.select_a_file_with_a]
 text = "Select a file with a loaded preview first."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.select_a_file_with_a_2]
 text = "Select a file with a failed preview first."
@@ -3475,11 +3475,11 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.select_an_album_with_more]
 text = "Select an album with more than five items first."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.select_at_least_one_row]
 text = "Select at least one row before opening its details."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.select_at_least_one_row_2]
 text = "Select at least one row first."
@@ -3487,23 +3487,23 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.select_items_that_can_go]
 text = "Select items that can go in an album first."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in album sharing from History."
 
 [history.window.select_one_more_rows_with]
 text = "Select one or more rows with stored links first."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.select_one_row_that_offers]
 text = "Select one row that offers Finish share link first."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.select_the_items_to_put]
 text = "Select the items to put in an album first."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.select_two_more_rows_with]
 text = "Select two or more rows with stored links first."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.select_two_more_rows_with_2]
 text = "Select two or more rows with confirmed uploads first."
@@ -3512,47 +3512,47 @@ context = "User text from src/ui/HistoryWindow.cpp."
 [history.window.show_all_total_items]
 text = "Show all %{total} items"
 params = {total = "int"}
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in album details in History."
 
 [history.window.start_an_album_with_item]
 text = "Start an album with this item"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in album sharing from History."
 
 [history.window.that_album_not_on_page]
 text = "That album is not on the History page shown; search or page to it first."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.that_item_isnt_an_album]
 text = "That item isn't an album."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.that_upload_not_on_page]
 text = "That upload is not on the History page shown; search or page to it first."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in diagnostics from History."
 
 [history.window.the_pressed_row_must_be]
 text = "The pressed row must be one of the selected rows."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.those_uploads_had_already_finished]
 text = "Those uploads had already finished."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in the selection bar in History."
 
 [history.window.unknown_history_action]
 text = "Unknown History action"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.upload_state_is_locked_to]
 text = "Upload state is locked to Failed while Failed uploads is shown."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.wait_history_to_finish_filtering]
 text = "Wait for History to finish filtering."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.wait_the_items_to_be]
 text = "Wait for the items to be added to the album."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Text shown to users in album sharing from History."
 
 [history.window.revoke_confirm]
 text = "Revoke the share link for “%{name}” in %{destination}?\nThe link stops working. The file itself stays in %{destination}, and existing member access isn't changed."
