@@ -2080,6 +2080,9 @@ bool ScrollTracker::recoveryConflict(const Signature& cur, long long at, const S
   if (!reference) storeCellSigs(at, height_, sigs, have);
   int conflicts = 0;
   const unsigned tol = unsigned(opts_.cellTolerance);
+  const auto visible = [&](int y, int x) {
+    return y >= 0 && y < height_ && !closed16_[size_t(y / opts_.blockRows) * cells_ + x];
+  };
   // A solid bar can agree both on screen and at the proposed page
   // offset in its interior. Only discount a stationary run when a
   // visible edge disproves that movement in at least one direction.
@@ -2094,10 +2097,10 @@ bool ScrollTracker::recoveryConflict(const Signature& cur, long long at, const S
         bool edge = false;
         for (; y < height_; ++y) {
           const unsigned a = cur.cellRow(y)[x], b = previous->cellRow(y)[x];
-          if (absDiff(a, shade) > tol || absDiff(a, b) > tol ||
-              closed16_[size_t(y / opts_.blockRows) * cells_ + x]) break;
-          if ((y + step >= 0 && y + step < height_ && absDiff(a, previous->cellRow(y + step)[x]) > tol) ||
-              (y - step >= 0 && y - step < height_ && absDiff(b, cur.cellRow(y - step)[x]) > tol))
+          if (!visible(y, x) || absDiff(a, shade) > tol || absDiff(a, b) > tol) break;
+          // An edge behind an excluded bar cannot prove the run stayed put.
+          if ((visible(y + step, x) && absDiff(a, previous->cellRow(y + step)[x]) > tol) ||
+              (visible(y - step, x) && absDiff(b, cur.cellRow(y - step)[x]) > tol))
             edge = true;
         }
         if (edge)
@@ -2116,7 +2119,7 @@ bool ScrollTracker::recoveryConflict(const Signature& cur, long long at, const S
       if (dyn && dyn[k]) continue;
       for (int x = cur.bandLo[k]; x < cur.bandLo[k + 1]; ++x) {
         const size_t i = size_t(y) * cells_ + x;
-        if (closed16_[size_t(y / opts_.blockRows) * cells_ + x] || (previous && fixed[i])) continue;
+        if (!visible(y, x) || (previous && (fixed[i] || !visible(y + step, x)))) continue;
         const unsigned value = cur.cellRow(y)[x];
         unsigned saved;
         if (reference) {
@@ -3972,6 +3975,9 @@ void ScrollTracker::refreshLanes() {
 }
 
 void ScrollTracker::setExcluded(TrackerRect rect) {
+  // A provisional frame must not vouch for rows it could not see.
+  if (rect.x != excludedRect_.x || rect.y != excludedRect_.y || rect.w != excludedRect_.w || rect.h != excludedRect_.h)
+    pendingRecovery_ = false;
   excludedRect_ = rect;
   if (cells_ > 0) applyExcluded();
 }

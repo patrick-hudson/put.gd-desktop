@@ -544,6 +544,32 @@ void testLostOverlay() {
   }
 }
 
+// The top edge of a moving patch disappears behind the excluded bar.
+// That hidden edge cannot prove it is a stationary overlay (#1847).
+void testLostBarEdge() {
+  const Buf page = makePage(640, 3200);
+  for (bool fixed : {false, true}) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    auto feed = [&](int y) { return tracker.addFrame(cropFrame(page, y, 400).view()); };
+    for (int y = 0; y <= 700; y += 100) feed(y);
+    feed(2400);
+    check("gap before bar edge", feed(2400).state == TrackState::Lost);
+    tracker.setExcluded({0, 0, page.w, 40});
+    for (int step : {0, 24}) {
+      auto frame = cropFrame(page, 440 + step, 400);
+      std::memset(frame.px.data(), 64, 40 * page.w * 4);
+      for (int row = 40; row < 80 - (fixed ? 0 : step); ++row)
+        std::memset(frame.px.data() + row * page.w * 4, 180, 192 * 4);
+      const auto r = tracker.addFrame(frame.view());
+      if (fixed && step)
+        check("visible lower edge proves fixed strip", r.recovered && r.position == 464);
+      else
+        check("bar cannot hide moving conflict", r.state == TrackState::Lost && !r.recovered);
+    }
+  }
+}
+
 // #2626: most of each 40 px row repeats after two rows. The changed
 // marks alone cover little area, but the entire overlap agrees at +80.
 Buf numberedRows(int first = 0, int height = 960, int markTop = 12) {
@@ -1140,6 +1166,7 @@ int main() {
   testLostRepeatedPicture(440, Label::Added);
   testLostRepeatedPicture(440, Label::Removed);
   testLostOverlay();
+  testLostBarEdge();
   testLostMostlyMatchingRows();
   testLostRepeatedPicture(440);  // Entirely inside the saved image.
   testLostRepeatedPicture(780);  // A second moving frame would extend it.
