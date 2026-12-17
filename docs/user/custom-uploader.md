@@ -161,8 +161,13 @@ is a credential, change the server to leave it out of links. Keep **Secret** on.
 
 For a public value such as an album ID, the fix depends on where you put it.
 
-- In a header, parameter or argument, turn off **Secret** on that row.
-- In **Body text**, remove the value from the body.
+- In a header, parameter or argument, turn off **Secret** on that row
+  and enter the value again.
+- If **Body text** contains no credentials, turn off **Secret** beside
+  **Body text** and enter the body again.
+- If **Body text** also contains a credential, keep **Secret** on. Enter the
+  body again without the public value, then select **Save to keychain** or
+  **Use for this session**.
 - In **Other secret values**, put the public value directly in the address
   and remove it from **Other secret values**.
 
