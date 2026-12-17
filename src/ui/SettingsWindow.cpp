@@ -129,8 +129,6 @@
 #include "putgd/strings/core.h"
 #include "putgd/strings/settings.h"
 
-// Update messages from the resident and the update helper may already end a sentence.
-static QString endSentence(QString text){text=text.trimmed();return text.isEmpty()||text.endsWith('.')?text:text+".";}
 namespace putgd {
 using Ui::Space;
 using Ui::space;
@@ -791,7 +789,7 @@ public:
     const auto uploadError=saved["uploadError"].toObject();
     if(uploadError["code"]=="diagnostics_link_unavailable")text+=QLatin1Char('\n')+putgd::strings::settings::settings_window::uploaded_no_link(saved["upload"].toObject()["label"].toString());
     // The diagnostics_* messages already say the package wasn't uploaded; a provider's doesn't.
-    else if(!uploadError.isEmpty()){const auto message=uploadError["message"].toString()+(uploadError["message"].toString().endsWith('.')?"":".");text+=QLatin1Char('\n')+(uploadError["code"].toString().startsWith("diagnostics_")?message:putgd::strings::settings::settings_window::not_uploaded(message));}
+    else if(!uploadError.isEmpty()){const auto message=uploadError["message"].toString();text+=QLatin1Char('\n')+(uploadError["code"].toString().startsWith("diagnostics_")?message:putgd::strings::settings::settings_window::not_uploaded(message));}
     else if(saved.contains("link"))text+=QLatin1Char('\n')+(saved["linkCopied"].toBool()?putgd::strings::settings::settings_window::uploaded_link_copied(saved["upload"].toObject()["label"].toString(),saved["link"].toString()):putgd::strings::settings::settings_window::uploaded_link_not_copied(saved["upload"].toObject()["label"].toString(),saved["link"].toString()));
     if(uploadError.isEmpty()||uploadError["code"]=="diagnostics_link_unavailable")Ui::success(result_,text);else Ui::feedback(result_,text,true);
     result_->setTextInteractionFlags(Qt::TextSelectableByMouse);result_->show();
@@ -854,11 +852,10 @@ private:
  // Why the package can't be uploaded now, as the dialog says it before saving.
  QString unavailableReason()const{
   const auto reason=target_["reason"].toString();const auto label=target_["label"].toString();
-  auto sentence=[](QString text){text=text.trimmed();return text.isEmpty()||text.endsWith('.')?text:text+".";};
   if(reason=="diagnostics_no_destination")return putgd::strings::settings::settings_window::no_upload_destination_is_set();
   if(reason=="diagnostics_destination_failing")return putgd::strings::settings::settings_window::destination_failing(label);
-  if(reason=="diagnostics_destination_unavailable"){const auto detail=target_["details"].toObject()["error"].toObject()["message"].toString();return detail.isEmpty()?putgd::strings::settings::settings_window::connection_test_failed(label):putgd::strings::settings::settings_window::connection_test_failed_details(label,sentence(detail));}
-  auto fallback=sentence(target_["message"].toString(putgd::strings::settings::settings_window::no_working_upload_destination_2()));if(!fallback.isEmpty())fallback[0]=fallback[0].toUpper();return fallback;
+  if(reason=="diagnostics_destination_unavailable"){const auto detail=target_["details"].toObject()["error"].toObject()["message"].toString();return detail.isEmpty()?putgd::strings::settings::settings_window::connection_test_failed(label):putgd::strings::settings::settings_window::connection_test_failed_details(label,detail);}
+  return target_["message"].toString(putgd::strings::settings::settings_window::no_working_upload_destination_2());
  }
  QString saveLabel()const{return uploading()?putgd::strings::settings::settings_window::save_upload():putgd::strings::settings::settings_window::save_package();}
  // What a package never holds, and the one exception, said before saving when the package will hold reports (#2134).
@@ -1227,7 +1224,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   installUpdate_->setEnabled(false);Ui::feedback(installStatus_,putgd::strings::settings::settings_window::starting());updatesForm_->setRowVisible(installRow_,true);
   settings_.request("update.install",params,this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject){
    if(!g)return;
-   if(error){g->installUpdate_->setEnabled(true);Ui::feedback(g->installStatus_,endSentence(error.message),true);return;}
+   if(error){g->installUpdate_->setEnabled(true);Ui::feedback(g->installStatus_,error.message,true);return;}
    g->settings_.refreshSnapshot([g](Error){if(g)g->refreshUpdateStatus();});
   });
  });
@@ -1235,7 +1232,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   restartUpdate_->setEnabled(false);
   settings_.request("update.restart",{{"confirm",true}},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject){
    if(!g)return;g->restartUpdate_->setEnabled(true);
-   if(error)Ui::feedback(g->installStatus_,endSentence(error.message),true);else Ui::feedback(g->installStatus_,putgd::strings::settings::settings_window::restarting());
+   if(error)Ui::feedback(g->installStatus_,error.message,true);else Ui::feedback(g->installStatus_,putgd::strings::settings::settings_window::restarting());
   });
  });
  auto* commandRow=new QWidget;auto* commandLayout=new QHBoxLayout(commandRow);commandLayout->setContentsMargins(0,0,0,0);commandLayout->setSpacing(space(Space::s));
@@ -1258,7 +1255,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  connect(channelDocs,&QPushButton::clicked,this,[this,channelBrowser]{const QUrl url(settings_.diagnostics()["update"].toObject()["action"].toObject()["otherChannel"].toObject()["docs"].toString());if(url.scheme()=="https")host::openLink(url,channelBrowser->opening(url));});
  connect(openUpdates_,&QPushButton::clicked,this,[this]{
   openUpdates_->setEnabled(false);
-  settings_.request("update.openSoftwareUpdates",{},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject){if(!g)return;g->openUpdates_->setEnabled(true);if(error)Ui::feedback(g->updateStatus_,endSentence(error.message));});
+  settings_.request("update.openSoftwareUpdates",{},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject){if(!g)return;g->openUpdates_->setEnabled(true);if(error)Ui::feedback(g->updateStatus_,error.message);});
  });
  connect(copyCommand,&QPushButton::clicked,this,[this]{qApp->clipboard()->setText(updateCommand_->text());});
  connect(checkNow_,&QPushButton::clicked,this,[this]{checkForUpdates({});});
@@ -1376,7 +1373,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
    if(paddleModelDelete_)paddleModelDelete_->setEnabled(false);
    settings_.request("text.deleteModel",{},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject result){
     if(!g)return;
-    if(error)g->paddleTransientNotice_=endSentence(error.message);
+    if(error)g->paddleTransientNotice_=error.message;
     else if(result["removed"].toBool()&&g->textEngine_&&g->textEngine_->currentData()!=QLatin1String("tesseract"))
      g->paddleTransientNotice_=putgd::strings::settings::settings_window::model_deleted_download_it_again();
     g->settings_.refreshSnapshot([g](Error){if(g)g->showTextLanguages();});
@@ -1393,7 +1390,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
    if(running){
     settings_.request("text.cancelModelDownload",{},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject){
      if(!g)return;
-     if(error)g->paddleTransientNotice_=endSentence(error.message);
+     if(error)g->paddleTransientNotice_=error.message;
      g->settings_.refreshSnapshot([g](Error){if(g)g->showTextLanguages();});
     });
    }else if(installed){
@@ -2701,7 +2698,7 @@ void SettingsWindow::showTextEngineStatus(){
  }else if(!bundled&&modelState==QLatin1String("unsafe")){
   warnings.append(putgd::strings::settings::settings_window::model_symlink(paddleModel::displayDirectory()));
  }else if(dlState==QLatin1String("failed")&&!download["error"].toObject()["message"].toString().isEmpty()){
-  warnings.append(putgd::strings::settings::settings_window::download_failed(endSentence(download["error"].toObject()["message"].toString())));
+  warnings.append(putgd::strings::settings::settings_window::download_failed(download["error"].toObject()["message"].toString()));
  }
  const QString warning=warnings.join(QLatin1Char('\n'));
  paddleModelWarning_->setText(warning);
@@ -2825,7 +2822,9 @@ void SettingsWindow::renderStylePreview(){
  }
  stylePreview_->setPixmap(shown);
  const auto example=styleDraft_.geometry(QSize(1920,1080));
- styleSize_->setText(putgd::strings::settings::settings_window::capture_becomes(example.canvas.width(),example.canvas.height())+(styleDraft_.backdrop=="picture"&&style::loadPicture(styleDraft_.picture,QSize(64,64)).isNull()?QLatin1Char(' ')+putgd::strings::settings::settings_window::picture_unreadable():QString()));
+ const auto sizeNotice=putgd::strings::settings::settings_window::capture_becomes(example.canvas.width(),example.canvas.height());
+ styleSize_->setText(styleDraft_.backdrop=="picture"&&style::loadPicture(styleDraft_.picture,QSize(64,64)).isNull()
+  ?strings::settings::notice::followed_by(sizeNotice,strings::settings::settings_window::picture_unreadable()):sizeNotice);
 }
 void SettingsWindow::showSensitiveCheck(){
  // Without text recognition there is nothing to check with; a saved choice stays as it was, and a
@@ -2909,11 +2908,11 @@ void SettingsWindow::updateLimitHints(){
  const auto disk=effectiveLimits_["disk"].toObject();const auto reserve=disk["reserveBytes"].toInteger(-1);
  bool shared=true;const auto first=effectiveLimits_.value("maxFileBytes");shared=!first.isUndefined();for(const auto& key:Settings::artifactByteLimitKeys())shared&=numbers_.value(key)->text().trimmed().compare("auto",Qt::CaseInsensitive)==0&&effectiveLimits_.value(key)==first;
  {const QString size=first.isNull()?putgd::strings::settings::settings_window::auto_ceiling():first.isDouble()?ByteSize::summary(first.toInteger()):QString{};
-  uploadReserveHint_->setText(!shared?QString{}:reserve>0?(size.isEmpty()?QLatin1Char(' ')+putgd::strings::settings::settings_window::keeps_free_after(ByteSize::summary(reserve)):putgd::strings::settings::settings_window::on_this_computer_keeps(size,ByteSize::summary(reserve))):size.isEmpty()?QString{}:putgd::strings::settings::settings_window::on_this_computer(size));}uploadReserveHint_->setVisible(!uploadReserveHint_->text().isEmpty());
+  uploadReserveHint_->setText(!shared?QString{}:reserve>0?(size.isEmpty()?putgd::strings::settings::settings_window::keeps_free_after(ByteSize::summary(reserve)):putgd::strings::settings::settings_window::on_this_computer_keeps(size,ByteSize::summary(reserve))):size.isEmpty()?QString{}:putgd::strings::settings::settings_window::on_this_computer(size));}uploadReserveHint_->setVisible(!uploadReserveHint_->text().isEmpty());
  for(auto it=limitHints_.begin();it!=limitHints_.end();++it){
   const bool automatic=numbers_.value(it.key())->text().trimmed().compare("auto",Qt::CaseInsensitive)==0;const auto value=effectiveLimits_.value(it.key());
   QString text;
-  if(automatic&&value.isNull())text=reserve>0?putgd::strings::settings::settings_window::on_this_computer_keeps(QStringLiteral("1,024 GB"),ByteSize::summary(reserve)):putgd::strings::settings::settings_window::on_this_computer(QStringLiteral("1,024 GB"));
+  if(automatic&&value.isNull())text=reserve>0?putgd::strings::settings::settings_window::on_this_computer_keeps(putgd::strings::settings::settings_window::auto_ceiling(),ByteSize::summary(reserve)):putgd::strings::settings::settings_window::on_this_computer(putgd::strings::settings::settings_window::auto_ceiling());
   else if(automatic&&value.isDouble())text=putgd::strings::settings::settings_window::on_this_computer(ByteSize::summary(value.toInteger()));
   it.value()->setText(text);it.value()->setVisible(!shared&&!text.isEmpty());
   it.value()->setToolTip(text.isEmpty()?QString{}:putgd::strings::settings::settings_window::auto_ceiling_tip(ByteSize::summary(qMax<qint64>(reserve,0))));
@@ -3255,11 +3254,11 @@ void SettingsWindow::refreshUpdateStatus(){
  else if(!result.isEmpty())text=putgd::strings::settings::settings_window::up_to_date(current,channelWord(channel));
  else text=putgd::strings::settings::settings_window::not_checked_yet(current);
  if(!update["checking"].toBool()){
-  if(!update["checkedAt"].isNull())text+=QLatin1Char(' ')+putgd::strings::settings::settings_window::checked_at(localTime(update["checkedAt"].toString()));
+  if(!update["checkedAt"].isNull())text=strings::settings::notice::followed_by(text,putgd::strings::settings::settings_window::checked_at(localTime(update["checkedAt"].toString())));
   const auto error=update["error"].toObject();
-  if(!error.isEmpty())text+=QLatin1Char(' ')+putgd::strings::settings::settings_window::last_check_failed(endSentence(error["message"].toString()));
-  if(!update["nextCheckAt"].isNull())text+=QLatin1Char(' ')+putgd::strings::settings::settings_window::next_check_at(localTime(update["nextCheckAt"].toString()));
-  else if(!update["check"].toBool())text+=QLatin1Char(' ')+putgd::strings::settings::settings_window::daily_checks_off();
+  if(!error.isEmpty())text=strings::settings::notice::followed_by(text,putgd::strings::settings::settings_window::last_check_failed(error["message"].toString()));
+  if(!update["nextCheckAt"].isNull())text=strings::settings::notice::followed_by(text,putgd::strings::settings::settings_window::next_check_at(localTime(update["nextCheckAt"].toString())));
+  else if(!update["check"].toBool())text=strings::settings::notice::followed_by(text,putgd::strings::settings::settings_window::daily_checks_off());
  }
  if(available||!offer.isEmpty())Ui::success(updateStatus_,text);else Ui::feedback(updateStatus_,text);
  downloadUpdate_->setText(putgd::strings::settings::settings_window::download_version(result["latest"].toString()));
@@ -3307,7 +3306,7 @@ void SettingsWindow::refreshInstallStatus(const QJsonObject& update,bool availab
  if(restart){
   const auto version=installed["version"].toString();
   QString text=switched?(howText.isEmpty()?putgd::strings::settings::settings_window::switched_restart(channelWord(to),version):putgd::strings::settings::settings_window::switched_how_restart(channelWord(to),version,howText)):(howText.isEmpty()?putgd::strings::settings::settings_window::installed_restart(version):putgd::strings::settings::settings_window::installed_how_restart(version,howText));
-  if(install["backup"].isString())text+=QLatin1Char(' ')+putgd::strings::settings::settings_window::previous_kept(QFileInfo(install["backup"].toString()).fileName());
+  if(install["backup"].isString())text=strings::settings::notice::followed_by(text,putgd::strings::settings::settings_window::previous_kept(QFileInfo(install["backup"].toString()).fileName()));
   Ui::success(installStatus_,text);return;
  }
  const auto error=install["error"].toObject();
@@ -3317,7 +3316,7 @@ void SettingsWindow::refreshInstallStatus(const QJsonObject& update,bool availab
    :(howText.isEmpty()?putgd::strings::settings::settings_window::updated_from(previous,version,time):putgd::strings::settings::settings_window::updated_from_how(previous,version,howText,time)));
   return;
  }
- Ui::feedback(installStatus_,putgd::strings::settings::settings_window::update_not_installed(endSentence(error["message"].toString())),true);
+ Ui::feedback(installStatus_,putgd::strings::settings::settings_window::update_not_installed(error["message"].toString()),true);
 }
 void SettingsWindow::checkForUpdates(std::function<void(Error,QJsonObject)> done){
  checkNow_->setEnabled(false);Ui::feedback(updateStatus_,putgd::strings::settings::settings_window::checking());
@@ -3329,7 +3328,7 @@ void SettingsWindow::checkForUpdates(std::function<void(Error,QJsonObject)> done
 void SettingsWindow::refreshLoggingStatus(){
  const auto data=settings_.diagnostics();const auto logging=data["logging"].toObject();
  const auto expires=logging["debugLoggingExpiresAt"].toString();
- debugLoggingStatus_->setText((logging["debugLogging"].toBool()&&!expires.isEmpty()?putgd::strings::settings::settings_window::debug_on_until(localTime(expires)):debugLogging_->isChecked()?putgd::strings::settings::settings_window::debug_on():putgd::strings::settings::settings_window::debug_off())+QLatin1Char(' ')+putgd::strings::settings::settings_window::debug_never_logs());static_cast<PreferenceCaption*>(debugLoggingStatus_)->refreshHeight();
+ debugLoggingStatus_->setText(strings::settings::notice::followed_by(logging["debugLogging"].toBool()&&!expires.isEmpty()?putgd::strings::settings::settings_window::debug_on_until(localTime(expires)):debugLogging_->isChecked()?putgd::strings::settings::settings_window::debug_on():putgd::strings::settings::settings_window::debug_off(),strings::settings::settings_window::debug_never_logs()));static_cast<PreferenceCaption*>(debugLoggingStatus_)->refreshHeight();
  if(!logging["available"].toBool(true)||logging.isEmpty())logSummary_->setText(logging.isEmpty()?putgd::strings::settings::settings_window::log_status_isnt_available_yet():putgd::strings::settings::settings_window::log_folder_unavailable(logging["directory"].toString()));
  else{
   const int files=logging["files"].toInt();const auto oldest=logging["oldestRecord"].toString();const auto retention=logging["retention"].toObject();
@@ -3362,7 +3361,8 @@ void SettingsWindow::clearLogs(std::function<void(Error,QJsonObject)> done){
    g->clearLogs_->setEnabled(true);
    if(error)g->status(error);else{
     const int reports=result["removedReports"].toInt();
-    Ui::feedback(g->settingsReceipt_?g->settingsReceipt_:plain(g->status_),putgd::strings::settings::settings_window::logs_cleared(result["removedFiles"].toInt(),ByteSize::summary(result["removedBytes"].toInteger()))+(reports>0?QLatin1Char(' ')+putgd::strings::settings::settings_window::reports_removed(reports):QString()));
+    const auto cleared=putgd::strings::settings::settings_window::logs_cleared(result["removedFiles"].toInt(),ByteSize::summary(result["removedBytes"].toInteger()));
+    Ui::feedback(g->settingsReceipt_?g->settingsReceipt_:plain(g->status_),reports>0?strings::settings::notice::followed_by(cleared,strings::settings::settings_window::reports_removed(reports)):cleared);
    }
    // The log's new figures come with the next snapshot.
    g->settings_.refreshSnapshot([g,done,error,result](Error){if(g)g->refreshLoggingStatus();if(done)done(error,result);});return;
@@ -4093,7 +4093,7 @@ void SettingsWindow::startPaddleModelDownload(){
  showTextEngineStatus();
  settings_.request("text.downloadModel",{},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject){
   if(!g)return;
-  if(error){g->paddleDownloadStarting_=false;g->paddleTransientNotice_=endSentence(error.message);g->showTextEngineStatus();return;}
+  if(error){g->paddleDownloadStarting_=false;g->paddleTransientNotice_=error.message;g->showTextEngineStatus();return;}
   g->settings_.refreshSnapshotAfter([g](Error){if(!g)return;g->paddleDownloadStarting_=false;g->showTextLanguages();});
  });
 }
@@ -4516,7 +4516,7 @@ void SettingsWindow::autosaveFailure(const Error& error){
  endAppearancePreview();
  // A conflicting reorder is not kept: the list goes back to the saved order.
  const bool reordered=conflict_&&reorderPending_;if(reordered)restoreReorderBaseline();
- auto message=error;if(conflict_)message.message=reordered?conflictMessage()+QLatin1Char(' ')+putgd::strings::settings::settings_window::order_restored():conflictMessage();else message.message+=QLatin1Char(' ')+putgd::strings::settings::settings_window::retry_saving_when_ready();status(message);
+ auto message=error;if(conflict_)message.message=reordered?strings::settings::notice::followed_by(conflictMessage(),strings::settings::settings_window::order_restored()):conflictMessage();else message.message=strings::settings::notice::followed_by(message.message,putgd::strings::settings::settings_window::retry_saving_when_ready());status(message);
  for(auto* button:std::as_const(retryAutosave_))button->setVisible(true);showConflictActions();
  settleDirty();settleSaveWaiters(error);emit viewStateChanged();
 }
@@ -5027,7 +5027,7 @@ void SettingsWindow::configurationChanged(){
   // rollback at the conflict's answer could only take from what the window knew then.
   if(conflict_&&!reorderPending_)showFileOrder();
   conflict_=true;if(reordered)restoreReorderBaseline();
-  if(!shown)status({"config_conflict",reordered?conflictMessage()+QLatin1Char(' ')+putgd::strings::settings::settings_window::order_restored():conflictMessage(),{}});for(auto* button:std::as_const(retryAutosave_))button->show();showConflictActions();settleSaveWaiters(actionSaveError());emit viewStateChanged();return;}
+  if(!shown)status({"config_conflict",reordered?strings::settings::notice::followed_by(conflictMessage(),strings::settings::settings_window::order_restored()):conflictMessage(),{}});for(auto* button:std::as_const(retryAutosave_))button->show();showConflictActions();settleSaveWaiters(actionSaveError());emit viewStateChanged();return;}
  if(!dirty_&&(baseRevision_!=settings_.revision()||observed_!=settings_.metadata()["observedRevision"].toString()))refresh();
  auto error=settings_.metadata()["validation"].toObject()["error"].toObject();if(error["code"].toString()=="config_missing")status({error["code"].toString(),error["message"].toString(),error["details"].toObject()});
 }
@@ -5590,7 +5590,7 @@ void SettingsWindow::pollSetup(){
    if(job["kind"]=="testDestination"){QJsonObject outcome{{"state",e?"failed":"passed"},{"fingerprint",job["fingerprint"]}};if(e){outcome["code"]=e.code;outcome["message"]=e.message;}else if(data["result"].toObject().contains("encrypt"))outcome["encrypt"]=data["result"].toObject()["encrypt"].toObject()["state"];testOutcomes_.insert(job["profileId"].toString(),outcome);}
    if(e){if(job["kind"]=="testDestination"&&!currentTest)e.message=putgd::strings::settings::settings_window::original_test_failed(e.message);
     // A custom uploader's test shows the start of a reply it could not read, so the Response fields can be fixed.
-    if(const auto excerpt=data["result"].toObject()["replyExcerpt"].toString();!excerpt.isEmpty())e.message+=QLatin1Char(' ')+putgd::strings::settings::settings_window::reply_began(excerpt);
+    if(const auto excerpt=data["result"].toObject()["replyExcerpt"].toString();!excerpt.isEmpty())e.message=strings::settings::notice::followed_by(e.message,putgd::strings::settings::settings_window::reply_began(excerpt));
     status(e);if(data["kind"]=="connectAccount"&&data["profileId"]==profileId_->text())protonAccount_->setText(putgd::strings::settings::settings_window::connection_failed(e.message));}else {
     if(data["kind"]=="storeCredentials"&&data["profileId"]==profileId_->text()&&providerType_->currentData()==CustomUploaderPanel::provider()){clearCurrentCredentialInputs();uploader_->setNotice({});}
     if(data["kind"]=="storeCredentials"&&data["profileId"]==profileId_->text()&&providerType_->currentData()==SftpPanel::provider()&&!sftpClearDone)clearCurrentCredentialInputs();
@@ -5629,7 +5629,9 @@ void SettingsWindow::pollSetup(){
      const auto note=encrypt["state"]=="passed"?putgd::strings::settings::settings_window::encrypted_links_work_here():putgd::strings::settings::settings_window::encrypted_unavailable(encrypt["reason"].toString());
      plain(destinationStatus_);setupFeedback(testText+QLatin1Char(' ')+note,true);loadEncryptPanel(true);}
     else if(kind=="testDestination"){}
-    else{static const QHash<QString,QString> results{{"storeCredentials",putgd::strings::settings::settings_window::credentials_stored()},{"unlockCredentials",putgd::strings::settings::settings_window::saved_credentials_unlocked()},{"createFolder",putgd::strings::settings::settings_window::folder_created()},{"storeSharePassword",putgd::strings::settings::settings_window::link_password_stored()},{"storeEncryptPassphrase",putgd::strings::settings::settings_window::encrypted_links_passphrase_saved()},{"unlockEncryptPassphrase",putgd::strings::settings::settings_window::encrypted_links_passphrase_unlocked()}};setupFeedback(results.value(kind,putgd::strings::settings::settings_window::done())+(QStringList{"createFolder","storeSharePassword"}.contains(kind)&&dirty_?QLatin1Char(' ')+putgd::strings::settings::settings_window::changes_save_automatically():QString()),true);}
+    else{static const QHash<QString,QString> results{{"storeCredentials",putgd::strings::settings::settings_window::credentials_stored()},{"unlockCredentials",putgd::strings::settings::settings_window::saved_credentials_unlocked()},{"createFolder",putgd::strings::settings::settings_window::folder_created()},{"storeSharePassword",putgd::strings::settings::settings_window::link_password_stored()},{"storeEncryptPassphrase",putgd::strings::settings::settings_window::encrypted_links_passphrase_saved()},{"unlockEncryptPassphrase",putgd::strings::settings::settings_window::encrypted_links_passphrase_unlocked()}};const auto resultText=results.value(kind,strings::settings::settings_window::done());
+     setupFeedback(QStringList{"createFolder","storeSharePassword"}.contains(kind)&&dirty_
+      ?strings::settings::notice::followed_by(resultText,strings::settings::settings_window::changes_save_automatically()):resultText,true);}
    }
    emit viewStateChanged();
   }else{

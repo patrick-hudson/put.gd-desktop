@@ -1,3 +1,4 @@
+#include "core/Recovery.h"
 // putgd-uguu-worker: one Uguu request per process.
 //
 // The resident writes one request line on stdin: {schemaVersion:1, method, destination, ...}.
@@ -283,9 +284,10 @@ private:
             const QJsonObject details{{"requestStage", "upload"}, {"transport", r.detail}};
             if (!r.reached) {
                 if (r.stopped) { error = stoppedError(); return {{"status", "failed"}}; }
-                error = {r.connected ? "uguu_upload_interrupted" : "uguu_connect_failed",
-                         r.connected ? putgd::strings::storage::uguu_worker_main::upload_interrupted(r.detail, server())
-                                     : putgd::strings::storage::uguu_worker_main::upload_unreachable(server(), r.detail), details};
+                error = r.connected
+                    ? recoveryError("uguu_upload_interrupted", strings::storage::uguu_worker_main::upload_interrupted(r.detail),
+                                    strings::storage::recovery::retry_uguu(server()), details)
+                    : Error{"uguu_connect_failed", putgd::strings::storage::uguu_worker_main::upload_unreachable(server(), r.detail), details};
                 return {{"status", "failed"}};
             }
             uncertain = true;

@@ -1,6 +1,7 @@
 #include "fixtures/S3Fixture.h"
 #include "fixtures/U2Fixtures.h"
 #include "core/Log.h"
+#include "putgd/strings/storage.h"
 #include <QDir>
 #include <QRandomGenerator>
 #include <QRegularExpression>
@@ -461,6 +462,24 @@ private slots:
         const auto result = f.upload(request);
         QCOMPARE(result.status, QString("uploaded"));
         QVERIFY(journal.last().isEmpty());
+    }
+    void digestMismatchKeepsCleanupWarningSeparateFromAdvice() {
+        S3Fixture f(policy);
+        auto request = f.request("digest.bin", synthetic(7 * mib));
+        Journal journal;
+        journal.attach(request);
+        f.reset({{"rules", QJsonArray{QJsonObject{{"method", "PUT"}, {"query", "partNumber=1"}, {"status", 400}, {"code", "XAmzContentSHA256Mismatch"}},
+                                      QJsonObject{{"method", "DELETE"}, {"query", "uploadId="}, {"status", 403}, {"remaining", 10}}}}});
+        const auto result = f.upload(request);
+        QCOMPARE(result.status, QString("failed"));
+        QVERIFY(result.error.details["incompleteUpload"].toBool());
+        const auto recovery = result.error.details["recovery"].toObject();
+        const auto reason = recovery["reason"].toString();
+        QVERIFY(reason.contains(putgd::strings::storage::s3_driver::multipart_cleanup_failed()));
+        const auto advice = putgd::strings::storage::recovery::retry_digest();
+        QCOMPARE(recovery["nextStep"].toString(), advice);
+        QVERIFY(!reason.contains(advice));
+        QCOMPARE(result.error.message, reason + " " + advice);
     }
     // M5: when the old upload can't be aborted, no new upload is created and its journal
     // stays, so the record of its parts is never lost.

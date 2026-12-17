@@ -1266,3 +1266,8 @@ context = "Error message (diagnostics_package_missing): the package was moved or
 [tray.diagnostics.reveal_unsupported]
 text = "Show in folder is not supported on this platform"
 context = "Error message (diagnostics_reveal_unsupported) outside Linux."
+
+[tray.completion.with_detail]
+text = "%{summary} %{message}"
+params = {summary = "string", message = "string"}
+context = "Notification. A provider's full message follows a failure summary when there is no short reason."

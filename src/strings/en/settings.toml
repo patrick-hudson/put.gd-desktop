@@ -3399,7 +3399,7 @@ text = "No working upload destination."
 context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.no_working_upload_destination_2]
-text = "No working upload destination"
+text = "No working upload destination."
 context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.none]
@@ -7879,3 +7879,8 @@ context = "Menu for removing detailed previews or all History previews."
 [settings.settings_window.preview_scan_stopped]
 text = "Preview check cancelled."
 context = "A check of the stored previews stopped before it finished."
+
+[settings.notice.followed_by]
+text = "%{status} %{note}"
+params = {status = "string", note = "string"}
+context = "Settings status and an additional sentence about the same setting."

@@ -1,3 +1,4 @@
+#include "core/Recovery.h"
 #include "OperationService.h"
 #include "putgd/strings/core.h"
 #include "putgd/strings/resident.h"
@@ -323,7 +324,7 @@ void OperationService::recoverJournal() {
   HistoryStore store(path);e=store.error();if(e)return QJsonObject{};e=store.indexPublications(providers_);if(e)return QJsonObject{};e=store.forgetUnsafeKeys();if(e)return QJsonObject{};ArtifactStore artifacts(artifactsRoot);artifacts.discardIncomplete();const auto recovered=store.recover(&e);
   // A recovery that failed partway is retried whole: a later write below must not clear its error (#1576).
   if(e)return QJsonObject{};
-  for(auto op:recovered)if(op.items.isEmpty()) {auto batch=artifacts.recover(op.id);if(batch.error) {op.error=batch.error;e=store.saveOperation(op);if(e)break;}else if(!batch.artifacts.isEmpty()) {for(const auto& artifact:std::as_const(batch.artifacts)) {OperationItem item;item.artifact=artifact;item.publicationId=uuid();op.items.append(item);}op.error={"operation_interrupted",putgd::strings::resident::operation_service::upload_was_interrupted_before_it(),{}};e=store.saveOperation(op);if(e)break;}}
+  for(auto op:recovered)if(op.items.isEmpty()) {auto batch=artifacts.recover(op.id);if(batch.error) {op.error=batch.error;e=store.saveOperation(op);if(e)break;}else if(!batch.artifacts.isEmpty()) {for(const auto& artifact:std::as_const(batch.artifacts)) {OperationItem item;item.artifact=artifact;item.publicationId=uuid();op.items.append(item);}op.error=recoveryError("operation_interrupted", putgd::strings::resident::operation_service::upload_was_interrupted_before_it(), strings::resident::recovery::retry_in_history(), {});e=store.saveOperation(op);if(e)break;}}
   return QJsonObject{};
  },[this](Error e,QJsonObject) {
   startupError_=e;ready_=!e;
@@ -1174,7 +1175,7 @@ void OperationService::runCheck(Job job) {
     if(QDir().mkpath(coveredRoot)&&QFile::setPermissions(coveredRoot,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner)&&QFileInfo(shared->payload.files[place]).size()==bytes&&copySlice(shared->payload.files[place],0,bytes,staged)){
      snapshots.append(staged);QFile copy(staged);if(copy.open(QIODevice::ReadOnly))sha=helperfiles::digest(copy,copy.size());}
     if(sha.isEmpty()||sha!=entry.value("sha256").toString()){
-     outcome->error={"page_item_changed",putgd::strings::resident::operation_service::item_changed(int(place)+1,entry.value("name").toString()),{{"index",place}}};
+     outcome->error=recoveryError("page_item_changed", putgd::strings::resident::operation_service::item_changed(int(place)+1,entry.value("name").toString()), strings::resident::recovery::edit_to_fix(), {{"index",place}});
      return QJsonObject{};
     }
     if(checkableImage(staged)){images.append(staged);places.append(place);}
@@ -1501,13 +1502,13 @@ void OperationService::reportFalseAlarm(const QString& id,JsonReply reply) {
  });
 }
 void OperationService::saveFalseAlarm(const QString& id,EditorSession::Report report,QJsonObject resident,std::function<void(Error,QJsonObject)> done) {
- if(!falseAlarms_){done({"false_alarm_unavailable",putgd::strings::resident::operation_service::couldnt_save_the_report_reports(),{}},{});return;}
+ if(!falseAlarms_){done({"false_alarm_unavailable",putgd::strings::resident::operation_service::couldnt_save_the_report_reports(),{},strings::resident::operation_service::report_reason_reports()},{});return;}
  // Only for a check waiting at its prompt (or in the editor it opened, when asked from there) that found or
  // covered something: the findings are this resident's own, as the check reported them, never the helper's report.
  const auto checked=checkOperations_.constFind(id);
  const bool where=checked!=checkOperations_.cend()&&((checked->phase=="sensitive_text_found"&&report.from=="prompt")||(checked->phase=="editing"&&report.from=="editor"));
  const auto found=where?checked->sensitive.value("found").toObject():QJsonObject{},covered=where?checked->sensitive.value("covered").toObject():QJsonObject{};
- if(!where||(found.isEmpty()&&covered.isEmpty())){done({"false_alarm_unavailable",putgd::strings::resident::operation_service::couldnt_save_the_report_capture(),{}},{});return;}
+ if(!where||(found.isEmpty()&&covered.isEmpty())){done({"false_alarm_unavailable",putgd::strings::resident::operation_service::couldnt_save_the_report_capture(),{},strings::resident::operation_service::report_reason_capture()},{});return;}
  {QJsonObject check{{"found",found},{"complete",checked->sensitive.value("complete").toBool(true)}};if(!covered.isEmpty())check["covered"]=covered;
   if(checked->sensitive.contains("reason"))check["reason"]=checked->sensitive.value("reason");resident["check"]=check;}
  resident["schemaVersion"]=1;resident["kind"]="false_alarm";resident["operationId"]=id;
@@ -2477,7 +2478,7 @@ bool OperationService::encryptItems(Operation& op,const ProviderCapabilities& ca
   const EncryptJob encrypter(encryptHelper_);
   auto result=encrypter.run(item.artifact,QFileInfo(item.artifact.path).absolutePath(),split?"split":"inline",pageName,binName,passphrase,cancelled);
   if(result.error) {
-   if(result.error.code=="cancelled"){item.uploadStatus="cancelled";item.phase="cancelled";item.error={"cancelled",putgd::strings::resident::operation_service::upload_cancelled_before_it_started(),{}};}
+   if(result.error.code=="cancelled"){item.uploadStatus="cancelled";item.phase="cancelled";item.error=recoveryError("cancelled", putgd::strings::resident::operation_service::upload_cancelled_before_it_started(), strings::resident::recovery::retry(), {});}
    else {item.uploadStatus="failed";item.phase="failed";item.error=result.error;}
    logging::warning(logOperation(),"Encryption failed",{{"operationId",op.id},{"itemId",item.artifact.id},{"error",logging::errorFields(result.error)}});
    if(!saveItem(item))return false;continue;
@@ -2757,7 +2758,7 @@ void OperationService::adoptPageCovers(Job job,bool cancel,Error failure) {
    QDir().rmdir(QFileInfo(QFileInfo(shared->replacedFiles.cbegin().value()).absolutePath()).absolutePath());
    shared->replacedFiles.clear();
    // Covering can make an item larger; the 64 MB limit is counted again.
-   if(build&&content>limit){e={"page_too_large",putgd::strings::resident::operation_service::the_redacted_items_made_album(ArtifactStore::sizeText(content), ArtifactStore::sizeText(limit)),{{"contentBytes",double(content)},{"limitBytes",double(limit)}}};return QJsonObject{};}
+   if(build&&content>limit){e=recoveryError("page_too_large", putgd::strings::resident::operation_service::the_redacted_items_made_album(ArtifactStore::sizeText(content), ArtifactStore::sizeText(limit)), strings::resident::recovery::edit_to_remove(), {{"contentBytes",double(content)},{"limitBytes",double(limit)}});return QJsonObject{};}
   }
   // Checked only when the check finished for every item: a cancelled or failed check never lets Retry build.
   if(build){item.page["checked"]=true;if(auto error=checkpoint()){item.page.remove("checked");e=error;}}
@@ -2790,7 +2791,7 @@ bool OperationService::buildPage(Operation& op,const Job& job,const ProviderCapa
  if(!built.isEmpty()){
   // Retry sends the same page bytes. Once cleanup retired them, only Edit page builds it again.
   if(!artifacts.verify(Artifact::fromJson(built)))return true;
-  return fail({"page_cleaned_up",putgd::strings::resident::operation_service::the_albums_file_was_cleaned(),{}});
+  return fail(recoveryError("page_cleaned_up", putgd::strings::resident::operation_service::the_albums_file_was_cleaned(), strings::resident::recovery::edit_to_build(), {}));
  }
  const bool encrypting=encryptWanted(op);
  const auto profile=op.settings.profiles.value(op.destination.profileId);
@@ -2802,7 +2803,7 @@ bool OperationService::buildPage(Operation& op,const Job& job,const ProviderCapa
  if(check.value("state")!="passed")return fail({"page_check_required",putgd::strings::resident::operation_service::name_needs_a_passed_test(name, destinationPage(label)),{{"profileId",op.destination.profileId}}});
  if(encrypting){
   if(!capabilities.encryptUnavailable.isEmpty())return fail({"encrypt_unavailable",capabilities.encryptUnavailable,{}});
-  if(op.encrypt.value("passphraseFrom")=="request"&&job.encryptPassphrase.isEmpty())return fail({"encrypt_passphrase_missing",putgd::strings::resident::operation_service::albums_passphrase_came_with_its(),{}});
+  if(op.encrypt.value("passphraseFrom")=="request"&&job.encryptPassphrase.isEmpty())return fail(recoveryError("encrypt_passphrase_missing", putgd::strings::resident::operation_service::albums_passphrase_came_with_its(), strings::resident::recovery::edit_to_share(), {}));
   if(setting=="passphrase"&&passphrase.isEmpty())return fail({"encrypt_passphrase_locked",putgd::strings::resident::operation_service::the_encrypted_links_passphrase_isnt_2(),{}});
  }
  // Each item's bytes, found again now: its covered copy, else its retained artifact, else a local copy of the same
@@ -2823,7 +2824,7 @@ bool OperationService::buildPage(Operation& op,const Job& job,const ProviderCapa
   }
   // A kept or covered copy counts only at the size the page recorded, as History's detail counts it.
   if(path.isEmpty()||!QFileInfo(path).isFile()||QFileInfo(path).size()!=bytes)
-   return fail({"page_item_unavailable",putgd::strings::resident::operation_service::item_no_copy(int(index)+1,source.value("name").toString()),{{"index",int(index)}}});
+   return fail(recoveryError("page_item_unavailable", putgd::strings::resident::operation_service::item_no_copy(int(index)+1,source.value("name").toString()), strings::resident::recovery::edit_to_fix(), {{"index",int(index)}}));
   inputs.append({path,bytes,sha});
  }
  const auto folder=root_+"/artifacts/"+op.id;
@@ -2835,11 +2836,11 @@ bool OperationService::buildPage(Operation& op,const Job& job,const ProviderCapa
  auto result=builder.runPage(pageManifestBytes(manifest),inputs,manifest.value("title").toString(),encrypting,folder,passphrase,job.cancelled);
  if(result.error){
   // A page cancelled while it was being built is recovered with Edit page (History), not Retry upload.
-  if(result.error.code=="cancelled"){item.uploadStatus="cancelled";item.phase="cancelled";item.error={"cancelled",putgd::strings::resident::operation_service::sharing_was_cancelled_before_the(),{}};op.cancelled=true;return false;}
+  if(result.error.code=="cancelled"){item.uploadStatus="cancelled";item.phase="cancelled";item.error=recoveryError("cancelled", putgd::strings::resident::operation_service::sharing_was_cancelled_before_the(), strings::resident::recovery::edit_to_share_once(), {});op.cancelled=true;return false;}
   auto error=result.error;
   // The item that changed is named by its place and name.
   if(error.code=="page_item_changed"){const int index=error.details.value("index").toInt(-1);
-   if(index>=0&&index<sources.size())error.message=putgd::strings::resident::operation_service::item_changed(int(index)+1,sources[index].toObject().value("name").toString());}
+   if(index>=0&&index<sources.size())error=recoveryError(error.code,strings::resident::operation_service::item_changed(index+1,sources[index].toObject().value("name").toString()),strings::resident::recovery::edit_to_fix(),error.details);}
   return fail(error);
  }
  // The bundle is the item's own artifact under the History ID it already has; the page uploads under a random name.
@@ -3095,7 +3096,7 @@ Operation OperationService::run(Job job) {
    if(item.condition=="match"&&item.concurrencyToken.isEmpty()) {item.error={"precondition_missing",putgd::strings::resident::operation_service::couldnt_verify_the_existing_file(),{}};item.uploadStatus="failed";break;}
    item.uploadStatus="stored";targets[QJsonDocument(item.objectReference).toJson(QJsonDocument::Compact)].append(index);checked=true;break;
   }
-  if(job.cancelled->load()) {item.uploadStatus="cancelled";item.phase="cancelled";item.error={"cancelled",putgd::strings::resident::operation_service::upload_cancelled_before_it_started(),{}};}
+  if(job.cancelled->load()) {item.uploadStatus="cancelled";item.phase="cancelled";item.error=recoveryError("cancelled", putgd::strings::resident::operation_service::upload_cancelled_before_it_started(), strings::resident::recovery::retry(), {});}
   else if(!checked&&item.uploadStatus=="stored") {item.uploadStatus="failed";item.error={"collision_exhausted",putgd::strings::resident::operation_service::couldnt_find_an_unused_file(),{}};}
   if(!saveItem(item))return op;
  }
@@ -3165,7 +3166,7 @@ Operation OperationService::run(Job job) {
   if(part.objectReference.isEmpty()||part.condition.isEmpty()) {
    item.phase="preflight";show(item,index);
    auto check=storageRequest<NameCheck>([&](auto cb){provider->checkName(op.destination,part.candidate,cb,cancel);});
-   if(cancel->load())return settle("cancelled",{"cancelled",putgd::strings::resident::operation_service::upload_cancelled_before_it_started(),{}});
+   if(cancel->load())return settle("cancelled",recoveryError("cancelled", putgd::strings::resident::operation_service::upload_cancelled_before_it_started(), strings::resident::recovery::retry(), {}));
    if(check.error||check.objectReference.isEmpty()||check.status=="inconclusive")return settle("failed",check.error?check.error:Error{"existence_unknown",putgd::strings::resident::operation_service::couldnt_check_whether_the_encrypted(),{}});
    // Its name is in the page already: a taken one is never replaced or renamed.
    if(check.status=="present")return settle("failed",{"encrypt_name_taken",putgd::strings::resident::operation_service::the_encrypted_links_random_data(),{}});
@@ -3205,7 +3206,7 @@ Operation OperationService::run(Job job) {
   // A failure before the provider settled a journaled (multipart) upload leaves it unknown, as for the page.
   if(uploaded.status=="failed"&&!part.uploadJournal.isEmpty()&&!cancel->load()){part.uploadStatus="unknown";part.error=uploaded.error;return settle("unknown",uploaded.error);}
   part.uploadStatus=cancel->load()?QStringLiteral("cancelled"):QStringLiteral("failed");part.error=uploaded.error;
-  return settle(part.uploadStatus,cancel->load()?Error{"cancelled",putgd::strings::resident::operation_service::upload_cancelled_select_retry_upload(),{}}:uploaded.error);
+  return settle(part.uploadStatus,cancel->load()?recoveryError("cancelled", putgd::strings::resident::operation_service::upload_cancelled_select_retry_upload(), strings::resident::recovery::retry_file(), {}):uploaded.error);
  };
  // #2436: every upload settled as uploaded (sent now, or reconciled after a Retry, an interruption or a collision) whose
  // page link isn't safe to give out (plain http off this computer) gives out none: no link is copied or recorded
@@ -3338,7 +3339,7 @@ Operation OperationService::run(Job job) {
    // retained file) leaves the item unknown with its journal and this error, never failed.
    if(settling&&uploaded.status=="failed"&&!item.uploadJournal.isEmpty()) {item.uploadStatus="unknown";item.phase="unknown";if(!commit(item,index))return;break;}
    // Cancelling one file leaves it pending for Retry; the rest of the batch continues.
-   if(uploaded.status=="failed"&&cancel->load()&&!job.cancelled->load()) {item.uploadStatus=undone=="unknown"?undone:QStringLiteral("cancelled");item.phase="cancelled";item.error={"cancelled",putgd::strings::resident::operation_service::upload_cancelled_select_retry_upload(),{}};commit(item,index);break;}
+   if(uploaded.status=="failed"&&cancel->load()&&!job.cancelled->load()) {item.uploadStatus=undone=="unknown"?undone:QStringLiteral("cancelled");item.phase="cancelled";item.error=recoveryError("cancelled", putgd::strings::resident::operation_service::upload_cancelled_select_retry_upload(), strings::resident::recovery::retry_file(), {});commit(item,index);break;}
    if(uploaded.status!="collision") {item.uploadStatus=undone;if(!commit(item,index))return;break;}
    // Reconcile our publication before changing any proposed target after a race, unless
    // the provider already did: its collision means another object holds the key (#1627).
@@ -3359,7 +3360,7 @@ Operation OperationService::run(Job job) {
     check=storageRequest<NameCheck>([&](auto cb) {provider->checkName(op.destination,item.candidate,cb,cancel);});
     if(cancel->load()||check.error||check.status!="present")break;
    }
-   if(cancel->load()) {item.uploadStatus=undone=="unknown"?undone:QStringLiteral("cancelled");item.phase="cancelled";item.error={"cancelled",putgd::strings::resident::operation_service::cancelled_checking_an_unused_file(),{}};commit(item,index);break;}
+   if(cancel->load()) {item.uploadStatus=undone=="unknown"?undone:QStringLiteral("cancelled");item.phase="cancelled";item.error=recoveryError("cancelled", putgd::strings::resident::operation_service::cancelled_checking_an_unused_file(), strings::resident::recovery::retry(), {});commit(item,index);break;}
    if(check.status!="absent"||check.error||check.objectReference.isEmpty()) {item.uploadStatus=undone;item.error=check.status=="present"&&!check.error?Error{"collision_exhausted",putgd::strings::resident::operation_service::every_generated_file_name_was(),{}}:Error{"existence_unknown",putgd::strings::resident::operation_service::couldnt_check_whether_the_renamed(),{}};if(!commit(item,index))return;break;}item.objectReference=check.objectReference;if(!commit(item,index))return;
    guard.unlock();lock=objectLock(op.destination,item.objectReference,item.candidate);guard=std::unique_lock<std::timed_mutex>(*lock);
   }
@@ -3378,7 +3379,7 @@ Operation OperationService::run(Job job) {
   if(!admitted) {
    if(job.cancelled->load()) {op.cancelled=true;break;}
    // An unknown item cancelled before its retry began is still unknown, with its own error.
-   if(item.uploadStatus!="unknown"){item.uploadStatus="cancelled";item.error={"cancelled",putgd::strings::resident::operation_service::upload_cancelled_before_it_started(),{}};}item.phase="cancelled";commit(item,index);continue;
+   if(item.uploadStatus!="unknown"){item.uploadStatus="cancelled";item.error=recoveryError("cancelled", putgd::strings::resident::operation_service::upload_cancelled_before_it_started(), strings::resident::recovery::retry(), {});}item.phase="cancelled";commit(item,index);continue;
   }
   if(!parallel) {transfer(index,cancel);uploadSlots_.release(op.id);continue;}
   workers.emplace_back([&,index,cancel]{transfer(index,cancel);uploadSlots_.release(op.id);});
@@ -4135,8 +4136,7 @@ void OperationService::announceIncompleteUploads(QJsonObject& outcome,bool autom
  else if(buckets.size()>1)uploads=strings::resident::operation_service::uploads_in_buckets(uploads,buckets.size(),joined(buckets));
  else if(!labels.isEmpty())uploads=strings::resident::operation_service::uploads_at(uploads,joined(labels));
  if(bytes>0)uploads=strings::resident::operation_service::uploads_up_to(uploads,ArtifactStore::sizeText(bytes));
- // Legacy: the destination's own message, ended as a sentence; storage messages don't all end with a full stop.
- auto reason=notice.value("error").toObject().value("message").toString();if(!reason.isEmpty()&&!reason.endsWith('.'))reason+='.';
+ const auto reason=notice.value("error").toObject().value("message").toString();
  const auto providers=notice.value("providers").toArray();
  const auto hint=providers.contains("s3")
   ?putgd::strings::resident::operation_service::allow_s3_abortmultipartupload_put_gds()
@@ -4152,10 +4152,12 @@ void OperationService::announceIncompleteUploads(QJsonObject& outcome,bool autom
   ?putgd::strings::resident::operation_service::sign_in_to_dropbox_again()
   :putgd::strings::resident::operation_service::check_that_put_gds_account();
  notice["hint"]=hint;notice["labels"]=QJsonArray::fromStringList(labels);notice["notified"]=automatic;notice["at"]=outcome["finished"];
- // S3's own words for a refused abort already name the permission and the lifecycle rule.
- // AbortMultipartUpload is S3's API action name, the same in every language.
- const auto kept=count==1?strings::resident::operation_service::its_parts_keep_storage(hint):strings::resident::operation_service::their_parts_keep_storage(hint);
- const auto advice=reason.contains("AbortMultipartUpload")?reason:reason.isEmpty()?kept:strings::resident::operation_service::reason_then(reason,kept);
+ // A refused S3 abort already names the permission and lifecycle rule.
+ const auto error=notice.value("error").toObject();
+ const bool hasAdvice=error.value("details").toObject().value("requestStage")=="upload_abort"
+  &&(error.value("code")=="s3_permission_denied"||error.value("code")=="s3_unsupported_request");
+ const auto kept=strings::resident::operation_service::parts_keep_storage(count,hint);
+ const auto advice=reason.isEmpty()?kept:hasAdvice?reason:strings::resident::operation_service::reason_then(reason,kept);
  notice["message"]=automatic?strings::resident::operation_service::automatic_cleanup_left(uploads,advice):strings::resident::operation_service::cleanup_left(uploads,advice);
  outcome["incompleteUploadNotice"]=notice;lastIncompleteNotice_=notice;
  logging::warning(logOperation(),"Incomplete uploads left at the destination",{{"trigger",automatic?"automatic":"manual"},{"count",count},{"bytes",double(bytes)},{"providers",notice["providers"]}});

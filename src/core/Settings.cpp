@@ -17,13 +17,6 @@
 
 namespace putgd {
 namespace {
-// A validator's message as a sentence: one full stop at the end.
-QString sentence(QString text) {
-    text = text.trimmed();
-    if (!text.isEmpty() && !text.endsWith('.') && !text.endsWith('!') && !text.endsWith('?')) text += '.';
-    return text;
-}
-
 Error invalid(const QString& path, const QString& message) {
     return {QStringLiteral("config_invalid"), message, {{QStringLiteral("path"), path}}};
 }
@@ -659,7 +652,7 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
             ++index;
             if (!term.isString()) return invalid("/preferences/quickRedactTerms", wrong);
             const auto problem = textjob::redactTermError(term.toString());
-            if (!problem.isEmpty()) return invalid(QStringLiteral("/preferences/quickRedactTerms/%1").arg(index - 1), putgd::strings::core::settings::word_index_problem(index, sentence(problem)));
+            if (!problem.isEmpty()) return invalid(QStringLiteral("/preferences/quickRedactTerms/%1").arg(index - 1), putgd::strings::core::settings::word_index_problem(index, problem));
         }
     }
     if (preferences.contains("quickRedactPatterns")) {
@@ -671,7 +664,7 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
             ++index;
             if (!pattern.isString()) return invalid("/preferences/quickRedactPatterns", wrong);
             const auto problem = quickRedactPatternError(pattern.toString());
-            if (!problem.isEmpty()) return invalid(QStringLiteral("/preferences/quickRedactPatterns/%1").arg(index - 1), putgd::strings::core::settings::pattern_index_problem(index, sentence(problem)));
+            if (!problem.isEmpty()) return invalid(QStringLiteral("/preferences/quickRedactPatterns/%1").arg(index - 1), putgd::strings::core::settings::pattern_index_problem(index, problem));
         }
     }
     // #1893: capture style; absent means off.

@@ -1,3 +1,4 @@
+#include "core/Recovery.h"
 // putgd-catbox-worker: one Catbox or Litterbox request per process.
 //
 // The resident writes one request line on stdin: {schemaVersion:1, method, destination,
@@ -304,9 +305,10 @@ private:
             const QJsonObject details{{"requestStage", "upload"}, {"transport", r.detail}};
             if (!r.reached) {
                 if (r.stopped) { error = stoppedError(); return {{"status", "failed"}}; }
-                error = {r.connected ? "catbox_upload_interrupted" : "catbox_connect_failed",
-                         r.connected ? putgd::strings::storage::catbox_worker_main::upload_interrupted(r.detail, service())
-                                     : putgd::strings::storage::catbox_worker_main::upload_unreachable(service(), r.detail), details};
+                error = r.connected
+                    ? recoveryError("catbox_upload_interrupted", strings::storage::catbox_worker_main::upload_interrupted(r.detail),
+                                    strings::storage::recovery::retry_service(service()), details)
+                    : Error{"catbox_connect_failed", putgd::strings::storage::catbox_worker_main::upload_unreachable(service(), r.detail), details};
                 return {{"status", "failed"}};
             }
             uncertain = true;

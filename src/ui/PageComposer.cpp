@@ -89,9 +89,13 @@ QString leftOutReason(const QString& reason,qint64 limit=0){
  if(reason=="over_size_limit")return limit>0?putgd::strings::ui::page_composer::left_out::over_limit(HistoryModel::fileSize(limit)):putgd::strings::ui::page_composer::left_out::over_default_limit();if(reason=="running"||reason=="uploading")return putgd::strings::ui::page_composer::still_uploading();
  if(reason=="no_file")return putgd::strings::ui::page_composer::no_file();if(reason=="cleaned_up")return putgd::strings::ui::page_composer::no_copy_left();
  if(reason=="local_moved"||reason=="local_changed")return putgd::strings::ui::page_composer::local_copy_moved_changed();if(reason=="history_removed")return putgd::strings::ui::page_composer::removed_from_history();if(reason=="covered_gone")return putgd::strings::ui::page_composer::redacted_copy_gone();if(reason=="covered_lost")return putgd::strings::ui::page_composer::covered_copy_not_saved();
- // Legacy fallback: a reason this window has no phrase for is the producer's own sentence, turned into a clause.
- auto text=reason;if(text.endsWith('.'))text.chop(1);if(!text.isEmpty())text[0]=text[0].toLower();return text;
+ // Unknown reasons may be sentences from another version. Keep them intact.
+ return reason;
 }
+}
+QString PageComposer::leftOutItem(const QJsonObject& item){
+ return strings::ui::page_composer::left_out::item(item.value("name").toString(),
+  leftOutReason(item.value("reason").toString(),item.value("limitBytes").toInteger()));
 }
 namespace page {
 // A 32 px icon target whose glyph is muted until hovered or focused (Move up, Move down, Remove). It paints its glyph
@@ -607,7 +611,7 @@ void PageComposer::showAdded(const QJsonObject& answer){
  // What the add left out, and what didn't fit, is said whatever draft the answer carries (#2280 Sol): History hands
  // these notices to the window, so nothing else tells the person their selection went in only in part.
  QList<Line> notices;
- QStringList out;for(const auto& value:answer.value("leftOut").toArray()){const auto o=value.toObject();out<<putgd::strings::ui::page_composer::left_out::item(o.value("name").toString(),leftOutReason(o.value("reason").toString(),o.value("limitBytes").toInteger()));}
+ QStringList out;for(const auto& value:answer.value("leftOut").toArray())out<<leftOutItem(value.toObject());
  if(!out.isEmpty())notices<<Line{putgd::strings::ui::page_composer::left_out::line(out.size(),putgd::strings::list(out,putgd::strings::Conjunction::None)),{},{},false,false};
  QStringList over;for(const auto& value:answer.value("overLimit").toArray())over<<(value.isObject()?value.toObject().value("name").toString():value.toString());
  if(!over.isEmpty())notices<<Line{putgd::strings::ui::page_composer::not_added(over.size(),names(over)),{},{},false,false};
@@ -723,7 +727,7 @@ void PageComposer::removeRows(QList<int> rows,bool askFirst,std::function<void(b
  if(rows.isEmpty()){if(done)done(false);return;}
  QStringList ids;for(int r:std::as_const(rows))ids<<rowIdOf(list.at(r).toObject(),r);
  if(askFirst&&captioned(rows)){
-  if(!ask(rows.size()==1?putgd::strings::ui::page_composer::remove_title_one():putgd::strings::ui::page_composer::remove_title_many(),putgd::strings::ui::page_composer::remove_items_question(rows.size()),putgd::strings::ui::page_composer::remove_2())){if(done)done(false);return;}
+  if(!ask(putgd::strings::ui::page_composer::remove_title(rows.size()),putgd::strings::ui::page_composer::remove_items_question(rows.size()),putgd::strings::ui::page_composer::remove_2())){if(done)done(false);return;}
   // The question runs its own event loop: a newer draft (rows added, moved or removed elsewhere) may have arrived
   // meanwhile. The confirmed rows are found again by rowId in the draft shown now; nothing else is touched (#2179).
   if(locked()){if(done)done(false);return;}
@@ -818,7 +822,7 @@ void PageComposer::updateLines(){
   }else{
    const auto check=dest.value("check").toObject();const auto state=check.value("state").toString();
    // Legacy: a destination check's stored reason (kept across runs, any build's English) ends as a sentence here.
-   if(state=="failed"){auto why=check.value("reason").toString().trimmed();if(!why.isEmpty()&&!why.endsWith('.'))why+='.';blocking_<<Line{why.isEmpty()?putgd::strings::ui::page_composer::check_failed(name):putgd::strings::ui::page_composer::check_failed_with(name,why),"test",putgd::strings::ui::page_composer::open_destinations()};}
+   if(state=="failed"){const auto why=check.value("reason").toString();blocking_<<Line{why.isEmpty()?putgd::strings::ui::page_composer::check_failed(name):putgd::strings::ui::page_composer::check_failed_with(name,why),"test",putgd::strings::ui::page_composer::open_destinations()};}
    else if(state!="passed"){Line line{putgd::strings::ui::page_composer::run_test(name),"test",putgd::strings::ui::page_composer::open_destinations()};line.setup=true;blocking_<<line;}
    const auto encrypt=dest.value("encrypt").toObject();
    if(encryptOn()){
@@ -847,7 +851,7 @@ void PageComposer::updateLines(){
    if(!alone.isEmpty()){
     std::sort(alone.begin(),alone.end());QStringList sized,list;for(int i:alone){sized<<withSize(i);list<<nameOf(i);}
     const auto limitName=limit==limitBytes?putgd::strings::ui::page_composer::the_64_mb_album_limit():putgd::strings::ui::page_composer::uploaders_limit_album_limit(whole(limit));
-    Line line{alone.size()==1?putgd::strings::ui::page_composer::over_limit_alone_one(sized.first(),limitName):putgd::strings::ui::page_composer::over_limit_alone_many(names(sized),limitName)};
+    Line line{putgd::strings::ui::page_composer::over_limit_alone(alone.size(),names(sized),limitName)};
     // Remove is offered only when the items left after it fit; otherwise the line names them and waits.
     if(alone.size()<keep.size()&&without(QSet<int>(alone.begin(),alone.end()))<=limit){line.action="removeOver";line.actionLabel=alone.size()==1?putgd::strings::ui::page_composer::remove_named(middle(list.first(),24)):alone.size()==2?putgd::strings::ui::page_composer::remove_both():putgd::strings::ui::page_composer::remove_those_size(alone.size());line.actionName=putgd::strings::ui::page_composer::remove_named(names(list));
      for(int i:alone)overRows_<<draftIndex.at(i);}
@@ -866,7 +870,7 @@ void PageComposer::updateLines(){
    const auto limitText=limit==limitBytes?putgd::strings::ui::page_composer::albums_hold_up_to_64():putgd::strings::ui::page_composer::uploader_takes_albums_up_to(sizeText(limit));
    // A recording on the page can always go on its own instead.
    QStringList sized;for(int i:chosen)sized<<withSize(i);
-   Line line{recordings==0?putgd::strings::ui::page_composer::over_limit(whole(total),limitText,names(sized)):recordings==1?putgd::strings::ui::page_composer::over_limit_recording(whole(total),limitText,names(sized)):putgd::strings::ui::page_composer::over_limit_recordings(whole(total),limitText,names(sized)),"removeOver",
+   Line line{recordings==0?putgd::strings::ui::page_composer::over_limit(whole(total),limitText,names(sized)):putgd::strings::ui::page_composer::over_limit_recordings(recordings,whole(total),limitText,names(sized)),"removeOver",
     list.size()==1?putgd::strings::ui::page_composer::remove_named(middle(list.first(),24)):list.size()==2?putgd::strings::ui::page_composer::remove_both():putgd::strings::ui::page_composer::remove_those_size(list.size())};
    line.actionName=putgd::strings::ui::page_composer::remove_named(list.size()==1?list.first():names(list));
    blocking_<<line;
@@ -876,7 +880,7 @@ void PageComposer::updateLines(){
   // The suggested rows' sizes read in the danger colour while the line shows; the accent wash stays for rows just added.
   for(int i=0;i<rowWidgets_.size();++i)rowWidgets_[i]->setSuggested(overRows_.contains(i));
   int missing=0;for(const auto& v:rows_)if(!v.toObject().value("available").toBool(true))++missing;
-  if(missing>0)blocking_<<Line{putgd::strings::ui::page_composer::missing_no_copy(missing),"removeUnavailable",missing==1?putgd::strings::ui::page_composer::remove_it():putgd::strings::ui::page_composer::remove_those()};
+  if(missing>0)blocking_<<Line{putgd::strings::ui::page_composer::missing_no_copy(missing),"removeUnavailable",putgd::strings::ui::page_composer::remove_missing(missing)};
   if(!rows.isEmpty()&&manifestBytes()>manifestLimit)blocking_<<Line{putgd::strings::ui::page_composer::too_long()};
   // Notes: sharing facts first, one per fact, only while true. What the link opens to comes first, while there is
   // something to open; then where the page goes when it isn't the default, and what can't be undone there, in body text.
@@ -910,7 +914,7 @@ void PageComposer::updateLines(){
  // A draft the resident didn't take blocks Share: sharing now would share its older copy, not what this window shows.
  if(!saveError_.isEmpty())blocking_<<Line{putgd::strings::ui::page_composer::couldnt_save_the_album_save(saveError_),"retrySave",putgd::strings::ui::page_composer::again()};
  if(readRetrying_&&!loaded_)notes_<<Line{putgd::strings::ui::page_composer::couldnt_read_the_album_retrying(),{},{},false,false};
- if(!lostCaptions_.isEmpty())blocking_<<Line{lostCaptions_.size()==1?putgd::strings::ui::page_composer::caption_lost_one(lostCaptions_.first()):putgd::strings::ui::page_composer::captions_lost_many(names(lostCaptions_)),{},{},true,false};
+ if(!lostCaptions_.isEmpty())blocking_<<Line{putgd::strings::ui::page_composer::captions_lost(lostCaptions_.size(),names(lostCaptions_)),{},{},true,false};
  if(!status_.isEmpty()){if(statusError_)blocking_<<Line{status_,{},{},true,false};else notes_<<Line{status_,{},{},false,false};}
  // Rebuild the two areas, only when what they say changed: a background save or re-read that changes nothing leaves
  // the widgets (and focus on a reason's button) as they are.

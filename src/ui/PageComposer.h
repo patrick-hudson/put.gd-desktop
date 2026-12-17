@@ -29,6 +29,8 @@ public:
  // Shows a page.draft answer (get, set or addToDraft): {revision, draft, rows, destinations, defaultProfileId},
  // through adopt() like every other answer.
  void apply(const QJsonObject& answer){adopt(answer);}
+ // One list item shared by the album and History notices.
+ static QString leftOutItem(const QJsonObject& item);
  // History added items (page.addToDraft's answer): shows it, marks and scrolls to the new rows and says what was
  // added and left out until the next change.
  void showAdded(const QJsonObject& answer);

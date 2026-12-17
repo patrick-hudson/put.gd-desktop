@@ -97,7 +97,7 @@ QJsonObject B2Provider::call(const QString& method, const Destination& destinati
         putgd::strings::storage::exchange::start_installation(helper),
         unconfirmed(worker::Unconfirmed::Stalled, putgd::strings::storage::exchange::stalled_upload_bucket(helper)),
         unconfirmed(worker::Unconfirmed::Exited, putgd::strings::storage::exchange::exited_upload_bucket(helper)),
-        {"upload", "remove", "testDestination"}, mutation, true};
+        {"upload", "remove", "testDestination"}, mutation, true, method == "upload" ? strings::storage::recovery::check_before_resending() : QString{}};
     // File data has no request timeout (#1782), only the worker's stall limit: never cut a worker
     // while one of its requests may still be inside that limit.
     const auto perRequest = qMax(destination.settings["requestTimeoutMs"].toInt(600000), qMax(destination.settings["connectTimeoutMs"].toInt(10000), 30000));

@@ -1,3 +1,4 @@
+#include "core/Recovery.h"
 // putgd-http-worker: one custom HTTP uploader request per process (#1361).
 //
 // The resident writes one request line on stdin: {schemaVersion:1, method, destination,
@@ -754,9 +755,10 @@ private:
             if (!r.reached && !answered) {
                 // The whole request never left: nothing can be stored.
                 if (r.stopped) { error = stoppedError(); return {{"status", "failed"}}; }
-                error = {r.connected ? "http_upload_interrupted" : "http_connect_failed",
-                         r.connected ? putgd::strings::storage::http_worker_main::upload_interrupted(r.detail)
-                                     : putgd::strings::storage::http_worker_main::upload_unreachable(r.detail), details};
+                error = r.connected
+                    ? recoveryError("http_upload_interrupted", strings::storage::http_worker_main::upload_interrupted(r.detail),
+                                    strings::storage::recovery::retry_when_reachable(), details)
+                    : Error{"http_connect_failed", putgd::strings::storage::http_worker_main::upload_unreachable(r.detail), details};
                 return {{"status", "failed"}};
             }
             uncertain = true;

@@ -83,7 +83,8 @@ public:
  };
  // The row's status as facts: its failure label first when it failed. failedTarget names where a failed upload
  // was going: its label then reads "Upload to <name> failed".
- static QList<Fact> statusFacts(const QJsonObject&,const QString& failedTarget={});
+ enum class Presentation { Full, Row };
+ static QList<Fact> statusFacts(const QJsonObject&,const QString& failedTarget={},Presentation=Presentation::Full);
  // Facts' words, joined with " · ".
  static QString joined(const QList<Fact>&);
  static QString statusText(const QJsonObject&);
@@ -172,7 +173,7 @@ private:
  void requestCounts();QString section(int row)const;QString destination(int row,bool* onDevice=nullptr)const;
  // The detail line's facts: kind · size · count · destination · state.
  QList<Fact> subtitleFacts(int row)const;
- static QList<Fact> statusFactsOf(const QJsonObject&,const QString& failedTarget);
+ static QList<Fact> statusFactsOf(const QJsonObject&,const QString& failedTarget,Presentation);
  // Rows in the same section have the same key: "active", or the row's local date.
  QString sectionKey(int row)const;
  // What the row offers and whether it failed: fixed until the next rebuild.

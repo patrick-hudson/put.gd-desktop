@@ -608,16 +608,15 @@ context = "User text from src/ui/PageComposer.cpp."
 text = "Remove from album"
 context = "User text from src/ui/PageComposer.cpp."
 
-[ui.page_composer.remove_it]
-text = "Remove it"
+[ui.page_composer.remove_missing]
+one = "Remove it"
+other = "Remove those"
+count = "count"
+params = {count = "int"}
 context = "User text from src/ui/PageComposer.cpp."
 
 [ui.page_composer.remove_item_its_caption_is_2]
 text = "Remove this item? Its caption is lost."
-context = "User text from src/ui/PageComposer.cpp."
-
-[ui.page_composer.remove_those]
-text = "Remove those"
 context = "User text from src/ui/PageComposer.cpp."
 
 [ui.page_composer.remove_those_size]
@@ -1462,7 +1461,7 @@ context = "User text from src/ui/PageComposer.cpp (the album window): why an ite
 [ui.page_composer.left_out.item]
 text = "%{name} (%{reason})"
 params = {name = "string", reason = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): one item an add left out; reason is a short lower-case phrase."
+context = "User text from src/ui/PageComposer.cpp (the album window): one item left out. The reason is a short phrase or a message from another version."
 
 [ui.page_composer.left_out.line]
 text = "%{count} left out: %{items}."
@@ -1591,14 +1590,11 @@ text = "This album holds %{total}. %{limit} Removing %{items} is enough."
 params = {total = "string", limit = "string", items = "string"}
 context = "User text from src/ui/PageComposer.cpp (the album window): the album is over its limit; limit is a whole sentence (albums_hold_up_to_64)."
 
-[ui.page_composer.over_limit_recording]
-text = "This album holds %{total}. %{limit} Removing %{items} is enough. Or share the recording on its own."
-params = {total = "string", limit = "string", items = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): the album is over its limit and holds one recording."
-
 [ui.page_composer.over_limit_recordings]
-text = "This album holds %{total}. %{limit} Removing %{items} is enough. Or share the recordings on their own."
-params = {total = "string", limit = "string", items = "string"}
+one = "This album holds %{total}. %{limit} Removing %{items} is enough. Or share the recording on its own."
+other = "This album holds %{total}. %{limit} Removing %{items} is enough. Or share the recordings on their own."
+count = "count"
+params = {count = "int", total = "string", limit = "string", items = "string"}
 context = "User text from src/ui/PageComposer.cpp (the album window): the album is over its limit and holds recordings."
 
 [ui.page_composer.missing_no_copy]
@@ -1767,32 +1763,25 @@ count = "count"
 params = {count = "int"}
 context = "User text from src/ui/PageComposer.cpp (the album window): images from this computer still being copied."
 
-[ui.page_composer.remove_title_one]
-text = "Remove item"
-context = "User text from src/ui/PageComposer.cpp (the album window): title of the remove confirmation for one item. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
-
-[ui.page_composer.remove_title_many]
-text = "Remove items"
+[ui.page_composer.remove_title]
+one = "Remove item"
+other = "Remove items"
+count = "count"
+params = {count = "int"}
 context = "User text from src/ui/PageComposer.cpp (the album window): title of the remove confirmation for several items. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
-[ui.page_composer.over_limit_alone_one]
-text = "%{name} is over %{limit}, so it can't go in an album. Share it on its own."
-params = {name = "string", limit = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): one item too big for any album; limit is the_64_mb_album_limit or uploaders_limit_album_limit."
-
-[ui.page_composer.over_limit_alone_many]
-text = "%{names} are over %{limit}, so they can't go in an album. Share them on their own."
-params = {names = "string", limit = "string"}
+[ui.page_composer.over_limit_alone]
+one = "%{names} is over %{limit}, so it can't go in an album. Share it on its own."
+other = "%{names} are over %{limit}, so they can't go in an album. Share them on their own."
+count = "count"
+params = {count = "int", names = "string", limit = "string"}
 context = "User text from src/ui/PageComposer.cpp (the album window): several items too big for any album; names is a list."
 
-[ui.page_composer.caption_lost_one]
-text = "The caption for %{name} couldn't be kept; that item was removed."
-params = {name = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): "
-
-[ui.page_composer.captions_lost_many]
-text = "The captions for %{names} couldn't be kept; those items were removed."
-params = {names = "string"}
+[ui.page_composer.captions_lost]
+one = "The caption for %{names} couldn't be kept; that item was removed."
+other = "The captions for %{names} couldn't be kept; those items were removed."
+count = "count"
+params = {count = "int", names = "string"}
 context = "User text from src/ui/PageComposer.cpp (the album window): names is a list."
 
 [ui.region_selection.size]

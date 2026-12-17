@@ -999,17 +999,16 @@ void EditorWindow::showSaveFailed(const QString& path,const QString& reason){
  // The draft is untouched; the reason and a way on sit beside Save a copy….
  // An empty path is the chooser's own failure, before any file was named.
  const QFileInfo file(path);
- auto why=reason.trimmed();if(why.endsWith('.'))why.chop(1);if(!why.isEmpty())why[0]=why[0].toLower();
  lastSave_={{"status","failed"},{"stage",path.isEmpty()?"chooser":"write"},{"path",path.isEmpty()?QJsonValue():QJsonValue(file.absoluteFilePath())},{"name",path.isEmpty()?QJsonValue():QJsonValue(file.fileName())},{"reason",reason}};
  ++folderRequest_;lastShowInFolder_={};folderError_->hide();
  // The file and kept draft are also in the accessible description.
  saveTarget_->setText(file.fileName());
  saveTarget_->hide();
  const auto where=path.isEmpty()?putgd::strings::editor::editor_window::the_copy():file.absoluteFilePath();
- saveError_->setText(putgd::strings::editor::editor_window::couldnt_save_reason(reason.trimmed()));saveError_->setRevealText(where+"\n\n"+saveError_->text());
+ saveError_->setText(putgd::strings::editor::editor_window::couldnt_save_reason(reason));saveError_->setRevealText(where+"\n\n"+saveError_->text());
  saveTarget_->setToolTip(where);saveTarget_->setAccessibleDescription(where);
  saveError_->setToolTip(path.isEmpty()?QString():QString("%1").arg(where));saveError_->setAccessibleName(putgd::strings::editor::editor_window::save_a_copy_failed());
- saveError_->setAccessibleDescription(putgd::strings::editor::editor_window::couldnt_save_where_why(where, why));
+ saveError_->setAccessibleDescription(putgd::strings::editor::editor_window::couldnt_save_where_why(where,reason));
  saveError_->show();savedLabel_->hide();showFolder_->hide();copyPath_->hide();chooseAnother_->show();
  header_->setDocument(putgd::strings::editor::editor_window::edit_image(),putgd::strings::editor::editor_window::not_uploaded());saveFeedbackVisible_=true;placeDestination();saveFeedback_->announce(saveError_->accessibleDescription());
 }

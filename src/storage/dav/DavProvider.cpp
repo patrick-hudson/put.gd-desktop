@@ -155,7 +155,7 @@ QJsonObject DavProvider::call(const QString& method, const Destination& destinat
         putgd::strings::storage::exchange::start_installation(helper),
         unconfirmed(worker::Unconfirmed::Stalled, putgd::strings::storage::exchange::stalled_upload_server(helper)),
         unconfirmed(worker::Unconfirmed::Exited, putgd::strings::storage::exchange::exited_upload_server(helper)),
-        {"upload", "remove", "share", "testDestination"}, mutation, true};
+        {"upload", "remove", "share", "testDestination"}, mutation, true, method == "upload" ? strings::storage::recovery::check_before_resending() : QString{}};
     // Sign-in waits for the browser (up to 20 minutes) without output; assembling a large chunked
     // upload sends a heartbeat while the server works.
     const qint64 perRequest = method == "signIn" ? 7 * 60 * 1000 : 5 * 60 * 1000;

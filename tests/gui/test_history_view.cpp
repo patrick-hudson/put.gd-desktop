@@ -24,6 +24,7 @@
 #include "ui/HistoryDrag.h"
 #include "ui/ViewState.h"
 #include "ui/HistoryModel.h"
+#include "core/Recovery.h"
 #include "ui/HistoryWindow.h"
 #include "ui/Ui.h"
 #include "putgd/strings/history.h"
@@ -55,6 +56,22 @@ class HistoryGui:public QObject {
  static QDialog* deletionDialog(){for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QDialog*>(widget);dialog&&dialog->isVisible()&&dialog->objectName()=="confirmAction"&&dialog->windowTitle()=="Delete from destination — put.gd")return dialog;return nullptr;}
  static void selectRow(QListView* view,int row){view->selectionModel()->select(view->model()->index(row,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);view->setCurrentIndex(view->model()->index(row,0));}
 private slots:
+ void errorFactsKeepOpaqueMessagesAndSeparateAlbumAdvice(){
+  const auto reason=QStringLiteral("Item (a. Select Edit page b, so c.png) changed! Try again.");
+  const auto step=QStringLiteral("Recommencez ici !");
+  auto error=recoveryError("page_item_changed",reason,step);
+  QJsonObject row{{"operationId","op"},{"page",QJsonObject{}},{"uploadStatus","failed"},
+                  {"records",QJsonArray{QJsonObject{}}},{"error",error.toJson()}};
+  const auto displayed=[&]{return HistoryModel::statusFacts(row,{},HistoryModel::Presentation::Row);};
+  QCOMPARE(displayed().value(1).text,reason);
+  QCOMPARE(HistoryModel::statusFacts(row).value(1).text,reason+" "+step);
+  error.details={};row["error"]=error.toJson();
+  QCOMPARE(displayed().value(1).text,error.message);
+  row.remove("page");
+  QCOMPARE(displayed().value(1).text,error.message);
+  error.message=HistoryModel::failureLabel(row);row["error"]=error.toJson();
+  QCOMPARE(displayed().size(),1);
+ }
  void feedbackDoesNotMoveTheWorkArea(){
   QWidget area;
   area.resize(720,460);

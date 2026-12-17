@@ -196,12 +196,12 @@ params = {helper = "string"}
 context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.stalled_upload_bucket]
-text = "The %{helper} helper stopped responding, so the file may already be uploaded. Select Retry upload to check before sending again."
+text = "The %{helper} helper stopped responding, so the file may already be uploaded."
 params = {helper = "string"}
 context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.exited_upload_bucket]
-text = "The %{helper} helper exited without confirming the result, so the file may already be uploaded. Select Retry upload to check before sending again."
+text = "The %{helper} helper exited without confirming the result, so the file may already be uploaded."
 params = {helper = "string"}
 context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
@@ -221,12 +221,12 @@ params = {service = "string"}
 context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.stalled_upload_server]
-text = "The %{helper} helper stopped responding, so the file may already be on the server. Select Retry upload to check before sending again."
+text = "The %{helper} helper stopped responding, so the file may already be on the server."
 params = {helper = "string"}
 context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.exited_upload_server]
-text = "The %{helper} helper exited without confirming the result, so the file may already be on the server. Select Retry upload to check before sending again."
+text = "The %{helper} helper exited without confirming the result, so the file may already be on the server."
 params = {helper = "string"}
 context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
@@ -236,12 +236,12 @@ translate = false
 context = "A storage service's name, inside messages about its helper. A brand, never translated."
 
 [storage.exchange.stalled_upload_in_service]
-text = "The %{service} helper stopped responding, so the file may already be in %{service}. Select Retry upload to check before sending again."
+text = "The %{service} helper stopped responding, so the file may already be in %{service}."
 params = {service = "string"}
 context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.exited_upload_in_service]
-text = "The %{service} helper exited without confirming the result, so the file may already be in %{service}. Select Retry upload to check before sending again."
+text = "The %{service} helper exited without confirming the result, so the file may already be in %{service}."
 params = {service = "string"}
 context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
@@ -2215,8 +2215,8 @@ text = "The file may already be on your Uguu server. put.gd can't check, so Retr
 context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
 
 [storage.uguu_worker_main.upload_interrupted]
-text = "The connection ended before the upload finished sending (%{reason}), so nothing was stored. Select Retry upload when your Uguu server at %{server} is reachable."
-params = {reason = "string", server = "string"}
+text = "The connection ended before the upload finished sending (%{reason}), so nothing was stored."
+params = {reason = "string"}
 context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
 
 [storage.uguu_worker_main.upload_unreachable]
@@ -2391,8 +2391,8 @@ text = "The file may already be on the host. put.gd can't check, so Retry upload
 context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
 
 [storage.catbox_worker_main.upload_interrupted]
-text = "The connection ended before the upload finished sending (%{reason}), so nothing was stored. Select Retry upload when %{service} is reachable."
-params = {reason = "string", service = "string"}
+text = "The connection ended before the upload finished sending (%{reason}), so nothing was stored."
+params = {reason = "string"}
 context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
 
 [storage.catbox_worker_main.upload_unreachable]
@@ -2533,7 +2533,7 @@ text = "A file with this name already exists in Backblaze B2. The upload didn't 
 context = "Message text from src/storage/b2/B2WorkerMain.cpp."
 
 [storage.b2_worker_main.a_large_file_upload_part]
-text = "A large-file upload part failed without a server reply. Select Retry upload to try again."
+text = "A large-file upload part failed without a server reply."
 context = "Message text from src/storage/b2/B2WorkerMain.cpp."
 
 [storage.b2_worker_main.another_file_with_name_appeared]
@@ -2545,7 +2545,7 @@ text = "Another file with this name appeared in Backblaze B2 during the upload. 
 context = "Message text from src/storage/b2/B2WorkerMain.cpp."
 
 [storage.b2_worker_main.backblaze_b2_accepted_the_upload]
-text = "Backblaze B2 accepted the upload without returning a file ID, so the file may already be stored. Select Retry upload to check before sending again."
+text = "Backblaze B2 accepted the upload without returning a file ID, so the file may already be stored."
 context = "Message text from src/storage/b2/B2WorkerMain.cpp."
 
 [storage.b2_worker_main.backblaze_b2_answered_without_naming]
@@ -2597,7 +2597,7 @@ text = "Cancelled. Requests already sent to Backblaze B2 may still have taken ef
 context = "Message text from src/storage/b2/B2WorkerMain.cpp."
 
 [storage.b2_worker_main.couldnt_start_uploading_parts_large]
-text = "Couldn't start uploading parts for this large file. Select Retry upload to try again."
+text = "Couldn't start uploading parts for this large file."
 context = "Message text from src/storage/b2/B2WorkerMain.cpp."
 
 [storage.b2_worker_main.file_name_has_more_than]
@@ -2685,15 +2685,15 @@ text = "Cancelled. Requests already sent to Google Cloud Storage may still have 
 context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
 
 [storage.gcs_worker_main.google_cloud_storage_accepted_the]
-text = "Google Cloud Storage accepted the upload without returning a complete object identity. Select Retry upload to check before sending again."
+text = "Google Cloud Storage accepted the upload without returning a complete object identity."
 context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
 
 [storage.gcs_worker_main.google_cloud_storage_accepted_the_2]
-text = "Google Cloud Storage accepted the upload without returning a generation. Select Retry upload to check before sending again."
+text = "Google Cloud Storage accepted the upload without returning a generation."
 context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
 
 [storage.gcs_worker_main.google_cloud_storage_accepted_the_3]
-text = "Google Cloud Storage accepted the upload without returning complete object metadata, so the file may already be stored. Select Retry upload to check before sending again."
+text = "Google Cloud Storage accepted the upload without returning complete object metadata, so the file may already be stored."
 context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
 
 [storage.gcs_worker_main.google_cloud_storage_couldnt_find]
@@ -3164,7 +3164,7 @@ text = "The file may already be on the server. This uploader can't check, so Ret
 context = "Message text from src/storage/http/HttpWorkerMain.cpp."
 
 [storage.http_worker_main.upload_interrupted]
-text = "The connection ended before the upload finished sending (%{reason}), so nothing was stored. Select Retry upload when the server is reachable."
+text = "The connection ended before the upload finished sending (%{reason}), so nothing was stored."
 params = {reason = "string"}
 context = "Message text from src/storage/http/HttpWorkerMain.cpp."
 
@@ -3761,7 +3761,7 @@ text = "the link redirects to an address put.gd doesn't follow"
 context = "Message text from src/storage/dav/DavWorkerMain.cpp."
 
 [storage.dav_worker_main.the_nextcloud_folder_disappeared_during]
-text = "The Nextcloud folder disappeared during the upload. Select Retry upload to recreate it and try again."
+text = "The Nextcloud folder disappeared during the upload."
 context = "Message text from src/storage/dav/DavWorkerMain.cpp."
 
 [storage.dav_worker_main.the_recorded_share_no_longer]
@@ -5906,7 +5906,7 @@ text = "Storage request does not match its supported schema"
 context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
 
 [storage.s3_process_driver.the_s3_helper_exited_unexpectedly]
-text = "The S3 helper exited unexpectedly, so the file may already be in S3. Select Retry upload to check before sending again."
+text = "The S3 helper exited unexpectedly, so the file may already be in S3."
 context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
 
 [storage.s3_process_driver.the_s3_helper_exited_unexpectedly_2]
@@ -6023,16 +6023,15 @@ text = "Couldn't clean up the unfinished multipart upload, so its parts keep usi
 context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.multipart_unresolved]
-text = "Couldn't clean up the unfinished multipart upload, so this item stays unresolved. Select Retry upload to try again, or grant s3:AbortMultipartUpload."
+text = "Couldn't clean up the unfinished multipart upload, so this item stays unresolved."
 context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.never_received]
-text = "S3 never received the whole file, so nothing was stored. Select Retry upload to try again."
+text = "S3 never received the whole file, so nothing was stored."
 context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.upload_unconfirmed]
-text = "S3 didn't confirm the upload, and an attempt that sent the whole file may still be stored. Nothing was at that key when put.gd checked. Select Retry upload to check again before sending. Last attempt: %{reason}"
-params = {reason = "string"}
+text = "S3 didn't confirm the upload, and an attempt that sent the whole file may still be stored. Nothing was at that key when put.gd checked."
 context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.version_unchecked]
@@ -6075,7 +6074,7 @@ text = "Couldn't confirm the test file was deleted. Check the bucket for the tes
 context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.a_multipart_upload_part_failed]
-text = "A multipart upload part failed without a server reply. Select Retry upload to try again."
+text = "A multipart upload part failed without a server reply."
 context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.an_earlier_deletion_hid_the]
@@ -6115,7 +6114,7 @@ text = "This build of put.gd doesn't support safe S3 deletion. Reinstall an offi
 context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.couldnt_clean_up_an_unfinished]
-text = "Couldn't clean up an unfinished multipart upload for this file, so no new upload started. Select Retry upload, or grant s3:AbortMultipartUpload."
+text = "Couldn't clean up an unfinished multipart upload for this file, so no new upload started."
 context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.couldnt_connect_to_the_s3]
@@ -6131,7 +6130,7 @@ text = "Couldn't resolve the S3 Endpoint hostname. Check Endpoint, DNS, and your
 context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.couldnt_start_uploading_parts_file]
-text = "Couldn't start uploading parts for this file. Select Retry upload to try again."
+text = "Couldn't start uploading parts for this file."
 context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.deletion_no_longer_matches_its]
@@ -6227,7 +6226,7 @@ text = "S3 requires MFA to delete this object. Delete it using your bucket admin
 context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.s3_no_longer_has_multipart]
-text = "S3 no longer has this multipart upload (it was completed, aborted, or expired by a lifecycle rule). Select Retry upload to send the file again."
+text = "S3 no longer has this multipart upload (it was completed, aborted, or expired by a lifecycle rule)."
 context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.s3_rejected_region_endpoint_check]
@@ -6252,7 +6251,7 @@ text = "S3 returned a server error. Try again later. Any unconfirmed upload or d
 context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.s3_started_a_multipart_upload]
-text = "S3 started a multipart upload without returning an upload ID. Select Retry upload to try again."
+text = "S3 started a multipart upload without returning an upload ID."
 context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.s3_started_the_test_multipart]
@@ -6300,7 +6299,7 @@ text = "The secure connection to S3 failed. Check the endpoint, system clock and
 context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.the_storage_service_received_different]
-text = "The storage service received different bytes than put.gd sent. Select Retry upload. If it keeps happening, check proxies or network equipment that alter request bodies."
+text = "The storage service received different bytes than put.gd sent."
 context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.the_temporary_session_token_is]
@@ -6529,3 +6528,50 @@ context = "Message text from src/storage/proton/ProtonProvider.cpp."
 [storage.proton_provider.use_a_secret_store_reference]
 text = "Use a secret-store reference for the share password"
 context = "Message text from src/storage/proton/ProtonProvider.cpp."
+
+[storage.recovery.check_before_resending]
+text = "Select Retry upload to check before sending again."
+context = "Next step after a failed request. History can show the action as a button."
+
+[storage.recovery.retry_uguu]
+text = "Select Retry upload when your Uguu server at %{server} is reachable."
+params = {server = "string"}
+context = "Next step after a failed request. History can show the action as a button."
+
+[storage.recovery.retry_service]
+text = "Select Retry upload when %{service} is reachable."
+params = {service = "string"}
+context = "Next step after a failed request. History can show the action as a button."
+
+[storage.recovery.retry]
+text = "Select Retry upload to try again."
+context = "Next step after a failed request. History can show the action as a button."
+
+[storage.recovery.retry_when_reachable]
+text = "Select Retry upload when the server is reachable."
+context = "Next step after a failed request. History can show the action as a button."
+
+[storage.recovery.recreate_folder]
+text = "Select Retry upload to recreate it and try again."
+context = "Next step after a failed request. History can show the action as a button."
+
+[storage.recovery.retry_unresolved]
+text = "Select Retry upload to try again, or grant s3:AbortMultipartUpload."
+context = "Next step after a failed request. History can show the action as a button."
+
+[storage.recovery.retry_after_attempt]
+text = "Select Retry upload to check again before sending. Last attempt: %{reason}"
+params = {reason = "string"}
+context = "Next step after a failed request. History can show the action as a button."
+
+[storage.recovery.retry_abort]
+text = "Select Retry upload, or grant s3:AbortMultipartUpload."
+context = "Next step after a failed request. History can show the action as a button."
+
+[storage.recovery.resend]
+text = "Select Retry upload to send the file again."
+context = "Next step after a failed request. History can show the action as a button."
+
+[storage.recovery.retry_digest]
+text = "Select Retry upload. If it keeps happening, check proxies or network equipment that alter request bodies."
+context = "Next step after a failed request. History can show the action as a button."

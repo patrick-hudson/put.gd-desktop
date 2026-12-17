@@ -1,3 +1,4 @@
+#include "core/Recovery.h"
 // putgd-gcs-worker: one Google Cloud Storage JSON API v1 request per process (#2339).
 //
 // The resident writes one request line on stdin: {schemaVersion:1, method, destination,
@@ -636,9 +637,7 @@ private:
         const auto metageneration = gcsObj["metageneration"].toString();
         const auto returnedName = gcsObj["name"].toString();
         if (generation.isEmpty() || metageneration.isEmpty() || returnedName != key) {
-            error = {QStringLiteral("gcs_upload_unconfirmed"),
-                     putgd::strings::storage::gcs_worker_main::google_cloud_storage_accepted_the(),
-                     {{"requestStage", QStringLiteral("verify")}}};
+            error = recoveryError(QStringLiteral("gcs_upload_unconfirmed"), putgd::strings::storage::gcs_worker_main::google_cloud_storage_accepted_the(), strings::storage::recovery::check_before_resending(), {{"requestStage", QStringLiteral("verify")}});
             return std::nullopt;
         }
         bool sizeOk = false;
@@ -826,9 +825,7 @@ private:
                                            true);
             if (r.ok()) {
                 if (r.json["generation"].toString().isEmpty()) {
-                    error = {QStringLiteral("gcs_upload_unconfirmed"),
-                             putgd::strings::storage::gcs_worker_main::google_cloud_storage_accepted_the_2(),
-                             {{"requestStage", QStringLiteral("upload")}}};
+                    error = recoveryError(QStringLiteral("gcs_upload_unconfirmed"), putgd::strings::storage::gcs_worker_main::google_cloud_storage_accepted_the_2(), strings::storage::recovery::check_before_resending(), {{"requestStage", QStringLiteral("upload")}});
                     uncertain = true;
                     return {};
                 }
@@ -906,9 +903,7 @@ private:
                 return *live;
             }
             uncertain = true;
-            error = {QStringLiteral("gcs_upload_unconfirmed"),
-                     putgd::strings::storage::gcs_worker_main::google_cloud_storage_accepted_the_3(),
-                     {{"requestStage", stage}}};
+            error = recoveryError(QStringLiteral("gcs_upload_unconfirmed"), putgd::strings::storage::gcs_worker_main::google_cloud_storage_accepted_the_3(), strings::storage::recovery::check_before_resending(), {{"requestStage", stage}});
             return {};
         };
 

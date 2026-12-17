@@ -153,7 +153,7 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
   QString code=problems.first().toObject()["code"].toString();
   for(const auto& value:problems)if(value.toObject()["code"].toString()!=code)code.clear();
   if(code!="input_excessive"&&code!="destination_object_too_large"&&code!="destination_type_unsupported")code=QStringLiteral("files_rejected");
-  result.error={code,problems.size()==1?putgd::strings::resident::file_uploads::didnt_start_one(list):putgd::strings::resident::file_uploads::didnt_start_many(list),{{"files",problems}}};
+  result.error={code,putgd::strings::resident::file_uploads::didnt_start(problems.size(),list),{{"files",problems}}};
   result.error.withoutLead=list;
   result.files.clear();result.origins.clear();
  }

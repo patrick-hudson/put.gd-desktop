@@ -48,8 +48,7 @@ void showHelp(const QString& title, const QString& description, QWidget* parent)
 // A short name asked for one action, under the topic (its heading, and the
 // window title through core.window.title): Cancel (Escape) and the named action
 // (Enter). The trimmed text, or empty when cancelled; accepted says which.
-// edited, when given, says whether the person changed the text from initial in any way (typing it back counts).
-QString askText(QWidget* parent, const QString& topic, const QString& label, const QString& initial, const QString& action, bool* accepted = nullptr, bool* edited = nullptr);
+QString askText(QWidget* parent, const QString& topic, const QString& label, const QString& initial, const QString& action, bool* accepted = nullptr);
 
 // put.gd's colour picker under the topic (its heading, and the window title
 // through core.window.title); an invalid colour when cancelled. Its custom-colour

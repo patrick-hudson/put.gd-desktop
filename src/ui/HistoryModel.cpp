@@ -422,13 +422,13 @@ QString HistoryModel::statusText(const QJsonObject& r,bool* failureLead){
  const auto facts=statusFacts(r);if(failureLead)*failureLead=!facts.isEmpty()&&facts.first().key==QLatin1String("failure_lead");
  return joined(facts);
 }
-QList<HistoryModel::Fact> HistoryModel::statusFacts(const QJsonObject& r,const QString& failedTarget){
- auto facts=statusFactsOf(r,failedTarget);
+QList<HistoryModel::Fact> HistoryModel::statusFacts(const QJsonObject& r,const QString& failedTarget,Presentation presentation){
+ auto facts=statusFactsOf(r,failedTarget,presentation);
  // A failed row colours only its failure label, whatever the facts after it say.
  if(failed(r))for(auto& fact:facts)if(fact.role!=FactRole::Label)fact.tone=Tone::Neutral;
  return facts;
 }
-QList<HistoryModel::Fact> HistoryModel::statusFactsOf(const QJsonObject& r,const QString& failedTarget){
+QList<HistoryModel::Fact> HistoryModel::statusFactsOf(const QJsonObject& r,const QString& failedTarget,Presentation presentation){
  using F=Fact;const auto state_=[](const QString& text,const char* key){return F{text,FactRole::State,Tone::Neutral,QString::fromLatin1(key)};};
  const auto op=shownOperation(r);
  // A request a destination rule stopped before anything was stored (image-only council 2026-12-08): muted, not failed.
@@ -436,7 +436,7 @@ QList<HistoryModel::Fact> HistoryModel::statusFactsOf(const QJsonObject& r,const
  // A note says why, after the state words, never in their place: the row's own state says whether the upload succeeded.
  if(!op["note"].toString().isEmpty()){
   auto plain=r;auto operation=op;operation.remove("note");plain["operation"]=operation;
-  auto facts=statusFactsOf(plain,failedTarget);facts.append(state_(op["note"].toString(),"note"));return facts;
+  auto facts=statusFactsOf(plain,failedTarget,presentation);facts.append(state_(op["note"].toString(),"note"));return facts;
  }const auto state=op["state"].toString();const auto phase=op["phase"].toString();
  if(rowActive(r)){
   if(op["action"]=="record"){
@@ -492,16 +492,20 @@ QList<HistoryModel::Fact> HistoryModel::statusFactsOf(const QJsonObject& r,const
   :op["copyStatus"]=="suppressed"?QList<F>{savedLocally(),state_(strings::history::status::not_copied_changed(),"not_copied_changed")}:QList<F>{savedLocally()};
  if(localSaveFailed(r)&&r["uploadStatus"]!="failed")return {label()};
  if(r["uploadStatus"]=="failed"||r["uploadStatus"]=="unknown"||state=="failed"||state=="partial"){
-  // Legacy: a stored error message may end with the old "Try again." advice, which a row never shows. A page's
-  // error names its item and the next step in full sentences, so it keeps its final period.
-  message.replace(" Try again.","").replace(" Try again","");message=message.trimmed();if(!isPage(r))while(!message.isEmpty()&&QStringLiteral(".!?…").contains(message.back()))message.chop(1);
+  // A recovery button supplies the next step. Older records have only the
+  // original message, which stays intact even when it names the button.
+  if(presentation==Presentation::Row&&isPage(r)&&pageRecoveryAction(r)!=RowAction::None){
+   const auto reason=error["details"].toObject()["recovery"].toObject()["reason"].toString();
+   if(!reason.isEmpty())message=reason;
+  }
   // #2179: a failed page whose draft was shared again says so in place of its old error.
   if(isPage(r)&&page(r).value("sharedAgain").toBool())message=strings::history::status::shared_again();
   auto lead=label();lead.key=QStringLiteral("failure_lead");
   if(failure(r)==Failure::Upload&&!failedTarget.isEmpty())lead.text=strings::history::model::upload_to_failed(failedTarget);
   QList<F> facts{lead};
-  // The stored message, unless it only repeats the label: the text helper's bare failure ("Text recognition failed").
-  if(!message.isEmpty()&&!(error["code"]=="text_job_failed"&&failure(r)==Failure::TextRecognition))facts.append(state_(message,"error"));
+  // Suppress an identical adjacent fact without changing the message or inferring its meaning.
+  const bool bareTextFailure=error["code"]=="text_job_failed"&&failure(r)==Failure::TextRecognition;
+  if(!bareTextFailure&&!message.isEmpty()&&message!=lead.text)facts.append(state_(message,"error"));
   if(r["local"].toObject()["status"]=="saved")facts+=localCopyUnavailable(r)?unavailable:QList<F>{savedLocally()};
   return facts;
  }
@@ -521,7 +525,7 @@ QList<HistoryModel::Fact> HistoryModel::subtitleFacts(int row)const{
  using F=Fact;const auto r=record(row);const auto op=shownOperation(r);
  const auto files=r["records"].toArray();bool onDevice=false;const auto where=destination(row,&onDevice);
  const auto outcomes=[](QList<F> facts){for(auto& fact:facts)fact.outcome=true;return facts;};
- if(facts_.at(row).failed)return outcomes(statusFacts(r,failure(r)==Failure::Upload&&!where.isEmpty()&&!onDevice?where:QString()));
+ if(facts_.at(row).failed)return outcomes(statusFacts(r,failure(r)==Failure::Upload&&!where.isEmpty()&&!onDevice?where:QString(),Presentation::Row));
  if(files.isEmpty())return outcomes(statusFacts(r));
  QList<F> facts{F{friendlyAction(isPage(r)?QStringLiteral("page"):op["action"].toString(r["category"].toString())),FactRole::Kind},F{fileSize(r["bytes"].toInteger()),FactRole::Size}};
  if(files.size()>1)facts.append(F{strings::history::model::files_chip(files.size()),FactRole::Count});
@@ -622,8 +626,8 @@ void HistoryModel::rebuild(){
   // A refused clipboard request names what was copied: "Copied text", "Copied file" or "Copied files".
   // A refused file selection (#2430): "Selected file" or "Selected files".
   if(putgd::refusedByRule(op)){const auto details=op["error"].toObject().value("details").toObject();const auto copied=details["copied"].toObject();const auto kind=copied["kind"].toString();
-   if(kind=="files")name=copied["count"].toInt()==1?strings::history::model::name_copied_file():strings::history::model::name_copied_files();else if(kind=="image")name=strings::history::model::name_copied_image();else if(!kind.isEmpty())name=strings::history::model::name_copied_text();
-   else if(details.contains("selected"))name=details["selected"].toObject().value("count").toInt()==1?strings::history::model::name_selected_file():strings::history::model::name_selected_files();}
+   if(kind=="files")name=strings::history::model::name_copied_files(copied["count"].toInt());else if(kind=="image")name=strings::history::model::name_copied_image();else if(!kind.isEmpty())name=strings::history::model::name_copied_text();
+   else if(details.contains("selected"))name=strings::history::model::name_selected_files(details["selected"].toObject().value("count").toInt());}
   QJsonObject group{{"id","operation:"+id},{"operationId",id},{"created",op["created"]},{"operation",op},{"name",name},{"records",QJsonArray{}}};
   if(!query_.search.isEmpty()&&!group["name"].toString().contains(query_.search,Qt::CaseInsensitive))continue;
   groups.append(group);
