@@ -422,7 +422,10 @@ void ScrollSession::feed(const RunFrame& frame) {
     if (firstFrameAt_ < 0) firstFrameAt_ = frame.timestampMs;
     stats_.readMs = frame.timestampMs - firstFrameAt_;
     // A visit's frames show the painted pointer over the page.
-    if (blindUntil_ >= 0 && frame.timestampMs <= blindUntil_ && tracker_->totals().placed > 0) return;
+    // On the way up the clean screen lives in lastPixels_ until the
+    // tracker starts, so there may be no placed rows yet.
+    if (blindUntil_ >= 0 && frame.timestampMs <= blindUntil_ &&
+        (tracker_->totals().placed > 0 || (phase_ == Phase::ToTop && !lastPixels_.empty()))) return;
     width_ = view.width;
     height_ = view.height;
     if (phase_ == Phase::ToTop) {

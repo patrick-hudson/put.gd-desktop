@@ -1035,7 +1035,10 @@ void ScrollCapture::placeRest() {
     const QRect bar = mode == SurfaceMode::Compositor ? shellBar_ : barShown && (barOutside_ || barInside_) ? bar_->geometry() : QRect();
     // The bar inside the rectangle (#1519) covers page rows the image leaves out: the pointer may rest on it.
     const QRect onBar = barInside_ ? bar.adjusted(4, 4, -4, -4) : QRect();
-    const auto clear = [&](const QPoint& p) { return onBar.contains(p) || (!guard.contains(p) && (!painted || !QRect(p.x() - 2, p.y() - 2, 26, 34).intersects(guard))); };
+    const auto clear = [&](const QPoint& p) {
+        return onBar.contains(p) || (painted ? paintedPointerClear(p.x() - capture.x(), p.y() - capture.y(), capture.width(), capture.height())
+                                             : !guard.contains(p));
+    };
     if (barShown && !bar.isEmpty() && (barInside_ || !bar.intersects(capture))) {
         // Over the state text at the bar's left end, never a button, and at
         // least 14 px from every edge of the bar: a hand's first motion
@@ -1381,8 +1384,8 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
                 const auto pos = QJsonDocument::fromJson(bytes).object();
                 if (!pos["x"].isDouble() || !pos["y"].isDouble()) return false;
                 const double x = pos["x"].toDouble(), y = pos["y"].toDouble();
-                return !job->discard.load() && std::isfinite(x) && std::isfinite(y) &&
-                       !QRectF(job->rect).contains(QPointF(x, y));
+                const auto& rect = job->rect;
+                return !job->discard.load() && paintedPointerClear(x - rect.x(), y - rect.y(), rect.width(), rect.height());
             };
             options.checkPointer = [owner, job](std::shared_ptr<std::atomic<PointerCheck>> reply) {
                 // No send lock across IPC. This request can only answer its own

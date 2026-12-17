@@ -30,6 +30,14 @@ public:
     bool firstPlacement() { return pending_.exchange(false); }
 };
 
+// Logical coordinates relative to the capture. Allow for the 26 x 34
+// painted arrow starting two pixels above and left of its tip, and a
+// two-pixel margin around the picture, both at rest and on Done.
+inline bool paintedPointerClear(double x, double y, int width, int height) {
+    return std::isfinite(x) && std::isfinite(y) &&
+           (x + 24 <= -2 || y + 32 <= -2 || x - 2 >= width + 2.0 || y - 2 >= height + 2.0);
+}
+
 // Hyprland cursorpos has no event timestamp. Only compare a sample taken
 // entirely between two completed placements in the same auto-scroll run.
 enum class PointerCheck { Pending, Clear, Moved, Unavailable };

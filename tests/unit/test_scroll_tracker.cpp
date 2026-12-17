@@ -843,19 +843,24 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
 // The frame source advances a virtual clock while the request is outstanding.
 void testWheelPointerCheck() {
   using namespace putgd::record;
+  const auto clear = [](double x, double y) { return paintedPointerClear(x, y, 640, 480); };
+  check("painted arrow overhangs the top or left", !clear(20, -33.5) && !clear(-25.5, 20));
+  check("painted arrow clears the top or left", clear(20, -34) && clear(-26, 20));
+  check("painted arrow needs room below and right", !clear(643, 20) && !clear(20, 483) &&
+        clear(644, 20) && clear(20, 484));
   enum class Trial { Clear, LastClear, LastNudge, Nudge, Disconnect, Timeout, Stop, Cancel, Takeover, Restart,
-                     BeforeWheel, AfterWheel, LostAtReturn, StopAtReturn, StopOnPage, Reenter, CancelAtReturn, RestartAtReturn };
+                     BeforeWheel, AfterWheel, LostAtReturn, StopAtReturn, StopOnPage, StopOnWayUp, Reenter, CancelAtReturn, RestartAtReturn };
   for (auto trial : {Trial::Clear, Trial::LastClear, Trial::LastNudge, Trial::Nudge, Trial::Disconnect, Trial::Timeout,
                      Trial::Stop, Trial::Cancel, Trial::Takeover, Trial::Restart,
                      Trial::BeforeWheel, Trial::AfterWheel, Trial::LostAtReturn, Trial::StopAtReturn,
-                     Trial::StopOnPage, Trial::Reenter, Trial::CancelAtReturn, Trial::RestartAtReturn}) {
+                     Trial::StopOnPage, Trial::StopOnWayUp, Trial::Reenter, Trial::CancelAtReturn, Trial::RestartAtReturn}) {
     struct Page : RunFrames, RunClock, RunInjector, SessionCanvas {
       Buf page = numberedRows();
       MemoryCanvas canvas{page.w};
       int64_t time = 0, asked = -1, wheeled = -1;
       int moves = 0, fresh = 0;
       std::atomic<bool> stop{false}, discard{false};
-      bool paused = false;
+      bool paused = false, paintVisit = false;
       unsigned serial = 0;
       std::function<void()> tick;
       int64_t nowMs() override { return time; }
@@ -873,7 +878,10 @@ void testWheelPointerCheck() {
         time += ms;
         if (tick) tick();
         if (time > 3000) stop = true;
-        return RunFrame{{page.px.data(), page.w, 800, page.w * 4}, time};
+        // During the upward visit, use distinct pixels for every queued
+        // frame, including the one that arrives after Stop.
+        const int row = paintVisit && moves >= 2 ? 40 : 0;
+        return RunFrame{{page.px.data() + row * page.w * 4, page.w, 800, page.w * 4}, time};
       }
       void clear() override { canvas = MemoryCanvas(page.w); }
       long long top() const override { return canvas.top(); }
@@ -884,7 +892,8 @@ void testWheelPointerCheck() {
     SessionOptions opts;
     opts.pointer = opts.blindVisits = true;
     opts.away = RunPoint{16, -34};
-    opts.fromTop = trial == Trial::Stop;
+    page.paintVisit = trial == Trial::StopOnWayUp;
+    opts.fromTop = trial == Trial::Stop || page.paintVisit;
     opts.responseMs = 600;
     opts.request = [&] { return std::pair{page.serial, true}; };
     opts.paused = [&] { return page.paused; };
@@ -893,11 +902,11 @@ void testWheelPointerCheck() {
       if (p.pausedBy != HandBack::None) { reason = p.pausedBy; page.stop = true; }
     };
     int checks = 0;
-    const bool doneAtReturn = trial == Trial::StopAtReturn || trial == Trial::StopOnPage || trial == Trial::Reenter;
+    const bool doneAtReturn = page.paintVisit || trial == Trial::StopAtReturn || trial == Trial::StopOnPage || trial == Trial::Reenter;
     int samples = 0;
     if (doneAtReturn) opts.pointerOffPage = [&] {
       ++samples;
-      return trial != Trial::StopOnPage && (trial != Trial::Reenter || samples == 1);
+      return !page.paintVisit && trial != Trial::StopOnPage && (trial != Trial::Reenter || samples == 1);
     };
     const bool afterWheel = trial == Trial::AfterWheel || trial == Trial::LostAtReturn ||
                             doneAtReturn || trial == Trial::CancelAtReturn ||
@@ -964,10 +973,16 @@ void testWheelPointerCheck() {
     if (late) {
       check("no warp after a late interruption", page.moves == 3 && checks == (afterWheel ? 3 : 2));
       check("count only an already sent wheel", (page.wheeled >= 0) == afterWheel &&
-            session.stats().steps == int(afterWheel) && session.stats().notches == int(afterWheel));
+            session.stats().steps == int(afterWheel) && session.stats().notches == (opts.fromTop ? opts.toTopNotches : int(afterWheel)));
       if (trial == Trial::BeforeWheel || trial == Trial::AfterWheel)
         check("late motion hands back", reason == HandBack::Pointer);
       if (trial == Trial::LostAtReturn) check("return needs a position", reason == HandBack::PointerUnavailable);
+      if (trial == Trial::StopOnWayUp) {
+        std::vector<uint8_t> row(page.page.w * 4);
+        check("Done on the way up keeps the clean screen", samples == 1 && page.fresh == 0 &&
+              session.stats().toTopSteps == 1 && page.readRow(page.top(), row.data()) &&
+              std::equal(row.begin(), row.end(), page.page.px.begin()));
+      }
       if (trial == Trial::StopAtReturn)
         check("Done during return keeps the final 80 rows", page.fresh == 1 && session.stats().rowsAtDone == 80 && session.tracker().height() == 880);
       if (trial == Trial::StopOnPage || trial == Trial::Reenter)
