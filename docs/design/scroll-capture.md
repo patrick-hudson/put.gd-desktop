@@ -215,11 +215,13 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   candidate moves at least half of the overlap's shown tiles (`area >= 0.50`) with little
   else moving (`other < secondLayer`, 0.20), at least 99% kept-band agreement
   (`bandsKept >= 0.99`) and at least 99% kept-cell agreement (`cellsKept >= 0.99`), rivals
-  moving in mostly the same columns whose kept-cell or kept-band agreement is more than 5
+  moving in mostly the same columns whose whole-overlap cell agreement is no higher
+  (`c.cells <= ex.cells`) and whose kept-cell or kept-band agreement is more than 5
   percentage points lower are marked unaccepted and dropped so tile-rounding ties cannot
   hand the vote to a weaker stripe alias, even when a still side column or small animated
-  box lowers whole-overlap area or cells, while a dense independent side pane cannot prune
-  a slightly redrawn main page. For the remaining candidates, the tracker compares how much
+  box lowers whole-overlap area or cells without dropping below the rival, while a dense
+  independent side pane cannot prune a slightly redrawn main page. For the remaining
+  candidates, the tracker compares how much
   of each column's height a candidate's moving tiles span against the overlap tile rows
   `(height - |d|) / 32` (at least 1), clamped to `1.0` so a narrow overlap or saved-image
   match cannot exceed a full-overlap column share. Known limit: a dynamic box directly over
