@@ -2143,12 +2143,16 @@ bool ScrollTracker::repeatingMatch(const Signature& cur, const Candidate& c) con
 }
 
 // True when the entire overlap of `d` repeats verbatim elsewhere inside `cur`
-// or `ref` (either a full-slice shift within the frame, or full-coverage
-// internal periodicity with period <= overlap / 2) at an agreement matching
-// the pair's own overlap. Distinguishes a period-shifted repeating-table match
-// (such as 80- or 240-row repeating rows) from a match anchored by unique
-// content (such as section headers or numbered rows) without preferring
-// smaller offsets (#2703).
+// or `ref` at an agreement matching the pair's own overlap: via a full-slice
+// shift within one frame, full-coverage internal periodicity (period <=
+// overlap / 2), or (when `peerOffsets` supplies a strictly larger-overlap
+// accepted same-column peer and pair agreement is >= 0.998) a joint-frame
+// shifted pair whose per-row frame rescues lie within one stationary screen
+// band of at most min(112, H / 4) px apart and <= 16 px gap between cur- and
+// ref-rescued ranges (capped at 64 full evaluations). Distinguishes a
+// period-shifted repeating-table match (such as 80- or 240-row repeating rows)
+// from a match anchored by unique content (such as section headers or numbered
+// rows) without preferring smaller offsets (#2703).
 bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, int d, double* shareOut,
                                    const std::vector<int>* peerOffsets) const {
   if (shareOut) *shareOut = 0.0;
@@ -2512,8 +2516,15 @@ bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, i
     unmaskedOut = unm;
   };
 
-  for (int dPeer : *peerOffsets) {
-    if (dPeer == 0 || dPeer == d || std::abs(dPeer) >= std::abs(d)) continue;
+  std::vector<int> uniqPeers;
+  uniqPeers.reserve(peerOffsets->size());
+  for (int dp : *peerOffsets) {
+    if (dp == 0 || dp == d || std::abs(dp) >= std::abs(d)) continue;
+    if (std::find(uniqPeers.begin(), uniqPeers.end(), dp) == uniqPeers.end()) uniqPeers.push_back(dp);
+  }
+  constexpr int kMaxJointFullEvals = 64;
+  int fullEvals = 0;
+  for (int dPeer : uniqPeers) {
     const int qLo = std::max(0, -dPeer);
     const int qHi = std::min(H - L, H - L - dPeer);
     for (int qCur = qLo; qCur <= qHi; ++qCur) {
@@ -2531,6 +2542,7 @@ bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, i
         }
       }
       if (!pass || okProbes * 5 < seen * 4) continue;
+      if (++fullEvals > kMaxJointFullEvals) return false;
       unsigned agree = 0, disagree = 0;
       int texRows = 0;
       const int maxStationarySpan = std::min(112, H / 4);
@@ -6202,16 +6214,29 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     pairShareCache.emplace_back(step, v);
     return v;
   };
-  // Snapshot initially accepted pair candidates so joint-frame peer offsets
-  // stay order-independent while repeat pruning mutates c.accepted.
-  std::vector<uint8_t> origAccepted(cands.size(), 0);
-  for (size_t i = 0; i < cands.size(); ++i) origAccepted[i] = cands[i].accepted ? 1 : 0;
+  // Snapshot initially accepted pair candidates by value so joint-frame peer
+  // lookup stays independent of later pruning or insertions in `cands`.
+  std::vector<Candidate> peerPool;
+  for (const Candidate& c : cands)
+    if (c.accepted) peerPool.push_back(c);
   std::vector<std::pair<int, bool>> repeatCache;
-  const auto cachedRepeats = [&](int step) {
-    for (const auto& [k, v] : repeatCache)
+  std::vector<std::pair<int, bool>> jointRepeatCache;
+  const auto cachedRepeats = [&](int step, bool joint = false) {
+    auto& cache = joint ? jointRepeatCache : repeatCache;
+    for (const auto& [k, v] : cache)
       if (k == step) return v;
+    if (!joint) {
+      const bool v = overlapRepeats(cur, ref, step);
+      cache.emplace_back(step, v);
+      return v;
+    }
+    for (const auto& [k, v] : repeatCache)
+      if (k == step && v) {
+        cache.emplace_back(step, true);
+        return true;
+      }
     std::vector<int> peers;
-    if (cands.size() == origAccepted.size()) {
+    if (!peerPool.empty()) {
       const Candidate* selfCand = nullptr;
       for (const Candidate& c : cands)
         if (c.d == step) {
@@ -6219,19 +6244,21 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
           break;
         }
       if (selfCand) {
-        for (size_t i = 0; i < cands.size(); ++i)
-          if (origAccepted[i] && cands[i].d != step && std::abs(cands[i].d) < std::abs(step) &&
-              sameColumns(cands[i], *selfCand))
-            peers.push_back(cands[i].d);
+        for (const Candidate& pc : peerPool) {
+          if (pc.d == 0 || pc.d == step || std::abs(pc.d) >= std::abs(step)) continue;
+          if (!sameColumns(pc, *selfCand)) continue;
+          if (std::find(peers.begin(), peers.end(), pc.d) == peers.end()) peers.push_back(pc.d);
+        }
       }
     }
     const bool v = overlapRepeats(cur, ref, step, nullptr, peers.empty() ? nullptr : &peers);
-    repeatCache.emplace_back(step, v);
+    cache.emplace_back(step, v);
     return v;
   };
   const auto clearRepeatCache = [&]() {
     pairShareCache.clear();
     repeatCache.clear();
+    jointRepeatCache.clear();
   };
   // After pruning a repeating match, refuse a survivor when another accepted
   // non-repeating match in the same columns covers a strictly larger overlap
@@ -6285,7 +6312,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   double repeatFloor = 0.0;
   if (!hinted && !mark && (pick >= 0 || why == SkipReason::Ambiguous) && !expMayStand()) {
     if (pick >= 0) {
-      if (cachedRepeats(cands[size_t(pick)].d)) {
+      if (cachedRepeats(cands[size_t(pick)].d, true)) {
         const Candidate dropped = cands[size_t(pick)];
         const double baseFloor = dropped.cells;
         repeatRejected = true;
@@ -6295,7 +6322,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
         bool hasSameCol = false;
         for (Candidate& c : cands) {
           if (!c.accepted || !sameColumns(c, dropped) || c.cells < baseFloor - opts_.tieCells) continue;
-          if (cachedRepeats(c.d)) {
+          if (cachedRepeats(c.d, true)) {
             repeatFloor = std::max(repeatFloor, c.cells);
             prunedSteps.push_back(c.d);
             c.accepted = false;
@@ -6307,7 +6334,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
           pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, nullptr, dropPhantom);
           if (pick >= 0 && (!sameColumns(cands[size_t(pick)], dropped) ||
                             cands[size_t(pick)].cells < repeatFloor - opts_.tieCells ||
-                            cachedRepeats(cands[size_t(pick)].d) || !outranksPruned(cands[size_t(pick)].d) ||
+                            cachedRepeats(cands[size_t(pick)].d, true) || !outranksPruned(cands[size_t(pick)].d) ||
                             largerNonRepeatingInCols(cands[size_t(pick)]))) {
             pick = -1;
             byExp = false;
@@ -6326,7 +6353,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
         bool pruned = false;
         for (Candidate& c : cands) {
           if (!c.accepted || c.cells < bestAcc - opts_.tieCells) continue;
-          if (cachedRepeats(c.d)) {
+          if (cachedRepeats(c.d, true)) {
             prunedSteps.push_back(c.d);
             c.accepted = false;
             pruned = true;
@@ -6337,7 +6364,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
           repeatFloor = bestAcc;
           pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, nullptr, dropPhantom);
           if (pick >= 0 && (cands[size_t(pick)].cells < repeatFloor - opts_.tieCells ||
-                            cachedRepeats(cands[size_t(pick)].d) || !outranksPruned(cands[size_t(pick)].d) ||
+                            cachedRepeats(cands[size_t(pick)].d, true) || !outranksPruned(cands[size_t(pick)].d) ||
                             largerNonRepeatingInCols(cands[size_t(pick)]))) {
             pick = -1;
             byExp = false;
@@ -6416,7 +6443,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       const bool beatsAll =
           outranksPruned(topD) &&
           std::all_of(wholeRepeating.begin(), wholeRepeating.end(), [&](int r) { return outranks(topD, r); });
-      if (beatsAll) return top;
+      if (beatsAll && !cachedRepeats(topD, true)) return top;
       if (wholeAmbiguous) *wholeAmbiguous = true;
       return -1;
     }
@@ -6497,7 +6524,8 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       repeatRejected = true;
       repeatFloor = std::max(repeatFloor, narrowRepeatFloor);
     } else if (np >= 0) {
-      origAccepted.clear();
+      peerPool.clear();
+      jointRepeatCache.clear();
       cands = std::move(narrow);
       pick = np;
       byExp = nb;
@@ -6834,7 +6862,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
         refreshed.d = d;
         judge(refreshed, tb, tc, std::max(0, -d), std::min(height_, height_ - d));
         if (refreshed.accepted && !refused(refreshed, false)) {
-          if (!hinted && !mark && !expMayStand() && cachedRepeats(d)) {
+          if (!hinted && !mark && !expMayStand() && cachedRepeats(d, true)) {
             repeatVetoed = true;
             repeatRejected = true;
             repeatFloor = std::max(repeatFloor, refreshed.cells);
@@ -7013,7 +7041,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       fw = SkipReason::Ambiguous;
     }
     if (repeatRejected && fp >= 0 && !hintSays(found[size_t(fp)].d) &&
-        (std::abs(found[size_t(fp)].d) > height_ - opts_.minOverlapRows || cachedRepeats(found[size_t(fp)].d))) {
+        (std::abs(found[size_t(fp)].d) > height_ - opts_.minOverlapRows || cachedRepeats(found[size_t(fp)].d, true))) {
       fp = -1;
       fw = SkipReason::Ambiguous;
     }
@@ -7037,7 +7065,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
               int(std::clamp<long long>(bottom_ - fpos, 0, height_)));
         if (refreshed.accepted && !refused(refreshed, true)) {
           if (repeatRejected && !hintSays(refreshed.d) &&
-              (std::abs(refreshed.d) > height_ - opts_.minOverlapRows || cachedRepeats(refreshed.d))) {
+              (std::abs(refreshed.d) > height_ - opts_.minOverlapRows || cachedRepeats(refreshed.d, true))) {
             storeRepeatVetoed = true;
           } else {
             found[size_t(fp)] = std::move(refreshed);
