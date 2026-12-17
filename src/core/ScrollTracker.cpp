@@ -889,7 +889,8 @@ void ScrollTracker::cellTally(const Signature& cur, const Signature& ref, int d,
 // where a page moved by even a pixel or a playing video agrees on far fewer.
 constexpr unsigned kRedrawTolerance = 2;
 
-bool ScrollTracker::stillFrame(const Signature& cur, const Signature& ref, double* share, bool* redrawn) const {
+bool ScrollTracker::stillFrame(const Signature& cur, const Signature& ref, long long refPos, double* share,
+                               bool* redrawn) const {
   const int H = cur.h, C = cur.cells, B = cur.bands;
   unsigned agree = 0, inf = 0, differ = 0;
   unsigned looseAgree = 0, looseInf = 0, looseDiffer = 0;
@@ -901,7 +902,7 @@ bool ScrollTracker::stillFrame(const Signature& cur, const Signature& ref, doubl
   for (int y = 0; y < H; ++y) {
     const int brow = std::min(y / opts_.blockRows, blockRowCount_ - 1);
     const uint16_t* pin = &closed16_[size_t(brow) * C + lo];
-    const long long p = lastPos_ + y;
+    const long long p = refPos + y;
     if (store_->has(p)) {
       const uint8_t* sd = store_->dynRow(p);
       bool rowDyn = false;
@@ -1418,32 +1419,60 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
     return c.edgeKept < kEdgePhantom && c.bandsKept >= opts_.acceptBands && c.area >= opts_.minArea;
   });
   if (hasEdgeConfirmed || rejectEdgePhantom) {
-    std::erase_if(ok, [&](int i) { return cands[size_t(i)].edgeKept < kEdgePhantom; });
-    if (rejectEdgePhantom && hasStrongPhantom)
-      std::erase_if(ok, [&](int i) { return cands[size_t(i)].bandsKept < opts_.acceptBands; });
+    for (int i : ok) {
+      Candidate& c = cands[size_t(i)];
+      if (c.edgeKept < kEdgePhantom || (rejectEdgePhantom && hasStrongPhantom && c.bandsKept < opts_.acceptBands))
+        c.accepted = false;
+    }
+    std::erase_if(ok, [&](int i) { return !cands[size_t(i)].accepted; });
     if (ok.empty()) {
       *why = SkipReason::NoMatch;
       return -1;
     }
   }
+  const int B = int(bandLo_.size()) - 1;
   // An exact moving-layer match covering at least half the overlap's shown
   // tiles (area >= 0.50, bandsKept >= 0.99, cellsKept >= 0.99) must not lose a
-  // clamped column-rounding vote to a clearly weaker stripe alias, even when a
-  // still side column or small animated box lowers whole-overlap area/cells.
-  double bestExactCells = -1.0;
+  // clamped column-rounding vote to a clearly weaker stripe alias in the same
+  // columns, even when a still side column or small animated box lowers
+  // whole-overlap area/cells. Never prune an independent layer in disjoint
+  // columns.
+  std::vector<int> exactIdx;
   for (int i : ok) {
     const Candidate& c = cands[size_t(i)];
-    if (c.area >= 0.50 && c.bandsKept >= 0.99 && c.cellsKept >= 0.99)
-      bestExactCells = std::max(bestExactCells, c.cellsKept);
+    if (c.area >= 0.50 && c.bandsKept >= 0.99 && c.cellsKept >= 0.99) exactIdx.push_back(i);
   }
-  if (bestExactCells >= 0.0)
-    std::erase_if(ok, [&](int i) { return cands[size_t(i)].cellsKept < bestExactCells - 0.05; });
+  if (!exactIdx.empty()) {
+    const auto sameCols = [&](const Candidate& a, const Candidate& b) {
+      int both = 0, inA = 0, inB = 0;
+      for (int k = 0; k < B; ++k) {
+        bool ca = false, cb = false;
+        for (size_t t = size_t(k); t < a.moving.size() && !ca; t += size_t(B)) ca = a.moving[t] == 1;
+        for (size_t t = size_t(k); t < b.moving.size() && !cb; t += size_t(B)) cb = b.moving[t] == 1;
+        both += ca && cb;
+        inA += ca;
+        inB += cb;
+      }
+      return inA > 0 && inB > 0 && 2 * both >= std::min(inA, inB);
+    };
+    for (int i : ok) {
+      Candidate& c = cands[size_t(i)];
+      for (int eIdx : exactIdx) {
+        if (eIdx == i) continue;
+        const Candidate& ex = cands[size_t(eIdx)];
+        if ((c.cellsKept < ex.cellsKept - 0.05 || c.bandsKept < ex.bandsKept - 0.05) && sameCols(ex, c)) {
+          c.accepted = false;
+          break;
+        }
+      }
+    }
+    std::erase_if(ok, [&](int i) { return !cands[size_t(i)].accepted; });
+  }
   // Which layer is the page. Another layer may move too: an inner scroll
   // area, a strip at a pace of its own, a header and side bars on their way
   // into place while the page scrolls.
   // 1. Layers: candidates that move mostly the same tiles are one layer at
   //    offsets that repeat its content.
-  const int B = int(bandLo_.size()) - 1;
   std::vector<int> layerOf(cands.size(), -1);
   int layers = 0;
   for (int i : ok) {
@@ -5390,7 +5419,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // the new way and moving) matched neither it nor the image, and the capture
   // lost the page at its last step (#1537's A-first row on Aurora and Mint).
   // Its changes are no playing video: only a verified look may mark them.
-  bool still = stillFrame(cur, ref, &share, &redrawn);
+  bool still = stillFrame(cur, ref, lastPos_, &share, &redrawn);
   still = still || redrawn;
   // Still, unless the frame was not quite the same picture and a movement
   // explains it better: content that nearly repeats at the step's distance
@@ -5510,7 +5539,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     SkipReason pw = SkipReason::None;
     int prevUnexp = -1;
     double prevShare = 0;
-    stillFrame(cur, *prevSig(), &prevShare);
+    stillFrame(cur, *prevSig(), prevPos_, &prevShare);
     const int prevPick = decide(prevCands, 0, uncertainty, false, &pb, &pw, &prevUnexp, prevShare < opts_.stillFallback);
     int pIdx = prevPick >= 0 ? prevPick : prevUnexp;
     if (pIdx >= 0) {
@@ -5577,7 +5606,9 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     int whole = -1;
     for (size_t i = 0; i < cands.size(); ++i) {
       const Candidate& c = cands[i];
-      if (c.accepted || c.cells < kWholeCells || c.bands < kWholeCells || c.rows < opts_.minEvidenceRows) continue;
+      if (c.accepted || (dropPhantom && c.edgeKept < 0.50) || c.cells < kWholeCells || c.bands < kWholeCells ||
+          c.rows < opts_.minEvidenceRows)
+        continue;
       // A snap can arrive before the animation hint catches up. With
       // a hint, rescue only a unique exact match across at least half
       // the frame, never a near-match at the period of repeating rows.
@@ -5725,7 +5756,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       for (size_t i = 0; i < cands.size(); ++i) {
         const Candidate& c = cands[i];
         if (!c.accepted || c.d == 0 || (c.d > 0) != (lastMove_ > 0) || c.cells < opts_.recoverCells ||
-            c.cells < p.cells - opts_.recoverTie)
+            c.bandsKept < opts_.acceptBands || c.cells < p.cells - opts_.recoverTie)
           continue;
         // The page, not a part at a pace of its own: it moves at least as
         // much of the frame as the turn back does, in mostly the same columns.
@@ -6066,7 +6097,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       share < opts_.stillFallback && share >= restMinShare) {
     if (prevHasPos_ && prevPos_ == lastPos_ && prevSig() &&
         observeOnce(cur, *prevSig(), lastPos_, lastPos_, nullptr, -1, true)) {
-      still = stillFrame(cur, ref, &share);
+      still = stillFrame(cur, ref, lastPos_, &share);
       if (still) return noMovement(true);
     }
     if (!hasRefusedCand) {
@@ -6240,7 +6271,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       bool byExpectation = false;
       SkipReason reason = SkipReason::None;
       double prevShare = 0;
-      stillFrame(cur, *prev_, &prevShare);
+      stillFrame(cur, *prev_, prevPos_, &prevShare);
       const int i = decide(pair, 0, 0, false, &byExpectation, &reason, nullptr, prevShare < opts_.stillFallback);
       agrees = i >= 0 && !byExpectation && pair[size_t(i)].cells >= opts_.recoverCells &&
                prevPos_ + pair[size_t(i)].d == pos && !recoveryConflict(cur, pos, prev_.get(), pair[size_t(i)].d);

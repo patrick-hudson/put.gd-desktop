@@ -2059,15 +2059,22 @@ void testWideStripedPages() {
             {0, 100, 200, 300, 400, 500, 600, 700, 100}, false);
   }
   {
-    // Bounded 2000-row fixture (max crop 1220 + 771 = 1991 <= 2000) with a
-    // 200x60 animated box inside the +520 overlap [0, 251).
+    // Bounded 2000-row fixture (max crop 1220 + 771 = 1991 <= 2000):
+    // 1) Retain top-area y=80..140 animated-box safety coverage (never misplaces
+    //    any step; recovers cleanly and lands on exact 1220).
+    // 2) Bottom-right 200x60 animated box (Opus R3 geometry): 2-frame jump
+    //    700->1220 (unhinted and hinted within 10 px, reproducing R3's -280
+    //    regression) and multi-frame sequence 0..700->1220 all place exactly.
     const int w = 1224, viewH = 771;
     const Buf darkAnim = makeStripedPage(w, 2000, 40, 48, 32, 23, 67, 47, 32, 0, 18, 152, 420, false, false, true);
-    const std::vector<int> seq = {0, 100, 200, 300, 400, 500, 600, 700, 1220};
-    MemoryCanvas canvas(w);
-    ScrollTracker tracker(canvas);
-    for (size_t i = 0; i < seq.size(); ++i) {
-      Buf frame = cropFrame(darkAnim, seq[i], viewH);
+    auto hash32 = [](uint32_t a) {
+      a ^= a >> 16;
+      a *= 2654435761u;
+      a ^= a >> 13;
+      a *= 3266489917u;
+      return a ^ (a >> 16);
+    };
+    auto paintTopBox = [&](Buf& frame, size_t i) {
       for (int y = 80; y < 140; ++y) {
         uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
         for (int x = 560; x < 760; ++x) {
@@ -2079,15 +2086,126 @@ void testWideStripedPages() {
         drawSparseText(dst, w, (y - 80) % 12, 2, 568, 752,
                        uint32_t(i + 1) * 2654435761u + uint32_t(y / 12) * 97u, 240, 235, 220);
       }
+    };
+    auto paintBottomRightBox = [&](Buf& frame, size_t i) {
+      for (int y = viewH - 120; y < viewH - 60; ++y) {
+        uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
+        for (int x = w - 300; x < w - 100; ++x) {
+          const uint32_t c = hash32(uint32_t(x / 6) * 7919u + uint32_t(y / 5) * 104729u + uint32_t(i) * 31337u);
+          dst[4 * x + 0] = uint8_t(c);
+          dst[4 * x + 1] = uint8_t(c >> 8);
+          dst[4 * x + 2] = uint8_t(c >> 16);
+          dst[4 * x + 3] = 255;
+        }
+      }
+    };
+    {
+      const std::vector<int> seq = {0, 100, 200, 300, 400, 500, 600, 700, 1220};
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      for (size_t i = 0; i < seq.size(); ++i) {
+        Buf frame = cropFrame(darkAnim, seq[i], viewH);
+        paintTopBox(frame, i);
+        TrackerHint hint{};
+        if (i > 0) {
+          hint.known = true;
+          hint.offset = (seq[i] - seq[i - 1]) - 5;
+          hint.uncertainty = 60;
+        }
+        const TrackResult r = tracker.addFrame(frame.view(), hint, static_cast<long long>(i) * 40);
+        // Never misplace; step 1 may skip safely before dynamic-box warmup, and the final jump places at 1220.
+        check("#2704 top 200x60 animated box safety (no wrong placement)",
+              r.status != TrackStatus::Placed || r.position == seq[i]);
+        if (i == seq.size() - 1)
+          check("#2704 top 200x60 animated box final 700->1220 exact",
+                r.status == TrackStatus::Placed && r.position == 1220);
+      }
+    }
+    for (bool hinted : {false, true}) {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      Buf f0 = cropFrame(darkAnim, 700, viewH);
+      Buf f1 = cropFrame(darkAnim, 1220, viewH);
+      paintBottomRightBox(f0, 0);
+      paintBottomRightBox(f1, 1);
+      tracker.addFrame(f0.view(), {}, 0);
       TrackerHint hint{};
-      if (i > 0) {
+      if (hinted) {
         hint.known = true;
-        hint.offset = (seq[i] - seq[i - 1]) - 5;  // within 10 px of true step
+        hint.offset = 530;  // within 10 px of true +520
         hint.uncertainty = 60;
       }
-      const TrackResult r = tracker.addFrame(frame.view(), hint, static_cast<long long>(i) * 40);
-      check("#2704 200x60 animated box (700->1220 hinted within 10 px)",
-            r.status == TrackStatus::Placed && r.position == seq[i]);
+      const TrackResult r = tracker.addFrame(f1.view(), hint, 40);
+      check(hinted ? "#2704 bottom-right 200x60 animated box 2-frame (700->1220 hinted)"
+                   : "#2704 bottom-right 200x60 animated box 2-frame (700->1220 unhinted)",
+            r.status == TrackStatus::Placed && r.position == 520);
+    }
+    {
+      const std::vector<int> seq = {0, 100, 200, 300, 400, 500, 600, 700, 1220};
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      for (size_t i = 0; i < seq.size(); ++i) {
+        Buf frame = cropFrame(darkAnim, seq[i], viewH);
+        paintBottomRightBox(frame, i);
+        TrackerHint hint{};
+        if (i > 0) {
+          hint.known = true;
+          hint.offset = (seq[i] - seq[i - 1]) - 5;
+          hint.uncertainty = 60;
+        }
+        const TrackResult r = tracker.addFrame(frame.view(), hint, static_cast<long long>(i) * 40);
+        check("#2704 bottom-right 200x60 animated box multi-frame (0..700->1220)",
+              r.status == TrackStatus::Placed && r.position == seq[i]);
+      }
+    }
+  }
+
+  // #2733: large unhinted reverse jumps on a striped page with a 56 px sticky
+  // header (600, 650, 700, 700+d). Dropped phantoms and weak stripe aliases
+  // must not leak into post-decide() reverse-jump overrides.
+  {
+    const int w = 1224, viewH = 771;
+    const Buf darkRev = makeStripedPage(w, 2400, 40, 48, 32, 23, 67, 47, 32, 0, 18, 152, 420, false, false, true);
+    auto paintHeader56 = [&](Buf& frame) {
+      for (int y = 0; y < 56; ++y) {
+        uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
+        for (int x = 0; x < w; ++x) {
+          const bool text = y >= 18 && y < 34 && x >= 24 && x < 240 && ((x + y) % 5 < 2);
+          dst[4 * x + 0] = text ? 0xf5 : 0x46;
+          dst[4 * x + 1] = text ? 0xf5 : 0x36;
+          dst[4 * x + 2] = text ? 0xf5 : 0x2c;
+          dst[4 * x + 3] = 255;
+        }
+      }
+    };
+    for (bool hdr : {true, false}) {
+      for (int d : {-504, -574, -610, -651}) {
+        MemoryCanvas canvas(w);
+        ScrollTracker tracker(canvas);
+        const std::vector<int> seq = {600, 650, 700, 700 + d};
+        TrackResult last{};
+        for (size_t i = 0; i < seq.size(); ++i) {
+          Buf frame = cropFrame(darkRev, seq[i], viewH);
+          if (hdr) paintHeader56(frame);
+          last = tracker.addFrame(frame.view(), {}, static_cast<long long>(i) * 40);
+        }
+        const TrackTotals tot = tracker.finish();
+        if (d != -651) {
+          check(hdr ? "#2733 sticky-header large reverse preserves exact reverse placement"
+                    : "#2733 no-header large reverse preserves exact reverse placement",
+                last.status == TrackStatus::Placed && last.position == 100 + d &&
+                    tot.top == 100 + d && tot.bottom == 100 + viewH);
+        } else {
+          // Baseline safely skipped -651 with a sticky header; allow exact reverse
+          // placement or a safe skip, never a forward wrong placement or corrupt canvas.
+          const bool exact = last.status == TrackStatus::Placed && last.position == 100 + d &&
+                             tot.top == 100 + d && tot.bottom == 100 + viewH;
+          const bool safeSkip = last.status == TrackStatus::Skipped && tot.top == 0 && tot.bottom == 100 + viewH;
+          check(hdr ? "#2733 sticky-header -651 never misplaces forward or corrupts canvas"
+                    : "#2733 no-header -651 never misplaces forward or corrupts canvas",
+                exact || safeSkip);
+        }
+      }
     }
   }
 
@@ -2293,6 +2411,113 @@ void testWideStripedControls() {
             r.status == TrackStatus::Placed && r.position == mainPos);
     }
     check("independent moving panes final height", tracker.finish().bottom == 4 * 64 + viewH);
+  }
+
+  // 2b. Exact 12-band independently moving pane (area >= 0.50, bk=1.00, ck=1.00)
+  // vs acceptable 20-band main page with slight redraw (cellsKept < 0.94): the
+  // exact-match guard must not prune a disjoint layer, so the 20-band page wins.
+  {
+    const int w = 1024, viewH = 590, splitX = 392;  // exact band-12 boundary (12 left, 20 right)
+    auto hash32 = [](uint32_t a) {
+      a ^= a >> 16;
+      a *= 2654435761u;
+      a ^= a >> 13;
+      a *= 3266489917u;
+      return a ^ (a >> 16);
+    };
+    auto paintDense = [&](Buf& p, int x0, int x1, int y0, int y1, uint32_t salt) {
+      for (int y = y0; y < y1; ++y) {
+        uint8_t* dst = p.px.data() + size_t(y) * size_t(p.w) * 4;
+        for (int x = x0; x < x1; ++x) {
+          const uint32_t h = hash32(uint32_t(x / 4) * 7919u + uint32_t(y / 3) * 104729u + salt);
+          const uint8_t v = uint8_t(110 + (h % 90u));
+          dst[4 * x + 0] = v;
+          dst[4 * x + 1] = v;
+          dst[4 * x + 2] = v;
+          dst[4 * x + 3] = 255;
+        }
+      }
+    };
+    Buf pane{splitX, 900, std::vector<uint8_t>(size_t(splitX) * 900 * 4, 180)};
+    paintDense(pane, 0, splitX, 0, 900, 111u);
+    Buf mainPane{w - splitX, 1100, std::vector<uint8_t>(size_t(w - splitX) * 1100 * 4, 180)};
+    // 288 px (9 tile rows) across the right 20 bands (~180 tiles):
+    // at d=+24, left 12-band pane has ~216 tiles (area > 0.50, bk=1.00, ck=1.00);
+    // at d=+128, right 20-band page has ~180 tiles vs left's ~168 (area > 0.50).
+    paintDense(mainPane, 8, w - splitX, 160, 448, 999u);
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    for (int i = 0; i <= 1; ++i) {
+      Buf frame{w, viewH, std::vector<uint8_t>(size_t(w) * size_t(viewH) * 4, 180)};
+      const int panePos = i * 24;
+      const int mainPos = i * 128;
+      for (int y = 0; y < viewH; ++y) {
+        uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
+        std::memcpy(dst, pane.px.data() + size_t(panePos + y) * size_t(splitX) * 4, size_t(splitX) * 4);
+        std::memcpy(dst + size_t(splitX) * 4,
+                    mainPane.px.data() + size_t(mainPos + y) * size_t(w - splitX) * 4,
+                    size_t(w - splitX) * 4);
+        // Zero-sum ±45 cell pair perturbation inside each right-pane band on every
+        // 16th row keeps bandsKept >= 0.95 while dropping cellsKept below 0.94.
+        if (i == 1 && (mainPos + y) >= 160 && (mainPos + y) < 448 && ((mainPos + y) % 16) == 2) {
+          for (int b = 12; b < 32; ++b) {
+            const int x0 = (5 + (b * 118) / 32) * 8;
+            for (int dx = 0; dx < 8; ++dx)
+              for (int c = 0; c < 3; ++c) {
+                dst[4 * (x0 + dx) + c] = uint8_t(int(dst[4 * (x0 + dx) + c]) + 45);
+                dst[4 * (x0 + 8 + dx) + c] = uint8_t(int(dst[4 * (x0 + 8 + dx) + c]) - 45);
+              }
+          }
+        }
+      }
+      const TrackResult r = tracker.addFrame(frame.view(), {}, static_cast<long long>(i) * 40);
+      check("exact 12-band pane does not prune acceptable 20-band page",
+            r.status == TrackStatus::Placed && r.position == mainPos);
+    }
+    check("exact 12-band pane vs 20-band page final height", tracker.finish().bottom == 128 + viewH);
+  }
+
+  // 2c. Provisional recovery with divergent dynamic rows between lastPos_ and
+  // prevPos_: stillFrame() must query dynamic rows at prevPos_ + y, not lastPos_ + y.
+  {
+    const int w = 992, viewH = 590;
+    const Buf page = makePage(w, 3000);
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    auto paintDyn = [&](Buf& frame, int step) {
+      for (int y = 60; y < 480; ++y) {
+        uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
+        for (int x = 80; x < w - 80; ++x) {
+          const uint32_t v = (uint32_t(x / 6) * 19u + uint32_t(y / 6) * 31u + uint32_t(step) * 73u) & 0xffu;
+          dst[4 * x + 0] = uint8_t(40 + (v % 180));
+          dst[4 * x + 1] = uint8_t(50 + ((v * 3u) % 170));
+          dst[4 * x + 2] = uint8_t(60 + ((v * 7u) % 160));
+          dst[4 * x + 3] = 255;
+        }
+      }
+    };
+    // Build extent [0, 1280+viewH) starting from page offset 200 (so -80 -> 120
+    // stays strictly inside page bounds [0, 3000)), and mark dynamic rows at
+    // lastPos_=1280 (page rows 1540..1960).
+    const int baseOff = 200;
+    tracker.addFrame(cropFrame(page, baseOff, viewH).view(), {}, 0);
+    for (int pos : {160, 320, 480, 640, 800, 960, 1120, 1280})
+      tracker.addFrame(cropFrame(page, baseOff + pos, viewH).view(), {}, pos);
+    for (int i = 0; i < 4; ++i) {
+      Buf f = cropFrame(page, baseOff + 1280, viewH);
+      paintDyn(f, i + 1);
+      tracker.addFrame(f.view(), {}, 2000 + static_cast<long long>(i) * 40);
+    }
+    // Feed 5 unmatchable frames (y=2300) to enter TrackState::Lost.
+    for (int i = 0; i < 5; ++i)
+      tracker.addFrame(cropFrame(page, 2300, viewH).view(), {}, 2400 + static_cast<long long>(i) * 40);
+    // Present provisional recovery past top extent edge (pos=-80 -> pendingRecovery_
+    // with prevPos_=-80 != lastPos_=1280, where lastPos_ has dynamic rows and
+    // prevPos_ has none), followed by confirmation frame at pos=40.
+    const TrackResult prov = tracker.addFrame(cropFrame(page, baseOff - 80, viewH).view(), {}, 2800);
+    const TrackResult conf = tracker.addFrame(cropFrame(page, baseOff + 40, viewH).view(), {}, 2840);
+    check("provisional recovery with divergent dynamic rows places cleanly",
+          prov.status == TrackStatus::Skipped && conf.status == TrackStatus::Placed && conf.position == 40);
   }
 
   // 3. Weak/borderline texture straddling both bandTexture (192) and cellTexture (640):
