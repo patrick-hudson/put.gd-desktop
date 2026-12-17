@@ -442,6 +442,7 @@ class ScrollTracker {
   const Signature* prevSig() const;
   bool contradicted(const Signature& cur, long long pos, double keepShare) const;
   bool lookAlike(const Signature& cur, long long pos, const std::vector<long long>& known) const;
+  int diagramStep(const Signature& cur, const Signature& ref) const;
   bool verifiedRedraw(const FrameView& frame, const Signature& cur, const Signature& ref, const Candidate& c) const;
   double wholeCells(const Signature& cur, const Signature& ref, int d) const;
   double selfRepeat(const Signature& sig, int y0, int y1, long long sigPos) const;

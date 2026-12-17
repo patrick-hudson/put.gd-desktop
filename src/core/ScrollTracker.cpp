@@ -1658,6 +1658,119 @@ bool ScrollTracker::contradicted(const Signature& cur, long long pos, double kee
   return shown >= 16 && 3 * tileRows * kTileRows >= cur.h && double(kept) / shown < keepShare;
 }
 
+// A slight scale change can hide a short step from the band search.
+// Register the leading strip in both directions, including every neighbour
+// and every repeat. The opposite end must identify the very same step
+// after vertical averaging. A picture stretched by a full row gives two
+// different answers; choosing either one would be a guess.
+int ScrollTracker::diagramStep(const Signature& cur, const Signature& ref) const {
+  const int H = cur.h, C = cellHi_ - cellLo_;
+  if (H < 192 || C < 32 || lastPos_ + H != bottom_ || hasDyn_) return 0;
+  for (size_t i = 0; i < closed_.size(); ++i)
+    if (closed_[i] || excl_[i] || exclRef_[i]) return 0;
+
+  // Compare 64 sums of seven rows at the trailing edge.
+  // Keep the leading strip sharp: at that edge the two renderings must
+  // already be close without filtering.
+  const auto locate = [&](const Signature& a, int start, const Signature& b, bool smooth) {
+    const int rows = smooth ? 64 : 32, span = smooth ? 7 : 1;
+    const long long scale = 1LL * C * rows * span;
+    const long long limit = scale * opts_.cellTolerance / 2;
+    long long best = 2 * limit, second = best;
+    int at = -1;
+    for (int j = 0; j <= H - rows - span + 1; ++j) {
+      long long error = 0;
+      for (int y = 0; y < rows && error < second; ++y) {
+        const auto* p = a.cellRow(start + y);
+        const auto* q = b.cellRow(j + y);
+        for (int x = cellLo_; x < cellHi_; ++x) {
+          int delta = int(p[x]) - q[x];
+          for (int k = 1; k < span; ++k) delta += int(p[k * cur.cells + x]) - q[k * cur.cells + x];
+          error += std::abs(delta);
+        }
+      }
+      if (error < best) {
+        second = best;
+        best = error;
+        at = j;
+      } else second = std::min(second, error);
+    }
+    if (best > limit || second - best < scale * opts_.cellTolerance / 12 ||
+        (smooth ? 6 * best >= 5 * second : 2 * best >= second)) return -1;
+    return at;
+  };
+  const int d = locate(cur, 0, ref, false);
+  if (d <= 0 || d > H / 4 || locate(ref, d, cur, false) != 0) return 0;
+  const int end = H - (64 + 7 - 1);
+  if (locate(ref, end, cur, true) != end - d || locate(cur, end - d, ref, true) != end) return 0;
+
+  // The two strips cannot vouch for an unrelated panel in between.
+  // Check every voting column in each block, including the last partial
+  // block. Compare cell brightness and the sampled RGB channels separately.
+  const int overlap = H - d;
+  std::vector<std::array<long long, 3>> costs(size_t((overlap - 7 + kTileRows - 1) / kTileRows));
+  for (int x = cellLo_; x < cellHi_; ++x) {
+    std::array<int, 4> sum{}, error{};
+    const auto add = [&](int y, int sign) {
+      sum[0] += sign * (int(cur.cellRow(y)[x]) - ref.cellRow(y + d)[x]);
+      const uint32_t a = cur.sampleRow(y)[x], b = ref.sampleRow(y + d)[x];
+      for (int k = 0; k < 3; ++k)
+        sum[k + 1] += sign * 64 * (int((a >> (8 * k)) & 255) - int((b >> (8 * k)) & 255));
+    };
+    int count = 0;
+    for (int y = 0; y < overlap; ++y) {
+      add(y, 1);
+      if (y < 6) continue;
+      if (y >= 7) add(y - 7, -1);
+      for (int k = 0; k < 4; ++k) error[k] += std::abs(sum[k]);
+      if (y + 1 < overlap) {
+        auto& block = costs[size_t((y - 6) / kTileRows)];
+        const int z = y + d;
+        block[0] += std::abs(sum[0]);
+        block[1] += std::abs(sum[0] + ref.cellRow(z)[x] - ref.cellRow(z - 7)[x]);
+        block[2] += std::abs(sum[0] + ref.cellRow(z - 6)[x] - ref.cellRow(z + 1)[x]);
+      }
+      if (++count == kTileRows || y + 1 == overlap) {
+        for (int e : error)
+          if (e > 7 * count * opts_.cellTolerance) return 0;
+        count = 0;
+        error.fill(0);
+      }
+    }
+  }
+
+  // A locally shifted panel must not borrow the rest of the page's vote.
+  for (const auto& block : costs)
+    if (block[0] >= std::min(block[1], block[2])) return 0;
+
+  // Independent colour detail at vertical edges must travel with the
+  // strip. A mean alone cannot distinguish different rows in a table.
+  int anchors = 0, first = H, last = -1;
+  for (int y = 1; y < H - d; ++y) {
+    int lo = cellHi_, hi = -1, count = 0;
+    for (int x = cellLo_; x < cellHi_; ++x) {
+      const uint32_t p = cur.sampleRow(y)[x], q = ref.sampleRow(y + d)[x];
+      const auto distance = [](uint32_t a, uint32_t b) {
+        return std::max({absDiff(a & 255, b & 255), absDiff((a >> 8) & 255, (b >> 8) & 255),
+                         absDiff(a >> 16, b >> 16)});
+      };
+      if (distance(p, q) > 2 || distance(p, cur.sampleRow(y - 1)[x]) <= 20 ||
+          distance(q, ref.sampleRow(y + d - 1)[x]) <= 20) continue;
+      const auto [blue, green, red] = std::tuple{p & 255, (p >> 8) & 255, p >> 16};
+      if (std::max({blue, green, red}) - std::min({blue, green, red}) < 16) continue;
+      lo = std::min(lo, x);
+      hi = x;
+      ++count;
+    }
+    if (count >= 4 && 4 * (hi - lo) >= C) {
+      ++anchors;
+      first = std::min(first, y);
+      last = y;
+    }
+  }
+  return anchors >= opts_.minEvidenceRows && last - first >= H / 10 ? d : 0;
+}
+
 // The normal search must have found the step. Verify it independently on
 // unchanged detail (e.g. an illustration between paragraphs), before
 // attributing disagreement to redrawn text or a resampled diagram.
@@ -5359,17 +5472,41 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // with a wider tolerance or change the check against the saved image.
   if (pick < 0 && why == SkipReason::NoMatch && !hinted && !still && share < opts_.stillFallback &&
       state_ == TrackState::Following && !skipsSincePlaced_ && lastMove_ > 0 && !viewMoved_) {
+    bool contested = false;
     for (size_t i = 0; i < cands.size(); ++i) {
       const Candidate& c = cands[i];
       if (!verifiedRedraw(frame, cur, ref, c)) continue;
       if (std::any_of(cands.begin(), cands.end(), [&](const Candidate& other) {
             return other.d != c.d && (other.accepted || other.cells >= c.cells - opts_.recoverTie);
-          })) break;
-      redrawPick = true;
+          })) {
+        contested = true;
+        break;
+      }
       pick = int(i);
+      break;
+    }
+    if (pick < 0 && !contested && std::none_of(cands.begin(), cands.end(), [&](const Candidate& c) {
+          return c.accepted || c.cells >= opts_.acceptCellsStrong;
+        })) {
+      const int step = diagramStep(cur, ref);
+      if (step) {
+        Tally bands, cells;
+        bandTally(cur, ref, step, bands);
+        cellTally(cur, ref, step, cells);
+        Candidate c;
+        c.d = step;
+        judge(c, bands, cells, 0, height_ - step);
+        if (c.rows >= opts_.minEvidenceRows && !repeatingMatch(cur, c) &&
+            !contradicted(cur, lastPos_ + step, opts_.keepShare)) {
+          pick = int(cands.size());
+          cands.push_back(std::move(c));
+        }
+      }
+    }
+    if (pick >= 0) {
+      redrawPick = true;
       byExp = false;
       why = SkipReason::None;
-      break;
     }
   }
   // A page that repeats (a pull request's tables, one every 1,010 rows) fits

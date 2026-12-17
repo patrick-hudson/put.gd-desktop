@@ -184,6 +184,53 @@ void testMovingDiagramRedraw() {
     check("diagram needs unique unchanged detail and a common displacement", run(change).status == TrackStatus::Skipped);
 }
 
+// A single illustration fills the crop. The filter drifts by less than
+// half a row over the overlap. With a full row of drift the leading and
+// trailing features disagree about the step, so neither may win.
+void testImageOnlyRedraw() {
+  constexpr int w = 480, h = 342;
+  enum class Change { Filter, Split, Repeat, Middle, Shift, Excluded };
+  auto run = [&](Change change) {
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    TrackResult result;
+    for (int pos : {0, 90, 180, 270, 360, 380, 480, 580, 680}) {
+      if (pos == 380 && change == Change::Excluded) tracker.setExcluded({80, 80, 32, 32});
+      Buf frame{w, h, std::vector<uint8_t>(w * h * 4, 255)};
+      for (int y = 0; y < h; ++y) {
+        int row = pos + y;
+        const bool redraw = pos >= 380;
+        if (redraw && y >= 128 && y < 192) {
+          if (change == Change::Middle) row += 6;
+          if (change == Change::Shift) ++row;
+        }
+        for (int x = 0; x < w; ++x) {
+          const auto value = [&](int z) {
+            if (change == Change::Repeat && z >= 508 && z < 540) z -= 128;
+            unsigned v = unsigned(z) * 2654435761u ^ unsigned(x / 8) * 2246822519u;
+            v = (v ^ (v >> 16)) * 3266489917u;
+            return 40 + int((v ^ (v >> 13)) % 144);
+          };
+          const int weight = redraw ? std::min(h, (row - 360) * (change == Change::Split ? 100 : 35) / 100) : 0;
+          const int grey = (value(row) * (h - weight) + value(row + 1) * weight) / h;
+          auto* p = &frame.px[size_t(y * w + x) * 4];
+          p[0] = uint8_t(grey + 32);
+          p[1] = uint8_t(grey);
+          p[2] = uint8_t(grey - 32);
+        }
+      }
+      result = tracker.addFrame(frame.view());
+      if (pos == 380 && change != Change::Filter) return result;
+      check("image-only position", result.status == TrackStatus::Placed && result.position == pos);
+    }
+    check("image-only capture reaches the last row", tracker.finish().bottom == 680 + h);
+    return result;
+  };
+  run(Change::Filter);
+  for (auto change : {Change::Split, Change::Repeat, Change::Middle, Change::Shift, Change::Excluded})
+    check("ambiguous diagram stays unplaced", run(change).status == TrackStatus::Skipped);
+}
+
 void testForwardAndStaticAndScrollBack() {
   const int w = 320, h = 240;
   const Buf page = makePage(w, 1200);
@@ -989,6 +1036,7 @@ int main() {
   }
   testMovingTextRedraw();
   testMovingDiagramRedraw();
+  testImageOnlyRedraw();
   testForwardAndStaticAndScrollBack();
   testExcludedBarAndStickyHeader();
   testChatBars(24, {2, 6, 12, 14, 16, 16, 14, 12, 6, 2});
