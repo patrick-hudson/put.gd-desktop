@@ -407,6 +407,25 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   and a capture that ends with such a run pending ends lost, however short it was. Frames
   without a time (the replay tool) count two frames. It finds a later frame again in the
   image it has built, so scrolling back brings it back.
+  After loss without a wheel hint, a partial match at rest cannot reset the lost
+  state. To restore tracking on its own, a match must fit inside the image
+  as it stood before the last frame extended it. The new rows are still
+  waiting to be written. By default, at least 95% of the informative cells
+  compared with the image must agree, and the number of rows with agreement
+  must reach both 16 and 80% of the frame's textured row count. Otherwise
+  the tracker holds the proposed position
+  for one frame without writing it. The next frame must independently find a
+  different position, and matching the two frames must give exactly the distance
+  between those positions without relying on expected motion. A duplicate frame
+  cannot confirm a position ([#1847](https://github.com/patrick-hudson/put.gd-desktop/issues/1847)).
+- When a page repeats almost exactly, a small mark can reveal that it moved
+  a full period. When no frames have been skipped and at least 99.5% of
+  textured cells agree but some differ, the tracker checks whether
+  two groups of changed rows exchanged places. It takes the move only if the
+  whole overlap matches in exactly one direction, comparing cell means and
+  sampled colours. This check needs texture and no excluded capture bar.
+  With a wheel hint, the distance must also fit the estimate or be a forward
+  jump ahead of it by whole notches already sent and still unaccounted for.
 - Content that changes in place (a video, a carousel, a hover effect) is taken as first
   seen and ends nothing. Once the tracker has lost the page, a frame matched at a guessed
   place marks no rows as changing in place: over look-alike rows (a pull request's tables)
@@ -579,9 +598,20 @@ set. The AppImage also carries `libxcb-xtest.so.0` for the X11 route.
 per notch. Only a step that began with the page at rest measures it, and a later sample
 over 1.5 times the one it has is ignored: a page that lays itself out anew during a step
 (GitHub in Chrome) measured 540 px for a notch of 180. Once a distance per notch is
-measured, every later step is 40% of the frame's height; until then, including after a step
+measured, the target step is 40% of the frame's height. Until then, including after a step
 that settled unmeasured, each step stays one notch. A measured step is at least one notch and at most 12, so the frames of its animation
 overlap well: the tracker places small steps where 600 px bursts sometimes do not.
+
+If the last frame repeats exactly at the planned step distance but not at one
+notch, put.gd sends one notch instead. It compares the scrolling area outside
+the side margins, ignoring pinned or excluded cells at either end of the
+shift. The comparison needs at least 16 visible rows by default. That keeps
+a late paint from looking like the page stood still. Sending three notches instead of four could still
+hide a full period when a missed paint led to a one-notch retry. On the
+4,320-row test page, using single notches through the repeating stretch took
+57 steps instead of 30. The two nonrepeating controls kept their original pace
+of 25 and 31 steps. A long repeating page can therefore exceed an external time
+limit even while each movement resets the capture's ten-minute idle timer.
 
 The first step's rest is seen on the screen. The first distance per notch is measured only
 by a step that was sent after a frame that proved the page still, and that settles on another
@@ -875,7 +905,7 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
 
 - [#1557](https://github.com/patrick-hudson/put.gd-desktop/issues/1557): small white boxes can cover content in captures you scroll yourself on Cinnamon.
 - [#1558](https://github.com/patrick-hudson/put.gd-desktop/issues/1558): on Cinnamon, captures you scroll yourself can still lose the page where Firefox redraws scaled pictures a little differently as a scroll starts or stops; 60 frames a second (#2064) made it rarer.
-- [#1547](https://github.com/patrick-hudson/put.gd-desktop/issues/1547): auto-scroll can lose one period on a page that repeats every step.
+- [#1547](https://github.com/patrick-hudson/put.gd-desktop/issues/1547): if even a single wheel notch moves by an exact period and no intermediate frame arrives, the pictures cannot distinguish that movement from rest.
 - [#1554](https://github.com/patrick-hudson/put.gd-desktop/issues/1554): moving the mouse on Hyprland does not always pause auto-scroll (8 of 20 lab guest runs).
 - [#1537](https://github.com/patrick-hudson/put.gd-desktop/issues/1537): a playing video can hold a capture you scroll yourself for minutes.
 - [#1559](https://github.com/patrick-hudson/put.gd-desktop/issues/1559): without a watch surface the pointer can be put back late; X11 can report stale hand events.
@@ -959,21 +989,18 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
   written. Cells held back there keep their piece of the line (the scroll
   bar's column), and so does a pinned part drawn from the first screen (Firefox's link
   bubble at the bottom).
-- **Frames that come far apart over a page that repeats** (a stream that stalls to about 4-8 frames a second on a
-  pull request's tables) can land a table period short, or more, after the tracker loses the page. It happens in two
-  ways ([#1823](https://github.com/patrick-hudson/put.gd-desktop/issues/1823)):
-  - After a lost stretch, the tracker matches two frames at a look-alike place while the page has already scrolled
-    past the end of the captured image, where the image holds no rival place.
-  - After ambiguous skips, a distant frame is judged "no movement" and keeps the pending hints. The still frame after
-    it becomes the reference at the wrong place.
-
-  In a capture you scroll yourself, including after auto-scroll has handed control back, the look-alike place or that
-  still frame counts as finding the page again. So the capture carries the "lost the page … found it again. Rows may
-  be missing there: check the image" notice, appended to any warning already there. A recovery while auto-scroll is
-  still driving is not counted. One guard that rejected the first look-alike only led to the next one.
-  Requiring a second agreeing frame before a place found again is taken is the design change for it
-  ([#1847](https://github.com/patrick-hudson/put.gd-desktop/issues/1847)). A look-alike ahead in the same direction
-  after a jump of more than a screen did not show on recorded frames and stays a limit
+- **Frames that come far apart over a page that repeats** can still land one or more
+  tables short. After losing the page during manual scrolling, the tracker no longer
+  treats partial stillness as proof that the page came back. A match extending beyond
+  the written image needs a second frame to confirm the movement
+  ([#1847](https://github.com/patrick-hudson/put.gd-desktop/issues/1847)). Both frames
+  could still fit the same wrong copy of a table if the real one lies beyond the
+  captured rows ([#1823](https://github.com/patrick-hudson/put.gd-desktop/issues/1823)).
+  When the tracker finds the page again while you scroll, including after auto-scroll
+  hands back control, `foundAgain` adds a warning to check for missing sections.
+  Recovery while auto-scroll is driving does not count. A look-alike ahead in the
+  same direction after a jump of more than a screen remains possible, though it
+  did not occur in the recorded frames
   ([#1797](https://github.com/patrick-hudson/put.gd-desktop/issues/1797)).
 - **A header with a 1-pixel border** whose block rows are joined only by that border down the frame's edges can let
   header pixels into the captured page. The two cell columns nearest each side of the frame no longer join a held-back
