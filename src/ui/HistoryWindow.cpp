@@ -1,4 +1,5 @@
 #include "HistoryWindow.h"
+#include "PageComposer.h"
 #include "HistoryFilmstrip.h"
 #include <QCryptographicHash>
 #include <QBuffer>
@@ -3028,8 +3029,14 @@ void HistoryWindow::sharePage(std::function<void(Error,QJsonObject)> done){
   if(answer.value("added").toInt()>0)emit g->pageDraftAdded(answer);
   else{
    // Nothing went in, so the composer doesn't open: History says why, naming what was left out.
-   // The resident names its reasons by code (page.addToDraft); the ones History adds are sentences.
-   QStringList parts;for(int i=0;i<qMin<qsizetype>(3,left.size());++i){const auto item=left[i].toObject();const auto name=item.value("name").toString(),reason=item.value("reason").toString();parts.append(i<coded?strings::history::window::left_out_code(name,reason):strings::history::window::left_out_item(name,reason));}
+   // The composer understands the resident's reason codes. Locally added
+   // rows already carry a complete sentence. Keep the reply intact for agents.
+   QStringList parts;
+   for(int i=0;i<qMin<qsizetype>(3,left.size());++i){
+    const auto item=left[i].toObject();
+    if(i<coded)parts.append(strings::history::window::left_out_reason(PageComposer::leftOutItem(item)));
+    else parts.append(strings::history::window::left_out_item(item.value("name").toString(),item.value("reason").toString()));
+   }
    if(left.size()>3)parts.append(strings::history::window::more_left_out(left.size()-3));
    if(const auto over=answer.value("overLimit").toArray();!over.isEmpty())parts.prepend(strings::history::window::over_limit(over.size()));
    g->notice((QStringList{strings::history::window::nothing_to_add()}+parts).join(' '));

@@ -3606,10 +3606,10 @@ text = "%{name}: %{reason}"
 params = {name = "string", reason = "string"}
 context = "Why an item didn't go in the album: its name and the reason, a sentence."
 
-[history.window.left_out_code]
-text = "%{name}: %{reason}."
-params = {name = "string", reason = "code"}
-context = "Why an item didn't go in the album when the resident names the reason: its name and the resident's reason code (page.addToDraft leftOut), shown as sent."
+[history.window.left_out_reason]
+text = "%{item}."
+params = {item = "string"}
+context = "One sentence after Nothing to add in History. item is the album window's formatted file name and reason, without a final period."
 
 [history.window.more_left_out]
 text = "%{count} more can't go in an album."

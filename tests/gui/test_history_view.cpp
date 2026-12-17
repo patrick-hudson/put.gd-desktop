@@ -56,6 +56,50 @@ class HistoryGui:public QObject {
  static QDialog* deletionDialog(){for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QDialog*>(widget);dialog&&dialog->isVisible()&&dialog->objectName()=="confirmAction"&&dialog->windowTitle()=="Delete from destination — put.gd")return dialog;return nullptr;}
  static void selectRow(QListView* view,int row){view->selectionModel()->select(view->model()->index(row,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);view->setCurrentIndex(view->model()->index(row,0));}
 private slots:
+ // A file that moves after selection is refused by page.addToDraft. Keep its
+ // machine-readable reason in the reply, but explain it in the History notice.
+ void albumNoticeExplainsMissingLocalCopy(){
+  QTemporaryDir d;
+  SettingsService settings(d.filePath("config.json"));
+  QVERIFY(settings.save(configuration(d.path(),true),{}));
+  ProviderRegistry registry;Source source;
+  OperationService operations(d.filePath("data"),settings,registry,source);
+  PUTGD_TRY_VERIFY(operations.ready());
+  const auto path=d.filePath("sample.png");
+  QImage image(64,64,QImage::Format_RGB32);image.fill(Qt::blue);
+  QVERIFY(image.save(path));
+  {
+   HistoryStore ledger(operations.databasePath());
+   Operation op;op.id="sample";op.action="region";op.settings=settings.snapshot();
+   op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+   op.restore(OperationState::Completed);
+   OperationItem item;auto& file=item.artifact;
+   file.id="sample-file";file.name="sample.png";file.mime="image/png";file.category="images";
+   item.uploadStatus="local_only";item.local.status="saved";item.local.path=path;
+   QFile original(path);QVERIFY(original.open(QIODevice::ReadOnly));file.bytes=original.size();
+   file.sha256=QString::fromLatin1(QCryptographicHash::hash(original.readAll(),QCryptographicHash::Sha256).toHex());
+   op.items.append(item);QVERIFY(!ledger.saveOperation(op));
+  }
+  HistoryService history(operations);PageService pages(operations);
+  UiSessionFixture fixture(settings,operations,history);fixture.server.setPageService(&pages);
+  HistoryWindow view(fixture.session);view.resize(1280,800);view.show();
+  auto* list=view.findChild<QListView*>("historyList");
+  auto* notice=view.findChild<QLabel*>("historyErrorNoticeText");
+  QVERIFY(list&&notice);
+  PUTGD_TRY_COMPARE(list->model()->rowCount(),1);
+  selectRow(list,0);
+  PUTGD_TRY_VERIFY(view.historyState()["pageShare"].toObject()["action"].toObject()["enabled"].toBool());
+  QVERIFY(QFile::rename(path,d.filePath("moved.png")));
+  QJsonObject result;
+  view.command({{"action","sharePage"}},[&](Error error,QJsonObject state){
+   QVERIFY(!error);result=state["pageAdd"].toObject();
+  });
+  PUTGD_TRY_VERIFY(!result.isEmpty());
+  QCOMPARE(result["leftOut"].toArray().size(),1);
+  QCOMPARE(result["leftOut"].toArray().first().toObject()["reason"].toString(),QString("local_moved"));
+  QVERIFY(notice->isVisible());
+  QCOMPARE(notice->text(),QString("Nothing to add. sample.png (local copy moved or changed)."));
+ }
  void errorFactsKeepOpaqueMessagesAndSeparateAlbumAdvice(){
   const auto reason=QStringLiteral("Item (a. Select Edit page b, so c.png) changed! Try again.");
   const auto step=QStringLiteral("Recommencez ici !");
