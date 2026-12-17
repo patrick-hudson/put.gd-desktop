@@ -200,10 +200,10 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   in the saved image still blocks it.
 - Firefox can change how it scales a diagram as scrolling starts
   ([#1558](https://github.com/patrick-hudson/put.gd-desktop/issues/1558)). The same
-  unique landmarks and vetoes apply. For steps up to a quarter of the frame height,
-  at least a tenth of the frame height must consist of rows where the visible
-  voting cells keep their means
-  and sampled colours and the matching detail spans a quarter of the voting width.
+  rules for following without a hint, unique landmarks and vetoes apply. For forward
+  steps up to a quarter of the frame height, at least a tenth of the frame height
+  must consist of rows where the visible voting cells keep their means and sampled
+  colours and the matching detail spans a quarter of the voting width.
   The tracker checks changed textured cells with nine visible rows around them,
   including the cell's own row. It needs at least 256 such cells and at least a fifth
   of the textured cells. More than a tenth of the checked cells must brighten beyond
@@ -212,8 +212,9 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   down one row must cut that agreement by more than 20 percentage points in each
   direction. The tracker never shifts the proposed step to make the diagram fit.
 - A faster wheel step can leave only a paragraph and the top of a diagram in common.
-  Between a quarter and three quarters of the frame height, the tracker can still
-  verify a diagram redraw when the previous frame ends at the bottom of the capture.
+  Without a hint, the tracker can verify a forward step larger than a quarter and
+  up to three quarters of the frame height when the previous frame ends at the
+  bottom of the capture.
   The ordinary search must supply the step, with no competing match. The previous
   movement must be forward and the tracker must still be following without a skip
   or a whole-view move. The check requires all voting cells in the rows it compares
