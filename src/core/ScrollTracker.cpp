@@ -5597,6 +5597,28 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       why = SkipReason::None;
     }
   }
+  // The columns a candidate moves in: a look-alike of the page moves in
+  // the page's columns, a side bar at its own pace in others.
+  const auto sameColumns = [&](const Candidate& a, const Candidate& b) {
+    const int B = int(bandLo_.size()) - 1;
+    int both = 0, inA = 0, inB = 0;
+    for (int k = 0; k < B; ++k) {
+      bool ca = false, cb = false;
+      for (size_t t = size_t(k); t < a.moving.size() && !ca; t += size_t(B)) ca = a.moving[t] == 1;
+      for (size_t t = size_t(k); t < b.moving.size() && !cb; t += size_t(B)) cb = b.moving[t] == 1;
+      both += ca && cb;
+      inA += ca;
+      inB += cb;
+    }
+    return inA > 0 && inB > 0 && 2 * both >= std::min(inA, inB);
+  };
+  // Without a wheel hint while following, a direction reversal that jumps over
+  // half a screen or extends the image cannot trust a pair match that has a
+  // same-column rival or a look-alike elsewhere in the saved image (#2699).
+  const auto reverseJump = [&](int step) {
+    return !hinted && skipRun_ == 0 && lastMove_ != 0 && step != 0 && (step > 0) != (lastMove_ > 0) &&
+           (2 * std::abs(step) > height_ || lastPos_ + step < top_ || lastPos_ + step + height_ > bottom_);
+  };
   // A page that repeats (a pull request's tables, one every 1,010 rows) fits
   // the pair at its place and a period away. Turning back more than half a
   // screen from one frame to the next, against the way the page was going,
@@ -5610,16 +5632,6 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     // A turn back that the whole overlap agrees with is the page's: a person
     // flicking back hard after a pause.
     if ((p.d > 0) != (lastMove_ > 0) && 2 * std::abs(p.d) > height_ && !wholeAgrees(p.d)) {
-      const int B = int(bandLo_.size()) - 1;
-      // The columns a candidate moves in: a look-alike of the page moves in
-      // the page's columns, a side bar at its own pace in others.
-      const auto columns = [&](const Candidate& c) {
-        std::vector<uint8_t> col(static_cast<size_t>(B), 0);
-        for (size_t t = 0; t < c.moving.size(); ++t)
-          if (c.moving[t] == 1) col[t % size_t(B)] = 1;
-        return col;
-      };
-      const std::vector<uint8_t> pc = columns(p);
       int ahead = -1;
       for (size_t i = 0; i < cands.size(); ++i) {
         const Candidate& c = cands[i];
@@ -5628,15 +5640,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
           continue;
         // The page, not a part at a pace of its own: it moves at least as
         // much of the frame as the turn back does, in mostly the same columns.
-        if (c.movingTiles < p.movingTiles) continue;
-        const std::vector<uint8_t> cc = columns(c);
-        int both = 0, inP = 0, inC = 0;
-        for (int k = 0; k < B; ++k) {
-          both += pc[size_t(k)] && cc[size_t(k)];
-          inP += pc[size_t(k)];
-          inC += cc[size_t(k)];
-        }
-        if (2 * both < std::min(inP, inC)) continue;
+        if (c.movingTiles < p.movingTiles || !sameColumns(p, c)) continue;
         if (ahead < 0 || c.cells > cands[size_t(ahead)].cells) ahead = int(i);
       }
       if (ahead >= 0) pick = ahead;
@@ -5845,9 +5849,30 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // The pair's place, also when the image's check refuses it: the image
   // lookup that finds the same place again confirms it, as before.
   int pairD = INT_MIN;
+  bool reverseRefused = false;
   if (pick >= 0) {
     d = cands[size_t(pick)].d;
     pos = lastPos_ + d;
+    if (reverseJump(d)) {
+      const Candidate& p = cands[size_t(pick)];
+      bool rival = false;
+      std::vector<long long> otherLayers;
+      for (const Candidate& c : cands) {
+        if (!c.accepted || std::abs(c.d - d) < kSamePlaceRows) continue;
+        if (sameColumns(c, p)) {
+          if (c.cells >= p.cells - opts_.tieCells) rival = true;
+        } else {
+          otherLayers.push_back(lastPos_ + c.d);
+        }
+      }
+      if (rival || lookAlike(cur, pos, otherLayers)) {
+        pick = -1;
+        why = SkipReason::Ambiguous;
+        reverseRefused = true;
+      }
+    }
+  }
+  if (pick >= 0) {
     // A redraw does not have the normal pair agreement. If the image
     // refuses it, a lookup even at this same offset must pass the full
     // saved-image and look-alike checks.
@@ -6027,6 +6052,11 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     // pair agreed in every cell, and a part of the image written by a layer
     // of its own (a side bar at its own pace) made the check refuse it.
     const bool elsewhere = fp >= 0 && (pairD == INT_MIN || std::abs(found[size_t(fp)].d - pairD) >= kSamePlaceRows);
+    if (reverseRefused && fp >= 0 && !hintSays(found[size_t(fp)].d) &&
+        lookAlike(cur, lastPos_ + found[size_t(fp)].d, {})) {
+      fp = -1;
+      fw = SkipReason::Ambiguous;
+    }
     if (fp >= 0 && (elsewhere || skipRun_ > 0) && !hintSays(found[size_t(fp)].d) && refused(found[size_t(fp)], true)) {
       bool retried = false;
       const long long fpos = lastPos_ + found[size_t(fp)].d;

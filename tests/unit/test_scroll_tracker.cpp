@@ -623,6 +623,251 @@ void testLostBarEdge() {
   }
 }
 
+// #2699: while still following without a wheel hint, a direction reversal onto
+// a repeated picture must not jump past the page and add extra rows.
+void testFollowingRepeatedPictureReversal() {
+  constexpr int w = 640, h = 400;
+
+  // 1. Large reversal (> h/2) where the reference's top overlap was redrawn so
+  //    the pair only accepts the weaker opposite-direction match on copy 2,
+  //    while the saved image holds copy 1 cleanly.
+  {
+    Buf page = makePage(w, 2000);
+    // Copy 1 at 400..520, copy 2 at 1040..1160 (640 rows apart). Give copy 2 a
+    // different 24-row label strip inside the 80-row overlap (1040..1120) so
+    // the pair still matches copy 2 weakly while store lookup distinguishes
+    // copy 1 cleanly.
+    for (int y = 0; y < 120; ++y) {
+      const int label = y >= 24 && y < 48 ? 224 : 0;
+      std::memcpy(page.px.data() + ((1040 + y) * w + label) * 4,
+                  page.px.data() + ((400 + y) * w + label) * 4, size_t(w - label) * 4);
+    }
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    auto feed = [&](int y) { return tracker.addFrame(cropFrame(page, y, h).view()); };
+    for (int y = 0; y <= 700; y += 100) feed(y);
+    feed(727);
+    // Step -7 to 720 with the top 80 rows shifted by 1 row (emulating a redraw
+    // on the reference frame), so pair matching to 400 (-320) fails while +320
+    // (1040) still matches copy 2 weakly.
+    Buf refFrame = cropFrame(page, 720, h);
+    for (int y = 0; y < 80; ++y)
+      std::memcpy(refFrame.px.data() + y * w * 4, page.px.data() + (720 + y + 1) * w * 4, size_t(w) * 4);
+    const auto stepBack = tracker.addFrame(refFrame.view());
+    check("small redraw reversal placed before jump", stepBack.status == TrackStatus::Placed && stepBack.position == 720);
+    const auto jump = feed(400);
+    check("following reversal recovers true copy from store",
+          jump.status == TrackStatus::Placed && jump.state == TrackState::Following && jump.position == 400 &&
+              tracker.height() == 1127);
+    const auto totals = tracker.finish();
+    check("reversal keeps exact saved extent", totals.top == 0 && totals.bottom == 1127);
+    const auto saved = canvas.image(totals.top, totals.bottom);
+    bool pixelsMatch = saved.size() == size_t(1127) * w * 4;
+    for (int y = 0; pixelsMatch && y < 1100; ++y)
+      for (int x = 0; x < w; ++x) {
+        const uint8_t* got = &saved[size_t(y * w + x) * 4];
+        const bool fromPage = std::memcmp(got, &page.px[size_t(y * w + x) * 4], 3) == 0;
+        const bool fromRef = y >= 720 && y < 800 &&
+                             std::memcmp(got, &refFrame.px[size_t((y - 720) * w + x) * 4], 3) == 0;
+        if (!fromPage && !fromRef) {
+          pixelsMatch = false;
+          break;
+        }
+      }
+    check("reversal keeps saved page pixels", pixelsMatch);
+  }
+
+  // 2. Identical repeated picture in both directions: refuse safely as
+  //    ambiguous instead of adding fake rows, then follow once unique content
+  //    appears.
+  {
+    Buf page = makePage(w, 2000);
+    // Make rows 720..800 narrower horizontally than the full-width picture so
+    // decide() prefers the +320 picture layer over the -320 text layer.
+    for (int y = 720; y < 800; ++y) {
+      std::memset(page.px.data() + y * w * 4, 235, 160 * 4);
+      std::memset(page.px.data() + (y * w + w - 160) * 4, 235, 160 * 4);
+    }
+    for (int y = 0; y < 120; ++y)
+      std::memcpy(page.px.data() + (1040 + y) * w * 4, page.px.data() + (400 + y) * w * 4, size_t(w) * 4);
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    auto feed = [&](int y) { return tracker.addFrame(cropFrame(page, y, h).view()); };
+    for (int y = 0; y <= 700; y += 100) feed(y);
+    feed(727);
+    check("step back before identical repeat", feed(720).position == 720);
+    const auto amb = feed(400);
+    check("identical repeated picture reversal refused safely",
+          amb.status == TrackStatus::Skipped && amb.reason == SkipReason::Ambiguous && tracker.height() == 1127);
+    const auto clear = feed(360);
+    check("unique rows after ambiguous reversal follow cleanly",
+          clear.status == TrackStatus::Placed && clear.position == 360 && tracker.height() == 1127);
+  }
+
+  // 3. Medium reversal (<= h/2) that would extend the canvas onto a repeated
+  //    picture with a differing label 360 rows away.
+  {
+    Buf page = makePage(w, 1800);
+    // Copy 1 at 400..620, copy 2 at 760..980 (360 rows apart), with a 48-row
+    // differing label in copy 2 so +180 matches copy 2 weakly while store
+    // lookup distinguishes copy 1 cleanly.
+    for (int y = 0; y < 220; ++y) {
+      const int label = y >= 40 && y < 88 ? 224 : 0;
+      std::memcpy(page.px.data() + ((760 + y) * w + label) * 4,
+                  page.px.data() + ((400 + y) * w + label) * 4, size_t(w - label) * 4);
+    }
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    auto feed = [&](int y) { return tracker.addFrame(cropFrame(page, y, h).view()); };
+    for (int y = 0; y <= 560; y += 80) feed(y);
+    feed(587);
+    Buf refFrame = cropFrame(page, 580, h);
+    for (int y = 0; y < 64; ++y)
+      std::memcpy(refFrame.px.data() + y * w * 4, page.px.data() + (580 + y + 1) * w * 4, size_t(w) * 4);
+    const auto stepBack = tracker.addFrame(refFrame.view());
+    check("step back before medium repeat", stepBack.status == TrackStatus::Placed && stepBack.position == 580);
+    const auto med = feed(400);
+    check("medium reversal does not extend onto repeated copy",
+          med.status == TrackStatus::Placed && med.position == 400 && tracker.height() == 987);
+  }
+
+  // 4. Genuine reversal controls: large reversal inside the saved image,
+  //    large reversal extending above top, and reversal back forward past
+  //    bottom must all stay Following at exact coordinates.
+  {
+    const Buf page = makePage(w, 2000);
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    auto feed = [&](int y) { return tracker.addFrame(cropFrame(page, y, h).view()); };
+    for (int y = 0; y <= 700; y += 100) feed(y);
+    const auto revIn = feed(380);
+    check("genuine large reversal inside image placed",
+          revIn.status == TrackStatus::Placed && revIn.state == TrackState::Following && revIn.position == 380);
+    const auto revFwd = feed(700);
+    check("genuine large reversal forward placed",
+          revFwd.status == TrackStatus::Placed && revFwd.state == TrackState::Following && revFwd.position == 700);
+    const auto revExt = feed(780);
+    check("genuine forward extension after reversal",
+          revExt.status == TrackStatus::Placed && revExt.position == 780 && tracker.height() == 1180);
+
+    // Extending above top_ on a genuine large reversal from mid-page.
+    MemoryCanvas topCanvas(w);
+    ScrollTracker topTracker(topCanvas);
+    topTracker.addFrame(cropFrame(page, 500, h).view());
+    check("mid-page step down", topTracker.addFrame(cropFrame(page, 580, h).view()).position == 80);
+    const auto up = topTracker.addFrame(cropFrame(page, 260, h).view());
+    check("genuine large reversal extending above top",
+          up.status == TrackStatus::Placed && up.state == TrackState::Following && up.position == -240);
+    const auto totals = topTracker.finish();
+    check("upward reversal extent", totals.top == -240 && totals.bottom == 480);
+    const auto img = topCanvas.image(totals.top, totals.bottom);
+    check("upward reversal pixels",
+          std::equal(img.begin(), img.end(), page.px.begin() + 260 * w * 4));
+  }
+
+  // 5. Unique-page reversal controls with a sticky header appearing, a header
+  //    present across a skipped frame, and a playing video in view: none has a
+  //    competing rival or look-alike, so genuine reversals stay Following.
+  {
+    const Buf page = makePage(w, 2200);
+    auto paintHeader = [](Buf& f, int rows, uint8_t shade) {
+      for (int y = 0; y < rows; ++y)
+        for (int x = 0; x < f.w; ++x) {
+          uint8_t* p = &f.px[size_t(y * f.w + x) * 4];
+          const uint8_t v = uint8_t(shade + (((x / 16) + (y / 8)) % 3) * 8);
+          p[0] = v;
+          p[1] = v;
+          p[2] = v;
+          p[3] = 255;
+        }
+    };
+
+    // 5a. Sticky header appearing during a large reversal (-360) and resting,
+    //     and during a small reversal passing top_ of a mid-page capture.
+    {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      for (int y = 0; y <= 1000; y += 100) tracker.addFrame(cropFrame(page, y, h).view());
+      Buf rev = cropFrame(page, 640, h);
+      paintHeader(rev, 40, 28);
+      const auto r1 = tracker.addFrame(rev.view());
+      check("large reversal with appearing sticky header placed",
+            r1.status == TrackStatus::Placed && r1.state == TrackState::Following && r1.position == 640);
+      const auto r2 = tracker.addFrame(rev.view());
+      check("rest after appearing sticky header stays following", r2.state == TrackState::Following);
+
+      MemoryCanvas midCanvas(w);
+      ScrollTracker midTracker(midCanvas);
+      midTracker.addFrame(cropFrame(page, 500, h).view());
+      midTracker.addFrame(cropFrame(page, 560, h).view());
+      Buf up = cropFrame(page, 440, h);
+      paintHeader(up, 56, 28);
+      const auto r3 = midTracker.addFrame(up.view());
+      check("small reversal past top with appearing header placed",
+            r3.status == TrackStatus::Placed && r3.state == TrackState::Following && r3.position == -60);
+    }
+
+    // 5b. Plain dark header present from frame 1 across a large reversal and a
+    //     skipped frame.
+    {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      auto headerFrame = [&](int y) {
+        Buf f = cropFrame(page, y, h);
+        for (int r = 0; r < 72; ++r) std::memset(&f.px[size_t(r * w) * 4], 24, size_t(w) * 4);
+        return f;
+      };
+      for (int y = 0; y <= 1000; y += 100) tracker.addFrame(headerFrame(y).view());
+      const auto rev = tracker.addFrame(headerFrame(640).view());
+      check("large reversal with existing dark header placed",
+            rev.status == TrackStatus::Placed && rev.state == TrackState::Following && rev.position == 640);
+      for (int y = 740; y <= 1000; y += 130) tracker.addFrame(headerFrame(y).view());
+      // Miss one frame (foreign textured content), then return to 800 with the same header.
+      tracker.addFrame(headerFrame(1700).view());
+      const auto back = tracker.addFrame(headerFrame(800).view());
+      check("return after skipped frame with header recovers",
+            back.status == TrackStatus::Placed && back.state == TrackState::Following && back.position == 800);
+    }
+
+    // 5c. Playing video in view during a large reversal and continued scroll up.
+    {
+      constexpr int vw = 1200, vh = 900;
+      const Buf bigPage = makePage(vw, 3200);
+      MemoryCanvas canvas(vw);
+      ScrollTracker tracker(canvas);
+      int tick = 0;
+      auto videoFrame = [&](int y, bool playing) {
+        Buf f = cropFrame(bigPage, y, vh);
+        if (!playing) return f;
+        ++tick;
+        const int vy0 = std::max(0, 1550 - y), vy1 = std::min(vh, 1730 - y);
+        for (int r = vy0; r < vy1; ++r)
+          for (int x = 250; x < 950; ++x) {
+            uint8_t* p = &f.px[size_t(r * vw + x) * 4];
+            p[0] = uint8_t((x * 3 + r * 5 + tick * 67) & 255);
+            p[1] = uint8_t((x * 7 + r * 2 + tick * 101) & 255);
+            p[2] = uint8_t((x * 11 + r * 13 + tick * 37) & 255);
+            p[3] = 255;
+          }
+        return f;
+      };
+      for (int y = 0; y <= 1500; y += 150) tracker.addFrame(videoFrame(y, false).view());
+      const auto rev = tracker.addFrame(videoFrame(1040, true).view());
+      check("large reversal with playing video stays following",
+            rev.status == TrackStatus::Placed && rev.state == TrackState::Following && rev.position == 1040);
+      bool allPlaced = true;
+      for (int y = 1000; y >= 840; y -= 40) {
+        const auto step = tracker.addFrame(videoFrame(y, true).view());
+        if (step.status != TrackStatus::Placed || step.state != TrackState::Following || step.position != y) {
+          allPlaced = false;
+          break;
+        }
+      }
+      check("continued scroll up after video reversal stays following", allPlaced);
+    }
+  }
+}
+
 // #2626: most of each 40 px row repeats after two rows. The changed
 // marks alone cover little area, but the entire overlap agrees at +80.
 Buf numberedRows(int first = 0, int height = 960, int markTop = 12) {
@@ -1307,6 +1552,7 @@ int main() {
   testLostMostlyMatchingRows();
   testLostRepeatedPicture(440);  // Entirely inside the saved image.
   testLostRepeatedPicture(780);  // A second moving frame would extend it.
+  testFollowingRepeatedPictureReversal();
   testHintedSnap();
   testClampedSnap();
   testSplitSnap();
