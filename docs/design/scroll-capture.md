@@ -686,7 +686,17 @@ On Hyprland the helper also asks the compositor for the cursor position while
 auto-scroll runs. This can catch motion that misses both surfaces. A reply counts only
 if the helper finished placing the pointer before the request and has not moved it
 again or restarted auto-scroll. The reply can pause auto-scroll but cannot move
-the pointer. A wheel event already sent can reach the page after the pause. On X11 the first placement of each run discards mouse events queued
+the pointer. A wheel event already sent can reach the page after the pause.
+
+In a [matched Hyprland guest test](https://github.com/patrick-hudson/put.gd-desktop/issues/1554#issuecomment-7790209108),
+both the nightly parent and the build with the cursor check paused on motion in
+20 of 20 trials and finished on the first **Done** click in 20 of 20. These runs
+showed no improvement over the parent. In five separate trials with the check,
+a single nudge inside the wheel opening never paused auto-scroll. Raw input
+confirmed each nudge, but the first independent cursor query already showed
+the next automatic position.
+
+On X11 the first placement of each run discards mouse events queued
 while auto-scroll was off, including after a keyboard or remote toggle.
 
 On Wayland, if a visit moved the pointer away from the user's hand, the helper

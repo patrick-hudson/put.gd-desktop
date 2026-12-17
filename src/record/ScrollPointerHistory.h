@@ -1,10 +1,44 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 
 namespace putgd::record {
+
+// The compositor's millisecond clock wraps at 32 bits. A missing timestamp
+// or one ahead of our clock cannot authorize a correction (#1559).
+inline constexpr std::uint32_t putBackLateMs = 40;
+enum class PointerCorrection { None, TooLate, Hand, Visit };
+inline PointerCorrection pointerCorrection(std::uint64_t now, std::uint64_t stamp,
+                                           std::uint64_t sent, bool afterArrival) {
+    const auto age = std::uint32_t(now - stamp);
+    const bool movedAfterHand = std::int32_t(sent - stamp) > 0;
+    if (!stamp || age >= 1000 || (!movedAfterHand && !afterArrival)) return PointerCorrection::None;
+    if (age > putBackLateMs) return PointerCorrection::TooLate;
+    return movedAfterHand ? PointerCorrection::Hand : PointerCorrection::Visit;
+}
+
+// X11: a new run may begin without the hand ever having taken the pointer
+// from the previous run. Ignore pre-run events only at the first placement.
+class ScrollPointerRun {
+    std::atomic<bool> pending_{true};
+public:
+    void resume() { pending_.store(true); }
+    bool pending() const { return pending_.load(); }
+    bool firstPlacement() { return pending_.exchange(false); }
+};
+
+// Hyprland cursorpos has no event timestamp. Only compare a sample taken
+// entirely between two completed placements in the same auto-scroll run.
+struct ScrollPointerSample {
+    std::uint64_t sequence;
+    double x, y;
+    bool taken(std::uint64_t current, double cursorX, double cursorY, double tolerance) const {
+        return sequence == current && std::hypot(cursorX - x, cursorY - y) > tolerance;
+    }
+};
 
 // GNOME Shell timestamps observations before they travel through the resident
 // to the helper. Match only the target in effect then, even if the worker has

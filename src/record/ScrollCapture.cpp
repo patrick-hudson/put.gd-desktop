@@ -6,6 +6,8 @@
 #include "ScrollSpool.h"
 #include "X11ScrollInjector.h"
 #include "X11Targets.h"
+#include "platform/NativeSession.h"
+#include "platform/hyprland/HyprlandIpc.h"
 #ifdef PUTGD_RECORD_KDE_SCREENCAST
 #include "KdeFakeInput.h"
 #endif
@@ -58,8 +60,6 @@ constexpr int padSize = 32, restTolerance = 4, visitLateMs = 1000, resumeQuietMs
 // A hand's motion events come every 8 to 10 ms: one within this long of the
 // pointer's arrival at its rest was under way when the capture moved it there.
 constexpr int pullBackMs = 12;
-// A hand's event older than this when it is seen is too late to put the pointer back.
-constexpr int putBackLateMs = 40;
 // KWin's region stream (seen on 6.3.6, real desktop runs of 2026-11-10) holds
 // back or drops a frame that no further damage follows: after one isolated
 // repaint the loop saw the old picture for 500 ms and more, four or five steps
@@ -141,8 +141,6 @@ struct ScrollCapture::Gate final : RunInjector {
     // Closed while paused (#1514): set by the main thread the moment it sees
     // the user's motion, before the loop has looked, so nothing slips through.
     std::atomic<bool> paused{false};
-    // After Resume the first motion is the capture's own, wherever the user left the pointer.
-    std::atomic<bool> skipCheck{false};
     // Where the pointer rests between wheel steps (stream pixels; worker thread only).
     std::optional<QPoint> restAt;
     // What the main thread needs to tell the capture's pointer from the user's:
@@ -200,8 +198,8 @@ struct ScrollCapture::Gate final : RunInjector {
     bool userHasIt() {
         // X11 asks the server where the pointer is, which needs no rest surface:
         // a region that fills its output with the bar hidden has none (CodeRabbit
-        // on #1528). skipCheck exempts the capture's own first motion after Resume.
-        if (skipCheck.load() || !injector->userHasPointer()) return false;
+        // on #1528).
+        if (!injector->userHasPointer()) return false;
         paused.store(true);
         if (tookPointer) tookPointer();
         return true;
@@ -216,7 +214,6 @@ struct ScrollCapture::Gate final : RunInjector {
     bool movePointer(int x, int y) override {
         std::lock_guard send(sendMutex);
         if (!armed.load() || paused.load() || userHasIt()) return false;
-        skipCheck.store(false);
         const bool toRest = restAt && *restAt == QPoint(x, y);
         // Counted before it is sent: the leave event may come before this returns.
         if (restAt && !toRest && resting.load()) { visitAt.store(FrameTap::nowMs()); visits.fetch_add(1); }
@@ -354,6 +351,7 @@ void ScrollCapture::removeFiles() {
     QFile::remove(staging_ + "/scroll.png");
 }
 void ScrollCapture::release() {
+    hyprlandPointer_.reset();
     heartbeat_.stop();
     escape_.stop();
     tap_.stop();
@@ -872,7 +870,7 @@ void ScrollCapture::resumeNow() {
     job_->gate.detecting.store(false);
     job_->gate.resting.store(false);
     job_->gate.visits.store(0);
-    job_->gate.skipCheck.store(true);
+    job_->gate.injector->beginPointerRun();
     watchSeqBase_ = job_->gate.seq.load();
     haveSeen_ = lastWasArrival_ = false;
     arrivedMs_ = -1;
@@ -918,6 +916,11 @@ void ScrollCapture::prepareAuto() {
 void ScrollCapture::raiseAutoSurfaces() {
     if (!job_ || state_ != State::Capturing) return;
     if (!restWindow_) placeRest();
+    // The image-copy route is already selected. Let the asynchronous request
+    // handle a busy socket instead of probing it on the GUI thread at Resume.
+    if (!hyprlandPointer_ && frames_ == "image-copy" && desktopNamesHyprland() &&
+        !desktopNamesBudgie() && !HyprlandIpc::requestSocket().isEmpty())
+        watchHyprlandPointer();
     // GNOME: the Shell watches the pointer everywhere for the length of the
     // auto-scroll (the bar's window sees it only on the bar, #1531).
     if (job_->shellPointer && !shellWatchOn_) {
@@ -946,6 +949,7 @@ void ScrollCapture::raiseAutoSurfaces() {
     }
 }
 void ScrollCapture::dropAutoSurfaces() {
+    hyprlandPointer_.reset();
     if (shellWatchOn_) {
         shellWatchOn_ = false;
         emit event(QJsonObject{{"event", "pointerWatch"}, {"on", false}});
@@ -1104,8 +1108,6 @@ void ScrollCapture::pointerSeen(bool watch, std::optional<QPointF> local, quint6
     if (!job_ || state_ != State::Capturing || stopRequested_ || cancelRequested_) return;
     auto& gate = job_->gate;
     const std::optional<QPointF> global = local ? std::optional<QPointF>(*local + (watch ? QPointF(screen_.topLeft()) : restOrigin_)) : std::nullopt;
-    const qint64 now = FrameTap::nowMs();
-    const bool clocksAgree = stamp != 0 && qint32(quint32(now) - quint32(stamp)) >= 0 && qint32(quint32(now) - quint32(stamp)) < 1000;
     if (resumePending_) { resumeQuiet_.start(resumeQuietMs); return; }
     if (gate.paused.load()) return;
     if (!global) {
@@ -1118,7 +1120,7 @@ void ScrollCapture::pointerSeen(bool watch, std::optional<QPointF> local, quint6
     }
     const quint64 seq = gate.seq.load();
     const bool movedAlone = haveSeen_ && seq == seenSeq_ && QLineF(*global, seen_).length() > restTolerance;
-    const bool afterArrival = lastWasArrival_ && stamp - arrivalStamp_ <= quint64(pullBackMs);
+    const bool afterArrival = lastWasArrival_ && arrivalStamp_ && quint32(stamp - arrivalStamp_) <= quint32(pullBackMs);
     haveSeen_ = true;
     seen_ = *global;
     seenSeq_ = seq;
@@ -1162,12 +1164,13 @@ void ScrollCapture::pointerSeen(bool watch, std::optional<QPointF> local, quint6
             // after; latest: where the hand has it now, as far as is known.
             struct Back { QPointF base, anchor, latest; };
             std::optional<Back> back;
-            if (clocksAgree && qint32(quint32(sent.ms) - quint32(stamp)) > 0) {
-                if (qint32(quint32(now) - quint32(stamp)) <= putBackLateMs) back = Back{*global, sent.at, sent.at};
-                else debugLog(QStringLiteral("scroll: the hand was seen %1 ms late; the pointer is not put back").arg(qint32(quint32(now) - quint32(stamp))));
-            } else if (!watch && !watch_ && afterArrival) {
-                back = Back{sent.visit, gate.restPoint, *global};
-            }
+            const auto now = FrameTap::nowMs();
+            const auto correction = pointerCorrection(now, stamp, sent.ms,
+                                                      !watch && !watch_ && afterArrival);
+            if (correction == PointerCorrection::Hand) back = Back{*global, sent.at, sent.at};
+            if (correction == PointerCorrection::Visit) back = Back{sent.visit, gate.restPoint, *global};
+            if (correction == PointerCorrection::TooLate)
+                debugLog(QStringLiteral("scroll: the hand was seen %1 ms late; the pointer is not put back").arg(quint32(now - stamp)));
             if (back) gate.putBack(back->base - back->anchor, back->base + (back->latest - back->anchor));
         }
     }
@@ -1189,6 +1192,41 @@ void ScrollCapture::shellPointerSeen(QPointF global, quint64 stamp) {
     // job_->rest is the main thread's own (written here, under restMutex for the worker).
     if (job_->rest && QLineF(global, QPointF(*job_->rest)).length() <= restTolerance) return;
     pointerSeen(true, global - QPointF(screen_.topLeft()), stamp);
+}
+
+// Hyprland can leave both the bar and the watch without motion events
+// (#1554). Ask the compositor asynchronously, one request at a time. An
+// untimed position can hand control back, never move the pointer.
+void ScrollCapture::watchHyprlandPointer() {
+    hyprlandPointer_ = std::make_unique<HyprlandIpc>();
+    auto* timer = new QTimer(hyprlandPointer_.get());
+    timer->setSingleShot(true);
+    timer->setInterval(32);
+    connect(timer, &QTimer::timeout, this, [this, timer] {
+        if (!job_ || job_->stop.load()) return;
+        const auto sent = job_->gate.lastSent();
+        if (!autoOn_ || job_->gate.paused.load() || sent.inFlight || sent.seq <= watchSeqBase_) {
+            timer->start();
+            return;
+        }
+        const ScrollPointerSample sample{sent.seq, sent.at.x(), sent.at.y()};
+        hyprlandPointer_->json("j/cursorpos", [this, timer, sample](QJsonDocument doc, Error error) {
+            timer->start();
+            if (error || !job_ || !autoOn_ || job_->stop.load() || sample.sequence <= watchSeqBase_) return;
+            const auto pos = doc.object();
+            if (!pos["x"].isDouble() || !pos["y"].isDouble()) return;
+            auto& gate = job_->gate;
+            if (!sample.taken(gate.seq.load(), pos["x"].toDouble(), pos["y"].toDouble(), restTolerance)) return;
+            {
+                std::lock_guard send(gate.sendMutex);
+                if (!gate.armed.load() || gate.paused.load() || gate.seq.load() != sample.sequence) return;
+                gate.paused.store(true);
+            }
+            debugLog(QStringLiteral("scroll: Hyprland reported pointer motion outside the last placement"));
+            pause(QStringLiteral("pointer"));
+        });
+    });
+    timer->start();
 }
 
 void ScrollCapture::showWatch(const QList<QPointF>& holes) {

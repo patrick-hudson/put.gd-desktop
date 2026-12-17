@@ -670,6 +670,40 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
 
 int main() {
   {
+    using putgd::record::PointerCorrection;
+    using putgd::record::pointerCorrection;
+    // #1559: now is sampled after waiting for the worker to finish sending.
+    check("fresh hand wins over arrival", pointerCorrection(140, 100, 101, true) == PointerCorrection::Hand);
+    check("late hand", pointerCorrection(141, 100, 101, false) == PointerCorrection::TooLate);
+    check("fresh after rest", pointerCorrection(140, 100, 99, true) == PointerCorrection::Visit);
+    check("late after rest", pointerCorrection(141, 100, 99, true) == PointerCorrection::TooLate);
+    check("late motion without a correction", pointerCorrection(300, 100, 99, false) == PointerCorrection::None);
+    check("unrelated clock", pointerCorrection(1100, 100, 101, true) == PointerCorrection::None);
+    check("no arrival", pointerCorrection(101, 100, 99, false) == PointerCorrection::None);
+    check("untimed enter", pointerCorrection(20, 0, 10, true) == PointerCorrection::None);
+    check("future event", pointerCorrection(99, 100, 98, true) == PointerCorrection::None);
+    check("clock wrap", pointerCorrection(0x100000005ULL, 0xfffffff8, 0x100000001ULL, false) == PointerCorrection::Hand);
+
+    putgd::record::ScrollPointerRun run;
+    check("discard before first placement", run.pending() && run.firstPlacement());
+    check("keep raw input within run", !run.pending() && !run.firstPlacement());
+    // A keyboard toggle leaves the old placement intact.
+    run.resume();
+    check("ignore old placement until first move", run.pending());
+    check("discard manual input once", run.firstPlacement() && !run.firstPlacement());
+    run.resume();
+    check("second resume", run.firstPlacement() && !run.pending());
+  }
+  {
+    // #1554: the bar never reported arrival. Only an uninterrupted sample
+    // away from the last completed move establishes takeover.
+    const putgd::record::ScrollPointerSample rest{7, 256, 166};
+    check("rest rounding", !rest.taken(7, 260, 166, 4));
+    check("hand without surface focus", rest.taken(7, 261, 166, 4));
+    check("sample crossed visit", !rest.taken(8, 960, 473, 4));
+    check("sample crossed return", !rest.taken(9, 261, 166, 4));
+  }
+  {
     // #2635: two delayed Shell reports on Fedora 44, received after rest.
     putgd::record::ScrollPointerHistory history;
     history.sent(159143, 176, 783);
