@@ -1367,7 +1367,8 @@ std::vector<int> ScrollTracker::pickPeaks(const std::vector<float>& coarse, doub
 // that repeats) are decided by the expected offset only when it singles one
 // out, otherwise the frame is skipped. Returns the index, or -1.
 int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncertainty, bool hinted,
-                          bool* byExpectation, SkipReason* why, int* unexplainedPick) const {
+                          bool* byExpectation, SkipReason* why, int* unexplainedPick,
+                          bool rejectEdgePhantom) const {
   *byExpectation = false;
   if (unexplainedPick) *unexplainedPick = -1;
   std::vector<int> ok;
@@ -1402,13 +1403,29 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
   // A candidate whose kept moving bands agree mainly on one-sided textured
   // lanes whose disagreeing vertical neighbour was masked out by inclusion
   // (e.g. alternating horizontal stripes aligned against a flat interior) must
-  // not outvote or tie with an edge-confirmed candidate (#2704, #2705).
+  // not outvote or tie with an edge-confirmed candidate (#2704, #2705). When
+  // the frame is not mostly still (rejectEdgePhantom), also refuse phantom-only
+  // picks across all decide() callers and drop weak stripe-period aliases that
+  // were accepted only through the acceptBandsWithCells fallback when a strong
+  // phantom was present.
   constexpr double kEdgeConfirmed = 0.75;
   constexpr double kEdgePhantom = 0.50;
   const bool hasEdgeConfirmed = std::any_of(ok.begin(), ok.end(), [&](int i) {
     return cands[size_t(i)].edgeKept >= kEdgeConfirmed;
   });
-  if (hasEdgeConfirmed) std::erase_if(ok, [&](int i) { return cands[size_t(i)].edgeKept < kEdgePhantom; });
+  const bool hasStrongPhantom = std::any_of(ok.begin(), ok.end(), [&](int i) {
+    const Candidate& c = cands[size_t(i)];
+    return c.edgeKept < kEdgePhantom && c.bandsKept >= opts_.acceptBands && c.area >= opts_.minArea;
+  });
+  if (hasEdgeConfirmed || rejectEdgePhantom) {
+    std::erase_if(ok, [&](int i) { return cands[size_t(i)].edgeKept < kEdgePhantom; });
+    if (rejectEdgePhantom && hasStrongPhantom)
+      std::erase_if(ok, [&](int i) { return cands[size_t(i)].bandsKept < opts_.acceptBands; });
+    if (ok.empty()) {
+      *why = SkipReason::NoMatch;
+      return -1;
+    }
+  }
   // Which layer is the page. Another layer may move too: an inner scroll
   // area, a strip at a pace of its own, a header and side bars on their way
   // into place while the page scrolls.
@@ -1464,10 +1481,8 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
         }
       }
       close();
-      const int cd = cands[size_t(i)].d;
-      const int cy0 = std::max(0, -cd), cy1 = std::min(height_, height_ - cd);
-      const int overlapRows = cy1 > cy0 ? (cy1 - 1) / kTileRows - cy0 / kTileRows + 1 : 1;
-      const double share = double(span) / overlapRows;
+      const int overlapRows = std::max(1, (height_ - std::abs(cands[size_t(i)].d)) / kTileRows);
+      const double share = std::min(1.0, double(span) / overlapRows);
       double& e = extent[size_t(layerOf[size_t(i)])];
       e = std::max(e, share >= 0.25 ? share : 0.0);
     }
@@ -5399,15 +5414,8 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   bool byExp = false;
   SkipReason why = SkipReason::None;
   int unexplainedPick = -1;
-  int pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, &unexplainedPick);
-  // Outside mostly-still repeating snaps (share >= stillFallback), a pure
-  // masked-edge stripe phantom must not fabricate a placement even when no
-  // real offset overlaps the frame (#2704, #2705).
-  if (pick >= 0 && share < opts_.stillFallback && cands[size_t(pick)].edgeKept < 0.25) {
-    pick = -1;
-    byExp = false;
-    why = SkipReason::NoMatch;
-  }
+  const bool dropPhantom = share < opts_.stillFallback;
+  int pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, &unexplainedPick, dropPhantom);
   if (mark) {
     Tally bands, cells;
     bandTally(cur, ref, mark, bands);
@@ -5442,7 +5450,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     bool lb = false;
     SkipReason lw = SkipReason::None;
     int lowUnexp = -1;
-    const int lowPick = decide(lowCands, expected, uncertainty, hinted, &lb, &lw, &lowUnexp);
+    const int lowPick = decide(lowCands, expected, uncertainty, hinted, &lb, &lw, &lowUnexp, dropPhantom);
     const int idx = lowUnexp >= 0 ? lowUnexp : lowPick;
     if (idx >= 0) {
       const Candidate& lc = lowCands[size_t(idx)];
@@ -5474,7 +5482,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       if (skipRun_ <= 1) dynWarmupRecovery = true;
       computeExcluded(cur, ref, lastPos_);
       cands = searchPair(cur, ref, expected);
-      pick = decide(cands, expected, uncertainty, hinted, &byExp, &why);
+      pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, nullptr, dropPhantom);
       if (pick < 0 && why == SkipReason::NoMatch) {
         refusedCandPos = upos;
         hasRefusedCand = true;
@@ -5489,7 +5497,9 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     bool pb = false;
     SkipReason pw = SkipReason::None;
     int prevUnexp = -1;
-    const int prevPick = decide(prevCands, 0, uncertainty, false, &pb, &pw, &prevUnexp);
+    double prevShare = 0;
+    stillFrame(cur, *prevSig(), &prevShare);
+    const int prevPick = decide(prevCands, 0, uncertainty, false, &pb, &pw, &prevUnexp, prevShare < opts_.stillFallback);
     int pIdx = prevPick >= 0 ? prevPick : prevUnexp;
     if (pIdx >= 0) {
       const Candidate& pc = prevCands[size_t(pIdx)];
@@ -5508,7 +5518,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     if (marked) {
       if (state_ != TrackState::Lost && skipRun_ <= 1) dynWarmupRecovery = true;
       cands = searchPair(cur, ref, expected);
-      pick = decide(cands, expected, uncertainty, hinted, &byExp, &why);
+      pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, nullptr, dropPhantom);
       if (pick < 0 && why == SkipReason::NoMatch) {
         refusedCandPos = upos;
         hasRefusedCand = true;
@@ -5524,7 +5534,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     std::vector<Candidate> narrow = searchNarrowOverlap(cur, ref, expected);
     bool nb = false;
     SkipReason nw = SkipReason::None;
-    const int np = decide(narrow, expected, uncertainty, hinted, &nb, &nw);
+    const int np = decide(narrow, expected, uncertainty, hinted, &nb, &nw, nullptr, dropPhantom);
     if (np >= 0) {
       cands = std::move(narrow);
       pick = np;
@@ -6066,14 +6076,14 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     bool fb = false;
     SkipReason fw = SkipReason::None;
     int storeUnexp = -1;
-    int fp = decide(found, expected, uncertainty, hinted, &fb, &fw, &storeUnexp);
+    int fp = decide(found, expected, uncertainty, hinted, &fb, &fw, &storeUnexp, dropPhantom);
     if (fp < 0 && fw != SkipReason::Ambiguous && skipRun_ >= 1) {
       const long long lo = top_ - height_, hi = bottom_;
       if (sweep_ < lo || sweep_ > hi) sweep_ = lo;
       found = searchStore(cur, expPos, sweep_, sweep_ + kSweepRows - 1, 2);
       sweep_ += kSweepRows;
       storeUnexp = -1;
-      fp = decide(found, expected, uncertainty, hinted, &fb, &fw, &storeUnexp);
+      fp = decide(found, expected, uncertainty, hinted, &fb, &fw, &storeUnexp, dropPhantom);
     }
     // Recovering onto a playing video (>50% of card changed since stored):
     // when the image lookup found a unique match that meets the strict
@@ -6217,7 +6227,9 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       auto pair = searchPair(cur, *prev_, 0);
       bool byExpectation = false;
       SkipReason reason = SkipReason::None;
-      const int i = decide(pair, 0, 0, false, &byExpectation, &reason);
+      double prevShare = 0;
+      stillFrame(cur, *prev_, &prevShare);
+      const int i = decide(pair, 0, 0, false, &byExpectation, &reason, nullptr, prevShare < opts_.stillFallback);
       agrees = i >= 0 && !byExpectation && pair[size_t(i)].cells >= opts_.recoverCells &&
                prevPos_ + pair[size_t(i)].d == pos && !recoveryConflict(cur, pos, prev_.get(), pair[size_t(i)].d);
       computeExcluded(cur, ref, lastPos_);

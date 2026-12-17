@@ -1472,14 +1472,6 @@ void testWheelPointerCheck() {
   }
 }
 
-// Wide alternating-stripe pages (#2705 Qt ruler 992x590, #2704 Chromium dark
-// log 1224x771): >50% of the width is empty 40 px horizontal bands whose
-// contrast exceeds bandTexture and cellTexture. At an out-of-phase shift, the
-// inclusion mask can hide the disagreeing side of every stripe boundary while
-// aligning the agreeing side with a flat stripe interior; requiring immediate
-// vertical neighbours to agree on one-sided textured lanes stops those bands
-// from outvoting the true text/barcode columns, and exact overlap tile-row
-// counting keeps narrow-overlap share <= 1.0.
 // Draw sparse 5x7-like glyph strokes (thin horizontal/vertical strokes with
 // character spacing) so text-column texture density matches real UI fonts
 // rather than dense pixel noise.
@@ -1503,6 +1495,14 @@ void drawSparseText(uint8_t* dst, int w, int ry, int yTop, int xStart, int xEnd,
   }
 }
 
+// Wide alternating-stripe pages (#2705 Qt ruler 992x590, #2704 Chromium dark
+// log 1224x771): >50% of the width is empty horizontal bands whose vertical
+// contrast exceeds bandTexture and cellTexture. At an out-of-phase shift, the
+// inclusion mask can hide the disagreeing side of every stripe boundary while
+// aligning the agreeing side with a flat stripe interior; checking masked-out
+// vertical neighbours on one-sided textured lanes stops those bands from
+// outvoting true text/barcode columns, and clamping column share keeps narrow
+// overlaps from exceeding 1.0.
 Buf makeStripedPage(int w, int pageH, int rowH, uint8_t b0, uint8_t g0, uint8_t r0, uint8_t b1, uint8_t g1, uint8_t r1,
                     int barcodeX, int barcodeBits, int textStart, int textEnd, bool topRule, bool rightSwatch,
                     bool darkHighBitBarcode = false) {
@@ -1620,7 +1620,7 @@ void testWideStripedPages() {
   // #2705: wide Qt 6 ruler (992x590, alternating #ffffff / #eef3fb 40 px bands).
   // Reproduces silent wrong placement on baseline (e.g. off=133 on dy=180 hinted,
   // off=293 on dy=180 unhinted, off=431 on dy=54 unhinted).
-  const Buf qtWide = makeStripedPage(992, 1400, 40, 255, 255, 255, 251, 243, 238, 8, 11, 110, 260, true, false);
+  const Buf qtWide = makeStripedPage(992, 1600, 40, 255, 255, 255, 251, 243, 238, 8, 11, 110, 260, true, false);
   runSequence("#2705 wide Qt ruler hinted auto-scroll (dy=180)", qtWide, 590,
               {0, 180, 360, 540}, true, 0, 90, 2);
   runSequence("#2705 wide Qt ruler early-hint auto-scroll (dy=180, hint=150)", qtWide, 590,
@@ -1632,15 +1632,71 @@ void testWideStripedPages() {
   runSequence("#2705 wide Qt ruler genuine direction reversal", qtWide, 590,
               {0, 90, 180, 90, 180}, false);
 
-  // Over-one-viewport jump on wide striped page must skip (NoMatch), never fabricate
-  // a phantom stripe placement.
-  {
+  // Over-one-viewport jumps on wide striped page must skip (NoMatch), never
+  // fabricate a phantom stripe placement or weak stripe-period alias (including
+  // narrow-overlap fallback and strong-phantom alias suppression).
+  for (int jumpTo : {700, 709, 783, 914, 967}) {
     MemoryCanvas canvas(qtWide.w);
     ScrollTracker tracker(canvas);
     tracker.addFrame(cropFrame(qtWide, 0, 590).view(), {}, 0);
-    const TrackResult jump = tracker.addFrame(cropFrame(qtWide, 700, 590).view(), {}, 40);
+    const TrackResult jump = tracker.addFrame(cropFrame(qtWide, jumpTo, 590).view(), {}, 40);
     check("#2705 >1-screen jump on striped page does not fabricate phantom placement",
           jump.status == TrackStatus::Skipped);
+  }
+  {
+    // Multi-frame jump past viewport: narrow-overlap fallback must not place a
+    // negative phantom (-471, false top extension) after first decide() rejects -453.
+    MemoryCanvas canvas(qtWide.w);
+    ScrollTracker tracker(canvas);
+    for (int i = 0; i < 3; ++i) {
+      const TrackResult r = tracker.addFrame(cropFrame(qtWide, i * 90, 590).view(), {}, i * 40);
+      check("#2705 pre-jump step placed cleanly", r.status == TrackStatus::Placed && r.position == i * 90);
+    }
+    const TrackResult jump = tracker.addFrame(cropFrame(qtWide, 783, 590).view(), {}, 120);
+    check("#2705 narrow-overlap fallback rejects negative phantom on >1-screen jump",
+          jump.status == TrackStatus::Skipped && jump.addedTop == 0);
+  }
+  {
+    // Store-recovery & narrow-overlap phantom guard: jumping back from 1000 to 16
+    // must not place a narrow-overlap phantom (+520, edgeKept ~0.295) and must
+    // recover accurately against the saved image at position 16.
+    MemoryCanvas canvas(qtWide.w);
+    ScrollTracker tracker(canvas);
+    const std::vector<int> build = {0, 200, 400, 600, 800, 1000};
+    for (size_t i = 0; i < build.size(); ++i) {
+      const TrackResult r = tracker.addFrame(cropFrame(qtWide, build[i], 590).view(), {}, static_cast<long long>(i) * 40);
+      check("#2705 store build step placed cleanly", r.status == TrackStatus::Placed && r.position == build[i]);
+    }
+    const TrackResult back = tracker.addFrame(cropFrame(qtWide, 16, 590).view(), {}, 240);
+    check("#2705 store recovery beats narrow-overlap phantom on return to top",
+          back.status == TrackStatus::Placed && back.position == 16);
+  }
+  {
+    // Legitimate narrow-overlap snap control (#2510): fast forward snap leaving
+    // 96 rows of real overlap (0 -> 494 on 590 px viewport) must still place.
+    MemoryCanvas canvas(qtWide.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(qtWide, 0, 590).view(), {}, 0);
+    const TrackResult snap = tracker.addFrame(cropFrame(qtWide, 494, 590).view(), {}, 40);
+    check("#2705 legitimate narrow-overlap snap stays placed",
+          snap.status == TrackStatus::Placed && snap.position == 494);
+  }
+
+  // Clamped overlap-share controls (Opus R1 regressions): exact in-overlap reverse
+  // steps must not lose column votes to aligned stripe aliases.
+  {
+    const Buf qtSwatch = makeStripedPage(992, 1600, 40, 255, 255, 255, 251, 243, 238, 8, 11, 110, 260, true, true);
+    runSequence("#2705 Qt swatch clamped share reverse (1000->527)", qtSwatch, 590,
+                {0, 200, 400, 600, 800, 1000, 527}, false);
+    const Buf dark28 = makeStripedPage(1224, 2300, 28, 48, 32, 23, 67, 47, 32, 0, 18, 152, 420, false, false, true);
+    MemoryCanvas canvas(dark28.w);
+    ScrollTracker tracker(canvas);
+    const std::vector<int> seq = {1300, 1390, 1480, 1137};
+    for (size_t i = 0; i < seq.size(); ++i) {
+      const TrackResult r = tracker.addFrame(cropFrame(dark28, seq[i], 771).view(), {}, static_cast<long long>(i) * 40);
+      check("#2704 28 px stripe clamped share reverse (1480->1137)",
+            r.status == TrackStatus::Placed && r.position == seq[i] - seq[0]);
+    }
   }
 
   // Narrow striped control (432x590): stripes do not outweigh the text columns.
@@ -1649,20 +1705,30 @@ void testWideStripedPages() {
 
   // #2704: wide Chromium dark log/chat (1224x771, alternating #172030 / #202f43 40 px bands).
   // Reproduces silent wrong placement on baseline across both signs: positive (off=612 on
-  // 0->18 unhinted) and negative (off=-51 on dy=54 unhinted; narrow-overlap bound on dy=120).
-  const Buf darkWide = makeStripedPage(1224, 1300, 40, 48, 32, 23, 67, 47, 32, 0, 18, 152, 420, false, false, true);
+  // 0->18 unhinted) and negative (off=-51 on dy=54 unhinted; clamped share on dy=120).
+  const Buf darkWide = makeStripedPage(1224, 1600, 40, 48, 32, 23, 67, 47, 32, 0, 18, 152, 420, false, false, true);
   runSequence("#2704 wide dark log unhinted manual (18->36->62->88)", darkWide, 771,
               {0, 18, 36, 62, 88}, false);
   runSequence("#2704 wide dark log hinted auto-scroll (dy=26)", darkWide, 771,
               {0, 26, 52, 78}, true, 0, 26, 1);
   runSequence("#2704 wide dark log unhinted manual (dy=54)", darkWide, 771,
               {0, 54, 108, 162}, false);
-  runSequence("#2704 wide dark log unhinted manual (dy=120, narrow-overlap bound)", darkWide, 771,
+  runSequence("#2704 wide dark log unhinted manual (dy=120, clamped share bound)", darkWide, 771,
               {0, 120, 240, 360}, false);
   runSequence("#2704 wide dark log hinted auto-scroll (dy=54)", darkWide, 771,
               {0, 54, 108, 162}, true, 0, 54, 1);
   runSequence("#2704 wide dark log hinted auto-scroll (dy=120)", darkWide, 771,
               {0, 120, 240, 360}, true, 0, 60, 2);
+  {
+    // Legitimate narrow-overlap snap strictly beyond searchPair's sliver cutoff
+    // (H=771 -> sliver=62 -> dmax=709; d=715 leaves 56 rows >= minOverlapRows=48).
+    MemoryCanvas canvas(darkWide.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(darkWide, 0, 771).view(), {}, 0);
+    const TrackResult snap = tracker.addFrame(cropFrame(darkWide, 715, 771).view(), {}, 40);
+    check("#2704 legitimate narrow-overlap snap beyond sliver cutoff stays placed",
+          snap.status == TrackStatus::Placed && snap.position == 715);
+  }
 
   // #2712: Fedora Firefox synthetic chat fixture (1900x963 viewport, 59 rows x 40 px
   // + 17 px #f4b832 tail = 2377 px, alternating #212431 / #303345 zebra bands,
