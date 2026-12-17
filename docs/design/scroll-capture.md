@@ -530,20 +530,21 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   with the picture can still block confirmation. A duplicate frame
   cannot confirm a position ([#1847](https://github.com/patrick-hudson/put.gd-desktop/issues/1847)).
 - Without a wheel hint while still following (with no skipped frames), a
-  direction change against the last placed movement that jumps more than
-  half the frame height or would extend past the saved image's current
-  extent must pass stricter checks before the pair match is taken. Its
-  moving tiles must agree on at least 95% of informative cells by default
-  and must not trigger the row-level conflict check against saved cells.
-  It must also be unique: another accepted pair match in mostly the same
-  columns within the tie margin (even in disjoint rows at the opposite
-  end of the frame) or a look-alike elsewhere in the saved image rejects
-  it, while an independent side bar moving in other columns does not. A
-  refused direction change never marks page rows dynamic and cannot be
-  confirmed leniently at the same offset by the image lookup. Instead,
-  the tracker falls back to searching the saved image; a stored match
-  found elsewhere while following must also pass the look-alike and
-  row-conflict checks, or the frame is skipped as ambiguous
+  direction change against the last placed nonzero movement that jumps more
+  than half the frame height or would extend past the saved image's current
+  extent is checked for ambiguity before the pair match is taken or retried.
+  Another accepted pair match at least `kSamePlaceRows` away in mostly the
+  same columns (sharing at least half the moving columns of whichever match
+  has fewer, even in disjoint rows at the opposite end of the frame) within
+  `tieCells`, or a look-alike elsewhere in the saved image (`lookAlike`),
+  rejects the pair match as ambiguous, while an independent side bar moving
+  in other columns is excluded from the look-alike check. When no rival or
+  look-alike exists, genuine reversals keep the normal pair checks and
+  retries. When a direction change is rejected this way, the tracker skips
+  pair retries and dynamic-row marking for that match, does not confirm it
+  leniently at the same offset, and falls back to searching the saved image;
+  the lookup checks `lookAlike` before any retry or refusal carryover and
+  skips the frame as ambiguous if another place in the saved image fits
   ([#2699](https://github.com/patrick-hudson/put.gd-desktop/issues/2699)).
 - When a page repeats almost exactly, a small mark can reveal that it moved
   a full period. When no frames have been skipped and at least 99.5% of
@@ -681,7 +682,7 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   page ended.
 - When the expected offset breaks a tie and the pick agrees in less than 90% of the whole overlap (`wholeCells`, `kWholeShare`), the tracker may switch to another match. It does so only when exactly one other accepted match scores within `tieCells` of the pick or better, moves a nonzero, shorter distance in the same direction, and agrees in at least 90% of the whole overlap. Otherwise the pick goes on through the usual checks. At the page's end the page moves less than the step: the true +2 and a look-alike at +28 tied in their own cells, the hint chose +28 (0.47 of the whole overlap against 1.00), and the image got 26 rows too many. The switch goes only to a shorter move because a longer move leaves fewer rows to compare, and a few repeated rows can agree even at the wrong offset: on a repeating page with a panel over the true overlap, a move one period longer agreed in all of its rows ([#1999](https://github.com/patrick-hudson/put.gd-desktop/issues/1999)).
 - After skipped frames, without a hint, a pair match is rejected if the frame or its reference repeats itself about as well as the pair matches (`selfRepeat`, within `kRepeatMargin` of 0.05). If the image lookup cannot find the place either, the frame is skipped, the tracker is lost under the rule above and the bar asks to scroll back; repeated rows alone do not prove the place (#1556).
-- With no hint, no skipped frames in a row and a placed move before it, a pair match that turns back against that move by more than half the frame's height loses to another accepted match that goes on the way the page went. The other match must reach `recoverCells`, score no more than `recoverTie` below the turn back, move at least as many tiles, and share at least half the moving columns of whichever match has fewer. A turn back that passes the whole-overlap check (`wholeAgrees`) stays where it is. For example, a person flicking back hard after a pause is placed where the page went. On GitHub's pull request page with frames dropped, the turn back was a look-alike one table away, and taking it left every later frame a table short ([#1797](https://github.com/patrick-hudson/put.gd-desktop/issues/1797)).
+- With no hint, no skipped frames in a row and a placed move before it, a pair match that turns back against that move by more than half the frame's height loses to another accepted match that goes on the way the page went. The other match must reach `recoverCells`, score no more than `recoverTie` below the turn back, move at least as many tiles, and share at least half the moving columns of whichever match has fewer. A turn back that passes the whole-overlap check (`wholeAgrees`) stays where it is, subject to the direction-change ambiguity check above ([#2699](https://github.com/patrick-hudson/put.gd-desktop/issues/2699)). For example, a person flicking back hard after a pause on a unique page is placed where the page went. On GitHub's pull request page with frames dropped, the turn back was a look-alike one table away, and taking it left every later frame a table short ([#1797](https://github.com/patrick-hudson/put.gd-desktop/issues/1797)).
 - Frames narrower or lower than 16 px (two cells, two block rows) are refused.
 
 ## Drivers
