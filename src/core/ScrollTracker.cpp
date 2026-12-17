@@ -5613,8 +5613,8 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     return inA > 0 && inB > 0 && 2 * both >= std::min(inA, inB);
   };
   // Without a wheel hint while following, a direction reversal that jumps over
-  // half a screen or extends the image cannot trust a weak, conflicting or
-  // ambiguous pair match on a partial overlap (#2699).
+  // half a screen or extends the image cannot trust a pair match that has a
+  // same-column rival or a look-alike elsewhere in the saved image (#2699).
   const auto reverseJump = [&](int step) {
     return !hinted && skipRun_ == 0 && lastMove_ != 0 && step != 0 && (step > 0) != (lastMove_ > 0) &&
            (2 * std::abs(step) > height_ || lastPos_ + step < top_ || lastPos_ + step + height_ > bottom_);
@@ -5722,11 +5722,9 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     // under recoverCells (Sol on #2002), and on a starved X server the frames
     // come late, so the page is often some way past the hint.
     const bool offHint = hinted && !hintSays(c.d) && 2 * std::abs(c.d) > height_;
-    const bool rev = !found && reverseJump(c.d);
     return (strict && ((found ? c.cells : c.cellsKept) < opts_.recoverCells || 3 * inside < height_)) ||
            (known && !hintSays(c.d) && c.cells < opts_.recoverCells) ||
            (offHint && (found ? c.cells : c.cellsKept) < opts_.recoverCells) ||
-           (rev && (c.cellsKept < opts_.recoverCells || recoveryConflict(cur, at))) ||
            contradicted(cur, at, strict ? std::max(opts_.keepShare, opts_.recoverKeepShare * c.area) : opts_.keepShare);
   };
   // A tie the expected offset broke is checked against the whole overlap:
@@ -5851,9 +5849,30 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // The pair's place, also when the image's check refuses it: the image
   // lookup that finds the same place again confirms it, as before.
   int pairD = INT_MIN;
+  bool reverseRefused = false;
   if (pick >= 0) {
     d = cands[size_t(pick)].d;
     pos = lastPos_ + d;
+    if (reverseJump(d)) {
+      const Candidate& p = cands[size_t(pick)];
+      bool rival = false;
+      std::vector<long long> otherLayers;
+      for (const Candidate& c : cands) {
+        if (!c.accepted || std::abs(c.d - d) < kSamePlaceRows) continue;
+        if (sameColumns(c, p)) {
+          if (c.cells >= p.cells - opts_.tieCells) rival = true;
+        } else {
+          otherLayers.push_back(lastPos_ + c.d);
+        }
+      }
+      if (rival || lookAlike(cur, pos, otherLayers)) {
+        pick = -1;
+        why = SkipReason::Ambiguous;
+        reverseRefused = true;
+      }
+    }
+  }
+  if (pick >= 0) {
     // A redraw does not have the normal pair agreement. If the image
     // refuses it, a lookup even at this same offset must pass the full
     // saved-image and look-alike checks.
@@ -5864,7 +5883,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       const Signature* other = usePrev ? prevSig() : &ref;
       const long long otherPos = usePrev ? prevPos_ : lastPos_;
       const bool otherViewMoved = usePrev ? prevViewMoved_ : viewMoved_;
-      if (!otherViewMoved && state_ != TrackState::Lost && !reverseJump(d) &&
+      if (!otherViewMoved && state_ != TrackState::Lost &&
           observeOnce(cur, *other, pos, otherPos, &cands, pick, true)) {
         refreshRefIncl(lastPos_);
         Tally tb, tc;
@@ -5879,17 +5898,15 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
         }
       }
       if (!retried) {
-        if (!reverseJump(d)) {
-          refusedCandPos = pos;
-          hasRefusedCand = true;
-          refusedKnown = false;
-        }
+        refusedCandPos = pos;
+        hasRefusedCand = true;
+        refusedKnown = false;
         pick = -1;
         why = SkipReason::Contradicted;
-        // A far place off the hint or a refused direction reversal is no
-        // pair's place the image lookup may confirm leniently: found there
-        // again, it must pass the check of a place found again (#2002, #2699).
-        if ((hinted && !hintSays(d) && 2 * std::abs(d) > height_) || reverseJump(d)) pairD = INT_MIN;
+        // A far place off the hint that the check refused is no pair's place
+        // the image lookup may confirm leniently: found there again, it must
+        // pass the check of a place found again (Sol on #2002).
+        if (hinted && !hintSays(d) && 2 * std::abs(d) > height_) pairD = INT_MIN;
       }
     }
   }
@@ -5941,24 +5958,6 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   if (pick >= 0 && skipRun_ > 0 && !hintSays(d) && (pairLookAlike() || lookAlike(cur, pos, pairPlaces))) {
     pick = -1;
     why = SkipReason::Ambiguous;
-  }
-  if (pick >= 0 && reverseJump(d)) {
-    const Candidate& p = cands[size_t(pick)];
-    bool rival = false;
-    std::vector<long long> otherLayers;
-    for (const Candidate& c : cands) {
-      if (!c.accepted || std::abs(c.d - d) < kSamePlaceRows) continue;
-      if (sameColumns(c, p)) {
-        if (c.cells >= p.cells - opts_.tieCells) rival = true;
-      } else {
-        otherLayers.push_back(lastPos_ + c.d);
-      }
-    }
-    if (rival || lookAlike(cur, pos, otherLayers)) {
-      pick = -1;
-      why = SkipReason::Ambiguous;
-      pairD = INT_MIN;
-    }
   }
   // Nothing moved as the page, and most of the frame stood still: the page
   // did not move, and something changed in place (a video, an inner scroll
@@ -6053,11 +6052,15 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     // pair agreed in every cell, and a part of the image written by a layer
     // of its own (a side bar at its own pace) made the check refuse it.
     const bool elsewhere = fp >= 0 && (pairD == INT_MIN || std::abs(found[size_t(fp)].d - pairD) >= kSamePlaceRows);
+    if (reverseRefused && fp >= 0 && !hintSays(found[size_t(fp)].d) &&
+        lookAlike(cur, lastPos_ + found[size_t(fp)].d, {})) {
+      fp = -1;
+      fw = SkipReason::Ambiguous;
+    }
     if (fp >= 0 && (elsewhere || skipRun_ > 0) && !hintSays(found[size_t(fp)].d) && refused(found[size_t(fp)], true)) {
       bool retried = false;
       const long long fpos = lastPos_ + found[size_t(fp)].d;
       if (prevHasPos_ && prevSig() && !prevViewMoved_ && state_ != TrackState::Lost &&
-          !reverseJump(found[size_t(fp)].d) &&
           observeOnce(cur, *prevSig(), fpos, prevPos_, &found, fp, true)) {
         refreshRefIncl(lastPos_);
         Tally tb, tc;
@@ -6086,9 +6089,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       }
     }
     // A place found elsewhere in the image must be the only one there that fits.
-    if (fp >= 0 && (elsewhere || skipRun_ > 0) && !hintSays(found[size_t(fp)].d) &&
-        (lookAlike(cur, lastPos_ + found[size_t(fp)].d, {}) ||
-         (!lostManual && recoveryConflict(cur, lastPos_ + found[size_t(fp)].d)))) {
+    if (fp >= 0 && (elsewhere || skipRun_ > 0) && !hintSays(found[size_t(fp)].d) && lookAlike(cur, lastPos_ + found[size_t(fp)].d, {})) {
       fp = -1;
       fw = SkipReason::Ambiguous;
     }

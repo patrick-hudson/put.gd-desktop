@@ -764,6 +764,108 @@ void testFollowingRepeatedPictureReversal() {
     check("upward reversal pixels",
           std::equal(img.begin(), img.end(), page.px.begin() + 260 * w * 4));
   }
+
+  // 5. Unique-page reversal controls with a sticky header appearing, a header
+  //    present across a skipped frame, and a playing video in view: none has a
+  //    competing rival or look-alike, so genuine reversals stay Following.
+  {
+    const Buf page = makePage(w, 2200);
+    auto paintHeader = [](Buf& f, int rows, uint8_t shade) {
+      for (int y = 0; y < rows; ++y)
+        for (int x = 0; x < f.w; ++x) {
+          uint8_t* p = &f.px[size_t(y * f.w + x) * 4];
+          const uint8_t v = uint8_t(shade + (((x / 16) + (y / 8)) % 3) * 8);
+          p[0] = v;
+          p[1] = v;
+          p[2] = v;
+          p[3] = 255;
+        }
+    };
+
+    // 5a. Sticky header appearing during a large reversal (-360) and resting,
+    //     and during a small reversal passing top_ of a mid-page capture.
+    {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      for (int y = 0; y <= 1000; y += 100) tracker.addFrame(cropFrame(page, y, h).view());
+      Buf rev = cropFrame(page, 640, h);
+      paintHeader(rev, 40, 28);
+      const auto r1 = tracker.addFrame(rev.view());
+      check("large reversal with appearing sticky header placed",
+            r1.status == TrackStatus::Placed && r1.state == TrackState::Following && r1.position == 640);
+      const auto r2 = tracker.addFrame(rev.view());
+      check("rest after appearing sticky header stays following", r2.state == TrackState::Following);
+
+      MemoryCanvas midCanvas(w);
+      ScrollTracker midTracker(midCanvas);
+      midTracker.addFrame(cropFrame(page, 500, h).view());
+      midTracker.addFrame(cropFrame(page, 560, h).view());
+      Buf up = cropFrame(page, 440, h);
+      paintHeader(up, 56, 28);
+      const auto r3 = midTracker.addFrame(up.view());
+      check("small reversal past top with appearing header placed",
+            r3.status == TrackStatus::Placed && r3.state == TrackState::Following && r3.position == -60);
+    }
+
+    // 5b. Plain dark header present from frame 1 across a large reversal and a
+    //     skipped frame.
+    {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      auto headerFrame = [&](int y) {
+        Buf f = cropFrame(page, y, h);
+        for (int r = 0; r < 72; ++r) std::memset(&f.px[size_t(r * w) * 4], 24, size_t(w) * 4);
+        return f;
+      };
+      for (int y = 0; y <= 1000; y += 100) tracker.addFrame(headerFrame(y).view());
+      const auto rev = tracker.addFrame(headerFrame(640).view());
+      check("large reversal with existing dark header placed",
+            rev.status == TrackStatus::Placed && rev.state == TrackState::Following && rev.position == 640);
+      for (int y = 740; y <= 1000; y += 130) tracker.addFrame(headerFrame(y).view());
+      // Miss one frame (foreign textured content), then return to 800 with the same header.
+      tracker.addFrame(headerFrame(1700).view());
+      const auto back = tracker.addFrame(headerFrame(800).view());
+      check("return after skipped frame with header recovers",
+            back.status == TrackStatus::Placed && back.state == TrackState::Following && back.position == 800);
+    }
+
+    // 5c. Playing video in view during a large reversal and continued scroll up.
+    {
+      constexpr int vw = 1200, vh = 900;
+      const Buf bigPage = makePage(vw, 3200);
+      MemoryCanvas canvas(vw);
+      ScrollTracker tracker(canvas);
+      int tick = 0;
+      auto videoFrame = [&](int y, bool playing) {
+        Buf f = cropFrame(bigPage, y, vh);
+        if (!playing) return f;
+        ++tick;
+        const int vy0 = std::max(0, 1550 - y), vy1 = std::min(vh, 1730 - y);
+        for (int r = vy0; r < vy1; ++r)
+          for (int x = 250; x < 950; ++x) {
+            uint8_t* p = &f.px[size_t(r * vw + x) * 4];
+            p[0] = uint8_t((x * 3 + r * 5 + tick * 67) & 255);
+            p[1] = uint8_t((x * 7 + r * 2 + tick * 101) & 255);
+            p[2] = uint8_t((x * 11 + r * 13 + tick * 37) & 255);
+            p[3] = 255;
+          }
+        return f;
+      };
+      for (int y = 0; y <= 1500; y += 150) tracker.addFrame(videoFrame(y, false).view());
+      const auto rev = tracker.addFrame(videoFrame(1040, true).view());
+      check("large reversal with playing video stays following",
+            rev.status == TrackStatus::Placed && rev.state == TrackState::Following && rev.position == 1040);
+      bool allPlaced = true;
+      for (int y = 1000; y >= 840; y -= 40) {
+        const auto step = tracker.addFrame(videoFrame(y, true).view());
+        if (step.status != TrackStatus::Placed || step.state != TrackState::Following || step.position != y) {
+          allPlaced = false;
+          break;
+        }
+      }
+      check("continued scroll up after video reversal stays following", allPlaced);
+    }
+  }
 }
 
 // #2626: most of each 40 px row repeats after two rows. The changed
