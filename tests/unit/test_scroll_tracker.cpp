@@ -999,7 +999,9 @@ void testFollowingRepeatingTable() {
   const Buf variedTable = makeTable(60, true, true);
   runExact("tied accepted +160/+560 resolves to unique +160", variedTable, {0, 160}, 960);
 
-  // 4. Negative controls: pure repeating table (no headers) must stay ambiguous.
+  // 4. Negative controls: pure repeating table (no headers) must stay ambiguous,
+  //    including 900/1000 px viewports where shorter shifted overlaps fall below
+  //    two 400 px periods (R3 S12).
   {
     const Buf pureTable = makeTable(60, false, false);
     for (int step : {80, 160}) {
@@ -1017,6 +1019,25 @@ void testFollowingRepeatingTable() {
     const auto r = tracker.addFrame(cropFrame(pureVaried, 160, h).view());
     check("pure repeating varied table stays ambiguous",
           r.status == TrackStatus::Skipped && r.reason == SkipReason::Ambiguous && tracker.height() == h);
+
+    auto checkAllAmbiguous = [&](const char* label, const Buf& src, int vh, const std::vector<int>& ys) {
+      MemoryCanvas c(w);
+      ScrollTracker t(c);
+      bool ok = true;
+      for (size_t i = 0; i < ys.size(); ++i) {
+        const auto res = t.addFrame(cropFrame(src, ys[i], vh).view());
+        if (i == 0) {
+          if (res.status != TrackStatus::Placed || res.position != 0) ok = false;
+        } else if (res.status != TrackStatus::Skipped || res.reason != SkipReason::Ambiguous) {
+          ok = false;
+        }
+      }
+      check(label, ok && t.height() == vh);
+    };
+    checkAllAmbiguous("pure repeating table h=900 [0,20] stays ambiguous", pureTable, 900, {0, 20});
+    checkAllAmbiguous("pure repeating table h=1000 [0,20,40,60] stays ambiguous", pureTable, 1000, {0, 20, 40, 60});
+    checkAllAmbiguous("pure repeating table h=1000 [0,80,160,240] stays ambiguous", pureTable, 1000, {0, 80, 160, 240});
+    checkAllAmbiguous("pure repeating varied h=1000 [0,160,320] stays ambiguous", pureVaried, 1000, {0, 160, 320});
   }
 
   // 5. Negative control: true jump [0, 560] onto repeating-only overlap must stay
@@ -1374,6 +1395,108 @@ void testFollowingRepeatingTable() {
       }
     }
     runExact("variable speed [0,100,120] on numbered rows places exact 920 px page", numPage, {0, 100, 120}, 920);
+  }
+
+  // 20. R3 S11 controls: constant-speed unhinted scrolling (byExp) must not be
+  //     overruled by a tied rival that does not clearly beat the pick in
+  //     colour-aware overlap agreement (both 3-template table with no sticky
+  //     header and numbered rows under a 48 px sticky header).
+  {
+    constexpr int sw = 1024, rowH = 40;
+    auto fillRectW = [&](Buf& buf, int x0, int y0, int x1, int y1, uint8_t r, uint8_t g, uint8_t b) {
+      x0 = std::max(0, x0);
+      x1 = std::min(buf.w, x1);
+      y0 = std::max(0, y0);
+      y1 = std::min(buf.h, y1);
+      for (int y = y0; y < y1; ++y)
+        for (int x = x0; x < x1; ++x) {
+          uint8_t* p = &buf.px[size_t(y * buf.w + x) * 4];
+          p[0] = b;
+          p[1] = g;
+          p[2] = r;
+          p[3] = 255;
+        }
+    };
+    auto drawGlyphsW = [&](Buf& buf, int x0, int y0, int count, uint32_t seed, uint8_t ink = 30) {
+      for (int i = 0; i < count; ++i) {
+        uint32_t v = (seed + uint32_t(i) * 2654435761u) ^ (uint32_t(i) * 2246822519u);
+        v = (v ^ (v >> 16)) * 3266489917u;
+        v ^= v >> 13;
+        for (int dy = 0; dy < 14; ++dy)
+          for (int dx = 0; dx < 6; ++dx)
+            if ((v >> ((dx + dy * 3) & 31)) & 1u) {
+              const int x = x0 + i * 9 + dx, y = y0 + dy;
+              if (x >= 0 && x < buf.w && y >= 0 && y < buf.h) {
+                uint8_t* p = &buf.px[size_t(y * buf.w + x) * 4];
+                p[0] = p[1] = p[2] = ink;
+                p[3] = 255;
+              }
+            }
+      }
+    };
+    auto makeSteadyPage = [&](int rows, int tplN, bool numbered, bool periodicHdr) {
+      Buf p{sw, rows * rowH, std::vector<uint8_t>(size_t(sw) * size_t(rows * rowH) * 4, 255)};
+      const int n = (sw - 120) / 9;
+      for (int r = 0; r < rows; ++r) {
+        const int y = r * rowH, ty = y + (rowH - 14) / 2;
+        if (r < 9) {
+          drawGlyphsW(p, 24, ty, n, uint32_t(r + 1) * 7919u * 31u + 5u);
+        } else if (periodicHdr && r % 30 == 0) {
+          fillRectW(p, 0, y, sw, y + rowH, uint8_t(28 + (r * 7) % 60), uint8_t(52 + (r * 5) % 50),
+                    uint8_t(84 + (r * 3) % 60));
+          drawGlyphsW(p, 24, ty, n, uint32_t(r + 1) * 7919u, 255);
+        } else {
+          fillRectW(p, 0, y, sw, y + rowH, r % 2 ? 255 : 244, r % 2 ? 255 : 247, r % 2 ? 255 : 251);
+          fillRectW(p, 0, y + rowH - 1, sw, y + rowH, 212, 220, 230);
+          drawGlyphsW(p, 90, ty, n, uint32_t(r % tplN + 11) * 2654435761u);
+          if (numbered) {
+            int val = r;
+            for (int k = 4; k >= 0; --k) {
+              drawGlyphsW(p, 20 + k * 9, ty, 1, 1000u + uint32_t(val % 10) * 77773u);
+              val /= 10;
+            }
+          }
+        }
+      }
+      return p;
+    };
+    // 20a. No sticky header: 3 templates, 9 unique intro rows, header every 30
+    //      rows, 640 px frame, steady 40 px steps.
+    {
+      const Buf p = makeSteadyPage(40, 3, false, true);
+      MemoryCanvas canvas(sw);
+      ScrollTracker tracker(canvas);
+      bool ok = true;
+      for (int i = 0; i < 14; ++i) {
+        const int y = i * 40;
+        const auto res = tracker.addFrame(cropFrame(p, y, 640).view());
+        if (res.status != TrackStatus::Placed || res.state != TrackState::Following || res.position != y) ok = false;
+      }
+      const auto totals = tracker.finish();
+      check("steady 40 px scroll across 3-template table (h=640) stays exact",
+            ok && totals.skipped == 0 && totals.top == 0 && totals.bottom == 1160);
+    }
+    // 20b. 48 px sticky header: numbered rows after 9-row unique intro, 500 px
+    //      frame, steady 100 px steps.
+    {
+      const Buf p = makeSteadyPage(50, 1, true, false);
+      Buf sticky{sw, 48, std::vector<uint8_t>(size_t(sw) * 48 * 4, 255)};
+      fillRectW(sticky, 0, 0, sw, 48, 20, 60, 120);
+      drawGlyphsW(sticky, 24, 17, 40, 991u, 255);
+      MemoryCanvas canvas(sw);
+      ScrollTracker tracker(canvas);
+      bool ok = true;
+      for (int i = 0; i < 14; ++i) {
+        const int y = i * 100;
+        Buf f = cropFrame(p, y, 500);
+        std::memcpy(f.px.data(), sticky.px.data(), sticky.px.size());
+        const auto res = tracker.addFrame(f.view());
+        if (res.status != TrackStatus::Placed || res.state != TrackState::Following || res.position != y) ok = false;
+      }
+      const auto totals = tracker.finish();
+      check("steady 100 px scroll across numbered rows under 48 px sticky header stays exact",
+            ok && totals.skipped == 0 && totals.top == 0 && totals.bottom == 1800);
+    }
   }
 }
 

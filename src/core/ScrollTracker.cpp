@@ -5800,24 +5800,37 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
     return false;
   };
+  // An overlap shorter than two periods cannot prove that it repeats, so a
+  // survivor beats a pruned repeating match only by covering a strictly larger
+  // overlap or agreeing clearly better in colour-aware overlap comparison (#2703).
+  const auto outranks = [&](int step, int repeating) {
+    return std::abs(step) < std::abs(repeating) || cachedPairShare(step) > cachedPairShare(repeating) + 0.002;
+  };
+  std::vector<int> prunedSteps;
+  const auto outranksPruned = [&](int step) {
+    return std::all_of(prunedSteps.begin(), prunedSteps.end(), [&](int r) { return outranks(step, r); });
+  };
   // Without a wheel hint, a match whose entire overlap repeats verbatim inside
   // `cur` or `ref` cannot uniquely place the frame (#2703). Keep a byExp pick
-  // when steady scrolling broke a tie among repeating (or uncontested) matches,
-  // but still prune when the byExp pick repeats while a tied same-column rival
-  // does not. Reject repeating picks without letting a weaker candidate win; a
-  // tied non-repeating candidate in the same columns (or wholeRescue below) may
-  // still resolve the move if unique and uncontested by a larger-overlap
-  // non-repeating match in the same columns.
+  // when steady scrolling broke a tie unless the byExp pick repeats while a
+  // tied same-column rival is non-repeating, near-exact (>= 0.998), and clearly
+  // better (> pShare + 0.002) in colour-aware overlap agreement. Reject
+  // repeating picks without letting a weaker candidate win; a tied non-repeating
+  // candidate in the same columns (or wholeRescue below) may still resolve the
+  // move if unique, outranking every pruned repeating match, and uncontested by
+  // a larger-overlap non-repeating match in the same columns.
   const auto expMayStand = [&]() {
     if (!byExp || pick < 0) return false;
     const Candidate& p = cands[size_t(pick)];
     bool rival = false;
     for (const Candidate& c : cands)
       rival |= c.accepted && c.d != p.d && c.cells >= p.cells - opts_.tieCells && sameColumns(c, p);
-    if (!rival || !cachedRepeats(p.d)) return true;
+    if (!rival) return true;
+    const double pShare = cachedPairShare(p.d);
+    if (pShare >= 0.998 || !cachedRepeats(p.d)) return true;
     for (const Candidate& c : cands)
       if (c.accepted && c.d != p.d && c.cells >= p.cells - opts_.tieCells && sameColumns(c, p) &&
-          !cachedRepeats(c.d))
+          cachedPairShare(c.d) >= 0.998 && cachedPairShare(c.d) > pShare + 0.002 && !cachedRepeats(c.d))
         return false;
     return true;
   };
@@ -5830,12 +5843,14 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
         const double baseFloor = dropped.cells;
         repeatRejected = true;
         repeatFloor = baseFloor;
+        prunedSteps.push_back(dropped.d);
         cands[size_t(pick)].accepted = false;
         bool hasSameCol = false;
         for (Candidate& c : cands) {
           if (!c.accepted || !sameColumns(c, dropped) || c.cells < baseFloor - opts_.tieCells) continue;
           if (cachedRepeats(c.d)) {
             repeatFloor = std::max(repeatFloor, c.cells);
+            prunedSteps.push_back(c.d);
             c.accepted = false;
           } else {
             hasSameCol = true;
@@ -5845,7 +5860,8 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
           pick = decide(cands, expected, uncertainty, hinted, &byExp, &why);
           if (pick >= 0 && (!sameColumns(cands[size_t(pick)], dropped) ||
                             cands[size_t(pick)].cells < repeatFloor - opts_.tieCells ||
-                            cachedRepeats(cands[size_t(pick)].d) || largerNonRepeatingInCols(cands[size_t(pick)]))) {
+                            cachedRepeats(cands[size_t(pick)].d) || !outranksPruned(cands[size_t(pick)].d) ||
+                            largerNonRepeatingInCols(cands[size_t(pick)]))) {
             pick = -1;
             byExp = false;
           }
@@ -5864,6 +5880,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
         for (Candidate& c : cands) {
           if (!c.accepted || c.cells < bestAcc - opts_.tieCells) continue;
           if (cachedRepeats(c.d)) {
+            prunedSteps.push_back(c.d);
             c.accepted = false;
             pruned = true;
           }
@@ -5873,7 +5890,8 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
           repeatFloor = bestAcc;
           pick = decide(cands, expected, uncertainty, hinted, &byExp, &why);
           if (pick >= 0 && (cands[size_t(pick)].cells < repeatFloor - opts_.tieCells ||
-                            cachedRepeats(cands[size_t(pick)].d) || largerNonRepeatingInCols(cands[size_t(pick)]))) {
+                            cachedRepeats(cands[size_t(pick)].d) || !outranksPruned(cands[size_t(pick)].d) ||
+                            largerNonRepeatingInCols(cands[size_t(pick)]))) {
             pick = -1;
             byExp = false;
           }
@@ -5905,6 +5923,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     if (wholeAmbiguous) *wholeAmbiguous = false;
     int whole = -1;
     std::vector<int> rescued;
+    std::vector<int> wholeRepeating;
     double bestRescued = -1.0;
     bool sawRepeating = false;
     for (size_t i = 0; i < cands.size(); ++i) {
@@ -5930,6 +5949,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       if (!wholeAgrees(c.d)) continue;
       if (cachedRepeats(c.d)) {
         sawRepeating = true;
+        wholeRepeating.push_back(c.d);
         continue;
       }
       rescued.push_back(int(i));
@@ -5942,7 +5962,15 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       if (top < 0 || cands[size_t(idx)].cells > cands[size_t(top)].cells) top = idx;
       ++tied;
     }
-    if (tied == 1) return top;
+    if (tied == 1) {
+      const int topD = cands[size_t(top)].d;
+      const bool beatsAll =
+          outranksPruned(topD) &&
+          std::all_of(wholeRepeating.begin(), wholeRepeating.end(), [&](int r) { return outranks(topD, r); });
+      if (beatsAll) return top;
+      if (wholeAmbiguous) *wholeAmbiguous = true;
+      return -1;
+    }
     if (wholeAmbiguous && (tied > 1 || sawRepeating)) *wholeAmbiguous = true;
     return -1;
   };
