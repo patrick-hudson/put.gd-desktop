@@ -784,7 +784,16 @@ the Shell places windows). For a step it comes in just inside the edge it rests 
 it enter), turns the wheel, stays 30 ms and goes back. A browser waits 80 ms after the
 pointer last moved before it shows a link's address, and a visit is shorter. Where nothing
 scrolls at that point, the centre a third of the way down, near the right edge and two
-thirds down follow, two single notches at each.
+thirds down follow, two single notches at each. On Plasma Wayland (`kde-screencast` with
+the cursor hidden), when a wheel point sits more than 84 logical pixels from its usual
+rest on the bar or pad (for example after falling back past a non-scrolling sidebar or
+when the bar sits inside the region), the pointer instead rests 24–36 logical pixels
+beside that wheel point on the already-mapped transparent watch surface, with at least
+8 logical pixels of clearance from screen edges, every 8×8 wheel hole, the bar and the
+pad, where a clear spot exists; otherwise it returns to its usual rest (#2717). The
+target window still receives pointer leave between steps and pointer motion on each visit,
+user motion or leaving the watch surface immediately hands control back, and visits stay
+well below KWin's 100-pixel Shake Cursor threshold without changing desktop settings.
 
 **The hint.** Auto-scroll knows how far a step will move the page but not when, since an
 application animates it. Each frame's hint is the share of the movement still owed that
@@ -799,11 +808,14 @@ viewport (snap-scrolling feeds), the linear timing hint is withheld so eased sna
 animations are not misclassified as off-hint jumps (#2510).
 
 **Moving the mouse pauses it** (#1514). The helper knows where it last put the pointer.
-Its rest surface reporting the pointer anywhere else, or leaving with no visit sent, is the
-user. So is a pointer that is not where XTest left it (X11; the server is asked, so this also
-works with no rest surface, as when the region fills its output and the bar is hidden). On
-Plasma, Hyprland and Budgie, so is the pointer anywhere on a clear watch surface over the output
-that leaves holes only at the wheel points, the bar and the pad. On GNOME, so is any position
+Its active rest surface (the bar, the pad, or on Plasma for distant wheel points the watch
+surface itself, #2717) reporting the pointer anywhere outside the 4-pixel rest tolerance, or
+leaving with no visit sent, is the user. So is a pointer that is not where XTest left it
+(X11; the server is asked, so this also works with no rest surface, as when the region fills
+its output and the bar is hidden). On Plasma, Hyprland and Budgie, so is the pointer anywhere
+on a clear watch surface over the output that leaves holes only at the wheel points, the bar
+and the pad, other than at the helper's own watch rest spot on Plasma (#2717). On GNOME, so
+is any position
 the Shell extension reports other than the helper's own targets (extension 24, `pointerWatch`;
 see [GNOME](../desktops/gnome.md#scrolling-capture)). The gate closes at once: nothing more is
 injected, the watch and the pad go, the bar says **Paused (mouse moved)**, and the

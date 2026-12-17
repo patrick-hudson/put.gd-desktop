@@ -1472,6 +1472,262 @@ void testWheelPointerCheck() {
   }
 }
 
+// #2717: Plasma Wayland watch-rest selection and short-hop fallback visits
+// keep pointer motion below KWin's 100 logical px Shake Cursor floor while
+// preserving short entryPoint visits, user takeover, non-KWin defaults, and
+// #2719 Point-0 targeting.
+void testKwinWatchRestAndFallbackVisits() {
+  using namespace putgd::record;
+  const WatchRect screen{0, 0, 1920, 1080};
+  const WatchPoint padRest{104, 412};  // 16 px left of a rect at x=120..1740
+  const WatchPoint entryHole{168, 412};
+  const WatchPoint park0Hole{930, 412};
+  const WatchPoint park1Hole{1538, 412};
+  const WatchPoint park2Hole{930, 709};
+  const WatchRect barCutout{600, 1010, 420, 48};
+  const WatchRect padCutout{88, 396, 32, 32};
+  const std::vector<WatchRect> cutouts{
+      {164, 408, 8, 8}, {926, 408, 8, 8}, {1534, 408, 8, 8}, {926, 705, 8, 8},
+      barCutout, padCutout,
+  };
+
+  // Short entryPoint hop stays on the outside pad/bar rest.
+  check("short entryPoint hop keeps outside rest",
+        !chooseWatchRest(entryHole, padRest, screen, cutouts).has_value());
+  // Even a bar 30 px outside rect (30 + 48 = 78 px) stays on the bar.
+  check("close bar entryPoint keeps bar rest",
+        !chooseWatchRest(WatchPoint{500, 940}, WatchPoint{500, 1018}, screen, cutouts).has_value());
+  // A bar 55 px outside rect (55 + 48 = 103 px >= 100) switches to watch rest.
+  check("distant bar entryPoint uses watch rest",
+        chooseWatchRest(WatchPoint{500, 900}, WatchPoint{500, 1003}, screen, cutouts).has_value());
+
+  // Distant parkPoint(0/1/2) each pick a clear watch spot right beside their hole.
+  for (const WatchPoint& hole : {park0Hole, park1Hole, park2Hole}) {
+    const auto restSpot = chooseWatchRest(hole, padRest, screen, cutouts);
+    check("distant parkPoint gets watch rest", restSpot.has_value());
+    if (restSpot) {
+      const double hop = std::hypot(restSpot->x - hole.x, restSpot->y - hole.y);
+      check("watch rest stays well under 100 px", hop >= 20.0 && hop <= 36.0);
+      for (const auto& c : cutouts) {
+        const bool cleared = restSpot->x < c.x - kWatchRestClearancePx ||
+                             restSpot->x >= c.x + c.w + kWatchRestClearancePx ||
+                             restSpot->y < c.y - kWatchRestClearancePx ||
+                             restSpot->y >= c.y + c.h + kWatchRestClearancePx;
+        check("watch rest clears every cutout", cleared);
+      }
+    }
+  }
+
+  // When (-24, 0) is blocked by a cutout or screen edge, chooseWatchRest falls back cleanly.
+  const std::vector<WatchRect> blockedLeft{
+      {926, 408, 8, 8}, {880, 390, 46, 44},
+  };
+  const auto fallbackRight = chooseWatchRest(park0Hole, padRest, screen, blockedLeft);
+  check("blocked left falls back to right offset",
+        fallbackRight.has_value() && fallbackRight->x == park0Hole.x + 24 && fallbackRight->y == park0Hole.y);
+
+  const std::vector<WatchRect> blockedBothX{
+      {926, 408, 8, 8}, {880, 404, 100, 16},
+  };
+  const auto fallbackAbove = chooseWatchRest(park0Hole, padRest, screen, blockedBothX);
+  check("blocked horizontally falls back vertically",
+        fallbackAbove.has_value() && fallbackAbove->x == park0Hole.x && fallbackAbove->y == park0Hole.y - 24);
+
+  const WatchRect tinyScreen{0, 0, 12, 12};
+  check("tiny screen returns no watch rest",
+        !chooseWatchRest(WatchPoint{6, 6}, WatchPoint{200, 6}, tinyScreen, {}).has_value());
+
+  // Exact model of KWin's ShakeDetector (src/plugins/shakecursor/shakedetector.cpp):
+  // prunes history older than 1000 ms, collapses monotonic segments, triggers when
+  // bounding-box diagonal >= 100 logical px and pathLength / diagonal > 4.0.
+  struct KwinShakeModel {
+    struct Item { double x, y; int64_t t; };
+    std::vector<Item> history;
+    bool triggered = false;
+    static bool sameSign(double a, double b) {
+      return (a >= -1.0 && b >= -1.0) || (a <= 1.0 && b <= 1.0);
+    }
+    void move(double x, double y, int64_t t) {
+      while (!history.empty() && t - history.front().t >= 1000) history.erase(history.begin());
+      if (history.size() >= 2) {
+        auto& last = history[history.size() - 1];
+        const auto& prev = history[history.size() - 2];
+        if (sameSign(last.x - prev.x, x - last.x) && sameSign(last.y - prev.y, y - last.y)) {
+          last = {x, y, t};
+          return;
+        }
+      }
+      history.push_back({x, y, t});
+      double left = history[0].x, right = history[0].x, top = history[0].y, bottom = history[0].y;
+      double dist = 0;
+      for (size_t i = 1; i < history.size(); ++i) {
+        dist += std::hypot(history[i].x - history[i - 1].x, history[i].y - history[i - 1].y);
+        left = std::min(left, history[i].x);
+        right = std::max(right, history[i].x);
+        top = std::min(top, history[i].y);
+        bottom = std::max(bottom, history[i].y);
+      }
+      const double diag = std::hypot(right - left, bottom - top);
+      if (diag >= 100.0 && dist / diag > 4.0) {
+        triggered = true;
+        history.clear();
+      }
+    }
+  };
+
+  enum class Mode { Unmitigated, PlasmaWatchRest, BarInside, Fractional125, Takeover, Point0Scrollable };
+  for (Mode mode : {Mode::Unmitigated, Mode::PlasmaWatchRest, Mode::BarInside,
+                    Mode::Fractional125, Mode::Takeover, Mode::Point0Scrollable}) {
+    const double scale = mode == Mode::Fractional125 ? 1.25 : 1.0;
+    const int logW = 1296, logH = 714;
+    const int frameW = int(std::lround(logW * scale));
+    const int frameH = int(std::lround(logH * scale));
+    const int pageH = 3600;
+    const int rectX = 120, rectY = 120;
+    const WatchPoint initRest = mode == Mode::BarInside
+        ? WatchPoint{double(rectX + logW - 180), double(rectY + logH - 30)}
+        : WatchPoint{double(rectX - 16), double(rectY + logH / 3)};
+
+    struct Sim : RunFrames, RunClock, RunInjector, SessionCanvas {
+      Buf page;
+      MemoryCanvas canvas;
+      int w = 0, h = 0, offset = 0, lastX = 0, lastY = 0;
+      int rectX = 0, rectY = 0;
+      double sx = 1.0, sy = 1.0;
+      int nonScrollableLeftPx = 260;
+      int64_t time = 0;
+      bool paused = false;
+      int wheelSteps = 0, pauseAtStep = -1;
+      std::vector<RunPoint> moves;
+      std::vector<RunPoint> wheelAts;
+      KwinShakeModel shake;
+      Sim(int fw, int fh, int ph, int rx, int ry, double sxv, double syv, int leftRail)
+          : page(makePage(fw, ph)), canvas(fw), w(fw), h(fh),
+            rectX(rx), rectY(ry), sx(sxv), sy(syv), nonScrollableLeftPx(leftRail) {}
+      int64_t nowMs() override { return time; }
+      void sleepMs(int ms) override { time += ms; }
+      bool movePointer(int x, int y) override {
+        lastX = x;
+        lastY = y;
+        moves.push_back({x, y});
+        shake.move(rectX + x / sx, rectY + y / sy, time);
+        return true;
+      }
+      bool scroll(int notches) override {
+        ++wheelSteps;
+        wheelAts.push_back({lastX, lastY});
+        if (lastX >= nonScrollableLeftPx) {
+          offset = std::clamp(offset + notches * 120, 0, page.h - h);
+        }
+        if (pauseAtStep > 0 && wheelSteps >= pauseAtStep) paused = true;
+        return true;
+      }
+      std::optional<RunFrame> nextFrame(int ms) override {
+        time += ms;
+        return RunFrame{{page.px.data() + size_t(offset) * size_t(w) * 4, w, h, w * 4}, time};
+      }
+      std::optional<RunFrame> freshFrame(int) override {
+        return RunFrame{{page.px.data() + size_t(offset) * size_t(w) * 4, w, h, w * 4}, time};
+      }
+      void clear() override { canvas = MemoryCanvas(w); }
+      long long top() const override { return canvas.top(); }
+      long long bottom() const override { return canvas.bottom(); }
+      bool readRow(long long y, uint8_t* p) const override { return canvas.readRow(y, p); }
+      void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
+    } sim(frameW, frameH, pageH, rectX, rectY, double(frameW) / logW, double(frameH) / logH,
+          mode == Mode::Point0Scrollable ? 0 : int(std::lround(260 * scale)));
+
+    if (mode == Mode::Takeover) sim.pauseAtStep = 5;
+
+    const auto toStream = [&](WatchPoint p) {
+      return RunPoint{int(std::lround((p.x - rectX) * sim.sx)), int(std::lround((p.y - rectY) * sim.sy))};
+    };
+    const RunPoint awayStream = toStream(initRest);
+
+    SessionOptions opts;
+    opts.autoScroll = true;
+    opts.pointer = true;
+    opts.away = awayStream;
+    opts.entryInset = std::max(24, int(std::lround(48 * sim.sy)));
+    opts.settleMs = 60;
+    opts.restQuietMs = 0;
+    opts.stepGapMs = 20;
+    opts.responseMs = 150;
+    opts.paused = [&] { return sim.paused; };
+    std::atomic<bool> stop{false}, discard{false};
+    HandBack pausedBy = HandBack::None;
+    opts.onProgress = [&](const SessionProgress& p) {
+      if (p.pausedBy != HandBack::None) {
+        pausedBy = p.pausedBy;
+        stop = true;
+      }
+    };
+
+    if (mode != Mode::Unmitigated) {
+      // Wire the exact Plasma Wayland logical-hole -> watch-rest lookup.
+      std::vector<WatchPoint> holes;
+      if (mode != Mode::BarInside) {
+        const RunPoint e = ScrollSession::entryPoint({int(initRest.x - rectX), int(initRest.y - rectY)}, 48, logW, logH);
+        holes.push_back({double(rectX + e.x), double(rectY + e.y)});
+      }
+      for (int pos = 0; pos < 3; ++pos) {
+        const RunPoint p = ScrollSession::parkPoint(pos, logW, logH);
+        holes.push_back({double(rectX + p.x), double(rectY + p.y)});
+      }
+      std::vector<WatchRect> holeCutouts;
+      for (const auto& h : holes) holeCutouts.push_back({int(std::floor(h.x - 4)), int(std::floor(h.y - 4)), 8, 8});
+      struct Entry { WatchPoint hole; RunPoint rest; };
+      std::vector<Entry> table;
+      for (const auto& h : holes) {
+        if (const auto spot = chooseWatchRest(h, initRest, screen, holeCutouts))
+          table.push_back({h, toStream(*spot)});
+      }
+      opts.restForVisit = [table, rectX, rectY, sx = sim.sx, sy = sim.sy](RunPoint at) -> std::optional<RunPoint> {
+        const double lx = rectX + at.x / sx, ly = rectY + at.y / sy;
+        for (const auto& e : table)
+          if (std::hypot(lx - e.hole.x, ly - e.hole.y) <= 4.0) return e.rest;
+        return std::nullopt;
+      };
+    }
+
+    ScrollSession session(sim, sim, sim, sim, opts);
+    const auto end = session.run(stop, discard);
+
+    if (mode == Mode::Unmitigated) {
+      check("unmitigated long fallback reaches end", end == SessionEnd::PageEnd && sim.wheelSteps >= 10);
+      check("unmitigated long fallback triggers KWin shake model", sim.shake.triggered);
+    } else if (mode == Mode::Takeover) {
+      const RunPoint park0 = ScrollSession::parkPoint(0, frameW, frameH);
+      check("takeover pauses with HandBack::Pointer without moving pointer back",
+            pausedBy == HandBack::Pointer && sim.wheelSteps == 5 && !sim.shake.triggered &&
+                !sim.moves.empty() && sim.moves.back().x == park0.x && sim.moves.back().y == park0.y);
+    } else if (mode == Mode::Point0Scrollable) {
+      // Every scrolling step before the end-of-page centre verification stays on
+      // entryPoint (x=48) and returns to the outside rest (awayStream).
+      bool firstTenOnEntry = sim.wheelAts.size() >= 10;
+      for (size_t i = 0; firstTenOnEntry && i < 10; ++i) {
+        if (sim.wheelAts[i].x != 48) firstTenOnEntry = false;
+      }
+      // Initial move is to awayStream, then each visit does beside -> at -> return.
+      bool firstTenRestOutside = sim.moves.size() >= 1 + 10 * 3;
+      for (size_t i = 0; firstTenRestOutside && i < 10; ++i) {
+        const RunPoint ret = sim.moves[1 + i * 3 + 2];
+        if (ret.x != awayStream.x || ret.y != awayStream.y) firstTenRestOutside = false;
+      }
+      check("#2719-style Point-0-scrollable stays on entryPoint and outside rest",
+            end == SessionEnd::PageEnd && !sim.shake.triggered && firstTenOnEntry && firstTenRestOutside);
+    } else {
+      check("Plasma watch-rest fallback reaches PageEnd without triggering KWin shake",
+            end == SessionEnd::PageEnd && session.tracker().height() == pageH && !sim.shake.triggered);
+      // Confirm post-escalation visits stayed near parkPoint(0), never bouncing back to awayStream.
+      const RunPoint park0 = ScrollSession::parkPoint(0, frameW, frameH);
+      check("watch-rest fallback moved wheel to parkPoint(0) and rested nearby",
+            !sim.wheelAts.empty() && sim.wheelAts.back().x == park0.x &&
+                std::hypot((sim.moves.back().x - park0.x) / sim.sx, (sim.moves.back().y - park0.y) / sim.sy) <= 36.0);
+    }
+  }
+}
+
 // Draw sparse 5x7-like glyph strokes (thin horizontal/vertical strokes with
 // character spacing) so text-column texture density matches real UI fonts
 // rather than dense pixel noise.
@@ -2037,6 +2293,7 @@ void testWideStripedControls() {
 }  // namespace
 
 int main() {
+  testKwinWatchRestAndFallbackVisits();
   testWheelPointerCheck();
   {
     using putgd::record::PointerCorrection;

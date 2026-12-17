@@ -141,23 +141,26 @@ struct ScrollCapture::Gate final : RunInjector {
     // Closed while paused (#1514): set by the main thread the moment it sees
     // the user's motion, before the loop has looked, so nothing slips through.
     std::atomic<bool> paused{false};
-    // Where the pointer rests between wheel steps (stream pixels; worker thread only).
-    std::optional<QPoint> restAt;
+    struct RestTarget { QPoint stream; QPointF logical; bool onWatch = false; };
+    struct ActiveRest { QPointF point; bool onWatch = false; bool valid = false; };
+    // Where the pointer rests between wheel steps (stream pixels; written in
+    // beforeAuto and read in movePointer under sendMutex): the outside bar/pad
+    // rest and, on Plasma Wayland (#2717), nearby watch-surface rest spots for
+    // distant wheel points.
+    std::optional<RestTarget> initialRest;
+    std::vector<RestTarget> watchRests;
     // What the main thread needs to tell the capture's pointer from the user's:
-    // whether the last motion went to the rest spot, whether the pointer has
-    // been seen arriving there, and visits into the rectangle whose leave
-    // event has not been seen yet.
+    // whether the last motion went to the rest spot, and whether the pointer has
+    // been seen arriving there. Visits into the rectangle whose leave event has
+    // not been seen yet live under sentMutex alongside activeRest.
     std::atomic<bool> resting{false}, detecting{false};
-    std::atomic<int> visits{0};
-    std::atomic<qint64> visitAt{0};
     // Every pointer motion sent counts: the main thread tells a pointer that
     // moved with nothing sent in between (the user) from one the capture moved.
     std::atomic<quint64> seq{0};
     // Desktop logical coordinates of the rectangle's corner (set before the
     // worker starts) and the stream's scale (set by the worker before its
-    // first injection; the worker alone reads it), and the rest (set before
-    // the worker starts; the main thread reads it).
-    QPointF origin, restPoint;
+    // first injection; the worker alone reads it).
+    QPointF origin;
     double sx = 1, sy = 1;
     // The last motion sent, as one record: when (FrameTap::nowMs, the
     // monotonic clock), where (desktop logical), its count, the last point
@@ -167,12 +170,52 @@ struct ScrollCapture::Gate final : RunInjector {
     struct Sent { qint64 ms = -1; QPointF at, visit; quint64 seq = 0; bool inFlight = false; };
     mutable std::mutex sentMutex;
     Sent sentLast;
+    ActiveRest activeRest;
+    int visits = 0;
+    qint64 visitAt = 0;
     ScrollPointerHistory shellMotions;
     bool matchesShellMotion(quint64 stamp, QPointF at) const {
         std::lock_guard lock(sentMutex);
         return shellMotions.matches(stamp, at.x(), at.y(), restTolerance);
     }
     Sent lastSent() const { std::lock_guard lock(sentMutex); return sentLast; }
+    ActiveRest currentRest() const { std::lock_guard lock(sentMutex); return activeRest; }
+    void resetVisits() {
+        std::lock_guard lock(sentMutex);
+        visits = 0;
+    }
+    void clearStaleVisits(qint64 now) {
+        std::lock_guard lock(sentMutex);
+        if (visits > 0 && now - visitAt > visitLateMs) visits = 0;
+    }
+    // Returns true when a Leave on `watch` is ignored (not the active rest
+    // surface, not yet detecting, or matched by a sent visit); false when the
+    // user left the active rest surface with no visit sent.
+    bool consumeLeave(bool watch) {
+        std::lock_guard lock(sentMutex);
+        if (!activeRest.valid || watch != activeRest.onWatch || !detecting.load()) return true;
+        if (visits > 0) { --visits; return true; }
+        return false;
+    }
+    void setInitialRestLogical(QPointF logical) {
+        std::lock_guard lock(sentMutex);
+        activeRest = {logical, false, true};
+    }
+    void setRestTargets(std::optional<RestTarget> initial, std::vector<RestTarget> watch) {
+        std::lock_guard send(sendMutex);
+        initialRest = initial;
+        watchRests = std::move(watch);
+        std::lock_guard lock(sentMutex);
+        visits = 0;
+        if (initial) activeRest = {initial->logical, initial->onWatch, true};
+        else activeRest = {};
+    }
+    const RestTarget* findRest(QPoint stream) const {
+        if (initialRest && initialRest->stream == stream) return &*initialRest;
+        for (const auto& target : watchRests)
+            if (target.stream == stream) return &target;
+        return nullptr;
+    }
     void recordSent(QPointF at, bool visit) {
         std::lock_guard lock(sentMutex);
         sentLast.ms = FrameTap::nowMs();
@@ -214,9 +257,21 @@ struct ScrollCapture::Gate final : RunInjector {
     bool movePointer(int x, int y) override {
         std::lock_guard send(sendMutex);
         if (!armed.load() || paused.load() || userHasIt()) return false;
-        const bool toRest = restAt && *restAt == QPoint(x, y);
+        const RestTarget* target = findRest(QPoint(x, y));
+        const bool toRest = target != nullptr;
+        const bool hadRest = initialRest.has_value() || !watchRests.empty();
         // Counted before it is sent: the leave event may come before this returns.
-        if (restAt && !toRest && resting.load()) { visitAt.store(FrameTap::nowMs()); visits.fetch_add(1); }
+        {
+            std::lock_guard lock(sentMutex);
+            if (hadRest && !toRest && resting.load()) { visitAt = FrameTap::nowMs(); ++visits; }
+            if (toRest) {
+                // Switching rest surfaces (bar/pad <-> watch): a late Leave from the
+                // previous surface is ignored by watch != activeRest.onWatch and must
+                // not consume a future visit's Leave on the new surface.
+                if (activeRest.valid && activeRest.onWatch != target->onWatch) visits = 0;
+                activeRest = {target->logical, target->onWatch, true};
+            }
+        }
         resting.store(toRest);
         const quint64 count = seq.fetch_add(1) + 1;
         recordSent(origin + QPointF(x / sx, y / sy), !toRest);
@@ -266,10 +321,12 @@ struct ScrollCapture::Job {
     QRect rect, screen, bar;
     // Where the pointer rests between wheel steps, on the bar or the rest pad
     // (desktop coordinates); unset where it has no such place (#1514). Written
-    // by the main thread under restMutex (placeRest, dropAutoSurfaces); the
-    // worker copies it under restMutex once `prepared` says so, and never after
-    // an unanswered wait.
+    // by the main thread under restMutex (placeRest, raiseAutoSurfaces,
+    // dropAutoSurfaces); the worker copies it under restMutex once `prepared`
+    // says so, and never after an unanswered wait.
+    struct WatchRest { QPointF hole, rest; };
     std::optional<QPoint> rest;
+    std::vector<WatchRest> watchRests;
     std::mutex restMutex;
     // Called on the worker before auto-scroll's first wheel step of a run:
     // the main thread puts up the rest and the watch and then sets `prepared`
@@ -870,7 +927,7 @@ void ScrollCapture::resumeNow() {
     // its own, and the user is told from the capture again once it has arrived.
     job_->gate.detecting.store(false);
     job_->gate.resting.store(false);
-    job_->gate.visits.store(0);
+    job_->gate.resetVisits();
     job_->gate.injector->beginPointerRun();
     watchSeqBase_ = job_->gate.seq.load();
     haveSeen_ = lastWasArrival_ = false;
@@ -946,6 +1003,40 @@ void ScrollCapture::raiseAutoSurfaces() {
         }
         if (!watch_) showWatch(holes);
         else { watch_->show(); watchWindow_ = watch_->windowHandle(); }
+        // Plasma Wayland (#2717): for any wheel point far from the outside rest,
+        // pick a nearby rest spot on the already-mapped transparent watch surface
+        // so visits never oscillate across KWin's 100 px Shake Cursor threshold.
+        std::vector<Job::WatchRest> watchRests;
+        if (frames_ == "kde-screencast" && watch_) {
+            std::vector<WatchRect> cutouts;
+            cutouts.reserve(size_t(holes.size()) + 2);
+            for (const QPointF& hole : holes) {
+                const QPoint tl = (hole - QPointF(4, 4)).toPoint();
+                cutouts.push_back({tl.x(), tl.y(), 8, 8});
+            }
+            if (bar_ && bar_->isVisible()) {
+                const QRect bg = bar_->geometry();
+                cutouts.push_back({bg.x(), bg.y(), bg.width(), bg.height()});
+            }
+            if (pad_) {
+                const QRect pg = pad_->geometry();
+                cutouts.push_back({pg.x(), pg.y(), pg.width(), pg.height()});
+            }
+            const WatchRect screenRect{screen_.x(), screen_.y(), screen_.width(), screen_.height()};
+            const WatchPoint initial{double(job_->rest->x()), double(job_->rest->y())};
+            for (const QPointF& hole : holes) {
+                if (const auto spot = chooseWatchRest({hole.x(), hole.y()}, initial, screenRect, cutouts))
+                    watchRests.push_back({hole, QPointF(spot->x, spot->y)});
+            }
+            if (!watchRests.empty() && debugLogEnabled()) {
+                QStringList pairs;
+                for (const auto& wr : watchRests)
+                    pairs << QStringLiteral("%1,%2->%3,%4").arg(wr.hole.x(), 0, 'f', 1).arg(wr.hole.y(), 0, 'f', 1).arg(wr.rest.x(), 0, 'f', 1).arg(wr.rest.y(), 0, 'f', 1);
+                debugLog(QStringLiteral("scroll: watch rests for distant wheel points: %1").arg(pairs.join(' ')));
+            }
+        }
+        std::lock_guard lock(job_->restMutex);
+        job_->watchRests = std::move(watchRests);
     }
 }
 void ScrollCapture::dropAutoSurfaces() {
@@ -963,6 +1054,7 @@ void ScrollCapture::dropAutoSurfaces() {
     if (job_) {
         std::lock_guard lock(job_->restMutex);
         job_->rest.reset();
+        job_->watchRests.clear();
     }
 }
 // The session's progress (worker thread, queued here). A hand-back the
@@ -1097,8 +1189,8 @@ void ScrollCapture::placeRest() {
         std::lock_guard lock(job_->restMutex);
         job_->rest = mode == SurfaceMode::X11 ? barRootPoint(QPointF(*rest)) : *rest;
     }
-    // Fixed before the worker starts; the main thread reads it, the worker never writes it.
-    job_->gate.restPoint = QPointF(*job_->rest);
+    // Initialized before the worker starts; updated under sentMutex if Plasma Wayland rests on the watch.
+    job_->gate.setInitialRestLogical(QPointF(*job_->rest));
     debugLog(QStringLiteral("scroll: rest on the %1 at %2,%3 (local %4,%5)").arg(surface == bar_ ? QStringLiteral("bar") : QStringLiteral("pad")).arg(job_->rest->x()).arg(job_->rest->y()).arg(restLocal_.x()).arg(restLocal_.y()));
 }
 
@@ -1114,11 +1206,14 @@ void ScrollCapture::pointerSeen(bool watch, std::optional<QPointF> local, quint6
     if (!job_ || state_ != State::Capturing || stopRequested_ || cancelRequested_) return;
     auto& gate = job_->gate;
     const std::optional<QPointF> global = local ? std::optional<QPointF>(*local + (watch ? QPointF(screen_.topLeft()) : restOrigin_)) : std::nullopt;
+    const auto activeRest = gate.currentRest();
+    // Ignore watch Leave events whenever the watch is not the active rest
+    // surface, including during Resume's quiet period (keeps non-KWin unchanged).
+    if (!global && watch && !activeRest.onWatch) return;
     if (resumePending_) { resumeQuiet_.start(resumeQuietMs); return; }
     if (gate.paused.load()) return;
     if (!global) {
-        if (watch || !gate.detecting.load()) return;
-        if (gate.visits.load() > 0) { gate.visits.fetch_sub(1); return; }
+        if (gate.consumeLeave(watch)) return;
         debugLog(QStringLiteral("scroll: pointer left the rest surface with no visit sent"));
         // A leave has neither a place nor a time: it decides nothing about a pull-back.
         pause(QStringLiteral("pointer"));
@@ -1131,11 +1226,14 @@ void ScrollCapture::pointerSeen(bool watch, std::optional<QPointF> local, quint6
     seen_ = *global;
     seenSeq_ = seq;
     lastWasArrival_ = false;
-    if (!watch && QLineF(*local, restLocal_).length() <= restTolerance) {
+    const bool atRest = activeRest.onWatch
+        ? (watch && QLineF(*global, activeRest.point).length() <= restTolerance)
+        : (!watch && QLineF(*local, restLocal_).length() <= restTolerance);
+    if (atRest) {
         if (gate.resting.load()) {
             if (!gate.detecting.exchange(true)) debugLog(QStringLiteral("scroll: pointer at rest, watching from t=%1").arg(FrameTap::nowMs() % 1000000));
             // A leave that never came is not waited for.
-            if (gate.visits.load() > 0 && FrameTap::nowMs() - gate.visitAt.load() > visitLateMs) gate.visits.store(0);
+            gate.clearStaleVisits(FrameTap::nowMs());
             lastWasArrival_ = true;
             arrivalStamp_ = stamp;
             arrivedMs_ = FrameTap::nowMs();
@@ -1164,6 +1262,7 @@ void ScrollCapture::pointerSeen(bool watch, std::optional<QPointF> local, quint6
     {
         std::lock_guard send(gate.sendMutex);
         const auto sent = gate.lastSent();
+        const auto restNow = gate.currentRest();
         gate.paused.store(true);
         if (gate.desktopCorrects && sent.ms >= 0) {
             // base: where the hand had it; anchor: where the capture put it
@@ -1174,7 +1273,7 @@ void ScrollCapture::pointerSeen(bool watch, std::optional<QPointF> local, quint6
             const auto correction = pointerCorrection(now, stamp, sent.ms,
                                                       !watch && !watch_ && afterArrival);
             if (correction == PointerCorrection::Hand) back = Back{*global, sent.at, sent.at};
-            if (correction == PointerCorrection::Visit) back = Back{sent.visit, gate.restPoint, *global};
+            if (correction == PointerCorrection::Visit) back = Back{sent.visit, restNow.point, *global};
             if (correction == PointerCorrection::TooLate)
                 debugLog(QStringLiteral("scroll: the hand was seen %1 ms late; the pointer is not put back").arg(quint32(now - stamp)));
             if (back) gate.putBack(back->base - back->anchor, back->base + (back->latest - back->anchor));
@@ -1270,7 +1369,7 @@ bool ScrollCapture::eventFilter(QObject* object, QEvent* e) {
             case QEvent::MouseMove: { auto* m = static_cast<QMouseEvent*>(e); pointerSeen(watch, m->position(), m->timestamp()); break; }
             // An enter's time is not its own (Qt fills in an earlier event's).
             case QEvent::Enter: pointerSeen(watch, static_cast<QEnterEvent*>(e)->position(), 0); break;
-            case QEvent::Leave: if (rest) pointerSeen(false, std::nullopt, 0); break;
+            case QEvent::Leave: pointerSeen(watch, std::nullopt, 0); break;
             default: break;
         }
     }
@@ -1415,7 +1514,9 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
         // Before each run of auto-scroll: the rest and the watch (#1514) on the
         // main thread, then the rest in stream pixels.
         unsigned asked = 0;
-        options.beforeAuto = [job, &asked, r, sx, sy, width, height]() -> std::optional<RunPoint> {
+        struct VisitRest { QPointF holeLogical; RunPoint restStream; };
+        auto visitRests = std::make_shared<std::vector<VisitRest>>();
+        options.beforeAuto = [job, &asked, visitRests, r, sx, sy, width, height]() -> std::optional<RunPoint> {
             const unsigned serial = ++asked;
             job->prepareAuto(serial);
             const int64_t since = FrameTap::nowMs();
@@ -1431,25 +1532,44 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
                 const int64_t asked = FrameTap::nowMs();
                 while (!job->pointerArmed.load() && !job->stop.load() && FrameTap::nowMs() - asked < 500) std::this_thread::sleep_for(std::chrono::milliseconds(5));
             }
-            const auto stream = [&](const QPoint& p) { return RunPoint{int(std::lround((p.x() - r.left()) * sx)), int(std::lround((p.y() - r.top()) * sy))}; };
+            const auto stream = [&](const QPointF& p) { return RunPoint{int(std::lround((p.x() - r.left()) * sx)), int(std::lround((p.y() - r.top()) * sy))}; };
             std::optional<QPoint> rest;
+            std::vector<Job::WatchRest> watchRests;
             if (answered) {
                 std::lock_guard lock(job->restMutex);
                 rest = job->rest;
+                watchRests = job->watchRests;
             }
+            visitRests->clear();
             if (rest) {
-                const RunPoint away = stream(*rest);
-                job->gate.restAt = QPoint(away.x, away.y);
+                const RunPoint away = stream(QPointF(*rest));
+                std::vector<Gate::RestTarget> gateWatch;
+                gateWatch.reserve(watchRests.size());
+                visitRests->reserve(watchRests.size());
+                for (const auto& wr : watchRests) {
+                    const RunPoint s = stream(wr.rest);
+                    const QPointF actualLogical(r.left() + s.x / sx, r.top() + s.y / sy);
+                    gateWatch.push_back({QPoint(s.x, s.y), actualLogical, true});
+                    visitRests->push_back({wr.hole, s});
+                }
+                job->gate.setRestTargets(Gate::RestTarget{QPoint(away.x, away.y), QPointF(*rest), false}, std::move(gateWatch));
                 return away;
             }
-            job->gate.restAt.reset();
+            job->gate.setRestTargets(std::nullopt, {});
             // No surface of the helper's to rest on: a place outside the rectangle
             // all the same, where nobody watches for the user's motion.
             for (const QPoint& candidate : {QPoint(r.left() - awayMargin, r.top() + r.height() / 3), QPoint(r.right() + 1 + awayMargin, r.top() + r.height() / 3),
                                             QPoint(r.center().x(), r.top() - awayMargin), QPoint(r.center().x(), r.bottom() + 1 + awayMargin)})
-                if (job->screen.contains(candidate) && !job->bar.contains(candidate)) return stream(candidate);
+                if (job->screen.contains(candidate) && !job->bar.contains(candidate)) return stream(QPointF(candidate));
             // A painted arrow hangs down and right of its tip: off the screen in the bottom right corner.
             if (job->paintedPointer) return RunPoint{width - 1, height - 1};
+            return std::nullopt;
+        };
+        options.restForVisit = [visitRests, r, sx, sy](RunPoint at) -> std::optional<RunPoint> {
+            if (visitRests->empty()) return std::nullopt;
+            const QPointF atLogical(r.left() + at.x / sx, r.top() + at.y / sy);
+            for (const auto& entry : *visitRests)
+                if (QLineF(atLogical, entry.holeLogical).length() <= restTolerance) return entry.restStream;
             return std::nullopt;
         };
         options.onProgress = [owner, job](const SessionProgress& p) {
