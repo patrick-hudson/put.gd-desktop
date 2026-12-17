@@ -32,10 +32,10 @@ STRINGS = {
         "text": "CLI output does not match the versioned response contract"
     },
     "mcp.cli.timeout": {
-        "text": "CLI deadline expired; a sent resident action may still run"
+        "text": "putgd-cli timed out. An action already sent to put.gd may still run."
     },
     "mcp.cli.unavailable": {
-        "text": "Cannot launch the configured production CLI"
+        "text": "Can't launch the configured production CLI"
     },
     "mcp.preview.editor_not_png": {
         "text": "Editor preview is not a PNG"

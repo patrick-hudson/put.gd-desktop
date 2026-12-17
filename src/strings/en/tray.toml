@@ -728,7 +728,7 @@ text = "Send the passphrase separately."
 context = "Notification sentence after an encrypted link with a passphrase was copied."
 
 [tray.copy.holds_last]
-text = "Each link was copied as it finished; the clipboard has the last one."
+text = "Links copied as uploads finished. The clipboard holds the last link."
 context = "Notification sentence after links were copied one at a time."
 
 [tray.copy.rest]

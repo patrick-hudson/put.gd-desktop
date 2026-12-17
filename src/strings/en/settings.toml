@@ -94,7 +94,7 @@ text = "That doesn't look like a userhash: it has only letters and digits. Copy 
 context = "Text shown to users in Catbox and Litterbox in Destinations."
 
 [settings.catbox_panel.third_party_host_you_dont]
-text = "Public third-party host you don't control — anyone with the link can view uploads. Anonymous uploads expire after 2 years of inactivity and can't be deleted; add your Catbox userhash for permanent uploads with History deletion."
+text = "Public third-party host you don't control — anyone with the link can view uploads. Anonymous uploads expire after 2 years of inactivity and can't be deleted. Add your userhash for permanent uploads you can delete from History."
 context = "Text shown to users in Catbox and Litterbox in Destinations."
 
 [settings.catbox_panel.uploads]
@@ -142,7 +142,7 @@ text = "Choose file…"
 context = "Button label in Custom uploader in Destinations."
 
 [settings.custom_uploader_panel.choose_the_sxcu_file_your]
-text = "Choose the .sxcu file your service gave you, or paste its contents. Tokens in it stay in this window until you store them; they are never written to the configuration file."
+text = "Choose your service's .sxcu file or paste its contents. Tokens stay in this window until you store them. put.gd never writes them to the configuration file."
 context = "Instructions in Custom uploader in Destinations."
 
 [settings.custom_uploader_panel.connect_timeout]
@@ -582,7 +582,7 @@ text = "Opening Dropbox sign-in…"
 context = "Action or status in Dropbox in Destinations."
 
 [settings.dropbox_panel.optional_client_app_key_from]
-text = "Optional public-client App key from the Dropbox App Console (App folder access, PKCE — no app secret needed). Kept in your keychain or session memory only; never saved in settings."
+text = "Optional public-client App key from the Dropbox App Console (App folder access, PKCE — no app secret needed). Stored only in your keychain or in memory for this session."
 context = "Text shown to users in Dropbox in Destinations."
 
 [settings.dropbox_panel.signed_out]
@@ -786,7 +786,7 @@ text = "Unlock passphrase"
 context = "Button label in Encrypted links in Destinations."
 
 [settings.encrypted_links_panel.unlock_reads_a_passphrase_saved]
-text = "Unlock reads a passphrase saved to the keychain; this one is kept for this session only"
+text = "Unlock reads a saved passphrase from the keychain. This passphrase lasts only for this session."
 context = "Text shown to users in Encrypted links in Destinations."
 
 [settings.encrypted_links_panel.uploader_takes_only_images_so]
@@ -802,7 +802,7 @@ text = "Wait for destination setup to finish."
 context = "Destination setup response in Settings and the corresponding command reply for agents."
 
 [settings.error_log_page.a_clear_confirmation_is_already]
-text = "A Clear confirmation is already open; confirm or cancel it first."
+text = "A Clear confirmation is already open. Confirm or cancel it first."
 context = "Command feedback for users and agents in the error log in Settings."
 
 [settings.error_log_page.a_remove_from_history_only]
@@ -810,7 +810,7 @@ text = "A Remove from History only confirmation is already open. Confirm or canc
 context = "Text shown to users in the error log in Settings."
 
 [settings.error_log_page.a_step_entry_is_still]
-text = "A step for this entry is still running; inspect until it ends."
+text = "A step for this entry is still running. Inspect until it ends."
 context = "Command feedback for users and agents in the error log in Settings."
 
 [settings.error_log_page.action]
@@ -1202,7 +1202,7 @@ text = "Couldn't read the selected key file."
 context = "Status or error for users in Google Cloud Storage in Destinations."
 
 [settings.gcs_panel.google_cloud_service_account_json]
-text = "Google Cloud Service Account JSON key. Kept in your keychain or session memory only; never saved in settings."
+text = "Google Cloud Service Account JSON key. Stored only in your keychain or in memory for this session."
 context = "Text shown to users in Google Cloud Storage in Destinations."
 
 [settings.gcs_panel.import_google_cloud_service_account]
@@ -1294,7 +1294,7 @@ text = "Create a share link"
 context = "Short label in Google Drive in Destinations."
 
 [settings.gdrive_panel.desktop_app_oauth_client_json]
-text = "Desktop app OAuth client JSON (\"installed\") from Google Cloud Console. Kept in your keychain or session memory only; never saved in settings."
+text = "Desktop app OAuth client JSON (\"installed\") from Google Cloud Console. Stored only in your keychain or in memory for this session."
 context = "Text shown to users in Google Drive in Destinations."
 
 [settings.gdrive_panel.finish_signing_in_to_google]
@@ -1542,7 +1542,7 @@ text = "put.gd can't tell which kind of browser this is. Choose a Chromium-famil
 context = "Text shown to users in Imgur in Destinations."
 
 [settings.imgur_panel.browser_upload_note]
-text = "Imgur doesn't give apps like put.gd access to its upload API, so put.gd uploads through imgur.com's own upload page in a real browser on your computer. When Imgur changes that page, uploads can break until put.gd is updated. Expect this destination to be less reliable than the others."
+text = "Imgur doesn't give put.gd API access. Uploads use Imgur's website in a browser on this computer. Site changes can break uploads until put.gd is updated."
 context = "Imgur destination: body of the warning at the top of the panel, under its title \"Imgur may stop working without notice\". Also its accessible description."
 
 [settings.imgur_panel.imgur_may_stop_working_without]
@@ -1679,7 +1679,7 @@ text = "That control isn't shown or can't be used for this destination right now
 context = "Destination setup response in Settings and the corresponding command reply for agents."
 
 [settings.destination.add_failed]
-text = "The destination could not be added."
+text = "Couldn't add the destination."
 context = "Destination setup response in Settings and the corresponding command reply for agents."
 
 [settings.settings_dav.the_folder_already_exists]
@@ -1856,7 +1856,7 @@ text = "action is inspect, set, clear, restore or check."
 context = "Command feedback for users and agents in Hotkeys in Settings."
 
 [settings.settings_window.action_is_inspect_show_page]
-text = "action is inspect or show; page is General, Capture, Output, Text, Shortcuts, Advanced or Errors."
+text = "Set action to inspect or show. Set page to General, Capture, Output, Text, Shortcuts, Advanced or Errors."
 context = "Command feedback for users and agents in Settings."
 
 [settings.settings_window.add_a_unique_suffix]
@@ -2621,7 +2621,7 @@ text = "Encrypted links wasn't saved. It was changed again, here or elsewhere, b
 context = "Command feedback for users and agents in Encrypted links in Destinations."
 
 [settings.settings_window.encrypted_links_wasnt_saved_settings]
-text = "Encrypted links wasn't saved. Settings stopped saving; see its message."
+text = "Couldn't save Encrypted links. Settings stopped saving changes. Check the message in Settings."
 context = "Command feedback for users and agents in Encrypted links in Destinations."
 
 [settings.settings_window.encrypted_links_work_here]
@@ -3294,7 +3294,7 @@ text = "No expiration"
 context = "Status or error for users in Destinations."
 
 [settings.settings_window.no_failed_uploads_in_period]
-text = "No failed uploads in this period; the log is still included."
+text = "No failed uploads in this period. The package still includes the log."
 context = "Status or error for users in the diagnostics package dialog."
 
 [settings.settings_window.no_input_device_was_found]
@@ -3472,7 +3472,7 @@ text = "PaddleOCR model status"
 context = "Accessible name for a control in Text & redaction settings."
 
 [settings.settings_window.paddle_languages]
-text = "PaddleOCR (%{pack_name}) covers English, Simplified Chinese, and Latin-script languages. Your system language (%{uncovered_label}) isn't covered; switch to Tesseract for other scripts."
+text = "PaddleOCR (%{pack_name}) covers English, Simplified Chinese, and Latin-script languages. Your system language (%{uncovered_label}) isn't covered. Switch to Tesseract for other scripts."
 params = {pack_name = "string", uncovered_label = "string"}
 context = "Text shown to users in Text & redaction settings. pack_name is the model pack name."
 
@@ -4087,7 +4087,7 @@ text = "Status"
 context = "Short label in Updates in Settings."
 
 [settings.settings_window.still_checking_the_upload_destination]
-text = "Still checking the upload destination; inspect until uploadTarget.checking is false."
+text = "Still checking the upload destination. Inspect until uploadTarget.checking is false."
 context = "Command feedback for users and agents in the diagnostics package dialog."
 
 [settings.settings_window.storage]
@@ -4901,7 +4901,7 @@ params = {settings_name = "string"}
 context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.shortcut_cannot_be_empty_use]
-text = "Shortcut cannot be empty; use clear to remove a hotkey."
+text = "Shortcut can't be empty. Use clear to remove a hotkey."
 context = "Command feedback for users and agents in Hotkeys in Settings."
 
 [settings.shortcut_editor.system_settings]
@@ -5016,7 +5016,7 @@ text = "Uguu server address"
 context = "Accessible name for a control in Uguu in Destinations."
 
 [settings.uguu_panel.uploads_go_to_your_own]
-text = "Uploads go to your own Uguu server, and anyone with a link can open the file. Uguu has no way for put.gd to delete a file: your server removes files when they expire, if it's set to, or you delete them on the server."
+text = "Anyone with the link can open a file on your Uguu server. put.gd can't delete it. Delete it on the server or set the server to expire files."
 context = "Text shown to users in Uguu in Destinations."
 
 [settings.uguu_panel.your_uguu_install_sets_the]
@@ -5024,8 +5024,8 @@ text = "Your Uguu install sets the largest file it takes, how long it keeps file
 context = "Text shown to users in Uguu in Destinations."
 
 [settings.settings_window.package_includes_reports]
-one = "This package includes %{count} false-alarm report, with pictures of your screen and the text read from them, which can show anything that was on screen. Apart from those, credentials, tokens, signed links, file contents, screenshots, and clipboard text are never included."
-other = "This package includes %{count} false-alarm reports, with pictures of your screen and the text read from them, which can show anything that was on screen. Apart from those, credentials, tokens, signed links, file contents, screenshots, and clipboard text are never included."
+one = "This package includes %{count} false-alarm report with screenshots and recognized text. These can reveal anything on screen. The rest of the package excludes credentials, tokens, signed links, file contents, screenshots and clipboard text."
+other = "This package includes %{count} false-alarm reports with screenshots and recognized text. These can reveal anything on screen. The rest of the package excludes credentials, tokens, signed links, file contents, screenshots and clipboard text."
 count = "count"
 params = {count = "int"}
 context = "Diagnostics package dialog: what the package never holds, when it holds false-alarm reports."
@@ -6308,7 +6308,7 @@ params = {reason = "string"}
 context = "Text recognition: PaddleOCR model download error. reason is a sentence."
 
 [settings.settings_window.paddle_covers]
-text = "PaddleOCR (%{pack}) covers English, Simplified Chinese, and Latin-script languages. Other languages chosen below (%{languages}) aren't covered; switch to Tesseract for other scripts."
+text = "PaddleOCR (%{pack}) covers English, Simplified Chinese, and Latin-script languages. Other languages chosen below (%{languages}) aren't covered. Switch to Tesseract for other scripts."
 params = {pack = "string", languages = "string"}
 context = "Text recognition: note when PaddleOCR doesn't cover a chosen language. languages is a comma-separated list."
 
@@ -6776,7 +6776,7 @@ text = "Select a destination first."
 context = "Agent error."
 
 [settings.settings_window.removed_elsewhere]
-text = "%{name} was removed elsewhere; your changes to it weren't saved."
+text = "%{name} was removed elsewhere. Your changes to it weren't saved."
 params = {name = "string"}
 context = "Settings: a destination removed by another window or agent while you edited it. name is its name."
 
@@ -7535,7 +7535,7 @@ text = "What the count sends"
 context = "Settings → General → Updates: disclosure button that shows exactly what the version count sends."
 
 [settings.settings_window.version_count_description]
-text = "Once a day, sends app.put.gd this put.gd version and five yes-or-no answers: first this week, first this month, first ever, updated since the last count, and counted last month. No ID, settings, system, desktop or language details are sent. app.put.gd adds them to the public totals at app.put.gd/versions and keeps no request or IP address."
+text = "Daily for app.put.gd/versions: version, first count ever, first this week, first this month, updated since last count, counted last month. No ID, settings, system, desktop or language details. app.put.gd stores no requests or IP addresses."
 context = "Settings → General → Updates: the full list of what the version count sends, shown under What the count sends."
 
 [settings.settings_window.sends_app_put_gd_this]

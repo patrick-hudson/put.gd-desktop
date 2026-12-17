@@ -259,7 +259,7 @@ text = "Open Settings → Save & share to change the output"
 context = "Tooltip in the main window."
 
 [ui.main_window.put_images_into_one_album]
-text = "Put images into one album with one link. Open its menu to add images from this computer; images dropped here are added too. Nothing is shared until you select Share."
+text = "Create one link for an album. Add images from the menu or drop them here. Select Share to upload."
 context = "Text shown to users in the main window."
 
 [ui.main_window.quit_put_gd]
@@ -283,7 +283,7 @@ text = "Select a screen region and copy the text in it. Open its menu for Copy i
 context = "Instructions in the main window."
 
 [ui.main_window.select_a_screen_region_to]
-text = "Select a screen region to redact, blur, crop, or annotate before uploading. Open its menu for Capture scrolling region & edit, or to edit an existing image; a PNG or JPEG dropped here opens too."
+text = "Select a region to edit before uploading. Use the menu for Capture scrolling region & edit or an existing image. You can also drop a PNG or JPEG here."
 context = "Instructions in the main window."
 
 [ui.main_window.record_region_hint]
@@ -1229,7 +1229,7 @@ text = "Error"
 context = "Short label in opening and controlling put.gd windows. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.ui_application_controller.hotkeys_could_not_be_paused]
-text = "Hotkeys could not be paused. Try recording again."
+text = "Hotkeys couldn't be paused. Try recording again."
 context = "Text shown to users in opening and controlling put.gd windows."
 
 [ui.ui_application_controller.make_an_album_from_images]
@@ -1778,8 +1778,8 @@ params = {count = "int", names = "string", limit = "string"}
 context = "Album warning for files too large even for an empty album. names lists the files and limit is the formatted size limit."
 
 [ui.page_composer.captions_lost]
-one = "The caption for %{names} couldn't be kept; that item was removed."
-other = "The captions for %{names} couldn't be kept; those items were removed."
+one = "Removed %{names} because its caption couldn't be kept."
+other = "Removed %{names} because their captions couldn't be kept."
 count = "count"
 params = {count = "int", names = "string"}
 context = "Album notice after removing items whose captions could not be kept. names lists the affected items."
@@ -1911,7 +1911,7 @@ params = {title = "string", description = "string"}
 context = "Accessible description of a check box setting, from src/ui/Ui.cpp: its name, then its explanation."
 
 [ui.main.allocation_policy_failed]
-text = "Could not apply the editor allocation policy"
+text = "Couldn't apply the editor allocation policy"
 context = "Startup message on standard error from src/ui/main.cpp (putgd-ui)."
 
 [ui.main_window.short_edit]

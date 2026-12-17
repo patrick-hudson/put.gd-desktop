@@ -136,7 +136,7 @@ text = "add needs only a shape object"
 context = "Command feedback for users and agents in editing commands sent to the image editor."
 
 [editor.editor_commands.an_existing_shape_cannot_change]
-text = "An existing shape cannot change kind"
+text = "An existing shape can't change kind"
 context = "Command feedback for users and agents in editing commands sent to the image editor."
 
 [editor.editor_commands.arrow_points_must_differ]
@@ -190,7 +190,7 @@ text = "Each command must be an object"
 context = "Command feedback for users and agents in editing commands sent to the image editor."
 
 [editor.editor_commands.font_must_be_a_family]
-text = "font must be a family name of at most 100 printable characters; empty means the default"
+text = "font must be a family name of at most 100 printable characters. Empty means the default"
 context = "Command feedback for users and agents in editing commands sent to the image editor."
 
 [editor.editor_commands.from_must_be_x_y]
@@ -303,7 +303,7 @@ text = "Text size must be an integer from 8 to 200 pixels"
 context = "Command feedback for users and agents in editing commands sent to the image editor."
 
 [editor.editor_commands.text_uses_an_at_point]
-text = "Text uses an at point; its box follows the text"
+text = "Text uses an at point. Its box follows the text"
 context = "Command feedback for users and agents in editing commands sent to the image editor."
 
 [editor.editor_commands.to_must_be_x_y]
@@ -475,7 +475,7 @@ text = "Choose another location…"
 context = "Button label in the image editor."
 
 [editor.editor_window.choose_redact_blur_arrow_line]
-text = "Choose redact, blur, arrow, line, rectangle, ellipse, pen, highlight or step first; add text with editor.apply"
+text = "Choose redact, blur, arrow, line, rectangle, ellipse, pen, highlight or step first. Add text with editor.apply"
 context = "Command feedback for users and agents in image editor view controls."
 
 [editor.editor_window.clear_quick_redact_suggestions_keeping]
@@ -491,7 +491,7 @@ text = "Click the image to place a label. Enter finishes the text."
 context = "Instructions in the image editor."
 
 [editor.editor_window.click_to_drop_the_next]
-text = "Click to drop the next numbered step. Numbers count up; set the next one below."
+text = "Click to place the next numbered step. Change the next number below."
 context = "Instructions in the image editor."
 
 [editor.editor_window.close_editor]
@@ -654,7 +654,7 @@ text = "dismissSavedCopy has no other parameters"
 context = "Command feedback for users and agents in image editor view controls."
 
 [editor.editor_window.drag_across_text_to_highlight]
-text = "Drag across text to highlight it; the box snaps to the lines. Click a word, double-click a line, Shift-click to add a word. Hold Alt for a free box."
+text = "Drag to highlight text along lines. Click a word, double-click a line or Shift-click to add a word. Hold Alt to draw a box freely."
 context = "Keyboard guidance in the image editor."
 
 [editor.editor_window.drag_across_words_to_select]
@@ -1095,7 +1095,7 @@ text = "Position and size"
 context = "Short label in the image editor."
 
 [editor.editor_window.properties_width_range]
-text = "propertiesWidth needs pixels from 200 to 10000; the panel is capped at one third of the window"
+text = "propertiesWidth needs pixels from 200 to 10000. The panel is capped at one third of the window"
 context = "Command feedback for users and agents in image editor view controls."
 
 [editor.editor_window.puts_the_image_on_a]
@@ -1416,7 +1416,7 @@ text = "The covered pixels are removed from saved and uploaded images."
 context = "Text shown to users in the image editor."
 
 [editor.editor_window.the_discard_confirmation_is_open]
-text = "The discard confirmation is open; answer it first (keepEditing or confirmDiscard)"
+text = "The discard confirmation is open. Answer it first (keepEditing or confirmDiscard)"
 context = "Command feedback for users and agents in image editor view controls."
 
 [editor.editor_window.the_edit_was_already_submitted]
@@ -1424,7 +1424,7 @@ text = "The edit was already submitted or discarded"
 context = "Command feedback for users and agents in the image editor."
 
 [editor.editor_window.the_edited_image_could_not]
-text = "the edited image could not be encoded"
+text = "the edited image couldn't be encoded"
 context = "Text shown to users in saving and copying from the image editor."
 
 [editor.editor_window.the_text_was_cut_at]
@@ -1705,7 +1705,7 @@ text = "submit has no parameters"
 context = "Short label in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.that_recognition_result_is_no]
-text = "That recognition result is no longer current; inspect the editor again"
+text = "That recognition result is no longer current. Inspect the editor again"
 context = "Input validation or command response in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_capture_couldnt_be_read]
@@ -1749,7 +1749,7 @@ text = "The covered image couldn't be encoded."
 context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_desktop_did_not_bring]
-text = "The desktop did not bring the editor forward; it may show a \"ready\" notice or highlight its taskbar entry. Click that to show the editor."
+text = "The editor opened in the background. Select its taskbar entry or the desktop's “ready” notice to show it."
 context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_edit_was_already_submitted]
@@ -1757,7 +1757,7 @@ text = "The edit was already submitted or discarded"
 context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_edited_image_could_not]
-text = "the edited image could not be encoded as PNG"
+text = "the edited image couldn't be encoded as PNG"
 context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_edited_image_is_size]
@@ -1770,11 +1770,11 @@ text = "The editor's private staging isn't available."
 context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_file_exists_pass_overwrite]
-text = "The file exists; pass overwrite to replace it"
+text = "The file exists. Pass overwrite to replace it"
 context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_image_could_not_be]
-text = "the image could not be prepared for the clipboard"
+text = "the image couldn't be prepared for the clipboard"
 context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_image_is_still_being]
@@ -1786,11 +1786,11 @@ text = "The image is still being copied or saved"
 context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_preview_could_not_be]
-text = "The preview could not be encoded"
+text = "The preview couldn't be encoded"
 context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.preview_render_failed]
-text = "The preview could not be rendered"
+text = "The preview couldn't be rendered"
 context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_report_is_still_being]
@@ -1896,7 +1896,7 @@ text = "[Wi-Fi QR code withheld]"
 context = "Short label in Quick redact in the image editor."
 
 [editor.editor_canvas.pan_help]
-text = "Alt+arrow keys pan the image; Alt+Shift+arrow keys pan farther."
+text = "Alt+arrow keys pan the image. Alt+Shift+arrow keys pan farther."
 context = "Editor canvas accessible summary: how to pan. The last sentence of every summary."
 
 [editor.editor_canvas.crop_area_summary]
@@ -1927,7 +1927,7 @@ params = {number = "int"}
 context = "Editor canvas accessible summary with the Step tool."
 
 [editor.editor_canvas.cycle_marks_help]
-text = "[ and ] cycle marks; Escape deselects. Tab leaves the canvas."
+text = "[ and ] cycle marks. Escape deselects. Tab leaves the canvas."
 context = "Editor canvas accessible summary when marks exist."
 
 [editor.editor_canvas.insert_places_redaction]

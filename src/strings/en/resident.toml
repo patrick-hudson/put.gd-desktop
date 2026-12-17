@@ -2,7 +2,7 @@
 # Every id here starts with resident. The entry format is in tools/strings/generate.py.
 
 [resident.app_image_install.cannot_prepare_the_version_beside]
-text = "Cannot prepare the new version beside the AppImage."
+text = "Can't prepare the new version beside the AppImage."
 context = "User feedback and command results for installing an AppImage update."
 
 [resident.app_image_install.couldnt_create_a_backup_of]
@@ -95,15 +95,15 @@ params = {days = "int"}
 context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.uguu_link_access]
-text = "Anyone with the link can download this package until your Uguu server removes it. put.gd can't delete it; delete it on the server when it is no longer needed."
+text = "Anyone with the link can download this package until your Uguu server removes it. put.gd can't delete it. Delete it on the server when you're done."
 context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.cannot_create_the_diagnostics_folder]
-text = "Cannot create the diagnostics folder"
+text = "Can't create the diagnostics folder"
 context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.cannot_write_the_diagnostics_package]
-text = "Cannot write the diagnostics package"
+text = "Can't write the diagnostics package"
 context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.connection_test_failed_destination_so]
@@ -135,7 +135,7 @@ text = "On a public-read bucket, anyone with the link can download this package.
 context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.resident_cannot_test_destinations]
-text = "This resident cannot test destinations."
+text = "This instance of put.gd can't test destinations."
 context = "User feedback and command results for creating or uploading a diagnostics package."
 
 [resident.diagnostics_bundle.the_diagnostics_package_uploaded_but]
@@ -299,67 +299,67 @@ text = "The editor's report is not in the expected form."
 context = "User feedback and command results for reporting a sensitive text false alarm."
 
 [resident.file_manager_integration.cannot_move_a_changed_file]
-text = "Cannot move a changed file manager entry aside"
+text = "Can't move a changed file manager entry aside"
 context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.move_script_failed]
-text = "Cannot move a changed file manager script aside"
+text = "Can't move a changed file manager script aside"
 context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_move_a_replaced_file]
-text = "Cannot move a replaced file manager entry aside"
+text = "Can't move a replaced file manager entry aside"
 context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_remove_a_file_manager]
-text = "Cannot remove a file manager entry"
+text = "Can't remove a file manager entry"
 context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_remove_the_file_manager]
-text = "Cannot remove the file manager record"
+text = "Can't remove the file manager record"
 context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_remove_the_file_managers]
-text = "Cannot remove the file manager's encrypted-entry marker"
+text = "Can't remove the file manager's encrypted-entry marker"
 context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.remove_images_marker_failed]
-text = "Cannot remove the file manager's images-only marker"
+text = "Can't remove the file manager's images-only marker"
 context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_update_the_appimages_file]
-text = "Cannot update the AppImage's file manager record"
+text = "Can't update the AppImage's file manager record"
 context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.update_launcher_failed]
-text = "Cannot update the AppImage's file manager launcher"
+text = "Can't update the AppImage's file manager launcher"
 context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_write_a_file_manager]
-text = "Cannot write a file manager entry"
+text = "Can't write a file manager entry"
 context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_write_cosmic_files_context]
-text = "Cannot write COSMIC Files' context actions"
+text = "Can't write COSMIC Files' context actions"
 context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_write_the_file_manager]
-text = "Cannot write the file manager launcher"
+text = "Can't write the file manager launcher"
 context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.write_record_failed]
-text = "Cannot write the file manager record"
+text = "Can't write the file manager record"
 context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.write_version_failed]
-text = "Cannot write the file manager version stamp"
+text = "Can't write the file manager version stamp"
 context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.cannot_write_the_file_managers]
-text = "Cannot write the file manager's encrypted-entry marker"
+text = "Can't write the file manager's encrypted-entry marker"
 context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.write_images_marker_failed]
-text = "Cannot write the file manager's images-only marker"
+text = "Can't write the file manager's images-only marker"
 context = "User feedback and command results for enabling file manager actions."
 
 [resident.file_manager_integration.couldnt_back_up_cosmic_files]
@@ -655,7 +655,7 @@ text = "The file at the destination changed, so it wasn't deleted."
 context = "User feedback and command results for actions on files in History."
 
 [resident.history_service.the_file_exists_pass_overwrite]
-text = "The file exists; pass overwrite to replace it"
+text = "The file exists. Pass overwrite to replace it"
 context = "User feedback and command results for actions on files in History."
 
 [resident.history_service.the_files_to_their_status]
@@ -667,11 +667,11 @@ text = "The local copy moved or changed, so it can't go in an album."
 context = "User feedback and command results for actions on files in History."
 
 [resident.history_service.the_qr_code_could_not]
-text = "The QR code could not be encoded"
+text = "Couldn't encode the QR code"
 context = "User feedback and command results for actions on files in History."
 
 [resident.history_service.qr_save_failed]
-text = "The QR code could not be saved"
+text = "Couldn't save the QR code"
 context = "User feedback and command results for actions on files in History."
 
 [resident.history_service.upload_is_running_history_is]
@@ -695,23 +695,23 @@ text = "A resident process already owns this session"
 context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.cannot_create_runtime_directory]
-text = "Cannot create runtime directory"
+text = "Can't create runtime directory"
 context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.cannot_establish_whether_the_existing]
-text = "Cannot establish whether the existing session is stale"
+text = "Can't tell whether the existing session is still running"
 context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.cannot_listen_on_user_session]
-text = "Cannot listen on user session socket"
+text = "Can't listen on user session socket"
 context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.cannot_remove_stale_session_socket]
-text = "Cannot remove stale session socket"
+text = "Can't remove stale session socket"
 context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.cannot_restrict_runtime_permissions]
-text = "Cannot restrict runtime permissions"
+text = "Can't restrict runtime permissions"
 context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.couldnt_open_the_link_in]
@@ -783,23 +783,23 @@ text = "Request targets a different resident session"
 context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.resident_cannot_create_diagnostics_packages]
-text = "This resident cannot create diagnostics packages"
+text = "This instance of put.gd can't create diagnostics packages"
 context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.resident_cannot_import_an_uploader]
-text = "This resident cannot import an uploader file"
+text = "This instance of put.gd can't import an uploader file"
 context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.resident_cannot_manage_paddleocr_models]
-text = "This resident cannot manage PaddleOCR models"
+text = "This instance of put.gd can't manage PaddleOCR models"
 context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.resident_cannot_open_a_file]
-text = "This resident cannot open a file manager"
+text = "This instance of put.gd can't open a file manager"
 context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.resident_cannot_open_links]
-text = "This resident cannot open links"
+text = "This instance of put.gd can't open links"
 context = "User feedback and command results for requests sent to the running app."
 
 [resident.local_server.resident_cant_share_albums]
@@ -863,31 +863,31 @@ text = "An existing login startup script is not managed by put.gd"
 context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.cannot_configure_the_user_login]
-text = "Cannot configure the user login startup monitor"
+text = "Can't configure the user login startup monitor"
 context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.cannot_create_login_startup_directory]
-text = "Cannot create login startup directory"
+text = "Can't create login startup directory"
 context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.cannot_create_login_startup_script]
-text = "Cannot create login startup script directory"
+text = "Can't create login startup script directory"
 context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.cannot_read_login_startup_entry]
-text = "Cannot read login startup entry"
+text = "Can't read login startup entry"
 context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.cannot_read_login_startup_script]
-text = "Cannot read login startup script"
+text = "Can't read login startup script"
 context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.cannot_remove_login_startup_entry]
-text = "Cannot remove login startup entry"
+text = "Can't remove login startup entry"
 context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.cannot_remove_login_startup_script]
-text = "Cannot remove login startup script"
+text = "Can't remove login startup script"
 context = "User feedback and command results for starting put.gd at login."
 
 [resident.login_startup.login_startup_an_absolute_executable]
@@ -1164,7 +1164,7 @@ text = "Allow s3:AbortMultipartUpload for put.gd's access key, or add a lifecycl
 context = "User feedback and command results for copying results to the clipboard."
 
 [resident.operation_service.already_sent_network_requests_cannot]
-text = "Already sent network requests cannot be rolled back"
+text = "Requests already sent can't be undone"
 context = "User feedback and command results for cancelling an upload."
 
 [resident.operation_service.an_image_edit_is_already]
@@ -1184,15 +1184,15 @@ text = "Cancelled while checking for an unused file name."
 context = "User feedback and command results for copying and uploading files."
 
 [resident.failure.journal_lock]
-text = "Cannot create the journal lock file"
+text = "Can't create the journal lock file"
 context = "Shared response from the running app to users and agents during capture or upload."
 
 [resident.operation_service.cannot_read_image_file]
-text = "Cannot read this image file"
+text = "Can't read this image file"
 context = "User feedback and command results for recognizing and copying text."
 
 [resident.operation_service.cannot_read_the_image_file]
-text = "Cannot read the image file"
+text = "Can't read the image file"
 context = "User feedback and command results for image editing requests."
 
 [resident.operation_service.capture_isnt_set_to_upload]
@@ -1353,7 +1353,7 @@ text = "delaySeconds is 0, 3, 5 or 10, for region, window, monitor, desktop, rep
 context = "User feedback and command results for capture requests."
 
 [resident.operation_service.desktop_cannot_read_source]
-text = "This desktop cannot read this source"
+text = "This desktop can't read this source"
 context = "User feedback and command results for recognizing and copying text."
 
 [resident.operation_service.destination]
@@ -1541,7 +1541,7 @@ text = "Only an active operation's files can be cancelled one at a time"
 context = "User feedback and command results for cancelling an upload."
 
 [resident.operation_service.only_file_stops_already_sent]
-text = "Only this file stops; already sent network requests cannot be rolled back"
+text = "Stops only this file. Requests already sent can't be undone"
 context = "User feedback and command results for cancelling an upload."
 
 [resident.operation_service.opens_the_image_editor]
@@ -1628,11 +1628,11 @@ text = "Sharing was cancelled before the album was uploaded."
 context = "User feedback and command results for copying and uploading files."
 
 [resident.operation_service.sign_in_to_dropbox_again]
-text = "Sign in to Dropbox again if needed; unfinished Dropbox upload sessions expire automatically after 48 hours."
+text = "Sign in to Dropbox again if needed. Unfinished Dropbox upload sessions expire automatically after 48 hours."
 context = "User feedback and command results for copying results to the clipboard."
 
 [resident.operation_service.sign_in_to_google_drive]
-text = "Sign in to Google Drive again if needed; unfinished resumable upload sessions expire automatically after a week."
+text = "Sign in to Google Drive again if needed. Unfinished resumable upload sessions expire automatically after a week."
 context = "User feedback and command results for copying results to the clipboard."
 
 [resident.operation_service.synthetic_failure_keeping_the_redacted]
@@ -1660,7 +1660,7 @@ text = "Text recognition reads an image, or one PNG or JPEG file"
 context = "User feedback and command results for recognizing and copying text."
 
 [resident.operation_service.text_recognition_stops_nothing_is]
-text = "Text recognition stops; nothing is copied"
+text = "Stops text recognition before copying"
 context = "User feedback and command results for cancelling an upload."
 
 [resident.operation_service.that_operation_has_finished_there]
@@ -1676,7 +1676,7 @@ text = "The backdrop picture couldn't be read, so put.gd used Graphite."
 context = "User feedback and command results for copying and uploading files."
 
 [resident.operation_service.the_cached_preview_is_invalid]
-text = "The cached preview is invalid and could not be safely removed"
+text = "The cached preview is invalid and couldn't be safely removed"
 context = "User feedback and command results for upload completion."
 
 [resident.operation_service.the_capture_is_still_being]
@@ -1720,7 +1720,7 @@ text = "The encrypted link's random data file name is already taken at the desti
 context = "User feedback and command results for copying and uploading files."
 
 [resident.operation_service.the_image_preview_could_not]
-text = "The image preview could not be made"
+text = "Couldn't create the image preview"
 context = "User feedback and command results for upload completion."
 
 [resident.operation_service.the_local_copy_of_image]
@@ -1765,7 +1765,7 @@ text = "The scrolling capture couldn't be read for upload. Try again."
 context = "User feedback and command results for image editing requests."
 
 [resident.operation_service.the_selection_ends_nothing_is]
-text = "The selection ends; nothing is copied"
+text = "Ends selection without copying"
 context = "User feedback and command results for cancelling an upload."
 
 [resident.operation_service.the_stored_file_is_no]
@@ -1915,7 +1915,7 @@ text = "Screen recording is unavailable"
 context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_helper_backend.the_microphone_list_could_not]
-text = "The microphone list could not be read."
+text = "Couldn't list microphones."
 context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_helper_backend.the_recording_session_was_discarded]
@@ -1939,7 +1939,7 @@ text = "Another recording command is still being acknowledged"
 context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.cannot_write_the_copy]
-text = "Cannot write the copy"
+text = "Can't write the copy"
 context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.click_highlights_are_not_available]
@@ -1960,7 +1960,7 @@ text = "Couldn't create the temporary recording folder."
 context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.desktop_does_not_list_windows]
-text = "This desktop does not list windows for recording; a window target without an identity records the focused window"
+text = "This desktop doesn't list windows for recording. A window target without an identity records the focused window"
 context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.desktop_doesnt_report_mouse_clicks]
@@ -2021,11 +2021,11 @@ text = "No active recording has this ID"
 context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.no_external_window_has_focus]
-text = "No external window has focus; focus one or pass its identity from recording.windows"
+text = "No external window has focus. Focus one or pass its identity from recording.windows"
 context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.no_external_window_has_identity]
-text = "No external window has this identity; recording.windows lists them"
+text = "No external window has this identity. Use recording.windows to list windows"
 context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.no_microphone_is_available]
@@ -2057,7 +2057,7 @@ text = "profileId names a saved destination"
 context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.put_gds_own_windows_are_not]
-text = "put.gd's own windows are not recorded; focus another window or pass its identity from recording.windows"
+text = "put.gd's own windows are not recorded. Focus another window or pass its identity from recording.windows"
 context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.raise_largest_file_in_settings]
@@ -2083,7 +2083,7 @@ params = {at = "string", budget = "string"}
 context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.recording_file_limit]
-text = "Recording stopped at %{at} because it reached the Largest file limit (%{max_file}, stopping at %{budget} to leave room to finish). Raise Largest file in Settings → Advanced → Resource limits to record longer. The clip so far is ready for review."
+text = "Recording stopped at %{at} to leave room to finish (%{budget} of %{max_file}). Review the clip now. To record longer, raise Largest file in Settings → Advanced → Resource limits."
 params = {at = "string", max_file = "string", budget = "string"}
 context = "User feedback and command results for screen recording and review requests."
 
@@ -2112,7 +2112,7 @@ text = "The edit proposal is malformed"
 context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_edit_revision_moved_inspect]
-text = "The edit revision moved; inspect and retry"
+text = "The edit changed. Inspect it and try again"
 context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_edit_was_not_answered]
@@ -2128,7 +2128,7 @@ text = "The exported clip exceeds the Largest file limit. Trim it, change format
 context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_file_already_exists_pass]
-text = "The file already exists; pass overwrite to replace it"
+text = "The file already exists. Pass overwrite to replace it"
 context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_produced_no_file]
@@ -2152,7 +2152,7 @@ text = "The recording helper failed"
 context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_recording_helper_stopped_responding]
-text = "The recording helper stopped responding, so the recording could not be kept"
+text = "The recording helper stopped responding, so the recording couldn't be kept"
 context = "User feedback and command results for screen recording and review requests."
 
 [resident.recording_service.the_recording_session_has_ended]
@@ -2208,7 +2208,7 @@ text = "Command is unavailable in this state"
 context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_capture_service.could_not_reach_the_top]
-text = "Could not reach the top of the page. The image starts partway down."
+text = "Couldn't reach the top of the page. The image starts partway down."
 context = "User feedback and command results for scrolling capture requests."
 
 [resident.scroll_capture_service.desktop_doesnt_have_a_region]
@@ -2381,7 +2381,7 @@ text = "The destination changed during the test. Test again."
 context = "User feedback and command results for setting up destinations and credentials."
 
 [resident.stdio_device.cannot_open_interface_control_pipes]
-text = "Cannot open interface control pipes"
+text = "Can't open interface control pipes"
 context = "User feedback and command results for reading or writing a command response."
 
 [resident.stdio_device.interface_control_pipes_are_not]
@@ -2389,15 +2389,15 @@ text = "Interface control pipes are not implemented on this platform"
 context = "User feedback and command results for reading or writing a command response."
 
 [resident.storage_locations.cannot_create_the_put_gd]
-text = "Cannot create the put.gd data folder"
+text = "Can't create the put.gd data folder"
 context = "User feedback and command results for local data and temporary folders."
 
 [resident.storage_locations.cannot_remove_the_emptied_staging]
-text = "Cannot remove the emptied staging folder"
+text = "Can't remove the emptied staging folder"
 context = "User feedback and command results for local data and temporary folders."
 
 [resident.storage_locations.cannot_resolve_the_put_gd]
-text = "Cannot resolve the put.gd configuration and data folders"
+text = "Can't resolve the put.gd configuration and data folders"
 context = "User feedback and command results for local data and temporary folders."
 
 [resident.storage_locations.couldnt_move_put_gds_files]
@@ -2462,7 +2462,7 @@ text = "The window closed before answering."
 context = "User feedback and command results for opening and controlling put.gd windows."
 
 [resident.ui_process_controller.the_window_could_not_be]
-text = "The window could not be opened. Try opening it again from the tray."
+text = "Couldn't open the window. Try opening it again from the tray."
 context = "User feedback and command results for opening and controlling put.gd windows."
 
 [resident.ui_process_controller.the_window_did_not_answer]
@@ -2486,11 +2486,11 @@ text = "This build does not check for updates."
 context = "User feedback and command results for checking for and installing updates."
 
 [resident.update_service.cannot_start_the_update_check]
-text = "Cannot start the update check."
+text = "Can't start the update check."
 context = "User feedback and command results for checking for and installing updates."
 
 [resident.update_service.cannot_start_the_update_install]
-text = "Cannot start the update install."
+text = "Can't start the update install."
 context = "User feedback and command results for checking for and installing updates."
 
 [resident.update_service.channel_is_stable_nightly_allowolder]
@@ -2526,7 +2526,7 @@ text = "Restarting needs confirm: true."
 context = "User feedback and command results for checking for and installing updates."
 
 [resident.update_service.the_software_updater_could_not]
-text = "The software updater could not be started."
+text = "Couldn't start the software updater."
 context = "User feedback and command results for checking for and installing updates."
 
 [resident.update_service.the_update_check_stopped_unexpectedly]
@@ -2542,7 +2542,7 @@ text = "update.install takes confirm, method, channel and allowOlder"
 context = "User feedback and command results for checking for and installing updates."
 
 [resident.upload_client.cannot_exchange_a_complete_response]
-text = "Cannot exchange a complete response with the resident"
+text = "Couldn't get a complete reply from put.gd"
 context = "User feedback and command results for sending files to an upload destination."
 
 [resident.upload_client.couldnt_find_the_put_gd]
@@ -3008,7 +3008,7 @@ params = {name = "path"}
 context = "A file that changed after its sensitive text check: name is its file name."
 
 [resident.operation_service.insecure_encrypted_link]
-text = "The destination answered with a plain http link, so put.gd didn't give out this encrypted link: on plain http anyone on the network path could replace the page. Its key was forgotten, so what was uploaded can't be opened; Delete removes it. Check the destination's link address, then select Test upload and link in %{page}."
+text = "Anyone on the network could replace the page over plain HTTP. put.gd withheld the link and forgot its key. Select Delete to remove the unreadable upload. Check the link address and select Test upload and link in %{page}."
 params = {page = "string"}
 context = "An encrypted link not given out: page is where the destination is (resident.operation_service.destinations_label)."
 
@@ -3092,12 +3092,12 @@ params = {reason = "string", advice = "string"}
 context = "The destination's own reason, then put.gd's advice."
 
 [resident.operation_service.automatic_cleanup_left]
-text = "Automatic cleanup could not cancel %{uploads}. %{advice} put.gd tries again at each cleanup."
+text = "Automatic cleanup couldn't cancel %{uploads}. %{advice} put.gd tries again at each cleanup."
 params = {uploads = "string", advice = "string"}
 context = "Notice after automatic cleanup left incomplete uploads at a destination."
 
 [resident.operation_service.cleanup_left]
-text = "Cleanup could not cancel %{uploads}. %{advice} put.gd tries again at each cleanup."
+text = "Cleanup couldn't cancel %{uploads}. %{advice} put.gd tries again at each cleanup."
 params = {uploads = "string", advice = "string"}
 context = "Notice after a cleanup you started left incomplete uploads at a destination."
 
@@ -3114,15 +3114,15 @@ text = "The recording helper broke its control protocol"
 context = "Error from put.gd's recording helper (putgd-record)."
 
 [resident.helper_supervisor.recording_cannot_bootstrap]
-text = "Cannot bootstrap the recording helper"
+text = "Can't initialize the recording helper"
 context = "Error from put.gd's recording helper (putgd-record)."
 
 [resident.helper_supervisor.recording_not_started]
-text = "The recording helper could not be started"
+text = "Couldn't start the recording helper"
 context = "Error from put.gd's recording helper (putgd-record)."
 
 [resident.helper_supervisor.recording_cannot_send_appearance]
-text = "Cannot send the appearance to the recording helper"
+text = "Can't send the appearance to the recording helper"
 context = "Error from put.gd's recording helper (putgd-record)."
 
 [resident.helper_supervisor.recording_no_session]
@@ -3134,7 +3134,7 @@ text = "The recording helper is not running"
 context = "Error from put.gd's recording helper (putgd-record)."
 
 [resident.helper_supervisor.recording_cannot_send_command]
-text = "Cannot send a command to the recording helper"
+text = "Can't send a command to the recording helper"
 context = "Error from put.gd's recording helper (putgd-record)."
 
 [resident.helper_supervisor.recording_command_no_answer]
@@ -3179,15 +3179,15 @@ text = "The scroll capture helper broke its control protocol"
 context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
 
 [resident.helper_supervisor.scroll_cannot_bootstrap]
-text = "Cannot bootstrap the scroll capture helper"
+text = "Can't initialize the scrolling capture helper"
 context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
 
 [resident.helper_supervisor.scroll_not_started]
-text = "The scroll capture helper could not be started"
+text = "Couldn't start the scrolling capture helper"
 context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
 
 [resident.helper_supervisor.scroll_cannot_send_appearance]
-text = "Cannot send the appearance to the scroll capture helper"
+text = "Can't send the appearance to the scroll capture helper"
 context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
 
 [resident.helper_supervisor.scroll_no_session]
@@ -3199,7 +3199,7 @@ text = "The scroll capture helper is not running"
 context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
 
 [resident.helper_supervisor.scroll_cannot_send_command]
-text = "Cannot send a command to the scroll capture helper"
+text = "Can't send a command to the scroll capture helper"
 context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
 
 [resident.helper_supervisor.scroll_command_no_answer]
@@ -3274,12 +3274,12 @@ text = "You can also select Remove from History only."
 context = "After a stopped deletion that History can forget."
 
 [resident.history_service.effect_data_kept]
-text = "%{effect} The encrypted link's data file beside it stays at the destination, because put.gd can't delete it safely there. It holds only encrypted data. Someone who saved the page and has the full link (and its passphrase, if it has one) can still open it until you delete the file there yourself."
+text = "%{effect} put.gd can't safely delete the encrypted data file. Anyone with the saved page, full link and any required passphrase can still open it until you delete that file at the destination."
 params = {effect = "string"}
 context = "Delete confirmation for an encrypted link whose data file stays: effect is the destination's own sentence about deleting."
 
 [resident.history_service.effect_data_kept_because]
-text = "%{effect} The encrypted link's data file beside it stays at the destination, because put.gd can't delete it safely there. %{reason} It holds only encrypted data. Someone who saved the page and has the full link (and its passphrase, if it has one) can still open it until you delete the file there yourself."
+text = "%{effect} put.gd can't safely delete the encrypted data file. %{reason} Anyone with the saved page, full link and any required passphrase can still open it until you delete that file at the destination."
 params = {effect = "string", reason = "string"}
 context = "Delete confirmation for an encrypted link whose data file stays: effect is the destination's own sentence about deleting, reason why it can't remove the data file."
 
@@ -3408,12 +3408,12 @@ params = {channel = "code"}
 context = "update.install refusal for agents: the channel parameter names another channel than the watched one."
 
 [resident.update_service.confirm_switch]
-text = "This is a switch to %{channel} %{version}; confirm it with channel: \"%{channel}\"."
+text = "This is a switch to %{channel} %{version}. Confirm it with channel: \"%{channel}\"."
 params = {channel = "code", version = "code"}
 context = "update.install refusal for agents: a channel switch needs the channel named. channel: \"…\" is the parameter as typed."
 
 [resident.update_service.switch_older]
-text = "%{channel} %{version} is older than this build (%{current}); switching to it needs allowOlder: true."
+text = "%{channel} %{version} is older than this build (%{current}). Switching to it needs allowOlder: true."
 params = {channel = "code", version = "code", current = "code"}
 context = "update.install refusal for agents. allowOlder: true is the parameter as typed."
 

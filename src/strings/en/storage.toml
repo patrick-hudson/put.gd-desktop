@@ -620,7 +620,7 @@ text = "Sign-in cancelled."
 context = "Shared response to users and agents from signing in or out."
 
 [storage.dav_provider.a_webdav_destination_has_no]
-text = "A WebDAV destination has no browser sign-in; store its user and password instead"
+text = "A WebDAV destination has no browser sign-in. Store its user and password instead"
 context = "Authentication feedback for users and agents from WebDAV and Nextcloud destination actions."
 
 [storage.dav_provider.credentials_destination_are_locked_missing]
@@ -1008,7 +1008,7 @@ text = "Not signed in to this Google Drive destination. Unlock saved credentials
 context = "Authentication feedback for users and agents from Google Drive destination actions."
 
 [storage.gdrive_provider.permanently_deletes_the_uploaded_file]
-text = "Permanently deletes the uploaded file from Google Drive (bypassing trash) after checking that its file ID, publication marker, content revision, and checksum still match. Google Drive has no atomic conditional delete, so a file replaced right after the check is still deleted. Its share link stops working."
+text = "Permanently deletes the file without using Trash. Checks the Google Drive file ID, publication marker, revision and checksum first. A replacement made just after the check will be deleted. The share link stops working."
 context = "Deletion feedback for users and agents from Google Drive destination actions."
 
 [storage.gdrive_provider.previous_account_revoke_failed]
@@ -1048,7 +1048,7 @@ text = "Invalid Google Cloud Storage settings: missing or unsupported fields."
 context = "User feedback and command results for Google Cloud Storage settings and request validation."
 
 [storage.gcs_common.settings_bucket]
-text = "Invalid Google Cloud Storage settings: enter a valid bucket name (3–63 lowercase letters, digits, hyphens, or underscores; dotted domain names up to 222 characters)."
+text = "Enter a Google Cloud Storage bucket name with 3–63 lowercase letters, digits, hyphens or underscores. Dotted domain names can have up to 222 characters."
 context = "User feedback and command results for Google Cloud Storage settings and request validation."
 
 [storage.gcs_common.settings_folder]
@@ -1346,7 +1346,7 @@ params = {token = "code"}
 context = "Authentication feedback for users and agents from Custom uploader request and reply templates."
 
 [storage.http_template.input_in_response]
-text = "The placeholder %{token} cannot be used when reading the reply."
+text = "The placeholder %{token} can't be used when reading the reply."
 params = {token = "code"}
 context = "Authentication feedback for users and agents from Custom uploader request and reply templates."
 
@@ -1484,7 +1484,7 @@ text = "Invalid custom uploader settings: a argument name is empty, too long or 
 context = "Upload feedback for users and agents from Custom uploader settings and request validation."
 
 [storage.http_common.settings_header_managed]
-text = "Invalid custom uploader settings: the header name %{name} cannot be set"
+text = "Invalid custom uploader settings: the header name %{name} can't be set"
 params = {name = "string"}
 context = "Upload feedback for users and agents from Custom uploader settings and request validation."
 
@@ -1734,17 +1734,17 @@ params = {position = "int"}
 context = "User feedback and command results for Custom uploader settings and request validation. position is the position in the list."
 
 [storage.http_common.sxcu_header_placeholder]
-text = "The value of header %{position} uses a placeholder put.gd cannot send or has invalid placeholder syntax."
+text = "The value of header %{position} uses a placeholder put.gd can't send or has invalid placeholder syntax."
 params = {position = "int"}
 context = "User feedback and command results for Custom uploader settings and request validation. position is the position in the list."
 
 [storage.http_common.sxcu_parameter_placeholder]
-text = "The value of parameter %{position} uses a placeholder put.gd cannot send or has invalid placeholder syntax."
+text = "The value of parameter %{position} uses a placeholder put.gd can't send or has invalid placeholder syntax."
 params = {position = "int"}
 context = "User feedback and command results for Custom uploader settings and request validation. position is the position in the list."
 
 [storage.http_common.sxcu_argument_placeholder]
-text = "The value of argument %{position} uses a placeholder put.gd cannot send or has invalid placeholder syntax."
+text = "The value of argument %{position} uses a placeholder put.gd can't send or has invalid placeholder syntax."
 params = {position = "int"}
 context = "User feedback and command results for Custom uploader settings and request validation. position is the position in the list."
 
@@ -1753,17 +1753,17 @@ text = "A value uses a ShareX name pattern such as %y or %ra. put.gd will send i
 context = "User feedback and command results for Custom uploader settings and request validation."
 
 [storage.http_common.sxcu_request_url_repeats]
-text = "RequestURL repeats the value of %{values} where put.gd cannot name it as a stored value (inside a placeholder, before the path, or across the query). Remove it from the file's RequestURL and send it as a header, parameter or argument."
+text = "RequestURL repeats the value of %{values} inside a placeholder, before the path or across the query. Remove it from RequestURL and send it as a header, parameter or argument."
 params = {values = "string"}
 context = "Deletion feedback for users and agents from Custom uploader settings and request validation. values is the names of matching values."
 
 [storage.http_common.sxcu_deletion_url_repeats]
-text = "DeletionURL repeated the value of %{values} where put.gd cannot name it as a stored value, and was left out."
+text = "DeletionURL repeated the value of %{values} where put.gd can't name it as a stored value, and was left out."
 params = {values = "string"}
 context = "Deletion feedback for users and agents from Custom uploader settings and request validation. values is the names of matching values."
 
 [storage.http_common.sxcu_url_repeats]
-text = "URL repeats the value of %{values}. put.gd saves and shares the link, so it can't contain a credential. Remove that value from URL, or set up the destination manually with Secret turned off if it isn't a credential (such as an album or user ID)."
+text = "URL repeats the value of %{values}. Remove credentials from URL because put.gd saves and shares the link. For a public value like an album ID, set up the destination manually with Secret turned off."
 params = {values = "string"}
 context = "Deletion feedback for users and agents from Custom uploader settings and request validation. values is the names of matching values."
 
@@ -1773,7 +1773,7 @@ params = {field = "code", values = "string"}
 context = "User feedback and command results for Custom uploader settings and request validation. values is the names of matching values."
 
 [storage.http_common.sxcu_key_moved]
-text = "Part of an address was taken for a key and is now stored as %{names}. If it is an album or a user ID that the server's links repeat, write it back into the address and remove it from Other secret values."
+text = "Part of the address was taken for a key and is now stored as %{names}. For a public album or user ID, put it back in the address and remove it from Other secret values."
 params = {names = "string"}
 context = "Deletion feedback for users and agents from Custom uploader settings and request validation."
 
@@ -1788,12 +1788,12 @@ params = {parts = "string", example = "code"}
 context = "Deletion feedback for users and agents from Custom uploader settings and request validation."
 
 [storage.http_common.sxcu_form_name_repeats]
-text = "FileFormName repeats the value of %{values}. It is kept in the configuration, so it cannot contain a credential."
+text = "FileFormName repeats the value of %{values}. It is kept in the configuration, so it can't contain a credential."
 params = {values = "string"}
 context = "Authentication feedback for users and agents from Custom uploader settings and request validation. values is the names of matching values."
 
 [storage.http_common.sxcu_row_name_repeats]
-text = "The name of the %{label} repeats the value of %{values}. Names are kept in the configuration, so they cannot contain a credential."
+text = "The name of the %{label} repeats the value of %{values}. Names are kept in the configuration, so they can't contain a credential."
 params = {label = "string", values = "string"}
 context = "Authentication feedback for users and agents from Custom uploader settings and request validation. label is the display label. values is the names of matching values."
 
@@ -1815,7 +1815,7 @@ params = {where = "string"}
 context = "User feedback and command results for Custom uploader settings and request validation."
 
 [storage.http_common.file_cannot_be_used]
-text = "This file cannot be used."
+text = "This file can't be used."
 context = "User feedback and command results for Custom uploader settings and request validation."
 
 [storage.http_common.file_has_no_requesturl_the]
@@ -2031,11 +2031,11 @@ text = "You already have 32 destinations (the maximum). Remove one before import
 context = "Deletion feedback for users and agents from Custom uploader ShareX import."
 
 [storage.http_provider.a_custom_uploader_cannot_check]
-text = "A custom uploader cannot check whether an upload was stored"
+text = "A custom uploader can't check whether an upload was stored"
 context = "Upload feedback for users and agents from Custom uploader destination actions."
 
 [storage.http_provider.a_custom_uploader_cannot_look]
-text = "A custom uploader cannot look up a stored upload"
+text = "A custom uploader can't look up a stored upload"
 context = "Upload feedback for users and agents from Custom uploader destination actions."
 
 [storage.http_provider.asks_the_server_to_upload]
@@ -2055,11 +2055,11 @@ text = "The custom uploader request failed"
 context = "Upload feedback for users and agents from Custom uploader destination actions."
 
 [storage.http_provider.the_server_returned_a_deletion]
-text = "The server returned a deletion URL on another host than this destination's request URL. It would take a stored value of this destination there, so put.gd did not keep it and cannot delete this upload from the server. Delete it on the server itself."
+text = "The deletion URL would send a saved value to another host. put.gd discarded the URL. Delete the file on the server."
 context = "Deletion feedback for users and agents from Custom uploader destination actions."
 
 [storage.http_provider.deletion_url_secret]
-text = "The server returned a deletion URL that repeats a credential of this destination where put.gd cannot keep it by name, so it was not kept and put.gd cannot delete this upload from the server. Delete it on the server itself."
+text = "The deletion URL exposes a credential that put.gd can't replace with a reference. put.gd discarded the URL. Delete the file on the server."
 context = "Deletion feedback for users and agents from Custom uploader destination actions."
 
 [storage.http_provider.deletion_url_disallowed]
@@ -2067,7 +2067,7 @@ text = "The server returned a deletion URL that put.gd can't use (disallowed pla
 context = "Deletion feedback for users and agents from Custom uploader destination actions."
 
 [storage.http_provider.upload_came_back_without_a]
-text = "This upload came back without a deletion URL, so put.gd cannot delete it from the server. Delete it on the server itself."
+text = "This upload came back without a deletion URL, so put.gd can't delete it from the server. Delete it on the server itself."
 context = "Deletion feedback for users and agents from Custom uploader destination actions."
 
 [storage.http_provider.uploader_takes_only_images_so]
@@ -2127,7 +2127,7 @@ params = {name = "string"}
 context = "Upload feedback for users and agents from Custom uploader request and reply templates."
 
 [storage.http_template.the_placeholder_name_reads_the]
-text = "The placeholder {%{name}} reads the reply and cannot be used in the request."
+text = "The placeholder {%{name}} reads the reply and can't be used in the request."
 params = {name = "string"}
 context = "User feedback and command results for Custom uploader request and reply templates."
 
@@ -2228,12 +2228,12 @@ params = {server = "string", reason = "string"}
 context = "User feedback and command results for Uguu server replies and file transfers. server is the server address. reason is the explanation of the failure."
 
 [storage.uguu_worker_main.test_redirect_https]
-text = "%{server} answered with a redirect (HTTP %{status}) to https://. put.gd doesn't follow redirects; enter the address uploads should go to."
+text = "%{server} answered with a redirect (HTTP %{status}) to https://. put.gd doesn't follow redirects. Enter the address uploads should go to."
 params = {server = "string", status = "int"}
 context = "Upload feedback for users and agents from Uguu server replies and file transfers. server is the server address. status is the HTTP status code."
 
 [storage.uguu_worker_main.test_redirect]
-text = "%{server} answered with a redirect (HTTP %{status}). put.gd doesn't follow redirects; enter the address uploads should go to."
+text = "%{server} answered with a redirect (HTTP %{status}). put.gd doesn't follow redirects. Enter the address uploads should go to."
 params = {server = "string", status = "int"}
 context = "Upload feedback for users and agents from Uguu server replies and file transfers. server is the server address. status is the HTTP status code."
 
@@ -2271,7 +2271,7 @@ text = "connection refused"
 context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.could_not_connect_within_the]
-text = "could not connect within the connect timeout"
+text = "couldn't connect within the connect timeout"
 context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.host_not_found]
@@ -2320,7 +2320,7 @@ text = "Request is not for an Uguu destination"
 context = "User feedback and command results for Uguu server replies and file transfers."
 
 [storage.uguu_worker_main.upload_redirect]
-text = "Your Uguu server at %{server} answered the upload with a redirect (HTTP %{status}). Check the server address in Destinations; it may need https:// or a different path."
+text = "Your Uguu server at %{server} answered the upload with a redirect (HTTP %{status}). Check the server address in Destinations. It may need https:// or a different path."
 params = {server = "string", status = "int"}
 context = "Upload feedback for users and agents from Uguu server replies and file transfers. server is the server address. status is the HTTP status code."
 
@@ -2901,7 +2901,7 @@ text = "This History item has no Imgur link."
 context = "User feedback and command results for Imgur server replies and file transfers."
 
 [storage.imgur_worker_main.imgur_answered_the_upload_but]
-text = "Imgur answered the upload, but not with a link and delete key put.gd trusts. The image may be on Imgur; check imgur.com."
+text = "Imgur answered the upload, but not with a link and delete key put.gd trusts. The image may be on Imgur. Check imgur.com."
 context = "Deletion feedback for users and agents from Imgur server replies and file transfers."
 
 [storage.imgur_worker_main.imgur_destination_uploads_to_your]
@@ -2972,11 +2972,11 @@ text = "Imgur's sign-in window closed before you signed in, so the image wasn't 
 context = "Authentication feedback for users and agents from Imgur server replies and file transfers."
 
 [storage.imgur_worker_main.imgurs_upload_page_didnt_offer]
-text = "Imgur's upload page didn't offer its file input. Imgur may have changed it; put.gd needs an update before it can upload there."
+text = "Imgur's upload page didn't offer its file input. Imgur may have changed it. Put.gd needs an update before it can upload there."
 context = "Upload feedback for users and agents from Imgur server replies and file transfers."
 
 [storage.imgur_worker_main.imgurs_upload_page_didnt_start]
-text = "Imgur's upload page didn't start the upload the way put.gd expects. Imgur may have changed it; put.gd needs an update before it can upload there."
+text = "Imgur's upload page didn't start the upload the way put.gd expects. Imgur may have changed it. Put.gd needs an update before it can upload there."
 context = "Upload feedback for users and agents from Imgur server replies and file transfers."
 
 [storage.imgur_worker_main.imgurs_upload_page_wasnt_where]
@@ -3202,17 +3202,17 @@ params = {status = "int", why = "string"}
 context = "Upload feedback for users and agents from Custom uploader server replies and file transfers. status is the HTTP status code. why is the reason for the refusal."
 
 [storage.http_worker_main.link_secret_row]
-text = "The server accepted the upload (HTTP %{status}), but the returned link contains a saved secret (%{label}), so put.gd didn't save or copy it. The file is likely on the server, and Retry upload would fail the same way. If that value isn't a credential, turn off Secret on its row. Otherwise, change what the server includes in links."
+text = "Upload accepted (HTTP %{status}). Link not saved or copied because it contains a secret (%{label}). Retry upload resends the file. Exclude credentials from links. For a public value, turn off Secret on its row and enter it again."
 params = {status = "int", label = "string"}
 context = "Custom uploader error in History after a successful HTTP response. status is the HTTP code. label names the protected row, never its contents."
 
 [storage.http_worker_main.link_secret_body]
-text = "The server accepted the upload (HTTP %{status}), but the returned link contains a saved secret (%{label}), so put.gd didn't save or copy it. The file is likely on the server, and Retry upload would fail the same way. If that value isn't a credential, remove it from Body text. Otherwise, change what the server includes in links."
+text = "Upload accepted (HTTP %{status}). Link not saved or copied because it contains a secret (%{label}). Retry upload resends the file. Exclude credentials from links. For a public value, omit it from Body text or turn off Secret for credential-free bodies."
 params = {status = "int", label = "string"}
 context = "Custom uploader error in History after a successful HTTP response. status is the HTTP code. label names the protected body field, never its contents."
 
 [storage.http_worker_main.link_secret_other]
-text = "The server accepted the upload (HTTP %{status}), but the returned link contains a saved secret (%{label}), so put.gd didn't save or copy it. The file is likely on the server, and Retry upload would fail the same way. If that value isn't a credential, write it into the address itself and remove it from Other secret values. Otherwise, change what the server includes in links."
+text = "Upload accepted (HTTP %{status}). Link not saved or copied because it contains a secret (%{label}). Retry upload resends the file. Exclude credentials from links. For a public value, move it from Other secret values into the address."
 params = {status = "int", label = "string"}
 context = "Custom uploader error in History after a successful HTTP response. status is the HTTP code. label names the protected value under Other secret values, never its contents."
 
@@ -3311,7 +3311,7 @@ text = "it uses plain HTTP, which this destination does not allow"
 context = "User feedback and command results for Custom uploader server replies and file transfers."
 
 [storage.http_worker_main.its_host_could_not_be]
-text = "its host could not be looked up"
+text = "its host couldn't be looked up"
 context = "User feedback and command results for Custom uploader server replies and file transfers."
 
 [storage.http_worker_main.request_is_not_a_custom]
@@ -3323,12 +3323,12 @@ text = "The saved request body is missing. Enter it under Body text in Destinati
 context = "Authentication feedback for users and agents from Custom uploader server replies and file transfers."
 
 [storage.http_worker_main.compressed_reply]
-text = "The server accepted the upload (HTTP %{status}), but compressed its reply (%{coding}), which put.gd doesn't unpack. The file may already be on the server, and Retry upload will send it again. Turn off response compression for this endpoint, or return the link in a response header."
+text = "Upload accepted (HTTP %{status}). put.gd can't unpack the reply (%{coding}). Retry upload sends the file again. Turn off response compression for this endpoint or return the link in a response header."
 params = {status = "int", coding = "string"}
 context = "Upload feedback for users and agents from Custom uploader server replies and file transfers. status is the HTTP status code."
 
 [storage.http_worker_main.deletion_reply_error]
-text = "The server answered the deletion request (HTTP %{status}), but the link still serves the file, so it wasn't deleted. The server may require confirmation on its own page or may be serving a cached copy. Select Retry deletion later, or delete it on the server."
+text = "The server replied (HTTP %{status}), but the link still works. The server may need confirmation or a cache may still hold the file. Select Retry deletion later or delete the file on the server."
 params = {status = "int"}
 context = "Deletion feedback for users and agents from Custom uploader server replies and file transfers. status is the HTTP status code."
 
@@ -3366,11 +3366,11 @@ params = {status = "int"}
 context = "Upload feedback for users and agents from Custom uploader server replies and file transfers. status is the HTTP status code."
 
 [storage.http_worker_main.upload_came_back_without_a]
-text = "This upload came back without a deletion URL, so put.gd cannot delete it from the server."
+text = "This upload came back without a deletion URL, so put.gd can't delete it from the server."
 context = "Deletion feedback for users and agents from Custom uploader server replies and file transfers."
 
 [storage.http_worker_main.uploads_deletion_url_is_on]
-text = "This upload's deletion URL is on another host than its destination. put.gd does not send a stored value there, so it cannot delete this upload from the server."
+text = "The deletion URL points to another host. put.gd can't send a saved value there. Delete the file on the server."
 context = "Deletion feedback for users and agents from Custom uploader server replies and file transfers."
 
 [storage.dav_worker_main.an_unnamed_authority]
@@ -3707,7 +3707,7 @@ text = "plain HTTP is not allowed for this destination"
 context = "User feedback and command results for WebDAV and Nextcloud server replies and file transfers."
 
 [storage.dav_worker_main.plain_webdav_links_come_from]
-text = "Plain WebDAV links come from the link address; there is no share step"
+text = "Plain WebDAV links come from the link address. There is no share step"
 context = "User feedback and command results for WebDAV and Nextcloud server replies and file transfers."
 
 [storage.dav_worker_main.server_doesnt_support_nextcloud_browser]
@@ -3787,7 +3787,7 @@ text = "Unsupported WebDAV worker method"
 context = "User feedback and command results for WebDAV and Nextcloud server replies and file transfers."
 
 [storage.transport.could_not_connect_in_time]
-text = "could not connect in time"
+text = "couldn't connect in time"
 context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.no_reply_in_time]
@@ -3847,7 +3847,7 @@ text = "Method not allowed"
 context = "Shared response to users and agents from destination setup and file transfers."
 
 [storage.common.restart_sign_in]
-text = "Please restart sign-in in put.gd."
+text = "Start sign-in again in put.gd."
 context = "Recovery instruction on the browser page after an unsuccessful sign-in."
 
 [storage.common.request_timed_out]
@@ -4856,7 +4856,7 @@ text = "The connection to the server ended before it answered."
 context = "User feedback and command results for SFTP file transfers."
 
 [storage.sftp_client.the_file_changed_could_not]
-text = "The file changed or could not be read while it was uploading"
+text = "The file changed or couldn't be read while it was uploading"
 context = "Upload feedback for users and agents from SFTP file transfers."
 
 [storage.sftp_client.the_server_answered_with_sftp]
@@ -5033,7 +5033,7 @@ text = "Create folder only creates the saved Folder on server. Save your setting
 context = "Folder access feedback for users and agents from SFTP destination actions."
 
 [storage.sftp_provider.deletes_the_file_after_checking]
-text = "Deletes the file after checking that its size, modification time and owner are unchanged, and its contents for files up to 32 MB. SFTP has no atomic conditional delete, so a file replaced right after the check will still be deleted, and web caches may keep serving it."
+text = "Checks size, modification time and owner before deleting via SFTP. Also checks the contents of files up to 32 MB. A replacement made just after the check will be deleted. Web caches may still serve the file."
 context = "Deletion feedback for users and agents from SFTP destination actions."
 
 [storage.sftp_provider.deletion_keeps_no_journal]
@@ -5255,11 +5255,11 @@ text = "Can't check known_hosts files because ssh-keygen isn't installed."
 context = "User feedback and command results for SFTP SSH connection."
 
 [storage.sftp_ssh.could_not_create_the_askpass]
-text = "could not create the askpass folder"
+text = "couldn't create the askpass folder"
 context = "Folder access feedback for users and agents from SFTP SSH connection."
 
 [storage.sftp_ssh.could_not_open_the_askpass]
-text = "could not open the askpass socket"
+text = "couldn't open the askpass socket"
 context = "User feedback and command results for SFTP SSH connection."
 
 [storage.sftp_ssh.couldnt_create_a_temporary_file]
@@ -5335,7 +5335,7 @@ text = "put.gd's known_hosts holds another key for this server than the one this
 context = "User feedback and command results for SFTP SSH connection."
 
 [storage.sftp_ssh.ssh_asked_a_keys_passphrase]
-text = "ssh asked for a key's passphrase, but two of your key files share the first 100 bytes of their path, which is all ssh shows, so put.gd didn't answer. Give one key a shorter path, or add it to your SSH agent."
+text = "Two key paths share the first 100 bytes, all ssh shows. put.gd couldn't tell which passphrase to send. Shorten one path or add the key to your SSH agent."
 context = "Authentication feedback for users and agents from SFTP SSH connection."
 
 [storage.sftp_ssh.ssh_timed_out_reading_your]

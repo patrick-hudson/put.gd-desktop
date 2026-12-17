@@ -2,7 +2,7 @@
 # Every id here starts with platform. The entry format is in tools/strings/generate.py.
 
 [platform.async_fd_reader.cannot_configure_nonblocking_native_transfer]
-text = "Cannot configure nonblocking native transfer"
+text = "Can't configure nonblocking native transfer"
 context = "User feedback and command results for reading data from the desktop."
 
 [platform.async_fd_reader.invalid_native_transfer_descriptor_bound]
@@ -47,11 +47,11 @@ params = {line_number = "int", error_string = "string"}
 context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
 
 [platform.budgie_clicks.put_gd_does_not_own]
-text = "This put.gd does not own org.putgd.App.Budgie on the session bus, so labwc's mouse binds cannot reach it."
+text = "This put.gd does not own org.putgd.App.Budgie on the session bus, so labwc's mouse binds can't reach it."
 context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
 
 [platform.budgie_clicks.the_session_bus_is_unavailable]
-text = "The session bus is unavailable, so labwc's mouse binds cannot reach put.gd."
+text = "The session bus is unavailable, so labwc's mouse binds can't reach put.gd."
 context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
 
 [platform.budgie_clicks.window_recordings_on_labwc_cant]
@@ -103,7 +103,7 @@ text = "Window capture cancelled."
 context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.capture_process_controller.cannot_allocate_the_capture_image]
-text = "Cannot allocate the capture image within its limits"
+text = "Can't allocate the capture image within its limits"
 context = "User feedback and command results for starting a screen capture."
 
 [platform.capture_process_controller.capture_adapter_closed]
@@ -175,23 +175,23 @@ text = "Display layout changed during region selection"
 context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.cinnamon_region_capture.cannot_create_a_cinnamon_capture]
-text = "Cannot create a private Cinnamon capture directory"
+text = "Can't create a private Cinnamon capture directory"
 context = "User feedback and command results for Cinnamon region capture."
 
 [platform.cinnamon_region_capture.private_capture_file_failed]
-text = "Cannot create a private Cinnamon capture file"
+text = "Can't create a private Cinnamon capture file"
 context = "User feedback and command results for Cinnamon region capture."
 
 [platform.cinnamon_region_capture.cannot_decode_cinnamon_desktop_capture]
-text = "Cannot decode Cinnamon desktop capture"
+text = "Can't decode Cinnamon desktop capture"
 context = "User feedback and command results for Cinnamon region capture."
 
 [platform.cinnamon_region_capture.cannot_open_the_cinnamon_png]
-text = "Cannot open the Cinnamon PNG"
+text = "Can't open the Cinnamon PNG"
 context = "User feedback and command results for Cinnamon region capture."
 
 [platform.cinnamon_region_capture.cannot_read_cinnamon_capture_completion]
-text = "Cannot read Cinnamon capture completion"
+text = "Can't read Cinnamon capture completion"
 context = "User feedback and command results for Cinnamon region capture."
 
 [platform.failure.desktop_image_limit]
@@ -275,11 +275,11 @@ text = "Another clipboard copy is still waiting for confirmation."
 context = "User feedback and command results for the Wayland clipboard."
 
 [platform.data_control_clipboard.cannot_connect_to_the_wayland]
-text = "Cannot connect to the Wayland compositor"
+text = "Can't connect to the Wayland compositor"
 context = "User feedback and command results for the Wayland clipboard."
 
 [platform.data_control_clipboard.cannot_create_a_clipboard_transfer]
-text = "Cannot create a clipboard transfer pipe"
+text = "Can't create a clipboard transfer pipe"
 context = "User feedback and command results for the Wayland clipboard."
 
 [platform.data_control_clipboard.clipboard_adapter_closed]
@@ -315,7 +315,7 @@ text = "Clipboard changed during image format discovery"
 context = "Shared clipboard feedback for users and agents across supported desktops."
 
 [platform.data_control_clipboard.clipboard_image_could_not_be]
-text = "Clipboard image could not be decoded"
+text = "Couldn't decode the clipboard image"
 context = "User feedback and command results for the Wayland clipboard."
 
 [platform.failure.clipboard_image_limit]
@@ -403,7 +403,7 @@ text = "Desktop adapter closed"
 context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.geometry.cannot_allocate_capture_image]
-text = "Cannot allocate capture image"
+text = "Can't allocate capture image"
 context = "User feedback and command results for display layout and capture coordinates."
 
 [platform.failure.pixel_limit]
@@ -423,7 +423,7 @@ text = "Selection does not intersect an enabled monitor"
 context = "User feedback and command results for display layout and capture coordinates."
 
 [platform.failure.hotkey_restore_failed]
-text = "A saved hotkey could not be restored."
+text = "Couldn't restore a saved hotkey."
 context = "Shared hotkey feedback for users and agents across supported desktops."
 
 [platform.gnome_adapter.another_put_gd_instance_is]
@@ -461,7 +461,7 @@ text = "GNOME adapter closed"
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.gnome_cannot_copy_result_type]
-text = "GNOME cannot copy this result type"
+text = "GNOME can't copy this result type"
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.gnome_capture_a_native_gnome]
@@ -517,7 +517,7 @@ text = "Recording a region on GNOME needs the put.gd Shell extension with record
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.the_gnome_extension_cannot_report]
-text = "The GNOME extension cannot report clicks"
+text = "The GNOME extension can't report clicks"
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.the_put_gd_gnome_extension]
@@ -606,37 +606,37 @@ params = {user_dir = "string"}
 context = "User feedback and command results for installing and enabling the GNOME Shell extension."
 
 [platform.gnome_extension_setup.cannot_copy_name]
-text = "cannot copy %{name}"
+text = "can't copy %{name}"
 params = {name = "string"}
 context = "User feedback and command results for installing and enabling the GNOME Shell extension."
 
 [platform.gnome_extension_setup.cannot_create_base]
-text = "cannot create %{base}"
+text = "can't create %{base}"
 params = {base = "string"}
 context = "User feedback and command results for installing and enabling the GNOME Shell extension."
 
 [platform.gnome_extension_setup.cannot_create_staging]
-text = "cannot create %{staging}"
+text = "can't create %{staging}"
 params = {staging = "string"}
 context = "User feedback and command results for installing and enabling the GNOME Shell extension."
 
 [platform.gnome_extension_setup.cannot_remove_the_old_copy]
-text = "cannot remove the old copy at %{user_dir}"
+text = "can't remove the old copy at %{user_dir}"
 params = {user_dir = "string"}
 context = "User feedback and command results for installing and enabling the GNOME Shell extension."
 
 [platform.gnome_extension_setup.cannot_replace_user_dir]
-text = "cannot replace %{user_dir}"
+text = "can't replace %{user_dir}"
 params = {user_dir = "string"}
 context = "User feedback and command results for installing and enabling the GNOME Shell extension."
 
 [platform.gnome_extension_setup.cannot_write_copy_marker_name]
-text = "cannot write %{copy_marker_name}"
+text = "can't write %{copy_marker_name}"
 params = {copy_marker_name = "string"}
 context = "User feedback and command results for installing and enabling the GNOME Shell extension."
 
 [platform.gnome_extension_setup.cannot_write_user_dir]
-text = "cannot write %{user_dir}"
+text = "can't write %{user_dir}"
 params = {user_dir = "string"}
 context = "User feedback and command results for installing and enabling the GNOME Shell extension."
 
@@ -786,11 +786,11 @@ text = "Image exceeds the size limit."
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.hyprland_clicks.hyprland_session_cannot_run_put]
-text = "This Hyprland session cannot run put.gd's Lua binds, so recordings cannot highlight clicks."
+text = "This Hyprland session can't run put.gd's Lua binds, so recordings can't highlight clicks."
 context = "User feedback and command results for Hyprland click highlights."
 
 [platform.hyprland_clicks.hyprlands_sockets_are_not_reachable]
-text = "Hyprland's sockets are not reachable, so put.gd cannot watch clicks."
+text = "Hyprland's sockets are not reachable, so put.gd can't watch clicks."
 context = "User feedback and command results for Hyprland click highlights."
 
 [platform.hyprland_ipc.hyprland_did_not_answer_its]
@@ -826,7 +826,7 @@ text = "Another client already registered put.gd's hotkeys (putgd:*) in this Hyp
 context = "User feedback and command results for Hyprland hotkeys."
 
 [platform.hyprland_shortcuts.cannot_connect_to_the_wayland]
-text = "Cannot connect to the Wayland compositor for hotkeys."
+text = "Can't connect to the Wayland compositor for hotkeys."
 context = "User feedback and command results for Hyprland hotkeys."
 
 [platform.hyprland_shortcuts.hyprland_hotkeys_support_a_single]
@@ -842,7 +842,7 @@ text = "This key has no Hyprland key name."
 context = "User feedback and command results for Hyprland hotkeys."
 
 [platform.hyprland_shortcuts.keypad_keys_cannot_be_bound]
-text = "Keypad keys cannot be bound on Hyprland."
+text = "Keypad keys can't be bound on Hyprland."
 context = "User feedback and command results for Hyprland hotkeys."
 
 [platform.hyprland_shortcuts.put_gds_hyprland_binds_did_not]
@@ -882,23 +882,23 @@ text = "The pointer is not over a monitor"
 context = "User feedback and command results for communication with Hyprland for capture."
 
 [platform.image_copy_capture.cannot_allocate_the_capture_buffer]
-text = "Cannot allocate the capture buffer"
+text = "Can't allocate the capture buffer"
 context = "User feedback and command results for capturing frames on Wayland."
 
 [platform.image_copy_capture.cannot_connect_to_the_wayland]
-text = "Cannot connect to the Wayland compositor for image capture"
+text = "Can't connect to the Wayland compositor for image capture"
 context = "User feedback and command results for capturing frames on Wayland."
 
 [platform.image_copy_capture.cannot_map_the_capture_buffer]
-text = "Cannot map the capture buffer"
+text = "Can't map the capture buffer"
 context = "User feedback and command results for capturing frames on Wayland."
 
 [platform.image_copy_capture.cannot_read_the_capture_buffer]
-text = "Cannot read the capture buffer"
+text = "Can't read the capture buffer"
 context = "User feedback and command results for capturing frames on Wayland."
 
 [platform.image_copy_capture.cannot_turn_the_capture_upright]
-text = "Cannot turn the capture upright"
+text = "Can't turn the capture upright"
 context = "User feedback and command results for capturing frames on Wayland."
 
 [platform.failure.image_size_limit]
@@ -930,7 +930,7 @@ text = "Output capture needs wl_output version 4 for output names"
 context = "User feedback and command results for capturing frames on Wayland."
 
 [platform.image_copy_capture.the_compositor_could_not_copy]
-text = "The compositor could not copy the frame"
+text = "The compositor couldn't copy the frame"
 context = "User feedback and command results for capturing frames on Wayland."
 
 [platform.image_copy_capture.the_compositor_did_not_deliver]
@@ -1054,7 +1054,7 @@ text = "Display layout changed before capture started."
 context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.kde_source_adapter.kwin_could_not_verify_the]
-text = "KWin could not verify the captured window identity"
+text = "KWin couldn't verify the captured window identity"
 context = "User feedback and command results for Plasma screen and window capture."
 
 [platform.kde_source_adapter.kwin_did_not_identify_the]
@@ -1098,7 +1098,7 @@ text = "Unknown capture action"
 context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.kwin_capture.cannot_create_screenshot_transfer_pipe]
-text = "Cannot create screenshot transfer pipe"
+text = "Can't create screenshot transfer pipe"
 context = "User feedback and command results for Plasma screen and window capture."
 
 [platform.kwin_capture.capture_decoding_cancelled]
@@ -1150,7 +1150,7 @@ text = "Couldn't turn on KWin's Mouse Click Animation effect through KGlobalAcce
 context = "User feedback and command results for the KWin click animation during recording."
 
 [platform.kwin_click_effect.kwin_could_not_load_its]
-text = "KWin could not load its Mouse Click Animation effect."
+text = "KWin couldn't load its Mouse Click Animation effect."
 context = "User feedback and command results for the KWin click animation during recording."
 
 [platform.kwin_click_effect.kwin_didnt_respond_so_click]
@@ -1174,7 +1174,7 @@ text = "This KWin version doesn't report whether Mouse Click Animation is turned
 context = "User feedback and command results for the KWin click animation during recording."
 
 [platform.kwin_transfer.cannot_allocate_the_kwin_image]
-text = "Cannot allocate the KWin image"
+text = "Can't allocate the KWin image"
 context = "User feedback and command results for Plasma screen and window capture."
 
 [platform.kwin_transfer.kwin_image_dimensions_exceed_the]
@@ -1194,15 +1194,15 @@ text = "KWin returned invalid raw image metadata"
 context = "User feedback and command results for Plasma screen and window capture."
 
 [platform.kwin_windows.cannot_receive_kwins_answer]
-text = "Cannot receive KWin's answer"
+text = "Can't receive KWin's answer"
 context = "User feedback and command results for Plasma screen and window capture."
 
 [platform.kwin_windows.cannot_write_the_kwin_script]
-text = "Cannot write the KWin script"
+text = "Can't write the KWin script"
 context = "User feedback and command results for Plasma screen and window capture."
 
 [platform.kwin_windows.kwin_could_not_run_the]
-text = "KWin could not run the window-list script"
+text = "KWin couldn't run the window-list script"
 context = "User feedback and command results for Plasma screen and window capture."
 
 [platform.kwin_windows.kwin_did_not_list_its]
@@ -1282,7 +1282,7 @@ text = "Desktop capture"
 context = "Custom shortcut display name in Budgie Control Center."
 
 [platform.labwc_bridge_backend.gsettings_could_not_start]
-text = "gsettings could not start"
+text = "Couldn't start gsettings"
 context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
 
 [platform.labwc_bridge_backend.key_has_no_budgie_shortcut]
@@ -1415,7 +1415,7 @@ text = "The capture helper timed out"
 context = "User feedback and command results for app startup and destination tests."
 
 [platform.native_region_overlay.cannot_initialize_region_selection]
-text = "Cannot initialize region selection"
+text = "Can't initialize region selection"
 context = "User feedback and command results for the region selector."
 
 [platform.native_region_overlay.capture_region]
@@ -1477,11 +1477,11 @@ text = "The portal refused a GlobalShortcuts session."
 context = "User feedback and command results for global shortcuts through the desktop portal."
 
 [platform.region_process.the_region_helper_could_not]
-text = "The region helper could not complete selection"
+text = "The region helper couldn't complete selection"
 context = "User feedback and command results for the region selector."
 
 [platform.region_protocol.cannot_share_the_frozen_frames]
-text = "Cannot share the frozen frames with the region helper"
+text = "Can't share the frozen frames with the region helper"
 context = "User feedback and command results for the region selector."
 
 [platform.region_protocol.the_frozen_region_frames_are]
@@ -1501,11 +1501,11 @@ text = "This desktop does not support restoring hotkeys."
 context = "User feedback and command results for registering desktop hotkeys."
 
 [platform.toplevel_mapping.cannot_connect_to_the_wayland]
-text = "Cannot connect to the Wayland compositor to confirm the window"
+text = "Can't connect to the Wayland compositor to confirm the window"
 context = "User feedback and command results for matching a Wayland window to a capture source."
 
 [platform.toplevel_mapping.hyprland_could_not_map_the]
-text = "Hyprland could not map the active window's capture handle"
+text = "Hyprland couldn't map the active window's capture handle"
 context = "User feedback and command results for matching a Wayland window to a capture source."
 
 [platform.toplevel_mapping.the_active_window_is_not]
@@ -1533,7 +1533,7 @@ text = "The active window has no capturable match"
 context = "User feedback and command results for matching a Wayland window to a capture source."
 
 [platform.virtual_pointer.cannot_connect_to_the_wayland]
-text = "Cannot connect to the Wayland display"
+text = "Can't connect to the Wayland display"
 context = "User feedback and command results for automatic scrolling during capture."
 
 [platform.virtual_pointer.the_compositor_does_not_offer]
@@ -1554,7 +1554,7 @@ text = "The Wayland connection failed"
 context = "User feedback and command results for automatic scrolling during capture."
 
 [platform.virtual_pointer.zwlr_pointer_manager_v1_version]
-text = "zwlr_virtual_pointer_manager_v1 version 1 cannot map a pointer to one of several outputs"
+text = "zwlr_virtual_pointer_manager_v1 version 1 can't map a pointer to one of several outputs"
 context = "User feedback and command results for automatic scrolling during capture."
 
 [platform.wayland_capture_adapter.the_compositor_provided_no_image]
@@ -1562,7 +1562,7 @@ text = "The compositor provided no image"
 context = "User feedback and command results for Wayland display selection and capture."
 
 [platform.wayland_outputs.cannot_connect_to_the_wayland]
-text = "Cannot connect to the Wayland compositor for output discovery"
+text = "Can't connect to the Wayland compositor for output discovery"
 context = "User feedback and command results for Wayland display selection and capture."
 
 [platform.wayland_outputs.compositor_lacks_named_xdg_output]
@@ -1618,7 +1618,7 @@ text = "Waiting for fresh native and logical output completion (xdg-output v2)"
 context = "User feedback and command results for Wayland display selection and capture."
 
 [platform.x11_capture.cannot_discover_enabled_x11_outputs]
-text = "Cannot discover enabled X11 outputs"
+text = "Can't discover enabled X11 outputs"
 context = "User feedback and command results for X11 screen and window capture."
 
 [platform.x11_capture.monitor_disappeared_before_capture]
@@ -1662,11 +1662,11 @@ text = "Display layout or scale changed during capture."
 context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.x11_clipboard.cannot_establish_clipboard_server_time]
-text = "Cannot establish clipboard server time"
+text = "Can't establish clipboard server time"
 context = "User feedback and command results for the X11 clipboard."
 
 [platform.x11_clipboard.cannot_read_the_clipboard_selection]
-text = "Cannot read the clipboard selection response"
+text = "Can't read the clipboard selection response"
 context = "User feedback and command results for the X11 clipboard."
 
 [platform.x11_clipboard.clipboard_adapter_is_closing]
@@ -1794,11 +1794,11 @@ text = "Unsupported native capture action"
 context = "User feedback and command results for X11 screen and window capture."
 
 [platform.x11_shortcuts.hotkeys_cannot_be_paused_in]
-text = "Hotkeys cannot be paused in this session."
+text = "Hotkeys can't be paused in this session."
 context = "User feedback and command results for X11 global hotkeys."
 
 [platform.x11_shortcuts.hotkeys_could_not_be_restored]
-text = "Hotkeys could not be restored."
+text = "Hotkeys couldn't be restored."
 context = "User feedback and command results for X11 global hotkeys."
 
 [platform.x11_shortcuts.the_desktop_did_not_acknowledge]
@@ -1834,17 +1834,17 @@ text = "The combined monitor layout exceeds the image pixel limit."
 context = "User feedback and command results for X11 screen and window capture."
 
 [platform.budgie_clicks.config_missing]
-text = "labwc's configuration %{path} does not exist, so put.gd cannot add the mouse binds that report clicks."
+text = "labwc's configuration %{path} does not exist, so put.gd can't add the mouse binds that report clicks."
 params = {path = "path"}
 context = "Error message from src/platform/budgie/BudgieClicks.cpp: click highlights on labwc."
 
 [platform.budgie_clicks.config_read_only]
-text = "labwc's configuration %{path} cannot be written, so put.gd cannot add the mouse binds that report clicks."
+text = "labwc's configuration %{path} can't be written, so put.gd can't add the mouse binds that report clicks."
 params = {path = "path"}
 context = "Error message from src/platform/budgie/BudgieClicks.cpp: click highlights on labwc."
 
 [platform.budgie_clicks.cannot_read_config]
-text = "Cannot read labwc's configuration %{path}"
+text = "Can't read labwc's configuration %{path}"
 params = {path = "path"}
 context = "Error message from src/platform/budgie/BudgieClicks.cpp: click highlights on labwc."
 
@@ -1854,12 +1854,12 @@ params = {path = "path"}
 context = "Error message from src/platform/budgie/BudgieClicks.cpp: click highlights on labwc."
 
 [platform.budgie_clicks.cannot_write_config]
-text = "Cannot write labwc's configuration %{path}"
+text = "Can't write labwc's configuration %{path}"
 params = {path = "path"}
 context = "Error message from src/platform/budgie/BudgieClicks.cpp: click highlights on labwc."
 
 [platform.budgie_shortcuts.cannot_export]
-text = "Cannot export %{object_path} on the session bus."
+text = "Can't export %{object_path} on the session bus."
 params = {object_path = "code"}
 context = "Error message from src/platform/budgie/BudgieShortcuts.cpp: the D-Bus object labwc binds call."
 
@@ -1879,7 +1879,7 @@ params = {reason = "string", portal_reason = "string"}
 context = "Error message from src/platform/budgie/BudgieShortcuts.cpp: neither labwc nor the portal can bind; each reason is a sentence without its final period."
 
 [platform.labwc_bridge_backend.cannot_read]
-text = "Cannot read %{path}"
+text = "Can't read %{path}"
 params = {path = "path"}
 context = "Error message from src/platform/budgie/LabwcBridgeBackend.cpp: reading labwc's rc.xml."
 
@@ -1903,12 +1903,12 @@ params = {path = "path"}
 context = "Status returned to users and agents when setting up hotkeys on Budgie with labwc."
 
 [platform.gnome_extension_setup.extension_list_unchanged]
-text = "put.gd could not change GNOME's extension list (%{reason})."
+text = "put.gd couldn't change GNOME's extension list (%{reason})."
 params = {reason = "string"}
 context = "Error message from src/platform/gnome/GnomeExtensionSetup.cpp: reason is a lower-case clause (gsettings is not installed, gsettings exited with 1) or gsettings' own error output."
 
 [platform.gnome_extension_setup.install_failed]
-text = "put.gd could not install its GNOME extension: %{reason}."
+text = "put.gd couldn't install its GNOME extension: %{reason}."
 params = {reason = "string"}
 context = "Error message from src/platform/gnome/GnomeExtensionSetup.cpp: reason is a lower-case clause such as cannot create <path>."
 
@@ -1918,16 +1918,16 @@ params = {reply = "code"}
 context = "Lower-case clause from src/platform/gnome/GnomeExtensionSetup.cpp, shown inside extension_list_unchanged; reply is gsettings' output."
 
 [platform.gnome_extension_setup.extension_failed]
-text = "GNOME Shell could not start the put.gd extension."
+text = "GNOME Shell couldn't start the put.gd extension."
 context = "Error message from src/platform/gnome/GnomeExtensionSetup.cpp: the Shell reports no error text."
 
 [platform.gnome_extension_setup.extension_failed_with]
-text = "GNOME Shell could not start the put.gd extension: %{error}"
+text = "GNOME Shell couldn't start the put.gd extension: %{error}"
 params = {error = "string"}
 context = "Error message from src/platform/gnome/GnomeExtensionSetup.cpp: error is GNOME Shell's own message."
 
 [platform.hyprland_clicks.lua_bind_refused]
-text = "Hyprland did not run put.gd's Lua bind, so recordings cannot highlight clicks here: %{reply}"
+text = "Hyprland did not run put.gd's Lua bind, so recordings can't highlight clicks here: %{reply}"
 params = {reply = "code"}
 context = "Error message from src/platform/hyprland/HyprlandClicks.cpp: reply is Hyprland's own answer."
 
@@ -1942,7 +1942,7 @@ params = {error = "string"}
 context = "Error message from src/platform/hyprland/HyprlandIpc.cpp: error is the system's error text (strerror)."
 
 [platform.hyprland_ipc.cannot_connect]
-text = "Cannot connect to Hyprland's IPC socket: %{error}"
+text = "Can't connect to Hyprland's IPC socket: %{error}"
 params = {error = "string"}
 context = "Error message from src/platform/hyprland/HyprlandIpc.cpp: error is the system's error text (strerror)."
 

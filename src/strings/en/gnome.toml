@@ -8,27 +8,27 @@ used_by = ["gnome"]
 context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
 
 [gnome.bridge.cannot_acquire_selection_grab]
-text = "GNOME cannot acquire the selection input grab"
+text = "GNOME can't acquire the selection input grab"
 used_by = ["gnome"]
 context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
 
 [gnome.bridge.cannot_allocate_window_framebuffer]
-text = "GNOME could not allocate the window framebuffer"
+text = "GNOME couldn't allocate the window framebuffer"
 used_by = ["gnome"]
 context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
 
 [gnome.bridge.cannot_allocate_window_texture]
-text = "GNOME could not allocate the window texture"
+text = "GNOME couldn't allocate the window texture"
 used_by = ["gnome"]
 context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
 
 [gnome.bridge.cannot_freeze_desktop]
-text = "GNOME could not freeze the desktop"
+text = "GNOME couldn't freeze the desktop"
 used_by = ["gnome"]
 context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
 
 [gnome.bridge.cannot_freeze_hotkey_source]
-text = "GNOME could not freeze the hotkey source"
+text = "GNOME couldn't freeze the hotkey source"
 used_by = ["gnome"]
 context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
 
@@ -283,7 +283,7 @@ used_by = ["gnome"]
 context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
 
 [gnome.bridge.native_request_failed]
-text = "GNOME native request failed; inspect helper setup"
+text = "GNOME native request failed. Inspect helper setup"
 used_by = ["gnome"]
 context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
 

@@ -640,7 +640,7 @@ text = "Cancellation requested"
 context = "Short label in the History list and item details."
 
 [history.model.cancelling_file]
-text = "Cancelling this file; the other files go on"
+text = "Cancelling this file. Other uploads continue"
 context = "Text shown to users in the History list and item details."
 
 [history.model.capture_failed]
@@ -1910,7 +1910,7 @@ text = "Text recognition was cancelled."
 context = "Text shown to users in Copy text in History."
 
 [history.window.that_file_not_on_page]
-text = "That file is not on the History page shown; search or page to it first."
+text = "That file isn't on this History page. Search for it or change pages first."
 context = "Command feedback for users and agents in saving a copy from History."
 
 [history.window.that_upload_had_already_finished]
@@ -2776,8 +2776,8 @@ params = {count = "int"}
 context = "How the deletion works at this destination, for several targets."
 
 [history.deletion.effect_sftp]
-one = "Deletes the selected file via SFTP after checking that it is unchanged. Checks size, modification time and owner, plus file contents for files up to 32 MB. SFTP has no atomic conditional delete, so a file replaced right after the check is still deleted."
-other = "Deletes the selected files via SFTP after checking that each is unchanged. Checks size, modification time and owner, plus file contents for files up to 32 MB. SFTP has no atomic conditional delete, so a file replaced right after the check is still deleted."
+one = "Deletes the selected file via SFTP after checking size, modification time and owner. Also checks the contents of files up to 32 MB. A replacement made just after the check will be deleted."
+other = "Deletes the selected files via SFTP after checking size, modification time and owner. Also checks the contents of files up to 32 MB. A replacement made just after the check will be deleted."
 count = "count"
 params = {count = "int"}
 context = "How the deletion works at this destination, for several targets."
@@ -2797,8 +2797,8 @@ params = {count = "int"}
 context = "How the deletion works at this destination, for several targets."
 
 [history.deletion.effect_google_drive]
-one = "Permanently deletes the selected file from Google Drive (bypassing trash) after checking that its identity, version and checksum still match. Google Drive has no atomic conditional delete, so a file replaced right after the check is still deleted. Share links stop working."
-other = "Permanently deletes the selected files from Google Drive (bypassing trash) after checking that their identity, version and checksum still match. Google Drive has no atomic conditional delete, so a file replaced right after the check is still deleted. Share links stop working."
+one = "Permanently deletes the selected file from Google Drive without using Trash. Checks identity, version and checksum first. A replacement made just after the check will be deleted. Share links stop working."
+other = "Permanently deletes the selected files from Google Drive without using Trash. Checks identity, version and checksum first. A replacement made just after the check will be deleted. Share links stop working."
 count = "count"
 params = {count = "int"}
 context = "How the deletion works at this destination, for several targets."
@@ -3345,7 +3345,7 @@ text = "None of the selected items can go in an album."
 context = "Text shown to users in album sharing from History."
 
 [history.window.none_of_those_items_is]
-text = "None of those items is on the History page shown; search or page to them first."
+text = "None of those items is on this History page. Search for them or change pages first."
 context = "Command feedback for users and agents in History commands."
 
 [history.window.nothing_to_add]
@@ -3459,7 +3459,7 @@ text = "Start an album with this item"
 context = "Text shown to users in album sharing from History."
 
 [history.window.that_album_not_on_page]
-text = "That album is not on the History page shown; search or page to it first."
+text = "That album isn't on this History page. Search for it or change pages first."
 context = "Command feedback for users and agents in History commands."
 
 [history.window.that_item_isnt_an_album]
@@ -3467,7 +3467,7 @@ text = "That item isn't an album."
 context = "Command feedback for users and agents in History commands."
 
 [history.window.that_upload_not_on_page]
-text = "That upload is not on the History page shown; search or page to it first."
+text = "That upload isn't on this History page. Search for it or change pages first."
 context = "Command feedback for users and agents in diagnostics from History."
 
 [history.window.the_pressed_row_must_be]

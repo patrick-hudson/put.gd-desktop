@@ -6,59 +6,59 @@ text = "A built-in FFmpeg encoder is missing"
 context = "User feedback and command results for recording audio and video synchronization checks."
 
 [record.av_sync.cannot_allocate_a_frame]
-text = "Cannot allocate a frame"
+text = "Can't allocate a frame"
 context = "User feedback and command results for recording audio and video synchronization checks."
 
 [record.failure.audio_allocation]
-text = "Cannot allocate audio"
+text = "Can't allocate audio"
 context = "Feedback for users and agents in recording, review and export."
 
 [record.av_sync.cannot_allocate_the_encoder]
-text = "Cannot allocate the encoder"
+text = "Can't allocate the encoder"
 context = "User feedback and command results for recording audio and video synchronization checks."
 
 [record.av_sync.cannot_configure_the_decoder]
-text = "Cannot configure the decoder"
+text = "Can't configure the decoder"
 context = "User feedback and command results for recording audio and video synchronization checks."
 
 [record.av_sync.cannot_convert_the_audio]
-text = "Cannot convert the audio"
+text = "Can't convert the audio"
 context = "User feedback and command results for recording audio and video synchronization checks."
 
 [record.av_sync.cannot_create_the_marker_file]
-text = "Cannot create the marker file"
+text = "Can't create the marker file"
 context = "User feedback and command results for recording audio and video synchronization checks."
 
 [record.av_sync.cannot_finish_the_marker_file]
-text = "Cannot finish the marker file"
+text = "Can't finish the marker file"
 context = "User feedback and command results for recording audio and video synchronization checks."
 
 [record.av_sync.cannot_open_the_clip]
-text = "Cannot open the clip"
+text = "Can't open the clip"
 context = "User feedback and command results for recording audio and video synchronization checks."
 
 [record.av_sync.cannot_open_the_decoder]
-text = "Cannot open the decoder"
+text = "Can't open the decoder"
 context = "User feedback and command results for recording audio and video synchronization checks."
 
 [record.av_sync.cannot_open_the_encoder]
-text = "Cannot open the encoder"
+text = "Can't open the encoder"
 context = "User feedback and command results for recording audio and video synchronization checks."
 
 [record.av_sync.cannot_read_the_clips_streams]
-text = "Cannot read the clip's streams"
+text = "Can't read the clip's streams"
 context = "User feedback and command results for recording audio and video synchronization checks."
 
 [record.av_sync.cannot_write_a_marker_packet]
-text = "Cannot write a marker packet"
+text = "Can't write a marker packet"
 context = "User feedback and command results for recording audio and video synchronization checks."
 
 [record.av_sync.cannot_write_the_marker_file]
-text = "Cannot write the marker file"
+text = "Can't write the marker file"
 context = "User feedback and command results for recording audio and video synchronization checks."
 
 [record.av_sync.cannot_write_the_marker_header]
-text = "Cannot write the marker header"
+text = "Can't write the marker header"
 context = "User feedback and command results for recording audio and video synchronization checks."
 
 [record.av_sync.fewer_than_two_flashes_in]
@@ -94,7 +94,7 @@ text = "The clip does not decode"
 context = "User feedback and command results for recording audio and video synchronization checks."
 
 [record.av_sync.the_clip_has_no_audio]
-text = "The clip has no audio stream; record with system audio"
+text = "The clip has no audio stream. Record with system audio"
 context = "User feedback and command results for recording audio and video synchronization checks."
 
 [record.av_sync.the_clip_has_no_video]
@@ -139,131 +139,131 @@ text = "Export cancelled"
 context = "Feedback for users and agents in recording, review and export."
 
 [record.clip_exporter.cannot_allocate_a_filter_graph]
-text = "Cannot allocate a filter graph"
+text = "Can't allocate a filter graph"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_allocate_a_frame_the]
-text = "Cannot allocate a frame for the GIF palette"
+text = "Can't allocate a frame for the GIF palette"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_allocate_the_audio_queue]
-text = "Cannot allocate the audio queue"
+text = "Can't allocate the audio queue"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_allocate_the_frame]
-text = "Cannot allocate the frame"
+text = "Can't allocate the frame"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_build_the_gif_palette]
-text = "Cannot build the GIF palette graph"
+text = "Can't build the GIF palette graph"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.palette_build_failed]
-text = "Cannot build the GIF palette"
+text = "Can't build the GIF palette"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_configure_the_audio_filter]
-text = "Cannot configure the audio filter graph"
+text = "Can't configure the audio filter graph"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_configure_the_video_filter]
-text = "Cannot configure the video filter graph"
+text = "Can't configure the video filter graph"
 context = "User feedback and command results for saving an edited recording."
 
 [record.failure.frame_conversion]
-text = "Cannot convert the frame"
+text = "Can't convert the frame"
 context = "Feedback for users and agents in recording, review and export."
 
 [record.clip_exporter.cannot_create_the_audio_sink]
-text = "Cannot create the audio sink"
+text = "Can't create the audio sink"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_create_the_audio_source]
-text = "Cannot create the audio source"
+text = "Can't create the audio source"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_create_the_audio_stream]
-text = "Cannot create the audio stream"
+text = "Can't create the audio stream"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_create_the_output_container]
-text = "Cannot create the output container"
+text = "Can't create the output container"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_create_the_palette_source]
-text = "Cannot create the palette source"
+text = "Can't create the palette source"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_create_the_video_sink]
-text = "Cannot create the video sink"
+text = "Can't create the video sink"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_create_the_video_source]
-text = "Cannot create the video source"
+text = "Can't create the video source"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_create_the_video_stream]
-text = "Cannot create the video stream"
+text = "Can't create the video stream"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_cut_the_clip_audio]
-text = "Cannot cut the clip audio"
+text = "Can't cut the clip audio"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_decode_the_clip_audio]
-text = "Cannot decode the clip audio"
+text = "Can't decode the clip audio"
 context = "User feedback and command results for saving an edited recording."
 
 [record.failure.clip_decode]
-text = "Cannot decode the working clip"
+text = "Can't decode the working clip"
 context = "Feedback for users and agents in recording, review and export."
 
 [record.clip_exporter.cannot_finish_the_output_file]
-text = "Cannot finish the output file"
+text = "Can't finish the output file"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_keep_a_decoded_frame]
-text = "Cannot keep a decoded frame"
+text = "Can't keep a decoded frame"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_keep_a_frame_the]
-text = "Cannot keep a frame for the GIF palette"
+text = "Can't keep a frame for the GIF palette"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_load_the_gif_palette]
-text = "Cannot load the GIF palette"
+text = "Can't load the GIF palette"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_open_the_audio_encoder]
-text = "Cannot open the audio encoder"
+text = "Can't open the audio encoder"
 context = "User feedback and command results for saving an edited recording."
 
 [record.failure.clip_open]
-text = "Cannot open the working clip"
+text = "Can't open the working clip"
 context = "Feedback for users and agents in recording, review and export."
 
 [record.clip_exporter.cannot_queue_the_clip_audio]
-text = "Cannot queue the clip audio"
+text = "Can't queue the clip audio"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_read_the_audio_queue]
-text = "Cannot read the audio queue"
+text = "Can't read the audio queue"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_read_the_working_clip]
-text = "Cannot read the working clip"
+text = "Can't read the working clip"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_reopen_the_working_clip]
-text = "Cannot reopen the working clip"
+text = "Can't reopen the working clip"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_write_the_output_file]
-text = "Cannot write the output file"
+text = "Can't write the output file"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.cannot_write_the_output_header]
-text = "Cannot write the output header"
+text = "Can't write the output header"
 context = "User feedback and command results for saving an edited recording."
 
 [record.clip_exporter.couldnt_send_a_video_frame]
@@ -403,7 +403,7 @@ text = "refused to start"
 context = "User feedback and command results for checking available recording formats."
 
 [record.encoder_check.the_appimage_tries_your_graphics]
-text = "The AppImage tries your graphics driver's encoder (VA-API or NVIDIA NVENC) and then its own x264, and neither started here. Use the put.gd DEB or RPM package, and please report this."
+text = "Neither your graphics driver's encoder (VA-API or NVIDIA NVENC) nor the AppImage's x264 encoder started. Use the put.gd DEB or RPM package and report the problem."
 context = "User feedback and command results for checking available recording formats."
 
 [record.filmstrip_timeline.at_duration_clip]
@@ -548,11 +548,11 @@ text = "The frame tap is already running"
 context = "User feedback and command results for reading frames from a recording."
 
 [record.frame_tap.the_source_could_not_be]
-text = "the source could not be started again at a lower rate"
+text = "the source couldn't be started again at a lower rate"
 context = "User feedback and command results for reading frames from a recording."
 
 [record.frame_tap.the_stream_could_not_be]
-text = "the stream could not be linked again"
+text = "the stream couldn't be linked again"
 context = "User feedback and command results for reading frames from a recording."
 
 [record.frame_tap.the_stream_ended]
@@ -560,11 +560,11 @@ text = "the stream ended"
 context = "User feedback and command results for reading frames from a recording."
 
 [record.image_copy_source.cannot_allocate_capture_buffers]
-text = "Cannot allocate capture buffers"
+text = "Can't allocate capture buffers"
 context = "User feedback and command results for capturing frames on Wayland."
 
 [record.image_copy_source.cannot_connect_to_the_wayland]
-text = "Cannot connect to the Wayland compositor"
+text = "Can't connect to the Wayland compositor"
 context = "User feedback and command results for capturing frames on Wayland."
 
 [record.image_copy_source.no_monitor_has_name]
@@ -612,7 +612,7 @@ text = "The recorded window or output closed. The recording up to that point was
 context = "User feedback and command results for capturing frames on Wayland."
 
 [record.image_copy_source.the_recording_source_could_not]
-text = "The recording source could not be created"
+text = "The recording source couldn't be created"
 context = "User feedback and command results for capturing frames on Wayland."
 
 [record.image_copy_source.the_wayland_connection_failed]
@@ -632,7 +632,7 @@ text = "Window recording needs ext-foreign-toplevel-list-v1"
 context = "User feedback and command results for capturing frames on Wayland."
 
 [record.kde_fake_input.cannot_connect_to_the_wayland]
-text = "Cannot connect to the Wayland display"
+text = "Can't connect to the Wayland display"
 context = "User feedback and command results for screen recording on KDE Plasma."
 
 [record.kde_fake_input.kwin_does_not_offer_org]
@@ -686,7 +686,7 @@ text = "Recording the whole desktop only covers one monitor here. Record a monit
 context = "Feedback for users and agents in recording, review and export."
 
 [record.media_probe.screen_recording_needs_an_h]
-text = "Screen recording needs an H.264 decoder, and FFmpeg cannot open one here."
+text = "Screen recording needs an H.264 decoder, and FFmpeg can't open one here."
 context = "User feedback and command results for checking available recording formats."
 
 [record.media_probe.encoder_missing]
@@ -724,7 +724,7 @@ text = "The microphone chosen in Settings → Capture isn't connected."
 context = "User feedback and command results for microphone selection for recording."
 
 [record.microphones.the_microphone_could_not_be]
-text = "the microphone could not be opened"
+text = "the microphone couldn't be opened"
 context = "User feedback and command results for microphone selection for recording."
 
 [record.microphones.the_sound_server_did_not]
@@ -1006,11 +1006,11 @@ text = "Not a supported video file"
 context = "User feedback and command results for generating a recording preview."
 
 [record.poster.cannot_decode_the_video]
-text = "Cannot decode the video"
+text = "Can't decode the video"
 context = "User feedback and command results for generating a recording preview."
 
 [record.poster.cannot_read_the_video]
-text = "Cannot read the video"
+text = "Can't read the video"
 context = "User feedback and command results for generating a recording preview."
 
 [record.poster.no_decoder_video]
@@ -1054,7 +1054,7 @@ text = "Audio sources can only be changed before you select Record."
 context = "User feedback and command results for recording a screen or window."
 
 [record.record_session.cannot_encode_the_preview]
-text = "Cannot encode the preview"
+text = "Can't encode the preview"
 context = "User feedback and command results for recording a screen or window."
 
 [record.record_session.couldnt_finish_saving_the_recording]
@@ -1162,11 +1162,11 @@ text = "select takes a rectangle of at least 4 x 4 pixels"
 context = "User feedback and command results for recording a screen or window."
 
 [record.record_session.system_audio_cannot_be_recorded]
-text = "System audio cannot be recorded here"
+text = "System audio can't be recorded here"
 context = "User feedback and command results for recording a screen or window."
 
 [record.record_session.the_compositor_has_reported_no]
-text = "The compositor has reported no pointer position for this recording (labwc reports it only for an output with a hardware cursor), so clicks cannot be highlighted"
+text = "The compositor has reported no pointer position for this recording (labwc reports it only for an output with a hardware cursor), so clicks can't be highlighted"
 context = "User feedback and command results for recording a screen or window."
 
 [record.record_session.the_portal_does_not_offer]
@@ -1267,7 +1267,7 @@ text = "The disk filled up before the recording could finish saving. No reviewab
 context = "User feedback and command results for recording a screen or window."
 
 [record.recording_pipeline.the_microphone_could_not_be]
-text = "The microphone could not be opened"
+text = "Couldn't open the microphone"
 context = "User feedback and command results for recording a screen or window."
 
 [record.recording_pipeline.the_microphone_disconnected_the_rest]
@@ -1742,7 +1742,7 @@ text = "Microphone"
 context = "Short label in the recording review window."
 
 [record.review_window.name_selected_width_height_at]
-text = "%{name} selected: %{width} × %{height} at %{x}, %{y}. Arrows move, Shift+arrows resize, Ctrl+arrows 10 px; Delete removes, Escape deselects."
+text = "%{name} selected: %{width} × %{height} at %{x}, %{y}. Arrows move, Shift+arrows resize, Ctrl+arrows 10 px. Delete removes, Escape deselects."
 params = {name = "string", width = "int", height = "int", x = "int", y = "int"}
 context = "Keyboard guidance in the recording review window. width is the width in pixels. height is the height in pixels."
 
@@ -2032,7 +2032,7 @@ text = "skim takes a recording time in microseconds"
 context = "Input validation or command response in recording review controls and commands."
 
 [record.review_window.skimming_is_off_s_turn]
-text = "Skimming is off (S); turn it on with setSkimming first"
+text = "Skimming is off (S). Turn it on with setSkimming first"
 context = "Text shown to users in recording review controls and commands."
 
 [record.review_window.snap]
@@ -2040,7 +2040,7 @@ text = "Snap"
 context = "Short label in the recording review window."
 
 [record.review_window.snap_edges_to_the_playhead]
-text = "Snap edges to the playhead, trim ends, cuts, covers and the selection (N); hold Ctrl while dragging to place freely"
+text = "Snap to the playhead, trim ends, cuts, covers and selection (N). Hold Ctrl to drag freely."
 context = "Keyboard guidance in the recording review window."
 
 [record.review_window.speed_choices]
@@ -2088,7 +2088,7 @@ text = "The cover's time fields are not shown"
 context = "Text shown to users in recording review controls and commands."
 
 [record.review_window.the_discard_confirmation_is_open]
-text = "The discard confirmation is open; answer it first (keepReviewing or confirmDiscard)"
+text = "The discard confirmation is open. Answer it first (keepReviewing or confirmDiscard)"
 context = "Text shown to users in recording review controls and commands."
 
 [record.review_window.the_frame_at_the_playhead]
@@ -2100,7 +2100,7 @@ text = "The mask rect must lie inside the canvas"
 context = "Text shown to users in recording review controls and commands."
 
 [record.review_window.the_picture_is_at_fit]
-text = "The picture is at Fit; set viewerZoom actual before panning"
+text = "The picture is at Fit. Set viewerZoom actual before panning"
 context = "Text shown to users in recording review controls and commands."
 
 [record.review_window.the_review_controls_are_disabled]
@@ -2112,7 +2112,7 @@ text = "The review window is closed"
 context = "Text shown to users in recording review controls and commands."
 
 [record.review_window.the_save_copy_dialog_is]
-text = "The Save copy dialog is open; close it first (closeFileDialog)"
+text = "The Save copy dialog is open. Close it first (closeFileDialog)"
 context = "Text shown to users in recording review controls and commands."
 
 [record.review_window.the_timeline_is_at_fit]
@@ -2120,7 +2120,7 @@ text = "The timeline is at Fit: the whole recording is in view"
 context = "Text shown to users in recording review controls and commands."
 
 [record.review_window.the_timeline_is_being_dragged]
-text = "The timeline is being dragged; zoom is ignored until the drag ends"
+text = "Finish dragging the timeline before zooming"
 context = "Text shown to users in recording review controls and commands."
 
 [record.review_window.the_timeline_skims_only_paused]
@@ -2462,7 +2462,7 @@ text = "Region selection cancelled."
 context = "User feedback and command results for stitching a scrolling capture."
 
 [record.scroll_capture.scroll_stopped_where_the_page]
-text = "auto-scroll stopped where the page showed nothing: a blank stretch taller than the region looks like the end of the page; if the page goes on, scroll past it yourself"
+text = "auto-scroll stopped at a blank area taller than the region. If the page continues, scroll past the blank area yourself"
 context = "User feedback and command results for stitching a scrolling capture."
 
 [record.scroll_capture.scrolling_capture_cancelled]
@@ -2478,7 +2478,7 @@ text = "select takes rect: [x, y, width, height]"
 context = "User feedback and command results for stitching a scrolling capture."
 
 [record.scroll_capture.the_capture_could_not_be]
-text = "The capture could not be written to its staging file"
+text = "The capture couldn't be written to its staging file"
 context = "User feedback and command results for stitching a scrolling capture."
 
 [record.scroll_capture.the_capture_is_already_stopping]
@@ -2486,7 +2486,7 @@ text = "The capture is already stopping"
 context = "User feedback and command results for stitching a scrolling capture."
 
 [record.scroll_capture.the_capture_was_finished_put]
-text = "the capture was finished while put.gd could not find its place on the page; the image ends where it last could"
+text = "the capture ended while put.gd had lost its place. The image ends at the last matching frame"
 context = "User feedback and command results for stitching a scrolling capture."
 
 [record.scroll_capture.the_capture_was_stopped_before]
@@ -2494,7 +2494,7 @@ text = "The capture was stopped before anything was captured"
 context = "User feedback and command results for stitching a scrolling capture."
 
 [record.scroll_capture.the_captures_staging_file_could_not]
-text = "The capture's staging file could not be read"
+text = "The capture's staging file couldn't be read"
 context = "User feedback and command results for stitching a scrolling capture."
 
 [record.scroll_capture.the_desktop_refused_the_scroll]
@@ -2587,7 +2587,7 @@ text = "The PipeWire session and GStreamer's pipewiresrc are needed"
 context = "User feedback and command results for automatic scrolling during capture."
 
 [record.scroll_injectors.zwlr_pointer_manager_v1_version]
-text = "zwlr_virtual_pointer_manager_v1 version 1 cannot map a pointer to one of several outputs"
+text = "zwlr_virtual_pointer_manager_v1 version 1 can't map a pointer to one of several outputs"
 context = "User feedback and command results for automatic scrolling during capture."
 
 [record.scroll_session.a_modifier_key_stayed_down]
@@ -2615,7 +2615,7 @@ text = "the frame source gave no fresh frame after the last steps up, so the top
 context = "User feedback and command results for stitching a scrolling capture."
 
 [record.scroll_session.the_page_never_came_to]
-text = "the page never came to rest on the way to the top, so its top cannot be told"
+text = "the page kept moving. put.gd couldn't tell where it started"
 context = "User feedback and command results for stitching a scrolling capture."
 
 [record.scroll_session.the_page_was_still_scrolling]
@@ -2656,7 +2656,7 @@ text = "the X server refused raw key events"
 context = "User feedback and command results for cancelling a capture with Escape on X11."
 
 [record.failure.x_display]
-text = "Cannot connect to the X11 display"
+text = "Can't connect to the X11 display"
 context = "Feedback for users and agents in recording, review and export."
 
 [record.x11_scroll_injector.the_x11_display_has_no]
@@ -2708,26 +2708,26 @@ text = "the X server has no XInput extension"
 context = "User feedback and command results for recording mouse clicks."
 
 [record.filmstrip.cannot_open_the_working_clip_reason]
-text = "Cannot open the working clip: %{reason}"
+text = "Can't open the working clip: %{reason}"
 params = {reason = "string"}
 context = "Review filmstrip error when FFmpeg can't open the working clip. reason is FFmpeg's own error text."
 
 [record.filmstrip.cannot_read_the_working_clip_reason]
-text = "Cannot read the working clip: %{reason}"
+text = "Can't read the working clip: %{reason}"
 params = {reason = "string"}
 context = "Review filmstrip error when FFmpeg can't read the working clip's streams. reason is FFmpeg's own error text."
 
 [record.frame_tap.the_frame_source_could_not_be_built]
-text = "The frame source could not be built: %{reason}"
+text = "The frame source couldn't be built: %{reason}"
 params = {reason = "string"}
 context = "Scrolling capture error when its GStreamer frame source can't be built. reason is GStreamer's error text."
 
 [record.frame_tap.the_frame_source_could_not_be_started]
-text = "The frame source could not be started"
+text = "The frame source couldn't be started"
 context = "Scrolling capture error when its frame source can't start and nothing says why."
 
 [record.frame_tap.the_frame_source_could_not_be_started_reason]
-text = "The frame source could not be started: %{reason}"
+text = "The frame source couldn't be started: %{reason}"
 params = {reason = "string"}
 context = "Scrolling capture error when its frame source can't start. reason is a lower-case clause saying why."
 
@@ -2772,7 +2772,7 @@ params = {reason = "string"}
 context = "Recording error on GNOME. reason is the D-Bus error text."
 
 [record.mutter_screen_cast.mutter_could_not_start_the_screen_cast]
-text = "Mutter could not start the screen cast: %{reason}"
+text = "Mutter couldn't start the screen cast: %{reason}"
 params = {reason = "string"}
 context = "Recording error on GNOME. reason is the D-Bus error text."
 
@@ -2792,7 +2792,7 @@ params = {encoder = "code"}
 context = "Export error when no VA-API device takes the FFmpeg encoder. encoder is an FFmpeg encoder name."
 
 [record.clip_exporter.cannot_open_the_video_encoder_name]
-text = "Cannot open the video encoder %{encoder}"
+text = "Can't open the video encoder %{encoder}"
 params = {encoder = "code"}
 context = "Export error when FFmpeg can't open the video encoder. encoder is an FFmpeg encoder name."
 

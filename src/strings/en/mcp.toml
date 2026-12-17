@@ -10,12 +10,12 @@ used_by = ["mcp"]
 context = "MCP helper failure (invalid_response) when putgd-cli's reply isn't the versioned JSON response."
 
 [mcp.cli.timeout]
-text = "CLI deadline expired; a sent resident action may still run"
+text = "putgd-cli timed out. An action already sent to put.gd may still run."
 used_by = ["mcp"]
 context = "MCP helper failure (cli_timeout) when putgd-cli didn't answer in time; the resident may still act on what was sent."
 
 [mcp.cli.unavailable]
-text = "Cannot launch the configured production CLI"
+text = "Can't launch the configured production CLI"
 used_by = ["mcp"]
 context = "MCP helper failure text when putgd-cli can't be started."
 

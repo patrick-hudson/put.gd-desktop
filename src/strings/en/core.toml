@@ -61,19 +61,19 @@ params = {max_batch_bytes = "string"}
 context = "User feedback and command results for local copies of files in History."
 
 [core.artifact_store.cannot_encode_image]
-text = "Cannot encode image"
+text = "Can't encode image"
 context = "User feedback and command results for local copies of files in History."
 
 [core.artifact_store.cannot_read_source_file]
-text = "Cannot read source file"
+text = "Can't read source file"
 context = "User feedback and command results for local copies of files in History."
 
 [core.artifact_store.cannot_read_the_folder_archive]
-text = "Cannot read the folder archive"
+text = "Can't read the folder archive"
 context = "User feedback and command results for local copies of files in History."
 
 [core.artifact_store.cannot_store_the_video_preview]
-text = "Cannot store the video preview"
+text = "Can't store the video preview"
 context = "User feedback and command results for local copies of files in History."
 
 [core.artifact_store.couldnt_create_put_gds_queue]
@@ -400,7 +400,7 @@ text = "Couldn't access the system keychain. Unlock it, or use credentials for t
 context = "User feedback and command results for credentials in the system keychain."
 
 [core.credential_store.couldnt_find_the_saved_credentials]
-text = "Couldn't find the saved credentials in the system keychain. Unlock it; if they're still missing, enter them again in Destinations, or use credentials for this session."
+text = "Couldn't find saved credentials. Unlock the system keychain. If they're still missing, enter them again in Destinations or use credentials for this session."
 context = "User feedback and command results for credentials in the system keychain."
 
 [core.credential_store.credentials_changed_before_the_refreshed]
@@ -484,7 +484,7 @@ text = "The edit was already submitted or discarded"
 context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_edited_image_could_not]
-text = "The edited image could not be prepared"
+text = "Couldn't prepare the edited image"
 context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_edited_image_the_clipboard]
@@ -512,7 +512,7 @@ text = "The editor window is still opening"
 context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_editors_report_could_not]
-text = "The editor's report could not be read."
+text = "Couldn't read the editor's report."
 context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_editors_staging_is_not]
@@ -520,7 +520,7 @@ text = "The editor's private staging is not available"
 context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_image_could_not_be]
-text = "The image could not be opened for editing"
+text = "Couldn't open the image for editing"
 context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_image_editor_closed_with]
@@ -528,7 +528,7 @@ text = "The image editor closed with an error after handing off the image. The u
 context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_image_editor_could_not]
-text = "The image editor could not start"
+text = "Couldn't start the image editor"
 context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_image_editor_did_not]
@@ -620,26 +620,26 @@ text = "Cancelled"
 context = "User feedback and command results for creating a ZIP archive for a folder upload."
 
 [core.folder_zip.cannot_create_the_archive_folder]
-text = "Cannot create the archive for %{folder_name}"
+text = "Can't create the archive for %{folder_name}"
 params = {folder_name = "string"}
 context = "User feedback and command results for creating a ZIP archive for a folder upload."
 
 [core.folder_zip.cannot_read_name_code]
-text = "Cannot read %{name}: %{code}"
+text = "Can't read %{name}: %{code}"
 params = {name = "string", code = "string"}
 context = "User feedback and command results for creating a ZIP archive for a folder upload."
 
 [core.folder_zip.cannot_start_compression]
-text = "Cannot start compression"
+text = "Can't start compression"
 context = "User feedback and command results for creating a ZIP archive for a folder upload."
 
 [core.folder_zip.cannot_write_the_archive_folder]
-text = "Cannot write the archive for %{folder_name}"
+text = "Can't write the archive for %{folder_name}"
 params = {folder_name = "string"}
 context = "User feedback and command results for creating a ZIP archive for a folder upload."
 
 [core.folder_zip.cannot_zip_folder]
-text = "Cannot zip %{folder}"
+text = "Can't zip %{folder}"
 params = {folder = "string"}
 context = "User feedback and command results for creating a ZIP archive for a folder upload."
 
@@ -766,7 +766,7 @@ text = "The destination answered with a plain http link, so put.gd kept the save
 context = "User feedback and command results for the History database."
 
 [core.history_store.the_destinations_saved_link_uses]
-text = "The destination's saved link uses plain http, so put.gd forgot this encrypted link's key: on plain http anyone on the network path could replace the page. What was uploaded can't be opened; Delete removes it."
+text = "Anyone on the network could replace the page over HTTP. put.gd forgot the key for this insecure link. The upload can't be opened. Select Delete to remove it."
 context = "User feedback and command results for the History database."
 
 [core.history_store.the_refreshed_link_didnt_match]
@@ -786,7 +786,7 @@ text = "Couldn't process this image."
 context = "User feedback and command results for image preparation for copying and uploading."
 
 [core.image_job.image_could_not_be_decoded]
-text = "Image could not be decoded"
+text = "Couldn't decode the image"
 context = "User feedback and command results for image preparation for copying and uploading."
 
 [core.image_job.image_processing_cancelled]
@@ -906,7 +906,7 @@ text = "PaddleOCR model removal is only available on Linux."
 context = "User feedback and command results for loading and installing PaddleOCR models."
 
 [core.paddle_model.paddleocr_text_recognition_is_currently]
-text = "PaddleOCR text recognition is currently reading the model pack; try again in a moment."
+text = "PaddleOCR is reading the model pack. Try again in a moment."
 context = "User feedback and command results for loading and installing PaddleOCR models."
 
 [core.paddle_model.refused_to_a_model_folder]
@@ -975,7 +975,7 @@ text = "The video exceeds the preview limits"
 context = "User feedback and command results for video previews."
 
 [core.poster_job.the_video_preview_could_not]
-text = "The video preview could not be made"
+text = "Couldn't create the video preview"
 context = "User feedback and command results for video previews."
 
 [core.poster_job.video_preview_cancelled]
@@ -999,7 +999,7 @@ text = "This file is private, so it has no link for a QR code"
 context = "User feedback and command results for generating QR codes."
 
 [core.qr_image.link_has_expired_cannot_be]
-text = "This link has expired and cannot be refreshed"
+text = "This link has expired and can't be refreshed"
 context = "User feedback and command results for generating QR codes."
 
 [core.qr_image.link_is_too_a_qr]
@@ -1076,7 +1076,7 @@ text = "audio takes system and microphone booleans and an optional microphoneDev
 context = "User feedback and command results for recording and export settings."
 
 [core.recording_model.cannot_command_a_recording_that]
-text = "Cannot %{command} a recording that is %{name}"
+text = "Can't %{command} a recording that is %{name}"
 params = {command = "string", name = "string"}
 context = "User feedback and command results for recording and export settings."
 
@@ -1185,7 +1185,7 @@ text = "The cuts would leave less than one frame in the clip"
 context = "User feedback and command results for recording and export settings."
 
 [core.recording_model.the_recording_helper_cannot_command]
-text = "The recording helper cannot %{command} while %{phase}"
+text = "The recording helper can't %{command} while %{phase}"
 params = {command = "string", phase = "string"}
 context = "User feedback and command results for recording and export settings."
 
@@ -1669,7 +1669,7 @@ text = "Another process is saving settings. Try again."
 context = "User feedback and command results for reading and validating the configuration."
 
 [core.settings_service.cannot_read_the_configuration_file]
-text = "Cannot read the configuration file."
+text = "Can't read the configuration file."
 context = "User feedback and command results for reading and validating the configuration."
 
 [core.settings_service.choose_restore_a_configuration_in]
@@ -1733,11 +1733,11 @@ text = "No saved link credentials are available"
 context = "User feedback and command results for uploads and their saved receipts."
 
 [core.storage_provider.provider_cannot_create_revoke_share]
-text = "This provider cannot create or revoke share links"
+text = "This provider can't create or revoke share links"
 context = "User feedback and command results for uploads and their saved receipts."
 
 [core.storage_provider.provider_cannot_refresh_an_expiring]
-text = "This provider cannot refresh an expiring link"
+text = "This provider can't refresh an expiring link"
 context = "User feedback and command results for uploads and their saved receipts."
 
 [core.storage_receipt.the_destination_returned_an_incomplete]
@@ -1804,7 +1804,7 @@ text = "Text recognition cancelled"
 context = "User feedback and command results for text recognition and redaction."
 
 [core.text_job_protocol.text_recognition_could_not_read]
-text = "Text recognition could not read the image or write its result"
+text = "Text recognition couldn't read the image or write its result"
 context = "User feedback and command results for text recognition and redaction."
 
 [core.text_job_protocol.text_recognition_data_language_is_not]
@@ -2383,7 +2383,7 @@ text = "Quick redact patterns are an array of at most 50 regular expressions of 
 context = "Configuration error for the Quick redact pattern list."
 
 [core.settings.sensitive_text_check_invalid]
-text = "The sensitive text check must be an object with enabled (true or false) and kinds, with each of email, phone, ip, card, key, name and list set to off, warn or redact. An older categories list (one to seven of those names) may stay beside it."
+text = "The sensitive text check needs enabled (true or false) and kinds (email, phone, ip, card, key, name and list, each off, warn or redact). The older categories list can still contain one to seven names."
 context = "Configuration error for the sensitive text check. The lower-case words are configuration keys and values, not words to translate."
 
 [core.settings_service.configuration_too_large]
@@ -2406,7 +2406,7 @@ params = {variable = "code"}
 context = "Error when an environment variable that overrides the update server holds a bad address: variable is its name."
 
 [core.text_job.paddleocr_could_not_start]
-text = "PaddleOCR could not start. Check that ONNX Runtime is installed (%{hint}), or switch to Tesseract."
+text = "PaddleOCR couldn't start. Check that ONNX Runtime is installed (%{hint}), or switch to Tesseract."
 params = {hint = "string"}
 context = "Error when PaddleOCR text recognition can't load ONNX Runtime: hint is core.paddle_model's list of packages to install."
 
