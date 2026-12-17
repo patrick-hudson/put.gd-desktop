@@ -682,6 +682,29 @@ injected, the watch and the pad go, the bar says **Paused (mouse moved)**, and t
 capture follows the user. **Auto-scroll** (once the mouse has been still for 500 ms) or
 `scroll.autoScroll {on: true}` turns it on again from wherever the page is.
 
+On Hyprland the helper also asks the compositor for the cursor position while
+auto-scroll runs. This can catch motion that misses both surfaces. A reply counts only
+if the helper finished placing the pointer before the request and has not moved it
+again or restarted auto-scroll. The reply can pause auto-scroll but cannot move
+the pointer. A wheel event already sent can reach the page after the pause.
+
+In a [matched Hyprland guest test](https://github.com/patrick-hudson/put.gd-desktop/issues/1554#issuecomment-7790209108),
+both the nightly parent and the build with the cursor check paused on motion in
+20 of 20 trials and finished on the first **Done** click in 20 of 20. These runs
+showed no improvement over the parent. In five separate trials with the check,
+a single nudge inside the wheel opening never paused auto-scroll. Raw input
+confirmed each nudge, but the first independent cursor query already showed
+the next automatic position.
+
+On X11 the first placement of each run discards mouse events queued
+while auto-scroll was off, including after a keyboard or remote toggle.
+
+On Wayland, if a visit moved the pointer away from the user's hand, the helper
+can correct that move once as it pauses. It checks the event's age after any injection in
+progress finishes. An event without a usable timestamp or more than 40 ms old
+cannot trigger a correction, even when the motion followed arrival at rest by
+12 ms or less.
+
 **It hands the wheel back by itself** when the page moves up while it turns it down (you
 scrolled: **Paused (scrolled)**), and when nothing scrolls at any of its wheel points
 (**Nothing scrolled here**). A jump up counts as yours only if the next frame agrees: the
@@ -906,9 +929,8 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
 - [#1557](https://github.com/patrick-hudson/put.gd-desktop/issues/1557): small white boxes can cover content in captures you scroll yourself on Cinnamon.
 - [#1558](https://github.com/patrick-hudson/put.gd-desktop/issues/1558): on Cinnamon, captures you scroll yourself can still lose the page where Firefox redraws scaled pictures a little differently as a scroll starts or stops; 60 frames a second (#2064) made it rarer.
 - [#1547](https://github.com/patrick-hudson/put.gd-desktop/issues/1547): if even a single wheel notch moves by an exact period and no intermediate frame arrives, the pictures cannot distinguish that movement from rest.
-- [#1554](https://github.com/patrick-hudson/put.gd-desktop/issues/1554): moving the mouse on Hyprland does not always pause auto-scroll (8 of 20 lab guest runs).
+- [#1554](https://github.com/patrick-hudson/put.gd-desktop/issues/1554): on Hyprland a short mouse movement entirely inside a wheel opening can go unseen. The page receives motion there. If the next automatic move replaces the position before the compositor samples it, auto-scroll can continue. Delayed input can also leave the pointer away from the intended click target.
 - [#1537](https://github.com/patrick-hudson/put.gd-desktop/issues/1537): a playing video can hold a capture you scroll yourself for minutes.
-- [#1559](https://github.com/patrick-hudson/put.gd-desktop/issues/1559): without a watch surface the pointer can be put back late; X11 can report stale hand events.
 
 - **A cookie banner at the bottom under a sticky header** leaves the tracker a narrow band to
   compare. On a news article in Chrome (Plasma 6.8.2) it skipped most frames, and the banner's
