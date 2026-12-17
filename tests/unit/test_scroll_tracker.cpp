@@ -1728,6 +1728,941 @@ void testKwinWatchRestAndFallbackVisits() {
   }
 }
 
+// Draw sparse 5x7-like glyph strokes (thin horizontal/vertical strokes with
+// character spacing) so text-column texture density matches real UI fonts
+// rather than dense pixel noise.
+void drawSparseText(uint8_t* dst, int w, int ry, int yTop, int xStart, int xEnd, uint32_t seed,
+                    uint8_t b, uint8_t g, uint8_t r) {
+  const int ly = ry - yTop;
+  if (ly < 0 || ly >= 7) return;
+  for (int x = xStart; x < std::min(w, xEnd); ++x) {
+    const int ch = (x - xStart) / 8;
+    const int lx = (x - xStart) % 8;
+    if (lx >= 5) continue;  // 3 px character gap
+    const uint32_t h = seed ^ (uint32_t(ch) * 2246822519u);
+    if ((h & 3u) == 0) continue;  // word space
+    const bool stroke = (ly == 1 || ly == 5) ? (((h >> (lx + 3)) & 1u) != 0)
+                                             : (lx == 1 && ((h >> (ly + 10)) & 1u));
+    if (stroke) {
+      dst[4 * x + 0] = b;
+      dst[4 * x + 1] = g;
+      dst[4 * x + 2] = r;
+    }
+  }
+}
+
+// Wide alternating-stripe pages (#2705 Qt ruler 992x590, #2704 Chromium dark
+// log 1224x771): >50% of the width is empty horizontal bands whose vertical
+// contrast exceeds bandTexture and cellTexture. At an out-of-phase shift, the
+// inclusion mask can hide the disagreeing side of every stripe boundary while
+// aligning the agreeing side with a flat stripe interior; checking masked-out
+// vertical neighbours on one-sided textured lanes stops those bands from
+// outvoting true text/barcode columns, and clamping column share keeps narrow
+// overlaps from exceeding 1.0.
+Buf makeStripedPage(int w, int pageH, int rowH, uint8_t b0, uint8_t g0, uint8_t r0, uint8_t b1, uint8_t g1, uint8_t r1,
+                    int barcodeX, int barcodeBits, int textStart, int textEnd, bool topRule, bool rightSwatch,
+                    bool darkHighBitBarcode = false) {
+  Buf page{w, pageH, std::vector<uint8_t>(size_t(w) * size_t(pageH) * 4, 255)};
+  const bool dark = int(r0) + 2 * int(g0) + int(b0) < 512;
+  const uint8_t inkB = dark ? 226 : 36, inkG = dark ? 216 : 32, inkR = dark ? 204 : 28;
+  const uint8_t barB = dark ? 210 : 28, barG = dark ? 196 : 28, barR = dark ? 182 : 28;
+  for (int y = 0; y < pageH; ++y) {
+    const int rowIdx = y / rowH;
+    const int ry = y % rowH;
+    const bool odd = (rowIdx & 1) != 0;
+    const uint8_t bgB = odd ? b1 : b0;
+    const uint8_t bgG = odd ? g1 : g0;
+    const uint8_t bgR = odd ? r1 : r0;
+    uint8_t* dst = page.px.data() + size_t(y) * size_t(w) * 4;
+    for (int x = 0; x < w; ++x) {
+      dst[4 * x + 0] = bgB;
+      dst[4 * x + 1] = bgG;
+      dst[4 * x + 2] = bgR;
+      dst[4 * x + 3] = 255;
+    }
+    // Optional 2 px top rule on the left barcode/index header (#2705 native.py).
+    if (topRule && ry < 2) {
+      for (int x = 0; x < std::min(w, 100); ++x) {
+        dst[4 * x + 0] = 51;   // #cc2233
+        dst[4 * x + 1] = 34;
+        dst[4 * x + 2] = 204;
+      }
+    }
+    // Unique binary row barcode.
+    if (ry >= 4 && ry < rowH - 4) {
+      if (darkHighBitBarcode) {
+        // #2704 fixture.html: 18-bit barcode (65536 + rowIdx), 8 px per bit (#fff/#000).
+        const uint32_t code = 65536u + uint32_t(rowIdx);
+        for (int bit = 0; bit < barcodeBits; ++bit) {
+          const uint8_t v = ((code >> bit) & 1u) ? 255 : 0;
+          const int x0 = barcodeX + bit * 8;
+          for (int x = x0; x < std::min(w, x0 + 8); ++x) {
+            dst[4 * x + 0] = v;
+            dst[4 * x + 1] = v;
+            dst[4 * x + 2] = v;
+          }
+        }
+      } else if (ry >= 6 && ry < rowH - 6) {
+        const uint32_t code = uint32_t(rowIdx + 1) ^ 0x5Au;
+        for (int bit = 0; bit < barcodeBits; ++bit) {
+          if (!((code >> bit) & 1u)) continue;
+          const int x0 = barcodeX + bit * 8;
+          for (int x = x0; x < std::min(w, x0 + 6); ++x) {
+            dst[4 * x + 0] = barB;
+            dst[4 * x + 1] = barG;
+            dst[4 * x + 2] = barR;
+          }
+        }
+      }
+    }
+    // Sparse left-column text strokes, leaving the right half open alternating stripes.
+    drawSparseText(dst, w, ry, 15, textStart, textEnd, uint32_t(rowIdx + 1) * 2654435761u, inkB, inkG, inkR);
+    // Optional narrow right-edge colour swatch (#2705 native.py).
+    if (rightSwatch && ry >= 8 && ry < rowH - 8 && w >= 60) {
+      const uint32_t sw = uint32_t(rowIdx + 1) * 1664525u + 1013904223u;
+      const uint8_t sb = uint8_t(60 + ((sw >> 8) & 127));
+      const uint8_t sg = uint8_t(60 + ((sw >> 16) & 127));
+      const uint8_t sr = uint8_t(60 + ((sw >> 24) & 127));
+      for (int x = w - 50; x < w - 16; ++x) {
+        dst[4 * x + 0] = sb;
+        dst[4 * x + 1] = sg;
+        dst[4 * x + 2] = sr;
+      }
+    }
+  }
+  return page;
+}
+
+void testWideStripedPages() {
+  auto runSequence = [](const char* label, const Buf& page, int viewH, const std::vector<int>& positions,
+                        bool hinted, int hintBias = 0, int notchPixels = 0, int sentNotches = 0) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    long long prevPos = 0;
+    long long minPos = positions.front(), maxPos = positions.front();
+    for (size_t i = 0; i < positions.size(); ++i) {
+      const int pos = positions[i];
+      minPos = std::min<long long>(minPos, pos);
+      maxPos = std::max<long long>(maxPos, pos);
+      const Buf frame = cropFrame(page, pos, viewH);
+      TrackerHint hint{};
+      if (hinted && i > 0) {
+        const int dy = pos - int(prevPos);
+        hint.known = true;
+        hint.offset = dy + hintBias;
+        hint.uncertainty = std::max(40, std::abs(hintBias) + 30);
+        hint.notchPixels = notchPixels;
+        hint.sentNotches = sentNotches;
+      }
+      const TrackResult r = tracker.addFrame(frame.view(), hint, static_cast<long long>(i) * 40);
+      if (r.status != TrackStatus::Placed || r.position != pos) {
+        std::fprintf(stderr, "FAIL: %s step %zu: got status=%s off=%d pos=%lld conf=%.3f (expected Placed %d)\n",
+                     label, i, toString(r.status), r.offset, r.position, r.confidence, pos);
+        ++g_fail;
+        return;
+      }
+      prevPos = pos;
+    }
+    const TrackTotals tot = tracker.finish();
+    const bool heightOk = tot.skipped == 0 && tot.top == minPos && tot.bottom == maxPos + viewH;
+    const std::vector<uint8_t> stitched = canvas.image(tot.top, tot.bottom);
+    const size_t rowBytes = size_t(page.w) * 4;
+    const bool pixelsOk = heightOk && stitched.size() == size_t(tot.bottom - tot.top) * rowBytes &&
+                          std::memcmp(stitched.data(), page.px.data() + size_t(tot.top) * rowBytes,
+                                      stitched.size()) == 0;
+    check(label, pixelsOk);
+  };
+
+  // #2705: wide Qt 6 ruler (992x590, alternating #ffffff / #eef3fb 40 px bands).
+  // Reproduces silent wrong placement on baseline (e.g. off=133 on dy=180 hinted,
+  // off=293 on dy=180 unhinted, off=431 on dy=54 unhinted).
+  const Buf qtWide = makeStripedPage(992, 1600, 40, 255, 255, 255, 251, 243, 238, 8, 11, 110, 260, true, false);
+  runSequence("#2705 wide Qt ruler hinted auto-scroll (dy=180)", qtWide, 590,
+              {0, 180, 360, 540}, true, 0, 90, 2);
+  runSequence("#2705 wide Qt ruler early-hint auto-scroll (dy=180, hint=150)", qtWide, 590,
+              {0, 180, 360}, true, -30, 90, 2);
+  runSequence("#2705 wide Qt ruler unhinted manual (dy=180)", qtWide, 590,
+              {0, 90, 180, 360, 540}, false);
+  runSequence("#2705 wide Qt ruler unhinted manual (dy=54)", qtWide, 590,
+              {0, 54, 108, 162}, false);
+  runSequence("#2705 wide Qt ruler genuine direction reversal", qtWide, 590,
+              {0, 90, 180, 90, 180}, false);
+
+  // Over-one-viewport jumps at tested offsets on a wide striped page skip
+  // (NoMatch) instead of fabricating masked-edge phantoms or weak stripe-period
+  // aliases (exercising both narrow-overlap fallback and strong-phantom alias
+  // suppression).
+  for (int jumpTo : {700, 709, 783, 914, 967}) {
+    MemoryCanvas canvas(qtWide.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(qtWide, 0, 590).view(), {}, 0);
+    const TrackResult jump = tracker.addFrame(cropFrame(qtWide, jumpTo, 590).view(), {}, 40);
+    check("#2705 >1-screen jump on striped page does not fabricate phantom placement",
+          jump.status == TrackStatus::Skipped);
+  }
+  {
+    // Multi-frame jump past viewport: narrow-overlap fallback must not place a
+    // negative phantom (-471, false top extension) after first decide() rejects -453.
+    MemoryCanvas canvas(qtWide.w);
+    ScrollTracker tracker(canvas);
+    for (int i = 0; i < 3; ++i) {
+      const TrackResult r = tracker.addFrame(cropFrame(qtWide, i * 90, 590).view(), {}, i * 40);
+      check("#2705 pre-jump step placed cleanly", r.status == TrackStatus::Placed && r.position == i * 90);
+    }
+    const TrackResult jump = tracker.addFrame(cropFrame(qtWide, 783, 590).view(), {}, 120);
+    check("#2705 narrow-overlap fallback rejects negative phantom on >1-screen jump",
+          jump.status == TrackStatus::Skipped && jump.addedTop == 0);
+  }
+  {
+    // Store-recovery & narrow-overlap phantom guard: jumping back from 1000 to 16
+    // must not place a narrow-overlap phantom (+520, edgeKept ~0.295) and must
+    // recover accurately against the saved image at position 16.
+    MemoryCanvas canvas(qtWide.w);
+    ScrollTracker tracker(canvas);
+    const std::vector<int> build = {0, 200, 400, 600, 800, 1000};
+    for (size_t i = 0; i < build.size(); ++i) {
+      const TrackResult r = tracker.addFrame(cropFrame(qtWide, build[i], 590).view(), {}, static_cast<long long>(i) * 40);
+      check("#2705 store build step placed cleanly", r.status == TrackStatus::Placed && r.position == build[i]);
+    }
+    const TrackResult back = tracker.addFrame(cropFrame(qtWide, 16, 590).view(), {}, 240);
+    check("#2705 store recovery beats narrow-overlap phantom on return to top",
+          back.status == TrackStatus::Placed && back.position == 16);
+  }
+  {
+    // Legitimate narrow-overlap snap control (#2510): fast forward snap leaving
+    // 96 rows of real overlap (0 -> 494 on 590 px viewport) must still place.
+    MemoryCanvas canvas(qtWide.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(qtWide, 0, 590).view(), {}, 0);
+    const TrackResult snap = tracker.addFrame(cropFrame(qtWide, 494, 590).view(), {}, 40);
+    check("#2705 legitimate narrow-overlap snap stays placed",
+          snap.status == TrackStatus::Placed && snap.position == 494);
+  }
+
+  // Clamped overlap-share controls (Opus R1 regressions): exact in-overlap reverse
+  // steps must not lose column votes to aligned stripe aliases.
+  {
+    const Buf qtSwatch = makeStripedPage(992, 1600, 40, 255, 255, 255, 251, 243, 238, 8, 11, 110, 260, true, true);
+    runSequence("#2705 Qt swatch clamped share reverse (1000->527)", qtSwatch, 590,
+                {0, 200, 400, 600, 800, 1000, 527}, false);
+    const Buf dark28 = makeStripedPage(1224, 2300, 28, 48, 32, 23, 67, 47, 32, 0, 18, 152, 420, false, false, true);
+    MemoryCanvas canvas(dark28.w);
+    ScrollTracker tracker(canvas);
+    const std::vector<int> seq = {1300, 1390, 1480, 1137};
+    for (size_t i = 0; i < seq.size(); ++i) {
+      const TrackResult r = tracker.addFrame(cropFrame(dark28, seq[i], 771).view(), {}, static_cast<long long>(i) * 40);
+      check("#2704 28 px stripe clamped share reverse (1480->1137)",
+            r.status == TrackStatus::Placed && r.position == seq[i] - seq[0]);
+    }
+  }
+
+  // Narrow striped control (432x590): stripes do not outweigh the text columns.
+  const Buf qtNarrow = makeStripedPage(432, 1200, 40, 255, 255, 255, 251, 243, 238, 8, 11, 110, 260, true, true);
+  runSequence("#2705 narrow striped control (432x590)", qtNarrow, 590, {0, 180, 360}, false);
+
+  // #2704: wide Chromium dark log/chat (1224x771, alternating #172030 / #202f43 40 px bands).
+  // Reproduces silent wrong placement on baseline across both signs: positive (off=612 on
+  // 0->18 unhinted) and negative (off=-51 on dy=54 unhinted; clamped share on dy=120).
+  const Buf darkWide = makeStripedPage(1224, 1600, 40, 48, 32, 23, 67, 47, 32, 0, 18, 152, 420, false, false, true);
+  runSequence("#2704 wide dark log unhinted manual (18->36->62->88)", darkWide, 771,
+              {0, 18, 36, 62, 88}, false);
+  runSequence("#2704 wide dark log hinted auto-scroll (dy=26)", darkWide, 771,
+              {0, 26, 52, 78}, true, 0, 26, 1);
+  runSequence("#2704 wide dark log unhinted manual (dy=54)", darkWide, 771,
+              {0, 54, 108, 162}, false);
+  runSequence("#2704 wide dark log unhinted manual (dy=120, clamped share bound)", darkWide, 771,
+              {0, 120, 240, 360}, false);
+  runSequence("#2704 wide dark log hinted auto-scroll (dy=54)", darkWide, 771,
+              {0, 54, 108, 162}, true, 0, 54, 1);
+  runSequence("#2704 wide dark log hinted auto-scroll (dy=120)", darkWide, 771,
+              {0, 120, 240, 360}, true, 0, 60, 2);
+  {
+    // Narrow-overlap controls strictly beyond searchPair's sliver cutoff
+    // (H=771 -> sliver=62 -> dmax=709; d=715 leaves 56 rows >= minOverlapRows=48):
+    // - 0 -> 715 has only 15 agreeing textured rows (< minEvidenceRows=16) and
+    //   must skip without fabricating a phantom placement.
+    // - 20 -> 735 (same 715 px step, max row 1506 <= 1600) has 18 agreeing rows
+    //   and must place at exact offset 715.
+    MemoryCanvas skipCanvas(darkWide.w);
+    ScrollTracker skipTracker(skipCanvas);
+    skipTracker.addFrame(cropFrame(darkWide, 0, 771).view(), {}, 0);
+    const TrackResult underEv = skipTracker.addFrame(cropFrame(darkWide, 715, 771).view(), {}, 40);
+    check("#2704 under-evidence narrow overlap (0->715) skips without wrong placement",
+          underEv.status == TrackStatus::Skipped);
+
+    MemoryCanvas snapCanvas(darkWide.w);
+    ScrollTracker snapTracker(snapCanvas);
+    snapTracker.addFrame(cropFrame(darkWide, 20, 771).view(), {}, 0);
+    const TrackResult snap = snapTracker.addFrame(cropFrame(darkWide, 735, 771).view(), {}, 40);
+    check("#2704 legitimate narrow-overlap snap beyond sliver cutoff (20->735) stays placed",
+          snap.status == TrackStatus::Placed && snap.position == 715);
+
+    // Separate bounded 2000-row fixture (H=1000 -> sliver=80 -> dmax=920; 0->928
+    // leaves 72 rows with 24 agreeing textured rows, max row 1928 <= 2000).
+    const Buf darkTall = makeStripedPage(1224, 2000, 40, 48, 32, 23, 67, 47, 32, 0, 18, 152, 420, false, false, true);
+    MemoryCanvas tallCanvas(darkTall.w);
+    ScrollTracker tallTracker(tallCanvas);
+    tallTracker.addFrame(cropFrame(darkTall, 0, 1000).view(), {}, 0);
+    const TrackResult tallSnap = tallTracker.addFrame(cropFrame(darkTall, 928, 1000).view(), {}, 40);
+    check("#2704 tall narrow-overlap snap beyond sliver cutoff (0->928) stays placed",
+          tallSnap.status == TrackStatus::Placed && tallSnap.position == 928);
+  }
+  // Odd-40-px-multiple reverse steps (700->340 and 700->500 reproduce R2's
+  // clamped-share regression; 90->450 is a forward odd-40px sanity check):
+  // exact moving-layer matches must not lose column-rounding votes to aliases.
+  runSequence("#2704 odd-40px reverse (700->340, -360 vs +440 alias)", darkWide, 771,
+              {0, 100, 200, 300, 400, 500, 600, 700, 340}, false);
+  runSequence("#2704 odd-40px reverse (700->500, -200 vs +600 alias)", darkWide, 771,
+              {0, 100, 200, 300, 400, 500, 600, 700, 500}, false);
+  runSequence("#2704 odd-40px forward sanity (90->450)", darkWide, 771,
+              {0, 90, 450}, false);
+
+  // Opus R3/R4 regressions: exact moving-layer guard must still fire when a
+  // 200 px still side column lowers whole-overlap area (< 0.90) or an animated
+  // box lowers whole-overlap cells (< 0.99). At 200 px, 700->340 unhinted and
+  // 700->100 (unhinted and exact-hinted) fail on R3 and pass with area >= 0.50.
+  {
+    const int w = darkWide.w, viewH = 771, sideW = 200, sideX = w - sideW;
+    auto paintStillSide = [&](Buf& frame) {
+      for (int y = 0; y < viewH; ++y) {
+        uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
+        for (int x = sideX; x < w; ++x) {
+          dst[4 * x + 0] = 56;
+          dst[4 * x + 1] = 38;
+          dst[4 * x + 2] = 28;
+          dst[4 * x + 3] = 255;
+        }
+        drawSparseText(dst, w, y % 20, 6, sideX + 8, w - 8,
+                       uint32_t(y / 20) * 19349663u + 17u, 224, 212, 200);
+      }
+    };
+    auto runSide = [&](const char* label, const std::vector<int>& seq, bool hinted) {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      for (size_t i = 0; i < seq.size(); ++i) {
+        Buf frame = cropFrame(darkWide, seq[i], viewH);
+        paintStillSide(frame);
+        TrackerHint hint{};
+        if (hinted && i > 0) {
+          hint.known = true;
+          hint.offset = seq[i] - seq[i - 1];
+          hint.uncertainty = 40;
+        }
+        const TrackResult r = tracker.addFrame(frame.view(), hint, static_cast<long long>(i) * 40);
+        check(label, r.status == TrackStatus::Placed && r.position == seq[i]);
+      }
+    };
+    runSide("#2704 200 px still side column (700->340 unhinted)",
+            {0, 100, 200, 300, 400, 500, 600, 700, 340}, false);
+    runSide("#2704 200 px still side column (700->340 exact hint)",
+            {0, 100, 200, 300, 400, 500, 600, 700, 340}, true);
+    runSide("#2704 200 px still side column (700->100 unhinted)",
+            {0, 100, 200, 300, 400, 500, 600, 700, 100}, false);
+    runSide("#2704 200 px still side column (700->100 exact hint)",
+            {0, 100, 200, 300, 400, 500, 600, 700, 100}, true);
+  }
+  {
+    // Bounded 2000-row fixture (max crop 1220 + 771 = 1991 <= 2000):
+    // 1) Retain top-area y=80..140 animated-box safety coverage (never misplaces
+    //    any step; recovers cleanly and lands on exact 1220).
+    // 2) Bottom-right 200x60 animated box (Opus R3 geometry): 2-frame jump
+    //    700->1220 (unhinted and hinted within 10 px, reproducing R3's -280
+    //    regression) and multi-frame sequence 0..700->1220 all place exactly.
+    const int w = 1224, viewH = 771;
+    const Buf darkAnim = makeStripedPage(w, 2000, 40, 48, 32, 23, 67, 47, 32, 0, 18, 152, 420, false, false, true);
+    auto hash32 = [](uint32_t a) {
+      a ^= a >> 16;
+      a *= 2654435761u;
+      a ^= a >> 13;
+      a *= 3266489917u;
+      return a ^ (a >> 16);
+    };
+    auto paintTopBox = [&](Buf& frame, size_t i) {
+      for (int y = 80; y < 140; ++y) {
+        uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
+        for (int x = 560; x < 760; ++x) {
+          dst[4 * x + 0] = uint8_t(35 + ((i * 29 + size_t(y)) % 40));
+          dst[4 * x + 1] = uint8_t(45 + ((i * 19 + size_t(x)) % 40));
+          dst[4 * x + 2] = uint8_t(65 + ((i * 37) % 40));
+          dst[4 * x + 3] = 255;
+        }
+        drawSparseText(dst, w, (y - 80) % 12, 2, 568, 752,
+                       uint32_t(i + 1) * 2654435761u + uint32_t(y / 12) * 97u, 240, 235, 220);
+      }
+    };
+    auto paintBottomRightBox = [&](Buf& frame, size_t i) {
+      for (int y = viewH - 120; y < viewH - 60; ++y) {
+        uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
+        for (int x = w - 300; x < w - 100; ++x) {
+          const uint32_t c = hash32(uint32_t(x / 6) * 7919u + uint32_t(y / 5) * 104729u + uint32_t(i) * 31337u);
+          dst[4 * x + 0] = uint8_t(c);
+          dst[4 * x + 1] = uint8_t(c >> 8);
+          dst[4 * x + 2] = uint8_t(c >> 16);
+          dst[4 * x + 3] = 255;
+        }
+      }
+    };
+    {
+      const std::vector<int> seq = {0, 100, 200, 300, 400, 500, 600, 700, 1220};
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      for (size_t i = 0; i < seq.size(); ++i) {
+        Buf frame = cropFrame(darkAnim, seq[i], viewH);
+        paintTopBox(frame, i);
+        TrackerHint hint{};
+        if (i > 0) {
+          hint.known = true;
+          hint.offset = (seq[i] - seq[i - 1]) - 5;
+          hint.uncertainty = 60;
+        }
+        const TrackResult r = tracker.addFrame(frame.view(), hint, static_cast<long long>(i) * 40);
+        // Never misplace; step 1 may skip safely before dynamic-box warmup, and the final jump places at 1220.
+        check("#2704 top 200x60 animated box safety (no wrong placement)",
+              r.status != TrackStatus::Placed || r.position == seq[i]);
+        if (i == seq.size() - 1)
+          check("#2704 top 200x60 animated box final 700->1220 exact",
+                r.status == TrackStatus::Placed && r.position == 1220);
+      }
+    }
+    for (bool hinted : {false, true}) {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      Buf f0 = cropFrame(darkAnim, 700, viewH);
+      Buf f1 = cropFrame(darkAnim, 1220, viewH);
+      paintBottomRightBox(f0, 0);
+      paintBottomRightBox(f1, 1);
+      tracker.addFrame(f0.view(), {}, 0);
+      TrackerHint hint{};
+      if (hinted) {
+        hint.known = true;
+        hint.offset = 530;  // within 10 px of true +520
+        hint.uncertainty = 60;
+      }
+      const TrackResult r = tracker.addFrame(f1.view(), hint, 40);
+      check(hinted ? "#2704 bottom-right 200x60 animated box 2-frame (700->1220 hinted)"
+                   : "#2704 bottom-right 200x60 animated box 2-frame (700->1220 unhinted)",
+            r.status == TrackStatus::Placed && r.position == 520);
+    }
+    {
+      const std::vector<int> seq = {0, 100, 200, 300, 400, 500, 600, 700, 1220};
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      for (size_t i = 0; i < seq.size(); ++i) {
+        Buf frame = cropFrame(darkAnim, seq[i], viewH);
+        paintBottomRightBox(frame, i);
+        TrackerHint hint{};
+        if (i > 0) {
+          hint.known = true;
+          hint.offset = (seq[i] - seq[i - 1]) - 5;
+          hint.uncertainty = 60;
+        }
+        const TrackResult r = tracker.addFrame(frame.view(), hint, static_cast<long long>(i) * 40);
+        check("#2704 bottom-right 200x60 animated box multi-frame (0..700->1220)",
+              r.status == TrackStatus::Placed && r.position == seq[i]);
+      }
+    }
+  }
+
+  // #2733: large unhinted reverse jumps on a striped page with a 56 px sticky
+  // header (600, 650, 700, 700+d). Dropped phantoms and weak stripe aliases
+  // must not leak into post-decide() reverse-jump overrides.
+  {
+    const int w = 1224, viewH = 771;
+    const Buf darkRev = makeStripedPage(w, 2400, 40, 48, 32, 23, 67, 47, 32, 0, 18, 152, 420, false, false, true);
+    auto paintHeader56 = [&](Buf& frame) {
+      for (int y = 0; y < 56; ++y) {
+        uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
+        for (int x = 0; x < w; ++x) {
+          const bool text = y >= 18 && y < 34 && x >= 24 && x < 240 && ((x + y) % 5 < 2);
+          dst[4 * x + 0] = text ? 0xf5 : 0x46;
+          dst[4 * x + 1] = text ? 0xf5 : 0x36;
+          dst[4 * x + 2] = text ? 0xf5 : 0x2c;
+          dst[4 * x + 3] = 255;
+        }
+      }
+    };
+    for (bool hdr : {true, false}) {
+      for (int d : {-504, -574, -610, -651}) {
+        MemoryCanvas canvas(w);
+        ScrollTracker tracker(canvas);
+        const std::vector<int> seq = {600, 650, 700, 700 + d};
+        TrackResult last{};
+        for (size_t i = 0; i < seq.size(); ++i) {
+          Buf frame = cropFrame(darkRev, seq[i], viewH);
+          if (hdr) paintHeader56(frame);
+          last = tracker.addFrame(frame.view(), {}, static_cast<long long>(i) * 40);
+        }
+        const TrackTotals tot = tracker.finish();
+        if (d != -651) {
+          check(hdr ? "#2733 sticky-header large reverse preserves exact reverse placement"
+                    : "#2733 no-header large reverse preserves exact reverse placement",
+                last.status == TrackStatus::Placed && last.position == 100 + d &&
+                    tot.top == 100 + d && tot.bottom == 100 + viewH);
+        } else {
+          // Baseline safely skipped -651 with a sticky header; allow exact reverse
+          // placement or a safe skip, never a forward wrong placement or corrupt canvas.
+          const bool exact = last.status == TrackStatus::Placed && last.position == 100 + d &&
+                             tot.top == 100 + d && tot.bottom == 100 + viewH;
+          const bool safeSkip = last.status == TrackStatus::Skipped && tot.top == 0 && tot.bottom == 100 + viewH;
+          check(hdr ? "#2733 sticky-header -651 never misplaces forward or corrupts canvas"
+                    : "#2733 no-header -651 never misplaces forward or corrupts canvas",
+                exact || safeSkip);
+        }
+      }
+    }
+  }
+
+  // #2712: Fedora Firefox synthetic chat fixture (1900x963 viewport, 59 rows x 40 px
+  // + 17 px #f4b832 tail = 2377 px, alternating #212431 / #303345 zebra bands,
+  // 15-bit barcode at x=8..127, sparse text x=142..530, right timestamp x=1830..1876).
+  {
+    const int w = 1900, viewH = 963, rows = 59, rowH = 40, tailH = 17;
+    const int pageH = rows * rowH + tailH;
+    Buf chat{w, pageH, std::vector<uint8_t>(size_t(w) * size_t(pageH) * 4, 255)};
+    for (int y = 0; y < pageH; ++y) {
+      uint8_t* dst = chat.px.data() + size_t(y) * size_t(w) * 4;
+      if (y >= rows * rowH) {
+        for (int x = 0; x < w; ++x) {
+          dst[4 * x + 0] = 50;   // #f4b832
+          dst[4 * x + 1] = 184;
+          dst[4 * x + 2] = 244;
+          dst[4 * x + 3] = 255;
+        }
+        continue;
+      }
+      const int j = y / rowH;
+      const int ry = y % rowH;
+      const bool evenChild = (j & 1) != 0;  // nth-child(even) is 1-based
+      const uint8_t bgB = evenChild ? 69 : 49;  // #303345 vs #212431
+      const uint8_t bgG = evenChild ? 51 : 36;
+      const uint8_t bgR = evenChild ? 48 : 33;
+      for (int x = 0; x < w; ++x) {
+        dst[4 * x + 0] = bgB;
+        dst[4 * x + 1] = bgG;
+        dst[4 * x + 2] = bgR;
+        dst[4 * x + 3] = 255;
+      }
+      if (ry >= 6 && ry < 34) {
+        const uint32_t bits = (2u << 13) | ((uint32_t(j) & 0x7FFu) << 2) | 1u;
+        for (int b = 0; b < 15; ++b) {
+          const uint8_t v = ((bits >> (14 - b)) & 1u) ? 255 : 0;
+          const int x0 = 8 + b * 8;
+          for (int x = x0; x < x0 + 8; ++x) {
+            dst[4 * x + 0] = v;
+            dst[4 * x + 1] = v;
+            dst[4 * x + 2] = v;
+          }
+        }
+      }
+      const uint32_t k = uint32_t(j + 2853) * 2654435761u;
+      drawSparseText(dst, w, ry, 15, 142, 262, k, 255, 214, 151);
+      drawSparseText(dst, w, ry, 15, 276, 530, k ^ 0x517CC1B7u, 238, 238, 238);
+      drawSparseText(dst, w, ry, 15, 1830, 1876, k ^ 0x9E3779B9u, 219, 196, 190);
+    }
+
+    // Exact #2712 trace: 0 -> 3 -> 120 -> 188 -> 480 with forward hint 165+-62 (true +292).
+    {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      struct Step {
+        int pos;
+        TrackerHint hint;
+        bool expectStill;
+      };
+      const std::vector<Step> trace = {
+          {0, {}, false},
+          {3, {}, false},
+          {120, {true, 1, 5, 0, 0}, false},
+          {188, {true, 42, 19, 0, 0}, false},
+          {480, {true, 165, 62, 120, 3}, false},
+          {480, {true, 337, 122, 120, 3}, true},
+      };
+      for (size_t i = 0; i < trace.size(); ++i) {
+        const Buf frame = cropFrame(chat, trace[i].pos, viewH);
+        const TrackResult r = tracker.addFrame(frame.view(), trace[i].hint, static_cast<long long>(i) * 100);
+        if (trace[i].expectStill) {
+          check("#2712 settled frame after +292 is still", r.status == TrackStatus::NoMovement);
+        } else if (r.status != TrackStatus::Placed || r.position != trace[i].pos || r.addedTop != 0) {
+          std::fprintf(stderr, "FAIL: #2712 step %zu: got status=%s off=%d pos=%lld addedTop=%d conf=%.3f (expected Placed %d)\n",
+                       i, toString(r.status), r.offset, r.position, r.addedTop, r.confidence, trace[i].pos);
+          ++g_fail;
+          break;
+        }
+      }
+      const TrackTotals tot = tracker.finish();
+      const std::vector<uint8_t> stitched = canvas.image(tot.top, tot.bottom);
+      const size_t rowBytes = size_t(w) * 4;
+      check("#2712 no false top extension, skips, or pixel drift",
+            tot.skipped == 0 && tot.top == 0 && tot.bottom == 480 + viewH &&
+                stitched.size() == size_t(tot.bottom) * rowBytes &&
+                std::memcmp(stitched.data(), chat.px.data(), stitched.size()) == 0);
+    }
+
+    // #2712 repro_native_1 tail clamp: 1200 -> 1414 (+214 with hint 158+-59) stays exact.
+    {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      const std::vector<std::pair<int, TrackerHint>> steps = {
+          {0, {}},
+          {480, {true, 480, 100, 120, 4}},
+          {840, {true, 360, 100, 120, 3}},
+          {1200, {true, 360, 100, 120, 3}},
+          {1414, {true, 158, 59, 120, 3}},
+      };
+      for (size_t i = 0; i < steps.size(); ++i) {
+        const Buf frame = cropFrame(chat, steps[i].first, viewH);
+        const TrackResult r = tracker.addFrame(frame.view(), steps[i].second, static_cast<long long>(i) * 100);
+        check("#2712 tail clamp step stays exact", r.status == TrackStatus::Placed && r.position == steps[i].first);
+      }
+      const TrackTotals tot = tracker.finish();
+      check("#2712 tail clamp final height", tot.skipped == 0 && tot.top == 0 && tot.bottom == pageH);
+    }
+
+    // Genuine reverse-input control on #2712 geometry: real backward scroll (480 -> 188)
+    // while a forward auto-scroll hint (165+-62) is still active must report -292 cleanly.
+    {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      const std::vector<std::pair<int, TrackerHint>> steps = {
+          {0, {}},
+          {480, {true, 480, 100, 120, 4}},
+          {188, {true, 165, 62, 120, 3}},
+          {0, {}},
+      };
+      for (size_t i = 0; i < steps.size(); ++i) {
+        const Buf frame = cropFrame(chat, steps[i].first, viewH);
+        const TrackResult r = tracker.addFrame(frame.view(), steps[i].second, static_cast<long long>(i) * 100);
+        check("#2712 genuine reverse input against forward hint",
+              r.status == TrackStatus::Placed && r.position == steps[i].first);
+      }
+      const TrackTotals tot = tracker.finish();
+      check("#2712 genuine reverse control height", tot.skipped == 0 && tot.top == 0 && tot.bottom == 480 + viewH);
+    }
+  }
+}
+
+void testWideStripedControls() {
+  // 1. Sticky header and footer over a wide alternating-stripe page.
+  {
+    const int w = 992, viewH = 590, stickyTop = 56, stickyBot = 56;
+    const Buf page = makeStripedPage(w, 1600, 40, 255, 255, 255, 251, 243, 238, 8, 11, 110, 310, true, true);
+    auto paintChrome = [&](Buf& frame) {
+      for (int y = 0; y < stickyTop; ++y) {
+        uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
+        for (int x = 0; x < w; ++x) {
+          const bool text = y >= 18 && y < 34 && x >= 24 && x < 240 && ((x + y) % 5 < 2);
+          dst[4 * x + 0] = text ? 245 : 70;
+          dst[4 * x + 1] = text ? 245 : 54;
+          dst[4 * x + 2] = text ? 245 : 44;
+          dst[4 * x + 3] = 255;
+        }
+      }
+      for (int y = viewH - stickyBot; y < viewH; ++y) {
+        uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
+        for (int x = 0; x < w; ++x) {
+          const bool border = y == viewH - stickyBot;
+          dst[4 * x + 0] = border ? 120 : 232;
+          dst[4 * x + 1] = border ? 120 : 232;
+          dst[4 * x + 2] = border ? 120 : 232;
+          dst[4 * x + 3] = 255;
+        }
+      }
+    };
+    for (bool hinted : {false, true}) {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      const std::vector<int> steps = {0, 90, 180, 270};
+      for (size_t i = 0; i < steps.size(); ++i) {
+        Buf frame = cropFrame(page, steps[i], viewH);
+        paintChrome(frame);
+        TrackerHint hint{};
+        if (hinted && i > 0) {
+          hint.known = true;
+          hint.offset = 90;
+          hint.uncertainty = 45;
+        }
+        const TrackResult r = tracker.addFrame(frame.view(), hint, static_cast<long long>(i) * 40);
+        check(hinted ? "sticky chrome over striped page (hinted)" : "sticky chrome over striped page (unhinted)",
+              r.status == TrackStatus::Placed && r.position == steps[i]);
+      }
+      const TrackTotals tot = tracker.finish();
+      check("sticky chrome over striped page final height", tot.skipped == 0 && tot.bottom == 270 + viewH);
+    }
+  }
+
+  // 2. Legitimate independent moving panes: narrower left sidebar moves at
+  // dy=24 while the wider main pane moves at dy=64. The main page must still win.
+  {
+    const int w = 992, viewH = 590, splitX = 256;
+    const Buf sidebar = makePage(splitX, 800);
+    const Buf mainPane = makePage(w - splitX, 900);
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    for (int i = 0; i <= 4; ++i) {
+      Buf frame{w, viewH, std::vector<uint8_t>(size_t(w) * size_t(viewH) * 4, 255)};
+      const int sidePos = i * 24;
+      const int mainPos = i * 64;
+      for (int y = 0; y < viewH; ++y) {
+        uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
+        std::memcpy(dst, sidebar.px.data() + size_t(sidePos + y) * size_t(splitX) * 4, size_t(splitX) * 4);
+        std::memcpy(dst + size_t(splitX) * 4,
+                    mainPane.px.data() + size_t(mainPos + y) * size_t(w - splitX) * 4,
+                    size_t(w - splitX) * 4);
+      }
+      const TrackResult r = tracker.addFrame(frame.view(), {}, static_cast<long long>(i) * 40);
+      check("independent moving panes follow wider main page",
+            r.status == TrackStatus::Placed && r.position == mainPos);
+    }
+    check("independent moving panes final height", tracker.finish().bottom == 4 * 64 + viewH);
+  }
+
+  // 2b. Dense 320 px independent side pane (moving +40, area >= 0.50, bk/ck ~1.00)
+  // vs slightly redrawn sparse main page (moving +64, 40 px blocks / 80 px gaps,
+  // 10 grey-level shift on half of 8x2 blocks on odd frames, ck ~0.937):
+  // Opus R4 S1-a repro (fails at step 1 -> +40 without other < secondLayer).
+  {
+    const int w = 992, viewH = 590, splitX = 320, blk = 40, gap = 80, red = 10, frac = 4, sd = 40, md = 64;
+    const Buf side = makePage(splitX, 1200);
+    const Buf mp = makePage(w - splitX, 1400);
+    auto hash32 = [](uint32_t v) {
+      v ^= v >> 16;
+      v *= 0x7feb352du;
+      v ^= v >> 15;
+      v *= 0x846ca68bu;
+      return v ^ (v >> 16);
+    };
+    for (bool hinted : {false, true}) {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      for (int i = 0; i <= 5; ++i) {
+        Buf frame{w, viewH, std::vector<uint8_t>(size_t(w) * size_t(viewH) * 4, 240)};
+        for (int y = 0; y < viewH; ++y) {
+          uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
+          std::memcpy(dst, side.px.data() + size_t(i * sd + y) * size_t(splitX) * 4, size_t(splitX) * 4);
+          const int row = i * md + y;
+          if (row % (blk + gap) < blk) {
+            std::memcpy(dst + size_t(splitX) * 4,
+                        mp.px.data() + size_t(row) * size_t(w - splitX) * 4,
+                        size_t(w - splitX) * 4);
+            if ((i & 1) != 0) {
+              for (int x = splitX; x < w; ++x) {
+                if (int(hash32(uint32_t(row / 2) * 991u + uint32_t(x / 8)) & 7u) < frac) {
+                  for (int c = 0; c < 3; ++c) {
+                    uint8_t& q = dst[4 * x + c];
+                    q = uint8_t(q > 127 ? q - red : q + red);
+                  }
+                }
+              }
+            }
+          }
+        }
+        TrackerHint hint{};
+        if (hinted && i > 0) {
+          hint.known = true;
+          hint.offset = md;
+          hint.uncertainty = 20;
+        }
+        const TrackResult r = tracker.addFrame(frame.view(), hint, static_cast<long long>(i) * 40);
+        check(hinted ? "exact side pane does not prune slightly redrawn main page (hinted)"
+                     : "exact side pane does not prune slightly redrawn main page (unhinted)",
+              r.status == TrackStatus::Placed && r.position == i * md);
+      }
+      check("exact side pane vs redrawn main page final height", tracker.finish().bottom == 5 * md + viewH);
+    }
+  }
+
+  // 2c. Provisional recovery with divergent dynamic rows between lastPos_ and
+  // prevPos_: stillFrame() must query dynamic rows at prevPos_ + y, not lastPos_ + y.
+  {
+    const int w = 992, viewH = 590;
+    const Buf page = makePage(w, 3000);
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    auto paintDyn = [&](Buf& frame, int step) {
+      for (int y = 60; y < 480; ++y) {
+        uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
+        for (int x = 80; x < w - 80; ++x) {
+          const uint32_t v = (uint32_t(x / 6) * 19u + uint32_t(y / 6) * 31u + uint32_t(step) * 73u) & 0xffu;
+          dst[4 * x + 0] = uint8_t(40 + (v % 180));
+          dst[4 * x + 1] = uint8_t(50 + ((v * 3u) % 170));
+          dst[4 * x + 2] = uint8_t(60 + ((v * 7u) % 160));
+          dst[4 * x + 3] = 255;
+        }
+      }
+    };
+    // Build extent [0, 1280+viewH) starting from page offset 200 (so -80 -> 120
+    // stays strictly inside page bounds [0, 3000)), and mark dynamic rows at
+    // lastPos_=1280 (page rows 1540..1960).
+    const int baseOff = 200;
+    tracker.addFrame(cropFrame(page, baseOff, viewH).view(), {}, 0);
+    for (int pos : {160, 320, 480, 640, 800, 960, 1120, 1280})
+      tracker.addFrame(cropFrame(page, baseOff + pos, viewH).view(), {}, pos);
+    for (int i = 0; i < 4; ++i) {
+      Buf f = cropFrame(page, baseOff + 1280, viewH);
+      paintDyn(f, i + 1);
+      tracker.addFrame(f.view(), {}, 2000 + static_cast<long long>(i) * 40);
+    }
+    // Feed 5 unmatchable frames (y=2300) to enter TrackState::Lost.
+    for (int i = 0; i < 5; ++i)
+      tracker.addFrame(cropFrame(page, 2300, viewH).view(), {}, 2400 + static_cast<long long>(i) * 40);
+    // Present provisional recovery past top extent edge (pos=-80 -> pendingRecovery_
+    // with prevPos_=-80 != lastPos_=1280, where lastPos_ has dynamic rows and
+    // prevPos_ has none), followed by confirmation frame at pos=40.
+    const TrackResult prov = tracker.addFrame(cropFrame(page, baseOff - 80, viewH).view(), {}, 2800);
+    const TrackResult conf = tracker.addFrame(cropFrame(page, baseOff + 40, viewH).view(), {}, 2840);
+    check("provisional recovery with divergent dynamic rows places cleanly",
+          prov.status == TrackStatus::Skipped && conf.status == TrackStatus::Placed && conf.position == 40);
+  }
+
+  // 3. Weak/borderline texture straddling both bandTexture (192) and cellTexture (640):
+  // odd frames soften the same contrast ridges so ta != tb on every textured
+  // band and cell while immediate vertical neighbours remain within tolerance.
+  {
+    const int w = 1024, viewH = 480, pageH = 1200;
+    std::vector<uint8_t> isRidge(size_t(pageH), 0);
+    for (int y = 8; y + 8 < pageH; ) {
+      isRidge[size_t(y)] = 1;
+      y += 11 + int((uint32_t(y) * 2654435761u >> 24) % 9);
+    }
+    // Smooth untextured background wave (±2 grey levels/row = 128 < bandTexture 192)
+    // held flat on [r-1, r+1] around each ridge so every ridge straddles cleanly
+    // while cur[y] and ref[y] differ by >> cellTolerance across a 64 px step.
+    std::vector<uint8_t> rowBase(size_t(pageH), 160);
+    int val = 104, dir = 2;
+    for (int y = 0; y < pageH; ++y) {
+      const bool nearRidge = isRidge[size_t(y)] || (y > 0 && isRidge[size_t(y - 1)]) ||
+                             (y + 1 < pageH && isRidge[size_t(y + 1)]);
+      if (!nearRidge) {
+        val += dir;
+        if (val >= 220) {
+          val = 220;
+          dir = -2;
+        } else if (val <= 104) {
+          val = 104;
+          dir = 2;
+        }
+      }
+      rowBase[size_t(y)] = uint8_t(val);
+    }
+    auto makeBorderlineFrame = [&](int pos, bool softened) {
+      Buf frame{w, viewH, std::vector<uint8_t>(size_t(w) * size_t(viewH) * 4, 255)};
+      // Each of the 32 bands is 32 px = 4 cells wide. One cell per band holds
+      // the ridge: +12 grey levels (768 >= cellTexture 640, band +192 >= bandTexture)
+      // when sharp, +9 grey levels (576 < cellTexture, band +144 < bandTexture)
+      // when softened. Frame-to-frame delta is 3 grey levels (cell 192 <= 480,
+      // band 48 <= 240).
+      const int ridge = softened ? 9 : 12;
+      for (int y = 0; y < viewH; ++y) {
+        const int row = pos + y;
+        const uint8_t base = rowBase[size_t(row)];
+        const bool hasRidge = isRidge[size_t(row)] != 0;
+        uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
+        for (int x = 0; x < w; ++x) {
+          const int band = x / 32;
+          const int cellInBand = (x % 32) / 8;
+          const int activeCell = int(((uint32_t(row) * 1664525u + uint32_t(band) * 1013904223u) >> 16) & 3u);
+          const uint8_t v = uint8_t(base + (hasRidge && cellInBand == activeCell ? ridge : 0));
+          dst[4 * x + 0] = v;
+          dst[4 * x + 1] = v;
+          dst[4 * x + 2] = v;
+          dst[4 * x + 3] = 255;
+        }
+      }
+      return frame;
+    };
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    const std::vector<int> steps = {0, 64, 128, 192, 256, 320};
+    for (size_t i = 0; i < steps.size(); ++i) {
+      const Buf frame = makeBorderlineFrame(steps[i], (i & 1) != 0);
+      const TrackResult r = tracker.addFrame(frame.view(), {}, static_cast<long long>(i) * 40);
+      check("weak borderline texture (ta != tb, neighbours agree) tracks cleanly",
+            r.status == TrackStatus::Placed && r.position == steps[i]);
+    }
+    const TrackTotals tot = tracker.finish();
+    check("weak borderline texture final height", tot.skipped == 0 && tot.bottom == 320 + viewH);
+  }
+
+  // 4. Hinted fewRows fallback above a blank tail (Macroscope PRRT_kwDOVAOkmM7FfklO):
+  // - Single confirmed 12-row strip (< minEvidenceRows=16, >= 8) above a blank tail
+  //   stays placed when hinted even with rejectEdgePhantom=true (share=0 < 0.50).
+  // - Ambiguity control: two identical 12-row strips inside the hint window skip.
+  // - Phantom control: a 10-row masked-edge stripe phantom inside the hint window skips.
+  {
+    const int w = 992, viewH = 590, pageH = 900;
+    auto paintStrip10 = [&](Buf& page, int yTop, uint32_t salt) {
+      for (int dy = 0; dy < 10; ++dy) {
+        uint8_t* dst = page.px.data() + size_t(yTop + dy) * size_t(w) * 4;
+        for (int x = 40; x < w - 40; ++x) {
+          uint32_t h = uint32_t(x / 4) * 7919u + uint32_t(dy) * 104729u + salt;
+          h ^= h >> 16;
+          h *= 2654435761u;
+          const uint8_t v = (dy & 1) ? uint8_t(40 + (h % 70u)) : uint8_t(170 + (h % 60u));
+          dst[4 * x + 0] = v;
+          dst[4 * x + 1] = v;
+          dst[4 * x + 2] = v;
+          dst[4 * x + 3] = 255;
+        }
+      }
+    };
+    // 4a. Single confirmed fewRows strip above blank tail (12 textured rows: y=199..210).
+    {
+      Buf page{w, pageH, std::vector<uint8_t>(size_t(w) * size_t(pageH) * 4, 255)};
+      paintStrip10(page, 200, 777u);
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      tracker.addFrame(cropFrame(page, 0, viewH).view(), {}, 0);
+      const TrackResult r = tracker.addFrame(cropFrame(page, 80, viewH).view(), {true, 80, 30, 80, 1}, 40);
+      check("hinted fewRows final rows above blank tail stay placed",
+            r.status == TrackStatus::Placed && r.position == 80 && r.byExpectation);
+    }
+    // 4b. Ambiguity control: two identical 12-row strips at y=200 and y=240; at pos=215
+    // strip 1 scrolled off so strip 2 matches both d=+175 and d=+215 inside hint 200±40.
+    {
+      Buf page{w, pageH, std::vector<uint8_t>(size_t(w) * size_t(pageH) * 4, 255)};
+      paintStrip10(page, 200, 777u);
+      paintStrip10(page, 240, 777u);
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      tracker.addFrame(cropFrame(page, 0, viewH).view(), {}, 0);
+      const TrackResult r = tracker.addFrame(cropFrame(page, 215, viewH).view(), {true, 200, 40, 200, 2}, 40);
+      check("ambiguous hinted fewRows strips skip safely", r.status == TrackStatus::Skipped);
+    }
+    // 4c. Phantom fewRows control: alternating 40 px stripes with different left-half text
+    // shifted by +14 px leave a one-sided masked-edge phantom at d=+48 inside hint 48±15.
+    {
+      Buf f0{w, viewH, std::vector<uint8_t>(size_t(w) * size_t(viewH) * 4, 255)};
+      Buf f1{w, viewH, std::vector<uint8_t>(size_t(w) * size_t(viewH) * 4, 255)};
+      auto fillDarkStripes = [&](Buf& f, int yStart, int yEnd, uint32_t textSalt) {
+        for (int y = 0; y < viewH; ++y) {
+          uint8_t* dst = f.px.data() + size_t(y) * size_t(w) * 4;
+          const bool inBand = y >= yStart && y < yEnd;
+          const bool alt = inBand && (((y - yStart) / 40) & 1) != 0;
+          const uint8_t b = alt ? 67 : 48, g = alt ? 47 : 32, r = alt ? 32 : 23;
+          for (int x = 0; x < w; ++x) {
+            dst[4 * x + 0] = b;
+            dst[4 * x + 1] = g;
+            dst[4 * x + 2] = r;
+            dst[4 * x + 3] = 255;
+          }
+          if (inBand) {
+            const int rowIdx = (y - yStart) / 40;
+            drawSparseText(dst, w, (y - yStart) % 40, 16, 48, 460,
+                           textSalt + uint32_t(rowIdx) * 2654435761u, 224, 232, 240);
+          }
+        }
+      };
+      fillDarkStripes(f0, 80, 480, 1001u);
+      fillDarkStripes(f1, 66, 466, 99999u);
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      tracker.addFrame(f0.view(), {}, 0);
+      const TrackResult r = tracker.addFrame(f1.view(), {true, 48, 15, 48, 1}, 40);
+      check("phantom hinted fewRows stripe match skips safely", r.status == TrackStatus::Skipped);
+    }
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -1823,6 +2758,8 @@ int main() {
   testSnapScroll(false);
   testSnapScroll(true);
   testSnapScroll(false, true);
+  testWideStripedPages();
+  testWideStripedControls();
   if (g_fail) return 1;
   std::puts("PASS scroll_tracker_contract (bounded memory-safety workload)");
   return 0;
