@@ -485,7 +485,16 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   without a time (the replay tool) count two frames. It finds a later frame again in the
   image it has built, so scrolling back brings it back.
   After loss without a wheel hint, a partial match at rest cannot reset the lost
-  state. To restore tracking on its own, a match must fit inside the image
+  state. A repeated picture can match almost everywhere except for a label.
+  Before accepting a match or holding it for confirmation, the tracker
+  checks each row against the written image. It counts a conflict when
+  fewer than the required share (80% by default) of compared cells agree
+  and the disagreeing cells cover at least an eighth of the voting width.
+  Only informative, included cells with saved values outside dynamic bands
+  count. By default, eight conflicting
+  rows anywhere in the frame veto the position. A second frame moving
+  with the same copy cannot overrule those differences.
+  To restore tracking on its own, a match must fit inside the image
   as it stood before the last frame extended it. The new rows are still
   waiting to be written. By default, at least 95% of the informative cells
   compared with the image must agree, and the number of rows with agreement
