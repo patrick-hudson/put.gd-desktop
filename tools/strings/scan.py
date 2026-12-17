@@ -75,7 +75,7 @@ CPP_LOG = re.compile(r"\b(?:q(?:C)?(?:Info|Warning|Debug|Critical|Fatal)|logLine
 QT_LOG_STREAM = re.compile(
     r"(?:^|[;{}])\s*(?:if\s*\([^;{}]*\)\s*)?qC?(?:Info|Warning|Debug|Critical|Fatal)"
     r"\s*\([^()]*\)(?:\s*\.\w+\(\))*\s*<<[^,;{}]*$", re.S)
-UNIT_FORMAT = re.compile(r"(?:%L?\d+|%\{\w+\}|%[diuf]|\d+(?:\.\d+)?)\s*[A-Za-z]\b")
+UNIT_FORMAT = re.compile(r"(?:%L?(?:\d+|n)|%\{\w+\}|%[diuf]|\d+(?:\.\d+)?)\s*[A-Za-z]\b")
 CPP_CLI = re.compile(r"\b(?:std::cout|std::cerr|fprintf\s*\(\s*stderr|fputs|printf|QTextStream|out\(\)|err\(\)|printLine|writeOut|writeErr|usage)\b")
 ERROR_VALUE = re.compile(r"\b(?:Error\s*[{(]|error\s*=\s*\{|problem\s*=\s*\{|return\s*\{\s*(?:QStringLiteral\()?\"[a-z][a-z0-9_]+\")|\b(?:message|reason|detail|why|problem|failure|error|hint|status|summary|text|label|title|body|note)\b\s*[=:]")
 JS_LOG = re.compile(r"\b(?:console\.\w+|log|logError|debug)\s*\($")
@@ -266,7 +266,9 @@ def classify_cpp(path, src, off, text, end, call, logged=False):
             return "ident", why
     if call in UI_SINKS and re.search(r"<[a-z][^>]*>[^<]*[A-Za-z]{2,}", text):
         return "user", "markup with words in UI sink " + call
-    if UNIT_FORMAT.search(text) or (call == "setSuffix" and re.fullmatch(r"\s*[a-zA-Z]\s*", text)):
+    unit_suffix = re.fullmatch(r"\s*[a-zA-Z]\s*", text) and (
+        call == "setSuffix" or (text[:1].isspace() and before.rstrip().endswith("+")))
+    if UNIT_FORMAT.search(text) or unit_suffix:
         return "review", "number with single-letter unit"
     if _single_token(text):
         prose_kind = "user" if area in ("ui", "editor", "record", "platform", "capture") else "message"

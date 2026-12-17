@@ -13,9 +13,9 @@ import scan
 class CatalogInputs(unittest.TestCase):
     def test_short_words_and_units(self):
         source = '''{ "Open", "Go", "%1 s", "%L1h" };
-                    labels["Retry"]; spin.setSuffix(" B");'''
+                    labels["Retry"]; spin.setSuffix(" B"); tr("%n s"); QString::number(n) + " h";'''
         self.assertEqual([row.text for row in scan.scan_source("src/core/Example.cpp", source) if row.prose],
-                         ["Open", "Go", "%1 s", "%L1h", "Retry", " B"])
+                         ["Open", "Go", "%1 s", "%L1h", "Retry", " B", "%n s", " h"])
 
     def test_log_call_does_not_hide_neighboring_text(self):
         source = '''putgd::logging::info(logApp(), "Started logging"), label.setText("Start here");
