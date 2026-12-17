@@ -550,8 +550,11 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   `decide` whose entire overlap repeats elsewhere inside either the incoming
   frame or the reference frame (`overlapRepeats`) is rejected as ambiguous
   ([#2703](https://github.com/patrick-hudson/put.gd-desktop/issues/2703)),
-  except that a `byExp` pick settled from the previous step stands unless it
-  repeats while a tied same-column accepted rival within `tieCells` does not.
+  except that a `byExp` pick settled from the previous step stands unless its
+  colour-aware overlap agreement is below `0.998`, it repeats, and a tied
+  same-column accepted rival within `tieCells` is non-repeating with
+  colour-aware overlap agreement at least `0.998` and more than `0.002` above
+  the pick's.
   Overlaps shorter than `minOverlapRows` (48 px) are never treated as
   repeating. Ignoring pinned/excluded blocks (preserving `exclRef_` on the
   reference frame when the excluded rectangle moved between frames) and dynamic
@@ -566,8 +569,8 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   cells within `cellTolerance` plus a 12-level per-channel sampled-colour
   tolerance, with a stride-16 early-abort pass when remaining unmasked cells
   cannot reach the threshold. Outside `searchNarrowOverlap`, the
-  `overlapRepeats` verdict for each candidate offset (and any colour-aware
-  overlap agreement score queried by `wholeRescue`) is cached for the frame.
+  `overlapRepeats` verdict and colour-aware overlap agreement score for each
+  candidate offset are cached for the frame.
   Both the pair's own overlap and the repeat must have at least
   `max(1, minEvidenceRows / 2)` agreeing rows (each with at least two agreeing
   textured cells) and at least `2 * minEvidenceRows` informative cells, with
@@ -582,18 +585,22 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   `cells` score are pruned (raising `repeatFloor` to the highest pruned
   repeating score), and `decide` is re-run only if a non-repeating same-column
   match remains; its winner is kept only if it stays in the same columns, meets
-  the score floor, does not repeat, and is not contested by another accepted
-  non-repeating match in the same columns covering a strictly larger overlap.
+  the score floor, does not repeat, outranks every pruned repeating match
+  (covering a strictly larger overlap or beating its colour-aware overlap
+  agreement by more than `0.002`, preventing sub-two-period shorter overlaps
+  from surviving), and is not contested by another accepted non-repeating match
+  in the same columns covering a strictly larger overlap.
   When `decide` already returned `Ambiguous`, tied self-repeating matches within
   `tieCells` of the best accepted score are pruned; if any were pruned, `decide`
   runs again (without the same-column restriction) and keeps its winner only if
-  it meets the score floor, does not repeat, and has no larger-overlap accepted
-  non-repeating competitor in the same columns—otherwise the frame stays
-  `Ambiguous`. Unhinted whole-overlap rescue (`wholeRescue`) runs before
-  unhinted `searchNarrowOverlap` (and runs on an `Ambiguous` result only when
-  a self-repeating match was rejected, skipping ordinary unhinted ties with
-  nothing pruned), skips self-repeating overlaps, honours the score floor, and
-  accepts only a single winner outside `tieCells`. When an existing `pick` is
+  it meets the score floor, does not repeat, outranks every pruned repeating
+  match, and has no larger-overlap accepted non-repeating competitor in the same
+  columns—otherwise the frame stays `Ambiguous`. Unhinted whole-overlap rescue
+  (`wholeRescue`) runs before unhinted `searchNarrowOverlap` (and runs on an
+  `Ambiguous` result only when a self-repeating match was rejected, skipping
+  ordinary unhinted ties with nothing pruned), skips self-repeating overlaps,
+  honours the score floor, and accepts only a single winner outside `tieCells`
+  that also outranks every pruned or whole-rescue repeating candidate. When an existing `pick` is
   present (and would not be discarded by `stillish`), an unhinted rescue
   candidate replaces it either by beating `pick.cells` by at least
   `kStillMargin`, or by covering a strictly larger overlap within `tieCells` of
