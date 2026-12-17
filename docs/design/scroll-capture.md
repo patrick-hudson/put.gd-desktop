@@ -552,9 +552,10 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   ([#2703](https://github.com/patrick-hudson/put.gd-desktop/issues/2703)),
   except that a `byExp` pick settled from the previous step stands unless its
   colour-aware overlap agreement is below `0.998`, it repeats, and a tied
-  same-column accepted rival within `tieCells` covering a strictly larger
-  overlap is non-repeating with colour-aware overlap agreement at least `0.998`
-  and more than `0.002` above the pick's.
+  same-column accepted rival within `tieCells` in the same direction (at least
+  `kSamePlaceRows`, 8 px) covering a strictly larger overlap is non-repeating
+  with colour-aware overlap agreement at least `0.998` and more than `0.002`
+  above the pick's.
   Overlaps shorter than `minOverlapRows` (48 px) are never treated as
   repeating. Ignoring pinned/excluded blocks (preserving `exclRef_` on the
   reference frame when the excluded rectangle moved between frames) and dynamic
@@ -619,7 +620,9 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   a self-repeating match was rejected, whole-overlap rescue was ambiguous, or
   unhinted narrow search was ambiguous after vetoing a self-repeating overlap
   (`repeatRejected`), an unhinted saved-image lookup (`searchStore`) whose
-  overlap with the reference repeats is also rejected as `Ambiguous`.
+  offset from the reference exceeds `height - minOverlapRows` (leaving no
+  checkable overlap with the reference) or whose overlap with the reference
+  repeats is also rejected as `Ambiguous`.
 - When a page repeats almost exactly, a small mark can reveal that it moved
   a full period. When no frames have been skipped and at least 99.5% of
   textured cells agree but some differ, the tracker checks whether
