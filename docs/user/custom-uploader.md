@@ -153,9 +153,23 @@ in a server's message, it looks for what is credential-like:
 Ordinary words, switches such as `true` or `json`, and short settings are not looked
 for. A credential that is none of the above, such as a six-letter password in a header
 named `X-Upload`, is not recognised: store it under a name that says what it is, or
-under **Other secret values**. In the other direction, a long ID that is no credential
-(an album UUID in a header) is taken for a key; if the server's links repeat it, clear
-**Secret** on its row.
+under **Other secret values**.
+
+If an upload succeeds but the link contains a saved secret, History names the
+field that matched. Check the server for the file before retrying. If the value
+is a credential, change the server to leave it out of links. Keep **Secret** on.
+
+For a public value such as an album ID, the fix depends on where you put it.
+
+- In a header, parameter or argument, turn off **Secret** on that row
+  and enter the value again.
+- If **Body text** contains no credentials, turn off **Secret** beside
+  **Body text** and enter the body again.
+- If **Body text** also contains a credential, keep **Secret** on. Enter the
+  body again without the public value, then select **Save to keychain** or
+  **Use for this session**.
+- In **Other secret values**, put the public value directly in the address
+  and remove it from **Other secret values**.
 
 Credentials shorter than four characters are stored like the others but are not hidden
 in server messages or looked for in addresses: hiding every `1` or `on` would leave
@@ -310,10 +324,8 @@ the server, so each is checked before it is kept:
   applies after the address's host, in any of the spellings above; a credential under
   sixteen characters counts only as a whole word. A link that holds one makes the
   upload an unknown outcome (`http_link_holds_secret`): the file is probably on the
-  server, and the message names the row. Retry would send the file again and end the
-  same way, so change the destination first: if that value is not a credential, clear
-  **Secret** on its row (or, for a value under **Other secret values**, write it back
-  into the address). A thumbnail that holds one is dropped.
+  server. **Retry upload** sends the file again. First [check the field the message
+  names](#what-counts-as-a-credential). A thumbnail that holds a credential is dropped.
 - A deletion URL that holds one is recorded with the value's name, `{secret:key}`,
   when the value stands there exactly as stored, and is not kept otherwise. A deletion
   URL that names a stored value, from its template or this way, must be on the request
