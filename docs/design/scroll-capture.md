@@ -446,6 +446,16 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     pixel column is not the page's colour in most rows (a border, the pane's ground; an
     empty margin that runs on into the text's first column is the page's), and not in
     the side margins, where what is static is a scroll bar's track.
+  - **A flat margin beside the pane.** The first whole cell of the page can be held
+    back too. Between the two end screens, a highlighted row can then inherit the
+    colour above it. To continue the row through both cells, the tracker checks the
+    rows inside the moving span, leaving out its first and last blocks. Wherever an
+    end frame kept all three blocks, each row must be one colour from the page's
+    edge through the first pixel of the next cell beyond the gap. At least two
+    colours must occur down that margin. The tracker extends that pixel's colour
+    only if it saw the colour across the margin, the frames settled the source
+    cell, and the first whole cell has no frame write or plain vote and was not
+    hidden throughout by the excluded rectangle.
 - A pinned part that starts to move is still that part: a side column that lets go where
   its own column ends is followed, also while it slides under a header, and drawn once.
   A bar a third of the frame wide or more and a third of its height or less is held back
@@ -1009,11 +1019,9 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
   colour is kept out of the page where it lies in rows of the screen that never change
   (a title bar, an input bar, the desktop along the region's edge;
   [#2390](https://github.com/patrick-hudson/put.gd-desktop/issues/2390),
-  [#2391](https://github.com/patrick-hudson/put.gd-desktop/issues/2391)). What is left in
-  the test's three-pane window: in some pairs the 8-pixel cell a pane shares with the
-  page is taken for the pane's edge and the page's first whole cell beside it is held
-  back with it, then filled from the rows above (about a hundred rows in some of the
-  test's runs). A plain thing as bright as the page that stays inside the page's rows,
+  [#2391](https://github.com/patrick-hudson/put.gd-desktop/issues/2391)). A gap beside a pane can still take the colour of
+  the rows above when the end frames lack a matching flat margin (see “A flat
+  margin beside the pane” above). A plain thing as bright as the page that stays inside the page's rows,
   more than a block from their first and last row, and has no text to pin it is still
   voted like the page. Something outside the page that changes on the screen (a
   status line that fades in over a pane's foot) widens the span of rows that change to
