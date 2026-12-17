@@ -186,6 +186,21 @@ the final source passes. Native UI witnesses and the exact controlled inputs are
 recorded in [the settings-refinement evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-settings-refinement.json); offscreen results establish no
 compositor certification.
 
+### History details during refresh
+
+In `gui_history_view`, `copyLinkKeepsDetailsWhileRefreshing` (#2691) pauses
+the detail request after **Copy link**. It checks that the link, button and
+preview stay visible, then changes the stored URL and checks that the reply
+updates the same selection.
+
+For a desktop check, select an uploaded test image in History's list view.
+Wait for the preview, then click **Copy link** several times. Inspect the
+frames between the click and the reply. The link and actions should stay in
+place throughout. In a narrow window, open **Advanced file details**, scroll
+down and trigger a background update for the same file. Check that the
+preview size and scroll position stay steady when the content is unchanged.
+Switch to a different image and verify that its own preview and link appear.
+
 ### Settings GUI area suites
 
 Four CTest entries cover Settings. `gui_settings_general` includes capture,
