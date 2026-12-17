@@ -273,10 +273,9 @@ def classify_cpp(path, src, off, text, end, call, logged=False):
         return "user", "markup with words in UI sink " + call
     if call == "setSuffix" and re.fullmatch(r"[A-Za-z]", stripped):
         return "user", "unit suffix"
-    if (len(words) < 2 and not re.search(r"[A-Za-z]{2,}", text)
-            and not re.fullmatch(r"0x|%[0-9a-fA-F]{2}", stripped)
-            and (UNIT_FORMAT.fullmatch(stripped) or
-                 (re.fullmatch(r"\s+[A-Za-z]", text) and before.rstrip().endswith("+")))):
+    suffix = re.fullmatch(r"\s+[A-Za-z]", text) and re.search(
+        r"\+\s*(?:(?:QStringLiteral|QLatin1String|QLatin1StringView|QString)\s*\(\s*)?$", before)
+    if suffix or (UNIT_FORMAT.fullmatch(stripped) and not re.fullmatch(r"0x|%[0-9a-fA-F]{2}", stripped)):
         return ("user" if call in UI_SINKS else "review"), "number with single-letter unit"
     if _single_token(text):
         prose_kind = "user" if area in ("ui", "editor", "record", "platform", "capture") else "message"
