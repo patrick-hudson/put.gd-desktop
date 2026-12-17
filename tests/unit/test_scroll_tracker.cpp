@@ -61,6 +61,67 @@ Buf cropFrame(const Buf& page, int y0, int h, int stickyH = 0) {
   return f;
 }
 
+// An unchanged diagram among text lines. Only the glyph edges acquire
+// coloured fringes, with opposite polarity on opposite sides of a stroke.
+void testMovingTextRedraw() {
+  constexpr int w = 480, h = 400;
+  enum class Change { Lcd, Reversed, Tint, NoDiagram, RepeatedDiagram, Revisit };
+  auto capture = [&](Change change) {
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    TrackResult result;
+    // On a second pass through saved rows, even a verified redraw must
+    // pass the stricter check against the image already written.
+    // With a taller diagram the store also finds the +32 match. It must
+    // not inherit confirmation from the pair the image just refused.
+    const bool revisit = change == Change::Revisit;
+    const std::vector<int> steps = revisit ? std::vector<int>{0, 16, 32, 48, 64, 80, 96, 128, 32, 48, 80}
+                                           : std::vector<int>{0, 16, 32, 48, 64, 80, 96};
+    const size_t redraw = revisit ? steps.size() - 1 : 4;
+    const int diagramEnd = 154 + (revisit ? 128 : 80);
+    for (size_t i = 0; i < steps.size(); ++i) {
+      const int pos = steps[i];
+      Buf frame{w, h, std::vector<uint8_t>(w * h * 4, 255)};
+      for (int y = 0; y < h; ++y) {
+        const int row = y + pos;
+        const auto ink = [&](int x) {
+          unsigned v = unsigned(x / 6) * 2654435761u ^ unsigned(row / 20) * 2246822519u;
+          v = (v ^ (v >> 16)) * 3266489917u;
+          return x >= 32 && x < w - 32 && row % 20 < 12 && x % 6 < 5 && ((v >> ((x % 6 + 5 * (row % 20)) % 31)) & 1);
+        };
+        for (int x = 32; x < w - 32; ++x) {
+          int grey = ink(x) ? 56 : 220;
+          int fringe = 0;
+          if (change != Change::NoDiagram && row >= 154 && row < diagramEnd) {
+            const unsigned line = unsigned(change == Change::RepeatedDiagram ? row % 16 : row);
+            const unsigned v = line * 2654435761u ^ unsigned(x / 8) * 2246822519u;
+            grey = 40 + int((v ^ (v >> 13)) % 180);
+          } else if (i >= redraw) {
+            if (ink(x)) grey -= 13;
+            fringe = 32 * (int(ink(x - 1)) - int(ink(x + 1)));
+            if (change == Change::Reversed) fringe = -fringe;
+            if (change == Change::Tint) fringe = x % 8 < 4 ? 32 : -32;
+          }
+          uint8_t* p = frame.px.data() + 4 * (y * w + x);
+          p[0] = uint8_t(grey + fringe);
+          p[1] = uint8_t(grey);
+          p[2] = uint8_t(grey - fringe);
+        }
+      }
+      result = tracker.addFrame(frame.view(), {}, static_cast<long long>(i) * 33);
+      if (i < redraw || change == Change::Lcd)
+        check("moving text stays at the exact row", result.status == TrackStatus::Placed && result.position == pos);
+      else
+        break;
+    }
+    return result;
+  };
+  capture(Change::Lcd);
+  check("redraw cannot overrule the saved page", capture(Change::Revisit).status == TrackStatus::Skipped);
+  for (Change change : {Change::Reversed, Change::Tint, Change::NoDiagram, Change::RepeatedDiagram})
+    check("unverified redraw stays unplaced", capture(change).status == TrackStatus::Skipped);
+}
+
 void testForwardAndStaticAndScrollBack() {
   const int w = 320, h = 240;
   const Buf page = makePage(w, 1200);
@@ -771,6 +832,7 @@ int main() {
     check("fractional target across wrap", history.matches(250008, 108, 500, 4));
     check("newest target", history.matches(250019, 119, 500, 4));
   }
+  testMovingTextRedraw();
   testForwardAndStaticAndScrollBack();
   testExcludedBarAndStickyHeader();
   testChatBars(24, {2, 6, 12, 14, 16, 16, 14, 12, 6, 2});

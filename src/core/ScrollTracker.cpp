@@ -1658,6 +1658,87 @@ bool ScrollTracker::contradicted(const Signature& cur, long long pos, double kee
   return shown >= 16 && 3 * tileRows * kTileRows >= cur.h && double(kept) / shown < keepShare;
 }
 
+// The normal search must have found the step. Verify it independently on
+// unchanged detail (e.g. an illustration between paragraphs), before
+// attributing any of the disagreement to a browser's LCD text redraw.
+bool ScrollTracker::lcdRedraw(const FrameView& frame, const Signature& cur, const Signature& ref, const Candidate& c) const {
+  const int d = c.d, H = cur.h, C = cur.cells;
+  if (d <= 0 || d > H / 4 || c.rows < opts_.minEvidenceRows || c.area < 0.5 || c.coverage < 0.8 ||
+      c.cells < 0.55 || c.bands < 0.5 || repeatingMatch(cur, c)) return false;
+  // Use the page between the established stationary bars. The boundary
+  // block can contain pixels from both the bar and the document.
+  std::vector<uint8_t> chrome;
+  strictRows(chrome);
+  std::vector<int> bandOfCell(size_t(C), 0);
+  for (int k = 0; k < cur.bands; ++k)
+    for (int x = cur.bandLo[size_t(k)]; x < cur.bandLo[size_t(k) + 1]; ++x) bandOfCell[size_t(x)] = k;
+  const auto visible = [&](int y, int x) {
+    const size_t a = size_t(y / opts_.blockRows) * C + x;
+    const size_t b = size_t((y + d) / opts_.blockRows) * C + x;
+    return !chrome[a / C] && !chrome[b / C] && !closed16_[a] && !closed16_[b] && !exclRef_[b] &&
+           !(hasDyn_ && store_->isDyn(lastPos_ + y + d, bandOfCell[size_t(x)]));
+  };
+  int anchors = 0, first = H, last = -1, probes = 0;
+  int inf = 0, strict = 0, loose = 0, flips = 0, edges = 0, plain = 0, same = 0;
+  std::vector<int> cols;
+  for (int y = 1; y < H - d; ++y) {
+    cols.clear();
+    for (int x = cellLo_; x < cellHi_; ++x) {
+      if (!visible(y, x)) continue;
+      const int z = y + d;
+      const auto a = cur.cellRow(y)[x], b = ref.cellRow(z)[x];
+      const unsigned diff = absDiff(a, b);
+      if (!(cur.cellTexRow(y)[x] | ref.cellTexRow(z)[x])) {
+        ++plain;
+        same += diff <= unsigned(opts_.cellTolerance);
+        continue;
+      }
+      ++inf;
+      strict += diff <= unsigned(opts_.cellTolerance);
+      loose += diff <= 2 * unsigned(opts_.cellTolerance);
+      if (diff == 0 && cur.sampleRow(y)[x] == ref.sampleRow(z)[x] && visible(y - 1, x) &&
+          absDiff(a, cur.cellRow(y - 1)[x]) > unsigned(opts_.cellTexture) &&
+          cur.cellRow(y - 1)[x] == ref.cellRow(z - 1)[x] && cur.sampleRow(y - 1)[x] == ref.sampleRow(z - 1)[x])
+        cols.push_back(x);
+      // An LCD glyph has a blue fringe on the side where green rises
+      // to the right, and red where it falls. Count only samples that
+      // changed from near-neutral, and check against both adjacent pixels.
+      const int ix = x * opts_.cellPx + opts_.cellPx / 2;
+      if (opts_.cellPx < 3 || ix <= 0 || ix + 1 >= width_) continue;
+      const uint8_t* p = frame.row(y) + 4 * ix;
+      const uint32_t old = ref.sampleRow(z)[x];
+      if (std::abs(p[0] - p[2]) > 32 && std::abs(int(old & 255) - int((old >> 16) & 255)) < 24) {
+        ++flips;
+        edges += (p[0] - p[2]) * (p[5] - p[-3]) > 0;
+      }
+    }
+    // Several exact two-row changes spread across the page make one
+    // landmark. Bound the number of full-height searches on a near-repeat.
+    if (cols.size() < 4 || 4 * (cols.back() - cols.front()) < cellHi_ - cellLo_ ||
+        (anchors >= opts_.minEvidenceRows && (last - first >= H / 10 || y - first < H / 10))) continue;
+    if (++probes > 4 * opts_.minEvidenceRows) return false;
+    // Check every row in both pictures, including neighbours and repeats
+    // that did not survive the coarse search.
+    const auto unique = [&](const Signature& s, int row) {
+      for (int i = 1; i < H; ++i) {
+        if (i == row) continue;
+        if (std::all_of(cols.begin(), cols.end(), [&](int x) {
+              return s.cellRow(i)[x] == cur.cellRow(y)[x] && s.cellRow(i - 1)[x] == cur.cellRow(y - 1)[x];
+            })) return false;
+      }
+      return true;
+    };
+    if (unique(cur, y) && unique(ref, y + d)) {
+      first = std::min(first, y);
+      last = y;
+      ++anchors;
+    }
+  }
+  return anchors >= opts_.minEvidenceRows && last - first >= H / 10 && inf >= 256 &&
+         strict >= 0.70 * inf && loose >= opts_.stillShare * inf && same >= opts_.stillShare * plain &&
+         flips >= 0.20 * inf && edges >= 0.95 * flips;
+}
+
 // The share of textured cells outside what is pinned, excluded or dynamic,
 // over the whole overlap, that agree between the frame and the reference at d
 // (the still lanes included).
@@ -5223,6 +5304,25 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
   }
   if (stillish && !wholeMove && (pick < 0 || cands[size_t(pick)].cells < share + kStillMargin)) return noMovement(true);
+  bool lcdPick = false;
+  // Chrome can switch to LCD text during a wheel step (#1764). Only
+  // reconsider an uncontested forward step while following. Never search
+  // with a wider tolerance or change the check against the saved image.
+  if (pick < 0 && why == SkipReason::NoMatch && !hinted && !still && share < opts_.stillFallback &&
+      state_ == TrackState::Following && !skipsSincePlaced_ && lastMove_ > 0 && !viewMoved_) {
+    for (size_t i = 0; i < cands.size(); ++i) {
+      const Candidate& c = cands[i];
+      if (!lcdRedraw(frame, cur, ref, c)) continue;
+      if (std::any_of(cands.begin(), cands.end(), [&](const Candidate& other) {
+            return other.d != c.d && (other.accepted || other.cells >= c.cells - opts_.recoverTie);
+          })) break;
+      lcdPick = true;
+      pick = int(i);
+      byExp = false;
+      why = SkipReason::None;
+      break;
+    }
+  }
   // A page that repeats (a pull request's tables, one every 1,010 rows) fits
   // the pair at its place and a period away. Turning back more than half a
   // screen from one frame to the next, against the way the page was going,
@@ -5474,7 +5574,10 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   if (pick >= 0) {
     d = cands[size_t(pick)].d;
     pos = lastPos_ + d;
-    pairD = d;
+    // A redraw does not have the normal pair agreement. If the image
+    // refuses it, a lookup even at this same offset must pass the full
+    // saved-image and look-alike checks.
+    if (!lcdPick) pairD = d;
     if (refused(cands[size_t(pick)], false)) {
       bool retried = false;
       const bool usePrev = prevHasPos_ && prevSig();
