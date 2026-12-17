@@ -13,9 +13,8 @@ Every literal gets a category:
   name     a product or brand name on its own
   dev      test and diagnostic helpers
 
-user, message, cli, agent and review are prose: tests/ci/test_strings.py fails on prose
-outside the catalog unless tools/strings/allow.tsv names it. Log calls are exempt by
-the function they go through, never by their text.
+user, message, cli, agent and review are candidates for human review. Log calls
+are classified by the function they go through, never by their text.
 
   python3 tools/strings/scan.py              counts by category and area
   python3 tools/strings/scan.py --prose      every prose literal, file:line<TAB>category<TAB>text
@@ -70,7 +69,13 @@ HTTP_WORDS = frozenset("""Authorization Bearer Accept Range Location Host Basic 
 Parameters Data Escape Tab Return Insert Delete Home End Down Left Right Ctrl Alt Shift Meta Print Menu Deepin
 Enlightenment Unity Pantheon Titlebar Bytes Blocksize Filename Length""".split())
 
-CPP_LOG = re.compile(r"\b(?:q(?:C)?(?:Info|Warning|Debug|Critical|Fatal)|logLine|appendLog|writeLog|logging::\w+|debugLog|regionDebugLog|g_message|g_warning|g_debug|g_printerr|g_critical)\b")
+CPP_LOG = re.compile(r"\b(?:q(?:C)?(?:Info|Warning|Debug|Critical|Fatal)|logLine|appendLog|writeLog|(?:putgd::)?logging::(?:debug|info|warning|error|write)|debugLog|regionDebugLog|g_message|g_warning|g_debug|g_printerr|g_critical)\b")
+# Qt stream logging can appear outside the call's parentheses. Only exempt
+# an expression whose output is actually streamed to that logger.
+QT_LOG_STREAM = re.compile(
+    r"(?:^|[;{}])\s*(?:if\s*\([^;{}]*\)\s*)?qC?(?:Info|Warning|Debug|Critical|Fatal)"
+    r"\s*\([^()]*\)(?:\s*\.\w+\(\))*\s*<<[^,;{}]*$", re.S)
+UNIT_FORMAT = re.compile(r"(?:%L?\d+|%\{\w+\}|%[diuf]|\d+(?:\.\d+)?)\s*[A-Za-z]\b")
 CPP_CLI = re.compile(r"\b(?:std::cout|std::cerr|fprintf\s*\(\s*stderr|fputs|printf|QTextStream|out\(\)|err\(\)|printLine|writeOut|writeErr|usage)\b")
 ERROR_VALUE = re.compile(r"\b(?:Error\s*[{(]|error\s*=\s*\{|problem\s*=\s*\{|return\s*\{\s*(?:QStringLiteral\()?\"[a-z][a-z0-9_]+\")|\b(?:message|reason|detail|why|problem|failure|error|hint|status|summary|text|label|title|body|note)\b\s*[=:]")
 JS_LOG = re.compile(r"\b(?:console\.\w+|log|logError|debug)\s*\($")
@@ -243,7 +248,7 @@ def classify_cpp(path, src, off, text, end, call, logged=False):
     statement = before + src[off:(len(src) if after_end < 0 else min(after_end, end + 600))]
     words = WORD.findall(text)
     stripped = text.strip()
-    if logged or CPP_LOG.search(before):
+    if logged or QT_LOG_STREAM.search(before):
         return "log", "log call"
     if re.search(r"#define\s+\w*(?:LABEL|TIP|TITLE|TEXT)\w*\s*$", src[max(0, off - 80):off]):
         return "user", "label macro"
@@ -261,6 +266,8 @@ def classify_cpp(path, src, off, text, end, call, logged=False):
             return "ident", why
     if call in UI_SINKS and re.search(r"<[a-z][^>]*>[^<]*[A-Za-z]{2,}", text):
         return "user", "markup with words in UI sink " + call
+    if UNIT_FORMAT.search(text) or (call == "setSuffix" and re.fullmatch(r"\s*[a-zA-Z]\s*", text)):
+        return "review", "number with single-letter unit"
     if _single_token(text):
         prose_kind = "user" if area in ("ui", "editor", "record", "platform", "capture") else "message"
         # A manual plural: the suffix a count picks, as in n == 1 ? "" : "s".
@@ -277,7 +284,7 @@ def classify_cpp(path, src, off, text, end, call, logged=False):
             return ("user" if call in UI_SINKS else "review"), "capitalised word" + (" in " + call if call else "")
         if call in UI_SINKS and re.search(r"[A-Za-z]{2,}", text) and not re.search(r"[_/=<>{}]|^[a-z]+[A-Z]", text):
             return "user", "word in UI sink " + call
-        if re.fullmatch(r"[A-Z][a-z]{2,}[.…:]? ?", text) and call not in IDENT_SINKS and not before.rstrip().endswith(("[", "{")) and text not in HTTP_WORDS:
+        if re.fullmatch(r"[A-Z][a-z]+[.…:]? ?", text) and call not in IDENT_SINKS and text not in HTTP_WORDS:
             return "review", "capitalised word outside UI files"
         return "ident", "no whitespace"
     if len(words) < 2 and not re.search(r"[A-Za-z]{2,}", text):

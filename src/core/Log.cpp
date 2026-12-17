@@ -1,4 +1,5 @@
 #include "Log.h"
+#include "Strings.h"
 #include "putgd/strings/core.h"
 #include "CrashRecord.h"
 #include <QCoreApplication>
@@ -312,6 +313,7 @@ void open(const QString& directory,Retention retention,const QString& process) {
  writer->start();
  {std::lock_guard lock(stateMutex);instance=writer;}
  previousHandler=qInstallMessageHandler(handle);
+ strings::logCatalogState();
 }
 void close() {
  if(!current())return;

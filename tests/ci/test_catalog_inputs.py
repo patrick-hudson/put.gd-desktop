@@ -1,0 +1,44 @@
+"""Focused checks for missed C++ literals and inherited GNOME properties."""
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/strings"))
+import generate
+import scan
+
+
+class CatalogInputs(unittest.TestCase):
+    def test_short_words_and_units(self):
+        source = '''{ "Open", "Go", "%1 s", "%L1h" };
+                    labels["Retry"]; spin.setSuffix(" B");'''
+        self.assertEqual([row.text for row in scan.scan_source("src/core/Example.cpp", source) if row.prose],
+                         ["Open", "Go", "%1 s", "%L1h", "Retry", " B"])
+
+    def test_log_call_does_not_hide_neighboring_text(self):
+        source = '''putgd::logging::info(logApp(), "Started logging"), label.setText("Start here");
+                    qCWarning(logApp).noquote() << "Message to log", label.setText("Try again");
+                    auto text = logging::isOpen() ? "Write to log" : "Open log";'''
+        rows = scan.scan_source("src/ui/Example.cpp", source)
+        self.assertEqual([row.text for row in rows if row.category == "log"],
+                         ["Started logging", "Message to log"])
+        self.assertEqual([row.text for row in rows if row.prose], ["Start here", "Try again", "Write to log", "Open log"])
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js runs the generated GNOME lookup")
+    def test_lookup_uses_only_own_properties(self):
+        module = generate.js_module([])
+        subprocess.run(["node", "--input-type=module"], check=True, input=module + """
+            import assert from 'node:assert/strict';
+            for (const id of ['constructor', '__proto__', 'toString'])
+                assert.equal(str(id), id);
+            STRINGS.sample = {count: 'n', one: 'One', other: 'Many %{name}', params: {name: 'string'}};
+            assert.equal(str('sample', Object.create({name: 'inherited', n: 1})), 'Many %{name}');
+            assert.equal(str('sample', {name: 'given', n: 2}), 'Many given');
+            assert.equal(str('sample', {n: 1}), 'One');
+        """, text=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

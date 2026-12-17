@@ -1,6 +1,10 @@
 #include "app/LogService.h"
 #include "app/ErrorLog.h"
 #include "core/Log.h"
+#include "core/Strings.h"
+#include <QCryptographicHash>
+#include <QProcess>
+#include <climits>
 #include "core/RunMarker.h"
 #include "storage/s3/SdkRuntime.h"
 #include "fixtures/U2Fixtures.h"
@@ -53,6 +57,37 @@ public:
 class LoggingContract final:public QObject {
  Q_OBJECT
 private slots:
+ // A catalog lookup happens once per process. Start a fresh reader with
+ // each bad input, including one with a valid checksum but reserved bits set.
+ void catalogFallbackSurvivesEarlyLookup() {
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  QFile original(strings::catalogPath());
+  QVERIFY(original.open(QIODevice::ReadOnly));
+  auto bytes=original.readAll();
+  QVERIFY(bytes.size()>88);
+  bytes.chop(32);
+  bytes[52]=1;
+  bytes+=QCryptographicHash::hash(bytes,QCryptographicHash::Sha256);
+  QFile changed(dir.filePath("en.cat"));
+  QVERIFY(changed.open(QIODevice::WriteOnly));
+  QCOMPARE(changed.write(bytes),bytes.size());
+  changed.close();
+  for(const auto& state:QStringList{"bad_version","path_too_long"}){
+   const auto log=dir.filePath(state);
+   QProcess child;
+   auto env=QProcessEnvironment::systemEnvironment();
+   env.insert("PUTGD_STRINGS_DIR",state=="bad_version"?dir.path():QString(PATH_MAX,'x'));
+   child.setProcessEnvironment(env);
+   child.start(QCoreApplication::applicationFilePath(),{"--catalog-probe",log,state});
+   QVERIFY(child.waitForFinished());
+   QCOMPARE(child.exitStatus(),QProcess::NormalExit);
+   QCOMPARE(child.exitCode(),0);
+   const auto lines=readLogs(log);
+   QCOMPARE(lines.count("English string catalog not used"),1);
+   QVERIFY(lines.contains(state.toUtf8()));
+  }
+ }
  void presignedBearerFieldsAreRedacted() {
   const auto value=logging::redact(QJsonObject{{"X-Amz-Signature","signature-canary"},{"X-Amz-Credential","credential-canary"},{"X-Amz-Security-Token","session-canary"},{"url","https://s3.example/bucket/object?X-Amz-Signature=url-canary&X-Amz-Credential=key-canary"}});
   const auto encoded=QJsonDocument(value.toObject()).toJson();
@@ -435,6 +470,13 @@ int main(int argc,char** argv) {
  qputenv("XDG_CONFIG_HOME",config.path().toLocal8Bit());
  qunsetenv("QT_LOGGING_RULES");qunsetenv("QT_LOGGING_CONF");
  QCoreApplication app(argc,argv);
+ if(argc==4&&QByteArray(argv[1])=="--catalog-probe"){
+  if(strings::catalogState()!=QString::fromLocal8Bit(argv[3]))return 3;
+  logging::open(QString::fromLocal8Bit(argv[2]),{},"catalog-probe");
+  (void)strings::catalogState();
+  logging::close();
+  return 0;
+ }
  LoggingContract test;
  QTEST_SET_MAIN_SOURCE_PATH
  return QTest::qExec(&test,argc,argv);
