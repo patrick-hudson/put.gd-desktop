@@ -748,16 +748,20 @@ if the helper finished placing the pointer before the request and has not moved 
 again or restarted auto-scroll. The reply can pause auto-scroll but cannot move
 the pointer. A wheel event already sent can reach the page after the pause.
 
-Before each wheel step on Hyprland, the helper lets the pointer settle beside
-the wheel point and asks for a fresh position. It waits up to 250 ms before
-moving onto the point. If the pointer has moved more than four logical pixels,
-auto-scroll pauses and leaves it there. If the position cannot be confirmed,
-the bar says **Can’t check the pointer** (`pausedBy: pointer_unavailable`).
-In either case the helper skips the wheel step and the return to rest. The
-capture keeps following the page as you scroll.
+On Hyprland the helper checks the position after the pointer settles beside the
+wheel point, again on the point before sending the wheel step, and once more
+after the 30 ms delivery delay before moving back to rest. Each check can take
+up to 250 ms. A movement of more than four logical pixels pauses auto-scroll.
+If the desktop cannot confirm the position, the bar says **Can’t check the
+pointer** (`pausedBy: pointer_unavailable`).
+
+Either way, the helper leaves the pointer where it is. It skips the wheel step
+if it has yet to send it. If the step has gone out, the helper counts it and
+skips the return to rest. The capture keeps following the page as you scroll.
+A check only shows where the pointer was when the compositor sampled it.
 
 In an [earlier matched Hyprland guest test](https://github.com/patrick-hudson/put.gd-desktop/issues/1554#issuecomment-7790209108),
-before this extra check, both the nightly parent and the build with periodic
+before these extra checks, both the nightly parent and the build with periodic
 cursor checks paused on motion in
 20 of 20 trials and finished on the first **Done** click in 20 of 20. These runs
 showed no improvement over the parent. In five separate trials with periodic checks alone,
@@ -998,7 +1002,7 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
 - [#1557](https://github.com/patrick-hudson/put.gd-desktop/issues/1557): small white boxes can cover content in captures you scroll yourself on Cinnamon.
 - [#1558](https://github.com/patrick-hudson/put.gd-desktop/issues/1558): on Cinnamon, Firefox can redraw a scaled image when scrolling starts or stops. If the selection shows only the picture and no unchanged landmarks, the tracker can still lose the page. Scrolling back to familiar content can help it recover.
 - [#1547](https://github.com/patrick-hudson/put.gd-desktop/issues/1547): if even a single wheel notch moves by an exact period and no intermediate frame arrives, the pictures cannot distinguish that movement from rest.
-- [#1554](https://github.com/patrick-hudson/put.gd-desktop/issues/1554): on Hyprland a short mouse movement entirely inside a wheel opening can go unseen. The page receives motion there. The final position check cannot detect motion that happens after the compositor samples the pointer, or a nudge that stays within the four-pixel tolerance. Delayed input can also leave the pointer away from the intended click target.
+- [#1554](https://github.com/patrick-hudson/put.gd-desktop/issues/1554): on Hyprland a short mouse movement entirely inside a wheel opening can go unseen. The page receives motion there. A nudge within the four-pixel tolerance or a move between a position sample and the next automatic action can go undetected. Delayed input can also leave the pointer away from the intended click target.
 - [#1537](https://github.com/patrick-hudson/put.gd-desktop/issues/1537): a playing video can hold a capture you scroll yourself for minutes.
 
 - **A cookie banner at the bottom under a sticky header** leaves the tracker a narrow band to
