@@ -759,6 +759,10 @@ int ScrollSession::planNotches() const {
     int n = int(std::floor(height_ * opts_.stepFraction / stats_.pxPerNotch));
     n = std::clamp(n, 1, opts_.maxNotches);
     if (stepCap_ > 0) n = std::min(n, stepCap_);
+    // A late paint can hide the whole step when it moves one period.
+    // Shorten only if the smaller step breaks that exact repeat (#1547).
+    if (n > 1 && tracker_->repeatsAt(int(std::lround(n * stats_.pxPerNotch))) &&
+        !tracker_->repeatsAt(int(std::lround(stats_.pxPerNotch)))) return 1;
     return n;
 }
 

@@ -158,6 +158,10 @@ struct ScrollTracker::Signature {
   const uint16_t* cellTexRow(int y) const { return &cellTex[size_t(y) * cells]; }
   const uint16_t* bandRow(int y) const { return &band[size_t(y) * bands]; }
   const uint16_t* bandTexRow(int y) const { return &bandTex[size_t(y) * bands]; }
+  bool sameRow(int y, const Signature& other, int r) const {
+    return std::equal(cellRow(y), cellRow(y) + cells, other.cellRow(r)) &&
+           std::equal(sampleRow(y), sampleRow(y) + cells, other.sampleRow(r));
+  }
 };
 
 namespace {
@@ -4721,6 +4725,51 @@ void ScrollTracker::expire(long long nowMs) {
   if (settledAt_ < 0 || nowMs - settledAt_ >= opts_.lostAfterMs) state_ = TrackState::Lost;
 }
 
+bool ScrollTracker::repeatsAt(int rows) const {
+  if (!hasFrame_ || rows <= 0 || rows > height_ / 2) return false;
+  // A scrollbar or the capture bar cannot make a step visible to
+  // stillFrame. Compare the page only where both rows can vote.
+  int compared = 0;
+  for (int y = 0; y < height_ - rows; ++y) {
+    const int r = y + rows;
+    const size_t a = size_t(y / opts_.blockRows) * cells_, b = size_t(r / opts_.blockRows) * cells_;
+    bool open = false;
+    for (int c = cellLo_; c < cellHi_; ++c) {
+      if (closed16_[a + c] || closed16_[b + c] || exclRef_[a + c] || exclRef_[b + c]) continue;
+      if (last_->cellRow(y)[c] != last_->cellRow(r)[c] || last_->sampleRow(y)[c] != last_->sampleRow(r)[c])
+        return false;
+      open = true;
+    }
+    compared += open;
+  }
+  return compared >= opts_.minEvidenceRows;
+}
+
+// A small mark moving by exactly one period leaves two sets of changed
+// rows: where it was and where it arrived. They must be translations of
+// each other, and only one direction may explain the entire overlap.
+int ScrollTracker::markShift(const Signature& cur, const Signature& ref) const {
+  if (texturedRows_.back() < opts_.minEvidenceRows || !excludedRect_.empty()) return 0;
+  std::vector<int> changed;
+  for (int y = 0; y < height_; ++y)
+    if (!cur.sameRow(y, ref, y)) changed.push_back(y);
+  const size_t half = changed.size() / 2;
+  if (half < 2 || changed.size() % 2) return 0;
+  const int distance = changed[half] - changed[0];
+  if (distance < opts_.blockRows || distance * 2 > height_) return 0;
+  for (size_t i = 0; i < half; ++i)
+    if (changed[i + half] - changed[i] != distance ||
+        !cur.sameRow(changed[i], ref, changed[i + half]) ||
+        !cur.sameRow(changed[i + half], ref, changed[i])) return 0;
+  const auto exact = [&](int d) {
+    for (int y = std::max(0, -d); y < std::min(height_, height_ - d); ++y)
+      if (!cur.sameRow(y, ref, y + d)) return false;
+    return true;
+  };
+  const bool down = exact(distance), up = exact(-distance);
+  return down == up ? 0 : down ? distance : -distance;
+}
+
 bool ScrollTracker::skipRunLost() const {
   if (skipRun_ < opts_.lostAfterSkips) return false;
   return frameAt_ < 0 || settledAt_ < 0 || frameAt_ - settledAt_ >= opts_.lostAfterMs;
@@ -4728,6 +4777,8 @@ bool ScrollTracker::skipRunLost() const {
 
 TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, long long atMs) {
   TrackResult r;
+  const bool hadRecovery = pendingRecovery_;
+  pendingRecovery_ = false;
   ++totals_.frames;
   frameAt_ = atMs;
   // A frame narrower than two cells or lower than two block rows is too small
@@ -4856,7 +4907,24 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     observedMarked |= marked;
     return marked;
   };
+  const bool lostManual = state_ == TrackState::Lost && !hinted;
+  const auto skip = [&](SkipReason reason) {
+    r.status = TrackStatus::Skipped;
+    r.reason = reason;
+    r.position = lastPos_;
+    ++totals_.skipped;
+    ++skipRun_;
+    ++skipsSincePlaced_;
+    totals_.longestSkipRun = std::max(totals_.longestSkipRun, skipRun_);
+    r.state = state_ = skipRunLost() ? TrackState::Lost : state_;
+    return r;
+  };
   const auto noMovement = [&](bool still) {
+    // An unproved change in place must not reset a lost run (#1847).
+    if (lostManual && (!still || share < opts_.stillShare)) {
+      prevHasPos_ = false;
+      return skip(SkipReason::Ambiguous);
+    }
     // A frame that stood still, or in which only a box moved (an inner
     // scroll area under the pointer): the page is where it was and this
     // frame is its latest picture, so that what changes in place (a video,
@@ -4913,7 +4981,19 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // rows, looked still to 0.97 of its cells; the position stayed and every
   // later frame was off by the step, #1515's acceptance on Cinnamon).
   bool stillish = still && (!hinted || std::abs(expected) <= uncertainty);
-  if (stillish && share >= kStillSure) return noMovement(true);
+  const auto fitsStep = [&](int d) {
+    // A snap may arrive ahead of the timing hint, but only whole
+    // notches from the last successful wheel send can explain it.
+    return std::abs(d - expected) <= uncertainty ||
+           (expected >= 0 && d > expected && hint.notchPixels > 0 &&
+            d % hint.notchPixels == 0 && d / hint.notchPixels <= hint.sentNotches);
+  };
+  int mark = 0;
+  if (!skipRun_ && share >= kStillSure && share < 1.0) {
+    mark = markShift(cur, ref);
+    if (hinted && !fitsStep(mark)) mark = 0;
+  }
+  if (stillish && share >= kStillSure && !mark) return noMovement(true);
   std::vector<Candidate> cands = searchPair(cur, ref, expected);
   // Only drawn anew, not still at the cell tolerance: a movement that agrees
   // clearly better than standing still is the page's. Soft text scrolled a
@@ -4930,6 +5010,17 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   SkipReason why = SkipReason::None;
   int unexplainedPick = -1;
   int pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, &unexplainedPick);
+  if (mark) {
+    Tally bands, cells;
+    bandTally(cur, ref, mark, bands);
+    cellTally(cur, ref, mark, cells);
+    pick = int(cands.size());
+    Candidate& c = cands.emplace_back();
+    c.d = mark;
+    judge(c, bands, cells, std::max(0, -mark), std::min(height_, height_ - mark));
+    byExp = false;
+    why = SkipReason::None;
+  }
   long long refusedCandPos = 0;
   bool refusedKnown = false;  // refusedCandPos was found in the image (or derives from a place that was)
   bool hasRefusedCand = false;
@@ -5105,12 +5196,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // the whole overlap and the shorter step
   // matches even plain cells in the voting columns, without any tolerance.
   const auto resolvesWeakMatches = [&](int d, bool includeMargins = false) {
-    if (d <= 0) return false;
-    // A discrete jump can arrive ahead of the animation estimate. Require
-    // an exact number of measured notches, no more than actually sent.
-    const bool snap = expected >= 0 && d > expected && hint.notchPixels > 0 &&
-                      d % hint.notchPixels == 0 && d / hint.notchPixels <= hint.sentNotches;
-    if (!snap && std::abs(d - expected) > uncertainty) return false;
+    if (d <= 0 || !fitsStep(d)) return false;
     for (const Candidate& other : cands) {
       if (other.d == d) continue;
       if ((other.accepted && other.d <= d) || wholeCells(cur, ref, other.d) >= kWholeShare) return false;
@@ -5125,8 +5211,8 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
     return true;
   };
-  bool wholeMove = false;
-  if (why != SkipReason::Ambiguous || hinted) {
+  bool wholeMove = mark != 0;
+  if (!wholeMove && (why != SkipReason::Ambiguous || hinted)) {
     const int whole = wholeRescue(stillish ? -1 : pick);
     const bool disputed = hinted && (pick >= 0 || why == SkipReason::Ambiguous);
     if (whole >= 0 && (!disputed || resolvesWeakMatches(cands[size_t(whole)].d))) {
@@ -5498,7 +5584,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       refusedKnown = true;
     }
   }
-  if (pick < 0 && why != SkipReason::Ambiguous && (share >= opts_.stillFallback || still)) return noMovement(false);
+  if (!lostManual && pick < 0 && why != SkipReason::Ambiguous && (share >= opts_.stillFallback || still)) return noMovement(false);
   if (pick < 0 && why != SkipReason::NoEvidence) {
     // Not where the last frame says: look in the image (the user scrolled
     // back), within three screens of where it was expected; then, from the
@@ -5635,15 +5721,40 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       prevHasPos_ = false;
       prevViewMoved_ = false;
     }
-    r.status = TrackStatus::Skipped;
-    r.reason = why;
-    r.position = lastPos_;
-    ++totals_.skipped;
-    ++skipRun_;
-    ++skipsSincePlaced_;
-    totals_.longestSkipRun = std::max(totals_.longestSkipRun, skipRun_);
-    r.state = state_ = skipRunLost() ? TrackState::Lost : state_;
-    return r;
+    return skip(why);
+  }
+  // A short overlap may match a different copy of a table after a gap.
+  // Unless the whole frame is back on known rows, require a second
+  // independent placement and check their relative motion (#1847).
+  const auto backInImage = [&] {
+    // The latest extension is still pending. Require the previous
+    // extent and evidence across the textured rows: flat areas can
+    // remain unwritten even in an otherwise well-established frame.
+    if (pos < extentLo0_ || pos + height_ > extentHi0_) return false;
+    StoreFit fit;
+    const double agreement = storeCells(cur, pos, 0, height_, &fit);
+    return fit.rows >= opts_.minEvidenceRows && fit.rows >= opts_.recoverKeepShare * r.texturedRows &&
+           agreement >= opts_.recoverCells;
+  };
+  if (lostManual && !backInImage()) {
+    bool agrees = false;
+    if (hadRecovery && pos != prevPos_ && std::abs(pos - prevPos_) < height_) {
+      computeExcluded(cur, *prev_, prevPos_);
+      auto pair = searchPair(cur, *prev_, 0);
+      bool byExpectation = false;
+      SkipReason reason = SkipReason::None;
+      const int i = decide(pair, 0, 0, false, &byExpectation, &reason);
+      agrees = i >= 0 && !byExpectation && pair[size_t(i)].cells >= opts_.recoverCells &&
+               prevPos_ + pair[size_t(i)].d == pos;
+      computeExcluded(cur, ref, lastPos_);
+    }
+    if (!agrees) {
+      std::swap(prev_, work_);
+      prevPos_ = pos;
+      prevHasPos_ = false;
+      pendingRecovery_ = true;
+      return skip(SkipReason::Ambiguous);
+    }
   }
   r.confidence = r.onHint ? 0.0 : cands[size_t(pick)].cells;
   r.byExpectation = byExp;
