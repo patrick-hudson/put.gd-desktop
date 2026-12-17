@@ -454,6 +454,31 @@ void testLostOverlap() {
   check("return inside the written image", feed(60).position == 60 && tracker.state() == TrackState::Following);
 }
 
+// A picture repeats below the saved page. Only the label distinguishes
+// the two copies. Test both a place inside the canvas and a partial
+// overlap that relative motion alone would confirm (#1847).
+void testLostRepeatedPicture(int first) {
+  Buf page = makePage(640, 3200);
+  constexpr int second = 1600, height = 400;
+  for (int y = 0; y < height + 24; ++y) {
+    const int label = y >= 126 && y < 162 ? 192 : 0;
+    std::memcpy(page.px.data() + ((second + y) * page.w + label) * 4,
+                page.px.data() + ((first + y) * page.w + label) * 4, (page.w - label) * 4);
+  }
+  MemoryCanvas canvas(page.w);
+  ScrollTracker tracker(canvas);
+  auto feed = [&](int y) { return tracker.addFrame(cropFrame(page, y, height).view()); };
+  for (int y = 0; y <= 700; y += 100) feed(y);
+  feed(2400);
+  check("gap before repeated picture", feed(2400).state == TrackState::Lost);
+  for (int y : {second, second + 24}) {
+    const auto r = feed(y);
+    check("different label vetoes repeated picture", r.state == TrackState::Lost && !r.recovered);
+  }
+  const auto back = feed(440);
+  check("known picture still recovers", back.recovered && back.position == 440 && tracker.height() == 1100);
+}
+
 // #2626: most of each 40 px row repeats after two rows. The changed
 // marks alone cover little area, but the entire overlap agrees at +80.
 Buf numberedRows(int first = 0, int height = 960, int markTop = 12) {
@@ -1046,6 +1071,8 @@ int main() {
   testSmallMark();
   testRepeatWithChrome();
   testLostOverlap();
+  testLostRepeatedPicture(440);  // Entirely inside the saved image.
+  testLostRepeatedPicture(780);  // A second moving frame would extend it.
   testHintedSnap();
   testClampedSnap();
   testSplitSnap();

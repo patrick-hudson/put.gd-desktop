@@ -2049,6 +2049,7 @@ double ScrollTracker::storeCells(const Signature& cur, long long pos, int y0, in
     const uint16_t* a = cur.cellRow(y);
     const uint16_t* ta = cur.cellTexRow(y);
     const uint16_t* inc = &cellIncl_[size_t(y) * C];
+    const unsigned before = inf;
     unsigned rowAgree = 0;
     for (int k = 0; k < B; ++k) {
       if (sd && sd[k]) continue;
@@ -2064,6 +2065,11 @@ double ScrollTracker::storeCells(const Signature& cur, long long pos, int y0, in
       }
     }
     fo.rows += rowAgree >= 2;
+    // Require disagreement across at least an eighth of the voting
+    // width. A few marks in an otherwise empty row are not enough.
+    const unsigned shown = inf - before;
+    if (8 * (shown - rowAgree) >= unsigned(cellHi_ - cellLo_) && rowAgree < opts_.recoverKeepShare * shown)
+      ++fo.conflictingRows;
   }
   return inf ? double(agree) / inf : 0.0;
 }
@@ -6015,15 +6021,19 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // A short overlap may match a different copy of a table after a gap.
   // Unless the whole frame is back on known rows, require a second
   // independent placement and check their relative motion (#1847).
+  StoreFit recoveryFit;
+  const double recoveryAgreement = lostManual ? storeCells(cur, pos, 0, height_, &recoveryFit) : 0;
+  // A repeated illustration can swamp the text that distinguishes two
+  // copies. A second frame moving with that same copy cannot resolve it.
+  if (lostManual && recoveryFit.conflictingRows >= opts_.blockRows)
+    return skip(SkipReason::Contradicted);
   const auto backInImage = [&] {
     // The latest extension is still pending. Require the previous
     // extent and evidence across the textured rows: flat areas can
     // remain unwritten even in an otherwise well-established frame.
     if (pos < extentLo0_ || pos + height_ > extentHi0_) return false;
-    StoreFit fit;
-    const double agreement = storeCells(cur, pos, 0, height_, &fit);
-    return fit.rows >= opts_.minEvidenceRows && fit.rows >= opts_.recoverKeepShare * r.texturedRows &&
-           agreement >= opts_.recoverCells;
+    return recoveryFit.rows >= opts_.minEvidenceRows && recoveryFit.rows >= opts_.recoverKeepShare * r.texturedRows &&
+           recoveryAgreement >= opts_.recoverCells;
   };
   if (lostManual && !backInImage()) {
     bool agrees = false;
