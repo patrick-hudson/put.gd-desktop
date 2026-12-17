@@ -1223,7 +1223,9 @@ void ScrollTracker::searchPass(const Signature& cur, const Signature& ref, int e
 // (#2510). Invoked only when normal searchPair found no match; never accepts
 // weak or ambiguous overlaps.
 std::vector<ScrollTracker::Candidate> ScrollTracker::searchNarrowOverlap(const Signature& cur, const Signature& ref,
-                                                                         int expected) const {
+                                                                         int expected, bool hinted,
+                                                                         double* repeatFloor) const {
+  if (repeatFloor) *repeatFloor = 0.0;
   std::vector<Candidate> out;
   const int H = cur.h;
   const int sliver = sliverRows(opts_, H);
@@ -1277,15 +1279,21 @@ std::vector<ScrollTracker::Candidate> ScrollTracker::searchNarrowOverlap(const S
     Candidate c;
     c.d = f.d;
     judge(c, f.bands, tc, std::max(0, -f.d), std::min(H, H - f.d), false, minOv);
-    if (c.accepted && (c.bandsKept < 0.92 || c.cellsKept < 0.90 || repeatingMatch(cur, c) || overlapRepeats(cur, ref, c.d)))
+    if (c.accepted && (c.bandsKept < 0.92 || c.cellsKept < 0.90 || repeatingMatch(cur, c))) {
       c.accepted = false;
+    } else if (c.accepted && !hinted && overlapRepeats(cur, ref, c.d)) {
+      if (repeatFloor) *repeatFloor = std::max(*repeatFloor, c.cells);
+      c.accepted = false;
+    }
     out.push_back(std::move(c));
   }
   // Refine accepted narrow candidates locally by cells within [dLo, dHi].
   for (Candidate& c : out) {
     if (!c.accepted) continue;
     const int sign = c.d > 0 ? 1 : -1;
+    bool vetoed = false;
     for (int step : {-1, 1}) {
+      if (vetoed) break;
       for (int d = c.d + step, walked = 0; std::abs(d) >= dLo && std::abs(d) <= dHi && (d > 0 ? 1 : -1) == sign && walked < 8;
            d += step, ++walked) {
         cellTally(cur, ref, d, tc);
@@ -1294,8 +1302,13 @@ std::vector<ScrollTracker::Candidate> ScrollTracker::searchNarrowOverlap(const S
         Candidate n;
         n.d = d;
         judge(n, t, tc, std::max(0, -d), std::min(H, H - d), false, minOv);
-        if (!n.accepted || n.bandsKept < 0.92 || n.cellsKept < 0.90 || repeatingMatch(cur, n) || overlapRepeats(cur, ref, n.d))
+        if (!n.accepted || n.bandsKept < 0.92 || n.cellsKept < 0.90 || repeatingMatch(cur, n)) break;
+        if (!hinted && overlapRepeats(cur, ref, n.d)) {
+          if (repeatFloor) *repeatFloor = std::max(*repeatFloor, n.cells);
+          c.accepted = false;
+          vetoed = true;
           break;
+        }
         c = std::move(n);
       }
     }
@@ -2010,65 +2023,172 @@ bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, i
   if (d == 0 || L < opts_.minOverlapRows) return false;
   const unsigned tol = unsigned(opts_.cellTolerance);
   const unsigned btol = unsigned(bandTol_);
+  const int minTexRows = std::max(1, opts_.minEvidenceRows / 2);
+  const unsigned minInf = unsigned(2 * opts_.minEvidenceRows);
   constexpr int kPlainColourTol = 12;
   const auto plainSameColour = [](uint32_t a, uint32_t b) {
+    if (a == b) return true;
     for (int s = 0; s < 24; s += 8)
       if (std::abs(int((a >> s) & 255u) - int((b >> s) & 255u)) > kPlainColourTol) return false;
     return true;
   };
-  const auto compareRows = [&](const Signature& sa, int a0, long long posA, const Signature& sb, int b0, long long posB,
-                               int rows, int* texRowsOut, unsigned* infOut) -> double {
-    unsigned agree = 0, inf = 0;
+
+  // Preserve the reference frame's exclusion snapshot (exclRef_) when the
+  // excluded rectangle moved between ref and cur.
+  std::vector<uint16_t> refClosedBuf, refBandBuf;
+  const uint16_t* curCellMask = closed16_.data();
+  const uint16_t* refCellMask = curCellMask;
+  const uint16_t* curBandMask = bandPinned16_.data();
+  const uint16_t* refBandMask = curBandMask;
+  if (exclRef_ != excl_) {
+    refClosedBuf.assign(closed_.begin(), closed_.end());
+    for (size_t i = 0; i < refClosedBuf.size() && i < exclRef_.size(); ++i)
+      refClosedBuf[i] = uint16_t(refClosedBuf[i] | exclRef_[i]);
+    for (size_t i = 0; i < refClosedBuf.size() && i < ghost_.size(); ++i)
+      refClosedBuf[i] = uint16_t(refClosedBuf[i] | ghost_[i]);
+    refBandBuf.assign(size_t(blockRowCount_) * size_t(B), 0);
+    for (int r = 0; r < blockRowCount_; ++r)
+      for (int k = 0; k < B; ++k)
+        for (int c = bandLo_[size_t(k)]; c < bandLo_[size_t(k) + 1]; ++c)
+          if (refClosedBuf[size_t(r) * size_t(C) + size_t(c)]) {
+            refBandBuf[size_t(r) * size_t(B) + size_t(k)] = 1;
+            break;
+          }
+    refCellMask = refClosedBuf.data();
+    refBandMask = refBandBuf.data();
+  }
+
+  // Exact cell + plain-colour comparison on every second row (matching cellTally
+  // and selfRepeat). When minRepAbort > 0, visits stride-16 rows first and aborts
+  // as soon as remaining unmasked cells cannot reach minRepAbort.
+  const unsigned activeCells = unsigned(cellHi_ - cellLo_);
+#if defined(__SSE2__)
+  const __m128i vZero = _mm_setzero_si128();
+  const __m128i vOne = _mm_set1_epi16(1);
+  const __m128i vTol = _mm_set1_epi16(short(tol));
+  const __m128i vColTol = _mm_set1_epi8(char(kPlainColourTol));
+#endif
+  const auto compareRows = [&](const Signature& sa, int a0, long long posA, const uint16_t* maskA, const Signature& sb,
+                               int b0, long long posB, const uint16_t* maskB, int rows, double minRepAbort,
+                               const uint16_t* rowTex, unsigned remTex, int* texRowsOut, unsigned* infOut) -> double {
+    unsigned agree = 0, disagree = 0, inf = 0;
     int texRows = 0;
-    for (int i = 0; i < rows; ++i) {
+    int remRows = (rows + 1) / 2;
+    const auto visitRow = [&](int i) {
       const int ya = a0 + i, yb = b0 + i;
-      const uint16_t* pa = &closed16_[size_t(std::min(ya / opts_.blockRows, blockRowCount_ - 1)) * size_t(C)];
-      const uint16_t* pb = &closed16_[size_t(std::min(yb / opts_.blockRows, blockRowCount_ - 1)) * size_t(C)];
+      const uint16_t* pa = &maskA[size_t(std::min(ya / opts_.blockRows, blockRowCount_ - 1)) * size_t(C)];
+      const uint16_t* pb = &maskB[size_t(std::min(yb / opts_.blockRows, blockRowCount_ - 1)) * size_t(C)];
       const uint16_t *va = sa.cellRow(ya), *vb = sb.cellRow(yb);
       const uint16_t *ta = sa.cellTexRow(ya), *tb = sb.cellTexRow(yb);
       const uint32_t *ca = sa.sampleRow(ya), *cb = sb.sampleRow(yb);
-      const uint8_t* da = hasDyn_ && store_->has(posA + ya) ? store_->dynRow(posA + ya) : nullptr;
-      const uint8_t* db = hasDyn_ && store_->has(posB + yb) ? store_->dynRow(posB + yb) : nullptr;
       unsigned rowTexAgree = 0;
-      for (int k = 0; k < B; ++k) {
-        if ((da && da[k]) || (db && db[k])) continue;
-        for (int c = sa.bandLo[size_t(k)]; c < sa.bandLo[size_t(k) + 1]; ++c) {
+      const auto compareSpan = [&](int lo, int hi) {
+        int c = lo;
+#if defined(__SSE2__)
+        __m128i okSum = vZero, badSum = vZero;
+        for (; c + 8 <= hi; c += 8) {
+          const __m128i unmasked = _mm_cmpeq_epi16(_mm_or_si128(ld(pa + c), ld(pb + c)), vZero);
+          const __m128i tex = _mm_cmpeq_epi16(_mm_or_si128(ld(ta + c), ld(tb + c)), vOne);
+          const __m128i valSame = le(absd(ld(va + c), ld(vb + c)), vTol);
+          const __m128i ca0 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(ca + c));
+          const __m128i cb0 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(cb + c));
+          const __m128i cd0 = _mm_or_si128(_mm_subs_epu8(ca0, cb0), _mm_subs_epu8(cb0, ca0));
+          const __m128i cs0 = _mm_cmpeq_epi32(_mm_subs_epu8(cd0, vColTol), vZero);
+          const __m128i ca1 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(ca + c + 4));
+          const __m128i cb1 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(cb + c + 4));
+          const __m128i cd1 = _mm_or_si128(_mm_subs_epu8(ca1, cb1), _mm_subs_epu8(cb1, ca1));
+          const __m128i cs1 = _mm_cmpeq_epi32(_mm_subs_epu8(cd1, vColTol), vZero);
+          const __m128i colSame = _mm_packs_epi32(cs0, cs1);
+          const __m128i same = _mm_and_si128(valSame, _mm_or_si128(tex, colSame));
+          // Agreeing informative cells are unmasked && tex && same; disagreeing are unmasked && !same.
+          const __m128i ok = _mm_and_si128(_mm_and_si128(unmasked, tex), same);
+          const __m128i bad = _mm_andnot_si128(same, unmasked);
+          okSum = _mm_sub_epi16(okSum, ok);
+          badSum = _mm_sub_epi16(badSum, bad);
+        }
+        const unsigned okN = hsum(okSum), badN = hsum(badSum);
+        agree += okN;
+        disagree += badN;
+        inf += okN + badN;
+        rowTexAgree += okN;
+#endif
+        for (; c < hi; ++c) {
           if (pa[c] || pb[c]) continue;
           const bool tex = (ta[c] | tb[c]) != 0;
+          if (!tex && va[c] == vb[c] && ca[c] == cb[c]) continue;
           const bool same = absDiff(va[c], vb[c]) <= tol && (tex || plainSameColour(ca[c], cb[c]));
           if (!tex && same) continue;
           ++inf;
           agree += same;
+          disagree += !same;
           rowTexAgree += tex && same;
+        }
+      };
+      if (!hasDyn_) {
+        compareSpan(cellLo_, cellHi_);
+      } else {
+        const uint8_t* da = store_->has(posA + ya) ? store_->dynRow(posA + ya) : nullptr;
+        const uint8_t* db = store_->has(posB + yb) ? store_->dynRow(posB + yb) : nullptr;
+        for (int k = 0; k < B; ++k) {
+          if ((da && da[k]) || (db && db[k])) continue;
+          compareSpan(sa.bandLo[size_t(k)], sa.bandLo[size_t(k) + 1]);
         }
       }
       texRows += rowTexAgree >= 2;
+      --remRows;
+      if (rowTex) remTex -= unsigned(rowTex[ya]) + unsigned(rowTex[yb]);
+    };
+
+    if (minRepAbort > 0.0 && rowTex) {
+      for (int i = 0; i < rows; i += 16) {
+        visitRow(i);
+        const unsigned maxAgree = agree + std::min(remTex, unsigned(remRows) * activeCells);
+        if (double(maxAgree) < minRepAbort * double(maxAgree + disagree)) return 0.0;
+      }
+      for (int i = 0; i < rows; i += 2) {
+        if ((i & 15) == 0) continue;
+        visitRow(i);
+        const unsigned maxAgree = agree + std::min(remTex, unsigned(remRows) * activeCells);
+        if (double(maxAgree) < minRepAbort * double(maxAgree + disagree)) return 0.0;
+      }
+    } else {
+      for (int i = 0; i < rows; i += 2) visitRow(i);
     }
     if (texRowsOut) *texRowsOut = texRows;
     if (infOut) *infOut = inf;
     return inf ? double(agree) / double(inf) : 0.0;
   };
 
-  unsigned pairInf = 0;
-  int pairTexRows = 0;
-  const double pairShare = compareRows(cur, y0, lastPos_ + d, ref, y0 + d, lastPos_, L, &pairTexRows, &pairInf);
-  if (pairTexRows < opts_.minEvidenceRows || pairInf < unsigned(4 * opts_.minEvidenceRows)) return false;
-  const double pairErr = 1.0 - pairShare;
-  const double maxErr = pairErr + std::min(opts_.tieCells, std::max(0.002, pairErr));
-  const double minRep = std::max(kWholeShare, 1.0 - maxErr);
+  bool pairReady = false, pairValid = false;
+  double minRep = kWholeShare;
+  const auto ensurePair = [&]() {
+    if (pairReady) return pairValid;
+    pairReady = true;
+    unsigned pairInf = 0;
+    int pairTexRows = 0;
+    const double pairShare = compareRows(cur, y0, lastPos_ + d, curCellMask, ref, y0 + d, lastPos_, refCellMask, L,
+                                         0.0, nullptr, 0, &pairTexRows, &pairInf);
+    if (pairTexRows < minTexRows || pairInf < minInf) return false;
+    const double pairErr = 1.0 - pairShare;
+    const double maxErr = pairErr + std::min(opts_.tieCells, std::max(0.002, pairErr));
+    minRep = std::max(kWholeShare, 1.0 - maxErr);
+    pairValid = true;
+    return true;
+  };
 
-  const auto sliceRepeats = [&](const Signature& sig, int a0, int a1, long long sigPos) {
+  const auto sliceRepeats = [&](const Signature& sig, int a0, int a1, long long sigPos, const uint16_t* cellMask,
+                                const uint16_t* bandMask) {
     const int len = a1 - a0;
     std::vector<int> rich;
     rich.reserve(size_t(len));
     for (int y = a0; y < a1; ++y) {
-      const uint16_t* pin = &bandPinned16_[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * size_t(B)];
+      const uint16_t* pin = &bandMask[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * size_t(B)];
       if (countAndNot(sig.bandTexRow(y), pin, B) >= 1) rich.push_back(y);
     }
     if (rich.empty()) return false;
     std::vector<int> probes;
     const size_t n = rich.size();
-    const size_t probeCount = std::min<size_t>(n, 32);
+    const size_t probeCount = std::min<size_t>(n, 24);
     probes.reserve(probeCount);
     const size_t step = std::max<size_t>(1, size_t(double(n) * 0.6180339887));
     size_t at = 0;
@@ -2081,14 +2201,13 @@ bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, i
     }
 
     const auto bandPrefilter = [&](int from, int count, int shift) {
-      const double preFloor = std::max(0.50, minRep - 0.15);
       unsigned agree = 0, inf = 0;
       int seen = 0;
       for (int y : probes) {
         if (y < from || y >= from + count) continue;
         const int z = y + shift;
-        const uint16_t* pa = &bandPinned16_[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * size_t(B)];
-        const uint16_t* pb = &bandPinned16_[size_t(std::min(z / opts_.blockRows, blockRowCount_ - 1)) * size_t(B)];
+        const uint16_t* pa = &bandMask[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * size_t(B)];
+        const uint16_t* pb = &bandMask[size_t(std::min(z / opts_.blockRows, blockRowCount_ - 1)) * size_t(B)];
         const uint8_t* da = hasDyn_ && store_->has(sigPos + y) ? store_->dynRow(sigPos + y) : nullptr;
         const uint8_t* db = hasDyn_ && store_->has(sigPos + z) ? store_->dynRow(sigPos + z) : nullptr;
         const uint16_t *va = sig.bandRow(y), *vb = sig.bandRow(z);
@@ -2099,19 +2218,45 @@ bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, i
           agree += absDiff(va[k], vb[k]) <= btol;
         }
         ++seen;
-        if ((seen == 4 || seen == 12) && inf >= 16 && double(agree) / double(inf) < preFloor) return false;
+        if ((seen == 4 || seen == 12) && inf >= 16 && double(agree) / double(inf) < 0.75) return false;
       }
-      return inf == 0 || double(agree) / double(inf) >= std::max(0.70, minRep - 0.10);
+      return inf == 0 || double(agree) / double(inf) >= 0.80;
+    };
+
+    // Lazily precompute per-row unmasked textured cell counts and parity prefix
+    // sums only if at least one shift passes bandPrefilter.
+    std::vector<uint16_t> rowTex;
+    std::array<std::vector<unsigned>, 2> prefTex;
+    const auto ensureTexPrefix = [&]() {
+      if (!rowTex.empty()) return;
+      rowTex.assign(size_t(H), 0);
+      prefTex[0].assign(size_t(H) + 1, 0);
+      prefTex[1].assign(size_t(H) + 1, 0);
+      for (int y = 0; y < H; ++y) {
+        const uint16_t* pm = &cellMask[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * size_t(C)];
+        const unsigned cnt = countAndNot(sig.cellTexRow(y) + cellLo_, pm + cellLo_, cellHi_ - cellLo_);
+        rowTex[size_t(y)] = uint16_t(cnt);
+        prefTex[0][size_t(y) + 1] = prefTex[0][size_t(y)] + ((y & 1) == 0 ? cnt : 0u);
+        prefTex[1][size_t(y) + 1] = prefTex[1][size_t(y)] + ((y & 1) == 1 ? cnt : 0u);
+      }
+    };
+    const auto paritySum = [&](int start, int rows) {
+      const int par = start & 1;
+      return prefTex[size_t(par)][size_t(start + rows)] - prefTex[size_t(par)][size_t(start)];
     };
 
     // 1. Full-slice repetition: the entire [a0, a1) matches [a0 + s, a1 + s) inside sig.
     for (int s = -a0; s <= H - a1; ++s) {
       if (std::abs(s) < kSamePlaceRows) continue;
       if (!bandPrefilter(a0, len, s)) continue;
+      if (!ensurePair()) return false;
+      ensureTexPrefix();
       int texRows = 0;
       unsigned inf = 0;
-      const double rep = compareRows(sig, a0, sigPos, sig, a0 + s, sigPos, len, &texRows, &inf);
-      if (texRows >= opts_.minEvidenceRows && inf >= unsigned(4 * opts_.minEvidenceRows) && rep >= minRep) return true;
+      const unsigned rem = paritySum(a0, len) + paritySum(a0 + s, len);
+      const double rep = compareRows(sig, a0, sigPos, cellMask, sig, a0 + s, sigPos, cellMask, len, minRep,
+                                     rowTex.data(), rem, &texRows, &inf);
+      if (texRows >= minTexRows && inf >= minInf && rep >= minRep) return true;
     }
 
     // 2. Full-coverage internal periodicity: period p <= len / 2 so every row in
@@ -2119,15 +2264,20 @@ bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, i
     for (int p = kSamePlaceRows; 2 * p <= len; ++p) {
       const int rows = len - p;
       if (!bandPrefilter(a0, rows, p)) continue;
+      if (!ensurePair()) return false;
+      ensureTexPrefix();
       int texRows = 0;
       unsigned inf = 0;
-      const double rep = compareRows(sig, a0, sigPos, sig, a0 + p, sigPos, rows, &texRows, &inf);
-      if (texRows >= opts_.minEvidenceRows && inf >= unsigned(4 * opts_.minEvidenceRows) && rep >= minRep) return true;
+      const unsigned rem = paritySum(a0, rows) + paritySum(a0 + p, rows);
+      const double rep = compareRows(sig, a0, sigPos, cellMask, sig, a0 + p, sigPos, cellMask, rows, minRep,
+                                     rowTex.data(), rem, &texRows, &inf);
+      if (texRows >= minTexRows && inf >= minInf && rep >= minRep) return true;
     }
     return false;
   };
 
-  return sliceRepeats(cur, y0, y1, lastPos_ + d) || sliceRepeats(ref, y0 + d, y1 + d, lastPos_);
+  return sliceRepeats(cur, y0, y1, lastPos_ + d, curCellMask, curBandMask) ||
+         sliceRepeats(ref, y0 + d, y1 + d, lastPos_, refCellMask, refBandMask);
 }
 
 // Whether a place found again (after skipped frames) has a look-alike: the
@@ -5587,6 +5737,20 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       hasRefusedCand = true;
     }
   }
+  // Preserve original hinted narrow-overlap ordering ahead of wholeRescue (#2510).
+  if (hinted && pick < 0 && noMatch && !still &&
+      std::min(height_ / 2, std::max(sliverRows(opts_, height_), 128)) > opts_.minOverlapRows) {
+    std::vector<Candidate> narrow = searchNarrowOverlap(cur, ref, expected, true);
+    bool nb = false;
+    SkipReason nw = SkipReason::None;
+    const int np = decide(narrow, expected, uncertainty, hinted, &nb, &nw);
+    if (np >= 0) {
+      cands = std::move(narrow);
+      pick = np;
+      byExp = nb;
+      why = SkipReason::None;
+    }
+  }
   // The columns a candidate moves in: a look-alike of the page moves in
   // the page's columns, a side bar at its own pace in others.
   const auto sameColumns = [&](const Candidate& a, const Candidate& b) {
@@ -5602,15 +5766,36 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
     return inA > 0 && inB > 0 && 2 * both >= std::min(inA, inB);
   };
-  // Without a wheel hint, a match whose entire overlap repeats verbatim inside
-  // `cur` or `ref` cannot uniquely place the frame (#2703). Reject it without
-  // letting a weaker candidate win; a tied non-repeating candidate in the same
-  // columns (or wholeRescue below) may still resolve the move if unique.
+  std::vector<std::pair<int, bool>> repeatCache;
+  const auto cachedRepeats = [&](int step) {
+    for (const auto& [k, v] : repeatCache)
+      if (k == step) return v;
+    const bool v = overlapRepeats(cur, ref, step);
+    repeatCache.emplace_back(step, v);
+    return v;
+  };
+  // After pruning a repeating match, refuse a survivor when another accepted
+  // non-repeating match in the same columns covers a strictly larger overlap
+  // (e.g., a stationary hover highlight making a wrong offset look unique while
+  // lowering the true larger-overlap match's cell score, #2703).
+  const auto largerNonRepeatingInCols = [&](const Candidate& survivor) {
+    for (const Candidate& c : cands) {
+      if (!c.accepted || c.d == survivor.d || std::abs(c.d) >= std::abs(survivor.d)) continue;
+      if (sameColumns(c, survivor) && !cachedRepeats(c.d)) return true;
+    }
+    return false;
+  };
+  // Without a wheel hint (and when the last movement did not already settle a
+  // tie via byExp), a match whose entire overlap repeats verbatim inside `cur`
+  // or `ref` cannot uniquely place the frame (#2703). Reject it without letting
+  // a weaker candidate win; a tied non-repeating candidate in the same columns
+  // (or wholeRescue below) may still resolve the move if unique and uncontested
+  // by a larger-overlap non-repeating match in the same columns.
   bool repeatRejected = false;
   double repeatFloor = 0.0;
-  if (!hinted && !mark && (pick >= 0 || why == SkipReason::Ambiguous)) {
+  if (!hinted && !mark && !byExp && (pick >= 0 || why == SkipReason::Ambiguous)) {
     if (pick >= 0) {
-      if (overlapRepeats(cur, ref, cands[size_t(pick)].d)) {
+      if (cachedRepeats(cands[size_t(pick)].d)) {
         const Candidate dropped = cands[size_t(pick)];
         repeatRejected = true;
         repeatFloor = dropped.cells;
@@ -5618,7 +5803,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
         bool hasSameCol = false;
         for (Candidate& c : cands) {
           if (!c.accepted || !sameColumns(c, dropped) || c.cells < repeatFloor - opts_.tieCells) continue;
-          if (overlapRepeats(cur, ref, c.d)) {
+          if (cachedRepeats(c.d)) {
             c.accepted = false;
           } else {
             hasSameCol = true;
@@ -5628,8 +5813,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
           pick = decide(cands, expected, uncertainty, hinted, &byExp, &why);
           if (pick >= 0 && (!sameColumns(cands[size_t(pick)], dropped) ||
                             cands[size_t(pick)].cells < repeatFloor - opts_.tieCells ||
-                            overlapRepeats(cur, ref, cands[size_t(pick)].d))) {
-            cands[size_t(pick)].accepted = false;
+                            cachedRepeats(cands[size_t(pick)].d) || largerNonRepeatingInCols(cands[size_t(pick)]))) {
             pick = -1;
             byExp = false;
           }
@@ -5647,7 +5831,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
         bool pruned = false;
         for (Candidate& c : cands) {
           if (!c.accepted || c.cells < bestAcc - opts_.tieCells) continue;
-          if (overlapRepeats(cur, ref, c.d)) {
+          if (cachedRepeats(c.d)) {
             c.accepted = false;
             pruned = true;
           }
@@ -5657,8 +5841,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
           repeatFloor = bestAcc;
           pick = decide(cands, expected, uncertainty, hinted, &byExp, &why);
           if (pick >= 0 && (cands[size_t(pick)].cells < repeatFloor - opts_.tieCells ||
-                            overlapRepeats(cur, ref, cands[size_t(pick)].d))) {
-            cands[size_t(pick)].accepted = false;
+                            cachedRepeats(cands[size_t(pick)].d) || largerNonRepeatingInCols(cands[size_t(pick)]))) {
             pick = -1;
             byExp = false;
           }
@@ -5709,7 +5892,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       if (over >= 0 && c.cells < cands[size_t(over)].cells + kStillMargin) continue;
       if (repeatRejected && c.cells < repeatFloor - opts_.tieCells) continue;
       if (!wholeAgrees(c.d)) continue;
-      if (overlapRepeats(cur, ref, c.d)) {
+      if (cachedRepeats(c.d)) {
         sawRepeating = true;
         continue;
       }
@@ -5766,14 +5949,17 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   bool wholeMove = mark != 0;
   if (!wholeMove && (why != SkipReason::Ambiguous || hinted || repeatRejected)) {
     bool wholeAmbiguous = false;
-    const int whole = wholeRescue(stillish ? -1 : pick, &wholeAmbiguous);
+    const int rescueOver = (stillish && pick >= 0 && cands[size_t(pick)].cells < share + kStillMargin) ? -1 : pick;
+    const int whole = wholeRescue(rescueOver, &wholeAmbiguous);
     const bool disputed = hinted && (pick >= 0 || why == SkipReason::Ambiguous);
     if (whole >= 0 && (!disputed || resolvesWeakMatches(cands[size_t(whole)].d))) {
       pick = whole;
       byExp = false;
       why = SkipReason::None;
       wholeMove = true;
-    } else if (wholeAmbiguous && pick < 0) {
+    } else if (wholeAmbiguous) {
+      pick = -1;
+      byExp = false;
       why = SkipReason::Ambiguous;
       repeatRejected = true;
       repeatFloor = std::max(repeatFloor, kWholeCells);
@@ -5782,21 +5968,30 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   if (stillish && !wholeMove && (!repeatRejected || repeatFloor < share + kStillMargin) &&
       (pick < 0 || cands[size_t(pick)].cells < share + kStillMargin))
     return noMovement(true);
-  // High-confidence narrow-overlap fallback for fast single-frame snap steps
-  // leaving [minOverlapRows, max(sliverRows, 128)] rows of overlap (#2510).
+  // High-confidence narrow-overlap fallback for unhinted fast single-frame snap
+  // steps leaving [minOverlapRows, max(sliverRows, 128)] rows of overlap (#2510).
   // Runs after wholeRescue so a small repeating overlap cannot overwrite a
   // larger whole-overlap match found by searchPair (#2703).
-  if (pick < 0 && noMatch && why != SkipReason::Ambiguous && !still &&
+  if (!hinted && pick < 0 && noMatch && why != SkipReason::Ambiguous && !still &&
       std::min(height_ / 2, std::max(sliverRows(opts_, height_), 128)) > opts_.minOverlapRows) {
-    std::vector<Candidate> narrow = searchNarrowOverlap(cur, ref, expected);
+    double narrowRepeatFloor = 0.0;
+    std::vector<Candidate> narrow = searchNarrowOverlap(cur, ref, expected, false, &narrowRepeatFloor);
     bool nb = false;
     SkipReason nw = SkipReason::None;
     const int np = decide(narrow, expected, uncertainty, hinted, &nb, &nw);
-    if (np >= 0) {
+    if (np >= 0 && narrowRepeatFloor > 0.0 && narrow[size_t(np)].cells < narrowRepeatFloor - opts_.tieCells) {
+      why = SkipReason::Ambiguous;
+      repeatRejected = true;
+      repeatFloor = std::max(repeatFloor, narrowRepeatFloor);
+    } else if (np >= 0) {
       cands = std::move(narrow);
       pick = np;
       byExp = nb;
       why = SkipReason::None;
+    } else if (narrowRepeatFloor > 0.0) {
+      why = SkipReason::Ambiguous;
+      repeatRejected = true;
+      repeatFloor = std::max(repeatFloor, narrowRepeatFloor);
     }
   }
   bool redrawPick = false;
@@ -5870,7 +6065,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
           continue;
         // The page, not a part at a pace of its own: it moves at least as
         // much of the frame as the turn back does, in mostly the same columns.
-        if (c.movingTiles < p.movingTiles || !sameColumns(p, c)) continue;
+        if (c.movingTiles < p.movingTiles || !sameColumns(p, c) || cachedRepeats(c.d)) continue;
         if (ahead < 0 || c.cells > cands[size_t(ahead)].cells) ahead = int(i);
       }
       if (ahead >= 0) pick = ahead;
@@ -6288,7 +6483,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       fw = SkipReason::Ambiguous;
     }
     if (repeatRejected && fp >= 0 && !hintSays(found[size_t(fp)].d) &&
-        overlapRepeats(cur, ref, found[size_t(fp)].d)) {
+        cachedRepeats(found[size_t(fp)].d)) {
       fp = -1;
       fw = SkipReason::Ambiguous;
     }

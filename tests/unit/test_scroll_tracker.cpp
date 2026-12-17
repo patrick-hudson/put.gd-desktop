@@ -1041,7 +1041,11 @@ void testFollowingRepeatingTable() {
   }
 
   // 7. Distinct from #1847: clean 80 px following -> jump past canvas enters Lost
-  //    without false following placements -> genuine return recovers cleanly.
+  //    without false following placements -> genuine return 1000/1080/1160/1240
+  //    (matching sparse_8fps): 1000 and 1080 have 200/120 leading repeating rows
+  //    that tie with the canvas bottom edge 2600/2680 in baseline searchStore
+  //    and must skip without wrong placement; 1160 (40 rows < 64 sliver before
+  //    Header 30) recovers cleanly and 1240 continues following.
   {
     MemoryCanvas canvas(w);
     ScrollTracker tracker(canvas);
@@ -1058,11 +1062,18 @@ void testFollowingRepeatingTable() {
     }
     check("jump past repeating table enters Lost without false placement",
           jumpSafe && tracker.state() == TrackState::Lost && tracker.height() == 2800);
-    const auto rec = tracker.addFrame(cropFrame(tablePage, 1000, h).view());
-    const auto rec2 = tracker.addFrame(cropFrame(tablePage, 1080, h).view());
+    bool returnNoWrong = true;
+    TrackResult rec1160, rec1240;
+    for (int y : {1000, 1080, 1160, 1240}) {
+      const auto r = tracker.addFrame(cropFrame(tablePage, y, h).view());
+      if (r.status != TrackStatus::Skipped && r.position != y) returnNoWrong = false;
+      if (y == 1160) rec1160 = r;
+      if (y == 1240) rec1240 = r;
+    }
     check("genuine return after loss recovers at exact coordinate",
-          rec.status == TrackStatus::Placed && rec.position == 1000 && rec2.status == TrackStatus::Placed &&
-              rec2.position == 1080 && tracker.state() == TrackState::Following && tracker.height() == 2800);
+          returnNoWrong && rec1160.status == TrackStatus::Placed && rec1160.position == 1160 &&
+              rec1240.status == TrackStatus::Placed && rec1240.position == 1240 &&
+              tracker.state() == TrackState::Following && tracker.height() == 2800);
   }
 
   // 8. Positive controls: genuine long jumps on unique content (+560, +720 and
@@ -1122,6 +1133,208 @@ void testFollowingRepeatingTable() {
       if (r.status != TrackStatus::Placed || r.state != TrackState::Following || r.position != y) ok = false;
     }
     check("repeating table with excluded bar follows [0,80,160]", ok && tracker.height() == 960);
+  }
+
+  // 12. R1 S1 control: steady unhinted scrolling (byExp) across a wide (1280 px)
+  //     page entering 80 px repeating rows after one screen of unique content
+  //     must stay Following with exact placements (0 skips).
+  {
+    constexpr int ww = 1280, wh = 800, totalH = 2600;
+    Buf widePage = makePage(ww, totalH);
+    for (int y = wh; y < totalH; ++y) {
+      const int r = (y - wh) / 40, dy = (y - wh) % 40;
+      const uint8_t bg = (r % 2 == 0) ? 245 : 255;
+      uint8_t* row = &widePage.px[size_t(y * ww) * 4];
+      for (int x = 0; x < ww; ++x) {
+        row[x * 4 + 0] = bg;
+        row[x * 4 + 1] = bg;
+        row[x * 4 + 2] = bg;
+        row[x * 4 + 3] = 255;
+      }
+      if (dy == 39) std::memset(row, 210, size_t(ww) * 4);
+      if (dy >= 12 && dy < 26) {
+        for (int x = 64; x < ww - 128; x += 24)
+          if (((x / 24 + dy) & 3) == 0) std::memset(row + x * 4, 32, 12 * 4);
+        // Tiny per-row number at the right edge (< 0.2% of row width).
+        for (int bit = 0; bit < 6; ++bit)
+          if (((r + 1) >> bit) & 1) std::memset(row + (ww - 112 + bit * 6) * 4, 24, 4 * 4);
+      }
+    }
+    MemoryCanvas canvas(ww);
+    ScrollTracker tracker(canvas);
+    bool ok = true;
+    for (int y = 0; y <= totalH - wh; y += 20) {
+      const auto r = tracker.addFrame(cropFrame(widePage, y, wh).view());
+      if (r.status != TrackStatus::Placed || r.state != TrackState::Following || r.position != y) {
+        ok = false;
+        break;
+      }
+    }
+    const auto totals = tracker.finish();
+    check("wide steady byExp scroll across repeating rows stays exact",
+          ok && totals.skipped == 0 && totals.top == 0 && totals.bottom == totalH);
+  }
+
+  // 13. R1 S2 control: stationary hover highlight over repeating rows (h = 600,
+  //     y = 121 -> 177, true +56) makes -344 look unique while +456 repeats;
+  //     pruning +456 must not promote the wrong -344 match.
+  {
+    constexpr int hh = 600;
+    bool ok = true;
+    for (const Buf* src : {&tablePage, &variedTable}) {
+      Buf f0 = cropFrame(*src, 121, hh);
+      Buf f1 = cropFrame(*src, 177, hh);
+      // Stationary hover tint across screen rows 220..260 (present in both frames).
+      for (Buf* f : {&f0, &f1})
+        for (int y = 220; y < 260; ++y)
+          for (int x = 0; x < w; ++x) {
+            uint8_t* p = &f->px[size_t(y * w + x) * 4];
+            p[0] = uint8_t(p[0] > 30 ? p[0] - 30 : 0);
+            p[1] = uint8_t(p[1] > 20 ? p[1] - 20 : 0);
+          }
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      tracker.addFrame(f0.view());
+      const auto r = tracker.addFrame(f1.view());
+      if (!((r.status == TrackStatus::Skipped && r.reason == SkipReason::Ambiguous) ||
+            (r.status == TrackStatus::Placed && r.position == 56)))
+        ok = false;
+    }
+    check("stationary hover on repeating table does not place wrong -344 jump", ok);
+  }
+
+  // 14. CodeRabbit 4958532881 + R1 S5 control: hinted narrow-overlap snap onto
+  //     a repeating narrow overlap stays placed when hinted, refused unhinted.
+  {
+    const Buf pureRep = makeTable(40, false, true);
+    const Buf a = cropFrame(pureRep, 0, h);
+    const Buf b = cropFrame(pureRep, 744, h);
+    {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      tracker.addFrame(a.view());
+      const auto r = tracker.addFrame(b.view(), {true, 744, 16});
+      check("hinted narrow snap onto repeating overlap stays placed",
+            r.status == TrackStatus::Placed && r.position == 744);
+    }
+    {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      tracker.addFrame(a.view());
+      const auto r = tracker.addFrame(b.view());
+      check("unhinted narrow snap onto repeating overlap is refused",
+            r.status == TrackStatus::Skipped && tracker.height() == h);
+    }
+  }
+
+  // 15. CodeRabbit 4958532893 control: unhinted narrow search must not promote
+  //     a weaker non-repeating peak when a stronger repeating peak was vetoed.
+  {
+    const Buf page2 = makePage(w, 2 * h);
+    Buf a = cropFrame(page2, 0, h);
+    Buf b = cropFrame(page2, h, h);
+    // Top 56 rows of b repeat verbatim at b[344..400) and match a[744..800)
+    // exactly (d = +744, cells = 1.00, repeating).
+    std::memcpy(a.px.data() + size_t(744 * w) * 4, page2.px.data() + size_t(200 * w) * 4, size_t(56 * w) * 4);
+    std::memcpy(b.px.data(), page2.px.data() + size_t(200 * w) * 4, size_t(56 * w) * 4);
+    std::memcpy(b.px.data() + size_t(344 * w) * 4, page2.px.data() + size_t(200 * w) * 4, size_t(56 * w) * 4);
+    // Bottom 56 rows of b match unique a[0..56) except a 32 px inverted strip
+    // (d = -744, non-repeating ~0.95 peak below 1.00 - tieCells).
+    std::memcpy(b.px.data() + size_t(744 * w) * 4, a.px.data(), size_t(56 * w) * 4);
+    for (int y = 744; y < 800; ++y)
+      for (int x = 120; x < 152; ++x)
+        for (int ch = 0; ch < 3; ++ch) b.px[size_t(y * w + x) * 4 + size_t(ch)] ^= 0xFFu;
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(a.view());
+    const auto r = tracker.addFrame(b.view());
+    check("vetoed stronger repeating narrow peak blocks weaker narrow survivor",
+          r.status == TrackStatus::Skipped && r.reason == SkipReason::Ambiguous && tracker.height() == h);
+  }
+
+  // 16. CodeRabbit 4958532899 control: moving setExcluded between ref and cur
+  //     preserves exclRef_ so a ref-only repeat masked in ref is still caught.
+  {
+    const Buf page2 = makePage(w, 2 * h);
+    Buf f0 = cropFrame(page2, 0, h);
+    Buf f1 = cropFrame(page2, h, h);
+    // 240-row slice appears once in f1 ([0..240)) and twice in f0 ([160..400)
+    // and [560..800)), with an excluded capture bar painted over f0[200..260).
+    std::memcpy(f0.px.data() + size_t(160 * w) * 4, page2.px.data(), size_t(240 * w) * 4);
+    std::memcpy(f0.px.data() + size_t(560 * w) * 4, page2.px.data(), size_t(240 * w) * 4);
+    std::memcpy(f1.px.data(), page2.px.data(), size_t(240 * w) * 4);
+    for (int y = 200; y < 260; ++y) std::memset(f0.px.data() + size_t(y * w + 80) * 4, 16, 600 * 4);
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    tracker.setExcluded({80, 200, 600, 60});
+    tracker.addFrame(f0.view());
+    tracker.setExcluded({0, 0, 0, 0});
+    const auto r = tracker.addFrame(f1.view());
+    check("moved excluded rect still masks ref copy during overlapRepeats",
+          r.status == TrackStatus::Skipped && r.reason == SkipReason::Ambiguous && tracker.height() == h);
+  }
+
+  // 17. R1 S4 wide periodic control: 1900x950 wide periodic table with unique
+  //     headers stays exact at 80 px steps without pathological frame cost.
+  {
+    constexpr int ww = 1900, wh = 950;
+    Buf wide = makePage(ww, 2000);
+    for (int r = 0; r < 50; ++r) {
+      const int y = r * 40;
+      if (r % 10 == 0) continue;  // Keep unique makePage headers every 400 px.
+      const uint8_t bg = (r % 2 == 0) ? 244 : 255;
+      for (int dy = 0; dy < 40; ++dy) {
+        uint8_t* row = &wide.px[size_t((y + dy) * ww) * 4];
+        std::memset(row, bg, size_t(ww) * 4);
+        if (dy == 39) std::memset(row, 212, size_t(ww) * 4);
+        if (dy >= 12 && dy < 26)
+          for (int x = 80; x < ww - 80; x += 32)
+            if (((x / 32 + (r % 5) + dy) & 3) == 0) std::memset(row + x * 4, 28, 16 * 4);
+      }
+    }
+    MemoryCanvas canvas(ww);
+    ScrollTracker tracker(canvas);
+    bool ok = true;
+    for (int y = 0; y <= 800; y += 80) {
+      const auto r = tracker.addFrame(cropFrame(wide, y, wh).view());
+      if (r.status != TrackStatus::Placed || r.state != TrackState::Following || r.position != y) ok = false;
+    }
+    check("wide 1900x950 periodic table with headers places exact 80 px steps", ok && tracker.height() == 1750);
+  }
+
+  // 18. CodeRabbit 4958532906 control: an ambiguous whole-overlap rescue must
+  //     override a weaker accepted pair pick (pick >= 0) instead of placing it.
+  {
+    // Build a 200 px-period repeating table (uniform bg, 5-row text cycle) so
+    // d = -200 and -400 fail judge coverage (stillRows > movedRows) yet have
+    // 1.00 whole-overlap agreement and repeat, while d = +704 is a weaker
+    // (~0.93) accepted unique match on the disjoint 96-row slice.
+    Buf rep200{w, h, std::vector<uint8_t>(size_t(w) * size_t(h) * 4, 250)};
+    for (int r = 0; r < h / 40; ++r) {
+      const int tpl = r % 5;
+      for (int dy = 0; dy < 40; ++dy) {
+        uint8_t* row = &rep200.px[size_t((r * 40 + dy) * w) * 4];
+        std::memset(row, 250, size_t(w) * 4);
+        if (dy == 39) std::memset(row, 210, size_t(w) * 4);
+        if (dy >= 10 && dy < 28)
+          for (int x = 40; x < w - 40; x += 24)
+            if (((x / 24 + tpl + dy) % 5) == 0) std::memset(row + x * 4, 28, 12 * 4);
+      }
+    }
+    const Buf uniq = makePage(w, 96);
+    Buf f0 = rep200;
+    Buf f1 = rep200;
+    std::memcpy(f0.px.data() + size_t(704 * w) * 4, uniq.px.data(), size_t(96 * w) * 4);
+    std::memcpy(f1.px.data(), uniq.px.data(), size_t(96 * w) * 4);
+    for (int y = 0; y < 96; ++y)
+      for (int x = 120; x < 168; ++x)
+        for (int ch = 0; ch < 3; ++ch) f1.px[size_t(y * w + x) * 4 + size_t(ch)] ^= 0xFFu;
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(f0.view());
+    const auto r = tracker.addFrame(f1.view());
+    check("wholeAmbiguous overrides weaker accepted pick instead of placing it",
+          r.status == TrackStatus::Skipped && r.reason == SkipReason::Ambiguous && tracker.height() == h);
   }
 }
 
