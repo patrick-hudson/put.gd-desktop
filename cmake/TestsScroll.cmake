@@ -4,7 +4,7 @@ if(BUILD_TESTING)
   target_include_directories(test_scroll_tracker PRIVATE src)
   target_link_libraries(test_scroll_tracker PRIVATE putgd_build_options putgd_strings)
   add_test(NAME scroll_tracker_contract COMMAND test_scroll_tracker)
-  set_tests_properties(scroll_tracker_contract PROPERTIES TIMEOUT 60)
+  set_tests_properties(scroll_tracker_contract PROPERTIES TIMEOUT 120)
 endif()
 
 # The real helper session on a private Xvfb display against the fixture

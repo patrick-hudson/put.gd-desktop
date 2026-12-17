@@ -1450,10 +1450,12 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
   // An exact moving-layer match covering at least half the overlap's shown
   // tiles with little else moving (area >= 0.50, other < secondLayer,
   // bandsKept >= 0.99, cellsKept >= 0.99) must not lose a clamped
-  // column-rounding vote to a clearly weaker stripe alias in the same columns,
+  // column-rounding vote to a clearly weaker stripe alias in the same columns
+  // whose whole-overlap cell agreement is no higher (c.cells <= ex.cells),
   // even when a still side column or small animated box lowers whole-overlap
-  // area/cells. Requiring other < secondLayer prevents a dense independent
-  // side pane from pruning a slightly redrawn main page.
+  // area/cells without dropping below the rival. Requiring other < secondLayer
+  // prevents a dense independent side pane from pruning a slightly redrawn
+  // main page.
   std::vector<int> exactIdx;
   for (int i : ok) {
     const Candidate& c = cands[size_t(i)];
