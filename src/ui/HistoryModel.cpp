@@ -504,7 +504,8 @@ QList<HistoryModel::Fact> HistoryModel::statusFactsOf(const QJsonObject& r,const
   if(failure(r)==Failure::Upload&&!failedTarget.isEmpty())lead.text=strings::history::model::upload_to_failed(failedTarget);
   QList<F> facts{lead};
   // Suppress an identical adjacent fact without changing the message or inferring its meaning.
-  if(!message.isEmpty()&&message!=lead.text)facts.append(state_(message,"error"));
+  const bool bareTextFailure=error["code"]=="text_job_failed"&&failure(r)==Failure::TextRecognition;
+  if(!bareTextFailure&&!message.isEmpty()&&message!=lead.text)facts.append(state_(message,"error"));
   if(r["local"].toObject()["status"]=="saved")facts+=localCopyUnavailable(r)?unavailable:QList<F>{savedLocally()};
   return facts;
  }

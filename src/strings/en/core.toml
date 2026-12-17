@@ -1269,7 +1269,7 @@ params = {kinds = "string"}
 context = "Message text from src/core/SensitiveText.cpp."
 
 [core.settings.a_pattern_is_longer_than]
-text = "A pattern is longer than %{max_redact_pattern_length} characters."
+text = "A pattern is longer than %{max_redact_pattern_length} characters"
 params = {max_redact_pattern_length = "int"}
 context = "Message text from src/core/Settings.cpp."
 
@@ -1503,7 +1503,7 @@ text = "Other uploads go to must name a destination that doesn't send its own up
 context = "Message text from src/core/Settings.cpp."
 
 [core.settings.pattern_index_problem]
-text = "Pattern %{index}: %{problem}"
+text = "Pattern %{index}: %{problem}."
 params = {index = "int", problem = "string"}
 context = "Message text from src/core/Settings.cpp."
 
@@ -1664,7 +1664,7 @@ text = "Window"
 context = "User text from src/core/Settings.cpp."
 
 [core.settings.word_index_problem]
-text = "Word %{index}: %{problem}"
+text = "Word %{index}: %{problem}."
 params = {index = "int", problem = "string"}
 context = "Message text from src/core/Settings.cpp."
 
@@ -1770,42 +1770,42 @@ params = {effective_model_dir = "string"}
 context = "Message text from src/core/TextJob.cpp."
 
 [core.text_job_protocol.a_pattern_has_a_line]
-text = "A pattern has a line break."
+text = "A pattern has a line break"
 context = "Message text from src/core/TextJobProtocol.cpp."
 
 [core.text_job_protocol.a_pattern_is_empty]
-text = "A pattern is empty."
+text = "A pattern is empty"
 context = "Message text from src/core/TextJobProtocol.cpp."
 
 [core.text_job_protocol.a_pattern_is_longer_than]
-text = "A pattern is longer than %{max_redact_pattern_length} characters."
+text = "A pattern is longer than %{max_redact_pattern_length} characters"
 params = {max_redact_pattern_length = "int"}
 context = "Message text from src/core/TextJobProtocol.cpp."
 
 [core.text_job_protocol.an_entry_has_a_line]
-text = "An entry has a line break."
+text = "An entry has a line break"
 context = "Message text from src/core/TextJobProtocol.cpp."
 
 [core.text_job_protocol.an_entry_is_empty]
-text = "An entry is empty."
+text = "An entry is empty"
 context = "Message text from src/core/TextJobProtocol.cpp."
 
 [core.text_job_protocol.an_entry_is_longer_than]
-text = "An entry is longer than %{max_redact_term_length} characters."
+text = "An entry is longer than %{max_redact_term_length} characters"
 params = {max_redact_term_length = "int"}
 context = "Message text from src/core/TextJobProtocol.cpp."
 
 [core.text_job_protocol.an_entry_needs_a_letter]
-text = "An entry needs a letter or digit."
+text = "An entry needs a letter or digit"
 context = "Message text from src/core/TextJobProtocol.cpp."
 
 [core.text_job_protocol.pattern_does_not_compile_error]
-text = "This pattern does not compile: %{error_string} at offset %{pattern_error_offset}."
+text = "This pattern does not compile: %{error_string} at offset %{pattern_error_offset}"
 params = {error_string = "string", pattern_error_offset = "int"}
 context = "Message text from src/core/TextJobProtocol.cpp."
 
 [core.text_job_protocol.pattern_matches_empty_text]
-text = "This pattern matches empty text."
+text = "This pattern matches empty text"
 context = "Message text from src/core/TextJobProtocol.cpp."
 
 [core.text_job_protocol.text_recognition_cancelled]

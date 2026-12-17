@@ -122,6 +122,9 @@ QString unsupportedGuidance(S3Stage stage) {
     }
     return {};
 }
+bool digestMismatch(const QString& name) {
+    return name == "BadDigest" || name == "XAmzContentSHA256Mismatch";
+}
 QString requestGuidance(const QString& name, int status, S3Stage stage, int curlCode) {
     if (name == "InvalidAccessKeyId") return putgd::strings::storage::s3_driver::s3_doesnt_recognize_the_access();
     if (name == "SignatureDoesNotMatch") return putgd::strings::storage::s3_driver::s3_couldnt_verify_the_request();
@@ -134,7 +137,7 @@ QString requestGuidance(const QString& name, int status, S3Stage stage, int curl
     if (name == "NoSuchUpload") return putgd::strings::storage::s3_driver::s3_no_longer_has_multipart();
     if (name == "EntityTooLarge") return putgd::strings::storage::s3_driver::rejected_file_size();
     if (name == "EntityTooSmall" || name == "InvalidPart" || name == "InvalidPartOrder") return putgd::strings::storage::s3_driver::rejected_parts();
-    if (name == "BadDigest" || name == "XAmzContentSHA256Mismatch") return putgd::strings::storage::s3_driver::the_storage_service_received_different();
+    if (digestMismatch(name)) return putgd::strings::storage::s3_driver::the_storage_service_received_different();
     if (name == "NotImplemented" || status == 501) return unsupportedGuidance(stage);
     if (status == 403) return deniedGuidance(stage);
     if (curlCode == 6) return putgd::strings::storage::s3_driver::couldnt_resolve_the_s3_endpoint();
@@ -246,7 +249,7 @@ template<class E> Error wireError(const E& error, S3Stage stage, qint64 elapsedM
              {"elapsedMs", qMin(elapsedMs, qint64(86400000))}, {"serviceCode", QStringList{"AccessControlListNotSupported", "AccessDenied", "InvalidAccessKeyId", "SignatureDoesNotMatch", "ExpiredToken", "PreconditionFailed", "ConditionalRequestConflict", "InvalidRequest", "ObjectLocked", "SlowDown", "RequestTimeout", "InternalError", "ServiceUnavailable", "InvalidToken", "TokenRefreshRequired", "RequestTimeTooSkewed", "RequestExpired", "NoSuchBucket", "InvalidBucketName", "AuthorizationHeaderMalformed", "PermanentRedirect", "NoSuchUpload", "EntityTooLarge", "EntityTooSmall", "InvalidPart", "InvalidPartOrder", "BadDigest", "XAmzContentSHA256Mismatch", "NotImplemented"}.contains(name) ? name : QString("Unclassified")}};
     addRequestIds(error, details);
     if (code == "s3_multipart_missing") return recoveryError(code, message, strings::storage::recovery::resend(), details);
-    if (name == "BadDigest" && code != "s3_retention_blocked" && code != "s3_mfa_required" && code != "precondition_changed")
+    if (digestMismatch(name) && code != "s3_retention_blocked" && code != "s3_mfa_required" && code != "precondition_changed")
         return recoveryError(code, message, strings::storage::recovery::retry_digest(), details);
     return {code, message, details};
 }
@@ -758,12 +761,21 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
         save({});
         return true;
     };
+    // The unfinished-parts warning belongs with the cause, even on an album
+    // row whose button replaces the advice. Give the caller only one next step.
+    auto incomplete = [](const Error& error, const QString& warning, const QString& replacement = QString{}) {
+        auto details = error.details;
+        details["incompleteUpload"] = true;
+        const auto recovery = details["recovery"].toObject();
+        const auto reason = recovery["reason"].toString(error.message);
+        const auto step = replacement.isEmpty() ? recovery["nextStep"].toString() : replacement;
+        return recoveryError(error.code, reason.isEmpty() ? warning : strings::storage::common::two_sentences(reason, warning),
+                             step, details);
+    };
     // Ends the attempt without publication: S3 keeps no parts unless abort failed.
     auto fail = [&](Error error, const QString& status = QStringLiteral("failed")) -> UploadResult {
-        if (!abort(uploadId, key)) {
-            error.details["incompleteUpload"] = true;
-            error.message = putgd::strings::storage::common::two_sentences(error.message, putgd::strings::storage::s3_driver::multipart_cleanup_failed());
-        }
+        if (!abort(uploadId, key))
+            error = incomplete(error, strings::storage::s3_driver::multipart_cleanup_failed());
         return {status, {}, error};
     };
     // Another object holds the key. A collision lets History rename, skip or fail the item, so
@@ -771,11 +783,9 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
     // unknown with its journal, which still names the parts (M8).
     // The same for a definitely absent key and failed. While S3 keeps the parts, the item is
     // unresolved either way.
-    auto unresolved = [](Error error) -> UploadResult {
-        error.details["incompleteUpload"] = true;
-        const auto unresolvedText = putgd::strings::storage::s3_driver::multipart_unresolved();
-        error.message = error.message.isEmpty() ? unresolvedText : putgd::strings::storage::common::two_sentences(error.message, unresolvedText);
-        return {"unknown", {}, recoveryError(error.code, error.message, strings::storage::recovery::retry_unresolved(), error.details)};
+    auto unresolved = [&](const Error& error) -> UploadResult {
+        return {"unknown", {}, incomplete(error, strings::storage::s3_driver::multipart_unresolved(),
+                                          strings::storage::recovery::retry_unresolved())};
     };
     auto collided = [&](Error error) -> UploadResult {
         if (abort(uploadId, key)) return {"collision", {}, error};

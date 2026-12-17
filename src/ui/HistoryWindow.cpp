@@ -600,7 +600,7 @@ void HistoryWindow::metadataDocument(QTextDocument& document,const QModelIndex& 
  if(bounded&&!failed)facts=elidedFacts(facts,QFontMetrics(document.defaultFont()),qMax(20,width),false);
  if(failed&&!separated){
   // Something to read before going on: body size, the destination in the label.
-  auto line=rowFactsOf(index);if(line.isEmpty())line=HistoryModel::statusFacts(record);
+  auto line=rowFactsOf(index);if(line.isEmpty())line=HistoryModel::statusFacts(record,{},HistoryModel::Presentation::Row);
   const auto label=line.value(0).text;const auto detail=failurePhrases(line.mid(1),true);const auto body=Ui::font(Ui::Type::body);document.setDefaultFont(body);
   document.setHtml("<span style=\"color:"+t.danger.name()+";font-size:"+QString::number(body.pixelSize())+"px\">"+label.toHtmlEscaped()+"</span><span style=\"color:"+t.textSecondary.name()+";font-size:"+QString::number(body.pixelSize())+"px\">"+detail.toHtmlEscaped()+"</span>");
  }
@@ -802,7 +802,7 @@ public:
   else{QTextLayout layout(name,titleFont);QTextOption option;option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);layout.setTextOption(option);layout.beginLayout();auto line=layout.createLine();line.setLineWidth(width);const int end=line.textStart()+line.textLength();layout.endLayout();
    const auto rest=name.mid(end).trimmed();caption.title=rest.isEmpty()?QStringList{name}:QStringList{name.left(end).trimmed(),title.elidedText(rest,titleElision(name),width)};}
   if(!failed){caption.detail=std::make_shared<QTextDocument>();HistoryWindow::metadataDocument(*caption.detail,i,qMax(20,width-time-space(Space::s)),false,true,false,false,0,true);caption.height=2*title.height()+space(Space::xs)+meta;return caption;}
-  const auto body=Ui::font(Ui::Type::body);const QFontMetrics bodyMetrics(body);const auto& t=Theme::current();auto facts=rowFactsOf(i);if(facts.isEmpty())facts=HistoryModel::statusFacts(i.data(HistoryModel::RecordRole).toJsonObject());const auto line=HistoryModel::joined(facts);const auto label=facts.value(0).text;
+  const auto body=Ui::font(Ui::Type::body);const QFontMetrics bodyMetrics(body);const auto& t=Theme::current();auto facts=rowFactsOf(i);if(facts.isEmpty())facts=HistoryModel::statusFacts(i.data(HistoryModel::RecordRole).toJsonObject(),{},HistoryModel::Presentation::Row);const auto line=HistoryModel::joined(facts);const auto label=facts.value(0).text;
   const auto withDetails=[&](const QString& detail){return HistoryModel::joined({facts.value(0),Fact{detail}});};
   const auto lay=[&](const QString& text,bool room=true){
    auto layout=std::make_shared<QTextLayout>(text,body);QTextOption option;option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);layout->setTextOption(option);
