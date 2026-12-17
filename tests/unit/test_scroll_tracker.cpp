@@ -126,8 +126,9 @@ void testMovingTextRedraw() {
 // spreads the same edge vertically without moving its centre.
 void testMovingDiagramRedraw() {
   constexpr int w = 480, h = 400;
-  enum class Change { Filter, Different, Shifted, Repeated, NoAnchor };
+  enum class Change { Filter, Different, Shifted, Repeated, NoAnchor, Above, Below, Stripes, ChangedRows };
   auto run = [&](Change change) {
+    const int bias = change == Change::Above ? -1 : change == Change::Below ? 1 : 0;
     MemoryCanvas canvas(w);
     ScrollTracker tracker(canvas);
     TrackResult result;
@@ -143,12 +144,19 @@ void testMovingDiagramRedraw() {
             if (!image && change == Change::Repeated) z %= 16;
             unsigned v = unsigned(z) * 2654435761u ^ unsigned(x / 8) * 2246822519u;
             v = (v ^ (v >> 16)) * 3266489917u;
-            return 48 + int((v ^ (v >> 13)) % 144);
+            return 48 + int((v ^ (v >> 13)) % (image && bias ? 120 : 144));
           };
           int grey = value(row);
+          // Changing one column leaves many landmarks but no intact row.
+          if (redraw && !image && change == Change::ChangedRows && x / 8 == 22) ++grey;
           if (image && redraw) {
             const int z = row + (change == Change::Different ? 67 : change == Change::Shifted ? 1 : 0);
-            grey = (value(z - 1) + 6 * value(z) + value(z + 1)) / 8;
+            // Bias a lower-contrast filter towards a neighbour. The seven-row
+            // averages still agree, but now a one-row shift also fits.
+            grey = ((1 - bias) * value(z - 1) + 6 * value(z) + (1 + bias) * value(z + 1)) / 8;
+            // Keep each error's magnitude but make every eighth column
+            // brighter, so those errors no longer cancel over seven rows.
+            if (change == Change::Stripes && (x / 8) % 8 == 0) grey = value(z) + std::abs(grey - value(z));
           }
           auto* p = &frame.px[size_t(y * w + x) * 4];
           p[0] = p[1] = p[2] = uint8_t(grey);
@@ -161,6 +169,10 @@ void testMovingDiagramRedraw() {
     return result;
   };
   run(Change::Filter);
+  check("a one-row shift up also fits", run(Change::Above).status == TrackStatus::Skipped);
+  check("a one-row shift down also fits", run(Change::Below).status == TrackStatus::Skipped);
+  check("local changes must cancel", run(Change::Stripes).status == TrackStatus::Skipped);
+  check("unchanged landmarks need intact rows", run(Change::ChangedRows).status == TrackStatus::Skipped);
   for (Change change : {Change::Different, Change::Shifted, Change::Repeated, Change::NoAnchor})
     check("diagram needs unique unchanged detail and a common displacement", run(change).status == TrackStatus::Skipped);
 }
