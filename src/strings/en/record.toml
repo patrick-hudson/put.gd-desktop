@@ -2377,6 +2377,10 @@ context = "User text from src/record/ScrollBar.cpp."
 text = "Pause auto-scroll"
 context = "User text from src/record/ScrollBar.cpp."
 
+[record.scroll_bar.cannot_check_pointer]
+text = "Can’t check the pointer"
+context = "Auto-scroll paused because Hyprland did not confirm the pointer position."
+
 [record.scroll_bar.paused_mouse_moved]
 text = "Paused (mouse moved)"
 context = "User text from src/record/ScrollBar.cpp."

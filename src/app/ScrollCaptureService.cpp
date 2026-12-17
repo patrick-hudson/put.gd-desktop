@@ -164,7 +164,7 @@ void ScrollCaptureService::event(QJsonObject e){if(e.value("id")!=id_||id_.isEmp
   if(e["state"].isString())view_["activity"]=e["state"];paused(e);update("capturing");}}
 // #1515: who turns the page ("user", "putgd"), and why auto-scroll handed the
 // wheel back by itself ("pointer": the user moved the mouse; "scrolled",
-// "lost", "no_movement").
+// "pointer_unavailable", "lost", "no_movement").
 void ScrollCaptureService::paused(const QJsonObject& r){if(r["driver"].isString())view_["driver"]=r["driver"];view_["paused"]=r["paused"].toBool();if(view_["paused"].toBool()&&r["pausedBy"].isString())view_["pausedBy"]=r["pausedBy"];else view_.remove("pausedBy");}
 void ScrollCaptureService::complete(QJsonObject r){
  const auto path=r["path"].toString();const auto bytes=r["bytes"].toInteger();const int w=r["width"].toInt(),h=r["height"].toInt();const auto reason=r["endReason"].toString();const int cap=r["appliedMaxHeight"].toInt();

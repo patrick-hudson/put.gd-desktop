@@ -164,7 +164,7 @@ private:
     // whether the hand had moved before the capture's last motion.
     // GNOME: where the Shell put the bar (the resident's `overlay` rect).
     QRect shellBar_;
-    // Why auto-scroll handed the wheel back: pointer, scrolled, lost, no_movement.
+    // Why auto-scroll handed the wheel back: pointer, pointer_unavailable, scrolled, lost, no_movement.
     QString pausedBy_, progressState_;
     QJsonObject lastProgress_;
     QTimer resumeQuiet_;

@@ -292,7 +292,7 @@ struct ScrollCapture::Job {
     qint64 maxPixels = 0;
     bool fromTop = false, autoStart = false;
     // The frames may show the mouse pointer although none was asked for (ext-image-copy-capture).
-    bool paintedPointer = false;
+    bool paintedPointer = false, hyprland = false;
     std::function<bool()> endedByDesktop;
     std::atomic<bool> stop{false}, discard{false}, sourceGone{false}, layoutChanged{false};
 };
@@ -724,6 +724,7 @@ void ScrollCapture::begin(const FrameTap::Source& source, Reply reply) {
     job_->maxPixels = maxPixels_;
     job_->fromTop = fromTop_;
     job_->paintedPointer = frames_ == "image-copy";
+    job_->hyprland = job_->paintedPointer && desktopNamesHyprland() && !desktopNamesBudgie();
     job_->endedByDesktop = [this] { return mutter_.closedByCompositor(); };
     job_->autoStart = autoAtStart_;
     job_->shellPointer = shellPointer_ && surfaceMode() == SurfaceMode::Compositor;
@@ -918,8 +919,7 @@ void ScrollCapture::raiseAutoSurfaces() {
     if (!restWindow_) placeRest();
     // The image-copy route is already selected. Let the asynchronous request
     // handle a busy socket instead of probing it on the GUI thread at Resume.
-    if (!hyprlandPointer_ && frames_ == "image-copy" && desktopNamesHyprland() &&
-        !desktopNamesBudgie() && !HyprlandIpc::requestSocket().isEmpty())
+    if (!hyprlandPointer_ && job_->hyprland && !HyprlandIpc::requestSocket().isEmpty())
         watchHyprlandPointer();
     // GNOME: the Shell watches the pointer everywhere for the length of the
     // auto-scroll (the bar's window sees it only on the bar, #1531).
@@ -1369,6 +1369,29 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
         // Hyprland paints the pointer into the frames whatever was asked: the
         // frames of a wheel step's visit are not the page's.
         options.blindVisits = job->paintedPointer;
+        if (job->hyprland) {
+            options.checkPointer = [owner, job](std::shared_ptr<std::atomic<PointerCheck>> reply) {
+                // No send lock across IPC. This request can only answer its own
+                // visit, never move the pointer or wake a subsequent run.
+                const auto sent = job->gate.lastSent();
+                QMetaObject::invokeMethod(owner, [owner, job, sent, reply] {
+                    if (owner->job_ != job || !owner->hyprlandPointer_ || job->stop.load() ||
+                        sent.inFlight || sent.seq <= owner->watchSeqBase_ || job->gate.paused.load()) {
+                        reply->store(PointerCheck::Unavailable);
+                        return;
+                    }
+                    const ScrollPointerSample sample{sent.seq, sent.at.x(), sent.at.y()};
+                    owner->hyprlandPointer_->json("j/cursorpos", [job, sample, reply](QJsonDocument doc, Error error) {
+                        const auto pos = doc.object();
+                        if (error || !pos["x"].isDouble() || !pos["y"].isDouble()) {
+                            reply->store(PointerCheck::Unavailable);
+                            return;
+                        }
+                        reply->store(sample.check(job->gate.seq.load(), pos["x"].toDouble(), pos["y"].toDouble(), restTolerance));
+                    });
+                }, Qt::QueuedConnection);
+            };
+        }
         options.paused = [job] { return job->gate.paused.load(); };
         options.request = [job] { return std::pair<unsigned, bool>(job->autoSerial.load(), job->wantAuto.load()); };
         options.activity = [job] { return job->touches.load(); };

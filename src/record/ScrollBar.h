@@ -30,7 +30,8 @@ public:
     // lost with by "lost": auto-scroll gave up there and handed the page back.
     void setState(const QString& state, const QString& by = QString());
     // paused, and why: "pointer" (the user moved the mouse), "scrolled" (the
-    // user scrolled), "no_movement" (nothing scrolled under the wheel), "lost"
+    // user scrolled), "pointer_unavailable" (position unknown),
+    // "no_movement" (nothing scrolled under the wheel), "lost"
     // (auto-scroll gave up lost, and the user has found the page again).
     void setPaused(const QString& by);
     QString state() const { return state_; }

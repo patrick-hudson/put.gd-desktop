@@ -32,11 +32,16 @@ public:
 
 // Hyprland cursorpos has no event timestamp. Only compare a sample taken
 // entirely between two completed placements in the same auto-scroll run.
+enum class PointerCheck { Pending, Clear, Moved, Unavailable };
 struct ScrollPointerSample {
     std::uint64_t sequence;
     double x, y;
+    PointerCheck check(std::uint64_t current, double cursorX, double cursorY, double tolerance) const {
+        if (sequence != current || !std::isfinite(cursorX) || !std::isfinite(cursorY)) return PointerCheck::Unavailable;
+        return std::hypot(cursorX - x, cursorY - y) > tolerance ? PointerCheck::Moved : PointerCheck::Clear;
+    }
     bool taken(std::uint64_t current, double cursorX, double cursorY, double tolerance) const {
-        return sequence == current && std::hypot(cursorX - x, cursorY - y) > tolerance;
+        return check(current, cursorX, cursorY, tolerance) == PointerCheck::Moved;
     }
 };
 

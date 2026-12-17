@@ -21,6 +21,7 @@ const char* toString(HandBack h) {
     switch (h) {
         case HandBack::None: return "";
         case HandBack::Pointer: return "pointer";
+        case HandBack::PointerUnavailable: return "pointer_unavailable";
         case HandBack::Scrolled: return "scrolled";
         case HandBack::Lost: return "lost";
         case HandBack::NoMovement: return "no_movement";
@@ -776,6 +777,41 @@ bool ScrollSession::injected(bool sent) {
     return false;
 }
 
+// A short movement in the opening can be overwritten by the very next move.
+// Wait for a new observation while the pointer is still beside the wheel point.
+// The sample cannot tell us about motion after it was taken.
+bool ScrollSession::pointerStillHere() {
+    const auto interrupted = [&] {
+        return stopping() || !auto_ || (opts_.request && opts_.request().first != seenSerial_);
+    };
+    if (interrupted()) return false;
+    const auto reply = std::make_shared<std::atomic<PointerCheck>>(PointerCheck::Pending);
+    // The guest took up to 116 ms. Bound the wait even if the GUI or IPC stalls.
+    const auto began = clock_.nowMs();
+    const auto deadline = began + 250;
+    opts_.checkPointer(reply);
+    while (!interrupted()) {
+        if (pausedNow()) { handBack(HandBack::Pointer); return false; }
+        const auto left = deadline - clock_.nowMs();
+        const auto status = reply->load();
+        if (left <= 0 || status == PointerCheck::Unavailable) {
+            handBack(HandBack::PointerUnavailable);
+            return false;
+        }
+        if (status == PointerCheck::Moved) { handBack(HandBack::Pointer); return false; }
+        if (status == PointerCheck::Clear) {
+            // The page has not received the wheel yet. Do not spend its
+            // response budget waiting for the compositor.
+            const auto waited = clock_.nowMs() - began;
+            if (stepSentAt_ >= 0) stepSentAt_ += waited;
+            if (toTopSent_ >= 0) toTopSent_ += waited;
+            return !interrupted();
+        }
+        if (!pump(int(std::min<int64_t>(left, 5)))) return false;
+    }
+    return false;
+}
+
 // One wheel step with the pointer's visit (#1514): in beside the wheel point,
 // onto it once the application has seen it enter, the step, a moment for the
 // application to take it with the pointer on it, and back to the rest. A pause
@@ -815,7 +851,9 @@ bool ScrollSession::visit(int notches) {
     if (opts_.pointer) {
         if (!injected(injector_.movePointer(beside.x, beside.y))) return cutShort();
         pump(opts_.pointerSettleMs);
-        if (!auto_ || stopping()) { leave(); return false; }
+        if (opts_.checkPointer) {
+            if (!pointerStillHere() || stopping()) return cutShort();
+        } else if (!auto_ || stopping()) { leave(); return false; }
         if (pausedNow()) { handBack(HandBack::Pointer); return cutShort(); }
         if (!injected(injector_.movePointer(at.x, at.y))) return cutShort();
     }
