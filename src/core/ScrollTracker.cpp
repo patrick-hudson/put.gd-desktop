@@ -53,6 +53,7 @@
 #include <numeric>
 #include <tuple>
 #include <map>
+#include <set>
 #include <unordered_map>
 
 #if defined(__SSE2__)
@@ -6561,6 +6562,7 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
   // pixel column next to them.
   struct Shared {
     int cell, from, to, beside;
+    std::set<uint32_t> marginColours{};
   };
   std::vector<Shared> shared;
   const auto isPane = [&](int c) { return kind[size_t(c)] == kPane; };
@@ -6667,6 +6669,27 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
   while (pageRow0 < R && !pageRows_[size_t(pageRow0)]) ++pageRow0;
   while (pageRow1 >= 0 && !pageRows_[size_t(pageRow1)]) --pageRow1;
   if (pageRow0 > pageRow1) return;
+  // The first whole cell beside the pane can be held back too. Only
+  // continue a band through it where the end frames show a flat margin
+  // through the next pixel, with more than one colour down the margin.
+  // Only tagged blocks still hold that frame's pixels.
+  for (Shared& s : shared) {
+    const int next = s.beside + (s.beside > s.from ? P : -P);
+    if (next < 0 || next >= W || isPane(next / P)) continue;
+    const int lo = std::min(s.from, next), hi = std::max(s.to - 1, next);
+    bool flat = true;
+    for (const FrameCopy* copy : {&top, &bot}) {
+      for (int y = (pageRow0 + 1) * BR; flat && y < pageRow1 * BR; ++y) {
+        const auto current = [&](int x) { return copy->tag[size_t(y / BR) * C + x / P] == copy->serial; };
+        if (!current(lo) || !current(s.beside) || !current(hi)) continue;
+        const uint32_t colour = at(*copy, next, y);
+        for (int x = lo; x <= hi; ++x)
+          if (at(*copy, x, y) != colour) flat = false;
+        s.marginColours.insert(colour);
+      }
+    }
+    if (!flat || s.marginColours.size() < 2) s.marginColours.clear();
+  }
   std::vector<uint8_t> row(size_t(W) * 4), run;
   for (long long p = top_; p < bottom_; ++p) {
     if (!store_->has(p)) continue;
@@ -6676,8 +6699,9 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
     // first or last rows may share them with the page.
     const FrameCopy* screen = yt >= 0 && yt < pageRow1 * BR ? &top : yb >= (pageRow0 + 1) * BR && yb < H ? &bot : nullptr;
     bool read = false;
+    const auto settled = [&](int c) { return (wrote[c >> 6] >> (c & 63)) & 1ull; };
     for (const Shared& s : shared) {
-      if ((wrote[s.cell >> 6] >> (s.cell & 63)) & 1ull) continue;
+      if (settled(s.cell)) continue;
       if (screen) {
         const long long y = screen == &top ? yt : yb;
         if (screen->excl[size_t(std::min(int(y) / BR, R - 1)) * C + size_t(s.cell)]) continue;
@@ -6686,9 +6710,21 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
       }
       if (!read && !canvas_.readRow(p, row.data())) break;
       read = true;
-      run.resize(size_t(s.to - s.from) * 4);
-      for (int x = s.from; x < s.to; ++x) std::memcpy(&run[size_t(x - s.from) * 4], &row[size_t(s.beside) * 4], 4);
-      canvas_.writeSpan(p, s.from, s.to, run.data());
+      int from = s.from, to = s.to, beside = s.beside;
+      const int c = beside / P;
+      // Between the two screens, replace only a gap with no frame or
+      // plain vote of its own. Never carry the next cell's ink across.
+      if (!s.marginColours.empty() && yt >= H && yb < 0 && !settled(c) && !store_->plain(p, c) && !store_->hidden(p, c)) {
+        const int next = beside + (beside > from ? P : -P);
+        if (settled(next / P) && s.marginColours.contains(px(&row[size_t(next) * 4]))) {
+          if (beside > from) to = next;
+          else from = next + 1;
+          beside = next;
+        }
+      }
+      run.resize(size_t(to - from) * 4);
+      for (int x = from; x < to; ++x) std::memcpy(&run[size_t(x - from) * 4], &row[size_t(beside) * 4], 4);
+      canvas_.writeSpan(p, from, to, run.data());
     }
   }
 }
