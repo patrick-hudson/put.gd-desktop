@@ -457,6 +457,20 @@ surface asks them:
   `43b-review-upload-limit-none` and `43c-review-upload-limit-none-light` (an exact export refused
   with nowhere else to go, Upload off).
 
+## Sensitive text in operation details
+
+`sensitive_check_integration` scans the operation returned by Inspect for fragments of
+the synthetic card number and key. A random preview filename can contain the same
+digits ([#1889](https://github.com/patrick-hudson/put.gd-desktop/issues/1889)).
+The check sets aside a preview path only when it exactly matches
+`data/previews/<id>.png` under the fixture directory and the journal gives that item
+a valid v4 UUID for its artifact ID.
+
+The regression uses the real preview writer with a fixed UUID containing `4111`.
+It also checks that another UUID containing those digits, a key fragment in the
+filename and text hidden behind a `..` path segment all trigger the scan. Compare
+the path as written. Cleaning it first can erase the very text the test looks for.
+
 ## Scrolling capture suites
 
 A wrong stitch looks like a valid image, and the feature sends input to a live desktop, so
