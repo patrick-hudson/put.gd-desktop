@@ -184,6 +184,19 @@ up or down, and composes the page into a canvas the helper owns. In brief:
 
 - Rows are compared by brightness in column bands, with a tolerance, searched outward
   from the offset it expects (the last movement, or auto-scroll's hint).
+  In both pair and saved-image band comparisons, each agreeing band lane is also checked
+  for masked-edge confirmation: a lane textured on only one side does not count as
+  edge-confirmed if an immediate vertical neighbour inside the overlap was masked out by
+  the still-lane inclusion mask and disagrees beyond tolerance (for example, an
+  alternating horizontal row-stripe boundary aligned against a flat interior of the same
+  colour, [#2704](https://github.com/patrick-hudson/put.gd-desktop/issues/2704),
+  [#2705](https://github.com/patrick-hudson/put.gd-desktop/issues/2705)). When at least
+  one accepted candidate is edge-confirmed (at least 75% of its kept moving band
+  agreements confirmed), candidates below 50% are discarded before layer voting and
+  tie-breaking; outside mostly-still repeating snaps, a lone candidate below 25% is
+  rejected as no match. When comparing column span across competing layers, each
+  candidate divides its moving tile span by the exact number of tile rows touched by its
+  overlap so every column share stays within `[0, 1]`.
 - Chrome sometimes switches from grey text edges to coloured ones while the page moves
   ([#1764](https://github.com/patrick-hudson/put.gd-desktop/issues/1764)). Without a hint, the
   tracker can reconsider a forward step of up to a quarter of the frame height that
