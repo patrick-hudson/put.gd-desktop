@@ -229,9 +229,11 @@ struct SessionOptions {
     // The user took the pointer, or auto-scroll is off on the helper's side:
     // nothing may be injected while it returns true (#1514).
     std::function<bool()> paused;
-    // Ask after the approach settles. Only a fresh Clear permits placement.
-    // Each visit owns a separate reply so a late answer cannot authorize another.
+    // Each placement, wheel send and return needs its own observation on
+    // Hyprland. A late answer cannot authorize a subsequent action.
     std::function<void(std::shared_ptr<std::atomic<PointerCheck>>)> checkPointer;
+    // Done during a painted-pointer visit needs a fresh, unobscured grab.
+    std::function<bool()> pointerOffPage;
     // Asked once before auto-scroll's first injection of each run (the
     // helper puts up its rest and watch surfaces): where the pointer rests
     // between wheel steps. Must not block long.
@@ -286,7 +288,8 @@ private:
     bool pump(int ms);
     void applyRequests();
     void startAuto();
-    bool pointerStillHere();
+    enum class WheelStage { BeforeSend, AfterSend };
+    bool pointerStillHere(WheelStage);
     void handBack(HandBack why);
     void autoTick();
     void toTopTick();

@@ -327,12 +327,9 @@ SessionEnd ScrollSession::run(const std::atomic<bool>& stop, const std::atomic<b
             // Done on the way to the top: the image is the screen as it is now,
             // from a fresh frame as at every other end; the last one the
             // stream sent only if none comes (CodeRabbit on #1536).
+            takeScreenAtDone();
             if (phase_ == Phase::ToTop) {
-                if (opts_.freshAtDoneMs > 0 && !source_.lost())
-                    if (auto fresh = source_.freshFrame(opts_.freshAtDoneMs)) feed(*fresh);
                 endToTop(false, putgd::strings::record::scroll_session::the_capture_was_finished_on().toStdString());
-            } else {
-                takeScreenAtDone();
             }
             return done(SessionEnd::Finished);
         }
@@ -375,12 +372,19 @@ SessionEnd ScrollSession::run(const std::atomic<bool>& stop, const std::atomic<b
 // missed those rows; a fresh frame (the stream linked again, or the next grab)
 // brings them.
 void ScrollSession::takeScreenAtDone() {
-    if (opts_.freshAtDoneMs <= 0 || source_.lost() || tracker_->totals().placed == 0) return;
+    const bool toTop = phase_ == Phase::ToTop;
+    if (opts_.freshAtDoneMs <= 0 || source_.lost() || (!toTop && tracker_->totals().placed == 0)) return;
+    // Done can interrupt the return with the pointer still over the page.
+    // Keep queued visit frames out. Only the new grab can bypass the blind
+    // interval, with the pointer confirmed outside on both sides of it.
+    const bool check = opts_.pointerOffPage && blindUntil_ >= clock_.nowMs();
+    if (check && !opts_.pointerOffPage()) return;
     const long long before = tracker_->height();
     auto fresh = source_.freshFrame(opts_.freshAtDoneMs);
-    if (!fresh) return;
+    if (!fresh || (check && !opts_.pointerOffPage())) return;
+    if (check) blindUntil_ = -1;
     feed(*fresh);
-    stats_.rowsAtDone = tracker_->height() - before;
+    if (!toTop) stats_.rowsAtDone = tracker_->height() - before;
 }
 
 void ScrollSession::finishTracker() {
@@ -418,7 +422,10 @@ void ScrollSession::feed(const RunFrame& frame) {
     if (firstFrameAt_ < 0) firstFrameAt_ = frame.timestampMs;
     stats_.readMs = frame.timestampMs - firstFrameAt_;
     // A visit's frames show the painted pointer over the page.
-    if (blindUntil_ >= 0 && frame.timestampMs <= blindUntil_ && tracker_->totals().placed > 0) return;
+    // On the way up the clean screen lives in lastPixels_ until the
+    // tracker starts, so there may be no placed rows yet.
+    if (blindUntil_ >= 0 && frame.timestampMs <= blindUntil_ &&
+        (tracker_->totals().placed > 0 || (phase_ == Phase::ToTop && !lastPixels_.empty()))) return;
     width_ = view.width;
     height_ = view.height;
     if (phase_ == Phase::ToTop) {
@@ -777,10 +784,10 @@ bool ScrollSession::injected(bool sent) {
     return false;
 }
 
-// A short movement in the opening can be overwritten by the very next move.
-// Wait for a new observation while the pointer is still beside the wheel point.
-// The sample cannot tell us about motion after it was taken.
-bool ScrollSession::pointerStillHere() {
+// Motion inside the wheel opening goes to the page. Recheck at the last
+// completed placement before the next action. A sample says nothing about
+// motion after it was taken.
+bool ScrollSession::pointerStillHere(WheelStage stage) {
     const auto interrupted = [&] {
         return stopping() || !auto_ || (opts_.request && opts_.request().first != seenSerial_);
     };
@@ -806,6 +813,7 @@ bool ScrollSession::pointerStillHere() {
             return false;
         }
         if (status == PointerCheck::Clear) {
+            if (stage == WheelStage::AfterSend) return !interrupted();
             // The page has not received the wheel yet. Do not spend its
             // response budget waiting for the compositor.
             const auto waited = clock_.nowMs() - began;
@@ -843,27 +851,31 @@ bool ScrollSession::visit(int notches) {
     const RunPoint beside = besidePoint(at, frameW_);
     const auto leave = [&] {
         if (opts_.pointer && away_ && !pausedNow()) injector_.movePointer(away_->x, away_->y);
-        if (opts_.blindVisits) blindUntil_ = clock_.nowMs() + 60;
     };
     // Every way out of a visit ends the blind interval, also one that sends
     // nothing more (a pause by the mouse, a refused injection): frames after
     // it are the page's again (CodeRabbit on #1528).
-    const auto cutShort = [&] {
-        if (opts_.blindVisits) blindUntil_ = clock_.nowMs() + 60;
-        return false;
+    const auto finishVisit = [&](bool sent) {
+        if (opts_.blindVisits)
+            blindUntil_ = opts_.pointerOffPage && stopping() ? INT64_MAX : clock_.nowMs() + 60;
+        return sent;
     };
     if (opts_.blindVisits) blindUntil_ = INT64_MAX;
     if (opts_.pointer) {
-        if (!injected(injector_.movePointer(beside.x, beside.y))) return cutShort();
+        if (!injected(injector_.movePointer(beside.x, beside.y))) return finishVisit(false);
         pump(opts_.pointerSettleMs);
         if (opts_.checkPointer) {
-            if (!pointerStillHere() || stopping()) return cutShort();
-        } else if (!auto_ || stopping()) { leave(); return false; }
-        if (pausedNow()) { handBack(HandBack::Pointer); return cutShort(); }
-        if (!injected(injector_.movePointer(at.x, at.y))) return cutShort();
+            if (!pointerStillHere(WheelStage::BeforeSend) || stopping()) return finishVisit(false);
+        } else if (!auto_ || stopping()) { leave(); return finishVisit(false); }
+        if (pausedNow()) { handBack(HandBack::Pointer); return finishVisit(false); }
+        if (!injected(injector_.movePointer(at.x, at.y))) return finishVisit(false);
     }
-    if (!auto_ || stopping()) { leave(); return false; }
-    if (!injected(injector_.scroll(notches))) return cutShort();
+    // The placement itself can take a compositor round trip. The earlier
+    // observation beside the point no longer authorizes a wheel event.
+    if (opts_.pointer && opts_.checkPointer) {
+        if (!pointerStillHere(WheelStage::BeforeSend) || stopping()) return finishVisit(false);
+    } else if (!auto_ || stopping()) { leave(); return finishVisit(false); }
+    if (!injected(injector_.scroll(notches))) return finishVisit(false);
     // A late frame can arrive during the next pointer approach, before
     // that visit sends anything. Remember only the last successful send,
     // at the distance measured then, less any notches already placed.
@@ -873,9 +885,14 @@ bool ScrollSession::visit(int notches) {
     ++stats_.steps;
     stats_.notches += std::abs(notches);
     if (opts_.onStep) opts_.onStep(notches, at);
-    if (opts_.pointer && away_) pump(opts_.leaveDelayMs);
-    leave();
-    return true;
+    if (opts_.pointer && away_) {
+        pump(opts_.leaveDelayMs);
+        // The page already owns this step. If the user moved during delivery,
+        // leave the pointer with them and keep the step in the accounting.
+        if (opts_.checkPointer && !pointerStillHere(WheelStage::AfterSend)) return finishVisit(true);
+        leave();
+    }
+    return finishVisit(true);
 }
 
 void ScrollSession::autoTick() {
