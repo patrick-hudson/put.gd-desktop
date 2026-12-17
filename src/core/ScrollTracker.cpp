@@ -2016,7 +2016,8 @@ bool ScrollTracker::repeatingMatch(const Signature& cur, const Candidate& c) con
 // (such as 80- or 240-row repeating rows) from a match anchored by unique
 // content (such as section headers or numbered rows) without preferring
 // smaller offsets (#2703).
-bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, int d) const {
+bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, int d, double* shareOut) const {
+  if (shareOut) *shareOut = 0.0;
   const int H = cur.h, B = cur.bands, C = cur.cells;
   const int y0 = std::max(0, -d), y1 = std::min(H, H - d);
   const int L = y1 - y0;
@@ -2159,6 +2160,11 @@ bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, i
     return inf ? double(agree) / double(inf) : 0.0;
   };
 
+  if (shareOut) {
+    *shareOut = compareRows(cur, y0, lastPos_ + d, curCellMask, ref, y0 + d, lastPos_, refCellMask, L, 0.0, nullptr, 0,
+                            nullptr, nullptr);
+    return false;
+  }
   bool pairReady = false, pairValid = false;
   double minRep = kWholeShare;
   const auto ensurePair = [&]() {
@@ -5766,6 +5772,15 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
     return inA > 0 && inB > 0 && 2 * both >= std::min(inA, inB);
   };
+  std::vector<std::pair<int, double>> pairShareCache;
+  const auto cachedPairShare = [&](int step) {
+    for (const auto& [k, v] : pairShareCache)
+      if (k == step) return v;
+    double v = 0.0;
+    overlapRepeats(cur, ref, step, &v);
+    pairShareCache.emplace_back(step, v);
+    return v;
+  };
   std::vector<std::pair<int, bool>> repeatCache;
   const auto cachedRepeats = [&](int step) {
     for (const auto& [k, v] : repeatCache)
@@ -5785,25 +5800,42 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
     return false;
   };
-  // Without a wheel hint (and when the last movement did not already settle a
-  // tie via byExp), a match whose entire overlap repeats verbatim inside `cur`
-  // or `ref` cannot uniquely place the frame (#2703). Reject it without letting
-  // a weaker candidate win; a tied non-repeating candidate in the same columns
-  // (or wholeRescue below) may still resolve the move if unique and uncontested
-  // by a larger-overlap non-repeating match in the same columns.
+  // Without a wheel hint, a match whose entire overlap repeats verbatim inside
+  // `cur` or `ref` cannot uniquely place the frame (#2703). Keep a byExp pick
+  // when steady scrolling broke a tie among repeating (or uncontested) matches,
+  // but still prune when the byExp pick repeats while a tied same-column rival
+  // does not. Reject repeating picks without letting a weaker candidate win; a
+  // tied non-repeating candidate in the same columns (or wholeRescue below) may
+  // still resolve the move if unique and uncontested by a larger-overlap
+  // non-repeating match in the same columns.
+  const auto expMayStand = [&]() {
+    if (!byExp || pick < 0) return false;
+    const Candidate& p = cands[size_t(pick)];
+    bool rival = false;
+    for (const Candidate& c : cands)
+      rival |= c.accepted && c.d != p.d && c.cells >= p.cells - opts_.tieCells && sameColumns(c, p);
+    if (!rival || !cachedRepeats(p.d)) return true;
+    for (const Candidate& c : cands)
+      if (c.accepted && c.d != p.d && c.cells >= p.cells - opts_.tieCells && sameColumns(c, p) &&
+          !cachedRepeats(c.d))
+        return false;
+    return true;
+  };
   bool repeatRejected = false;
   double repeatFloor = 0.0;
-  if (!hinted && !mark && !byExp && (pick >= 0 || why == SkipReason::Ambiguous)) {
+  if (!hinted && !mark && (pick >= 0 || why == SkipReason::Ambiguous) && !expMayStand()) {
     if (pick >= 0) {
       if (cachedRepeats(cands[size_t(pick)].d)) {
         const Candidate dropped = cands[size_t(pick)];
+        const double baseFloor = dropped.cells;
         repeatRejected = true;
-        repeatFloor = dropped.cells;
+        repeatFloor = baseFloor;
         cands[size_t(pick)].accepted = false;
         bool hasSameCol = false;
         for (Candidate& c : cands) {
-          if (!c.accepted || !sameColumns(c, dropped) || c.cells < repeatFloor - opts_.tieCells) continue;
+          if (!c.accepted || !sameColumns(c, dropped) || c.cells < baseFloor - opts_.tieCells) continue;
           if (cachedRepeats(c.d)) {
+            repeatFloor = std::max(repeatFloor, c.cells);
             c.accepted = false;
           } else {
             hasSameCol = true;
@@ -5889,7 +5921,11 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
         whole = int(i);
         continue;
       }
-      if (over >= 0 && c.cells < cands[size_t(over)].cells + kStillMargin) continue;
+      if (over >= 0 && c.cells < cands[size_t(over)].cells + kStillMargin &&
+          !(std::abs(c.d) < std::abs(cands[size_t(over)].d) &&
+            c.cells >= cands[size_t(over)].cells - opts_.tieCells &&
+            cachedPairShare(cands[size_t(over)].d) < kWholeShare && cachedPairShare(c.d) >= kWholeCells))
+        continue;
       if (repeatRejected && c.cells < repeatFloor - opts_.tieCells) continue;
       if (!wholeAgrees(c.d)) continue;
       if (cachedRepeats(c.d)) {
