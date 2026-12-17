@@ -6689,15 +6689,16 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
         if (p < top_ || p >= bottom_) continue;
         const int c = s.beside / P;
         const auto current = [&](int cell) { return copy->tag[size_t(y / BR) * C + cell] == copy->serial; };
-        const bool saved = current(c) && current(next / P);
-        if (!saved && (!markedCell(fromFrames, p, next / P) || !canvas_.readRow(p, row.data()))) continue;
-        const auto colourAt = [&](int x) { return saved ? at(*copy, x, y) : px(&row[size_t(x) * 4]); };
-        const uint32_t colour = colourAt(next);
+        const bool savedCell = current(c), savedNext = current(next / P);
+        const bool pageCell = !savedCell && markedCell(fromFrames, p, c);
+        if (!savedNext && !markedCell(fromFrames, p, next / P)) continue;
+        if ((!savedNext || pageCell) && !canvas_.readRow(p, row.data())) continue;
+        const uint32_t colour = savedNext ? at(*copy, next, y) : px(&row[size_t(next) * 4]);
         for (int x = s.from; x < s.to; ++x)
           if (at(*copy, x, y) != colour) flat = false;
-        if (saved || markedCell(fromFrames, p, c))
+        if (savedCell || pageCell)
           for (int x = c * P; x < (c + 1) * P; ++x)
-            if (colourAt(x) != colour) flat = false;
+            if ((savedCell ? at(*copy, x, y) : px(&row[size_t(x) * 4])) != colour) flat = false;
         s.marginColours.insert(colour);
       }
     }
