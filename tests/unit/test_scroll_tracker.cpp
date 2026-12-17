@@ -2588,6 +2588,85 @@ void testWideStripedControls() {
     const TrackTotals tot = tracker.finish();
     check("weak borderline texture final height", tot.skipped == 0 && tot.bottom == 320 + viewH);
   }
+
+  // 4. Hinted fewRows fallback above a blank tail (Macroscope PRRT_kwDOVAOkmM7FfklO):
+  // - Single confirmed 12-row strip (< minEvidenceRows=16, >= 8) above a blank tail
+  //   stays placed when hinted even with rejectEdgePhantom=true (share=0 < 0.50).
+  // - Ambiguity control: two identical 12-row strips inside the hint window skip.
+  // - Phantom control: a 10-row masked-edge stripe phantom inside the hint window skips.
+  {
+    const int w = 992, viewH = 590, pageH = 900;
+    auto paintStrip10 = [&](Buf& page, int yTop, uint32_t salt) {
+      for (int dy = 0; dy < 10; ++dy) {
+        uint8_t* dst = page.px.data() + size_t(yTop + dy) * size_t(w) * 4;
+        for (int x = 40; x < w - 40; ++x) {
+          uint32_t h = uint32_t(x / 4) * 7919u + uint32_t(dy) * 104729u + salt;
+          h ^= h >> 16;
+          h *= 2654435761u;
+          const uint8_t v = (dy & 1) ? uint8_t(40 + (h % 70u)) : uint8_t(170 + (h % 60u));
+          dst[4 * x + 0] = v;
+          dst[4 * x + 1] = v;
+          dst[4 * x + 2] = v;
+          dst[4 * x + 3] = 255;
+        }
+      }
+    };
+    // 4a. Single confirmed fewRows strip above blank tail (12 textured rows: y=199..210).
+    {
+      Buf page{w, pageH, std::vector<uint8_t>(size_t(w) * size_t(pageH) * 4, 255)};
+      paintStrip10(page, 200, 777u);
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      tracker.addFrame(cropFrame(page, 0, viewH).view(), {}, 0);
+      const TrackResult r = tracker.addFrame(cropFrame(page, 80, viewH).view(), {true, 80, 30, 80, 1}, 40);
+      check("hinted fewRows final rows above blank tail stay placed",
+            r.status == TrackStatus::Placed && r.position == 80 && r.byExpectation);
+    }
+    // 4b. Ambiguity control: two identical 12-row strips at y=200 and y=240; at pos=215
+    // strip 1 scrolled off so strip 2 matches both d=+175 and d=+215 inside hint 200±40.
+    {
+      Buf page{w, pageH, std::vector<uint8_t>(size_t(w) * size_t(pageH) * 4, 255)};
+      paintStrip10(page, 200, 777u);
+      paintStrip10(page, 240, 777u);
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      tracker.addFrame(cropFrame(page, 0, viewH).view(), {}, 0);
+      const TrackResult r = tracker.addFrame(cropFrame(page, 215, viewH).view(), {true, 200, 40, 200, 2}, 40);
+      check("ambiguous hinted fewRows strips skip safely", r.status == TrackStatus::Skipped);
+    }
+    // 4c. Phantom fewRows control: alternating 40 px stripes with different left-half text
+    // shifted by +14 px leave a one-sided masked-edge phantom at d=+48 inside hint 48±15.
+    {
+      Buf f0{w, viewH, std::vector<uint8_t>(size_t(w) * size_t(viewH) * 4, 255)};
+      Buf f1{w, viewH, std::vector<uint8_t>(size_t(w) * size_t(viewH) * 4, 255)};
+      auto fillDarkStripes = [&](Buf& f, int yStart, int yEnd, uint32_t textSalt) {
+        for (int y = 0; y < viewH; ++y) {
+          uint8_t* dst = f.px.data() + size_t(y) * size_t(w) * 4;
+          const bool inBand = y >= yStart && y < yEnd;
+          const bool alt = inBand && (((y - yStart) / 40) & 1) != 0;
+          const uint8_t b = alt ? 67 : 48, g = alt ? 47 : 32, r = alt ? 32 : 23;
+          for (int x = 0; x < w; ++x) {
+            dst[4 * x + 0] = b;
+            dst[4 * x + 1] = g;
+            dst[4 * x + 2] = r;
+            dst[4 * x + 3] = 255;
+          }
+          if (inBand) {
+            const int rowIdx = (y - yStart) / 40;
+            drawSparseText(dst, w, (y - yStart) % 40, 16, 48, 460,
+                           textSalt + uint32_t(rowIdx) * 2654435761u, 224, 232, 240);
+          }
+        }
+      };
+      fillDarkStripes(f0, 80, 480, 1001u);
+      fillDarkStripes(f1, 66, 466, 99999u);
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      tracker.addFrame(f0.view(), {}, 0);
+      const TrackResult r = tracker.addFrame(f1.view(), {true, 48, 15, 48, 1}, 40);
+      check("phantom hinted fewRows stripe match skips safely", r.status == TrackStatus::Skipped);
+    }
+  }
 }
 
 }  // namespace

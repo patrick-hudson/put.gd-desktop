@@ -1419,12 +1419,13 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
     return c.edgeKept < kEdgePhantom && c.bandsKept >= opts_.acceptBands && c.area >= opts_.minArea;
   });
   if (hasEdgeConfirmed || rejectEdgePhantom) {
-    for (int i : ok) {
+    std::erase_if(ok, [&](int i) {
       Candidate& c = cands[size_t(i)];
-      if (c.edgeKept < kEdgePhantom || (rejectEdgePhantom && hasStrongPhantom && c.bandsKept < opts_.acceptBands))
-        c.accepted = false;
-    }
-    std::erase_if(ok, [&](int i) { return !cands[size_t(i)].accepted; });
+      const bool drop =
+          c.edgeKept < kEdgePhantom || (rejectEdgePhantom && hasStrongPhantom && c.bandsKept < opts_.acceptBands);
+      if (drop) c.accepted = false;
+      return drop;
+    });
     if (ok.empty()) {
       *why = SkipReason::NoMatch;
       return -1;
@@ -1455,18 +1456,20 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
       }
       return inA > 0 && inB > 0 && 2 * both >= std::min(inA, inB);
     };
+    std::vector<uint8_t> drop(cands.size(), 0);
     for (int i : ok) {
       Candidate& c = cands[size_t(i)];
       for (int eIdx : exactIdx) {
         if (eIdx == i) continue;
         const Candidate& ex = cands[size_t(eIdx)];
         if ((c.cellsKept < ex.cellsKept - 0.05 || c.bandsKept < ex.bandsKept - 0.05) && sameCols(ex, c)) {
+          drop[size_t(i)] = 1;
           c.accepted = false;
           break;
         }
       }
     }
-    std::erase_if(ok, [&](int i) { return !cands[size_t(i)].accepted; });
+    std::erase_if(ok, [&](int i) { return drop[size_t(i)] != 0; });
   }
   // Which layer is the page. Another layer may move too: an inner scroll
   // area, a strip at a pace of its own, a header and side bars on their way
