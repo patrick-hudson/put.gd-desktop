@@ -538,6 +538,32 @@ class ScrollTracker {
   std::vector<std::pair<int, int>> freshCells_;
   int staticPairs_ = 0;                 // placed pairs counted
   bool staticOff_ = false;              // the whole view moved once: nothing is taken as static
+  // Pixel-exact scrolling boundary right beside a static side pane: `pageCell`
+  // is the first whole scrolling cell outside the pane (horizontal dilation
+  // must not cross into it from the pane side), and when the pane's edge falls
+  // inside a cell, `sharedCell` holds the scrolling sub-pixels [xFrom, xTo).
+  struct PaneEdge {
+    int sharedCell = -1;
+    int xFrom = 0, xTo = 0;
+    int pageCell = -1;
+    int dir = 0;  // +1: right of a left pane, -1: left of a right pane
+    bool operator==(const PaneEdge&) const = default;
+  };
+  struct EdgeStrip {
+    int cell = -1;
+    long long origin = 0, count = 0;
+    std::vector<uint8_t> px;   // count * cellPx * 4 bytes (BGRx)
+    std::vector<uint8_t> lvl;  // 0 empty, 1 provisional, 2 verified
+    void ensure(long long lo, long long hi, int cellPx);
+  };
+  bool columnRepeats(int x) const;
+  std::vector<PaneEdge> computePaneEdges() const;
+  void paneNoCross(std::vector<uint8_t>& fromLeft, std::vector<uint8_t>& fromRight) const;
+  void recordEdgeStrips(const FrameView& frame, int d, long long pos);
+  EdgeStrip* edgeStripFor(int cell, bool create);
+  const uint8_t* edgePixelAt(int cell, long long p) const;
+  std::vector<PaneEdge> paneEdges_;
+  std::vector<EdgeStrip> edgeStrips_;
   void keepCopy(const FrameView& frame, const Signature& cur, FrameCopy& copy, long long pos, bool all, int fromRow);
   void placeFrame(const FrameView& frame, Signature& cur, const Signature* ref, int d, long long pos,
                   TrackResult& r);

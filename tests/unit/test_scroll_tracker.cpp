@@ -381,6 +381,413 @@ void testChatHighlight(bool early) {
   }
 }
 
+// Deterministic text page on a uniform flat background (so pageColour_ picks
+// the page ground rather than a solid sidebar, matching real web pages).
+std::vector<uint32_t> flatTextPage(int w, int h, uint32_t bg = 0xFFFFFFu, uint32_t ink = 0x172242u) {
+  std::vector<uint32_t> p(size_t(w) * size_t(h), bg);
+  for (int y = 0; y < h; ++y) {
+    const uint32_t rh = uint32_t(y / 6) * 2654435761u;
+    for (int x = 0; x < w; ++x) {
+      const uint32_t hh = rh ^ (uint32_t(x / 3) * 2246822519u) ^ (uint32_t(y) * 3266489917u);
+      if ((y % 18) < 10 && ((hh >> 17) & 3) == 0) p[size_t(y) * w + size_t(x)] = ink;
+    }
+  }
+  return p;
+}
+
+// #2722: fixed chat sidebar + header must not clip the 13 px (or 8 px when
+// cell-aligned) at the scrolling pane's left edge (red marker + barcode bit 0).
+void testSidebarMarkerAndBarcodeBoundary() {
+  for (const auto& [left, step] : std::vector<std::pair<int, int>>{{179, 100}, {179, 57}, {176, 120}}) {
+      constexpr int w = 640, h = 440, headerH = 44, rowH = 40, numRows = 40;
+      const int totalPageH = numRows * rowH;
+      const int end = totalPageH - (h - headerH);
+      constexpr uint32_t kChrome = 0x19284Au, kWhite = 0xFFFFFFu, kAlt = 0xEEF3FBu;
+      constexpr uint32_t kRed = 0xCC2233u, kBit = 0x101010u;
+      const auto txt = flatTextPage(w, totalPageH + h, kWhite, 0x172242u);
+      std::vector<uint32_t> page(size_t(w) * size_t(totalPageH), kWhite);
+      for (int i = 0; i < numRows; ++i) {
+        const uint32_t bg = (i % 2 == 0) ? kAlt : kWhite;
+        for (int ry = 0; ry < rowH; ++ry) {
+          const int py = i * rowH + ry;
+          uint32_t* line = &page[size_t(py) * w];
+          std::fill(line + left, line + w, bg);
+          std::fill(line + left, line + left + 100, kWhite);
+          for (int b = 0; b < 11; ++b)
+            if ((i >> b) & 1) std::fill(line + left + 8 + b * 8, line + left + 16 + b * 8, kBit);
+          if (ry < 2) std::fill(line + left, line + left + 100, kRed);
+          if (ry >= 10 && ry < 28)
+            for (int x = left + 112; x < w - 16; ++x)
+              if (txt[size_t(py) * w + size_t(x)] != kWhite) line[x] = txt[size_t(py) * w + size_t(x)];
+        }
+      }
+      std::vector<uint32_t> frame(size_t(w) * h, kChrome);
+      for (int y = 14; y < 28; ++y)
+        for (int x = 16; x < 220; ++x)
+          if (txt[size_t(y) * w + size_t(x)] != kWhite) frame[size_t(y) * w + size_t(x)] = kWhite;
+      for (int item = 0; item < 5; ++item)
+        for (int y = headerH + 12 + item * 42; y < headerH + 24 + item * 42; ++y)
+          for (int x = 12; x < 120; ++x)
+            if (((x + y + item * 7) % 5) < 2) frame[size_t(y) * w + size_t(x)] = kWhite;
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      for (int pos = 0;; pos = std::min(end, pos + step)) {
+        for (int y = headerH; y < h; ++y)
+          std::copy_n(&page[size_t(pos + y - headerH) * w + left], w - left, &frame[size_t(y) * w + left]);
+        const auto res = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
+        check("sidebar marker frame placed", res.status == TrackStatus::Placed && res.position == pos);
+        if (pos == end) break;
+      }
+      const auto totals = tracker.finish();
+      check("sidebar marker image height", totals.top == 0 && totals.bottom == end + h);
+      if (totals.top != 0 || totals.bottom != end + h) return;
+      const auto image = canvas.image(0, totals.bottom);
+      int markerBad = 0, bit0Bad = 0, sidebarBad = 0, headerBad = 0;
+      for (int y = 0; y < headerH; ++y)
+        for (int x = left; x < left + 120; ++x)
+          headerBad += std::memcmp(&image[(size_t(y) * w + size_t(x)) * 4], &frame[size_t(y) * w + size_t(x)], 3) != 0;
+      for (int i = 0; i < numRows; ++i) {
+        const int y0 = headerH + i * rowH;
+        for (int ry = 0; ry < 2; ++ry)
+          for (int x = left; x < left + 100; ++x)
+            markerBad += std::memcmp(&image[(size_t(y0 + ry) * w + size_t(x)) * 4], &kRed, 3) != 0;
+        const uint32_t expectedBit0 = (i & 1) ? kBit : kWhite;
+        for (int ry = 4; ry < 36; ry += 4)
+          for (int x = left + 8; x < left + 16; ++x)
+            bit0Bad += std::memcmp(&image[(size_t(y0 + ry) * w + size_t(x)) * 4], &expectedBit0, 3) != 0;
+        if (y0 >= 320)
+          for (int x = 0; x < left; ++x)
+            sidebarBad += std::memcmp(&image[(size_t(y0 + 10) * w + size_t(x)) * 4], &kChrome, 3) != 0;
+      }
+      check("sidebar header preserved without bleed", headerBad == 0);
+      check("sidebar column preserved without page bleed", sidebarBad == 0);
+      check("all 100 red marker pixels preserved flush with sidebar", markerBad == 0);
+      check("barcode bit 0 preserved beside sidebar", bit0Bad == 0);
+  }
+}
+
+// #2722 & #2700: real non-uniform scrolling text flush with a left or right
+// fixed sidebar (including fast flicks) and sparse 1 px dividers beside a pane.
+void testSidebarFlushTextAndDividerBoundary() {
+  // Part A: real text starting flush at x = 179 (left) and ending flush at
+  // x = 461 (right), including a fast flick (d > h / 2).
+  {
+    constexpr int w = 640, h = 440, left = 179, right = 461, end = 1600;
+    constexpr uint32_t kLeftBg = 0x19284Au, kLeftBorder = 0x304060u;
+    constexpr uint32_t kRightBg = 0x222833u, kRightBorder = 0x404858u;
+    const auto page = flatTextPage(w, h + end, 0xFFFFFFu, 0x172242u);
+    std::vector<uint32_t> frame(size_t(w) * h, kLeftBg);
+    for (int y = 0; y < h; ++y) {
+      std::fill(&frame[size_t(y) * w], &frame[size_t(y) * w + left - 1], kLeftBg);
+      frame[size_t(y) * w + left - 1] = kLeftBorder;
+      frame[size_t(y) * w + right] = kRightBorder;
+      std::fill(&frame[size_t(y) * w + right + 1], &frame[size_t(y) * w + w], kRightBg);
+      if (y % 32 < 12) {
+        for (int x = 16; x < 112; ++x)
+          if (page[size_t(y) * w + size_t(x)] != 0xFFFFFFu) frame[size_t(y) * w + size_t(x)] = 0xFFFFFFu;
+        for (int x = right + 16; x < right + 112; ++x)
+          if (page[size_t(y) * w + size_t(x)] != 0xFFFFFFu) frame[size_t(y) * w + size_t(x)] = 0xFFFFFFu;
+      }
+    }
+    const std::vector<int> steps = {88, 88, 88, 88, 88, 260, 88, 88, 260, 88, 88, 88, 88, 88, 44};
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    int pos = 0;
+    for (size_t i = 0;; ++i) {
+      for (int y = 0; y < h; ++y)
+        std::copy_n(&page[size_t(pos + y) * w + left], right - left, &frame[size_t(y) * w + left]);
+      const auto res = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
+      check("flush text frame placed", res.status == TrackStatus::Placed && res.position == pos);
+      if (pos == end) break;
+      pos = std::min(end, pos + steps[i % steps.size()]);
+    }
+    const auto totals = tracker.finish();
+    check("flush text capture height", totals.top == 0 && totals.bottom == end + h);
+    if (totals.top == 0 && totals.bottom == end + h) {
+      const auto image = canvas.image(0, totals.bottom);
+      int leftTextBad = 0, rightTextBad = 0, borderBad = 0;
+      for (int y = 0; y < end + h; ++y) {
+        borderBad += std::memcmp(&image[(size_t(y) * w + left - 1) * 4], &kLeftBorder, 3) != 0;
+        borderBad += std::memcmp(&image[(size_t(y) * w + right) * 4], &kRightBorder, 3) != 0;
+        for (int x = left; x < left + 24; ++x)
+          leftTextBad += std::memcmp(&image[(size_t(y) * w + size_t(x)) * 4], &page[size_t(y) * w + size_t(x)], 3) != 0;
+        for (int x = right - 24; x < right; ++x)
+          rightTextBad += std::memcmp(&image[(size_t(y) * w + size_t(x)) * 4], &page[size_t(y) * w + size_t(x)], 3) != 0;
+      }
+      check("sidebar 1px borders preserved", borderBad == 0);
+      check("real scrolling text flush with left sidebar preserved", leftTextBad == 0);
+      check("real scrolling text flush with right sidebar preserved", rightTextBad == 0);
+    }
+  }
+
+  // Part B (#2700): sparse 1 px horizontal dividers flush with a dark chat
+  // sidebar at x = 219 (x = 219..231 is the exact 13 px span missed in #2700).
+  {
+    constexpr int w = 640, h = 480, left = 219, right = 608, end = 1664;
+    constexpr uint32_t kSide = 0x3A3F46u, kBorder = 0x30343Au, kBar = 0x262A30u;
+    constexpr uint32_t kGround = 0x1F2228u, kDivider = 0x3A3F46u;
+    const std::vector<int> dividers = {1008, 1544};
+    std::vector<uint32_t> frame(size_t(w) * h, kSide);
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    for (int pos = 0; pos <= end; pos += 128) {
+      for (int y = 0; y < h; ++y) {
+        const int row = pos + y;
+        uint32_t* line = &frame[size_t(y) * w];
+        std::fill(line, line + left - 1, kSide);
+        if (y % 31 < 14)
+          for (int x = 16; x < 160; ++x)
+            if (((x * 3 + y * 5) % 7) < 2) line[x] = 0xD0D4DCu;
+        line[left - 1] = kBorder;
+        std::fill(line + right, line + w, kSide);
+        if (y < 35 || y >= h - 58) {
+          std::fill(line + left, line + right, kBar);
+          if (y % 22 < 14)
+            for (int x = left + 26; x < left + 186; ++x)
+              if (((x + y * 3) % 5) < 2) line[x] = 0xD0D4DCu;
+          continue;
+        }
+        const bool isDiv = std::find(dividers.begin(), dividers.end(), row) != dividers.end();
+        std::fill(line + left, line + right, isDiv ? kDivider : kGround);
+        if (!isDiv) {
+          if (row % 62 < 28) std::fill_n(line + left + 14, 30, 0x6CC070u);
+          if (row % 20 < 11)
+            for (int x = left + 60; x < right - 40; ++x)
+              if ((((row / 6) * 2654435761u ^ (uint32_t(x / 3) * 2246822519u) ^ uint32_t(row * 17)) >> 17) % 4 == 0)
+                line[x] = 0xDCE0E8u;
+        }
+      }
+      const auto res = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
+      check("divider frame placed", res.status == TrackStatus::Placed && res.position == pos);
+    }
+    const auto totals = tracker.finish();
+    check("divider capture height", totals.top == 0 && totals.bottom == end + h);
+    if (totals.top == 0 && totals.bottom == end + h) {
+      const auto image = canvas.image(0, totals.bottom);
+      int divBad = 0, borderBad = 0;
+      for (int y : dividers) {
+        borderBad += std::memcmp(&image[(size_t(y) * w + left - 1) * 4], &kBorder, 3) != 0;
+        for (int x = left; x <= left + 16; ++x)
+          divBad += std::memcmp(&image[(size_t(y) * w + size_t(x)) * 4], &kDivider, 3) != 0;
+      }
+      check("divider sidebar border preserved", borderBad == 0);
+      check("1px divider preserved across all 13px beside sidebar (#2700)", divBad == 0);
+    }
+  }
+}
+
+// Sticky top header and bottom composer beside a fixed sidebar must stay
+// anchored at the ends without leaking into scrolling rows flush with the pane.
+void testSidebarStickyHeaderFooterEdges() {
+  constexpr int w = 640, h = 480, left = 179, topH = 44, footH = 56, end = 1200;
+  constexpr uint32_t kSide = 0x19284Au, kBar = 0x262A30u;
+  const auto page = flatTextPage(w, h + end, 0xFFFFFFu, 0x172242u);
+  std::vector<uint32_t> frame(size_t(w) * h, kSide);
+  for (int y = 0; y < h; ++y) {
+    if (y % 30 < 12)
+      for (int x = 16; x < 112; ++x)
+        if (page[size_t(y) * w + size_t(x)] != 0xFFFFFFu) frame[size_t(y) * w + size_t(x)] = 0xFFFFFFu;
+    if (y < topH || y >= h - footH) {
+      std::fill(&frame[size_t(y) * w + left], &frame[size_t(y) * w + w], kBar);
+      if ((y >= 14 && y < 26) || (y >= h - footH + 16 && y < h - footH + 28))
+        for (int x = left + 20; x < left + 160; ++x)
+          if (page[size_t(y) * w + size_t(x)] != 0xFFFFFFu) frame[size_t(y) * w + size_t(x)] = 0xE8ECF2u;
+    }
+  }
+  MemoryCanvas canvas(w);
+  ScrollTracker tracker(canvas);
+  for (int pos = 0; pos <= end; pos += 100) {
+    for (int y = topH; y < h - footH; ++y)
+      std::copy_n(&page[size_t(pos + y) * w + left], w - left, &frame[size_t(y) * w + left]);
+    const auto res = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
+    check("sticky header/footer frame placed", res.status == TrackStatus::Placed && res.position == pos);
+  }
+  const auto totals = tracker.finish();
+  check("sticky header/footer height", totals.top == 0 && totals.bottom == end + h);
+  if (totals.top != 0 || totals.bottom != end + h) return;
+  const auto image = canvas.image(0, totals.bottom);
+  int topBad = 0, footBad = 0, bodyBad = 0;
+  for (int y = 0; y < topH; ++y)
+    for (int x = left; x < left + 64; ++x)
+      topBad += std::memcmp(&image[(size_t(y) * w + size_t(x)) * 4], &frame[size_t(y) * w + size_t(x)], 3) != 0;
+  for (int y = h - footH; y < h; ++y)
+    for (int x = left; x < left + 64; ++x)
+      footBad += std::memcmp(&image[(size_t(end + y) * w + size_t(x)) * 4], &frame[size_t(y) * w + size_t(x)], 3) != 0;
+  for (int y = topH; y < end + h - footH; ++y)
+    for (int x = left; x < left + 24; ++x)
+      bodyBad += std::memcmp(&image[(size_t(y) * w + size_t(x)) * 4], &page[size_t(y) * w + size_t(x)], 3) != 0;
+  check("sticky top header preserved beside sidebar", topBad == 0);
+  check("sticky bottom composer preserved beside sidebar", footBad == 0);
+  check("flush scrolling rows kept clear of sticky header/footer", bodyBad == 0);
+}
+
+// Genuine fixed columns (with 1 px border) stay intact and floating sticky
+// boxes still hold back their unmoving vertical borders without smearing.
+void testGenuineFixedColumnAndFloatingBoxBorders() {
+  // Part A: narrow 43 px fixed icon rail with 1 px orange border at x = 42.
+  {
+    constexpr int w = 640, h = 440, left = 43, end = 1100;
+    constexpr uint32_t kRail = 0x202632u, kIcon = 0x88CCFFu, kBorder = 0xFF8800u;
+    const auto page = flatTextPage(w, h + end, 0xFFFFFFu, 0x172242u);
+    std::vector<uint32_t> frame(size_t(w) * h, kRail);
+    for (int y = 0; y < h; ++y) {
+      if (y % 48 >= 12 && y % 48 < 32) std::fill(&frame[size_t(y) * w + 10], &frame[size_t(y) * w + 30], kIcon);
+      frame[size_t(y) * w + left - 1] = kBorder;
+    }
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    for (int pos = 0; pos <= end; pos += 100) {
+      for (int y = 0; y < h; ++y)
+        std::copy_n(&page[size_t(pos + y) * w + left], w - left, &frame[size_t(y) * w + left]);
+      const auto res = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
+      check("fixed rail frame placed", res.status == TrackStatus::Placed && res.position == pos);
+    }
+    const auto totals = tracker.finish();
+    check("fixed rail capture height", totals.top == 0 && totals.bottom == end + h);
+    if (totals.top == 0 && totals.bottom == end + h) {
+      const auto image = canvas.image(0, totals.bottom);
+      int borderBad = 0, contentBad = 0;
+      for (int y = 0; y < end + h; ++y) {
+        borderBad += std::memcmp(&image[(size_t(y) * w + left - 1) * 4], &kBorder, 3) != 0;
+        for (int x = left; x < left + 20; ++x)
+          contentBad += std::memcmp(&image[(size_t(y) * w + size_t(x)) * 4], &page[size_t(y) * w + size_t(x)], 3) != 0;
+      }
+      check("narrow fixed column 1px border preserved", borderBad == 0);
+      check("scrolling content beside narrow fixed column preserved", contentBad == 0);
+    }
+  }
+
+  // Part B: floating sticky box over scrolling content keeps its 1 px vertical
+  // border out of the middle of the scrolled page.
+  {
+    constexpr int w = 640, h = 480, end = 1200;
+    constexpr int bx0 = 200, bx1 = 364, by0 = 120, by1 = 260;  // x = 363 inside cell 45 (360..367)
+    constexpr uint32_t kBox = 0x2A3040u, kBoxBorder = 0x111111u;
+    const auto page = flatTextPage(w, h + end, 0xFFFFFFu, 0x172242u);
+    std::vector<uint32_t> frame(size_t(w) * h);
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    for (int pos = 0; pos <= end; pos += 100) {
+      std::copy_n(&page[size_t(pos) * w], size_t(w) * h, frame.data());
+      for (int y = by0; y < by1; ++y) {
+        std::fill(&frame[size_t(y) * w + bx0], &frame[size_t(y) * w + bx1], kBox);
+        if (y >= by0 + 16 && y < by1 - 16 && (y % 20 < 10))
+          for (int x = bx0 + 16; x < bx0 + 128; ++x)
+            if (page[size_t(y) * w + size_t(x)] != 0xFFFFFFu) frame[size_t(y) * w + size_t(x)] = 0xE8ECF2u;
+        frame[size_t(y) * w + bx0] = kBoxBorder;
+        frame[size_t(y) * w + bx1 - 1] = kBoxBorder;
+      }
+      std::fill(&frame[size_t(by0) * w + bx0], &frame[size_t(by0) * w + bx1], kBoxBorder);
+      std::fill(&frame[size_t(by1 - 1) * w + bx0], &frame[size_t(by1 - 1) * w + bx1], kBoxBorder);
+      const auto res = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
+      check("floating box frame placed", res.status == TrackStatus::Placed && res.position == pos);
+    }
+    const auto totals = tracker.finish();
+    check("floating box capture height", totals.top == 0 && totals.bottom == end + h);
+    if (totals.top == 0 && totals.bottom == end + h) {
+      const auto image = canvas.image(0, totals.bottom);
+      int leakedBorder = 0;
+      for (int y = 320; y < end + 80; ++y)
+        for (int x : {bx0, bx1 - 1})
+          leakedBorder += std::memcmp(&image[(size_t(y) * w + size_t(x)) * 4], &kBoxBorder, 3) == 0 &&
+                          std::memcmp(&page[size_t(y) * w + size_t(x)], &kBoxBorder, 3) != 0;
+      check("floating sticky box vertical border does not smear into scrolled page", leakedBorder == 0);
+    }
+  }
+}
+
+// Exclusions overlapping the sidebar boundary, scroll reversal (including
+// negative page offsets and provisional->verified upgrades), and height cap.
+void testSidebarEdgeExclusionsReversalAndCap() {
+  // Part A: setExcluded bar overlapping c_shared + c_next, plus scroll down
+  // and scroll back up past origin (pos < 0) and fast-flick provisional upgrade.
+  {
+    constexpr int w = 640, h = 440, left = 179;
+    constexpr int baseOff = 240;
+    constexpr uint32_t kSide = 0x19284Au, kBorder = 0x304060u, kExcl = 0xFF00FFu;
+    const auto page = flatTextPage(w, 1800, 0xFFFFFFu, 0x172242u);
+    const TrackerRect excl{150, h - 72, 160, 48};
+    std::vector<uint32_t> frame(size_t(w) * h, kSide);
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    tracker.setExcluded(excl);
+    const std::vector<int> positions = {0, 100, 200, 300, 400, 660, 560, 460, 360, 260, 160, 60, -40, -140};
+    for (int pos : positions) {
+      for (int y = 0; y < h; ++y) {
+        std::fill(&frame[size_t(y) * w], &frame[size_t(y) * w + left - 1], kSide);
+        if (y % 30 < 12)
+          for (int x = 16; x < 112; ++x)
+            if (page[size_t(y) * w + size_t(x)] != 0xFFFFFFu) frame[size_t(y) * w + size_t(x)] = 0xFFFFFFu;
+        frame[size_t(y) * w + left - 1] = kBorder;
+        std::copy_n(&page[size_t(baseOff + pos + y) * w + left], w - left, &frame[size_t(y) * w + left]);
+        if (y >= excl.y && y < excl.y + excl.h)
+          std::fill(&frame[size_t(y) * w + excl.x], &frame[size_t(y) * w + excl.x + excl.w], kExcl);
+      }
+      const auto res = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
+      check("exclusion/reversal frame placed", res.status == TrackStatus::Placed && res.position == pos);
+    }
+    const auto totals = tracker.finish();
+    check("reversal extent covers negative top and full bottom", totals.top == -140 && totals.bottom == 660 + h);
+    if (totals.top == -140 && totals.bottom == 660 + h) {
+      const auto image = canvas.image(totals.top, totals.bottom);
+      int exclLeak = 0, edgeBad = 0, borderBad = 0;
+      for (long long p = totals.top; p < totals.bottom; ++p) {
+        const size_t iy = size_t(p - totals.top);
+        const size_t py = size_t(baseOff + p);
+        borderBad += std::memcmp(&image[(iy * w + left - 1) * 4], &kBorder, 3) != 0;
+        if (p < 660 + excl.y) {
+          for (int x = left; x < left + 24; ++x) {
+            exclLeak += std::memcmp(&image[(iy * w + size_t(x)) * 4], &kExcl, 3) == 0;
+            edgeBad += std::memcmp(&image[(iy * w + size_t(x)) * 4], &page[py * w + size_t(x)], 3) != 0;
+          }
+        }
+      }
+      check("excluded bar pixels never leak into sidebar boundary", exclLeak == 0);
+      check("sidebar boundary intact across reversal, negative offset, and exclusions", edgeBad == 0);
+      check("sidebar border intact across reversal and exclusions", borderBad == 0);
+    }
+  }
+
+  // Part B: maxOutputRows height cap bounds EdgeStrip and preserves flush edge.
+  {
+    constexpr int w = 640, h = 400, left = 179;
+    constexpr uint32_t kSide = 0x19284Au, kBorder = 0x304060u;
+    const auto page = flatTextPage(w, 2000, 0xFFFFFFu, 0x172242u);
+    std::vector<uint32_t> frame(size_t(w) * h, kSide);
+    MemoryCanvas canvas(w);
+    TrackerOptions opts;
+    opts.maxOutputRows = 720;
+    ScrollTracker tracker(canvas, opts);
+    bool hitCap = false;
+    for (int pos = 0; pos <= 800; pos += 100) {
+      for (int y = 0; y < h; ++y) {
+        std::fill(&frame[size_t(y) * w], &frame[size_t(y) * w + left - 1], kSide);
+        if (y % 30 < 12)
+          for (int x = 16; x < 112; ++x)
+            if (page[size_t(y) * w + size_t(x)] != 0xFFFFFFu) frame[size_t(y) * w + size_t(x)] = 0xFFFFFFu;
+        frame[size_t(y) * w + left - 1] = kBorder;
+        std::copy_n(&page[size_t(pos + y) * w + left], w - left, &frame[size_t(y) * w + left]);
+      }
+      const auto res = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
+      if (res.status == TrackStatus::CapReached || tracker.state() == TrackState::Capped) {
+        hitCap = true;
+        break;
+      }
+    }
+    const auto totals = tracker.finish();
+    check("capped sidebar capture hits height cap", hitCap && totals.capReached);
+    check("capped sidebar output bounded", totals.bottom - totals.top <= opts.maxOutputRows);
+    if (totals.bottom > totals.top) {
+      const auto image = canvas.image(totals.top, totals.bottom);
+      int bad = 0;
+      for (long long p = totals.top; p < totals.bottom; ++p)
+        for (int x = left; x < left + 20; ++x)
+          bad += std::memcmp(&image[(size_t(p - totals.top) * w + size_t(x)) * 4], &page[size_t(p) * w + size_t(x)], 3) != 0;
+      check("capped sidebar capture keeps flush boundary pixels intact", bad == 0);
+    }
+  }
+}
+
 void testInvalidInputsAndHeightCap() {
   const int w = 240, h = 200;
   const Buf page = makePage(w, 900);
@@ -2729,6 +3136,11 @@ int main() {
   testExcludedBarAndStickyHeader();
   testChatHighlight(true);
   testChatHighlight(false);
+  testSidebarMarkerAndBarcodeBoundary();
+  testSidebarFlushTextAndDividerBoundary();
+  testSidebarStickyHeaderFooterEdges();
+  testGenuineFixedColumnAndFloatingBoxBorders();
+  testSidebarEdgeExclusionsReversalAndCap();
   testChatBars(24, {2, 6, 12, 14, 16, 16, 14, 12, 6, 2});
   // A longer first step carries the topic edge into the next block.
   testChatBars(12, {11, 3, 14, 16, 16, 14, 12, 8, 6});

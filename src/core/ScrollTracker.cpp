@@ -3255,14 +3255,14 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
     }
     // And its edge: a flat block beside a block of its background, of
     // another colour (the banner's border or shadow, half in a cell), one
-    // block deep. Not beside a side bar's own edge: the page next to it is
-    // the page.
+    // block deep. Held back as it is (in `weak`), never gap-closed or widened
+    // a second block into the scrolling pane beside a side bar (#2722).
     for (size_t i = 0; i < flooded.size(); ++i) {
       if (!flooded[i]) continue;
       const int br = int(i) / C, c = int(i) % C;
       const int nb[4] = {br > 0 ? int(i) - C : -1, br + 1 < Rb ? int(i) + C : -1, c > 0 ? int(i) - 1 : -1, c + 1 < C ? int(i) + 1 : -1};
       for (int k : nb)
-        if (k >= 0 && !stillNow_[size_t(k)] && flatAt(size_t(k)) >= 0) stillNow_[size_t(k)] = 1;
+        if (k >= 0 && !stillNow_[size_t(k)] && flatAt(size_t(k)) >= 0) weak[size_t(k)] = 1;
     }
     // And what its flat inside surrounds (a white button on a dark banner,
     // of the page's own colour, which nothing votes on): what lies between
@@ -3397,13 +3397,18 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
       last = r;
     }
   }
+  std::vector<uint8_t> noCrossFromLeft, noCrossFromRight;
+  paneNoCross(noCrossFromLeft, noCrossFromRight);
   std::vector<uint8_t> wide(still.size(), 0);
   for (int r = 0; r < Rb; ++r) {
     const uint8_t* in = &still[size_t(r) * C];
     uint8_t* o = &wide[size_t(r) * C];
-    o[0] = in[0] | (C > 1 ? in[1] : 0);
-    for (int c = 1; c + 1 < C; ++c) o[c] = in[c - 1] | in[c] | in[c + 1];
-    if (C > 1) o[C - 1] = in[C - 2] | in[C - 1];
+    for (int c = 0; c < C; ++c) {
+      uint8_t v = in[c];
+      if (c > 0 && !noCrossFromLeft[size_t(c)]) v |= in[c - 1];
+      if (c + 1 < C && !noCrossFromRight[size_t(c)]) v |= in[c + 1];
+      o[c] = v;
+    }
   }
   blocked_ = closed_;
   for (int r = 0; r < Rb; ++r) {
@@ -3538,8 +3543,12 @@ void ScrollTracker::close(const std::vector<uint8_t>& src, std::vector<uint8_t>&
     }
   }
   // One block around: the edges of a pinned part (the vertical border of a
-  // box has no texture to vote with) are not the page's either.
+  // box has no texture to vote with) are not the page's either. Never step
+  // horizontally across a confirmed static side pane boundary into the first
+  // whole scrolling cell of the page (#2722, #2700).
   {
+    std::vector<uint8_t> noCrossFromLeft, noCrossFromRight;
+    paneNoCross(noCrossFromLeft, noCrossFromRight);
     const std::vector<uint8_t> core = out;
     for (int r = 0; r < R; ++r)
       for (int c = 0; c < C; ++c) {
@@ -3547,6 +3556,8 @@ void ScrollTracker::close(const std::vector<uint8_t>& src, std::vector<uint8_t>&
         bool near = false;
         for (int dr = -1; dr <= 1 && !near; ++dr)
           for (int dc = -1; dc <= 1 && !near; ++dc) {
+            if (dc < 0 && noCrossFromLeft[size_t(c)]) continue;
+            if (dc > 0 && noCrossFromRight[size_t(c)]) continue;
             const int rr = r + dr, cc = c + dc;
             near = rr >= 0 && rr < R && cc >= 0 && cc < C && core[size_t(rr) * C + cc];
           }
@@ -4991,6 +5002,27 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
         }
       }
       put(C);
+      // Provisional capture of scrolling sub-pixels in a cell shared with a
+      // static side pane (covers single-frame rows on fast flicks; verified
+      // pairs in noteStatic take precedence).
+      for (const PaneEdge& e : paneEdges_) {
+        if (e.sharedCell < 0) continue;
+        const int c = e.sharedCell, cp = e.pageCell;
+        const size_t bi = size_t(brow) * size_t(C) + size_t(c);
+        if (excl_[bi] || ghost_[bi]) continue;
+        if (!(((page[cp >> 6] & ~blk[cp >> 6]) >> (cp & 63)) & 1ull)) continue;
+        if (rowHasDyn && ((dynWords[size_t(c >> 6)] >> (c & 63)) & 1ull)) continue;
+        EdgeStrip* strip = edgeStripFor(c, true);
+        const long long nlo = strip->count ? std::min(strip->origin, p) : p;
+        const long long nhi = strip->count ? std::max(strip->origin + strip->count, p + 1) : p + 1;
+        if (nhi - nlo > opts_.maxOutputRows + 2LL * height_) continue;
+        strip->ensure(p, p + 1, P);
+        const size_t atRow = size_t(p - strip->origin);
+        if (strip->lvl[atRow] >= 1) continue;
+        const int x0 = c * P, nPx = std::min(width_ - x0, P);
+        std::memcpy(&strip->px[atRow * size_t(P) * 4], px + size_t(x0) * 4, size_t(nPx) * 4);
+        strip->lvl[atRow] = 1;
+      }
     }
   for (Pending& pend : pending_) spare_.push_back(std::move(pend));
   pending_.clear();
@@ -6389,6 +6421,8 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
     staticOff_ = true;
     staticCols_.clear();
     watchCols_.clear();
+    paneEdges_.clear();
+    edgeStrips_.clear();
     staticRuns();
   }
   if (watchCols_.empty()) return;
@@ -6485,18 +6519,9 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
       }
     }
   }
-  // Only now the watched pixels of this frame take the place of the last one's
-  // (the rows above were still read as the frame before left them).
-  for (int y = 0; y < H; ++y) {
-    if (!rowChanged_[size_t(y)]) continue;
-    for (const auto& [first, past] : trackRuns_) {
-      const int rx0 = first * P, rx1 = std::min(W, past * P);
-      std::memcpy(&staticPx_[(size_t(y) * W + size_t(rx0)) * 4], f.row(y) + size_t(rx0) * 4, size_t(rx1 - rx0) * 4);
-    }
-  }
-  exclWas_ = excl_;
   const uint32_t most = uint32_t(kStaticShare * H);
   const size_t beforeStatic = staticCols_.size(), beforeWatch = watchCols_.size();
+  const auto prevTrackRuns = trackRuns_;
   std::erase_if(staticCols_, [&](int c) { return colChanged_[size_t(c)] > most || colArrived_[size_t(c)] > 0; });
   const auto colMovedBlocks = [&](int c) {
     int n = 0;
@@ -6507,6 +6532,210 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
     return colArrived_[size_t(c)] >= 16 || (colChanged_[size_t(c)] > most && colMovedBlocks(c) >= 6);
   });
   if (staticCols_.size() != beforeStatic || watchCols_.size() != beforeWatch) staticRuns();
+  auto newEdges = computePaneEdges();
+  if (newEdges != paneEdges_) {
+    paneEdges_ = std::move(newEdges);
+    std::erase_if(edgeStrips_, [&](const EdgeStrip& s) {
+      return std::none_of(paneEdges_.begin(), paneEdges_.end(),
+                          [&](const PaneEdge& e) { return e.sharedCell == s.cell; });
+    });
+    closeMask();
+    // Clear stale pane-side horizontal dilation in blocked_ on the boundary
+    // frame where a static pane edge first becomes known, before compose runs.
+    for (const PaneEdge& e : paneEdges_) {
+      const int cp = e.pageCell;
+      const int pageNb = cp + e.dir;
+      for (int r = 0; r < blockRowCount_; ++r) {
+        const size_t idx = size_t(r) * C + size_t(cp);
+        if (!blocked_[idx] || closed_[idx] || stillNow_[idx]) continue;
+        if (r > 0 && stillNow_[size_t(r - 1) * C + size_t(cp)]) continue;
+        if (r + 1 < blockRowCount_ && stillNow_[size_t(r + 1) * C + size_t(cp)]) continue;
+        if (pageNb >= 0 && pageNb < C && blocked_[size_t(r) * C + size_t(pageNb)]) continue;
+        blocked_[idx] = 0;
+      }
+    }
+  }
+  recordEdgeStrips(f, d, lastPos_ + d);
+  // Only now the watched pixels of this frame take the place of the last one's
+  // (the rows above were still read as the frame before left them).
+  for (int y = 0; y < H; ++y) {
+    if (!rowChanged_[size_t(y)]) continue;
+    for (const auto& [first, past] : prevTrackRuns) {
+      const int rx0 = first * P, rx1 = std::min(W, past * P);
+      std::memcpy(&staticPx_[(size_t(y) * W + size_t(rx0)) * 4], f.row(y) + size_t(rx0) * 4, size_t(rx1 - rx0) * 4);
+    }
+  }
+  exclWas_ = excl_;
+}
+
+void ScrollTracker::EdgeStrip::ensure(long long lo, long long hi, int cellPx) {
+  if (hi <= lo) return;
+  if (count == 0) {
+    origin = lo;
+    count = hi - lo;
+    px.assign(size_t(count) * size_t(cellPx) * 4, 0);
+    lvl.assign(size_t(count), 0);
+    return;
+  }
+  if (lo >= origin && hi <= origin + count) return;
+  const long long nlo = std::min(origin, lo), nhi = std::max(origin + count, hi);
+  const long long n = nhi - nlo;
+  std::vector<uint8_t> npx(size_t(n) * size_t(cellPx) * 4, 0);
+  std::vector<uint8_t> nlvl(size_t(n), 0);
+  const size_t at = size_t(origin - nlo);
+  std::memcpy(&npx[at * size_t(cellPx) * 4], px.data(), px.size());
+  std::memcpy(&nlvl[at], lvl.data(), lvl.size());
+  px.swap(npx);
+  lvl.swap(nlvl);
+  origin = nlo;
+  count = n;
+}
+
+ScrollTracker::EdgeStrip* ScrollTracker::edgeStripFor(int cell, bool create) {
+  for (EdgeStrip& s : edgeStrips_)
+    if (s.cell == cell) return &s;
+  if (!create) return nullptr;
+  edgeStrips_.push_back({});
+  edgeStrips_.back().cell = cell;
+  return &edgeStrips_.back();
+}
+
+const uint8_t* ScrollTracker::edgePixelAt(int cell, long long p) const {
+  for (const EdgeStrip& s : edgeStrips_) {
+    if (s.cell != cell) continue;
+    if (s.count == 0 || p < s.origin || p >= s.origin + s.count) return nullptr;
+    const size_t at = size_t(p - s.origin);
+    if (!s.lvl[at]) return nullptr;
+    return &s.px[at * size_t(opts_.cellPx) * 4];
+  }
+  return nullptr;
+}
+
+bool ScrollTracker::columnRepeats(int x) const {
+  if (stepsSeen_.empty() || staticPx_.empty()) return false;
+  const int H = height_, W = width_, P = opts_.cellPx, BR = opts_.blockRows, R = blockRowCount_, C = cells_;
+  const int c = x / P;
+  const auto at = [&](int y) { return px(&staticPx_[(size_t(y) * W + size_t(x)) * 4]); };
+  const auto hid = [&](int y) { return excl_[size_t(std::min(y / BR, R - 1)) * C + size_t(c)] != 0; };
+  const auto marked = [&](int y) {
+    const uint32_t v = at(y);
+    return (y > 0 && at(y - 1) != v) || (y + 1 < H && at(y + 1) != v);
+  };
+  bool any = false;
+  for (int y = 0; y < H && !any; ++y) any = !hid(y) && marked(y);
+  if (!any) return false;
+  any = false;
+  for (const int step : stepsSeen_) {
+    if (step >= H) continue;
+    long long same = 0, apart = 0;
+    for (int y = 0; y + step < H; ++y) {
+      if (hid(y) || hid(y + step) || !marked(y)) continue;
+      ++(at(y) == at(y + step) && marked(y + step) ? same : apart);
+    }
+    if (same + apart == 0) continue;
+    if (same <= apart) return false;
+    any = true;
+  }
+  return any;
+}
+
+std::vector<ScrollTracker::PaneEdge> ScrollTracker::computePaneEdges() const {
+  std::vector<PaneEdge> edges;
+  if (staticOff_ || staticPairs_ < opts_.pinAfterSteps || staticRuns_.empty() || int(staticCols_.size()) == cells_) return edges;
+  const int P = opts_.cellPx, W = width_, C = cells_;
+  const auto compared = [&](int c) { return c >= cellLo_ && c < cellHi_; };
+  const auto colRepeats = [&](int c) {
+    for (int x = c * P; x < std::min(W, (c + 1) * P); ++x)
+      if (columnRepeats(x)) return true;
+    return false;
+  };
+  const auto edgePx = [&](int x) { return !pxChanged_[size_t(x)] && !columnRepeats(x); };
+  for (const auto& [raw0, raw1] : staticRuns_) {
+    // Peel repeating scrolling columns (e.g. step == multiple of row period)
+    // off the outer edges of a static run without scanning interior pane cols.
+    int c0 = raw0, c1 = raw1;
+    while (c1 > c0 && c1 < C && colRepeats(c1 - 1)) --c1;
+    while (c0 < c1 && c0 > 0 && colRepeats(c0)) ++c0;
+    if (c0 >= c1) continue;
+    if (c1 < C && compared(c1)) {
+      const int start = c1 * P, end = std::min(W, start + P);
+      int x1 = start;
+      while (x1 < end && edgePx(x1)) ++x1;
+      if (x1 == start) {
+        edges.push_back({-1, start, start, c1, +1});
+      } else if (x1 < end && c1 + 1 < C && (!isStatic_[size_t(c1 + 1)] || colRepeats(c1 + 1))) {
+        edges.push_back({c1, x1, end, c1 + 1, +1});
+      }
+    }
+    if (c0 > 0 && compared(c0 - 1)) {
+      const int cell = c0 - 1;
+      const int start = cell * P, end = std::min(W, start + P);
+      int x0 = end;
+      while (x0 > start && edgePx(x0 - 1)) --x0;
+      if (x0 == end) {
+        edges.push_back({-1, end, end, cell, -1});
+      } else if (x0 > start && cell > 0 && (!isStatic_[size_t(cell - 1)] || colRepeats(cell - 1))) {
+        edges.push_back({cell, start, x0, cell - 1, -1});
+      }
+    }
+  }
+  return edges;
+}
+
+void ScrollTracker::paneNoCross(std::vector<uint8_t>& fromLeft, std::vector<uint8_t>& fromRight) const {
+  fromLeft.assign(size_t(cells_), 0);
+  fromRight.assign(size_t(cells_), 0);
+  for (const PaneEdge& e : paneEdges_) {
+    if (e.pageCell < 0 || e.pageCell >= cells_) continue;
+    if (e.dir > 0) fromLeft[size_t(e.pageCell)] = 1;
+    else if (e.dir < 0) fromRight[size_t(e.pageCell)] = 1;
+  }
+}
+
+void ScrollTracker::recordEdgeStrips(const FrameView& f, int d, long long pos) {
+  if (d == 0 || viewMoved_ || staticOff_ || paneEdges_.empty()) return;
+  const int H = height_, W = width_, C = cells_, P = opts_.cellPx, BR = opts_.blockRows, R = blockRowCount_;
+  const int yLo = std::max(0, -d), yHi = std::min(H, H - d);
+  if (yHi <= yLo) return;
+  const int B = int(bandLo_.size()) - 1;
+  for (const PaneEdge& e : paneEdges_) {
+    if (e.sharedCell < 0 || e.xFrom >= e.xTo) continue;
+    const int c = e.sharedCell, cp = e.pageCell;
+    int band = 0;
+    if (hasDyn_)
+      for (int k = 0; k < B; ++k)
+        if (c >= (k == 0 ? 0 : bandLo_[size_t(k)]) && c < (k == B - 1 ? C : bandLo_[size_t(k) + 1])) {
+          band = k;
+          break;
+        }
+    EdgeStrip* strip = edgeStripFor(c, true);
+    const long long pLo = std::max(pos + yLo, allowLo_), pHi = std::min(pos + yHi, allowHi_);
+    if (pHi <= pLo) continue;
+    const long long nlo = strip->count ? std::min(strip->origin, pLo) : pLo;
+    const long long nhi = strip->count ? std::max(strip->origin + strip->count, pHi) : pHi;
+    if (nhi - nlo > opts_.maxOutputRows + 2LL * H) continue;
+    strip->ensure(pLo, pHi, P);
+    const int x0 = c * P, nPx = std::min(W - x0, P);
+    for (int y = yLo; y < yHi; ++y) {
+      const long long p = pos + y;
+      if (p < pLo || p >= pHi) continue;
+      const size_t at = size_t(p - strip->origin);
+      if (strip->lvl[at] >= 2) continue;
+      const int brow = std::min(y / BR, R - 1), bref = std::min((y + d) / BR, R - 1);
+      const size_t bi = size_t(brow) * C + size_t(c), biRef = size_t(bref) * C + size_t(c);
+      if (excl_[bi] || exclWas_[biRef] || ghost_[bi] || ghost_[biRef]) continue;
+      if (blocked_[size_t(brow) * C + size_t(cp)] || blocked_[size_t(bref) * C + size_t(cp)]) continue;
+      if (hasDyn_ && store_->has(p) && store_->isDyn(p, band)) continue;
+      const uint8_t* curRow = f.row(y);
+      const uint8_t* prevRow = &staticPx_[size_t(y + d) * W * 4];
+      bool agree = true;
+      for (int x = e.xFrom; x < e.xTo && agree; ++x)
+        agree = sameColour(px(curRow + size_t(x) * 4), px(prevRow + size_t(x) * 4));
+      if (!agree) continue;
+      std::memcpy(&strip->px[at * size_t(P) * 4], curRow + size_t(x0) * 4, size_t(nPx) * 4);
+      strip->lvl[at] = 2;
+    }
+  }
 }
 
 // The static columns, drawn over whatever the votes and the fills left in
@@ -6945,6 +7174,7 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
   // pixel column next to them.
   struct Shared {
     int cell, from, to, beside;
+    bool allowSmear = true;
     std::set<uint32_t> marginColours{};
   };
   std::vector<Shared> shared;
@@ -7038,13 +7268,15 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
   // under it on the last), the cell is drawn as that screen shows it.
   if (shared.empty() || fromFrames.empty()) return;
   const int words = store_->words;
-  // Only a cell no frame wrote in nine rows of ten: one the frames did offer
-  // is the page's like any other, its few gaps filled as they were.
-  std::erase_if(shared, [&](const Shared& s) {
+  // Only a cell no frame wrote in nine rows of ten gets fallback smearing
+  // from its neighbour; keep a shared cell that has verified sub-cell pixels
+  // so real scrolling content inside [s.from, s.to) is still restored.
+  std::erase_if(shared, [&](Shared& s) {
     long long wrote = 0;
     for (long long p = top_; p < bottom_; ++p)
       wrote += (fromFrames[size_t(p - top_) * size_t(words) + size_t(s.cell >> 6)] >> (s.cell & 63)) & 1ull;
-    return 10 * wrote > bottom_ - top_;
+    s.allowSmear = 10 * wrote <= bottom_ - top_;
+    return !s.allowSmear && edgeStripFor(s.cell, false) == nullptr;
   });
   if (shared.empty()) return;
   // The rows of the screen the page moves through, first to last (pageRows_).
@@ -7098,27 +7330,37 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
       const int c = s.beside / P;
       const bool gap = !s.marginColours.empty() && markedCell(gaps, p, c) && !store_->hidden(p, c);
       const int y = screen == &top ? int(yt) : int(yb);
-      if (screen) {
-        if (hid(*screen, s.from, y)) continue;
+      const bool screenOk = screen && !hid(*screen, s.from, y);
+      if (screenOk) {
         canvas_.writeSpan(p, s.from, s.to, &screen->px[(size_t(y) * W + size_t(s.from)) * 4]);
         if (!gap || hid(*screen, s.beside, y)) continue;
       }
+      const uint8_t* saved = !screenOk ? edgePixelAt(s.cell, p) : nullptr;
+      if (saved) {
+        canvas_.writeSpan(p, s.from, s.to, saved + size_t(s.from - s.cell * P) * 4);
+        if (!gap) continue;
+      }
+      if (!s.allowSmear && !gap) continue;
       if (!read && !canvas_.readRow(p, row.data())) break;
       read = true;
       int from = s.from, to = s.to, beside = s.beside;
+      const bool haveShared = screenOk || saved != nullptr;
       // Continue only a known background, never the next cell's ink.
-      // Where the shared cell came from a screen, keep it as drawn.
+      // Where the shared cell came from a screen or saved strip, keep it as drawn.
       if (gap) {
         const int next = beside + (beside > from ? P : -P);
         const uint32_t colour = px(&row[size_t(next) * 4]);
         if (markedCell(fromFrames, p, next / P) && s.marginColours.contains(colour) &&
-            (!screen || at(*screen, s.from, y) == colour)) {
-          from = screen ? c * P : std::min(from, c * P);
-          to = screen ? (c + 1) * P : std::max(to, (c + 1) * P);
+            (!screenOk || at(*screen, s.from, y) == colour) &&
+            (!saved || px(saved + size_t(s.from - s.cell * P) * 4) == colour)) {
+          from = haveShared ? c * P : std::min(from, c * P);
+          to = haveShared ? (c + 1) * P : std::max(to, (c + 1) * P);
           beside = next;
-        } else if (screen) {
+        } else if (haveShared) {
           continue;
         }
+      } else if (haveShared || !s.allowSmear) {
+        continue;
       }
       run.resize(size_t(to - from) * 4);
       for (int x = from; x < to; ++x) std::memcpy(&run[size_t(x - from) * 4], &row[size_t(beside) * 4], 4);
@@ -7368,11 +7610,16 @@ TrackTotals ScrollTracker::finish() {
         for (int c = parts[i].c0; c <= parts[i].c1; ++c)
           if (label[size_t(r) * C + c] == int(i)) boxOf[size_t(r) * C + c] = find(int(i));
     // Widened by a block, as the mask is: the last item's descenders.
+    std::vector<uint8_t> noCrossFromLeft, noCrossFromRight;
+    paneNoCross(noCrossFromLeft, noCrossFromRight);
     for (size_t g = 0; g < box.size(); ++g)
-      if (find(int(g)) == int(g))
+      if (find(int(g)) == int(g)) {
+        const int cLo = std::max(0, box[g].c0 - (box[g].c0 > 0 && noCrossFromRight[size_t(box[g].c0 - 1)] ? 0 : 1));
+        const int cHi = std::min(C - 1, box[g].c1 + (box[g].c1 + 1 < C && noCrossFromLeft[size_t(box[g].c1 + 1)] ? 0 : 1));
         for (int r = std::max(0, box[g].r0 - 1); r <= std::min(R - 1, box[g].r1 + 1); ++r)
-          for (int c = std::max(0, box[g].c0 - 1); c <= std::min(C - 1, box[g].c1 + 1); ++c)
+          for (int c = cLo; c <= cHi; ++c)
             if (boxOf[size_t(r) * C + c] < 0) boxOf[size_t(r) * C + c] = int(g);
+      }
   }
   // Where the first or the last screen shows each pinned thing (#1538): a
   // column that sticks lies lower on the first screen than where it stuck
@@ -7560,12 +7807,17 @@ TrackTotals ScrollTracker::finish() {
       if (bgOf[g] >= 0 && absDiff(uint16_t(bgOf[g]), pageCell_) <= tol) bgOf[g] = -1;
     }
     // And the block around each part (its edge, as the closed mask has it).
+    std::vector<uint8_t> noCrossFromLeft, noCrossFromRight;
+    paneNoCross(noCrossFromLeft, noCrossFromRight);
     for (int i = 0; i < R * C; ++i) {
       if (label[size_t(i)] < 0) continue;
       const int r = i / C, c = i % C;
       for (int rr = std::max(0, r - 1); rr <= std::min(R - 1, r + 1); ++rr)
-        for (int cc = std::max(0, c - 1); cc <= std::min(C - 1, c + 1); ++cc)
+        for (int cc = std::max(0, c - 1); cc <= std::min(C - 1, c + 1); ++cc) {
+          if (cc > c && noCrossFromLeft[size_t(cc)]) continue;
+          if (cc < c && noCrossFromRight[size_t(cc)]) continue;
           if (owner[size_t(rr) * C + cc] < 0) owner[size_t(rr) * C + cc] = find(label[size_t(i)]);
+        }
     }
     // The topic bar can have the same background as the input field.
     const auto canOwn = [&](int g, int r) { return !footer[size_t(g)] || r >= pageRow1 - 1; };
