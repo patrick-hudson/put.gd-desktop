@@ -4,6 +4,8 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <optional>
+#include <vector>
 
 namespace putgd::record {
 
@@ -78,5 +80,55 @@ public:
         return false;
     }
 };
+
+// KWin's Shake Cursor effect magnifies the pointer once its motion bounding-box
+// diagonal reaches 100 logical px and repeated reversals exceed sensitivity,
+// compositing a separate overlay item even when the screencast hides the cursor
+// (#2717). When a wheel point lies farther than kKwinShortHopMaxPx from the
+// outside rest (e.g. fallback to parkPoint after a non-scrolling sidebar, or
+// barInside), Plasma Wayland rests on the already-mapped transparent watch
+// surface just beside the active wheel point so every visit stays well below
+// 100 logical px while the target window still receives wl_pointer.leave.
+inline constexpr double kKwinShortHopMaxPx = 84.0;
+inline constexpr int kWatchRestClearancePx = 8;
+
+struct WatchPoint { double x = 0, y = 0; };
+struct WatchRect { int x = 0, y = 0, w = 0, h = 0; };
+
+inline std::optional<WatchPoint> chooseWatchRest(WatchPoint hole, WatchPoint initialRest,
+                                                 WatchRect screen,
+                                                 const std::vector<WatchRect>& cutouts,
+                                                 double maxShortHop = kKwinShortHopMaxPx,
+                                                 int clearance = kWatchRestClearancePx) {
+    if (!std::isfinite(hole.x) || !std::isfinite(hole.y) ||
+        !std::isfinite(initialRest.x) || !std::isfinite(initialRest.y))
+        return std::nullopt;
+    if (std::hypot(hole.x - initialRest.x, hole.y - initialRest.y) <= maxShortHop)
+        return std::nullopt;
+    if (screen.w <= 2 * clearance || screen.h <= 2 * clearance)
+        return std::nullopt;
+    const auto clear = [&](double px, double py) {
+        if (px < screen.x + clearance || px >= screen.x + screen.w - clearance ||
+            py < screen.y + clearance || py >= screen.y + screen.h - clearance)
+            return false;
+        for (const auto& c : cutouts) {
+            if (c.w <= 0 || c.h <= 0) continue;
+            if (px >= c.x - clearance && px < c.x + c.w + clearance &&
+                py >= c.y - clearance && py < c.y + c.h + clearance)
+                return false;
+        }
+        return true;
+    };
+    static constexpr std::array<WatchPoint, 12> offsets{{
+        {-24, 0}, {24, 0}, {0, -24}, {0, 24},
+        {-20, -20}, {20, -20}, {-20, 20}, {20, 20},
+        {-36, 0}, {36, 0}, {0, -36}, {0, 36},
+    }};
+    for (const auto& d : offsets) {
+        const WatchPoint candidate{hole.x + d.x, hole.y + d.y};
+        if (clear(candidate.x, candidate.y)) return candidate;
+    }
+    return std::nullopt;
+}
 
 } // namespace putgd::record

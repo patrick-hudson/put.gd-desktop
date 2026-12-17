@@ -849,8 +849,12 @@ RunPoint ScrollSession::besidePoint(RunPoint at, int width) {
 bool ScrollSession::visit(int notches) {
     const RunPoint at = wheelPoint();
     const RunPoint beside = besidePoint(at, frameW_);
+    std::optional<RunPoint> returnTo = away_;
+    if (opts_.pointer && opts_.restForVisit) {
+        if (const auto near = opts_.restForVisit(at)) returnTo = near;
+    }
     const auto leave = [&] {
-        if (opts_.pointer && away_ && !pausedNow()) injector_.movePointer(away_->x, away_->y);
+        if (opts_.pointer && returnTo && !pausedNow()) injector_.movePointer(returnTo->x, returnTo->y);
     };
     // Every way out of a visit ends the blind interval, also one that sends
     // nothing more (a pause by the mouse, a refused injection): frames after
@@ -885,7 +889,7 @@ bool ScrollSession::visit(int notches) {
     ++stats_.steps;
     stats_.notches += std::abs(notches);
     if (opts_.onStep) opts_.onStep(notches, at);
-    if (opts_.pointer && away_) {
+    if (opts_.pointer && returnTo) {
         pump(opts_.leaveDelayMs);
         // The page already owns this step. If the user moved during delivery,
         // leave the pointer with them and keep the step in the accounting.

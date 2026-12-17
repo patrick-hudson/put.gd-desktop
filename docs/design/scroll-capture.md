@@ -184,6 +184,46 @@ up or down, and composes the page into a canvas the helper owns. In brief:
 
 - Rows are compared by brightness in column bands, with a tolerance, searched outward
   from the offset it expects (the last movement, or auto-scroll's hint).
+- On a page with alternating row stripes, a stripe's edge can line up with the flat inside
+  of another stripe of the same colour and outvote the text that really moved, causing
+  duplicated, skipped or misplaced rows
+  ([#2704](https://github.com/patrick-hudson/put.gd-desktop/issues/2704),
+  [#2705](https://github.com/patrick-hudson/put.gd-desktop/issues/2705)). So when a band
+  matches but has vertical texture in only one of the two pictures, the tracker also looks
+  at the rows right above and below it in the overlap. Between two frames, if either frame
+  left a neighbour out of the vote because it stood still, is pinned, or (in the reference
+  frame) was marked as changing content such as a playing video, and that neighbour differs
+  beyond the tolerance, the match is unconfirmed; against the saved image, the same check
+  uses the incoming frame's vote mask whenever the saved neighbour holds valid data.
+- Before choosing which moving layer is the page, the tracker filters unconfirmed stripe
+  matches. When a candidate has at least 75% of its kept matches confirmed,
+  candidates below 50% are marked unaccepted and dropped. When fewer than half of the
+  compared textured cells stood still (`stillFallback`, 0.50), every decision pass (initial
+  pair search, dynamic retries, narrow-overlap fallback, saved-image lookup and
+  lost-recovery pair check) marks candidates below 50% confirmed as unaccepted and drops
+  them (and whole-overlap rescue skips them too); if a strong phantom meeting `acceptBands`
+  and `minArea` was among them, weaker aliases below `acceptBands` (accepted only via
+  `acceptBandsWithCells`) are marked unaccepted and dropped too, returning `NoMatch` if
+  nothing remains. Marking dropped candidates unaccepted also prevents rejected phantoms
+  from re-entering later checks such as unhinted reverse-jump overrides (which additionally
+  require `acceptBands` on kept bands,
+  [#2733](https://github.com/patrick-hudson/put.gd-desktop/issues/2733)). As a result, if
+  scrolling text is redrawn strongly enough to fall below `acceptBands` while a strong
+  phantom is also present, that frame is skipped rather than misplaced unless a later
+  lookup finds a confirmed match.
+- To choose the page's layer, the tracker first guards exact moving-layer matches: when a
+  candidate moves at least half of the overlap's shown tiles (`area >= 0.50`) with little
+  else moving (`other < secondLayer`, 0.20), at least 99% kept-band agreement
+  (`bandsKept >= 0.99`) and at least 99% kept-cell agreement (`cellsKept >= 0.99`), rivals
+  moving in mostly the same columns whose kept-cell or kept-band agreement is more than 5
+  percentage points lower are marked unaccepted and dropped so tile-rounding ties cannot
+  hand the vote to a weaker stripe alias, even when a still side column or small animated
+  box lowers whole-overlap area or cells, while a dense independent side pane cannot prune
+  a slightly redrawn main page. For the remaining candidates, the tracker compares how much
+  of each column's height a candidate's moving tiles span against the overlap tile rows
+  `(height - |d|) / 32` (at least 1), clamped to `1.0` so a narrow overlap or saved-image
+  match cannot exceed a full-overlap column share. Known limit: a dynamic box directly over
+  the text column combined with a large reverse jump can still misplace.
 - Chrome sometimes switches from grey text edges to coloured ones while the page moves
   ([#1764](https://github.com/patrick-hudson/put.gd-desktop/issues/1764)). Without a hint, the
   tracker can reconsider a forward step of up to a quarter of the frame height that
@@ -330,9 +370,13 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   panes, the window's own edge, a page's empty margin) is drawn as a taller window would
   show it ([#2393](https://github.com/patrick-hudson/put.gd-desktop/pull/2393)): its top
   as the topmost frame shows it, its foot as the bottommost frame shows it, and its own
-  plain row between, pixel for pixel, so a border down its side runs on. This is a last
-  pass over the finished image: frames are placed, and the page is painted, as before.
-  - **When it runs.** After at least three placed frames beyond the first, when the
+  plain row between, pixel for pixel, so a border down its side runs on. Drawing the
+  static columns is still a last pass over the finished image, while static-column
+  tracking runs on every placed pair during capture: once a pane boundary is established
+  after two placed pairs (`pinAfterSteps`), it limits mask widening across that boundary
+  and records the page's scrolling sub-pixels in the shared cell (#2722, #2700).
+  - **When it runs.** The final pass runs after at least three placed frames beyond the
+    first, when the
     topmost and the bottommost frame are not the same one, the page was proved to move in
     two columns of some row of the screen, and at least one column, but not every one,
     came through the count of changes and the test for arrivals below (columns the page
@@ -448,23 +492,44 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   - **The pane's edge.** A pane's last pixels and its border often fall inside the
     8-pixel column it shares with the page. Each pixel column there, from the pane
     outwards, is drawn with the pane while no pixel of it changed in any placed frame and
-    it does not repeat in that way.
+    it does not repeat in that way. Once a static side pane is established (after two
+    placed pairs, `pinAfterSteps`, outside side margins, with repeating scrolling columns
+    peeled off its outer edges and its outermost pane pixel column not mostly the page's
+    own background colour), horizontal mask widening (`learn`, `close`) and pinned-part
+    bounding/ownership (`finish`) do not step across that boundary into the first whole
+    scrolling cell beside the pane (#2722, #2700); blank page-coloured margins and gutters
+    are skipped so floating boxes over them keep normal border widening.
   - **The page's pixels in that column.** The cell is mostly held back with the pane, so
-    few frames, often none, write the page's few pixels in it. Where frames settled the
-    cell in no more than one row in ten of the image (wrote it, or its plain vote's lead
-    is three or more and the leading colour was seen where the screen showed the page),
-    those rows are kept and the others are drawn from the topmost frame (what is above
-    the page, and the page on the first screen, down to the last 8-row block of the span
-    that changes, which is left out with the rows under it) and the bottommost (the page
-    on the last screen and what is under it, from the block after the span's first,
-    which is left out with the rows above it): a bar may share those two blocks with the
-    page. All remaining rows continue the page's pixel beside
-    them: its background, a band or a rule across it. Only where the pane's own edge
-    pixel column is not the page's colour in most rows (a border, the pane's ground; an
-    empty margin that runs on into the text's first column is the page's), and not in
-    the side margins, where what is static is a scroll bar's track.
-  - **A flat margin beside the pane.** The first whole cell beside the pane can be
-    held back too. The tracker checks each end screen inside the moving span,
+    few frames, often none, write the page's few pixels in it. Rows frames already settled
+    (wrote it, or its plain vote's lead is three or more and the leading colour was seen
+    where the screen showed the page) are kept. Other rows are drawn first from the
+    topmost frame (what is above the page, and the page on the first screen, down to the
+    last 8-row block of the span that changes, which is left out with the rows under it)
+    and the bottommost (the page on the last screen and what is under it, from the block
+    after the span's first, which is left out with the rows above it), where that end
+    screen is not hidden by the excluded rectangle: a bar may share those two blocks with
+    the page. For rows not covered by an unmasked end screen, a per-cell bounded strip
+    (`EdgeStrip`, bounded by `maxOutputRows + 2 * height`) restores the scrolling
+    sub-pixels recorded during capture. Consecutive moving pairs whose scrolling
+    sub-pixels agree across the step record pair-verified pixels (skipping excluded,
+    loose-part, blocked-neighbour, and dynamic rows). For single-observation rows on
+    consecutive fast flicks, `compose` captures live shared-cell pixels directly from the
+    frame (when capture-time exclusion, loose-part, and neighbouring-block guards are
+    clear) and `flushPending` writes them provisionally when the neighbouring page cell is
+    in the page's area and not held back and the row is not dynamic; any later agreeing
+    pair upgrades the row to verified. Any row still left without an unmasked end screen
+    or saved strip pixel falls back to continuing the page's pixel beside it (its
+    background, a band or a rule across it), provided frames settled the cell in no more
+    than one row in ten of the image. A shared cell with recorded strip pixels is still
+    restored even when frames settled more than one row in ten, without enabling neighbour
+    smearing there (flat-margin colour extension below still applies when its colour check
+    passes). All of this applies only where the pane's own edge pixel column is not the
+    page's colour in most rows (a border, the pane's ground; an empty margin that runs on
+    into the text's first column is the page's), and not in the side margins, where what
+    is static is a scroll bar's track.
+  - **A flat margin beside the pane.** The first whole cell beside the pane can still be
+    held back (before the boundary is known, or by another pinned part). The tracker
+    checks each end screen inside the moving span,
     leaving out its first and last block rows. The shared cell is kept with the
     pane. For each of the next two cells independently, the tracker uses the
     screen's own pixels if kept, otherwise the page pixels the frames settled
@@ -476,8 +541,8 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     the tracker can continue one of those colours across a remaining gap in
     the whole cell. The frames must have settled the cell supplying that pixel,
     and the excluded rectangle must not have hidden the gap throughout. If an
-    end screen shows the shared cell, it keeps its own pixels and its first page
-    pixel must match the colour being extended.
+    end screen or saved strip shows the shared cell, it keeps its own pixels
+    and its first page pixel must match the colour being extended.
 - A pinned part that starts to move is still that part: a side column that lets go where
   its own column ends is followed, also while it slides under a header, and drawn once.
   A bar a third of the frame wide or more and a third of its height or less is held back
@@ -873,7 +938,16 @@ the Shell places windows). For a step it comes in just inside the edge it rests 
 it enter), turns the wheel, stays 30 ms and goes back. A browser waits 80 ms after the
 pointer last moved before it shows a link's address, and a visit is shorter. Where nothing
 scrolls at that point, the centre a third of the way down, near the right edge and two
-thirds down follow, two single notches at each.
+thirds down follow, two single notches at each. On Plasma Wayland (`kde-screencast` with
+the cursor hidden), when a wheel point sits more than 84 logical pixels from its usual
+rest on the bar or pad (for example after falling back past a non-scrolling sidebar or
+when the bar sits inside the region), the pointer instead rests 24–36 logical pixels
+beside that wheel point on the already-mapped transparent watch surface, with at least
+8 logical pixels of clearance from screen edges, every 8×8 wheel hole, the bar and the
+pad, where a clear spot exists; otherwise it returns to its usual rest (#2717). The
+target window still receives pointer leave between steps and pointer motion on each visit,
+user motion or leaving the watch surface immediately hands control back, and visits stay
+well below KWin's 100-pixel Shake Cursor threshold without changing desktop settings.
 
 **The hint.** Auto-scroll knows how far a step will move the page but not when, since an
 application animates it. Each frame's hint is the share of the movement still owed that
@@ -888,11 +962,14 @@ viewport (snap-scrolling feeds), the linear timing hint is withheld so eased sna
 animations are not misclassified as off-hint jumps (#2510).
 
 **Moving the mouse pauses it** (#1514). The helper knows where it last put the pointer.
-Its rest surface reporting the pointer anywhere else, or leaving with no visit sent, is the
-user. So is a pointer that is not where XTest left it (X11; the server is asked, so this also
-works with no rest surface, as when the region fills its output and the bar is hidden). On
-Plasma, Hyprland and Budgie, so is the pointer anywhere on a clear watch surface over the output
-that leaves holes only at the wheel points, the bar and the pad. On GNOME, so is any position
+Its active rest surface (the bar, the pad, or on Plasma for distant wheel points the watch
+surface itself, #2717) reporting the pointer anywhere outside the 4-pixel rest tolerance, or
+leaving with no visit sent, is the user. So is a pointer that is not where XTest left it
+(X11; the server is asked, so this also works with no rest surface, as when the region fills
+its output and the bar is hidden). On Plasma, Hyprland and Budgie, so is the pointer anywhere
+on a clear watch surface over the output that leaves holes only at the wheel points, the bar
+and the pad, other than at the helper's own watch rest spot on Plasma (#2717). On GNOME, so
+is any position
 the Shell extension reports other than the helper's own targets (extension 24, `pointerWatch`;
 see [GNOME](../desktops/gnome.md#scrolling-capture)). The gate closes at once: nothing more is
 injected, the watch and the pad go, the bar says **Paused (mouse moved)**, and the
