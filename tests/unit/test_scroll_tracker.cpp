@@ -2007,14 +2007,89 @@ void testWideStripedPages() {
     check("#2704 tall narrow-overlap snap beyond sliver cutoff (0->928) stays placed",
           tallSnap.status == TrackStatus::Placed && tallSnap.position == 928);
   }
-  // Odd-40-px-multiple reverse and forward steps (Opus R2 clamped-share controls):
-  // exact whole-frame matches must not lose column-rounding votes to stripe aliases.
+  // Odd-40-px-multiple reverse steps (700->340 and 700->500 reproduce R2's
+  // clamped-share regression; 90->450 is a forward odd-40px sanity check):
+  // exact moving-layer matches must not lose column-rounding votes to aliases.
   runSequence("#2704 odd-40px reverse (700->340, -360 vs +440 alias)", darkWide, 771,
               {0, 100, 200, 300, 400, 500, 600, 700, 340}, false);
   runSequence("#2704 odd-40px reverse (700->500, -200 vs +600 alias)", darkWide, 771,
               {0, 100, 200, 300, 400, 500, 600, 700, 500}, false);
-  runSequence("#2704 odd-40px forward (90->450, +360 vs -440 alias)", darkWide, 771,
+  runSequence("#2704 odd-40px forward sanity (90->450)", darkWide, 771,
               {0, 90, 450}, false);
+
+  // Opus R3 regressions: exact moving-layer guard must still fire when a still
+  // side column lowers whole-overlap area (< 0.90) or an animated box lowers
+  // whole-overlap cells (< 0.99).
+  {
+    const int w = darkWide.w, viewH = 771, sideW = 160, sideX = w - sideW;
+    auto paintStillSide = [&](Buf& frame) {
+      for (int y = 0; y < viewH; ++y) {
+        uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
+        for (int x = sideX; x < w; ++x) {
+          dst[4 * x + 0] = 56;
+          dst[4 * x + 1] = 38;
+          dst[4 * x + 2] = 28;
+          dst[4 * x + 3] = 255;
+        }
+        drawSparseText(dst, w, y % 20, 6, sideX + 8, w - 8,
+                       uint32_t(y / 20) * 19349663u + 17u, 224, 212, 200);
+      }
+    };
+    auto runSide = [&](const char* label, const std::vector<int>& seq, bool hinted) {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      for (size_t i = 0; i < seq.size(); ++i) {
+        Buf frame = cropFrame(darkWide, seq[i], viewH);
+        paintStillSide(frame);
+        TrackerHint hint{};
+        if (hinted && i > 0) {
+          hint.known = true;
+          hint.offset = seq[i] - seq[i - 1];
+          hint.uncertainty = 40;
+        }
+        const TrackResult r = tracker.addFrame(frame.view(), hint, static_cast<long long>(i) * 40);
+        check(label, r.status == TrackStatus::Placed && r.position == seq[i]);
+      }
+    };
+    runSide("#2704 160 px still side column (700->340 unhinted)",
+            {0, 100, 200, 300, 400, 500, 600, 700, 340}, false);
+    runSide("#2704 160 px still side column (700->340 exact hint)",
+            {0, 100, 200, 300, 400, 500, 600, 700, 340}, true);
+    runSide("#2704 160 px still side column (700->100 unhinted)",
+            {0, 100, 200, 300, 400, 500, 600, 700, 100}, false);
+  }
+  {
+    // Bounded 2000-row fixture (max crop 1220 + 771 = 1991 <= 2000) with a
+    // 200x60 animated box inside the +520 overlap [0, 251).
+    const int w = 1224, viewH = 771;
+    const Buf darkAnim = makeStripedPage(w, 2000, 40, 48, 32, 23, 67, 47, 32, 0, 18, 152, 420, false, false, true);
+    const std::vector<int> seq = {0, 100, 200, 300, 400, 500, 600, 700, 1220};
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    for (size_t i = 0; i < seq.size(); ++i) {
+      Buf frame = cropFrame(darkAnim, seq[i], viewH);
+      for (int y = 80; y < 140; ++y) {
+        uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
+        for (int x = 560; x < 760; ++x) {
+          dst[4 * x + 0] = uint8_t(35 + ((i * 29 + size_t(y)) % 40));
+          dst[4 * x + 1] = uint8_t(45 + ((i * 19 + size_t(x)) % 40));
+          dst[4 * x + 2] = uint8_t(65 + ((i * 37) % 40));
+          dst[4 * x + 3] = 255;
+        }
+        drawSparseText(dst, w, (y - 80) % 12, 2, 568, 752,
+                       uint32_t(i + 1) * 2654435761u + uint32_t(y / 12) * 97u, 240, 235, 220);
+      }
+      TrackerHint hint{};
+      if (i > 0) {
+        hint.known = true;
+        hint.offset = (seq[i] - seq[i - 1]) - 5;  // within 10 px of true step
+        hint.uncertainty = 60;
+      }
+      const TrackResult r = tracker.addFrame(frame.view(), hint, static_cast<long long>(i) * 40);
+      check("#2704 200x60 animated box (700->1220 hinted within 10 px)",
+            r.status == TrackStatus::Placed && r.position == seq[i]);
+    }
+  }
 
   // #2712: Fedora Firefox synthetic chat fixture (1900x963 viewport, 59 rows x 40 px
   // + 17 px #f4b832 tail = 2377 px, alternating #212431 / #303345 zebra bands,

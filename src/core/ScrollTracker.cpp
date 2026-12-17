@@ -1426,16 +1426,18 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
       return -1;
     }
   }
-  // An exact whole-frame match (area >= 0.90, bandsKept >= 0.99, cells >= 0.99)
-  // must not lose a clamped column-rounding vote to a clearly weaker stripe alias.
+  // An exact moving-layer match covering at least half the overlap's shown
+  // tiles (area >= 0.50, bandsKept >= 0.99, cellsKept >= 0.99) must not lose a
+  // clamped column-rounding vote to a clearly weaker stripe alias, even when a
+  // still side column or small animated box lowers whole-overlap area/cells.
   double bestExactCells = -1.0;
   for (int i : ok) {
     const Candidate& c = cands[size_t(i)];
-    if (c.area >= 0.90 && c.bandsKept >= 0.99 && c.cells >= 0.99)
-      bestExactCells = std::max(bestExactCells, c.cells);
+    if (c.area >= 0.50 && c.bandsKept >= 0.99 && c.cellsKept >= 0.99)
+      bestExactCells = std::max(bestExactCells, c.cellsKept);
   }
   if (bestExactCells >= 0.0)
-    std::erase_if(ok, [&](int i) { return cands[size_t(i)].cells < bestExactCells - 0.05; });
+    std::erase_if(ok, [&](int i) { return cands[size_t(i)].cellsKept < bestExactCells - 0.05; });
   // Which layer is the page. Another layer may move too: an inner scroll
   // area, a strip at a pace of its own, a header and side bars on their way
   // into place while the page scrolls.
