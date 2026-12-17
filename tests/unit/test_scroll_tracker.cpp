@@ -3648,6 +3648,105 @@ void testWideStripedPages() {
     }
   }
 
+  // #2734: animated box over the text column on a wide striped page combined
+  // with a large hinted jump must not misplace onto an opposite-sign +-800 px
+  // stripe alias, while preserving no-box, box-away, and independent-pane controls.
+  {
+    const int w = 1224, viewH = 771;
+    const Buf darkBox = makeStripedPage(w, 2400, 40, 48, 32, 23, 67, 47, 32, 0, 18, 152, 420, false, false, true);
+    auto paintAnimBox = [&](Buf& frame, int frameIdx, int bx, int by, int bw, int bh) {
+      for (int y = by; y < std::min(viewH, by + bh); ++y) {
+        uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
+        for (int x = bx; x < std::min(w, bx + bw); ++x) {
+          dst[4 * x + 0] = uint8_t(35 + ((frameIdx * 29 + y) % 40));
+          dst[4 * x + 1] = uint8_t(45 + ((frameIdx * 19 + x) % 40));
+          dst[4 * x + 2] = uint8_t(65 + ((frameIdx * 37) % 40));
+          dst[4 * x + 3] = 255;
+        }
+        drawSparseText(dst, w, (y - by) % 12, 2, bx + 8, std::min(w, bx + bw) - 8,
+                       uint32_t(frameIdx + 1) * 2654435761u + uint32_t(y / 12) * 97u, 240, 235, 220);
+      }
+    };
+    struct ReproCase {
+      const char* name;
+      bool hasBox;
+      int bx, by, bw, to, hintBias;
+      bool allowSafeSkip;
+    };
+    const ReproCase cases[] = {
+        {"#2734 box over text (x=280, y=80, 700->100 exact hint)", true, 280, 80, 200, 100, 0, false},
+        {"#2734 no-box genuine reversal control (700->100)", false, 0, 0, 0, 100, 0, false},
+        {"#2734 box away from text control (x=560, 700->100)", true, 560, 80, 200, 100, 0, false},
+        {"#2734 box away from text control (x=700, 700->100)", true, 700, 80, 200, 100, 0, false},
+        {"#2734 B2 reverse box over text (x=200, y=120, 700->260)", true, 200, 120, 200, 260, -5, false},
+        {"#2734 B2 forward box over text (x=200, y=0, w=400, 700->1220) never aliases to 420",
+         true, 200, 0, 400, 1220, -5, true},
+    };
+    for (const ReproCase& cs : cases) {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      const std::vector<int> seq = {0, 100, 200, 300, 400, 500, 600, 700, cs.to};
+      bool prefixOk = true;
+      TrackResult last{};
+      for (size_t i = 0; i < seq.size(); ++i) {
+        Buf frame = cropFrame(darkBox, seq[i], viewH);
+        if (cs.hasBox && i >= 7) paintAnimBox(frame, int(i), cs.bx, cs.by, cs.bw, 60);
+        TrackerHint hint{};
+        if (i > 0) {
+          hint.known = true;
+          hint.offset = (seq[i] - seq[i - 1]) + cs.hintBias;
+          hint.uncertainty = 60;
+        }
+        const TrackResult r = tracker.addFrame(frame.view(), hint, static_cast<long long>(i) * 40);
+        if (i < 8) prefixOk &= r.status == TrackStatus::Placed && r.position == seq[i];
+        else last = r;
+      }
+      const TrackTotals tot = tracker.finish();
+      if (!cs.allowSafeSkip) {
+        check(cs.name, prefixOk && last.status == TrackStatus::Placed && last.position == cs.to &&
+                           tot.skipped == 0 && tot.top == 0 && tot.bottom == 700 + viewH);
+      } else {
+        const bool exact = last.status == TrackStatus::Placed && last.position == cs.to &&
+                           tot.top == 0 && tot.bottom == cs.to + viewH;
+        const bool safeSkip = last.status == TrackStatus::Skipped && tot.top == 0 && tot.bottom == 700 + viewH;
+        check(cs.name, prefixOk && (exact || safeSkip));
+      }
+    }
+    // Independent-pane guard: an on-hint dense side pane (split=448, sd=40)
+    // with 0.975 <= bandsKept < 0.99 must not prune the on-hint sparse main
+    // page (blk=40, gap=40, md=64), whether hinted or unhinted.
+    const int pw = 992, pH = 590, split = 448, blk = 40, gap = 40, sd = 40, md = 64;
+    const Buf side = makePage(split, 1200), mainPane = makePage(pw - split, 1400);
+    for (bool hinted : {false, true}) {
+      MemoryCanvas canvas(pw);
+      ScrollTracker tracker(canvas);
+      bool ok = true;
+      for (int i = 0; i <= 5; ++i) {
+        Buf frame{pw, pH, std::vector<uint8_t>(size_t(pw) * size_t(pH) * 4, 240)};
+        for (int y = 0; y < pH; ++y) {
+          uint8_t* dst = frame.px.data() + size_t(y) * size_t(pw) * 4;
+          std::memcpy(dst, side.px.data() + size_t(i * sd + y) * size_t(split) * 4, size_t(split) * 4);
+          const int row = i * md + y;
+          if (row % (blk + gap) < blk)
+            std::memcpy(dst + size_t(split) * 4, mainPane.px.data() + size_t(row) * size_t(pw - split) * 4,
+                        size_t(pw - split) * 4);
+        }
+        TrackerHint hint{};
+        if (hinted && i > 0) {
+          hint.known = true;
+          hint.offset = md;
+          hint.uncertainty = 20;
+        }
+        const TrackResult r = tracker.addFrame(frame.view(), hint, static_cast<long long>(i) * 40);
+        ok &= r.status == TrackStatus::Placed && r.position == i * md;
+      }
+      const TrackTotals tot = tracker.finish();
+      check(hinted ? "#2734 dense side pane does not prune on-hint sparse main page (hinted)"
+                   : "#2734 dense side pane does not prune sparse main page (unhinted)",
+            ok && tot.skipped == 0 && tot.top == 0 && tot.bottom == 5 * md + pH);
+    }
+  }
+
   // #2712: Fedora Firefox synthetic chat fixture (1900x963 viewport, 59 rows x 40 px
   // + 17 px #f4b832 tail = 2377 px, alternating #212431 / #303345 zebra bands,
   // 15-bit barcode at x=8..127, sparse text x=142..530, right timestamp x=1830..1876).

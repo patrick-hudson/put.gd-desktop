@@ -1453,13 +1453,21 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
   // column-rounding vote to a clearly weaker stripe alias in the same columns
   // whose whole-overlap cell agreement is no higher (c.cells <= ex.cells),
   // even when a still side column or small animated box lowers whole-overlap
-  // area/cells without dropping below the rival. Requiring other < secondLayer
-  // prevents a dense independent side pane from pruning a slightly redrawn
-  // main page.
+  // area/cells without dropping below the rival. When a candidate also agrees
+  // with the driver's scroll hint (|d - expected| <= uncertainty), an animated
+  // box straddling text-column tile borders can nudge kept agreement slightly
+  // below 0.99 and dilute whole-overlap cells more on a shorter overlap than on
+  // a longer opposite-sign alias (#2734); allow 0.975/0.975 on-hint matches to
+  // prune only off-hint same-column rivals that are > 5 pp weaker on kept
+  // cells or bands, without letting an on-hint side pane prune another on-hint
+  // candidate. Requiring other < secondLayer prevents a dense independent side
+  // pane from pruning a slightly redrawn main page.
   std::vector<int> exactIdx;
+  const auto onHint = [&](int d) { return hinted && std::abs(d - expected) <= uncertainty; };
   for (int i : ok) {
     const Candidate& c = cands[size_t(i)];
-    if (c.area >= 0.50 && c.other < opts_.secondLayer && c.bandsKept >= 0.99 && c.cellsKept >= 0.99)
+    const double minExact = onHint(c.d) ? 0.975 : 0.99;
+    if (c.area >= 0.50 && c.other < opts_.secondLayer && c.bandsKept >= minExact && c.cellsKept >= minExact)
       exactIdx.push_back(i);
   }
   if (!exactIdx.empty()) {
@@ -1481,8 +1489,10 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
       for (int eIdx : exactIdx) {
         if (eIdx == i) continue;
         const Candidate& ex = cands[size_t(eIdx)];
-        if (c.cells <= ex.cells && (c.cellsKept < ex.cellsKept - 0.05 || c.bandsKept < ex.bandsKept - 0.05) &&
-            sameCols(ex, c)) {
+        const bool strictExact = ex.bandsKept >= 0.99 && ex.cellsKept >= 0.99;
+        const bool hintBeatsOffHint = onHint(ex.d) && !onHint(c.d);
+        if (((strictExact && c.cells <= ex.cells) || hintBeatsOffHint) &&
+            (c.cellsKept < ex.cellsKept - 0.05 || c.bandsKept < ex.bandsKept - 0.05) && sameCols(ex, c)) {
           drop[size_t(i)] = 1;
           c.accepted = false;
           break;
@@ -6639,10 +6649,14 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
         }
         pick = -1;
         why = repeatVetoed ? SkipReason::Ambiguous : SkipReason::Contradicted;
-        // A far place off the hint that the check refused is no pair's place
-        // the image lookup may confirm leniently: found there again, it must
-        // pass the check of a place found again (Sol on #2002).
-        if (repeatVetoed || (hinted && !hintSays(d) && 2 * std::abs(d) > height_)) pairD = INT_MIN;
+        // A far or opposite-sign place off the hint that the check refused is
+        // no pair's place the image lookup may confirm leniently: found there
+        // again, it must pass the check of a place found again (Sol on #2002,
+        // #2734).
+        if (repeatVetoed ||
+            (hinted && !hintSays(d) &&
+             (2 * std::abs(d) > height_ || (d != 0 && expected != 0 && (d > 0) != (expected > 0)))))
+          pairD = INT_MIN;
       }
     }
   }
