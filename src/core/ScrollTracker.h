@@ -423,7 +423,8 @@ class ScrollTracker {
                      const std::vector<uint16_t>& incl) const;
   void searchPass(const Signature& cur, const Signature& ref, int expected, const std::vector<uint16_t>& incl,
                   std::vector<Candidate>& out, double floorOverride = -1.0) const;
-  std::vector<Candidate> searchNarrowOverlap(const Signature& cur, const Signature& ref, int expected) const;
+  std::vector<Candidate> searchNarrowOverlap(const Signature& cur, const Signature& ref, int expected,
+                                             bool hinted = false, double* repeatFloor = nullptr) const;
   double storeCoarseShare(const Signature& cur, long long pos, double abortBelow) const;
   std::vector<int> pickPeaks(const std::vector<float>& coarse, double floor, long long center) const;
   // redrawn: not still, yet the same picture drawn anew in place (see kRedrawTolerance).
@@ -452,6 +453,7 @@ class ScrollTracker {
   double wholeCells(const Signature& cur, const Signature& ref, int d) const;
   double selfRepeat(const Signature& sig, int y0, int y1, long long sigPos) const;
   bool repeatingMatch(const Signature& cur, const Candidate& c) const;
+  bool overlapRepeats(const Signature& cur, const Signature& ref, int d, double* shareOut = nullptr) const;
   // Frames skipped since the last placed frame (a frame that only stood
   // still while nothing was proved does not end the count).
   int skipsSincePlaced_ = 0;
