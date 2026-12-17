@@ -150,12 +150,10 @@ struct ScrollCapture::Gate final : RunInjector {
     std::optional<RestTarget> initialRest;
     std::vector<RestTarget> watchRests;
     // What the main thread needs to tell the capture's pointer from the user's:
-    // whether the last motion went to the rest spot, whether the pointer has
-    // been seen arriving there, and visits into the rectangle whose leave
-    // event has not been seen yet.
+    // whether the last motion went to the rest spot, and whether the pointer has
+    // been seen arriving there. Visits into the rectangle whose leave event has
+    // not been seen yet live under sentMutex alongside activeRest.
     std::atomic<bool> resting{false}, detecting{false};
-    std::atomic<int> visits{0};
-    std::atomic<qint64> visitAt{0};
     // Every pointer motion sent counts: the main thread tells a pointer that
     // moved with nothing sent in between (the user) from one the capture moved.
     std::atomic<quint64> seq{0};
@@ -173,6 +171,8 @@ struct ScrollCapture::Gate final : RunInjector {
     mutable std::mutex sentMutex;
     Sent sentLast;
     ActiveRest activeRest;
+    int visits = 0;
+    qint64 visitAt = 0;
     ScrollPointerHistory shellMotions;
     bool matchesShellMotion(quint64 stamp, QPointF at) const {
         std::lock_guard lock(sentMutex);
@@ -180,6 +180,23 @@ struct ScrollCapture::Gate final : RunInjector {
     }
     Sent lastSent() const { std::lock_guard lock(sentMutex); return sentLast; }
     ActiveRest currentRest() const { std::lock_guard lock(sentMutex); return activeRest; }
+    void resetVisits() {
+        std::lock_guard lock(sentMutex);
+        visits = 0;
+    }
+    void clearStaleVisits(qint64 now) {
+        std::lock_guard lock(sentMutex);
+        if (visits > 0 && now - visitAt > visitLateMs) visits = 0;
+    }
+    // Returns true when a Leave on `watch` is ignored (not the active rest
+    // surface, not yet detecting, or matched by a sent visit); false when the
+    // user left the active rest surface with no visit sent.
+    bool consumeLeave(bool watch) {
+        std::lock_guard lock(sentMutex);
+        if (!activeRest.valid || watch != activeRest.onWatch || !detecting.load()) return true;
+        if (visits > 0) { --visits; return true; }
+        return false;
+    }
     void setInitialRestLogical(QPointF logical) {
         std::lock_guard lock(sentMutex);
         activeRest = {logical, false, true};
@@ -189,6 +206,7 @@ struct ScrollCapture::Gate final : RunInjector {
         initialRest = initial;
         watchRests = std::move(watch);
         std::lock_guard lock(sentMutex);
+        visits = 0;
         if (initial) activeRest = {initial->logical, initial->onWatch, true};
         else activeRest = {};
     }
@@ -243,14 +261,16 @@ struct ScrollCapture::Gate final : RunInjector {
         const bool toRest = target != nullptr;
         const bool hadRest = initialRest.has_value() || !watchRests.empty();
         // Counted before it is sent: the leave event may come before this returns.
-        if (hadRest && !toRest && resting.load()) { visitAt.store(FrameTap::nowMs()); visits.fetch_add(1); }
-        if (toRest) {
+        {
             std::lock_guard lock(sentMutex);
-            // Switching rest surfaces (bar/pad <-> watch): a late Leave from the
-            // previous surface is ignored by watch != activeRest.onWatch and must
-            // not consume a future visit's Leave on the new surface.
-            if (activeRest.valid && activeRest.onWatch != target->onWatch) visits.store(0);
-            activeRest = {target->logical, target->onWatch, true};
+            if (hadRest && !toRest && resting.load()) { visitAt = FrameTap::nowMs(); ++visits; }
+            if (toRest) {
+                // Switching rest surfaces (bar/pad <-> watch): a late Leave from the
+                // previous surface is ignored by watch != activeRest.onWatch and must
+                // not consume a future visit's Leave on the new surface.
+                if (activeRest.valid && activeRest.onWatch != target->onWatch) visits = 0;
+                activeRest = {target->logical, target->onWatch, true};
+            }
         }
         resting.store(toRest);
         const quint64 count = seq.fetch_add(1) + 1;
@@ -907,7 +927,7 @@ void ScrollCapture::resumeNow() {
     // its own, and the user is told from the capture again once it has arrived.
     job_->gate.detecting.store(false);
     job_->gate.resting.store(false);
-    job_->gate.visits.store(0);
+    job_->gate.resetVisits();
     job_->gate.injector->beginPointerRun();
     watchSeqBase_ = job_->gate.seq.load();
     haveSeen_ = lastWasArrival_ = false;
@@ -1186,12 +1206,14 @@ void ScrollCapture::pointerSeen(bool watch, std::optional<QPointF> local, quint6
     if (!job_ || state_ != State::Capturing || stopRequested_ || cancelRequested_) return;
     auto& gate = job_->gate;
     const std::optional<QPointF> global = local ? std::optional<QPointF>(*local + (watch ? QPointF(screen_.topLeft()) : restOrigin_)) : std::nullopt;
+    const auto activeRest = gate.currentRest();
+    // Ignore watch Leave events whenever the watch is not the active rest
+    // surface, including during Resume's quiet period (keeps non-KWin unchanged).
+    if (!global && watch && !activeRest.onWatch) return;
     if (resumePending_) { resumeQuiet_.start(resumeQuietMs); return; }
     if (gate.paused.load()) return;
-    const auto activeRest = gate.currentRest();
     if (!global) {
-        if (!activeRest.valid || watch != activeRest.onWatch || !gate.detecting.load()) return;
-        if (gate.visits.load() > 0) { gate.visits.fetch_sub(1); return; }
+        if (gate.consumeLeave(watch)) return;
         debugLog(QStringLiteral("scroll: pointer left the rest surface with no visit sent"));
         // A leave has neither a place nor a time: it decides nothing about a pull-back.
         pause(QStringLiteral("pointer"));
@@ -1211,7 +1233,7 @@ void ScrollCapture::pointerSeen(bool watch, std::optional<QPointF> local, quint6
         if (gate.resting.load()) {
             if (!gate.detecting.exchange(true)) debugLog(QStringLiteral("scroll: pointer at rest, watching from t=%1").arg(FrameTap::nowMs() % 1000000));
             // A leave that never came is not waited for.
-            if (gate.visits.load() > 0 && FrameTap::nowMs() - gate.visitAt.load() > visitLateMs) gate.visits.store(0);
+            gate.clearStaleVisits(FrameTap::nowMs());
             lastWasArrival_ = true;
             arrivalStamp_ = stamp;
             arrivedMs_ = FrameTap::nowMs();

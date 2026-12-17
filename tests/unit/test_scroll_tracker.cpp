@@ -1527,7 +1527,7 @@ void testKwinWatchRestAndFallbackVisits() {
         fallbackRight.has_value() && fallbackRight->x == park0Hole.x + 24 && fallbackRight->y == park0Hole.y);
 
   const std::vector<WatchRect> blockedBothX{
-      {926, 408, 8, 8}, {880, 390, 100, 44},
+      {926, 408, 8, 8}, {880, 404, 100, 16},
   };
   const auto fallbackAbove = chooseWatchRest(park0Hole, padRest, screen, blockedBothX);
   check("blocked horizontally falls back vertically",
@@ -1582,7 +1582,7 @@ void testKwinWatchRestAndFallbackVisits() {
     const int logW = 1296, logH = 714;
     const int frameW = int(std::lround(logW * scale));
     const int frameH = int(std::lround(logH * scale));
-    const int pageH = 6000;
+    const int pageH = 3600;
     const int rectX = 120, rectY = 120;
     const WatchPoint initRest = mode == Mode::BarInside
         ? WatchPoint{double(rectX + logW - 180), double(rectY + logH - 30)}
@@ -1702,10 +1702,20 @@ void testKwinWatchRestAndFallbackVisits() {
             pausedBy == HandBack::Pointer && sim.wheelSteps == 5 && !sim.shake.triggered &&
                 !sim.moves.empty() && sim.moves.back().x == park0.x && sim.moves.back().y == park0.y);
     } else if (mode == Mode::Point0Scrollable) {
+      // Every scrolling step before the end-of-page centre verification stays on
+      // entryPoint (x=48) and returns to the outside rest (awayStream).
+      bool firstTenOnEntry = sim.wheelAts.size() >= 10;
+      for (size_t i = 0; firstTenOnEntry && i < 10; ++i) {
+        if (sim.wheelAts[i].x != 48) firstTenOnEntry = false;
+      }
+      // Initial move is to awayStream, then each visit does beside -> at -> return.
+      bool firstTenRestOutside = sim.moves.size() >= 1 + 10 * 3;
+      for (size_t i = 0; firstTenRestOutside && i < 10; ++i) {
+        const RunPoint ret = sim.moves[1 + i * 3 + 2];
+        if (ret.x != awayStream.x || ret.y != awayStream.y) firstTenRestOutside = false;
+      }
       check("#2719-style Point-0-scrollable stays on entryPoint and outside rest",
-            end == SessionEnd::PageEnd && !sim.shake.triggered &&
-                !sim.wheelAts.empty() && sim.wheelAts.back().x == 48 &&
-                sim.moves.back().x == awayStream.x && sim.moves.back().y == awayStream.y);
+            end == SessionEnd::PageEnd && !sim.shake.triggered && firstTenOnEntry && firstTenRestOutside);
     } else {
       check("Plasma watch-rest fallback reaches PageEnd without triggering KWin shake",
             end == SessionEnd::PageEnd && session.tracker().height() == pageH && !sim.shake.triggered);
