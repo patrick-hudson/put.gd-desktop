@@ -451,10 +451,10 @@ class ScrollTracker {
   // still while nothing was proved does not end the count).
   int skipsSincePlaced_ = 0;
   // What storeCells saw: cells of the rows, those the image has written,
-  // rows with at least two agreeing cells, and rows with a broad conflict.
+  // and rows with two agreeing cells or more.
   struct StoreFit {
     long long cells = 0, written = 0;
-    int rows = 0, conflictingRows = 0;
+    int rows = 0;
   };
   double storeCells(const Signature& cur, long long pos, int y0, int y1, StoreFit* fit) const;
   void learn(const Signature& cur, const Signature& ref, int d);

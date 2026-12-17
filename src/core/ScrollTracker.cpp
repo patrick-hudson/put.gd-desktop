@@ -2049,7 +2049,6 @@ double ScrollTracker::storeCells(const Signature& cur, long long pos, int y0, in
     const uint16_t* a = cur.cellRow(y);
     const uint16_t* ta = cur.cellTexRow(y);
     const uint16_t* inc = &cellIncl_[size_t(y) * C];
-    const unsigned before = inf;
     unsigned rowAgree = 0;
     for (int k = 0; k < B; ++k) {
       if (sd && sd[k]) continue;
@@ -2065,11 +2064,6 @@ double ScrollTracker::storeCells(const Signature& cur, long long pos, int y0, in
       }
     }
     fo.rows += rowAgree >= 2;
-    // Require disagreement across at least an eighth of the voting
-    // width. A few marks in an otherwise empty row are not enough.
-    const unsigned shown = inf - before;
-    if (8 * (shown - rowAgree) >= unsigned(cellHi_ - cellLo_) && rowAgree < opts_.recoverKeepShare * shown)
-      ++fo.conflictingRows;
   }
   return inf ? double(agree) / inf : 0.0;
 }
@@ -5168,9 +5162,56 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     r.state = state_ = skipRunLost() ? TrackState::Lost : state_;
     return r;
   };
+  // A repeated picture can hide the label that distinguishes its copies
+  // in a whole-frame average. Check both missing and added detail without
+  // changing storeCells' vote. In a second, independently matched frame,
+  // compare only conflicts that travel with the proposed page movement.
+  const auto recoveryConflict = [&](long long at, const Signature* previous = nullptr, int step = 0) {
+    std::vector<uint16_t> sigs;
+    std::vector<uint8_t> have;
+    const bool reference = at == lastPos_;
+    if (!reference) storeCellSigs(at, height_, sigs, have);
+    int conflicts = 0;
+    const unsigned tol = unsigned(opts_.cellTolerance);
+    for (int y = 0; y < height_; ++y) {
+      const long long p = at + y;
+      if (!reference && !have[size_t(y)]) continue;
+      const uint8_t* dyn = store_->has(p) ? store_->dynRow(p) : nullptr;
+      int shown = 0, different = 0;
+      for (int k = 0; k < cur.bands; ++k) {
+        if (dyn && dyn[k]) continue;
+        for (int x = cur.bandLo[k]; x < cur.bandLo[k + 1]; ++x) {
+          const size_t i = size_t(y) * cells_ + x;
+          // A plain patch can be identical at both screen positions
+          // even when it travels with the page. Check the aligned row
+          // before treating that as stationary chrome.
+          const bool aligned = previous && y + step >= 0 && y + step < height_;
+          if (aligned ? closed16_[size_t(y / opts_.blockRows) * cells_ + x] : !cellIncl_[i]) continue;
+          const unsigned value = cur.cellRow(y)[x];
+          unsigned saved;
+          if (reference) {
+            saved = ref.cellRow(y)[x];
+          } else if (store_->level(p, x)) {
+            saved = sigs[i];
+          } else if (store_->lead(p, x) >= 2 && store_->leadFromArea(p, x)) {
+            saved = 64u * store_->plainVal[size_t(p - store_->origin) * cells_ + x];
+          } else continue;
+          const bool differs = absDiff(value, saved) > tol;
+          if (!differs && !cur.cellTexRow(y)[x]) continue;
+          if (differs && aligned && absDiff(value, previous->cellRow(y + step)[x]) > tol) continue;
+          ++shown;
+          different += differs;
+        }
+      }
+      if (8 * different >= cellHi_ - cellLo_ && shown - different < opts_.recoverKeepShare * shown &&
+          ++conflicts >= opts_.blockRows) return true;
+    }
+    return false;
+  };
   const auto noMovement = [&](bool still) {
     // An unproved change in place must not reset a lost run (#1847).
-    if (lostManual && (!still || share < opts_.stillShare)) {
+    if (lostManual && (!still || share < opts_.stillShare || recoveryConflict(lastPos_))) {
+      prevViewMoved_ = false;
       prevHasPos_ = false;
       return skip(SkipReason::Ambiguous);
     }
@@ -6021,21 +6062,17 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // A short overlap may match a different copy of a table after a gap.
   // Unless the whole frame is back on known rows, require a second
   // independent placement and check their relative motion (#1847).
-  StoreFit recoveryFit;
-  const double recoveryAgreement = lostManual ? storeCells(cur, pos, 0, height_, &recoveryFit) : 0;
-  // A repeated illustration can swamp the text that distinguishes two
-  // copies. A second frame moving with that same copy cannot resolve it.
-  if (lostManual && recoveryFit.conflictingRows >= opts_.blockRows)
-    return skip(SkipReason::Contradicted);
   const auto backInImage = [&] {
     // The latest extension is still pending. Require the previous
     // extent and evidence across the textured rows: flat areas can
     // remain unwritten even in an otherwise well-established frame.
     if (pos < extentLo0_ || pos + height_ > extentHi0_) return false;
-    return recoveryFit.rows >= opts_.minEvidenceRows && recoveryFit.rows >= opts_.recoverKeepShare * r.texturedRows &&
-           recoveryAgreement >= opts_.recoverCells;
+    StoreFit fit;
+    const double agreement = storeCells(cur, pos, 0, height_, &fit);
+    return fit.rows >= opts_.minEvidenceRows && fit.rows >= opts_.recoverKeepShare * r.texturedRows &&
+           agreement >= opts_.recoverCells;
   };
-  if (lostManual && !backInImage()) {
+  if (lostManual && (!backInImage() || recoveryConflict(pos))) {
     bool agrees = false;
     if (hadRecovery && pos != prevPos_ && std::abs(pos - prevPos_) < height_) {
       computeExcluded(cur, *prev_, prevPos_);
@@ -6044,13 +6081,14 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       SkipReason reason = SkipReason::None;
       const int i = decide(pair, 0, 0, false, &byExpectation, &reason);
       agrees = i >= 0 && !byExpectation && pair[size_t(i)].cells >= opts_.recoverCells &&
-               prevPos_ + pair[size_t(i)].d == pos;
+               prevPos_ + pair[size_t(i)].d == pos && !recoveryConflict(pos, prev_.get(), pair[size_t(i)].d);
       computeExcluded(cur, ref, lastPos_);
     }
     if (!agrees) {
       std::swap(prev_, work_);
       prevPos_ = pos;
       prevHasPos_ = false;
+      prevViewMoved_ = false;
       pendingRecovery_ = true;
       return skip(SkipReason::Ambiguous);
     }

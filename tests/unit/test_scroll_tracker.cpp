@@ -457,7 +457,8 @@ void testLostOverlap() {
 // A picture repeats below the saved page. Only the label distinguishes
 // the two copies. Test both a place inside the canvas and a partial
 // overlap that relative motion alone would confirm (#1847).
-void testLostRepeatedPicture(int first) {
+enum class Label { Different, Added, Removed };
+void testLostRepeatedPicture(int first, Label labelKind = Label::Different) {
   Buf page = makePage(640, 3200);
   constexpr int second = 1600, height = 400;
   for (int y = 0; y < height + 24; ++y) {
@@ -465,18 +466,51 @@ void testLostRepeatedPicture(int first) {
     std::memcpy(page.px.data() + ((second + y) * page.w + label) * 4,
                 page.px.data() + ((first + y) * page.w + label) * 4, (page.w - label) * 4);
   }
+  if (labelKind != Label::Different) {
+    const int blank = labelKind == Label::Added ? first : second;
+    for (int y = 126; y < 162; ++y)
+      std::memset(page.px.data() + (blank + y) * page.w * 4, 255, 192 * 4);
+  }
   MemoryCanvas canvas(page.w);
   ScrollTracker tracker(canvas);
   auto feed = [&](int y) { return tracker.addFrame(cropFrame(page, y, height).view()); };
   for (int y = 0; y <= 700; y += 100) feed(y);
   feed(2400);
   check("gap before repeated picture", feed(2400).state == TrackState::Lost);
-  for (int y : {second, second + 24}) {
+  for (int y : {second, second + 2, second + 24}) {
     const auto r = feed(y);
-    check("different label vetoes repeated picture", r.state == TrackState::Lost && !r.recovered);
+    check("different label vetoes repeated picture", r.status == TrackStatus::Skipped && r.reason == SkipReason::Ambiguous &&
+                                                    r.state == TrackState::Lost && !r.recovered);
   }
   const auto back = feed(440);
   check("known picture still recovers", back.recovered && back.position == 440 && tracker.height() == 1100);
+}
+
+// A new strip that stays on screen or repaints independently does not
+// identify a different copy of the page. A second moving frame proves it.
+void testLostOverlay() {
+  const Buf page = makePage(640, 3200);
+  enum class Strip { Fixed, Changing, Excluded };
+  for (Strip kind : {Strip::Fixed, Strip::Changing, Strip::Excluded}) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    auto feed = [&](int y) { return tracker.addFrame(cropFrame(page, y, 400).view()); };
+    for (int y = 0; y <= 700; y += 100) feed(y);
+    feed(2400);
+    check("gap before overlay", feed(2400).state == TrackState::Lost);
+    if (kind == Strip::Excluded) tracker.setExcluded({0, 0, 240, 48});
+    for (int y : {440, 464}) {
+      auto frame = cropFrame(page, y, 400);
+      for (int row = 0; row < 40; ++row)
+        std::memcpy(frame.px.data() + row * page.w * 4,
+                    page.px.data() + (1800 + row + (kind == Strip::Changing ? 2 * (y - 440) : 0)) * page.w * 4, 224 * 4);
+      const auto r = tracker.addFrame(frame.view());
+      if (y == 440 && kind != Strip::Excluded)
+        check("unseen overlay needs another frame", r.state == TrackState::Lost && !r.recovered);
+      else
+        check("overlay allows recovery", r.state == TrackState::Following && r.position == y);
+    }
+  }
 }
 
 // #2626: most of each 40 px row repeats after two rows. The changed
@@ -1071,6 +1105,10 @@ int main() {
   testSmallMark();
   testRepeatWithChrome();
   testLostOverlap();
+  testLostRepeatedPicture(700);  // The last position can look stationary.
+  testLostRepeatedPicture(440, Label::Added);
+  testLostRepeatedPicture(440, Label::Removed);
+  testLostOverlay();
   testLostRepeatedPicture(440);  // Entirely inside the saved image.
   testLostRepeatedPicture(780);  // A second moving frame would extend it.
   testHintedSnap();
