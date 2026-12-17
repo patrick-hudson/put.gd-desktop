@@ -439,8 +439,8 @@ class ScrollTracker {
   static constexpr long long kSweepRows = 4096;
   long long sweep_ = LLONG_MIN;
   int decide(std::vector<Candidate>& cands, int expected, int uncertainty, bool hinted,
-             bool* byExpectation, SkipReason* why, int* unexplainedPick = nullptr,
-             bool rejectEdgePhantom = false) const;
+             bool* byExpectation, SkipReason* why, int* unexplainedPick,
+             bool rejectEdgePhantom) const;
   bool observeDynamic(const Signature& cur, const Signature& other, long long curPos, long long otherPos,
                       const std::vector<Candidate>* cands, int pick, bool verifyAgreement);
   void snapshotDynamic(const FrameView& frame, long long pos, const Signature& cur, const Signature& ref, int d);

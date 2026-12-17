@@ -2017,11 +2017,12 @@ void testWideStripedPages() {
   runSequence("#2704 odd-40px forward sanity (90->450)", darkWide, 771,
               {0, 90, 450}, false);
 
-  // Opus R3 regressions: exact moving-layer guard must still fire when a still
-  // side column lowers whole-overlap area (< 0.90) or an animated box lowers
-  // whole-overlap cells (< 0.99).
+  // Opus R3/R4 regressions: exact moving-layer guard must still fire when a
+  // 200 px still side column lowers whole-overlap area (< 0.90) or an animated
+  // box lowers whole-overlap cells (< 0.99). At 200 px, 700->340 unhinted and
+  // 700->100 (unhinted and exact-hinted) fail on R3 and pass with area >= 0.50.
   {
-    const int w = darkWide.w, viewH = 771, sideW = 160, sideX = w - sideW;
+    const int w = darkWide.w, viewH = 771, sideW = 200, sideX = w - sideW;
     auto paintStillSide = [&](Buf& frame) {
       for (int y = 0; y < viewH; ++y) {
         uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
@@ -2051,12 +2052,14 @@ void testWideStripedPages() {
         check(label, r.status == TrackStatus::Placed && r.position == seq[i]);
       }
     };
-    runSide("#2704 160 px still side column (700->340 unhinted)",
+    runSide("#2704 200 px still side column (700->340 unhinted)",
             {0, 100, 200, 300, 400, 500, 600, 700, 340}, false);
-    runSide("#2704 160 px still side column (700->340 exact hint)",
+    runSide("#2704 200 px still side column (700->340 exact hint)",
             {0, 100, 200, 300, 400, 500, 600, 700, 340}, true);
-    runSide("#2704 160 px still side column (700->100 unhinted)",
+    runSide("#2704 200 px still side column (700->100 unhinted)",
             {0, 100, 200, 300, 400, 500, 600, 700, 100}, false);
+    runSide("#2704 200 px still side column (700->100 exact hint)",
+            {0, 100, 200, 300, 400, 500, 600, 700, 100}, true);
   }
   {
     // Bounded 2000-row fixture (max crop 1220 + 771 = 1991 <= 2000):
@@ -2413,68 +2416,59 @@ void testWideStripedControls() {
     check("independent moving panes final height", tracker.finish().bottom == 4 * 64 + viewH);
   }
 
-  // 2b. Exact 12-band independently moving pane (area >= 0.50, bk=1.00, ck=1.00)
-  // vs acceptable 20-band main page with slight redraw (cellsKept < 0.94): the
-  // exact-match guard must not prune a disjoint layer, so the 20-band page wins.
+  // 2b. Dense 320 px independent side pane (moving +40, area >= 0.50, bk/ck ~1.00)
+  // vs slightly redrawn sparse main page (moving +64, 40 px blocks / 80 px gaps,
+  // 10 grey-level shift on half of 8x2 blocks on odd frames, ck ~0.937):
+  // Opus R4 S1-a repro (fails at step 1 -> +40 without other < secondLayer).
   {
-    const int w = 1024, viewH = 590, splitX = 392;  // exact band-12 boundary (12 left, 20 right)
-    auto hash32 = [](uint32_t a) {
-      a ^= a >> 16;
-      a *= 2654435761u;
-      a ^= a >> 13;
-      a *= 3266489917u;
-      return a ^ (a >> 16);
+    const int w = 992, viewH = 590, splitX = 320, blk = 40, gap = 80, red = 10, frac = 4, sd = 40, md = 64;
+    const Buf side = makePage(splitX, 1200);
+    const Buf mp = makePage(w - splitX, 1400);
+    auto hash32 = [](uint32_t v) {
+      v ^= v >> 16;
+      v *= 0x7feb352du;
+      v ^= v >> 15;
+      v *= 0x846ca68bu;
+      return v ^ (v >> 16);
     };
-    auto paintDense = [&](Buf& p, int x0, int x1, int y0, int y1, uint32_t salt) {
-      for (int y = y0; y < y1; ++y) {
-        uint8_t* dst = p.px.data() + size_t(y) * size_t(p.w) * 4;
-        for (int x = x0; x < x1; ++x) {
-          const uint32_t h = hash32(uint32_t(x / 4) * 7919u + uint32_t(y / 3) * 104729u + salt);
-          const uint8_t v = uint8_t(110 + (h % 90u));
-          dst[4 * x + 0] = v;
-          dst[4 * x + 1] = v;
-          dst[4 * x + 2] = v;
-          dst[4 * x + 3] = 255;
-        }
-      }
-    };
-    Buf pane{splitX, 900, std::vector<uint8_t>(size_t(splitX) * 900 * 4, 180)};
-    paintDense(pane, 0, splitX, 0, 900, 111u);
-    Buf mainPane{w - splitX, 1100, std::vector<uint8_t>(size_t(w - splitX) * 1100 * 4, 180)};
-    // 288 px (9 tile rows) across the right 20 bands (~180 tiles):
-    // at d=+24, left 12-band pane has ~216 tiles (area > 0.50, bk=1.00, ck=1.00);
-    // at d=+128, right 20-band page has ~180 tiles vs left's ~168 (area > 0.50).
-    paintDense(mainPane, 8, w - splitX, 160, 448, 999u);
-    MemoryCanvas canvas(w);
-    ScrollTracker tracker(canvas);
-    for (int i = 0; i <= 1; ++i) {
-      Buf frame{w, viewH, std::vector<uint8_t>(size_t(w) * size_t(viewH) * 4, 180)};
-      const int panePos = i * 24;
-      const int mainPos = i * 128;
-      for (int y = 0; y < viewH; ++y) {
-        uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
-        std::memcpy(dst, pane.px.data() + size_t(panePos + y) * size_t(splitX) * 4, size_t(splitX) * 4);
-        std::memcpy(dst + size_t(splitX) * 4,
-                    mainPane.px.data() + size_t(mainPos + y) * size_t(w - splitX) * 4,
-                    size_t(w - splitX) * 4);
-        // Zero-sum ±45 cell pair perturbation inside each right-pane band on every
-        // 16th row keeps bandsKept >= 0.95 while dropping cellsKept below 0.94.
-        if (i == 1 && (mainPos + y) >= 160 && (mainPos + y) < 448 && ((mainPos + y) % 16) == 2) {
-          for (int b = 12; b < 32; ++b) {
-            const int x0 = (5 + (b * 118) / 32) * 8;
-            for (int dx = 0; dx < 8; ++dx)
-              for (int c = 0; c < 3; ++c) {
-                dst[4 * (x0 + dx) + c] = uint8_t(int(dst[4 * (x0 + dx) + c]) + 45);
-                dst[4 * (x0 + 8 + dx) + c] = uint8_t(int(dst[4 * (x0 + 8 + dx) + c]) - 45);
+    for (bool hinted : {false, true}) {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      for (int i = 0; i <= 5; ++i) {
+        Buf frame{w, viewH, std::vector<uint8_t>(size_t(w) * size_t(viewH) * 4, 240)};
+        for (int y = 0; y < viewH; ++y) {
+          uint8_t* dst = frame.px.data() + size_t(y) * size_t(w) * 4;
+          std::memcpy(dst, side.px.data() + size_t(i * sd + y) * size_t(splitX) * 4, size_t(splitX) * 4);
+          const int row = i * md + y;
+          if (row % (blk + gap) < blk) {
+            std::memcpy(dst + size_t(splitX) * 4,
+                        mp.px.data() + size_t(row) * size_t(w - splitX) * 4,
+                        size_t(w - splitX) * 4);
+            if ((i & 1) != 0) {
+              for (int x = splitX; x < w; ++x) {
+                if (int(hash32(uint32_t(row / 2) * 991u + uint32_t(x / 8)) & 7u) < frac) {
+                  for (int c = 0; c < 3; ++c) {
+                    uint8_t& q = dst[4 * x + c];
+                    q = uint8_t(q > 127 ? q - red : q + red);
+                  }
+                }
               }
+            }
           }
         }
+        TrackerHint hint{};
+        if (hinted && i > 0) {
+          hint.known = true;
+          hint.offset = md;
+          hint.uncertainty = 20;
+        }
+        const TrackResult r = tracker.addFrame(frame.view(), hint, static_cast<long long>(i) * 40);
+        check(hinted ? "exact side pane does not prune slightly redrawn main page (hinted)"
+                     : "exact side pane does not prune slightly redrawn main page (unhinted)",
+              r.status == TrackStatus::Placed && r.position == i * md);
       }
-      const TrackResult r = tracker.addFrame(frame.view(), {}, static_cast<long long>(i) * 40);
-      check("exact 12-band pane does not prune acceptable 20-band page",
-            r.status == TrackStatus::Placed && r.position == mainPos);
+      check("exact side pane vs redrawn main page final height", tracker.finish().bottom == 5 * md + viewH);
     }
-    check("exact 12-band pane vs 20-band page final height", tracker.finish().bottom == 128 + viewH);
   }
 
   // 2c. Provisional recovery with divergent dynamic rows between lastPos_ and
