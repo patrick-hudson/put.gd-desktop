@@ -659,31 +659,36 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   numbered rows unique).
   When single-frame repetition does not fire on either frame (for example when a
   stationary hover row highlight darkens part of both single-frame copies),
-  refusal-oriented pair checks (`cachedRepeats(step, true)`, backed by a
-  separate `jointRepeatCache` cleared with `repeatCache` by `clearRepeatCache`
-  and also cleared with `peerPool` if unhinted `searchNarrowOverlap` replaces
-  `cands`) pass unique strictly larger-overlap accepted same-column peers
-  `dPeer` (`dPeer != 0`, `|dPeer| < |d|`, from a value snapshot `peerPool` of
-  initially accepted pair candidates taken before repeat pruning, only while `d`
-  is in `cands`). Sites where repetition would remove a veto
-  (`largerNonRepeatingInCols`, `expMayStand`, the candidate loop of
-  `wholeRescue`, and the forward `ahead` check on far reverse jumps) stay
-  single-frame only; `wholeRescue` still blocks a single (`tied == 1`) rescue
-  candidate if `cachedRepeats(topD, true)` fires, and `searchNarrowOverlap`
-  omits `peerOffsets`. When such a peer exists and the candidate's own overlap
-  meets the evidence minimums with colour-aware overlap agreement at least
-  `0.998`, `overlapRepeats` runs a joint-frame check across deduplicated peers
-  and shifted pairs `(qCur, qCur + dPeer)` at least `kSamePlaceRows` (8 px) away
-  in both frames. After a band prefilter on up to 24 textured rows (each probe
-  passing when either frame agrees in `>= 80%` of informative bands or has no
-  informative bands; `>= 80%` of probes passing, aborting early below 3 of 4 or
-  9 of 12) and capped at 64 full cell-row evaluations (returning `false` if the
-  budget runs out), every second row selects the frame with the lower unmasked
-  disagreement fraction (ties go to fewer disagreements, then more agreements,
-  then `cur`; choosing the unmasked frame if the other is fully masked, and
-  contributing nothing if both are fully masked, never mixing cells across
-  frames within a row). Rescued disagreements (`qCur + i` when `ref` rescues
-  `cur`, `qCur + dPeer + i` when `cur` rescues `ref`) must lie no more than
+  `cachedRepeats(step, true)` (backed by a separate `jointRepeatCache` cleared
+  with `repeatCache` by `clearRepeatCache` and also cleared with `peerPool` if
+  unhinted `searchNarrowOverlap` replaces `cands`) passes unique strictly
+  larger-overlap accepted same-column peers `dPeer` (`dPeer != 0`,
+  `|dPeer| < |d|`, from a value snapshot `peerPool` of initially accepted pair
+  candidates taken before repeat pruning, only while `d` is in `cands`). This
+  joint verdict feeds pick and survivor rejection, the pruning of repeating
+  rivals and tied repeating matches (where pruning a joint-repeating tie can let
+  the re-run `decide` settle on a surviving larger-overlap peer under the
+  existing score-floor, `outranksPruned` and `largerNonRepeatingInCols` guards),
+  blocking a single (`tied == 1`) `wholeRescue` candidate, dynamic-retry pick
+  checks, and `searchStore` repeat vetoes. Sites where repetition would directly
+  remove a veto (`largerNonRepeatingInCols`, `expMayStand`, the candidate loop
+  of `wholeRescue`, and the forward `ahead` check on far reverse jumps) stay
+  single-frame only, and `searchNarrowOverlap` omits `peerOffsets`. When such a
+  peer exists and the candidate's own overlap meets the evidence minimums with
+  colour-aware overlap agreement at least `0.998`, `overlapRepeats` runs a
+  joint-frame check across deduplicated peers and shifted pairs
+  `(qCur, qCur + dPeer)` fitting inside both frames at least `kSamePlaceRows`
+  (8 px) away from the overlap's own rows in both frames. After a band prefilter
+  on up to 24 textured rows (each probe passing when either frame agrees in
+  `>= 80%` of informative bands or has no informative bands; `>= 80%` of probes
+  passing, aborting early below 3 of 4 or 9 of 12) and capped at 64 shifted
+  pairs reaching the full cell scan (returning `false` if the budget runs out),
+  every second row selects the frame with the lower unmasked disagreement
+  fraction (ties go to fewer disagreements, then more agreements, then `cur`;
+  choosing the unmasked frame if the other is fully masked, and contributing
+  nothing if both are fully masked, never mixing cells across frames within a
+  row). Rescued disagreements (`qCur + i` when `ref` rescues `cur`,
+  `qCur + dPeer + i` when `cur` rescues `ref`) must lie no more than
   `min(112, H / 4)` px apart within one stationary screen band (each frame and
   combined) with at most a `16` px gap between the `cur`- and `ref`-rescued
   screen ranges when both are non-empty, and the joint scan requires the same
