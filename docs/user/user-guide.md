@@ -504,6 +504,11 @@ The album keeps its own copy of every item. It doesn't link to the items' earlie
 - **Make an album from images…** under the arrow beside **Album**, or **Album from images…** under **Files & albums** in the tray. See [From images on your computer](#from-images-on-your-computer).
 - In History, select items and choose **Make an album** in the selection's actions, the row's menu or the details' **⋯** menu. The items go in oldest first.
 
+If none of the files can be added after you select **Make an album**, History
+shows **Nothing to add** and explains why for up to three items. If an image
+moved after you selected it, open **Album** and use **Add images…** to select
+it from its new location.
+
 When none of your destinations can show an album (you have only Catbox and Proton Drive, say), **Make an album** and **Album from images…** are turned off and their tooltip says why. An unfinished album still opens.
 
 In the window:
