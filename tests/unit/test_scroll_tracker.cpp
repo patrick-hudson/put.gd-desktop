@@ -844,11 +844,11 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
 void testWheelPointerCheck() {
   using namespace putgd::record;
   enum class Trial { Clear, LastClear, LastNudge, Nudge, Disconnect, Timeout, Stop, Cancel, Takeover, Restart,
-                     BeforeWheel, AfterWheel, LostAtReturn, StopAtReturn, CancelAtReturn, RestartAtReturn };
+                     BeforeWheel, AfterWheel, LostAtReturn, StopAtReturn, StopOnPage, Reenter, CancelAtReturn, RestartAtReturn };
   for (auto trial : {Trial::Clear, Trial::LastClear, Trial::LastNudge, Trial::Nudge, Trial::Disconnect, Trial::Timeout,
                      Trial::Stop, Trial::Cancel, Trial::Takeover, Trial::Restart,
                      Trial::BeforeWheel, Trial::AfterWheel, Trial::LostAtReturn, Trial::StopAtReturn,
-                     Trial::CancelAtReturn, Trial::RestartAtReturn}) {
+                     Trial::StopOnPage, Trial::Reenter, Trial::CancelAtReturn, Trial::RestartAtReturn}) {
     struct Page : RunFrames, RunClock, RunInjector, SessionCanvas {
       Buf page = numberedRows();
       MemoryCanvas canvas{page.w};
@@ -862,7 +862,13 @@ void testWheelPointerCheck() {
       void sleepMs(int ms) override { time += ms; }
       bool movePointer(int, int) override { ++moves; return true; }
       bool scroll(int) override { wheeled = time; return true; }
-      std::optional<RunFrame> freshFrame(int) override { ++fresh; return {}; }
+      // The stream repeats the pre-wheel picture. Only a fresh grab
+      // taken for Done contains the last 80 rows.
+      std::optional<RunFrame> freshFrame(int) override {
+        ++fresh;
+        if (wheeled < 0) return {};
+        return RunFrame{{page.px.data() + 80 * page.w * 4, page.w, 800, page.w * 4}, time};
+      }
       std::optional<RunFrame> nextFrame(int ms) override {
         time += ms;
         if (tick) tick();
@@ -887,8 +893,14 @@ void testWheelPointerCheck() {
       if (p.pausedBy != HandBack::None) { reason = p.pausedBy; page.stop = true; }
     };
     int checks = 0;
+    const bool doneAtReturn = trial == Trial::StopAtReturn || trial == Trial::StopOnPage || trial == Trial::Reenter;
+    int samples = 0;
+    if (doneAtReturn) opts.pointerOffPage = [&] {
+      ++samples;
+      return trial != Trial::StopOnPage && (trial != Trial::Reenter || samples == 1);
+    };
     const bool afterWheel = trial == Trial::AfterWheel || trial == Trial::LostAtReturn ||
-                            trial == Trial::StopAtReturn || trial == Trial::CancelAtReturn ||
+                            doneAtReturn || trial == Trial::CancelAtReturn ||
                             trial == Trial::RestartAtReturn;
     const bool late = afterWheel || trial == Trial::BeforeWheel;
     opts.checkPointer = [&](std::shared_ptr<std::atomic<PointerCheck>> reply) {
@@ -905,8 +917,8 @@ void testWheelPointerCheck() {
         // only one that sees the nudge. A previous Clear must not carry over.
         page.tick = [&, reply, since = page.time] {
           const auto elapsed = page.time - since;
-          if (elapsed < 15) return;
-          if (trial == Trial::StopAtReturn) page.stop = true;
+          if (elapsed < (doneAtReturn ? 100 : 15)) return;
+          if (doneAtReturn) page.stop = true;
           if (trial == Trial::CancelAtReturn) page.discard = true;
           if (trial == Trial::RestartAtReturn) {
             page.serial = 2;
@@ -956,7 +968,12 @@ void testWheelPointerCheck() {
       if (trial == Trial::BeforeWheel || trial == Trial::AfterWheel)
         check("late motion hands back", reason == HandBack::Pointer);
       if (trial == Trial::LostAtReturn) check("return needs a position", reason == HandBack::PointerUnavailable);
-      if (trial == Trial::StopAtReturn || trial == Trial::CancelAtReturn || trial == Trial::RestartAtReturn)
+      if (trial == Trial::StopAtReturn)
+        check("Done during return keeps the final 80 rows", page.fresh == 1 && session.stats().rowsAtDone == 80 && session.tracker().height() == 880);
+      if (trial == Trial::StopOnPage || trial == Trial::Reenter)
+        check("exclude an obscured final grab", session.tracker().height() == 800 &&
+              samples == (trial == Trial::Reenter ? 2 : 1));
+      if (doneAtReturn || trial == Trial::CancelAtReturn || trial == Trial::RestartAtReturn)
         check("interrupting the return does not invent motion", session.stats().handBacks == 0 &&
               end == (trial == Trial::CancelAtReturn ? SessionEnd::Discarded : SessionEnd::Finished));
       continue;

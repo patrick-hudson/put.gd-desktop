@@ -327,12 +327,9 @@ SessionEnd ScrollSession::run(const std::atomic<bool>& stop, const std::atomic<b
             // Done on the way to the top: the image is the screen as it is now,
             // from a fresh frame as at every other end; the last one the
             // stream sent only if none comes (CodeRabbit on #1536).
+            takeScreenAtDone();
             if (phase_ == Phase::ToTop) {
-                if (opts_.freshAtDoneMs > 0 && !source_.lost())
-                    if (auto fresh = source_.freshFrame(opts_.freshAtDoneMs)) feed(*fresh);
                 endToTop(false, putgd::strings::record::scroll_session::the_capture_was_finished_on().toStdString());
-            } else {
-                takeScreenAtDone();
             }
             return done(SessionEnd::Finished);
         }
@@ -375,12 +372,19 @@ SessionEnd ScrollSession::run(const std::atomic<bool>& stop, const std::atomic<b
 // missed those rows; a fresh frame (the stream linked again, or the next grab)
 // brings them.
 void ScrollSession::takeScreenAtDone() {
-    if (opts_.freshAtDoneMs <= 0 || source_.lost() || tracker_->totals().placed == 0) return;
+    const bool toTop = phase_ == Phase::ToTop;
+    if (opts_.freshAtDoneMs <= 0 || source_.lost() || (!toTop && tracker_->totals().placed == 0)) return;
+    // Done can interrupt the return with the pointer still over the page.
+    // Keep queued visit frames out. Only the new grab can bypass the blind
+    // interval, with the pointer confirmed outside on both sides of it.
+    const bool check = opts_.pointerOffPage && blindUntil_ >= clock_.nowMs();
+    if (check && !opts_.pointerOffPage()) return;
     const long long before = tracker_->height();
     auto fresh = source_.freshFrame(opts_.freshAtDoneMs);
-    if (!fresh) return;
+    if (!fresh || (check && !opts_.pointerOffPage())) return;
+    if (check) blindUntil_ = -1;
     feed(*fresh);
-    stats_.rowsAtDone = tracker_->height() - before;
+    if (!toTop) stats_.rowsAtDone = tracker_->height() - before;
 }
 
 void ScrollSession::finishTracker() {
@@ -849,7 +853,8 @@ bool ScrollSession::visit(int notches) {
     // nothing more (a pause by the mouse, a refused injection): frames after
     // it are the page's again (CodeRabbit on #1528).
     const auto finishVisit = [&](bool sent) {
-        if (opts_.blindVisits) blindUntil_ = clock_.nowMs() + 60;
+        if (opts_.blindVisits)
+            blindUntil_ = opts_.pointerOffPage && stopping() ? INT64_MAX : clock_.nowMs() + 60;
         return sent;
     };
     if (opts_.blindVisits) blindUntil_ = INT64_MAX;

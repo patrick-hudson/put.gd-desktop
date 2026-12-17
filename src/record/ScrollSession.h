@@ -232,6 +232,8 @@ struct SessionOptions {
     // Each placement, wheel send and return needs its own observation on
     // Hyprland. A late answer cannot authorize a subsequent action.
     std::function<void(std::shared_ptr<std::atomic<PointerCheck>>)> checkPointer;
+    // Done during a painted-pointer visit needs a fresh, unobscured grab.
+    std::function<bool()> pointerOffPage;
     // Asked once before auto-scroll's first injection of each run (the
     // helper puts up its rest and watch surfaces): where the pointer rests
     // between wheel steps. Must not block long.

@@ -1373,6 +1373,17 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
         // frames of a wheel step's visit are not the page's.
         options.blindVisits = job->paintedPointer;
         if (job->hyprland) {
+            // Worker only, after Stop. The live watch may already be gone.
+            // Never move the pointer to obtain a clean final frame.
+            options.pointerOffPage = [job] {
+                QByteArray bytes;
+                if (job->discard.load() || HyprlandIpc::requestBlocking("j/cursorpos", &bytes, 250)) return false;
+                const auto pos = QJsonDocument::fromJson(bytes).object();
+                if (!pos["x"].isDouble() || !pos["y"].isDouble()) return false;
+                const double x = pos["x"].toDouble(), y = pos["y"].toDouble();
+                return !job->discard.load() && std::isfinite(x) && std::isfinite(y) &&
+                       !QRectF(job->rect).contains(QPointF(x, y));
+            };
             options.checkPointer = [owner, job](std::shared_ptr<std::atomic<PointerCheck>> reply) {
                 // No send lock across IPC. This request can only answer its own
                 // visit, never move the pointer or wake a subsequent run.
