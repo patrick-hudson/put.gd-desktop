@@ -13,6 +13,7 @@
 #include <QDialog>
 #include <QCheckBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListView>
 #include <QMenu>
 #include <QPlainTextEdit>
@@ -369,6 +370,48 @@ private slots:
  // shared. Without it the cancelled page offers no way back, and its items must be found and added again by hand.
  // Council 2026-12-02: an untitled album is named by its item count. Albums shared before the rename say "Page · N
  // items": both prefixes are untitled, so an old row never reads as a title the user typed, and shows as an album.
+ // #2691: copying a link reloads the selected file. A paint before the reply
+ // must still have the link and actions, even if the preview is already cached.
+ void copyLinkKeepsDetailsWhileRefreshing(){
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));
+  QVERIFY(settings.save(configuration(d.path(),true),{}));
+  ProviderRegistry registry;Source source;
+  OperationService operations(d.filePath("data"),settings,registry,source);
+  PUTGD_TRY_VERIFY(operations.ready());
+  Operation op;op.id="capture";op.created="2020-01-01T00:00:00.000Z";
+  op.restore(OperationState::Completed);op.settings=settings.snapshot();
+  OperationItem item;auto& file=item.artifact;
+  file.id="image";file.name="image.png";file.mime="image/png";file.category="images";
+  file.previewPath=d.filePath(file.name);
+  QImage image(320,180,QImage::Format_RGB32);image.fill(Qt::blue);QVERIFY(image.save(file.previewPath));
+  item.uploadStatus="uploaded";item.receipt.directUrl="https://example.invalid/image.png";
+  op.items.append(item);
+  {HistoryStore ledger(operations.databasePath());QVERIFY(!ledger.saveOperation(op));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);
+  HistoryWindow view(fixture.session);view.resize(1280,800);view.show();
+  auto* list=view.findChild<QListView*>("historyList");
+  auto* copy=view.findChild<QPushButton*>("copyHistoryLink");
+  auto* link=view.findChild<QLineEdit*>("historyLink");
+  auto* preview=view.findChild<QLabel*>("historyPreview");
+  PUTGD_TRY_COMPARE(list->model()->rowCount(),1);
+  selectRow(list,0);
+  PUTGD_TRY_VERIFY(copy->isVisible()&&copy->isEnabled()&&!preview->pixmap().isNull());
+  QCOMPARE(link->text(),item.receipt.directUrl);
+  fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="history.detail";};
+  QTest::mouseClick(copy,Qt::LeftButton);
+  PUTGD_TRY_COMPARE(source.copies,1);
+  PUTGD_TRY_VERIFY(!fixture.client.held.isEmpty());
+  QVERIFY(copy->isVisible()&&link->isVisible());
+  QCOMPARE(link->text(),item.receipt.directUrl);
+  QVERIFY(!preview->pixmap().isNull());
+  op.items.first().receipt.directUrl="https://example.invalid/updated.png";
+  {HistoryStore ledger(operations.databasePath());QVERIFY(!ledger.saveOperation(op));}
+  fixture.client.hold={};
+  while(!fixture.client.held.isEmpty())QVERIFY(fixture.client.release());
+  PUTGD_TRY_COMPARE(link->text(),op.items.first().receipt.directUrl);
+  QCOMPARE(list->currentIndex().row(),0);
+  QVERIFY(copy->isVisible()&&copy->isEnabled()&&!preview->pixmap().isNull());
+ }
  void offlineSearchUsesOriginalReceiptsAndRemovedLinksAreDisabled() {
   QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
   {HistoryStore ledger(operations.databasePath());Operation op;op.id="synthetic-operation";op.created="2020-01-01T00:00:00.000Z";op.restore(OperationState::Completed);op.settings=settings.snapshot();OperationItem item;item.artifact.id="old-item";item.artifact.name="old-image.png";item.artifact.mime="image/png";item.artifact.category="images";item.uploadStatus="uploaded";item.remoteStatus="removed";item.receipt.directUrl="https://example.invalid/original.png";op.items.append(item);QVERIFY(!ledger.saveOperation(op));}
