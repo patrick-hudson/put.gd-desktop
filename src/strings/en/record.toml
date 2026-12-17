@@ -848,7 +848,7 @@ context = "Short label in recording controls over the selected area."
 
 [record.overlays.gif_webp_have_no_audio]
 text = "GIF and WebP have no audio"
-context = "Tooltip in recording controls over the selected area."
+context = "Tooltip on recording audio controls for silent formats."
 
 [record.overlays.keep_paused]
 text = "Keep paused"
@@ -876,11 +876,11 @@ context = "Status or error for users in recording controls over the selected are
 
 [record.overlays.no_microphone]
 text = "No microphone"
-context = "Status or error for users in recording controls over the selected area."
+context = "Audio control tooltip on the recording toolbar."
 
 [record.overlays.no_microphone_available]
 text = "No microphone available"
-context = "Status or error for users in recording controls over the selected area."
+context = "Tooltip and accessible description for Microphone on the recording toolbar."
 
 [record.overlays.pause]
 text = "Pause"
@@ -901,11 +901,11 @@ context = "Text shown to users in recording controls over the selected area."
 [record.overlays.record_audio_from_microphone_label]
 text = "Record audio from %{microphone_label}"
 params = {microphone_label = "string"}
-context = "Short label in recording controls over the selected area."
+context = "Tooltip and accessible description for Microphone on the recording toolbar."
 
 [record.overlays.record_system_audio]
 text = "Record system audio"
-context = "Short label in recording controls over the selected area."
+context = "Tooltip for System audio on the recording toolbar."
 
 [record.overlays.recording]
 text = "Recording"
@@ -922,7 +922,7 @@ context = "User text from src/record/Overlays.cpp."
 [record.overlays.recording_from_microphone_label_the]
 text = "Recording from %{microphone_label}. The microphone stays open while this is on."
 params = {microphone_label = "string"}
-context = "Text shown to users in recording controls over the selected area."
+context = "Tooltip and accessible description for Microphone on the recording toolbar."
 
 [record.overlays.recording_region]
 text = "Recording region"
@@ -930,7 +930,7 @@ context = "Accessible name for a control in recording controls over the selected
 
 [record.overlays.recording_system_audio]
 text = "Recording system audio"
-context = "Short label in recording controls over the selected area."
+context = "Tooltip for System audio on the recording toolbar."
 
 [record.overlays.region_selection_cancelled]
 text = "Region selection cancelled."
@@ -982,7 +982,7 @@ context = "Text shown to users in recording controls over the selected area."
 
 [record.overlays.system_audio_off]
 text = "System audio off"
-context = "Short label in recording controls over the selected area."
+context = "Tooltip for System audio on the recording toolbar."
 
 [record.overlays.system_audio_video_only]
 text = "System audio (video only)"
@@ -1550,7 +1550,7 @@ context = "Tooltip in the recording review window."
 
 [record.review_window.clip]
 text = "This clip"
-context = "Short label in the recording review controls."
+context = "Short label in upload checks in recording review."
 
 [record.review_window.clip_rec_playhead]
 text = "clip · rec %{playhead}"
@@ -1575,7 +1575,7 @@ context = "Short label in the recording review panel."
 
 [record.review_window.couldnt_apply_an_edit_so]
 text = "Couldn't apply an edit, so the upload didn't start. Check your edits, then select Upload again."
-context = "Status or error for users in exports in recording review."
+context = "Status or error for users in uploading a recording from review."
 
 [record.review_window.couldnt_apply_an_edit_so_2]
 text = "Couldn't apply an edit, so no copy was saved. Check your edits, then select Save a copy… again."
@@ -1615,7 +1615,7 @@ context = "Button label in the recording review window."
 
 [record.review_window.discard_recording]
 text = "Discard recording"
-context = "Short label in recording review controls and commands."
+context = "Short label in the discard recording dialog."
 
 [record.review_window.discard_recording_edits]
 text = "Discard recording and edits"
@@ -1623,11 +1623,11 @@ context = "Tooltip in the recording review window."
 
 [record.review_window.discard_recording_its_edits_deletes]
 text = "Discard this recording and its edits?\nDeletes the recording along with its trim, cuts, and covers. Copies you saved stay."
-context = "Text shown to users in recording review controls and commands."
+context = "Text shown to users in the discard recording dialog."
 
 [record.review_window.discard_recording_topic]
 text = "Discard recording"
-context = "Short label in recording review controls and commands. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in the discard recording dialog. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [record.review_window.disk_is_full_free_up]
 text = "Disk is full. Free up space, then try again."
@@ -1752,7 +1752,7 @@ context = "The review window's format menu toggle that keeps both recorded sound
 
 [record.review_window.keep_reviewing]
 text = "Keep reviewing"
-context = "Short label in recording review controls and commands."
+context = "Short label in the discard recording dialog."
 
 [record.review_window.keep_the_first_seconds_s]
 text = "Keep the first %{seconds} s"
@@ -2225,7 +2225,7 @@ context = "User text from src/record/ReviewWindow.cpp."
 
 [record.review_window.upload_already_waiting_your_last]
 text = "Upload already waiting for your last change to be saved."
-context = "Text shown to users in exports in recording review."
+context = "Text shown to users in uploading a recording from review."
 
 [record.review_window.upload_edited_clip_ctrl_enter]
 text = "Upload edited clip (Ctrl+Enter). Preview is silent, but video formats keep recorded audio."

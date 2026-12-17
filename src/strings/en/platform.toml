@@ -1347,23 +1347,23 @@ context = "User feedback and command results for Budgie desktop capture, click h
 
 [platform.labwc_bridge_backend.capture_region_encrypted]
 text = "Capture region (encrypted)"
-context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
+context = "Custom shortcut display name in Budgie Control Center."
 
 [platform.labwc_bridge_backend.capture_scrolling_region]
 text = "Capture scrolling region"
-context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
+context = "Custom shortcut display name in Budgie Control Center."
 
 [platform.labwc_bridge_backend.copy_image_from_region]
 text = "Copy image from region"
-context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
+context = "Custom shortcut display name in Budgie Control Center."
 
 [platform.labwc_bridge_backend.copy_text_from_region]
 text = "Copy text from region"
-context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
+context = "Custom shortcut display name in Budgie Control Center."
 
 [platform.labwc_bridge_backend.desktop_capture]
 text = "Desktop capture"
-context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
+context = "Custom shortcut display name in Budgie Control Center."
 
 [platform.labwc_bridge_backend.gsettings_could_not_start]
 text = "gsettings could not start"
@@ -1379,15 +1379,15 @@ context = "User feedback and command results for Budgie desktop capture, click h
 
 [platform.labwc_bridge_backend.make_an_album]
 text = "Make an album"
-context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
+context = "Custom shortcut display name in Budgie Control Center."
 
 [platform.labwc_bridge_backend.make_an_album_from_images]
 text = "Make an album from images…"
-context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
+context = "Custom shortcut display name in Budgie Control Center."
 
 [platform.labwc_bridge_backend.monitor_capture]
 text = "Monitor capture"
-context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
+context = "Custom shortcut display name in Budgie Control Center."
 
 [platform.labwc_bridge_backend.rc_xml_has_no_entry]
 text = "rc.xml has no entry for this hotkey"
@@ -1399,19 +1399,19 @@ context = "User feedback and command results for Budgie desktop capture, click h
 
 [platform.labwc_bridge_backend.record_screen]
 text = "Record screen"
-context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
+context = "Custom shortcut display name in Budgie Control Center."
 
 [platform.labwc_bridge_backend.region_capture]
 text = "Region capture"
-context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
+context = "Custom shortcut display name in Budgie Control Center."
 
 [platform.labwc_bridge_backend.region_capture_edit]
 text = "Region capture and edit"
-context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
+context = "Custom shortcut display name in Budgie Control Center."
 
 [platform.labwc_bridge_backend.repeat_last_region]
 text = "Repeat last region"
-context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
+context = "Custom shortcut display name in Budgie Control Center."
 
 [platform.labwc_bridge_backend.replaced_by_a_newer_request]
 text = "Replaced by a newer request."
@@ -1419,7 +1419,7 @@ context = "User feedback and command results for Budgie desktop capture, click h
 
 [platform.labwc_bridge_backend.scrolling_region_capture_edit]
 text = "Scrolling region capture and edit"
-context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
+context = "Custom shortcut display name in Budgie Control Center."
 
 [platform.labwc_bridge_backend.stop_recording_before_clearing_a]
 text = "Stop recording before clearing a hotkey."
@@ -1439,19 +1439,19 @@ context = "User feedback and command results for Budgie desktop capture, click h
 
 [platform.labwc_bridge_backend.upload_clipboard]
 text = "Upload clipboard"
-context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
+context = "Custom shortcut display name in Budgie Control Center."
 
 [platform.labwc_bridge_backend.upload_encrypted_files]
 text = "Upload encrypted files…"
-context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
+context = "Custom shortcut display name in Budgie Control Center."
 
 [platform.labwc_bridge_backend.upload_files]
 text = "Upload files…"
-context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
+context = "Custom shortcut display name in Budgie Control Center."
 
 [platform.labwc_bridge_backend.window_capture]
 text = "Window capture"
-context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
+context = "Custom shortcut display name in Budgie Control Center."
 
 [platform.layer_shell_region_overlay.a_selection_surface_is_not]
 text = "A selection surface is not on its output"
@@ -1467,7 +1467,7 @@ context = "User feedback and command results for the region selector."
 
 [platform.layer_shell_region_overlay.capture_region]
 text = "Capture region"
-context = "User feedback and command results for the region selector."
+context = "Accessible name of the Wayland region selection overlay."
 
 [platform.layer_shell_region_overlay.display_active_screen]
 text = "Display %{active_screen}"
@@ -1500,7 +1500,7 @@ context = "User feedback and command results for the region selector."
 
 [platform.layer_shell_region_overlay.recording_region]
 text = "Recording region"
-context = "User feedback and command results for the region selector."
+context = "Accessible name of the Wayland region selection overlay."
 
 [platform.layer_shell_region_overlay.region_selection_cancelled]
 text = "Region selection cancelled"
@@ -1524,7 +1524,7 @@ context = "User feedback and command results for the region selector."
 
 [platform.native_region_overlay.capture_region]
 text = "Capture region"
-context = "User feedback and command results for the region selector."
+context = "Accessible name of the X11 region selection overlay."
 
 [platform.native_region_overlay.display_changed_during_region_selection]
 text = "Display changed during region selection"
@@ -1537,7 +1537,7 @@ context = "User feedback and command results for the region selector."
 [platform.native_region_overlay.display_keyboard_screen]
 text = "Display %{keyboard_screen}"
 params = {keyboard_screen = "int"}
-context = "User feedback and command results for the region selector."
+context = "Display identifier for keyboard and screen reader users of the X11 region selector."
 
 [platform.native_region_overlay.display_rotation_changed_during_region]
 text = "Display rotation changed during region selection"

@@ -467,23 +467,23 @@ context = "Command help and feedback for people using communication between putg
 
 [cli.update_check.build_does_not_check_updates]
 text = "This build does not check for updates"
-context = "Command help and feedback for people using putgd-cli update checks and installation."
+context = "Cli text from src/cli/UpdateCheck.cpp."
 
 [cli.update_check.cannot_read_the_update_feed]
 text = "Cannot read the update feed"
-context = "Command help and feedback for people using putgd-cli update checks and installation."
+context = "Cli text from src/cli/UpdateCheck.cpp."
 
 [cli.update_check.cannot_start_the_software_updater]
 text = "Cannot start the software updater"
-context = "Command help and feedback for people using putgd-cli update checks and installation."
+context = "Cli text from src/cli/UpdateCheck.cpp."
 
 [cli.update_check.installation_does_not_update_from]
 text = "This installation does not update from put.gd's repository"
-context = "Command help and feedback for people using putgd-cli update checks and installation."
+context = "Cli text from src/cli/UpdateCheck.cpp."
 
 [cli.update_check.no_software_updater_is_installed]
 text = "No software updater is installed"
-context = "Command help and feedback for people using putgd-cli update checks and installation."
+context = "Cli text from src/cli/UpdateCheck.cpp."
 
 [cli.update_check.the_update_feed_is_larger]
 text = "The update feed is larger than 256 KB."
@@ -503,23 +503,23 @@ context = "Command help and feedback for people using putgd-cli update checks an
 
 [cli.update_install.cannot_prepare_the_download_beside]
 text = "Cannot prepare the download beside the AppImage"
-context = "Command help and feedback for people using putgd-cli update checks and installation."
+context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.cannot_read_the_releases_sha256sums]
 text = "Cannot read the release's SHA256SUMS"
-context = "Command help and feedback for people using putgd-cli update checks and installation."
+context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.cannot_save_the_updates_state]
 text = "Cannot save the update's state"
-context = "Command help and feedback for people using putgd-cli update checks and installation."
+context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.cannot_write_the_download]
 text = "Cannot write the download"
-context = "Command help and feedback for people using putgd-cli update checks and installation."
+context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.cannot_write_the_download_beside]
 text = "Cannot write the download beside the AppImage"
-context = "Command help and feedback for people using putgd-cli update checks and installation."
+context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.couldnt_create_a_temporary_folder]
 text = "Couldn't create a temporary folder beside the AppImage."
@@ -531,11 +531,11 @@ context = "Command help and feedback for people using putgd-cli update checks an
 
 [cli.update_install.installing_another_channels_version_is]
 text = "Installing another channel's version is a channel switch, which must be asked for"
-context = "Command help and feedback for people using putgd-cli update checks and installation."
+context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.is_the_newest_version_on]
 text = "This is the newest version on the channel"
-context = "Command help and feedback for people using putgd-cli update checks and installation."
+context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.method_is_zsync_download]
 text = "method is auto, zsync or download"
@@ -547,7 +547,7 @@ context = "Command help and feedback for people using putgd-cli update checks an
 
 [cli.update_install.only_appimage_builds_install_updates]
 text = "Only AppImage builds install updates themselves"
-context = "Command help and feedback for people using putgd-cli update checks and installation."
+context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.release_doesnt_include_an_appimage]
 text = "This release doesn't include an AppImage to install."
@@ -567,7 +567,7 @@ context = "Command help and feedback for people using putgd-cli update checks an
 
 [cli.update_install.the_releases_sha256sums_doesnt_list]
 text = "The release's SHA256SUMS doesn't list the AppImage"
-context = "Command help and feedback for people using putgd-cli update checks and installation."
+context = "Cli text from src/cli/UpdateInstall.cpp."
 
 [cli.update_install.the_releases_sha256sums_has_no]
 text = "The release's SHA256SUMS has no signature. Your current AppImage wasn't changed."

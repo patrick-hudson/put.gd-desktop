@@ -1798,52 +1798,52 @@ context = "User text from src/ui/PageComposer.cpp (the album window): names is a
 [ui.region_selection.size]
 text = "%{width} × %{height} %{unit}"
 params = {width = "int", height = "int", unit = "string"}
-context = "Short label in the region selector. (the region picker's hint, C++ twin of the GNOME extension's): the selection's size; unit is px or logical px. width is the width in pixels. height is the height in pixels."
+context = "Region selector — dimensions in the visible overlay. unit distinguishes physical pixels from logical pixels."
 
 [ui.region_selection.entire_display]
 text = "Entire display · %{size}"
 params = {size = "string"}
-context = "Short label in the region selector. (the region picker's hint, C++ twin of the GNOME extension's): nothing selected yet; size is the display's size."
+context = "Region selector — nothing selected yet; size is the display's size."
 
 [ui.region_selection.on_display]
 text = "%{display} · %{context}"
 params = {display = "string", context = "string"}
-context = "Short label in the region selector. (the region picker's hint, C++ twin of the GNOME extension's): with several displays, which one the size is on."
+context = "Region selector — with several displays, which one the size is on."
 
 [ui.region_selection.first_line]
 text = "%{context} · %{accept} · Esc to cancel"
 params = {context = "string", accept = "string"}
-context = "Keyboard guidance in the region selector. (the region picker's hint, C++ twin of the GNOME extension's): the hint's first line: the size, how to accept, how to cancel."
+context = "Region selector — the hint's first line: the size, how to accept, how to cancel."
 
 [ui.region_selection.help]
 text = "Arrows move · Shift+arrows resize"
-context = "Keyboard guidance in the region selector. (the region picker's hint, C++ twin of the GNOME extension's): the hint's keyboard line while dragging, one display."
+context = "Region selector — the hint's keyboard line while dragging, one display."
 
 [ui.region_selection.help_drag]
 text = "Drag to select · Arrows move · Shift+arrows resize"
-context = "Keyboard guidance in the region selector. (the region picker's hint, C++ twin of the GNOME extension's): the hint's keyboard line, one display."
+context = "Region selector — the hint's keyboard line, one display."
 
 [ui.region_selection.help_tab]
 text = "Arrows move · Shift+arrows resize · Tab next display"
-context = "Keyboard guidance in the region selector. (the region picker's hint, C++ twin of the GNOME extension's): the hint's keyboard line while dragging, several displays."
+context = "Region selector — the hint's keyboard line while dragging, several displays."
 
 [ui.region_selection.help_drag_tab]
 text = "Drag to select · Arrows move · Shift+arrows resize · Tab next display"
-context = "Keyboard guidance in the region selector. (the region picker's hint, C++ twin of the GNOME extension's): the hint's keyboard line, several displays."
+context = "Region selector — the hint's keyboard line, several displays."
 
 [ui.region_selection.recording_next]
 text = "Start recording comes next"
-context = "Short label in the region selector. (the region picker's hint, C++ twin of the GNOME extension's): the hint's last line when choosing a recording area."
+context = "Region selector — the hint's last line when choosing a recording area."
 
 [ui.region_selection.no_region]
 text = "No region selected. %{instructions}"
 params = {instructions = "string"}
-context = "Status or error for users in the region selector. (the region picker's hint, C++ twin of the GNOME extension's): accessible description with nothing selected; instructions is the hint."
+context = "Region selector — screen reader description before selection. instructions contains the keyboard hint."
 
 [ui.region_selection.region]
 text = "Region %{width} × %{height} at %{x}, %{y}. %{instructions}"
 params = {width = "string", height = "string", x = "string", y = "string", instructions = "string"}
-context = "Text shown to users in the region selector. (the region picker's hint, C++ twin of the GNOME extension's): accessible description of the selection, in logical pixels; instructions is the hint. width is the width in pixels. height is the height in pixels."
+context = "Region selector — screen reader description of the selection. Dimensions and coordinates use logical pixels. instructions contains the keyboard hint."
 
 [ui.sensitive_prompt.already_covered]
 text = "put.gd already covered %{covered}."

@@ -3,7 +3,7 @@
 
 [resident.app_image_install.cannot_prepare_the_version_beside]
 text = "Cannot prepare the new version beside the AppImage"
-context = "User feedback and command results for installing an AppImage update."
+context = "Message text from src/app/AppImageInstall.cpp."
 
 [resident.app_image_install.couldnt_create_a_backup_of]
 text = "Couldn't create a backup of the current AppImage."
@@ -19,19 +19,19 @@ context = "User feedback and command results for installing an AppImage update."
 
 [resident.app_image_install.in_app_updates_replace_appimages]
 text = "In-app updates replace AppImages on Linux only"
-context = "User feedback and command results for installing an AppImage update."
+context = "Message text from src/app/AppImageInstall.cpp."
 
 [resident.app_image_install.put_gd_cant_write_to]
 text = "put.gd can't write to the AppImage's folder"
-context = "User feedback and command results for installing an AppImage update."
+context = "Message text from src/app/AppImageInstall.cpp."
 
 [resident.app_image_install.put_gd_is_not_running]
 text = "put.gd is not running from an AppImage file"
-context = "User feedback and command results for installing an AppImage update."
+context = "Message text from src/app/AppImageInstall.cpp."
 
 [resident.app_image_install.the_appimage_belongs_to_another]
 text = "The AppImage belongs to another user, so put.gd won't replace it"
-context = "User feedback and command results for installing an AppImage update."
+context = "Message text from src/app/AppImageInstall.cpp."
 
 [resident.app_image_install.the_appimage_put_gd_is]
 text = "The AppImage put.gd is running from is missing or invalid."
@@ -39,7 +39,7 @@ context = "User feedback and command results for installing an AppImage update."
 
 [resident.app_image_install.the_appimages_folder_is_on]
 text = "The AppImage's folder is on a read-only file system"
-context = "User feedback and command results for installing an AppImage update."
+context = "Message text from src/app/AppImageInstall.cpp."
 
 [resident.app_image_install.the_downloaded_file_isnt_an]
 text = "The downloaded file isn't an AppImage. Your current AppImage wasn't changed."
@@ -55,7 +55,7 @@ context = "User feedback and command results for installing an AppImage update."
 
 [resident.app_image_install.there_isnt_enough_free_space]
 text = "There isn't enough free space beside the AppImage for the new version"
-context = "User feedback and command results for installing an AppImage update."
+context = "Message text from src/app/AppImageInstall.cpp."
 
 [resident.app_image_install.too_many_older_appimage_backups]
 text = "Too many older AppImage backups are in this folder. Remove old backup files and try again."
@@ -136,7 +136,7 @@ context = "User feedback and command results for creating or uploading a diagnos
 
 [resident.diagnostics_bundle.resident_cannot_test_destinations]
 text = "This resident cannot test destinations"
-context = "User feedback and command results for creating or uploading a diagnostics package."
+context = "Message text from src/app/DiagnosticsBundle.cpp."
 
 [resident.diagnostics_bundle.the_diagnostics_package_uploaded_but]
 text = "The diagnostics package uploaded, but this destination doesn't create links."
@@ -276,7 +276,7 @@ context = "User feedback and command results for the error log."
 
 [resident.false_alarm_reports.a_alarm_report_needs_the]
 text = "A false-alarm report needs the original image"
-context = "User feedback and command results for reporting a sensitive text false alarm."
+context = "Message text from src/app/FalseAlarmReports.cpp."
 
 [resident.false_alarm_reports.couldnt_save_the_report_again]
 text = "Couldn't save the report. Try again."
@@ -292,7 +292,7 @@ context = "User feedback and command results for reporting a sensitive text fals
 
 [resident.false_alarm_reports.the_editors_report_is_not]
 text = "The editor's report is not in the expected form"
-context = "User feedback and command results for reporting a sensitive text false alarm."
+context = "Message text from src/app/FalseAlarmReports.cpp."
 
 [resident.file_manager_integration.cannot_move_a_changed_file]
 text = "Cannot move a changed file manager entry aside"

@@ -372,7 +372,7 @@ context = "Tooltip in the image editor."
 
 [editor.editor_window.add_words_patterns_in_settings]
 text = "Add words or patterns in Settings → Text & redaction → My redaction list"
-context = "Tooltip in image editing commands."
+context = "Tooltip for using the redaction list from Settings in Quick redact."
 
 [editor.editor_window.all_of_these]
 text = "All of these"
@@ -412,7 +412,7 @@ context = "Short label in the image editor."
 
 [editor.editor_window.aztec_code]
 text = "Aztec code"
-context = "Short label in image editor view controls."
+context = "Format of a code recognized in the image editor."
 
 [editor.editor_window.black]
 text = "Black"
@@ -623,7 +623,7 @@ context = "Property of the selected mark in the image editor."
 
 [editor.editor_window.discard_edits]
 text = "Discard edits"
-context = "Short label in image editor view controls."
+context = "Short label in the discard edits dialog in the image editor."
 
 [editor.editor_window.discard_edits_close]
 text = "Discard edits and close"
@@ -639,7 +639,7 @@ context = "User text from src/ui/EditorWindow.cpp."
 
 [editor.editor_window.discard_edits_topic]
 text = "Discard edits"
-context = "Short label in image editor view controls. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in the discard edits dialog in the image editor. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [editor.editor_window.discard_has_no_other_parameters]
 text = "discard has no other parameters"
@@ -895,7 +895,7 @@ context = "Choice in the image editor."
 
 [editor.editor_window.micro_qr_code]
 text = "Micro QR code"
-context = "Short label in image editor view controls."
+context = "Format of a code recognized in the image editor."
 
 [editor.editor_window.move]
 text = "Move"
@@ -1108,7 +1108,7 @@ context = "Text shown to users in the image editor."
 
 [editor.editor_window.qr_code]
 text = "QR code"
-context = "Short label in image editor view controls."
+context = "Format of a code recognized in the image editor."
 
 [editor.editor_window.quick_redact]
 text = "Quick redact"
@@ -1499,7 +1499,7 @@ context = "Short label in the image editor."
 
 [editor.editor_window.use_words_patterns_from_settings]
 text = "Use words and patterns from Settings → Text & redaction → My redaction list"
-context = "Instructions in image editing commands."
+context = "Tooltip for using the redaction list from Settings in Quick redact."
 
 [editor.editor_window.white]
 text = "White"

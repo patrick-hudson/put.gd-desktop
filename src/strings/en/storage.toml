@@ -2217,7 +2217,7 @@ context = "Upload feedback for users and agents from Uguu server replies and fil
 [storage.uguu_worker_main.upload_interrupted]
 text = "The connection ended before the upload finished sending (%{reason}), so nothing was stored. Select Retry upload when your Uguu server at %{server} is reachable."
 params = {reason = "string", server = "string"}
-context = "Upload feedback for users and agents from Uguu server replies and file transfers. reason is the explanation of the failure. server is the server address."
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
 
 [storage.uguu_worker_main.upload_unreachable]
 text = "Couldn't reach your Uguu server at %{server} (%{reason}), so the upload didn't start. Check the server address and your network."
@@ -2393,7 +2393,7 @@ context = "Upload feedback for users and agents from Catbox and Litterbox server
 [storage.catbox_worker_main.upload_interrupted]
 text = "The connection ended before the upload finished sending (%{reason}), so nothing was stored. Select Retry upload when %{service} is reachable."
 params = {reason = "string", service = "string"}
-context = "Upload feedback for users and agents from Catbox and Litterbox server replies and file transfers. reason is the explanation of the failure. service is the service name."
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
 
 [storage.catbox_worker_main.upload_unreachable]
 text = "Couldn't reach %{service} (%{reason}), so the upload didn't start. Check your network."
@@ -2534,7 +2534,7 @@ context = "Upload feedback for users and agents from Backblaze B2 server replies
 
 [storage.b2_worker_main.a_large_file_upload_part]
 text = "A large-file upload part failed without a server reply. Select Retry upload to try again."
-context = "Upload feedback for users and agents from Backblaze B2 server replies and file transfers."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
 
 [storage.b2_worker_main.another_file_with_name_appeared]
 text = "Another file with this name appeared in Backblaze B2 during the upload, and put.gd couldn't remove its own copy. Check the bucket before retrying."
@@ -2546,7 +2546,7 @@ context = "Message text from src/storage/b2/B2WorkerMain.cpp."
 
 [storage.b2_worker_main.backblaze_b2_accepted_the_upload]
 text = "Backblaze B2 accepted the upload without returning a file ID, so the file may already be stored. Select Retry upload to check before sending again."
-context = "Upload feedback for users and agents from Backblaze B2 server replies and file transfers."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
 
 [storage.b2_worker_main.backblaze_b2_answered_without_naming]
 text = "Backblaze B2 answered without naming the file."
@@ -2598,7 +2598,7 @@ context = "User feedback and command results for Backblaze B2 server replies and
 
 [storage.b2_worker_main.couldnt_start_uploading_parts_large]
 text = "Couldn't start uploading parts for this large file. Select Retry upload to try again."
-context = "Upload feedback for users and agents from Backblaze B2 server replies and file transfers."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
 
 [storage.b2_worker_main.file_name_has_more_than]
 text = "This file name has more than 100 versions in Backblaze B2. Use a different Folder in bucket or file name."
@@ -2686,7 +2686,7 @@ context = "User feedback and command results for Google Cloud Storage server rep
 
 [storage.gcs_worker_main.google_cloud_storage_accepted_the]
 text = "Google Cloud Storage accepted the upload without returning a complete object identity. Select Retry upload to check before sending again."
-context = "Upload feedback for users and agents from Google Cloud Storage server replies and file transfers."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
 
 [storage.gcs_worker_main.google_cloud_storage_accepted_the_2]
 text = "Google Cloud Storage accepted the upload without returning a generation. Select Retry upload to check before sending again."
@@ -3166,7 +3166,7 @@ context = "Upload feedback for users and agents from Custom uploader server repl
 [storage.http_worker_main.upload_interrupted]
 text = "The connection ended before the upload finished sending (%{reason}), so nothing was stored. Select Retry upload when the server is reachable."
 params = {reason = "string"}
-context = "Upload feedback for users and agents from Custom uploader server replies and file transfers. reason is the explanation of the failure."
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
 
 [storage.http_worker_main.upload_unreachable]
 text = "Couldn't reach the server (%{reason}), so the upload didn't start. Check Request URL and your network."
@@ -3762,7 +3762,7 @@ context = "User feedback and command results for WebDAV and Nextcloud server rep
 
 [storage.dav_worker_main.the_nextcloud_folder_disappeared_during]
 text = "The Nextcloud folder disappeared during the upload. Select Retry upload to recreate it and try again."
-context = "Folder access feedback for users and agents from WebDAV and Nextcloud server replies and file transfers."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
 
 [storage.dav_worker_main.the_recorded_share_no_longer]
 text = "The recorded share no longer matches this file or its saved link. put.gd won't use or revoke it."
@@ -5907,7 +5907,7 @@ context = "User feedback and command results for S3 upload helper."
 
 [storage.s3_process_driver.the_s3_helper_exited_unexpectedly]
 text = "The S3 helper exited unexpectedly, so the file may already be in S3. Select Retry upload to check before sending again."
-context = "Upload feedback for users and agents from S3 upload helper."
+context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
 
 [storage.s3_process_driver.the_s3_helper_exited_unexpectedly_2]
 text = "The S3 helper exited unexpectedly, so the file may already be deleted. Check the bucket before you retry the deletion."
@@ -5979,7 +5979,7 @@ context = "Upload feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.unsupported_upload_abort]
 text = "The storage service does not implement removing an incomplete multipart upload (AbortMultipartUpload), which put.gd needs here. Check that the endpoint supports it."
-context = "Deletion feedback for users and agents from S3 file transfers."
+context = "S3 cleanup failure when aborting an incomplete multipart upload."
 
 [storage.s3_driver.unsupported_delete_versioning]
 text = "The storage service does not implement the bucket versioning check (GetBucketVersioning) that safe cleanup needs, which put.gd needs here. Check that the endpoint supports it."
@@ -6024,16 +6024,16 @@ context = "Deletion feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.multipart_unresolved]
 text = "Couldn't clean up the unfinished multipart upload, so this item stays unresolved. Select Retry upload to try again, or grant s3:AbortMultipartUpload."
-context = "Upload feedback for users and agents from S3 file transfers."
+context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.never_received]
 text = "S3 never received the whole file, so nothing was stored. Select Retry upload to try again."
-context = "Upload feedback for users and agents from S3 file transfers."
+context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.upload_unconfirmed]
 text = "S3 didn't confirm the upload, and an attempt that sent the whole file may still be stored. Nothing was at that key when put.gd checked. Select Retry upload to check again before sending. Last attempt: %{reason}"
 params = {reason = "string"}
-context = "Upload feedback for users and agents from S3 file transfers. reason is the explanation of the failure."
+context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.version_unchecked]
 text = "Couldn't check whether that version is still stored: %{reason}"
@@ -6076,7 +6076,7 @@ context = "Deletion feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.a_multipart_upload_part_failed]
 text = "A multipart upload part failed without a server reply. Select Retry upload to try again."
-context = "Upload feedback for users and agents from S3 file transfers."
+context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.an_earlier_deletion_hid_the]
 text = "An earlier deletion hid the object behind a delete marker, so the file's bytes are still stored as an older version in this versioned bucket. Delete that version in the bucket, then select Retry deletion."
@@ -6116,7 +6116,7 @@ context = "Deletion feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.couldnt_clean_up_an_unfinished]
 text = "Couldn't clean up an unfinished multipart upload for this file, so no new upload started. Select Retry upload, or grant s3:AbortMultipartUpload."
-context = "Upload feedback for users and agents from S3 file transfers."
+context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.couldnt_connect_to_the_s3]
 text = "Couldn't connect to the S3 Endpoint. Check Endpoint, your network, proxy, and firewall."
@@ -6132,7 +6132,7 @@ context = "User feedback and command results for S3 file transfers."
 
 [storage.s3_driver.couldnt_start_uploading_parts_file]
 text = "Couldn't start uploading parts for this file. Select Retry upload to try again."
-context = "Upload feedback for users and agents from S3 file transfers."
+context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.deletion_no_longer_matches_its]
 text = "This deletion no longer matches its original file record. Start a new deletion from History."
@@ -6188,7 +6188,7 @@ context = "Deletion feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.s3_denied_removing_an_incomplete]
 text = "S3 denied removing an incomplete multipart upload, so its uploaded parts keep using storage. Check s3:AbortMultipartUpload in IAM and the bucket policy, or add a bucket lifecycle rule that aborts incomplete multipart uploads."
-context = "Deletion feedback for users and agents from S3 file transfers."
+context = "S3 cleanup failure when aborting an incomplete multipart upload."
 
 [storage.s3_driver.s3_denied_the_bucket_versioning]
 text = "S3 denied the bucket versioning check required for safe cleanup. Check s3:GetBucketVersioning in IAM and the bucket policy."
@@ -6228,7 +6228,7 @@ context = "Deletion feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.s3_no_longer_has_multipart]
 text = "S3 no longer has this multipart upload (it was completed, aborted, or expired by a lifecycle rule). Select Retry upload to send the file again."
-context = "Upload feedback for users and agents from S3 file transfers."
+context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.s3_rejected_region_endpoint_check]
 text = "S3 rejected Region or Endpoint. Check that both match the bucket's location."
@@ -6253,7 +6253,7 @@ context = "Deletion feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.s3_started_a_multipart_upload]
 text = "S3 started a multipart upload without returning an upload ID. Select Retry upload to try again."
-context = "Upload feedback for users and agents from S3 file transfers."
+context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.s3_started_the_test_multipart]
 text = "S3 started the test multipart upload without returning an upload ID, so an unfinished upload may remain. Check the bucket for incomplete multipart uploads."
@@ -6301,7 +6301,7 @@ context = "User feedback and command results for S3 file transfers."
 
 [storage.s3_driver.the_storage_service_received_different]
 text = "The storage service received different bytes than put.gd sent. Select Retry upload. If it keeps happening, check proxies or network equipment that alter request bodies."
-context = "Upload feedback for users and agents from S3 file transfers."
+context = "Message text from src/storage/s3/S3Driver.cpp."
 
 [storage.s3_driver.the_temporary_session_token_is]
 text = "The temporary Session token is expired or invalid. Renew your credentials, enter Access key ID, Secret access key, and Session token together, then select Save to keychain or Use for this session."
@@ -6528,4 +6528,4 @@ context = "Folder access feedback for users and agents from Proton Drive destina
 
 [storage.proton_provider.use_a_secret_store_reference]
 text = "Use a secret-store reference for the share password"
-context = "User feedback and command results for Proton Drive destination actions."
+context = "Message text from src/storage/proton/ProtonProvider.cpp."

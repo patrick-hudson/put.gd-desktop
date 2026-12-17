@@ -878,7 +878,7 @@ context = "Text shown to users in the selected item in History."
 
 [history.window.a_qr_code_needs_the]
 text = "A QR code needs the item and its link"
-context = "Command feedback for users and agents in History item details."
+context = "Command feedback for users and agents in QR codes in History."
 
 [history.window.active_filters]
 text = "Active filters"
@@ -1105,7 +1105,7 @@ context = "Button label in the History toolbar, filters and item list."
 
 [history.window.copy_links_as_markdown]
 text = "Copy links as Markdown"
-context = "Menu item in History item details."
+context = "Menu item in the History item menu."
 
 [history.window.copy_path]
 text = "Copy path"
@@ -1125,11 +1125,11 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.copy_text_needs_the_local]
 text = "Copy text needs the local copy. Turn on Keep a local copy in Settings → Save & share for future captures."
-context = "Text shown to users in upload activity in History."
+context = "Text shown to users in Copy text in History."
 
 [history.window.copy_text_only_works_on]
 text = "Copy text only works on PNG and JPEG images"
-context = "Text shown to users in upload activity in History."
+context = "Text shown to users in Copy text in History."
 
 [history.window.copy_the_local_original_image]
 text = "Copy the local original image"
@@ -1137,7 +1137,7 @@ context = "Tooltip in the selected item in History."
 
 [history.window.couldnt_copy_the_text]
 text = "Couldn't copy the text"
-context = "Status or error for users in History item details."
+context = "Status or error for users in Copy text in History."
 
 [history.window.couldnt_finish_saving_the_original]
 text = "Couldn't finish saving the original file."
@@ -1149,7 +1149,7 @@ context = "Status or error for users in the History toolbar, filters and item li
 
 [history.window.couldnt_open_the_browser_copy]
 text = "Couldn't open the browser. Copy the link instead."
-context = "Status or error for users in upload activity in History."
+context = "Status or error for users in History item actions."
 
 [history.window.couldnt_open_the_original_selected]
 text = "Couldn't open the original or selected destination file."
@@ -1266,7 +1266,7 @@ context = "Tooltip in History."
 
 [history.window.editing_needs_a_saved_local]
 text = "Editing needs a saved local PNG or JPEG copy."
-context = "Input validation or command response in History item details."
+context = "Input validation or command response in editing a file from History."
 
 [history.window.encrypted_put_gd_album]
 text = "Encrypted put.gd album"
@@ -1414,7 +1414,7 @@ context = "Text shown to users in saving a copy from History."
 
 [history.window.item_details_copied]
 text = "Item details copied."
-context = "Text shown to users in History item details."
+context = "Text shown to users in the History item menu."
 
 [history.window.item_index_changed]
 text = "Item %{index} changed"
@@ -1440,7 +1440,7 @@ context = "Short label in History item details."
 
 [history.window.link_copied_as_markdown]
 text = "Link copied as Markdown."
-context = "Text shown to users in upload activity in History."
+context = "Text shown to users in History item actions."
 
 [history.window.link_revoked]
 text = "Link revoked"
@@ -1484,7 +1484,7 @@ context = "Text shown to users in History item details."
 
 [history.window.local_save_retry_requested]
 text = "Local save retry requested"
-context = "Short label in upload activity in History."
+context = "Short label in History item actions."
 
 [history.window.locked_to_failed_failed_uploads]
 text = "Locked to Failed while Failed uploads is selected"
@@ -1568,7 +1568,7 @@ context = "Status or error for users in the selection bar in History."
 
 [history.window.no_text_found]
 text = "No text found"
-context = "Status or error for users in History item details."
+context = "Status or error for users in Copy text in History."
 
 [history.window.no_upload_requested]
 text = "No upload requested"
@@ -1689,7 +1689,7 @@ context = "Button label in the History toolbar, filters and item list."
 
 [history.window.reading_text]
 text = "Reading text…"
-context = "Action or status in upload activity in History."
+context = "Action or status in Copy text in History."
 
 [history.window.not_recorded]
 text = "Not recorded"
@@ -1903,7 +1903,7 @@ context = "Short label in History item details."
 [history.window.delete_count_from_destination]
 text = "Delete %{size} from destination…"
 params = {size = "int"}
-context = "Action or status in History item details."
+context = "Action or status in the History item menu."
 
 [history.window.size_more_active]
 text = "%{size} more active"
@@ -1913,7 +1913,7 @@ context = "Button label in upload activity in History."
 [history.window.size_selected]
 text = "%{size} selected"
 params = {size = "int"}
-context = "Short label in History item details."
+context = "Short label in the History item menu."
 
 [history.window.skipped]
 text = "Skipped"
@@ -1929,7 +1929,7 @@ context = "Short label in History item details."
 
 [history.window.stored_link_copied]
 text = "Stored link copied."
-context = "Text shown to users in upload activity in History."
+context = "Text shown to users in History item actions."
 
 [history.window.stored_share_link]
 text = "Stored share link"
@@ -1949,19 +1949,19 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.text_not_copied_clipboard_changed]
 text = "Text not copied because your clipboard changed"
-context = "Text shown to users in History item details."
+context = "Text shown to users in Copy text in History."
 
 [history.window.text_recognition_failed]
 text = "Text recognition failed"
-context = "Text shown to users in History item details."
+context = "Text shown to users in Copy text in History."
 
 [history.window.text_recognition_is_still_running]
 text = "Text recognition is still running"
-context = "Text shown to users in upload activity in History."
+context = "Text shown to users in Copy text in History."
 
 [history.window.text_recognition_was_cancelled]
 text = "Text recognition was cancelled."
-context = "Text shown to users in upload activity in History."
+context = "Text shown to users in Copy text in History."
 
 [history.window.that_file_not_on_page]
 text = "That file is not on the History page shown; search or page to it first."
@@ -1969,11 +1969,11 @@ context = "Command feedback for users and agents in saving a copy from History."
 
 [history.window.that_upload_had_already_finished]
 text = "That upload had already finished."
-context = "Text shown to users in upload activity in History."
+context = "Text shown to users in History item actions."
 
 [history.window.the_link_was_not_copied]
 text = "The link was not copied."
-context = "Text shown to users in upload activity in History."
+context = "Text shown to users in History item actions."
 
 [history.window.the_stored_preview_couldnt_be]
 text = "The stored preview couldn't be read."
@@ -2026,7 +2026,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.upload_retry_requested]
 text = "Upload retry requested"
-context = "Short label in upload activity in History."
+context = "Short label in History item actions."
 
 [history.window.upload_state]
 text = "Upload state"
@@ -3359,11 +3359,11 @@ context = "Command feedback for users and agents in History commands. key is the
 
 [history.window.add_to_unfinished_album]
 text = "Add to unfinished album"
-context = "Short label in forgetting an encrypted link key in History."
+context = "Short label in album sharing from History."
 
 [history.window.adds_to_your_unfinished_album]
 text = "Adds to your unfinished album. Discard it in its window to start a new album."
-context = "Text shown to users in forgetting an encrypted link key in History."
+context = "Text shown to users in album sharing from History."
 
 [history.window.album_cant_be_edited]
 text = "This album can't be edited."
@@ -3407,7 +3407,7 @@ context = "Text shown to users in deletion in History."
 
 [history.window.entry_has_no_file]
 text = "This entry has no file."
-context = "Text shown to users in adding History items to an album."
+context = "Text shown to users in album sharing from History."
 
 [history.window.filters]
 text = "Filters"
@@ -3448,7 +3448,7 @@ context = "Command feedback for users and agents in History commands."
 
 [history.window.none_of_the_selected_items]
 text = "None of the selected items can go in an album."
-context = "Text shown to users in forgetting an encrypted link key in History."
+context = "Text shown to users in album sharing from History."
 
 [history.window.none_of_those_items_is]
 text = "None of those items is on the History page shown; search or page to them first."
@@ -3456,7 +3456,7 @@ context = "Command feedback for users and agents in History commands."
 
 [history.window.nothing_to_add]
 text = "Nothing to add."
-context = "Status or error for users in adding History items to an album."
+context = "Status or error for users in album sharing from History."
 
 [history.window.open_a_deletion_confirmation_before]
 text = "Open a deletion confirmation before copying its technical details."
@@ -3472,7 +3472,7 @@ context = "Command feedback for users and agents in History commands."
 
 [history.window.put_the_selected_items_in]
 text = "Put the selected items in one album with one link"
-context = "Text shown to users in forgetting an encrypted link key in History."
+context = "Text shown to users in album sharing from History."
 
 [history.window.remove_from_history_only_topic]
 text = "Remove from History only"
@@ -3484,7 +3484,7 @@ context = "Text shown to users in deletion in History."
 
 [history.window.removed_from_history_the_files]
 text = "Removed from History. The files stay where they were uploaded."
-context = "Text shown to users in deletion in History."
+context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.revoke_share_link_topic]
 text = "Revoke share link"
@@ -3537,7 +3537,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.select_items_that_can_go]
 text = "Select items that can go in an album first."
-context = "Status or error for users in adding History items to an album."
+context = "Status or error for users in album sharing from History."
 
 [history.window.select_one_more_rows_with]
 text = "Select one or more rows with stored links first."
@@ -3562,11 +3562,11 @@ context = "User text from src/ui/HistoryWindow.cpp."
 [history.window.show_all_total_items]
 text = "Show all %{total} items"
 params = {total = "int"}
-context = "Short label in adding History items to an album."
+context = "Short label in album details in History."
 
 [history.window.start_an_album_with_item]
 text = "Start an album with this item"
-context = "Text shown to users in forgetting an encrypted link key in History."
+context = "Text shown to users in album sharing from History."
 
 [history.window.that_album_not_on_page]
 text = "That album is not on the History page shown; search or page to it first."
@@ -3602,7 +3602,7 @@ context = "Command feedback for users and agents in History commands."
 
 [history.window.wait_the_items_to_be]
 text = "Wait for the items to be added to the album."
-context = "Text shown to users in adding History items to an album."
+context = "Text shown to users in album sharing from History."
 
 [history.window.revoke_confirm]
 text = "Revoke the share link for “%{name}” in %{destination}?\nThe link stops working. The file itself stays in %{destination}, and existing member access isn't changed."

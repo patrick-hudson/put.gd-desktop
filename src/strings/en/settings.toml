@@ -1930,7 +1930,7 @@ context = "Credential or sign-in control in Destinations."
 
 [settings.settings_window.account_id_jurisdiction_bucket_save]
 text = "Account ID, Jurisdiction and Bucket save together once all three are valid."
-context = "Text shown to users in Destinations."
+context = "Text shown to users in bucket and region settings in Destinations."
 
 [settings.settings_window.action_is_inspect_set_clear]
 text = "action is inspect, set, clear, restore or check."
@@ -2058,7 +2058,7 @@ context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.not_available_yet]
 text = "Not available yet."
-context = "Text shown to users in logging and diagnostics settings."
+context = "Text shown to users in logging in Advanced settings."
 
 [settings.settings_window.backblaze_b2_native_api]
 text = "Backblaze B2 · Native API"
@@ -2086,7 +2086,7 @@ context = "Short label in Text & redaction settings."
 
 [settings.settings_window.browse]
 text = "Browse…"
-context = "Button label in file naming settings."
+context = "Button label in the Local copies section of Save & share."
 
 [settings.settings_window.bucket_2]
 text = "Bucket"
@@ -2134,7 +2134,7 @@ context = "Text shown to users in Destinations."
 
 [settings.settings_window.budgie_wayland]
 text = "Budgie · Wayland"
-context = "Short label in the sensitive text check in Settings."
+context = "Short label in Desktop support diagnostics in Settings."
 
 [settings.settings_window.build_doesnt_check_updates]
 text = "This build doesn't check for updates."
@@ -2246,11 +2246,11 @@ context = "Button label in capture style settings."
 
 [settings.settings_window.choose_the_ssh_key_file]
 text = "Choose the SSH key file is already open."
-context = "Command feedback for users and agents in the diagnostics package and folder chooser."
+context = "Title of the SSH key file chooser for SFTP in Destinations."
 
 [settings.settings_window.cinnamon_x11]
 text = "Cinnamon · X11"
-context = "Short label in the sensitive text check in Settings."
+context = "Short label in Desktop support diagnostics in Settings."
 
 [settings.settings_window.clear_logs]
 text = "Clear logs…"
@@ -2434,7 +2434,7 @@ context = "Short label in Destinations."
 
 [settings.settings_window.credentials_stored]
 text = "Credentials stored."
-context = "Text shown to users in testing a destination."
+context = "Text shown to users in destination setup in Destinations."
 
 [settings.settings_window.credentials_tokens_links_file_contents]
 text = "Credentials, tokens, signed links, file contents, screenshots, and clipboard text are never included."
@@ -2442,7 +2442,7 @@ context = "Text shown to users in the diagnostics package dialog."
 
 [settings.settings_window.credentials_typed_but_not_stored]
 text = "Credentials typed but not stored"
-context = "Text shown to users in Settings."
+context = "Text shown to users in Settings and Destinations."
 
 [settings.settings_window.current_key]
 text = "Current key"
@@ -2514,7 +2514,7 @@ context = "Text shown to users in screen recording settings."
 
 [settings.settings_window.desktop_portal]
 text = "Desktop portal"
-context = "Short label in the sensitive text check in Settings."
+context = "Short label in Desktop support diagnostics in Settings."
 
 [settings.settings_window.desktop_reports_no_pointer_clicks]
 text = "this desktop reports no pointer clicks"
@@ -2558,7 +2558,7 @@ context = "Accessible name for a control in Destinations."
 
 [settings.settings_window.destinations_order]
 text = "Destinations → order"
-context = "Short label in Settings."
+context = "Short label in Settings and Destinations."
 
 [settings.settings_window.diagnostics_package]
 text = "Diagnostics package"
@@ -2667,7 +2667,7 @@ context = "Setting description and default in Settings."
 
 [settings.settings_window.each_capture]
 text = "Each capture"
-context = "Short label in local copy settings."
+context = "Short label in the Local copies section of Save & share."
 
 [settings.settings_window.edited_capture]
 text = "Edited capture"
@@ -2687,11 +2687,11 @@ context = "Command feedback for users and agents in Encrypted links in Destinati
 
 [settings.settings_window.encrypted_links_passphrase_saved]
 text = "Encrypted links passphrase saved."
-context = "Text shown to users in testing a destination."
+context = "Text shown to users in destination setup in Destinations."
 
 [settings.settings_window.encrypted_links_passphrase_unlocked]
 text = "Encrypted links passphrase unlocked."
-context = "Text shown to users in testing a destination."
+context = "Status after unlocking the passphrase in Encrypted links in Destinations."
 
 [settings.settings_window.encrypted_links_wasnt_changed_settings]
 text = "Encrypted links wasn't changed: Settings hasn't read a change made elsewhere yet. Try again."
@@ -2707,7 +2707,7 @@ context = "Command feedback for users and agents in Encrypted links in Destinati
 
 [settings.settings_window.encrypted_links_work_here]
 text = "Encrypted links work here."
-context = "Text shown to users in testing a destination."
+context = "Text shown to users in destination setup in Destinations."
 
 [settings.settings_window.encrypts_uploads_on_computer_only]
 text = "Encrypts uploads on this computer. Only someone with the full link, and the passphrase when one is set, can open them."
@@ -2731,7 +2731,7 @@ context = "Text shown to users in Destinations."
 
 [settings.settings_window.error_log]
 text = "Error log"
-context = "Short label in capture output settings."
+context = "Page name in Settings navigation."
 
 [settings.settings_window.eu]
 text = "EU"
@@ -2759,7 +2759,7 @@ context = "Label in Destinations."
 
 [settings.settings_window.expiry_is_1h_12h_24h]
 text = "Expiry is 1h, 12h, 24h or 72h."
-context = "Command feedback for users and agents in Catbox in Destinations."
+context = "Command feedback for users and agents in Catbox and Litterbox in Destinations."
 
 [settings.settings_window.fedramp]
 text = "FedRAMP"
@@ -2767,7 +2767,7 @@ context = "Choice in Destinations."
 
 [settings.settings_window.field_is_root_images_videos]
 text = "field is root, images, videos, text or other."
-context = "Command feedback for users and agents in the diagnostics package and folder chooser."
+context = "Command feedback for users and agents in file chooser commands in Settings and Destinations."
 
 [settings.settings_window.field_is_server_allowinsecurehttp]
 text = "field is server or allowInsecureHttp."
@@ -2803,7 +2803,7 @@ context = "Short label in Advanced settings."
 
 [settings.settings_window.folder_created]
 text = "Folder created."
-context = "Text shown to users in testing a destination."
+context = "Text shown to users in destination setup in Destinations."
 
 [settings.settings_window.folder_in_bucket]
 text = "Folder in bucket"
@@ -2851,7 +2851,7 @@ context = "Text shown to users in Settings."
 
 [settings.settings_window.gnome_wayland]
 text = "GNOME · Wayland"
-context = "Short label in the sensitive text check in Settings."
+context = "Short label in Desktop support diagnostics in Settings."
 
 [settings.settings_window.google_cloud_storage_through_its]
 text = "Google Cloud Storage through its JSON API."
@@ -2887,7 +2887,7 @@ context = "Short label in Settings and Destinations."
 
 [settings.settings_window.hotkeys_page_isnt_available]
 text = "Hotkeys page isn't available."
-context = "Command feedback for users and agents in Settings."
+context = "Command feedback for users and agents in Hotkeys in Settings."
 
 [settings.settings_window.how_put_gd_writes_the]
 text = "How put.gd writes the links it copies after an upload (default: Plain link). Markdown and HTML use image markup only for images a browser shows directly. Other files get a named link, and encrypted links are named Encrypted file."
@@ -2943,11 +2943,11 @@ context = "Bucket configuration in Destinations."
 
 [settings.settings_window.import_google_oauth_client_json]
 text = "Import Google OAuth Client JSON is already open."
-context = "Command feedback for users and agents in the diagnostics package and folder chooser."
+context = "Google Drive OAuth file chooser in Destinations."
 
 [settings.settings_window.import_service_account_json_is]
 text = "Import Service Account JSON is already open."
-context = "Command feedback for users and agents in the diagnostics package and folder chooser."
+context = "Service account key file chooser for Google Cloud Storage in Destinations."
 
 [settings.settings_window.in_a_terminal]
 text = "Or in a terminal"
@@ -3015,7 +3015,7 @@ context = "Connection settings in Destinations."
 
 [settings.settings_window.kde_plasma_wayland]
 text = "KDE Plasma · Wayland"
-context = "Short label in the sensitive text check in Settings."
+context = "Short label in Desktop support diagnostics in Settings."
 
 [settings.settings_window.keep]
 text = "Keep private"
@@ -3123,7 +3123,7 @@ context = "Credential or sign-in control in Destinations."
 
 [settings.settings_window.link_password_stored]
 text = "Link password stored."
-context = "Text shown to users in testing a destination."
+context = "Text shown to users in destination setup in Destinations."
 
 [settings.settings_window.links]
 text = "Links"
@@ -3191,7 +3191,7 @@ context = "Text shown to users in Settings and Destinations."
 
 [settings.settings_window.log_status_isnt_available_yet]
 text = "Log status isn't available yet."
-context = "Text shown to users in Updates in Settings."
+context = "Text shown to users in logging in Advanced settings."
 
 [settings.settings_window.login_name]
 text = "Login name"
@@ -3448,11 +3448,11 @@ context = "Short label in Settings and Destinations."
 
 [settings.settings_window.onnx_runtime_must_be_installed]
 text = "ONNX Runtime must be installed before downloading the PaddleOCR model."
-context = "Input validation or command response in Text & redaction settings."
+context = "Tooltip on the PaddleOCR model action in Text & redaction settings."
 
 [settings.settings_window.open_create_diagnostics_package_first]
 text = "Open Create diagnostics package first (ui.diagnostics openPackage)."
-context = "Command feedback for users and agents in the diagnostics package and folder chooser."
+context = "Command feedback for users and agents in file chooser commands in Settings and Destinations."
 
 [settings.settings_window.open_in_editor]
 text = "Open in editor"
@@ -3493,7 +3493,7 @@ context = "Short label in Updates in Settings."
 
 [settings.settings_window.other_files]
 text = "Other files"
-context = "Short label in file naming settings."
+context = "Short label in the Local copies section of Save & share."
 
 [settings.settings_window.other_s3_compatible]
 text = "Other S3-compatible"
@@ -3611,11 +3611,11 @@ context = "Text shown to users in Destinations."
 
 [settings.settings_window.provider_is_catbox_litterbox]
 text = "provider is catbox or litterbox."
-context = "Command feedback for users and agents in Google Cloud Storage in Destinations."
+context = "Command feedback for users and agents in Catbox and Litterbox in Destinations."
 
 [settings.settings_window.put_gd_doesnt_know_servers]
 text = "put.gd doesn't know this server's host key yet. Compare it above before you trust it."
-context = "Text shown to users in testing a destination."
+context = "Text shown to users in destination setup in Destinations."
 
 [settings.settings_window.put_gds_current_state]
 text = "put.gd's current state"
@@ -3660,11 +3660,11 @@ context = "Label in Save & share in Settings."
 
 [settings.settings_window.recordings]
 text = "Recordings"
-context = "Short label in file naming settings."
+context = "Short label in the Local copies section of Save & share."
 
 [settings.settings_window.records_arrived_faster_than_they]
 text = "records arrived faster than they could be written"
-context = "Text shown to users in Updates in Settings."
+context = "Text shown to users in logging in Advanced settings."
 
 [settings.settings_window.redact_automatically]
 text = "Redact automatically"
@@ -3712,7 +3712,7 @@ context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.reload_settings_from_file]
 text = "Reload settings from file"
-context = "Accessible name for a control in Destinations."
+context = "Reload action in Settings and Destinations."
 
 [settings.settings_window.reload_settings_from_file_asking]
 text = "Reload settings from file, asking before discarding unsaved edits"
@@ -3720,7 +3720,7 @@ context = "Tooltip in Destinations."
 
 [settings.settings_window.reload_settings_from_file_topic]
 text = "Reload settings from file"
-context = "Short label in Settings. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in Settings and Destinations. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.settings_window.reload_settings_from_the_configuration]
 text = "Reload settings from the configuration file"
@@ -3868,7 +3868,7 @@ context = "Short label in capture output settings."
 
 [settings.settings_window.same_as_save_to]
 text = "Same as Save to"
-context = "Empty field hint in file naming settings."
+context = "Empty field hint in the Local copies section of Save & share."
 
 [settings.settings_window.save_diagnostics_packages_to_topic]
 text = "Save diagnostics packages to"
@@ -3880,7 +3880,7 @@ context = "Short label in the diagnostics package dialog."
 
 [settings.settings_window.save_share]
 text = "Save & share"
-context = "Short label in capture output settings."
+context = "Page name in Settings navigation."
 
 [settings.settings_window.save_the_package_first]
 text = "Save the package first."
@@ -3900,7 +3900,7 @@ context = "Short label in the diagnostics package dialog."
 
 [settings.settings_window.saved_credentials_unlocked]
 text = "Saved credentials unlocked."
-context = "Text shown to users in testing a destination."
+context = "Text shown to users in destination setup in Destinations."
 
 [settings.settings_window.saved_proton_folder]
 text = "Saved Proton folder"
@@ -4009,11 +4009,11 @@ context = "Tooltip in Text & redaction settings."
 
 [settings.settings_window.setdebuglogging_takes_enabled]
 text = "setDebugLogging takes enabled, true or false."
-context = "Command feedback for users and agents in the diagnostics package and folder chooser."
+context = "Command error for an agent changing debug logging in Settings."
 
 [settings.settings_window.settings_are_reloading_again_when]
 text = "Settings are reloading. Try again when they finish."
-context = "Text shown to users in Destinations."
+context = "Text shown to users in Settings and Destinations."
 
 [settings.settings_window.settings_categories]
 text = "Settings categories"
@@ -4021,11 +4021,11 @@ context = "Accessible name for a control in Settings."
 
 [settings.settings_window.settings_changed_elsewhere_select_retry]
 text = "Settings changed elsewhere. Select Retry saving to apply your edits to the current file, or Reload from file… to discard them."
-context = "Text shown to users in testing a destination."
+context = "Conflict notice when Settings or Destinations changed outside this window."
 
 [settings.settings_window.settings_closed_before_checking_hotkeys]
 text = "Settings closed before checking hotkeys finished."
-context = "Command feedback for users and agents in Settings."
+context = "Command feedback for users and agents in Hotkeys in Settings."
 
 [settings.settings_window.settings_closed_before_encrypted_links]
 text = "Settings closed before Encrypted links was saved."
@@ -4033,7 +4033,7 @@ context = "Command feedback for users and agents in Settings."
 
 [settings.settings_window.settings_closed_before_restoring_the]
 text = "Settings closed before restoring the hotkey finished."
-context = "Command feedback for users and agents in Settings."
+context = "Command feedback for users and agents in Hotkeys in Settings."
 
 [settings.settings_window.settings_closed_before_test_upload]
 text = "Settings closed before Test upload and link started."
@@ -4049,7 +4049,7 @@ context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.settings_reloaded_from_file]
 text = "Settings reloaded from file."
-context = "Text shown to users in Destinations."
+context = "Status after reloading Settings or Destinations from disk."
 
 [settings.settings_window.settings_status]
 text = "Settings status"
@@ -4281,7 +4281,7 @@ context = "Text shown to users in Destinations."
 
 [settings.settings_window.the_disk_is_full]
 text = "the disk is full"
-context = "Short label in Updates in Settings."
+context = "Short label in logging in Advanced settings."
 
 [settings.settings_window.the_package_is_being_saved]
 text = "The package is being saved."
@@ -4293,7 +4293,7 @@ context = "Text shown to users in the diagnostics package dialog."
 
 [settings.settings_window.the_servers_host_key_changed]
 text = "The server's host key changed. Compare the new key above before you trust it."
-context = "Text shown to users in testing a destination."
+context = "Text shown to users in destination setup in Destinations."
 
 [settings.settings_window.theme]
 text = "Theme"
@@ -4510,7 +4510,7 @@ context = "Short label in Capture settings."
 
 [settings.settings_window.waiting_confirmation]
 text = "Waiting for confirmation"
-context = "Short label in the sensitive text check in Settings."
+context = "Short label in Desktop support diagnostics in Settings."
 
 [settings.settings_window.warn_2]
 text = "Warn"
@@ -4522,7 +4522,7 @@ context = "Text shown to users in Text & redaction settings."
 
 [settings.settings_window.wayland_limited]
 text = "Wayland · Limited"
-context = "Short label in the sensitive text check in Settings."
+context = "Short label in Desktop support diagnostics in Settings."
 
 [settings.settings_window.what_the_check_sends]
 text = "What the check sends"
@@ -5692,7 +5692,7 @@ context = "Short label in capture style settings."
 
 [settings.settings_window.captures_clipboard_uploads_saved_on]
 text = "Captures and clipboard uploads saved on this computer, with or without uploading."
-context = "Text shown to users in local copy settings."
+context = "Text shown to users in the Local copies section of Save & share."
 
 [settings.settings_window.copy_text_quick_redact_the]
 text = "Copy text, Quick redact and the sensitive-text check use this engine and these languages."
@@ -5720,7 +5720,7 @@ context = "Short label in Advanced settings."
 
 [settings.settings_window.local_copies]
 text = "Local copies"
-context = "Short label in local copy settings."
+context = "Short label in the Local copies section of Save & share."
 
 [settings.settings_window.logs_diagnostics_packages_stay_on]
 text = "Logs and diagnostics packages stay on this computer."
