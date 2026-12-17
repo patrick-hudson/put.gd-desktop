@@ -1989,16 +1989,19 @@ text = "Output: unavailable"
 context = "The tray's Capture output row when the default asks for a private upload its destination can't make."
 
 [core.byte_size.kb]
+used_by = ["cpp", "gnome", "mcp"]
 text = "%{amount} KB"
 params = {amount = "string"}
 context = "A size in kilobytes (1024 bytes), as put.gd shows every size: amount is the number, already formatted."
 
 [core.byte_size.mb]
+used_by = ["cpp", "gnome", "mcp"]
 text = "%{amount} MB"
 params = {amount = "string"}
 context = "A size in megabytes (1024 KB): amount is the number, already formatted."
 
 [core.byte_size.gb]
+used_by = ["cpp", "gnome", "mcp"]
 text = "%{amount} GB"
 params = {amount = "string"}
 context = "A size in gigabytes (1024 MB): amount is the number, already formatted."
@@ -2019,6 +2022,7 @@ params = {amount = "string"}
 context = "A size in exabytes (1024 PB): amount is the number, already formatted."
 
 [core.byte_size.zero_kb]
+used_by = ["cpp", "gnome", "mcp"]
 text = "0 KB"
 context = "An empty file's size."
 
@@ -2027,6 +2031,7 @@ text = "0 MB"
 context = "No space at all, in a space requirement."
 
 [core.byte_size.under_tenth_kb]
+used_by = ["cpp", "gnome", "mcp"]
 text = "<0.1 KB"
 context = "A size above zero but under a tenth of a kilobyte."
 

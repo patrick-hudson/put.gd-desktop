@@ -2876,8 +2876,8 @@ context = "Recording error on Plasma. reason is a lower-case clause saying why."
 
 [record.scroll_bar.height_px]
 text = "%{height} px"
-params = {height = "string"}
-context = "The scroll capture bar's height so far. height is already formatted with English digit grouping."
+params = {height = "number"}
+context = "Height of the image captured so far, in pixels, on the scrolling capture toolbar."
 
 [record.scroll_bar.select_done_or_press_key]
 text = "Select Done, or press %{key}"

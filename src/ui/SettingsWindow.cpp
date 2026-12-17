@@ -656,7 +656,23 @@ QString operationLine(const QJsonObject& op){
  static const QHash<QString,QString> actions{{"region",putgd::strings::settings::settings_window::region_capture()},{"window",putgd::strings::settings::settings_window::window_capture()},{"monitor",putgd::strings::settings::settings_window::monitor_capture()},{"desktop",putgd::strings::settings::settings_window::desktop_capture()},{"clipboard",putgd::strings::settings::settings_window::clipboard_upload()},{"edit",putgd::strings::settings::settings_window::edited_capture()},{"record",putgd::strings::settings::settings_window::screen_recording()},{"file",putgd::strings::settings::settings_window::file_upload()}};
  const int items=op["items"].toInt();
  const auto action=actions.value(op["action"].toString(),op["action"].toString());
- return items>1?putgd::strings::settings::settings_window::operation_line_files(action,op["state"].toString(),localTime(op["created"].toString()),items):putgd::strings::settings::settings_window::operation_line(action,op["state"].toString(),localTime(op["created"].toString()));
+ namespace status = putgd::strings::settings::diagnostics_state;
+ static const QHash<QString,QString> states{
+  {"accepted",status::accepted()},
+  {"acquiring",status::acquiring()},
+  {"editing",status::editing()},
+  {"recording",status::recording()},
+  {"recognizing",status::recognizing()},
+  {"stored",status::stored()},
+  {"running",status::running()},
+  {"completed",status::completed()},
+  {"partial",status::partial()},
+  {"failed",status::failed()},
+  {"cancelled",status::cancelled()},
+  {"interrupted",status::interrupted()},
+ };
+ const auto state=states.value(op["state"].toString(),status::unknown());
+ return items>1?putgd::strings::settings::settings_window::operation_line_files(action,state,localTime(op["created"].toString()),items):putgd::strings::settings::settings_window::operation_line(action,state,localTime(op["created"].toString()));
 }
 // Create diagnostics package (#122): previews what diagnostics.bundle would save,
 // where, and with which redaction, then saves it locally. When a working upload

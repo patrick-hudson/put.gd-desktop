@@ -4,6 +4,30 @@
 import re
 
 STRINGS = {
+    "core.byte_size.gb": {
+        "params": {
+            "amount": "string"
+        },
+        "text": "%{amount} GB"
+    },
+    "core.byte_size.kb": {
+        "params": {
+            "amount": "string"
+        },
+        "text": "%{amount} KB"
+    },
+    "core.byte_size.mb": {
+        "params": {
+            "amount": "string"
+        },
+        "text": "%{amount} MB"
+    },
+    "core.byte_size.under_tenth_kb": {
+        "text": "<0.1 KB"
+    },
+    "core.byte_size.zero_kb": {
+        "text": "0 KB"
+    },
     "mcp.cli.invalid_response": {
         "text": "CLI output does not match the versioned response contract"
     },
@@ -30,22 +54,22 @@ _PLACEHOLDER = re.compile(r"%\{([a-z0-9_]+)\}")
 def size(value: int) -> str:
     """put.gd's 1024-based size label, as ByteSize::fileSummary writes it."""
     if value <= 0:
-        return "0 KB"
+        return text("core.byte_size.zero_kb")
     if value <= 102:
-        return "<0.1 KB"
+        return text("core.byte_size.under_tenth_kb")
     mib, gib = 1024 * 1024, 1024 * 1024 * 1024
     if value < mib:
         # Halves round up, as Qt's QString::number does.
         if value < 10 * 1024:
             tenths = (value * 10 + 512) // 1024
-            return f"{tenths // 10}.{tenths % 10} KB"
-        return f"{(value + 512) // 1024} KB"
+            return text("core.byte_size.kb", amount=f"{tenths // 10}.{tenths % 10}")
+        return text("core.byte_size.kb", amount=(value + 512) // 1024)
     unit = gib if value >= gib else mib
     whole, hundredths = value // unit, ((value % unit) * 100 + unit // 2) // unit
     if hundredths == 100:
         whole, hundredths = whole + 1, 0
     fraction = f".{hundredths:02d}".rstrip("0") if hundredths else ""
-    return f"{whole}{fraction} {'GB' if value >= gib else 'MB'}"
+    return text("core.byte_size.gb" if value >= gib else "core.byte_size.mb", amount=f"{whole}{fraction}")
 
 
 def text(ident: str, **params) -> str:

@@ -5819,15 +5819,67 @@ text = "Couldn't open the folder chooser: %{reason}."
 params = {reason = "string"}
 context = "Settings: a folder chooser that couldn't open. reason is the chooser's clause form (FileDialog::Result::clause, such as ui.file_dialog.window_closed_clause): lower case, no period."
 
+[settings.diagnostics_state.accepted]
+text = "Queued"
+context = "Status beside an action in the diagnostics package preview (accepted state)."
+
+[settings.diagnostics_state.acquiring]
+text = "Capturing"
+context = "Status beside an action in the diagnostics package preview (acquiring state)."
+
+[settings.diagnostics_state.editing]
+text = "Editing"
+context = "Status beside an action in the diagnostics package preview (editing state)."
+
+[settings.diagnostics_state.recording]
+text = "Recording"
+context = "Status beside an action in the diagnostics package preview (recording state)."
+
+[settings.diagnostics_state.recognizing]
+text = "Reading text"
+context = "Status beside an action in the diagnostics package preview (recognizing state)."
+
+[settings.diagnostics_state.stored]
+text = "Saved"
+context = "Status beside an action in the diagnostics package preview (stored state)."
+
+[settings.diagnostics_state.running]
+text = "In progress"
+context = "Status beside an action in the diagnostics package preview (running state)."
+
+[settings.diagnostics_state.completed]
+text = "Completed"
+context = "Status beside an action in the diagnostics package preview (completed state)."
+
+[settings.diagnostics_state.partial]
+text = "Finished with errors"
+context = "Status beside an action in the diagnostics package preview (partial state)."
+
+[settings.diagnostics_state.failed]
+text = "Failed"
+context = "Status beside an action in the diagnostics package preview (failed state)."
+
+[settings.diagnostics_state.cancelled]
+text = "Cancelled"
+context = "Status beside an action in the diagnostics package preview (cancelled state)."
+
+[settings.diagnostics_state.interrupted]
+text = "Interrupted"
+context = "Status beside an action in the diagnostics package preview (interrupted state)."
+
+[settings.diagnostics_state.unknown]
+text = "Status unknown"
+context = "Status beside an action in the diagnostics package preview (unknown state)."
+
 [settings.settings_window.operation_line]
 text = "%{action} · %{state} · %{time}"
-params = {action = "string", state = "code", time = "string"}
-context = "Diagnostics package dialog: one failed upload. state is the operation's state as recorded (failed, partial, interrupted)."
+params = {action = "string", state = "string", time = "string"}
+context = "Diagnostics package dialog: one action, its status label and local start time."
 
 [settings.settings_window.operation_line_files]
 text = "%{action} · %{state} · %{time} · %{count} files"
-params = {action = "string", state = "code", time = "string", count = "int"}
-context = "Diagnostics package dialog: one failed upload of several files (count is 2 or more). state is the operation's state as recorded."
+params = {action = "string", state = "string", time = "string", count = "int"}
+context = "Diagnostics package dialog: one action, its status label, local start time and file count (at least two)."
 
 [settings.settings_window.also_upload_to]
 text = "Also upload to %{destination} and copy a link"

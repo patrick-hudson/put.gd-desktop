@@ -11,7 +11,6 @@
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QLabel>
-#include <QLocale>
 #include <QPainter>
 #include <QPushButton>
 #include <QScreen>
@@ -84,7 +83,7 @@ ScrollBar::ScrollBar(QWidget* parent) : QWidget(parent, Qt::Tool | Qt::Frameless
     fitSize();
     refresh();
 }
-QString ScrollBar::heightText(int rows) { return putgd::strings::record::scroll_bar::height_px(QLocale(QLocale::English, QLocale::UnitedStates).toString(std::max(0, rows))); }
+QString ScrollBar::heightText(int rows) { return putgd::strings::record::scroll_bar::height_px(std::max(0, rows)); }
 QStringList ScrollBar::words(const QString& state, const QString& pausedBy, const QString& finishKey) {
     // finishKey: the keys that finish the capture, one per line (X11: Esc,
     // then the bound `scroll` hotkey where there is one).
