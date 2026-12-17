@@ -950,7 +950,9 @@ void testSidebarEdgeExclusionsReversalAndCap() {
     {
       const auto page = makeFlickPage(true);
       std::vector<uint32_t> frame(size_t(w) * h, kSide);
-      const TrackerRect flickExcl{150, 200, 140, 40};
+      // Covers sidebar + shared cell c = 22 (x = 150..183) without covering
+      // pageCell c = 23 (x = 184..191), isolating compose()'s shared-cell excl_ guard.
+      const TrackerRect flickExcl{150, 200, 34, 40};
       MemoryCanvas canvas(w);
       ScrollTracker tracker(canvas);
       const std::vector<int> positions = {0, 100, 200, 300, 400, 660, 920, 1020};
@@ -982,7 +984,9 @@ void testSidebarEdgeExclusionsReversalAndCap() {
     {
       const auto page = makeFlickPage(true);
       std::vector<uint32_t> frame(size_t(w) * h, kSide);
-      const TrackerRect flickExcl{150, 200, 140, 40};
+      // Covers sidebar + shared cell c = 22 (x = 150..183) without covering
+      // pageCell c = 23 (x = 184..191), isolating compose()'s shared-cell excl_ guard.
+      const TrackerRect flickExcl{150, 200, 34, 40};
       MemoryCanvas canvas(w);
       ScrollTracker tracker(canvas);
       const std::vector<int> positions = {0, 100, 200, 300, 400, 660, 920, 780, 640};

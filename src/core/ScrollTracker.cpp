@@ -5053,6 +5053,9 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
               break;
             }
         const int x0 = c * P, nPx = std::min(width_ - x0, P);
+        std::vector<std::pair<size_t, long long>> eligible;
+        eligible.reserve(pe.rows.size());
+        long long pLo = 0, pHi = 0;
         for (size_t slot = 0; slot < pe.rows.size(); ++slot) {
           const int y = pe.rows[slot];
           const long long p = pend.pos + y;
@@ -5064,11 +5067,22 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
           const uint64_t* page = fresh ? full.data() : &area[size_t(brow) * words];
           if (!(((page[cp >> 6] & ~blk[cp >> 6]) >> (cp & 63)) & 1ull)) continue;
           if (hasDyn_ && store_->isDyn(p, band)) continue;
-          EdgeStrip* strip = edgeStripFor(c, true);
-          const long long nlo = strip->count ? std::min(strip->origin, p) : p;
-          const long long nhi = strip->count ? std::max(strip->origin + strip->count, p + 1) : p + 1;
-          if (nhi - nlo > opts_.maxOutputRows + 2LL * height_) continue;
-          strip->ensure(p, p + 1, P);
+          if (eligible.empty()) {
+            pLo = p;
+            pHi = p + 1;
+          } else {
+            pLo = std::min(pLo, p);
+            pHi = std::max(pHi, p + 1);
+          }
+          eligible.emplace_back(slot, p);
+        }
+        if (eligible.empty()) continue;
+        EdgeStrip* strip = edgeStripFor(c, true);
+        const long long nlo = strip->count ? std::min(strip->origin, pLo) : pLo;
+        const long long nhi = strip->count ? std::max(strip->origin + strip->count, pHi) : pHi;
+        if (nhi - nlo > opts_.maxOutputRows + 2LL * height_) continue;
+        strip->ensure(pLo, pHi, P);
+        for (const auto& [slot, p] : eligible) {
           const size_t atRow = size_t(p - strip->origin);
           if (strip->lvl[atRow] >= 1) continue;
           std::memcpy(&strip->px[atRow * size_t(P) * 4], &pe.px[slot * size_t(P) * 4], size_t(nPx) * 4);
@@ -7429,7 +7443,7 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
           from = haveShared ? c * P : std::min(from, c * P);
           to = haveShared ? (c + 1) * P : std::max(to, (c + 1) * P);
           beside = next;
-        } else if (haveShared) {
+        } else if (haveShared || !s.allowSmear) {
           continue;
         }
       } else if (haveShared || !s.allowSmear) {
