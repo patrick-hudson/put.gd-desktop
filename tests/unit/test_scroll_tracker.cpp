@@ -1632,9 +1632,10 @@ void testWideStripedPages() {
   runSequence("#2705 wide Qt ruler genuine direction reversal", qtWide, 590,
               {0, 90, 180, 90, 180}, false);
 
-  // Over-one-viewport jumps on wide striped page must skip (NoMatch), never
-  // fabricate a phantom stripe placement or weak stripe-period alias (including
-  // narrow-overlap fallback and strong-phantom alias suppression).
+  // Over-one-viewport jumps at tested offsets on a wide striped page skip
+  // (NoMatch) instead of fabricating masked-edge phantoms or weak stripe-period
+  // aliases (exercising both narrow-overlap fallback and strong-phantom alias
+  // suppression).
   for (int jumpTo : {700, 709, 783, 914, 967}) {
     MemoryCanvas canvas(qtWide.w);
     ScrollTracker tracker(canvas);
@@ -1720,15 +1721,44 @@ void testWideStripedPages() {
   runSequence("#2704 wide dark log hinted auto-scroll (dy=120)", darkWide, 771,
               {0, 120, 240, 360}, true, 0, 60, 2);
   {
-    // Legitimate narrow-overlap snap strictly beyond searchPair's sliver cutoff
-    // (H=771 -> sliver=62 -> dmax=709; d=715 leaves 56 rows >= minOverlapRows=48).
-    MemoryCanvas canvas(darkWide.w);
-    ScrollTracker tracker(canvas);
-    tracker.addFrame(cropFrame(darkWide, 0, 771).view(), {}, 0);
-    const TrackResult snap = tracker.addFrame(cropFrame(darkWide, 715, 771).view(), {}, 40);
-    check("#2704 legitimate narrow-overlap snap beyond sliver cutoff stays placed",
+    // Narrow-overlap controls strictly beyond searchPair's sliver cutoff
+    // (H=771 -> sliver=62 -> dmax=709; d=715 leaves 56 rows >= minOverlapRows=48):
+    // - 0 -> 715 has only 15 agreeing textured rows (< minEvidenceRows=16) and
+    //   must skip without fabricating a phantom placement.
+    // - 20 -> 735 (same 715 px step, max row 1506 <= 1600) has 18 agreeing rows
+    //   and must place at exact offset 715.
+    MemoryCanvas skipCanvas(darkWide.w);
+    ScrollTracker skipTracker(skipCanvas);
+    skipTracker.addFrame(cropFrame(darkWide, 0, 771).view(), {}, 0);
+    const TrackResult underEv = skipTracker.addFrame(cropFrame(darkWide, 715, 771).view(), {}, 40);
+    check("#2704 under-evidence narrow overlap (0->715) skips without wrong placement",
+          underEv.status == TrackStatus::Skipped);
+
+    MemoryCanvas snapCanvas(darkWide.w);
+    ScrollTracker snapTracker(snapCanvas);
+    snapTracker.addFrame(cropFrame(darkWide, 20, 771).view(), {}, 0);
+    const TrackResult snap = snapTracker.addFrame(cropFrame(darkWide, 735, 771).view(), {}, 40);
+    check("#2704 legitimate narrow-overlap snap beyond sliver cutoff (20->735) stays placed",
           snap.status == TrackStatus::Placed && snap.position == 715);
+
+    // Separate bounded 2000-row fixture (H=1000 -> sliver=80 -> dmax=920; 0->928
+    // leaves 72 rows with 24 agreeing textured rows, max row 1928 <= 2000).
+    const Buf darkTall = makeStripedPage(1224, 2000, 40, 48, 32, 23, 67, 47, 32, 0, 18, 152, 420, false, false, true);
+    MemoryCanvas tallCanvas(darkTall.w);
+    ScrollTracker tallTracker(tallCanvas);
+    tallTracker.addFrame(cropFrame(darkTall, 0, 1000).view(), {}, 0);
+    const TrackResult tallSnap = tallTracker.addFrame(cropFrame(darkTall, 928, 1000).view(), {}, 40);
+    check("#2704 tall narrow-overlap snap beyond sliver cutoff (0->928) stays placed",
+          tallSnap.status == TrackStatus::Placed && tallSnap.position == 928);
   }
+  // Odd-40-px-multiple reverse and forward steps (Opus R2 clamped-share controls):
+  // exact whole-frame matches must not lose column-rounding votes to stripe aliases.
+  runSequence("#2704 odd-40px reverse (700->340, -360 vs +440 alias)", darkWide, 771,
+              {0, 100, 200, 300, 400, 500, 600, 700, 340}, false);
+  runSequence("#2704 odd-40px reverse (700->500, -200 vs +600 alias)", darkWide, 771,
+              {0, 100, 200, 300, 400, 500, 600, 700, 500}, false);
+  runSequence("#2704 odd-40px forward (90->450, +360 vs -440 alias)", darkWide, 771,
+              {0, 90, 450}, false);
 
   // #2712: Fedora Firefox synthetic chat fixture (1900x963 viewport, 59 rows x 40 px
   // + 17 px #f4b832 tail = 2377 px, alternating #212431 / #303345 zebra bands,
