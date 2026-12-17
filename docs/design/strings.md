@@ -76,14 +76,15 @@ the id, forms, params and English of every translatable C++ entry (entries marke
 `translate = false` are left out). If any check fails, the process uses the
 English compiled into it, which is the same text. It writes one log line:
 `English string catalog not used (<state>, <path>): using the built-in English`. The
-state is one of `missing`, `unreadable`, `too_large`, `truncated`, `bad_size`,
+state is one of `missing`, `unreadable`, `path_too_long`, `too_large`, `truncated`, `bad_size`,
 `bad_magic`, `bad_version`, `wrong_build`, `bad_offsets`, `bad_utf8` and `bad_checksum`.
-An `en.cat` from another build is refused when its fingerprint or slot count differs
+An overlong override omits the path from the warning. Nonzero reserved header bytes
+count as `bad_version`. An `en.cat` from another build is refused when its fingerprint or slot count differs
 (`wrong_build`). A build whose translatable entries are unchanged makes the same fingerprint,
 and its file is accepted, because the text is the same. The first lookup can run
 before the resident's log is open. When it does, the resident writes the line again once
-the log opens. `tests/unit/test_strings.cpp` (`strings_catalog_contract`) covers each
-install layout and representative missing, damaged and foreign catalogs.
+the log opens. The resident collects stderr from supervised helpers, including
+`putgd-ui`, through `HelperOutput`. Those processes do not open separate persistent logs.
 
 ## Programs without Qt
 
@@ -92,8 +93,8 @@ install layout and representative missing, damaged and foreign catalogs.
 | GNOME Shell extension | `strings.js`: `str('area.topic.name', {name: value})` | Installed beside `extension.js` in `share/gnome-shell/extensions/putgd@put.gd/`. `tools/releases/release_bundle.py` generates the same file for the extension ZIP. The AppImage's per-user copy is refreshed when any of its files changes, `strings.js` included. |
 | AppImage launcher (`AppRun`) | `strings.sh`, a POSIX `sh` function: `putgd_str area.topic.name name=value` | Installed to `usr/share/putgd/strings/` in the AppImage only. If it is missing, `AppRun` still starts and prints the ids. |
 | Nautilus, Caja and Peony plugins | `putgd-strings.h`: one `PUTGD_STR_<ID>` macro per entry (`_ONE` and `_OTHER` for a plural) and `putgd_str_format()` | Compiled in. Nothing is read at run time. |
-| MCP helper | `tools/mcp/share_mcp/strings.py`: `strings.text('area.topic.name', name=value)` | Committed, because the helper runs from source. A test fails when it is out of date. |
-| Install script | The text inside `packaging/install.sh` | `packaging/install.sh` is generated from `packaging/install.sh.in` by `tools/strings/substitute.py` and committed. put.gd-site serves it straight from this repository. A test fails when it is out of date. See [install script](#the-install-script). |
+| MCP helper | `tools/mcp/share_mcp/strings.py`: `strings.text('area.topic.name', name=value)` | Committed, because the helper runs from source. Check it with the [catalog commands](#checking-a-change). |
+| Install script | The text inside `packaging/install.sh` | `packaging/install.sh` is generated from `packaging/install.sh.in` by `tools/strings/substitute.py` and committed. put.gd-site serves it straight from this repository. Check it with the [catalog commands](#checking-a-change). See [install script](#the-install-script). |
 
 Each of these fills `%{name}` in one pass and never scans a filled-in value again.
 `size` params print put.gd's KB/MB/GB label and aren't available in shell or C. `number`
@@ -101,7 +102,7 @@ params are C++ only.
 
 ## What stays out of the catalog
 
-- **Log lines** stay English and literal. The CI check exempts a literal by the log call
+- **Log lines** stay English and literal. The scanner classifies a literal by the log call
   it goes through, never by its text.
 - **Codes and keys** are identities, not prose. That covers failure codes, JSON and IPC
   keys, SQL, regular expressions, CSS, D-Bus names, URLs, flags and test fixtures.
@@ -127,6 +128,15 @@ message never changes with the desktop's language. For the same reason, an `int`
 prints plain digits ("1234"). Locale grouping ("1,234") is the `number` type, for counts
 a window shows. When a real translation arrives, the UI will translate from a message id
 and arguments carried over IPC, and `Error.message` will still be English.
+
+When an error offers a recovery action, `recoveryError` in
+[`src/core/Recovery.h`](../../src/core/Recovery.h) takes the reason and next step as
+separate catalog sentences. The inspector and clients still get the full
+`Error.message`. The optional `details.recovery.reason` and
+`details.recovery.nextStep` travel with it through storage workers and History.
+An album row beside a recovery action can show the reason alone. Old records
+without these fields keep their complete message, even if a file name contains
+“Select Edit page” or “Try again”. Never infer an action from those words.
 
 ## How to add or change a string
 
@@ -162,9 +172,9 @@ update the `context`.
    Write `%{name}`, never Qt's `%1`. A bare `{name}` is refused: pass the token as a
    `code` param.
 4. **Add a plural** when a count changes the noun. Write `one`, `other` and
-   `count = "<param>"`, where the param is an `int` or a `number`. The `one` form may
-   spell out the number ("1 file") instead of using the param; every other param must
-   appear in both forms. An entry with `translate = false` can't be plural. A
+   `count = "<param>"`, where the param is an `int` or a `number`. The count can select
+   grammar without appearing in either form, as in “Copied file” and “Copied files”.
+   Every other param must appear in both forms. An entry with `translate = false` can't be plural. A
    substituted script can't use plurals either, because it has no count to choose with.
 5. **Write the `context`:** who reads it, where, and what each param holds.
 6. **Use it.** In C++, include `putgd/strings/<area>.h` and call the accessor:
@@ -206,6 +216,12 @@ always read that way; new text uses `list`.
   state. That covers a widget's text, tooltip or title compared with, or searched for, a
   literal or a catalog string.
 
+Treat stored messages and external text, including Qt file errors, as opaque.
+Show the original text after a complete sentence when no clause exists.
+A Uguu server refusal is a separate case. The worker quotes a short external
+reply with a single final period. It removes a trailing period from that reply
+before formatting the quote. The reply comes from the server, outside the catalog.
+
 ### The install script
 
 Edit `packaging/install.sh.in`, never `packaging/install.sh`. In the template, a marker
@@ -226,41 +242,32 @@ python3 tools/strings/substitute.py --catalog src/strings/en packaging/install.s
 
 Values that aren't text, such as `arch_libcrypto`, are also edited in the template.
 
-### What the CI check enforces
+### Checking a change
 
-`tests/ci/test_strings.py` runs in the `release` contracts group
-(`python3 tools/ci/contracts.py release`). It fails when:
+CMake runs the generator and the compiler checks the C++ accessors.
+The release contracts run [the message composition guard](../../tests/ci/test_message_composition.py).
+It checks for the punctuation, case changes and searches for English advice that
+used to alter messages. `tools/strings/legacy-surgery.tsv` now lists only matches on
+data such as DNS names, decimal points, OCR input and widget identifiers. Each row
+gives the path, SHA-1 of the matched code, a reason starting with `not prose:` and an
+optional occurrence count.
+Delete an entry with its site.
 
-- the catalog is invalid, or generates different bytes on a second run;
-- the committed `strings.py` or `install.sh` doesn't match what the catalog makes now;
-- code uses an id that isn't defined for that program, or the catalog defines an id
-  nothing uses;
-- catalog output is compared, re-cased or searched, directly or through a variable or a
-  function that returns it;
-- code decides on a widget's words;
-- a message is re-punctuated or re-cased to sit in another sentence;
-- a prose literal sits outside the catalog. `tools/strings/scan.py --prose` lists them
-  by file, line and category.
-
-Each exception is listed in a file, with the path, the SHA-1 of the matched text and a
-reason:
-
-| File | For |
-| --- | --- |
-| `tools/strings/allow.tsv` | A prose-looking literal that isn't put.gd's prose: text read back from another program, a brand name, file content put.gd writes and recognizes byte for byte. A fourth field counts identical literals in one file (2 or more). |
-| `tools/strings/allow-widget-text.tsv` | Widget words that are an identity read outside put.gd, such as Qt's own dialog buttons or a setting value in a field |
-| `tools/strings/legacy-surgery.tsv` | Old sentence surgery on text from a producer that has no clause form yet |
-| `tools/strings/legacy-self-parse.tsv` | Old code that searches catalog output, until its producer carries the part separately |
-
-Get the SHA-1 of the text with:
+Run the remaining checks directly from the repository root.
 
 ```sh
-python3 -c 'import hashlib,sys; print(hashlib.sha1(sys.argv[1].encode()).hexdigest())' 'TEXT'
+python3 tools/strings/generate.py --catalog src/strings/en --check tools/mcp/share_mcp/strings.py
+python3 tools/strings/substitute.py --catalog src/strings/en --check packaging/install.sh.in packaging/install.sh
+python3 tools/strings/scan.py --prose
 ```
 
-The reason says why the text isn't prose, or which producer change will remove the entry.
-An entry that matches nothing fails, so delete it together with its literal. Don't add a
-user-facing sentence to an allowlist to get past the check; move it into the catalog.
+The first two commands fail on stale generated files. The scanner lists potential
+prose for review. It does not enforce the historical inventories in
+`tools/strings/allow.tsv`, `allow-widget-text.tsv` or `legacy-self-parse.tsv`.
+The [removed tests record](../testing/removed-tests.md) explains which checks
+left CI in #2534 and #2539. For wording and layout checks, follow the
+[UI catalog workflow](ui-catalog.md). Nightly and stable builds run the render
+checks. Ordinary pull requests do not.
 
 ### Branches from before the catalog
 
