@@ -2068,6 +2068,86 @@ double ScrollTracker::storeCells(const Signature& cur, long long pos, int y0, in
   return inf ? double(agree) / inf : 0.0;
 }
 
+// A repeated picture can hide the label that distinguishes its copies
+// in a whole-frame average. Check both missing and added detail without
+// changing storeCells' vote. In a second, independently matched frame,
+// compare only conflicts that travel with the proposed page movement.
+bool ScrollTracker::recoveryConflict(const Signature& cur, long long at, const Signature* previous, int step) const {
+  const Signature& ref = *last_;
+  std::vector<uint16_t> sigs;
+  std::vector<uint8_t> have;
+  const bool reference = at == lastPos_;
+  if (!reference) storeCellSigs(at, height_, sigs, have);
+  int conflicts = 0;
+  const unsigned tol = unsigned(opts_.cellTolerance);
+  // A solid bar can agree both on screen and at the proposed page
+  // offset in its interior. Only discount a stationary run when a
+  // visible edge disproves that movement in at least one direction.
+  // A missing label on the page's own background has no such edge.
+  std::vector<uint8_t> fixed;
+  if (previous) {
+    fixed.resize(size_t(height_) * cells_);
+    for (int x = cellLo_; x < cellHi_; ++x) {
+      for (int y = 0; y < height_;) {
+        const int start = y;
+        const unsigned shade = cur.cellRow(y)[x];
+        bool edge = false;
+        for (; y < height_; ++y) {
+          const unsigned a = cur.cellRow(y)[x], b = previous->cellRow(y)[x];
+          if (absDiff(a, shade) > tol || absDiff(a, b) > tol ||
+              closed16_[size_t(y / opts_.blockRows) * cells_ + x]) break;
+          if ((y + step >= 0 && y + step < height_ && absDiff(a, previous->cellRow(y + step)[x]) > tol) ||
+              (y - step >= 0 && y - step < height_ && absDiff(b, cur.cellRow(y - step)[x]) > tol))
+            edge = true;
+        }
+        if (edge)
+          for (int row = start; row < y; ++row) fixed[size_t(row) * cells_ + x] = 1;
+        if (y == start) ++y;
+      }
+    }
+  }
+  for (int y = 0; y < height_; ++y) {
+    if (previous && (y + step < 0 || y + step >= height_)) continue;
+    const long long p = at + y;
+    if (!reference && !have[size_t(y)]) continue;
+    const uint8_t* dyn = store_->has(p) ? store_->dynRow(p) : nullptr;
+    int shown = 0, different = 0, missing = 0;
+    for (int k = 0; k < cur.bands; ++k) {
+      if (dyn && dyn[k]) continue;
+      for (int x = cur.bandLo[k]; x < cur.bandLo[k + 1]; ++x) {
+        const size_t i = size_t(y) * cells_ + x;
+        if (closed16_[size_t(y / opts_.blockRows) * cells_ + x] || (previous && fixed[i])) continue;
+        const unsigned value = cur.cellRow(y)[x];
+        unsigned saved;
+        if (reference) {
+          saved = ref.cellRow(y)[x];
+        } else if (store_->level(p, x)) {
+          saved = sigs[i];
+        } else if (store_->lead(p, x) >= 2 && store_->leadFromArea(p, x)) {
+          saved = 64u * store_->plainVal[size_t(p - store_->origin) * cells_ + x];
+        } else continue;
+        const bool differs = absDiff(value, saved) > tol;
+        if (!differs && !cur.cellTexRow(y)[x]) continue;
+        if (differs && previous && absDiff(value, previous->cellRow(y + step)[x]) > tol) continue;
+        ++shown;
+        different += differs;
+        // A missing label leaves plain cells. Detail elsewhere on this
+        // row must not drown out the loss of a broad strip of ink.
+        if (differs && !cur.cellTexRow(y)[x] && y > 0) {
+          const bool ink = reference ? ref.cellTexRow(y)[x]
+              : have[size_t(y - 1)] && store_->level(p, x) && store_->level(p - 1, x) &&
+                    absDiff(saved, sigs[i - cells_]) > tol;
+          missing += ink;
+        }
+      }
+    }
+    const int width = cellHi_ - cellLo_;
+    if (8 * different >= width && (shown - different < opts_.recoverKeepShare * shown || 8 * missing >= width) &&
+        ++conflicts >= opts_.blockRows) return true;
+  }
+  return false;
+}
+
 // Records page bands that keep changing between consecutive frames while the
 // rest of the frame agrees (#1537: a playing video, an animated banner).
 // Returns true when at least one new page band becomes dynamic.
@@ -5162,55 +5242,9 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     r.state = state_ = skipRunLost() ? TrackState::Lost : state_;
     return r;
   };
-  // A repeated picture can hide the label that distinguishes its copies
-  // in a whole-frame average. Check both missing and added detail without
-  // changing storeCells' vote. In a second, independently matched frame,
-  // compare only conflicts that travel with the proposed page movement.
-  const auto recoveryConflict = [&](long long at, const Signature* previous = nullptr, int step = 0) {
-    std::vector<uint16_t> sigs;
-    std::vector<uint8_t> have;
-    const bool reference = at == lastPos_;
-    if (!reference) storeCellSigs(at, height_, sigs, have);
-    int conflicts = 0;
-    const unsigned tol = unsigned(opts_.cellTolerance);
-    for (int y = 0; y < height_; ++y) {
-      const long long p = at + y;
-      if (!reference && !have[size_t(y)]) continue;
-      const uint8_t* dyn = store_->has(p) ? store_->dynRow(p) : nullptr;
-      int shown = 0, different = 0;
-      for (int k = 0; k < cur.bands; ++k) {
-        if (dyn && dyn[k]) continue;
-        for (int x = cur.bandLo[k]; x < cur.bandLo[k + 1]; ++x) {
-          const size_t i = size_t(y) * cells_ + x;
-          // A plain patch can be identical at both screen positions
-          // even when it travels with the page. Check the aligned row
-          // before treating that as stationary chrome.
-          const bool aligned = previous && y + step >= 0 && y + step < height_;
-          if (aligned ? closed16_[size_t(y / opts_.blockRows) * cells_ + x] : !cellIncl_[i]) continue;
-          const unsigned value = cur.cellRow(y)[x];
-          unsigned saved;
-          if (reference) {
-            saved = ref.cellRow(y)[x];
-          } else if (store_->level(p, x)) {
-            saved = sigs[i];
-          } else if (store_->lead(p, x) >= 2 && store_->leadFromArea(p, x)) {
-            saved = 64u * store_->plainVal[size_t(p - store_->origin) * cells_ + x];
-          } else continue;
-          const bool differs = absDiff(value, saved) > tol;
-          if (!differs && !cur.cellTexRow(y)[x]) continue;
-          if (differs && aligned && absDiff(value, previous->cellRow(y + step)[x]) > tol) continue;
-          ++shown;
-          different += differs;
-        }
-      }
-      if (8 * different >= cellHi_ - cellLo_ && shown - different < opts_.recoverKeepShare * shown &&
-          ++conflicts >= opts_.blockRows) return true;
-    }
-    return false;
-  };
   const auto noMovement = [&](bool still) {
     // An unproved change in place must not reset a lost run (#1847).
-    if (lostManual && (!still || share < opts_.stillShare || recoveryConflict(lastPos_))) {
+    if (lostManual && (!still || share < opts_.stillShare || recoveryConflict(cur, lastPos_))) {
       prevViewMoved_ = false;
       prevHasPos_ = false;
       return skip(SkipReason::Ambiguous);
@@ -6072,7 +6106,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     return fit.rows >= opts_.minEvidenceRows && fit.rows >= opts_.recoverKeepShare * r.texturedRows &&
            agreement >= opts_.recoverCells;
   };
-  if (lostManual && (!backInImage() || recoveryConflict(pos))) {
+  if (lostManual && (!backInImage() || recoveryConflict(cur, pos))) {
     bool agrees = false;
     if (hadRecovery && pos != prevPos_ && std::abs(pos - prevPos_) < height_) {
       computeExcluded(cur, *prev_, prevPos_);
@@ -6081,7 +6115,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       SkipReason reason = SkipReason::None;
       const int i = decide(pair, 0, 0, false, &byExpectation, &reason);
       agrees = i >= 0 && !byExpectation && pair[size_t(i)].cells >= opts_.recoverCells &&
-               prevPos_ + pair[size_t(i)].d == pos && !recoveryConflict(pos, prev_.get(), pair[size_t(i)].d);
+               prevPos_ + pair[size_t(i)].d == pos && !recoveryConflict(cur, pos, prev_.get(), pair[size_t(i)].d);
       computeExcluded(cur, ref, lastPos_);
     }
     if (!agrees) {
