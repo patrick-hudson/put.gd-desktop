@@ -65,17 +65,17 @@ context = "User feedback and command results for creating and opening encrypted 
 text = "Couldn't open the file for the page's bundle."
 context = "User feedback and command results for creating and opening encrypted links and albums."
 
-[encrypt.encrypt_job_main.couldnt_open_the_file_the_2]
+[encrypt.encrypt_job_main.page_open_failed]
 text = "Couldn't open the file for the page."
-context = "Message text from src/encrypt/EncryptJobMain.cpp."
+context = "User feedback and command results for creating and opening encrypted links and albums."
 
-[encrypt.encrypt_job_main.couldnt_open_the_file_the_3]
+[encrypt.encrypt_job_main.encrypted_page_open_failed]
 text = "Couldn't open the file for the encrypted page."
-context = "Message text from src/encrypt/EncryptJobMain.cpp."
+context = "User feedback and command results for creating and opening encrypted links and albums."
 
-[encrypt.encrypt_job_main.couldnt_open_the_file_the_4]
+[encrypt.encrypt_job_main.encrypted_data_open_failed]
 text = "Couldn't open the file for the encrypted data file."
-context = "Message text from src/encrypt/EncryptJobMain.cpp."
+context = "User feedback and command results for creating and opening encrypted links and albums."
 
 [encrypt.encrypt_job_main.couldnt_read_the_file_to]
 text = "Couldn't read the file to encrypt."
@@ -106,9 +106,9 @@ text = "Item %{index} (%{name}) changed after you selected Share, so the upload 
 params = {index = "int", name = "string"}
 context = "User feedback and command results for creating and opening encrypted links and albums."
 
-[encrypt.encrypt_job_main.page_holds_more_than_64]
+[encrypt.encrypt_job_main.page_size_limit]
 text = "This page holds more than 64 MB."
-context = "Message text from src/encrypt/EncryptJobMain.cpp."
+context = "User feedback and command results for creating and opening encrypted links and albums."
 
 [encrypt.encrypt_job_main.the_encryption_request_is_invalid]
 text = "The encryption request is invalid."

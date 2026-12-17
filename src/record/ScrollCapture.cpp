@@ -541,7 +541,7 @@ Error ScrollCapture::openSelector() {
         return {};
     }
 #endif
-    return unavailable(QStringLiteral("region_unavailable"), putgd::strings::record::scroll_capture::desktop_has_no_region_selector());
+    return unavailable(QStringLiteral("region_unavailable"), putgd::strings::record::failure::scroll_selector_missing());
 }
 
 void ScrollCapture::selected(const QRect& rect) {

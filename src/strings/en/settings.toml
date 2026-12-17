@@ -13,9 +13,9 @@ text = "Images waiting to be encoded can use up to %{size}."
 params = {size = "size"}
 context = "Settings description of the image memory limit. size is in bytes."
 
-[settings.catbox_panel.after]
+[settings.catbox_panel.delete_after]
 text = "Delete after"
-context = "User text from src/ui/CatboxPanel.cpp."
+context = "Label and accessible name of the Litterbox file lifetime selector in Destinations."
 
 [settings.catbox_panel.anonymous]
 text = "Anonymous"
@@ -94,7 +94,7 @@ text = "That doesn't look like a userhash: it has only letters and digits. Copy 
 context = "Text shown to users in Catbox and Litterbox in Destinations."
 
 [settings.catbox_panel.third_party_host_you_dont]
-text = "Public third-party host you don't control — anyone with the link can view uploads. Anonymous uploads expire after 2 years of inactivity and can't be deleted; add your Catbox userhash for permanent uploads with History deletion."
+text = "Public third-party host you don't control — anyone with the link can view uploads. Anonymous uploads expire after 2 years of inactivity and can't be deleted. Add your userhash for permanent uploads you can delete from History."
 context = "Text shown to users in Catbox and Litterbox in Destinations."
 
 [settings.catbox_panel.uploads]
@@ -142,7 +142,7 @@ text = "Choose file…"
 context = "Button label in Custom uploader in Destinations."
 
 [settings.custom_uploader_panel.choose_the_sxcu_file_your]
-text = "Choose the .sxcu file your service gave you, or paste its contents. Tokens in it stay in this window until you store them; they are never written to the configuration file."
+text = "Choose your service's .sxcu file or paste its contents. Tokens stay in this window until you store them. put.gd never writes them to the configuration file."
 context = "Instructions in Custom uploader in Destinations."
 
 [settings.custom_uploader_panel.connect_timeout]
@@ -213,9 +213,9 @@ context = "Button label in Custom uploader in Destinations."
 text = "Import a ShareX custom uploader"
 context = "Window title in Custom uploader in Destinations. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
-[settings.custom_uploader_panel.import_a_sharex_custom_uploader_2]
+[settings.custom_uploader_panel.import_sxcu_title]
 text = "Import a ShareX custom uploader"
-context = "User text from src/ui/CustomUploaderPanel.cpp."
+context = "Text shown to users in Custom uploader in Destinations."
 
 [settings.custom_uploader_panel.import_sxcu]
 text = "Import .sxcu…"
@@ -293,9 +293,9 @@ context = "Short label in Custom uploader in Destinations."
 text = "Response"
 context = "Short label in Custom uploader in Destinations."
 
-[settings.custom_uploader_panel.secret_2]
+[settings.custom_uploader_panel.secret_checkbox]
 text = "Secret"
-context = "User text from src/ui/CustomUploaderPanel.cpp."
+context = "Secret checkbox label for a request field or Body text in the custom uploader. Also used in the accessible name."
 
 [settings.custom_uploader_panel.secret_value]
 text = "Secret value"
@@ -425,7 +425,7 @@ context = "Action or status in WebDAV and Nextcloud in Destinations."
 text = "Optional. Public URL where uploaded files are served, with the file name appended. Leave empty to copy the folder address instead."
 context = "Text shown to users in WebDAV and Nextcloud in Destinations."
 
-[settings.dav_destination_panel.out]
+[settings.dav_destination_panel.signed_out]
 text = "Signed out"
 context = "Short label in WebDAV and Nextcloud in Destinations."
 
@@ -537,9 +537,9 @@ context = "Text shown to users in Dropbox in Destinations."
 text = "Enter a Dropbox App key"
 context = "Text shown to users in Dropbox in Destinations."
 
-[settings.dropbox_panel.enter_a_dropbox_app_key_2]
+[settings.dropbox_panel.replace_app_key]
 text = "Enter a new Dropbox App key to replace it"
-context = "User text from src/ui/DropboxPanel.cpp."
+context = "Text shown to users in Dropbox in Destinations."
 
 [settings.dropbox_panel.enter_a_valid_dropbox_app]
 text = "Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens)."
@@ -553,7 +553,7 @@ context = "Text shown to users in Dropbox in Destinations."
 text = "New folder…"
 context = "Button label in Dropbox in Destinations."
 
-[settings.dropbox_panel.in]
+[settings.dropbox_panel.signed_in]
 text = "Signed in"
 context = "Short label in Dropbox in Destinations."
 
@@ -582,10 +582,10 @@ text = "Opening Dropbox sign-in…"
 context = "Action or status in Dropbox in Destinations."
 
 [settings.dropbox_panel.optional_client_app_key_from]
-text = "Optional public-client App key from the Dropbox App Console (App folder access, PKCE — no app secret needed). Kept in your keychain or session memory only; never saved in settings."
+text = "Optional public-client App key from the Dropbox App Console (App folder access, PKCE — no app secret needed). Stored only in your keychain or in memory for this session."
 context = "Text shown to users in Dropbox in Destinations."
 
-[settings.dropbox_panel.out]
+[settings.dropbox_panel.signed_out]
 text = "Signed out"
 context = "Short label in Dropbox in Destinations."
 
@@ -725,9 +725,9 @@ context = "Choice in Encrypted links in Destinations."
 text = "On with a passphrase"
 context = "Choice in Encrypted links in Destinations."
 
-[settings.encrypted_links_panel.passphrase_2]
+[settings.encrypted_links_panel.passphrase_label]
 text = "Passphrase"
-context = "User text from src/ui/EncryptedLinksPanel.cpp."
+context = "Short label in Encrypted links in Destinations."
 
 [settings.encrypted_links_panel.passphrase_loaded]
 text = "Passphrase loaded"
@@ -786,7 +786,7 @@ text = "Unlock passphrase"
 context = "Button label in Encrypted links in Destinations."
 
 [settings.encrypted_links_panel.unlock_reads_a_passphrase_saved]
-text = "Unlock reads a passphrase saved to the keychain; this one is kept for this session only"
+text = "Unlock reads a saved passphrase from the keychain. This passphrase lasts only for this session."
 context = "Text shown to users in Encrypted links in Destinations."
 
 [settings.encrypted_links_panel.uploader_takes_only_images_so]
@@ -797,12 +797,12 @@ context = "Text shown to users in Encrypted links in Destinations."
 text = "New uploads here become encrypted pages whose link carries the key after # (default: off). Encrypted links show no preview in chat apps."
 context = "Setting description and default in Encrypted links in Destinations."
 
-[settings.encrypted_links_panel.wait_destination_setup_to_finish]
+[settings.destination.setup_pending]
 text = "Wait for destination setup to finish."
-context = "User text from src/ui/EncryptedLinksPanel.cpp."
+context = "Destination setup response in Settings and the corresponding command reply for agents."
 
 [settings.error_log_page.a_clear_confirmation_is_already]
-text = "A Clear confirmation is already open; confirm or cancel it first."
+text = "A Clear confirmation is already open. Confirm or cancel it first."
 context = "Command feedback for users and agents in the error log in Settings."
 
 [settings.error_log_page.a_remove_from_history_only]
@@ -810,7 +810,7 @@ text = "A Remove from History only confirmation is already open. Confirm or canc
 context = "Text shown to users in the error log in Settings."
 
 [settings.error_log_page.a_step_entry_is_still]
-text = "A step for this entry is still running; inspect until it ends."
+text = "A step for this entry is still running. Inspect until it ends."
 context = "Command feedback for users and agents in the error log in Settings."
 
 [settings.error_log_page.action]
@@ -885,9 +885,9 @@ context = "Short label in the error log in Settings."
 text = "Credentials"
 context = "Short label in the error log in Settings."
 
-[settings.error_log_page.deletion_2]
+[settings.error_log_page.deletion_category]
 text = "Deletion"
-context = "User text from src/ui/ErrorLogPage.cpp."
+context = "Short label in the error log in Settings."
 
 [settings.error_log_page.deletion_id]
 text = "Deletion ID"
@@ -1202,7 +1202,7 @@ text = "Couldn't read the selected key file."
 context = "Status or error for users in Google Cloud Storage in Destinations."
 
 [settings.gcs_panel.google_cloud_service_account_json]
-text = "Google Cloud Service Account JSON key. Kept in your keychain or session memory only; never saved in settings."
+text = "Google Cloud Service Account JSON key. Stored only in your keychain or in memory for this session."
 context = "Text shown to users in Google Cloud Storage in Destinations."
 
 [settings.gcs_panel.import_google_cloud_service_account]
@@ -1294,7 +1294,7 @@ text = "Create a share link"
 context = "Short label in Google Drive in Destinations."
 
 [settings.gdrive_panel.desktop_app_oauth_client_json]
-text = "Desktop app OAuth client JSON (\"installed\") from Google Cloud Console. Kept in your keychain or session memory only; never saved in settings."
+text = "Desktop app OAuth client JSON (\"installed\") from Google Cloud Console. Stored only in your keychain or in memory for this session."
 context = "Text shown to users in Google Drive in Destinations."
 
 [settings.gdrive_panel.finish_signing_in_to_google]
@@ -1369,7 +1369,7 @@ context = "Short label in Google Drive in Destinations."
 text = "Opening Google sign-in…"
 context = "Action or status in Google Drive in Destinations."
 
-[settings.gdrive_panel.out]
+[settings.gdrive_panel.signed_out]
 text = "Signed out"
 context = "Short label in Google Drive in Destinations."
 
@@ -1513,7 +1513,7 @@ context = "Text shown to users in Imgur in Destinations."
 text = "Imgur sign-in"
 context = "Accessible name for a control in Imgur in Destinations."
 
-[settings.imgur_panel.in]
+[settings.imgur_panel.signed_in]
 text = "Signed in"
 context = "Short label in Imgur in Destinations."
 
@@ -1541,8 +1541,8 @@ context = "Empty field hint in Imgur in Destinations."
 text = "put.gd can't tell which kind of browser this is. Choose a Chromium-family browser or Firefox."
 context = "Text shown to users in Imgur in Destinations."
 
-[settings.imgur_panel.imgur_doesnt_give_apps_like]
-text = "Imgur doesn't give apps like put.gd access to its upload API, so put.gd uploads through imgur.com's own upload page in a real browser on your computer. When Imgur changes that page, uploads can break until put.gd is updated. Expect this destination to be less reliable than the others."
+[settings.imgur_panel.browser_upload_note]
+text = "Imgur doesn't give put.gd API access. Uploads use Imgur's website in a browser on this computer. Site changes can break uploads until put.gd is updated."
 context = "Imgur destination: body of the warning at the top of the panel, under its title \"Imgur may stop working without notice\". Also its accessible description."
 
 [settings.imgur_panel.imgur_may_stop_working_without]
@@ -1642,21 +1642,21 @@ context = "Command feedback for users and agents in WebDAV and Nextcloud in Dest
 text = "Folder found."
 context = "Command feedback for users and agents in WebDAV and Nextcloud in Destinations."
 
-[settings.settings_dav.in_the_original_destination_select]
+[settings.destination.signed_in_elsewhere]
 text = "Signed in for the original destination. Select it again to see its account."
-context = "User text from src/ui/SettingsDav.cpp."
+context = "Destination setup response in Settings and the corresponding command reply for agents."
 
-[settings.settings_dav.no_destination_has_id]
+[settings.destination.unknown_id]
 text = "No destination has this ID."
-context = "User text from src/ui/SettingsDav.cpp."
+context = "Command error returned to an agent configuring an upload destination."
 
-[settings.settings_dav.open_destinations_before_driving_it]
+[settings.destination.open_first]
 text = "Open Destinations before driving it."
-context = "User text from src/ui/SettingsDav.cpp."
+context = "Command error returned to an agent configuring an upload destination."
 
-[settings.settings_dav.out]
+[settings.destination.signed_out]
 text = "Signed out."
-context = "User text from src/ui/SettingsDav.cpp."
+context = "Destination setup response in Settings and the corresponding command reply for agents."
 
 [settings.settings_dav.out_put_gds_app_password]
 text = "Signed out. put.gd's app password was revoked on the server."
@@ -1674,13 +1674,13 @@ context = "Command feedback for users and agents in WebDAV and Nextcloud in Dest
 text = "Signing out of Nextcloud…"
 context = "Command feedback for users and agents in WebDAV and Nextcloud in Destinations."
 
-[settings.settings_dav.that_control_isnt_shown_cant]
+[settings.destination.control_unavailable]
 text = "That control isn't shown or can't be used for this destination right now."
-context = "User text from src/ui/SettingsDav.cpp."
+context = "Command error returned to an agent configuring an upload destination."
 
-[settings.settings_dav.the_destination_could_not_be]
-text = "The destination could not be added."
-context = "User text from src/ui/SettingsDav.cpp."
+[settings.destination.add_failed]
+text = "Couldn't add the destination."
+context = "Command error returned to an agent configuring an upload destination."
 
 [settings.settings_dav.the_folder_already_exists]
 text = "The folder already exists."
@@ -1690,29 +1690,13 @@ context = "Command feedback for users and agents in WebDAV and Nextcloud in Dest
 text = "Dropbox folders refreshed."
 context = "Command feedback for users and agents in Dropbox in Destinations."
 
-[settings.settings_dropbox.folder_created_the_original_destination]
+[settings.destination.folder_created_elsewhere]
 text = "Folder created for the original destination. Select it again to apply."
-context = "User text from src/ui/SettingsDropbox.cpp."
+context = "Destination setup response in Settings and the corresponding command reply for agents."
 
-[settings.settings_dropbox.folder_name_is_required]
+[settings.destination.folder_name_required]
 text = "Folder name is required."
-context = "User text from src/ui/SettingsDropbox.cpp."
-
-[settings.settings_dropbox.in_the_original_destination_select]
-text = "Signed in for the original destination. Select it again to see its account."
-context = "User text from src/ui/SettingsDropbox.cpp."
-
-[settings.settings_dropbox.no_destination_has_id]
-text = "No destination has this ID."
-context = "User text from src/ui/SettingsDropbox.cpp."
-
-[settings.settings_dropbox.open_destinations_before_driving_it]
-text = "Open Destinations before driving it."
-context = "User text from src/ui/SettingsDropbox.cpp."
-
-[settings.settings_dropbox.out]
-text = "Signed out."
-context = "User text from src/ui/SettingsDropbox.cpp."
+context = "Command error returned to an agent configuring an upload destination."
 
 [settings.settings_dropbox.out_dropbox_access_was_revoked]
 text = "Signed out. Dropbox access was revoked."
@@ -1730,9 +1714,9 @@ context = "Command feedback for users and agents in Dropbox in Destinations."
 text = "Select a Dropbox destination in Destinations first, or name it with profileId."
 context = "Command feedback for users and agents in Dropbox in Destinations."
 
-[settings.settings_dropbox.sharebydefault_must_be]
+[settings.destination.invalid_share_by_default]
 text = "shareByDefault must be true or false."
-context = "User text from src/ui/SettingsDropbox.cpp."
+context = "Command error returned to an agent configuring an upload destination."
 
 [settings.settings_dropbox.sign_in_cancelled]
 text = "Sign-in cancelled."
@@ -1742,54 +1726,22 @@ context = "Command feedback for users and agents in Dropbox in Destinations."
 text = "Signing out of Dropbox…"
 context = "Command feedback for users and agents in Dropbox in Destinations."
 
-[settings.settings_dropbox.that_control_isnt_shown_cant]
-text = "That control isn't shown or can't be used for this destination right now."
-context = "User text from src/ui/SettingsDropbox.cpp."
-
-[settings.settings_dropbox.the_destination_could_not_be]
-text = "The destination could not be added."
-context = "User text from src/ui/SettingsDropbox.cpp."
-
 [settings.settings_dropbox.the_selected_dropbox_folder_is]
 text = "The selected Dropbox folder is no longer available. Choose App folder (/Apps/put.gd), another subfolder, or select New folder…"
 context = "Command feedback for users and agents in Dropbox in Destinations."
 
-[settings.settings_dropbox.timeout_must_be_an_integer]
+[settings.destination.invalid_timeout]
 text = "Timeout must be an integer between 1000 and %{max_ms} milliseconds."
 params = {max_ms = "int"}
-context = "User text from src/ui/SettingsDropbox.cpp."
+context = "Agent validation error for a destination timeout. max_ms is the maximum allowed in milliseconds."
 
 [settings.settings_dropbox.unsupported_dropbox_field]
 text = "Unsupported Dropbox field."
 context = "Command feedback for users and agents in Dropbox in Destinations."
 
-[settings.settings_gdrive.folder_created_the_original_destination]
-text = "Folder created for the original destination. Select it again to apply."
-context = "User text from src/ui/SettingsGDrive.cpp."
-
-[settings.settings_gdrive.folder_name_is_required]
-text = "Folder name is required."
-context = "User text from src/ui/SettingsGDrive.cpp."
-
 [settings.settings_gdrive.google_drive_folders_refreshed]
 text = "Google Drive folders refreshed."
 context = "Command feedback for users and agents in Google Drive in Destinations."
-
-[settings.settings_gdrive.in_the_original_destination_select]
-text = "Signed in for the original destination. Select it again to see its account."
-context = "User text from src/ui/SettingsGDrive.cpp."
-
-[settings.settings_gdrive.no_destination_has_id]
-text = "No destination has this ID."
-context = "User text from src/ui/SettingsGDrive.cpp."
-
-[settings.settings_gdrive.open_destinations_before_driving_it]
-text = "Open Destinations before driving it."
-context = "User text from src/ui/SettingsGDrive.cpp."
-
-[settings.settings_gdrive.out]
-text = "Signed out."
-context = "User text from src/ui/SettingsGDrive.cpp."
 
 [settings.settings_gdrive.out_google_drive_access_was]
 text = "Signed out. Google Drive access was revoked."
@@ -1807,10 +1759,6 @@ context = "Command feedback for users and agents in Google Drive in Destinations
 text = "Select a Google Drive destination in Destinations first, or name it with profileId."
 context = "Command feedback for users and agents in Google Drive in Destinations."
 
-[settings.settings_gdrive.sharebydefault_must_be]
-text = "shareByDefault must be true or false."
-context = "User text from src/ui/SettingsGDrive.cpp."
-
 [settings.settings_gdrive.sign_in_cancelled]
 text = "Sign-in cancelled."
 context = "Command feedback for users and agents in Google Drive in Destinations."
@@ -1819,22 +1767,9 @@ context = "Command feedback for users and agents in Google Drive in Destinations
 text = "Signing out of Google Drive…"
 context = "Command feedback for users and agents in Google Drive in Destinations."
 
-[settings.settings_gdrive.that_control_isnt_shown_cant]
-text = "That control isn't shown or can't be used for this destination right now."
-context = "User text from src/ui/SettingsGDrive.cpp."
-
-[settings.settings_gdrive.the_destination_could_not_be]
-text = "The destination could not be added."
-context = "User text from src/ui/SettingsGDrive.cpp."
-
 [settings.settings_gdrive.the_selected_upload_folder_is]
 text = "The selected upload folder is no longer available in Google Drive. Choose another folder or select New folder…"
 context = "Command feedback for users and agents in Google Drive in Destinations."
-
-[settings.settings_gdrive.timeout_must_be_an_integer]
-text = "Timeout must be an integer between 1000 and %{max_ms} milliseconds."
-params = {max_ms = "int"}
-context = "User text from src/ui/SettingsGDrive.cpp."
 
 [settings.settings_gdrive.unsupported_google_drive_field]
 text = "Unsupported Google Drive field."
@@ -1851,14 +1786,6 @@ context = "Command feedback for users and agents in Imgur in Destinations."
 [settings.settings_imgur.in_to_imgur]
 text = "Signed in to Imgur."
 context = "Command feedback for users and agents in Imgur in Destinations."
-
-[settings.settings_imgur.no_destination_has_id]
-text = "No destination has this ID."
-context = "User text from src/ui/SettingsImgur.cpp."
-
-[settings.settings_imgur.open_destinations_before_driving_it]
-text = "Open Destinations before driving it."
-context = "User text from src/ui/SettingsImgur.cpp."
 
 [settings.settings_imgur.otheruploads_names_a_destination_one]
 text = "otherUploads names a destination this one can send other uploads to, or is empty for Don't upload."
@@ -1884,10 +1811,6 @@ context = "Command feedback for users and agents in Imgur in Destinations."
 text = "Select an Imgur destination in Destinations first, or name it with profileId."
 context = "Command feedback for users and agents in Imgur in Destinations."
 
-[settings.settings_imgur.that_control_isnt_shown_cant]
-text = "That control isn't shown or can't be used for this destination right now."
-context = "User text from src/ui/SettingsImgur.cpp."
-
 [settings.settings_imgur.the_account_browser_changed_during]
 text = "The account or browser changed during the check. Select Check browser again."
 context = "Command feedback for users and agents in Imgur in Destinations."
@@ -1900,13 +1823,9 @@ context = "Command feedback for users and agents in Imgur in Destinations."
 text = "The browser window closed before you signed in. Select Sign in to try again."
 context = "Command feedback for users and agents in Imgur in Destinations."
 
-[settings.settings_imgur.the_destination_could_not_be]
-text = "The destination could not be added."
-context = "User text from src/ui/SettingsImgur.cpp."
-
-[settings.settings_imgur.unknown_action]
+[settings.destination.unknown_action]
 text = "Unknown action."
-context = "User text from src/ui/SettingsImgur.cpp."
+context = "Command error returned to an agent configuring an upload destination."
 
 [settings.settings_window.a_redacted_zip_you_can]
 text = "A redacted .zip you can send to a maintainer."
@@ -1937,7 +1856,7 @@ text = "action is inspect, set, clear, restore or check."
 context = "Command feedback for users and agents in Hotkeys in Settings."
 
 [settings.settings_window.action_is_inspect_show_page]
-text = "action is inspect or show; page is General, Capture, Output, Text, Shortcuts, Advanced or Errors."
+text = "Set action to inspect or show. Set page to General, Capture, Output, Text, Shortcuts, Advanced or Errors."
 context = "Command feedback for users and agents in Settings."
 
 [settings.settings_window.add_a_unique_suffix]
@@ -2048,13 +1967,13 @@ context = "Choice in Destinations."
 text = "Automatic"
 context = "Short label in Destinations."
 
-[settings.settings_window.automatic_2]
+[settings.settings_window.automatic_default]
 text = "Default: Automatic"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Tooltip in Destinations."
 
-[settings.settings_window.available_2]
+[settings.settings_window.availability_ready]
 text = "Available"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Available capability in Desktop support diagnostics in Settings."
 
 [settings.settings_window.not_available_yet]
 text = "Not available yet."
@@ -2088,13 +2007,13 @@ context = "Short label in Text & redaction settings."
 text = "Browse…"
 context = "Button label in the Local copies section of Save & share."
 
-[settings.settings_window.bucket_2]
+[settings.settings_window.bucket_field]
 text = "Bucket"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Label and accessible name of the S3 bucket field in Destinations."
 
-[settings.settings_window.bucket_3]
+[settings.settings_window.bucket_default_choice]
 text = "Bucket default"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Choice in Destinations."
 
 [settings.settings_window.bucket_in_hostname]
 text = "Bucket in hostname"
@@ -2116,9 +2035,9 @@ context = "Choice in Destinations."
 text = "Public bucket: links that never expire"
 context = "Choice in Destinations."
 
-[settings.settings_window.bucket_names_must_contain_3]
+[settings.settings_window.bucket_length]
 text = "Bucket names must contain 3–63 characters."
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Text shown to users in Settings and Destinations."
 
 [settings.settings_window.bucket_policy_also_controls_access]
 text = "Bucket policy also controls access. Test the resulting link."
@@ -2208,9 +2127,9 @@ context = "Action or status in the diagnostics package dialog."
 text = "Checks app.put.gd once a day for new releases (default: on), without sending your version, account, locale, or any ID. Updates are never installed automatically."
 context = "Setting description and default in Settings."
 
-[settings.settings_window.checks_app_put_gd_once_2]
+[settings.settings_window.daily_update_check]
 text = "Checks app.put.gd once a day. Nothing installs automatically."
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Text shown to users in Updates in Settings."
 
 [settings.settings_window.checks_app_put_gd_when]
 text = "Checks app.put.gd when you select Check now. Nothing installs automatically."
@@ -2256,9 +2175,9 @@ context = "Short label in Desktop support diagnostics in Settings."
 text = "Clear logs…"
 context = "Button label in diagnostics settings."
 
-[settings.settings_window.clear_logs_2]
+[settings.settings_window.clear_logs_action]
 text = "Clear logs"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Short label in diagnostics settings."
 
 [settings.settings_window.clear_logs_topic]
 text = "Clear logs"
@@ -2268,13 +2187,13 @@ context = "Button label in diagnostics settings. The window's topic: core.window
 text = "Click highlights"
 context = "Short label in Settings and Destinations."
 
-[settings.settings_window.clipboard_images_2]
+[settings.settings_window.clipboard_image_source]
 text = "Clipboard images"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Short label in file naming settings."
 
-[settings.settings_window.clipboard_text_2]
+[settings.settings_window.clipboard_text_source]
 text = "Clipboard text"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Short label in file naming settings."
 
 [settings.settings_window.clipboard_text_limit]
 text = "Clipboard text limit"
@@ -2452,9 +2371,9 @@ context = "Credential or sign-in control in Destinations."
 text = "Custom"
 context = "Choice in capture style settings."
 
-[settings.settings_window.custom_3]
+[settings.settings_window.custom_template_choice]
 text = "Custom template"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Choice in file naming settings."
 
 [settings.settings_window.custom_file_name_pattern]
 text = "Custom file-name pattern"
@@ -2464,9 +2383,9 @@ context = "Short label in file naming settings."
 text = "Custom uploader · HTTP"
 context = "Short label in Destinations."
 
-[settings.settings_window.custom_uploader_http_2]
+[settings.settings_window.http_destination_type]
 text = "Custom uploader (HTTP)"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Custom uploader option in the list of destination types when adding a destination."
 
 [settings.settings_window.damaged_paddleocr_model]
 text = "Delete damaged PaddleOCR model"
@@ -2532,9 +2451,9 @@ context = "Accessible name for a control in desktop support in Settings."
 text = "Destination default"
 context = "Short label in Settings and Destinations."
 
-[settings.settings_window.destination_2]
+[settings.settings_window.destination_label]
 text = "Destination"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Short label in Save & share in Settings."
 
 [settings.settings_window.destination_actions]
 text = "Destination actions"
@@ -2596,10 +2515,10 @@ context = "Short label in Text & redaction settings."
 text = "Download PaddleOCR model"
 context = "Accessible name for a control in Text & redaction settings."
 
-[settings.settings_window.download_the_apache_2_0]
+[settings.settings_window.model_pack_download]
 text = "Download the Apache-2.0 %{pack_name} model pack and verify its SHA-256 digests."
 params = {pack_name = "string"}
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Tooltip in Text & redaction settings. pack_name is the model pack name."
 
 [settings.settings_window.not_downloaded]
 text = "Not downloaded"
@@ -2649,17 +2568,17 @@ context = "Short label in screen recording settings."
 text = "drawn by put.gd from the X server's button events"
 context = "Text shown to users in screen recording settings."
 
-[settings.settings_window.drawn_by_put_gd_from_2]
+[settings.settings_window.gnome_click_source]
 text = "drawn by put.gd from the Shell extension's click reports"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Text shown to users in screen recording settings."
 
-[settings.settings_window.drawn_by_put_gd_from_3]
+[settings.settings_window.hyprland_click_source]
 text = "drawn by put.gd from Hyprland mouse binds that pass the click on"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Text shown to users in screen recording settings."
 
-[settings.settings_window.drawn_by_put_gd_from_4]
+[settings.settings_window.labwc_click_source]
 text = "drawn by put.gd from labwc mouse binds added while recording, for clicks on windows"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Text shown to users in screen recording settings."
 
 [settings.settings_window.draws_a_ring_at_the]
 text = "Draws a ring at the pointer on each click in recordings, where supported (default: off). Drawn into the clip only, except on KDE Plasma where KWin's click effect also appears on screen."
@@ -2702,7 +2621,7 @@ text = "Encrypted links wasn't saved. It was changed again, here or elsewhere, b
 context = "Command feedback for users and agents in Encrypted links in Destinations."
 
 [settings.settings_window.encrypted_links_wasnt_saved_settings]
-text = "Encrypted links wasn't saved. Settings stopped saving; see its message."
+text = "Couldn't save Encrypted links. Settings stopped saving changes. Check the message in Settings."
 context = "Command feedback for users and agents in Encrypted links in Destinations."
 
 [settings.settings_window.encrypted_links_work_here]
@@ -2713,9 +2632,9 @@ context = "Text shown to users in destination setup in Destinations."
 text = "Encrypts uploads on this computer. Only someone with the full link, and the passphrase when one is set, can open them."
 context = "Text shown to users in Destinations."
 
-[settings.settings_window.endpoint_2]
+[settings.settings_window.endpoint_field]
 text = "Endpoint"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Short label in Destinations."
 
 [settings.settings_window.endpoint_in_use]
 text = "Endpoint in use"
@@ -2785,9 +2704,9 @@ context = "Short label in General settings."
 text = "File names, object keys, links, buckets, and labels are included as-is."
 context = "Text shown to users in the diagnostics package dialog."
 
-[settings.settings_window.file_names_object_keys_links_2]
+[settings.settings_window.diagnostics_hashing]
 text = "File names, object keys, links, buckets, and labels are hashed consistently across the package."
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Text shown to users in the diagnostics package dialog."
 
 [settings.settings_window.file_servers]
 text = "File servers"
@@ -2825,9 +2744,9 @@ context = "Setting description and default in Settings."
 text = "Frame rate"
 context = "Short label in screen recording settings."
 
-[settings.settings_window.frames_per_second_recordings_30]
+[settings.settings_window.recording_frame_rate]
 text = "Frames per second for new recordings (default: 30). 60 fps is smoother but takes about twice the conversion and encoding work. put.gd steps down to 30 or 15 fps if your system falls behind."
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Description of the recording frame rate setting, including the default and the cost of higher rates."
 
 [settings.settings_window.fsx_openzfs_storage]
 text = "FSx OpenZFS storage"
@@ -2873,9 +2792,9 @@ context = "Short label in capture style settings. The window's topic: core.windo
 text = "Handles remote name conflicts (default: Add a unique suffix). Skip duplicate names keeps the file, Replace the checked object overwrites it, changing what links serve, and unsupported choices fail with unsupported_capability. Local copies add a suffix only for taken names."
 context = "Setting description and default in Settings."
 
-[settings.settings_window.hide_2]
+[settings.settings_window.hide_secret_action]
 text = "Hide"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Short label in Destinations."
 
 [settings.settings_window.hotkey_wasnt_saved]
 text = "Hotkey wasn't saved."
@@ -2929,9 +2848,9 @@ context = "Text shown to users in Destinations."
 text = "Images"
 context = "Short label in Settings and Destinations."
 
-[settings.settings_window.images_only_2]
+[settings.settings_window.images_only_chip]
 text = "Images only"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Badge in the destination list for a service that accepts only images."
 
 [settings.settings_window.imgur_image_host]
 text = "Imgur · Public image host"
@@ -3025,9 +2944,9 @@ context = "Short label in Settings and Destinations."
 text = "Keep a local copy"
 context = "Short label in Settings and Destinations."
 
-[settings.settings_window.keep_detailed_debug_logs_24]
+[settings.settings_window.debug_log_duration]
 text = "Keep detailed debug logs for 24 hours"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Text shown to users in diagnostics settings."
 
 [settings.settings_window.keep_files_retry]
 text = "Keep files for retry"
@@ -3129,13 +3048,13 @@ context = "Text shown to users in destination setup in Destinations."
 text = "Links"
 context = "Sharing and link settings in Destinations."
 
-[settings.settings_window.links_expire_after_1_7]
+[settings.settings_window.presigned_host_hint]
 text = "Links expire after 1–7 days. S3 uses the endpoint host, ignoring Link domain, and temporary credentials can expire sooner."
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Text shown to users in Destinations."
 
-[settings.settings_window.links_expire_after_1_7_2]
+[settings.settings_window.link_expiry_hint]
 text = "Links expire after 1–7 days (default: 7). Files stay in the bucket."
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Setting description and default in Destinations."
 
 [settings.settings_window.links_last]
 text = "Links last"
@@ -3145,13 +3064,13 @@ context = "Sharing and link settings in Destinations."
 text = "Links last 1–7 days (default: 7) using Google Cloud Storage V4 signed URLs on storage.googleapis.com, ignoring Link domain. Files stay in the bucket."
 context = "Setting description and default in Destinations."
 
-[settings.settings_window.links_last_1_7_days_2]
+[settings.settings_window.presigned_expiry_details]
 text = "Links last 1–7 days (default: 7) and use the S3 endpoint host, ignoring Link domain. Temporary credentials can expire sooner. Files stay in the bucket."
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Setting description and default in Destinations."
 
-[settings.settings_window.links_last_1_7_days_3]
+[settings.settings_window.link_duration_range]
 text = "Links last 1–7 days."
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Validation error returned to agents who set an invalid Backblaze B2 link lifetime."
 
 [settings.settings_window.links_on_catbox_moe_a]
 text = "Public links on catbox.moe, a host you don't control."
@@ -3213,9 +3132,9 @@ context = "Connection settings in Destinations."
 text = "Make default"
 context = "Short label in Destinations."
 
-[settings.settings_window.make_2]
+[settings.settings_window.make_default_action]
 text = "Make default…"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Short label in Destinations."
 
 [settings.settings_window.markdown]
 text = "Markdown"
@@ -3281,9 +3200,9 @@ context = "Connection settings in Destinations."
 text = "Delete model"
 context = "Short label in Text & redaction settings."
 
-[settings.settings_window.model_2]
+[settings.settings_window.model_label]
 text = "Model"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Short label in Text & redaction settings."
 
 [settings.settings_window.model_deleted_download_it_again]
 text = "Downloaded copy deleted."
@@ -3375,7 +3294,7 @@ text = "No expiration"
 context = "Status or error for users in Destinations."
 
 [settings.settings_window.no_failed_uploads_in_period]
-text = "No failed uploads in this period; the log is still included."
+text = "No failed uploads in this period. The package still includes the log."
 context = "Status or error for users in the diagnostics package dialog."
 
 [settings.settings_window.no_input_device_was_found]
@@ -3398,9 +3317,9 @@ context = "Status or error for users in the diagnostics package dialog."
 text = "No working upload destination."
 context = "Command feedback for users and agents in the diagnostics package dialog."
 
-[settings.settings_window.no_working_upload_destination_2]
+[settings.settings_window.diagnostics_no_destination]
 text = "No working upload destination."
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Fallback reason shown in the diagnostics package dialog when no destination can take the package."
 
 [settings.settings_window.none]
 text = "None"
@@ -3434,9 +3353,9 @@ context = "Short label in Settings."
 text = "Observed revision"
 context = "Short label in Advanced settings."
 
-[settings.settings_window.off_2]
+[settings.settings_window.off_choice]
 text = "Off"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Short label in Text & redaction settings."
 
 [settings.settings_window.one_per_line_doesnt_matter]
 text = "One per line. Case doesn't matter."
@@ -3552,10 +3471,10 @@ context = "Accessible name for a control in Text & redaction settings."
 text = "PaddleOCR model status"
 context = "Accessible name for a control in Text & redaction settings."
 
-[settings.settings_window.paddleocr_pack_name_covers_english_2]
-text = "PaddleOCR (%{pack_name}) covers English, Simplified Chinese, and Latin-script languages. Your system language (%{uncovered_label}) isn't covered; switch to Tesseract for other scripts."
+[settings.settings_window.paddle_languages]
+text = "PaddleOCR (%{pack_name}) covers English, Simplified Chinese, and Latin-script languages. Your system language (%{uncovered_label}) isn't covered. Switch to Tesseract for other scripts."
 params = {pack_name = "string", uncovered_label = "string"}
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Text shown to users in Text & redaction settings. pack_name is the model pack name."
 
 [settings.settings_window.paddleocr_status_warning]
 text = "PaddleOCR status warning"
@@ -3706,9 +3625,9 @@ context = "Button label in Updates in Settings."
 text = "Reload from file…"
 context = "Action or status in Settings and Destinations."
 
-[settings.settings_window.reload_from_file_2]
+[settings.settings_window.reload_action]
 text = "Reload from file"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Confirmation button for reloading the configuration file in Settings."
 
 [settings.settings_window.reload_settings_from_file]
 text = "Reload settings from file"
@@ -3726,9 +3645,9 @@ context = "Short label in Settings and Destinations. The window's topic: core.wi
 text = "Reload settings from the configuration file"
 context = "Tooltip in Advanced settings."
 
-[settings.settings_window.reload_settings_from_the_configuration_2]
+[settings.settings_window.reload_confirmation]
 text = "Reload settings from the configuration file?"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Question for the user in Settings."
 
 [settings.settings_window.remove]
 text = "Remove"
@@ -3838,9 +3757,9 @@ context = "Accessible name for a control in Destinations."
 text = "S3 destination"
 context = "Short label in Settings and Destinations."
 
-[settings.settings_window.s3_destination_2]
+[settings.settings_window.s3_type]
 text = "S3 destination"
-context = "User text from src/ui/SettingsWindow.h."
+context = "Short label in Settings and Destinations."
 
 [settings.settings_window.s3_express_one_zone]
 text = "S3 Express One Zone"
@@ -3922,9 +3841,9 @@ context = "Action or status in the diagnostics package dialog."
 text = "Scales with capture size, adding less padding around small regions and more around full screens."
 context = "Text shown to users in capture style settings."
 
-[settings.settings_window.screen_captures_2]
+[settings.settings_window.capture_category]
 text = "Screen captures"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Short label in file naming settings."
 
 [settings.settings_window.screen_recording]
 text = "Screen recording"
@@ -4043,9 +3962,9 @@ context = "Text shown to users in Settings."
 text = "Settings closed while saving the hotkey."
 context = "Command feedback for users and agents in Hotkeys in Settings."
 
-[settings.settings_window.settings_closed_updating_the_hotkey]
+[settings.hotkey.settings_closed]
 text = "Settings closed while updating the hotkey."
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Error returned to an agent changing a hotkey after closing Settings."
 
 [settings.settings_window.settings_reloaded_from_file]
 text = "Settings reloaded from file."
@@ -4067,9 +3986,9 @@ context = "Text shown to users in Destinations."
 text = "Shadow"
 context = "Short label in capture style settings."
 
-[settings.settings_window.shared_link_2]
+[settings.settings_window.shared_link_choice]
 text = "Shared link"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Capture output summary in Settings when the destination returns a shared link."
 
 [settings.settings_window.sharing]
 text = "Sharing"
@@ -4127,9 +4046,9 @@ context = "Short label in Advanced settings."
 text = "Stable"
 context = "Choice in Updates in Settings."
 
-[settings.settings_window.standard_2]
+[settings.settings_window.standard_choice]
 text = "Standard"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Choice in Destinations."
 
 [settings.settings_window.standard_infrequent_access]
 text = "Standard infrequent access"
@@ -4168,7 +4087,7 @@ text = "Status"
 context = "Short label in Updates in Settings."
 
 [settings.settings_window.still_checking_the_upload_destination]
-text = "Still checking the upload destination; inspect until uploadTarget.checking is false."
+text = "Still checking the upload destination. Inspect until uploadTarget.checking is false."
 context = "Command feedback for users and agents in the diagnostics package dialog."
 
 [settings.settings_window.storage]
@@ -4207,9 +4126,9 @@ context = "Setting description and default in capture style settings."
 text = "Switching…"
 context = "Action or status in Updates in Settings."
 
-[settings.settings_window.system_2]
+[settings.settings_window.system_default_choice]
 text = "System default"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Choice in screen recording settings."
 
 [settings.settings_window.system_crash_reports_stack_traces]
 text = "system crash reports, stack traces only"
@@ -4259,9 +4178,9 @@ context = "Command feedback for users and agents in Encrypted links in Destinati
 text = "Tests an upload, its link and cleanup."
 context = "Text shown to users in Destinations."
 
-[settings.settings_window.text_9]
+[settings.settings_window.default_jurisdiction]
 text = "Default"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Default jurisdiction choice for a Cloudflare R2 bucket in Destinations."
 
 [settings.settings_window.text_recognition_is_unavailable_so]
 text = "Text recognition is unavailable, so put.gd asks you before each upload it would have checked."
@@ -4335,9 +4254,9 @@ context = "Text shown to users in Destinations."
 text = "Uguu · Your own server"
 context = "Text shown to users in Destinations."
 
-[settings.settings_window.unavailable_2]
+[settings.settings_window.availability_missing]
 text = "Unavailable"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Unavailable capability in Desktop support diagnostics in Settings."
 
 [settings.settings_window.unhinged_mode]
 text = "Unhinged mode"
@@ -4388,9 +4307,9 @@ context = "Text shown to users in Updates in Settings."
 text = "Updates"
 context = "Short label in Updates in Settings."
 
-[settings.settings_window.upload_2]
+[settings.settings_window.private_upload_choice]
 text = "Private upload"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Capture output summary in Settings when the destination keeps uploads private."
 
 [settings.settings_window.upload_a_test_file_open]
 text = "Upload a test file, open its link, and delete it if a usable deletion URL is returned"
@@ -4424,19 +4343,19 @@ context = "Text shown to users in the diagnostics package dialog."
 text = "Uploading a test image to Imgur through your browser…"
 context = "Text shown to users in Destinations."
 
-[settings.settings_window.uploads_a_small_test_file_5]
+[settings.settings_window.dav_link_test]
 text = "Uploads a small test file, opens its link without signing in and compares it, then deletes it."
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Text shown to users in Destinations."
 
-[settings.settings_window.uploads_a_small_test_file_6]
+[settings.settings_window.custom_uploader_test]
 text = "Uploads a small test file and opens its link. The file is deleted only when the server returns a deletion URL put.gd can use."
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Text shown to users in Destinations."
 
 [settings.settings_window.uploads_at_once]
 text = "Uploads at once"
 context = "Short label in Advanced settings."
 
-[settings.settings_window.use]
+[settings.settings_window.use_default]
 text = "Use default"
 context = "Short label in Settings and Destinations."
 
@@ -4460,9 +4379,9 @@ context = "Instructions in Settings."
 text = "Use Capture region output"
 context = "Checkbox label in Save & share in Settings."
 
-[settings.settings_window.use_capture_region_output_2]
+[settings.settings_window.region_output_suffix]
 text = ": use Capture region output"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Accessible name for a control in Save & share in Settings."
 
 [settings.settings_window.use_no_link_password]
 text = "Use no link password"
@@ -4512,9 +4431,9 @@ context = "Short label in Capture settings."
 text = "Waiting for confirmation"
 context = "Short label in Desktop support diagnostics in Settings."
 
-[settings.settings_window.warn_2]
+[settings.settings_window.warn_choice]
 text = "Warn"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Short label in Text & redaction settings."
 
 [settings.settings_window.warn_asks_before_uploading_redact]
 text = "Warn asks before uploading, and Redact automatically covers matches without asking."
@@ -4552,9 +4471,9 @@ context = "Sharing and link settings in Destinations."
 text = "Who can open files is public or signed."
 context = "Text shown to users in Google Cloud Storage in Destinations."
 
-[settings.settings_window.who_can_open_files_is_2]
+[settings.settings_window.sharing_choices]
 text = "Who can open files is public or presigned."
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Agent error for an invalid Who can open files choice in Destinations. Keep public and presigned as written."
 
 [settings.settings_window.who_scrolls]
 text = "Who scrolls"
@@ -4616,9 +4535,9 @@ context = "Button label in SFTP in Destinations."
 text = "Choose the SSH key file"
 context = "Accessible name for a control in SFTP in Destinations."
 
-[settings.sftp_panel.choose_the_ssh_key_file_2]
+[settings.sftp_panel.key_file_title]
 text = "Choose the SSH key file"
-context = "User text from src/ui/SftpPanel.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Instructions in SFTP in Destinations. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.sftp_panel.clear]
 text = "Clear"
@@ -4708,9 +4627,9 @@ context = "Short label in SFTP in Destinations."
 text = "Trust key"
 context = "Short label in SFTP in Destinations."
 
-[settings.sftp_panel.trust_key_2]
+[settings.sftp_panel.trust_replacement_key]
 text = "Trust new key"
-context = "User text from src/ui/SftpPanel.cpp."
+context = "Short label in SFTP in Destinations."
 
 [settings.sftp_panel.used_only_a_keys_passphrase]
 text = "Used only for a key's passphrase prompt, never a password prompt"
@@ -4726,335 +4645,331 @@ context = "Text shown to users in SFTP in Destinations."
 
 [settings.shortcut_editor.already_used_by_another_shortcut]
 text = "Already used by another shortcut. Choose another key."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.already_used_by_owner_choose]
 text = "Already used by %{owner}. Choose another key."
 params = {owner = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.another_hotkey_edit_superseded_request]
 text = "Another hotkey edit superseded this request."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Command feedback for users and agents in Hotkeys in Settings."
 
 [settings.shortcut_editor.ask_again]
 text = "Ask again"
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Short label in Hotkeys in Settings."
 
 [settings.shortcut_editor.ask_your_desktop_to_confirm]
 text = "Ask your desktop to confirm put.gd's hotkeys again"
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Screen reader description in Hotkeys in Settings."
 
 [settings.shortcut_editor.not_assigned]
 text = "Not assigned"
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Short label in Hotkeys in Settings."
 
 [settings.shortcut_editor.budgie_control_center]
 text = "Budgie Control Center"
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Short label in Hotkeys in Settings."
 
 [settings.shortcut_editor.budgie_gave_put_gd_no]
 text = "Budgie gave put.gd no way to register hotkeys."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.budgie_holds_these_keys_you]
 text = "Budgie holds these keys. You can also change them in Budgie Control Center."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.budgie_shortcut_no_longer_runs]
 text = "This Budgie shortcut no longer runs put.gd."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.budgies_owner_shortcut]
 text = "Budgie's %{owner} shortcut"
 params = {owner = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Short label in Hotkeys in Settings."
 
 [settings.shortcut_editor.changed_by_your_desktop]
 text = "Changed by your desktop."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.changed_in_settings_name_from]
 text = "Changed in %{settings_name} from %{previous}."
 params = {settings_name = "string", previous = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.check_again]
 text = "Check again"
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Short label in Hotkeys in Settings."
 
 [settings.shortcut_editor.checked_again_hotkeys_are_still]
 text = "Checked again. Hotkeys are still declined in your desktop's dialog."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.checking_desktop_hotkeys]
 text = "Checking desktop hotkeys"
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Screen reader description in Hotkeys in Settings."
 
 [settings.shortcut_editor.clear_label_hotkey]
 text = "Clear %{label} hotkey"
 params = {label = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Accessible name for a control in Hotkeys in Settings. label is the display label."
 
 [settings.shortcut_editor.couldnt_change_to_draft_actual]
 text = "Couldn't change to %{draft}. %{actual_text} is still assigned."
 params = {draft = "string", actual_text = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Status or error for users in Hotkeys in Settings."
 
 [settings.shortcut_editor.couldnt_clear_action_hotkey_message]
 text = "Couldn't clear %{action} hotkey: %{message}"
 params = {action = "string", message = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Status or error for users in Hotkeys in Settings."
 
 [settings.shortcut_editor.couldnt_clear_hotkey_actual_text]
 text = "Couldn't clear this hotkey. %{actual_text} is still assigned."
 params = {actual_text = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Status or error for users in Hotkeys in Settings."
 
 [settings.shortcut_editor.couldnt_clear_that_desktop_hotkey]
 text = "Couldn't clear that desktop hotkey right now."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Command feedback for users and agents in Hotkeys in Settings."
 
 [settings.shortcut_editor.couldnt_draft_display_right_now]
 text = "Couldn't register %{draft_display} right now. Select Check again."
 params = {draft_display = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Hotkey feedback in Settings. draft_display is the formatted key combination being assigned."
 
 [settings.shortcut_editor.couldnt_start_recording_reopen_settings]
 text = "Couldn't start recording: Reopen Settings from the running app."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Status or error for users in Hotkeys in Settings."
 
 [settings.shortcut_editor.desktop_does_not_support_restoring]
 text = "This desktop does not support restoring hotkeys."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.desktop_doesnt_let_apps_hotkeys]
 text = "This desktop doesn't let apps register hotkeys. Captures and uploads still work from this window and the tray. Your saved keys are kept for sessions that support them."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.draft_display_isnt_on_your]
 text = "%{draft_display} isn't on your keyboard layout. Choose another key."
 params = {draft_display = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Hotkey feedback in Settings. draft_display is the formatted key combination being assigned."
 
 [settings.shortcut_editor.dup_already_uses_canonical]
 text = "%{dup} already uses %{canonical}."
 params = {dup = "string", canonical = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Command feedback for users and agents in Hotkeys in Settings."
 
 [settings.shortcut_editor.dup_already_uses_portable_press]
 text = "%{dup} already uses %{portable}. Press another key."
 params = {dup = "string", portable = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.enter_asks_desktop_withdraws_the]
 text = "Enter asks desktop. Delete withdraws the request."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.enter_records_a_key_clears]
 text = "Enter records a new key. Delete clears it."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.esc_cancels]
 text = "Esc cancels"
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Tooltip in Hotkeys in Settings."
 
 [settings.shortcut_editor.finish_the_encrypted_links_check]
 text = "Finish the Encrypted links check in Destinations first."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.hotkey_not_confirmed_select_check]
 text = "Hotkey not confirmed. Select Check again."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.hotkey_has_no_previous_key]
 text = "This hotkey has no previous key to restore."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.hotkey_needs_the_updated_put]
 text = "This hotkey needs the updated put.gd GNOME extension. Log out and back in to load it."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.hotkeys_are_paused_you_record]
 text = "Hotkeys are paused while you record a key."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.hotkeys_arent_available_on_desktop]
 text = "Hotkeys aren't available on this desktop."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Command feedback for users and agents in Hotkeys in Settings."
 
 [settings.shortcut_editor.hotkeys_were_declined_in_your]
 text = "Hotkeys were declined in your desktop's dialog."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.hyprland_desc]
 text = "Hyprland (%{desc})"
 params = {desc = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Short label in Hotkeys in Settings."
 
 [settings.shortcut_editor.hyprland_holds_these_keys_put]
 text = "Hyprland holds these keys while put.gd runs. They aren't written to your config."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.kdes_global_shortcut_service_isnt]
 text = "KDE's global shortcut service isn't responding."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.label_hotkey_cleared]
 text = "%{label} hotkey cleared"
 params = {label = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Short label in Hotkeys in Settings. label is the display label."
 
 [settings.shortcut_editor.label_hotkey_set_to_display]
 text = "%{label} hotkey set to %{display}"
 params = {label = "string", display = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings. label is the display label."
 
 [settings.shortcut_editor.label_hotkey_shown_key]
 text = "%{label} hotkey: %{shown_key}"
 params = {label = "string", shown_key = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Accessible name for a control in Hotkeys in Settings. label is the display label."
 
 [settings.shortcut_editor.needs_an_upload_destination_add]
 text = "Needs an upload destination. Add one in Destinations."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.own_conflict_action_already_uses]
 text = "%{own_conflict_action} already uses %{draft_display}. Choose another key."
 params = {own_conflict_action = "string", draft_display = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Hotkey feedback in Settings. draft_display is the formatted key combination being assigned. own_conflict_action names the action already using that combination."
 
 [settings.shortcut_editor.press_one_key_with_optional]
 text = "Press one key with optional modifiers."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Instructions in Hotkeys in Settings."
 
 [settings.shortcut_editor.put_gd_holds_these_keys]
 text = "put.gd holds these keys while it runs."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.recheck_registered_desktop_hotkeys]
 text = "Recheck registered desktop hotkeys"
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Screen reader description in Hotkeys in Settings."
 
 [settings.shortcut_editor.recording_cancelled]
 text = "Recording cancelled"
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Short label in Hotkeys in Settings."
 
 [settings.shortcut_editor.recording_label_hotkey]
 text = "Recording %{label} hotkey"
 params = {label = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Accessible name for a control in Hotkeys in Settings. label is the display label."
 
 [settings.shortcut_editor.recording_started_again_before_hotkeys]
 text = "Recording started again before hotkeys finished resuming."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.recording_was_interrupted_before_hotkeys]
 text = "Recording was interrupted before hotkeys finished resuming."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.removed_in_settings_name]
 text = "Removed in %{settings_name}."
 params = {settings_name = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.requested_draft_display]
 text = "Requested %{draft_display}."
 params = {draft_display = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Hotkey feedback in Settings. draft_display is the formatted key combination being assigned."
 
 [settings.shortcut_editor.restore_previous]
 text = "Restore %{previous}"
 params = {previous = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Short label in Hotkeys in Settings."
 
 [settings.shortcut_editor.select_to_set_a_hotkey]
 text = "Select to set a hotkey"
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Instructions in Hotkeys in Settings."
 
 [settings.shortcut_editor.not_set]
 text = "Not set"
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Short label in Hotkeys in Settings."
 
 [settings.shortcut_editor.set_in_settings_name]
 text = "Set in %{settings_name}."
 params = {settings_name = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
-
-[settings.shortcut_editor.settings_closed_updating_the_hotkey]
-text = "Settings closed while updating the hotkey."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.shortcut_cannot_be_empty_use]
-text = "Shortcut cannot be empty; use clear to remove a hotkey."
-context = "User text from src/ui/ShortcutEditor.cpp."
+text = "Shortcut can't be empty. Use clear to remove a hotkey."
+context = "Command feedback for users and agents in Hotkeys in Settings."
 
 [settings.shortcut_editor.system_settings]
 text = "System Settings"
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Short label in Hotkeys in Settings."
 
 [settings.shortcut_editor.that_key_cant_be_a]
 text = "That key can't be a hotkey. Press another key."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.the_put_gd_gnome_extension]
 text = "The put.gd GNOME extension holds these keys while put.gd runs."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
-[settings.shortcut_editor.the_put_gd_gnome_extension_2]
+[settings.shortcut_editor.extension_not_running]
 text = "The put.gd GNOME extension isn't running. Turn it on in Extensions, or log out and back in."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.unknown_hotkey_action]
 text = "Unknown hotkey action."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Command feedback for users and agents in Hotkeys in Settings."
 
 [settings.shortcut_editor.use_one_key_with_modifiers]
 text = "Use one key with modifiers, such as Ctrl+Shift+1."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Keyboard guidance in Hotkeys in Settings."
 
 [settings.shortcut_editor.waiting_the_desktop_to_confirm]
 text = "Waiting for the desktop to confirm."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.waiting_the_desktop_to_report]
 text = "Waiting for the desktop to report these keys."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.withdraw_hotkey_request]
 text = "Withdraw hotkey request"
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Tooltip in Hotkeys in Settings."
 
 [settings.shortcut_editor.withdraw_label_hotkey_request]
 text = "Withdraw %{label} hotkey request"
 params = {label = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Accessible name for a control in Hotkeys in Settings. label is the display label."
 
 [settings.shortcut_editor.your_desktop_cant_use_draft]
 text = "Your desktop can't use %{draft_display} as a hotkey. Choose another key."
 params = {draft_display = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Hotkey feedback in Settings. draft_display is the formatted key combination being assigned."
 
 [settings.shortcut_editor.your_desktop_didnt_accept_draft]
 text = "Your desktop didn't accept %{draft_display}. Choose another key."
 params = {draft_display = "string"}
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Hotkey feedback in Settings. draft_display is the formatted key combination being assigned."
 
 [settings.shortcut_editor.your_desktop_manages_these_keys]
 text = "Your desktop manages these keys. Changing or clearing one may ask you to confirm the others again."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.your_desktop_registered_without_a]
 text = "Your desktop registered this without a key. Assign one in your desktop's shortcut settings, or select it to ask again."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.your_desktops_shortcut_portal_refused]
 text = "Your desktop's shortcut portal refused put.gd."
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.your_labwc_config]
 text = "your labwc config"
-context = "User text from src/ui/ShortcutEditor.cpp."
+context = "Short label in Hotkeys in Settings."
 
 [settings.uguu_panel.allow_plain_http_destination]
 text = "Allow plain HTTP for this destination"
@@ -5101,7 +5016,7 @@ text = "Uguu server address"
 context = "Accessible name for a control in Uguu in Destinations."
 
 [settings.uguu_panel.uploads_go_to_your_own]
-text = "Uploads go to your own Uguu server, and anyone with a link can open the file. Uguu has no way for put.gd to delete a file: your server removes files when they expire, if it's set to, or you delete them on the server."
+text = "Anyone with the link can open a file on your Uguu server. put.gd can't delete it. Delete it on the server or set the server to expire files."
 context = "Text shown to users in Uguu in Destinations."
 
 [settings.uguu_panel.your_uguu_install_sets_the]
@@ -5109,8 +5024,8 @@ text = "Your Uguu install sets the largest file it takes, how long it keeps file
 context = "Text shown to users in Uguu in Destinations."
 
 [settings.settings_window.package_includes_reports]
-one = "This package includes %{count} false-alarm report, with pictures of your screen and the text read from them, which can show anything that was on screen. Apart from those, credentials, tokens, signed links, file contents, screenshots, and clipboard text are never included."
-other = "This package includes %{count} false-alarm reports, with pictures of your screen and the text read from them, which can show anything that was on screen. Apart from those, credentials, tokens, signed links, file contents, screenshots, and clipboard text are never included."
+one = "This package includes %{count} false-alarm report with screenshots and recognized text. These can reveal anything on screen. The rest of the package excludes credentials, tokens, signed links, file contents, screenshots and clipboard text."
+other = "This package includes %{count} false-alarm reports with screenshots and recognized text. These can reveal anything on screen. The rest of the package excludes credentials, tokens, signed links, file contents, screenshots and clipboard text."
 count = "count"
 params = {count = "int"}
 context = "Diagnostics package dialog: what the package never holds, when it holds false-alarm reports."
@@ -5298,10 +5213,10 @@ text = "Signed in as %{account}"
 params = {account = "string"}
 context = "Google Drive destination: account status. account is the Google account name or id."
 
-[settings.settings_dav.signed_in_as]
+[settings.destination.signed_in]
 text = "Signed in as %{account}."
 params = {account = "string"}
-context = "Nextcloud setup result. account is the Nextcloud account name. A server warning may follow as its own sentence."
+context = "Sign-in confirmation in Destinations and the command reply. account is the account label. A warning may follow this sentence."
 
 [settings.settings_dav.signed_in_share_password]
 text = "Signed in as %{account}. This server requires a password on every public link, which put.gd doesn't set, so uploads there won't get a link."
@@ -5318,40 +5233,25 @@ text = "Signed out here, but put.gd couldn't revoke its app password on the serv
 params = {reason = "string"}
 context = "Nextcloud sign-out result when revoking failed. reason is the server's error message."
 
-[settings.settings_dropbox.signed_in_as]
-text = "Signed in as %{account}."
-params = {account = "string"}
-context = "Dropbox sign-in result. account is the Dropbox account name. A warning may follow as its own sentence."
-
 [settings.settings_dropbox.signed_in_switched]
 text = "Signed in as %{account}. Switched Dropbox account, so the upload folder was reset to App folder (/Apps/put.gd)."
 params = {account = "string"}
 context = "Dropbox sign-in result after switching accounts. account is the new account name."
 
-[settings.settings_dropbox.folder_created]
+[settings.destination.folder_created]
 text = "Folder \"%{name}\" created and selected."
 params = {name = "string"}
-context = "Dropbox setup result after creating an upload folder. name is the folder's name."
+context = "Confirmation in Destinations and the command reply. name is the folder created and selected on the server."
 
 [settings.settings_dropbox.revoke_failed]
 text = "Signed out locally, but couldn't revoke access on Dropbox's servers (%{reason}). You can disconnect put.gd in Dropbox under Settings → Connected apps."
 params = {reason = "string"}
 context = "Dropbox sign-out result when revoking failed. reason is Dropbox's error message."
 
-[settings.settings_gdrive.signed_in_as]
-text = "Signed in as %{account}."
-params = {account = "string"}
-context = "Google Drive sign-in result. account is the Google account name. A warning may follow as its own sentence."
-
 [settings.settings_gdrive.signed_in_switched]
 text = "Signed in as %{account}. Switched Google account, so the upload folder was cleared — choose or create a folder."
 params = {account = "string"}
 context = "Google Drive sign-in result after switching accounts. account is the new account name."
-
-[settings.settings_gdrive.folder_created]
-text = "Folder \"%{name}\" created and selected."
-params = {name = "string"}
-context = "Google Drive setup result after creating an upload folder. name is the folder's name."
 
 [settings.settings_gdrive.revoke_failed]
 text = "Signed out locally, but couldn't revoke access on Google's servers (%{reason}). You can remove put.gd in your Google Account under Security → Third-party apps & services."
@@ -5730,9 +5630,9 @@ context = "Text shown to users in diagnostics settings."
 text = "Memory and cache"
 context = "Short label in Advanced settings."
 
-[settings.settings_window.my_redaction_list_2]
+[settings.settings_window.redaction_list_title]
 text = "My redaction list"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Short label in Text & redaction settings."
 
 [settings.settings_window.nothing_installs_automatically]
 text = "Nothing installs automatically."
@@ -5766,9 +5666,9 @@ context = "Explains how to choose a different capture just once."
 text = "Region selection"
 context = "Short label in Capture settings."
 
-[settings.settings_window.screen_recording_2]
+[settings.settings_window.recording_category]
 text = "Screen recording"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Heading above the screen recording controls in Settings."
 
 [settings.settings_window.screenshots_copy_text_can_wait]
 text = "Screenshots and Copy text can wait a few seconds first, with a countdown you can cancel. Scrolling capture and recording never wait."
@@ -5794,9 +5694,9 @@ context = "Short label in General settings."
 text = "Text recognition"
 context = "Short label in Text & redaction settings."
 
-[settings.settings_window.updates_2]
+[settings.settings_window.updates_title]
 text = "Updates"
-context = "User text from src/ui/SettingsWindow.cpp."
+context = "Short label in Updates in Settings."
 
 [settings.settings_window.upload_with_put_gd_upload]
 text = "Upload with put.gd and Upload encrypted with put.gd in your file manager's right-click menu."
@@ -5819,15 +5719,67 @@ text = "Couldn't open the folder chooser: %{reason}."
 params = {reason = "string"}
 context = "Settings: a folder chooser that couldn't open. reason is the chooser's clause form (FileDialog::Result::clause, such as ui.file_dialog.window_closed_clause): lower case, no period."
 
+[settings.diagnostics_state.accepted]
+text = "Queued"
+context = "Status beside an action in the diagnostics package preview (accepted state)."
+
+[settings.diagnostics_state.acquiring]
+text = "Capturing"
+context = "Status beside an action in the diagnostics package preview (acquiring state)."
+
+[settings.diagnostics_state.editing]
+text = "Editing"
+context = "Status beside an action in the diagnostics package preview (editing state)."
+
+[settings.diagnostics_state.recording]
+text = "Recording"
+context = "Status beside an action in the diagnostics package preview (recording state)."
+
+[settings.diagnostics_state.recognizing]
+text = "Reading text"
+context = "Status beside an action in the diagnostics package preview (recognizing state)."
+
+[settings.diagnostics_state.stored]
+text = "Saved"
+context = "Status beside an action in the diagnostics package preview (stored state)."
+
+[settings.diagnostics_state.running]
+text = "In progress"
+context = "Status beside an action in the diagnostics package preview (running state)."
+
+[settings.diagnostics_state.completed]
+text = "Completed"
+context = "Status beside an action in the diagnostics package preview (completed state)."
+
+[settings.diagnostics_state.partial]
+text = "Finished with errors"
+context = "Status beside an action in the diagnostics package preview (partial state)."
+
+[settings.diagnostics_state.failed]
+text = "Failed"
+context = "Status beside an action in the diagnostics package preview (failed state)."
+
+[settings.diagnostics_state.cancelled]
+text = "Cancelled"
+context = "Status beside an action in the diagnostics package preview (cancelled state)."
+
+[settings.diagnostics_state.interrupted]
+text = "Interrupted"
+context = "Status beside an action in the diagnostics package preview (interrupted state)."
+
+[settings.diagnostics_state.unknown]
+text = "Status unknown"
+context = "Status beside an action in the diagnostics package preview (unknown state)."
+
 [settings.settings_window.operation_line]
 text = "%{action} · %{state} · %{time}"
-params = {action = "string", state = "code", time = "string"}
-context = "Diagnostics package dialog: one failed upload. state is the operation's state as recorded (failed, partial, interrupted)."
+params = {action = "string", state = "string", time = "string"}
+context = "Diagnostics package dialog: one action, its status label and local start time."
 
 [settings.settings_window.operation_line_files]
 text = "%{action} · %{state} · %{time} · %{count} files"
-params = {action = "string", state = "code", time = "string", count = "int"}
-context = "Diagnostics package dialog: one failed upload of several files (count is 2 or more). state is the operation's state as recorded."
+params = {action = "string", state = "string", time = "string", count = "int"}
+context = "Diagnostics package dialog: one action, its status label, local start time and file count (at least two)."
 
 [settings.settings_window.also_upload_to]
 text = "Also upload to %{destination} and copy a link"
@@ -6356,7 +6308,7 @@ params = {reason = "string"}
 context = "Text recognition: PaddleOCR model download error. reason is a sentence."
 
 [settings.settings_window.paddle_covers]
-text = "PaddleOCR (%{pack}) covers English, Simplified Chinese, and Latin-script languages. Other languages chosen below (%{languages}) aren't covered; switch to Tesseract for other scripts."
+text = "PaddleOCR (%{pack}) covers English, Simplified Chinese, and Latin-script languages. Other languages chosen below (%{languages}) aren't covered. Switch to Tesseract for other scripts."
 params = {pack = "string", languages = "string"}
 context = "Text recognition: note when PaddleOCR doesn't cover a chosen language. languages is a comma-separated list."
 
@@ -6824,7 +6776,7 @@ text = "Select a destination first."
 context = "Agent error."
 
 [settings.settings_window.removed_elsewhere]
-text = "%{name} was removed elsewhere; your changes to it weren't saved."
+text = "%{name} was removed elsewhere. Your changes to it weren't saved."
 params = {name = "string"}
 context = "Settings: a destination removed by another window or agent while you edited it. name is its name."
 
@@ -7171,10 +7123,6 @@ context = "Why credentials can't be saved now."
 text = "Finish valid destination edits to continue."
 context = "Why credentials can't be saved now."
 
-[settings.settings_window.wait_for_setup_finish]
-text = "Wait for destination setup to finish."
-context = "Why credentials can't be saved now."
-
 [settings.settings_window.finish_edits_before_connecting]
 text = "Finish valid destination edits before connecting. Changes save automatically."
 context = "Error when a test or sign-in starts on unsaved destination settings."
@@ -7215,10 +7163,6 @@ context = "Destination setup progress."
 text = "Connecting to Proton…"
 context = "Proton Drive destination: account status while connecting."
 
-[settings.settings_window.no_destination_has_this_id]
-text = "No destination has this ID."
-context = "Agent error."
-
 [settings.settings_window.select_custom_uploader_first]
 text = "Select a custom uploader destination in Destinations first, or name it with profileId."
 context = "Agent error."
@@ -7231,24 +7175,8 @@ context = "Agent error."
 text = "Unknown custom uploader action."
 context = "Agent error."
 
-[settings.settings_window.control_unavailable]
-text = "That control isn't shown or can't be used for this destination right now."
-context = "Agent error."
-
-[settings.settings_window.open_destinations_first]
-text = "Open Destinations before driving it."
-context = "Agent error."
-
-[settings.settings_window.destination_not_added]
-text = "The destination could not be added."
-context = "Agent error."
-
 [settings.settings_window.select_uguu_first]
 text = "Select an Uguu destination in Destinations first, or name it with profileId."
-context = "Agent error."
-
-[settings.settings_window.unknown_action]
-text = "Unknown action."
 context = "Agent error."
 
 [settings.settings_window.select_sftp_first]
@@ -7606,8 +7534,8 @@ context = "Settings → General → Updates: the checkbox that turns the daily a
 text = "What the count sends"
 context = "Settings → General → Updates: disclosure button that shows exactly what the version count sends."
 
-[settings.settings_window.once_a_day_posts_this_version]
-text = "Once a day, sends app.put.gd this put.gd version and five yes-or-no answers: first this week, first this month, first ever, updated since the last count, and counted last month. No ID, settings, system, desktop or language details are sent. app.put.gd adds them to the public totals at app.put.gd/versions and keeps no request or IP address."
+[settings.settings_window.version_count_description]
+text = "Daily for app.put.gd/versions: version, first count ever, first this week, first this month, updated since last count, counted last month. No ID, settings, system, desktop or language details. app.put.gd stores no requests or IP addresses."
 context = "Settings → General → Updates: the full list of what the version count sends, shown under What the count sends."
 
 [settings.settings_window.sends_app_put_gd_this]

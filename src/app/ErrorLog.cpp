@@ -300,7 +300,7 @@ void ErrorLog::load() {
 bool ErrorLog::enqueue(Work work,JsonReply done,bool write) {
  // Reads answer at once while the journal recovers; writes wait, up to a bound (#1753).
  if(!write&&!operations_.ready()){if(done)done(operations_.notReadyError(),{});return false;}
- if(write&&queue_.size()>=maximumQueue){++dropped_;logging::warning(logHistory(),"Error log write dropped",{{"queued",qint64(queue_.size())},{"dropped",qint64(dropped_)}});if(done)done({"error_log_full",putgd::strings::resident::error_log::the_error_log_queue_is(),{}},{});return false;}
+ if(write&&queue_.size()>=maximumQueue){++dropped_;logging::warning(logHistory(),"Error log write dropped",{{"queued",qint64(queue_.size())},{"dropped",qint64(dropped_)}});if(done)done({"error_log_full",putgd::strings::resident::failure::log_queue_full(),{}},{});return false;}
  queue_.push_back({std::move(work),std::move(done),write});pump();
  return true;
 }

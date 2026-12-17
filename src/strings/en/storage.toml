@@ -188,7 +188,7 @@ context = "User feedback and command results for Backblaze B2 settings and reque
 [storage.brand.backblaze_b2]
 text = "Backblaze B2"
 translate = false
-context = "A storage service's name, inside messages about its helper. A brand, never translated."
+context = "Storage service name in transfer errors and helper messages. Keep the brand name intact."
 
 [storage.exchange.start_installation]
 text = "Couldn't start the %{helper} helper. Reinstall put.gd."
@@ -233,7 +233,7 @@ context = "Error.message when a storage helper did not start, answer or confirm 
 [storage.brand.dropbox]
 text = "Dropbox"
 translate = false
-context = "A storage service's name, inside messages about its helper. A brand, never translated."
+context = "Storage service name in transfer errors and helper messages. Keep the brand name intact."
 
 [storage.exchange.stalled_upload_in_service]
 text = "The %{service} helper stopped responding, so the file may already be in %{service}."
@@ -248,7 +248,7 @@ context = "Error.message when a storage helper did not start, answer or confirm 
 [storage.brand.google_drive]
 text = "Google Drive"
 translate = false
-context = "A storage service's name, inside messages about its helper. A brand, never translated."
+context = "Storage service name in transfer errors and helper messages. Keep the brand name intact."
 
 [storage.exchange.stalled_upload_image]
 text = "The %{service} helper stopped responding, so the image may already be on %{service}. Check your links, or select Retry upload (this may upload a second copy)."
@@ -289,9 +289,10 @@ context = "Upload feedback for users and agents from Custom uploader destination
 text = "The custom uploader helper exited without confirming the result, so the file may already be on the server. Check the server, or select Retry upload (this may create a duplicate)."
 context = "Upload feedback for users and agents from Custom uploader destination actions."
 
-[storage.b2.backblaze_b2_cant_safely_replace]
-text = "Backblaze B2 can't safely replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names."
-context = "Message text shared by several storage files (first: src/storage/b2/B2Provider.cpp)."
+[storage.common.replace_unsupported]
+text = "put.gd can't safely replace files by name on %{service}. In Settings → Save & share, change When a name exists to Add a unique suffix or Skip duplicate names."
+params = {service = "string"}
+context = "Upload error when the destination cannot safely replace a file by name. service is the provider name. Use the exact Settings labels."
 
 [storage.b2_provider.backblaze_b2_request_failed]
 text = "Backblaze B2 request failed"
@@ -401,9 +402,9 @@ context = "User feedback and command results for Catbox and Litterbox settings a
 text = "the link was not on the test server"
 context = "User feedback and command results for Catbox and Litterbox settings and request validation."
 
-[storage.catbox_common.the_link_was_not_on_2]
+[storage.catbox_common.unexpected_link_host]
 text = "the link was not on the service's file host"
-context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+context = "User feedback and command results for Catbox and Litterbox settings and request validation."
 
 [storage.catbox_common.the_reply_was_not_a]
 text = "the reply was not a single address"
@@ -429,9 +430,9 @@ context = "Deletion feedback for users and agents from Catbox and Litterbox dest
 text = "This Catbox destination uploads with your userhash, which is locked or missing. Unlock saved credentials, or enter your userhash in Destinations and select Save to keychain or Use for this session. To upload anonymously instead, choose Anonymous under Uploads."
 context = "Authentication feedback for users and agents from Catbox and Litterbox destination actions."
 
-[storage.catbox_provider.catbox_destination_uploads_with_your_2]
+[storage.catbox_provider.missing_userhash]
 text = "This Catbox destination uploads with your userhash, but none is stored. Enter it in Destinations and select Save to keychain or Use for this session, or choose Anonymous under Uploads."
-context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+context = "Authentication feedback for users and agents from Catbox and Litterbox destination actions."
 
 [storage.catbox_provider.deleting_catbox_file_needs_the]
 text = "Deleting this Catbox file needs the userhash it was uploaded with. Unlock saved credentials, or enter your userhash in Destinations and select Save to keychain or Use for this session, then select Retry deletion."
@@ -445,25 +446,25 @@ context = "User feedback and command results for Catbox and Litterbox destinatio
 text = "This file was uploaded to Catbox anonymously, so it can't be deleted. Catbox removes anonymous files after 2 years without views."
 context = "Deletion feedback for users and agents from Catbox and Litterbox destination actions."
 
-[storage.catbox_provider.litterbox_files_cant_be_deleted_2]
+[storage.catbox_provider.litterbox_expiry]
 text = "Litterbox files can't be deleted early. This one expires on its own."
-context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+context = "Deletion feedback for users and agents from Catbox and Litterbox destination actions."
 
 [storage.catbox_provider.the_request_to_the_host]
 text = "The request to the host failed"
 context = "User feedback and command results for Catbox and Litterbox destination actions."
 
-[storage.common.connect_timeout_must_be_1]
+[storage.common.connect_timeout_range]
 text = "Connect timeout must be 1 to 120 seconds."
-context = "Message text shared by several storage files (first: src/storage/catbox/CatboxCommon.cpp)."
+context = "Shared response to users and agents from destination setup and file transfers."
 
 [storage.common.request_is_another_destination_type]
 text = "This request is for another destination type."
 context = "Shared response to users and agents from destination setup and file transfers."
 
-[storage.common.request_timeout_must_be_1]
+[storage.common.request_timeout_range]
 text = "Request timeout must be 1 second to 1 hour."
-context = "Message text shared by several storage files (first: src/storage/catbox/CatboxCommon.cpp)."
+context = "Shared response to users and agents from destination setup and file transfers."
 
 [storage.common.the_link_carried_more_than]
 text = "the link carried more than a file address"
@@ -485,11 +486,6 @@ context = "Shared response to users and agents from uploading a file."
 text = "The destination is not a %{service} destination"
 params = {service = "string"}
 context = "User feedback and command results for WebDAV and Nextcloud destination actions. service is the service name."
-
-[storage.dav_provider.replace_unsupported]
-text = "%{service} uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names."
-params = {service = "string"}
-context = "Message text from src/storage/dav/DavProvider.cpp."
 
 [storage.dav_provider.upload_failed]
 text = "The %{service} upload failed"
@@ -615,16 +611,16 @@ text = "Signed in as %{account}"
 params = {account = "string"}
 context = "User feedback and command results for WebDAV and Nextcloud settings and request validation."
 
-[storage.common.credentials_destination_are_locked_missing_2]
+[storage.common.credentials_unavailable]
 text = "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them and select Save to keychain or Use for this session."
-context = "Message text shared by several storage files (first: src/storage/dav/DavProvider.cpp)."
+context = "Shared response to users and agents from destination setup and file transfers."
 
 [storage.common.sign_in_cancelled]
 text = "Sign-in cancelled."
 context = "Shared response to users and agents from signing in or out."
 
 [storage.dav_provider.a_webdav_destination_has_no]
-text = "A WebDAV destination has no browser sign-in; store its user and password instead"
+text = "A WebDAV destination has no browser sign-in. Store its user and password instead"
 context = "Authentication feedback for users and agents from WebDAV and Nextcloud destination actions."
 
 [storage.dav_provider.credentials_destination_are_locked_missing]
@@ -639,9 +635,9 @@ context = "Authentication feedback for users and agents from WebDAV and Nextclou
 text = "Deletes the uploaded file only if it is unchanged since upload. Its share link stops working, and Nextcloud moves the file to the trash bin until emptied."
 context = "Deletion feedback for users and agents from WebDAV and Nextcloud destination actions."
 
-[storage.dav_provider.deletes_the_uploaded_file_only_2]
+[storage.dav_provider.conditional_delete]
 text = "Deletes the uploaded file only while the server reports it unchanged since the upload (If-Match on its ETag). Links to it stop working."
-context = "Message text from src/storage/dav/DavProvider.cpp."
+context = "Deletion feedback for users and agents from WebDAV and Nextcloud destination actions."
 
 [storage.dav_provider.destination_has_no_such_setup]
 text = "This destination has no such setup step"
@@ -655,9 +651,9 @@ context = "Authentication feedback for users and agents from WebDAV and Nextclou
 text = "Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there."
 context = "Sharing feedback for users and agents from WebDAV and Nextcloud destination actions."
 
-[storage.dav_provider.nextcloud_share_links_download_html_2]
+[storage.dav_provider.nextcloud_html_unsupported]
 text = "Nextcloud share links download HTML files instead of opening them, so an album can't open there."
-context = "Message text from src/storage/dav/DavProvider.cpp."
+context = "Sharing feedback for users and agents from WebDAV and Nextcloud destination actions."
 
 [storage.dav_provider.put_gd_hasnt_verified_which]
 text = "put.gd hasn't verified which Nextcloud account this app password belongs to yet. Select Test upload and link to check it, or select Sign in… to replace it."
@@ -771,9 +767,9 @@ context = "Shared response to users and agents from destination setup and file t
 text = "put.gd couldn't read the earlier saved session from the keychain before replacing it."
 context = "Shared response to users and agents from destination setup and file transfers."
 
-[storage.common.put_gd_is_closing_so_2]
+[storage.common.sign_out_interrupted]
 text = "put.gd is closing, so sign-out didn't finish."
-context = "Message text shared by several storage files (first: src/storage/gdrive/GDriveProvider.cpp)."
+context = "Shared response to users and agents from destination setup and file transfers."
 
 [storage.dropbox.add_a_dropbox_app_key]
 text = "Add a Dropbox App key under Credentials first, then select Sign in with Dropbox…"
@@ -787,13 +783,13 @@ context = "Shared response to users and agents from destination setup and file t
 text = "The Dropbox App key changed since you signed in. Select Sign in with Dropbox… again."
 context = "Shared response to users and agents from signing in or out."
 
-[storage.dropbox.the_saved_dropbox_session_belongs_3]
+[storage.dropbox.account_mismatch]
 text = "The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect."
-context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxProvider.cpp)."
+context = "Shared response to users and agents from destination setup and file transfers."
 
-[storage.dropbox.the_saved_dropbox_session_belongs_4]
+[storage.dropbox.app_key_mismatch]
 text = "The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue."
-context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxProvider.cpp)."
+context = "Shared response to users and agents from destination setup and file transfers."
 
 [storage.dropbox_common.not_a_dropbox_destination]
 text = "Not a Dropbox destination."
@@ -839,9 +835,9 @@ context = "User feedback and command results for Dropbox destination actions."
 text = "Dropbox share links open a preview page instead of serving HTML files directly, so an encrypted page can't open there."
 context = "Sharing feedback for users and agents from Dropbox destination actions."
 
-[storage.dropbox_provider.dropbox_share_links_open_a_2]
+[storage.dropbox_provider.preview_page_only]
 text = "Dropbox share links open a preview page instead of serving HTML files directly, so an album can't open there."
-context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+context = "Sharing feedback for users and agents from Dropbox destination actions."
 
 [storage.dropbox_provider.dropbox_sign_in_returned_an]
 text = "Dropbox sign-in returned an incomplete session."
@@ -851,17 +847,13 @@ context = "Authentication feedback for users and agents from Dropbox destination
 text = "Dropbox upload failed."
 context = "Upload feedback for users and agents from Dropbox destination actions."
 
-[storage.dropbox_provider.dropbox_uploads_dont_overwrite_an]
-text = "Dropbox uploads don't overwrite an existing file by name. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names."
-context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
-
 [storage.dropbox_provider.not_in_to_dropbox_destination]
 text = "Not signed in to this Dropbox destination. Unlock saved credentials, or select Sign in with Dropbox… in Destinations."
 context = "Authentication feedback for users and agents from Dropbox destination actions."
 
-[storage.dropbox_provider.put_gd_couldnt_revoke_the_2]
+[storage.dropbox_provider.previous_account_revoke_failed]
 text = "put.gd couldn't revoke the previous Dropbox account's access. You can disconnect it in Dropbox under Settings → Connected apps."
-context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+context = "User feedback and command results for Dropbox destination actions."
 
 [storage.dropbox_provider.the_destination_changed_you_were]
 text = "The destination changed while you were signing in. Select Sign in with Dropbox… to try again."
@@ -875,25 +867,25 @@ context = "Authentication feedback for users and agents from Dropbox destination
 text = "The saved Dropbox session belongs to a different Dropbox App key than the built-in client. Select Sign in with Dropbox… again."
 context = "Authentication feedback for users and agents from Dropbox destination actions."
 
-[storage.dropbox_provider.the_saved_dropbox_session_belongs_2]
+[storage.dropbox_provider.endpoint_mismatch]
 text = "The saved Dropbox session belongs to a different API endpoint. Select Sign in again… to reconnect."
-context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+context = "Authentication feedback for users and agents from Dropbox destination actions."
 
-[storage.dropbox_provider.the_saved_dropbox_session_belongs_5]
+[storage.dropbox_provider.account_or_endpoint_mismatch]
 text = "The saved Dropbox session belongs to a different account or endpoint. Select Sign in again… to reconnect."
-context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+context = "Authentication feedback for users and agents from Dropbox destination actions."
 
 [storage.dropbox_provider.the_saved_dropbox_session_is]
 text = "The saved Dropbox session is missing or invalid. Select Sign in with Dropbox… in Destinations."
 context = "Authentication feedback for users and agents from Dropbox destination actions."
 
-[storage.dropbox_provider.the_saved_dropbox_session_is_2]
+[storage.dropbox_provider.missing_account_identity]
 text = "The saved Dropbox session is missing a valid account identity. Select Sign in with Dropbox… in Destinations."
-context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+context = "Authentication feedback for users and agents from Dropbox destination actions."
 
-[storage.dropbox_provider.the_saved_dropbox_session_is_3]
+[storage.dropbox_provider.missing_app_key]
 text = "The saved Dropbox session is missing its App key binding. Select Sign in with Dropbox… in Destinations."
-context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+context = "Authentication feedback for users and agents from Dropbox destination actions."
 
 [storage.dropbox_provider.timed_out_saving_rotated_dropbox]
 text = "Timed out while saving rotated Dropbox credentials."
@@ -951,21 +943,21 @@ context = "Authentication feedback for users and agents from Google Drive settin
 text = "The OAuth client JSON has an unsupported auth_uri."
 context = "Authentication feedback for users and agents from Google Drive settings and request validation."
 
-[storage.gdrive_common.the_oauth_client_json_has_2]
+[storage.gdrive_common.unsupported_token_uri]
 text = "The OAuth client JSON has an unsupported token_uri."
-context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+context = "Authentication feedback for users and agents from Google Drive settings and request validation."
 
-[storage.gdrive_common.the_oauth_client_json_has_3]
+[storage.gdrive_common.unsupported_revoke_uri]
 text = "The OAuth client JSON has an unsupported revoke_uri."
-context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+context = "Authentication feedback for users and agents from Google Drive settings and request validation."
 
 [storage.gdrive_common.the_oauth_client_json_is]
 text = "The OAuth client JSON is missing a valid client_id."
 context = "Authentication feedback for users and agents from Google Drive settings and request validation."
 
-[storage.gdrive_common.the_oauth_client_json_is_2]
+[storage.gdrive_common.missing_client_secret]
 text = "The OAuth client JSON is missing a valid client_secret."
-context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+context = "Authentication feedback for users and agents from Google Drive settings and request validation."
 
 [storage.gdrive_common.the_oauth_client_json_must]
 text = "The OAuth client JSON must contain an \"installed\" Desktop app client object."
@@ -999,9 +991,9 @@ context = "User feedback and command results for Google Drive destination action
 text = "Google Drive share links open a viewer page instead of serving HTML files directly, so an encrypted page can't open there."
 context = "Sharing feedback for users and agents from Google Drive destination actions."
 
-[storage.gdrive_provider.google_drive_share_links_open_2]
+[storage.gdrive_provider.viewer_page_only]
 text = "Google Drive share links open a viewer page instead of serving HTML files directly, so an album can't open there."
-context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+context = "Sharing feedback for users and agents from Google Drive destination actions."
 
 [storage.gdrive_provider.google_drive_sign_in_returned]
 text = "Google Drive sign-in returned an incomplete session."
@@ -1011,21 +1003,17 @@ context = "Authentication feedback for users and agents from Google Drive destin
 text = "Google Drive upload failed."
 context = "Upload feedback for users and agents from Google Drive destination actions."
 
-[storage.gdrive_provider.google_drive_uploads_dont_overwrite]
-text = "Google Drive uploads don't overwrite an existing file by name. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names."
-context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
-
 [storage.gdrive_provider.not_in_to_google_drive]
 text = "Not signed in to this Google Drive destination. Unlock saved credentials, or select Sign in with Google… in Destinations."
 context = "Authentication feedback for users and agents from Google Drive destination actions."
 
 [storage.gdrive_provider.permanently_deletes_the_uploaded_file]
-text = "Permanently deletes the uploaded file from Google Drive (bypassing trash) after checking that its file ID, publication marker, content revision, and checksum still match. Google Drive has no atomic conditional delete, so a file replaced right after the check is still deleted. Its share link stops working."
+text = "Permanently deletes the file without using Trash. Checks the Google Drive file ID, publication marker, revision and checksum first. A replacement made just after the check will be deleted. The share link stops working."
 context = "Deletion feedback for users and agents from Google Drive destination actions."
 
-[storage.gdrive_provider.put_gd_couldnt_revoke_the_2]
+[storage.gdrive_provider.previous_account_revoke_failed]
 text = "put.gd couldn't revoke the previous Google account's access. You can remove it in that Google Account under Security → Third-party apps & services."
-context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+context = "Google Drive sign-in warning when access for the previous account could not be revoked."
 
 [storage.gdrive_provider.the_destination_changed_you_were]
 text = "The destination changed while you were signing in. Select Sign in with Google… to try again."
@@ -1039,13 +1027,13 @@ context = "Authentication feedback for users and agents from Google Drive destin
 text = "The saved Google Drive session belongs to a different API endpoint. Select Sign in again… to reconnect."
 context = "Authentication feedback for users and agents from Google Drive destination actions."
 
-[storage.gdrive_provider.the_saved_google_drive_session_2]
+[storage.gdrive_provider.account_mismatch]
 text = "The saved Google Drive session belongs to a different Google account. Select Sign in again… to reconnect."
-context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+context = "Authentication feedback for users and agents from Google Drive destination actions."
 
-[storage.gdrive_provider.the_saved_google_drive_session_3]
+[storage.gdrive_provider.account_or_endpoint_mismatch]
 text = "The saved Google Drive session belongs to a different account or endpoint. Select Sign in again… to reconnect."
-context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+context = "Authentication feedback for users and agents from Google Drive destination actions."
 
 [storage.gdrive_provider.timed_out_saving_rotated_google]
 text = "Timed out while saving rotated Google Drive credentials."
@@ -1060,7 +1048,7 @@ text = "Invalid Google Cloud Storage settings: missing or unsupported fields."
 context = "User feedback and command results for Google Cloud Storage settings and request validation."
 
 [storage.gcs_common.settings_bucket]
-text = "Invalid Google Cloud Storage settings: enter a valid bucket name (3–63 lowercase letters, digits, hyphens, or underscores; dotted domain names up to 222 characters)."
+text = "Enter a Google Cloud Storage bucket name with 3–63 lowercase letters, digits, hyphens or underscores. Dotted domain names can have up to 222 characters."
 context = "User feedback and command results for Google Cloud Storage settings and request validation."
 
 [storage.gcs_common.settings_folder]
@@ -1119,21 +1107,21 @@ context = "User feedback and command results for Google Cloud Storage settings a
 text = "The Service Account JSON key is too large (maximum 32 KB)."
 context = "User feedback and command results for Google Cloud Storage settings and request validation."
 
-[storage.gcs_common.the_service_account_json_key_2]
+[storage.gcs_common.missing_client_email]
 text = "The Service Account JSON key is missing a valid client_email."
-context = "Message text from src/storage/gcs/GcsCommon.cpp."
+context = "User feedback and command results for Google Cloud Storage settings and request validation."
 
-[storage.gcs_common.the_service_account_json_key_3]
+[storage.gcs_common.invalid_client_email]
 text = "The Service Account JSON key has an invalid client_email."
-context = "Message text from src/storage/gcs/GcsCommon.cpp."
+context = "User feedback and command results for Google Cloud Storage settings and request validation."
 
-[storage.gcs_common.the_service_account_json_key_4]
+[storage.gcs_common.missing_private_key]
 text = "The Service Account JSON key is missing a valid PEM private_key."
-context = "Message text from src/storage/gcs/GcsCommon.cpp."
+context = "User feedback and command results for Google Cloud Storage settings and request validation."
 
-[storage.gcs_common.the_service_account_json_key_5]
+[storage.gcs_common.unsupported_token_uri]
 text = "The Service Account JSON key has an unsupported token_uri."
-context = "Message text from src/storage/gcs/GcsCommon.cpp."
+context = "User feedback and command results for Google Cloud Storage settings and request validation."
 
 [storage.gcs_common.the_service_account_key_must]
 text = "The Service Account key must be valid JSON."
@@ -1252,9 +1240,9 @@ context = "Upload feedback for users and agents from Imgur destination actions."
 text = "Imgur only hosts images, so it can't serve encrypted links."
 context = "User feedback and command results for Imgur destination actions."
 
-[storage.imgur_provider.imgur_only_hosts_images_so_2]
+[storage.imgur_provider.albums_unsupported]
 text = "Imgur only hosts images, so it can't show put.gd albums."
-context = "Message text from src/storage/imgur/ImgurProvider.cpp."
+context = "User feedback and command results for Imgur destination actions."
 
 [storage.imgur_provider.the_request_to_imgur_failed]
 text = "The request to Imgur failed"
@@ -1348,9 +1336,9 @@ context = "Deletion feedback for users and agents from Uguu destination actions.
 text = "Uguu servers refuse .html files by default and can't replace or delete a file, so an encrypted page can't be published there."
 context = "Deletion feedback for users and agents from Uguu destination actions."
 
-[storage.uguu_provider.uguu_servers_refuse_html_files_2]
+[storage.uguu_provider.albums_unsupported]
 text = "Uguu servers refuse .html files by default and can't replace or delete a file, so an album can't be published there."
-context = "Message text from src/storage/uguu/UguuProvider.cpp."
+context = "Reason a Uguu destination cannot publish an album. Uguu refuses HTML files."
 
 [storage.http_template.text_only]
 text = "This uploader sends text (%{token}), so it can't upload a non-text file."
@@ -1358,7 +1346,7 @@ params = {token = "code"}
 context = "Authentication feedback for users and agents from Custom uploader request and reply templates."
 
 [storage.http_template.input_in_response]
-text = "The placeholder %{token} cannot be used when reading the reply."
+text = "The placeholder %{token} can't be used when reading the reply."
 params = {token = "code"}
 context = "Authentication feedback for users and agents from Custom uploader request and reply templates."
 
@@ -1496,7 +1484,7 @@ text = "Invalid custom uploader settings: a argument name is empty, too long or 
 context = "Upload feedback for users and agents from Custom uploader settings and request validation."
 
 [storage.http_common.settings_header_managed]
-text = "Invalid custom uploader settings: the header name %{name} cannot be set"
+text = "Invalid custom uploader settings: the header name %{name} can't be set"
 params = {name = "string"}
 context = "Upload feedback for users and agents from Custom uploader settings and request validation."
 
@@ -1746,17 +1734,17 @@ params = {position = "int"}
 context = "User feedback and command results for Custom uploader settings and request validation. position is the position in the list."
 
 [storage.http_common.sxcu_header_placeholder]
-text = "The value of header %{position} uses a placeholder put.gd cannot send or has invalid placeholder syntax."
+text = "The value of header %{position} uses a placeholder put.gd can't send or has invalid placeholder syntax."
 params = {position = "int"}
 context = "User feedback and command results for Custom uploader settings and request validation. position is the position in the list."
 
 [storage.http_common.sxcu_parameter_placeholder]
-text = "The value of parameter %{position} uses a placeholder put.gd cannot send or has invalid placeholder syntax."
+text = "The value of parameter %{position} uses a placeholder put.gd can't send or has invalid placeholder syntax."
 params = {position = "int"}
 context = "User feedback and command results for Custom uploader settings and request validation. position is the position in the list."
 
 [storage.http_common.sxcu_argument_placeholder]
-text = "The value of argument %{position} uses a placeholder put.gd cannot send or has invalid placeholder syntax."
+text = "The value of argument %{position} uses a placeholder put.gd can't send or has invalid placeholder syntax."
 params = {position = "int"}
 context = "User feedback and command results for Custom uploader settings and request validation. position is the position in the list."
 
@@ -1765,17 +1753,17 @@ text = "A value uses a ShareX name pattern such as %y or %ra. put.gd will send i
 context = "User feedback and command results for Custom uploader settings and request validation."
 
 [storage.http_common.sxcu_request_url_repeats]
-text = "RequestURL repeats the value of %{values} where put.gd cannot name it as a stored value (inside a placeholder, before the path, or across the query). Remove it from the file's RequestURL and send it as a header, parameter or argument."
+text = "RequestURL repeats the value of %{values} inside a placeholder, before the path or across the query. Remove it from RequestURL and send it as a header, parameter or argument."
 params = {values = "string"}
 context = "Deletion feedback for users and agents from Custom uploader settings and request validation. values is the names of matching values."
 
 [storage.http_common.sxcu_deletion_url_repeats]
-text = "DeletionURL repeated the value of %{values} where put.gd cannot name it as a stored value, and was left out."
+text = "DeletionURL repeated the value of %{values} where put.gd can't name it as a stored value, and was left out."
 params = {values = "string"}
 context = "Deletion feedback for users and agents from Custom uploader settings and request validation. values is the names of matching values."
 
 [storage.http_common.sxcu_url_repeats]
-text = "URL repeats the value of %{values}. put.gd saves and shares the link, so it can't contain a credential. Remove that value from URL, or set up the destination manually with Secret turned off if it isn't a credential (such as an album or user ID)."
+text = "URL repeats the value of %{values}. Remove credentials from URL because put.gd saves and shares the link. For a public value like an album ID, set up the destination manually with Secret turned off."
 params = {values = "string"}
 context = "Deletion feedback for users and agents from Custom uploader settings and request validation. values is the names of matching values."
 
@@ -1785,7 +1773,7 @@ params = {field = "code", values = "string"}
 context = "User feedback and command results for Custom uploader settings and request validation. values is the names of matching values."
 
 [storage.http_common.sxcu_key_moved]
-text = "Part of an address was taken for a key and is now stored as %{names}. If it is an album or a user ID that the server's links repeat, write it back into the address and remove it from Other secret values."
+text = "Part of the address was taken for a key and is now stored as %{names}. For a public album or user ID, put it back in the address and remove it from Other secret values."
 params = {names = "string"}
 context = "Deletion feedback for users and agents from Custom uploader settings and request validation."
 
@@ -1800,12 +1788,12 @@ params = {parts = "string", example = "code"}
 context = "Deletion feedback for users and agents from Custom uploader settings and request validation."
 
 [storage.http_common.sxcu_form_name_repeats]
-text = "FileFormName repeats the value of %{values}. It is kept in the configuration, so it cannot contain a credential."
+text = "FileFormName repeats the value of %{values}. It is kept in the configuration, so it can't contain a credential."
 params = {values = "string"}
 context = "Authentication feedback for users and agents from Custom uploader settings and request validation. values is the names of matching values."
 
 [storage.http_common.sxcu_row_name_repeats]
-text = "The name of the %{label} repeats the value of %{values}. Names are kept in the configuration, so they cannot contain a credential."
+text = "The name of the %{label} repeats the value of %{values}. Names are kept in the configuration, so they can't contain a credential."
 params = {label = "string", values = "string"}
 context = "Authentication feedback for users and agents from Custom uploader settings and request validation. label is the display label. values is the names of matching values."
 
@@ -1827,7 +1815,7 @@ params = {where = "string"}
 context = "User feedback and command results for Custom uploader settings and request validation."
 
 [storage.http_common.file_cannot_be_used]
-text = "This file cannot be used."
+text = "This file can't be used."
 context = "User feedback and command results for Custom uploader settings and request validation."
 
 [storage.http_common.file_has_no_requesturl_the]
@@ -2030,9 +2018,9 @@ context = "User feedback and command results for Custom uploader ShareX import."
 text = "The system keychain didn't answer in time."
 context = "Authentication feedback for users and agents from Custom uploader ShareX import."
 
-[storage.http_import.the_system_keychain_didnt_answer_2]
+[storage.http_import.keychain_timeout]
 text = "The system keychain didn't answer in time, so nothing was imported. Unlock the keychain and try again, or import with credentials for this session only."
-context = "Message text from src/storage/http/HttpImport.cpp."
+context = "Authentication feedback for users and agents from Custom uploader ShareX import."
 
 [storage.http_import.unknown_import_field]
 text = "Unknown import field"
@@ -2043,11 +2031,11 @@ text = "You already have 32 destinations (the maximum). Remove one before import
 context = "Deletion feedback for users and agents from Custom uploader ShareX import."
 
 [storage.http_provider.a_custom_uploader_cannot_check]
-text = "A custom uploader cannot check whether an upload was stored"
+text = "A custom uploader can't check whether an upload was stored"
 context = "Upload feedback for users and agents from Custom uploader destination actions."
 
 [storage.http_provider.a_custom_uploader_cannot_look]
-text = "A custom uploader cannot look up a stored upload"
+text = "A custom uploader can't look up a stored upload"
 context = "Upload feedback for users and agents from Custom uploader destination actions."
 
 [storage.http_provider.asks_the_server_to_upload]
@@ -2067,28 +2055,28 @@ text = "The custom uploader request failed"
 context = "Upload feedback for users and agents from Custom uploader destination actions."
 
 [storage.http_provider.the_server_returned_a_deletion]
-text = "The server returned a deletion URL on another host than this destination's request URL. It would take a stored value of this destination there, so put.gd did not keep it and cannot delete this upload from the server. Delete it on the server itself."
+text = "The deletion URL would send a saved value to another host. put.gd discarded the URL. Delete the file on the server."
 context = "Deletion feedback for users and agents from Custom uploader destination actions."
 
-[storage.http_provider.the_server_returned_a_deletion_2]
-text = "The server returned a deletion URL that repeats a credential of this destination where put.gd cannot keep it by name, so it was not kept and put.gd cannot delete this upload from the server. Delete it on the server itself."
-context = "Message text from src/storage/http/HttpProvider.cpp."
+[storage.http_provider.deletion_url_secret]
+text = "The deletion URL exposes a credential that put.gd can't replace with a reference. put.gd discarded the URL. Delete the file on the server."
+context = "Deletion feedback for users and agents from Custom uploader destination actions."
 
-[storage.http_provider.the_server_returned_a_deletion_3]
+[storage.http_provider.deletion_url_disallowed]
 text = "The server returned a deletion URL that put.gd can't use (disallowed plain HTTP, a local address, or a URL with a username). Delete this upload on the server itself."
-context = "Message text from src/storage/http/HttpProvider.cpp."
+context = "Deletion feedback for users and agents from Custom uploader destination actions."
 
 [storage.http_provider.upload_came_back_without_a]
-text = "This upload came back without a deletion URL, so put.gd cannot delete it from the server. Delete it on the server itself."
+text = "This upload came back without a deletion URL, so put.gd can't delete it from the server. Delete it on the server itself."
 context = "Deletion feedback for users and agents from Custom uploader destination actions."
 
 [storage.http_provider.uploader_takes_only_images_so]
 text = "This uploader takes only images, so it can't serve encrypted links."
 context = "Upload feedback for users and agents from Custom uploader destination actions."
 
-[storage.http_provider.uploader_takes_only_images_so_2]
+[storage.http_provider.albums_unsupported]
 text = "This uploader takes only images, so it can't show put.gd albums."
-context = "Message text from src/storage/http/HttpProvider.cpp."
+context = "Upload feedback for users and agents from Custom uploader destination actions."
 
 [storage.http_template.a_placeholder_has_no_name]
 text = "A placeholder has no name."
@@ -2139,7 +2127,7 @@ params = {name = "string"}
 context = "Upload feedback for users and agents from Custom uploader request and reply templates."
 
 [storage.http_template.the_placeholder_name_reads_the]
-text = "The placeholder {%{name}} reads the reply and cannot be used in the request."
+text = "The placeholder {%{name}} reads the reply and can't be used in the request."
 params = {name = "string"}
 context = "User feedback and command results for Custom uploader request and reply templates."
 
@@ -2217,17 +2205,12 @@ context = "Upload feedback for users and agents from Uguu server replies and fil
 [storage.uguu_worker_main.upload_interrupted]
 text = "The connection ended before the upload finished sending (%{reason}), so nothing was stored."
 params = {reason = "string"}
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Uguu upload failure. reason explains what interrupted the transfer."
 
 [storage.uguu_worker_main.upload_unreachable]
 text = "Couldn't reach your Uguu server at %{server} (%{reason}), so the upload didn't start. Check the server address and your network."
 params = {server = "string", reason = "string"}
 context = "Upload feedback for users and agents from Uguu server replies and file transfers. server is the server address. reason is the explanation of the failure."
-
-[storage.uguu_worker_main.no_reply]
-text = "The upload was sent, but no reply arrived (%{reason})."
-params = {reason = "string"}
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
 
 [storage.uguu_worker_main.reply_cut]
 text = "Your Uguu server's reply was cut off (HTTP %{status}, %{reason})."
@@ -2245,12 +2228,12 @@ params = {server = "string", reason = "string"}
 context = "User feedback and command results for Uguu server replies and file transfers. server is the server address. reason is the explanation of the failure."
 
 [storage.uguu_worker_main.test_redirect_https]
-text = "%{server} answered with a redirect (HTTP %{status}) to https://. put.gd doesn't follow redirects; enter the address uploads should go to."
+text = "%{server} answered with a redirect (HTTP %{status}) to https://. put.gd doesn't follow redirects. Enter the address uploads should go to."
 params = {server = "string", status = "int"}
 context = "Upload feedback for users and agents from Uguu server replies and file transfers. server is the server address. status is the HTTP status code."
 
 [storage.uguu_worker_main.test_redirect]
-text = "%{server} answered with a redirect (HTTP %{status}). put.gd doesn't follow redirects; enter the address uploads should go to."
+text = "%{server} answered with a redirect (HTTP %{status}). put.gd doesn't follow redirects. Enter the address uploads should go to."
 params = {server = "string", status = "int"}
 context = "Upload feedback for users and agents from Uguu server replies and file transfers. server is the server address. status is the HTTP status code."
 
@@ -2288,7 +2271,7 @@ text = "connection refused"
 context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.could_not_connect_within_the]
-text = "could not connect within the connect timeout"
+text = "couldn't connect within the connect timeout"
 context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.host_not_found]
@@ -2308,7 +2291,7 @@ context = "Why a network request failed, as a clause inside a message such as \"
 text = "the connection closed before the reply"
 context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
-[storage.transport.the_connection_closed_before_the_2]
+[storage.transport.incomplete_reply]
 text = "the connection closed before the reply was complete"
 context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
@@ -2336,15 +2319,15 @@ context = "User feedback and command results for Uguu server replies and file tr
 text = "Request is not for an Uguu destination"
 context = "User feedback and command results for Uguu server replies and file transfers."
 
-[storage.uguu_worker_main.your_uguu_server_at_server_6]
-text = "Your Uguu server at %{server} answered the upload with a redirect (HTTP %{status}). Check the server address in Destinations; it may need https:// or a different path."
+[storage.uguu_worker_main.upload_redirect]
+text = "Your Uguu server at %{server} answered the upload with a redirect (HTTP %{status}). Check the server address in Destinations. It may need https:// or a different path."
 params = {server = "string", status = "int"}
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Upload feedback for users and agents from Uguu server replies and file transfers. server is the server address. status is the HTTP status code."
 
-[storage.uguu_worker_main.your_uguu_server_at_server_8]
+[storage.uguu_worker_main.upload_server_error]
 text = "Your Uguu server at %{server} answered with a server error (HTTP %{status}). Try again later."
 params = {server = "string", status = "int"}
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "User feedback and command results for Uguu server replies and file transfers. server is the server address. status is the HTTP status code."
 
 [storage.catbox_worker_main.too_large_said]
 text = "%{service} says the file is too large (HTTP 413): %{said}"
@@ -2393,17 +2376,17 @@ context = "Upload feedback for users and agents from Catbox and Litterbox server
 [storage.catbox_worker_main.upload_interrupted]
 text = "The connection ended before the upload finished sending (%{reason}), so nothing was stored."
 params = {reason = "string"}
-context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+context = "Catbox or Litterbox upload failure. reason explains what interrupted the transfer."
 
 [storage.catbox_worker_main.upload_unreachable]
 text = "Couldn't reach %{service} (%{reason}), so the upload didn't start. Check your network."
 params = {service = "string", reason = "string"}
 context = "Upload feedback for users and agents from Catbox and Litterbox server replies and file transfers. service is the service name. reason is the explanation of the failure."
 
-[storage.catbox_worker_main.no_reply]
+[storage.common.upload_no_reply]
 text = "The upload was sent, but no reply arrived (%{reason})."
 params = {reason = "string"}
-context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+context = "Upload failure in History and command results. reason is the network error."
 
 [storage.catbox_worker_main.reply_cut]
 text = "%{service}'s reply was cut off (HTTP %{status}, %{reason})."
@@ -2534,19 +2517,19 @@ context = "Upload feedback for users and agents from Backblaze B2 server replies
 
 [storage.b2_worker_main.a_large_file_upload_part]
 text = "A large-file upload part failed without a server reply."
-context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+context = "Upload feedback for users and agents from Backblaze B2 server replies and file transfers."
 
 [storage.b2_worker_main.another_file_with_name_appeared]
 text = "Another file with this name appeared in Backblaze B2 during the upload, and put.gd couldn't remove its own copy. Check the bucket before retrying."
 context = "Deletion feedback for users and agents from Backblaze B2 server replies and file transfers."
 
-[storage.b2_worker_main.another_file_with_name_appeared_2]
+[storage.b2_worker_main.name_race]
 text = "Another file with this name appeared in Backblaze B2 during the upload. put.gd removed its copy and will try another name."
-context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+context = "Backblaze B2 name conflict during upload. A competing file appeared and put.gd will try another name."
 
 [storage.b2_worker_main.backblaze_b2_accepted_the_upload]
 text = "Backblaze B2 accepted the upload without returning a file ID, so the file may already be stored."
-context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+context = "Upload feedback for users and agents from Backblaze B2 server replies and file transfers."
 
 [storage.b2_worker_main.backblaze_b2_answered_without_naming]
 text = "Backblaze B2 answered without naming the file."
@@ -2598,7 +2581,7 @@ context = "User feedback and command results for Backblaze B2 server replies and
 
 [storage.b2_worker_main.couldnt_start_uploading_parts_large]
 text = "Couldn't start uploading parts for this large file."
-context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+context = "Upload feedback for users and agents from Backblaze B2 server replies and file transfers."
 
 [storage.b2_worker_main.file_name_has_more_than]
 text = "This file name has more than 100 versions in Backblaze B2. Use a different Folder in bucket or file name."
@@ -2624,9 +2607,9 @@ context = "Upload feedback for users and agents from Backblaze B2 server replies
 text = "The saved large-file upload does not belong to this destination"
 context = "Upload feedback for users and agents from Backblaze B2 server replies and file transfers."
 
-[storage.b2_worker_main.the_temporary_file_upload_is_2]
+[storage.b2_worker_main.upload_source_unreadable]
 text = "The temporary file for this upload is missing or unreadable. Capture or select the file again."
-context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+context = "Upload feedback for users and agents from Backblaze B2 server replies and file transfers."
 
 [storage.b2_worker_main.uploads_work_but_the_expiring]
 text = "Uploads work, but the expiring link didn't open. Check that the key has shareFiles and check Link domain."
@@ -2686,15 +2669,15 @@ context = "User feedback and command results for Google Cloud Storage server rep
 
 [storage.gcs_worker_main.google_cloud_storage_accepted_the]
 text = "Google Cloud Storage accepted the upload without returning a complete object identity."
-context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+context = "Upload feedback for users and agents from Google Cloud Storage server replies and file transfers."
 
-[storage.gcs_worker_main.google_cloud_storage_accepted_the_2]
+[storage.gcs_worker_main.missing_generation]
 text = "Google Cloud Storage accepted the upload without returning a generation."
-context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+context = "Upload feedback for users and agents from Google Cloud Storage server replies and file transfers."
 
-[storage.gcs_worker_main.google_cloud_storage_accepted_the_3]
+[storage.gcs_worker_main.incomplete_upload_reply]
 text = "Google Cloud Storage accepted the upload without returning complete object metadata, so the file may already be stored."
-context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+context = "Upload feedback for users and agents from Google Cloud Storage server replies and file transfers."
 
 [storage.gcs_worker_main.google_cloud_storage_couldnt_find]
 text = "Google Cloud Storage couldn't find this bucket. Check Bucket in Destinations and make sure it exists."
@@ -2712,9 +2695,9 @@ context = "Authentication feedback for users and agents from Google Cloud Storag
 text = "Google Cloud Storage reported a missing or different object size than uploaded."
 context = "Upload feedback for users and agents from Google Cloud Storage server replies and file transfers."
 
-[storage.gcs_worker_main.google_cloud_storage_reported_a_2]
+[storage.gcs_worker_main.md5_mismatch]
 text = "Google Cloud Storage reported a different MD5 checksum than uploaded."
-context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+context = "Upload feedback for users and agents from Google Cloud Storage server replies and file transfers."
 
 [storage.gcs_worker_main.google_cloud_storage_returned_a]
 text = "Google Cloud Storage returned a server error. Try again later. Any unconfirmed upload stays in History."
@@ -2724,25 +2707,25 @@ context = "Upload feedback for users and agents from Google Cloud Storage server
 text = "Google Cloud Storage returned an unreadable resumable upload byte range."
 context = "Resuming an upload feedback for users and agents from Google Cloud Storage server replies and file transfers."
 
-[storage.gcs_worker_main.google_cloud_storage_returned_an_2]
+[storage.gcs_worker_main.invalid_resume_range]
 text = "Google Cloud Storage returned an invalid resumable upload byte range."
-context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+context = "Resuming an upload feedback for users and agents from Google Cloud Storage server replies and file transfers."
 
-[storage.gcs_worker_main.google_cloud_storage_returned_an_3]
+[storage.gcs_worker_main.unreadable_upload_range]
 text = "Google Cloud Storage returned an unreadable byte range during upload."
-context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+context = "Upload feedback for users and agents from Google Cloud Storage server replies and file transfers."
 
-[storage.gcs_worker_main.google_cloud_storage_returned_an_4]
+[storage.gcs_worker_main.upload_offset_range]
 text = "Google Cloud Storage returned an out-of-range byte offset during upload."
-context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+context = "Resuming an upload feedback for users and agents from Google Cloud Storage server replies and file transfers."
 
-[storage.gcs_worker_main.google_cloud_storage_returned_an_5]
+[storage.gcs_worker_main.unreadable_recovery_range]
 text = "Google Cloud Storage returned an unreadable byte range while recovering the upload."
-context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+context = "Upload feedback for users and agents from Google Cloud Storage server replies and file transfers."
 
-[storage.gcs_worker_main.google_cloud_storage_returned_an_6]
+[storage.gcs_worker_main.recovery_offset_range]
 text = "Google Cloud Storage returned an out-of-range byte offset while recovering the upload."
-context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+context = "Resuming an upload feedback for users and agents from Google Cloud Storage server replies and file transfers."
 
 [storage.gcs_worker_main.google_cloud_storage_started_a]
 text = "Google Cloud Storage started a resumable upload without returning a valid session URI."
@@ -2784,9 +2767,9 @@ context = "Resuming an upload feedback for users and agents from Google Cloud St
 text = "The file name is invalid or too long for Google Cloud Storage. Use a shorter name or Folder in bucket."
 context = "Folder access feedback for users and agents from Google Cloud Storage server replies and file transfers."
 
-[storage.gcs_worker_main.the_file_name_is_invalid_2]
+[storage.gcs_worker_main.invalid_object_name]
 text = "The file name is invalid or too long for Google Cloud Storage."
-context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+context = "User feedback and command results for Google Cloud Storage server replies and file transfers."
 
 [storage.gcs_worker_main.the_object_in_google_cloud]
 text = "The object in Google Cloud Storage changed or already exists."
@@ -2918,7 +2901,7 @@ text = "This History item has no Imgur link."
 context = "User feedback and command results for Imgur server replies and file transfers."
 
 [storage.imgur_worker_main.imgur_answered_the_upload_but]
-text = "Imgur answered the upload, but not with a link and delete key put.gd trusts. The image may be on Imgur; check imgur.com."
+text = "Imgur answered the upload, but not with a link and delete key put.gd trusts. The image may be on Imgur. Check imgur.com."
 context = "Deletion feedback for users and agents from Imgur server replies and file transfers."
 
 [storage.imgur_worker_main.imgur_destination_uploads_to_your]
@@ -2989,11 +2972,11 @@ text = "Imgur's sign-in window closed before you signed in, so the image wasn't 
 context = "Authentication feedback for users and agents from Imgur server replies and file transfers."
 
 [storage.imgur_worker_main.imgurs_upload_page_didnt_offer]
-text = "Imgur's upload page didn't offer its file input. Imgur may have changed it; put.gd needs an update before it can upload there."
+text = "Imgur's upload page didn't offer its file input. Imgur may have changed it. put.gd needs an update before it can upload there."
 context = "Upload feedback for users and agents from Imgur server replies and file transfers."
 
 [storage.imgur_worker_main.imgurs_upload_page_didnt_start]
-text = "Imgur's upload page didn't start the upload the way put.gd expects. Imgur may have changed it; put.gd needs an update before it can upload there."
+text = "Imgur's upload page didn't start the upload the way put.gd expects. Imgur may have changed it. put.gd needs an update before it can upload there."
 context = "Upload feedback for users and agents from Imgur server replies and file transfers."
 
 [storage.imgur_worker_main.imgurs_upload_page_wasnt_where]
@@ -3087,9 +3070,9 @@ text = "This uploader only sends text (%{token}), so the upload didn't start."
 params = {token = "code"}
 context = "Authentication feedback for users and agents from Custom uploader server replies and file transfers."
 
-[storage.http_worker_main.cant_use_request_url_2]
+[storage.http_worker_main.request_url_unusable]
 text = "Can't use Request URL."
-context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+context = "User feedback and command results for Custom uploader server replies and file transfers."
 
 [storage.http_worker_main.request_url_problem]
 text = "Can't use Request URL: %{problem}"
@@ -3166,17 +3149,12 @@ context = "Upload feedback for users and agents from Custom uploader server repl
 [storage.http_worker_main.upload_interrupted]
 text = "The connection ended before the upload finished sending (%{reason}), so nothing was stored."
 params = {reason = "string"}
-context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+context = "Upload feedback for users and agents from Custom uploader server replies and file transfers. reason is the explanation of the failure."
 
 [storage.http_worker_main.upload_unreachable]
 text = "Couldn't reach the server (%{reason}), so the upload didn't start. Check Request URL and your network."
 params = {reason = "string"}
 context = "Upload feedback for users and agents from Custom uploader server replies and file transfers. reason is the explanation of the failure."
-
-[storage.http_worker_main.no_reply]
-text = "The upload was sent, but no reply arrived (%{reason})."
-params = {reason = "string"}
-context = "Message text from src/storage/http/HttpWorkerMain.cpp."
 
 [storage.http_worker_main.redirect_target_status_said]
 text = "The server redirected the upload, and the target returned HTTP %{status}: %{said}"
@@ -3224,19 +3202,19 @@ params = {status = "int", why = "string"}
 context = "Upload feedback for users and agents from Custom uploader server replies and file transfers. status is the HTTP status code. why is the reason for the refusal."
 
 [storage.http_worker_main.link_secret_row]
-text = "The server accepted the upload (HTTP %{status}), but the returned link contains a saved secret (%{label}), so put.gd didn't save or copy it. The file is likely on the server, and Retry upload would fail the same way. If that value isn't a credential, turn off Secret on its row. Otherwise, change what the server includes in links."
+text = "Upload accepted (HTTP %{status}). A secret (%{label}) blocked saving and copying the link. Retry upload resends the file. Have the server omit credentials from links. For a public value, turn off Secret on its row and re-enter it."
 params = {status = "int", label = "string"}
-context = "Authentication feedback for users and agents from Custom uploader server replies and file transfers. status is the HTTP status code. label is the display label."
+context = "Custom uploader error in History after a successful HTTP response. status is the HTTP code. label names the protected row, never its contents."
 
 [storage.http_worker_main.link_secret_body]
-text = "The server accepted the upload (HTTP %{status}), but the returned link contains a saved secret (%{label}), so put.gd didn't save or copy it. The file is likely on the server, and Retry upload would fail the same way. If that value isn't a credential, remove it from Body text. Otherwise, change what the server includes in links."
+text = "Upload accepted (HTTP %{status}). A secret (%{label}) blocked saving and copying the link. Retry upload resends the file. Have the server omit credentials from links. Re-enter Body text without the public value. Select Save to keychain or Use for this session. If the body contains no credentials, turn off Secret and re-enter it."
 params = {status = "int", label = "string"}
-context = "Deletion feedback for users and agents from Custom uploader server replies and file transfers. status is the HTTP status code. label is the display label."
+context = "Custom uploader error in History after a successful HTTP response. status is the HTTP code. label names the protected body field, never its contents."
 
 [storage.http_worker_main.link_secret_other]
-text = "The server accepted the upload (HTTP %{status}), but the returned link contains a saved secret (%{label}), so put.gd didn't save or copy it. The file is likely on the server, and Retry upload would fail the same way. If that value isn't a credential, write it into the address itself and remove it from Other secret values. Otherwise, change what the server includes in links."
+text = "Upload accepted (HTTP %{status}). A secret (%{label}) blocked saving and copying the link. Retry upload resends the file. Have the server omit credentials from links. Move public values from Other secret values into the address."
 params = {status = "int", label = "string"}
-context = "Deletion feedback for users and agents from Custom uploader server replies and file transfers. status is the HTTP status code. label is the display label."
+context = "Custom uploader error in History after a successful HTTP response. status is the HTTP code. label names the protected value under Other secret values, never its contents."
 
 [storage.http_worker_main.delete_secret_missing]
 text = "Deleting this upload requires a saved secret (%{label}). Unlock saved credentials, or enter them in Destinations and select Save to keychain or Use for this session, then select Retry deletion."
@@ -3333,7 +3311,7 @@ text = "it uses plain HTTP, which this destination does not allow"
 context = "User feedback and command results for Custom uploader server replies and file transfers."
 
 [storage.http_worker_main.its_host_could_not_be]
-text = "its host could not be looked up"
+text = "its host couldn't be looked up"
 context = "User feedback and command results for Custom uploader server replies and file transfers."
 
 [storage.http_worker_main.request_is_not_a_custom]
@@ -3344,15 +3322,15 @@ context = "Upload feedback for users and agents from Custom uploader server repl
 text = "The saved request body is missing. Enter it under Body text in Destinations and select Save to keychain or Use for this session."
 context = "Authentication feedback for users and agents from Custom uploader server replies and file transfers."
 
-[storage.http_worker_main.the_server_accepted_the_upload]
-text = "The server accepted the upload (HTTP %{status}), but compressed its reply (%{coding}), which put.gd doesn't unpack. The file may already be on the server, and Retry upload will send it again. Turn off response compression for this endpoint, or return the link in a response header."
+[storage.http_worker_main.compressed_reply]
+text = "Upload accepted (HTTP %{status}). put.gd can't unpack the reply (%{coding}). Retry upload sends the file again. Turn off response compression for this endpoint or return the link in a response header."
 params = {status = "int", coding = "string"}
-context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+context = "Upload feedback for users and agents from Custom uploader server replies and file transfers. status is the HTTP status code."
 
-[storage.http_worker_main.the_server_answered_the_deletion_2]
-text = "The server answered the deletion request (HTTP %{status}), but the link still serves the file, so it wasn't deleted. The server may require confirmation on its own page or may be serving a cached copy. Select Retry deletion later, or delete it on the server."
+[storage.http_worker_main.deletion_reply_error]
+text = "The server replied (HTTP %{status}), but the link still works. The server may need confirmation or a cache may still hold the file. Select Retry deletion later or delete the file on the server."
 params = {status = "int"}
-context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+context = "Deletion feedback for users and agents from Custom uploader server replies and file transfers. status is the HTTP status code."
 
 [storage.http_worker_main.the_server_answered_the_test]
 text = "The server answered the test upload with a redirect (HTTP %{status}). Test upload and link sends the file once without following redirects, so put.gd can't tell whether the server stored it."
@@ -3382,17 +3360,17 @@ text = "The upload worked, but the returned link's reply was cut off (HTTP %{sta
 params = {status = "int", value = "string"}
 context = "Connection test feedback for users and agents from Custom uploader server replies and file transfers. status is the HTTP status code."
 
-[storage.http_worker_main.the_upload_worked_but_the_2]
+[storage.http_worker_main.test_link_failed]
 text = "The upload worked, but the returned link didn't open (HTTP %{status}). Check URL under Response."
 params = {status = "int"}
-context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+context = "Upload feedback for users and agents from Custom uploader server replies and file transfers. status is the HTTP status code."
 
 [storage.http_worker_main.upload_came_back_without_a]
-text = "This upload came back without a deletion URL, so put.gd cannot delete it from the server."
+text = "This upload came back without a deletion URL, so put.gd can't delete it from the server."
 context = "Deletion feedback for users and agents from Custom uploader server replies and file transfers."
 
 [storage.http_worker_main.uploads_deletion_url_is_on]
-text = "This upload's deletion URL is on another host than its destination. put.gd does not send a stored value there, so it cannot delete this upload from the server."
+text = "The deletion URL points to another host. put.gd can't send a saved value there. Delete the file on the server."
 context = "Deletion feedback for users and agents from Custom uploader server replies and file transfers."
 
 [storage.dav_worker_main.an_unnamed_authority]
@@ -3729,7 +3707,7 @@ text = "plain HTTP is not allowed for this destination"
 context = "User feedback and command results for WebDAV and Nextcloud server replies and file transfers."
 
 [storage.dav_worker_main.plain_webdav_links_come_from]
-text = "Plain WebDAV links come from the link address; there is no share step"
+text = "Plain WebDAV links come from the link address. There is no share step"
 context = "User feedback and command results for WebDAV and Nextcloud server replies and file transfers."
 
 [storage.dav_worker_main.server_doesnt_support_nextcloud_browser]
@@ -3762,7 +3740,7 @@ context = "User feedback and command results for WebDAV and Nextcloud server rep
 
 [storage.dav_worker_main.the_nextcloud_folder_disappeared_during]
 text = "The Nextcloud folder disappeared during the upload."
-context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+context = "Folder access feedback for users and agents from WebDAV and Nextcloud server replies and file transfers."
 
 [storage.dav_worker_main.the_recorded_share_no_longer]
 text = "The recorded share no longer matches this file or its saved link. put.gd won't use or revoke it."
@@ -3784,9 +3762,9 @@ context = "Deletion feedback for users and agents from WebDAV and Nextcloud serv
 text = "The upload worked, but the share link opened a web page (likely a sign-in page) instead of the file. Check the server's sharing settings."
 context = "Authentication feedback for users and agents from WebDAV and Nextcloud server replies and file transfers."
 
-[storage.dav_worker_main.the_upload_worked_but_the_2]
+[storage.dav_worker_main.test_link_html]
 text = "The upload worked, but the link opened a web page (likely a sign-in page) instead of the file. Set Link address to where these files are served publicly."
-context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+context = "Authentication feedback for users and agents from WebDAV and Nextcloud server replies and file transfers."
 
 [storage.dav_worker_main.the_webdav_server_cant_create]
 text = "The WebDAV server can't create this folder because the folder above it doesn't exist. Create the folders above it first."
@@ -3809,7 +3787,7 @@ text = "Unsupported WebDAV worker method"
 context = "User feedback and command results for WebDAV and Nextcloud server replies and file transfers."
 
 [storage.transport.could_not_connect_in_time]
-text = "could not connect in time"
+text = "couldn't connect in time"
 context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.no_reply_in_time]
@@ -3868,9 +3846,9 @@ context = "Shared response to users and agents from uploading a file."
 text = "Method not allowed"
 context = "Shared response to users and agents from destination setup and file transfers."
 
-[storage.common.please_restart_sign_in_in]
-text = "Please restart sign-in in put.gd."
-context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
+[storage.common.restart_sign_in]
+text = "Start sign-in again in put.gd."
+context = "Recovery instruction on the browser page after an unsuccessful sign-in."
 
 [storage.common.request_timed_out]
 text = "Request timed out."
@@ -3904,9 +3882,9 @@ context = "Shared response to users and agents from uploading a file."
 text = "Return to put.gd to finish signing in."
 context = "Shared response to users and agents from destination setup and file transfers."
 
-[storage.common.too_many_requests_2]
+[storage.common.rate_limited]
 text = "Too many requests"
-context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
+context = "Browser page heading after too many local sign-in callback requests."
 
 [storage.dropbox_worker_main.a_dropbox_link_already_exists]
 text = "A Dropbox link already exists for this file, but it isn't a public share link matching this upload. Inspect sharing in Dropbox."
@@ -4040,9 +4018,9 @@ context = "Sharing feedback for users and agents from Dropbox server replies and
 text = "Couldn't verify the file in Dropbox."
 context = "User feedback and command results for Dropbox server replies and file transfers."
 
-[storage.dropbox_worker_main.couldnt_verify_the_file_in_2]
+[storage.dropbox_worker_main.delete_verification_failed]
 text = "Couldn't verify the file in Dropbox before deleting."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Deletion feedback for users and agents from Dropbox server replies and file transfers."
 
 [storage.dropbox_worker_main.couldnt_verify_the_share_link]
 text = "Couldn't verify the public share link on the test file, so it wasn't revoked."
@@ -4100,9 +4078,9 @@ context = "Upload feedback for users and agents from Dropbox server replies and 
 text = "Dropbox refused to create a public share link for this file."
 context = "Sharing feedback for users and agents from Dropbox server replies and file transfers."
 
-[storage.dropbox_worker_main.dropbox_refused_to_create_a_2]
+[storage.dropbox_worker_main.test_share_refused]
 text = "Dropbox refused to create a public share link for the test file."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Connection test feedback for users and agents from Dropbox server replies and file transfers."
 
 [storage.dropbox_worker_main.dropbox_refused_to_the_file]
 text = "Dropbox refused to delete the file."
@@ -4112,13 +4090,13 @@ context = "Deletion feedback for users and agents from Dropbox server replies an
 text = "Dropbox rejected the access token."
 context = "Authentication feedback for users and agents from Dropbox server replies and file transfers."
 
-[storage.dropbox_worker_main.dropbox_rejected_the_access_token_2]
+[storage.dropbox_worker_main.resume_token_rejected]
 text = "Dropbox rejected the access token while resuming upload."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Authentication feedback for users and agents from Dropbox server replies and file transfers."
 
-[storage.dropbox_worker_main.dropbox_rejected_the_access_token_3]
+[storage.dropbox_worker_main.upload_token_rejected]
 text = "Dropbox rejected the access token during upload."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Authentication feedback for users and agents from Dropbox server replies and file transfers."
 
 [storage.dropbox_worker_main.dropbox_rejected_the_conditional_because]
 text = "Dropbox rejected the conditional delete because the file's revision changed since upload."
@@ -4152,9 +4130,9 @@ context = "User feedback and command results for Dropbox server replies and file
 text = "Dropbox returned a share link whose file identity doesn't match this upload."
 context = "Sharing feedback for users and agents from Dropbox server replies and file transfers."
 
-[storage.dropbox_worker_main.dropbox_returned_a_share_link_2]
+[storage.dropbox_worker_main.link_revision_mismatch]
 text = "Dropbox returned a share link for a different file version. Inspect sharing in Dropbox."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Sharing feedback for users and agents from Dropbox server replies and file transfers."
 
 [storage.dropbox_worker_main.dropbox_returned_an_incomplete_folder]
 text = "Dropbox returned an incomplete folder creation response."
@@ -4164,17 +4142,17 @@ context = "Folder access feedback for users and agents from Dropbox server repli
 text = "Dropbox returned an invalid resume offset while probing an unfinished upload."
 context = "Resuming an upload feedback for users and agents from Dropbox server replies and file transfers."
 
-[storage.dropbox_worker_main.dropbox_returned_an_invalid_resume_2]
+[storage.dropbox_worker_main.invalid_resume_offset]
 text = "Dropbox returned an invalid resume offset."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Resuming an upload feedback for users and agents from Dropbox server replies and file transfers."
 
 [storage.dropbox_worker_main.dropbox_returned_an_invalid_share]
 text = "Dropbox returned an invalid share-link entry."
 context = "User feedback and command results for Dropbox server replies and file transfers."
 
-[storage.dropbox_worker_main.dropbox_returned_an_invalid_share_2]
+[storage.dropbox_worker_main.invalid_link_reply]
 text = "Dropbox returned an invalid share link response."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Sharing feedback for users and agents from Dropbox server replies and file transfers."
 
 [storage.dropbox_worker_main.dropbox_returned_an_unexpected_incomplete]
 text = "Dropbox returned an unexpected or incomplete file metadata response."
@@ -4224,9 +4202,9 @@ context = "Authentication feedback for users and agents from Dropbox server repl
 text = "Dropbox sign-in was cancelled — you can close this tab."
 context = "Authentication feedback for users and agents from Dropbox server replies and file transfers."
 
-[storage.dropbox_worker_main.dropbox_sign_in_was_cancelled_2]
+[storage.dropbox_worker_main.sign_in_denied]
 text = "Dropbox sign-in was cancelled or denied."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Authentication feedback for users and agents from Dropbox server replies and file transfers."
 
 [storage.dropbox_worker_main.dropbox_still_reports_the_share]
 text = "Dropbox still reports the share link as active. Try revoking again."
@@ -4280,9 +4258,9 @@ context = "Sharing feedback for users and agents from Dropbox server replies and
 text = "Receipt is missing an immutable Dropbox file ID."
 context = "User feedback and command results for Dropbox server replies and file transfers."
 
-[storage.dropbox_worker_main.receipt_is_missing_an_immutable_2]
+[storage.dropbox_worker_main.missing_file_identity]
 text = "Receipt is missing an immutable Dropbox file ID or revision."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "User feedback and command results for Dropbox server replies and file transfers."
 
 [storage.dropbox_worker_main.receipt_is_missing_immutable_dropbox]
 text = "Receipt is missing immutable Dropbox file identity or revision."
@@ -4308,9 +4286,9 @@ context = "Upload feedback for users and agents from Dropbox server replies and 
 text = "The file in Dropbox changed since upload."
 context = "Upload feedback for users and agents from Dropbox server replies and file transfers."
 
-[storage.dropbox_worker_main.the_file_in_dropbox_changed_2]
+[storage.dropbox_worker_main.changed_before_delete]
 text = "The file in Dropbox changed since upload, so put.gd didn't delete it."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Deletion feedback for users and agents from Dropbox server replies and file transfers."
 
 [storage.dropbox_worker_main.the_recorded_dropbox_share_link]
 text = "The recorded Dropbox share link is still active but is not public. Revoke it or inspect sharing directly in Dropbox."
@@ -4469,17 +4447,17 @@ context = "Deletion feedback for users and agents from Google Drive server repli
 text = "Couldn't verify that the selected Google Drive folder is private before uploading."
 context = "Folder access feedback for users and agents from Google Drive server replies and file transfers."
 
-[storage.gdrive_worker_main.couldnt_verify_that_the_selected_2]
+[storage.gdrive_worker_main.folder_privacy_unknown]
 text = "Couldn't verify that the selected Google Drive folder is private before testing."
-context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+context = "Folder access feedback for users and agents from Google Drive server replies and file transfers."
 
 [storage.gdrive_worker_main.couldnt_verify_the_file_in]
 text = "Couldn't verify the file in Google Drive."
 context = "User feedback and command results for Google Drive server replies and file transfers."
 
-[storage.gdrive_worker_main.couldnt_verify_the_file_in_2]
+[storage.gdrive_worker_main.delete_verification_failed]
 text = "Couldn't verify the file in Google Drive before deleting."
-context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+context = "Deletion feedback for users and agents from Google Drive server replies and file transfers."
 
 [storage.gdrive_worker_main.couldnt_verify_the_share_permission]
 text = "Couldn't verify the public share permission on the test file."
@@ -4529,9 +4507,9 @@ context = "Upload feedback for users and agents from Google Drive server replies
 text = "Google Drive refused to create a public share link for this file."
 context = "Sharing feedback for users and agents from Google Drive server replies and file transfers."
 
-[storage.gdrive_worker_main.google_drive_refused_to_create_2]
+[storage.gdrive_worker_main.test_share_refused]
 text = "Google Drive refused to create a public share link for the test file."
-context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+context = "Connection test feedback for users and agents from Google Drive server replies and file transfers."
 
 [storage.gdrive_worker_main.google_drive_refused_to_the]
 text = "Google Drive refused to delete the file."
@@ -4541,9 +4519,9 @@ context = "Deletion feedback for users and agents from Google Drive server repli
 text = "Google Drive rejected the access token."
 context = "Authentication feedback for users and agents from Google Drive server replies and file transfers."
 
-[storage.gdrive_worker_main.google_drive_rejected_the_access_2]
+[storage.gdrive_worker_main.upload_token_rejected]
 text = "Google Drive rejected the access token during upload."
-context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+context = "Authentication feedback for users and agents from Google Drive server replies and file transfers."
 
 [storage.gdrive_worker_main.google_drive_reported_a_different]
 text = "Google Drive reported a different file checksum than what was uploaded."
@@ -4557,9 +4535,9 @@ context = "Sharing feedback for users and agents from Google Drive server replie
 text = "Google Drive returned 404 while deleting this file, so put.gd couldn't confirm whether it was deleted or became inaccessible."
 context = "Deletion feedback for users and agents from Google Drive server replies and file transfers."
 
-[storage.gdrive_worker_main.google_drive_returned_404_deleting_2]
+[storage.gdrive_worker_main.test_delete_not_found]
 text = "Google Drive returned 404 while deleting the synthetic test file, so cleanup couldn't be confirmed."
-context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+context = "Deletion feedback for users and agents from Google Drive server replies and file transfers."
 
 [storage.gdrive_worker_main.google_drive_returned_404_file]
 text = "Google Drive returned 404 for this file, which can mean it was deleted or is no longer accessible to put.gd. Check Google Drive before removing it from History."
@@ -4573,25 +4551,25 @@ context = "Folder access feedback for users and agents from Google Drive server 
 text = "Google Drive returned an invalid resume offset while probing an unfinished upload."
 context = "Resuming an upload feedback for users and agents from Google Drive server replies and file transfers."
 
-[storage.gdrive_worker_main.google_drive_returned_an_invalid_2]
+[storage.gdrive_worker_main.invalid_resume_address]
 text = "Google Drive returned an invalid resumable upload address."
-context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+context = "Resuming an upload feedback for users and agents from Google Drive server replies and file transfers."
 
-[storage.gdrive_worker_main.google_drive_returned_an_invalid_3]
+[storage.gdrive_worker_main.invalid_resume_offset]
 text = "Google Drive returned an invalid resume offset."
-context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+context = "Resuming an upload feedback for users and agents from Google Drive server replies and file transfers."
 
-[storage.gdrive_worker_main.google_drive_returned_an_invalid_4]
+[storage.gdrive_worker_main.invalid_resume_uri]
 text = "Google Drive returned an invalid resumable upload URI."
-context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+context = "Resuming an upload feedback for users and agents from Google Drive server replies and file transfers."
 
 [storage.gdrive_worker_main.google_drive_returned_an_unexpected]
 text = "Google Drive returned an unexpected or incomplete file metadata response."
 context = "User feedback and command results for Google Drive server replies and file transfers."
 
-[storage.gdrive_worker_main.google_drive_returned_an_unexpected_2]
+[storage.gdrive_worker_main.unexpected_permission]
 text = "Google Drive returned an unexpected sharing permission."
-context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+context = "Sharing feedback for users and agents from Google Drive server replies and file transfers."
 
 [storage.gdrive_worker_main.google_drive_returned_no_account]
 text = "Google Drive returned no account identity."
@@ -4601,13 +4579,13 @@ context = "User feedback and command results for Google Drive server replies and
 text = "Google Drive returned too many pages while checking whether that file name already exists."
 context = "User feedback and command results for Google Drive server replies and file transfers."
 
-[storage.gdrive_worker_main.google_drive_returned_too_many_2]
+[storage.gdrive_worker_main.folder_page_limit]
 text = "Google Drive returned too many pages while checking whether the upload arrived."
-context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+context = "Upload feedback for users and agents from Google Drive server replies and file transfers."
 
-[storage.gdrive_worker_main.google_drive_returned_too_many_3]
+[storage.gdrive_worker_main.permission_page_limit]
 text = "Google Drive returned too many permission pages to verify sharing state."
-context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+context = "Sharing feedback for users and agents from Google Drive server replies and file transfers."
 
 [storage.gdrive_worker_main.google_drive_sign_in_expired]
 text = "Google Drive sign-in expired or was revoked. Select Sign in again… in Destinations."
@@ -4645,9 +4623,9 @@ context = "Authentication feedback for users and agents from Google Drive server
 text = "Google sign-in was cancelled — you can close this tab."
 context = "Authentication feedback for users and agents from Google Drive server replies and file transfers."
 
-[storage.gdrive_worker_main.google_sign_in_was_cancelled_2]
+[storage.gdrive_worker_main.sign_in_denied]
 text = "Google sign-in was cancelled or denied."
-context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+context = "Authentication feedback for users and agents from Google Drive server replies and file transfers."
 
 [storage.gdrive_worker_main.googles_token_service_returned_no]
 text = "Google's token service returned no access token."
@@ -4701,9 +4679,9 @@ context = "Resuming an upload feedback for users and agents from Google Drive se
 text = "The file in Google Drive changed since upload."
 context = "Upload feedback for users and agents from Google Drive server replies and file transfers."
 
-[storage.gdrive_worker_main.the_file_in_google_drive_2]
+[storage.gdrive_worker_main.changed_before_delete]
 text = "The file in Google Drive changed since upload, so put.gd didn't delete it."
-context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+context = "Deletion feedback for users and agents from Google Drive server replies and file transfers."
 
 [storage.gdrive_worker_main.the_google_drive_file_folder]
 text = "The Google Drive file or folder was not found or is no longer accessible to put.gd."
@@ -4729,13 +4707,13 @@ context = "Resuming an upload feedback for users and agents from Google Drive se
 text = "The selected Google Drive folder was deleted or is no longer accessible to put.gd. Choose another folder or create a new one in Destinations."
 context = "Deletion feedback for users and agents from Google Drive server replies and file transfers."
 
-[storage.gdrive_worker_main.the_selected_google_drive_folder_2]
+[storage.gdrive_worker_main.folder_trashed]
 text = "The selected Google Drive folder is in the trash or is no longer a folder. Choose another folder or create a new one in Destinations."
-context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+context = "Folder access feedback for users and agents from Google Drive server replies and file transfers."
 
-[storage.gdrive_worker_main.the_selected_google_drive_folder_3]
+[storage.gdrive_worker_main.folder_shared]
 text = "The selected Google Drive folder is shared, so files uploaded into it would not stay private. Choose a private folder or switch Links to Create a share link."
-context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+context = "Sharing feedback for users and agents from Google Drive server replies and file transfers."
 
 [storage.gdrive_worker_main.the_uploaded_file_is_no]
 text = "The uploaded file is no longer in Google Drive."
@@ -4873,16 +4851,12 @@ context = "Authentication feedback for users and agents from SFTP settings and r
 text = "Cancelled"
 context = "Shared response to users and agents from destination setup and file transfers."
 
-[storage.sftp.sftp_uploads_cant_replace_an]
-text = "SFTP uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names."
-context = "Message text shared by several storage files (first: src/storage/sftp/SftpProvider.cpp)."
-
 [storage.sftp_client.the_connection_to_the_server]
 text = "The connection to the server ended before it answered."
 context = "User feedback and command results for SFTP file transfers."
 
 [storage.sftp_client.the_file_changed_could_not]
-text = "The file changed or could not be read while it was uploading"
+text = "The file changed or couldn't be read while it was uploading"
 context = "Upload feedback for users and agents from SFTP file transfers."
 
 [storage.sftp_client.the_server_answered_with_sftp]
@@ -4898,29 +4872,29 @@ context = "User feedback and command results for SFTP file transfers."
 text = "The server sent an unexpected SFTP reply."
 context = "User feedback and command results for SFTP file transfers."
 
-[storage.sftp_client.the_server_sent_an_unexpected_2]
+[storage.sftp_client.unexpected_limits_reply]
 text = "The server sent an unexpected reply to limits@openssh.com."
-context = "Message text from src/storage/sftp/SftpClient.cpp."
+context = "User feedback and command results for SFTP file transfers."
 
-[storage.sftp_client.the_server_sent_an_unexpected_3]
+[storage.sftp_client.unexpected_path_reply]
 text = "The server sent an unexpected reply to a path lookup."
-context = "Message text from src/storage/sftp/SftpClient.cpp."
+context = "User feedback and command results for SFTP file transfers."
 
-[storage.sftp_client.the_server_sent_an_unexpected_4]
+[storage.sftp_client.unexpected_stat_reply]
 text = "The server sent an unexpected reply to a file check."
-context = "Message text from src/storage/sftp/SftpClient.cpp."
+context = "User feedback and command results for SFTP file transfers."
 
-[storage.sftp_client.the_server_sent_an_unexpected_5]
+[storage.sftp_client.unexpected_open_reply]
 text = "The server sent an unexpected reply to a file open."
-context = "Message text from src/storage/sftp/SftpClient.cpp."
+context = "User feedback and command results for SFTP file transfers."
 
-[storage.sftp_client.the_server_sent_an_unexpected_6]
+[storage.sftp_client.unexpected_write_reply]
 text = "The server sent an unexpected reply to a file write."
-context = "Message text from src/storage/sftp/SftpClient.cpp."
+context = "User feedback and command results for SFTP file transfers."
 
-[storage.sftp_client.the_server_sent_an_unexpected_7]
+[storage.sftp_client.unexpected_read_reply]
 text = "The server sent an unexpected reply to a file read."
-context = "Message text from src/storage/sftp/SftpClient.cpp."
+context = "User feedback and command results for SFTP file transfers."
 
 [storage.sftp_client.the_server_sent_malformed_sftp]
 text = "The server sent malformed SFTP transfer limits."
@@ -4966,9 +4940,9 @@ context = "User feedback and command results for SFTP settings and request valid
 text = "Enter a Server hostname, host:port, or Host alias from ~/.ssh/config."
 context = "User feedback and command results for SFTP settings and request validation."
 
-[storage.sftp_common.enter_a_server_hostname_host_2]
+[storage.sftp_common.server_syntax]
 text = "Enter a Server hostname, host:port, or Host alias from ~/.ssh/config to finish setting up this destination."
-context = "Message text from src/storage/sftp/SftpCommon.cpp."
+context = "User feedback and command results for SFTP settings and request validation."
 
 [storage.sftp_common.enter_the_address_without_a]
 text = "Enter the address without a query or fragment."
@@ -5059,7 +5033,7 @@ text = "Create folder only creates the saved Folder on server. Save your setting
 context = "Folder access feedback for users and agents from SFTP destination actions."
 
 [storage.sftp_provider.deletes_the_file_after_checking]
-text = "Deletes the file after checking that its size, modification time and owner are unchanged, and its contents for files up to 32 MB. SFTP has no atomic conditional delete, so a file replaced right after the check will still be deleted, and web caches may keep serving it."
+text = "Checks size, modification time and owner before deleting via SFTP. Also checks the contents of files up to 32 MB. A replacement made just after the check will be deleted. Web caches may still serve the file."
 context = "Deletion feedback for users and agents from SFTP destination actions."
 
 [storage.sftp_provider.deletion_keeps_no_journal]
@@ -5281,11 +5255,11 @@ text = "Can't check known_hosts files because ssh-keygen isn't installed."
 context = "User feedback and command results for SFTP SSH connection."
 
 [storage.sftp_ssh.could_not_create_the_askpass]
-text = "could not create the askpass folder"
+text = "couldn't create the askpass folder"
 context = "Folder access feedback for users and agents from SFTP SSH connection."
 
 [storage.sftp_ssh.could_not_open_the_askpass]
-text = "could not open the askpass socket"
+text = "couldn't open the askpass socket"
 context = "User feedback and command results for SFTP SSH connection."
 
 [storage.sftp_ssh.couldnt_create_a_temporary_file]
@@ -5320,33 +5294,33 @@ context = "User feedback and command results for SFTP SSH connection."
 text = "it didn't end up as a private file"
 context = "User feedback and command results for SFTP SSH connection."
 
-[storage.sftp_ssh.it_is_larger_than_16]
+[storage.sftp_ssh.file_too_large]
 text = "it is larger than 16 MB"
-context = "Message text from src/storage/sftp/SftpSsh.cpp."
+context = "User feedback and command results for SFTP SSH connection."
 
 [storage.sftp_ssh.it_isnt_a_regular_file]
 text = "it isn't a private regular file of yours"
 context = "User feedback and command results for SFTP SSH connection."
 
-[storage.sftp_ssh.it_isnt_a_regular_file_2]
+[storage.sftp_ssh.not_regular_file]
 text = "it isn't a regular file"
-context = "Message text from src/storage/sftp/SftpSsh.cpp."
+context = "User feedback and command results for SFTP SSH connection."
 
 [storage.sftp_ssh.its_folder_cant_be_made]
 text = "its folder can't be made"
 context = "Folder access feedback for users and agents from SFTP SSH connection."
 
-[storage.sftp_ssh.its_folder_cant_be_made_2]
+[storage.sftp_ssh.private_folder_failed]
 text = "its folder can't be made private"
-context = "Message text from src/storage/sftp/SftpSsh.cpp."
+context = "Folder access feedback for users and agents from SFTP SSH connection."
 
 [storage.sftp_ssh.its_folder_isnt_a_folder]
 text = "its folder isn't a private folder of yours"
 context = "Folder access feedback for users and agents from SFTP SSH connection."
 
-[storage.sftp_ssh.its_folder_isnt_a_folder_2]
+[storage.sftp_ssh.folder_not_owned]
 text = "its folder isn't a folder of yours"
-context = "Message text from src/storage/sftp/SftpSsh.cpp."
+context = "Folder access feedback for users and agents from SFTP SSH connection."
 
 [storage.sftp_ssh.put_gd_doesnt_know_servers]
 text = "put.gd doesn't know this server's host key yet. Test this destination in Destinations to see the key, and select Trust key only if it matches your server's."
@@ -5361,7 +5335,7 @@ text = "put.gd's known_hosts holds another key for this server than the one this
 context = "User feedback and command results for SFTP SSH connection."
 
 [storage.sftp_ssh.ssh_asked_a_keys_passphrase]
-text = "ssh asked for a key's passphrase, but two of your key files share the first 100 bytes of their path, which is all ssh shows, so put.gd didn't answer. Give one key a shorter path, or add it to your SSH agent."
+text = "Two key paths share the first 100 bytes, all ssh shows. put.gd couldn't tell which passphrase to send. Shorten one path or add the key to your SSH agent."
 context = "Authentication feedback for users and agents from SFTP SSH connection."
 
 [storage.sftp_ssh.ssh_timed_out_reading_your]
@@ -5746,9 +5720,9 @@ context = "Connection test feedback for users and agents from SFTP server replie
 text = "The host key matches"
 context = "User feedback and command results for SFTP server replies and file transfers."
 
-[storage.sftp_worker_main.the_server_didnt_report_the_2]
+[storage.sftp_worker_main.missing_upload_metadata]
 text = "The server didn't report the size, timestamp, and owner of the test file, which put.gd needs to verify uploads before deleting them."
-context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+context = "SFTP connection test error when checking metadata for the uploaded test file."
 
 [storage.sftp_worker_main.the_servers_login_folder_path]
 text = "The server's login folder path isn't valid UTF-8, so put.gd can't resolve a relative path. Enter a full path in Folder on server."
@@ -5800,10 +5774,10 @@ context = "User feedback and command results for public link addresses."
 text = "Endpoint takes only the service address. Remove the path after the hostname, put the bucket name in Bucket, and put any subfolder in Folder in bucket."
 context = "Deletion feedback for users and agents from public link addresses."
 
-[storage.public_url.endpoint_takes_only_the_service_2]
+[storage.public_url.endpoint_path]
 text = "Endpoint takes only the service address. Remove \"%{typed}\" from the end of Endpoint, put the bucket name in Bucket, and put any subfolder in Folder in bucket."
 params = {typed = "string"}
-context = "Message text from src/storage/s3/PublicUrl.cpp."
+context = "Endpoint validation error in destination setup. typed is the unwanted path after the service address."
 
 [storage.public_url.enter_the_buckets_region_such]
 text = "Enter the bucket's region, such as us-east-1. For Cloudflare R2, enter auto."
@@ -5825,9 +5799,9 @@ context = "User feedback and command results for Cloudflare R2 destination actio
 text = "Deletes the object after verifying its identity. Cloudflare R2 ignores conditional delete headers, so an object replaced right after the check will still be deleted, and browser or CDN caches may keep serving it."
 context = "Deletion feedback for users and agents from Cloudflare R2 destination actions."
 
-[storage.r2_settings.account_id_must_be_32]
+[storage.r2_settings.account_id_format]
 text = "Account ID must be 32 lowercase hex characters (0–9 and a–f) from R2 overview → Account details."
-context = "Message text from src/storage/s3/R2Settings.cpp."
+context = "User feedback and command results for Cloudflare R2 destination settings."
 
 [storage.r2_settings.advanced_connection_settings_must_be]
 text = "Advanced connection settings must be whole numbers of at least 1."
@@ -5857,9 +5831,9 @@ context = "Folder access feedback for users and agents from Cloudflare R2 destin
 text = "Invalid Cloudflare R2 settings: links are public or expire after 1–7 days"
 context = "User feedback and command results for Cloudflare R2 destination settings."
 
-[storage.r2_settings.r2_bucket_names_have_3]
+[storage.r2_settings.bucket_format]
 text = "R2 bucket names have 3–63 lowercase letters, digits and hyphens, and start and end with a letter or digit."
-context = "Message text from src/storage/s3/R2Settings.cpp."
+context = "User feedback and command results for Cloudflare R2 destination settings."
 
 [storage.r2_settings.that_is_the_buckets_s3]
 text = "That is the bucket's S3 API address, which doesn't serve public links. Enter its r2.dev address or a custom domain."
@@ -5881,9 +5855,9 @@ context = "Shared response to users and agents from destination setup and file t
 text = "The object key exceeds S3's 1 KB limit or contains a null character. Use a shorter file name or Folder in bucket."
 context = "Shared response to users and agents from destination setup and file transfers."
 
-[storage.s3.the_s3_helper_exited_unexpectedly_4]
+[storage.s3.request_outcome_unknown]
 text = "The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again."
-context = "Message text shared by several storage files (first: src/storage/s3/S3WorkerMain.cpp)."
+context = "Shared response to users and agents from destination setup and file transfers."
 
 [storage.s3_driver.link_refresh_unavailable]
 text = "Link refresh unavailable"
@@ -5907,19 +5881,15 @@ context = "User feedback and command results for S3 upload helper."
 
 [storage.s3_process_driver.the_s3_helper_exited_unexpectedly]
 text = "The S3 helper exited unexpectedly, so the file may already be in S3."
-context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
+context = "Upload feedback for users and agents from S3 upload helper."
 
-[storage.s3_process_driver.the_s3_helper_exited_unexpectedly_2]
+[storage.s3_process_driver.delete_outcome_unknown]
 text = "The S3 helper exited unexpectedly, so the file may already be deleted. Check the bucket before you retry the deletion."
-context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
+context = "Deletion feedback for users and agents from S3 upload helper."
 
-[storage.s3_process_driver.the_s3_helper_exited_unexpectedly_3]
+[storage.s3_process_driver.helper_crashed]
 text = "The S3 helper exited unexpectedly. Try again."
-context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
-
-[storage.s3_provider.couldnt_start_s3_support_again]
-text = "Couldn't start S3 support. Try again, or reinstall put.gd if it keeps failing."
-context = "Message text from src/storage/s3/S3Provider.cpp."
+context = "User feedback and command results for S3 upload helper."
 
 [storage.s3_provider.credentials_destination_are_locked_missing]
 text = "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them again in Destinations if they were for this session only."
@@ -6024,15 +5994,15 @@ context = "Deletion feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.multipart_unresolved]
 text = "Couldn't clean up the unfinished multipart upload, so this item stays unresolved."
-context = "Message text from src/storage/s3/S3Driver.cpp."
+context = "Upload feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.never_received]
 text = "S3 never received the whole file, so nothing was stored."
-context = "Message text from src/storage/s3/S3Driver.cpp."
+context = "Upload feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.upload_unconfirmed]
 text = "S3 didn't confirm the upload, and an attempt that sent the whole file may still be stored. Nothing was at that key when put.gd checked."
-context = "Message text from src/storage/s3/S3Driver.cpp."
+context = "S3 upload status shown when the destination did not confirm storage."
 
 [storage.s3_driver.version_unchecked]
 text = "Couldn't check whether that version is still stored: %{reason}"
@@ -6075,7 +6045,7 @@ context = "Deletion feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.a_multipart_upload_part_failed]
 text = "A multipart upload part failed without a server reply."
-context = "Message text from src/storage/s3/S3Driver.cpp."
+context = "Upload feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.an_earlier_deletion_hid_the]
 text = "An earlier deletion hid the object behind a delete marker, so the file's bytes are still stored as an older version in this versioned bucket. Delete that version in the bucket, then select Retry deletion."
@@ -6105,9 +6075,9 @@ context = "Deletion feedback for users and agents from S3 file transfers."
 text = "This build of put.gd can't read the saved multipart upload progress, so it didn't resume the upload."
 context = "Resuming an upload feedback for users and agents from S3 file transfers."
 
-[storage.s3_driver.build_of_put_gd_cant_2]
+[storage.s3_driver.unreadable_delete_progress]
 text = "This build of put.gd can't read the saved deletion progress, so it didn't resume the deletion."
-context = "Message text from src/storage/s3/S3Driver.cpp."
+context = "Deletion feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.build_of_put_gd_doesnt]
 text = "This build of put.gd doesn't support safe S3 deletion. Reinstall an official build of put.gd."
@@ -6115,7 +6085,7 @@ context = "Deletion feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.couldnt_clean_up_an_unfinished]
 text = "Couldn't clean up an unfinished multipart upload for this file, so no new upload started."
-context = "Message text from src/storage/s3/S3Driver.cpp."
+context = "Upload feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.couldnt_connect_to_the_s3]
 text = "Couldn't connect to the S3 Endpoint. Check Endpoint, your network, proxy, and firewall."
@@ -6131,7 +6101,7 @@ context = "User feedback and command results for S3 file transfers."
 
 [storage.s3_driver.couldnt_start_uploading_parts_file]
 text = "Couldn't start uploading parts for this file."
-context = "Message text from src/storage/s3/S3Driver.cpp."
+context = "Upload feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.deletion_no_longer_matches_its]
 text = "This deletion no longer matches its original file record. Start a new deletion from History."
@@ -6227,7 +6197,7 @@ context = "Deletion feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.s3_no_longer_has_multipart]
 text = "S3 no longer has this multipart upload (it was completed, aborted, or expired by a lifecycle rule)."
-context = "Message text from src/storage/s3/S3Driver.cpp."
+context = "Upload feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.s3_rejected_region_endpoint_check]
 text = "S3 rejected Region or Endpoint. Check that both match the bucket's location."
@@ -6252,7 +6222,7 @@ context = "Deletion feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.s3_started_a_multipart_upload]
 text = "S3 started a multipart upload without returning an upload ID."
-context = "Message text from src/storage/s3/S3Driver.cpp."
+context = "Upload feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.s3_started_the_test_multipart]
 text = "S3 started the test multipart upload without returning an upload ID, so an unfinished upload may remain. Check the bucket for incomplete multipart uploads."
@@ -6300,7 +6270,7 @@ context = "User feedback and command results for S3 file transfers."
 
 [storage.s3_driver.the_storage_service_received_different]
 text = "The storage service received different bytes than put.gd sent."
-context = "Message text from src/storage/s3/S3Driver.cpp."
+context = "Upload feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.the_temporary_session_token_is]
 text = "The temporary Session token is expired or invalid. Renew your credentials, enter Access key ID, Secret access key, and Session token together, then select Save to keychain or Use for this session."
@@ -6310,9 +6280,9 @@ context = "Authentication feedback for users and agents from S3 file transfers."
 text = "The test upload worked, but expiring link access didn't work as expected. The signed URL must work and unsigned access must be denied. Check the bucket policy and Endpoint."
 context = "Connection test feedback for users and agents from S3 file transfers."
 
-[storage.s3_driver.the_test_upload_worked_but_2]
+[storage.s3_driver.public_link_mismatch]
 text = "The test upload worked, but the public link didn't return the test file. Check Link domain and the bucket's public-read policy or ACL settings."
-context = "Message text from src/storage/s3/S3Driver.cpp."
+context = "Connection test feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.the_upload_stalled_couldnt_connect]
 text = "The upload stalled or couldn't connect in time. Check the network and endpoint, or lower Minimum transfer speed, lengthen Low-speed window or raise Connect timeout in Advanced connection settings."
@@ -6449,10 +6419,6 @@ context = "Authentication feedback for users and agents from Proton Drive destin
 text = "Proton Drive already encrypts files end to end."
 context = "User feedback and command results for Proton Drive destination actions."
 
-[storage.proton_provider.proton_drive_cant_safely_replace]
-text = "Proton Drive can't safely replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names."
-context = "Message text from src/storage/proton/ProtonProvider.cpp."
-
 [storage.proton_provider.proton_drive_request_failed]
 text = "Proton Drive request failed."
 context = "User feedback and command results for Proton Drive destination actions."
@@ -6497,13 +6463,13 @@ context = "Deletion feedback for users and agents from Proton Drive destination 
 text = "The Proton helper returned an unreadable reply. Check Proton Drive before retrying."
 context = "User feedback and command results for Proton Drive destination actions."
 
-[storage.proton_provider.the_proton_helper_returned_an_2]
+[storage.proton_provider.invalid_final_reply]
 text = "The Proton helper returned an invalid final reply. Check Proton Drive before retrying."
-context = "Message text from src/storage/proton/ProtonProvider.cpp."
+context = "User feedback and command results for Proton Drive destination actions."
 
-[storage.proton_provider.the_proton_helper_returned_an_3]
+[storage.proton_provider.incomplete_reply]
 text = "The Proton helper returned an incomplete reply. Check Proton Drive before retrying."
-context = "Message text from src/storage/proton/ProtonProvider.cpp."
+context = "User feedback and command results for Proton Drive destination actions."
 
 [storage.proton_provider.the_proton_helper_sent_an]
 text = "The Proton helper sent an unexpected sign-in event. Select Reconnect account… to try again."
@@ -6527,7 +6493,7 @@ context = "Folder access feedback for users and agents from Proton Drive destina
 
 [storage.proton_provider.use_a_secret_store_reference]
 text = "Use a secret-store reference for the share password"
-context = "Message text from src/storage/proton/ProtonProvider.cpp."
+context = "User feedback and command results for Proton Drive destination actions."
 
 [storage.recovery.check_before_resending]
 text = "Select Retry upload to check before sending again."
@@ -6575,3 +6541,13 @@ context = "Next step after a failed request. History can show the action as a bu
 [storage.recovery.retry_digest]
 text = "Select Retry upload. If it keeps happening, check proxies or network equipment that alter request bodies."
 context = "Next step after a failed request. History can show the action as a button."
+
+[storage.brand.sftp]
+text = "SFTP"
+translate = false
+context = "Service name in the upload conflict error. Keep the brand or protocol name intact."
+
+[storage.brand.proton_drive]
+text = "Proton Drive"
+translate = false
+context = "Service name in the upload conflict error. Keep the brand or protocol name intact."

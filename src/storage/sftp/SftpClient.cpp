@@ -149,7 +149,7 @@ Error Client::handshake(bool& noise) {
         if (auto e = request(id, wire::extended(id, "limits@openssh.com", {}))) return e;
         wire::Reply reply;
         if (auto e = await(id, reply)) return e;
-        if (reply.type != wire::ExtendedReply) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_an_unexpected_2(); return lost(); }
+        if (reply.type != wire::ExtendedReply) { protocolError_ = putgd::strings::storage::sftp_client::unexpected_limits_reply(); return lost(); }
         const auto l = wire::limits(reply.data);
         if (!l) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_malformed_sftp(); return lost(); }
         // Zero means no limit of that kind; a packet limit bounds the data with the header around it.
@@ -188,7 +188,7 @@ Error Client::realpath(const QByteArray& path, QByteArray& absolute, Status& sta
     wire::Reply reply;
     if (auto e = await(id, reply)) return e;
     if (reply.type == wire::Status) { status = {reply.code == wire::Ok ? quint32(wire::Failure) : reply.code, reply.message}; return {}; }
-    if (reply.type != wire::Name || reply.names.size() != 1) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_an_unexpected_3(); return lost(); }
+    if (reply.type != wire::Name || reply.names.size() != 1) { protocolError_ = putgd::strings::storage::sftp_client::unexpected_path_reply(); return lost(); }
     absolute = reply.names.first().name;
     status = {};
     return {};
@@ -201,7 +201,7 @@ Error Client::lstat(const QByteArray& path, wire::Attributes& attributes, Status
     wire::Reply reply;
     if (auto e = await(id, reply)) return e;
     if (reply.type == wire::Status) { status = {reply.code == wire::Ok ? quint32(wire::Failure) : reply.code, reply.message}; return {}; }
-    if (reply.type != wire::Attrs) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_an_unexpected_4(); return lost(); }
+    if (reply.type != wire::Attrs) { protocolError_ = putgd::strings::storage::sftp_client::unexpected_stat_reply(); return lost(); }
     attributes = reply.attributes;
     status = {};
     return {};
@@ -214,7 +214,7 @@ Error Client::fstat(const QByteArray& handle, wire::Attributes& attributes, Stat
     wire::Reply reply;
     if (auto e = await(id, reply, int(qMax<qint64>(0, deadlineMs - budget.elapsed())))) return e;
     if (reply.type == wire::Status) { status = {reply.code == wire::Ok ? quint32(wire::Failure) : reply.code, reply.message}; return {}; }
-    if (reply.type != wire::Attrs) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_an_unexpected_4(); return lost(); }
+    if (reply.type != wire::Attrs) { protocolError_ = putgd::strings::storage::sftp_client::unexpected_stat_reply(); return lost(); }
     attributes = reply.attributes;
     status = {};
     return {};
@@ -225,7 +225,7 @@ Error Client::openExclusive(const QByteArray& path, QByteArray& handle, Status& 
     wire::Reply reply;
     if (auto e = await(id, reply, deadlineMs)) return e;
     if (reply.type == wire::Status) { status = {reply.code == wire::Ok ? quint32(wire::Failure) : reply.code, reply.message}; return {}; }
-    if (reply.type != wire::Handle) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_an_unexpected_5(); return lost(); }
+    if (reply.type != wire::Handle) { protocolError_ = putgd::strings::storage::sftp_client::unexpected_open_reply(); return lost(); }
     handle = reply.handle;
     status = {};
     return {};
@@ -236,7 +236,7 @@ Error Client::openRead(const QByteArray& path, QByteArray& handle, Status& statu
     wire::Reply reply;
     if (auto e = await(id, reply)) return e;
     if (reply.type == wire::Status) { status = {reply.code == wire::Ok ? quint32(wire::Failure) : reply.code, reply.message}; return {}; }
-    if (reply.type != wire::Handle) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_an_unexpected_5(); return lost(); }
+    if (reply.type != wire::Handle) { protocolError_ = putgd::strings::storage::sftp_client::unexpected_open_reply(); return lost(); }
     handle = reply.handle;
     status = {};
     return {};
@@ -272,7 +272,7 @@ Error Client::write(const QByteArray& handle, QIODevice& source, qint64 total, Q
             if (found == replies_.end()) { ++it; continue; }
             const auto reply = std::move(found->second);
             replies_.erase(found);
-            if (reply.type != wire::Status) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_an_unexpected_6(); return lost(); }
+            if (reply.type != wire::Status) { protocolError_ = putgd::strings::storage::sftp_client::unexpected_write_reply(); return lost(); }
             if (reply.code != wire::Ok && status.code == wire::Ok) status = {reply.code, reply.message};
             // Only bytes the server confirmed count as sent.
             if (reply.code == wire::Ok) acknowledged += it->second;
@@ -302,7 +302,7 @@ Error Client::readHash(const QByteArray& handle, qint64 bound, QCryptographicHas
             status = {reply.code, reply.message};
             return {};
         }
-        if (reply.type != wire::Data || reply.data.isEmpty() || quint64(reply.data.size()) > readChunk_) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_an_unexpected_7(); return lost(); }
+        if (reply.type != wire::Data || reply.data.isEmpty() || quint64(reply.data.size()) > readChunk_) { protocolError_ = putgd::strings::storage::sftp_client::unexpected_read_reply(); return lost(); }
         hash.addData(reply.data);
         size += reply.data.size();
         offset += quint64(reply.data.size());

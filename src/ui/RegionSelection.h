@@ -67,7 +67,7 @@ inline QString regionInstructions(const QRectF& selection = {}, bool recording =
     const bool multipleDisplays = frames.size() > 1;
     const auto measured = putgd::strings::ui::region_selection::size(qRound(size.width()), qRound(size.height()), unit);
     const QString shown = selected ? measured : putgd::strings::ui::region_selection::entire_display(measured);
-    const QString context = multipleDisplays ? putgd::strings::ui::region_selection::on_display(display.isEmpty() ? putgd::strings::ui::region_selection::display_1() : display, shown) : shown;
+    const QString context = multipleDisplays ? putgd::strings::ui::region_selection::on_display(display.isEmpty() ? putgd::strings::ui::region_selection::first_display() : display, shown) : shown;
     const QString accept = dragging ? (recording ? putgd::strings::ui::region_selection::release_to_choose_recording_area() : putgd::strings::ui::region_selection::release_to_capture()) : recording ? putgd::strings::ui::region_selection::enter_to_choose()
                                      : putgd::strings::ui::region_selection::enter_to_capture();
     const QString help = multipleDisplays ? (dragging ? putgd::strings::ui::region_selection::help_tab() : putgd::strings::ui::region_selection::help_drag_tab()) : (dragging ? putgd::strings::ui::region_selection::help() : putgd::strings::ui::region_selection::help_drag());

@@ -601,9 +601,9 @@ Error trustLine(const QString& path, const QString& line, const QString& previou
     const auto folder = QFileInfo(path).absolutePath();
     struct stat place {};
     if (::lstat(QFile::encodeName(folder).constData(), &place) == 0) {
-        if (!S_ISDIR(place.st_mode) || place.st_uid != ::getuid()) return knownHostsError(path, putgd::strings::storage::sftp_ssh::its_folder_isnt_a_folder_2());
+        if (!S_ISDIR(place.st_mode) || place.st_uid != ::getuid()) return knownHostsError(path, putgd::strings::storage::sftp_ssh::folder_not_owned());
     } else if (!QDir().mkpath(folder)) return knownHostsError(path, putgd::strings::storage::sftp_ssh::its_folder_cant_be_made());
-    if (::chmod(QFile::encodeName(folder).constData(), 0700) != 0) return knownHostsError(path, putgd::strings::storage::sftp_ssh::its_folder_cant_be_made_2());
+    if (::chmod(QFile::encodeName(folder).constData(), 0700) != 0) return knownHostsError(path, putgd::strings::storage::sftp_ssh::private_folder_failed());
     // One worker at a time reads, changes and writes the file.
     const int lock = ::open(QFile::encodeName(folder + "/known_hosts.lock").constData(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (lock < 0 || ::flock(lock, LOCK_EX) != 0) { if (lock >= 0) ::close(lock); return knownHostsError(path, putgd::strings::storage::sftp_ssh::it_cant_be_locked()); }
@@ -612,9 +612,9 @@ Error trustLine(const QString& path, const QString& line, const QString& previou
     const auto encoded = QFile::encodeName(path);
     QStringList kept;
     if (::lstat(encoded.constData(), &info) == 0) {
-        if (!S_ISREG(info.st_mode)) return knownHostsError(path, putgd::strings::storage::sftp_ssh::it_isnt_a_regular_file_2());
+        if (!S_ISREG(info.st_mode)) return knownHostsError(path, putgd::strings::storage::sftp_ssh::not_regular_file());
         // All of it is kept; a file too large to be put.gd's own is refused rather than cut short.
-        if (info.st_size > 16 * 1024 * 1024) return knownHostsError(path, putgd::strings::storage::sftp_ssh::it_is_larger_than_16());
+        if (info.st_size > 16 * 1024 * 1024) return knownHostsError(path, putgd::strings::storage::sftp_ssh::file_too_large());
         QFile existing(path);
         if (!existing.open(QIODevice::ReadOnly)) return knownHostsError(path, putgd::strings::storage::sftp_ssh::it_cant_be_read());
         const auto content = existing.readAll();

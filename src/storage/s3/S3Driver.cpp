@@ -77,7 +77,7 @@ Error unaddressableKey() {
 Error cancelled() {
     return {"cancelled", putgd::strings::storage::s3::cancelled_requests_already_sent_to(), {}};
 }
-Error accessError() { return {"credential_setup_required", putgd::strings::storage::common::credentials_destination_are_locked_missing_2(), {}}; }
+Error accessError() { return {"credential_setup_required", putgd::strings::storage::common::credentials_unavailable(), {}}; }
 // Which request was denied decides what to check. Every stage is named, so a new one cannot fall through.
 QString deniedGuidance(S3Stage stage) {
     switch (stage) {
@@ -1607,7 +1607,7 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
     const auto saved = s3DeletePhase(progress.value("phase"));
     if ((!progress.isEmpty() && progress.value("schemaVersion") != QJsonValue(1)) || !saved ||
         (progress.contains("phase") && !progress["target"].isObject())) {
-        reply({"failed", progress, {"delete_progress_unsupported", putgd::strings::storage::s3_driver::build_of_put_gd_cant_2(), {}}});
+        reply({"failed", progress, {"delete_progress_unsupported", putgd::strings::storage::s3_driver::unreadable_delete_progress(), {}}});
         return;
     }
     progress["schemaVersion"] = 1;
@@ -2143,7 +2143,7 @@ void NetworkS3Driver::testDestination(const Destination& destination, DurableChe
                     reply(result, error);
                     return;
                 }
-                Error error{"public_url_unreachable", destination.settings.value("linkMode")=="presigned"?putgd::strings::storage::s3_driver::the_test_upload_worked_but():putgd::strings::storage::s3_driver::the_test_upload_worked_but_2(), {}};
+                Error error{"public_url_unreachable", destination.settings.value("linkMode")=="presigned"?putgd::strings::storage::s3_driver::the_test_upload_worked_but():putgd::strings::storage::s3_driver::public_link_mismatch(), {}};
                 if (removed.error) error.message = putgd::strings::storage::common::two_sentences(error.message, putgd::strings::storage::s3_driver::cleanup_also_failed(removed.error.message));
                 else if (removed.status != "removed" && removed.status != "missing") error.message = putgd::strings::storage::common::two_sentences(error.message, putgd::strings::storage::s3_driver::test_cleanup_unconfirmed());
                 reply(result, error);

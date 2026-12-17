@@ -15,7 +15,7 @@ namespace putgd::record {
 X11ScrollInjector::X11ScrollInjector() {
     int screen = 0;
     connection_ = xcb_connect(nullptr, &screen);
-    if (!connection_ || xcb_connection_has_error(connection_)) { reason_ = putgd::strings::record::x11_scroll_injector::cannot_connect_to_the_x11(); return; }
+    if (!connection_ || xcb_connection_has_error(connection_)) { reason_ = putgd::strings::record::failure::x_display(); return; }
     auto roots = xcb_setup_roots_iterator(xcb_get_setup(connection_));
     for (int i = 0; i < screen && roots.rem; ++i) xcb_screen_next(&roots);
     if (!roots.data) { reason_ = putgd::strings::record::x11_scroll_injector::the_x11_display_has_no(); return; }

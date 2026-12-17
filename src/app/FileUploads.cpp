@@ -23,7 +23,7 @@ Route resolve(const Settings& settings,const QString& requested){
  const auto defaults=settings.document["captureDefaults"].toObject();
  route.publicationMode=defaults["publicationMode"].toString("default");
  if(!requested.isEmpty()){
-  if(!settings.profiles.contains(requested))route.error={"profile_not_found",putgd::strings::resident::file_uploads::no_destination_has_id(),{{"profileId",requested}}};
+  if(!settings.profiles.contains(requested))route.error={"profile_not_found",putgd::strings::resident::failure::unknown_destination(),{{"profileId",requested}}};
   else route.profileId=requested;
   return route;
  }
@@ -110,7 +110,7 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
     // folder whose archive would fit can still be refused here, and the message says so.
     const auto bound=std::max(plan.sourceBytes,plan.finalBound);
     if(refusedBy(path,plan.archiveName,bound,putgd::strings::resident::file_uploads::folder_could_zip_to_bound(size(bound), size(objectLimit)),true))continue;
-    if(bound>limits.maxFileBytes){skip(path,"input_excessive",putgd::strings::resident::file_uploads::folder_could_zip_to_bound_2(size(bound), size(limits.maxFileBytes)),bound,limits.maxFileBytes);continue;}
+    if(bound>limits.maxFileBytes){skip(path,"input_excessive",putgd::strings::resident::file_uploads::zip_bound_exceeded(size(bound), size(limits.maxFileBytes)),bound,limits.maxFileBytes);continue;}
     result.files.append(info.absoluteFilePath());result.origins.append(path);batch+=plan.sourceBytes;result.diskBytes+=plan.peakBytes;
     continue;
    }
@@ -464,7 +464,7 @@ QJsonObject describe(const Settings& settings,const ProviderRegistry& providers,
  const auto mode=provider?resolvedMode(*provider,destination,publicationMode):publicationMode;
  const bool links=commandtext::givesLinks(settings.profiles.value(candidate.profileId));
  const auto name=candidate.label.left(120);
- const auto summary=mode=="private"?putgd::strings::resident::file_uploads::upload_to_name(name):links?putgd::strings::resident::file_uploads::upload_to_name_shared_link(name):putgd::strings::resident::file_uploads::upload_to_name_2(name);
+ const auto summary=mode=="private"?putgd::strings::resident::file_uploads::upload_to_name(name):links?putgd::strings::resident::file_uploads::upload_to_name_shared_link(name):putgd::strings::resident::file_uploads::upload_target(name);
  return {{"profileId",candidate.profileId},{"label",name},{"fileRules",destinationrules::toJson(candidate.caps)},{"summary",summary},{"sharingMode",mode},{"links",links}};
 }
 }

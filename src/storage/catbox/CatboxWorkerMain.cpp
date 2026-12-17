@@ -178,7 +178,7 @@ public:
                                                          failure != QNetworkReply::ProtocolUnknownError && failure != QNetworkReply::ProtocolFailure)) {
             // A status that is not itself an error, ended by a transport error: not a whole reply.
             out.cut = true;
-            out.detail = failure == QNetworkReply::ContentReSendError ? putgd::strings::storage::transport::the_connection_closed_before_the_2() : transportReason(failure);
+            out.detail = failure == QNetworkReply::ContentReSendError ? putgd::strings::storage::transport::incomplete_reply() : transportReason(failure);
         }
         reply->deleteLater();
         return out;
@@ -312,7 +312,7 @@ private:
                 return {{"status", "failed"}};
             }
             uncertain = true;
-            error = {"catbox_outcome_unknown", resend(putgd::strings::storage::catbox_worker_main::no_reply(r.detail)), details};
+            error = {"catbox_outcome_unknown", resend(putgd::strings::storage::common::upload_no_reply(r.detail)), details};
             return {{"status", "unknown"}};
         }
         if (r.status < 200 || r.status >= 300) {

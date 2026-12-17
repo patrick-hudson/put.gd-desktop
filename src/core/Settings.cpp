@@ -167,7 +167,7 @@ bool Settings::delayableEditSource(const QString& source) { return QStringList{"
 QString Settings::quickRedactPatternError(const QString& pattern) {
     const auto problem = textjob::redactPatternError(pattern);
     if (!problem.isEmpty()) return problem;
-    if (QStringView(pattern).toUcs4().size() > textjob::maxRedactPatternLength) return putgd::strings::core::settings::a_pattern_is_longer_than(textjob::maxRedactPatternLength);
+    if (QStringView(pattern).toUcs4().size() > textjob::maxRedactPatternLength) return putgd::strings::core::validation::pattern_too_long(textjob::maxRedactPatternLength);
     return {};
 }
 
@@ -394,7 +394,7 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
         for (const auto& entry : doc["profiles"].toArray()) {
             const auto pass = entry.toObject()["encrypt"].toObject()["passphraseCredentials"].toObject();
             if (pass["mode"] != "keychain") continue;
-            if (used.contains(pass["reference"].toString())) return invalid("/profiles/encrypt", putgd::strings::core::settings::the_encrypted_links_passphrase_needs_2());
+            if (used.contains(pass["reference"].toString())) return invalid("/profiles/encrypt", putgd::strings::core::settings::passphrase_reference_conflict());
             used.append(pass["reference"].toString());
         }
     }
@@ -408,7 +408,7 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
             return invalid("/profiles/otherUploads", putgd::strings::core::settings::other_uploads_go_to_must());
         for (const auto& other : doc["profiles"].toArray())
             if (other.toObject().value("id") == link && other.toObject().contains("otherUploads"))
-                return invalid("/profiles/otherUploads", putgd::strings::core::settings::other_uploads_go_to_must_2());
+                return invalid("/profiles/otherUploads", putgd::strings::core::settings::fallback_destination_type());
     }
     if(doc.contains("captureDefaults")) {
         const auto output=doc["captureDefaults"].toObject();
@@ -517,9 +517,9 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
     if (limits.contains("pendingImageBytes") && !integer(limits["pendingImageBytes"], 1, 1099511627776LL))
         return invalid("/limits/pendingImageBytes", putgd::strings::core::settings::the_pending_image_budget_must());
     if (limits.contains("recordingAnimationSeconds") && !integer(limits["recordingAnimationSeconds"], 1, 86400))
-        return invalid("/limits/recordingAnimationSeconds", putgd::strings::core::settings::animated_duration_must_be_1());
+        return invalid("/limits/recordingAnimationSeconds", putgd::strings::core::settings::animation_duration_range());
     if (limits.contains("recordingAnimationEdge") && !integer(limits["recordingAnimationEdge"], 16, 16384))
-        return invalid("/limits/recordingAnimationEdge", putgd::strings::core::settings::animated_size_must_be_16());
+        return invalid("/limits/recordingAnimationEdge", putgd::strings::core::settings::animation_size_range());
     for (const auto& key : limitKeys) {
         qint64 maximum = 1099511627776LL; // 1 TiB, well within exact JSON integer representation
         if (key == "maxFiles") maximum = 10000;
@@ -610,7 +610,7 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
     if (preferences.contains("regionSelectionMode") && !choice(preferences["regionSelectionMode"], {"live", "screenshot_first"}))
         return invalid("/preferences/regionSelectionMode", putgd::strings::core::settings::choose_live_screenshot_first_region());
     if (preferences.contains("captureDelaySeconds") && !(preferences["captureDelaySeconds"].isDouble() && integer(preferences["captureDelaySeconds"], 0, 10) && captureDelayChoices().contains(preferences["captureDelaySeconds"].toInt())))
-        return invalid("/preferences/captureDelaySeconds", putgd::strings::core::settings::choose_0_3_5_10());
+        return invalid("/preferences/captureDelaySeconds", putgd::strings::core::settings::capture_delay_choices());
     if (preferences.contains("captureDelayShortcuts") && !preferences["captureDelayShortcuts"].isBool())
         return invalid("/preferences/captureDelayShortcuts", putgd::strings::core::settings::delaying_hotkey_captures_is());
     if (preferences.contains("recordingFrameRate") && !(integer(preferences["recordingFrameRate"], 30, 30) || integer(preferences["recordingFrameRate"], 60, 60)))

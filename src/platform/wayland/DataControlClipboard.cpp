@@ -148,20 +148,20 @@ struct DataControlClipboard::Impl:QObject {
   // After an assumed-empty sync (Mir announces no initial selection) only a late null announcement is
   // not a change; any owner arriving then is a real copy and must bump the revision (review #1275).
   if(!assumed||o)++s->revision;if(initial)s->notify();if(prior&&prior!=o){s->offers.remove(prior);ext_data_control_offer_v1_destroy(prior);}
-  if(s->active&&s->active->revision!=s->revision)s->complete(failure("clipboard_changed",putgd::strings::platform::data_control_clipboard::clipboard_changed_before_reading_finished()));
-  if(s->copyReply){if(!s->copyCommitted)s->finishCopy({"copy_suppressed",putgd::strings::platform::data_control_clipboard::clipboard_changed_before_put_gd(),{}});else if(o&&s->offers.value(o).contains(s->copyToken))s->finishCopy({});else s->finishCopy({"clipboard_copy_failed",putgd::strings::platform::data_control_clipboard::clipboard_ownership_changed_before_the(),{}});}
+  if(s->active&&s->active->revision!=s->revision)s->complete(failure("clipboard_changed",putgd::strings::platform::failure::clipboard_changed_during_read()));
+  if(s->copyReply){if(!s->copyCommitted)s->finishCopy({"copy_suppressed",putgd::strings::platform::failure::clipboard_changed_before_copy(),{}});else if(o&&s->offers.value(o).contains(s->copyToken))s->finishCopy({});else s->finishCopy({"clipboard_copy_failed",putgd::strings::platform::data_control_clipboard::clipboard_ownership_changed_before_the(),{}});}
  }
  static void primary(void* data,ext_data_control_device_v1*,ext_data_control_offer_v1* o){auto* s=static_cast<Impl*>(data);if(o&&o!=s->selection){s->offers.remove(o);ext_data_control_offer_v1_destroy(o);}}
  static void finished(void* data,ext_data_control_device_v1* device){auto* s=static_cast<Impl*>(data);ext_data_control_device_v1_destroy(device);s->device=nullptr;s->selectionReady=false;s->error=putgd::strings::platform::data_control_clipboard::the_compositor_ended_the_wayland();++s->revision;s->cancel();s->finishCopy({"clipboard_unavailable",s->error,{}});s->notify();QTimer::singleShot(0,s,[s]{s->makeDevice();});}
  void acquire(const ResourceLimits& limits,std::function<void(PayloadResult)> cb,quint64 expected){events();if(!available()){cb(failure("clipboard_unavailable",putgd::strings::platform::data_control_clipboard::native_wayland_data_control_clipboard()));return;}
-  if(pending.size()+(active||!workers.isEmpty()?1:0)>=qint64(limits.pendingOperations)+limits.concurrentUploads){cb(failure("queue_full",putgd::strings::platform::data_control_clipboard::clipboard_upload_queue_is_full()));return;}
+  if(pending.size()+(active||!workers.isEmpty()?1:0)>=qint64(limits.pendingOperations)+limits.concurrentUploads){cb(failure("queue_full",putgd::strings::platform::failure::clipboard_queue_full()));return;}
   auto request=std::make_shared<Import>();request->limits=limits;request->reply=std::move(cb);request->revision=expected;pending.enqueue(request);pump();
  }
  void pump(){if(closing||active||!workers.isEmpty()||pending.isEmpty())return;active=pending.dequeue();
   const auto dispatchedRequest=active;const auto dispatchedGeneration=generation;QPointer<Impl> self(this);
   events();if(!self||active!=dispatchedRequest||generation!=dispatchedGeneration)return;
-  if(!available()){complete(failure("clipboard_unavailable",putgd::strings::platform::data_control_clipboard::data_control_clipboard_is_unavailable()));return;}if(active->revision!=revision){complete(failure("clipboard_changed",putgd::strings::platform::data_control_clipboard::clipboard_changed_before_reading_started()));return;}
-  if(!selection){complete(failure("source_unsupported",putgd::strings::platform::data_control_clipboard::clipboard_is_empty()));return;}
+  if(!available()){complete(failure("clipboard_unavailable",putgd::strings::platform::data_control_clipboard::data_control_clipboard_is_unavailable()));return;}if(active->revision!=revision){complete(failure("clipboard_changed",putgd::strings::platform::failure::clipboard_changed_before_read()));return;}
+  if(!selection){complete(failure("source_unsupported",putgd::strings::platform::failure::clipboard_empty()));return;}
   const auto offered=offers.value(selection);bool needsDiscovery=false;
   active->formats=dataControlImportFormats(offered,[&]{needsDiscovery=true;return QList<QByteArray>{};});
   if(!needsDiscovery){nextFormat();return;}
@@ -176,7 +176,7 @@ struct DataControlClipboard::Impl:QObject {
    QPointer<Impl> self(this);events();if(!self)return;
    // Dispatch may finish the old request and synchronously enqueue a new one.
    if(currentGeneration!=generation||active!=request)return;
-   if(active->revision!=revision){complete(failure("clipboard_changed",putgd::strings::platform::data_control_clipboard::clipboard_changed_during_image_format()));return;}
+   if(active->revision!=revision){complete(failure("clipboard_changed",putgd::strings::platform::failure::clipboard_changed_during_discovery()));return;}
    if(*error){complete({{},*error});return;}
    active->formats=dataControlImportFormats(offered,[&]{return *types;});nextFormat();
   });worker->start();
@@ -195,7 +195,7 @@ struct DataControlClipboard::Impl:QObject {
      // Qt 6.4.2 and 6.8.2 instantiate every installed image plugin for a
      // named format unless detection is off; the signature was checked above.
      QBuffer buffer;buffer.setData(bytes);buffer.open(QIODevice::ReadOnly);QImageReader reader(&buffer,"png");reader.setAutoDetectImageFormat(false);
-     const auto size=reader.size();if(!size.isValid()||qint64(size.width())*size.height()>limits.imagePixels||qint64(size.width())*size.height()>limits.imageBytes/4){*result=failure("input_excessive",putgd::strings::platform::data_control_clipboard::clipboard_image_dimensions_exceed_the());return;}
+     const auto size=reader.size();if(!size.isValid()||qint64(size.width())*size.height()>limits.imagePixels||qint64(size.width())*size.height()>limits.imageBytes/4){*result=failure("input_excessive",putgd::strings::platform::failure::clipboard_image_limit());return;}
      image=reader.read();if(image.isNull()){*result=failure("source_unsupported",putgd::strings::platform::data_control_clipboard::clipboard_image_could_not_be());return;}
     }else{
      Error error;image=ImageJob().decode(bytes,limits,error,cancelled);if(error){*result={{},error};return;}
@@ -207,7 +207,7 @@ struct DataControlClipboard::Impl:QObject {
   });workers.append(worker);connect(worker,&QThread::finished,this,[this,worker,result,noLocal,currentGeneration,request]{workers.removeOne(worker);worker->deleteLater();if(currentGeneration!=generation||active!=request){pump();return;}QPointer<Impl> self(this);events();if(!self)return;if(currentGeneration!=generation||active!=request)return;if(active->revision!=revision){complete(failure("clipboard_changed",putgd::strings::platform::data_control_clipboard::clipboard_changed_during_decoding()));return;}if(*noLocal&&!active->formats.isEmpty()){nextFormat();return;}complete(std::move(*result));});worker->start();
  }
  void complete(PayloadResult result){++generation;auto request=std::move(active);active.reset();if(request)request->cancelled->store(true);if(reader){auto* transfer=reader.data();reader=nullptr;transfer->cancel();transfer->deleteLater();}QPointer<Impl> self(this);if(request&&request->reply){auto cb=std::move(request->reply);cb(std::move(result));}if(self)QTimer::singleShot(0,this,[this]{pump();});}
- void cancel(){++generation;auto queued=std::move(pending);pending.clear();if(active)complete(failure("cancelled",putgd::strings::platform::data_control_clipboard::clipboard_import_cancelled()));for(auto& request:queued)request->reply(failure("cancelled",putgd::strings::platform::data_control_clipboard::clipboard_import_cancelled()));}
+ void cancel(){++generation;auto queued=std::move(pending);pending.clear();if(active)complete(failure("cancelled",putgd::strings::platform::failure::clipboard_cancelled()));for(auto& request:queued)request->reply(failure("cancelled",putgd::strings::platform::failure::clipboard_cancelled()));}
  void finishCopy(Error e){if(!e)lastCopyRevision=revision;copyTimer.stop();if(copyFence){wl_callback_destroy(copyFence);copyFence=nullptr;}pendingCopyData.clear();copyCommitted=false;auto cb=std::move(copyReply);copyReply={};copyToken.clear();if(cb){logging::debug(logClipboard(),"Native copy finished",{{"writer","data-control"},{"ok",!e},{"code",e.code}});cb(std::move(e));}}
  // Drains what the compositor has sent, briefly: a hung compositor must not hold up quitting.
  void settleForExit(){
@@ -222,7 +222,7 @@ struct DataControlClipboard::Impl:QObject {
  // Called on the way out. Only the result still on the clipboard is handed over. The first
  // pass commits a copy still waiting on its fence; the second sees that copy's selection.
  void keepAfterExit(){settleForExit();if(copyReply)settleForExit();if(!available()||!selection)return;const auto types=offers.value(selection);for(auto* source:std::as_const(sources))if(types.contains(source->token)){if(!startClipboardKeeper(source->data))logging::info(logClipboard(),"Clipboard result not kept after quitting");return;}}
- void invalidateCopy(){++copyEpoch;if(copyReply&&!copyCommitted)finishCopy({"copy_suppressed",putgd::strings::platform::data_control_clipboard::a_newer_action_replaced_clipboard(),{}});}
+ void invalidateCopy(){++copyEpoch;if(copyReply&&!copyCommitted)finishCopy({"copy_suppressed",putgd::strings::platform::failure::copy_superseded(),{}});}
  void commitCopy(){
   if(!copyReply)return;
   if(pendingCopyEpoch!=copyEpoch||revision!=copyRevision){finishCopy({"copy_suppressed",putgd::strings::platform::data_control_clipboard::clipboard_changed_a_newer_action(),{}});return;}

@@ -7,8 +7,8 @@
 namespace putgd {
 namespace {
 QRect rectangle(const QJsonArray& a){return {a[0].toInt(),a[1].toInt(),a[2].toInt(),a[3].toInt()};}
-Error targetError(){return {"capture_target",putgd::strings::platform::x11_capture_resolution::the_active_window_is_unavailable(),{}};}
-Error changedError(){return {"display_changed",putgd::strings::platform::x11_capture_resolution::display_layout_scale_changed_during(),{}};}
+Error targetError(){return {"capture_target",putgd::strings::platform::failure::window_unavailable(),{}};}
+Error changedError(){return {"display_changed",putgd::strings::platform::failure::layout_or_scale_changed(),{}};}
 }
 X11Target X11NativeSnapshot::resolve(const QJsonObject& snapshot,X11Capture& capture,Error& error){
  X11Target target;if(!unchanged(snapshot,error))return target;

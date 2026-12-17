@@ -184,7 +184,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
    QString unexpected;
    if (existingFd.fd < 0 || !paddleModel::directoryHasOnlyPackFiles(existingFd.fd, pack, &unexpected)) {
     error = {QStringLiteral("ocr_model_unsafe"),
-             unexpected.isEmpty() ? putgd::strings::cli::ocr_model_download::the_paddleocr_model_folder_failed_2()
+             unexpected.isEmpty() ? putgd::strings::cli::ocr_model_download::unsafe_model_folder()
                                   : putgd::strings::cli::ocr_model_download::refused_to_overwrite_unexpected_file(unexpected),
              unexpected.isEmpty() ? QJsonObject{} : QJsonObject{{QStringLiteral("entry"), unexpected}}};
     return {};
@@ -454,7 +454,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
  const bool targetExists = (::fstatat(parentFd, leafEncoded.constData(), &existingStat, AT_SYMLINK_NOFOLLOW) == 0);
  if (!targetExists && errno != ENOENT) {
   paddleModel::cleanStaleStagingLocked(lock, pack);
-  error = {QStringLiteral("ocr_model_io"), putgd::strings::cli::ocr_model_download::couldnt_inspect_the_paddleocr_model_2(), {}};
+  error = {QStringLiteral("ocr_model_io"), putgd::strings::cli::ocr_model_download::inspect_before_publish(), {}};
   return {};
  }
 
@@ -477,7 +477,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
    QString unexpected;
    if (existingFd.fd < 0 || !paddleModel::directoryHasOnlyPackFiles(existingFd.fd, pack, &unexpected)) {
     error = {QStringLiteral("ocr_model_unsafe"),
-             unexpected.isEmpty() ? putgd::strings::cli::ocr_model_download::the_paddleocr_model_folder_failed_2()
+             unexpected.isEmpty() ? putgd::strings::cli::ocr_model_download::unsafe_model_folder()
                                   : putgd::strings::cli::ocr_model_download::refused_to_overwrite_unexpected_file(unexpected),
              unexpected.isEmpty() ? QJsonObject{} : QJsonObject{{QStringLiteral("entry"), unexpected}}};
     return false;
@@ -532,7 +532,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
   lock.releaseReaderFence();
   paddleModel::cleanStaleStagingLocked(lock, pack);
   error = {QStringLiteral("ocr_model_io"),
-           putgd::strings::cli::ocr_model_download::atomic_pack_replacement_isnt_supported_2(),
+           putgd::strings::cli::ocr_model_download::atomic_replace_unsupported(),
            {{QStringLiteral("reason"), QStringLiteral("atomic_exchange_unsupported")}}};
   return {};
 #endif
@@ -582,7 +582,7 @@ int runOcrModelDownloadMode(int argc, char** argv) {
    }
    options.modelDirectory = arguments[++i];
   } else {
-   printLine({{QStringLiteral("schemaVersion"), 1}, {QStringLiteral("ok"), false}, {QStringLiteral("result"), QJsonObject{}}, {QStringLiteral("error"), Error{QStringLiteral("invalid_request"), putgd::strings::cli::ocr_model_download::unknown_option(arguments[i].left(40)), {}}.toJson()}});
+   printLine({{QStringLiteral("schemaVersion"), 1}, {QStringLiteral("ok"), false}, {QStringLiteral("result"), QJsonObject{}}, {QStringLiteral("error"), Error{QStringLiteral("invalid_request"), putgd::strings::cli::options::unknown_option(arguments[i].left(40)), {}}.toJson()}});
    return 2;
   }
  }

@@ -39,7 +39,7 @@ HelperPolicy policy() {
     p.process = "putgd-record";
     p.kind = HelperKind::Recording;
     p.discarded = putgd::strings::resident::recording_helper_backend::the_recording_session_was_discarded();
-    p.active = {"recording_active", putgd::strings::resident::recording_helper_backend::a_recording_is_already_running(), {}};
+    p.active = {"recording_active", putgd::strings::resident::failure::recording_active(), {}};
     p.timeoutEndsHelper = false;
     p.error = recordingError;
     p.probe.argument = "--capabilities";

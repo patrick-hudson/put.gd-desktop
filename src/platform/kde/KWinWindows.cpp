@@ -104,7 +104,7 @@ void KWinWindows::pointer(std::function<void(Error, QPointF)> reply) {
 void KWinWindows::run(const QString& token, std::shared_ptr<Request> request, const QString& script) {
     auto bus = QDBusConnection::sessionBus();
     const auto refuse = [&request](Error error) { if (request->pointer) request->pointer(std::move(error), {}); else request->reply(std::move(error), {}); };
-    if (!bus.isConnected()) { refuse({"helper_unavailable", putgd::strings::platform::kwin_windows::the_session_bus_is_unavailable(), {}}); return; }
+    if (!bus.isConnected()) { refuse({"helper_unavailable", putgd::strings::platform::failure::session_bus_missing(), {}}); return; }
     if (!registered_) registered_ = bus.registerObject(objectPath, this, QDBusConnection::ExportAllSlots);
     if (!registered_) { refuse({"helper_unavailable", putgd::strings::platform::kwin_windows::cannot_receive_kwins_answer(), {}}); return; }
     // KWin reads the script from a file; a private one under the runtime directory.

@@ -220,7 +220,7 @@ void importUploaderFile(SettingsService& settings, CredentialStore& credentials,
             if (!wait->storing) return;
             wait->abandoned = true;
             unsettled().insert(name);
-            finish({"credential_store_timeout", putgd::strings::storage::http_import::the_system_keychain_didnt_answer_2(), {}}, {});
+            finish({"credential_store_timeout", putgd::strings::storage::http_import::keychain_timeout(), {}}, {});
         });
     credentials.save(id, reference, std::move(value), addProfile);
 }

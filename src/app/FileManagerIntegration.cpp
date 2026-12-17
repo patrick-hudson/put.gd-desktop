@@ -975,7 +975,7 @@ void upgradeAppImageLauncher(const FileManagerContext& c,const QStringList& know
    earlier|=render(legacy,legacyDiscovery)==text.toUtf8();
   if(!earlier||values.size()<9||discovery.isEmpty()) {logging::info(logApp(),"Left the AppImage's file manager launcher as it is: it isn't one put.gd wrote",{{"path",path}});return;}
   // Its own mode stays (R3-1).
-  if(commit(path,current,QFileInfo(path).permissions()&modeBits)==Write::Failed){fail(ioError(putgd::strings::resident::file_manager_integration::cannot_update_the_appimages_file_2(),path));return;}
+  if(commit(path,current,QFileInfo(path).permissions()&modeBits)==Write::Failed){fail(ioError(putgd::strings::resident::file_manager_integration::update_launcher_failed(),path));return;}
   logging::info(logApp(),"Updated the AppImage's file manager launcher so its removal keeps edited entries",{{"path",path}});
  }
  // Hashes for the record's entries that are still exactly what the AppImage wrote. This runs at
@@ -1033,7 +1033,7 @@ Error FileManagerIntegration::setImagesOnly(const QString& dataRoot,const QStrin
  const QFileInfo info(path);
  if(types.isEmpty()) {
   if(!info.exists()&&!info.isSymLink())return {};
-  if(!QFile::remove(path))return ioError(putgd::strings::resident::file_manager_integration::cannot_remove_the_file_managers_2(),path);
+  if(!QFile::remove(path))return ioError(putgd::strings::resident::file_manager_integration::remove_images_marker_failed(),path);
   if(changed)*changed=true;
   return {};
  }
@@ -1045,7 +1045,7 @@ Error FileManagerIntegration::setImagesOnly(const QString& dataRoot,const QStrin
  case Write::Conflict:return ioError(putgd::strings::resident::file_manager_integration::the_file_managers_images_only(),path);
  case Write::Failed:break;
  }
- return ioError(putgd::strings::resident::file_manager_integration::cannot_write_the_file_managers_2(),path);
+ return ioError(putgd::strings::resident::file_manager_integration::write_images_marker_failed(),path);
 }
 QString FileManagerIntegration::label() {return putgd::strings::resident::file_manager_integration::menu_label();}
 QString FileManagerIntegration::encryptedLabel() {return putgd::strings::resident::file_manager_integration::encrypted_menu_label();}
@@ -1189,7 +1189,7 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
      const auto place=placeOf(c,script);
      if(!read||!place.valid()||!contained(place.root,place.relative))continue;
      const auto exact=generated(c,script,bytes,nullptr,QStringLiteral("nautilus"),launcherPath(c),known)||generated(c,script,bytes,nullptr,QStringLiteral("nautilus"),c.systemLauncher,known);
-     if(!exact&&mover.move(script,place,before,bytes).isEmpty()) {fail(ioError(putgd::strings::resident::file_manager_integration::cannot_move_a_changed_file_2(),script));continue;}
+     if(!exact&&mover.move(script,place,before,bytes).isEmpty()) {fail(ioError(putgd::strings::resident::file_manager_integration::move_script_failed(),script));continue;}
     }
     keep(script,wanted,programMode);
     if(next.files.contains(script))taken<<script;
@@ -1346,12 +1346,12 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
  }
  if(next.files.isEmpty()&&next.cosmic.isEmpty()) {
   if(QFileInfo::exists(ownedPath)&&managedFile(ownedPath)&&!QFile::remove(ownedPath))fail(ioError(putgd::strings::resident::file_manager_integration::cannot_remove_the_file_manager(),ownedPath));
- } else if(commit(ownedPath,recordText(next),dataMode)==Write::Failed)fail(ioError(putgd::strings::resident::file_manager_integration::cannot_write_the_file_manager_2(),ownedPath));
+ } else if(commit(ownedPath,recordText(next),dataMode)==Write::Failed)fail(ioError(putgd::strings::resident::file_manager_integration::write_record_failed(),ownedPath));
  // The version stamp: once per installation identity, not after every upgrade.
  if(system||c.enabled) {
   const QFileInfo stamp(stampPath);
   result.firstRun=!stamp.exists();
-  if(commit(stampPath,(c.version+'\n').toUtf8(),dataMode,false)==Write::Failed)fail(ioError(putgd::strings::resident::file_manager_integration::cannot_write_the_file_manager_3(),stampPath));
+  if(commit(stampPath,(c.version+'\n').toUtf8(),dataMode,false)==Write::Failed)fail(ioError(putgd::strings::resident::file_manager_integration::write_version_failed(),stampPath));
  }
  // Only the AppImage announces its entries: a DEB or RPM installs them with the
  // package, so there is nothing to tell the user at its first start.

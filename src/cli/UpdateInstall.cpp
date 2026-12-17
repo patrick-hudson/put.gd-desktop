@@ -291,7 +291,7 @@ int runInstallMode(int argc,char** argv) {
   if(index+1>=arguments.size()){printLine({{"schemaVersion",1},{"ok",false},{"result",QJsonObject{}},{"error",Error{"invalid_request",putgd::strings::cli::update_install::method_state_take_a_value(),{}}.toJson()}});return 2;}
   if(arguments[index]=="--method")options.method=arguments[++index];
   else if(arguments[index]=="--state")options.stateRoot=arguments[++index];
-  else {printLine({{"schemaVersion",1},{"ok",false},{"result",QJsonObject{}},{"error",Error{"invalid_request",putgd::strings::cli::update_install::unknown_option(arguments[index].left(40)),{}}.toJson()}});return 2;}
+  else {printLine({{"schemaVersion",1},{"ok",false},{"result",QJsonObject{}},{"error",Error{"invalid_request",putgd::strings::cli::options::unknown_option(arguments[index].left(40)),{}}.toJson()}});return 2;}
  }
  // The image this process runs from, and the host CA bundle AppRun found
  // (#329) for put.gd's own downloads.

@@ -216,12 +216,12 @@ bool apply(EditDocument& doc,const QJsonArray& commands,QJsonArray& created,QStr
    ids.append(double(draft.add(shape)));
   }else if(op=="update"){
    if(!only(command,{"op","shapeId","shape"})||!integer(command["shapeId"],1,INT_MAX,shapeId)||!command["shape"].isObject())return stop("edit_command_invalid",putgd::strings::editor::editor_commands::update_needs_shapeid_a_shape());
-   const auto* current=draft.find(quint64(shapeId));if(!current)return stop("edit_shape_missing",putgd::strings::editor::editor_commands::no_shape_has_id());
+   const auto* current=draft.find(quint64(shapeId));if(!current)return stop("edit_shape_missing",putgd::strings::editor::failure::shape_missing());
    auto shape=*current;if(!shapeFrom(command["shape"].toObject(),shape,draft,false,failure))return stop(failure.code,failure.message);
    draft.replace(shape);
   }else if(op=="remove"){
    if(!only(command,{"op","shapeId"})||!integer(command["shapeId"],1,INT_MAX,shapeId))return stop("edit_command_invalid",putgd::strings::editor::editor_commands::remove_needs_shapeid());
-   if(!draft.remove(quint64(shapeId)))return stop("edit_shape_missing",putgd::strings::editor::editor_commands::no_shape_has_id());
+   if(!draft.remove(quint64(shapeId)))return stop("edit_shape_missing",putgd::strings::editor::failure::shape_missing());
   }else if(op=="crop"){
    QRect rect;if(!only(command,{"op","rect"})||!rectFrom(command["rect"],rect))return stop("edit_command_invalid",putgd::strings::editor::editor_commands::crop_needs_rect_x_y());
    if(!rect.intersects(draft.imageRect()))return stop("edit_command_invalid",putgd::strings::editor::editor_commands::crop_lies_outside_the_image());

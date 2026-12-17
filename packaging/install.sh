@@ -45,9 +45,9 @@ HELP
         shift
     done
     requested_channel=$channel
-    [ "$(uname -m)" = x86_64 ] || die 'Unsupported architecture; only x86_64 is published'
-    command -v curl >/dev/null 2>&1 || die 'Missing curl; install it with your package manager first'
-    command -v sha256sum >/dev/null 2>&1 || die 'Missing sha256sum; install coreutils first'
+    [ "$(uname -m)" = x86_64 ] || die 'Unsupported architecture. Only x86_64 is published'
+    command -v curl >/dev/null 2>&1 || die 'Missing curl. Install it with your package manager first'
+    command -v sha256sum >/dev/null 2>&1 || die 'Missing sha256sum. Install coreutils first'
 
     if [ -z "$package" ]; then
         ID='' VERSION_ID='' ID_LIKE='' UBUNTU_CODENAME=''
@@ -57,7 +57,7 @@ HELP
             . /etc/os-release
         fi
         if [ -e /run/ostree-booted ]; then
-            note 'OSTree/Atomic system detected; using AppImage to avoid changing the system image.'
+            note 'OSTree/Atomic system detected. Using AppImage to avoid changing the system image.'
         else
             case "$ID:$VERSION_ID" in
                 ubuntu:24.04|kubuntu:24.04|linuxmint:22|linuxmint:22.*) package=ubuntu24.04 ;;
@@ -73,30 +73,30 @@ HELP
                     esac
                     ;;
             esac
-            [ -n "$package" ] || note 'No matching distro package is published; using AppImage.'
+            [ -n "$package" ] || note 'No matching distro package is published. Using AppImage.'
         fi
         package=${package:-appimage}
     fi
     check_appimage_host() {
         libc=$(getconf GNU_LIBC_VERSION 2>/dev/null) \
-            || die 'AppImage requires glibc 2.39+; use a supported distro or build from source'
+            || die 'AppImage requires glibc 2.39+. Use a supported distro or build from source'
         case "$libc" in 'glibc '*) ;; *) die 'AppImage requires glibc 2.39+' ;; esac
         awk -v version="${libc#glibc }" 'BEGIN {
             split(version, p, "."); exit !(p[1] > 2 || (p[1] == 2 && p[2] >= 39))
-        }' || die "AppImage requires glibc 2.39+ (found $libc); upgrade your distro or build from source"
+        }' || die "AppImage requires glibc 2.39+ (found $libc). Upgrade your distro or build from source"
     }
     base=https://app.put.gd/dl
     # Check the exact download before fetching anything or asking for privilege.
     check_download() {
         status=$(curl --proto '=https' --connect-timeout 30 --max-time 60 --silent \
             --show-error --output /dev/null --write-out '%{http_code}' "$base/$channel/$package") \
-            || die 'Could not check release availability'
+            || die 'Couldn'\''t check release availability'
         if [ "$status" = 404 ] && [ "$channel" = stable ]; then
-            note "No stable $package download exists yet; falling back to nightly."
+            note "No stable $package download exists yet. Falling back to nightly."
             channel=nightly
             status=$(curl --proto '=https' --connect-timeout 30 --max-time 60 --silent \
                 --show-error --output /dev/null --write-out '%{http_code}' "$base/$channel/$package") \
-                || die 'Could not check nightly release availability'
+                || die 'Couldn'\''t check nightly release availability'
         fi
         [ "$status" = 302 ] || die "No usable $channel $package download (HTTP $status)"
         case "$package" in
@@ -110,7 +110,7 @@ HELP
         if [ "$package" = archlinux ]; then
             note "Installing $channel / $package using the configured pacman repositories and signature policy."
         else
-            note "Installing $channel / $package; verifying the release SHA256SUMS before installation."
+            note "Installing $channel / $package. Verifying the release SHA256SUMS before installation."
         fi
     }
     # Arch Linux itself takes the pacman package. Any other Arch-family system (Omarchy, Manjaro, EndeavourOS)
@@ -142,18 +142,18 @@ HELP
                 note 'If the installed putgd-cli does not start, the pacman package is removed and the AppImage is installed instead.'
                 ;;
             fedora44|fedora45)
-                note "Would run sudo dnf install ./putgd-VERSION$suffix; package adds the signed pkg.put.gd update repository. Start: putgd"
+                note "Would run sudo dnf install ./putgd-VERSION$suffix. Package adds the signed pkg.put.gd update repository. Start: putgd"
                 note 'Then, in the same sudo step, if noopenh264 is installed or either codec package is missing and fedora-cisco-openh264 is enabled: dnf install -y openh264 gstreamer1-plugin-openh264'
                 note 'If the codec is needed but the repo is disabled, print: sudo dnf config-manager setopt fedora-cisco-openh264.enabled=1; sudo dnf install -y openh264 gstreamer1-plugin-openh264'
                 ;;
-            *) note "Would run sudo apt install ./putgd-VERSION$suffix; package adds the signed pkg.put.gd update repository. Start: putgd" ;;
+            *) note "Would run sudo apt install ./putgd-VERSION$suffix. Package adds the signed pkg.put.gd update repository. Start: putgd" ;;
         esac
         # Keep the native command legible without relying on a known release version.
         return
     fi
 
     umask 077
-    work=$(mktemp -d "${TMPDIR:-/tmp}/putgd-install.XXXXXX") || die 'Could not create a private download directory'
+    work=$(mktemp -d "${TMPDIR:-/tmp}/putgd-install.XXXXXX") || die 'Couldn'\''t create a private download directory'
     staged=
     cleanup() {
         find "$work" -maxdepth 1 -type f -delete
@@ -163,7 +163,7 @@ HELP
     trap cleanup 0
     trap 'exit 1' 1 2 3 15
     fetch_package() {
-        fetch --output "$work/SHA256SUMS" "$base/$channel/checksums" || die 'Could not download SHA256SUMS'
+        fetch --output "$work/SHA256SUMS" "$base/$channel/checksums" || die 'Couldn'\''t download SHA256SUMS'
         # Select exactly one safe basename and digest; never execute release metadata.
         entry=$(awk -v suffix="$suffix" '
             NF == 2 && length($1) == 64 && $1 !~ /[^0-9a-fA-F]/ &&
@@ -175,7 +175,7 @@ HELP
         printf '%s\n' "$entry" > "$work/selected.sha256"
         fetch --output "$work/$filename" "$base/$channel/$package" || die 'Package download failed'
         (cd "$work" && sha256sum --check selected.sha256) \
-            || die 'SHA-256 verification failed; nothing installed. A release may have changed; retry.'
+            || die 'SHA-256 verification failed. Nothing installed. A release may have changed. Try again.'
     }
     install_appimage() {
         mkdir -p "$HOME/.local/bin"
@@ -214,15 +214,15 @@ HELP
                 fi
                 note "Omarchy detected: the installer will run Omarchy's system update before installing put.gd."
                 printf '%s ' 'Run the Omarchy system update now? [y/N]' > /dev/tty
-                IFS= read -r answer < /dev/tty || die 'Omarchy system update cancelled; nothing installed'
-                case "$answer" in y|Y|yes|YES) ;; *) die 'Omarchy system update declined; nothing installed' ;; esac
+                IFS= read -r answer < /dev/tty || die 'Omarchy system update cancelled. Nothing installed'
+                case "$answer" in y|Y|yes|YES) ;; *) die 'Omarchy system update declined. Nothing installed' ;; esac
                 # Our explicit confirmation precedes -y so a declined native prompt
                 # (which some updater versions report as success) cannot install put.gd.
                 if ! omarchy-update -y < /dev/tty; then
                     if [ -f /etc/pacman.d/putgd.conf ] && [ ! -r /etc/pacman.d/putgd.conf ]; then
                         note 'The existing /etc/pacman.d/putgd.conf is not readable by pacman users (an older installer made it root-only). Run: sudo chmod 0644 /etc/pacman.d/putgd.conf'
                     fi
-                    die 'Omarchy system update failed; nothing installed'
+                    die 'Omarchy system update failed. Nothing installed'
                 fi
                 arch_updated=true
             fi
@@ -242,13 +242,13 @@ HELP
                     0) ;;
                     127)
                         arch_native=false
-                        use_appimage "This system's OpenSSL is not the one the native package was built against ($arch_libcrypto; Arch derivatives such as Omarchy follow Arch with a delay), so its putgd-cli and S3 and R2 uploads would not load. Using the AppImage."
+                        use_appimage "The native package needs a different OpenSSL ($arch_libcrypto). Arch derivatives such as Omarchy may get it later. putgd-cli and uploads to S3 and R2 wouldn't work here. Using the AppImage."
                         # An installed native package keeps its files but cannot run putgd-cli or upload to S3 or R2 here.
                         if pacman -Q putgd >/dev/null 2>&1; then
-                            note 'The put.gd pacman package installed here cannot run putgd-cli or upload to S3 or R2 on this system. Remove it with: sudo pacman -R putgd (the AppImage now installed replaces it).'
+                            note 'The put.gd pacman package installed here can'\''t run putgd-cli or upload to S3 or R2 on this system. Remove it with: sudo pacman -R putgd (the AppImage now installed replaces it).'
                         fi
                         ;;
-                    *) die "pacman could not check whether $arch_libcrypto is installed (exit $arch_probe); nothing installed" ;;
+                    *) die "pacman couldn't check for $arch_libcrypto (exit $arch_probe). Installation stopped" ;;
                 esac
             fi
             if "$arch_native"; then
@@ -294,16 +294,16 @@ HELP
                 if ! /usr/bin/putgd-cli --version > /dev/null 2>&1; then
                     note 'The pacman package installed, but its putgd-cli does not start on this system (a shared library it needs is missing or does not match). Removing the package and using the AppImage.'
                     sudo pacman -R --noconfirm putgd < /dev/tty \
-                        || die 'The pacman package does not start and could not be removed. Remove it with: sudo pacman -R putgd; then use --appimage'
+                        || die 'The pacman package won'\''t start. The installer couldn'\''t remove it. Run sudo pacman -R putgd and try again with --appimage'
                     use_appimage 'Installing the AppImage instead.'
                 fi
             fi
             ;;
         *)
-            command -v sudo >/dev/null 2>&1 || die 'Missing sudo; install sudo or use --appimage'
+            command -v sudo >/dev/null 2>&1 || die 'Missing sudo. Install sudo or use --appimage'
             case "$package" in fedora*) manager=dnf ;; *) manager=apt ;; esac
-            command -v "$manager" >/dev/null 2>&1 || die "Missing $manager; use --appimage"
-            note "Using sudo only for $manager install; sudo and $manager may ask for confirmation on your terminal."
+            command -v "$manager" >/dev/null 2>&1 || die "Missing $manager. Use --appimage"
+            note "Only $manager install uses sudo. Both sudo and $manager may ask for confirmation in your terminal."
             if [ "$manager" = dnf ]; then
                 # Fixed local commands only; the verified basename and the two catalog lines are
                 # positional arguments, so the lines' words never sit inside this single-quoted script.
@@ -319,11 +319,11 @@ HELP
                             printf "%s\n" "sudo dnf config-manager setopt fedora-cisco-openh264.enabled=1" "sudo dnf install -y openh264 gstreamer1-plugin-openh264"
                         fi
                     fi
-                ' sh "./$filename" 'put.gd: Installing Cisco OpenH264 for recording; replacing the Fedora placeholder if present.' 'put.gd: Recording needs Cisco OpenH264; fedora-cisco-openh264 is disabled or unavailable. Run:') < /dev/tty
+                ' sh "./$filename" 'put.gd: Installing Cisco OpenH264 for recording. Replacing the Fedora placeholder if present.' 'put.gd: Recording needs Cisco OpenH264. fedora-cisco-openh264 is disabled or unavailable. Run:') < /dev/tty
             else
                 (cd "$work" && sudo "$manager" install "./$filename") < /dev/tty
             fi \
-                || die 'Package installation failed (a terminal is required); use --appimage for a user install'
+                || die 'Package installation failed (a terminal is required). Use --appimage for a user install'
             note 'The package adds the signed pkg.put.gd repository for updates. Start: putgd'
             ;;
     esac

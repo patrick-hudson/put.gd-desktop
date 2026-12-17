@@ -61,19 +61,19 @@ params = {max_batch_bytes = "string"}
 context = "User feedback and command results for local copies of files in History."
 
 [core.artifact_store.cannot_encode_image]
-text = "Cannot encode image"
+text = "Can't encode image"
 context = "User feedback and command results for local copies of files in History."
 
 [core.artifact_store.cannot_read_source_file]
-text = "Cannot read source file"
+text = "Can't read source file"
 context = "User feedback and command results for local copies of files in History."
 
 [core.artifact_store.cannot_read_the_folder_archive]
-text = "Cannot read the folder archive"
+text = "Can't read the folder archive"
 context = "User feedback and command results for local copies of files in History."
 
 [core.artifact_store.cannot_store_the_video_preview]
-text = "Cannot store the video preview"
+text = "Can't store the video preview"
 context = "User feedback and command results for local copies of files in History."
 
 [core.artifact_store.couldnt_create_put_gds_queue]
@@ -154,9 +154,9 @@ context = "User feedback and command results for local copies of files in Histor
 text = "put.gd's saved copy of this file is missing."
 context = "User feedback and command results for local copies of files in History."
 
-[core.artifact_store.put_gds_saved_copy_of_2]
+[core.artifact_store.saved_copy_changed]
 text = "put.gd's saved copy of this file changed."
-context = "Message text from src/core/ArtifactStore.cpp."
+context = "User feedback and command results for local copies of files in History."
 
 [core.artifact_store.queued_files_would_pass_the]
 text = "Queued files would pass the Space for queued files limit of %{pending_artifact_bytes}."
@@ -400,7 +400,7 @@ text = "Couldn't access the system keychain. Unlock it, or use credentials for t
 context = "User feedback and command results for credentials in the system keychain."
 
 [core.credential_store.couldnt_find_the_saved_credentials]
-text = "Couldn't find the saved credentials in the system keychain. Unlock it; if they're still missing, enter them again in Destinations, or use credentials for this session."
+text = "Couldn't find saved credentials. Unlock the system keychain. If they're still missing, enter them again in Destinations or use credentials for this session."
 context = "User feedback and command results for credentials in the system keychain."
 
 [core.credential_store.credentials_changed_before_the_refreshed]
@@ -435,9 +435,9 @@ context = "User feedback and command results for credentials in the system keych
 text = "These credentials were removed while put.gd was reading them"
 context = "User feedback and command results for credentials in the system keychain."
 
-[core.credential_store.these_credentials_were_removed_put_2]
+[core.credential_store.removed_while_saving]
 text = "These credentials were removed while put.gd was saving them"
-context = "Message text from src/secrets/CredentialStore.cpp."
+context = "User feedback and command results for credentials in the system keychain."
 
 [core.editor_job.another_decision_capture_is_still]
 text = "Another decision for this capture is still being answered"
@@ -469,7 +469,7 @@ context = "User feedback and command results for opening and applying an image e
 
 [core.editor_job.reports_cant_be_saved_here]
 text = "Reports can't be saved here."
-context = "Message text from src/core/EditorJob.cpp."
+context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_capture_is_still_being]
 text = "The capture is still being checked for sensitive text"
@@ -484,16 +484,16 @@ text = "The edit was already submitted or discarded"
 context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_edited_image_could_not]
-text = "The edited image could not be prepared"
+text = "Couldn't prepare the edited image"
 context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_edited_image_the_clipboard]
 text = "The edited image for the clipboard is missing"
 context = "User feedback and command results for opening and applying an image edit."
 
-[core.editor_job.the_edited_image_the_clipboard_2]
+[core.editor_job.clipboard_image_not_private]
 text = "The edited image for the clipboard is not private"
-context = "Message text from src/core/EditorJob.cpp."
+context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_editor_closed_before_answering]
 text = "The editor closed before answering"
@@ -503,24 +503,24 @@ context = "User feedback and command results for opening and applying an image e
 text = "The editor did not answer this command in time"
 context = "User feedback and command results for opening and applying an image edit."
 
-[core.editor_job.the_editor_returned_an_image]
+[core.validation.unsanitized_image]
 text = "The editor returned an image that is not a sanitized PNG"
-context = "Message text from src/core/EditorJob.cpp."
+context = "Validation error for users or agents submitting an edit or configuration change."
 
 [core.editor_job.the_editor_window_is_still]
 text = "The editor window is still opening"
 context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_editors_report_could_not]
-text = "The editor's report could not be read."
-context = "Message text from src/core/EditorJob.cpp."
+text = "Couldn't read the editor's report."
+context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_editors_staging_is_not]
 text = "The editor's private staging is not available"
 context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_image_could_not_be]
-text = "The image could not be opened for editing"
+text = "Couldn't open the image for editing"
 context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_image_editor_closed_with]
@@ -528,7 +528,7 @@ text = "The image editor closed with an error after handing off the image. The u
 context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_image_editor_could_not]
-text = "The image editor could not start"
+text = "Couldn't start the image editor"
 context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_image_editor_did_not]
@@ -545,7 +545,7 @@ context = "User feedback and command results for opening and applying an image e
 
 [core.editor_job.the_original_image_is_no]
 text = "The original image is no longer available."
-context = "Message text from src/core/EditorJob.cpp."
+context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.the_previous_copy_is_still]
 text = "The previous copy is still being delivered to the clipboard"
@@ -553,7 +553,7 @@ context = "User feedback and command results for opening and applying an image e
 
 [core.editor_job.the_previous_report_is_still]
 text = "The previous report is still being saved."
-context = "Message text from src/core/EditorJob.cpp."
+context = "User feedback and command results for opening and applying an image edit."
 
 [core.editor_job.too_many_editor_commands_are]
 text = "Too many editor commands are waiting"
@@ -583,9 +583,9 @@ context = "User feedback and command results for creating and opening encrypted 
 text = "Couldn't encrypt the file because putgd-cli stopped unexpectedly."
 context = "User feedback and command results for creating and opening encrypted links and albums."
 
-[core.encrypt_job.couldnt_encrypt_the_file_because_2]
+[core.encrypt_job.cli_missing]
 text = "Couldn't encrypt the file because putgd-cli is missing from this installation."
-context = "Message text from src/core/EncryptJob.cpp."
+context = "User feedback and command results for creating and opening encrypted links and albums."
 
 [core.encrypt_job.couldnt_start_putgd_cli_to]
 text = "Couldn't start putgd-cli to encrypt the file."
@@ -620,26 +620,26 @@ text = "Cancelled"
 context = "User feedback and command results for creating a ZIP archive for a folder upload."
 
 [core.folder_zip.cannot_create_the_archive_folder]
-text = "Cannot create the archive for %{folder_name}"
+text = "Can't create the archive for %{folder_name}"
 params = {folder_name = "string"}
 context = "User feedback and command results for creating a ZIP archive for a folder upload."
 
 [core.folder_zip.cannot_read_name_code]
-text = "Cannot read %{name}: %{code}"
+text = "Can't read %{name}: %{code}"
 params = {name = "string", code = "string"}
 context = "User feedback and command results for creating a ZIP archive for a folder upload."
 
 [core.folder_zip.cannot_start_compression]
-text = "Cannot start compression"
+text = "Can't start compression"
 context = "User feedback and command results for creating a ZIP archive for a folder upload."
 
 [core.folder_zip.cannot_write_the_archive_folder]
-text = "Cannot write the archive for %{folder_name}"
+text = "Can't write the archive for %{folder_name}"
 params = {folder_name = "string"}
 context = "User feedback and command results for creating a ZIP archive for a folder upload."
 
 [core.folder_zip.cannot_zip_folder]
-text = "Cannot zip %{folder}"
+text = "Can't zip %{folder}"
 params = {folder = "string"}
 context = "User feedback and command results for creating a ZIP archive for a folder upload."
 
@@ -766,7 +766,7 @@ text = "The destination answered with a plain http link, so put.gd kept the save
 context = "User feedback and command results for the History database."
 
 [core.history_store.the_destinations_saved_link_uses]
-text = "The destination's saved link uses plain http, so put.gd forgot this encrypted link's key: on plain http anyone on the network path could replace the page. What was uploaded can't be opened; Delete removes it."
+text = "The saved link uses plain HTTP. Anyone on the network could replace the page. put.gd forgot the encryption key, so the upload can't be opened. Select Delete from destination… to remove it."
 context = "User feedback and command results for the History database."
 
 [core.history_store.the_refreshed_link_didnt_match]
@@ -786,7 +786,7 @@ text = "Couldn't process this image."
 context = "User feedback and command results for image preparation for copying and uploading."
 
 [core.image_job.image_could_not_be_decoded]
-text = "Image could not be decoded"
+text = "Couldn't decode the image"
 context = "User feedback and command results for image preparation for copying and uploading."
 
 [core.image_job.image_processing_cancelled]
@@ -877,13 +877,13 @@ context = "User feedback and command results for loading and installing PaddleOC
 text = "Couldn't open the PaddleOCR model folder."
 context = "User feedback and command results for loading and installing PaddleOCR models."
 
-[core.paddle_model.couldnt_open_the_paddleocr_model_2]
+[core.paddle_model.reader_lock_open_failed]
 text = "Couldn't open the PaddleOCR model reader lock file."
-context = "Message text from src/core/PaddleModel.cpp."
+context = "User feedback and command results for loading and installing PaddleOCR models."
 
-[core.paddle_model.couldnt_open_the_paddleocr_model_3]
+[core.paddle_model.writer_lock_open_failed]
 text = "Couldn't open the PaddleOCR model lock file."
-context = "Message text from src/core/PaddleModel.cpp."
+context = "User feedback and command results for loading and installing PaddleOCR models."
 
 [core.paddle_model.install_libonnxruntime1_21_debian_libonnxruntime1]
 text = "Install libonnxruntime1.21 (Debian), libonnxruntime1.23 (Ubuntu), onnxruntime (Fedora, Arch), or use the put.gd AppImage."
@@ -906,7 +906,7 @@ text = "PaddleOCR model removal is only available on Linux."
 context = "User feedback and command results for loading and installing PaddleOCR models."
 
 [core.paddle_model.paddleocr_text_recognition_is_currently]
-text = "PaddleOCR text recognition is currently reading the model pack; try again in a moment."
+text = "PaddleOCR is reading the model pack. Try again in a moment."
 context = "User feedback and command results for loading and installing PaddleOCR models."
 
 [core.paddle_model.refused_to_a_model_folder]
@@ -921,9 +921,9 @@ context = "User feedback and command results for loading and installing PaddleOC
 text = "Refused to follow a symbolic link at the model reader lock file."
 context = "User feedback and command results for loading and installing PaddleOCR models."
 
-[core.paddle_model.refused_to_follow_a_symbolic_2]
+[core.paddle_model.lock_symlink]
 text = "Refused to follow a symbolic link at the model lock file."
-context = "Message text from src/core/PaddleModel.cpp."
+context = "User feedback and command results for loading and installing PaddleOCR models."
 
 [core.paddle_model.refused_to_the_paddleocr_model]
 text = "Refused to delete the PaddleOCR model folder because it contains unexpected files (%{unexpected})."
@@ -942,9 +942,9 @@ context = "User feedback and command results for loading and installing PaddleOC
 text = "The PaddleOCR model folder path is not valid."
 context = "User feedback and command results for loading and installing PaddleOCR models."
 
-[core.paddle_model.the_paddleocr_model_folder_path_2]
+[core.paddle_model.unsafe_model_path]
 text = "The PaddleOCR model folder path contains a symbolic link or non-directory."
-context = "Message text from src/core/PaddleModel.cpp."
+context = "User feedback and command results for loading and installing PaddleOCR models."
 
 [core.paddle_model.the_paddleocr_model_lock_changed]
 text = "The PaddleOCR model lock changed while acquiring it."
@@ -958,24 +958,24 @@ context = "User feedback and command results for loading and installing PaddleOC
 text = "The PaddleOCR model parent folder failed safety and ownership checks."
 context = "User feedback and command results for loading and installing PaddleOCR models."
 
-[core.paddle_model.the_paddleocr_model_parent_folder_2]
+[core.paddle_model.unsafe_parent]
 text = "The PaddleOCR model parent folder failed safety checks."
-context = "Message text from src/core/PaddleModel.cpp."
+context = "User feedback and command results for loading and installing PaddleOCR models."
 
 [core.paddle_model.the_paddleocr_model_reader_lock]
 text = "The PaddleOCR model reader lock file failed ownership checks."
 context = "User feedback and command results for loading and installing PaddleOCR models."
 
-[core.paddle_model.the_paddleocr_model_reader_lock_2]
+[core.paddle_model.reader_lock_changed]
 text = "The PaddleOCR model reader lock changed while acquiring it."
-context = "Message text from src/core/PaddleModel.cpp."
+context = "User feedback and command results for loading and installing PaddleOCR models."
 
 [core.poster_job.the_video_exceeds_the_preview]
 text = "The video exceeds the preview limits"
 context = "User feedback and command results for video previews."
 
 [core.poster_job.the_video_preview_could_not]
-text = "The video preview could not be made"
+text = "Couldn't create the video preview"
 context = "User feedback and command results for video previews."
 
 [core.poster_job.video_preview_cancelled]
@@ -999,7 +999,7 @@ text = "This file is private, so it has no link for a QR code"
 context = "User feedback and command results for generating QR codes."
 
 [core.qr_image.link_has_expired_cannot_be]
-text = "This link has expired and cannot be refreshed"
+text = "This link has expired and can't be refreshed"
 context = "User feedback and command results for generating QR codes."
 
 [core.qr_image.link_is_too_a_qr]
@@ -1076,7 +1076,7 @@ text = "audio takes system and microphone booleans and an optional microphoneDev
 context = "User feedback and command results for recording and export settings."
 
 [core.recording_model.cannot_command_a_recording_that]
-text = "Cannot %{command} a recording that is %{name}"
+text = "Can't %{command} a recording that is %{name}"
 params = {command = "string", name = "string"}
 context = "User feedback and command results for recording and export settings."
 
@@ -1140,9 +1140,9 @@ context = "User feedback and command results for recording and export settings."
 text = "Mask start/end must be microseconds within the clip with end after start"
 context = "User feedback and command results for recording and export settings."
 
-[core.recording_model.mask_strength_must_be_2]
+[core.recording_model.mask_strength_range]
 text = "Mask strength must be 2 to 64"
-context = "Message text from src/core/RecordingModel.cpp."
+context = "User feedback and command results for recording and export settings."
 
 [core.recording_model.maxedge_must_be_an_integer]
 text = "maxEdge must be an integer from 16 to 8192"
@@ -1185,7 +1185,7 @@ text = "The cuts would leave less than one frame in the clip"
 context = "User feedback and command results for recording and export settings."
 
 [core.recording_model.the_recording_helper_cannot_command]
-text = "The recording helper cannot %{command} while %{phase}"
+text = "The recording helper can't %{command} while %{phase}"
 params = {command = "string", phase = "string"}
 context = "User feedback and command results for recording and export settings."
 
@@ -1214,10 +1214,10 @@ text = "%{format} exports are limited to %{seconds} s. Trim or cut the clip to %
 params = {format = "string", seconds = "int"}
 context = "User feedback and command results for recording and export settings. seconds is the time in seconds."
 
-[core.recording_model.to_upper_exports_are_limited_2]
+[core.recording_model.export_pixel_limit]
 text = "%{format} exports are limited to %{pixels} px. Set maxEdge to %{pixels} or less."
 params = {format = "string", pixels = "int"}
-context = "Message text from src/core/RecordingModel.cpp."
+context = "User feedback and command results for recording and export settings."
 
 [core.recording_model.trim_end_must_be_microseconds]
 text = "Trim end must be microseconds within the clip or null"
@@ -1255,23 +1255,19 @@ context = "User feedback and command results for recording and export settings."
 text = "You can add at most 64 covers and annotations in total"
 context = "User feedback and command results for recording and export settings."
 
-[core.recording_model.you_can_add_at_most_2]
+[core.recording_model.cut_count_limit]
 text = "You can add at most 64 cuts"
-context = "Message text from src/core/RecordingModel.cpp."
-
-[core.sanitized_png.the_editor_returned_an_image]
-text = "The editor returned an image that is not a sanitized PNG"
-context = "Message text from src/core/SanitizedPng.cpp."
+context = "User feedback and command results for recording and export settings."
 
 [core.sensitive_text.covered_text]
 text = "Covered %{kinds}."
 params = {kinds = "string"}
 context = "User feedback and command results for the sensitive text check."
 
-[core.settings.a_pattern_is_longer_than]
+[core.validation.pattern_too_long]
 text = "A pattern is longer than %{max_redact_pattern_length} characters"
 params = {max_redact_pattern_length = "int"}
-context = "Message text from src/core/Settings.cpp."
+context = "Validation error for users or agents submitting an edit or configuration change."
 
 [core.settings.action_fields_profile_references_are]
 text = "Action fields or profile references are invalid."
@@ -1286,13 +1282,13 @@ context = "Settings validation error for text recognition and redaction, shown t
 text = "Albums"
 context = "Group heading on the Hotkeys page of Settings."
 
-[core.settings.animated_duration_must_be_1]
+[core.settings.animation_duration_range]
 text = "Animated export duration must be 1 to 86400 seconds."
-context = "Message text from src/core/Settings.cpp."
+context = "User feedback and command results for reading and validating the configuration."
 
-[core.settings.animated_size_must_be_16]
+[core.settings.animation_size_range]
 text = "Animated export size must be 16 to 16384 pixels."
-context = "Message text from src/core/Settings.cpp."
+context = "User feedback and command results for reading and validating the configuration."
 
 [core.settings.appearance_takes_theme_system_dark]
 text = "Appearance takes theme (system, dark or light). Accent must be null and overrides must be {\"dark\": {}, \"light\": {}} until custom colors are supported."
@@ -1342,9 +1338,9 @@ context = "Action name for menus, buttons or the Hotkeys page."
 text = "Choose true or false."
 context = "User feedback and command results for reading and validating the configuration."
 
-[core.settings.choose_0_3_5_10]
+[core.settings.capture_delay_choices]
 text = "Choose 0, 3, 5 or 10 seconds for the capture delay."
-context = "Message text from src/core/Settings.cpp."
+context = "User feedback and command results for reading and validating the configuration."
 
 [core.settings.choose_2000_to_60000_pixels]
 text = "Choose 2000 to 60000 pixels."
@@ -1498,9 +1494,9 @@ context = "User feedback and command results for reading and validating the conf
 text = "Other uploads go to must name another saved destination."
 context = "Settings validation error for destinations, shown to users and returned to agents."
 
-[core.settings.other_uploads_go_to_must_2]
+[core.settings.fallback_destination_type]
 text = "Other uploads go to must name a destination that doesn't send its own uploads elsewhere."
-context = "Message text from src/core/Settings.cpp."
+context = "User feedback and command results for reading and validating the configuration."
 
 [core.settings.pattern_index_problem]
 text = "Pattern %{index}: %{problem}."
@@ -1587,9 +1583,9 @@ context = "Settings validation error for hotkeys, shown to users and returned to
 text = "The Encrypted links passphrase needs its own keychain reference, not the destination's."
 context = "Settings validation error for destinations, shown to users and returned to agents."
 
-[core.settings.the_encrypted_links_passphrase_needs_2]
+[core.settings.passphrase_reference_conflict]
 text = "The Encrypted links passphrase needs its own keychain reference, not another destination's."
-context = "Message text from src/core/Settings.cpp."
+context = "User feedback and command results for reading and validating the configuration."
 
 [core.settings.the_file_manager_menu_setting]
 text = "The file manager menu setting must be true or false."
@@ -1673,7 +1669,7 @@ text = "Another process is saving settings. Try again."
 context = "User feedback and command results for reading and validating the configuration."
 
 [core.settings_service.cannot_read_the_configuration_file]
-text = "Cannot read the configuration file."
+text = "Can't read the configuration file."
 context = "User feedback and command results for reading and validating the configuration."
 
 [core.settings_service.choose_restore_a_configuration_in]
@@ -1737,11 +1733,11 @@ text = "No saved link credentials are available"
 context = "User feedback and command results for uploads and their saved receipts."
 
 [core.storage_provider.provider_cannot_create_revoke_share]
-text = "This provider cannot create or revoke share links"
+text = "This provider can't create or revoke share links"
 context = "User feedback and command results for uploads and their saved receipts."
 
 [core.storage_provider.provider_cannot_refresh_an_expiring]
-text = "This provider cannot refresh an expiring link"
+text = "This provider can't refresh an expiring link"
 context = "User feedback and command results for uploads and their saved receipts."
 
 [core.storage_receipt.the_destination_returned_an_incomplete]
@@ -1771,49 +1767,44 @@ context = "User feedback and command results for text recognition and redaction.
 
 [core.text_job_protocol.a_pattern_has_a_line]
 text = "A pattern has a line break"
-context = "Message text from src/core/TextJobProtocol.cpp."
+context = "User feedback and command results for text recognition and redaction."
 
 [core.text_job_protocol.a_pattern_is_empty]
 text = "A pattern is empty"
-context = "Message text from src/core/TextJobProtocol.cpp."
-
-[core.text_job_protocol.a_pattern_is_longer_than]
-text = "A pattern is longer than %{max_redact_pattern_length} characters"
-params = {max_redact_pattern_length = "int"}
-context = "Message text from src/core/TextJobProtocol.cpp."
+context = "User feedback and command results for text recognition and redaction."
 
 [core.text_job_protocol.an_entry_has_a_line]
 text = "An entry has a line break"
-context = "Message text from src/core/TextJobProtocol.cpp."
+context = "User feedback and command results for text recognition and redaction."
 
 [core.text_job_protocol.an_entry_is_empty]
 text = "An entry is empty"
-context = "Message text from src/core/TextJobProtocol.cpp."
+context = "User feedback and command results for text recognition and redaction."
 
 [core.text_job_protocol.an_entry_is_longer_than]
 text = "An entry is longer than %{max_redact_term_length} characters"
 params = {max_redact_term_length = "int"}
-context = "Message text from src/core/TextJobProtocol.cpp."
+context = "User feedback and command results for text recognition and redaction."
 
 [core.text_job_protocol.an_entry_needs_a_letter]
 text = "An entry needs a letter or digit"
-context = "Message text from src/core/TextJobProtocol.cpp."
+context = "User feedback and command results for text recognition and redaction."
 
 [core.text_job_protocol.pattern_does_not_compile_error]
 text = "This pattern does not compile: %{error_string} at offset %{pattern_error_offset}"
 params = {error_string = "string", pattern_error_offset = "int"}
-context = "Message text from src/core/TextJobProtocol.cpp."
+context = "User feedback and command results for text recognition and redaction."
 
 [core.text_job_protocol.pattern_matches_empty_text]
 text = "This pattern matches empty text"
-context = "Message text from src/core/TextJobProtocol.cpp."
+context = "User feedback and command results for text recognition and redaction."
 
 [core.text_job_protocol.text_recognition_cancelled]
 text = "Text recognition cancelled"
 context = "User feedback and command results for text recognition and redaction."
 
 [core.text_job_protocol.text_recognition_could_not_read]
-text = "Text recognition could not read the image or write its result"
+text = "Text recognition couldn't read the image or write its result"
 context = "User feedback and command results for text recognition and redaction."
 
 [core.text_job_protocol.text_recognition_data_language_is_not]
@@ -1850,35 +1841,35 @@ context = "User feedback and command results for text recognition and redaction.
 
 [core.update.invalid_release_file]
 text = "Invalid release file."
-context = "Message text from src/core/Update.cpp."
+context = "User feedback and command results for checking for and installing updates."
 
 [core.update.the_update_channel_is_stable]
 text = "The update channel is stable or nightly."
-context = "Message text from src/core/Update.cpp."
+context = "User feedback and command results for checking for and installing updates."
 
 [core.update.the_update_feed_is_not]
 text = "The update feed is not a JSON object."
-context = "Message text from src/core/Update.cpp."
+context = "User feedback and command results for checking for and installing updates."
 
 [core.update.the_update_feed_is_another]
 text = "The update feed is for another channel."
-context = "Message text from src/core/Update.cpp."
+context = "User feedback and command results for checking for and installing updates."
 
 [core.update.the_update_feed_names_an]
 text = "The update feed names an invalid version for its channel."
-context = "Message text from src/core/Update.cpp."
+context = "User feedback and command results for checking for and installing updates."
 
 [core.update.the_update_feed_uses_an]
 text = "The update feed uses an unknown schema."
-context = "Message text from src/core/Update.cpp."
+context = "User feedback and command results for checking for and installing updates."
 
 [core.update.the_update_feeds_release_is]
 text = "The update feed's release is neither an object nor null."
-context = "Message text from src/core/Update.cpp."
+context = "User feedback and command results for checking for and installing updates."
 
 [core.update.the_update_feeds_tag_does_not]
 text = "The update feed's tag does not match its version."
-context = "Message text from src/core/Update.cpp."
+context = "User feedback and command results for checking for and installing updates."
 
 [core.upload_naming.a_filename_cant_be_empty]
 text = "A filename can't be empty or contain path separators or control characters."
@@ -1989,16 +1980,19 @@ text = "Output: unavailable"
 context = "The tray's Capture output row when the default asks for a private upload its destination can't make."
 
 [core.byte_size.kb]
+used_by = ["cpp", "gnome", "mcp"]
 text = "%{amount} KB"
 params = {amount = "string"}
 context = "A size in kilobytes (1024 bytes), as put.gd shows every size: amount is the number, already formatted."
 
 [core.byte_size.mb]
+used_by = ["cpp", "gnome", "mcp"]
 text = "%{amount} MB"
 params = {amount = "string"}
 context = "A size in megabytes (1024 KB): amount is the number, already formatted."
 
 [core.byte_size.gb]
+used_by = ["cpp", "gnome", "mcp"]
 text = "%{amount} GB"
 params = {amount = "string"}
 context = "A size in gigabytes (1024 MB): amount is the number, already formatted."
@@ -2019,6 +2013,7 @@ params = {amount = "string"}
 context = "A size in exabytes (1024 PB): amount is the number, already formatted."
 
 [core.byte_size.zero_kb]
+used_by = ["cpp", "gnome", "mcp"]
 text = "0 KB"
 context = "An empty file's size."
 
@@ -2027,6 +2022,7 @@ text = "0 MB"
 context = "No space at all, in a space requirement."
 
 [core.byte_size.under_tenth_kb]
+used_by = ["cpp", "gnome", "mcp"]
 text = "<0.1 KB"
 context = "A size above zero but under a tenth of a kilobyte."
 
@@ -2387,7 +2383,7 @@ text = "Quick redact patterns are an array of at most 50 regular expressions of 
 context = "Configuration error for the Quick redact pattern list."
 
 [core.settings.sensitive_text_check_invalid]
-text = "The sensitive text check must be an object with enabled (true or false) and kinds, with each of email, phone, ip, card, key, name and list set to off, warn or redact. An older categories list (one to seven of those names) may stay beside it."
+text = "The sensitive text check needs enabled (true or false) and kinds (email, phone, ip, card, key, name and list, each off, warn or redact). The older categories list can still contain one to seven names."
 context = "Configuration error for the sensitive text check. The lower-case words are configuration keys and values, not words to translate."
 
 [core.settings_service.configuration_too_large]
@@ -2410,7 +2406,7 @@ params = {variable = "code"}
 context = "Error when an environment variable that overrides the update server holds a bad address: variable is its name."
 
 [core.text_job.paddleocr_could_not_start]
-text = "PaddleOCR could not start. Check that ONNX Runtime is installed (%{hint}), or switch to Tesseract."
+text = "PaddleOCR couldn't start. Check that ONNX Runtime is installed (%{hint}), or switch to Tesseract."
 params = {hint = "string"}
 context = "Error when PaddleOCR text recognition can't load ONNX Runtime: hint is core.paddle_model's list of packages to install."
 

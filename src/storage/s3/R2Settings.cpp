@@ -75,13 +75,13 @@ QString problem(const QJsonObject& settings, const QString& field) {
     if (field == QLatin1String("accountId")) {
         if (value.toString().isEmpty()) return putgd::strings::storage::r2_settings::enter_the_account_id_to();
         if (!value.isString() || !accountIdValid(value.toString()))
-            return putgd::strings::storage::r2_settings::account_id_must_be_32();
+            return putgd::strings::storage::r2_settings::account_id_format();
     } else if (field == QLatin1String("jurisdiction")) {
         if (!value.isString() || !jurisdictionValid(value.toString())) return putgd::strings::storage::r2_settings::change_jurisdiction_to_eu_fedramp();
     } else if (field == QLatin1String("bucket")) {
         if (value.toString().isEmpty()) return putgd::strings::storage::r2_settings::enter_a_bucket_name_to();
         if (!value.isString() || !bucketValid(value.toString()))
-            return putgd::strings::storage::r2_settings::r2_bucket_names_have_3();
+            return putgd::strings::storage::r2_settings::bucket_format();
     } else if (field == QLatin1String("publicUrlBase") && !value.isNull()) {
         // The bucket's public address: its r2.dev address or a custom domain, HTTPS, with no
         // credentials, query or fragment. The S3 API address never serves public reads.

@@ -155,7 +155,7 @@ bool SettingsWindow::gdriveSetupFinished(const QJsonObject& job, const QJsonObje
         const QString newAccountId = result["accountId"].toString();
         const QString newAccountName = result["accountName"].toString(result["accountEmail"].toString(newAccountId));
         if (!shown || conflict_) {
-            setupFeedback(putgd::strings::settings::settings_gdrive::in_the_original_destination_select());
+            setupFeedback(putgd::strings::settings::destination::signed_in_elsewhere());
             return true;
         }
         auto s = gdrivePanel_->settings();
@@ -177,9 +177,9 @@ bool SettingsWindow::gdriveSetupFinished(const QJsonObject& job, const QJsonObje
         if (accountChanged) {
             setupFeedback(putgd::strings::settings::settings_gdrive::signed_in_switched(newAccountName));
         } else if (!warning.isEmpty()) {
-            setupFeedback(putgd::strings::settings::settings_gdrive::signed_in_as(newAccountName) + QLatin1Char(' ') + warning);
+            setupFeedback(putgd::strings::settings::destination::signed_in(newAccountName) + QLatin1Char(' ') + warning);
         } else {
-            setupFeedback(putgd::strings::settings::settings_gdrive::signed_in_as(newAccountName), true);
+            setupFeedback(putgd::strings::settings::destination::signed_in(newAccountName), true);
         }
         return true;
     }
@@ -225,7 +225,7 @@ bool SettingsWindow::gdriveSetupFinished(const QJsonObject& job, const QJsonObje
     if (kind == QLatin1String("createFolder")) {
         if (error) { status(error); return true; }
         if (!shown || conflict_) {
-            setupFeedback(putgd::strings::settings::settings_gdrive::folder_created_the_original_destination());
+            setupFeedback(putgd::strings::settings::destination::folder_created_elsewhere());
             return true;
         }
         const QString newId = result["folderId"].toString();
@@ -238,7 +238,7 @@ bool SettingsWindow::gdriveSetupFinished(const QJsonObject& job, const QJsonObje
             applySettings(s);
             gdrivePanel_->setNotice({});
         }
-        setupFeedback(putgd::strings::settings::settings_gdrive::folder_created(newName), true);
+        setupFeedback(putgd::strings::settings::destination::folder_created(newName), true);
         return true;
     }
 
@@ -269,7 +269,7 @@ bool SettingsWindow::gdriveSetupFinished(const QJsonObject& job, const QJsonObje
         } else if (!revokeError.isEmpty()) {
             setupFeedback(putgd::strings::settings::settings_gdrive::revoke_failed(revokeError["message"].toString()));
         } else {
-            setupFeedback(putgd::strings::settings::settings_gdrive::out(), true);
+            setupFeedback(putgd::strings::settings::destination::signed_out(), true);
         }
         return true;
     }
@@ -295,9 +295,9 @@ void SettingsWindow::gdriveCommand(const QJsonObject& params, std::function<void
     const auto shown = [this](QWidget* widget) { return widget && widget->isVisibleTo(destinationPage_); };
     const auto usable = [&shown](QWidget* widget) { return shown(widget) && widget->isEnabled(); };
     const Error unavailable{QStringLiteral("control_unavailable"),
-                            putgd::strings::settings::settings_gdrive::that_control_isnt_shown_cant(), {}};
+                            putgd::strings::settings::destination::control_unavailable(), {}};
     if (!destinationPage_ || !destinationPage_->isVisible()) {
-        reply({QStringLiteral("ui_view_closed"), putgd::strings::settings::settings_gdrive::open_destinations_before_driving_it(), {}}, {});
+        reply({QStringLiteral("ui_view_closed"), putgd::strings::settings::destination::open_first(), {}}, {});
         return;
     }
     if (QApplication::activeModalWidget()) { reply(unavailable, {}); return; }
@@ -307,7 +307,7 @@ void SettingsWindow::gdriveCommand(const QJsonObject& params, std::function<void
         const auto count = profile_->count();
         addS3Profile(QStringLiteral("Google Drive"), params["label"].toString(), gdrive::providerId);
         if (profile_->count() == count) {
-            reply({QStringLiteral("profile_limit"), putgd::strings::settings::settings_gdrive::the_destination_could_not_be(), {}}, {});
+            reply({QStringLiteral("profile_limit"), putgd::strings::settings::destination::add_failed(), {}}, {});
             return;
         }
         queueEdit(profileLabel_);
@@ -316,7 +316,7 @@ void SettingsWindow::gdriveCommand(const QJsonObject& params, std::function<void
         if (!requested.isEmpty() && requested != profileId_->text()) {
             const int index = profile_->findData(requested);
             if (index < 0) {
-                reply({QStringLiteral("profile_not_found"), putgd::strings::settings::settings_gdrive::no_destination_has_id(), {}}, {});
+                reply({QStringLiteral("profile_not_found"), putgd::strings::settings::destination::unknown_id(), {}}, {});
                 return;
             }
             if (!usable(destinationList_)) { reply(unavailable, {}); return; }
@@ -347,7 +347,7 @@ void SettingsWindow::gdriveCommand(const QJsonObject& params, std::function<void
             queueEdit(gdrivePanel_, "/profiles/{profile}/settings");
         } else if (field == QLatin1String("shareByDefault")) {
             if (value != QLatin1String("true") && value != QLatin1String("false")) {
-                reply({QStringLiteral("invalid_request"), putgd::strings::settings::settings_gdrive::sharebydefault_must_be(), {}}, {});
+                reply({QStringLiteral("invalid_request"), putgd::strings::settings::destination::invalid_share_by_default(), {}}, {});
                 return;
             }
             auto* radio = findControl<QRadioButton*>(value == QLatin1String("true") ? "gdriveCreateShareLink" : "gdriveKeepPrivate");
@@ -360,7 +360,7 @@ void SettingsWindow::gdriveCommand(const QJsonObject& params, std::function<void
             const int maxMs = field == QLatin1String("connectTimeoutMs") ? 120000 : 3600000;
             if (!ok || ms < 1000 || ms > maxMs) {
                 reply({QStringLiteral("invalid_request"),
-                       putgd::strings::settings::settings_gdrive::timeout_must_be_an_integer(maxMs), {}}, {});
+                       putgd::strings::settings::destination::invalid_timeout(maxMs), {}}, {});
                 return;
             }
             auto s = gdrivePanel_->settings();
@@ -375,7 +375,7 @@ void SettingsWindow::gdriveCommand(const QJsonObject& params, std::function<void
     } else if (action == QLatin1String("createFolder")) {
         if (!usable(findControl<QPushButton*>("gdriveCreateFolder"))) { reply(unavailable, {}); return; }
         const QString name = params["name"].toString().trimmed();
-        if (name.isEmpty()) { reply({QStringLiteral("invalid_request"), putgd::strings::settings::settings_gdrive::folder_name_is_required(), {}}, {}); return; }
+        if (name.isEmpty()) { reply({QStringLiteral("invalid_request"), putgd::strings::settings::destination::folder_name_required(), {}}, {}); return; }
         if (admitSetup()) beginSetup("createFolder", {{"name", name}});
     } else if (action == QLatin1String("customClient")) {
         auto* toggle = findControl<QPushButton*>("gdriveUseCustomClient");

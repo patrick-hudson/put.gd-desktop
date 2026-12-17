@@ -66,8 +66,8 @@ Error validateSettings(const QString& provider, const QJsonObject& settings) {
         const auto value = settings.value(QLatin1String(key));
         return value.isDouble() && value.toDouble() == double(value.toInteger()) && value.toInteger() >= low && value.toInteger() <= high;
     };
-    if (!ranged("connectTimeoutMs", 1000, 120000)) return invalid(putgd::strings::storage::common::connect_timeout_must_be_1());
-    if (!ranged("requestTimeoutMs", 1000, 3600000)) return invalid(putgd::strings::storage::common::request_timeout_must_be_1());
+    if (!ranged("connectTimeoutMs", 1000, 120000)) return invalid(putgd::strings::storage::common::connect_timeout_range());
+    if (!ranged("requestTimeoutMs", 1000, 3600000)) return invalid(putgd::strings::storage::common::request_timeout_range());
     return {};
 }
 
@@ -98,7 +98,7 @@ QString acceptedLink(const QString& provider, const QJsonObject& settings, const
     } else {
         const auto host = provider == litterboxId ? litterboxFileHost : catboxFileHost;
         if (url.scheme() != QLatin1String("https")) return fail(putgd::strings::storage::common::the_link_was_not_an());
-        if (url.host() != host || url.port() != -1) return fail(putgd::strings::storage::catbox_common::the_link_was_not_on_2());
+        if (url.host() != host || url.port() != -1) return fail(putgd::strings::storage::catbox_common::unexpected_link_host());
     }
     if (!url.userInfo().isEmpty() || url.hasQuery() || url.hasFragment()) return fail(putgd::strings::storage::common::the_link_carried_more_than());
     static const QRegularExpression path(QStringLiteral("\\A/[A-Za-z0-9]{1,64}(\\.[A-Za-z0-9]{1,16})?\\z"));

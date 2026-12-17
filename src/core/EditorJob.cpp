@@ -102,7 +102,7 @@ Error failure(const QString& code){
  if(code=="edit_staging_failed")return {code,putgd::strings::core::editor_job::couldnt_save_the_image_editing(),{}};
  if(code=="sensitive_check_timeout")return {code,putgd::strings::core::editor_job::put_gd_couldnt_check_the(),{}};
  if(code=="editor_unavailable")return {code,putgd::strings::core::editor_job::the_image_editor_is_not(),{}};
- if(code=="editor_output_invalid"||code=="edit_output_invalid")return {"edit_output_invalid",putgd::strings::core::editor_job::the_editor_returned_an_image(),{}};
+ if(code=="editor_output_invalid"||code=="edit_output_invalid")return {"edit_output_invalid",putgd::strings::core::validation::unsanitized_image(),{}};
  // #2011: an edited image the helper handed off, then a helper that crashed or exited with an error. Its image is not used.
  if(code=="editor_exit_handed_off")return {"editor_exit",putgd::strings::core::editor_job::the_image_editor_closed_with(),{}};
  return {code,putgd::strings::core::editor_job::the_image_editor_stopped_before(),{}};
@@ -246,7 +246,7 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
  const auto closeStaging=qScopeGuard([stagingFd]{if(stagingFd>=0)::close(stagingFd);});
  struct stat stagingIdentity{};const bool stagingPinned=stagingFd>=0&&!::fstat(stagingFd,&stagingIdentity)&&sameFile(stagingIdentity,directoryIdentity);
  const auto takeCopy=[&](const QJsonObject& payload,QByteArray& bytes)->Error{
-  const Error invalid{"edit_output_invalid",putgd::strings::core::editor_job::the_editor_returned_an_image(),{}};
+  const Error invalid{"edit_output_invalid",putgd::strings::core::validation::unsanitized_image(),{}};
   qint64 count=0;const auto hash=payload["sha256"].toString();
   struct stat identity{};
   if(!stagingPinned)return {"editor_io",putgd::strings::core::editor_job::the_editors_staging_is_not(),{}};
@@ -254,7 +254,7 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
   ::unlinkat(stagingFd,"copy.png",0);
   if(fd<0)return {"editor_io",putgd::strings::core::editor_job::the_edited_image_the_clipboard(),{}};
   QFile file;if(!file.open(fd,QIODevice::ReadOnly,QFileDevice::AutoCloseHandle)){::close(fd);return {"editor_io",putgd::strings::core::editor_job::the_edited_image_the_clipboard(),{}};}
-  if(::fstat(fd,&identity)||!S_ISREG(identity.st_mode)||identity.st_uid!=getuid()||(identity.st_mode&0777)!=0600)return {"editor_io",putgd::strings::core::editor_job::the_edited_image_the_clipboard_2(),{}};
+  if(::fstat(fd,&identity)||!S_ISREG(identity.st_mode)||identity.st_uid!=getuid()||(identity.st_mode&0777)!=0600)return {"editor_io",putgd::strings::core::editor_job::clipboard_image_not_private(),{}};
   if(!number(payload["bytes"],count)||count<1||count>maximumCopyBytes||identity.st_size!=count||hash.size()!=64||QByteArray::fromHex(hash.toLatin1()).toHex()!=hash.toLatin1())return invalid;
   bytes=file.read(count+1);
   if(bytes.size()!=count||QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex())!=hash)return invalid;

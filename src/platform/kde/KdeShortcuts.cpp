@@ -174,7 +174,7 @@ void KdeShortcuts::setRecording(bool active,std::function<void(Error)> reply){
   auto* pending=new QDBusPendingCallWatcher(call("setInactive",{actionId(it.key())}),this);
   connect(pending,&QDBusPendingCallWatcher::finished,this,[this,pending,generation,remaining,error,reply]{
    QDBusPendingReply<> result=*pending;pending->deleteLater();
-   if(generation!=generation_)*error={"shortcut_recording_interrupted",putgd::strings::platform::kde_shortcuts::hotkey_configuration_changed_recording_again(),{}};
+   if(generation!=generation_)*error={"shortcut_recording_interrupted",putgd::strings::platform::failure::hotkey_config_changed(),{}};
    else if(result.isError())*error={"shortcut_recording_failed",putgd::strings::platform::kde_shortcuts::kde_did_not_acknowledge_pausing(),{}};
    if(--*remaining==0&&reply)reply(*error);
   });
@@ -184,7 +184,7 @@ void KdeShortcuts::rebind(std::function<void(Error)> reply){
  bind(requested_,std::move(reply));
 }
 void KdeShortcuts::restoreShortcut(const QString& action,std::function<void(Error)> reply){
- if(recording_){if(reply)reply({"shortcut_recording_interrupted",putgd::strings::platform::kde_shortcuts::stop_recording_before_restoring_a(),{}});return;}
+ if(recording_){if(reply)reply({"shortcut_recording_interrupted",putgd::strings::platform::failure::stop_before_restore(),{}});return;}
  if(!requested_.contains(action)){if(reply)reply({"invalid_request",putgd::strings::platform::kde_shortcuts::unknown_hotkey_action(),{}});return;}
  if(!available_||!apiReady_||!keymap_||layout_==XKB_LAYOUT_INVALID){if(reply)reply({"shortcut_unavailable",putgd::strings::platform::kde_shortcuts::kdes_global_shortcut_service_isnt(),{}});return;}
  const auto target=previous_.value(action,requested_.value(action));
@@ -194,7 +194,7 @@ void KdeShortcuts::restoreShortcut(const QString& action,std::function<void(Erro
  bindOne(action,target,generation,actionGen,true,true,std::move(reply));
 }
 void KdeShortcuts::clearShortcut(const QString& action,std::function<void(Error)> reply){
- if(recording_){if(reply)reply({"shortcut_recording_interrupted",putgd::strings::platform::kde_shortcuts::stop_recording_before_clearing_a(),{}});return;}
+ if(recording_){if(reply)reply({"shortcut_recording_interrupted",putgd::strings::platform::failure::stop_before_clear(),{}});return;}
  if(!requested_.contains(action)){if(reply)reply({"invalid_request",putgd::strings::platform::kde_shortcuts::unknown_hotkey_action(),{}});return;}
  if(!available_||!apiReady_||!keymap_||layout_==XKB_LAYOUT_INVALID){if(reply)reply({"shortcut_unavailable",putgd::strings::platform::kde_shortcuts::kdes_global_shortcut_service_isnt(),{}});return;}
  requested_[action]=QString{};
@@ -219,7 +219,7 @@ void KdeShortcuts::bind(const QHash<QString,QString>& desired,std::function<void
  if(!keymap_||layout_==XKB_LAYOUT_INVALID){
   unavailableError_=putgd::strings::platform::kde_shortcuts::waiting_the_compositor_keyboard_map();
   for(auto it=desired.cbegin();it!=desired.cend();++it)status_[it.key()]=QJsonObject{{"requested",it.value()},{"state","shortcut_unavailable"},{"bound",false},{"error",unavailableError_}};
-  emit changed();if(reply)reply({"shortcut_unavailable",putgd::strings::platform::kde_shortcuts::waiting_the_compositor_keyboard_map_2(),{}});return;
+  emit changed();if(reply)reply({"shortcut_unavailable",putgd::strings::platform::kde_shortcuts::waiting_for_keymap(),{}});return;
  }
  auto m=QDBusMessage::createMethodCall(service,path,"org.freedesktop.DBus.Introspectable","Introspect");m.setAutoStartService(false);auto* pending=new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(m,3000),this);
  connect(pending,&QDBusPendingCallWatcher::finished,this,[this,pending,generation,complete=std::move(reply)]{QDBusPendingReply<QString> reply=*pending;pending->deleteLater();if(generation!=generation_){if(complete)complete({"shortcut_recording_interrupted",putgd::strings::platform::kde_shortcuts::hotkey_configuration_changed(),{}});return;}
@@ -247,7 +247,7 @@ void KdeShortcuts::bindOne(QString action,QString requested,quint64 generation,q
  if(invalid||!normalized.error.isEmpty()){
   const auto error=invalid?QString("shortcut_invalid"):normalized.error;
   const auto state=error=="shortcut_ambiguous"?QString("shortcut_unmapped"):error;
-  effective_.remove(action);status_[action]=QJsonObject{{"requested",requested},{"bound",false},{"state",state},{"error",error}};emit changed();if(complete)complete({error,putgd::strings::platform::kde_shortcuts::a_saved_hotkey_could_not(),{}});return;
+  effective_.remove(action);status_[action]=QJsonObject{{"requested",requested},{"bound",false},{"state",state},{"error",error}};emit changed();if(complete)complete({error,putgd::strings::platform::failure::hotkey_restore_failed(),{}});return;
  }
  effective_[action]=seq;
  const auto desired=seq.isEmpty()?QList<KdeKeySequence>{}:QList<KdeKeySequence>{wire(seq)};
@@ -290,12 +290,12 @@ void KdeShortcuts::bindOne(QString action,QString requested,quint64 generation,q
     entry["settings"]=putgd::strings::platform::kde_shortcuts::system_settings();
     desktopActual_[action]=kept;
     status_[action]=entry;emit changed();connectComponent(generation);
-    if(complete)complete({"shortcut_conflict",putgd::strings::platform::kde_shortcuts::that_key_is_already_used(),{}});
+    if(complete)complete({"shortcut_conflict",putgd::strings::platform::failure::shortcut_conflict(),{}});
    };
    const auto reportConflict=[this,action,requested,seq,generation,complete](const QList<KdeKeySequence>& actualKeys){
     status_[action]=QJsonObject{{"requested",requested},{"effective",seq.toString(QKeySequence::PortableText)},{"layout",int(layout_)},{"actual",actualArray(actualKeys)},{"bound",false},{"state","shortcut_conflict"}};
     emit changed();connectComponent(generation);
-    if(complete)complete({"shortcut_conflict",putgd::strings::platform::kde_shortcuts::a_saved_hotkey_could_not(),{}});
+    if(complete)complete({"shortcut_conflict",putgd::strings::platform::failure::hotkey_restore_failed(),{}});
    };
    // Plasma 6.6 replaces a rejected key with an empty sequence, clearing the prior working binding.
    // Put the previous active desktop binding back before reporting change_failed.

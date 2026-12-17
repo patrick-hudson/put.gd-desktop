@@ -151,7 +151,7 @@ void CaptureProcessController::sendBegin(){
 }
 void CaptureProcessController::cancel(){
  if(!busy()||cancelling_)return;
- cancelling_=true;releaseCrosshair();forgetHeldButtons();if(!failure_)failure_={"cancelled",putgd::strings::platform::capture_process_controller::capture_cancelled(),{}};if(auto ticket=preparation_.lock())ticket->failure_=failure_;deadline_.stop();
+ cancelling_=true;releaseCrosshair();forgetHeldButtons();if(!failure_)failure_={"cancelled",putgd::strings::platform::failure::capture_cancelled(),{}};if(auto ticket=preparation_.lock())ticket->failure_=failure_;deadline_.stop();
  if(ready_&&control_)control_->send("cancel",{{"nonce",nonce_},{"generation",QString::number(generation_)}});
  notifyEarlyTerminal();
  if(process_&&process_->state()!=QProcess::NotRunning)stopDeadline_.start(2000);else complete();
@@ -194,7 +194,7 @@ void CaptureProcessController::receive(const QString& type,const QJsonObject& pa
   if(!ready_||payload.size()!=5||!allowed.contains(code)||!payload["reason"].isString()||!payload["details"].isObject()||reason.size()>CaptureControl::reasonChars||QJsonDocument(details).toJson(QJsonDocument::Compact).size()>CaptureControl::detailBytes){fail(unavailable("capture_protocol","error_frame"));return;}
   // Keep the helper's own reason and details: they name the failed check and
   // its geometry, which a diagnostics package otherwise cannot recover (#331).
-  failure_=code=="cancelled"?Error{"cancelled",putgd::strings::platform::capture_process_controller::capture_cancelled(),{}}:Error{code,reason.isEmpty()?genericReason:reason,details};
+  failure_=code=="cancelled"?Error{"cancelled",putgd::strings::platform::failure::capture_cancelled(),{}}:Error{code,reason.isEmpty()?genericReason:reason,details};
   releaseCrosshair();forgetHeldButtons();logFailure(failure_);notifyEarlyTerminal();deadline_.stop();stopDeadline_.start(2000);return;
  }
  if(type=="handoff"){
@@ -241,13 +241,13 @@ void CaptureProcessController::decode(QJsonObject descriptor){
   const auto header=png.left(33),ending=png.right(12);
   if(header.size()!=33||header.left(8)!=QByteArray::fromHex("89504e470d0a1a0a")||header.mid(8,8)!=QByteArray::fromHex("0000000d49484452")){reject("capture_failed",putgd::strings::platform::capture_process_controller::the_temporary_capture_file_has(),"png_signature");return;}
   if(ending!=QByteArray::fromHex("0000000049454e44ae426082")){reject("capture_failed",putgd::strings::platform::capture_process_controller::the_temporary_capture_files_png(),"png_trailer");return;}
-  if(quint8(header[24])!=8){reject("capture_failed",putgd::strings::platform::capture_process_controller::the_temporary_capture_files_png_2(),"png_depth",{{"depth",int(quint8(header[24]))}});return;}
+  if(quint8(header[24])!=8){reject("capture_failed",putgd::strings::platform::capture_process_controller::png_bit_depth(),"png_depth",{{"depth",int(quint8(header[24]))}});return;}
   // Qt 6.4.2 and 6.8.2 instantiate every installed image plugin for a named
   // format unless detection is off; the PNG signature was checked above.
   QBuffer buffer(&png);buffer.open(QIODevice::ReadOnly);QImageReader reader(&buffer,"PNG");reader.setAutoDetectImageFormat(false);
   if(const auto size=reader.size();size!=QSize(int(width),int(height))){reject("capture_geometry",putgd::strings::platform::capture_process_controller::the_temporary_capture_files_dimensions(),"reader_size",{{"pngWidth",size.width()},{"pngHeight",size.height()}});return;}
   const auto format=reader.imageFormat();
-  if(format!=QImage::Format_RGB32&&format!=QImage::Format_ARGB32){reject("capture_failed",putgd::strings::platform::capture_process_controller::the_temporary_capture_files_png_3(),"reader_format",{{"format",int(format)}});return;}
+  if(format!=QImage::Format_RGB32&&format!=QImage::Format_ARGB32){reject("capture_failed",putgd::strings::platform::capture_process_controller::png_color_format(),"reader_format",{{"format",int(format)}});return;}
   // This exact trusted capture was bounded before allocation. Supplying a
   // matching buffer preserves Qt's global reader guard for all other callers.
   QImage image(int(width),int(height),format);

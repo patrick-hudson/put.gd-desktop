@@ -44,7 +44,7 @@ ProviderCapabilities HttpUploaderProvider::capabilities(const Destination& desti
     if (accepts.size() == 1 && accepts.first().toString() == QLatin1String("image")) {
         caps.acceptedTypes = http::imageTypes();
         caps.encryptUnavailable = putgd::strings::storage::http_provider::uploader_takes_only_images_so();
-        caps.pageUnavailable = putgd::strings::storage::http_provider::uploader_takes_only_images_so_2();
+        caps.pageUnavailable = putgd::strings::storage::http_provider::albums_unsupported();
     }
     caps.deletionEffect = putgd::strings::storage::http_provider::asks_the_server_to_upload();
     return caps;
@@ -59,9 +59,9 @@ ProviderCapabilities HttpUploaderProvider::receiptCapabilities(const StorageRece
         caps.removeUnavailable = leftOut == "other_host"
             ? putgd::strings::storage::http_provider::the_server_returned_a_deletion()
             : leftOut == "stored_value"
-            ? putgd::strings::storage::http_provider::the_server_returned_a_deletion_2()
+            ? putgd::strings::storage::http_provider::deletion_url_secret()
             : leftOut == "unusable"
-            ? putgd::strings::storage::http_provider::the_server_returned_a_deletion_3()
+            ? putgd::strings::storage::http_provider::deletion_url_disallowed()
             : putgd::strings::storage::http_provider::upload_came_back_without_a();
     }
     return caps;

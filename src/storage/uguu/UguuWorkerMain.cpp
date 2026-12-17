@@ -175,7 +175,7 @@ public:
                                                          failure != QNetworkReply::ProtocolUnknownError && failure != QNetworkReply::ProtocolFailure)) {
             // A status that is not itself an error, ended by a transport error: not a whole reply.
             out.cut = true;
-            out.detail = failure == QNetworkReply::ContentReSendError ? putgd::strings::storage::transport::the_connection_closed_before_the_2() : transportReason(failure);
+            out.detail = failure == QNetworkReply::ContentReSendError ? putgd::strings::storage::transport::incomplete_reply() : transportReason(failure);
         }
         reply->deleteLater();
         return out;
@@ -291,13 +291,13 @@ private:
                 return {{"status", "failed"}};
             }
             uncertain = true;
-            error = {"uguu_outcome_unknown", resend(putgd::strings::storage::uguu_worker_main::no_reply(r.detail)), details};
+            error = {"uguu_outcome_unknown", resend(putgd::strings::storage::common::upload_no_reply(r.detail)), details};
             return {{"status", "unknown"}};
         }
         if (r.status >= 300 && r.status < 400) {
             // put.gd never follows a redirect. One that came before the whole file was sent
             // stored nothing; one after it says nothing about what the server kept.
-            error = {"uguu_redirected", putgd::strings::storage::uguu_worker_main::your_uguu_server_at_server_6(server(), r.status), {{"requestStage", "upload"}, {"httpStatus", r.status}}};
+            error = {"uguu_redirected", putgd::strings::storage::uguu_worker_main::upload_redirect(server(), r.status), {{"requestStage", "upload"}, {"httpStatus", r.status}}};
             if (r.reached) {
                 uncertain = true;
                 error.message = resend(error.message);
@@ -374,7 +374,7 @@ private:
                                        : putgd::strings::storage::uguu_worker_main::test_redirect(server(), r.status), {{"httpStatus", r.status}}};
             return result;
         }
-        if (r.status >= 500) { error = {"uguu_server_error", putgd::strings::storage::uguu_worker_main::your_uguu_server_at_server_8(server(), r.status), {{"httpStatus", r.status}}}; return result; }
+        if (r.status >= 500) { error = {"uguu_server_error", putgd::strings::storage::uguu_worker_main::upload_server_error(server(), r.status), {{"httpStatus", r.status}}}; return result; }
         error = {"uguu_not_detected", putgd::strings::storage::uguu_worker_main::not_uguu(server(), r.status), {{"httpStatus", r.status}}};
         return result;
     }

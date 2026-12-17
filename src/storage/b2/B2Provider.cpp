@@ -140,7 +140,7 @@ void B2Provider::checkName(const Destination& destination, const QString& candid
 }
 void B2Provider::upload(const UploadRequest& request, std::function<void(UploadResult)> reply) {
     if (request.condition != "absent") {
-        reply({"failed", {}, {"unsupported_capability", putgd::strings::storage::b2::backblaze_b2_cant_safely_replace(), {}}});
+        reply({"failed", {}, {"unsupported_capability", putgd::strings::storage::common::replace_unsupported(putgd::strings::storage::brand::backblaze_b2()), {}}});
         return;
     }
     // A new large upload starts with a part plan; an existing journal keeps its own.

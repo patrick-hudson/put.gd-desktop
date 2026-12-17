@@ -167,7 +167,7 @@ bool SftpPanel::chooseKey() {
     // Where the key is now, else ~/.ssh, else home.
     auto folder = keyFile_->text().isEmpty() ? QString() : QFileInfo(keyFile_->text()).absolutePath();
     if (folder.isEmpty() || !QFileInfo(folder).isDir()) folder = QFileInfo(QDir::home().filePath(".ssh")).isDir() ? QDir::home().filePath(".ssh") : QDir::homePath();
-    return keyChooser_->open({FileDialog::Mode::Open, putgd::strings::core::window::title(putgd::strings::settings::sftp_panel::choose_the_ssh_key_file_2()), folder, {}, {}}, [this](const FileDialog::Result& result) {
+    return keyChooser_->open({FileDialog::Mode::Open, putgd::strings::core::window::title(putgd::strings::settings::sftp_panel::key_file_title()), folder, {}, {}}, [this](const FileDialog::Result& result) {
         if (result.failed()) { keyFileProblem_ = result.error; showKeyProblem(); }
         if (!result.chosen()) return;
         keyFile_->setText(result.path);
@@ -370,7 +370,7 @@ void SftpPanel::showTestError(const QString& code, const QString& message, const
         hostKey_->setText(changed ? (previous.isEmpty() ? putgd::strings::settings::sftp_panel::host_key_changed_now(fingerprint) : putgd::strings::settings::sftp_panel::host_key_changed(previous, fingerprint))
                                   : putgd::strings::settings::sftp_panel::host_key_unknown(fingerprint));
         hostKey_->setToolTip(message);
-        hostKey_->setAction(changed ? putgd::strings::settings::sftp_panel::trust_key_2() : putgd::strings::settings::sftp_panel::trust_key());
+        hostKey_->setAction(changed ? putgd::strings::settings::sftp_panel::trust_replacement_key() : putgd::strings::settings::sftp_panel::trust_key());
         hostKey_->actionButton()->setObjectName("sftpTrustKey");
         hostKey_->actionButton()->setAccessibleName(changed ? putgd::strings::settings::sftp_panel::trust_new_host_key(fingerprint) : putgd::strings::settings::sftp_panel::trust_host_key(fingerprint));
         hostKey_->show();

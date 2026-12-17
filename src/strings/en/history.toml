@@ -553,43 +553,43 @@ context = "Status of a stored file whose remote or share state outranks its uplo
 
 [history.remote.deletion_failed]
 text = "Deletion failed"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination. Also a choice in the remote status filter."
 
 [history.remote.unknown]
 text = "Remote status unknown"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination."
 
 [history.remote.changed]
 text = "Remote file changed"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination. Also a choice in the remote status filter."
 
 [history.remote.deleting]
 text = "Deleting from destination"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination."
 
 [history.remote.pending]
 text = "Waiting for deletion"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination. Also a choice in the remote status filter."
 
 [history.remote.deleted]
 text = "Deleted from destination"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination."
 
 [history.remote.sharing_failed]
 text = "Sharing failed"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "Share link status on History rows and in the inspector."
 
 [history.remote.link_unfinished]
 text = "Share link not finished"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "Share link status on History rows and in the inspector."
 
 [history.remote.link_unknown]
 text = "Share link status unknown"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "Share link status on History rows and in the inspector."
 
 [history.remote.link_changed]
 text = "Share link changed"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "Share link status on History rows and in the inspector."
 
 [history.remote.link_pending]
 text = "Creating share link"
@@ -597,191 +597,191 @@ context = "Status of a stored file whose remote or share state outranks its uplo
 
 [history.remote.link_revoked]
 text = "Link revoked"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "Share link status on History rows and in the inspector."
 
 [history.remote.hidden_version]
 text = "Hidden (old version still stored)"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination."
 
 [history.remote.version_retained]
 text = "Old version still stored"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination."
 
 [history.remote.no_safe_delete]
 text = "Safe delete unavailable"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination. Also a choice in the remote status filter."
 
 [history.remote.superseded]
 text = "Replaced by newer upload"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination. Also a choice in the remote status filter."
 
 [history.model.album_not_addable]
 text = "Albums can't go in an album."
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Text shown to users in the History list and item details."
 
 [history.model.album_not_shared]
 text = "Album not shared"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.cancel_file]
 text = "Cancel this file"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.cancel_operation]
 text = "Cancel operation"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.cancel_upload]
 text = "Cancel this upload"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.cancellation_requested]
 text = "Cancellation requested"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.cancelling_file]
-text = "Cancelling this file; the other files go on"
-context = "User text from src/ui/HistoryModel.cpp."
+text = "Cancelling this file. Other uploads continue"
+context = "Text shown to users in the History list and item details."
 
 [history.model.capture_failed]
 text = "Capture failed"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Text shown to users in the History list and item details."
 
 [history.model.copy_link]
 text = "Copy link"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.copy_result]
 text = "Copy result"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.custom_uploader]
 text = "Custom uploader"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.edit_album]
 text = "Edit album"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.edit_failed]
 text = "Edit failed"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Text shown to users in the History list and item details."
 
 [history.model.encrypted]
 text = "Encrypted"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.encrypted_key_forgotten]
 text = "Encrypted, key forgotten"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.entry_no_file]
 text = "This entry has no file."
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Text shown to users in the History list and item details."
 
 [history.model.finish_share_link]
 text = "Finish share link"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.finish_share_links]
 text = "Finish share links"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.item_not_addable]
 text = "This item can't go in an album."
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Text shown to users in the History list and item details."
 
 [history.model.kind_album]
 text = "Album"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.kind_clipboard]
 text = "Clipboard"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.kind_file]
 text = "File"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.kind_file_manager]
 text = "File manager"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.kind_full_desktop]
 text = "Full desktop"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.kind_image]
 text = "Image"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.kind_monitor]
 text = "Monitor"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.kind_recording]
 text = "Recording"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.kind_region]
 text = "Region"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.kind_region_edit]
 text = "Region & edit"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.kind_scrolling_region]
 text = "Scrolling region"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.kind_text]
 text = "Text"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.kind_video]
 text = "Video"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.kind_window]
 text = "Window"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.local_save_failed]
 text = "Local save failed"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Text shown to users in the History list and item details."
 
 [history.model.retry_deletion]
 text = "Retry deletion"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.retry_local_save]
 text = "Retry local save"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.retry_upload]
 text = "Retry upload"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.s3_destination]
 text = "S3 destination"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.text_recognition_failed]
 text = "Text recognition failed"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Text shown to users in the History list and item details."
 
 [history.model.this_device]
 text = "This device"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Short label in the History list and item details."
 
 [history.model.upload_failed]
 text = "Upload failed"
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Text shown to users in the History list and item details."
 
 [history.model.upload_running]
 text = "This upload is still running."
-context = "User text from src/ui/HistoryModel.cpp."
+context = "Text shown to users in the History list and item details."
 
 # The History window (src/ui/HistoryWindow.cpp).
 
@@ -1021,9 +1021,9 @@ context = "Short label in the History toolbar, filters and item list."
 text = "Clear history records…"
 context = "Menu item in the History toolbar, filters and item list."
 
-[history.window.clear_history_records_2]
+[history.window.clear_records_title]
 text = "Clear history records"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.clear_history_records_topic]
 text = "Clear history records"
@@ -1057,9 +1057,9 @@ context = "Tooltip in the History toolbar, filters and item list."
 text = "Clear temporary files…"
 context = "Menu item in the History toolbar, filters and item list."
 
-[history.window.clear_temporary_files_2]
+[history.window.clear_temporary_title]
 text = "Clear temporary files"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.clear_temporary_files_topic]
 text = "Clear temporary files"
@@ -1117,9 +1117,9 @@ context = "Short label in History."
 text = "Copy text from image"
 context = "Accessible name for a control in the History toolbar, filters and item list."
 
-[history.window.copy_text_from_image_2]
+[history.window.copy_image_text]
 text = "Copy text from this image"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Tooltip in History."
 
 [history.window.copy_text_needs_the_local]
 text = "Copy text needs the local copy. Turn on Keep a local copy in Settings → Save & share for future captures."
@@ -1197,17 +1197,9 @@ context = "Text shown to users in the History toolbar, filters and item list."
 text = "Credentials unlocked. Select Refresh and copy link."
 context = "Text shown to users in the History toolbar, filters and item list."
 
-[history.window.deleted_from_destination]
-text = "Deleted from destination"
-context = "User text from src/ui/HistoryWindow.cpp."
-
 [history.window.deletes_cached_previews_temporary_upload]
 text = "Deletes detailed previews and temporary upload files. Thumbnails stay with History. Failed uploads that still need them can't be retried."
 context = "Text shown to users in the History toolbar, filters and item list."
-
-[history.window.deleting_from_destination]
-text = "Deleting from destination"
-context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.deletion_not_requested]
 text = "Deletion not requested"
@@ -1290,9 +1282,9 @@ context = "Tooltip in the History toolbar, filters and item list."
 text = "Expired (refreshes on copy)"
 context = "Short label in History item details."
 
-[history.window.failed_2]
+[history.window.filter_failed]
 text = "Failed"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Status or error for users in the History toolbar, filters and item list."
 
 [history.window.failed_uploads]
 text = "Failed uploads"
@@ -1318,9 +1310,9 @@ context = "Short label in the selection bar in History."
 text = "Filter"
 context = "Short label in the History toolbar, filters and item list."
 
-[history.window.filter_3]
+[history.window.add_filter_button]
 text = "+ Filter"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in the History toolbar, filters and item list."
 
 [history.window.filter_history]
 text = "Filter history"
@@ -1357,10 +1349,6 @@ context = "Short label in the History toolbar, filters and item list."
 [history.window.not_given_out_plain_http]
 text = "Not given out (plain http)"
 context = "Text shown to users in History item details."
-
-[history.window.hidden_old_version_still_stored]
-text = "Hidden (old version still stored)"
-context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.hidden_old_version_stored]
 text = "Hidden (old version stored)"
@@ -1439,10 +1427,6 @@ context = "Short label in History item details."
 [history.window.link_copied_as_markdown]
 text = "Link copied as Markdown."
 context = "Text shown to users in History item actions."
-
-[history.window.link_revoked]
-text = "Link revoked"
-context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.list_view]
 text = "List view"
@@ -1585,10 +1569,6 @@ text = "Nothing was copied to the clipboard: %{reason}"
 params = {reason = "string"}
 context = "History's error or notice when Copy put nothing on the clipboard; reason is the resident's copy error message, a whole sentence."
 
-[history.window.old_version_still_stored]
-text = "Old version still stored"
-context = "User text from src/ui/HistoryWindow.cpp."
-
 [history.window.old_version_stored]
 text = "Old version stored"
 context = "Short label in the History toolbar, filters and item list."
@@ -1653,9 +1633,9 @@ context = "Short label in History."
 text = "Partial copies"
 context = "Short label in History item details."
 
-[history.window.press_enter_details_menu_actions_2]
+[history.window.keyboard_hint]
 text = "Press Enter for details or Menu for actions."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Instructions in History."
 
 [history.window.press_enter_space_to_expand]
 text = "Press Enter or Space to expand preview"
@@ -1713,17 +1693,9 @@ context = "Short label in History."
 text = "Remote file"
 context = "Short label in History item details."
 
-[history.window.remote_file_changed]
-text = "Remote file changed"
-context = "User text from src/ui/HistoryWindow.cpp."
-
 [history.window.remote_file_state]
 text = "Remote file state"
 context = "Short label in History."
-
-[history.window.remote_status_unknown]
-text = "Remote status unknown"
-context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.remove_from_history_only]
 text = "Remove from History only…"
@@ -1733,10 +1705,6 @@ context = "Action or status in History."
 text = "Remove only the History record. Its destination was removed, so the remote file stays."
 context = "Tooltip in the selected item in History."
 
-[history.window.replaced_by_newer_upload]
-text = "Replaced by newer upload"
-context = "User text from src/ui/HistoryWindow.cpp."
-
 [history.window.not_requested]
 text = "Not requested"
 context = "Short label in the History toolbar, filters and item list."
@@ -1744,10 +1712,6 @@ context = "Short label in the History toolbar, filters and item list."
 [history.window.revoke_link]
 text = "Revoke link…"
 context = "Button label in the History toolbar, filters and item list."
-
-[history.window.safe_delete_unavailable]
-text = "Safe delete unavailable"
-context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.save_a_copy]
 text = "Save a copy…"
@@ -1828,18 +1792,6 @@ context = "Accessible name for a control in the History toolbar, filters and ite
 [history.window.selection_count_total_size_destinations]
 text = "Selection count, total size, destinations and upload states"
 context = "Accessible name for a control in the History toolbar, filters and item list."
-
-[history.window.share_link_changed]
-text = "Share link changed"
-context = "User text from src/ui/HistoryWindow.cpp."
-
-[history.window.share_link_not_finished]
-text = "Share link not finished"
-context = "User text from src/ui/HistoryWindow.cpp."
-
-[history.window.share_link_status_unknown]
-text = "Share link status unknown"
-context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.show_advanced_receipt_details]
 text = "Show advanced receipt details"
@@ -1937,9 +1889,9 @@ context = "Short label in the History toolbar, filters and item list."
 text = "Temporary files cleared."
 context = "Text shown to users in the History toolbar, filters and item list."
 
-[history.window.text_3]
+[history.window.text_category]
 text = "Text"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.text_not_copied_clipboard_changed]
 text = "Text not copied because your clipboard changed"
@@ -1958,7 +1910,7 @@ text = "Text recognition was cancelled."
 context = "Text shown to users in Copy text in History."
 
 [history.window.that_file_not_on_page]
-text = "That file is not on the History page shown; search or page to it first."
+text = "That file isn't on this History page. Search for it or change pages first."
 context = "Command feedback for users and agents in saving a copy from History."
 
 [history.window.that_upload_had_already_finished]
@@ -2014,9 +1966,9 @@ context = "Action or status in the History toolbar, filters and item list."
 text = "Private upload"
 context = "Short label in History item details."
 
-[history.window.upload_2]
+[history.window.upload_field]
 text = "Upload"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History item details."
 
 [history.window.upload_retry_requested]
 text = "Upload retry requested"
@@ -2034,9 +1986,9 @@ context = "Short label in the selection bar in History."
 text = "Upload status unknown"
 context = "Text shown to users in History item details."
 
-[history.window.uploading_2]
+[history.window.upload_in_progress]
 text = "Uploading"
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Short label in History."
 
 [history.window.view_image]
 text = "View image"
@@ -2049,10 +2001,6 @@ context = "Command feedback for users and agents in saving a copy from History."
 [history.window.wait_the_current_share_link]
 text = "Wait for the current share link request to finish."
 context = "Command feedback for users and agents in History."
-
-[history.window.waiting_deletion]
-text = "Waiting for deletion"
-context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.waiting_local_save]
 text = "Waiting for local save"
@@ -2132,10 +2080,6 @@ context = "Remote file state filter choice."
 
 [history.window.choice_deleted]
 text = "Deleted"
-context = "Remote file state filter choice."
-
-[history.window.choice_deletion_failed]
-text = "Deletion failed"
 context = "Remote file state filter choice."
 
 [history.window.retry_loading]
@@ -2602,10 +2546,6 @@ context = "Row menu: forget an encrypted file's key, when the row holds several 
 text = "Created"
 context = "Inspector Link row: the link exists."
 
-[history.window.sharing_failed]
-text = "Sharing failed"
-context = "Inspector Link row: the link couldn't be made."
-
 [history.window.album_type]
 text = "put.gd album"
 context = "Inspector Type row of an album."
@@ -2836,8 +2776,8 @@ params = {count = "int"}
 context = "How the deletion works at this destination, for several targets."
 
 [history.deletion.effect_sftp]
-one = "Deletes the selected file via SFTP after checking that it is unchanged. Checks size, modification time and owner, plus file contents for files up to 32 MB. SFTP has no atomic conditional delete, so a file replaced right after the check is still deleted."
-other = "Deletes the selected files via SFTP after checking that each is unchanged. Checks size, modification time and owner, plus file contents for files up to 32 MB. SFTP has no atomic conditional delete, so a file replaced right after the check is still deleted."
+one = "Deletes the selected file via SFTP after checking size, modification time and owner. Also checks the contents of files up to 32 MB. A replacement made just after the check will be deleted."
+other = "Deletes the selected files via SFTP after checking size, modification time and owner. Also checks the contents of files up to 32 MB. A replacement made just after the check will be deleted."
 count = "count"
 params = {count = "int"}
 context = "How the deletion works at this destination, for several targets."
@@ -2857,8 +2797,8 @@ params = {count = "int"}
 context = "How the deletion works at this destination, for several targets."
 
 [history.deletion.effect_google_drive]
-one = "Permanently deletes the selected file from Google Drive (bypassing trash) after checking that its identity, version and checksum still match. Google Drive has no atomic conditional delete, so a file replaced right after the check is still deleted. Share links stop working."
-other = "Permanently deletes the selected files from Google Drive (bypassing trash) after checking that their identity, version and checksum still match. Google Drive has no atomic conditional delete, so a file replaced right after the check is still deleted. Share links stop working."
+one = "Permanently deletes the selected file from Google Drive without using Trash. Checks identity, version and checksum first. A replacement made just after the check will be deleted. Share links stop working."
+other = "Permanently deletes the selected files from Google Drive without using Trash. Checks identity, version and checksum first. A replacement made just after the check will be deleted. Share links stop working."
 count = "count"
 params = {count = "int"}
 context = "How the deletion works at this destination, for several targets."
@@ -3382,7 +3322,7 @@ context = "Short label in History. The window's topic: core.window.title puts it
 
 [history.window.history_has_no_load_failure]
 text = "History has no load failure to retry."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.its_deletion_left_an_earlier]
 text = "Its deletion left an earlier version at the destination, so the file may still be there."
@@ -3405,7 +3345,7 @@ text = "None of the selected items can go in an album."
 context = "Text shown to users in album sharing from History."
 
 [history.window.none_of_those_items_is]
-text = "None of those items is on the History page shown; search or page to them first."
+text = "None of those items is on this History page. Search for them or change pages first."
 context = "Command feedback for users and agents in History commands."
 
 [history.window.nothing_to_add]
@@ -3469,9 +3409,9 @@ context = "Command feedback for users and agents in History commands."
 text = "Select a file with a loaded preview first."
 context = "Command feedback for users and agents in History commands."
 
-[history.window.select_a_file_with_a_2]
+[history.window.select_failed_preview]
 text = "Select a file with a failed preview first."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.select_an_album_with_more]
 text = "Select an album with more than five items first."
@@ -3481,9 +3421,9 @@ context = "Command feedback for users and agents in History commands."
 text = "Select at least one row before opening its details."
 context = "Command feedback for users and agents in History commands."
 
-[history.window.select_at_least_one_row_2]
+[history.window.select_rows]
 text = "Select at least one row first."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.select_items_that_can_go]
 text = "Select items that can go in an album first."
@@ -3505,9 +3445,9 @@ context = "Command feedback for users and agents in History commands."
 text = "Select two or more rows with stored links first."
 context = "Command feedback for users and agents in History commands."
 
-[history.window.select_two_more_rows_with_2]
+[history.window.select_confirmed_uploads]
 text = "Select two or more rows with confirmed uploads first."
-context = "User text from src/ui/HistoryWindow.cpp."
+context = "Command feedback for users and agents in History commands."
 
 [history.window.show_all_total_items]
 text = "Show all %{total} items"
@@ -3519,7 +3459,7 @@ text = "Start an album with this item"
 context = "Text shown to users in album sharing from History."
 
 [history.window.that_album_not_on_page]
-text = "That album is not on the History page shown; search or page to it first."
+text = "That album isn't on this History page. Search for it or change pages first."
 context = "Command feedback for users and agents in History commands."
 
 [history.window.that_item_isnt_an_album]
@@ -3527,7 +3467,7 @@ text = "That item isn't an album."
 context = "Command feedback for users and agents in History commands."
 
 [history.window.that_upload_not_on_page]
-text = "That upload is not on the History page shown; search or page to it first."
+text = "That upload isn't on this History page. Search for it or change pages first."
 context = "Command feedback for users and agents in diagnostics from History."
 
 [history.window.the_pressed_row_must_be]
@@ -3666,10 +3606,10 @@ text = "%{name}: %{reason}"
 params = {name = "string", reason = "string"}
 context = "Why an item didn't go in the album: its name and the reason, a sentence."
 
-[history.window.left_out_code]
-text = "%{name}: %{reason}."
-params = {name = "string", reason = "code"}
-context = "Why an item didn't go in the album when the resident names the reason: its name and the resident's reason code (page.addToDraft leftOut), shown as sent."
+[history.window.left_out_reason]
+text = "%{item}."
+params = {item = "string"}
+context = "One sentence after Nothing to add in History. item is the album window's formatted file name and reason, without a final period."
 
 [history.window.more_left_out]
 text = "%{count} more can't go in an album."

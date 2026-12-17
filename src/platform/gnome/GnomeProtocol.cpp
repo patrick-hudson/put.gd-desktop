@@ -69,13 +69,13 @@ PayloadResult decodeTransfer(const QJsonObject& metadata,const QByteArray& bytes
  if(mime=="text/uri-list"){
   // URI-list bytes contain only references; the shared artifact service validates
   // every referenced local file before publishing the acquired batch.
-  if(bytes.size()>limits.clipboardTextBytes)return fail("input_excessive",putgd::strings::platform::gnome_protocol::clipboard_file_list_exceeds_the());
+  if(bytes.size()>limits.clipboardTextBytes)return fail("input_excessive",putgd::strings::platform::failure::clipboard_file_count());
   QMimeData data;QList<QUrl> urls;for(auto line:bytes.split('\n')){line=line.trimmed();if(!line.isEmpty()&&!line.startsWith('#'))urls.append(QUrl::fromEncoded(line,QUrl::StrictMode));}
   data.setUrls(urls);return ClipboardPayload::fromMime(data,limits);
  }
  if(mime=="text/plain"||mime=="text/plain;charset=utf-8"||mime=="UTF8_STRING"){
   if(bytes.isEmpty())return fail("source_unsupported",putgd::strings::platform::gnome_protocol::gnome_clipboard_is_empty());
-  if(bytes.size()>limits.clipboardTextBytes)return fail("input_excessive",putgd::strings::platform::gnome_protocol::clipboard_text_exceeds_the_size());
+  if(bytes.size()>limits.clipboardTextBytes)return fail("input_excessive",putgd::strings::platform::failure::clipboard_text_limit());
   PayloadResult result;result.payload.kind="text";result.payload.mime="text/plain";result.payload.bytes=bytes;return result;
  }
  return fail("source_unsupported",putgd::strings::platform::gnome_protocol::gnome_clipboard_mime_type_is());

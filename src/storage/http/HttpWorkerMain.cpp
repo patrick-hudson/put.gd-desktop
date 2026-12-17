@@ -335,7 +335,7 @@ public:
                 out.detail = shortfall;
             } else if (failure != QNetworkReply::NoError && !ofStatus) {
                 out.cut = true;
-                out.detail = failure == QNetworkReply::ContentReSendError ? putgd::strings::storage::transport::the_connection_closed_before_the_2() : transportReason(failure);
+                out.detail = failure == QNetworkReply::ContentReSendError ? putgd::strings::storage::transport::incomplete_reply() : transportReason(failure);
             }
         }
         reply->deleteLater();
@@ -568,7 +568,7 @@ private:
         const auto rendered = renderRequest(s["requestUrl"].toString(), address, &problem);
         QUrl url(rendered, QUrl::TolerantMode);
         if (!problem.isEmpty() || !url.isValid() || url.host().isEmpty() || !transportAllowed(url, allowInsecure())) {
-            error = {"http_settings_invalid", problem.isEmpty() ? putgd::strings::storage::http_worker_main::cant_use_request_url_2() : putgd::strings::storage::http_worker_main::request_url_problem(problem), {}};
+            error = {"http_settings_invalid", problem.isEmpty() ? putgd::strings::storage::http_worker_main::request_url_unusable() : putgd::strings::storage::http_worker_main::request_url_problem(problem), {}};
             return false;
         }
         QByteArray query;
@@ -579,7 +579,7 @@ private:
             query.append(QUrl::toPercentEncoding(value.toObject()["name"].toString()) + '=' + QUrl::toPercentEncoding(text));
         }
         if (!query.isEmpty()) url = QUrl::fromEncoded(url.toEncoded(QUrl::RemoveQuery | QUrl::RemoveFragment) + '?' + query, QUrl::StrictMode);
-        if (!url.isValid()) { error = {"http_settings_invalid", putgd::strings::storage::http_worker_main::cant_use_request_url_2(), {}}; return false; }
+        if (!url.isValid()) { error = {"http_settings_invalid", putgd::strings::storage::http_worker_main::request_url_unusable(), {}}; return false; }
         out.url = url;
         bool contentType = false;
         for (const auto& value : s["headers"].toArray()) {
@@ -762,7 +762,7 @@ private:
                 return {{"status", "failed"}};
             }
             uncertain = true;
-            error = {"http_outcome_unknown", resend(putgd::strings::storage::http_worker_main::no_reply(r.detail)), details};
+            error = {"http_outcome_unknown", resend(putgd::strings::storage::common::upload_no_reply(r.detail)), details};
             return {{"status", "unknown"}};
         }
         if (r.status < 200 || r.status >= 300) {
@@ -819,7 +819,7 @@ private:
             // arrived whole and cannot be read, which is said as what it is.
             const auto coding = compressed(r.headers);
             if (!coding.isEmpty() && why.isEmpty())
-                error = {"http_response_unreadable", putgd::strings::storage::http_worker_main::the_server_accepted_the_upload(r.status, shown(coding, 32)),
+                error = {"http_response_unreadable", putgd::strings::storage::http_worker_main::compressed_reply(r.status, shown(coding, 32)),
                          {{"requestStage", "response"}, {"httpStatus", r.status}, {"replyBytes", double(r.body.size())}, {"contentEncoding", shown(coding, 32)}}};
             else
                 error = {"http_response_unreadable", why.isEmpty()
@@ -1027,7 +1027,7 @@ private:
             if (gone(after) && alreadyGone) return finish(phase == "delete_intent" ? "removed" : "missing");
             if (before.status == 200 && after.status == 200 && whole(before) && whole(after) && !before.body.isEmpty() && after.body == before.body) {
                 // The whole file, byte for byte, is still there: the deletion did not work.
-                error = {"http_delete_unconfirmed", putgd::strings::storage::http_worker_main::the_server_answered_the_deletion_2(r.status), details};
+                error = {"http_delete_unconfirmed", putgd::strings::storage::http_worker_main::deletion_reply_error(r.status), details};
                 return {{"status", "failed"}, {"progress", progress}};
             }
             uncertain = true;
@@ -1114,7 +1114,7 @@ private:
         else if (fetched.cut && fetched.status >= 200 && fetched.status < 300)
             error = {"public_url_unreachable", putgd::strings::storage::http_worker_main::the_upload_worked_but_the(fetched.status, fetched.detail), {{"httpStatus", fetched.status}}};
         else if (!out["publicReachable"].toBool())
-            error = {"public_url_unreachable", fetched.status ? putgd::strings::storage::http_worker_main::the_upload_worked_but_the_2(fetched.status)
+            error = {"public_url_unreachable", fetched.status ? putgd::strings::storage::http_worker_main::test_link_failed(fetched.status)
                                                               : putgd::strings::storage::http_worker_main::link_failed(refused.isEmpty() ? fetched.detail : refused),
                      {{"httpStatus", fetched.status}}};
         return out;

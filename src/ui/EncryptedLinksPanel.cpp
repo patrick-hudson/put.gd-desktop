@@ -58,7 +58,7 @@ void EncryptedLinksPanel::build(QFormLayout* form,const Setting& setting) {
  store_=new QPushButton(putgd::strings::settings::encrypted_links_panel::save_passphrase(),holder);store_->setObjectName("encryptedLinksStorePassphrase");
  unlock_=new QPushButton(putgd::strings::settings::encrypted_links_panel::unlock_passphrase(),holder);unlock_->setObjectName("encryptedLinksUnlockPassphrase");
  line->addWidget(passphrase_,1);line->addWidget(store_);line->addWidget(unlock_);
- passphraseRow_=setting(form,putgd::strings::settings::encrypted_links_panel::passphrase_2(),holder,passHint);
+ passphraseRow_=setting(form,putgd::strings::settings::encrypted_links_panel::passphrase_label(),holder,passHint);
  stored_=new QLabel(parent);stored_->setObjectName("encryptedLinksPassphraseState");Ui::role(stored_,"muted");passphraseRow_->layout()->addWidget(stored_);
  connect(mode_,&QComboBox::activated,this,[this]{refresh();emit edited();});
  connect(store_,&QPushButton::clicked,this,[this]{const auto text=passphrase_->text();if(text.isEmpty())return;emit storePassphrase(text);});
@@ -166,7 +166,7 @@ bool EncryptedLinksPanel::drive(const QJsonObject& command,QString* refusal) {
  if(action=="test"){
   if(!testOffered()){*refusal=available()?putgd::strings::settings::encrypted_links_panel::test_upload_link_already_passed():state_->text();return false;}
   if(testing_){*refusal=putgd::strings::settings::encrypted_links_panel::test_upload_link_is_already();return false;}
-  if(!testStartable_){*refusal=putgd::strings::settings::encrypted_links_panel::wait_destination_setup_to_finish();return false;}
+  if(!testStartable_){*refusal=putgd::strings::settings::destination::setup_pending();return false;}
   test_->click();return true;
  }
  *refusal=putgd::strings::settings::encrypted_links_panel::action_is_inspect_mode_unlock();return false;

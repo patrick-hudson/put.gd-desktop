@@ -739,7 +739,7 @@ void ScrollSession::startAuto() {
 
 void ScrollSession::handBack(HandBack why) {
     if (!auto_) return;
-    if (phase_ == Phase::ToTop) endToTop(false, why == HandBack::Pointer ? putgd::strings::record::scroll_session::the_way_to_the_top().toStdString() : putgd::strings::record::scroll_session::the_way_to_the_top_2().toStdString());
+    if (phase_ == Phase::ToTop) endToTop(false, why == HandBack::Pointer ? putgd::strings::record::scroll_session::the_way_to_the_top().toStdString() : putgd::strings::record::scroll_session::top_interrupted().toStdString());
     auto_ = false;
     phase_ = Phase::Off;
     pausedBy_ = why;
@@ -1293,7 +1293,7 @@ void ScrollSession::toTopTick() {
         }
         // Twice still: the screen itself must agree, not only the stream.
         auto fresh = source_.freshFrame(2000);
-        if (!fresh) { endToTop(false, putgd::strings::record::scroll_session::the_frame_source_gave_no_2().toStdString()); return; }
+        if (!fresh) { endToTop(false, putgd::strings::record::scroll_session::top_frame_stale().toStdString()); return; }
         feed(*fresh);
         if (phase_ != Phase::ToTop) return;
         const bool freshMoved = differingRows(digest_, checkDigest_, &toTopAnim_) > samePictureRows ||

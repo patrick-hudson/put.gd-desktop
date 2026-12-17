@@ -85,9 +85,9 @@ context = "Command help and feedback for people using putgd-cli encryption and d
 text = "This page is larger than any encrypted-link page."
 context = "Command help and feedback for people using putgd-cli encryption and decryption commands."
 
-[cli.encrypt_commands.passphrase_file_needs_encrypt]
+[cli.options.passphrase_requires_encrypt]
 text = "--passphrase-file needs --encrypt"
-context = "Cli text from src/cli/EncryptCommands.cpp."
+context = "Error shown by putgd-cli for invalid command options."
 
 [cli.encrypt_commands.session_socket_path]
 text = "Session socket path"
@@ -134,7 +134,7 @@ text = "With --encrypt: a file holding the passphrase"
 context = "Command help and feedback for people using putgd-cli encryption and decryption commands."
 
 [cli.main.cannot_read_json_parameters_from]
-text = "Cannot read JSON parameters from standard input"
+text = "Can't read JSON parameters from standard input"
 context = "Command help and feedback for people using putgd-cli commands."
 
 [cli.main.not_combine_params_with_positional]
@@ -190,7 +190,7 @@ text = "Enter credentials in Destinations."
 context = "Command help and feedback for people using putgd-cli commands."
 
 [cli.main.errors_record_is_put_gds]
-text = "errors.record is for put.gd's own windows; read the log with errors.list."
+text = "errors.record is for put.gd's own windows. Read the log with errors.list."
 context = "Command help and feedback for people using putgd-cli commands."
 
 [cli.main.json_client_the_resident_put]
@@ -225,10 +225,6 @@ context = "Command help and feedback for people using putgd-cli commands."
 text = "Parameters must be a JSON object"
 context = "Command help and feedback for people using putgd-cli commands."
 
-[cli.main.passphrase_file_needs_encrypt]
-text = "--passphrase-file needs --encrypt"
-context = "Cli text from src/cli/main.cpp."
-
 [cli.main.profile_copy_link_need_upload]
 text = "--profile and --copy-link need --upload"
 context = "Command help and feedback for people using putgd-cli commands."
@@ -246,7 +242,7 @@ text = "Session socket path"
 context = "Command help and feedback for people using putgd-cli commands."
 
 [cli.main.share_history_ids_in_album]
-text = "share: History IDs in album order, each with an optional :CAPTION (split at the first ':'); inspect: one album's History ID"
+text = "share takes History IDs in album order. Add :CAPTION after each ID if needed (split at the first ':'). inspect takes one album's History ID."
 context = "Command help and feedback for people using putgd-cli commands."
 
 [cli.main.share_history_items_as_one]
@@ -298,12 +294,12 @@ text = "The signature's trusted comment doesn't match"
 context = "Command help and feedback for people using putgd-cli verification of a release signature."
 
 [cli.ocr_model_download.atomic_pack_replacement_isnt_supported]
-text = "Atomic pack replacement isn't supported on this filesystem; delete the existing model before re-downloading."
+text = "Can't replace the model in one step on this filesystem. Delete the existing model before downloading it again."
 context = "Command help and feedback for people using putgd-cli download and installation of the PaddleOCR model."
 
-[cli.ocr_model_download.atomic_pack_replacement_isnt_supported_2]
-text = "Atomic pack replacement isn't supported on this platform; delete the existing model before re-downloading."
-context = "Cli text from src/cli/OcrModelDownload.cpp."
+[cli.ocr_model_download.atomic_replace_unsupported]
+text = "Can't replace the model in one step on this platform. Delete the existing model before downloading it again."
+context = "Command help and feedback for people using putgd-cli download and installation of the PaddleOCR model."
 
 [cli.ocr_model_download.couldnt_atomically_replace_the_paddleocr]
 text = "Couldn't atomically replace the PaddleOCR model pack."
@@ -331,9 +327,9 @@ context = "Command help and feedback for people using putgd-cli download and ins
 text = "Couldn't inspect the PaddleOCR model folder."
 context = "Command help and feedback for people using putgd-cli download and installation of the PaddleOCR model."
 
-[cli.ocr_model_download.couldnt_inspect_the_paddleocr_model_2]
+[cli.ocr_model_download.inspect_before_publish]
 text = "Couldn't inspect the PaddleOCR model folder before publication."
-context = "Cli text from src/cli/OcrModelDownload.cpp."
+context = "Command help and feedback for people using putgd-cli download and installation of the PaddleOCR model."
 
 [cli.ocr_model_download.couldnt_open_temporary_staging_folder]
 text = "Couldn't open temporary staging folder for the PaddleOCR model."
@@ -409,9 +405,9 @@ context = "Command help and feedback for people using putgd-cli download and ins
 text = "The PaddleOCR model folder failed safety and ownership checks."
 context = "Command help and feedback for people using putgd-cli download and installation of the PaddleOCR model."
 
-[cli.ocr_model_download.the_paddleocr_model_folder_failed_2]
+[cli.ocr_model_download.unsafe_model_folder]
 text = "The PaddleOCR model folder failed safety checks."
-context = "Cli text from src/cli/OcrModelDownload.cpp."
+context = "Command help and feedback for people using putgd-cli download and installation of the PaddleOCR model."
 
 [cli.session_client.couldnt_reach_put_gd_the]
 text = "Couldn't reach put.gd, or the connection to it closed."
@@ -467,23 +463,23 @@ context = "Command help and feedback for people using communication between putg
 
 [cli.update_check.build_does_not_check_updates]
 text = "This build does not check for updates."
-context = "Cli text from src/cli/UpdateCheck.cpp."
+context = "Command help and feedback for people using putgd-cli update checks and installation."
 
 [cli.update_check.cannot_read_the_update_feed]
-text = "Cannot read the update feed."
-context = "Cli text from src/cli/UpdateCheck.cpp."
+text = "Can't read the update feed."
+context = "Command help and feedback for people using putgd-cli update checks and installation."
 
 [cli.update_check.cannot_start_the_software_updater]
-text = "Cannot start the software updater."
-context = "Cli text from src/cli/UpdateCheck.cpp."
+text = "Can't start the software updater."
+context = "Command help and feedback for people using putgd-cli update checks and installation."
 
 [cli.update_check.installation_does_not_update_from]
 text = "This installation does not update from put.gd's repository."
-context = "Cli text from src/cli/UpdateCheck.cpp."
+context = "Command help and feedback for people using putgd-cli update checks and installation."
 
 [cli.update_check.no_software_updater_is_installed]
 text = "No software updater is installed."
-context = "Cli text from src/cli/UpdateCheck.cpp."
+context = "Command help and feedback for people using putgd-cli update checks and installation."
 
 [cli.update_check.the_update_feed_is_larger]
 text = "The update feed is larger than 256 KB."
@@ -502,24 +498,24 @@ text = "this build has no usable release key"
 context = "Command help and feedback for people using putgd-cli update checks and installation."
 
 [cli.update_install.cannot_prepare_the_download_beside]
-text = "Cannot prepare the download beside the AppImage."
-context = "Cli text from src/cli/UpdateInstall.cpp."
+text = "Can't prepare the download beside the AppImage."
+context = "Command help and feedback for people using putgd-cli update checks and installation."
 
 [cli.update_install.cannot_read_the_releases_sha256sums]
-text = "Cannot read the release's SHA256SUMS."
-context = "Cli text from src/cli/UpdateInstall.cpp."
+text = "Can't read the release's SHA256SUMS."
+context = "Command help and feedback for people using putgd-cli update checks and installation."
 
 [cli.update_install.cannot_save_the_updates_state]
-text = "Cannot save the update's state."
-context = "Cli text from src/cli/UpdateInstall.cpp."
+text = "Can't save the update's state."
+context = "Command help and feedback for people using putgd-cli update checks and installation."
 
 [cli.update_install.cannot_write_the_download]
-text = "Cannot write the download."
-context = "Cli text from src/cli/UpdateInstall.cpp."
+text = "Can't write the download."
+context = "Command help and feedback for people using putgd-cli update checks and installation."
 
 [cli.update_install.cannot_write_the_download_beside]
-text = "Cannot write the download beside the AppImage."
-context = "Cli text from src/cli/UpdateInstall.cpp."
+text = "Can't write the download beside the AppImage."
+context = "Command help and feedback for people using putgd-cli update checks and installation."
 
 [cli.update_install.couldnt_create_a_temporary_folder]
 text = "Couldn't create a temporary folder beside the AppImage."
@@ -531,11 +527,11 @@ context = "Command help and feedback for people using putgd-cli update checks an
 
 [cli.update_install.installing_another_channels_version_is]
 text = "Installing another channel's version is a channel switch, which must be asked for."
-context = "Cli text from src/cli/UpdateInstall.cpp."
+context = "Command help and feedback for people using putgd-cli update checks and installation."
 
 [cli.update_install.is_the_newest_version_on]
 text = "This is the newest version on the channel."
-context = "Cli text from src/cli/UpdateInstall.cpp."
+context = "Command help and feedback for people using putgd-cli update checks and installation."
 
 [cli.update_install.method_is_zsync_download]
 text = "method is auto, zsync or download"
@@ -547,7 +543,7 @@ context = "Command help and feedback for people using putgd-cli update checks an
 
 [cli.update_install.only_appimage_builds_install_updates]
 text = "Only AppImage builds install updates themselves."
-context = "Cli text from src/cli/UpdateInstall.cpp."
+context = "Command help and feedback for people using putgd-cli update checks and installation."
 
 [cli.update_install.release_doesnt_include_an_appimage]
 text = "This release doesn't include an AppImage to install."
@@ -567,7 +563,7 @@ context = "Command help and feedback for people using putgd-cli update checks an
 
 [cli.update_install.the_releases_sha256sums_doesnt_list]
 text = "The release's SHA256SUMS doesn't list the AppImage."
-context = "Cli text from src/cli/UpdateInstall.cpp."
+context = "Command help and feedback for people using putgd-cli update checks and installation."
 
 [cli.update_install.the_releases_sha256sums_has_no]
 text = "The release's SHA256SUMS has no signature. Your current AppImage wasn't changed."
@@ -631,14 +627,9 @@ params = {status = "int"}
 context = "Why a download of the new AppImage failed: the server's HTTP status code, inside cli.update_install.download_failed."
 
 [cli.update_install.download_failed]
-text = "Cannot download the new version: %{reason}"
+text = "Can't download the new version: %{reason}"
 params = {reason = "string"}
 context = "putgd-cli update install failure: reason is a clause (cli.update_install.larger_than_release, http_status, mirror's mismatch) or the network's own error text."
-
-[cli.update_install.unknown_option]
-text = "Unknown option %{option}"
-params = {option = "code"}
-context = "putgd-cli update install: an option it doesn't take, as typed."
 
 [cli.ocr_model_download.download_failed]
 text = "Couldn't download %{file}: %{error}."
@@ -655,10 +646,10 @@ text = "Couldn't download %{file}: network error."
 params = {file = "path"}
 context = "Model download failure with no status or error text: file is the model file's name."
 
-[cli.ocr_model_download.unknown_option]
+[cli.options.unknown_option]
 text = "Unknown option %{option}"
 params = {option = "code"}
-context = "putgd-cli's model download command: an option it doesn't take, as typed."
+context = "Error shown by putgd-cli. option is the unsupported option exactly as typed."
 
 [cli.main.page_usage]
 text = "Usage: putgd-cli page share ID[:CAPTION]... [--title T] [--profile ID] [--encrypt [--passphrase-file FILE]], or putgd-cli page inspect ID"

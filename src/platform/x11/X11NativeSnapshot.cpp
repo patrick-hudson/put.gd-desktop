@@ -15,8 +15,8 @@
 #include "putgd/strings/platform.h"
 namespace putgd {
 namespace {
-Error targetError(){return {"capture_target",putgd::strings::platform::x11_native_snapshot::the_active_window_is_unavailable(),{}};}
-Error changedError(){return {"display_changed",putgd::strings::platform::x11_native_snapshot::display_layout_scale_changed_during(),{}};}
+Error targetError(){return {"capture_target",putgd::strings::platform::failure::window_unavailable(),{}};}
+Error changedError(){return {"display_changed",putgd::strings::platform::failure::layout_or_scale_changed(),{}};}
 QJsonArray rectangle(const QRect& r){return {r.x(),r.y(),r.width(),r.height()};}
 QRect rectangle(const QJsonArray& a){return {a[0].toInt(),a[1].toInt(),a[2].toInt(),a[3].toInt()};}
 bool finiteRectangle(const QJsonArray& a){if(a.size()!=4)return false;for(const auto& v:a)if(!v.isDouble()||!std::isfinite(v.toDouble())||std::abs(v.toDouble())>1e7)return false;return a[2].toDouble()>0&&a[3].toDouble()>0;}
@@ -45,7 +45,7 @@ QString X11NativeSnapshot::scaleFingerprint(Error& error){
 }
 QJsonObject X11NativeSnapshot::layout(Error& error){
  if(!available()){error={"capture_unavailable",putgd::strings::platform::x11_native_snapshot::a_native_x11_session_is(),{}};return {};}
- const auto* extension=xcb_get_extension_data(connection_,&xcb_randr_id);if(!extension||!extension->present){error={"capture_unavailable",putgd::strings::platform::x11_native_snapshot::randr_monitor_discovery_is_unavailable(),{}};return {};}
+ const auto* extension=xcb_get_extension_data(connection_,&xcb_randr_id);if(!extension||!extension->present){error={"capture_unavailable",putgd::strings::platform::failure::randr_missing(),{}};return {};}
  auto resources=x11::reply(xcb_randr_get_screen_resources_current_reply(connection_,xcb_randr_get_screen_resources_current(connection_,root_),nullptr));if(!resources){error=changedError();return {};}
  QList<QJsonObject> outputs;const auto* ids=xcb_randr_get_screen_resources_current_outputs(resources.get());
  for(int i=0;i<xcb_randr_get_screen_resources_current_outputs_length(resources.get());++i){
@@ -95,7 +95,7 @@ QJsonObject X11NativeSnapshot::freeze(const QString& action,const QSet<qint64>& 
   auto active=x11::reply(xcb_get_property_reply(connection_,xcb_get_property(connection_,0,root_,atom("_NET_ACTIVE_WINDOW"),XCB_ATOM_WINDOW,0,1),nullptr));if(!active||active->format!=32||xcb_get_property_value_length(active.get())!=4){error=targetError();return {};}
   std::memcpy(&window,xcb_get_property_value(active.get()),4);if(!window||window==root_){error=targetError();return {};}
   auto owner=x11::reply(xcb_get_property_reply(connection_,xcb_get_property(connection_,0,window,atom("_NET_WM_PID"),XCB_ATOM_CARDINAL,0,1),nullptr));uint32_t pid=0;if(owner&&owner->format==32&&xcb_get_property_value_length(owner.get())==4)std::memcpy(&pid,xcb_get_property_value(owner.get()),4);
-  if(pid&&(excluded.contains(pid)||x11::startedByResident(pid))){error={"capture_target",putgd::strings::platform::x11_native_snapshot::put_gd_cant_capture_its(),{}};return {};}
+  if(pid&&(excluded.contains(pid)||x11::startedByResident(pid))){error={"capture_target",putgd::strings::platform::failure::own_window(),{}};return {};}
   geometry=windowRect(window,error);if(error)return {};
  }
  if(layout(error)!=before){if(!error)error=changedError();return {};}

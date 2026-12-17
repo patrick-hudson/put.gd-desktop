@@ -18,7 +18,7 @@ QImage composeFrames(const QList<CaptureFrame>& frames,const QRectF& selection,q
   const qreal sx=f.pixels.width()/f.logicalRect.width(),sy=f.pixels.height()/f.logicalRect.height();
   const int left=int(std::floor((part.left()-f.logicalRect.left())*sx)),top=int(std::floor((part.top()-f.logicalRect.top())*sy));
   const int right=int(std::ceil((part.right()-f.logicalRect.left())*sx)),bottom=int(std::ceil((part.bottom()-f.logicalRect.top())*sy));
-  if(qint64(right-left)*(bottom-top)>maxPixels){error={"image_limit",putgd::strings::platform::geometry::capture_exceeds_image_pixel_limit(),{}};return {};}
+  if(qint64(right-left)*(bottom-top)>maxPixels){error={"image_limit",putgd::strings::platform::failure::pixel_limit(),{}};return {};}
   // An entirely single-monitor selection preserves its original pixel grid.
   // Selections extending into layout gaps still need the transparent canvas.
   if(f.logicalRect.contains(selection))return f.pixels.copy(QRect(left,top,right-left,bottom-top));
@@ -28,7 +28,7 @@ QImage composeFrames(const QList<CaptureFrame>& frames,const QRectF& selection,q
  // from the same origin so adjacent monitor edges cannot acquire rounding cracks.
  const qreal originX=std::floor(selection.left()*density),originY=std::floor(selection.top()*density);
  const auto width=std::ceil(selection.right()*density)-originX,height=std::ceil(selection.bottom()*density)-originY;
- if(!std::isfinite(width)||!std::isfinite(height)||width>std::numeric_limits<int>::max()||height>std::numeric_limits<int>::max()||width*height>maxPixels) {error={"image_limit",putgd::strings::platform::geometry::capture_exceeds_image_pixel_limit(),{}};return {};}
+ if(!std::isfinite(width)||!std::isfinite(height)||width>std::numeric_limits<int>::max()||height>std::numeric_limits<int>::max()||width*height>maxPixels) {error={"image_limit",putgd::strings::platform::failure::pixel_limit(),{}};return {};}
  QImage result(int(width),int(height),QImage::Format_ARGB32);if(result.isNull()){error={"image_limit",putgd::strings::platform::geometry::cannot_allocate_capture_image(),{}};return {};}
  result.fill(Qt::transparent);QPainter painter(&result);painter.setRenderHint(QPainter::SmoothPixmapTransform,false);
  for(const auto* f:participating) {

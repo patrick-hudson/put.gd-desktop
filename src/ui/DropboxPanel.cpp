@@ -51,7 +51,7 @@ void DropboxPanel::build(const RowBuilder& row, const RowBuilder& credentialRow)
     accountColumn->setContentsMargins(0, 0, 0, 0);
     accountColumn->setSpacing(space(Space::s));
 
-    accountStatus_ = new QLabel(putgd::strings::settings::dropbox_panel::out(), accountBox);
+    accountStatus_ = new QLabel(putgd::strings::settings::dropbox_panel::signed_out(), accountBox);
     accountStatus_->setObjectName(QStringLiteral("dropboxAccountStatus"));
     accountStatus_->setWordWrap(true);
     accountStatus_->setTextFormat(Qt::PlainText);
@@ -353,7 +353,7 @@ void DropboxPanel::setStored(bool clientStored, bool sessionStored, bool known) 
     storedKnown_ = known;
     if (appKeyInput_) {
         appKeyInput_->setPlaceholderText(clientStored
-            ? putgd::strings::settings::dropbox_panel::enter_a_dropbox_app_key_2()
+            ? putgd::strings::settings::dropbox_panel::replace_app_key()
             : putgd::strings::settings::dropbox_panel::enter_a_dropbox_app_key());
     }
     sync();
@@ -515,10 +515,10 @@ void DropboxPanel::sync() {
         statusText = putgd::strings::settings::dropbox_panel::couldnt_open_the_browser_dropbox();
         break;
     case SignIn::Idle:
-        if (!signedIn) statusText = putgd::strings::settings::dropbox_panel::out();
+        if (!signedIn) statusText = putgd::strings::settings::dropbox_panel::signed_out();
         else if (!accountName_.isEmpty()) statusText = putgd::strings::settings::dropbox_panel::signed_in_as(accountName_);
         else if (!accountId_.isEmpty()) statusText = putgd::strings::settings::dropbox_panel::signed_in_as(accountId_);
-        else statusText = putgd::strings::settings::dropbox_panel::in();
+        else statusText = putgd::strings::settings::dropbox_panel::signed_in();
         break;
     }
     accountStatus_->setText(statusText);

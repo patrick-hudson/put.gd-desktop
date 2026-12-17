@@ -60,18 +60,18 @@ void ScrollCaptureService::releaseHeld(){
  held_=false;std::exchange(heldRun_,{})();
 }
 // Pressed again, an action's own key is Done; the other scroll action never finishes a capture that goes elsewhere (#2183).
-void ScrollCaptureService::invoke(bool edit,JsonReply reply){if(active()){if(edit!=edit_){reply({"scroll_active",putgd::strings::resident::scroll_capture_service::a_scrolling_capture_is_already(),{{"operationId",id_}}},{});return;}command("stop",{{"id",id_}},reply);return;}prepare({},edit,true,reply);}
+void ScrollCaptureService::invoke(bool edit,JsonReply reply){if(active()){if(edit!=edit_){reply({"scroll_active",putgd::strings::resident::failure::scroll_active(),{{"operationId",id_}}},{});return;}command("stop",{{"id",id_}},reply);return;}prepare({},edit,true,reply);}
 void ScrollCaptureService::prepare(QJsonObject p,bool edit,bool autoStart,JsonReply reply){
  QPointer<ScrollCaptureService> g(this);
  backend_->refreshCapabilities([g,p,edit,autoStart,reply]{if(g)QMetaObject::invokeMethod(g,[g,p,edit,autoStart,reply]{if(g)g->prepareProbed(p,edit,autoStart,reply);},Qt::QueuedConnection);});
 }
 void ScrollCaptureService::prepareProbed(QJsonObject p,bool edit,bool autoStart,JsonReply reply){
  if(!fields(p,{"rect","maxHeight","driver"})||(p.contains("driver")&&p["driver"]!="user"&&p["driver"]!="putgd")||(p.contains("rect")&&!rect(p["rect"]))||(p.contains("maxHeight")&&(!p["maxHeight"].isDouble()||p["maxHeight"].toDouble()!=p["maxHeight"].toInt()||p["maxHeight"].toInt()<2000||p["maxHeight"].toInt()>60000))){reply(invalid(),{});return;}
- if(active()){reply({"scroll_active",putgd::strings::resident::scroll_capture_service::a_scrolling_capture_is_already(),{{"operationId",id_}}},{});return;}
+ if(active()){reply({"scroll_active",putgd::strings::resident::failure::scroll_active(),{{"operationId",id_}}},{});return;}
  const auto snapshot=host_.settings();const auto route=snapshot.actions.value(edit?"edit":"scroll");
- if(!(route.destination=="upload"&&!route.profileId.isEmpty())&&!snapshot.archive.keepUploads){reply({"output_required",putgd::strings::resident::scroll_capture_service::no_output_is_enabled_choose(),{}},{});return;}
+ if(!(route.destination=="upload"&&!route.profileId.isEmpty())&&!snapshot.archive.keepUploads){reply({"output_required",putgd::strings::resident::failure::output_disabled(),{}},{});return;}
  const auto backend=backend_->capabilities();
- if(!backend["available"].toBool()){reply({"scroll_unavailable",putgd::strings::resident::scroll_capture_service::scrolling_capture_is_unavailable(),{{"reason",backend["reason"]}}},{});return;}
+ if(!backend["available"].toBool()){reply({"scroll_unavailable",putgd::strings::resident::failure::scroll_unavailable(),{{"reason",backend["reason"]}}},{});return;}
  // No selector in this build: no capture, for a caller that names the rectangle either (see probeScroll).
  if(!shell_&&backend["selection"]=="none"){reply({"scroll_unavailable",putgd::strings::resident::scroll_capture_service::desktop_doesnt_have_a_region(),{{"reason","region_unavailable"}}},{});return;}
  if(shell_&&!shell_->selectsRegions()){reply(shell_->regionError(),{});return;}
@@ -190,7 +190,7 @@ void ScrollCaptureService::complete(QJsonObject r){
  if(reason=="height_cap"){note=putgd::strings::resident::scroll_capture_service::stopped_at_cap_px_the(QLocale(QLocale::English).toString(cap));warn=reason;}
  else if(reason=="top_not_reached"){note=putgd::strings::resident::scroll_capture_service::could_not_reach_the_top();warn=reason;}
  else if(reason=="lost_track"){note=putgd::strings::resident::scroll_capture_service::lost_track_of_the_page();warn=reason;}
- else if(r["noteCode"]=="idle")note=putgd::strings::resident::scroll_capture_service::finished_by_itself_after_10();
+ else if(r["noteCode"]=="idle")note=putgd::strings::resident::scroll_capture_service::idle_timeout();
  // Auto-scroll stopped at a blank stretch it cannot tell from the end: said, as the page may go on.
  // The helper names its note with noteCode (protocol); its note's words are never read. The person reads the note set below.
  else if(reason=="done"&&!r["reachedEnd"].toBool()&&r["noteCode"]=="blank_end"){note=putgd::strings::resident::scroll_capture_service::scroll_stopped_where_the_page();warn=reason;}
@@ -211,5 +211,5 @@ void ScrollCaptureService::terminate(Error e,bool cancelled){if(!active())return
  if(auto waiting=std::exchange(startWaiting_,{}))waiting(e?e:Error{"cancelled",putgd::strings::resident::scroll_capture_service::scrolling_capture_ended(),{}},{});
  emit ended();}
 void ScrollCaptureService::rememberResult(){results_[id_]=view_;resultOrder_.append(id_);while(resultOrder_.size()>32)results_.remove(resultOrder_.takeFirst());}
-void ScrollCaptureService::shutdown(){if(active())terminate({"cancelled",putgd::strings::resident::scroll_capture_service::put_gd_is_shutting_down(),{}},true);}
+void ScrollCaptureService::shutdown(){if(active())terminate({"cancelled",putgd::strings::resident::failure::shutting_down(),{}},true);}
 }

@@ -104,7 +104,7 @@ qint64 snapToFrame(qint64 us, int fps, qint64 durationUs) {
     return std::clamp<qint64>(std::llround(double(frameOf(us, fps)) * 1e6 / fps), 0, std::max<qint64>(0, durationUs));
 }
 
-QString blurSentence() { return putgd::strings::record::review_panel::blurred_text_can_sometimes_be(); }
+QString blurSentence() { return putgd::strings::record::review::blur_warning(); }
 QString redactSentence() { return putgd::strings::record::review_panel::covered_pixels_are_removed_from(); }
 
 QString focusKey(const QWidget* widget) {
@@ -920,7 +920,7 @@ void ReviewPanel::buildTop(QVBoxLayout* v) {
         auto* cut = makeButton(top_, putgd::strings::record::review_panel::cut(), QStringLiteral("cut"), nullptr, putgd::strings::record::review_panel::cut(), QStringLiteral("reviewPanelCut"));
         auto* redact = makeButton(top_, putgd::strings::record::review_panel::redact(), QStringLiteral("redact"), nullptr, putgd::strings::record::review_panel::redact(), QStringLiteral("reviewPanelRedact"));
         auto* blur = makeButton(top_, putgd::strings::record::review_panel::blur(), QStringLiteral("blur"), nullptr, putgd::strings::record::review_panel::blur(), QStringLiteral("reviewPanelBlur"));
-        cut->setToolTip(!state_.placingKind.isEmpty() ? putgd::strings::record::review_panel::place_or_cancel_the_cover_first() : putgd::strings::record::review_panel::cut_selected_time_c());
+        cut->setToolTip(!state_.placingKind.isEmpty() ? putgd::strings::record::review::finish_cover() : putgd::strings::record::review_panel::cut_selected_time_c());
         // While a cover is being placed, Cut waits (W21).
         cut->setEnabled(state_.placingKind.isEmpty());
         redact->setToolTip(putgd::strings::record::review_panel::redact_an_area_removing_those_pixels());
@@ -1223,7 +1223,7 @@ void ReviewPanel::buildWorkbenchInspector(QHBoxLayout* h) {
         auto* blur = makeButton(top_, putgd::strings::record::review_panel::blur(), QStringLiteral("blur"), nullptr, putgd::strings::record::review_panel::blur(), QStringLiteral("reviewPanelBlur"));
         auto* clear = makeButton(top_, putgd::strings::record::review_panel::clear(), {}, "quiet", putgd::strings::record::review_panel::clear(), QStringLiteral("reviewPanelClear"));
         cut->setEnabled(state_.placingKind.isEmpty());
-        cut->setToolTip(!state_.placingKind.isEmpty() ? putgd::strings::record::review_panel::place_or_cancel_the_cover_first() : putgd::strings::record::review_panel::cut_selected_time_c());
+        cut->setToolTip(!state_.placingKind.isEmpty() ? putgd::strings::record::review::finish_cover() : putgd::strings::record::review_panel::cut_selected_time_c());
         redact->setToolTip(putgd::strings::record::review_panel::redact_an_area_removing_those_pixels());
         blur->setToolTip(putgd::strings::record::review_panel::blur_an_area_for_the_selected_time());
         redact->setCheckable(true);

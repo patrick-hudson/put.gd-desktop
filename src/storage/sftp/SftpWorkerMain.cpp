@@ -560,7 +560,7 @@ private:
         const auto artifact = Artifact::fromJson(request_["artifact"].toObject());
         const auto candidate = request_["candidate"].toString();
         if (request_["condition"].toString() != QLatin1String("absent")) {
-            error = {"unsupported_capability", putgd::strings::storage::sftp::sftp_uploads_cant_replace_an(), {}};
+            error = {"unsupported_capability", putgd::strings::storage::common::replace_unsupported(putgd::strings::storage::brand::sftp()), {}};
             return {};
         }
         QFile source(artifact.path);
@@ -952,7 +952,7 @@ private:
         wire::Attributes written;
         if (auto e = client().fstat(handle, written, status)) return fail(e);
         if (status.code != wire::Ok || !complete(written))
-            return fail({"sftp_failed", putgd::strings::storage::sftp_worker_main::the_server_didnt_report_the_2(), {}});
+            return fail({"sftp_failed", putgd::strings::storage::sftp_worker_main::missing_upload_metadata(), {}});
         if (auto e = client().close(handle, status)) { handle.clear(); return fail(e); }
         handle.clear();
         if (status.code != wire::Ok) return fail(refusal(status, path, Action::Save));

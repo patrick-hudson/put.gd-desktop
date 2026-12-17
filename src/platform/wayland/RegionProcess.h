@@ -56,7 +56,7 @@ public:
  qint64 prestartedProcessId() const { return prestarted_?prestarted_->processId():0; }
  // The press that started one opened no selector after all.
  void dropPrestart() { dropPrestarted(); }
- void cancel(Error={"cancelled",putgd::strings::platform::region_process::region_selection_cancelled(),{}});
+ void cancel(Error={"cancelled",putgd::strings::platform::failure::selection_cancelled(),{}});
  // Permanently stop this request owner without calling into its dying caller.
  void shutdown();
  bool busy() const { return process_!=nullptr; }

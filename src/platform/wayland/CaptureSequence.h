@@ -22,12 +22,12 @@ struct CaptureSequence {
  template<class Adapter>
  static std::function<void(QRectF,Error)> afterSelection(QPointer<Adapter> guard,QList<CaptureFrame> frozen,quint64 revision,ResourceLimits limits,quint64 generation,int delay,bool remember,std::function<void(PayloadResult)> cb){
   return [guard,frozen,revision,limits,generation,delay,remember,cb=std::move(cb)](QRectF selection,Error error)mutable{
-   if(!guard||guard->generation_!=generation){cb({{},{"cancelled",putgd::strings::platform::capture_sequence::desktop_capture_cancelled(),{}}});return;}
+   if(!guard||guard->generation_!=generation){cb({{},{"cancelled",putgd::strings::platform::failure::desktop_cancelled(),{}}});return;}
    if(error){cb({{},std::move(error)});return;}
    guard->lockGate(delay,[guard,frozen,revision,limits,generation,selection,remember,cb=std::move(cb)](Error locked)mutable{
-    if(!guard||guard->generation_!=generation){cb({{},{"cancelled",putgd::strings::platform::capture_sequence::desktop_capture_cancelled(),{}}});return;}
+    if(!guard||guard->generation_!=generation){cb({{},{"cancelled",putgd::strings::platform::failure::desktop_cancelled(),{}}});return;}
     if(locked){cb({{},std::move(locked)});return;}
-    if(!guard->unchanged(frozen,revision)){cb({{},{"display_changed",putgd::strings::platform::capture_sequence::display_layout_changed_during_region(),{}}});return;}
+    if(!guard->unchanged(frozen,revision)){cb({{},{"display_changed",putgd::strings::platform::failure::selection_layout_changed(),{}}});return;}
     guard->captureScreens(frozen,revision,selection,limits,guard->remembering(selection,frozen,std::move(cb),remember));
    });
   };
@@ -45,7 +45,7 @@ struct CaptureSequence {
   auto batch=std::make_shared<Batch>();batch->frames=std::move(frames);batch->frozenLayout=std::move(frozen);batch->reply=std::move(cb);const auto generation=guard->generation_;std::weak_ptr<Batch> weak=batch;
   batch->next=[guard,batchWeak=weak,revision,limits,generation,read,accept]{auto batch=batchWeak.lock();if(!batch)return;
    auto fail=[batch](Error error){auto cb=std::move(batch->reply);batch->next={};if(cb)cb({},error);};
-   if(!guard||generation!=guard->generation_){fail({"cancelled",putgd::strings::platform::capture_sequence::desktop_capture_cancelled(),{}});return;}
+   if(!guard||generation!=guard->generation_){fail({"cancelled",putgd::strings::platform::failure::desktop_cancelled(),{}});return;}
    if(!guard->unchanged(batch->frozenLayout,revision)){fail({"display_changed",putgd::strings::platform::capture_sequence::display_layout_changed_during_acquisition(),{}});return;}
    if(batch->index==batch->frames.size()){auto frames=std::move(batch->frames);auto reply=std::move(batch->reply);batch->next={};reply(std::move(frames),{});return;}
    const auto index=batch->index;
@@ -53,7 +53,7 @@ struct CaptureSequence {
    ResourceLimits remaining=limits;remaining.imagePixels=limits.imagePixels-batch->pixels;remaining.imageBytes=limits.imageBytes-batch->bytes;
    read(batch->frames[index],remaining,FrameReply([guard,batch,index,revision,remaining,generation,accept](QImage image,QVariantMap metadata,Error error){
     const auto reject=[batch](Error failure){auto cb=std::move(batch->reply);batch->next={};if(cb)cb({},failure);};
-    if(!guard||generation!=guard->generation_){reject({"cancelled",putgd::strings::platform::capture_sequence::desktop_capture_cancelled(),{}});return;}
+    if(!guard||generation!=guard->generation_){reject({"cancelled",putgd::strings::platform::failure::desktop_cancelled(),{}});return;}
     if(error){reject(error);return;}
     if(!guard->unchanged(batch->frozenLayout,revision)){reject({"display_changed",putgd::strings::platform::capture_sequence::display_layout_changed_during_acquisition(),{}});return;}
     const auto pixels=qint64(image.width())*image.height();const auto bytes=image.sizeInBytes();

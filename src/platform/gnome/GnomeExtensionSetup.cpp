@@ -189,7 +189,7 @@ std::optional<QString> installCopy(const QString& bundledDir,const QString& user
  return std::nullopt;
 }
 QString settingsReason(const ProcessResult& result){
- if(!result.started)return putgd::strings::platform::gnome_extension_setup::gsettings_is_not_installed();
+ if(!result.started)return putgd::strings::platform::failure::gsettings_missing();
  const auto error=result.standardError.trimmed();
  return error.isEmpty()?putgd::strings::platform::gnome_extension_setup::gsettings_exited_with_exit_code(result.exitCode):error;
 }

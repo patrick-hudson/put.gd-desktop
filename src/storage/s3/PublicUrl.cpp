@@ -98,6 +98,6 @@ QString s3EndpointProblem(const QString& endpoint, bool quoteTyped) {
     auto typed = start < 0 ? path : endpoint.mid(start);
     // Only the path: a pasted presigned URL's query or a fragment isn't repeated on screen.
     if (const auto end = typed.indexOf(QRegularExpression(QStringLiteral("[?#]"))); end >= 0) typed.truncate(end);
-    return putgd::strings::storage::public_url::endpoint_takes_only_the_service_2(typed);
+    return putgd::strings::storage::public_url::endpoint_path(typed);
 }
 }

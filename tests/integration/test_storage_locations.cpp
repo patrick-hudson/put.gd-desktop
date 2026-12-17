@@ -162,7 +162,7 @@ private slots:
   const auto locations=StorageLocations::prepare(d.filePath("c"),d.filePath("d"));
   QFile::setPermissions(data,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
   QCOMPARE(locations.error.code,QString("storage_unavailable"));
-  QCOMPARE(locations.error.message,QString("Cannot create the journal lock file"));
+  QCOMPARE(locations.error.message,QString("Can't create the journal lock file"));
   QCOMPARE(locations.error.details["lockPath"].toString(),QDir::toNativeSeparators(data+"/resident.lock"));
  }
  void bothRootsExistLeavesBothUnchanged() {
