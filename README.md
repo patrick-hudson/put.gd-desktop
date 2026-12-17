@@ -159,7 +159,7 @@ before you share.
 **Record your screen.** Record a region, window or screen as MP4 or WebM with system
 audio and your microphone, or as a silent GIF or animated WebP, with optional click
 highlights. Stopping opens a private review window where you trim the ends, cut out the
-middle, draw on the video, and redact or blur parts of the clip. Drag a drawing’s bar
+middle, draw on the video, and redact or blur parts of the clip. Drag a drawing's bar
 below the filmstrip to change when it appears.
 [Screen recording →](https://app.put.gd/userguide/record.html)
 
@@ -221,7 +221,7 @@ gives AI agents the same controls.
 [Report a bug](https://github.com/patrick-hudson/put.gd-desktop/issues) ·
 [MIT license](LICENSE)
 
-<sub>Screenshots from put.gd 26.1216.8695 in a Fedora 44 guest running GNOME 50.0 on Wayland.
+<sub>Screenshots from put.gd 26.1216.8709 in a Fedora 44 guest running GNOME 50.0 on Wayland.
 Demo footage from [Sintel](https://commons.wikimedia.org/wiki/File:Sintel_trailer-1080p.ogv)
 © copyright Blender Foundation | durian.blender.org,
 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). NASA photos (public domain).</sub>
