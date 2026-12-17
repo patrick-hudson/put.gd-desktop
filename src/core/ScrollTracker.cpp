@@ -3255,14 +3255,14 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
     }
     // And its edge: a flat block beside a block of its background, of
     // another colour (the banner's border or shadow, half in a cell), one
-    // block deep. Held back as it is (in `weak`), never gap-closed or widened
-    // a second block into the scrolling pane beside a side bar (#2722).
+    // block deep. Not beside a side bar's own edge: the page next to it is
+    // the page.
     for (size_t i = 0; i < flooded.size(); ++i) {
       if (!flooded[i]) continue;
       const int br = int(i) / C, c = int(i) % C;
       const int nb[4] = {br > 0 ? int(i) - C : -1, br + 1 < Rb ? int(i) + C : -1, c > 0 ? int(i) - 1 : -1, c + 1 < C ? int(i) + 1 : -1};
       for (int k : nb)
-        if (k >= 0 && !stillNow_[size_t(k)] && flatAt(size_t(k)) >= 0) weak[size_t(k)] = 1;
+        if (k >= 0 && !stillNow_[size_t(k)] && flatAt(size_t(k)) >= 0) stillNow_[size_t(k)] = 1;
     }
     // And what its flat inside surrounds (a white button on a dark banner,
     // of the page's own colour, which nothing votes on): what lies between
@@ -4591,6 +4591,16 @@ void ScrollTracker::compose(const FrameView& f, const Signature& cur, const Sign
   Pending& pend = pending_.back();
   pend.pos = pos;
   pend.rows.clear();
+  pend.edges.clear();
+  std::vector<const PaneEdge*> sharedEdges;
+  if (!staticOff_ && !viewMoved_) {
+    for (const PaneEdge& e : paneEdges_) {
+      if (e.sharedCell < 0 || e.xFrom >= e.xTo) continue;
+      sharedEdges.push_back(&e);
+      pend.edges.push_back({});
+      pend.edges.back().cell = e.sharedCell;
+    }
+  }
   std::vector<uint8_t> strictRow;
   int pageRow0 = 0, pageRow1 = blockRowCount_ - 1;
   strictRows(strictRow, &pageRow0, &pageRow1);
@@ -4608,6 +4618,27 @@ void ScrollTracker::compose(const FrameView& f, const Signature& cur, const Sign
       const uint64_t e = exclWords_[size_t(brow) * words + size_t(w)];
       store_->hid[at + size_t(w)] |= e;
       store_->vis[at + size_t(w)] |= ~e & full[size_t(w)];
+    }
+    // Capture live pixels of cells shared with confirmed static side panes
+    // directly from this frame while capture-time exclusion, loose-part, and
+    // neighbouring page-block guards are known (shared cells are blocked in
+    // `mask`, so `pend.pixels` never holds them).
+    for (size_t ei = 0; ei < sharedEdges.size(); ++ei) {
+      const PaneEdge& e = *sharedEdges[ei];
+      const int c = e.sharedCell, cp = e.pageCell;
+      const size_t bi = size_t(brow) * size_t(C) + size_t(c);
+      if (excl_[bi] || ghost_[bi]) continue;
+      if ((blocked[size_t(brow) * words + size_t(cp >> 6)] >> (cp & 63)) & 1ull) continue;
+      if (const EdgeStrip* strip = edgeStripFor(c, false);
+          strip && strip->count > 0 && p >= strip->origin && p < strip->origin + strip->count &&
+          strip->lvl[size_t(p - strip->origin)] >= 2)
+        continue;
+      PendingEdge& pe = pend.edges[ei];
+      const size_t eSlot = pe.rows.size();
+      pe.rows.push_back(y);
+      pe.px.resize((eSlot + 1) * size_t(P) * 4, 0);
+      const int x0 = c * P, nPx = std::min(width_ - x0, P);
+      std::memcpy(&pe.px[eSlot * size_t(P) * 4], f.row(y) + size_t(x0) * 4, size_t(nPx) * 4);
     }
     bool open = false;
     const uint16_t* tRow = cur.cellTexRow(y);
@@ -4699,7 +4730,8 @@ void ScrollTracker::compose(const FrameView& f, const Signature& cur, const Sign
     std::memcpy(&pend.bands[slot * size_t(B) * 2], cur.bandRow(y), size_t(B) * 2);
     std::memcpy(&pend.bands[slot * size_t(B) * 2 + size_t(B)], cur.bandTexRow(y), size_t(B) * 2);
   }
-  if (pend.rows.empty()) {
+  std::erase_if(pend.edges, [](const PendingEdge& pe) { return pe.rows.empty(); });
+  if (pend.rows.empty() && pend.edges.empty()) {
     spare_.push_back(std::move(pend));
     pending_.pop_back();
   }
@@ -4831,7 +4863,7 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
   int pageRow0 = 0, pageRow1 = blockRowCount_ - 1;
   std::vector<uint8_t> strictRow;
   strictRows(strictRow, &pageRow0, &pageRow1);
-  for (const Pending& pend : pending_)
+  for (const Pending& pend : pending_) {
     for (size_t slot = 0; slot < pend.rows.size(); ++slot) {
       const int y = pend.rows[slot];
       const long long p = pend.pos + y;
@@ -5002,29 +5034,53 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
         }
       }
       put(C);
-      // Provisional capture of scrolling sub-pixels in a cell shared with a
-      // static side pane (covers single-frame rows on fast flicks; verified
-      // pairs in noteStatic take precedence).
-      for (const PaneEdge& e : paneEdges_) {
-        if (e.sharedCell < 0) continue;
-        const int c = e.sharedCell, cp = e.pageCell;
-        const size_t bi = size_t(brow) * size_t(C) + size_t(c);
-        if (excl_[bi] || ghost_[bi]) continue;
-        if (!(((page[cp >> 6] & ~blk[cp >> 6]) >> (cp & 63)) & 1ull)) continue;
-        if (rowHasDyn && ((dynWords[size_t(c >> 6)] >> (c & 63)) & 1ull)) continue;
-        EdgeStrip* strip = edgeStripFor(c, true);
-        const long long nlo = strip->count ? std::min(strip->origin, p) : p;
-        const long long nhi = strip->count ? std::max(strip->origin + strip->count, p + 1) : p + 1;
-        if (nhi - nlo > opts_.maxOutputRows + 2LL * height_) continue;
-        strip->ensure(p, p + 1, P);
-        const size_t atRow = size_t(p - strip->origin);
-        if (strip->lvl[atRow] >= 1) continue;
+    }
+    // Provisional capture of scrolling sub-pixels in a cell shared with a
+    // static side pane from capture-time `pend.edges` (covers single-frame
+    // rows on consecutive fast flicks; verified pairs in noteStatic take
+    // precedence).
+    if (!staticOff_) {
+      for (const PendingEdge& pe : pend.edges) {
+        const auto it = std::find_if(paneEdges_.begin(), paneEdges_.end(),
+                                     [&](const PaneEdge& e) { return e.sharedCell == pe.cell; });
+        if (it == paneEdges_.end()) continue;
+        const int c = pe.cell, cp = it->pageCell;
+        int band = 0;
+        if (hasDyn_)
+          for (int k = 0; k < B; ++k)
+            if (c >= (k == 0 ? 0 : bandLo_[size_t(k)]) && c < (k == B - 1 ? C : bandLo_[size_t(k) + 1])) {
+              band = k;
+              break;
+            }
         const int x0 = c * P, nPx = std::min(width_ - x0, P);
-        std::memcpy(&strip->px[atRow * size_t(P) * 4], px + size_t(x0) * 4, size_t(nPx) * 4);
-        strip->lvl[atRow] = 1;
+        for (size_t slot = 0; slot < pe.rows.size(); ++slot) {
+          const int y = pe.rows[slot];
+          const long long p = pend.pos + y;
+          if (!store_->has(p) || p < allowLo_ || p >= allowHi_) continue;
+          const int brow = std::min(y / opts_.blockRows, blockRowCount_ - 1);
+          const uint64_t* blk = &blocked[size_t(brow) * words];
+          const bool fresh =
+              finishing && &pend == &pending_.back() && pend.pos == lastPos_ && (p < extentLo0_ || p >= extentHi0_);
+          const uint64_t* page = fresh ? full.data() : &area[size_t(brow) * words];
+          if (!(((page[cp >> 6] & ~blk[cp >> 6]) >> (cp & 63)) & 1ull)) continue;
+          if (hasDyn_ && store_->isDyn(p, band)) continue;
+          EdgeStrip* strip = edgeStripFor(c, true);
+          const long long nlo = strip->count ? std::min(strip->origin, p) : p;
+          const long long nhi = strip->count ? std::max(strip->origin + strip->count, p + 1) : p + 1;
+          if (nhi - nlo > opts_.maxOutputRows + 2LL * height_) continue;
+          strip->ensure(p, p + 1, P);
+          const size_t atRow = size_t(p - strip->origin);
+          if (strip->lvl[atRow] >= 1) continue;
+          std::memcpy(&strip->px[atRow * size_t(P) * 4], &pe.px[slot * size_t(P) * 4], size_t(nPx) * 4);
+          strip->lvl[atRow] = 1;
+        }
       }
     }
-  for (Pending& pend : pending_) spare_.push_back(std::move(pend));
+  }
+  for (Pending& pend : pending_) {
+    pend.edges.clear();
+    spare_.push_back(std::move(pend));
+  }
   pending_.clear();
 }
 
@@ -6642,12 +6698,27 @@ bool ScrollTracker::columnRepeats(int x) const {
 std::vector<ScrollTracker::PaneEdge> ScrollTracker::computePaneEdges() const {
   std::vector<PaneEdge> edges;
   if (staticOff_ || staticPairs_ < opts_.pinAfterSteps || staticRuns_.empty() || int(staticCols_.size()) == cells_) return edges;
-  const int P = opts_.cellPx, W = width_, C = cells_;
+  const int P = opts_.cellPx, W = width_, C = cells_, H = height_, BR = opts_.blockRows, R = blockRowCount_;
   const auto compared = [&](int c) { return c >= cellLo_ && c < cellHi_; };
   const auto colRepeats = [&](int c) {
     for (int x = c * P; x < std::min(W, (c + 1) * P); ++x)
       if (columnRepeats(x)) return true;
     return false;
+  };
+  // Mirror drawStaticColumns' ownEdge check: skip blank page-coloured margins
+  // and gutters so only real side panes with their own ground or border stop
+  // mask widening or allocate EdgeStrips.
+  const auto ownEdge = [&](int x) {
+    if (x < 0 || x >= W || staticPx_.empty()) return false;
+    const int col = x / P;
+    int rows = 0, page = 0;
+    for (int y = 0; y < H; ++y) {
+      const size_t bi = size_t(std::min(y / BR, R - 1)) * C + size_t(col);
+      if (excl_[bi] || exclWas_[bi]) continue;
+      ++rows;
+      page += sameColour(px(&staticPx_[(size_t(y) * W + size_t(x)) * 4]), pageColour_);
+    }
+    return rows > 0 && 2 * page < rows;
   };
   const auto edgePx = [&](int x) { return !pxChanged_[size_t(x)] && !columnRepeats(x); };
   for (const auto& [raw0, raw1] : staticRuns_) {
@@ -6661,9 +6732,10 @@ std::vector<ScrollTracker::PaneEdge> ScrollTracker::computePaneEdges() const {
       const int start = c1 * P, end = std::min(W, start + P);
       int x1 = start;
       while (x1 < end && edgePx(x1)) ++x1;
-      if (x1 == start) {
+      if (x1 == start && ownEdge(x1 - 1)) {
         edges.push_back({-1, start, start, c1, +1});
-      } else if (x1 < end && c1 + 1 < C && (!isStatic_[size_t(c1 + 1)] || colRepeats(c1 + 1))) {
+      } else if (x1 > start && x1 < end && c1 + 1 < C && (!isStatic_[size_t(c1 + 1)] || colRepeats(c1 + 1)) &&
+                 ownEdge(x1 - 1)) {
         edges.push_back({c1, x1, end, c1 + 1, +1});
       }
     }
@@ -6672,9 +6744,10 @@ std::vector<ScrollTracker::PaneEdge> ScrollTracker::computePaneEdges() const {
       const int start = cell * P, end = std::min(W, start + P);
       int x0 = end;
       while (x0 > start && edgePx(x0 - 1)) --x0;
-      if (x0 == end) {
+      if (x0 == end && ownEdge(x0)) {
         edges.push_back({-1, end, end, cell, -1});
-      } else if (x0 > start && cell > 0 && (!isStatic_[size_t(cell - 1)] || colRepeats(cell - 1))) {
+      } else if (x0 < end && x0 > start && cell > 0 && (!isStatic_[size_t(cell - 1)] || colRepeats(cell - 1)) &&
+                 ownEdge(x0)) {
         edges.push_back({cell, start, x0, cell - 1, -1});
       }
     }

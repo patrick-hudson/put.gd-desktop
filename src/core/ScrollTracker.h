@@ -739,6 +739,11 @@ class ScrollTracker {
   // Placed frames' rows with cells seen once, waiting (their pixels, their
   // bands and texture, and which cells): for the next pair, and while the
   // mask is young for it to learn what is pinned; and the rows the cap allows.
+  struct PendingEdge {
+    int cell = -1;
+    std::vector<int> rows;
+    std::vector<uint8_t> px;  // rows.size() * cellPx * 4 bytes, captured when excl_/ghost_ were clear
+  };
   struct Pending {
     long long pos = 0;
     std::vector<int> rows;
@@ -747,6 +752,7 @@ class ScrollTracker {
     std::vector<uint64_t> open;
     std::vector<uint64_t> plain;   // of those, the plain ones (a vote, not a write)
     std::vector<uint16_t> cells;   // the row's cell values (the signature's)
+    std::vector<PendingEdge> edges;  // shared-cell pixels captured directly at compose time
   };
   std::vector<Pending> pending_, spare_;  // spare_: flushed, their buffers kept for reuse
   void narrowPending(Pending& p, const std::vector<uint64_t>& blocked, const Signature& cur, long long pos) const;

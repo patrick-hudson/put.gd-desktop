@@ -478,10 +478,10 @@ void testSidebarFlushTextAndDividerBoundary() {
     const auto page = flatTextPage(w, h + end, 0xFFFFFFu, 0x172242u);
     std::vector<uint32_t> frame(size_t(w) * h, kLeftBg);
     for (int y = 0; y < h; ++y) {
-      std::fill(&frame[size_t(y) * w], &frame[size_t(y) * w + left - 1], kLeftBg);
+      std::fill_n(frame.data() + size_t(y) * w, left - 1, kLeftBg);
       frame[size_t(y) * w + left - 1] = kLeftBorder;
       frame[size_t(y) * w + right] = kRightBorder;
-      std::fill(&frame[size_t(y) * w + right + 1], &frame[size_t(y) * w + w], kRightBg);
+      std::fill_n(frame.data() + size_t(y) * w + right + 1, w - (right + 1), kRightBg);
       if (y % 32 < 12) {
         for (int x = 16; x < 112; ++x)
           if (page[size_t(y) * w + size_t(x)] != 0xFFFFFFu) frame[size_t(y) * w + size_t(x)] = 0xFFFFFFu;
@@ -588,7 +588,7 @@ void testSidebarStickyHeaderFooterEdges() {
       for (int x = 16; x < 112; ++x)
         if (page[size_t(y) * w + size_t(x)] != 0xFFFFFFu) frame[size_t(y) * w + size_t(x)] = 0xFFFFFFu;
     if (y < topH || y >= h - footH) {
-      std::fill(&frame[size_t(y) * w + left], &frame[size_t(y) * w + w], kBar);
+      std::fill_n(frame.data() + size_t(y) * w + left, w - left, kBar);
       if ((y >= 14 && y < 26) || (y >= h - footH + 16 && y < h - footH + 28))
         for (int x = left + 20; x < left + 160; ++x)
           if (page[size_t(y) * w + size_t(x)] != 0xFFFFFFu) frame[size_t(y) * w + size_t(x)] = 0xE8ECF2u;
@@ -631,7 +631,7 @@ void testGenuineFixedColumnAndFloatingBoxBorders() {
     const auto page = flatTextPage(w, h + end, 0xFFFFFFu, 0x172242u);
     std::vector<uint32_t> frame(size_t(w) * h, kRail);
     for (int y = 0; y < h; ++y) {
-      if (y % 48 >= 12 && y % 48 < 32) std::fill(&frame[size_t(y) * w + 10], &frame[size_t(y) * w + 30], kIcon);
+      if (y % 48 >= 12 && y % 48 < 32) std::fill_n(frame.data() + size_t(y) * w + 10, 20, kIcon);
       frame[size_t(y) * w + left - 1] = kBorder;
     }
     MemoryCanvas canvas(w);
@@ -670,15 +670,15 @@ void testGenuineFixedColumnAndFloatingBoxBorders() {
     for (int pos = 0; pos <= end; pos += 100) {
       std::copy_n(&page[size_t(pos) * w], size_t(w) * h, frame.data());
       for (int y = by0; y < by1; ++y) {
-        std::fill(&frame[size_t(y) * w + bx0], &frame[size_t(y) * w + bx1], kBox);
+        std::fill_n(frame.data() + size_t(y) * w + bx0, bx1 - bx0, kBox);
         if (y >= by0 + 16 && y < by1 - 16 && (y % 20 < 10))
           for (int x = bx0 + 16; x < bx0 + 128; ++x)
             if (page[size_t(y) * w + size_t(x)] != 0xFFFFFFu) frame[size_t(y) * w + size_t(x)] = 0xE8ECF2u;
         frame[size_t(y) * w + bx0] = kBoxBorder;
         frame[size_t(y) * w + bx1 - 1] = kBoxBorder;
       }
-      std::fill(&frame[size_t(by0) * w + bx0], &frame[size_t(by0) * w + bx1], kBoxBorder);
-      std::fill(&frame[size_t(by1 - 1) * w + bx0], &frame[size_t(by1 - 1) * w + bx1], kBoxBorder);
+      std::fill_n(frame.data() + size_t(by0) * w + bx0, bx1 - bx0, kBoxBorder);
+      std::fill_n(frame.data() + size_t(by1 - 1) * w + bx0, bx1 - bx0, kBoxBorder);
       const auto res = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
       check("floating box frame placed", res.status == TrackStatus::Placed && res.position == pos);
     }
@@ -692,6 +692,88 @@ void testGenuineFixedColumnAndFloatingBoxBorders() {
           leakedBorder += std::memcmp(&image[(size_t(y) * w + size_t(x)) * 4], &kBoxBorder, 3) == 0 &&
                           std::memcmp(&page[size_t(y) * w + size_t(x)], &kBoxBorder, 3) != 0;
       check("floating sticky box vertical border does not smear into scrolled page", leakedBorder == 0);
+    }
+  }
+
+  // Part C: floating sticky box pinned over a blank page-coloured margin and
+  // protruding into scrolling text must not leak its border or fill.
+  {
+    constexpr int w = 640, h = 480, marginX = 200, end = 1200;
+    constexpr int bx0 = 40, bx1 = 212, by0 = 140, by1 = 260;
+    constexpr uint32_t kBox = 0x2A3040u, kBoxBorder = 0x111111u;
+    auto page = flatTextPage(w, h + end, 0xFFFFFFu, 0x172242u);
+    for (int y = 0; y < h + end; ++y) std::fill_n(page.data() + size_t(y) * w, marginX, 0xFFFFFFu);
+    std::vector<uint32_t> frame(size_t(w) * h);
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    for (int pos = 0; pos <= end; pos += 60) {
+      std::copy_n(page.data() + size_t(pos) * w, size_t(w) * h, frame.data());
+      for (int y = by0; y < by1; ++y) {
+        std::fill_n(frame.data() + size_t(y) * w + bx0, bx1 - bx0, kBox);
+        if (y >= by0 + 16 && y < by1 - 16 && (y % 20 < 10))
+          for (int x = bx0 + 16; x < bx1 - 24; ++x)
+            if (((x + y) % 5) < 2) frame[size_t(y) * w + size_t(x)] = 0xE8ECF2u;
+        frame[size_t(y) * w + bx0] = kBoxBorder;
+        frame[size_t(y) * w + bx1 - 1] = kBoxBorder;
+      }
+      std::fill_n(frame.data() + size_t(by0) * w + bx0, bx1 - bx0, kBoxBorder);
+      std::fill_n(frame.data() + size_t(by1 - 1) * w + bx0, bx1 - bx0, kBoxBorder);
+      const auto res = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
+      check("margin floating box frame placed", res.status == TrackStatus::Placed && res.position == pos);
+    }
+    const auto totals = tracker.finish();
+    check("margin floating box capture height", totals.top == 0 && totals.bottom == end + h);
+    if (totals.top == 0 && totals.bottom == end + h) {
+      const auto image = canvas.image(0, totals.bottom);
+      int leaked = 0;
+      for (int y = 320; y < end + 80; ++y)
+        for (int x = marginX - 8; x < bx1 + 8; ++x) {
+          const uint8_t* p = &image[(size_t(y) * w + size_t(x)) * 4];
+          leaked += std::memcmp(p, &kBox, 3) == 0 || std::memcmp(p, &kBoxBorder, 3) == 0;
+        }
+      check("floating box over blank margin does not leak into scrolled rows", leaked == 0);
+    }
+  }
+
+  // Part D: plain floating box with 1 px border and drop shadow in the middle
+  // of a scrolling text page (60 px steps, non-cell-aligned x = 203..363).
+  {
+    constexpr int w = 640, h = 480, end = 1200;
+    constexpr int bx0 = 203, bx1 = 363, by0 = 120, by1 = 260;
+    constexpr uint32_t kBox = 0x2A3040u, kBoxBorder = 0x111111u, kShadow = 0xC0C4CCu;
+    const auto page = flatTextPage(w, h + end, 0xFFFFFFu, 0x172242u);
+    std::vector<uint32_t> frame(size_t(w) * h);
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    for (int pos = 0; pos <= end; pos += 60) {
+      std::copy_n(page.data() + size_t(pos) * w, size_t(w) * h, frame.data());
+      for (int y = by0; y < by1; ++y) {
+        std::fill_n(frame.data() + size_t(y) * w + bx0, bx1 - bx0, kBox);
+        if (y >= by0 + 16 && y < by1 - 16 && (y % 20 < 10))
+          for (int x = bx0 + 16; x < bx1 - 16; ++x)
+            if (page[size_t(y) * w + size_t(x)] != 0xFFFFFFu) frame[size_t(y) * w + size_t(x)] = 0xE8ECF2u;
+        frame[size_t(y) * w + bx0] = kBoxBorder;
+        frame[size_t(y) * w + bx1 - 1] = kBoxBorder;
+        frame[size_t(y) * w + bx0 - 1] = kShadow;
+        frame[size_t(y) * w + bx1] = kShadow;
+      }
+      std::fill_n(frame.data() + size_t(by0) * w + bx0, bx1 - bx0, kBoxBorder);
+      std::fill_n(frame.data() + size_t(by1 - 1) * w + bx0, bx1 - bx0, kBoxBorder);
+      const auto res = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
+      check("mid-page floating box frame placed", res.status == TrackStatus::Placed && res.position == pos);
+    }
+    const auto totals = tracker.finish();
+    check("mid-page floating box capture height", totals.top == 0 && totals.bottom == end + h);
+    if (totals.top == 0 && totals.bottom == end + h) {
+      const auto image = canvas.image(0, totals.bottom);
+      int leaked = 0;
+      for (int y = 320; y < end + 80; ++y)
+        for (int x = bx0 - 4; x < bx1 + 4; ++x) {
+          const uint8_t* p = &image[(size_t(y) * w + size_t(x)) * 4];
+          leaked += std::memcmp(p, &kBox, 3) == 0 || std::memcmp(p, &kBoxBorder, 3) == 0 ||
+                    std::memcmp(p, &kShadow, 3) == 0;
+        }
+      check("mid-page floating box border and shadow do not leak on 60px steps", leaked == 0);
     }
   }
 }
@@ -714,14 +796,14 @@ void testSidebarEdgeExclusionsReversalAndCap() {
     const std::vector<int> positions = {0, 100, 200, 300, 400, 660, 560, 460, 360, 260, 160, 60, -40, -140};
     for (int pos : positions) {
       for (int y = 0; y < h; ++y) {
-        std::fill(&frame[size_t(y) * w], &frame[size_t(y) * w + left - 1], kSide);
+        std::fill_n(frame.data() + size_t(y) * w, left - 1, kSide);
         if (y % 30 < 12)
           for (int x = 16; x < 112; ++x)
             if (page[size_t(y) * w + size_t(x)] != 0xFFFFFFu) frame[size_t(y) * w + size_t(x)] = 0xFFFFFFu;
         frame[size_t(y) * w + left - 1] = kBorder;
-        std::copy_n(&page[size_t(baseOff + pos + y) * w + left], w - left, &frame[size_t(y) * w + left]);
+        std::copy_n(page.data() + size_t(baseOff + pos + y) * w + left, w - left, frame.data() + size_t(y) * w + left);
         if (y >= excl.y && y < excl.y + excl.h)
-          std::fill(&frame[size_t(y) * w + excl.x], &frame[size_t(y) * w + excl.x + excl.w], kExcl);
+          std::fill_n(frame.data() + size_t(y) * w + excl.x, excl.w, kExcl);
       }
       const auto res = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
       check("exclusion/reversal frame placed", res.status == TrackStatus::Placed && res.position == pos);
@@ -761,12 +843,12 @@ void testSidebarEdgeExclusionsReversalAndCap() {
     bool hitCap = false;
     for (int pos = 0; pos <= 800; pos += 100) {
       for (int y = 0; y < h; ++y) {
-        std::fill(&frame[size_t(y) * w], &frame[size_t(y) * w + left - 1], kSide);
+        std::fill_n(frame.data() + size_t(y) * w, left - 1, kSide);
         if (y % 30 < 12)
           for (int x = 16; x < 112; ++x)
             if (page[size_t(y) * w + size_t(x)] != 0xFFFFFFu) frame[size_t(y) * w + size_t(x)] = 0xFFFFFFu;
         frame[size_t(y) * w + left - 1] = kBorder;
-        std::copy_n(&page[size_t(pos + y) * w + left], w - left, &frame[size_t(y) * w + left]);
+        std::copy_n(page.data() + size_t(pos + y) * w + left, w - left, frame.data() + size_t(y) * w + left);
       }
       const auto res = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
       if (res.status == TrackStatus::CapReached || tracker.state() == TrackState::Capped) {
@@ -784,6 +866,147 @@ void testSidebarEdgeExclusionsReversalAndCap() {
         for (int x = left; x < left + 20; ++x)
           bad += std::memcmp(&image[(size_t(p - totals.top) * w + size_t(x)) * 4], &page[size_t(p) * w + size_t(x)], 3) != 0;
       check("capped sidebar capture keeps flush boundary pixels intact", bad == 0);
+    }
+  }
+
+  // Part C: consecutive fast flicks (H = 440, positions 400 -> 660 -> 920 so
+  // rows 840..919 are visible only at pos = 660, covered by neither top nor
+  // bottom screen). Verifies exact boundary pixel provenance (neither zeroed
+  // first-use bytes nor recycled spare_ sentinel bytes, nor neighbour smear),
+  // capture-time exclusion when toggled off before flush, and reversal safety.
+  {
+    constexpr int w = 640, h = 440, left = 179;
+    constexpr uint32_t kSide = 0x19284Au, kBorder = 0x304060u;
+    constexpr uint32_t kSentinel = 0x00FF00u, kZero = 0x000000u;
+    constexpr uint32_t kEdgeA = 0x2090D8u, kEdgeB = 0xD87020u, kExcl = 0xFF00FFu;
+    auto makeFlickPage = [&](bool withSentinel) {
+      auto p = flatTextPage(w, 1600, 0xFFFFFFu, 0x172242u);
+      // When withSentinel is true, populate early frames (0..739) with bright
+      // textured sentinel stripes inside the shared cell so recycled spare_
+      // buffers carry non-zero sentinel bytes in pend.pixels.
+      if (withSentinel)
+        for (int y = 0; y < 740; ++y)
+          std::fill_n(p.data() + size_t(y) * w + left, 5, (y % 4 < 2) ? kSentinel : 0x172242u);
+      // Distinct non-zero boundary pixels on single-observation rows 840..919
+      // (distinct from adjacent cell c_next = 184..191 so smearing cannot pass).
+      for (int y = 840; y < 920; ++y) {
+        std::fill_n(p.data() + size_t(y) * w + left, 5, (y & 1) ? kEdgeB : kEdgeA);
+        std::fill_n(p.data() + size_t(y) * w + left + 5, 8, 0xFFFFFFu);
+      }
+      return p;
+    };
+    auto renderFrame = [&](const std::vector<uint32_t>& page, std::vector<uint32_t>& frame, int pos,
+                           const TrackerRect& excl) {
+      for (int y = 0; y < h; ++y) {
+        std::fill_n(frame.data() + size_t(y) * w, left - 1, kSide);
+        if (y % 30 < 12)
+          for (int x = 16; x < 112; ++x)
+            if (page[size_t(y) * w + size_t(x)] != 0xFFFFFFu) frame[size_t(y) * w + size_t(x)] = 0xFFFFFFu;
+        frame[size_t(y) * w + left - 1] = kBorder;
+        std::copy_n(page.data() + size_t(pos + y) * w + left, w - left, frame.data() + size_t(y) * w + left);
+        if (excl.w > 0 && y >= excl.y && y < excl.y + excl.h)
+          std::fill_n(frame.data() + size_t(y) * w + excl.x, excl.w, kExcl);
+      }
+    };
+
+    // C1: pure single-observation rows 840..919 (both first-use zero and reused spare_ sentinel).
+    for (bool withSentinel : {false, true}) {
+      const auto page = makeFlickPage(withSentinel);
+      std::vector<uint32_t> frame(size_t(w) * h, kSide);
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      const std::vector<int> positions = {0, 100, 200, 300, 400, 660, 920, 1020};
+      for (int pos : positions) {
+        renderFrame(page, frame, pos, {});
+        const auto res = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
+        check("single-observation fast flick frame placed", res.status == TrackStatus::Placed && res.position == pos);
+      }
+      const auto totals = tracker.finish();
+      check("single-observation fast flick height", totals.top == 0 && totals.bottom == 1020 + h);
+      if (totals.top == 0 && totals.bottom == 1020 + h) {
+        const auto image = canvas.image(0, totals.bottom);
+        int zeroLeak = 0, sentinelLeak = 0, provenanceBad = 0;
+        for (int y = 840; y < 920; ++y)
+          for (int x = left; x < left + 5; ++x) {
+            const uint8_t* p = &image[(size_t(y) * w + size_t(x)) * 4];
+            zeroLeak += std::memcmp(p, &kZero, 3) == 0;
+            sentinelLeak += std::memcmp(p, &kSentinel, 3) == 0;
+            provenanceBad += std::memcmp(p, &page[size_t(y) * w + size_t(x)], 3) != 0;
+          }
+        check(withSentinel ? "reused spare_ fast flick has no zero-filled shared-cell pixels"
+                           : "first-use fast flick has no zero-filled shared-cell pixels",
+              zeroLeak == 0);
+        check(withSentinel ? "reused spare_ fast flick has no recycled sentinel leakage"
+                           : "first-use fast flick has no sentinel pixels",
+              sentinelLeak == 0);
+        check(withSentinel ? "reused spare_ fast flick preserves exact boundary pixel provenance"
+                           : "first-use fast flick preserves exact boundary pixel provenance",
+              provenanceBad == 0);
+      }
+    }
+
+    // C2a: non-reversing capture-time exclusion (active only at pos = 660 on
+    // y = 200..239 -> rows 860..899, cleared before flush at pos = 920).
+    {
+      const auto page = makeFlickPage(true);
+      std::vector<uint32_t> frame(size_t(w) * h, kSide);
+      const TrackerRect flickExcl{150, 200, 140, 40};
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      const std::vector<int> positions = {0, 100, 200, 300, 400, 660, 920, 1020};
+      for (int pos : positions) {
+        const bool maskNow = (pos == 660);
+        tracker.setExcluded(maskNow ? flickExcl : TrackerRect{});
+        renderFrame(page, frame, pos, maskNow ? flickExcl : TrackerRect{});
+        const auto res = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
+        check("capture-time exclusion flick frame placed", res.status == TrackStatus::Placed && res.position == pos);
+      }
+      const auto totals = tracker.finish();
+      check("capture-time exclusion flick height", totals.top == 0 && totals.bottom == 1020 + h);
+      if (totals.top == 0 && totals.bottom == 1020 + h) {
+        const auto image = canvas.image(0, totals.bottom);
+        int exclLeak = 0, unmaskedBad = 0;
+        for (int y = 840; y < 920; ++y)
+          for (int x = left; x < left + 5; ++x) {
+            const uint8_t* p = &image[(size_t(y) * w + size_t(x)) * 4];
+            exclLeak += std::memcmp(p, &kExcl, 3) == 0;
+            if (y < 860 || y >= 900)
+              unmaskedBad += std::memcmp(p, &page[size_t(y) * w + size_t(x)], 3) != 0;
+          }
+        check("capture-time excluded pixels cleared before flush never leak", exclLeak == 0);
+        check("unmasked single-observation rows beside exclusion keep exact provenance", unmaskedBad == 0);
+      }
+    }
+
+    // C2b: reversal after capture-time excluded flick upgrades rows 840..919.
+    {
+      const auto page = makeFlickPage(true);
+      std::vector<uint32_t> frame(size_t(w) * h, kSide);
+      const TrackerRect flickExcl{150, 200, 140, 40};
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      const std::vector<int> positions = {0, 100, 200, 300, 400, 660, 920, 780, 640};
+      for (int pos : positions) {
+        const bool maskNow = (pos == 660);
+        tracker.setExcluded(maskNow ? flickExcl : TrackerRect{});
+        renderFrame(page, frame, pos, maskNow ? flickExcl : TrackerRect{});
+        const auto res = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
+        check("reversal after excluded flick frame placed", res.status == TrackStatus::Placed && res.position == pos);
+      }
+      const auto totals = tracker.finish();
+      check("reversal after excluded flick height", totals.top == 0 && totals.bottom == 920 + h);
+      if (totals.top == 0 && totals.bottom == 920 + h) {
+        const auto image = canvas.image(0, totals.bottom);
+        int exclLeak = 0, provenanceBad = 0;
+        for (int y = 840; y < 920; ++y)
+          for (int x = left; x < left + 5; ++x) {
+            const uint8_t* p = &image[(size_t(y) * w + size_t(x)) * 4];
+            exclLeak += std::memcmp(p, &kExcl, 3) == 0;
+            provenanceBad += std::memcmp(p, &page[size_t(y) * w + size_t(x)], 3) != 0;
+          }
+        check("reversal after capture-time excluded flick leaks no excluded pixels", exclLeak == 0);
+        check("reversal after capture-time excluded flick restores exact boundary provenance", provenanceBad == 0);
+      }
     }
   }
 }
