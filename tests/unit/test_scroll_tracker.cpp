@@ -72,10 +72,13 @@ void testMovingTextRedraw() {
     TrackResult result;
     // On a second pass through saved rows, even a verified redraw must
     // pass the stricter check against the image already written.
-    std::vector<int> steps{0, 16, 32, 48};
-    if (change == Change::Revisit) steps.insert(steps.end(), {64, 80, 96, 32, 48});
-    const size_t redraw = steps.size();
-    steps.insert(steps.end(), {64, 80, 96});
+    // With a taller diagram the store also finds the +32 match. It must
+    // not inherit confirmation from the pair the image just refused.
+    const bool revisit = change == Change::Revisit;
+    const std::vector<int> steps = revisit ? std::vector<int>{0, 16, 32, 48, 64, 80, 96, 128, 32, 48, 80}
+                                           : std::vector<int>{0, 16, 32, 48, 64, 80, 96};
+    const size_t redraw = revisit ? steps.size() - 1 : 4;
+    const int diagramEnd = 154 + (revisit ? 128 : 80);
     for (size_t i = 0; i < steps.size(); ++i) {
       const int pos = steps[i];
       Buf frame{w, h, std::vector<uint8_t>(w * h * 4, 255)};
@@ -89,7 +92,7 @@ void testMovingTextRedraw() {
         for (int x = 32; x < w - 32; ++x) {
           int grey = ink(x) ? 56 : 220;
           int fringe = 0;
-          if (change != Change::NoDiagram && row >= 154 && row < 234) {
+          if (change != Change::NoDiagram && row >= 154 && row < diagramEnd) {
             const unsigned line = unsigned(change == Change::RepeatedDiagram ? row % 16 : row);
             const unsigned v = line * 2654435761u ^ unsigned(x / 8) * 2246822519u;
             grey = 40 + int((v ^ (v >> 13)) % 180);
