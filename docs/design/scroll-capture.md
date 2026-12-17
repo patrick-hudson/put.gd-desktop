@@ -200,9 +200,10 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   in the saved image still blocks it.
 - Firefox can change how it scales a diagram as scrolling starts
   ([#1558](https://github.com/patrick-hudson/put.gd-desktop/issues/1558)). The same
-  forward-step limits, unique landmarks and vetoes apply. At least a tenth of the
-  frame height must consist of rows where the visible voting cells keep their means
-  and sampled colours and the matching detail spans a quarter of the voting width.
+  rules for following without a hint, unique landmarks and vetoes apply. For forward
+  steps up to a quarter of the frame height, at least a tenth of the frame height
+  must consist of rows where the visible voting cells keep their means and sampled
+  colours and the matching detail spans a quarter of the voting width.
   The tracker checks changed textured cells with nine visible rows around them,
   including the cell's own row. It needs at least 256 such cells and at least a fifth
   of the textured cells. More than a tenth of the checked cells must brighten beyond
@@ -210,6 +211,21 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   seven rows must bring at least 90% within tolerance. Moving the comparison up or
   down one row must cut that agreement by more than 20 percentage points in each
   direction. The tracker never shifts the proposed step to make the diagram fit.
+- A faster wheel step can leave only a paragraph and the top of a diagram in common.
+  Without a hint, the tracker can verify a forward step larger than a quarter and
+  up to three quarters of the frame height when the previous frame ends at the
+  bottom of the capture.
+  The ordinary search must supply the step, with no competing match. The previous
+  movement must be forward and the tracker must still be following without a skip
+  or a whole-view move. The check requires all voting cells in the rows it compares
+  to be visible, at least 90% of the informative tiles moving together, full row
+  coverage and at least 75% agreement by both bands and cells.
+  At least a sixth of the overlap must have intact rows with matching detail.
+  At least 32 such rows must identify the step uniquely across both frames and span
+  a tenth of the frame height. All plain cells and at least 80% of textured cells
+  must agree within tolerance. The seven-row check above now needs 99% agreement.
+  Coloured text edges alone cannot confirm a long step. The saved image can still
+  reject it.
 - Parts that stay where they are while the rest moves (a header, a footer, a side bar, a
   floating box) do not vote, and are in the image once: what is pinned at the top as the
   first screen showed it, what is pinned at the bottom as the last screen showed it, a
@@ -980,7 +996,7 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
 ## Known limits
 
 - [#1557](https://github.com/patrick-hudson/put.gd-desktop/issues/1557): small white boxes can cover content in captures you scroll yourself on Cinnamon.
-- [#1558](https://github.com/patrick-hudson/put.gd-desktop/issues/1558): on Cinnamon, captures you scroll yourself can still lose the page where Firefox redraws scaled pictures a little differently as a scroll starts or stops; 60 frames a second (#2064) made it rarer.
+- [#1558](https://github.com/patrick-hudson/put.gd-desktop/issues/1558): on Cinnamon, Firefox can redraw a scaled image when scrolling starts or stops. If the selection shows only the picture and no unchanged landmarks, the tracker can still lose the page. Scrolling back to familiar content can help it recover.
 - [#1547](https://github.com/patrick-hudson/put.gd-desktop/issues/1547): if even a single wheel notch moves by an exact period and no intermediate frame arrives, the pictures cannot distinguish that movement from rest.
 - [#1554](https://github.com/patrick-hudson/put.gd-desktop/issues/1554): on Hyprland a short mouse movement entirely inside a wheel opening can go unseen. The page receives motion there. The final position check cannot detect motion that happens after the compositor samples the pointer, or a nudge that stays within the four-pixel tolerance. Delayed input can also leave the pointer away from the intended click target.
 - [#1537](https://github.com/patrick-hudson/put.gd-desktop/issues/1537): a playing video can hold a capture you scroll yourself for minutes.
