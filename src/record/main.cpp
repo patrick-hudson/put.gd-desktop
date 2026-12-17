@@ -7,6 +7,9 @@
 // same selectors and sources, frames into a stitcher, one PNG at the end.
 // `--scroll-capabilities` prints what that session would use on this desktop.
 #include "MediaProbe.h"
+#ifdef PUTGD_RECORD_KDE_SCREENCAST
+#include "KdeScreencast.h"
+#endif
 #include "Microphones.h"
 #include "BundledRuntime.h"
 #include "Poster.h"
@@ -55,6 +58,18 @@ int main(int argc, char** argv) {
     if (argc == 2 && (std::strcmp(argv[1], "--version") == 0 || std::strcmp(argv[1], "-v") == 0)) { std::printf("putgd-record %s\n", buildVersion()); return 0; }
     const rlimit noCore{0, 0};
     ::setrlimit(RLIMIT_CORE, &noCore);
+    if (argc == 2 && std::strcmp(argv[1], "--check-kwin-registration") == 0) {
+        // AppRun needs KWin's view of this executable. Only enumerate globals,
+        // before setting up media, without starting a stream or touching input.
+#ifdef PUTGD_RECORD_KDE_SCREENCAST
+        QCoreApplication app(argc, argv);
+        QJsonObject facts;
+        QString reason;
+        if (record::KdeScreencast().available(facts, &reason)) return 0;
+        if (reason == "kde_screencast_unavailable") return 75; // AppRun may refresh once.
+#endif
+        return 1;
+    }
     record::useBundledGStreamer();
     if (argc == 2 && std::strcmp(argv[1], "--capabilities") == 0) {
         QCoreApplication app(argc, argv);
