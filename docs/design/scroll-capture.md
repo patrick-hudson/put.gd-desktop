@@ -370,9 +370,13 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   panes, the window's own edge, a page's empty margin) is drawn as a taller window would
   show it ([#2393](https://github.com/patrick-hudson/put.gd-desktop/pull/2393)): its top
   as the topmost frame shows it, its foot as the bottommost frame shows it, and its own
-  plain row between, pixel for pixel, so a border down its side runs on. This is a last
-  pass over the finished image: frames are placed, and the page is painted, as before.
-  - **When it runs.** After at least three placed frames beyond the first, when the
+  plain row between, pixel for pixel, so a border down its side runs on. Drawing the
+  static columns is still a last pass over the finished image, while static-column
+  tracking runs on every placed pair during capture: once a pane boundary is established
+  after two placed pairs (`pinAfterSteps`), it limits mask widening across that boundary
+  and records the page's scrolling sub-pixels in the shared cell (#2722, #2700).
+  - **When it runs.** The final pass runs after at least three placed frames beyond the
+    first, when the
     topmost and the bottommost frame are not the same one, the page was proved to move in
     two columns of some row of the screen, and at least one column, but not every one,
     came through the count of changes and the test for arrivals below (columns the page
@@ -488,40 +492,44 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   - **The pane's edge.** A pane's last pixels and its border often fall inside the
     8-pixel column it shares with the page. Each pixel column there, from the pane
     outwards, is drawn with the pane while no pixel of it changed in any placed frame and
-    it does not repeat in that way. Once a static side pane is established (after
-    `pinAfterSteps`, outside side margins, with repeating scrolling columns peeled off
-    its outer edges and its outermost pane pixel column not mostly the page's own
-    background colour), horizontal mask widening (`learn`, `close`) and pinned-part
+    it does not repeat in that way. Once a static side pane is established (after two
+    placed pairs, `pinAfterSteps`, outside side margins, with repeating scrolling columns
+    peeled off its outer edges and its outermost pane pixel column not mostly the page's
+    own background colour), horizontal mask widening (`learn`, `close`) and pinned-part
     bounding/ownership (`finish`) do not step across that boundary into the first whole
     scrolling cell beside the pane (#2722, #2700); blank page-coloured margins and gutters
     are skipped so floating boxes over them keep normal border widening.
   - **The page's pixels in that column.** The cell is mostly held back with the pane, so
-    few frames, often none, write the page's few pixels in it. For interior rows not
-    covered by either end screen, a per-cell bounded strip (`EdgeStrip`, bounded by
-    `maxOutputRows + 2 * height`) preserves the scrolling sub-pixels in the shared cell:
-    consecutive moving pairs whose scrolling sub-pixels agree across the step record
-    pair-verified pixels (skipping excluded, loose-part, blocked-neighbour, and dynamic
-    rows), while single-observation rows on consecutive fast flicks capture live
-    shared-cell pixels directly at compose time (when capture-time exclusion, loose-part,
-    and neighbouring-block guards are clear) and write them provisionally at flush time
-    if no pair verified them (upgraded to verified on scroll reversal). Where frames
-    settled the cell in no more than one row in ten of the image (wrote it, or its plain
-    vote's lead is three or more and the leading colour was seen where the screen showed
-    the page), those rows are kept and the others are drawn from the topmost frame (what
-    is above the page, and the page on the first screen, down to the last 8-row block of
-    the span that changes, which is left out with the rows under it) and the bottommost
-    (the page on the last screen and what is under it, from the block after the span's
-    first, which is left out with the rows above it): a bar may share those two blocks
-    with the page. For remaining rows not covered by either end screen, recorded strip
-    pixels are drawn before falling back to continuing the page's pixel beside them (its
-    background, a band or a rule across it); a shared cell with recorded strip pixels is
-    still restored even when frames settled more than one row in ten, without enabling
-    neighbour smearing there. Only where the pane's own edge pixel column is not the
+    few frames, often none, write the page's few pixels in it. Rows frames already settled
+    (wrote it, or its plain vote's lead is three or more and the leading colour was seen
+    where the screen showed the page) are kept. Other rows are drawn first from the
+    topmost frame (what is above the page, and the page on the first screen, down to the
+    last 8-row block of the span that changes, which is left out with the rows under it)
+    and the bottommost (the page on the last screen and what is under it, from the block
+    after the span's first, which is left out with the rows above it), where that end
+    screen is not hidden by the excluded rectangle: a bar may share those two blocks with
+    the page. For rows not covered by an unmasked end screen, a per-cell bounded strip
+    (`EdgeStrip`, bounded by `maxOutputRows + 2 * height`) restores the scrolling
+    sub-pixels recorded during capture. Consecutive moving pairs whose scrolling
+    sub-pixels agree across the step record pair-verified pixels (skipping excluded,
+    loose-part, blocked-neighbour, and dynamic rows). For single-observation rows on
+    consecutive fast flicks, `compose` captures live shared-cell pixels directly from the
+    frame (when capture-time exclusion, loose-part, and neighbouring-block guards are
+    clear) and `flushPending` writes them provisionally when the neighbouring page cell is
+    in the page's area and not held back and the row is not dynamic; any later agreeing
+    pair upgrades the row to verified. Any row still left without an unmasked end screen
+    or saved strip pixel falls back to continuing the page's pixel beside it (its
+    background, a band or a rule across it), provided frames settled the cell in no more
+    than one row in ten of the image. A shared cell with recorded strip pixels is still
+    restored even when frames settled more than one row in ten, without enabling neighbour
+    smearing there (flat-margin colour extension below still applies when its colour check
+    passes). All of this applies only where the pane's own edge pixel column is not the
     page's colour in most rows (a border, the pane's ground; an empty margin that runs on
     into the text's first column is the page's), and not in the side margins, where what
     is static is a scroll bar's track.
-  - **A flat margin beside the pane.** The first whole cell beside the pane can be
-    held back too. The tracker checks each end screen inside the moving span,
+  - **A flat margin beside the pane.** The first whole cell beside the pane can still be
+    held back (before the boundary is known, or by another pinned part). The tracker
+    checks each end screen inside the moving span,
     leaving out its first and last block rows. The shared cell is kept with the
     pane. For each of the next two cells independently, the tracker uses the
     screen's own pixels if kept, otherwise the page pixels the frames settled
