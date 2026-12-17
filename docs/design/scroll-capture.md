@@ -488,8 +488,8 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   state. A repeated picture can match almost everywhere except for a label.
   The tracker compares a proposed return to the last position with the
   last placed frame, including when the page seems still. Elsewhere it
-  checks written cells and plain colours established by at least two
-  votes of lead with evidence from the page area. Added and missing
+  checks written cells. A plain colour also counts if it leads by at
+  least two votes and was seen in the page area. Added and missing
   detail both count. Pinned, excluded and known dynamic areas do not.
   By default a row conflicts if fewer than 80% of the cells compared
   agree and the disagreeing cells cover at least an eighth of the voting
