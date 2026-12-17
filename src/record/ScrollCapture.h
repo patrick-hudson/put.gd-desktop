@@ -22,7 +22,7 @@
 #include <optional>
 #include <thread>
 
-namespace putgd { class LayerShellRegionOverlay; }
+namespace putgd { class HyprlandIpc; class LayerShellRegionOverlay; }
 namespace putgd::record {
 // The helper's scroll-capture session (#1376, rebuilt on the tracker for
 // #1515), the second session kind of putgd-record. It reuses the recording
@@ -114,6 +114,8 @@ private:
     // coordinates), the bar and the pad, so that the user's motion is seen
     // while the pointer is in the rectangle for a wheel step too.
     void showWatch(const QList<QPointF>& holes);
+    void watchHyprlandPointer();
+    std::unique_ptr<HyprlandIpc> hyprlandPointer_;
     bool eventFilter(QObject*, QEvent*) override;
     void finish(std::shared_ptr<Outcome>);
     void fail(const Error&);
