@@ -204,16 +204,20 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   was among them, weaker aliases below `acceptBands` (accepted only via
   `acceptBandsWithCells`) are dropped too, returning `NoMatch` if nothing remains. As a
   result, if scrolling text is redrawn strongly enough to fall below `acceptBands` while a
-  strong phantom is also present, that frame is skipped rather than misplaced.
-- To choose the page's layer, the tracker first guards exact whole-frame matches: when an
-  accepted candidate moves at least 90% of the overlap's shown tiles (`area >= 0.90`) with
-  at least 99% kept-band agreement (`bandsKept >= 0.99`) and at least 99% overall cell
-  agreement (`cells >= 0.99`), rivals whose cell agreement is more than 5 percentage points
-  below the best such match are dropped so tile-rounding ties cannot hand the vote to a
-  weaker stripe alias. For the remaining candidates, the tracker compares how much of each
-  column's height a candidate's moving tiles span against the overlap tile rows
+  strong phantom is also present, that frame is skipped rather than misplaced unless a
+  later lookup finds a confirmed match.
+- To choose the page's layer, the tracker first guards exact moving-layer matches: when an
+  accepted candidate moves at least half of the overlap's shown tiles (`area >= 0.50`) with
+  at least 99% kept-band agreement (`bandsKept >= 0.99`) and at least 99% kept-cell
+  agreement (`cellsKept >= 0.99`), rivals whose kept-cell agreement is more than 5
+  percentage points below the best such match are dropped so tile-rounding ties cannot hand
+  the vote to a weaker stripe alias, even when a still side column or small animated box
+  lowers whole-overlap area or cells. For the remaining candidates, the tracker compares how
+  much of each column's height a candidate's moving tiles span against the overlap tile rows
   `(height - |d|) / 32` (at least 1), clamped to `1.0` so a narrow overlap or saved-image
-  match cannot exceed a full-overlap column share.
+  match cannot exceed a full-overlap column share. Known limit: on striped pages with a
+  sticky header, a few large reverse jumps can still be overridden after the decision pass
+  picks the right offset.
 - Chrome sometimes switches from grey text edges to coloured ones while the page moves
   ([#1764](https://github.com/patrick-hudson/put.gd-desktop/issues/1764)). Without a hint, the
   tracker can reconsider a forward step of up to a quarter of the frame height that
