@@ -129,7 +129,6 @@
 #include "putgd/strings/core.h"
 #include "putgd/strings/settings.h"
 
-// Update messages from the resident and the update helper may already end a sentence.
 namespace putgd {
 using Ui::Space;
 using Ui::space;
