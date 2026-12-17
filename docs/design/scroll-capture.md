@@ -446,16 +446,20 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     pixel column is not the page's colour in most rows (a border, the pane's ground; an
     empty margin that runs on into the text's first column is the page's), and not in
     the side margins, where what is static is a scroll bar's track.
-  - **A flat margin beside the pane.** The first whole cell of the page can be held
-    back too. Between the two end screens, a highlighted row can then inherit the
-    colour above it. To continue the row through both cells, the tracker checks the
-    rows inside the moving span, leaving out its first and last blocks. Wherever an
-    end frame kept all three blocks, each row must be one colour from the page's
-    edge through the first pixel of the next cell beyond the gap. At least two
-    colours must occur down that margin. The tracker extends that pixel's colour
-    only if it saw the colour across the margin, the frames settled the source
-    cell, and the first whole cell has no frame write or plain vote and was not
-    hidden throughout by the excluded rectangle.
+  - **A flat margin beside the pane.** The first whole cell beside the pane can be
+    held back too. The tracker checks each end screen inside the moving span,
+    leaving out its first and last block rows. The shared cell is kept with the
+    pane. Where the screen did not keep the next two cells together, the tracker
+    looks at the page pixels the frames settled at that row. It compares the
+    page's part of the shared cell with the first pixel past the whole cell, and
+    the whole cell too where available. The rows it can compare must each be
+    flat across that margin, with at least two colours down it.
+    After drawing the pinned parts and end screens and taking plain votes,
+    the tracker can continue one of those colours across a remaining gap in
+    the whole cell. The frames must have settled the cell supplying that pixel,
+    and the excluded rectangle must not have hidden the gap throughout. If an
+    end screen shows the shared cell, it keeps its own pixels and its first page
+    pixel must match the colour being extended.
 - A pinned part that starts to move is still that part: a side column that lets go where
   its own column ends is followed, also while it slides under a header, and drawn once.
   A bar a third of the frame wide or more and a third of its height or less is held back
