@@ -784,7 +784,15 @@ the Shell places windows). For a step it comes in just inside the edge it rests 
 it enter), turns the wheel, stays 30 ms and goes back. A browser waits 80 ms after the
 pointer last moved before it shows a link's address, and a visit is shorter. Where nothing
 scrolls at that point, the centre a third of the way down, near the right edge and two
-thirds down follow, two single notches at each.
+thirds down follow, two single notches at each. On Plasma Wayland (`kde-screencast` with
+the cursor hidden), when a wheel point sits more than 84 logical pixels from the outside
+rest (for example after falling back past a non-scrolling sidebar or when the bar sits
+inside the region), the pointer instead rests 24–36 logical pixels beside that wheel point
+on the already-mapped transparent watch surface, with at least 8 logical pixels of
+clearance from screen edges, every 8×8 wheel hole, the bar and the pad (#2717). The target
+window still receives pointer leave between steps and pointer motion on each visit, user
+motion or leaving the watch surface immediately hands control back, and visits stay well
+below KWin's 100-pixel Shake Cursor threshold without changing desktop settings.
 
 **The hint.** Auto-scroll knows how far a step will move the page but not when, since an
 application animates it. Each frame's hint is the share of the movement still owed that
