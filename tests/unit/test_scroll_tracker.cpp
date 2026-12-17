@@ -623,6 +623,149 @@ void testLostBarEdge() {
   }
 }
 
+// #2699: while still following without a wheel hint, a direction reversal onto
+// a repeated picture must not jump past the page and add extra rows.
+void testFollowingRepeatedPictureReversal() {
+  constexpr int w = 640, h = 400;
+
+  // 1. Large reversal (> h/2) where the reference's top overlap was redrawn so
+  //    the pair only accepts the weaker opposite-direction match on copy 2,
+  //    while the saved image holds copy 1 cleanly.
+  {
+    Buf page = makePage(w, 2000);
+    // Copy 1 at 400..520, copy 2 at 1040..1160 (640 rows apart). Give copy 2 a
+    // different 24-row label strip inside the 80-row overlap (1040..1120) so
+    // the pair still matches copy 2 weakly while store lookup distinguishes
+    // copy 1 cleanly.
+    for (int y = 0; y < 120; ++y) {
+      const int label = y >= 24 && y < 48 ? 224 : 0;
+      std::memcpy(page.px.data() + ((1040 + y) * w + label) * 4,
+                  page.px.data() + ((400 + y) * w + label) * 4, size_t(w - label) * 4);
+    }
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    auto feed = [&](int y) { return tracker.addFrame(cropFrame(page, y, h).view()); };
+    for (int y = 0; y <= 700; y += 100) feed(y);
+    feed(727);
+    // Step -7 to 720 with the top 80 rows shifted by 1 row (emulating a redraw
+    // on the reference frame), so pair matching to 400 (-320) fails while +320
+    // (1040) still matches copy 2 weakly.
+    Buf refFrame = cropFrame(page, 720, h);
+    for (int y = 0; y < 80; ++y)
+      std::memcpy(refFrame.px.data() + y * w * 4, page.px.data() + (720 + y + 1) * w * 4, size_t(w) * 4);
+    const auto stepBack = tracker.addFrame(refFrame.view());
+    check("small redraw reversal placed before jump", stepBack.status == TrackStatus::Placed && stepBack.position == 720);
+    const auto jump = feed(400);
+    check("following reversal recovers true copy from store",
+          jump.status == TrackStatus::Placed && jump.state == TrackState::Following && jump.position == 400 &&
+              tracker.height() == 1127);
+    const auto totals = tracker.finish();
+    check("reversal keeps exact saved extent", totals.top == 0 && totals.bottom == 1127);
+    const auto saved = canvas.image(totals.top, totals.bottom);
+    bool pixelsMatch = saved.size() == size_t(1127) * w * 4;
+    for (int y = 0; pixelsMatch && y < 1100; ++y)
+      for (int x = 0; x < w; ++x) {
+        const uint8_t* got = &saved[size_t(y * w + x) * 4];
+        const bool fromPage = std::memcmp(got, &page.px[size_t(y * w + x) * 4], 3) == 0;
+        const bool fromRef = y >= 720 && y < 800 &&
+                             std::memcmp(got, &refFrame.px[size_t((y - 720) * w + x) * 4], 3) == 0;
+        if (!fromPage && !fromRef) {
+          pixelsMatch = false;
+          break;
+        }
+      }
+    check("reversal keeps saved page pixels", pixelsMatch);
+  }
+
+  // 2. Identical repeated picture in both directions: refuse safely as
+  //    ambiguous instead of adding fake rows, then follow once unique content
+  //    appears.
+  {
+    Buf page = makePage(w, 2000);
+    // Make rows 720..800 narrower horizontally than the full-width picture so
+    // decide() prefers the +320 picture layer over the -320 text layer.
+    for (int y = 720; y < 800; ++y) {
+      std::memset(page.px.data() + y * w * 4, 235, 160 * 4);
+      std::memset(page.px.data() + (y * w + w - 160) * 4, 235, 160 * 4);
+    }
+    for (int y = 0; y < 120; ++y)
+      std::memcpy(page.px.data() + (1040 + y) * w * 4, page.px.data() + (400 + y) * w * 4, size_t(w) * 4);
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    auto feed = [&](int y) { return tracker.addFrame(cropFrame(page, y, h).view()); };
+    for (int y = 0; y <= 700; y += 100) feed(y);
+    feed(727);
+    check("step back before identical repeat", feed(720).position == 720);
+    const auto amb = feed(400);
+    check("identical repeated picture reversal refused safely",
+          amb.status == TrackStatus::Skipped && amb.reason == SkipReason::Ambiguous && tracker.height() == 1127);
+    const auto clear = feed(360);
+    check("unique rows after ambiguous reversal follow cleanly",
+          clear.status == TrackStatus::Placed && clear.position == 360 && tracker.height() == 1127);
+  }
+
+  // 3. Medium reversal (<= h/2) that would extend the canvas onto a repeated
+  //    picture with a differing label 360 rows away.
+  {
+    Buf page = makePage(w, 1800);
+    // Copy 1 at 400..620, copy 2 at 760..980 (360 rows apart), with a 48-row
+    // differing label in copy 2 so +180 matches copy 2 weakly while store
+    // lookup distinguishes copy 1 cleanly.
+    for (int y = 0; y < 220; ++y) {
+      const int label = y >= 40 && y < 88 ? 224 : 0;
+      std::memcpy(page.px.data() + ((760 + y) * w + label) * 4,
+                  page.px.data() + ((400 + y) * w + label) * 4, size_t(w - label) * 4);
+    }
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    auto feed = [&](int y) { return tracker.addFrame(cropFrame(page, y, h).view()); };
+    for (int y = 0; y <= 560; y += 80) feed(y);
+    feed(587);
+    Buf refFrame = cropFrame(page, 580, h);
+    for (int y = 0; y < 64; ++y)
+      std::memcpy(refFrame.px.data() + y * w * 4, page.px.data() + (580 + y + 1) * w * 4, size_t(w) * 4);
+    const auto stepBack = tracker.addFrame(refFrame.view());
+    check("step back before medium repeat", stepBack.status == TrackStatus::Placed && stepBack.position == 580);
+    const auto med = feed(400);
+    check("medium reversal does not extend onto repeated copy",
+          med.status == TrackStatus::Placed && med.position == 400 && tracker.height() == 987);
+  }
+
+  // 4. Genuine reversal controls: large reversal inside the saved image,
+  //    large reversal extending above top, and reversal back forward past
+  //    bottom must all stay Following at exact coordinates.
+  {
+    const Buf page = makePage(w, 2000);
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    auto feed = [&](int y) { return tracker.addFrame(cropFrame(page, y, h).view()); };
+    for (int y = 0; y <= 700; y += 100) feed(y);
+    const auto revIn = feed(380);
+    check("genuine large reversal inside image placed",
+          revIn.status == TrackStatus::Placed && revIn.state == TrackState::Following && revIn.position == 380);
+    const auto revFwd = feed(700);
+    check("genuine large reversal forward placed",
+          revFwd.status == TrackStatus::Placed && revFwd.state == TrackState::Following && revFwd.position == 700);
+    const auto revExt = feed(780);
+    check("genuine forward extension after reversal",
+          revExt.status == TrackStatus::Placed && revExt.position == 780 && tracker.height() == 1180);
+
+    // Extending above top_ on a genuine large reversal from mid-page.
+    MemoryCanvas topCanvas(w);
+    ScrollTracker topTracker(topCanvas);
+    topTracker.addFrame(cropFrame(page, 500, h).view());
+    check("mid-page step down", topTracker.addFrame(cropFrame(page, 580, h).view()).position == 80);
+    const auto up = topTracker.addFrame(cropFrame(page, 260, h).view());
+    check("genuine large reversal extending above top",
+          up.status == TrackStatus::Placed && up.state == TrackState::Following && up.position == -240);
+    const auto totals = topTracker.finish();
+    check("upward reversal extent", totals.top == -240 && totals.bottom == 480);
+    const auto img = topCanvas.image(totals.top, totals.bottom);
+    check("upward reversal pixels",
+          std::equal(img.begin(), img.end(), page.px.begin() + 260 * w * 4));
+  }
+}
+
 // #2626: most of each 40 px row repeats after two rows. The changed
 // marks alone cover little area, but the entire overlap agrees at +80.
 Buf numberedRows(int first = 0, int height = 960, int markTop = 12) {
@@ -1307,6 +1450,7 @@ int main() {
   testLostMostlyMatchingRows();
   testLostRepeatedPicture(440);  // Entirely inside the saved image.
   testLostRepeatedPicture(780);  // A second moving frame would extend it.
+  testFollowingRepeatedPictureReversal();
   testHintedSnap();
   testClampedSnap();
   testSplitSnap();
