@@ -165,6 +165,13 @@ void testSmallMark() {
     check("tiny mark follows a full period only when it moves", result.position == step);
     check("same picture stays put", tracker.addFrame(after.view()).status == TrackStatus::NoMovement);
   }
+  for (TrackerHint hint : {TrackerHint{true, 68, 4}, TrackerHint{true, 0, 4, 68, 1}, TrackerHint{true, 0, 4}}) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(page, 0, 400).view());
+    const auto moved = tracker.addFrame(cropFrame(page, 68, 400).view(), hint);
+    check("mark needs a matching estimate or a sent notch", moved.position == (hint.offset || hint.sentNotches ? 68 : 0));
+  }
   // Either direction fits when the two halves exchange places.
   Buf halves = repeatedPage(200, 600);
   for (int y = 240; y < 252; ++y)
@@ -173,6 +180,22 @@ void testSmallMark() {
   ScrollTracker tracker(canvas);
   tracker.addFrame(cropFrame(halves, 0, 400).view());
   check("ambiguous direction stays put", tracker.addFrame(cropFrame(halves, 200, 400).view()).position == 0);
+}
+
+void testRepeatWithChrome() {
+  Buf frame = repeatedPage(160, 400);
+  for (int y = 96; y < 144; ++y) {
+    auto* row = frame.px.data() + 4 * y * frame.w;
+    std::memset(row + (frame.w - 12) * 4, 0, 12 * 4);  // scrollbar thumb
+    std::memset(row + 240 * 4, 0, 160 * 4);  // inside capture bar
+  }
+  MemoryCanvas canvas(frame.w);
+  ScrollTracker tracker(canvas);
+  tracker.setExcluded({240, 96, 160, 48});
+  tracker.addFrame(frame.view());
+  check("fixed chrome cannot break the page period", tracker.repeatsAt(160) && !tracker.repeatsAt(40));
+  tracker.setExcluded({0, 0, frame.w, 392});
+  check("hidden overlap cannot prove a repeat", !tracker.repeatsAt(160));
 }
 
 // #1847: the first plausible overlap after losing the page may belong
@@ -196,9 +219,19 @@ void testLostOverlap() {
   check("old candidate expired", feed(220).state == TrackState::Lost && tracker.height() == 400);
   const auto confirmed = feed(180);
   check("second independent overlap recovers", confirmed.recovered && confirmed.position == 180 && tracker.height() == 580);
-  feed(1200);
+  feed(200);
+  feed(220);
+  feed(240);
+  feed(320);
+  check("large step has a pending tail", feed(580).position == 580 && tracker.height() == 980);
   feed(1800);
-  check("return inside the image", feed(60).position == 60 && tracker.state() == TrackState::Following);
+  check("lost after a large step", feed(1800).state == TrackState::Lost);
+  // The last step extended the image to 980, but the last 260 rows
+  // still await another observation. Only the written rows match.
+  Buf tail = cropFrame(page, 2500, 400);
+  std::memcpy(tail.px.data(), page.px.data() + 560 * page.w * 4, 160 * page.w * 4);
+  check("unwritten tail needs confirmation", tracker.addFrame(tail.view()).state == TrackState::Lost);
+  check("return inside the written image", feed(60).position == 60 && tracker.state() == TrackState::Following);
 }
 
 // #2626: most of each 40 px row repeats after two rows. The changed
@@ -621,6 +654,7 @@ int main() {
   testExcludedBarAndStickyHeader();
   testInvalidInputsAndHeightCap();
   testSmallMark();
+  testRepeatWithChrome();
   testLostOverlap();
   testHintedSnap();
   testClampedSnap();

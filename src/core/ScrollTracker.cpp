@@ -4727,9 +4727,22 @@ void ScrollTracker::expire(long long nowMs) {
 
 bool ScrollTracker::repeatsAt(int rows) const {
   if (!hasFrame_ || rows <= 0 || rows > height_ / 2) return false;
-  for (int y = 0; y < height_ - rows; ++y)
-    if (!last_->sameRow(y, *last_, y + rows)) return false;
-  return true;
+  // A scrollbar or the capture bar cannot make a step visible to
+  // stillFrame. Compare the page only where both rows can vote.
+  int compared = 0;
+  for (int y = 0; y < height_ - rows; ++y) {
+    const int r = y + rows;
+    const size_t a = size_t(y / opts_.blockRows) * cells_, b = size_t(r / opts_.blockRows) * cells_;
+    bool open = false;
+    for (int c = cellLo_; c < cellHi_; ++c) {
+      if (closed16_[a + c] || closed16_[b + c] || exclRef_[a + c] || exclRef_[b + c]) continue;
+      if (last_->cellRow(y)[c] != last_->cellRow(r)[c] || last_->sampleRow(y)[c] != last_->sampleRow(r)[c])
+        return false;
+      open = true;
+    }
+    compared += open;
+  }
+  return compared >= opts_.minEvidenceRows;
 }
 
 // A small mark moving by exactly one period leaves two sets of changed
@@ -4968,11 +4981,19 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // rows, looked still to 0.97 of its cells; the position stayed and every
   // later frame was off by the step, #1515's acceptance on Cinnamon).
   bool stillish = still && (!hinted || std::abs(expected) <= uncertainty);
+  const auto fitsStep = [&](int d) {
+    // A snap may arrive ahead of the timing hint, but only whole
+    // notches from the last successful wheel send can explain it.
+    return std::abs(d - expected) <= uncertainty ||
+           (expected >= 0 && d > expected && hint.notchPixels > 0 &&
+            d % hint.notchPixels == 0 && d / hint.notchPixels <= hint.sentNotches);
+  };
   int mark = 0;
-  if (stillish && share >= kStillSure) {
-    if (!hinted && !skipRun_ && share < 1.0) mark = markShift(cur, ref);
-    if (!mark) return noMovement(true);
+  if (!skipRun_ && share >= kStillSure && share < 1.0) {
+    mark = markShift(cur, ref);
+    if (hinted && !fitsStep(mark)) mark = 0;
   }
+  if (stillish && share >= kStillSure && !mark) return noMovement(true);
   std::vector<Candidate> cands = searchPair(cur, ref, expected);
   // Only drawn anew, not still at the cell tolerance: a movement that agrees
   // clearly better than standing still is the page's. Soft text scrolled a
@@ -5175,12 +5196,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // the whole overlap and the shorter step
   // matches even plain cells in the voting columns, without any tolerance.
   const auto resolvesWeakMatches = [&](int d, bool includeMargins = false) {
-    if (d <= 0) return false;
-    // A discrete jump can arrive ahead of the animation estimate. Require
-    // an exact number of measured notches, no more than actually sent.
-    const bool snap = expected >= 0 && d > expected && hint.notchPixels > 0 &&
-                      d % hint.notchPixels == 0 && d / hint.notchPixels <= hint.sentNotches;
-    if (!snap && std::abs(d - expected) > uncertainty) return false;
+    if (d <= 0 || !fitsStep(d)) return false;
     for (const Candidate& other : cands) {
       if (other.d == d) continue;
       if ((other.accepted && other.d <= d) || wholeCells(cur, ref, other.d) >= kWholeShare) return false;
@@ -5676,8 +5692,17 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // A short overlap may match a different copy of a table after a gap.
   // Unless the whole frame is back on known rows, require a second
   // independent placement and check their relative motion (#1847).
-  if (lostManual && (pos < top_ || pos + height_ > bottom_ ||
-                     storeCells(cur, pos, 0, height_, nullptr) < opts_.recoverCells)) {
+  const auto backInImage = [&] {
+    // The latest extension is still pending. Require the previous
+    // extent and evidence across the textured rows: flat areas can
+    // remain unwritten even in an otherwise well-established frame.
+    if (pos < extentLo0_ || pos + height_ > extentHi0_) return false;
+    StoreFit fit;
+    const double agreement = storeCells(cur, pos, 0, height_, &fit);
+    return fit.rows >= opts_.minEvidenceRows && fit.rows >= opts_.recoverKeepShare * r.texturedRows &&
+           agreement >= opts_.recoverCells;
+  };
+  if (lostManual && !backInImage()) {
     bool agrees = false;
     if (hadRecovery && pos != prevPos_ && std::abs(pos - prevPos_) < height_) {
       computeExcluded(cur, *prev_, prevPos_);
