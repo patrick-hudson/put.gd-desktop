@@ -26,6 +26,23 @@ class CatalogInputs(unittest.TestCase):
                          ["Started logging", "Message to log"])
         self.assertEqual([row.text for row in rows if row.prose], ["Start here", "Try again", "Write to log", "Open log"])
 
+    def test_stream_scope_and_namespaced_logging(self):
+        source = '''if (early) qCInfo(logApp).noquote() << (n ? "Early, continue" : "Late failure");
+                    else qWarning() << QString::number(n, 16) << "Bad number", label.setText("Try later");
+                    record::debugLog("scroll result ");'''
+        rows = scan.scan_source("src/record/Example.cpp", source)
+        self.assertEqual([r.text for r in rows if r.category == "log"],
+                         ["Early, continue", "Late failure", "Bad number", "scroll result "])
+        self.assertEqual([r.text for r in rows if r.prose], ["Try later"])
+
+    def test_units_preserve_prose_and_identifiers(self):
+        source = '''label.setText("Waited %1 s before retry"); Error{"timeout", "Timed out after %1 s."};
+                    spin.setSuffix(" B"); auto ids = {"#1c1c1b", "0x", "89504e470d0a1a0a", "%3C", "%0A",
+                    "^[0-9a-f]{64}$", "putgd-%1Z-%2-%3.jsonl"};'''
+        rows = scan.scan_source("src/core/Example.cpp", source)
+        self.assertEqual([(r.text, r.category) for r in rows if r.prose],
+                         [("Waited %1 s before retry", "user"), ("Timed out after %1 s.", "message"), (" B", "user")])
+
     @unittest.skipUnless(shutil.which("node"), "Node.js runs the generated GNOME lookup")
     def test_lookup_uses_only_own_properties(self):
         module = generate.js_module([])

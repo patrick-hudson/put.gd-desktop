@@ -136,7 +136,7 @@ void completeEntry(QJsonObject& entry,const QJsonObject& item,const QHash<QStrin
 }
 }
 QJsonObject ErrorLog::entryJson(const Entry& e,const QString& id,const QDateTime& now,int occurrences,const QString& first) const {
- const auto message=logging::redact(e.message.isEmpty()?QStringLiteral("Couldn't complete this action."):e.message).left(4096);
+ const auto message=logging::redact(e.message.isEmpty()?strings::resident::error_log::action_failed():e.message).left(4096);
  auto details=logging::redact(QJsonValue(e.details)).toObject();
  if(QJsonDocument(details).toJson(QJsonDocument::Compact).size()>maximumDetailBytes)details=QJsonObject{{"truncated",true}};
  auto provider=e.provider;
