@@ -1,4 +1,3 @@
-# Legacy self-parse (tests/ci/test_strings.py test_catalog_output_is_not_read_through_a_name): catalog output
-# held in a variable or returned by a function, then compared, re-cased or searched for in a message, until the
-# message's producers carry the part apart. path<TAB>sha1 of the matched text<TAB>why. Delete an entry with its site.
+# Catalog text compared with a stored value. Delete an entry with its site.
+# path<TAB>sha1 of the match<TAB>reason.
 src/ui/SettingsWindow.cpp	77acc408b740fc8f610912eec784896e45cf6346	An .sxcu import renames a Custom uploader destination whose saved label is still custom_uploader_default (#2483): the profile's saved name is the default name put.gd itself saved when it created the destination; old configs hold the English default.
