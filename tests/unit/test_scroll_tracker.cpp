@@ -843,9 +843,12 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
 // The frame source advances a virtual clock while the request is outstanding.
 void testWheelPointerCheck() {
   using namespace putgd::record;
-  enum class Trial { Clear, LastClear, LastNudge, Nudge, Disconnect, Timeout, Stop, Cancel, Takeover, Restart };
+  enum class Trial { Clear, LastClear, LastNudge, Nudge, Disconnect, Timeout, Stop, Cancel, Takeover, Restart,
+                     BeforeWheel, AfterWheel, LostAtReturn, StopAtReturn, CancelAtReturn, RestartAtReturn };
   for (auto trial : {Trial::Clear, Trial::LastClear, Trial::LastNudge, Trial::Nudge, Trial::Disconnect, Trial::Timeout,
-                     Trial::Stop, Trial::Cancel, Trial::Takeover, Trial::Restart}) {
+                     Trial::Stop, Trial::Cancel, Trial::Takeover, Trial::Restart,
+                     Trial::BeforeWheel, Trial::AfterWheel, Trial::LostAtReturn, Trial::StopAtReturn,
+                     Trial::CancelAtReturn, Trial::RestartAtReturn}) {
     struct Page : RunFrames, RunClock, RunInjector, SessionCanvas {
       Buf page = numberedRows();
       MemoryCanvas canvas{page.w};
@@ -883,9 +886,44 @@ void testWheelPointerCheck() {
     opts.onProgress = [&](const SessionProgress& p) {
       if (p.pausedBy != HandBack::None) { reason = p.pausedBy; page.stop = true; }
     };
+    int checks = 0;
+    const bool afterWheel = trial == Trial::AfterWheel || trial == Trial::LostAtReturn ||
+                            trial == Trial::StopAtReturn || trial == Trial::CancelAtReturn ||
+                            trial == Trial::RestartAtReturn;
+    const bool late = afterWheel || trial == Trial::BeforeWheel;
     opts.checkPointer = [&](std::shared_ptr<std::atomic<PointerCheck>> reply) {
+      ++checks;
+      if (checks > 1) {
+        check("check at wheel point before wheel and before return", page.moves == 3 && checks <= 3);
+        check("only the return check follows a send", (page.wheeled >= 0) == (checks == 3));
+        if (checks == 3) check("sample after delivery delay", page.time - page.wheeled >= opts.leaveDelayMs);
+        if (!late || (checks == 2 && afterWheel)) {
+          reply->store(PointerCheck::Clear);
+          return;
+        }
+        // No surface event in the opening. The new observation is the
+        // only one that sees the nudge. A previous Clear must not carry over.
+        page.tick = [&, reply, since = page.time] {
+          const auto elapsed = page.time - since;
+          if (elapsed < 15) return;
+          if (trial == Trial::StopAtReturn) page.stop = true;
+          if (trial == Trial::CancelAtReturn) page.discard = true;
+          if (trial == Trial::RestartAtReturn) {
+            page.serial = 2;
+            if (elapsed > 15) page.stop = true;
+          }
+          if (trial == Trial::LostAtReturn) reply->store(PointerCheck::Unavailable);
+          else if (trial == Trial::BeforeWheel || trial == Trial::AfterWheel) reply->store(PointerCheck::Moved);
+          else reply->store(PointerCheck::Clear);
+        };
+        return;
+      }
       check("one check per approach", page.asked < 0 && page.moves == 2);
       page.asked = page.time;
+      if (late) {
+        reply->store(PointerCheck::Clear);
+        return;
+      }
       page.tick = [&, reply] {
         // The 60 ms approach counts against the 600 ms page response
         // budget. Waiting for a reply must not consume any of the rest.
@@ -911,9 +949,21 @@ void testWheelPointerCheck() {
     ScrollSession session(page, page, page, page, opts);
     const auto end = session.run(page.stop, page.discard);
     check("check after approach", page.asked >= 0);
+    if (late) {
+      check("no warp after a late interruption", page.moves == 3 && checks == (afterWheel ? 3 : 2));
+      check("count only an already sent wheel", (page.wheeled >= 0) == afterWheel &&
+            session.stats().steps == int(afterWheel) && session.stats().notches == int(afterWheel));
+      if (trial == Trial::BeforeWheel || trial == Trial::AfterWheel)
+        check("late motion hands back", reason == HandBack::Pointer);
+      if (trial == Trial::LostAtReturn) check("return needs a position", reason == HandBack::PointerUnavailable);
+      if (trial == Trial::StopAtReturn || trial == Trial::CancelAtReturn || trial == Trial::RestartAtReturn)
+        check("interrupting the return does not invent motion", session.stats().handBacks == 0 &&
+              end == (trial == Trial::CancelAtReturn ? SessionEnd::Discarded : SessionEnd::Finished));
+      continue;
+    }
     if (trial == Trial::Clear || trial == Trial::LastClear) {
       check("wait for delayed clear", page.wheeled - page.asked == (trial == Trial::Clear ? 115 : 250));
-      check("rest, approach, placement, return and no early retry", page.moves == 4 && page.time - page.wheeled >= 500);
+      check("rest, approach, placement, return and no early retry", checks == 3 && page.moves == 4 && page.time - page.wheeled >= 500);
     } else {
       check("no placement, wheel or return on uncertainty", page.moves == 2 && page.wheeled < 0);
     }
