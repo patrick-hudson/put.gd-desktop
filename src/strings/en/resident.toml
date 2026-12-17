@@ -194,6 +194,10 @@ context = "Message text from src/app/EncryptCheck.cpp."
 text = "The test page didn't upload."
 context = "Message text from src/app/EncryptCheck.cpp."
 
+[resident.error_log.action_failed]
+text = "Couldn't complete this action."
+context = "Fallback in the error log when the failed action provided no message."
+
 [resident.error_log.copied]
 text = "Copied"
 context = "User text from src/app/ErrorLog.cpp."

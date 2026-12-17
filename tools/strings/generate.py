@@ -475,13 +475,13 @@ function size(bytes) {{
 
 // The English for id, with each %{{name}} filled once from params; a value is never scanned again.
 export function str(id, params = {{}}) {{
-    const entry = STRINGS[id];
-    if (!entry)
+    if (!Object.hasOwn(STRINGS, id))
         return id;
+    const entry = STRINGS[id];
     const types = entry.params ?? {{}};
-    const template = entry.text ?? (Number(params[entry.count]) === 1 ? entry.one : entry.other);
+    const template = entry.text ?? (Object.hasOwn(params, entry.count) && Number(params[entry.count]) === 1 ? entry.one : entry.other);
     return template.replace(/%\\{{([a-z0-9_]+)\\}}/g, (match, name) => {{
-        if (!(name in types) || !(name in params))
+        if (!Object.hasOwn(types, name) || !Object.hasOwn(params, name))
             return match;
         return types[name] === 'size' ? size(Number(params[name])) : String(params[name]);
     }});

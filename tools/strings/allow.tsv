@@ -1,7 +1,6 @@
-# Prose literals that stay outside the catalog (src/strings/en/), checked by tests/ci/test_strings.py.
-# One per line: path<TAB>sha1 of the literal's text<TAB>why it stays[<TAB>count]. The count, 2 or more,
-# is how many literals with that text the file holds; without it an entry covers one. An entry that
-# matches no literal any more fails the check, so delete it with the literal.
+# Prose literals outside the catalog. Review alongside scan.py --prose.
+# path<TAB>sha1 of the literal's text<TAB>reason[<TAB>count]. The default count is one.
+# Delete an entry with its last literal.
 # resident, core, encrypt and cli areas
 src/app/DiagnosticsBundle.cpp	287622369617a9b2dac63a5efd5de73216d03038	coredumpctl output or log record text read back, never shown
 src/app/DiagnosticsBundle.cpp	56939ead4700df7d5e2d472a9c3b634ac7ce19bb	coredumpctl output or log record text read back, never shown
