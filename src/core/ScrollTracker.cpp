@@ -1663,7 +1663,13 @@ bool ScrollTracker::contradicted(const Signature& cur, long long pos, double kee
 // attributing disagreement to redrawn text or a resampled diagram.
 bool ScrollTracker::verifiedRedraw(const FrameView& frame, const Signature& cur, const Signature& ref, const Candidate& c) const {
   const int d = c.d, H = cur.h, C = cur.cells;
-  if (d <= 0 || d > H / 4 || c.rows < opts_.minEvidenceRows || c.area < 0.5 || c.coverage < 0.8 ||
+  // A fast wheel step may leave only the last paragraph and the top of
+  // the diagram in common. Only consider that shorter overlap on a new
+  // stretch of page, with broad agreement and no obscured voting cells.
+  const bool fast = d > H / 4;
+  if (fast && (d > 3LL * H / 4 || lastPos_ + H != bottom_ || c.area < 0.90 ||
+               c.coverage < 1.0 || c.cells < 0.75 || c.bands < 0.75)) return false;
+  if (d <= 0 || c.rows < opts_.minEvidenceRows || c.area < 0.5 || c.coverage < 0.8 ||
       c.cells < 0.55 || c.bands < 0.5 || repeatingMatch(cur, c)) return false;
   // Use the page between the established stationary bars. The boundary
   // block can contain pixels from both the bar and the document.
@@ -1679,6 +1685,7 @@ bool ScrollTracker::verifiedRedraw(const FrameView& frame, const Signature& cur,
            !(hasDyn_ && store_->isDyn(lastPos_ + y + d, bandOfCell[size_t(x)]));
   };
   int anchors = 0, first = H, last = -1, probes = 0;
+  const int required = fast ? 2 * opts_.minEvidenceRows : opts_.minEvidenceRows;
   int exactRows = 0;
   int inf = 0, strict = 0, loose = 0, flips = 0, edges = 0, plain = 0, same = 0;
   std::vector<int> cols;
@@ -1686,7 +1693,10 @@ bool ScrollTracker::verifiedRedraw(const FrameView& frame, const Signature& cur,
     cols.clear();
     bool exact = true;
     for (int x = cellLo_; x < cellHi_; ++x) {
-      if (!visible(y, x)) continue;
+      if (!visible(y, x)) {
+        if (fast) return false;
+        continue;
+      }
       const int z = y + d;
       const auto a = cur.cellRow(y)[x], b = ref.cellRow(z)[x];
       const unsigned diff = absDiff(a, b);
@@ -1719,7 +1729,9 @@ bool ScrollTracker::verifiedRedraw(const FrameView& frame, const Signature& cur,
     // landmark. Bound the number of full-height searches on a near-repeat.
     if (cols.size() < 4 || 4 * (cols.back() - cols.front()) < cellHi_ - cellLo_) continue;
     if (exact) ++exactRows;
-    if (anchors >= opts_.minEvidenceRows && (last - first >= H / 10 || y - first < H / 10)) continue;
+    // For a long step every landmark must itself be an intact row.
+    if (fast && !exact) continue;
+    if (anchors >= required && (last - first >= H / 10 || y - first < H / 10)) continue;
     if (++probes > 4 * opts_.minEvidenceRows) return false;
     // Check every row in both pictures, including neighbours and repeats
     // that did not survive the coarse search.
@@ -1738,16 +1750,18 @@ bool ScrollTracker::verifiedRedraw(const FrameView& frame, const Signature& cur,
       ++anchors;
     }
   }
-  if (anchors < opts_.minEvidenceRows || last - first < H / 10 || inf < 256 || same < opts_.stillShare * plain)
+  if (anchors < required || last - first < H / 10 || inf < 256 || same < opts_.stillShare * plain)
     return false;
-  if (strict >= 0.70 * inf && loose >= opts_.stillShare * inf && flips >= 0.20 * inf && edges >= 0.95 * flips)
+  if (!fast && strict >= 0.70 * inf && loose >= opts_.stillShare * inf && flips >= 0.20 * inf && edges >= 0.95 * flips)
     return true;
 
   // Firefox can switch filters on a scaled diagram as scrolling starts.
   // Require unchanged textured rows outside it. Inside it the differences
   // must run both ways and cancel locally at this exact offset. A similar
   // picture shifted by a row must not borrow the unchanged text's vote.
-  if (exactRows < H / 10) return false;
+  if (fast) {
+    if (6LL * exactRows < H - d || strict < 0.80 * inf || same != plain) return false;
+  } else if (exactRows < H / 10) return false;
   int sampled = 0, smooth = 0, above = 0, below = 0, brighter = 0, darker = 0;
   const auto limit = 7LL * opts_.cellTolerance;
   for (int y = 4; y + d + 4 < H; ++y) {
@@ -1770,7 +1784,7 @@ bool ScrollTracker::verifiedRedraw(const FrameView& frame, const Signature& cur,
       darker += -delta > opts_.cellTolerance;
     }
   }
-  return sampled >= 256 && sampled >= inf / 5 && smooth >= 0.90 * sampled &&
+  return sampled >= 256 && sampled >= inf / 5 && smooth >= (fast ? 0.99 : 0.90) * sampled &&
          std::max(above, below) < smooth - sampled / 5 && std::min(brighter, darker) > sampled / 10;
 }
 

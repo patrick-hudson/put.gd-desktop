@@ -127,21 +127,23 @@ void testMovingTextRedraw() {
 void testMovingDiagramRedraw() {
   constexpr int w = 480, h = 400;
   enum class Change { Filter, Different, Shifted, Repeated, NoAnchor, Above, Below, Stripes, ChangedRows };
-  auto run = [&](Change change) {
+  auto run = [&](Change change, bool fast = false) {
+    const int step = fast ? 180 : 20;
     const int bias = change == Change::Above ? -1 : change == Change::Below ? 1 : 0;
     MemoryCanvas canvas(w);
     ScrollTracker tracker(canvas);
     TrackResult result;
     int i = 0;
-    for (int pos : {0, 16, 32, 48, 53, 73, 97, 121}) {
-      const bool redraw = pos >= 73;
+    for (int pos : {0, 16, 32, 48, 53, 53 + step, 77 + step, 101 + step}) {
+      const bool redraw = pos > 53;
       Buf frame{w, h, std::vector<uint8_t>(w * h * 4, 255)};
       for (int y = 0; y < h; ++y) {
         const int row = y + pos;
-        const bool image = row >= 190 || change == Change::NoAnchor;
+        const bool image = row >= (fast ? 313 : 190) || change == Change::NoAnchor;
         for (int x = 24; x < w - 24; ++x) {
           const auto value = [&](int z) {
             if (!image && change == Change::Repeated) z %= 16;
+            if (image && fast) z /= 3;  // Three-pixel stripes in the larger diagram.
             unsigned v = unsigned(z) * 2654435761u ^ unsigned(x / 8) * 2246822519u;
             v = (v ^ (v >> 16)) * 3266489917u;
             return 48 + int((v ^ (v >> 13)) % (image && bias ? 120 : 144));
@@ -169,6 +171,11 @@ void testMovingDiagramRedraw() {
     return result;
   };
   run(Change::Filter);
+  // A late frame can leave just the paragraph and the top of the diagram.
+  run(Change::Filter, true);
+  for (Change change : {Change::Different, Change::Shifted, Change::Repeated, Change::NoAnchor,
+                        Change::Stripes, Change::ChangedRows})
+    check("a fast step needs intact, unique rows and a centred filter", run(change, true).status == TrackStatus::Skipped);
   check("a one-row shift up also fits", run(Change::Above).status == TrackStatus::Skipped);
   check("a one-row shift down also fits", run(Change::Below).status == TrackStatus::Skipped);
   check("local changes must cancel", run(Change::Stripes).status == TrackStatus::Skipped);
