@@ -211,6 +211,22 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   seven rows must bring at least 90% within tolerance. Moving the comparison up or
   down one row must cut that agreement by more than 20 percentage points in each
   direction. The tracker never shifts the proposed step to make the diagram fit.
+- A coloured picture can fill the selection and leave no intact rows. If the ordinary
+  search finds no match and the check above has no competing match, the tracker can
+  measure a short forward step independently. The same following and no-hint rules
+  apply. The previous frame must end at the bottom of the capture, with no pinned,
+  excluded or dynamic content in the comparison. The frame must have at least 192 rows
+  and 32 voting columns of cells. An accepted or strong cell match blocks this search.
+  The first 32 rows of the new frame must have a unique match in the previous one,
+  and searching back must return to the same rows. At the other end, 64 seven-row
+  averages must identify the same step in both directions. Both searches compare
+  every possible start, including adjacent rows. The step must be at most a quarter
+  of the frame height. At least 16 rows spanning a tenth of the frame height must
+  carry matching coloured edges across a quarter of the voting width.
+  Through the overlap, each column must agree in brightness and sampled red, green
+  and blue after averaging over seven rows. Each block of up to 32 comparisons must
+  favour the measured step over its neighbours in brightness. Repeating matches
+  and contradictions in the saved picture still veto the step.
 - A faster wheel step can leave only a paragraph and the top of a diagram in common.
   Without a hint, the tracker can verify a forward step larger than a quarter and
   up to three quarters of the frame height when the previous frame ends at the
@@ -996,7 +1012,7 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
 ## Known limits
 
 - [#1557](https://github.com/patrick-hudson/put.gd-desktop/issues/1557): small white boxes can cover content in captures you scroll yourself on Cinnamon.
-- [#1558](https://github.com/patrick-hudson/put.gd-desktop/issues/1558): on Cinnamon, Firefox can redraw a scaled image when scrolling starts or stops. If the selection shows only the picture and no unchanged landmarks, the tracker can still lose the page. Scrolling back to familiar content can help it recover.
+- [#1558](https://github.com/patrick-hudson/put.gd-desktop/issues/1558): on Cinnamon, Firefox can redraw a scaled image when scrolling starts or stops. If the top and bottom of the overlap indicate different steps, even by one row, the picture alone cannot settle the position. The tracker can still lose the page. Scroll back to familiar content and try again once the picture settles.
 - [#1547](https://github.com/patrick-hudson/put.gd-desktop/issues/1547): if even a single wheel notch moves by an exact period and no intermediate frame arrives, the pictures cannot distinguish that movement from rest.
 - [#1554](https://github.com/patrick-hudson/put.gd-desktop/issues/1554): on Hyprland a short mouse movement entirely inside a wheel opening can go unseen. The page receives motion there. The final position check cannot detect motion that happens after the compositor samples the pointer, or a nudge that stays within the four-pixel tolerance. Delayed input can also leave the pointer away from the intended click target.
 - [#1537](https://github.com/patrick-hudson/put.gd-desktop/issues/1537): a playing video can hold a capture you scroll yourself for minutes.
