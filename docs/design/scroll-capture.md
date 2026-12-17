@@ -184,6 +184,20 @@ up or down, and composes the page into a canvas the helper owns. In brief:
 
 - Rows are compared by brightness in column bands, with a tolerance, searched outward
   from the offset it expects (the last movement, or auto-scroll's hint).
+- Chrome sometimes switches from grey text edges to coloured ones while the page moves
+  ([#1764](https://github.com/patrick-hudson/put.gd-desktop/issues/1764)). Without a hint, the
+  tracker can reconsider a forward step of up to a quarter of the frame height that
+  the normal search found but rejected. The last movement must also have been forward.
+  The tracker must still be following, with no whole-view move and no skipped frames
+  since the last placed or still frame.
+  Unchanged details such as an illustration must identify the step uniquely in both
+  frames on at least 16 rows spanning a tenth of the frame height. On each row at least
+  four matching cells must span a quarter of the voting width. The check looks for
+  horizontal RGB text edges. At least a fifth of textured cells must switch from
+  near-neutral to coloured at the sampled pixel. At least 95% of those changes must
+  show more blue where green rises to the right and more red where it falls. Reversed
+  or vertical fringes alone cannot verify the step. A competing match or a contradiction
+  in the saved image still blocks it.
 - Parts that stay where they are while the rest moves (a header, a footer, a side bar, a
   floating box) do not vote, and are in the image once: what is pinned at the top as the
   first screen showed it, what is pinned at the bottom as the last screen showed it, a
