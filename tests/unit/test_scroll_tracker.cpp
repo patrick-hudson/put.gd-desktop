@@ -283,9 +283,15 @@ void testChatBars(int topicY, const std::vector<int>& steps) {
 
 // A highlighted message starts in the cell shared with the side pane.
 // The first whole cell is also blank up to the square beside the text.
-void testChatHighlight() {
+void testChatHighlight(bool early) {
   constexpr int w = 640, h = 903, left = 99, right = 544, end = 1792;
-  const auto ground = [](int row) { return (row + 370) % 689 < 65 ? 0x282C33u : 0x1F2228u; };
+  const auto ground = [=](int row) {
+    // Across both bar overlaps, between the screens and in the upper
+    // half of the last screen, also without a highlight on the first.
+    for (int start : {319, 860, 1008, 1800})
+      if ((early || start >= h) && row >= start && row < start + 65) return 0x282C33u;
+    return 0x1F2228u;
+  };
   const Buf texture = makePage(w, h + end);
   std::vector<uint32_t> frame(w * h, 0x3A3F46);
   MemoryCanvas canvas(w);
@@ -303,6 +309,7 @@ void testChatHighlight() {
       }
       std::fill(line + left, line + right, ground(row));
       if (row % 62 < 28) std::fill_n(line + left + 14, 30, 0x6CC070);
+      if (row >= 1030 && row < 1040) line[left + 13] = 0xDD8877;
       if (row % 20 < 11)
         std::memcpy(line + 160, &texture.px[(row * w + 160) * 4], 320 * 4);
     }
@@ -313,10 +320,11 @@ void testChatHighlight() {
   check("highlight capture height", totals.top == 0 && totals.bottom == end + h);
   if (totals.top != 0 || totals.bottom != end + h) return;
   const auto image = canvas.image(0, totals.bottom);
-  for (int y = h; y < end; ++y) {
+  for (int y = 35; y < end + h - 58; ++y) {
     for (int x = left - 1; x <= left + 14; ++x) {
       uint32_t expected = ground(y);
       if (x == left - 1) expected = 0x30343A;
+      if (x == left + 13 && y >= 1030 && y < 1040) expected = 0xDD8877;
       if (x == left + 14 && y % 62 < 28) expected = 0x6CC070;
       if (std::memcmp(&image[(y * w + x) * 4], &expected, 3)) {
         check("message background reaches the pane without changing its border or the square", false);
@@ -1036,7 +1044,8 @@ int main() {
   testMovingDiagramRedraw();
   testForwardAndStaticAndScrollBack();
   testExcludedBarAndStickyHeader();
-  testChatHighlight();
+  testChatHighlight(true);
+  testChatHighlight(false);
   testChatBars(24, {2, 6, 12, 14, 16, 16, 14, 12, 6, 2});
   // A longer first step carries the topic edge into the next block.
   testChatBars(12, {11, 3, 14, 16, 16, 14, 12, 8, 6});
