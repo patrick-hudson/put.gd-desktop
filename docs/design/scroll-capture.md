@@ -657,6 +657,24 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   `max(kWholeShare, 1 - (pairErr + min(tieCells, max(0.002, pairErr))))` where
   `pairErr` is the candidate's own overlap disagreement (keeping near-periodic
   numbered rows unique).
+  When single-frame repetition does not fire on either frame (for example when a
+  stationary hover row highlight darkens part of both single-frame copies) and
+  `cachedRepeats` has a strictly larger-overlap accepted same-column peer offset
+  `dPeer` (`dPeer != 0`, `|dPeer| < |d|`, from `origAccepted` snapshotted before
+  repeat pruning and cleared if unhinted `searchNarrowOverlap` replaces `cands`)
+  while the candidate's own colour-aware overlap agreement is at least `0.998`,
+  `overlapRepeats` runs a joint-frame check across shifted pairs `(qCur, qCur +
+  dPeer)` at least `kSamePlaceRows` (8 px) away in both frames. After a 24-row
+  joint band prefilter (`>= 80%` agreeing in at least one frame, with early
+  aborts at 4 and 12 probes), every second row selects the frame with the lower
+  unmasked disagreement fraction (never mixing cells across frames within a row;
+  choosing the unmasked frame if the other is fully masked), requires rescued
+  disagreements (`qCur + i` when `ref` rescues `cur`, `qRef + i` when `cur`
+  rescues `ref`) to stay within one stationary screen band of height at most
+  `min(112, H / 4)` px and at most `16` px gap between the `cur`- and
+  `ref`-rescued screen ranges, and requires the same evidence minimums with
+  joint agreement at least `max(minRep, 0.998)` (`searchNarrowOverlap` omits
+  `peerOffsets`).
   Define the score floor as `repeatFloor - tieCells`, where `repeatFloor` starts
   at the rejected pick's `cells` score (or the best accepted `cells` score in an
   already-`Ambiguous` tie). When an accepted pick is rejected, self-repeating
