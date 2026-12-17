@@ -383,7 +383,7 @@ private slots:
         const auto result = f.remove(uploaded.receipt);
         QCOMPARE(result.status, QString("failed"));
         QCOMPARE(result.error.code, QString("http_delete_unconfirmed"));
-        QVERIFY2(result.error.message.contains("still serves the file"), qPrintable(result.error.message));
+        QVERIFY2(result.error.message.contains("the link still works"), qPrintable(result.error.message));
         QCOMPARE(f.fetch(uploaded.receipt.directUrl).first, 200);
         QCOMPARE(f.stored(), 1);
     }
