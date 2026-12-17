@@ -18,6 +18,7 @@
 // helper runs it on a worker thread.
 #pragma once
 #include "core/ScrollTracker.h"
+#include "ScrollPointerHistory.h"
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -85,6 +86,7 @@ const char* toString(Driver);
 enum class HandBack {
     None,
     Pointer,     // the user moved the mouse (#1514)
+    PointerUnavailable, // the desktop could not confirm the pointer position
     Scrolled,    // the page moved against auto-scroll's direction: the user scrolled
     Lost,        // the tracker lost the page and a step back did not find it again
     NoMovement,  // nothing scrolled under the wheel at any of its points
@@ -227,6 +229,9 @@ struct SessionOptions {
     // The user took the pointer, or auto-scroll is off on the helper's side:
     // nothing may be injected while it returns true (#1514).
     std::function<bool()> paused;
+    // Ask after the approach settles. Only a fresh Clear permits placement.
+    // Each visit owns a separate reply so a late answer cannot authorize another.
+    std::function<void(std::shared_ptr<std::atomic<PointerCheck>>)> checkPointer;
     // Asked once before auto-scroll's first injection of each run (the
     // helper puts up its rest and watch surfaces): where the pointer rests
     // between wheel steps. Must not block long.
@@ -281,6 +286,7 @@ private:
     bool pump(int ms);
     void applyRequests();
     void startAuto();
+    bool pointerStillHere();
     void handBack(HandBack why);
     void autoTick();
     void toTopTick();
