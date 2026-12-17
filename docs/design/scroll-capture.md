@@ -220,12 +220,20 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   percentage points lower are marked unaccepted and dropped so tile-rounding ties cannot
   hand the vote to a weaker stripe alias, even when a still side column or small animated
   box lowers whole-overlap area or cells without dropping below the rival, while a dense
-  independent side pane cannot prune a slightly redrawn main page. For the remaining
+  independent side pane cannot prune a slightly redrawn main page. When a candidate also
+  agrees with the driver's scroll hint (`|d - expected| <= uncertainty`) with at least
+  97.5% kept-band and kept-cell agreement (`bandsKept >= 0.975`, `cellsKept >= 0.975`),
+  it drops off-hint rivals (`|d - expected| > uncertainty`) in mostly the same columns
+  whose kept-cell or kept-band agreement is more than 5 percentage points lower even if
+  an animated box over the text column dilutes whole-overlap cells more on the shorter
+  overlap (`#2734`), without pruning another on-hint candidate. In addition, when a
+  refused off-hint pair match moves more than half a screen or in the opposite direction
+  to the hint, the tracker clears `pairD` so a later saved-image lookup at that offset
+  must pass the full recovery and look-alike checks. For the remaining
   candidates, the tracker compares how much
   of each column's height a candidate's moving tiles span against the overlap tile rows
   `(height - |d|) / 32` (at least 1), clamped to `1.0` so a narrow overlap or saved-image
-  match cannot exceed a full-overlap column share. Known limit: a dynamic box directly over
-  the text column combined with a large reverse jump can still misplace.
+  match cannot exceed a full-overlap column share.
 - Chrome sometimes switches from grey text edges to coloured ones while the page moves
   ([#1764](https://github.com/patrick-hudson/put.gd-desktop/issues/1764)). Without a hint, the
   tracker can reconsider a forward step of up to a quarter of the frame height that
