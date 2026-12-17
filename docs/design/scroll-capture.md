@@ -529,6 +529,22 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   lets a new fixed bar or a repaint pass while a different label moving
   with the picture can still block confirmation. A duplicate frame
   cannot confirm a position ([#1847](https://github.com/patrick-hudson/put.gd-desktop/issues/1847)).
+- Without a wheel hint while still following (with no skipped frames), a
+  direction change against the last placed movement that jumps more than
+  half the frame height or would extend past the saved image's current
+  extent must pass stricter checks before the pair match is taken. Its
+  moving tiles must agree on at least 95% of informative cells by default
+  and must not trigger the row-level conflict check against saved cells.
+  It must also be unique: another accepted pair match in mostly the same
+  columns within the tie margin (even in disjoint rows at the opposite
+  end of the frame) or a look-alike elsewhere in the saved image rejects
+  it, while an independent side bar moving in other columns does not. A
+  refused direction change never marks page rows dynamic and cannot be
+  confirmed leniently at the same offset by the image lookup. Instead,
+  the tracker falls back to searching the saved image; a stored match
+  found elsewhere while following must also pass the look-alike and
+  row-conflict checks, or the frame is skipped as ambiguous
+  ([#2699](https://github.com/patrick-hudson/put.gd-desktop/issues/2699)).
 - When a page repeats almost exactly, a small mark can reveal that it moved
   a full period. When no frames have been skipped and at least 99.5% of
   textured cells agree but some differ, the tracker checks whether
