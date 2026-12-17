@@ -546,6 +546,37 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   the lookup checks `lookAlike` before any retry or refusal carryover and
   skips the frame as ambiguous if another place in the saved image fits
   ([#2699](https://github.com/patrick-hudson/put.gd-desktop/issues/2699)).
+- Without a wheel hint (outside `markShift`), a pair match whose entire
+  overlap repeats elsewhere inside either the incoming frame or the reference
+  frame (`overlapRepeats`) is rejected as ambiguous
+  ([#2703](https://github.com/patrick-hudson/put.gd-desktop/issues/2703)).
+  Ignoring pinned/excluded blocks and dynamic bands across the voting columns,
+  `overlapRepeats` tests two full-coverage conditions: a full-slice shift of
+  at least `kSamePlaceRows` (8 px) that fits completely inside the frame, or
+  internal periodicity with `kSamePlaceRows <= p <= overlap / 2` so every row
+  in the overlap participates with no unverified middle gap. It compares
+  textured cells within `cellTolerance` and plain cells within `cellTolerance`
+  plus a 12-level per-channel sampled-colour tolerance, requiring at least
+  `minEvidenceRows` agreeing textured rows and `4 * minEvidenceRows`
+  informative cells, and repetition agreement at least
+  `max(kWholeShare, 1 - (pairErr + min(tieCells, max(0.002, pairErr))))` where
+  `pairErr` is the candidate's own overlap disagreement (keeping near-periodic
+  numbered rows unique). When an accepted pick is rejected this way,
+  self-repeating accepted matches in the same columns within `tieCells` are
+  pruned and `decide` is re-run only if a non-repeating same-column match
+  remains at or above that score floor; weaker candidates cannot win. When
+  `decide` already returned `Ambiguous`, tied self-repeating matches within
+  `tieCells` of the best accepted score are pruned under the same floor.
+  Unhinted whole-overlap rescue (`wholeRescue`) runs before
+  `searchNarrowOverlap`, skips self-repeating overlaps, honours that score
+  floor, and accepts only a single winner outside `tieCells`; if multiple
+  non-repeating whole-overlap candidates tie or only self-repeating ones
+  qualify, the frame is marked `Ambiguous` instead of taking the smallest
+  signed offset or falling through to `NoMovement` or `searchNarrowOverlap`.
+  When a self-repeating match was rejected and the tracker falls back to
+  searching the saved image (`searchStore`), an unhinted lookup match whose
+  overlap with the reference is self-repeating is likewise rejected as
+  `Ambiguous`.
 - When a page repeats almost exactly, a small mark can reveal that it moved
   a full period. When no frames have been skipped and at least 99.5% of
   textured cells agree but some differ, the tracker checks whether
@@ -576,13 +607,17 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     image, non-repeating and non-look-alike) back through `observeDynamic` so recovery
     onto a stored video card succeeds even after the video has advanced without letting a
     near-match foreign card mark stored bands dynamic while `Lost`.
-  - When normal `searchPair` finds no match on a fast single-frame snap, a high-confidence
-    narrow-overlap fallback (`searchNarrowOverlap`) scans every row over overlaps from
-    `minOverlapRows` (48 px) up to `min(H / 2, max(sliverRows, 128))` px without
-    subsampling (skipped when that upper bound is at most `minOverlapRows`), requiring
-    `bandsKept >= 0.92`, `cellsKept >= 0.90`, `>= minEvidenceRows` agreeing rows,
-    non-repeating moving tiles (`!repeatingMatch`), and no unresolved rival peak. The tracker never
-    stacks zero-overlap cards by guessing.
+  - When normal `searchPair` and whole-overlap rescue (`wholeRescue`) find no
+    match on a fast single-frame snap (and the frame was not marked `Ambiguous`
+    or still), a high-confidence narrow-overlap fallback (`searchNarrowOverlap`)
+    scans every row over overlaps from `minOverlapRows` (48 px) up to
+    `min(H / 2, max(sliverRows, 128))` px without subsampling (skipped when
+    that upper bound is at most `minOverlapRows`), requiring
+    `bandsKept >= 0.92`, `cellsKept >= 0.90`, `>= minEvidenceRows` agreeing
+    rows, non-repeating moving tiles (`!repeatingMatch`), a non-repeating
+    overlap (`!overlapRepeats`, [#2703](https://github.com/patrick-hudson/put.gd-desktop/issues/2703)),
+    and no unresolved rival peak. The tracker never stacks zero-overlap cards
+    by guessing.
   - Rows already marked dynamic do not accumulate `wandering_` hits (unless detected as a
     fixed overlay or boxed in above and below by pinned chrome with no page motion inside),
     and stacked full-height video feeds never self-pin from tall wandering spans, while
