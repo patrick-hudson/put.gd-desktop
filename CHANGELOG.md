@@ -11,6 +11,16 @@ pull requests merged since the previous stable release, curated in its
 published, `promote.py --finalize vYY.MDD.N` names the section after it; the
 date is the day it was published.
 
+## [Unreleased]
+
+### Fixed
+
+- Scrolling capture avoids adding extra pixels beside a fixed sidebar on pages with repeating rows. ([#2653](https://github.com/patrick-hudson/put.gd-desktop/pull/2653))
+- Scrolling capture rejects false matches beside fixed panels and strips that redraw as the page moves. ([#2661](https://github.com/patrick-hudson/put.gd-desktop/pull/2661))
+- Scrolling capture keeps repeating rows and checks that the page still matches after a gap. ([#2665](https://github.com/patrick-hudson/put.gd-desktop/pull/2665))
+- Moving the mouse during auto-scroll gives you control of the pointer again. ([#2659](https://github.com/patrick-hudson/put.gd-desktop/pull/2659))
+- During slow scrolling, fixed chat bars stay out of the captured messages. ([#2663](https://github.com/patrick-hudson/put.gd-desktop/pull/2663))
+
 ## [26.1216.8716] - 2026-12-17
 
 ### Added
@@ -38,6 +48,7 @@ date is the day it was published.
 - Auto-scroll on GNOME now recognizes its own pointer movements even when the desktop reports them a little late. ([#2636](https://github.com/patrick-hudson/put.gd-desktop/pull/2636))
 - On pages with repeating rows, auto-scroll can now recognize a shorter final step and finish without skipping frames. ([#2639](https://github.com/patrick-hudson/put.gd-desktop/pull/2639))
 - Auto-scroll keeps repeating rows aligned when the desktop draws one scroll movement across several frames. ([#2645](https://github.com/patrick-hudson/put.gd-desktop/pull/2645))
+- On GNOME, auto-scroll can now follow repeating rows that move across both sides of the page instead of stopping early. ([#2650](https://github.com/patrick-hudson/put.gd-desktop/pull/2650))
 - When another window becomes active, the native X11 region selector cancels the selection and releases the keyboard and pointer. ([#2632](https://github.com/patrick-hudson/put.gd-desktop/pull/2632))
 - Scrolling captures handle dark windows and snapping video feeds more reliably, with fewer repeated input bars and gaps. ([#2440](https://github.com/patrick-hudson/put.gd-desktop/pull/2440)) ([#2460](https://github.com/patrick-hudson/put.gd-desktop/pull/2460)) ([#2516](https://github.com/patrick-hudson/put.gd-desktop/pull/2516))
 - The sensitive-text check no longer treats letter-prefixed order IDs and CSV cells as phone numbers. ([#2184](https://github.com/patrick-hudson/put.gd-desktop/pull/2184))
@@ -227,6 +238,7 @@ For anyone moving from the nightly builds:
 - **GNOME 50:** needs the put.gd Shell extension. After installing a DEB or RPM, log out and back in, then enable it. The AppImage needs the matching extension installed separately; see the [GNOME desktop notes](docs/desktops/gnome.md).
 - **Fedora recording:** needs extra encoder packages. See the [recording guide](docs/design/recording.md).
 
+[Unreleased]: https://github.com/patrick-hudson/put.gd-desktop/compare/v26.1216.8716...nightly
 [26.1216.8716]: https://github.com/patrick-hudson/put.gd-desktop/compare/v26.1201.7501...v26.1216.8716
 [26.1201.7501]: https://github.com/patrick-hudson/put.gd-desktop/compare/v26.1124.6926...v26.1201.7501
 [26.1124.6926]: https://github.com/patrick-hudson/put.gd-desktop/compare/v26.1105.3906...v26.1124.6926
