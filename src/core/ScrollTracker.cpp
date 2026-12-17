@@ -5813,13 +5813,14 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // Without a wheel hint, a match whose entire overlap repeats verbatim inside
   // `cur` or `ref` cannot uniquely place the frame (#2703). Keep a byExp pick
   // when steady scrolling broke a tie unless the byExp pick repeats while a
-  // tied same-column rival covering a strictly larger overlap is non-repeating,
-  // near-exact (>= 0.998), and clearly better (> pShare + 0.002) in colour-aware
-  // overlap agreement. Reject repeating picks without letting a weaker candidate
-  // win; a tied non-repeating candidate in the same columns (or wholeRescue
-  // below) may still resolve the move if unique, outranking every pruned
-  // repeating match, and uncontested by a larger-overlap non-repeating match in
-  // the same columns.
+  // tied same-column rival in the same direction (at least kSamePlaceRows)
+  // covering a strictly larger overlap is non-repeating, near-exact (>= 0.998),
+  // and clearly better (> pShare + 0.002) in colour-aware overlap agreement.
+  // Reject repeating picks without letting a weaker candidate win; a tied
+  // non-repeating candidate in the same columns (or wholeRescue below) may
+  // still resolve the move if unique, outranking every pruned repeating match,
+  // and uncontested by a larger-overlap non-repeating match in the same
+  // columns.
   const auto expMayStand = [&]() {
     if (!byExp || pick < 0) return false;
     const Candidate& p = cands[size_t(pick)];
@@ -5831,8 +5832,8 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     if (pShare >= 0.998 || !cachedRepeats(p.d)) return true;
     for (const Candidate& c : cands)
       if (c.accepted && c.d != p.d && c.cells >= p.cells - opts_.tieCells && sameColumns(c, p) &&
-          std::abs(c.d) < std::abs(p.d) && cachedPairShare(c.d) >= 0.998 && cachedPairShare(c.d) > pShare + 0.002 &&
-          !cachedRepeats(c.d))
+          (c.d > 0) == (p.d > 0) && std::abs(c.d) >= kSamePlaceRows && std::abs(c.d) < std::abs(p.d) &&
+          cachedPairShare(c.d) >= 0.998 && cachedPairShare(c.d) > pShare + 0.002 && !cachedRepeats(c.d))
         return false;
     return true;
   };
@@ -6549,7 +6550,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       fw = SkipReason::Ambiguous;
     }
     if (repeatRejected && fp >= 0 && !hintSays(found[size_t(fp)].d) &&
-        cachedRepeats(found[size_t(fp)].d)) {
+        (std::abs(found[size_t(fp)].d) > height_ - opts_.minOverlapRows || cachedRepeats(found[size_t(fp)].d))) {
       fp = -1;
       fw = SkipReason::Ambiguous;
     }

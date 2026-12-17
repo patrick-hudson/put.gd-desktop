@@ -1515,6 +1515,80 @@ void testFollowingRepeatingTable() {
       check("steady 75 px scroll with 24x24 centre spinner stays exact",
             ok && totals.skipped == 0 && totals.top == 0 && totals.bottom == 1395);
     }
+    // 20d. R5 S15 control: near-still or opposite-sign rivals must not overrule
+    //      steady 51 px byExp scrolling with a 24x24 centre spinner (h=480).
+    {
+      const Buf p = makeSteadyPage(60, 25, 2, false, 33);
+      MemoryCanvas canvas(sw);
+      ScrollTracker tracker(canvas);
+      bool ok = true;
+      for (int i = 0; i < 14; ++i) {
+        const int y = i * 51;
+        Buf f = cropFrame(p, y, 480);
+        fillRectW(f, sw / 2, 480 / 2, sw / 2 + 24, 480 / 2 + 24, uint8_t((i * 70) % 255), 90, 40);
+        const auto res = tracker.addFrame(f.view());
+        if (res.status != TrackStatus::Placed || res.state != TrackState::Following || res.position != y) ok = false;
+      }
+      const auto totals = tracker.finish();
+      check("steady 51 px scroll with 24x24 centre spinner stays exact",
+            ok && totals.skipped == 0 && totals.top == 0 && totals.bottom == 1143);
+    }
+    // 21a. R5 S18 control: after rejecting a repeating pair match, searchStore
+    //      must not place onto an identical section far back in the saved image
+    //      (|d| > height - minOverlapRows).
+    {
+      const Buf p = makeSteadyPage(80, 40, 3, false, 15);
+      MemoryCanvas canvas(sw);
+      ScrollTracker tracker(canvas);
+      bool noWrong = true;
+      for (int i = 0; i <= 10; ++i) {
+        const int y = i * 246;
+        const auto res = tracker.addFrame(cropFrame(p, y, 480).view());
+        if (res.status == TrackStatus::Placed && res.position != y) noWrong = false;
+      }
+      check("rejected repeating step does not jump far back in saved image", noWrong);
+    }
+    // 21b. Genuine direction reversal control with S15/S18 active: steady
+    //      forward scroll then genuine reverse across unique headers stays exact.
+    {
+      const Buf p = makeSteadyPage(40, 40, 3, false, 10);
+      MemoryCanvas canvas(sw);
+      ScrollTracker tracker(canvas);
+      bool ok = true;
+      for (int y : {0, 80, 160, 240, 320, 400, 320, 240, 160, 80, 0}) {
+        const auto res = tracker.addFrame(cropFrame(p, y, 640).view());
+        if (res.status != TrackStatus::Placed || res.state != TrackState::Following || res.position != y) ok = false;
+      }
+      const auto totals = tracker.finish();
+      check("genuine direction reversal on header-anchored repeating table stays exact",
+            ok && totals.skipped == 0 && totals.top == 0 && totals.bottom == 1040);
+    }
+    // 21c. Distant unique recovery control with S18 active: jumping back more
+    //      than height - minOverlapRows onto unique saved content (both directly
+    //      and after Lost) still recovers cleanly at the exact coordinate.
+    {
+      const Buf uniq = makePage(w, 3600);
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      bool ok = true;
+      for (int y = 0; y <= 1600; y += 200) {
+        const auto res = tracker.addFrame(cropFrame(uniq, y, h).view());
+        if (res.status != TrackStatus::Placed || res.position != y) ok = false;
+      }
+      // Direct distant jump back (|d| = 1400 > 800 - 48) with no repeatRejected.
+      const auto back = tracker.addFrame(cropFrame(uniq, 200, h).view());
+      const auto cont = tracker.addFrame(cropFrame(uniq, 280, h).view());
+      ok &= back.status == TrackStatus::Placed && back.position == 200 && cont.status == TrackStatus::Placed &&
+            cont.position == 280;
+      // Jump past canvas to enter Lost, then recover at distant unique saved place.
+      tracker.addFrame(cropFrame(uniq, 2400, h).view());
+      const auto lost = tracker.addFrame(cropFrame(uniq, 2800, h).view());
+      const auto rec = tracker.addFrame(cropFrame(uniq, 1200, h).view());
+      const auto rec2 = tracker.addFrame(cropFrame(uniq, 1280, h).view());
+      ok &= lost.state == TrackState::Lost && rec.status == TrackStatus::Placed && rec.position == 1200 &&
+            rec2.status == TrackStatus::Placed && rec2.position == 1280 && tracker.state() == TrackState::Following;
+      check("distant unique saved-image recovery stays exact with S18 guard", ok && tracker.height() == 2400);
+    }
   }
 }
 
