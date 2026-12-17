@@ -876,7 +876,7 @@ context = "Status or error for users in recording controls over the selected are
 
 [record.overlays.no_microphone]
 text = "No microphone"
-context = "Audio control tooltip on the recording toolbar."
+context = "Label on the recording toolbar microphone toggle when no microphone is available."
 
 [record.overlays.no_microphone_available]
 text = "No microphone available"

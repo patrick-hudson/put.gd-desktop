@@ -1472,7 +1472,7 @@ context = "Accessible name of the Wayland region selection overlay."
 [platform.layer_shell_region_overlay.display_active_screen]
 text = "Display %{active_screen}"
 params = {active_screen = "int"}
-context = "User feedback and command results for the region selector."
+context = "Display identifier for keyboard and screen reader users of the Wayland region selector."
 
 [platform.layer_shell_region_overlay.display_changed_during_region_selection]
 text = "Display changed during region selection"

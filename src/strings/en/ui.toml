@@ -1798,7 +1798,7 @@ context = "User text from src/ui/PageComposer.cpp (the album window): names is a
 [ui.region_selection.size]
 text = "%{width} × %{height} %{unit}"
 params = {width = "int", height = "int", unit = "string"}
-context = "Region selector — dimensions in the visible overlay. unit distinguishes physical pixels from logical pixels."
+context = "Region dimensions in the screen reader description. The unit distinguishes physical pixels from logical pixels."
 
 [ui.region_selection.entire_display]
 text = "Entire display · %{size}"

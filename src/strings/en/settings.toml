@@ -2246,7 +2246,7 @@ context = "Button label in capture style settings."
 
 [settings.settings_window.choose_the_ssh_key_file]
 text = "Choose the SSH key file is already open."
-context = "Title of the SSH key file chooser for SFTP in Destinations."
+context = "Agent error when the SSH key chooser for SFTP is already open in Destinations."
 
 [settings.settings_window.cinnamon_x11]
 text = "Cinnamon · X11"
@@ -2943,11 +2943,11 @@ context = "Bucket configuration in Destinations."
 
 [settings.settings_window.import_google_oauth_client_json]
 text = "Import Google OAuth Client JSON is already open."
-context = "Google Drive OAuth file chooser in Destinations."
+context = "Agent error when the Google Drive OAuth client JSON chooser is already open in Destinations."
 
 [settings.settings_window.import_service_account_json_is]
 text = "Import Service Account JSON is already open."
-context = "Service account key file chooser for Google Cloud Storage in Destinations."
+context = "Agent error when the Google Cloud Storage service account key chooser is already open in Destinations."
 
 [settings.settings_window.in_a_terminal]
 text = "Or in a terminal"
@@ -3716,7 +3716,7 @@ context = "Reload action in Settings and Destinations."
 
 [settings.settings_window.reload_settings_from_file_asking]
 text = "Reload settings from file, asking before discarding unsaved edits"
-context = "Tooltip in Destinations."
+context = "Tooltip for the Reload action in Settings and Destinations."
 
 [settings.settings_window.reload_settings_from_file_topic]
 text = "Reload settings from file"
@@ -4053,7 +4053,7 @@ context = "Status after reloading Settings or Destinations from disk."
 
 [settings.settings_window.settings_status]
 text = "Settings status"
-context = "Accessible name for a control in Destinations."
+context = "Accessible name for the status line in Settings."
 
 [settings.settings_window.settings_without_credentials]
 text = "settings without credentials"
