@@ -1660,8 +1660,8 @@ bool ScrollTracker::contradicted(const Signature& cur, long long pos, double kee
 
 // The normal search must have found the step. Verify it independently on
 // unchanged detail (e.g. an illustration between paragraphs), before
-// attributing any of the disagreement to a browser's LCD text redraw.
-bool ScrollTracker::lcdRedraw(const FrameView& frame, const Signature& cur, const Signature& ref, const Candidate& c) const {
+// attributing disagreement to redrawn text or a resampled diagram.
+bool ScrollTracker::verifiedRedraw(const FrameView& frame, const Signature& cur, const Signature& ref, const Candidate& c) const {
   const int d = c.d, H = cur.h, C = cur.cells;
   if (d <= 0 || d > H / 4 || c.rows < opts_.minEvidenceRows || c.area < 0.5 || c.coverage < 0.8 ||
       c.cells < 0.55 || c.bands < 0.5 || repeatingMatch(cur, c)) return false;
@@ -1679,15 +1679,18 @@ bool ScrollTracker::lcdRedraw(const FrameView& frame, const Signature& cur, cons
            !(hasDyn_ && store_->isDyn(lastPos_ + y + d, bandOfCell[size_t(x)]));
   };
   int anchors = 0, first = H, last = -1, probes = 0;
+  int exactRows = 0;
   int inf = 0, strict = 0, loose = 0, flips = 0, edges = 0, plain = 0, same = 0;
   std::vector<int> cols;
   for (int y = 1; y < H - d; ++y) {
     cols.clear();
+    bool exact = true;
     for (int x = cellLo_; x < cellHi_; ++x) {
       if (!visible(y, x)) continue;
       const int z = y + d;
       const auto a = cur.cellRow(y)[x], b = ref.cellRow(z)[x];
       const unsigned diff = absDiff(a, b);
+      if (diff || cur.sampleRow(y)[x] != ref.sampleRow(z)[x]) exact = false;
       if (!(cur.cellTexRow(y)[x] | ref.cellTexRow(z)[x])) {
         ++plain;
         same += diff <= unsigned(opts_.cellTolerance);
@@ -1714,8 +1717,9 @@ bool ScrollTracker::lcdRedraw(const FrameView& frame, const Signature& cur, cons
     }
     // Several exact two-row changes spread across the page make one
     // landmark. Bound the number of full-height searches on a near-repeat.
-    if (cols.size() < 4 || 4 * (cols.back() - cols.front()) < cellHi_ - cellLo_ ||
-        (anchors >= opts_.minEvidenceRows && (last - first >= H / 10 || y - first < H / 10))) continue;
+    if (cols.size() < 4 || 4 * (cols.back() - cols.front()) < cellHi_ - cellLo_) continue;
+    if (exact) ++exactRows;
+    if (anchors >= opts_.minEvidenceRows && (last - first >= H / 10 || y - first < H / 10)) continue;
     if (++probes > 4 * opts_.minEvidenceRows) return false;
     // Check every row in both pictures, including neighbours and repeats
     // that did not survive the coarse search.
@@ -1734,9 +1738,40 @@ bool ScrollTracker::lcdRedraw(const FrameView& frame, const Signature& cur, cons
       ++anchors;
     }
   }
-  return anchors >= opts_.minEvidenceRows && last - first >= H / 10 && inf >= 256 &&
-         strict >= 0.70 * inf && loose >= opts_.stillShare * inf && same >= opts_.stillShare * plain &&
-         flips >= 0.20 * inf && edges >= 0.95 * flips;
+  if (anchors < opts_.minEvidenceRows || last - first < H / 10 || inf < 256 || same < opts_.stillShare * plain)
+    return false;
+  if (strict >= 0.70 * inf && loose >= opts_.stillShare * inf && flips >= 0.20 * inf && edges >= 0.95 * flips)
+    return true;
+
+  // Firefox can switch filters on a scaled diagram as scrolling starts.
+  // Require unchanged textured rows outside it. Inside it the differences
+  // must run both ways and cancel locally at this exact offset. A similar
+  // picture shifted by a row must not borrow the unchanged text's vote.
+  if (exactRows < H / 10) return false;
+  int sampled = 0, smooth = 0, above = 0, below = 0, brighter = 0, darker = 0;
+  const auto limit = 7LL * opts_.cellTolerance;
+  for (int y = 4; y + d + 4 < H; ++y) {
+    const int z = y + d;
+    for (int x = cellLo_; x < cellHi_; ++x) {
+      const int delta = int(cur.cellRow(y)[x]) - ref.cellRow(z)[x];
+      if (!delta || !(cur.cellTexRow(y)[x] | ref.cellTexRow(z)[x])) continue;
+      bool clear = true;
+      for (int i = -4; i <= 4; ++i) {
+        if (!visible(y + i, x)) { clear = false; break; }
+      }
+      if (!clear) continue;
+      int sum = 0;
+      for (int i = -3; i <= 3; ++i) sum += int(cur.cellRow(y + i)[x]) - ref.cellRow(z + i)[x];
+      ++sampled;
+      smooth += std::abs(sum) <= limit;
+      above += std::abs(sum + ref.cellRow(z + 3)[x] - ref.cellRow(z - 4)[x]) <= limit;
+      below += std::abs(sum + ref.cellRow(z - 3)[x] - ref.cellRow(z + 4)[x]) <= limit;
+      brighter += delta > opts_.cellTolerance;
+      darker += -delta > opts_.cellTolerance;
+    }
+  }
+  return sampled >= 256 && sampled >= inf / 5 && smooth >= 0.90 * sampled &&
+         std::max(above, below) < smooth - sampled / 5 && std::min(brighter, darker) > sampled / 10;
 }
 
 // The share of textured cells outside what is pinned, excluded or dynamic,
@@ -5304,19 +5339,19 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
   }
   if (stillish && !wholeMove && (pick < 0 || cands[size_t(pick)].cells < share + kStillMargin)) return noMovement(true);
-  bool lcdPick = false;
-  // Chrome can switch to LCD text during a wheel step (#1764). Only
+  bool redrawPick = false;
+  // Browsers can redraw text or images during a wheel step. Only
   // reconsider an uncontested forward step while following. Never search
   // with a wider tolerance or change the check against the saved image.
   if (pick < 0 && why == SkipReason::NoMatch && !hinted && !still && share < opts_.stillFallback &&
       state_ == TrackState::Following && !skipsSincePlaced_ && lastMove_ > 0 && !viewMoved_) {
     for (size_t i = 0; i < cands.size(); ++i) {
       const Candidate& c = cands[i];
-      if (!lcdRedraw(frame, cur, ref, c)) continue;
+      if (!verifiedRedraw(frame, cur, ref, c)) continue;
       if (std::any_of(cands.begin(), cands.end(), [&](const Candidate& other) {
             return other.d != c.d && (other.accepted || other.cells >= c.cells - opts_.recoverTie);
           })) break;
-      lcdPick = true;
+      redrawPick = true;
       pick = int(i);
       byExp = false;
       why = SkipReason::None;
@@ -5577,7 +5612,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     // A redraw does not have the normal pair agreement. If the image
     // refuses it, a lookup even at this same offset must pass the full
     // saved-image and look-alike checks.
-    if (!lcdPick) pairD = d;
+    if (!redrawPick) pairD = d;
     if (refused(cands[size_t(pick)], false)) {
       bool retried = false;
       const bool usePrev = prevHasPos_ && prevSig();
