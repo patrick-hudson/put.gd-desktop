@@ -447,6 +447,7 @@ class ScrollTracker {
   double wholeCells(const Signature& cur, const Signature& ref, int d) const;
   double selfRepeat(const Signature& sig, int y0, int y1, long long sigPos) const;
   bool repeatingMatch(const Signature& cur, const Candidate& c) const;
+  bool overlapRepeats(const Signature& cur, const Signature& ref, int d) const;
   // Frames skipped since the last placed frame (a frame that only stood
   // still while nothing was proved does not end the count).
   int skipsSincePlaced_ = 0;
