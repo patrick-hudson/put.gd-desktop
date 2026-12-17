@@ -408,18 +408,24 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   without a time (the replay tool) count two frames. It finds a later frame again in the
   image it has built, so scrolling back brings it back.
   After loss without a wheel hint, a partial match at rest cannot reset the lost
-  state. A frame that fits fully inside the image and agrees with its written
-  content can restore tracking. Otherwise the tracker holds the proposed position
+  state. To restore tracking on its own, a match must fit inside the image
+  as it stood before the last frame extended it. The new rows are still
+  waiting to be written. By default, at least 95% of the informative cells
+  compared with the image must agree, and the number of rows with agreement
+  must reach both 16 and 80% of the frame's textured row count. Otherwise
+  the tracker holds the proposed position
   for one frame without writing it. The next frame must independently find a
   different position, and matching the two frames must give exactly the distance
   between those positions without relying on expected motion. A duplicate frame
   cannot confirm a position ([#1847](https://github.com/patrick-hudson/put.gd-desktop/issues/1847)).
 - When a page repeats almost exactly, a small mark can reveal that it moved
-  a full period. While following without a hint or a skipped frame, if at least
-  99.5% of textured cells agree but some differ, the tracker checks whether
+  a full period. When no frames have been skipped and at least 99.5% of
+  textured cells agree but some differ, the tracker checks whether
   two groups of changed rows exchanged places. It takes the move only if the
   whole overlap matches in exactly one direction, comparing cell means and
   sampled colours. This check needs texture and no excluded capture bar.
+  With a wheel hint, the distance must also fit the estimate or be a forward
+  jump ahead of it by whole notches already sent and still unaccounted for.
 - Content that changes in place (a video, a carousel, a hover effect) is taken as first
   seen and ends nothing. Once the tracker has lost the page, a frame matched at a guessed
   place marks no rows as changing in place: over look-alike rows (a pull request's tables)
@@ -587,8 +593,10 @@ that settled unmeasured, each step stays one notch. A measured step is at least 
 overlap well: the tracker places small steps where 600 px bursts sometimes do not.
 
 If the last frame repeats exactly at the planned step distance but not at one
-notch, put.gd sends one notch instead. That keeps a late paint from looking
-like the page stood still. Sending three notches instead of four could still
+notch, put.gd sends one notch instead. It compares the scrolling area outside
+the side margins, ignoring pinned or excluded cells at either end of the
+shift. The comparison needs at least 16 visible rows by default. That keeps
+a late paint from looking like the page stood still. Sending three notches instead of four could still
 hide a full period when a missed paint led to a one-notch retry. On the
 4,320-row test page, using single notches through the repeating stretch took
 57 steps instead of 30. The two nonrepeating controls kept their original pace
