@@ -212,8 +212,16 @@ rectangle named through `putgd-cli` or MCP as well as without one. The ring, bar
 would be ordinary windows that the compositor places, inside the rectangle among other places.
 While frames are read the pointer waits outside the rectangle and comes in only for each wheel
 step, 48 px inside the edge it waits beyond, so that its travel stays short: KWin takes a pointer
-that goes back and forth over more than a hundred pixels several times a second for one its user
-shakes to find it, and blows it up to many times its size.
+that goes back and forth several times within a second over an area 100 logical pixels or more
+across (corner to corner) for one its user shakes to find it, and blows it up on an overlay item
+that appears in the screencast even with the cursor hidden. When a wheel point sits more than
+84 logical pixels from its usual rest on the bar or pad (for example after falling back from a
+non-scrolling sidebar to the centre point, or when the bar sits inside the region), the pointer
+instead rests 24–36 logical pixels beside that wheel point on the already-mapped transparent watch
+surface (at least 8 logical pixels clear of screen edges, wheel holes, the bar and the pad) where
+a clear spot exists; otherwise it returns to its usual rest. That keeps visits well below KWin's
+Shake Cursor threshold while still sending pointer leave to the target window and handing control
+back the moment the user moves the mouse or leaves the watch surface (#2717).
 `record_identity_contract` pins the entry's list and its first `Exec` token.
 
 ## Copy text
