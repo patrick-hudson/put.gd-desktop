@@ -760,6 +760,13 @@ if it has yet to send it. If the step has gone out, the helper counts it and
 skips the return to rest. The capture keeps following the page as you scroll.
 A check only shows where the pointer was when the compositor sampled it.
 
+If **Done** interrupts a visit on Hyprland, the helper keeps ignoring queued
+frames that may show the pointer on the page. It can still pick up the last
+rows from a fresh frame. It checks that the pointer is outside the capture
+area before and after that grab, allowing up to 250 ms for each reply. If
+either check fails, it keeps the last accepted view. It never moves the
+pointer to clear the picture.
+
 In an [earlier matched Hyprland guest test](https://github.com/patrick-hudson/put.gd-desktop/issues/1554#issuecomment-7790209108),
 before these extra checks, both the nightly parent and the build with periodic
 cursor checks paused on motion in
