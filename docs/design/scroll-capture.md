@@ -449,11 +449,12 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   - **A flat margin beside the pane.** The first whole cell beside the pane can be
     held back too. The tracker checks each end screen inside the moving span,
     leaving out its first and last block rows. The shared cell is kept with the
-    pane. Where the screen did not keep the next two cells together, the tracker
-    looks at the page pixels the frames settled at that row. It compares the
-    page's part of the shared cell with the first pixel past the whole cell, and
-    the whole cell too where available. The rows it can compare must each be
-    flat across that margin, with at least two colours down it.
+    pane. For each of the next two cells independently, the tracker uses the
+    screen's own pixels if kept, otherwise the page pixels the frames settled
+    at that row. It compares the page's part of the shared cell with the first
+    pixel past the whole cell, and the whole cell too where available.
+    The rows it can compare must each be flat across that margin, with at
+    least two colours down it.
     After drawing the pinned parts and end screens and taking plain votes,
     the tracker can continue one of those colours across a remaining gap in
     the whole cell. The frames must have settled the cell supplying that pixel,
