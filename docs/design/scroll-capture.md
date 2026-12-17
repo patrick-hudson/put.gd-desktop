@@ -196,7 +196,7 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   beyond the tolerance, the match is unconfirmed; against the saved image, the same check
   uses the incoming frame's vote mask whenever the saved neighbour holds valid data.
 - Before choosing which moving layer is the page, the tracker filters unconfirmed stripe
-  matches. When an accepted candidate has at least 75% of its kept matches confirmed,
+  matches. When a candidate has at least 75% of its kept matches confirmed,
   candidates below 50% are marked unaccepted and dropped. When fewer than half of the
   compared textured cells stood still (`stillFallback`, 0.50), every decision pass (initial
   pair search, dynamic retries, narrow-overlap fallback, saved-image lookup and
@@ -211,17 +211,19 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   scrolling text is redrawn strongly enough to fall below `acceptBands` while a strong
   phantom is also present, that frame is skipped rather than misplaced unless a later
   lookup finds a confirmed match.
-- To choose the page's layer, the tracker first guards exact moving-layer matches: when an
-  accepted candidate moves at least half of the overlap's shown tiles (`area >= 0.50`) with
-  at least 99% kept-band agreement (`bandsKept >= 0.99`) and at least 99% kept-cell
-  agreement (`cellsKept >= 0.99`), rivals moving in mostly the same columns whose kept-cell
-  or kept-band agreement is more than 5 percentage points lower are marked unaccepted and
-  dropped so tile-rounding ties cannot hand the vote to a weaker stripe alias, even when a
-  still side column or small animated box lowers whole-overlap area or cells, while
-  disjoint moving panes cannot prune the page. For the remaining candidates, the tracker
-  compares how much of each column's height a candidate's moving tiles span against the
-  overlap tile rows `(height - |d|) / 32` (at least 1), clamped to `1.0` so a narrow
-  overlap or saved-image match cannot exceed a full-overlap column share.
+- To choose the page's layer, the tracker first guards exact moving-layer matches: when a
+  candidate moves at least half of the overlap's shown tiles (`area >= 0.50`) with little
+  else moving (`other < secondLayer`, 0.20), at least 99% kept-band agreement
+  (`bandsKept >= 0.99`) and at least 99% kept-cell agreement (`cellsKept >= 0.99`), rivals
+  moving in mostly the same columns whose kept-cell or kept-band agreement is more than 5
+  percentage points lower are marked unaccepted and dropped so tile-rounding ties cannot
+  hand the vote to a weaker stripe alias, even when a still side column or small animated
+  box lowers whole-overlap area or cells, while a dense independent side pane cannot prune
+  a slightly redrawn main page. For the remaining candidates, the tracker compares how much
+  of each column's height a candidate's moving tiles span against the overlap tile rows
+  `(height - |d|) / 32` (at least 1), clamped to `1.0` so a narrow overlap or saved-image
+  match cannot exceed a full-overlap column share. Known limit: a dynamic box directly over
+  the text column combined with a large reverse jump can still misplace.
 - Chrome sometimes switches from grey text edges to coloured ones while the page moves
   ([#1764](https://github.com/patrick-hudson/put.gd-desktop/issues/1764)). Without a hint, the
   tracker can reconsider a forward step of up to a quarter of the frame height that
