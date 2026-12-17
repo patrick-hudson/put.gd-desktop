@@ -491,9 +491,12 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   checks written cells. A plain colour also counts if it leads by at
   least two votes and was seen in the page area. Added and missing
   detail both count. Pinned, excluded and known dynamic areas do not.
-  By default a row conflicts if fewer than 80% of the cells compared
-  agree and the disagreeing cells cover at least an eighth of the voting
-  width. Eight such rows anywhere in the frame block immediate recovery.
+  The comparison counts disagreements and matching textured cells.
+  A row conflicts when disagreements cover at least an eighth of the
+  voting width and fewer than 80% of the compared cells agree. Missing
+  detail also conflicts if differing plain cells replace vertical detail
+  across at least an eighth of the voting width, even if the rest agrees.
+  By default eight conflicting rows block immediate recovery.
   A still frame with that conflict leaves the tracker lost.
   To restore tracking on its own, a match must fit inside the image
   as it stood before the last frame extended it. The new rows are still
@@ -504,10 +507,12 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   for one frame without writing it. The next frame must independently find a
   different position, and matching the two frames must give exactly the distance
   between those positions without relying on expected motion. The tracker
-  checks for conflicting rows again. In the overlap, differences that
-  change at the same page coordinate drop out of this check. This lets
-  a new fixed bar or a repaint pass while a different label moving with
-  the picture can still block confirmation. A duplicate frame
+  checks for conflicts again, only in rows shared by those two frames.
+  It ignores differences that change at the same page coordinate. It
+  also ignores a strip of uniform colour that stays in place on screen
+  when a visible edge shows that it did not move with the page. This
+  lets a new fixed bar or a repaint pass while a different label moving
+  with the picture can still block confirmation. A duplicate frame
   cannot confirm a position ([#1847](https://github.com/patrick-hudson/put.gd-desktop/issues/1847)).
 - When a page repeats almost exactly, a small mark can reveal that it moved
   a full period. When no frames have been skipped and at least 99.5% of
