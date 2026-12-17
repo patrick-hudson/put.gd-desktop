@@ -457,6 +457,7 @@ class ScrollTracker {
     int rows = 0;
   };
   double storeCells(const Signature& cur, long long pos, int y0, int y1, StoreFit* fit) const;
+  bool recoveryConflict(const Signature& cur, long long at, const Signature* previous = nullptr, int step = 0) const;
   void learn(const Signature& cur, const Signature& ref, int d);
   void closeMask();
   void close(const std::vector<uint8_t>& src, std::vector<uint8_t>& out, bool lists = false) const;

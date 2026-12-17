@@ -454,6 +454,122 @@ void testLostOverlap() {
   check("return inside the written image", feed(60).position == 60 && tracker.state() == TrackState::Following);
 }
 
+// A picture repeats below the saved page. Only the label distinguishes
+// the two copies. Test both a place inside the canvas and a partial
+// overlap that relative motion alone would confirm (#1847).
+enum class Label { Different, Added, Removed };
+void testLostRepeatedPicture(int first, Label labelKind = Label::Different) {
+  Buf page = makePage(640, 3200);
+  constexpr int second = 1600, height = 400;
+  for (int y = 0; y < height + 24; ++y) {
+    const int label = y >= 126 && y < 162 ? 192 : 0;
+    std::memcpy(page.px.data() + ((second + y) * page.w + label) * 4,
+                page.px.data() + ((first + y) * page.w + label) * 4, (page.w - label) * 4);
+  }
+  if (labelKind != Label::Different) {
+    const int blank = labelKind == Label::Added ? first : second;
+    for (int y = 126; y < 162; ++y) {
+      std::memset(page.px.data() + (blank + y) * page.w * 4, 235, 192 * 4);
+      // The last reference also has a plain background at these screen rows.
+      std::memset(page.px.data() + (700 + y) * page.w * 4, 235, 192 * 4);
+    }
+  }
+  MemoryCanvas canvas(page.w);
+  ScrollTracker tracker(canvas);
+  auto feed = [&](int y) { return tracker.addFrame(cropFrame(page, y, height).view()); };
+  for (int y = 0; y <= 700; y += 100) feed(y);
+  feed(2400);
+  check("gap before repeated picture", feed(2400).state == TrackState::Lost);
+  for (int y : {second, second + 2, second + 24}) {
+    const auto r = feed(y);
+    check("different label vetoes repeated picture", r.status == TrackStatus::Skipped && r.reason == SkipReason::Ambiguous &&
+                                                    r.state == TrackState::Lost && !r.recovered);
+  }
+  const auto back = feed(440);
+  check("known picture still recovers", back.recovered && back.position == 440 && tracker.height() == 1100);
+}
+
+// Returning to the last position, agreeing textured cells still count.
+// Ten of 72 voting cells disagree, above the width floor but below 20%.
+void testLostMostlyMatchingRows() {
+  Buf page = makePage(640, 3200);
+  for (int y = 120; y < 140; ++y)
+    std::memset(page.px.data() + (700 + y) * page.w * 4, y % 2 ? 200 : 40, page.w * 4);
+  MemoryCanvas canvas(page.w);
+  ScrollTracker tracker(canvas);
+  auto feed = [&](int y) { return tracker.addFrame(cropFrame(page, y, 400).view()); };
+  for (int y = 0; y <= 700; y += 100) feed(y);
+  feed(2400);
+  check("gap before mostly matching rows", feed(2400).state == TrackState::Lost);
+  auto back = cropFrame(page, 700, 400);
+  for (int y = 122; y < 138; ++y)
+    std::memset(back.px.data() + (y * page.w + 128) * 4, y % 2 ? 40 : 200, 80 * 4);
+  const auto r = tracker.addFrame(back.view());
+  check("matching cells count on return", r.state == TrackState::Following && r.position == 700);
+}
+
+// A new strip that stays on screen or repaints independently does not
+// identify a different copy of the page. A second moving frame proves it.
+void testLostOverlay() {
+  const Buf page = makePage(640, 3200);
+  enum class Strip { Fixed, Solid, Changing, Excluded };
+  for (const bool reverse : {false, true}) {
+    for (Strip kind : {Strip::Fixed, Strip::Solid, Strip::Changing, Strip::Excluded}) {
+      MemoryCanvas canvas(page.w);
+      ScrollTracker tracker(canvas);
+      auto feed = [&](int y) { return tracker.addFrame(cropFrame(page, y, 400).view()); };
+      for (int y = 0; y <= 700; y += 100) feed(y);
+      feed(2400);
+      check("gap before overlay", feed(2400).state == TrackState::Lost);
+      if (kind == Strip::Excluded) tracker.setExcluded({0, 0, 240, 48});
+      const int start = reverse ? 464 : 440;
+      const int finish = reverse ? 440 : 464;
+      for (int y : {start, finish}) {
+        auto frame = cropFrame(page, y, 400);
+        for (int row = 0; row < 40; ++row) {
+          auto* dst = frame.px.data() + row * page.w * 4;
+          if (kind == Strip::Solid) std::memset(dst, 64, 224 * 4);
+          else {
+            const int source = 1800 + row + (kind == Strip::Changing ? 2 * (y - 440) : 0);
+            std::memcpy(dst, page.px.data() + source * page.w * 4, 224 * 4);
+          }
+        }
+        const auto r = tracker.addFrame(frame.view());
+        if (y == start && kind != Strip::Excluded)
+          check("unseen overlay needs another frame", r.state == TrackState::Lost && !r.recovered);
+        else
+          check("overlay allows recovery", r.state == TrackState::Following && r.position == y);
+      }
+    }
+  }
+}
+
+// The top edge of a moving patch disappears behind the excluded bar.
+// That hidden edge cannot prove it is a stationary overlay (#1847).
+void testLostBarEdge() {
+  const Buf page = makePage(640, 3200);
+  for (bool fixed : {false, true}) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    auto feed = [&](int y) { return tracker.addFrame(cropFrame(page, y, 400).view()); };
+    for (int y = 0; y <= 700; y += 100) feed(y);
+    feed(2400);
+    check("gap before bar edge", feed(2400).state == TrackState::Lost);
+    tracker.setExcluded({0, 0, page.w, 40});
+    for (int step : {0, 24}) {
+      auto frame = cropFrame(page, 440 + step, 400);
+      std::memset(frame.px.data(), 64, 40 * page.w * 4);
+      for (int row = 40; row < 80 - (fixed ? 0 : step); ++row)
+        std::memset(frame.px.data() + row * page.w * 4, 180, 192 * 4);
+      const auto r = tracker.addFrame(frame.view());
+      if (fixed && step)
+        check("visible lower edge proves fixed strip", r.recovered && r.position == 464);
+      else
+        check("bar cannot hide moving conflict", r.state == TrackState::Lost && !r.recovered);
+    }
+  }
+}
+
 // #2626: most of each 40 px row repeats after two rows. The changed
 // marks alone cover little area, but the entire overlap agrees at +80.
 Buf numberedRows(int first = 0, int height = 960, int markTop = 12) {
@@ -1128,6 +1244,14 @@ int main() {
   testSmallMark();
   testRepeatWithChrome();
   testLostOverlap();
+  testLostRepeatedPicture(700);  // The last position can look stationary.
+  testLostRepeatedPicture(440, Label::Added);
+  testLostRepeatedPicture(440, Label::Removed);
+  testLostOverlay();
+  testLostBarEdge();
+  testLostMostlyMatchingRows();
+  testLostRepeatedPicture(440);  // Entirely inside the saved image.
+  testLostRepeatedPicture(780);  // A second moving frame would extend it.
   testHintedSnap();
   testClampedSnap();
   testSplitSnap();
