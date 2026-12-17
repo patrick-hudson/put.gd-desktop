@@ -552,9 +552,9 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   ([#2703](https://github.com/patrick-hudson/put.gd-desktop/issues/2703)),
   except that a `byExp` pick settled from the previous step stands unless its
   colour-aware overlap agreement is below `0.998`, it repeats, and a tied
-  same-column accepted rival within `tieCells` is non-repeating with
-  colour-aware overlap agreement at least `0.998` and more than `0.002` above
-  the pick's.
+  same-column accepted rival within `tieCells` covering a strictly larger
+  overlap is non-repeating with colour-aware overlap agreement at least `0.998`
+  and more than `0.002` above the pick's.
   Overlaps shorter than `minOverlapRows` (48 px) are never treated as
   repeating. Ignoring pinned/excluded blocks (preserving `exclRef_` on the
   reference frame when the excluded rectangle moved between frames) and dynamic
@@ -587,9 +587,10 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   match remains; its winner is kept only if it stays in the same columns, meets
   the score floor, does not repeat, outranks every pruned repeating match
   (covering a strictly larger overlap or beating its colour-aware overlap
-  agreement by more than `0.002`, preventing sub-two-period shorter overlaps
-  from surviving), and is not contested by another accepted non-repeating match
-  in the same columns covering a strictly larger overlap.
+  agreement by more than `0.002`, so a shorter overlap does not survive merely
+  because it is too short to prove it repeats), and is not contested by another
+  accepted non-repeating match in the same columns covering a strictly larger
+  overlap.
   When `decide` already returned `Ambiguous`, tied self-repeating matches within
   `tieCells` of the best accepted score are pruned; if any were pruned, `decide`
   runs again (without the same-column restriction) and keeps its winner only if
@@ -606,10 +607,11 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   `kStillMargin`, or by covering a strictly larger overlap within `tieCells` of
   `pick.cells` with colour-aware overlap agreement at least `kWholeCells` (0.99)
   while `pick`'s colour-aware overlap agreement is below `kWholeShare`.
-  If multiple non-repeating rescue candidates tie or only self-repeating ones
-  qualify, `wholeAmbiguous` clears any weaker `pick`, marks the frame
-  `Ambiguous`, sets `repeatRejected`, and raises `repeatFloor` to at least
-  `kWholeCells` (0.99); a still frame (`stillish`) remains `Ambiguous` only
+  If multiple non-repeating rescue candidates tie, the single winner does not
+  outrank every pruned or whole-rescue repeating candidate, or only
+  self-repeating ones qualify, `wholeAmbiguous` clears any weaker `pick`, marks
+  the frame `Ambiguous`, sets `repeatRejected`, and raises `repeatFloor` to at
+  least `kWholeCells` (0.99); a still frame (`stillish`) remains `Ambiguous` only
   when `repeatFloor` beats its in-place agreement by at least `kStillMargin`
   (0.01), and otherwise returns `NoMovement`. The `#1797` forward switch
   (`pick = ahead`) likewise skips self-repeating candidates (while the `#1999`
