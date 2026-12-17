@@ -291,7 +291,7 @@ matters.
 `packaging/install.sh.in` by `tools/strings/substitute.py` and committed. Its text comes from the
 string catalog. Edit the template, `arch_libcrypto` included, then regenerate the script and commit
 both files. Use the template substitution tool's `--check` option to verify the committed script as described in
-[interface strings](../design/strings.md#the-install-script).
+[interface strings](../design/strings.md#checking-a-change).
 
 - **Arch Linux itself** (`ID=arch` in os-release, and no `omarchy-update`): installed natively as before,
   with no probe. `pacman -Syu putgd` brings OpenSSL to the version the package was built against, because the

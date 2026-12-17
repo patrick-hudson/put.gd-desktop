@@ -76,9 +76,10 @@ the id, forms, params and English of every translatable C++ entry (entries marke
 `translate = false` are left out). If any check fails, the process uses the
 English compiled into it, which is the same text. It writes one log line:
 `English string catalog not used (<state>, <path>): using the built-in English`. The
-state is one of `missing`, `unreadable`, `too_large`, `truncated`, `bad_size`,
+state is one of `missing`, `unreadable`, `path_too_long`, `too_large`, `truncated`, `bad_size`,
 `bad_magic`, `bad_version`, `wrong_build`, `bad_offsets`, `bad_utf8` and `bad_checksum`.
-An `en.cat` from another build is refused when its fingerprint or slot count differs
+An overlong override omits the path from the warning. Nonzero reserved header bytes
+count as `bad_version`. An `en.cat` from another build is refused when its fingerprint or slot count differs
 (`wrong_build`). A build whose translatable entries are unchanged makes the same fingerprint,
 and its file is accepted, because the text is the same. The first lookup can run
 before the resident's log is open. When it does, the resident writes the line again once
@@ -248,7 +249,8 @@ The release contracts run [the message composition guard](../../tests/ci/test_me
 It checks for the punctuation, case changes and searches for English advice that
 used to alter messages. `tools/strings/legacy-surgery.tsv` now lists only matches on
 data such as DNS names, decimal points, OCR input and widget identifiers. Each row
-gives the path, SHA-1 of the matched code, reason and optional occurrence count.
+gives the path, SHA-1 of the matched code, a reason starting with `not prose:` and an
+optional occurrence count.
 Delete an entry with its site.
 
 Run the remaining checks directly from the repository root.
