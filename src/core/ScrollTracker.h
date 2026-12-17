@@ -381,6 +381,9 @@ class ScrollTracker {
     int movingTiles = 0;
     std::vector<uint8_t> moving;  // per tile: 1 moves with d, 2 shows something else (it disagrees or stood still), 0 blank
     double bandsKept = 0, cellsKept = 0;  // agreement within the moving tiles (the acceptance)
+    // Share of kept moving band agreements not contradicted by a masked-out
+    // immediate vertical neighbour on a one-sided textured lane (#2704, #2705).
+    double edgeKept = 1.0;
     double coverage = 0;     // rows of tiles that moved, against rows that stood still, in its columns
     int informative = 0, rows = 0;
     bool accepted = false;
@@ -392,7 +395,7 @@ class ScrollTracker {
   // Agreeing and informative lanes per tile (a voting band by kTileRows rows
   // of the incoming frame), for one candidate.
   struct Tally {
-    std::vector<uint16_t> agree, inf;
+    std::vector<uint16_t> agree, inf, edgeAgree;
     int bands = 0;
     unsigned agreeSum = 0, infSum = 0;
     int rows = 0, texturedRows = 0;

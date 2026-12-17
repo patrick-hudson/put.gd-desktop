@@ -786,6 +786,7 @@ void ScrollTracker::Tally::clear(int bandCount, int height) {
   const size_t tiles = size_t((height + kTileRows - 1) / kTileRows) * size_t(bandCount);
   agree.assign(tiles, 0);
   inf.assign(tiles, 0);
+  edgeAgree.assign(tiles, 0);
   agreeSum = infSum = 0;
   rows = texturedRows = 0;
 }
@@ -807,10 +808,36 @@ void ScrollTracker::bandTally(const Signature& cur, const Signature& ref, int d,
   const unsigned tol = unsigned(bandTol_);
   for (int y = y0; y < y1; ++y) {
     const size_t tile = size_t(y / kTileRows) * B;
-    const unsigned agreeing = accumulate(cur.bandRow(y), ref.bandRow(y + d), cur.bandTexRow(y), ref.bandTexRow(y + d),
-                                         &bandIncl_[size_t(y) * B], &refBandIncl_[size_t(y + d) * B], B, tol, &t.agree[tile],
-                                         &t.inf[tile]);
+    const uint16_t* a = cur.bandRow(y);
+    const uint16_t* b = ref.bandRow(y + d);
+    const uint16_t* ta = cur.bandTexRow(y);
+    const uint16_t* tb = ref.bandTexRow(y + d);
+    const uint16_t* ia = &bandIncl_[size_t(y) * B];
+    const uint16_t* ib = &refBandIncl_[size_t(y + d) * B];
+    const unsigned agreeing = accumulate(a, b, ta, tb, ia, ib, B, tol, &t.agree[tile], &t.inf[tile]);
     t.rows += agreeing >= 2;
+    if (agreeing == 0) continue;
+    const bool hasUp = y > y0;
+    const bool hasDn = y + 1 < y1;
+    const uint16_t* aUp = hasUp ? cur.bandRow(y - 1) : nullptr;
+    const uint16_t* bUp = hasUp ? ref.bandRow(y - 1 + d) : nullptr;
+    const uint16_t* iaUp = hasUp ? &bandIncl_[size_t(y - 1) * B] : nullptr;
+    const uint16_t* ibUp = hasUp ? &refBandIncl_[size_t(y - 1 + d) * B] : nullptr;
+    const uint16_t* aDn = hasDn ? cur.bandRow(y + 1) : nullptr;
+    const uint16_t* bDn = hasDn ? ref.bandRow(y + 1 + d) : nullptr;
+    const uint16_t* iaDn = hasDn ? &bandIncl_[size_t(y + 1) * B] : nullptr;
+    const uint16_t* ibDn = hasDn ? &refBandIncl_[size_t(y + 1 + d) * B] : nullptr;
+    uint16_t* tE = &t.edgeAgree[tile];
+    for (int k = 0; k < B; ++k) {
+      if (!((unsigned(ta[k] | tb[k]) & ia[k] & ib[k]) && absDiff(a[k], b[k]) <= tol)) continue;
+      bool edgeOk = (ta[k] & tb[k]) != 0;
+      if (!edgeOk) {
+        const bool upBad = hasUp && !(iaUp[k] & ibUp[k]) && absDiff(aUp[k], bUp[k]) > tol;
+        const bool dnBad = hasDn && !(iaDn[k] & ibDn[k]) && absDiff(aDn[k], bDn[k]) > tol;
+        edgeOk = !(upBad || dnBad);
+      }
+      tE[k] = uint16_t(tE[k] + unsigned(edgeOk));
+    }
   }
   if (y0 < y1) t.texturedRows = texturedRows_[size_t(y1)] - texturedRows_[size_t(y0)];
   t.total();
@@ -991,11 +1018,12 @@ void ScrollTracker::judge(Candidate& c, const Tally& bands, const Tally& cells, 
                           bool allowAllMovingCols, int minOverlapOverride) const {
   const int B = bands.bands;
   const size_t tiles = bands.inf.size();
-  unsigned ka = 0, ki = 0, ca = 0, ci = 0;
+  unsigned ka = 0, ki = 0, ke = 0, ca = 0, ci = 0;
   for (size_t i = 0; i < tiles; ++i) {
     if (!bands.keptTile(i)) continue;
     ka += bands.agree[i];
     ki += bands.inf[i];
+    ke += bands.edgeAgree[i];
     ca += cells.agree[i];
     ci += cells.inf[i];
   }
@@ -1053,6 +1081,7 @@ void ScrollTracker::judge(Candidate& c, const Tally& bands, const Tally& cells, 
   c.other = shown ? double(other) / shown : 0.0;
   c.movingTiles = moving;
   c.bandsKept = ki ? double(ka) / ki : 0.0;
+  c.edgeKept = ka ? double(ke) / ka : 1.0;
   c.cellsKept = ci ? double(ca) / ci : 0.0;
   c.informative = int(bands.infSum);
   c.rows = bands.rows;
@@ -1370,6 +1399,16 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
     *why = maxInf < 4 * opts_.minEvidenceRows ? SkipReason::NoEvidence : SkipReason::NoMatch;
     return -1;
   }
+  // A candidate whose kept moving bands agree mainly on one-sided textured
+  // lanes whose disagreeing vertical neighbour was masked out by inclusion
+  // (e.g. alternating horizontal stripes aligned against a flat interior) must
+  // not outvote or tie with an edge-confirmed candidate (#2704, #2705).
+  constexpr double kEdgeConfirmed = 0.75;
+  constexpr double kEdgePhantom = 0.50;
+  const bool hasEdgeConfirmed = std::any_of(ok.begin(), ok.end(), [&](int i) {
+    return cands[size_t(i)].edgeKept >= kEdgeConfirmed;
+  });
+  if (hasEdgeConfirmed) std::erase_if(ok, [&](int i) { return cands[size_t(i)].edgeKept < kEdgePhantom; });
   // Which layer is the page. Another layer may move too: an inner scroll
   // area, a strip at a pace of its own, a header and side bars on their way
   // into place while the page scrolls.
@@ -1425,7 +1464,9 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
         }
       }
       close();
-      const int overlapRows = std::max(1, (height_ - std::abs(cands[size_t(i)].d)) / kTileRows);
+      const int cd = cands[size_t(i)].d;
+      const int cy0 = std::max(0, -cd), cy1 = std::min(height_, height_ - cd);
+      const int overlapRows = cy1 > cy0 ? (cy1 - 1) / kTileRows - cy0 / kTileRows + 1 : 1;
       const double share = double(span) / overlapRows;
       double& e = extent[size_t(layerOf[size_t(i)])];
       e = std::max(e, share >= 0.25 ? share : 0.0);
@@ -1536,14 +1577,32 @@ void ScrollTracker::storeBandTally(const Signature& cur, long long pos, int rowS
     const uint16_t* st = store_->texRow(p);
     const uint16_t* inc = &bandIncl_[size_t(y) * B];
     const uint16_t* pa = &bandPinned16_[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * B];
+    const bool hasUp = y > 0 && store_->has(p - 1);
+    const bool hasDn = y + 1 < H && store_->has(p + 1);
+    const uint16_t* aUp = hasUp ? cur.bandRow(y - 1) : nullptr;
+    const uint16_t* sbUp = hasUp ? store_->bandRow(p - 1) : nullptr;
+    const uint16_t* svUp = hasUp ? store_->validRow(p - 1) : nullptr;
+    const uint16_t* incUp = hasUp ? &bandIncl_[size_t(y - 1) * B] : nullptr;
+    const uint16_t* aDn = hasDn ? cur.bandRow(y + 1) : nullptr;
+    const uint16_t* sbDn = hasDn ? store_->bandRow(p + 1) : nullptr;
+    const uint16_t* svDn = hasDn ? store_->validRow(p + 1) : nullptr;
+    const uint16_t* incDn = hasDn ? &bandIncl_[size_t(y + 1) * B] : nullptr;
     uint16_t* tA = &t.agree[size_t(y / kTileRows) * B];
     uint16_t* tI = &t.inf[size_t(y / kTileRows) * B];
+    uint16_t* tE = &t.edgeAgree[size_t(y / kTileRows) * B];
     unsigned rowAgree = 0, rowInf = 0, rowTex = 0;
     for (int k = 0; k < B; ++k) {
       const unsigned use = unsigned(ta[k] | st[k]) & sv[k] & inc[k];
       const unsigned ok = use & unsigned(absDiff(a[k], sb[k]) <= tol);
+      unsigned edgeOk = ok;
+      if (ok && !(ta[k] & st[k])) {
+        const bool upBad = hasUp && !incUp[k] && svUp[k] && absDiff(aUp[k], sbUp[k]) > tol;
+        const bool dnBad = hasDn && !incDn[k] && svDn[k] && absDiff(aDn[k], sbDn[k]) > tol;
+        edgeOk = unsigned(!(upBad || dnBad));
+      }
       tI[k] = uint16_t(tI[k] + use);
       tA[k] = uint16_t(tA[k] + ok);
+      tE[k] = uint16_t(tE[k] + edgeOk);
       rowAgree += ok;
       rowInf += use;
       rowTex += unsigned(ta[k]) & unsigned(!pa[k]) & sv[k];
@@ -5341,6 +5400,14 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   SkipReason why = SkipReason::None;
   int unexplainedPick = -1;
   int pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, &unexplainedPick);
+  // Outside mostly-still repeating snaps (share >= stillFallback), a pure
+  // masked-edge stripe phantom must not fabricate a placement even when no
+  // real offset overlaps the frame (#2704, #2705).
+  if (pick >= 0 && share < opts_.stillFallback && cands[size_t(pick)].edgeKept < 0.25) {
+    pick = -1;
+    byExp = false;
+    why = SkipReason::NoMatch;
+  }
   if (mark) {
     Tally bands, cells;
     bandTally(cur, ref, mark, bands);
