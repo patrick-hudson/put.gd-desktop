@@ -18,7 +18,7 @@
 #include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
-Error uncertain(){return {"s3_transport_unknown",putgd::strings::storage::s3::the_s3_helper_exited_unexpectedly_4(),{}};}
+Error uncertain(){return {"s3_transport_unknown",putgd::strings::storage::s3::request_outcome_unknown(),{}};}
 // Readiness comes before each S3 request: a lost answer to it means that request was never sent.
 // (A destination test's cleanup asks again after its test upload, so not "S3 was never contacted";
 // testDestination adds that the test file may still be in the bucket.)

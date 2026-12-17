@@ -29,7 +29,7 @@ private:
 };
 BudgieShortcuts::BudgieShortcuts(QObject* parent):QObject(parent){
  auto bus=QDBusConnection::sessionBus();
- if(!bus.isConnected())serviceError_=putgd::strings::platform::budgie_shortcuts::the_session_bus_is_unavailable();
+ if(!bus.isConnected())serviceError_=putgd::strings::platform::failure::session_bus_missing();
  else{
   adaptor_=new BudgieTriggerAdaptor(this);
   if(!bus.registerObject(objectPath,adaptor_,QDBusConnection::ExportScriptableSlots))serviceError_=putgd::strings::platform::budgie_shortcuts::cannot_export(objectPath);

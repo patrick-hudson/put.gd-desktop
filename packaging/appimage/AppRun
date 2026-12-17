@@ -210,7 +210,7 @@ fi
 # Register only the current mount; never overwrite an existing desktop entry.
 if [ -n "$kde" ]; then
     if ! command -v kbuildsycoca6 >/dev/null 2>&1; then
-        host_refusal "$(putgd_str packaging.appimage.start_refused)" "$(putgd_str packaging.app_run.needs_plasma_6)"
+        host_refusal "$(putgd_str packaging.appimage.start_refused)" "$(putgd_str packaging.app_run.plasma_capture_requirement)"
         exit 1
     fi
     permission_entry=$(umask 077; mktemp "$applications/putgd-appimage-XXXXXXXX.desktop")

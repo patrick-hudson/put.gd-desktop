@@ -129,7 +129,7 @@ QJsonObject probeScroll() {
     // named rectangle was admitted there with the panel and the helper's own
     // windows in it (Ubuntu 24.04 package on KDE, acceptance of 2026-11-12).
     // So the capture is unavailable on such a build, for every caller.
-    if (selection == "none") refuse("region_unavailable", putgd::strings::record::scroll_injectors::desktop_has_no_region_selector());
+    if (selection == "none") refuse("region_unavailable", putgd::strings::record::failure::scroll_selector_missing());
     result["frames"] = frames;
     result["injector"] = injector;
     result["selection"] = selection;

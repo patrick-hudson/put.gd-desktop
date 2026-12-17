@@ -19,7 +19,7 @@ QRect evenRect(QRect r) {
 Error windowRect(unsigned long window, QRect& out) {
     int screen = 0;
     xcb_connection_t* connection = xcb_connect(nullptr, &screen);
-    if (!connection || xcb_connection_has_error(connection)) { if (connection) xcb_disconnect(connection); return {"capture_unavailable", putgd::strings::record::x11_targets::cannot_connect_to_the_x11(), {}}; }
+    if (!connection || xcb_connection_has_error(connection)) { if (connection) xcb_disconnect(connection); return {"capture_unavailable", putgd::strings::record::failure::x_display(), {}}; }
     const auto* setup = xcb_get_setup(connection);
     auto iterator = xcb_setup_roots_iterator(setup);
     for (int i = 0; i < screen && iterator.rem; ++i) xcb_screen_next(&iterator);
@@ -50,7 +50,7 @@ Error resolveX11Target(const RecordingTarget& target, ResolvedTarget& out) {
             const auto output = value.toObject();
             if (output["identity"].toString() == target.identity || (target.identity.isEmpty() && (output["primary"].toBool() || resolved.rect.isEmpty()))) resolved.rect = rectangle(output["native"].toArray());
         }
-        if (resolved.rect.isEmpty()) return {"recording_target", putgd::strings::record::x11_targets::no_connected_monitor_has_name(), {{"identity", target.identity}}};
+        if (resolved.rect.isEmpty()) return {"recording_target", putgd::strings::record::failure::monitor_missing(), {{"identity", target.identity}}};
     } else if (target.kind == "region") {
         resolved.rect = target.rect;
         if (!root.contains(resolved.rect)) return {"recording_target", putgd::strings::record::x11_targets::the_region_must_stay_inside(), {{"root", QJsonArray{root.x(), root.y(), root.width(), root.height()}}}};

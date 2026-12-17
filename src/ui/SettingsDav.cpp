@@ -133,14 +133,14 @@ bool SettingsWindow::davSetupFinished(const QJsonObject& job, const QJsonObject&
         }
         if (error) { status(error); return true; }
         const auto name = result["accountName"].toString(result["userId"].toString());
-        if (!applyAccount(name)) { setupFeedback(putgd::strings::settings::settings_dav::in_the_original_destination_select()); return true; }
+        if (!applyAccount(name)) { setupFeedback(putgd::strings::settings::destination::signed_in_elsewhere()); return true; }
         refreshCredentialHint();
         const auto warning = result["revokeWarning"].toString();
-        if (!warning.isEmpty()) { setupFeedback(putgd::strings::settings::settings_dav::signed_in_as(name) + QLatin1Char(' ') + warning); return true; }
+        if (!warning.isEmpty()) { setupFeedback(putgd::strings::settings::destination::signed_in(name) + QLatin1Char(' ') + warning); return true; }
         setupFeedback(result["sharePasswordEnforced"].toBool()
             ? putgd::strings::settings::settings_dav::signed_in_share_password(name)
             : result["sharing"].isBool() && !result["sharing"].toBool() ? putgd::strings::settings::settings_dav::signed_in_sharing_off(name)
-            : putgd::strings::settings::settings_dav::signed_in_as(name), true);
+            : putgd::strings::settings::destination::signed_in(name), true);
         return true;
     }
     if (kind == "inspectAccount") {
@@ -150,7 +150,7 @@ bool SettingsWindow::davSetupFinished(const QJsonObject& job, const QJsonObject&
         if (provider == dav::nextcloudId) {
             const auto name = result["accountName"].toString(result["userId"].toString());
             applyAccount(name);
-            setupFeedback(putgd::strings::settings::settings_dav::signed_in_as(name), true);
+            setupFeedback(putgd::strings::settings::destination::signed_in(name), true);
         } else setupFeedback(putgd::strings::settings::settings_dav::folder_found(), true);
         return true;
     }
@@ -161,7 +161,7 @@ bool SettingsWindow::davSetupFinished(const QJsonObject& job, const QJsonObject&
         const auto revokeError = result["revokeError"].toObject();
         setupFeedback(result["revoked"].toBool() ? putgd::strings::settings::settings_dav::out_put_gds_app_password()
                       : !revokeError.isEmpty() ? putgd::strings::settings::settings_dav::revoke_failed(revokeError["message"].toString())
-                                               : putgd::strings::settings::settings_dav::out(), true);
+                                               : putgd::strings::settings::destination::signed_out(), true);
         return true;
     }
     if (kind == "createFolder") {
@@ -191,21 +191,21 @@ void SettingsWindow::davCommand(const QJsonObject& params, std::function<void(Er
     const auto action = params["action"].toString();
     const auto shown = [this](QWidget* widget) { return widget && widget->isVisibleTo(destinationPage_); };
     const auto usable = [&shown](QWidget* widget) { return shown(widget) && widget->isEnabled(); };
-    const Error unavailable{"control_unavailable", putgd::strings::settings::settings_dav::that_control_isnt_shown_cant(), {}};
-    if (!destinationPage_ || !destinationPage_->isVisible()) { reply({"ui_view_closed", putgd::strings::settings::settings_dav::open_destinations_before_driving_it(), {}}, {}); return; }
+    const Error unavailable{"control_unavailable", putgd::strings::settings::destination::control_unavailable(), {}};
+    if (!destinationPage_ || !destinationPage_->isVisible()) { reply({"ui_view_closed", putgd::strings::settings::destination::open_first(), {}}, {}); return; }
     if (QApplication::activeModalWidget()) { reply(unavailable, {}); return; }
     if (action == "add") {
         const auto provider = params["provider"].toString();
         if (!usable(addDestination_)) { reply(unavailable, {}); return; }
         const auto count = profile_->count();
         addS3Profile(provider == dav::nextcloudId ? "Nextcloud" : "WebDAV", params["label"].toString(), provider);
-        if (profile_->count() == count) { reply({"profile_limit", putgd::strings::settings::settings_dav::the_destination_could_not_be(), {}}, {}); return; }
+        if (profile_->count() == count) { reply({"profile_limit", putgd::strings::settings::destination::add_failed(), {}}, {}); return; }
         queueEdit(profileLabel_);
     } else {
         const auto requested = params["profileId"].toString();
         if (!requested.isEmpty() && requested != profileId_->text()) {
             const int index = profile_->findData(requested);
-            if (index < 0) { reply({"profile_not_found", putgd::strings::settings::settings_dav::no_destination_has_id(), {}}, {}); return; }
+            if (index < 0) { reply({"profile_not_found", putgd::strings::settings::destination::unknown_id(), {}}, {}); return; }
             if (!usable(destinationList_)) { reply(unavailable, {}); return; }
             profile_->setCurrentIndex(index);
         }

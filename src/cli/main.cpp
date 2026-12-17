@@ -45,7 +45,7 @@ int runPageCommand(int argc,char** argv) {
   return putgd::cli::sendSessionRequest(parser.value("socket"),requestId,"page.inspect",{{"id",positional[2]}});
  }
  if(command!="share"||positional.size()<3)return putgd::cli::fail(requestId,"invalid_request",putgd::strings::cli::main::page_usage());
- if(parser.isSet("passphrase-file")&&!parser.isSet("encrypt"))return putgd::cli::fail(requestId,"invalid_request",putgd::strings::cli::main::passphrase_file_needs_encrypt());
+ if(parser.isSet("passphrase-file")&&!parser.isSet("encrypt"))return putgd::cli::fail(requestId,"invalid_request",putgd::strings::cli::options::passphrase_requires_encrypt());
  QJsonArray items;
  for(const auto& argument:positional.mid(2)) {
   const auto colon=argument.indexOf(':');const auto historyId=colon<0?argument:argument.left(colon);

@@ -255,7 +255,7 @@ void DiagnosticsBundles::destinationTested(const QString& profileId) {tested_.in
 void DiagnosticsBundles::check(const QString& profileId,std::function<void(Error,QJsonObject)> done) {
  const auto snapshot=operations_.settingsSnapshot();const auto revision=operations_.settingsRevision();
  const auto profile=snapshot.profiles.value(profileId);
- if(profile.isEmpty()){done({"profile_not_found",putgd::strings::resident::diagnostics_bundle::no_destination_has_id(),{{"profileId",profileId}}},{});return;}
+ if(profile.isEmpty()){done({"profile_not_found",putgd::strings::resident::failure::unknown_destination(),{{"profileId",profileId}}},{});return;}
  const auto provider=profile["provider"].toString();const bool proton=provider=="proton-drive";const bool gdrive=provider=="google-drive";const bool dropbox=provider=="dropbox";const bool uguu=provider=="uguu";
  const auto settings=profile["settings"].toObject();const bool authorizedB2=(provider=="backblaze-b2"&&settings["linkMode"]=="authorized")||((provider=="s3"||provider=="cloudflare-r2")&&settings["linkMode"]=="presigned")||(provider=="gcs"&&settings["linkMode"]=="signed");
  QJsonObject target{{"profileId",profileId},{"label",profile["label"].toString()},{"provider",provider},{"publicLink",true},
@@ -264,7 +264,7 @@ void DiagnosticsBundles::check(const QString& profileId,std::function<void(Error
    :proton?putgd::strings::resident::diagnostics_bundle::proton_link_expires(OperationService::diagnosticsShareDays)
    :gdrive?putgd::strings::resident::diagnostics_bundle::anyone_with_the_google_drive()
    :dropbox?putgd::strings::resident::diagnostics_bundle::anyone_with_the_dropbox_link()
-   :uguu?putgd::strings::resident::diagnostics_bundle::anyone_with_the_link_can_2()
+   :uguu?putgd::strings::resident::diagnostics_bundle::uguu_link_access()
    :authorizedB2?putgd::strings::resident::diagnostics_bundle::link_expires_in(settings["linkValidityDays"].toInt(7))
    :putgd::strings::resident::diagnostics_bundle::on_a_read_bucket_anyone()}};
  if(proton)target["shareExpirationDays"]=OperationService::diagnosticsShareDays;
@@ -320,7 +320,7 @@ void DiagnosticsBundles::upload(QJsonObject result,const BundleRequest& request,
   if(error){result["uploadError"]=error.toJson();logging::warning(logApp(),"Diagnostics package not uploaded",{{"error",logging::errorFields(error)}});}
   reply({},result);
  };
- if(profileId.isEmpty()){settle(result,{"diagnostics_no_destination",putgd::strings::resident::diagnostics_bundle::no_upload_destination_is_set_2(),{}});return;}
+ if(profileId.isEmpty()){settle(result,{"diagnostics_no_destination",putgd::strings::resident::diagnostics_bundle::missing_upload_destination(),{}});return;}
  QPointer<DiagnosticsBundles> guarded(this);
  const auto path=result["path"].toString();const bool copyLink=request.copyLink;
  check(profileId,[guarded,result,settle,profileId,path,copyLink](Error error,QJsonObject target) mutable {

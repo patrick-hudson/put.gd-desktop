@@ -173,15 +173,15 @@ struct ImageCopySource::Impl {
  }
  QString outputReason()const{
   if(!copy)return putgd::strings::record::image_copy_source::the_compositor_does_not_offer();
-  if(!outputSources)return putgd::strings::record::image_copy_source::the_compositor_does_not_offer_2();
-  if(!shm)return putgd::strings::record::image_copy_source::the_compositor_does_not_offer_3();
+  if(!outputSources)return putgd::strings::record::image_copy_source::output_capture_protocol_missing();
+  if(!shm)return putgd::strings::record::image_copy_source::shared_memory_missing();
   if(outputs.isEmpty())return putgd::strings::record::image_copy_source::output_capture_needs_wl_output();
   return {};
  }
  QString windowReason()const{
   if(!outputReason().isEmpty())return outputReason();
   if(!windowSources)return putgd::strings::record::image_copy_source::window_recording_needs_ext_foreign();
-  if(!extList)return putgd::strings::record::image_copy_source::window_recording_needs_ext_foreign_2();
+  if(!extList)return putgd::strings::record::image_copy_source::window_list_missing();
   if(!wlrList)return putgd::strings::record::image_copy_source::recording_the_active_window_needs();
   return {};
  }
@@ -194,7 +194,7 @@ struct ImageCopySource::Impl {
   uint32_t chosen=0;bool found=false;for(const auto f:{uint32_t(WL_SHM_FORMAT_XRGB8888),uint32_t(WL_SHM_FORMAT_ARGB8888),uint32_t(WL_SHM_FORMAT_XBGR8888),uint32_t(WL_SHM_FORMAT_ABGR8888)})if(s->pendingFormats.contains(f)){chosen=f;found=true;break;}
   // Constraints come as a batch ended by done, in any order within it.
   const auto offered=s->pendingFormats;s->pendingFormats.clear();
-  if(!found||s->pendingSize.isEmpty()){s->ended=true;s->fail({"recording_unsupported",putgd::strings::record::image_copy_source::the_compositor_offers_no_32(),{{"formats",int(offered.size())},{"width",s->pendingSize.width()},{"height",s->pendingSize.height()}}});return;}
+  if(!found||s->pendingSize.isEmpty()){s->ended=true;s->fail({"recording_unsupported",putgd::strings::record::image_copy_source::capture_format_missing(),{{"formats",int(offered.size())},{"width",s->pendingSize.width()},{"height",s->pendingSize.height()}}});return;}
   const bool changed=(s->constraints||!s->ring.empty())&&(s->pendingSize!=s->size||chosen!=s->format);
   s->size=s->pendingSize;s->format=chosen;s->formats=offered;
   if(changed){s->reallocate=true;s->constraintChanges.fetch_add(1);}

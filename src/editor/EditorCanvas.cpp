@@ -877,7 +877,7 @@ bool EditorCanvas::selectAffectedText(){
 void EditorCanvas::placeTextWarning(){
  const bool outside=textOutsideImage();textWarning_->setVisible(outside);if(!outside)return;
  auto* banner=static_cast<Ui::Banner*>(textWarning_);
- const QString explanation=tool_==Tool::Crop?putgd::strings::editor::editor_canvas::some_text_will_be_cut():putgd::strings::editor::editor_canvas::some_text_will_be_cut_2();
+ const QString explanation=tool_==Tool::Crop?putgd::strings::editor::editor_canvas::some_text_will_be_cut():putgd::strings::editor::editor_canvas::saved_text_clipped();
  const int inset=Ui::space(Ui::Space::l),w=std::max(0,width()-2*inset);
  banner->setText(explanation);
  const auto margins=banner->layout()->contentsMargins();

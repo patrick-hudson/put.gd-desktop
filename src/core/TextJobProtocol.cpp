@@ -158,7 +158,7 @@ QString redactPatternError(const QString& pattern){
  if(std::any_of(pattern.cbegin(),pattern.cend(),lineBreak))return putgd::strings::core::text_job_protocol::a_pattern_has_a_line();
  const auto t=pattern.trimmed();
  if(t.isEmpty())return putgd::strings::core::text_job_protocol::a_pattern_is_empty();
- if(codePoints(t)>maxRedactPatternLength)return putgd::strings::core::text_job_protocol::a_pattern_is_longer_than(maxRedactPatternLength);
+ if(codePoints(t)>maxRedactPatternLength)return putgd::strings::core::validation::pattern_too_long(maxRedactPatternLength);
  // Compiled as Quick redact runs it (src/editor/QuickRedact.cpp). PCRE2's
  // messages describe the syntax, not the text, and the offset counts from the
  // start of the pattern.

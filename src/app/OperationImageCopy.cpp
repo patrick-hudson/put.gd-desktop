@@ -66,10 +66,10 @@ void OperationService::copyRegionImage(const QJsonObject& options,JsonReply repl
  if(imageCopy_){reply({"copy_image_busy",putgd::strings::resident::operation_image_copy::copy_image_is_already_selecting(),{{"operationId",imageCopy_->op.id}}},{});return;}
  // A desktop that cannot select a region says why; nothing else is read in its place.
  if(auto unavailable=imageCopySourceError()){reply(unavailable,{});return;}
- if(scroll_&&scroll_->active()){reply({"scroll_active",putgd::strings::resident::operation_image_copy::a_scrolling_capture_is_already(),{{"operationId",scroll_->activeId()}}},{});return;}
- if(!selectingId_.isEmpty()){reply({"busy_selecting",putgd::strings::resident::operation_image_copy::another_capture_selection_countdown_is(),{}},{});return;}
+ if(scroll_&&scroll_->active()){reply({"scroll_active",putgd::strings::resident::failure::scroll_active(),{{"operationId",scroll_->activeId()}}},{});return;}
+ if(!selectingId_.isEmpty()){reply({"busy_selecting",putgd::strings::resident::failure::selection_active(),{}},{});return;}
  const auto snapshot=settings_.snapshot();
- if(active_.size()>=snapshot.limits.pendingOperations+snapshot.limits.concurrentUploads){reply({"queue_full",putgd::strings::resident::operation_image_copy::too_many_actions_are_in(),{}},{});return;}
+ if(active_.size()>=snapshot.limits.pendingOperations+snapshot.limits.concurrentUploads){reply({"queue_full",putgd::strings::resident::failure::action_limit(),{}},{});return;}
  Operation op;op.id=QUuid::createUuid().toString(QUuid::WithoutBraces);op.action=Settings::imageCopyActionName();op.settings=snapshot;op.settingsRevision=settings_.revision();
  op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);op.destination={};
  // An explicit copy from the moment it is asked for: it takes the ticket and the
@@ -104,9 +104,9 @@ void OperationService::copyRegionImage(const QJsonObject& options,JsonReply repl
  if(delay>0&&screenshotFirst) {
   // The countdown runs first and the screen is frozen when it ends, as for a capture.
   prepared=[owner,id,action,delay,screenshotFirst,outcome,early,released](const ResourceLimits& limits,std::function<void(PayloadResult)> done) {
-   if(!owner){done({{},{"source_unavailable",putgd::strings::resident::operation_image_copy::capture_stopped_because_put_gd(),{}}});return;}
+   if(!owner){done({{},{"source_unavailable",putgd::strings::resident::failure::capture_shutdown(),{}}});return;}
    owner->source_.delayed(delay,[owner,id,action,screenshotFirst,outcome,early,released,limits,done=std::move(done)](Error error) mutable {
-    if(!owner||owner->stopping_||!owner->imageCopy_||owner->imageCopy_->op.id!=id||owner->imageCopy_->cancel->load()){done({{},{"cancelled",putgd::strings::resident::operation_image_copy::capture_cancelled(),{}}});return;}
+    if(!owner||owner->stopping_||!owner->imageCopy_||owner->imageCopy_->op.id!=id||owner->imageCopy_->cancel->load()){done({{},{"cancelled",putgd::strings::resident::failure::capture_cancelled(),{}}});return;}
     if(error){done({{},std::move(error)});return;}
     owner->source_.setCaptureOutcome(outcome);owner->source_.setRegionScreenshotFirst(screenshotFirst);owner->source_.setCaptureDelay(0);
     owner->preparedOwners_.insert(id);

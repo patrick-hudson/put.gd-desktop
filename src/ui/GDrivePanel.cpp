@@ -59,7 +59,7 @@ void GDrivePanel::build(const RowBuilder& row, const RowBuilder& credentialRow) 
     accountColumn->setContentsMargins(0, 0, 0, 0);
     accountColumn->setSpacing(space(Space::s));
 
-    accountStatus_ = new QLabel(putgd::strings::settings::gdrive_panel::out(), accountBox);
+    accountStatus_ = new QLabel(putgd::strings::settings::gdrive_panel::signed_out(), accountBox);
     accountStatus_->setObjectName(QStringLiteral("gdriveAccountStatus"));
     accountStatus_->setWordWrap(true);
     accountStatus_->setTextFormat(Qt::PlainText);
@@ -632,7 +632,7 @@ void GDrivePanel::sync() {
     case SignIn::Idle:
         statusText = signedIn
                          ? putgd::strings::settings::gdrive_panel::signed_in_as(accountName_.isEmpty() ? accountId_ : accountName_)
-                         : putgd::strings::settings::gdrive_panel::out();
+                         : putgd::strings::settings::gdrive_panel::signed_out();
         break;
     }
     accountStatus_->setText(statusText);

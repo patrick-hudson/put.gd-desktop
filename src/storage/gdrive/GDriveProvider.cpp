@@ -185,7 +185,7 @@ ProviderCapabilities GDriveProvider::capabilities(const Destination&) const {
     caps.maximumObjectBytes = gdrive::maximumObjectBytes;
     caps.encryptUnavailable = putgd::strings::storage::gdrive_provider::google_drive_share_links_open();
     caps.encryptSplit = false;
-    caps.pageUnavailable = putgd::strings::storage::gdrive_provider::google_drive_share_links_open_2();
+    caps.pageUnavailable = putgd::strings::storage::gdrive_provider::viewer_page_only();
     caps.deletionEffect = putgd::strings::storage::gdrive_provider::permanently_deletes_the_uploaded_file();
     return caps;
 }
@@ -701,7 +701,7 @@ QJsonObject GDriveProvider::call(const QString& method, const Destination& desti
     if ((referenceMigrated && expectedAccount.isEmpty()) ||
         (!expectedAccount.isEmpty() && baseSession->accountId != expectedAccount)) {
         error = {QStringLiteral("credential_setup_required"),
-                 putgd::strings::storage::gdrive_provider::the_saved_google_drive_session_2(),
+                 putgd::strings::storage::gdrive_provider::account_mismatch(),
                  {{"reason", QStringLiteral("binding")}}};
         return {};
     }
@@ -905,7 +905,7 @@ void GDriveProvider::upload(const UploadRequest& request, std::function<void(Upl
     if (request.condition != QLatin1String("absent")) {
         reply({QStringLiteral("failed"), {},
                {QStringLiteral("unsupported_capability"),
-                putgd::strings::storage::gdrive_provider::google_drive_uploads_dont_overwrite(),
+                putgd::strings::storage::common::replace_unsupported(putgd::strings::storage::brand::google_drive()),
                 {}}});
         return;
     }
@@ -1050,7 +1050,7 @@ void GDriveProvider::unlockLinkCredentials(const StorageReceipt& receipt, std::f
             (referenceMigrated && expectedAccount.isEmpty()) ||
             (!expectedAccount.isEmpty() && session->accountId != expectedAccount)) {
             reply({QStringLiteral("credential_setup_required"),
-                   putgd::strings::storage::gdrive_provider::the_saved_google_drive_session_3(),
+                   putgd::strings::storage::gdrive_provider::account_or_endpoint_mismatch(),
                    {{"reason", QStringLiteral("binding")}}});
             return;
         }
@@ -1175,7 +1175,7 @@ void GDriveProvider::setup(const QString& kind, const Destination& destination, 
                         revokeRemote(oauthClientJson, *previousSession, [result, reply](bool revoked, Error) mutable {
                             result["previousRevoked"] = revoked;
                             if (!revoked)
-                                result["revokeWarning"] = putgd::strings::storage::gdrive_provider::put_gd_couldnt_revoke_the_2();
+                                result["revokeWarning"] = putgd::strings::storage::gdrive_provider::previous_account_revoke_failed();
                             reply({}, result);
                         });
                         return;
@@ -1220,7 +1220,7 @@ void GDriveProvider::setup(const QString& kind, const Destination& destination, 
                 if (!settled || (!initialSharedRef && hasRefreshInFlight(key))) {
                     reply(stopping_.load()
                               ? Error{QStringLiteral("operation_cancelled"),
-                                      putgd::strings::storage::common::put_gd_is_closing_so_2(), {}}
+                                      putgd::strings::storage::common::sign_out_interrupted(), {}}
                               : Error{QStringLiteral("gdrive_signout_busy"),
                                       putgd::strings::storage::gdrive_provider::a_google_drive_token_refresh(), {}},
                           {});

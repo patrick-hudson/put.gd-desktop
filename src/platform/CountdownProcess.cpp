@@ -18,7 +18,7 @@ CountdownProcess::~CountdownProcess(){
  if(process_){process_->disconnect(this);process_->kill();process_->waitForFinished(1000);}
 }
 void CountdownProcess::start(int seconds,const QJsonObject& appearance,std::function<void(Error)> reply){
- if(process_){reply({"busy_selecting",putgd::strings::platform::countdown_process::another_capture_countdown_is_running(),{}});return;}
+ if(process_){reply({"busy_selecting",putgd::strings::platform::failure::countdown_active(),{}});return;}
  if(seconds<1||seconds>60){reply(unavailable("seconds"));return;}
  if(!QFileInfo(helper_).isExecutable()){reply(unavailable("helper_missing"));return;}
  reply_=std::move(reply);cancelling_=false;

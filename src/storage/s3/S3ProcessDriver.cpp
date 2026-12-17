@@ -44,9 +44,9 @@ Error invalidRequest(const QString& method,const QJsonObject& request){
 // a deletion may have deleted it, and requests that change nothing are simply tried again.
 Error uncertain(const QString& method={}){
  if(method=="upload")return recoveryError("s3_transport_unknown", putgd::strings::storage::s3_process_driver::the_s3_helper_exited_unexpectedly(), strings::storage::recovery::check_before_resending(), {});
- if(method=="remove")return {"s3_transport_unknown",putgd::strings::storage::s3_process_driver::the_s3_helper_exited_unexpectedly_2(),{}};
- if(QStringList{"checkName","stat","refreshLink","reconcile"}.contains(method))return {"s3_transport_unknown",putgd::strings::storage::s3_process_driver::the_s3_helper_exited_unexpectedly_3(),{}};
- return {"s3_transport_unknown",putgd::strings::storage::s3::the_s3_helper_exited_unexpectedly_4(),{}};
+ if(method=="remove")return {"s3_transport_unknown",putgd::strings::storage::s3_process_driver::delete_outcome_unknown(),{}};
+ if(QStringList{"checkName","stat","refreshLink","reconcile"}.contains(method))return {"s3_transport_unknown",putgd::strings::storage::s3_process_driver::helper_crashed(),{}};
+ return {"s3_transport_unknown",putgd::strings::storage::s3::request_outcome_unknown(),{}};
 }
 QString helperPath(){
  if(QDir::cleanPath(QCoreApplication::applicationDirPath())==QString::fromUtf8(PUTGD_S3_BUILD_APP_DIR))return QString::fromUtf8(PUTGD_S3_WORKER_PATH);

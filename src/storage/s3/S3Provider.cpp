@@ -25,7 +25,7 @@ template<class... Args> std::function<void(Args...)> once(std::function<void(Arg
     };
 }
 Error unexpected() {
-    return {"s3_transport_unknown", putgd::strings::storage::s3::the_s3_helper_exited_unexpectedly_4(), {}};
+    return {"s3_transport_unknown", putgd::strings::storage::s3::request_outcome_unknown(), {}};
 }
 
 }
@@ -136,7 +136,7 @@ struct S3Provider::State {
             try { lane = &select(); }
             catch (...) {
                 lock.unlock();
-                fail({"s3_module_unavailable", putgd::strings::storage::s3_provider::couldnt_start_s3_support_again(), {}});
+                fail({"s3_module_unavailable", putgd::strings::storage::exchange::start_s3_unclear(), {}});
                 return;
             }
             ++lane->queued;
@@ -176,7 +176,7 @@ struct S3Provider::State {
             // Rare allocation failures may retain an idle driver until the next
             // accepted job or provider destruction, without losing admission.
             complete(*lane, false);
-            fail({"s3_module_unavailable", putgd::strings::storage::s3_provider::couldnt_start_s3_support_again(), {}});
+            fail({"s3_module_unavailable", putgd::strings::storage::exchange::start_s3_unclear(), {}});
         }
     }
 };

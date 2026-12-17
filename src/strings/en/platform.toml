@@ -21,9 +21,9 @@ context = "User feedback and command results for reading data from the desktop."
 text = "Transfer from the desktop exceeded the expected size."
 context = "User feedback and command results for reading data from the desktop."
 
-[platform.async_fd_reader.transfer_from_the_desktop_exceeded_2]
+[platform.async_fd_reader.desktop_transfer_limit]
 text = "Transfer from the desktop exceeded the size limit."
-context = "User text from src/platform/wayland/AsyncFdReader.cpp."
+context = "User feedback and command results for reading data from the desktop."
 
 [platform.async_fd_reader.transfer_from_the_desktop_timed]
 text = "Transfer from the desktop timed out. Try again."
@@ -60,35 +60,35 @@ context = "User feedback and command results for Budgie desktop capture, click h
 
 [platform.budgie_shortcuts.budgies_shortcut_backend_isnt_available]
 text = "Budgie's shortcut backend isn't available."
-context = "User text from src/platform/budgie/BudgieShortcuts.cpp."
+context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
 
 [platform.budgie_shortcuts.no_put_gd_hotkey_is]
 text = "No put.gd hotkey is bound for this action."
-context = "User text from src/platform/budgie/BudgieShortcuts.cpp."
+context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
 
 [platform.budgie_shortcuts.put_gds_hotkeys_are_paused]
 text = "put.gd's hotkeys are paused while a hotkey is being recorded."
-context = "User text from src/platform/budgie/BudgieShortcuts.cpp."
+context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
 
-[platform.budgie_shortcuts.the_session_bus_is_unavailable]
+[platform.failure.session_bus_missing]
 text = "The session bus is unavailable."
-context = "User text from src/platform/budgie/BudgieShortcuts.cpp."
+context = "Error for users and agents when a desktop shortcut or window lookup needs the D-Bus session bus."
 
-[platform.budgie_source_adapter.build_has_no_region_selector]
+[platform.failure.region_selector_missing]
 text = "This build has no region selector (requires LayerShellQt and Qt 6.5 or later)."
-context = "User text from src/platform/budgie/BudgieSourceAdapter.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
-[platform.budgie_source_adapter.desktop_capture_cancelled]
+[platform.failure.desktop_cancelled]
 text = "Desktop capture cancelled"
-context = "User text from src/platform/budgie/BudgieSourceAdapter.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
-[platform.budgie_source_adapter.display_layout_changed_during_capture]
+[platform.failure.layout_changed]
 text = "Display layout changed during capture."
-context = "User text from src/platform/budgie/BudgieSourceAdapter.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
-[platform.budgie_source_adapter.put_gd_cant_capture_its]
+[platform.failure.own_window]
 text = "put.gd can't capture its own window. Focus another app's window and capture again."
-context = "User text from src/platform/budgie/BudgieSourceAdapter.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.budgie_source_adapter.the_pointer_is_not_over]
 text = "The pointer is not over a monitor"
@@ -98,9 +98,9 @@ context = "User feedback and command results for Budgie desktop capture, click h
 text = "The screen is locked, blanked or not responding. Unlock it and try again."
 context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
 
-[platform.budgie_source_adapter.window_capture_cancelled]
+[platform.failure.window_cancelled]
 text = "Window capture cancelled."
-context = "User text from src/platform/budgie/BudgieSourceAdapter.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.capture_process_controller.cannot_allocate_the_capture_image]
 text = "Cannot allocate the capture image within its limits"
@@ -110,9 +110,9 @@ context = "User feedback and command results for starting a screen capture."
 text = "Capture adapter closed"
 context = "User feedback and command results for starting a screen capture."
 
-[platform.capture_process_controller.capture_cancelled]
+[platform.failure.capture_cancelled]
 text = "Capture cancelled."
-context = "User text from src/platform/x11/CaptureProcessController.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.capture_process_controller.couldnt_decode_the_temporary_capture]
 text = "Couldn't decode the temporary capture file."
@@ -158,33 +158,29 @@ context = "User feedback and command results for starting a screen capture."
 text = "The temporary capture file's PNG is incomplete (missing IEND trailer)."
 context = "User feedback and command results for starting a screen capture."
 
-[platform.capture_process_controller.the_temporary_capture_files_png_2]
+[platform.capture_process_controller.png_bit_depth]
 text = "The temporary capture file's PNG isn't 8-bit."
-context = "User text from src/platform/x11/CaptureProcessController.cpp."
+context = "User feedback and command results for starting a screen capture."
 
-[platform.capture_process_controller.the_temporary_capture_files_png_3]
+[platform.capture_process_controller.png_color_format]
 text = "The temporary capture file's PNG isn't 8-bit RGB or RGBA."
-context = "User text from src/platform/x11/CaptureProcessController.cpp."
-
-[platform.capture_sequence.desktop_capture_cancelled]
-text = "Desktop capture cancelled"
-context = "User text from src/platform/wayland/CaptureSequence.h."
+context = "User feedback and command results for starting a screen capture."
 
 [platform.capture_sequence.display_layout_changed_during_acquisition]
 text = "Display layout changed during acquisition"
 context = "User feedback and command results for starting a screen capture."
 
-[platform.capture_sequence.display_layout_changed_during_region]
+[platform.failure.selection_layout_changed]
 text = "Display layout changed during region selection"
-context = "User text from src/platform/wayland/CaptureSequence.h."
+context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.cinnamon_region_capture.cannot_create_a_cinnamon_capture]
 text = "Cannot create a private Cinnamon capture directory"
 context = "User feedback and command results for Cinnamon region capture."
 
-[platform.cinnamon_region_capture.cannot_create_a_cinnamon_capture_2]
+[platform.cinnamon_region_capture.private_capture_file_failed]
 text = "Cannot create a private Cinnamon capture file"
-context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+context = "User feedback and command results for Cinnamon region capture."
 
 [platform.cinnamon_region_capture.cannot_decode_cinnamon_desktop_capture]
 text = "Cannot decode Cinnamon desktop capture"
@@ -198,13 +194,9 @@ context = "User feedback and command results for Cinnamon region capture."
 text = "Cannot read Cinnamon capture completion"
 context = "User feedback and command results for Cinnamon region capture."
 
-[platform.cinnamon_region_capture.capture_cancelled]
-text = "Capture cancelled."
-context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
-
-[platform.cinnamon_region_capture.captured_desktop_exceeds_the_image]
+[platform.failure.desktop_image_limit]
 text = "Captured desktop exceeds the image size limit."
-context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.cinnamon_region_capture.cinnamon_capture_completion_events_overflowed]
 text = "Cinnamon capture completion events overflowed"
@@ -246,9 +238,9 @@ context = "User feedback and command results for Cinnamon region capture."
 text = "No enabled monitor is available"
 context = "User feedback and command results for Cinnamon region capture."
 
-[platform.countdown_process.another_capture_countdown_is_running]
+[platform.failure.countdown_active]
 text = "Another capture countdown is running"
-context = "User text from src/platform/CountdownProcess.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.countdown_process.capture_countdown_cancelled]
 text = "Capture countdown cancelled"
@@ -262,9 +254,9 @@ context = "User feedback and command results for the capture countdown."
 text = "put.gd was updated while running. Quit and start it again."
 context = "User feedback and command results for the capture countdown."
 
-[platform.cursor_output_probe.monitor_capture_cancelled]
+[platform.failure.monitor_cancelled]
 text = "Monitor capture cancelled"
-context = "User text from src/platform/wayland/CursorOutputProbe.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.cursor_output_probe.the_compositor_did_not_report]
 text = "The compositor did not report which monitor the pointer is on"
@@ -274,9 +266,9 @@ context = "User feedback and command results for finding the display under the p
 text = "A native Wayland Core session or Qt Wayland platform is required"
 context = "User feedback and command results for the Wayland clipboard."
 
-[platform.data_control_clipboard.a_newer_action_replaced_clipboard]
+[platform.failure.copy_superseded]
 text = "A newer action replaced this clipboard copy."
-context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+context = "Shared clipboard feedback for users and agents across supported desktops."
 
 [platform.data_control_clipboard.another_clipboard_copy_is_still]
 text = "Another clipboard copy is still waiting for confirmation."
@@ -302,41 +294,41 @@ context = "User feedback and command results for the Wayland clipboard."
 text = "Clipboard changed before import"
 context = "User feedback and command results for the Wayland clipboard."
 
-[platform.data_control_clipboard.clipboard_changed_before_put_gd]
+[platform.failure.clipboard_changed_before_copy]
 text = "Clipboard changed before put.gd could copy the result."
-context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+context = "Shared clipboard feedback for users and agents across supported desktops."
 
-[platform.data_control_clipboard.clipboard_changed_before_reading_finished]
+[platform.failure.clipboard_changed_during_read]
 text = "Clipboard changed before reading finished."
-context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+context = "Shared clipboard feedback for users and agents across supported desktops."
 
-[platform.data_control_clipboard.clipboard_changed_before_reading_started]
+[platform.failure.clipboard_changed_before_read]
 text = "Clipboard changed before reading started. Try uploading the clipboard again."
-context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+context = "Shared clipboard feedback for users and agents across supported desktops."
 
 [platform.data_control_clipboard.clipboard_changed_during_decoding]
 text = "Clipboard changed during decoding"
 context = "User feedback and command results for the Wayland clipboard."
 
-[platform.data_control_clipboard.clipboard_changed_during_image_format]
+[platform.failure.clipboard_changed_during_discovery]
 text = "Clipboard changed during image format discovery"
-context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+context = "Shared clipboard feedback for users and agents across supported desktops."
 
 [platform.data_control_clipboard.clipboard_image_could_not_be]
 text = "Clipboard image could not be decoded"
 context = "User feedback and command results for the Wayland clipboard."
 
-[platform.data_control_clipboard.clipboard_image_dimensions_exceed_the]
+[platform.failure.clipboard_image_limit]
 text = "Clipboard image dimensions exceed the size limit."
-context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+context = "Shared clipboard feedback for users and agents across supported desktops."
 
-[platform.data_control_clipboard.clipboard_import_cancelled]
+[platform.failure.clipboard_cancelled]
 text = "Clipboard import cancelled."
-context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+context = "Shared clipboard feedback for users and agents across supported desktops."
 
-[platform.data_control_clipboard.clipboard_is_empty]
+[platform.failure.clipboard_empty]
 text = "Clipboard is empty."
-context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+context = "Shared clipboard feedback for users and agents across supported desktops."
 
 [platform.data_control_clipboard.clipboard_offers_no_supported_local]
 text = "Clipboard offers no supported local files, image, or text"
@@ -346,9 +338,9 @@ context = "User feedback and command results for the Wayland clipboard."
 text = "Clipboard ownership changed before the result could be confirmed"
 context = "User feedback and command results for the Wayland clipboard."
 
-[platform.data_control_clipboard.clipboard_upload_queue_is_full]
+[platform.failure.clipboard_queue_full]
 text = "Clipboard upload queue is full. Wait for queued uploads to finish and try again."
-context = "User text from src/platform/wayland/DataControlClipboard.cpp."
+context = "Shared clipboard feedback for users and agents across supported desktops."
 
 [platform.data_control_clipboard.compositor_lacks_ext_data_control]
 text = "Compositor lacks ext-data-control-v1, wlr-data-control or a usable seat"
@@ -406,17 +398,17 @@ context = "User feedback and command results for the Wayland clipboard."
 text = "Capture is not available on this desktop"
 context = "User feedback and command results for the Wayland clipboard."
 
-[platform.data_control_source_adapter.desktop_adapter_closed]
+[platform.failure.adapter_closed]
 text = "Desktop adapter closed"
-context = "User text from src/platform/wayland/DataControlSourceAdapter.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.geometry.cannot_allocate_capture_image]
 text = "Cannot allocate capture image"
 context = "User feedback and command results for display layout and capture coordinates."
 
-[platform.geometry.capture_exceeds_image_pixel_limit]
+[platform.failure.pixel_limit]
 text = "Capture exceeds image pixel limit"
-context = "Message text from src/platform/Geometry.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.geometry.invalid_monitor_frame_metadata]
 text = "Invalid monitor frame metadata"
@@ -430,17 +422,9 @@ context = "User feedback and command results for display layout and capture coor
 text = "Selection does not intersect an enabled monitor"
 context = "User feedback and command results for display layout and capture coordinates."
 
-[platform.gnome_adapter.a_newer_action_replaced_clipboard]
-text = "A newer action replaced this clipboard copy."
-context = "User text from src/platform/gnome/GnomeAdapter.cpp."
-
-[platform.gnome_adapter.a_saved_hotkey_could_not]
+[platform.failure.hotkey_restore_failed]
 text = "A saved hotkey could not be restored."
-context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
-
-[platform.gnome_adapter.another_capture_countdown_is_running]
-text = "Another capture countdown is running"
-context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+context = "Shared hotkey feedback for users and agents across supported desktops."
 
 [platform.gnome_adapter.another_put_gd_instance_is]
 text = "Another put.gd instance is already connected to GNOME Shell."
@@ -488,9 +472,9 @@ context = "User feedback and command results for communication with the GNOME Sh
 text = "GNOME capture needs the put.gd Shell extension, which is not running yet."
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.gnome_capture_needs_the_put_2]
+[platform.gnome_adapter.capture_extension_required]
 text = "GNOME capture needs the put.gd Shell extension."
-context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.gnome_capture_request_expired_was]
 text = "GNOME capture request expired or was cancelled."
@@ -516,9 +500,9 @@ context = "User feedback and command results for communication with the GNOME Sh
 text = "GNOME transfer chunk is invalid"
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.hotkey_configuration_changed_recording_again]
+[platform.failure.hotkey_config_changed]
 text = "Hotkey configuration changed. Try recording again."
-context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+context = "Shared hotkey feedback for users and agents across supported desktops."
 
 [platform.gnome_adapter.put_gds_hotkeys_are_unavailable]
 text = "put.gd's hotkeys are unavailable on GNOME."
@@ -528,9 +512,9 @@ context = "User feedback and command results for communication with the GNOME Sh
 text = "Recording a region on GNOME needs the put.gd Shell extension."
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.recording_a_region_on_gnome_2]
+[platform.gnome_adapter.region_recording_extension_required]
 text = "Recording a region on GNOME needs the put.gd Shell extension with recording support."
-context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.the_gnome_extension_cannot_report]
 text = "The GNOME extension cannot report clicks"
@@ -544,77 +528,77 @@ context = "User feedback and command results for communication with the GNOME Sh
 text = "The put.gd GNOME Shell extension didn't complete the request."
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.the_put_gd_gnome_shell_10]
+[platform.gnome_adapter.invalid_countdown_reply]
 text = "The put.gd GNOME Shell extension returned an invalid countdown reply."
-context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.the_put_gd_gnome_shell_11]
+[platform.gnome_adapter.invalid_bounds]
 text = "The put.gd GNOME Shell extension returned invalid or out-of-bounds transfer metadata."
-context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.the_put_gd_gnome_shell_12]
+[platform.gnome_adapter.invalid_selection]
 text = "The put.gd GNOME Shell extension returned an invalid selection."
-context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.the_put_gd_gnome_shell_13]
+[platform.gnome_adapter.invalid_window_list]
 text = "The put.gd GNOME Shell extension returned an invalid window list."
-context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.the_put_gd_gnome_shell_14]
+[platform.gnome_adapter.clipboard_write_unavailable]
 text = "The put.gd GNOME Shell extension can't write to the clipboard."
-context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.the_put_gd_gnome_shell_2]
+[platform.gnome_adapter.invalid_reply]
 text = "The put.gd GNOME Shell extension returned an invalid reply."
-context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.the_put_gd_gnome_shell_3]
+[platform.gnome_adapter.reply_size_limit]
 text = "The put.gd GNOME Shell extension reply exceeded the 256 KB limit."
-context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.the_put_gd_gnome_shell_4]
+[platform.gnome_adapter.reply_not_object]
 text = "The put.gd GNOME Shell extension reply isn't a JSON object."
-context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.the_put_gd_gnome_shell_5]
+[platform.gnome_adapter.extension_request_failed]
 text = "The put.gd GNOME Shell extension request failed."
-context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.the_put_gd_gnome_shell_6]
+[platform.gnome_adapter.extension_missing]
 text = "The put.gd GNOME Shell extension isn't available."
-context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.the_put_gd_gnome_shell_7]
+[platform.gnome_adapter.protocol_requirement]
 text = "The put.gd GNOME Shell extension requires protocol 1 and GNOME Shell 50."
-context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.the_put_gd_gnome_shell_8]
+[platform.gnome_adapter.extension_disconnected]
 text = "The put.gd GNOME Shell extension was disabled or GNOME Shell restarted."
-context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.the_put_gd_gnome_shell_9]
+[platform.gnome_adapter.invalid_capture_request]
 text = "The put.gd GNOME Shell extension returned an invalid capture request reply."
-context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.update_the_put_gd_gnome]
 text = "Update the put.gd GNOME Shell extension to use window capture while put.gd is open."
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.update_the_put_gd_gnome_2]
+[platform.gnome_adapter.update_for_monitor_capture]
 text = "Update the put.gd GNOME extension to capture one monitor, repeat a region or delay a capture."
-context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.update_the_put_gd_gnome_3]
+[platform.gnome_adapter.update_for_recording_frames]
 text = "Update the put.gd GNOME Shell extension to show recording frames."
-context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.update_the_put_gd_gnome_4]
+[platform.gnome_adapter.update_for_window_recording]
 text = "Update the put.gd GNOME extension to record windows."
-context = "User text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_adapter.update_the_put_gd_gnome_5]
+[platform.gnome_adapter.update_for_clicks]
 text = "Update the put.gd GNOME extension to highlight clicks."
-context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
+context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_extension_setup.a_copy_of_the_put]
 text = "A copy of the put.gd extension that put.gd did not install is in %{user_dir}. Remove it and start put.gd again, or turn that copy on yourself in the Extensions app."
@@ -669,9 +653,9 @@ text = "gsettings exited with %{exit_code}"
 params = {exit_code = "int"}
 context = "User feedback and command results for installing and enabling the GNOME Shell extension."
 
-[platform.gnome_extension_setup.gsettings_is_not_installed]
+[platform.failure.gsettings_missing]
 text = "gsettings is not installed"
-context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
+context = "Shared hotkey feedback for users and agents across supported desktops."
 
 [platform.gnome_extension_setup.gsettings_timed_out]
 text = "gsettings timed out"
@@ -745,13 +729,13 @@ context = "User feedback and command results for communication with the GNOME Sh
 text = "Captured image exceeds the size limit."
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
-[platform.gnome_protocol.clipboard_file_list_exceeds_the]
+[platform.failure.clipboard_file_count]
 text = "Clipboard file list exceeds the size limit."
-context = "User text from src/platform/gnome/GnomeProtocol.cpp."
+context = "Shared clipboard feedback for users and agents across supported desktops."
 
-[platform.gnome_protocol.clipboard_text_exceeds_the_size]
+[platform.failure.clipboard_text_limit]
 text = "Clipboard text exceeds the size limit."
-context = "User text from src/platform/gnome/GnomeProtocol.cpp."
+context = "Shared clipboard feedback for users and agents across supported desktops."
 
 [platform.gnome_protocol.couldnt_decode_the_image_from]
 text = "Couldn't decode the image from GNOME."
@@ -825,13 +809,13 @@ context = "User feedback and command results for communication with Hyprland for
 text = "Hyprland's IPC reply exceeded the 8 MB limit."
 context = "User feedback and command results for communication with Hyprland for capture."
 
-[platform.hyprland_ipc.hyprlands_ipc_reply_failed_2]
+[platform.hyprland_ipc.ipc_reply_failed]
 text = "Hyprland's IPC reply failed"
-context = "User text from src/platform/hyprland/HyprlandIpc.cpp."
+context = "User feedback and command results for communication with Hyprland for capture."
 
-[platform.hyprland_ipc.hyprlands_ipc_socket_refused_the_2]
+[platform.hyprland_ipc.ipc_request_refused]
 text = "Hyprland's IPC socket refused the request"
-context = "User text from src/platform/hyprland/HyprlandIpc.cpp."
+context = "User feedback and command results for communication with Hyprland for capture."
 
 [platform.hyprland_ipc.hyprlands_reply_is_not_json]
 text = "Hyprland's reply is not JSON"
@@ -839,55 +823,47 @@ context = "User feedback and command results for communication with Hyprland for
 
 [platform.hyprland_shortcuts.another_client_already_registered_put]
 text = "Another client already registered put.gd's hotkeys (putgd:*) in this Hyprland session."
-context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
+context = "User feedback and command results for Hyprland hotkeys."
 
 [platform.hyprland_shortcuts.cannot_connect_to_the_wayland]
 text = "Cannot connect to the Wayland compositor for hotkeys."
-context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
+context = "User feedback and command results for Hyprland hotkeys."
 
 [platform.hyprland_shortcuts.hyprland_hotkeys_support_a_single]
 text = "Hyprland hotkeys support a single key combination."
-context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
+context = "User feedback and command results for Hyprland hotkeys."
 
 [platform.hyprland_shortcuts.hyprlands_bind_list_does_not]
 text = "Hyprland's bind list does not show this hotkey."
-context = "User text from src/platform/hyprland/HyprlandShortcuts.cpp."
+context = "User feedback and command results for Hyprland hotkeys."
 
 [platform.hyprland_shortcuts.key_has_no_hyprland_key]
 text = "This key has no Hyprland key name."
-context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
+context = "User feedback and command results for Hyprland hotkeys."
 
 [platform.hyprland_shortcuts.keypad_keys_cannot_be_bound]
 text = "Keypad keys cannot be bound on Hyprland."
-context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
+context = "User feedback and command results for Hyprland hotkeys."
 
 [platform.hyprland_shortcuts.put_gds_hyprland_binds_did_not]
 text = "put.gd's Hyprland binds did not clear after reload."
-context = "User text from src/platform/hyprland/HyprlandShortcuts.cpp."
+context = "User feedback and command results for Hyprland hotkeys."
 
 [platform.hyprland_shortcuts.the_compositor_did_not_answer]
 text = "The compositor did not answer the shortcut protocol query."
-context = "User text from src/platform/hyprland/HyprlandShortcuts.cpp."
+context = "User feedback and command results for Hyprland hotkeys."
 
 [platform.hyprland_shortcuts.the_compositor_does_not_offer]
 text = "The compositor does not offer hyprland-global-shortcuts-v1."
-context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
+context = "User feedback and command results for Hyprland hotkeys."
 
 [platform.hyprland_shortcuts.the_hyprland_shortcut_protocol_has_not]
 text = "The Hyprland shortcut protocol has not connected."
-context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
+context = "User feedback and command results for Hyprland hotkeys."
 
 [platform.hyprland_shortcuts.the_wayland_connection_hotkeys_was]
 text = "The Wayland connection for hotkeys was lost."
-context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
-
-[platform.hyprland_source_adapter.build_has_no_region_selector]
-text = "This build has no region selector (requires LayerShellQt and Qt 6.5 or later)."
-context = "User text from src/platform/hyprland/HyprlandSourceAdapter.cpp."
-
-[platform.hyprland_source_adapter.desktop_adapter_closed]
-text = "Desktop adapter closed"
-context = "User text from src/platform/hyprland/HyprlandSourceAdapter.cpp."
+context = "User feedback and command results for Hyprland hotkeys."
 
 [platform.hyprland_source_adapter.focus_another_apps_window_capture]
 text = "Focus another app's window and capture again."
@@ -904,10 +880,6 @@ context = "User feedback and command results for communication with Hyprland for
 [platform.hyprland_source_adapter.the_pointer_is_not_over]
 text = "The pointer is not over a monitor"
 context = "User feedback and command results for communication with Hyprland for capture."
-
-[platform.hyprland_source_adapter.window_capture_cancelled]
-text = "Window capture cancelled."
-context = "User text from src/platform/hyprland/HyprlandSourceAdapter.cpp."
 
 [platform.image_copy_capture.cannot_allocate_the_capture_buffer]
 text = "Cannot allocate the capture buffer"
@@ -929,9 +901,9 @@ context = "User feedback and command results for capturing frames on Wayland."
 text = "Cannot turn the capture upright"
 context = "User feedback and command results for capturing frames on Wayland."
 
-[platform.image_copy_capture.capture_exceeds_the_image_size]
+[platform.failure.image_size_limit]
 text = "Capture exceeds the image size limit."
-context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.image_copy_capture.not_connected_to_the_wayland]
 text = "Not connected to the Wayland compositor"
@@ -969,17 +941,17 @@ context = "User feedback and command results for capturing frames on Wayland."
 text = "The compositor does not offer ext-image-copy-capture-v1"
 context = "User feedback and command results for capturing frames on Wayland."
 
-[platform.image_copy_capture.the_compositor_does_not_offer_2]
+[platform.image_copy_capture.output_capture_protocol_missing]
 text = "The compositor does not offer ext-output-image-capture-source-manager-v1"
-context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+context = "User feedback and command results for capturing frames on Wayland."
 
-[platform.image_copy_capture.the_compositor_does_not_offer_3]
+[platform.image_copy_capture.shared_memory_missing]
 text = "The compositor does not offer wl_shm"
-context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+context = "User feedback and command results for capturing frames on Wayland."
 
-[platform.image_copy_capture.the_compositor_offers_no_32]
+[platform.image_copy_capture.capture_format_missing]
 text = "The compositor offers no 32-bit shared-memory capture format"
-context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+context = "User feedback and command results for capturing frames on Wayland."
 
 [platform.image_copy_capture.the_compositor_reported_an_empty]
 text = "The compositor reported an empty capture buffer"
@@ -1005,9 +977,9 @@ context = "User feedback and command results for capturing frames on Wayland."
 text = "The window closed or is no longer listed"
 context = "User feedback and command results for capturing frames on Wayland."
 
-[platform.image_copy_capture.waiting_compositor_outputs]
+[platform.failure.waiting_for_outputs]
 text = "Waiting for compositor outputs"
-context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.image_copy_capture.waiting_the_compositors_globals]
 text = "Waiting for the compositor's globals"
@@ -1017,109 +989,69 @@ context = "User feedback and command results for capturing frames on Wayland."
 text = "Window capture needs ext-foreign-toplevel-image-capture-source-manager-v1, which this compositor does not offer (labwc 0.20 or later and Mir 2.29 or later have it)"
 context = "User feedback and command results for capturing frames on Wayland."
 
-[platform.image_copy_capture.window_capture_needs_ext_foreign_2]
+[platform.image_copy_capture.window_list_missing]
 text = "Window capture needs ext-foreign-toplevel-list-v1"
-context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
-
-[platform.kde_shortcuts.a_saved_hotkey_could_not]
-text = "A saved hotkey could not be restored."
-context = "User text from src/platform/kde/KdeShortcuts.cpp."
+context = "User feedback and command results for capturing frames on Wayland."
 
 [platform.kde_shortcuts.current_kglobalaccel_shortcut_api_is]
 text = "Current KGlobalAccel shortcut API is unavailable."
-context = "User text from src/platform/kde/KdeShortcuts.cpp."
+context = "User feedback and command results for KDE global shortcuts."
 
 [platform.kde_shortcuts.hotkey_configuration_changed]
 text = "Hotkey configuration changed."
-context = "User text from src/platform/kde/KdeShortcuts.cpp."
-
-[platform.kde_shortcuts.hotkey_configuration_changed_recording_again]
-text = "Hotkey configuration changed. Try recording again."
-context = "Message text from src/platform/kde/KdeShortcuts.cpp."
+context = "User feedback and command results for KDE global shortcuts."
 
 [platform.kde_shortcuts.kde_did_not_acknowledge_pausing]
 text = "KDE did not acknowledge pausing hotkeys."
-context = "Message text from src/platform/kde/KdeShortcuts.cpp."
+context = "User feedback and command results for KDE global shortcuts."
 
 [platform.kde_shortcuts.kde_global_shortcuts_are_unavailable]
 text = "KDE global shortcuts are unavailable."
-context = "User text from src/platform/kde/KdeShortcuts.cpp."
+context = "User feedback and command results for KDE global shortcuts."
 
 [platform.kde_shortcuts.kdes_global_shortcut_service_isnt]
 text = "KDE's global shortcut service isn't responding."
-context = "User text from src/platform/kde/KdeShortcuts.cpp."
+context = "User feedback and command results for KDE global shortcuts."
 
-[platform.kde_shortcuts.stop_recording_before_clearing_a]
+[platform.failure.stop_before_clear]
 text = "Stop recording before clearing a hotkey."
-context = "User text from src/platform/kde/KdeShortcuts.cpp."
+context = "Shared hotkey feedback for users and agents across supported desktops."
 
-[platform.kde_shortcuts.stop_recording_before_restoring_a]
+[platform.failure.stop_before_restore]
 text = "Stop recording before restoring a hotkey."
-context = "User text from src/platform/kde/KdeShortcuts.cpp."
+context = "Shared hotkey feedback for users and agents across supported desktops."
 
 [platform.kde_shortcuts.system_settings]
 text = "System Settings"
-context = "User text from src/platform/kde/KdeShortcuts.cpp."
+context = "User feedback and command results for KDE global shortcuts."
 
-[platform.kde_shortcuts.that_key_is_already_used]
+[platform.failure.shortcut_conflict]
 text = "That key is already used by another shortcut."
-context = "User text from src/platform/kde/KdeShortcuts.cpp."
+context = "Shared hotkey feedback for users and agents across supported desktops."
 
 [platform.kde_shortcuts.unknown_hotkey_action]
 text = "Unknown hotkey action."
-context = "User text from src/platform/kde/KdeShortcuts.cpp."
+context = "User feedback and command results for KDE global shortcuts."
 
 [platform.kde_shortcuts.waiting_the_compositor_keyboard_map]
 text = "Waiting for the compositor keyboard map and current layout."
-context = "User text from src/platform/kde/KdeShortcuts.cpp."
+context = "User feedback and command results for KDE global shortcuts."
 
-[platform.kde_shortcuts.waiting_the_compositor_keyboard_map_2]
+[platform.kde_shortcuts.waiting_for_keymap]
 text = "Waiting for the compositor keyboard map and current layout."
-context = "User text from src/platform/kde/KdeShortcuts.cpp."
-
-[platform.kde_source_adapter.build_has_no_region_selector]
-text = "This build has no region selector (requires LayerShellQt and Qt 6.5 or later)."
-context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
-
-[platform.kde_source_adapter.capture_cancelled]
-text = "Capture cancelled."
-context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
-
-[platform.kde_source_adapter.capture_exceeds_the_image_size]
-text = "Capture exceeds the image size limit."
-context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+context = "User feedback and command results for KDE global shortcuts."
 
 [platform.kde_source_adapter.captured_desktop_exceeds_the_image]
 text = "Captured desktop exceeds the image pixel limit."
 context = "User feedback and command results for Plasma screen and window capture."
 
-[platform.kde_source_adapter.captured_desktop_exceeds_the_image_2]
-text = "Captured desktop exceeds the image size limit."
-context = "Message text from src/platform/kde/KdeSourceAdapter.cpp."
-
-[platform.kde_source_adapter.captured_monitor_size_doesnt_match]
+[platform.failure.monitor_layout_changed]
 text = "Captured monitor size doesn't match the current display layout."
-context = "Message text from src/platform/kde/KdeSourceAdapter.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
-[platform.kde_source_adapter.desktop_adapter_closed]
-text = "Desktop adapter closed"
-context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
-
-[platform.kde_source_adapter.desktop_capture_cancelled]
-text = "Desktop capture cancelled"
-context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
-
-[platform.kde_source_adapter.display_layout_changed_before_capture]
+[platform.failure.layout_changed_before_capture]
 text = "Display layout changed before capture started."
-context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
-
-[platform.kde_source_adapter.display_layout_changed_during_capture]
-text = "Display layout changed during capture."
-context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
-
-[platform.kde_source_adapter.display_layout_changed_during_region]
-text = "Display layout changed during region selection"
-context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.kde_source_adapter.kwin_could_not_verify_the]
 text = "KWin could not verify the captured window identity"
@@ -1141,41 +1073,29 @@ context = "User feedback and command results for Plasma screen and window captur
 text = "KWin returned a different capture output"
 context = "User feedback and command results for Plasma screen and window capture."
 
-[platform.kde_source_adapter.monitor_capture_cancelled]
-text = "Monitor capture cancelled"
-context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
-
-[platform.kde_source_adapter.prepared_capture_limits_changed]
+[platform.failure.limits_changed]
 text = "Prepared capture limits changed"
-context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
-[platform.kde_source_adapter.put_gd_cant_capture_its]
-text = "put.gd can't capture its own window. Focus another app's window and capture again."
-context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
-
-[platform.kde_source_adapter.region_selection_is_already_active]
+[platform.failure.selection_active]
 text = "Region selection is already active"
-context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.kde_source_adapter.the_pointer_is_not_over]
 text = "The pointer is not over a monitor"
 context = "User feedback and command results for Plasma screen and window capture."
 
-[platform.kde_source_adapter.the_region_helper_exited_without]
+[platform.failure.overlay_removal_unknown]
 text = "The region helper exited without confirming overlay removal. Restart put.gd before capturing again."
-context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
-[platform.kde_source_adapter.the_selection_lies_outside_every]
+[platform.failure.outside_outputs]
 text = "The selection lies outside every output"
-context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
-[platform.kde_source_adapter.unknown_capture_action]
+[platform.failure.unknown_capture]
 text = "Unknown capture action"
-context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
-
-[platform.kde_source_adapter.window_capture_cancelled]
-text = "Window capture cancelled."
-context = "Message text from src/platform/kde/KdeSourceAdapter.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.kwin_capture.cannot_create_screenshot_transfer_pipe]
 text = "Cannot create screenshot transfer pipe"
@@ -1189,9 +1109,9 @@ context = "User feedback and command results for Plasma screen and window captur
 text = "KWin capture cancelled"
 context = "User feedback and command results for Plasma screen and window capture."
 
-[platform.kwin_capture.kwin_capture_cancelled_2]
+[platform.kwin_capture.capture_cancelled]
 text = "KWin capture cancelled."
-context = "User text from src/platform/kde/KWinCapture.cpp."
+context = "User feedback and command results for Plasma screen and window capture."
 
 [platform.kwin_capture.kwin_capture_failed_check_desktop]
 text = "KWin capture failed. Check desktop integration and try again."
@@ -1241,9 +1161,9 @@ context = "User feedback and command results for the KWin click animation during
 text = "KWin draws click rings on the screen, so window recordings don't include them."
 context = "User feedback and command results for the KWin click animation during recording."
 
-[platform.kwin_click_effect.kwin_draws_click_rings_on_2]
+[platform.kwin_click_effect.click_effect_scope]
 text = "KWin draws click rings on the screen while recording. Window recordings don't include them."
-context = "User text from src/platform/kde/KWinClickEffect.cpp."
+context = "User feedback and command results for the KWin click animation during recording."
 
 [platform.kwin_click_effect.kwin_kglobalaccel_isnt_on_the]
 text = "KWin or KGlobalAccel isn't on the session bus, so click highlights can't be turned on."
@@ -1301,10 +1221,6 @@ context = "User feedback and command results for Plasma screen and window captur
 text = "KWin returned an invalid window list"
 context = "User feedback and command results for Plasma screen and window capture."
 
-[platform.kwin_windows.the_session_bus_is_unavailable]
-text = "The session bus is unavailable"
-context = "User text from src/platform/kde/KWinWindows.cpp."
-
 [platform.labwc_bridge_backend.budgie_already_uses_key]
 text = "Budgie already uses this key"
 context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
@@ -1333,9 +1249,9 @@ context = "User feedback and command results for Budgie desktop capture, click h
 text = "Budgie's labwc bridge hasn't applied this hotkey yet."
 context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
 
-[platform.labwc_bridge_backend.budgies_labwc_bridge_hasnt_applied_2]
+[platform.labwc_bridge_backend.hotkey_pending]
 text = "Budgie's labwc bridge hasn't applied this hotkey yet. It starts 10 seconds after login."
-context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
+context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
 
 [platform.labwc_bridge_backend.budgies_labwc_bridge_hasnt_removed]
 text = "Budgie's labwc bridge hasn't removed this hotkey yet."
@@ -1368,10 +1284,6 @@ context = "Custom shortcut display name in Budgie Control Center."
 [platform.labwc_bridge_backend.gsettings_could_not_start]
 text = "gsettings could not start"
 context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
-
-[platform.labwc_bridge_backend.gsettings_is_not_installed]
-text = "gsettings is not installed"
-context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
 
 [platform.labwc_bridge_backend.key_has_no_budgie_shortcut]
 text = "This key has no Budgie shortcut name"
@@ -1421,18 +1333,6 @@ context = "User feedback and command results for Budgie desktop capture, click h
 text = "Scrolling region capture and edit"
 context = "Custom shortcut display name in Budgie Control Center."
 
-[platform.labwc_bridge_backend.stop_recording_before_clearing_a]
-text = "Stop recording before clearing a hotkey."
-context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
-
-[platform.labwc_bridge_backend.stop_recording_before_restoring_a]
-text = "Stop recording before restoring a hotkey."
-context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
-
-[platform.labwc_bridge_backend.that_key_is_already_used]
-text = "That key is already used by another shortcut."
-context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
-
 [platform.labwc_bridge_backend.unknown_hotkey_action]
 text = "Unknown hotkey action."
 context = "User feedback and command results for Budgie desktop capture, click highlights and hotkeys."
@@ -1456,10 +1356,6 @@ context = "Custom shortcut display name in Budgie Control Center."
 [platform.layer_shell_region_overlay.a_selection_surface_is_not]
 text = "A selection surface is not on its output"
 context = "User feedback and command results for the region selector."
-
-[platform.layer_shell_region_overlay.build_has_no_region_selector]
-text = "This build has no region selector (requires LayerShellQt and Qt 6.5 or later)."
-context = "User text from src/platform/wayland/LayerShellRegionOverlay.cpp."
 
 [platform.layer_shell_region_overlay.capture_output_disappeared_before_selection]
 text = "Capture output disappeared before selection"
@@ -1502,9 +1398,9 @@ context = "User feedback and command results for the region selector."
 text = "Recording region"
 context = "Accessible name of the Wayland region selection overlay."
 
-[platform.layer_shell_region_overlay.region_selection_cancelled]
+[platform.failure.selection_cancelled]
 text = "Region selection cancelled"
-context = "User text from src/platform/wayland/LayerShellRegionOverlay.h."
+context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.layer_shell_region_overlay.the_compositor_dismissed_a_selection]
 text = "The compositor dismissed a selection surface"
@@ -1551,10 +1447,6 @@ context = "User feedback and command results for the region selector."
 text = "Frozen frame dimensions disagree with monitor geometry"
 context = "User feedback and command results for the region selector."
 
-[platform.native_region_overlay.region_selection_cancelled]
-text = "Region selection cancelled"
-context = "Message text from src/platform/x11/NativeRegionOverlay.h."
-
 [platform.native_region_overlay.region_selection_couldnt_start_because]
 text = "Region selection couldn't start because an open menu or another app is holding the keyboard or mouse. Close it, then try again."
 context = "User feedback and command results for the region selector."
@@ -1566,35 +1458,27 @@ context = "A shortcut's error in status() (Settings, putgd-cli, agents) when a G
 
 [platform.portal_global_shortcuts.the_desktop_portal_offers_no]
 text = "The desktop portal offers no GlobalShortcuts interface."
-context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
+context = "User feedback and command results for global shortcuts through the desktop portal."
 
 [platform.portal_global_shortcuts.the_portal_did_not_bind]
 text = "The portal did not bind the hotkeys."
-context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
+context = "User feedback and command results for global shortcuts through the desktop portal."
 
 [platform.portal_global_shortcuts.the_portal_did_not_report]
 text = "The portal did not report this hotkey."
-context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
+context = "User feedback and command results for global shortcuts through the desktop portal."
 
-[platform.portal_global_shortcuts.the_portal_did_not_report_2]
+[platform.portal_global_shortcuts.missing_portal_hotkeys]
 text = "The portal did not report its hotkeys."
-context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
+context = "User feedback and command results for global shortcuts through the desktop portal."
 
 [platform.portal_global_shortcuts.the_portal_refused_a_globalshortcuts]
 text = "The portal refused a GlobalShortcuts session."
-context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
-
-[platform.region_process.region_selection_cancelled]
-text = "Region selection cancelled"
-context = "User text from src/platform/wayland/RegionProcess.h."
+context = "User feedback and command results for global shortcuts through the desktop portal."
 
 [platform.region_process.the_region_helper_could_not]
 text = "The region helper could not complete selection"
 context = "User feedback and command results for the region selector."
-
-[platform.region_process.the_region_helper_exited_without]
-text = "The region helper exited without confirming overlay removal. Restart put.gd before capturing again."
-context = "User text from src/platform/wayland/RegionProcess.cpp."
 
 [platform.region_protocol.cannot_share_the_frozen_frames]
 text = "Cannot share the frozen frames with the region helper"
@@ -1673,81 +1557,9 @@ context = "User feedback and command results for automatic scrolling during capt
 text = "zwlr_virtual_pointer_manager_v1 version 1 cannot map a pointer to one of several outputs"
 context = "User feedback and command results for automatic scrolling during capture."
 
-[platform.wayland_capture_adapter.build_has_no_region_selector]
-text = "This build has no region selector (requires LayerShellQt and Qt 6.5 or later)."
-context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
-
-[platform.wayland_capture_adapter.capture_cancelled]
-text = "Capture cancelled."
-context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
-
-[platform.wayland_capture_adapter.capture_exceeds_the_image_size]
-text = "Capture exceeds the image size limit."
-context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
-
-[platform.wayland_capture_adapter.captured_desktop_exceeds_the_image]
-text = "Captured desktop exceeds the image size limit."
-context = "Message text from src/platform/wayland/WaylandCaptureAdapter.cpp."
-
-[platform.wayland_capture_adapter.captured_monitor_size_doesnt_match]
-text = "Captured monitor size doesn't match the current display layout."
-context = "Message text from src/platform/wayland/WaylandCaptureAdapter.cpp."
-
-[platform.wayland_capture_adapter.desktop_adapter_closed]
-text = "Desktop adapter closed"
-context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
-
-[platform.wayland_capture_adapter.desktop_capture_cancelled]
-text = "Desktop capture cancelled"
-context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
-
-[platform.wayland_capture_adapter.display_layout_changed_before_capture]
-text = "Display layout changed before capture started."
-context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
-
-[platform.wayland_capture_adapter.display_layout_changed_during_capture]
-text = "Display layout changed during capture."
-context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
-
-[platform.wayland_capture_adapter.display_layout_changed_during_region]
-text = "Display layout changed during region selection"
-context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
-
-[platform.wayland_capture_adapter.monitor_capture_cancelled]
-text = "Monitor capture cancelled"
-context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
-
-[platform.wayland_capture_adapter.prepared_capture_limits_changed]
-text = "Prepared capture limits changed"
-context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
-
-[platform.wayland_capture_adapter.region_selection_cancelled]
-text = "Region selection cancelled"
-context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
-
-[platform.wayland_capture_adapter.region_selection_is_already_active]
-text = "Region selection is already active"
-context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
-
 [platform.wayland_capture_adapter.the_compositor_provided_no_image]
 text = "The compositor provided no image"
 context = "User feedback and command results for Wayland display selection and capture."
-
-[platform.wayland_capture_adapter.the_region_helper_exited_without]
-text = "The region helper exited without confirming overlay removal. Restart put.gd before capturing again."
-context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
-
-[platform.wayland_capture_adapter.the_selection_lies_outside_every]
-text = "The selection lies outside every output"
-context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
-
-[platform.wayland_capture_adapter.unknown_capture_action]
-text = "Unknown capture action"
-context = "User text from src/platform/wayland/WaylandCaptureAdapter.cpp."
-
-[platform.wayland_capture_adapter.window_capture_cancelled]
-text = "Window capture cancelled."
-context = "Message text from src/platform/wayland/WaylandCaptureAdapter.cpp."
 
 [platform.wayland_outputs.cannot_connect_to_the_wayland]
 text = "Cannot connect to the Wayland compositor for output discovery"
@@ -1801,10 +1613,6 @@ context = "User feedback and command results for Wayland display selection and c
 text = "Waiting for a completed compositor output batch"
 context = "User feedback and command results for Wayland display selection and capture."
 
-[platform.wayland_outputs.waiting_compositor_outputs]
-text = "Waiting for compositor outputs"
-context = "User text from src/platform/wayland/WaylandOutputs.cpp."
-
 [platform.wayland_outputs.waiting_fresh_native_logical_output]
 text = "Waiting for fresh native and logical output completion (xdg-output v2)"
 context = "User feedback and command results for Wayland display selection and capture."
@@ -1812,10 +1620,6 @@ context = "User feedback and command results for Wayland display selection and c
 [platform.x11_capture.cannot_discover_enabled_x11_outputs]
 text = "Cannot discover enabled X11 outputs"
 context = "User feedback and command results for X11 screen and window capture."
-
-[platform.x11_capture.display_layout_changed_during_capture]
-text = "Display layout changed during capture."
-context = "Message text from src/platform/x11/X11Capture.cpp."
 
 [platform.x11_capture.monitor_disappeared_before_capture]
 text = "Monitor disappeared before capture"
@@ -1829,21 +1633,17 @@ context = "User feedback and command results for X11 screen and window capture."
 text = "No enabled monitors"
 context = "User feedback and command results for X11 screen and window capture."
 
-[platform.x11_capture.put_gd_cant_capture_its]
-text = "put.gd can't capture its own window. Focus another app's window and capture again."
-context = "Message text from src/platform/x11/X11Capture.cpp."
-
 [platform.x11_capture.qt_randr_monitor_identities_disagree]
 text = "Qt and RandR monitor identities disagree"
 context = "User feedback and command results for X11 screen and window capture."
 
-[platform.x11_capture.randr_monitor_discovery_is_unavailable]
+[platform.failure.randr_missing]
 text = "RandR monitor discovery is unavailable"
-context = "Message text from src/platform/x11/X11Capture.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
-[platform.x11_capture.the_active_window_is_unavailable]
+[platform.failure.window_unavailable]
 text = "The active window is unavailable or changed."
-context = "Message text from src/platform/x11/X11Capture.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.x11_capture.the_pointer_is_not_over]
 text = "The pointer is not over a monitor"
@@ -1857,13 +1657,9 @@ context = "User feedback and command results for X11 screen and window capture."
 text = "X11 capture requires the Qt xcb session backend"
 context = "User feedback and command results for X11 screen and window capture."
 
-[platform.x11_capture_resolution.display_layout_scale_changed_during]
+[platform.failure.layout_or_scale_changed]
 text = "Display layout or scale changed during capture."
-context = "Message text from src/platform/x11/X11CaptureResolution.cpp."
-
-[platform.x11_capture_resolution.the_active_window_is_unavailable]
-text = "The active window is unavailable or changed."
-context = "Message text from src/platform/x11/X11CaptureResolution.cpp."
+context = "Shared capture feedback for users and agents across supported desktops."
 
 [platform.x11_clipboard.cannot_establish_clipboard_server_time]
 text = "Cannot establish clipboard server time"
@@ -1877,25 +1673,9 @@ context = "User feedback and command results for the X11 clipboard."
 text = "Clipboard adapter is closing"
 context = "User feedback and command results for the X11 clipboard."
 
-[platform.x11_clipboard.clipboard_changed_before_put_gd]
-text = "Clipboard changed before put.gd could copy the result."
-context = "User text from src/platform/x11/X11Clipboard.cpp."
-
-[platform.x11_clipboard.clipboard_changed_before_reading_finished]
-text = "Clipboard changed before reading finished."
-context = "User text from src/platform/x11/X11Clipboard.cpp."
-
-[platform.x11_clipboard.clipboard_changed_before_reading_started]
-text = "Clipboard changed before reading started. Try uploading the clipboard again."
-context = "User text from src/platform/x11/X11Clipboard.cpp."
-
 [platform.x11_clipboard.clipboard_changed_before_the_copy]
 text = "Clipboard changed before the copy could be confirmed."
 context = "User feedback and command results for the X11 clipboard."
-
-[platform.x11_clipboard.clipboard_changed_during_image_format]
-text = "Clipboard changed during image format discovery"
-context = "User text from src/platform/x11/X11Clipboard.cpp."
 
 [platform.x11_clipboard.clipboard_changed_reading_it]
 text = "Clipboard changed while reading it."
@@ -1905,29 +1685,13 @@ context = "User feedback and command results for the X11 clipboard."
 text = "Clipboard data exceeds the size limit."
 context = "User feedback and command results for the X11 clipboard."
 
-[platform.x11_clipboard.clipboard_file_list_exceeds_the]
-text = "Clipboard file list exceeds the size limit."
-context = "User text from src/platform/x11/X11Clipboard.cpp."
-
 [platform.x11_clipboard.clipboard_has_no_supported_files]
 text = "Clipboard has no supported files, image, or text."
 context = "User feedback and command results for the X11 clipboard."
 
-[platform.x11_clipboard.clipboard_image_dimensions_exceed_the]
-text = "Clipboard image dimensions exceed the size limit."
-context = "User text from src/platform/x11/X11Clipboard.cpp."
-
 [platform.x11_clipboard.clipboard_image_is_not_a]
 text = "Clipboard image is not a PNG"
 context = "User feedback and command results for the X11 clipboard."
-
-[platform.x11_clipboard.clipboard_import_cancelled]
-text = "Clipboard import cancelled."
-context = "User text from src/platform/x11/X11Clipboard.cpp."
-
-[platform.x11_clipboard.clipboard_is_empty]
-text = "Clipboard is empty."
-context = "User text from src/platform/x11/X11Clipboard.cpp."
 
 [platform.x11_clipboard.clipboard_owner_didnt_respond_in]
 text = "Clipboard owner didn't respond in time. Copy the item again and retry."
@@ -1940,14 +1704,6 @@ context = "User feedback and command results for the X11 clipboard."
 [platform.x11_clipboard.clipboard_result_exceeds_the_size]
 text = "Clipboard result exceeds the size limit."
 context = "User feedback and command results for the X11 clipboard."
-
-[platform.x11_clipboard.clipboard_text_exceeds_the_size]
-text = "Clipboard text exceeds the size limit."
-context = "User text from src/platform/x11/X11Clipboard.cpp."
-
-[platform.x11_clipboard.clipboard_upload_queue_is_full]
-text = "Clipboard upload queue is full. Wait for queued uploads to finish and try again."
-context = "User text from src/platform/x11/X11Clipboard.cpp."
 
 [platform.x11_clipboard.couldnt_write_to_the_x11]
 text = "Couldn't write to the X11 clipboard."
@@ -1981,18 +1737,6 @@ context = "User feedback and command results for the X11 clipboard."
 text = "X11 connection closed while reading the clipboard."
 context = "User feedback and command results for the X11 clipboard."
 
-[platform.x11_core_source_adapter.desktop_adapter_closed]
-text = "Desktop adapter closed"
-context = "User text from src/platform/x11/X11CoreSourceAdapter.cpp."
-
-[platform.x11_core_source_adapter.prepared_capture_limits_changed]
-text = "Prepared capture limits changed"
-context = "User text from src/platform/x11/X11CoreSourceAdapter.cpp."
-
-[platform.x11_core_source_adapter.region_selection_is_already_active]
-text = "Region selection is already active"
-context = "User text from src/platform/x11/X11CoreSourceAdapter.cpp."
-
 [platform.x11_native_snapshot.a_native_x11_session_is]
 text = "A native X11 session is unavailable"
 context = "User feedback and command results for X11 screen and window capture."
@@ -2000,10 +1744,6 @@ context = "User feedback and command results for X11 screen and window capture."
 [platform.x11_native_snapshot.couldnt_read_x11_display_scaling]
 text = "Couldn't read X11 display scaling settings."
 context = "User feedback and command results for X11 screen and window capture."
-
-[platform.x11_native_snapshot.display_layout_scale_changed_during]
-text = "Display layout or scale changed during capture."
-context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
 
 [platform.x11_native_snapshot.invalid_display_configuration_identity]
 text = "Invalid display configuration identity"
@@ -2045,18 +1785,6 @@ context = "User feedback and command results for X11 screen and window capture."
 text = "No enabled monitors, or more than 64 monitors are connected."
 context = "User feedback and command results for X11 screen and window capture."
 
-[platform.x11_native_snapshot.put_gd_cant_capture_its]
-text = "put.gd can't capture its own window. Focus another app's window and capture again."
-context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
-
-[platform.x11_native_snapshot.randr_monitor_discovery_is_unavailable]
-text = "RandR monitor discovery is unavailable"
-context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
-
-[platform.x11_native_snapshot.the_active_window_is_unavailable]
-text = "The active window is unavailable or changed."
-context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
-
 [platform.x11_native_snapshot.the_pointer_is_not_over]
 text = "The pointer is not over a monitor"
 context = "User feedback and command results for X11 screen and window capture."
@@ -2065,41 +1793,25 @@ context = "User feedback and command results for X11 screen and window capture."
 text = "Unsupported native capture action"
 context = "User feedback and command results for X11 screen and window capture."
 
-[platform.x11_shortcuts.a_saved_hotkey_could_not]
-text = "A saved hotkey could not be restored."
-context = "Message text from src/platform/x11/X11Shortcuts.cpp."
-
 [platform.x11_shortcuts.hotkeys_cannot_be_paused_in]
 text = "Hotkeys cannot be paused in this session."
-context = "User text from src/platform/x11/X11Shortcuts.cpp."
+context = "User feedback and command results for X11 global hotkeys."
 
 [platform.x11_shortcuts.hotkeys_could_not_be_restored]
 text = "Hotkeys could not be restored."
-context = "Message text from src/platform/x11/X11Shortcuts.cpp."
+context = "User feedback and command results for X11 global hotkeys."
 
 [platform.x11_shortcuts.the_desktop_did_not_acknowledge]
 text = "The desktop did not acknowledge pausing hotkeys."
-context = "Message text from src/platform/x11/X11Shortcuts.cpp."
+context = "User feedback and command results for X11 global hotkeys."
 
 [platform.x11_source_adapter.another_capture_countdown_selection_is]
 text = "Another capture countdown or selection is active"
 context = "User feedback and command results for X11 screen and window capture."
 
-[platform.x11_source_adapter.capture_cancelled]
-text = "Capture cancelled."
-context = "User text from src/platform/x11/X11SourceAdapter.cpp."
-
 [platform.x11_source_adapter.capture_countdown_cancelled]
 text = "Capture countdown cancelled"
 context = "User feedback and command results for X11 screen and window capture."
-
-[platform.x11_source_adapter.capture_exceeds_image_pixel_limit]
-text = "Capture exceeds image pixel limit"
-context = "Message text from src/platform/x11/X11SourceAdapter.cpp."
-
-[platform.x11_source_adapter.desktop_adapter_closed]
-text = "Desktop adapter closed"
-context = "User text from src/platform/x11/X11SourceAdapter.cpp."
 
 [platform.x11_source_adapter.invalid_region_selection]
 text = "Invalid region selection"
@@ -2112,10 +1824,6 @@ context = "User feedback and command results for X11 screen and window capture."
 [platform.x11_source_adapter.region_selection_expired_was_already]
 text = "Region selection expired or was already used."
 context = "User feedback and command results for X11 screen and window capture."
-
-[platform.x11_source_adapter.region_selection_is_already_active]
-text = "Region selection is already active"
-context = "User text from src/platform/x11/X11SourceAdapter.cpp."
 
 [platform.x11_source_adapter.region_selection_target_changed]
 text = "Region selection target changed"

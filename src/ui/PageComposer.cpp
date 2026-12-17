@@ -289,7 +289,7 @@ public:
   // A row with no copy says why in a few words; the tooltip explains. An empty caption it can't take is not shown.
   QString why;const auto reason=resolved.value("reason").toString();
   if(!available_){
-   noCopy_->setText(putgd::strings::ui::page_composer::no_copy_left_2());
+   noCopy_->setText(putgd::strings::ui::page_composer::missing_copy());
    if(reason=="local_moved"){why=putgd::strings::ui::page_composer::row::local_moved();}
    else if(reason=="local_changed"){why=putgd::strings::ui::page_composer::row::local_changed();}
    else if(reason=="covered_gone"){why=putgd::strings::ui::page_composer::row::covered_gone();}
@@ -327,10 +327,10 @@ protected:
  void contextMenuEvent(QContextMenuEvent* e)override{
   QMenu menu(this);const int count=composer_->rowWidgets_.size();
   if(composer_->locked())return;
-  auto* up=menu.addAction(putgd::strings::ui::page_composer::move_up_2());up->setShortcut(QKeySequence(Qt::ALT|Qt::Key_Up));up->setEnabled(available_&&index_>0);
-  auto* down=menu.addAction(putgd::strings::ui::page_composer::move_down_2());down->setShortcut(QKeySequence(Qt::ALT|Qt::Key_Down));down->setEnabled(available_&&index_+1<count);
+  auto* up=menu.addAction(putgd::strings::ui::page_composer::move_item_up());up->setShortcut(QKeySequence(Qt::ALT|Qt::Key_Up));up->setEnabled(available_&&index_>0);
+  auto* down=menu.addAction(putgd::strings::ui::page_composer::move_item_down());down->setShortcut(QKeySequence(Qt::ALT|Qt::Key_Down));down->setEnabled(available_&&index_+1<count);
   auto* top=menu.addAction(putgd::strings::ui::page_composer::move_to_top());top->setEnabled(available_&&index_>0);auto* bottom=menu.addAction(putgd::strings::ui::page_composer::move_to_bottom());bottom->setEnabled(available_&&index_+1<count);
-  menu.addSeparator();auto* remove=menu.addAction(putgd::strings::ui::page_composer::remove_2());
+  menu.addSeparator();auto* remove=menu.addAction(putgd::strings::ui::page_composer::remove_item_action());
   auto* chosen=menu.exec(e->globalPos());if(!chosen)return;
   const int at=index_;
   if(chosen==up)composer_->moveRow(at,at-1);else if(chosen==down)composer_->moveRow(at,at+1);else if(chosen==top)composer_->moveRow(at,0);else if(chosen==bottom)composer_->moveRow(at,count-1);else if(chosen==remove)composer_->removeRows({at},true);
@@ -463,7 +463,7 @@ PageComposer::PageComposer(UiSession& session,QWidget* parent):QWidget(parent,Qt
  band_=new QWidget(surface);bandLayout_=new QVBoxLayout(band_);bandLayout_->setContentsMargins(0,0,0,0);bandLayout_->setSpacing(space(Space::s));firstRow_=new QHBoxLayout;secondRow_=new QHBoxLayout;for(auto* r:{firstRow_,secondRow_}){r->setSpacing(space(Space::s));bandLayout_->addLayout(r);}
  discard_=new QPushButton(putgd::strings::ui::page_composer::discard_album(),band_);discard_->setObjectName("pageDiscard");Ui::role(discard_,"quiet");discard_->setProperty("uiFlush",true);discard_->setAutoDefault(false);
  // As wide as its longer label, so the band doesn't shift when a title or caption adds the "…".
- discard_->ensurePolished();discard_->setText(putgd::strings::ui::page_composer::discard_album_2());discard_->setMinimumWidth(discard_->sizeHint().width());discard_->setText(putgd::strings::ui::page_composer::discard_album());
+ discard_->ensurePolished();discard_->setText(putgd::strings::ui::page_composer::discard_menu());discard_->setMinimumWidth(discard_->sizeHint().width());discard_->setText(putgd::strings::ui::page_composer::discard_album());
  toLabel_=Ui::label(putgd::strings::ui::page_composer::to(),"secondary",band_);toLabel_->setObjectName("pageToLabel");
  to_=new page::DestinationBox(band_);to_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);to_->setObjectName("pageDestination");to_->closed=[this]{QTimer::singleShot(0,this,[this]{updateBand();});};to_->setAccessibleName(putgd::strings::ui::page_composer::share_to());toLabel_->setBuddy(to_);
  encrypt_=new QPushButton(putgd::strings::ui::page_composer::encrypt(),band_);encrypt_->setObjectName("pageEncrypt");encrypt_->setCheckable(true);encrypt_->setIcon(Ui::icon("lock"));encrypt_->setProperty("uiIconBase",QSize(20,20));encrypt_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));Ui::role(encrypt_,"quiet");encrypt_->setAutoDefault(false);encrypt_->setProperty("uiAccentWhenOn",true);
@@ -727,7 +727,7 @@ void PageComposer::removeRows(QList<int> rows,bool askFirst,std::function<void(b
  if(rows.isEmpty()){if(done)done(false);return;}
  QStringList ids;for(int r:std::as_const(rows))ids<<rowIdOf(list.at(r).toObject(),r);
  if(askFirst&&captioned(rows)){
-  if(!ask(putgd::strings::ui::page_composer::remove_title(rows.size()),putgd::strings::ui::page_composer::remove_items_question(rows.size()),putgd::strings::ui::page_composer::remove_2())){if(done)done(false);return;}
+  if(!ask(putgd::strings::ui::page_composer::remove_title(rows.size()),putgd::strings::ui::page_composer::remove_items_question(rows.size()),putgd::strings::ui::page_composer::remove_item_action())){if(done)done(false);return;}
   // The question runs its own event loop: a newer draft (rows added, moved or removed elsewhere) may have arrived
   // meanwhile. The confirmed rows are found again by rowId in the draft shown now; nothing else is touched (#2179).
   if(locked()){if(done)done(false);return;}
@@ -867,7 +867,7 @@ void PageComposer::updateLines(){
    // No overage figure (a rounded one can make an item look like it clears it when it doesn't): what the page holds,
    // the limit, and the verified item with its own size. The button names it short, with the full name as its tooltip
    // and accessible name.
-   const auto limitText=limit==limitBytes?putgd::strings::ui::page_composer::albums_hold_up_to_64():putgd::strings::ui::page_composer::uploader_takes_albums_up_to(sizeText(limit));
+   const auto limitText=limit==limitBytes?putgd::strings::ui::page_composer::album_size_limit():putgd::strings::ui::page_composer::uploader_takes_albums_up_to(sizeText(limit));
    // A recording on the page can always go on its own instead.
    QStringList sized;for(int i:chosen)sized<<withSize(i);
    Line line{recordings==0?putgd::strings::ui::page_composer::over_limit(whole(total),limitText,names(sized)):putgd::strings::ui::page_composer::over_limit_recordings(recordings,whole(total),limitText,names(sized)),"removeOver",
@@ -1010,9 +1010,9 @@ void PageComposer::updateBand(){
  // The empty list's hint follows the draft: a typed title makes it a draft that History adds to.
  if(auto* hint=empty_->findChild<QLabel*>("pageEmptyText"))hint->setText(emptyHint());
  updateUnfinished();
- discard_->setText(typed()?putgd::strings::ui::page_composer::discard_album_2():putgd::strings::ui::page_composer::discard_album());discard_->setEnabled(loaded_&&!locked()&&adding_==0&&(!rows.isEmpty()||!draft_.value("title").toString().isEmpty()));
+ discard_->setText(typed()?putgd::strings::ui::page_composer::discard_menu():putgd::strings::ui::page_composer::discard_album());discard_->setEnabled(loaded_&&!locked()&&adding_==0&&(!rows.isEmpty()||!draft_.value("title").toString().isEmpty()));
  to_->setEnabled(!locked());encrypt_->setEnabled(!locked());
- discard_->setToolTip(typed()?putgd::strings::ui::page_composer::discard_album_asks_first_because():putgd::strings::ui::page_composer::discard_album_3());
+ discard_->setToolTip(typed()?putgd::strings::ui::page_composer::discard_album_asks_first_because():putgd::strings::ui::page_composer::discard_action());
  // To: every destination whose type can show pages; the list names one whose check hasn't passed.
  // Rebuilt only when the choices change, and never under an open list: a background save keeps the popup and
  // the selection as they are.
@@ -1274,7 +1274,7 @@ void PageComposer::discard(bool askFirst,std::function<void(Error)> done){
  saveDelay_->stop();dirty_=false;discarding_=true;discardExpect_=seen;updateLocks();
  // Work waiting for edits to be saved (an agent's command, an add about to go out) is refused now: those edits are
  // being discarded, and it must not go on while the discard is outstanding.
- {auto waiting=std::exchange(afterSave_,{});const Error refused{"control_unavailable",putgd::strings::ui::page_composer::the_album_is_being_discarded_2(),{}};for(auto& callback:waiting)callback(refused);}
+ {auto waiting=std::exchange(afterSave_,{});const Error refused{"control_unavailable",putgd::strings::ui::page_composer::discard_in_progress(),{}};for(auto& callback:waiting)callback(refused);}
  // Unlocked again; when nothing was discarded, the person's edits kept meanwhile are saved now.
  const auto unlock=[this](bool keepEdits){discarding_=false;discardExpect_.reset();updateLocks();if(keepEdits&&!saving_&&!saveDelay_->isActive()&&pendingEdits())save();};
  const Error moved{"page_draft_conflict",putgd::strings::ui::page_composer::changed_since_confirmed(),{}};
@@ -1506,11 +1506,11 @@ void PageComposer::command(const QJsonObject& params,std::function<void(Error,QJ
    if(error){if(error.code=="page_draft_conflict"&&error.details.value("current").toObject().contains("draft"))adopt(error.details.value("current").toObject());reply(error,state());return;}showAdded(a);auto out=state();for(const auto* key:{"added","leftOut","overLimit"})if(a.contains(key))out[key]=a.value(key);reply({},out);});});return;
  }
  if(action=="move"){int from=0,to=0;if(!index("from",from)||!index("to",to)){reply(invalid,{});return;}if(!moveRow(from,to,false)&&from!=to){reply({"control_unavailable",putgd::strings::ui::page_composer::item_cant_move_it_has(),{}},state());return;}answer();return;}
- if(action=="remove"){int at=0;if(!index("index",at)){reply(invalid,{});return;}if(!confirmed&&captioned({at})){question(putgd::strings::ui::page_composer::remove_item_its_caption_is_2(),putgd::strings::ui::page_composer::remove_2());return;}removeRows({at},false);answer();return;}
+ if(action=="remove"){int at=0;if(!index("index",at)){reply(invalid,{});return;}if(!confirmed&&captioned({at})){question(putgd::strings::ui::page_composer::remove_item_confirmation(),putgd::strings::ui::page_composer::remove_item_action());return;}removeRows({at},false);answer();return;}
  if(action=="removeUnavailable"||action=="replaceEarlier"){
   QList<int> rows;if(action=="replaceEarlier")rows=earlierRows();else for(int i=0;i<rows_.size();++i)if(!rows_.at(i).toObject().value("available").toBool(true))rows<<i;
   if(rows.isEmpty()){reply({"control_unavailable",action=="replaceEarlier"?putgd::strings::ui::page_composer::there_are_no_earlier_items():putgd::strings::ui::page_composer::every_item_has_a_copy(),{}},state());return;}
-  if(!confirmed&&captioned(rows)){question(putgd::strings::ui::page_composer::remove_items_question_line(rows.size()),putgd::strings::ui::page_composer::remove_2());return;}
+  if(!confirmed&&captioned(rows)){question(putgd::strings::ui::page_composer::remove_items_question_line(rows.size()),putgd::strings::ui::page_composer::remove_item_action());return;}
   removeRows(rows,false);answer();return;
  }
  if(action=="caption"){int at=0;if(!index("index",at)||!params.value("text").isString()){reply(invalid,{});return;}
@@ -1520,7 +1520,7 @@ void PageComposer::command(const QJsonObject& params,std::function<void(Error,QJ
  if(action=="destination"){const auto id=params.value("profileId").toString();if(!params.value("profileId").isString()||destination(id).isEmpty()){reply({"page_unavailable",putgd::strings::ui::page_composer::that_destination_cant_show_albums(),{}},state());return;}setDestination(id,true);answer();return;}
  if(action=="encrypt"){if(!params.value("on").isBool()){reply(invalid,{});return;}const bool on=params.value("on").toBool();
   if(on&&!canEncrypt()){reply({"control_unavailable",destination(chosenProfile()).value("encrypt").toObject().value("reason").toString(putgd::strings::ui::page_composer::destination_cant_encrypt_albums()),{}},state());return;}setEncrypt(on,true);answer();return;}
- if(action=="discard"){if(!confirmed&&typed()){question(putgd::strings::ui::page_composer::discard_album_its_title_captions_2(),putgd::strings::ui::page_composer::discard());return;}discard(false,[this,reply](Error error){reply(error,state());});return;}
+ if(action=="discard"){if(!confirmed&&typed()){question(putgd::strings::ui::page_composer::discard_confirmation(),putgd::strings::ui::page_composer::discard());return;}discard(false,[this,reply](Error error){reply(error,state());});return;}
  if(action=="share"){share(reply);return;}
  reply(invalid,{});
 }

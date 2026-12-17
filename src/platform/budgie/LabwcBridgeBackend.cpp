@@ -148,7 +148,7 @@ void LabwcBridgeBackend::probe(std::function<void(bool,QString)> reply,QString c
   if(!QFileInfo::exists(rc)){reply(false,putgd::strings::platform::labwc_bridge_backend::config_missing(rc));return;}
   reply(true,{});
  });
- QObject::connect(process,&QProcess::errorOccurred,process,[process,reply](QProcess::ProcessError error){if(error==QProcess::FailedToStart){process->deleteLater();reply(false,putgd::strings::platform::labwc_bridge_backend::gsettings_is_not_installed());}});
+ QObject::connect(process,&QProcess::errorOccurred,process,[process,reply](QProcess::ProcessError error){if(error==QProcess::FailedToStart){process->deleteLater();reply(false,putgd::strings::platform::failure::gsettings_missing());}});
  process->start();
 }
 LabwcBridgeBackend::LabwcBridgeBackend(QObject* parent,QString configDirectory):ShortcutBackend(parent),configDirectory_(std::move(configDirectory)){
@@ -222,7 +222,7 @@ void LabwcBridgeBackend::rebind(){
 }
 void LabwcBridgeBackend::restoreShortcut(const QString& action,std::function<void(Error)> reply){
  if(!validAction(action)||!requested_.contains(action)){if(reply)reply({"invalid_request",putgd::strings::platform::labwc_bridge_backend::unknown_hotkey_action(),{}});return;}
- if(paused_){if(reply)reply({"shortcut_recording_interrupted",putgd::strings::platform::labwc_bridge_backend::stop_recording_before_restoring_a(),{}});return;}
+ if(paused_){if(reply)reply({"shortcut_recording_interrupted",putgd::strings::platform::failure::stop_before_restore(),{}});return;}
  const auto target=previous_.value(action,requested_.value(action));
  requested_[action]=target;
  // Keep desktopKey_/previous_ until apply() confirms there is no conflict, so a conflicting Restore preserves the live desktop entry.
@@ -234,7 +234,7 @@ void LabwcBridgeBackend::restoreShortcut(const QString& action,std::function<voi
 }
 void LabwcBridgeBackend::clearShortcut(const QString& action,std::function<void(Error)> reply){
  if(!validAction(action)||!requested_.contains(action)){if(reply)reply({"invalid_request",putgd::strings::platform::labwc_bridge_backend::unknown_hotkey_action(),{}});return;}
- if(paused_){if(reply)reply({"shortcut_recording_interrupted",putgd::strings::platform::labwc_bridge_backend::stop_recording_before_clearing_a(),{}});return;}
+ if(paused_){if(reply)reply({"shortcut_recording_interrupted",putgd::strings::platform::failure::stop_before_clear(),{}});return;}
  requested_[action]=QString{};
  desktopChanged_.remove(action);commandEdited_.remove(action);previous_.remove(action);desktopKey_.remove(action);settled_.remove(action);restoring_.remove(action);restoreFailedKey_.remove(action);pausedDesktopKeys_.remove(action);resumedDesktopBatchOk_.remove(action);
  pending_.remove(action);
@@ -365,7 +365,7 @@ void LabwcBridgeBackend::apply(){
      written_.remove(action);pending_.remove(action);pendingWriteGen_.remove(action);
     }
     restoring_.remove(action);
-    finishActionOp(action,gen,{"shortcut_conflict",putgd::strings::platform::labwc_bridge_backend::that_key_is_already_used(),{}});
+    finishActionOp(action,gen,{"shortcut_conflict",putgd::strings::platform::failure::shortcut_conflict(),{}});
     continue;
    }
    desktopChanged_.remove(action);commandEdited_.remove(action);desktopKey_.remove(action);restoreFailedKey_.remove(action);settled_.remove(action);
@@ -486,7 +486,7 @@ QJsonObject LabwcBridgeBackend::status()const{
   }
   else if(commandEdited_.contains(action)||(!actual.isEmpty()&&!commandMatches)){entry["state"]="removed";entry["reason"]="command_changed";entry["previous"]=previous_.value(action,lastApplied_.value(action,requested));entry["settings"]=putgd::strings::platform::labwc_bridge_backend::budgie_control_center();entry["actual"]=QJsonArray{};}
   else if(conflicts_.contains(action)){entry["state"]="shortcut_conflict";entry["error"]=putgd::strings::platform::labwc_bridge_backend::budgie_already_uses_key();entry["conflict"]=conflicts_.value(action);}
-  else if(pending_.contains(action)||(applying_&&!settled_.contains(action))){entry["state"]="pending";if(!patience_.isActive()&&!applying_)entry["error"]=putgd::strings::platform::labwc_bridge_backend::budgies_labwc_bridge_hasnt_applied_2();}
+  else if(pending_.contains(action)||(applying_&&!settled_.contains(action))){entry["state"]="pending";if(!patience_.isActive()&&!applying_)entry["error"]=putgd::strings::platform::labwc_bridge_backend::hotkey_pending();}
   else if(desktopChanged_.contains(action)){
    entry["previous"]=previous_.value(action,lastApplied_.value(action,requested));entry["settings"]=putgd::strings::platform::labwc_bridge_backend::budgie_control_center();
    if(!actual.isEmpty()){entry["state"]="changed";entry["bound"]=true;}else entry["state"]="removed";

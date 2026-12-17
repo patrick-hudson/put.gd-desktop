@@ -38,7 +38,7 @@ ProviderCapabilities ImgurProvider::capabilities(const Destination& destination)
     caps.deletionEffect = putgd::strings::storage::imgur_provider::deletes_the_image_its_album();
     caps.encryptUnavailable = putgd::strings::storage::imgur_provider::imgur_only_hosts_images_so();
     caps.encryptSplit = false;
-    caps.pageUnavailable = putgd::strings::storage::imgur_provider::imgur_only_hosts_images_so_2();
+    caps.pageUnavailable = putgd::strings::storage::imgur_provider::albums_unsupported();
     return caps;
 }
 ProviderCapabilities ImgurProvider::receiptCapabilities(const StorageReceipt& receipt) const {

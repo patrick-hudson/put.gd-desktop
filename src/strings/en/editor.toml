@@ -81,9 +81,9 @@ context = "Short label in the image editor canvas."
 text = "Some text will be cut off by this crop"
 context = "Text shown to users in the image editor canvas."
 
-[editor.editor_canvas.some_text_will_be_cut_2]
+[editor.editor_canvas.saved_text_clipped]
 text = "Some text will be cut off in the saved image"
-context = "User text from src/editor/EditorCanvas.cpp."
+context = "Text shown to users in the image editor canvas."
 
 [editor.editor_canvas.step]
 text = "Step"
@@ -202,9 +202,9 @@ text = "Line points must differ"
 context = "Command feedback for users and agents in editing commands sent to the image editor."
 
 
-[editor.editor_commands.no_shape_has_id]
+[editor.failure.shape_missing]
 text = "No shape has this id"
-context = "User text from src/editor/EditorCommands.cpp."
+context = "Image editing error shown in the editor or returned to an agent."
 
 [editor.editor_commands.no_text_at_that_point]
 text = "No text at that point"
@@ -342,9 +342,9 @@ context = "Command feedback for users and agents in the image editor."
 text = "A mark was still being dragged, so nothing was added. Try again."
 context = "Command feedback for users and agents in image editing commands."
 
-[editor.editor_window.a_mark_was_still_being_2]
+[editor.editor_window.redact_drag_pending]
 text = "A mark was still being dragged while Quick redact waited"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Command feedback for users and agents in image editing commands."
 
 [editor.editor_window.a_redact_mark_the_crop]
 text = "A Redact mark or the crop changed while Quick redact was matching"
@@ -513,51 +513,51 @@ context = "Short label in recognized text and codes in the image editor."
 
 [editor.editor_window.copy]
 text = "Copy"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Button label in recognized text and codes in the image editor."
 
 [editor.editor_window.copy_all_recognized_text_qr]
 text = "Copy all recognized text and QR code content"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Tooltip in the image editor."
 
 [editor.editor_window.copy_all_text]
 text = "Copy all text"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Button label in the image editor."
 
 [editor.editor_window.copy_edited_image_to_clipboard]
 text = "Copy edited image to clipboard (Ctrl+Shift+C)"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Tooltip in the image editor."
 
 [editor.editor_window.copy_full_file_path]
 text = "Copy full file path"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Tooltip in the image editor."
 
 [editor.editor_window.copy_full_path]
 text = "Copy full path"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Short label in the image editor."
 
 [editor.editor_window.copy_image]
 text = "Copy image"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Short label in the image editor."
 
 [editor.editor_window.copy_path]
 text = "Copy path"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Short label in the image editor."
 
 [editor.editor_window.copy_selected_text_ctrl_c]
 text = "Copy selected text (Ctrl+C)"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Tooltip in the image editor."
 
 [editor.editor_window.copy_selection]
 text = "Copy selection"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Button label in the image editor."
 
 [editor.editor_window.copy_text]
 text = "Copy text"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Short label in the image editor."
 
 [editor.editor_window.copying]
 text = "Copying…"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Short label in saving and copying from the image editor."
 
 [editor.editor_window.couldnt_open_folder]
 text = "Couldn't open folder"
@@ -578,12 +578,12 @@ context = "Status or error for users in recognized text and codes in the image e
 [editor.editor_window.couldnt_save_reason]
 text = "Couldn't save: %{reason}"
 params = {reason = "string"}
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Status or error for users in saving and copying from the image editor. reason is the explanation of the failure."
 
 [editor.editor_window.couldnt_save_where_why]
 text = "Couldn't save %{where}. %{why}"
 params = {where = "string", why = "string"}
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Screen reader description in saving and copying from the image editor. why is the reason for the refusal."
 
 [editor.editor_window.covers_with_an_opaque_redaction]
 text = "covers with an opaque redaction"
@@ -631,11 +631,11 @@ context = "Tooltip in the image editor."
 
 [editor.editor_window.discard_edits_close_your_unsaved]
 text = "Discard edits and close?\nYour unsaved edits will be lost. Copies you saved stay."
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Text shown to users in image editor view controls."
 
-[editor.editor_window.discard_edits_close_your_unsaved_2]
+[editor.editor_window.discard_confirmation]
 text = "Discard edits and close?\nYour unsaved edits will be lost."
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Text shown to users in image editor view controls."
 
 [editor.editor_window.discard_edits_topic]
 text = "Discard edits"
@@ -647,11 +647,11 @@ context = "Command feedback for users and agents in image editor view controls."
 
 [editor.editor_window.dismiss_save_feedback]
 text = "Dismiss save feedback"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Short label in the image editor."
 
 [editor.editor_window.dismisssavedcopy_has_no_other_parameters]
 text = "dismissSavedCopy has no other parameters"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Command feedback for users and agents in image editor view controls."
 
 [editor.editor_window.drag_across_text_to_highlight]
 text = "Drag across text to highlight it; the box snaps to the lines. Click a word, double-click a line, Shift-click to add a word. Hold Alt for a free box."
@@ -669,9 +669,9 @@ context = "Instructions in the image editor."
 text = "Drag over an area to blur it."
 context = "Instructions in the image editor."
 
-[editor.editor_window.drag_over_an_area_to_2]
+[editor.editor_window.pixelate_hint]
 text = "Drag over an area to pixelate it."
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Instructions in the image editor."
 
 [editor.editor_window.drag_over_information_to_cover]
 text = "Drag over private information to cover it with a redaction, an opaque black box."
@@ -940,15 +940,11 @@ context = "Status or error for users in image editing commands."
 
 [editor.editor_window.no_save_failure_details_are]
 text = "No save failure details are showing"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Command feedback for users and agents in image editor view controls."
 
 [editor.editor_window.no_saved_destination_with_id]
 text = "No saved destination with this ID can take this image."
-context = "User text from src/ui/EditorWindow.cpp."
-
-[editor.editor_window.no_shape_has_id]
-text = "No shape has this id"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Status or error for users in upload choices in the image editor."
 
 [editor.editor_window.no_text_found]
 text = "No text found"
@@ -972,7 +968,7 @@ context = "Short label in the image editor."
 
 [editor.editor_window.off_the_image_is_saved]
 text = "Off: the image is saved and uploaded as it is."
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Text shown to users in the image editor."
 
 [editor.editor_window.on]
 text = "On"
@@ -1098,9 +1094,9 @@ context = "Short label in saving and copying from the image editor."
 text = "Position and size"
 context = "Short label in the image editor."
 
-[editor.editor_window.propertieswidth_needs_pixels_from_200]
+[editor.editor_window.properties_width_range]
 text = "propertiesWidth needs pixels from 200 to 10000; the panel is capped at one third of the window"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Command feedback for users and agents in image editor view controls."
 
 [editor.editor_window.puts_the_image_on_a]
 text = "Puts the image on a backdrop with padding, rounded corners and a shadow when you save or upload it. The image itself isn't changed."
@@ -1186,9 +1182,9 @@ context = "Input validation or command response in recognized text and codes in 
 text = "redactText terms and patterns need the list category"
 context = "Text shown to users in recognized text and codes in the image editor."
 
-[editor.editor_window.redo_2]
+[editor.editor_window.shortcut_redo]
 text = "Redo"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Short label in the image editor."
 
 [editor.editor_window.redo_ctrl_shift_z]
 text = "Redo (Ctrl+Shift+Z)"
@@ -1225,59 +1221,59 @@ context = "Keyboard help in the image editor."
 
 [editor.editor_window.save_a_copy]
 text = "Save a copy…"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Button label in the image editor."
 
 [editor.editor_window.save_a_copy_failed]
 text = "Save a copy failed"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Accessible name for a control in saving and copying from the image editor."
 
 [editor.editor_window.save_a_copy_first]
 text = "Save a copy first"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Command feedback for users and agents in image editor view controls."
 
 [editor.editor_window.save_a_copy_topic]
 text = "Save a copy"
-context = "User text from src/ui/EditorWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in saving and copying from the image editor. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [editor.editor_window.save_a_report_diagnostics_that]
 text = "Save a report for diagnostics that the check found something that isn't sensitive"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Tooltip in the image editor."
 
 [editor.editor_window.save_edited_image_to_a]
 text = "Save edited image to a file (Ctrl+S)"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Tooltip in the image editor."
 
 [editor.editor_window.save_failure_details]
 text = "Save failure details"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Short label in the image editor."
 
 [editor.editor_window.save_to]
 text = "Save to"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Short label in the image editor."
 
 [editor.editor_window.saved_a_copy]
 text = "Saved a copy"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Accessible name for a control in saving and copying from the image editor."
 
 [editor.editor_window.saved_an_earlier_copy]
 text = "Saved an earlier copy"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Accessible name for a control in saving and copying from the image editor."
 
 [editor.editor_window.saved_copy_actions]
 text = "Saved copy actions"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Short label in the image editor."
 
 [editor.editor_window.saved_look]
 text = "Saved look"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Choice in the image editor."
 
 [editor.editor_window.savedetails_has_no_other_parameters]
 text = "saveDetails has no other parameters"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Command feedback for users and agents in image editor view controls."
 
 [editor.editor_window.saving_a_copy]
 text = "Saving a copy…"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Short label in saving and copying from the image editor."
 
 [editor.editor_window.select]
 text = "Select"
@@ -1351,9 +1347,9 @@ context = "Short label in the image editor."
 text = "Step number"
 context = "Property of the selected mark in the image editor."
 
-[editor.editor_window.stepnumber_needs_number_from_1]
+[editor.editor_window.step_number_range]
 text = "stepNumber needs number from 1 to 999"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Command feedback for users and agents in image editor view controls."
 
 [editor.editor_window.style]
 text = "Style"
@@ -1413,7 +1409,7 @@ context = "Short label in recognized text and codes in the image editor."
 
 [editor.editor_window.the_copy]
 text = "the copy"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Short label in saving and copying from the image editor."
 
 [editor.editor_window.the_covered_pixels_are_removed]
 text = "The covered pixels are removed from saved and uploaded images."
@@ -1429,7 +1425,7 @@ context = "Command feedback for users and agents in the image editor."
 
 [editor.editor_window.the_edited_image_could_not]
 text = "the edited image could not be encoded"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Text shown to users in saving and copying from the image editor."
 
 [editor.editor_window.the_text_was_cut_at]
 text = "The text was cut at a size or time limit."
@@ -1463,9 +1459,9 @@ context = "Choice in the image editor."
 text = "Too large to style: the image is saved and uploaded as it is."
 context = "Text shown to users in the image editor."
 
-[editor.editor_window.undo_2]
+[editor.editor_window.shortcut_undo]
 text = "Undo"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Short label in the image editor."
 
 [editor.editor_window.undo_ctrl_z]
 text = "Undo (Ctrl+Z)"
@@ -1551,9 +1547,9 @@ context = "Tooltip in the image editor."
 text = "Zoom in"
 context = "Menu item in the image editor."
 
-[editor.editor_window.zoom_needs_percent_from_2]
+[editor.editor_window.zoom_range]
 text = "zoom needs percent from 2 to 3200"
-context = "User text from src/ui/EditorWindow.cpp."
+context = "Command feedback for users and agents in image editor view controls."
 
 [editor.editor_window.zoom_out]
 text = "Zoom out"
@@ -1561,249 +1557,249 @@ context = "Menu item in the image editor."
 
 [editor.image_editor.a_copy_is_still_being]
 text = "A copy is still being saved"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.a_report_capture_was_already]
 text = "A report for this capture was already saved"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.apply_needs_only_a_commands]
 text = "apply needs only a commands array"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.cancel_has_no_parameters]
 text = "cancel has no parameters"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Short label in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.check_free_disk_space_again]
 text = "Check free disk space and try again."
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.choose_a_folder_outside_put]
 text = "Choose a folder outside put.gd's temporary folder."
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Instructions in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.choose_a_path_outside_editor]
 text = "Choose a path outside private editor staging"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Instructions in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.copy_has_no_parameters]
 text = "copy has no parameters"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Short label in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.couldnt_encode_the_edited_image]
 text = "Couldn't encode the edited image as PNG. The upload didn't start. Select Upload again, or select Save a copy… instead."
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Status or error for users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.couldnt_save_the_report]
 text = "Couldn't save the report."
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Status or error for users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.decide_needs_choice_redact_upload]
 text = "decide needs choice redact_upload, edit, upload or cancel"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.destination_takes_profileid_a_saved]
 text = "destination takes profileId: a saved destination's ID, or \"\" for the capture's own"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.discarding]
 text = "Discarding…"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Short label in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.edited_image_is_size_over]
 text = "Edited image is %{size}, over the %{output_bytes} limit. The upload didn't start. Crop it and select Upload again, or select Save a copy… instead."
 params = {size = "string", output_bytes = "string"}
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.encrypt_takes_on]
 text = "encrypt takes on: true or false"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.filedialog_needs_action_open_inspect]
 text = "fileDialog needs action open, inspect or cancel"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Input validation or command response in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.from_to_must_be_word]
 text = "from and to must be word indexes of this result"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Input validation or command response in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.handing_off_upload]
 text = "Handing off for upload…"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Short label in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.inspect_has_no_parameters]
 text = "inspect has no parameters"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Input validation or command response in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.it_wasnt_saved_in_time]
 text = "It wasn't saved in time. Try again."
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.maxedge_must_be_an_integer]
 text = "maxEdge must be an integer from 64 to 1600"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Input validation or command response in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.open_in_editor_is_not]
 text = "Open in editor is not offered for this capture"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.preparing_the_edited_image]
 text = "Preparing the edited image…"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Short label in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.preview_accepts_only_maxedge]
 text = "preview accepts only maxEdge"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Short label in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.put_gds_temporary_copy_of]
 text = "put.gd's temporary copy of the capture changed."
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.raise_takes_only_an_optional]
 text = "raise takes only an optional activationToken"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.recognize_has_no_parameters]
 text = "recognize has no parameters"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Short label in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.redact_upload_is_not_offered]
 text = "Redact and upload is not offered for this capture: nothing was found to cover"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.redacttext_must_be_the_only]
 text = "redactText must be the only command in its batch"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Input validation or command response in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.report_saved_diagnostics]
 text = "Report saved for diagnostics."
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.reportfalsealarm_has_no_parameters]
 text = "reportFalseAlarm has no parameters"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Short label in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.request_a_smaller_maxedge]
 text = "Request a smaller maxEdge"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Short label in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.save_a_copy_is_already]
 text = "Save a copy is already open"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.savecopy_needs_an_absolute_png]
 text = "saveCopy needs an absolute .png path and optional overwrite boolean"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Input validation or command response in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.saving_a_report_diagnostics]
 text = "Saving a report for diagnostics…"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.not_sensitive_is_offered_only]
 text = "Not sensitive is offered only while a capture the sensitive text check flagged waits for a decision, or in the editor that check opened"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.submit_has_no_parameters]
 text = "submit has no parameters"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Short label in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.that_recognition_result_is_no]
 text = "That recognition result is no longer current; inspect the editor again"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Input validation or command response in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_capture_couldnt_be_read]
 text = "The capture couldn't be read."
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_capture_is_too_large]
 text = "The capture is too large to edit: inspect it, then submit to upload it without editing, saveCopy, or cancel"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Input validation or command response in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_capture_is_waiting_a]
 text = "The capture is waiting for a decision: use operation.decide"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_capture_moved_on_before]
 text = "The capture moved on before the report was ready. Try again."
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_capture_was_already_decided]
 text = "The capture was already decided"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
-[editor.image_editor.the_capture_was_already_decided_2]
+[editor.image_editor.capture_already_decided]
 text = "The capture was already decided."
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_capture_was_already_uploaded]
 text = "The capture was already uploaded or discarded"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_clipboard_did_not_answer]
 text = "the clipboard did not answer in time"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_clipboard_request_couldnt_be]
 text = "The clipboard request couldn't be sent."
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_covered_image_couldnt_be]
 text = "The covered image couldn't be encoded."
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_desktop_did_not_bring]
 text = "The desktop did not bring the editor forward; it may show a \"ready\" notice or highlight its taskbar entry. Click that to show the editor."
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_edit_was_already_submitted]
 text = "The edit was already submitted or discarded"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_edited_image_could_not]
 text = "the edited image could not be encoded as PNG"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_edited_image_is_size]
 text = "the edited image is %{size}, over the %{copy_bytes} clipboard limit"
 params = {size = "string", copy_bytes = "string"}
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_editors_staging_isnt_available]
 text = "The editor's private staging isn't available."
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_file_exists_pass_overwrite]
 text = "The file exists; pass overwrite to replace it"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_image_could_not_be]
 text = "the image could not be prepared for the clipboard"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_image_is_still_being]
 text = "The image is still being copied"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
-[editor.image_editor.the_image_is_still_being_2]
+[editor.image_editor.copy_in_progress]
 text = "The image is still being copied or saved"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_preview_could_not_be]
 text = "The preview could not be encoded"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
-[editor.image_editor.the_preview_could_not_be_2]
+[editor.image_editor.preview_render_failed]
 text = "The preview could not be rendered"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.the_report_is_still_being]
 text = "The report is still being saved"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.image_editor.unknown_editor_command]
 text = "Unknown editor command"
-context = "User text from src/ui/ImageEditor.cpp."
+context = "Text shown to users in image editing and handoff to the clipboard or uploader."
 
 [editor.quick_redact.aws_access_key_ids]
 text = "AWS access key IDs"
@@ -2033,11 +2029,6 @@ context = "Agent error in editor.apply: undo with no history."
 text = "Nothing to redo"
 context = "Agent error in editor.apply: redo with nothing undone."
 
-[editor.image_editor.couldnt_copy_the_image]
-text = "Couldn't copy the image: %{reason}"
-params = {reason = "string"}
-context = "Editor agent reply when the copy failed. reason is a lower-case clause."
-
 [editor.image_editor.couldnt_save_the_copy]
 text = "Couldn't save the copy: %{reason}"
 params = {reason = "string"}
@@ -2155,10 +2146,10 @@ text = "%{name} in image pixels"
 params = {name = "string"}
 context = "Accessible name of a geometry field. name is the field, such as X position."
 
-[editor.editor_window.couldnt_copy_the_image]
+[editor.failure.copy_failed]
 text = "Couldn't copy the image: %{reason}"
 params = {reason = "string"}
-context = "Editor failure line when Copy image failed."
+context = "Image editing error shown in the editor or returned to an agent."
 
 [editor.editor_window.saved_name]
 text = "Saved %{name}"

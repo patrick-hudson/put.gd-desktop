@@ -12,7 +12,7 @@ X11ClickSource::~X11ClickSource() { stop(); }
 bool X11ClickSource::available(QString* reason) {
     int screen = 0;
     xcb_connection_t* connection = xcb_connect(nullptr, &screen);
-    if (!connection || xcb_connection_has_error(connection)) { if (connection) xcb_disconnect(connection); if (reason) *reason = putgd::strings::record::x11_clicks::no_x_server_connection(); return false; }
+    if (!connection || xcb_connection_has_error(connection)) { if (connection) xcb_disconnect(connection); if (reason) *reason = putgd::strings::record::failure::x_connection(); return false; }
     bool ok = false;
     if (const auto* extension = xcb_get_extension_data(connection, &xcb_input_id); extension && extension->present) {
         if (auto* version = xcb_input_xi_query_version_reply(connection, xcb_input_xi_query_version(connection, 2, 1), nullptr)) {
@@ -21,7 +21,7 @@ bool X11ClickSource::available(QString* reason) {
         }
     }
     xcb_disconnect(connection);
-    if (!ok && reason) *reason = putgd::strings::record::x11_clicks::the_x_server_has_no();
+    if (!ok && reason) *reason = putgd::strings::record::failure::xinput_missing();
     return ok;
 }
 bool X11ClickSource::start(unsigned long window, std::function<void(QPointF, int)> press, QString* failure) {

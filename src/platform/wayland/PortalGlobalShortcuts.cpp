@@ -128,7 +128,7 @@ void PortalGlobalShortcuts::response(uint code,const QVariantMap& results){
  }
  if(stage_=="list"){
   stage_.clear();
-  if(code!=0){error_=putgd::strings::platform::portal_global_shortcuts::the_portal_did_not_report_2();emit changed();return;}
+  if(code!=0){error_=putgd::strings::platform::portal_global_shortcuts::missing_portal_hotkeys();emit changed();return;}
   const auto before=triggers_;
   triggers_.clear();
   for(const auto& shortcut:shortcutsFrom(results.value("shortcuts")))triggers_.insert(shortcut.id,shortcut.properties.value("trigger_description").toString());

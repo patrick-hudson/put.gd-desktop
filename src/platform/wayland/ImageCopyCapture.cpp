@@ -195,17 +195,17 @@ struct ImageCopyCapture::Impl:QObject {
   if(!display)return error.isEmpty()?putgd::strings::platform::image_copy_capture::not_connected_to_the_wayland():error;
   if(!connected)return putgd::strings::platform::image_copy_capture::waiting_the_compositors_globals();
   if(!copy)return putgd::strings::platform::image_copy_capture::the_compositor_does_not_offer();
-  if(!outputSources)return putgd::strings::platform::image_copy_capture::the_compositor_does_not_offer_2();
-  if(!shm)return putgd::strings::platform::image_copy_capture::the_compositor_does_not_offer_3();
-  if(outputs.isEmpty())return versions.contains("wl_output")?putgd::strings::platform::image_copy_capture::output_capture_needs_wl_output():putgd::strings::platform::image_copy_capture::waiting_compositor_outputs();
+  if(!outputSources)return putgd::strings::platform::image_copy_capture::output_capture_protocol_missing();
+  if(!shm)return putgd::strings::platform::image_copy_capture::shared_memory_missing();
+  if(outputs.isEmpty())return versions.contains("wl_output")?putgd::strings::platform::image_copy_capture::output_capture_needs_wl_output():putgd::strings::platform::failure::waiting_for_outputs();
   // wl_output.name follows the bind, a round trip after the initial sync; until then captureOutput can't find the output.
-  for(const auto* output:outputs)if(output->name.isEmpty())return putgd::strings::platform::image_copy_capture::waiting_compositor_outputs();
+  for(const auto* output:outputs)if(output->name.isEmpty())return putgd::strings::platform::failure::waiting_for_outputs();
   return {};
  }
  QString windowReason()const{
   if(!display||!connected||!copy||!shm)return outputReason().isEmpty()?putgd::strings::platform::image_copy_capture::the_compositor_does_not_offer():outputReason();
   if(!windowSources)return putgd::strings::platform::image_copy_capture::window_capture_needs_ext_foreign();
-  if(!extList)return putgd::strings::platform::image_copy_capture::window_capture_needs_ext_foreign_2();
+  if(!extList)return putgd::strings::platform::image_copy_capture::window_list_missing();
   if(!wlrList)return putgd::strings::platform::image_copy_capture::finding_the_active_window_needs();
   return {};
  }
@@ -269,12 +269,12 @@ struct ImageCopyCapture::Impl:QObject {
   uint32_t chosen=0;QImage::Format format=QImage::Format_Invalid;
   for(const auto preferred:{uint32_t(WL_SHM_FORMAT_XRGB8888),uint32_t(WL_SHM_FORMAT_ARGB8888),uint32_t(WL_SHM_FORMAT_XBGR8888),uint32_t(WL_SHM_FORMAT_ABGR8888)})
    if(request->batchFormats.contains(preferred)){chosen=preferred;format=shmImageFormat(preferred);break;}
-  if(format==QImage::Format_Invalid){finish(request,{},{"capture_unavailable",putgd::strings::platform::image_copy_capture::the_compositor_offers_no_32(),{}});return;}
+  if(format==QImage::Format_Invalid){finish(request,{},{"capture_unavailable",putgd::strings::platform::image_copy_capture::capture_format_missing(),{}});return;}
   const auto width=request->batchSize.width(),height=request->batchSize.height();
   if(width<1||height<1){finish(request,{},{"capture_failed",putgd::strings::platform::image_copy_capture::the_compositor_reported_an_empty(),{}});return;}
-  if(qint64(width)*height>request->limits.imagePixels){finish(request,{},{"input_excessive",putgd::strings::platform::image_copy_capture::capture_exceeds_the_image_size(),{}});return;}
+  if(qint64(width)*height>request->limits.imagePixels){finish(request,{},{"input_excessive",putgd::strings::platform::failure::image_size_limit(),{}});return;}
   const int stride=width*4;const auto bytes=size_t(stride)*size_t(height);
-  if(qint64(bytes)>request->limits.imageBytes){finish(request,{},{"input_excessive",putgd::strings::platform::image_copy_capture::capture_exceeds_the_image_size(),{}});return;}
+  if(qint64(bytes)>request->limits.imageBytes){finish(request,{},{"input_excessive",putgd::strings::platform::failure::image_size_limit(),{}});return;}
   if(request->map!=MAP_FAILED){munmap(request->map,request->mapSize);request->map=MAP_FAILED;}
   if(request->buffer){wl_buffer_destroy(request->buffer);request->buffer=nullptr;}
   if(request->pool){wl_shm_pool_destroy(request->pool);request->pool=nullptr;}

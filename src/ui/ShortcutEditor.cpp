@@ -776,9 +776,9 @@ ShortcutEditor::ShortcutEditor(QWidget* parent) : QWidget(parent) {
 }
 
 ShortcutEditor::~ShortcutEditor() {
- settlePendingResumes({"ui_view_closed", putgd::strings::settings::shortcut_editor::settings_closed_updating_the_hotkey(), {}});
+ settlePendingResumes({"ui_view_closed", putgd::strings::settings::hotkey::settings_closed(), {}});
  cancelRecording();
- settlePendingResumes({"ui_view_closed", putgd::strings::settings::shortcut_editor::settings_closed_updating_the_hotkey(), {}});
+ settlePendingResumes({"ui_view_closed", putgd::strings::settings::hotkey::settings_closed(), {}});
  qDeleteAll(rows_);
  rows_.clear();
 }
@@ -1446,7 +1446,7 @@ void ShortcutEditor::refreshAll() {
   QString bannerAction;
   const QString err = status_["error"].toString();
   if (h == QLatin1String("gnome")) {
-   bannerText = putgd::strings::settings::shortcut_editor::the_put_gd_gnome_extension_2();
+   bannerText = putgd::strings::settings::shortcut_editor::extension_not_running();
    bannerAction = putgd::strings::settings::shortcut_editor::check_again();
   } else if (h == QLatin1String("kde")) {
    bannerText = putgd::strings::settings::shortcut_editor::kdes_global_shortcut_service_isnt();
@@ -2330,7 +2330,7 @@ void ShortcutEditor::setHotkeyFromAgent(const QString& action, const QString& po
  pendingAnnouncement_ = {action, canonical, false, false, editGen};
  auto finishSameKey = [guard = QPointer<ShortcutEditor>(this), action, editGen, needsExplicitRestore, restoreTarget, reply = std::move(reply)](Error resumeErr) mutable {
   if (!guard || !guard->rows_.contains(action)) {
-   if (reply) reply(resumeErr ? resumeErr : Error{"ui_view_closed", putgd::strings::settings::shortcut_editor::settings_closed_updating_the_hotkey(), {}}, false);
+   if (reply) reply(resumeErr ? resumeErr : Error{"ui_view_closed", putgd::strings::settings::hotkey::settings_closed(), {}}, false);
    return;
   }
   if (guard->rows_[action]->editGeneration != editGen) {

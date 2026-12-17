@@ -67,7 +67,7 @@ void WaylandRegionProcess::closeFrozen() { if(frozenFd_>=0) ::close(frozenFd_); 
 void WaylandRegionProcess::start(const QList<CaptureFrame>& frames,std::function<void(QRectF,Error)> callback,QString outcome,const QList<CaptureFrame>& pixels,QJsonObject appearance) {
  if(closing_) { callback({},unavailable("cancelled")); return; }
  if(busy()) { callback({},unavailable("busy_selecting")); return; }
- if(cleanupRequired_) { callback({},{"capture_cleanup_pending",putgd::strings::platform::region_process::the_region_helper_exited_without(),{}}); return; }
+ if(cleanupRequired_) { callback({},{"capture_cleanup_pending",putgd::strings::platform::failure::overlay_removal_unknown(),{}}); return; }
  Error error; const auto layout=waylandRegionLayout(frames,error);
  if(error) { callback({},std::move(error)); return; }
  WaylandFrozenFrames frozen;

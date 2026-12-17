@@ -92,7 +92,7 @@ QString EncryptJob::randomName(const QString& extension) {
 EncryptJob::Result EncryptJob::run(const Artifact& file,const QString& directory,const QString& form,const QString& pageName,const QString& binName,const QString& passphrase,Cancel cancelled) const {
  Result result;
  const QFileInfo helper(helperPath_);
- if(!helper.isFile()||!helper.isExecutable()){result.error=failure(putgd::strings::core::encrypt_job::couldnt_encrypt_the_file_because_2());return result;}
+ if(!helper.isFile()||!helper.isExecutable()){result.error=failure(putgd::strings::core::encrypt_job::cli_missing());return result;}
  const bool split=form=="split";
  const auto pageId=pageIdForTesting_.isEmpty()?QUuid::createUuid().toString(QUuid::WithoutBraces):pageIdForTesting_;
  const auto dataId=dataIdForTesting_.isEmpty()?QUuid::createUuid().toString(QUuid::WithoutBraces):dataIdForTesting_;

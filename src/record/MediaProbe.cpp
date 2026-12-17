@@ -226,7 +226,7 @@ QJsonObject probeMedia() {
         // An image-copy session records one output, so a desktop of several isn't a target.
         targets = imageCopy.outputs > 1 ? QJsonArray{"monitor", "region"} : QJsonArray{"monitor", "desktop", "region"};
         if (imageCopy.windows) targets.append("window");
-        if (imageCopy.outputs > 1) result["targetReasons"] = QJsonObject{{"desktop", putgd::strings::record::media_probe::recording_the_whole_desktop_only()}};
+        if (imageCopy.outputs > 1) result["targetReasons"] = QJsonObject{{"desktop", putgd::strings::record::failure::single_monitor_only()}};
     }
     else if ((portalOk || nativeOk) && liveSource) { targets = QJsonArray{"monitor", "desktop", "region"}; if (nativeOk || (portalOk && (sourceTypes & int(PortalScreenCast::Window)))) targets.append("window"); }
     result["targets"] = targets;
@@ -248,7 +248,7 @@ QJsonObject probeMedia() {
         QString why;
         const bool raw = X11ClickSource::available(&why);
         QJsonObject clicks{{"available", raw}, {"route", "x11-xinput2"}, {"drawnBy", "recorder"}, {"targets", raw ? QJsonArray{"monitor", "desktop", "region", "window"} : QJsonArray{}}};
-        if (!raw) { clicks["reason"] = "xinput2_unavailable"; clicks["message"] = putgd::strings::record::media_probe::click_highlights_need_xinput_2(why); }
+        if (!raw) { clicks["reason"] = "xinput2_unavailable"; clicks["message"] = putgd::strings::record::media_probe::click_input_unavailable(why); }
         result["clickHighlights"] = clicks;
     }
     result["overlayExclusion"] = QJsonObject{};
@@ -270,7 +270,7 @@ QJsonObject probeMedia() {
     if (reason == "live_encoder_missing" || reason == "h264_encoder_unusable" || reason == "h264_decoder_unusable") {
         result["message"] = reason == "h264_decoder_unusable" ? putgd::strings::record::media_probe::screen_recording_needs_an_h()
             : reason == "h264_encoder_unusable" ? putgd::strings::record::media_probe::screen_recording_needs_an_h_264_encoder_none_works(putgd::strings::list(strings(gst["liveH264Encoders"].toArray()), putgd::strings::Conjunction::None))
-            : putgd::strings::record::media_probe::screen_recording_needs_an_h_3();
+            : putgd::strings::record::media_probe::encoder_missing();
         result["hint"] = h264Hint(reason);
     }
     return result;

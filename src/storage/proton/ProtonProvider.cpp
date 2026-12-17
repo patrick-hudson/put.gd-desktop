@@ -607,7 +607,7 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
     auto fields=value;fields.remove("event");const auto report=UploadProgress::fromJson(fields);
     if(method!="upload"||gotResult||!report){error={"proton_protocol",putgd::strings::storage::proton_provider::the_proton_helper_sent_invalid(),{}};return;}
     if(progress)progress(*report);
-   }else if(gotResult||!value["ok"].isBool()||value.size()!=2||(value["ok"].toBool()?!value["result"].isObject():!value["error"].isObject())){error={"proton_protocol",putgd::strings::storage::proton_provider::the_proton_helper_returned_an_2(),{}};return;}
+   }else if(gotResult||!value["ok"].isBool()||value.size()!=2||(value["ok"].toBool()?!value["result"].isObject():!value["error"].isObject())){error={"proton_protocol",putgd::strings::storage::proton_provider::invalid_final_reply(),{}};return;}
    else{final=value;gotResult=true;}
   }
  };
@@ -666,7 +666,7 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
  if(gotResult&&helper.answered&&elapsed.elapsed()>keptSlowMs_.load()&&QStringList{"checkName","share","stat","reconcile"}.contains(method))helper.slow=true;
  if(gotResult)helper.answered=true;
  if(!waiting){process.waitForFinished(5000);consume();}
- if(!pending.trimmed().isEmpty()&&!error)error={"proton_protocol",putgd::strings::storage::proton_provider::the_proton_helper_returned_an_3(),{}};
+ if(!pending.trimmed().isEmpty()&&!error)error={"proton_protocol",putgd::strings::storage::proton_provider::incomplete_reply(),{}};
  pending.fill('\0');pending.clear();
  if(error){if(process.running()){process.kill();process.waitForFinished(5000);}end();return {};}
  if(!gotResult||(!waiting&&!process.exitedCleanly())){end();error={"proton_result_unknown",exitedMessage(),{}};return {};}
@@ -685,7 +685,7 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
 }
 void ProtonProvider::checkName(const Destination& d,const QString& name,std::function<void(NameCheck)> reply,std::shared_ptr<std::atomic_bool> cancellation){Error e;auto r=call("checkName",d,{{"candidate",name}},e,cancellation);reply({e?"inconclusive":r["status"].toString("inconclusive"),r["objectReference"].toObject(),r["concurrencyToken"].toString(),e?e:parseError(r["error"].toObject())});}
 void ProtonProvider::upload(const UploadRequest& req,std::function<void(UploadResult)> reply){
- if(req.condition!="absent"){reply({"failed",{}, {"unsupported_capability",putgd::strings::storage::proton_provider::proton_drive_cant_safely_replace(),{}}});return;}
+ if(req.condition!="absent"){reply({"failed",{}, {"unsupported_capability",putgd::strings::storage::common::replace_unsupported(putgd::strings::storage::brand::proton_drive()),{}}});return;}
  QJsonObject params{{"requestTimeoutMs",req.requestTimeoutMs?QJsonValue(*req.requestTimeoutMs):QJsonValue(req.destination.settings["requestTimeoutMs"])},{"artifact",req.artifact.toJson()},{"candidate",req.candidate},{"publicationId",req.publicationId},{"condition",req.condition},{"objectReference",req.objectReference},{"concurrencyToken",req.concurrencyToken}};
  if(req.linkFollows)params["linkFollows"]=true;
  const auto account=req.destination.credentialReference["reference"].toString();

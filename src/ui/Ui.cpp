@@ -2251,7 +2251,7 @@ QWidget* blurWarning(const std::function<void()>& useRedact, QWidget* parent) {
     auto* action = toolButton(putgd::strings::ui::ui::to_redact(), {}, "textAction", warning);
     action->setObjectName("useRedact");
     action->setToolTip(putgd::strings::ui::ui::existing_blurs_arent_converted());
-    action->setAccessibleDescription(putgd::strings::ui::ui::blurred_text_can_sometimes_be_2());
+    action->setAccessibleDescription(putgd::strings::ui::ui::switch_to_redact_warning());
     action->setProperty("uiFlush", true);
     auto* actions = new QHBoxLayout;
     actions->setContentsMargins(text->contentsMargins().left(), 0, 0, 0);

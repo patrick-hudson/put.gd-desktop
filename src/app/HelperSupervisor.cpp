@@ -41,7 +41,7 @@ HelperSupervisor::~HelperSupervisor() {
     stopDeadline_.stop();
     probeDeadline_.stop();
     if (probe_) { probe_->disconnect(this); probe_->kill(); probe_->waitForFinished(1000); }
-    const auto closing = fault(HelperFault::Closed, putgd::strings::resident::helper_supervisor::put_gd_is_shutting_down());
+    const auto closing = fault(HelperFault::Closed, putgd::strings::resident::failure::shutting_down());
     if (child_) {
         if (child_->control) child_->control->stop();
         // The helper's pipe closes with it: nothing more is captured or injected.

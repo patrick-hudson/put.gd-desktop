@@ -58,9 +58,9 @@ text = "Capturing in %{remaining} · Click to cancel"
 params = {remaining = "int"}
 context = "Text shown to users in the capture countdown."
 
-[ui.dialog.add_to_custom_colors_2]
+[ui.dialog.add_custom_colors_mnemonic]
 text = "&Add to custom colors"
-context = "User text from src/ui/Dialog.cpp."
+context = "Short label in shared dialogs."
 
 [ui.dialog.cancel]
 text = "Cancel"
@@ -78,9 +78,9 @@ context = "Accessible name for a control in shared dialogs."
 text = "Help"
 context = "Short label in shared dialogs. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
-[ui.dialog.pick_screen_color_2]
+[ui.dialog.pick_screen_color_mnemonic]
 text = "&Pick screen color"
-context = "User text from src/ui/Dialog.cpp."
+context = "Short label in shared dialogs."
 
 [ui.dialog.use_color]
 text = "Use color"
@@ -286,9 +286,9 @@ context = "Instructions in the main window."
 text = "Select a screen region to redact, blur, crop, or annotate before uploading. Open its menu for Capture scrolling region & edit, or to edit an existing image; a PNG or JPEG dropped here opens too."
 context = "Instructions in the main window."
 
-[ui.main_window.select_a_screen_region_to_2]
+[ui.main_window.record_region_hint]
 text = "Select a screen region to record. Stopping opens the review window before uploading."
-context = "User text from src/ui/MainWindow.cpp."
+context = "Instructions in the main window."
 
 [ui.main_window.select_a_scrollable_area_scroll]
 text = "Select a scrollable area. Auto-scroll stops at the bottom. Select Done to finish manually."
@@ -352,393 +352,393 @@ context = "Short label in the main window."
 
 [ui.page_composer.a_folder]
 text = "a folder"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.add_images]
 text = "Add images…"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Button label in the album window."
 
 [ui.page_composer.add_images_from_computer]
 text = "Add images from this computer"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Tooltip in the album window."
 
 [ui.page_composer.adding_images]
 text = "Adding images…"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.again]
 text = "Try again"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.album]
 text = "Album"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.album_topic]
 text = "Album"
-context = "User text from src/ui/PageComposer.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Window title in the album window. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.page_composer.album_title]
 text = "Album title"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Accessible name for a control in the album window."
 
-[ui.page_composer.albums_hold_up_to_64]
+[ui.page_composer.album_size_limit]
 text = "Albums hold up to 64 MB."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.an_album]
 text = "an album"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.not_an_image]
 text = "not an image"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.anyone_with_the_link_can]
 text = "Anyone with the link can open this album."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.cant_be_read]
 text = "can't be read"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.caption_optional]
 text = "Caption (optional)"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Empty field hint in the album window."
 
 [ui.page_composer.choose_at_least_one_image]
 text = "Choose at least one image."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Command feedback for users and agents in the album window."
 
 [ui.page_composer.couldnt_be_copied]
 text = "couldn't be copied"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.couldnt_read_the_album_retrying]
 text = "Couldn't read the album. Retrying…"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Status or error for users in the album window."
 
 [ui.page_composer.couldnt_save_the_album_save]
 text = "Couldn't save the album. %{save_error}"
 params = {save_error = "string"}
-context = "User text from src/ui/PageComposer.cpp."
+context = "Status or error for users in the album window."
 
 [ui.page_composer.covered_copy_not_saved]
 text = "covered copy not saved"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.custom_uploader]
 text = "Custom uploader"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.destination_cant_encrypt_albums]
 text = "This destination can't encrypt albums."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.discard]
 text = "Discard"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.discard_album]
 text = "Discard album"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
-[ui.page_composer.discard_album_2]
+[ui.page_composer.discard_menu]
 text = "Discard album…"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
-[ui.page_composer.discard_album_3]
+[ui.page_composer.discard_action]
 text = "Discard this album"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.discard_album_asks_first_because]
 text = "Discard this album. Asks first because it has a title or captions"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Tooltip in the album window."
 
-[ui.page_composer.discard_album_its_title_captions_2]
+[ui.page_composer.discard_confirmation]
 text = "Discard this album? Its title and captions are lost."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.discard_album_topic]
 text = "Discard album"
-context = "User text from src/ui/PageComposer.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Short label in the album window. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.page_composer.discard_was_cancelled]
 text = "Discard was cancelled."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.discarding]
 text = "Discarding…"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.drag_to_reorder]
 text = "Drag to reorder"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Tooltip in the album window."
 
 [ui.page_composer.encrypt]
 text = "Encrypt"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.encrypt_album_only_someone_with]
 text = "Encrypt this album. Only someone with the full link can open it"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.encrypt_passphrase]
 text = "Encrypt (passphrase)"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.encrypted_it_also_needs_the]
 text = "Encrypted. It also needs the passphrase."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.encrypted_only_someone_with_the]
 text = "Encrypted. Only someone with the full link can open it."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.every_item_has_a_copy]
 text = "Every item has a copy."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.gone_cant_show_an_album]
 text = "%{gone} can't show an album any more. Choose another destination."
 params = {gone = "string"}
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.item_cant_move_it_has]
 text = "This item can't move: it has no copy left, or that place isn't in the album."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Command feedback for users and agents in the album window."
 
 [ui.page_composer.item_has_no_copy_left]
 text = "This item has no copy left, so its caption can't change."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Command feedback for users and agents in the album window."
 
 [ui.page_composer.loading_the_album]
 text = "Loading the album."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.local_copy_moved_changed]
 text = "local copy moved or changed"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
-[ui.page_composer.move_down_2]
+[ui.page_composer.move_item_down]
 text = "Move down"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Menu item in the album window."
 
 [ui.page_composer.move_down_alt_down]
 text = "Move down (Alt+Down)"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Tooltip in the album window."
 
 [ui.page_composer.move_to_bottom]
 text = "Move to bottom"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Menu item in the album window."
 
 [ui.page_composer.move_to_top]
 text = "Move to top"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Menu item in the album window."
 
-[ui.page_composer.move_up_2]
+[ui.page_composer.move_item_up]
 text = "Move up"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Menu item in the album window."
 
 [ui.page_composer.move_up_alt_up]
 text = "Move up (Alt+Up)"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Tooltip in the album window."
 
 [ui.page_composer.no_copy_left]
 text = "no copy left"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
-[ui.page_composer.no_copy_left_2]
+[ui.page_composer.missing_copy]
 text = "No copy left"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Status or error for users in the album window."
 
 [ui.page_composer.no_copy_left_on_computer]
 text = "No copy left on this computer."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Status or error for users in the album window."
 
 [ui.page_composer.no_file]
 text = "no file"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.nothing_was_shared]
 text = "Nothing was shared."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Status or error for users in the album window."
 
 [ui.page_composer.on]
 text = "On"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.open_destinations]
 text = "Open Destinations"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.open_destinations_to_test]
 text = "Open Destinations to test"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.open_destinations_to_unlock]
 text = "Open Destinations to unlock"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.open_history]
 text = "Open History"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Button label in the album window."
 
 [ui.page_composer.put_gds_copy_of_image]
 text = "put.gd's copy of this image is gone. Add the image again."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.reading_the_album]
 text = "Reading the album…"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.redacted_copy_gone]
 text = "redacted copy gone"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
-[ui.page_composer.remove_2]
+[ui.page_composer.remove_item_action]
 text = "Remove"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.remove_both]
 text = "Remove both"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.remove_from_album]
 text = "Remove from album"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Tooltip in the album window."
 
 [ui.page_composer.remove_missing]
 one = "Remove it"
 other = "Remove those"
 count = "count"
 params = {count = "int"}
-context = "User text from src/ui/PageComposer.cpp."
+context = "Album action for removing one or more unavailable items from the draft."
 
-[ui.page_composer.remove_item_its_caption_is_2]
+[ui.page_composer.remove_item_confirmation]
 text = "Remove this item? Its caption is lost."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.remove_those_size]
 text = "Remove those %{size}"
 params = {size = "int"}
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.removed_destination]
 text = "Removed destination"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.removed_from_history]
 text = "removed from History"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.replace_the_earlier_n]
 text = "Replace the earlier %{n}"
 params = {n = "int"}
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.replace_the_earlier_size]
 text = "Replace the earlier %{size}"
 params = {size = "int"}
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.share_album]
 text = "Share album"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Button label in the album window."
 
 [ui.page_composer.share_album_ctrl_enter]
 text = "Share album (Ctrl+Enter)"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Tooltip in the album window."
 
 [ui.page_composer.share_to]
 text = "Share to"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Accessible name for a control in the album window."
 
 [ui.page_composer.sharing]
 text = "Sharing…"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.sharing_makes_a_link_the]
 text = "Sharing makes a new link. The earlier album stays until you delete it."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.still_uploading]
 text = "still uploading"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.temporary_files_are_being_cleared]
 text = "Temporary files are being cleared. Wait a moment, then select Share again."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.that_destination_cant_show_albums]
 text = "That destination can't show albums, or isn't saved."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Command feedback for users and agents in the album window."
 
 [ui.page_composer.the_64_mb_album_limit]
 text = "the 64 MB album limit"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.the_album_hasnt_been_read]
 text = "The album hasn't been read yet. Wait a moment, then try again."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Command feedback for users and agents in the album window."
 
 [ui.page_composer.the_album_is_being_discarded]
 text = "The album is being discarded. Wait for it to finish."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
-[ui.page_composer.the_album_is_being_discarded_2]
+[ui.page_composer.discard_in_progress]
 text = "The album is being discarded."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.the_album_is_being_shared]
 text = "The album is being shared. Wait for it to finish."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Command feedback for users and agents in the album window."
 
 [ui.page_composer.the_album_keeps_its_own]
 text = "The album keeps its own copies of these items."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.the_destination_album_was_going]
 text = "The destination this album was going to is gone. Choose another destination."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.the_encrypted_links_passphrase_isnt]
 text = "The Encrypted links passphrase isn't loaded. Unlock it in Destinations."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.there_are_no_earlier_items]
 text = "There are no earlier items to replace."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Command feedback for users and agents in the album window."
 
 [ui.page_composer.title_optional]
 text = "Title (optional)"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Empty field hint in the album window."
 
 [ui.page_composer.to]
 text = "To"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Short label in the album window."
 
 [ui.page_composer.too_large_an_album]
 text = "too large for an album"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.ui_page_takes_action_that]
 text = "ui.page takes action and that action's fields."
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.unfinished_album_not_shared_yet]
 text = "Unfinished album · not shared yet"
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.uploader_takes_albums_up_to]
 text = "This uploader takes albums up to %{limit}."
 params = {limit = "string"}
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.page_composer.uploaders_limit_album_limit]
 text = "this uploader's %{limit} album limit"
 params = {limit = "string"}
-context = "User text from src/ui/PageComposer.cpp."
+context = "Text shown to users in the album window."
 
 [ui.qr_code_window.close]
 text = "Close"
@@ -817,9 +817,9 @@ context = "Text shown to users in the region selector."
 text = "Region selection cancelled."
 context = "Command feedback for users and agents in the region selector."
 
-[ui.region_selection.display_1]
+[ui.region_selection.first_display]
 text = "Display 1"
-context = "User text from src/ui/RegionSelection.h."
+context = "Fallback display name for the screen reader when a region spans a desktop with several displays."
 
 [ui.region_selection.drag_to_select_esc_to]
 text = "Drag to select · Esc to cancel"
@@ -961,9 +961,9 @@ context = "Button label in the sensitive text warning."
 text = "Save a report for diagnostics that this item isn't sensitive. It changes nothing in the album. Sharing still waits for your choice."
 context = "Tooltip in the sensitive text warning."
 
-[ui.sensitive_prompt.save_a_report_diagnostics_that_2]
+[ui.sensitive_prompt.report_false_alarm]
 text = "Save a report for diagnostics that this isn't sensitive. The upload still waits for your choice."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.not_sensitive]
 text = "Not sensitive"
@@ -998,9 +998,9 @@ context = "Short label in the sensitive text warning."
 text = "The capture with the suggested redactions"
 context = "Accessible name for a control in the sensitive text warning."
 
-[ui.sensitive_prompt.the_image_is_over_24]
+[ui.sensitive_prompt.image_pixel_limit]
 text = "The image is over 24 megapixels, too large to read."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.sensitive_prompt.the_paddleocr_model_files_are]
 text = "The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract."
@@ -1039,9 +1039,9 @@ context = "Button label in the sensitive text warning."
 text = "Your choice applies to this item. Cancel shares nothing. The album stays on its History row behind Edit album."
 context = "Text shown to users in the sensitive text warning."
 
-[ui.sensitive_prompt.your_choice_applies_to_item_2]
+[ui.sensitive_prompt.single_item_scope]
 text = "Your choice applies to this item. Cancel shares nothing. Your unfinished album stays."
-context = "User text from src/ui/SensitivePrompt.cpp."
+context = "Text shown to users in the sensitive text warning."
 
 [ui.too_large_prompt.close]
 text = "Close"
@@ -1128,9 +1128,9 @@ context = "Short label in shared window controls."
 text = "Blurred text can sometimes be recovered."
 context = "Text shown to users in shared window controls."
 
-[ui.ui.blurred_text_can_sometimes_be_2]
+[ui.ui.switch_to_redact_warning]
 text = "Blurred text can sometimes be recovered. Select Switch to Redact for secrets (existing blurs aren't converted)."
-context = "User text from src/ui/Ui.cpp."
+context = "Screen reader description in shared window controls."
 
 [ui.ui.close]
 text = "Close"
@@ -1280,9 +1280,9 @@ context = "Text shown to users in opening and controlling put.gd windows."
 text = "This window does not support that command version."
 context = "Command feedback for users and agents in opening and controlling put.gd windows."
 
-[ui.ui_application_controller.window_does_not_support_that_2]
+[ui.ui_application_controller.unsupported_window_command]
 text = "This window does not support that command."
-context = "User text from src/ui/UiApplicationController.cpp."
+context = "Command feedback for users and agents in opening and controlling put.gd windows."
 
 [ui.ui_session.put_gd_isnt_connected_reopen]
 text = "put.gd isn't connected. Reopen Settings from the running app."
@@ -1443,346 +1443,346 @@ context = "Text shown to users in the main window. A line in Copy text's tooltip
 [ui.page_composer.list.more]
 text = "%{items} and %{count} more"
 params = {items = "string", count = "int"}
-context = "User text from src/ui/PageComposer.cpp (the album window): a list of more than three names: the first three joined with commas (putgd::strings::list, no conjunction), then how many more."
+context = "Short label in the album window. A list of more than three names: the first three joined with commas (putgd::strings::list, no conjunction), then how many more. count is the number of items."
 
 [ui.page_composer.left_out.empty]
 text = "empty"
-context = "User text from src/ui/PageComposer.cpp (the album window): why an item was left out of an album, a short lower-case phrase shown as \"a.png (empty)\"."
+context = "Short label in the album window. Why an item was left out of an album, a short lower-case phrase shown as \"a.png (empty)\"."
 
 [ui.page_composer.left_out.over_limit]
 text = "over the %{limit} album limit"
 params = {limit = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): why an item was left out: over the destination's album limit, shown as \"a.png (over the 64 MB album limit)\"."
+context = "Text shown to users in the album window. Why an item was left out: over the destination's album limit, shown as \"a.png (over the 64 MB album limit)\"."
 
 [ui.page_composer.left_out.over_default_limit]
 text = "over the 64 MB album limit"
-context = "User text from src/ui/PageComposer.cpp (the album window): why an item was left out: over the 64 MB album limit."
+context = "Text shown to users in the album window. Why an item was left out: over the 64 MB album limit."
 
 [ui.page_composer.left_out.item]
 text = "%{name} (%{reason})"
 params = {name = "string", reason = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): one item left out. The reason is a short phrase or a message from another version."
+context = "Album and History list item for a file the album could not include. reason is a short explanation without a final period."
 
 [ui.page_composer.left_out.line]
 text = "%{count} left out: %{items}."
 params = {count = "int", items = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): what an add left out; items are left_out.item joined with \", \"."
+context = "Text shown to users in the album window. What an add left out; items are left_out.item joined with \", \". count is the number of items."
 
 [ui.page_composer.not_added]
 one = "Albums hold 50 items. 1 wasn't added: %{names}."
 other = "Albums hold 50 items. %{count} weren't added: %{names}."
 count = "count"
 params = {count = "int", names = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): items over the 50-item limit; names is a list."
+context = "Text shown to users in the album window. Items over the 50-item limit; names is a list. count is the number of items."
 
 [ui.page_composer.row.caption_name]
 text = "Caption for item %{number}, %{name}"
 params = {number = "int", name = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): accessible name of an album row's caption field."
+context = "Accessible name for a control in the album window. Accessible name of an album row's caption field."
 
 [ui.page_composer.row.move_up_name]
 text = "Move up, item %{number}, %{name}"
 params = {number = "int", name = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): accessible name of an album row's Move up button."
+context = "Accessible name for a control in the album window. Accessible name of an album row's Move up button."
 
 [ui.page_composer.row.move_down_name]
 text = "Move down, item %{number}, %{name}"
 params = {number = "int", name = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): accessible name of an album row's Move down button."
+context = "Accessible name for a control in the album window. Accessible name of an album row's Move down button."
 
 [ui.page_composer.row.remove_name]
 text = "Remove item %{number}, %{name}"
 params = {number = "int", name = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): accessible name of an album row's Remove button."
+context = "Accessible name for a control in the album window. Accessible name of an album row's Remove button."
 
 [ui.page_composer.row.drag_name]
 text = "Drag item %{number}, %{name}"
 params = {number = "int", name = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): accessible name of an album row's drag handle."
+context = "Accessible name for a control in the album window. Accessible name of an album row's drag handle."
 
 [ui.page_composer.row.local_moved]
 text = "The local copy moved, so it can't go in an album."
-context = "User text from src/ui/PageComposer.cpp (the album window): why an album row has no copy."
+context = "Text shown to users in the album window. Why an album row has no copy."
 
 [ui.page_composer.row.local_changed]
 text = "The local copy changed since it was captured, so it can't go in an album."
-context = "User text from src/ui/PageComposer.cpp (the album window): why an album row has no copy."
+context = "Text shown to users in the album window. Why an album row has no copy."
 
 [ui.page_composer.row.covered_gone]
 text = "The redacted copy made for this album was cleaned up, and put.gd never uses the original instead."
-context = "User text from src/ui/PageComposer.cpp (the album window): why an album row has no copy."
+context = "Text shown to users in the album window. Why an album row has no copy."
 
 [ui.page_composer.row.covered_lost]
 text = "The covered copy of %{name} couldn't be saved, so it can't go in an album. Remove it, or add the item again to cover it again."
 params = {name = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): why an album row has no copy."
+context = "Text shown to users in the album window. Why an album row has no copy."
 
 [ui.page_composer.row.retention]
 one = "put.gd keeps uploaded files for 1 day unless Keep a local copy is on, and can't download them back."
 other = "put.gd keeps uploaded files for %{count} days unless Keep a local copy is on, and can't download them back."
 count = "count"
 params = {count = "int"}
-context = "User text from src/ui/PageComposer.cpp (the album window): why an album row has no copy; count is the retention setting in days."
+context = "Text shown to users in the album window. Why an album row has no copy; count is the retention setting in days. count is the number of items."
 
 [ui.page_composer.changed_then]
 text = "The album changed. %{then}"
 params = {then = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): then says what to do next (Check it, then select Share again.)."
+context = "Short label in the album window. Then says what to do next (Check it, then select Share again.)."
 
 [ui.page_composer.changed_kept_then]
 text = "The album changed. Your edits are kept. %{then}"
 params = {then = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): then says what to do next (Check it, then select Share again.)."
+context = "Text shown to users in the album window. Then says what to do next (Check it, then select Share again.)."
 
 [ui.page_composer.check_then_share]
 text = "Check it, then select Share again."
-context = "User text from src/ui/PageComposer.cpp (the album window): what to do after the album changed under a Share."
+context = "Text shown to users in the album window. What to do after the album changed under a Share."
 
 [ui.page_composer.changed_check_share]
 text = "The album changed. Check it, then select Share again."
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Text shown to users in the album window."
 
 [ui.page_composer.remove_items_question]
 one = "Remove this item?\nIts caption is lost."
 other = "Remove %{count} items?\nTheir captions are lost."
 count = "count"
 params = {count = "int"}
-context = "User text from src/ui/PageComposer.cpp (the album window): the remove confirmation."
+context = "Text shown to users in the album window. The remove confirmation. count is the number of items."
 
 [ui.page_composer.remove_items_question_line]
 one = "Remove this item? Its caption is lost."
 other = "Remove %{count} items? Their captions are lost."
 count = "count"
 params = {count = "int"}
-context = "User text from src/ui/PageComposer.cpp (the album window): the remove confirmation in the window's own question line."
+context = "Text shown to users in the album window. The remove confirmation in the window's own question line. count is the number of items."
 
 [ui.page_composer.no_destination]
 text = "None of your destinations can show an album. Albums need an S3, Cloudflare R2, Backblaze B2, WebDAV or custom uploader destination, or SFTP with a Link address."
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Text shown to users in the album window."
 
 [ui.page_composer.check_failed]
 text = "%{destination} can't show an album."
 params = {destination = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): the destination's test failed with no reason."
+context = "Text shown to users in the album window. The destination's test failed with no reason. destination is the destination name."
 
 [ui.page_composer.check_failed_with]
 text = "%{destination} can't show an album. %{reason}"
 params = {destination = "string", reason = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): the destination's test failed; reason is its sentence."
+context = "Text shown to users in the album window. The destination's test failed; reason is its sentence. destination is the destination name. reason is the explanation of the failure."
 
 [ui.page_composer.run_test]
 text = "Run Test upload and link for %{destination}. It must pass before you can share an album."
 params = {destination = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Text shown to users in the album window. destination is the destination name."
 
 [ui.page_composer.named_size]
 text = "%{name} (%{size})"
 params = {name = "string", size = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): an item with its size; size is a formatted size that never breaks across lines."
+context = "Short label in the album window. An item with its size; size is a formatted size that never breaks across lines."
 
 [ui.page_composer.remove_named]
 text = "Remove %{name}"
 params = {name = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): a remove action that names what it removes."
+context = "Short label in the album window. A remove action that names what it removes."
 
 [ui.page_composer.over_limit]
 text = "This album holds %{total}. %{limit} Removing %{items} is enough."
 params = {total = "string", limit = "string", items = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): the album is over its limit; limit is a whole sentence (albums_hold_up_to_64)."
+context = "Text shown to users in the album window. The album is over its limit; limit is a whole sentence (albums_hold_up_to_64)."
 
 [ui.page_composer.over_limit_recordings]
 one = "This album holds %{total}. %{limit} Removing %{items} is enough. Or share the recording on its own."
 other = "This album holds %{total}. %{limit} Removing %{items} is enough. Or share the recordings on their own."
 count = "count"
 params = {count = "int", total = "string", limit = "string", items = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): the album is over its limit and holds recordings."
+context = "Text shown to users in the album window. The album is over its limit and holds recordings."
 
 [ui.page_composer.missing_no_copy]
 one = "1 item has no copy left."
 other = "%{count} items have no copy left."
 count = "count"
 params = {count = "int"}
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Text shown to users in the album window. count is the number of items."
 
 [ui.page_composer.too_long]
 text = "The captions and names are too long for one album. Shorten some captions."
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Text shown to users in the album window."
 
 [ui.page_composer.uploaded_encrypted]
 one = "%{names} was uploaded encrypted."
 other = "%{count} items were uploaded encrypted (%{names})."
 count = "count"
 params = {count = "int", names = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): items that were private where they were uploaded."
+context = "Text shown to users in the album window. Items that were private where they were uploaded. count is the number of items."
 
 [ui.page_composer.uploaded_proton]
 one = "%{names} was uploaded to Proton Drive."
 other = "%{count} items were uploaded to Proton Drive (%{names})."
 count = "count"
 params = {count = "int", names = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): items that were private where they were uploaded."
+context = "Text shown to users in the album window. Items that were private where they were uploaded. count is the number of items."
 
 [ui.page_composer.not_encrypted_private]
 text = "This album isn't encrypted. Anyone with the link can open it. %{facts}"
 params = {facts = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): facts are uploaded_encrypted and uploaded_proton sentences."
+context = "Text shown to users in the album window. Facts are uploaded_encrypted and uploaded_proton sentences."
 
 [ui.page_composer.goes_to_instead]
 text = "%{destination} can't show an album, so this album goes to %{fallback}."
 params = {destination = "string", fallback = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Text shown to users in the album window. destination is the destination name."
 
 [ui.page_composer.no_deletion_url]
 text = "This uploader has no deletion URL, so put.gd can't delete the album later."
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Text shown to users in the album window."
 
 [ui.page_composer.added]
 one = "Added 1 item."
 other = "Added %{count} items."
 count = "count"
 params = {count = "int"}
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Text shown to users in the album window. count is the number of items."
 
 [ui.page_composer.added_total]
 one = "Added 1 item (%{total} total)."
 other = "Added %{count} items (%{total} total)."
 count = "count"
 params = {count = "int", total = "int"}
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Text shown to users in the album window. count is the number of items."
 
 [ui.page_composer.empty_typed]
 text = "No items yet. Add images, or select items in History and choose Add to unfinished album."
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Status or error for users in the album window."
 
 [ui.page_composer.empty_new]
 text = "No items yet. Add images, or select items in History and choose Make an album."
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Status or error for users in the album window."
 
 [ui.page_composer.title_from]
 text = "%{title} · from %{from}"
 params = {title = "string", from = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): the album title line of an Edit as new album; from is the album it started from."
+context = "Short label in the album window. The album title line of an Edit as new album; from is the album it started from."
 
 [ui.page_composer.choice.cant_show]
 text = "%{destination} (can't show pages)"
 params = {destination = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): a destination choice that can't show an album."
+context = "Text shown to users in the album window. A destination choice that can't show an album. destination is the destination name."
 
 [ui.page_composer.choice.check_failed]
 text = "%{destination} (check failed)"
 params = {destination = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): a destination choice whose test failed."
+context = "Text shown to users in the album window. A destination choice whose test failed. destination is the destination name."
 
 [ui.page_composer.choice.not_checked]
 text = "%{destination} (not checked)"
 params = {destination = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): a destination choice not tested yet."
+context = "Short label in the album window. A destination choice not tested yet. destination is the destination name."
 
 [ui.page_composer.encrypt_passphrase_tooltip]
 text = "Encrypt this album. Opening it needs the full link and the passphrase"
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Tooltip in the album window."
 
 [ui.page_composer.off]
 text = "Off"
-context = "User text from src/ui/PageComposer.cpp (the album window): the Encrypt toggle's state."
+context = "Short label in the album window. The Encrypt toggle's state."
 
 [ui.page_composer.encrypt_state_reason]
 text = "%{state}. %{reason}"
 params = {state = "string", reason = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): the Encrypt toggle's description: On or Off, then why it can't encrypt."
+context = "Screen reader description in the album window. The Encrypt toggle's description: On or Off, then why it can't encrypt. reason is the explanation of the failure."
 
 [ui.page_composer.total_line]
 one = "1 item · %{size}"
 other = "%{count} items · %{size}"
 count = "count"
 params = {count = "int", size = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): the album's item count and size."
+context = "Short label in the album window. The album's item count and size. count is the number of items."
 
 [ui.page_composer.upload_size]
 text = "Upload size: %{size} (albums store content as text)"
 params = {size = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Tooltip in the album window."
 
 [ui.page_composer.not_loaded]
 text = "The album hasn't loaded yet. Wait a moment, then try again."
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Text shown to users in the album window."
 
 [ui.page_composer.discard_question]
 text = "Discard this album?\nIts title and captions are lost."
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Text shown to users in the album window."
 
 [ui.page_composer.still_adding]
 text = "Images are still being added to the album. Wait for them, then try again."
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Command feedback for users and agents in the album window."
 
 [ui.page_composer.changed_since_confirmed]
 text = "The album changed since it was confirmed. Check it, then discard it again."
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Text shown to users in the album window."
 
 [ui.page_composer.changed_discard_again]
 text = "The album changed. Check it, then discard it again."
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Text shown to users in the album window."
 
 [ui.page_composer.changed_part.content]
 text = "content"
-context = "User text from src/ui/PageComposer.cpp (the album window): what changed before a Share, in \"The album's content changed…\"."
+context = "Short label in the album window. What changed before a Share, in \"The album's content changed…\"."
 
 [ui.page_composer.changed_part.destination]
 text = "destination"
-context = "User text from src/ui/PageComposer.cpp (the album window): what changed before a Share, in \"The album's destination changed…\"."
+context = "Short label in the album window. What changed before a Share, in \"The album's destination changed…\"."
 
 [ui.page_composer.changed_part.encrypt]
 text = "Encrypt choice"
-context = "User text from src/ui/PageComposer.cpp (the album window): what changed before a Share, in \"The album's Encrypt choice changed…\"."
+context = "Short label in the album window. What changed before a Share, in \"The album's Encrypt choice changed…\"."
 
 [ui.page_composer.changed_part.items]
 text = "items"
-context = "User text from src/ui/PageComposer.cpp (the album window): what changed before a Share, in \"The album's items changed…\"."
+context = "Short label in the album window. What changed before a Share, in \"The album's items changed…\"."
 
 [ui.page_composer.changed_before_share]
 text = "The album's %{what} changed before it was shared. Check it, then select Share again."
 params = {what = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): what is a list of changed_part words."
+context = "Text shown to users in the album window. What is a list of changed_part words."
 
 [ui.page_composer.changed_while_sharing]
 text = "The album changed while it was being shared. Check it, then share again."
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Command feedback for users and agents in the album window."
 
 [ui.page_composer.busy_edit_as_new]
 text = "Share or discard the unfinished album first, then select Edit as new album again."
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Text shown to users in the album window."
 
 [ui.page_composer.busy_edit]
 text = "Share or discard the unfinished album first, then select Edit album again."
-context = "User text from src/ui/PageComposer.cpp (the album window): "
+context = "Text shown to users in the album window."
 
 [ui.page_composer.adding_n_images]
 one = "Adding 1 image…"
 other = "Adding %{count} images…"
 count = "count"
 params = {count = "int"}
-context = "User text from src/ui/PageComposer.cpp (the album window): images from this computer still being copied."
+context = "Short label in the album window. Images from this computer still being copied. count is the number of items."
 
 [ui.page_composer.remove_title]
 one = "Remove item"
 other = "Remove items"
 count = "count"
 params = {count = "int"}
-context = "User text from src/ui/PageComposer.cpp (the album window): title of the remove confirmation for several items. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
+context = "Title of the confirmation dialog for removing one or more items from an album."
 
 [ui.page_composer.over_limit_alone]
 one = "%{names} is over %{limit}, so it can't go in an album. Share it on its own."
 other = "%{names} are over %{limit}, so they can't go in an album. Share them on their own."
 count = "count"
 params = {count = "int", names = "string", limit = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): several items too big for any album; names is a list."
+context = "Album warning for files too large even for an empty album. names lists the files and limit is the formatted size limit."
 
 [ui.page_composer.captions_lost]
 one = "The caption for %{names} couldn't be kept; that item was removed."
 other = "The captions for %{names} couldn't be kept; those items were removed."
 count = "count"
 params = {count = "int", names = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): names is a list."
+context = "Album notice after removing items whose captions could not be kept. names lists the affected items."
 
 [ui.region_selection.size]
 text = "%{width} × %{height} %{unit}"

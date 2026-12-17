@@ -29,7 +29,7 @@ QJsonObject SensitiveFindings::json() const {
 }
 QString sensitiveReasonText(const QString& reason){
  if(reason=="truncated")return putgd::strings::ui::sensitive_prompt::recognition_stopped_at_its_time();
- if(reason=="too_large")return putgd::strings::ui::sensitive_prompt::the_image_is_over_24();
+ if(reason=="too_large")return putgd::strings::ui::sensitive_prompt::image_pixel_limit();
  if(reason=="patterns_skipped")return putgd::strings::ui::sensitive_prompt::a_pattern_in_your_redaction();
  if(reason=="name_unchecked")return putgd::strings::ui::sensitive_prompt::couldnt_look_up_your_account();
  if(reason=="language_missing")return putgd::strings::ui::sensitive_prompt::a_language_chosen_in_settings();
@@ -91,7 +91,7 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  if(!model_.file.isEmpty()){auto* file=Ui::label(QString(),"meta",this);file->ensurePolished();
   const auto name=file->fontMetrics().elidedText(model_.file,Qt::ElideMiddle,inner);
   file->setText(page?name:model_.redactAllowed?putgd::strings::ui::sensitive_prompt::file_redact(name):putgd::strings::ui::sensitive_prompt::file_upload(name));file->setTextFormat(Qt::PlainText);file->setObjectName("sensitiveFile");file->setWordWrap(true);box->addWidget(file);}
- if(page){auto* note=Ui::label(model_.page=="row"?putgd::strings::ui::sensitive_prompt::your_choice_applies_to_item():putgd::strings::ui::sensitive_prompt::your_choice_applies_to_item_2(),"meta",this);
+ if(page){auto* note=Ui::label(model_.page=="row"?putgd::strings::ui::sensitive_prompt::your_choice_applies_to_item():putgd::strings::ui::sensitive_prompt::single_item_scope(),"meta",this);
   note->setTextFormat(Qt::PlainText);note->setObjectName("sensitivePageNote");note->setWordWrap(true);box->addWidget(note);}
  if(!model_.preview.isNull()){
   // The capture as Redact and upload sends it (and Open in editor starts it), scaled down; no text is shown apart from the pixels.
@@ -104,7 +104,7 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
   // #2134: a quiet way to say the check was wrong. It saves a report for diagnostics and leaves the choices as they are.
   auto* line=new QHBoxLayout;line->setSpacing(space(Space::s));line->addWidget(caution,1);
   falseAlarm_=new QPushButton(putgd::strings::ui::sensitive_prompt::not_sensitive(),this);falseAlarm_->setObjectName("sensitiveFalseAlarm");Ui::role(falseAlarm_,"quiet");falseAlarm_->setAutoDefault(false);
-  falseAlarm_->setToolTip(page?putgd::strings::ui::sensitive_prompt::save_a_report_diagnostics_that():putgd::strings::ui::sensitive_prompt::save_a_report_diagnostics_that_2());falseAlarm_->setAccessibleDescription(falseAlarm_->toolTip());
+  falseAlarm_->setToolTip(page?putgd::strings::ui::sensitive_prompt::save_a_report_diagnostics_that():putgd::strings::ui::sensitive_prompt::report_false_alarm());falseAlarm_->setAccessibleDescription(falseAlarm_->toolTip());
   connect(falseAlarm_,&QPushButton::clicked,this,[this]{if(!decided_&&falseAlarmState_!="saving"&&falseAlarmState_!="saved")emit falseAlarmRequested();});
   line->addWidget(falseAlarm_,0,Qt::AlignVCenter);box->addLayout(line);
   falseAlarmLine_=Ui::label(QString(),"secondary",this);falseAlarmLine_->setObjectName("sensitiveFalseAlarmLine");falseAlarmLine_->setTextFormat(Qt::PlainText);falseAlarmLine_->setWordWrap(true);falseAlarmLine_->hide();box->addWidget(falseAlarmLine_);

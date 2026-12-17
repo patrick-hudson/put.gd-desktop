@@ -220,7 +220,7 @@ int upload(const QStringList& args) {
  const auto id=QUuid::createUuid().toString(QUuid::WithoutBraces);
  if(!parser.parse(args)||parser.positionalArguments().isEmpty())return fail(id,"invalid_request",putgd::strings::cli::encrypt_commands::usage_putgd_cli_upload_encrypt());
  const auto requestId=parser.isSet("request-id")?parser.value("request-id"):id;
- if(parser.isSet("passphrase-file")&&!parser.isSet("encrypt"))return fail(requestId,"invalid_request",putgd::strings::cli::encrypt_commands::passphrase_file_needs_encrypt());
+ if(parser.isSet("passphrase-file")&&!parser.isSet("encrypt"))return fail(requestId,"invalid_request",putgd::strings::cli::options::passphrase_requires_encrypt());
  QJsonArray paths;for(const auto& path:parser.positionalArguments())paths.append(QDir::cleanPath(QDir::current().absoluteFilePath(path)));
  QJsonObject params{{"paths",paths}};
  if(parser.isSet("profile"))params["profileId"]=parser.value("profile");

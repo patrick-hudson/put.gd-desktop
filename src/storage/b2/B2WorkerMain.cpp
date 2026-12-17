@@ -477,7 +477,7 @@ private:
             error.details["fileId"] = fileId;
             return "unknown";
         }
-        error = {"precondition_changed", putgd::strings::storage::b2_worker_main::another_file_with_name_appeared_2(),
+        error = {"precondition_changed", putgd::strings::storage::b2_worker_main::name_race(),
                  {{"requestStage", "verify"}, {"exposedMs", double(exposed.elapsed())}}};
         return "collision";
     }
@@ -488,7 +488,7 @@ private:
         const auto publication = request_["publicationId"].toString();
         const auto reference = request_["objectReference"].toObject();
         const auto name = fileName(settings(), request_["candidate"].toString());
-        if (request_["condition"].toString() != "absent") { error = {"unsupported_capability", putgd::strings::storage::b2::backblaze_b2_cant_safely_replace(), {}}; return {}; }
+        if (request_["condition"].toString() != "absent") { error = {"unsupported_capability", putgd::strings::storage::common::replace_unsupported(putgd::strings::storage::brand::backblaze_b2()), {}}; return {}; }
         if (reference["key"].toString() != name || !reference["baseline"].isArray()) { error = {"b2_name_check_required", putgd::strings::storage::b2_worker_main::the_name_check_upload_is(), {}}; return {}; }
         const auto baseline = reference["baseline"].toArray();
         progress("preparing", 0, artifact.bytes);
@@ -658,7 +658,7 @@ private:
         const auto sendPart = [&](qint64 n, int lane, QString& uploadUrl, QString& uploadToken, Error& failed) -> bool {
             const qint64 offset = (n - 1) * part, length = qMin(part, artifact.bytes - offset);
             const auto hash = hashFile(artifact.path, offset, length, false);
-            if (!hash || hash->bytes != length) { failed = cancelled.load() ? stoppedError() : Error{"artifact_invalid", putgd::strings::storage::b2_worker_main::the_temporary_file_upload_is_2(), {}}; return false; }
+            if (!hash || hash->bytes != length) { failed = cancelled.load() ? stoppedError() : Error{"artifact_invalid", putgd::strings::storage::b2_worker_main::upload_source_unreadable(), {}}; return false; }
             const auto sha1 = QString::fromLatin1(hash->sha1);
             lanes.sha1s[size_t(n - 1)] = sha1;
             if (stored.value(int(n)).first == length && stored.value(int(n)).second == sha1) { lanes.done += length; return true; }
@@ -687,7 +687,7 @@ private:
                     if (lanes.ended.load()) return false;
                 }
                 OneShot body(artifact.path, offset, length);
-                if (!body.open(QIODevice::ReadOnly)) { failed = {"artifact_invalid", putgd::strings::storage::b2_worker_main::the_temporary_file_upload_is_2(), {}}; return false; }
+                if (!body.open(QIODevice::ReadOnly)) { failed = {"artifact_invalid", putgd::strings::storage::b2_worker_main::upload_source_unreadable(), {}}; return false; }
                 const auto r = client_.send("POST", QUrl(uploadUrl), {{"Authorization", uploadToken.toUtf8()}, {"X-Bz-Part-Number", QByteArray::number(n)},
                                                                       {"Content-Length", QByteArray::number(length)}, {"X-Bz-Content-Sha1", sha1.toUtf8()}}, {}, &body,
                                             [&](qint64 bytes) { lanes.sending[size_t(lane)] = bytes; });

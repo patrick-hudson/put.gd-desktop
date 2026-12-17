@@ -63,11 +63,11 @@ ProviderCapabilities DavProvider::capabilities(const Destination&) const {
     // Nextcloud's share page serves an uploaded .html file as a download, never as a page.
     caps.encryptUnavailable = id_ == dav::nextcloudId ? putgd::strings::storage::dav_provider::nextcloud_share_links_download_html() : QString();
     caps.encryptSplit = id_ != dav::nextcloudId;
-    caps.pageUnavailable = id_ == dav::nextcloudId ? putgd::strings::storage::dav_provider::nextcloud_share_links_download_html_2() : QString();
+    caps.pageUnavailable = id_ == dav::nextcloudId ? putgd::strings::storage::dav_provider::nextcloud_html_unsupported() : QString();
     caps.maximumNameBytes = dav::maximumNameBytes;
     caps.deletionEffect = id_ == dav::nextcloudId
         ? putgd::strings::storage::dav_provider::deletes_the_uploaded_file_only()
-        : putgd::strings::storage::dav_provider::deletes_the_uploaded_file_only_2();
+        : putgd::strings::storage::dav_provider::conditional_delete();
     return caps;
 }
 ProviderCapabilities DavProvider::receiptCapabilities(const StorageReceipt& receipt) const {
@@ -194,7 +194,7 @@ void DavProvider::checkName(const Destination& destination, const QString& candi
 }
 void DavProvider::upload(const UploadRequest& request, std::function<void(UploadResult)> reply) {
     if (request.condition != "absent") {
-        reply({"failed", {}, {"unsupported_capability", putgd::strings::storage::dav_provider::replace_unsupported(label(id_)), {}}});
+        reply({"failed", {}, {"unsupported_capability", putgd::strings::storage::common::replace_unsupported(label(id_)), {}}});
         return;
     }
     Error e;
@@ -409,7 +409,7 @@ void DavProvider::setup(const QString& kind, const Destination& destination, con
         // The inspection uses one credential, and only that one is bound to the account it found:
         // a replacement stored meanwhile is never bound to the old origin or account.
         const auto used = store->cached(destination.profileId, destination.credentialReference);
-        if (!used) { reply({"credential_setup_required", nextcloud ? putgd::strings::storage::dav_provider::not_in_to_nextcloud_destination() : putgd::strings::storage::common::credentials_destination_are_locked_missing_2(), {}}, {}); return; }
+        if (!used) { reply({"credential_setup_required", nextcloud ? putgd::strings::storage::dav_provider::not_in_to_nextcloud_destination() : putgd::strings::storage::common::credentials_unavailable(), {}}, {}); return; }
         background([this, destination, used](Error& error) {
             Credentials given = *used;
             return call("inspectAccount", destination, {}, error, nullptr, {}, {}, {}, {}, {}, true, &given);

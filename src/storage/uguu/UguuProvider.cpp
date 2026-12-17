@@ -36,7 +36,7 @@ ProviderCapabilities UguuProvider::capabilities(const Destination&) const {
     // Uguu refuses .html files by default, and a page can't be replaced or deleted later.
     caps.encryptUnavailable = putgd::strings::storage::uguu_provider::uguu_servers_refuse_html_files();
     caps.encryptSplit = false;
-    caps.pageUnavailable = putgd::strings::storage::uguu_provider::uguu_servers_refuse_html_files_2();
+    caps.pageUnavailable = putgd::strings::storage::uguu_provider::encrypted_page_unsupported();
     return caps;
 }
 ProviderCapabilities UguuProvider::receiptCapabilities(const StorageReceipt& receipt) const { return capabilities(receipt.destination); }

@@ -222,8 +222,8 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
       complete({"credential_incomplete",dropbox
        ?putgd::strings::resident::setup_service::select_unlock_saved_credentials_first()
        :oauthProvider
-       ?putgd::strings::resident::setup_service::select_unlock_saved_credentials_first_2()
-       :putgd::strings::resident::setup_service::select_unlock_saved_credentials_first_3(),
+       ?putgd::strings::resident::setup_service::unlock_oauth_client()
+       :putgd::strings::resident::setup_service::unlock_password(),
        {{"missing",QJsonArray::fromStringList(untyped)}}});
       return;
      }
@@ -296,14 +296,14 @@ void SetupService::revealCredentialSecret(const QString& profileId,const QString
   reply({"config_conflict",putgd::strings::resident::setup_service::settings_changed_elsewhere_reload_before(),{}},{});return;
  }
  if(!metadata["validation"].toObject()["ok"].toBool()){
-  reply({"config_invalid",putgd::strings::resident::setup_service::fix_the_settings_error_before_2(),{}},{});return;
+  reply({"config_invalid",putgd::strings::resident::setup_service::view_credentials_invalid_settings(),{}},{});return;
  }
  const auto profiles=settings_.snapshot().profiles;
  if(!profiles.contains(profileId)){reply({"profile_not_found",putgd::strings::resident::setup_service::save_the_destination_before_showing(),{}},{});return;}
  const auto profile=profiles[profileId];
  if(profile["provider"]!="s3"&&profile["provider"]!="backblaze-b2"&&profile["provider"]!="cloudflare-r2"){reply({"setup_unsupported",putgd::strings::resident::setup_service::destination_has_no_stored_secret(),{}},{});return;}
  const auto cached=credentials_.cached(profileId,profile["credentials"].toObject());
- if(!cached){reply({"credential_setup_required",putgd::strings::resident::setup_service::select_unlock_saved_credentials_first_4(),{}},{});return;}
+ if(!cached){reply({"credential_setup_required",putgd::strings::resident::setup_service::unlock_before_save(),{}},{});return;}
  reply({},{{"secretKey",cached->secretKey}});
 }
 void SetupService::inspect(const QString& id,JsonReply reply) {

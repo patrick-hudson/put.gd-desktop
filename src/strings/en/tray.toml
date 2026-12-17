@@ -140,191 +140,191 @@ context = "The output submenu's title before the output summary is known."
 
 [tray.native_tray.invalid_request]
 text = "Invalid or unsupported tray request"
-context = "User text from src/ui/NativeTray.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.native_tray.last_action_failed]
 text = "Last action failed"
-context = "User text from src/ui/NativeTray.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.native_tray.open_in_browser]
 text = "Open in browser"
-context = "User text from src/ui/NativeTray.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.native_tray.uploading]
 text = "Uploading"
-context = "User text from src/ui/NativeTray.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.reason.access_denied]
 text = "access denied by the destination"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.reason.acl_incompatible]
 text = "the bucket doesn't accept the destination's access setting"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.reason.bucket_missing]
 text = "the bucket doesn't exist"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.reason.connection_test_failed]
 text = "the destination's connection test failed"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.reason.credentials_rejected]
 text = "the destination rejected the saved credentials"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.reason.destination_failing]
 text = "the last upload to the destination failed with a credential or configuration error"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.reason.folder_unavailable]
 text = "the destination folder isn't available"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.reason.keyring_unreadable]
 text = "couldn't read the saved credentials from the keyring"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.reason.mfa_required]
 text = "the destination requires multi-factor authentication"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.reason.no_destination]
 text = "no upload destination is set up"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.reason.region_mismatch]
 text = "the bucket is in a different region than configured"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.reason.setup_again]
 text = "the destination needs to be set up again in Destinations"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.reason.too_large]
 text = "the file is larger than the destination accepts"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.reason.unreachable]
 text = "couldn't reach the destination"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.action_failed]
 text = "Action failed"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.capture_failed]
 text = "Capture failed"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.choose_what_happens]
 text = "Choose what happens"
-context = "User text from src/ui/TrayController.h."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.copy_image]
 text = "Copy image"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.copy_image_failed]
 text = "Copy image failed"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.copy_text]
 text = "Copy text"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.destination_error]
 text = "Destination error"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.history_not_saved]
 text = "History not saved"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.history_results_unsaved]
 text = "Couldn't save recent items to History. Restart put.gd to finish saving them."
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.image_not_copied_clipboard_changed]
 text = "Image not copied because your clipboard changed. Select Copy image from region again."
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.incomplete_uploads_left]
 text = "Incomplete uploads left"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.it_worked_when_tried_again]
 text = "It worked when tried again"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.local_copy_failed]
 text = "Couldn't save a local copy. Check the local-copy folder."
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.local_save_failed]
 text = "Local save failed"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.notification_close_failed]
 text = "Couldn't close a put.gd notification. Dismiss it and try capturing again."
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.recording_stopped]
 text = "Recording stopped"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.save_diagnostics]
 text = "Save diagnostics"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.save_diagnostics_album]
 text = "Save diagnostics for this album"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.save_diagnostics_capture]
 text = "Save diagnostics for this capture"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.save_diagnostics_image_copy]
 text = "Save diagnostics for this image copy"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.save_diagnostics_recording]
 text = "Save diagnostics for this recording"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.save_diagnostics_text_recognition]
 text = "Save diagnostics for this text recognition"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.save_diagnostics_upload]
 text = "Save diagnostics for this upload"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.scrolling_capture_incomplete]
 text = "Scrolling capture incomplete"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.scrolling_capture_may_have_gaps]
 text = "Scrolling capture may have gaps"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.scrolling_capture_stopped]
 text = "Scrolling capture stopped"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.show_in_folder]
 text = "Show in folder"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.text_recognition_failed]
 text = "Text recognition failed"
-context = "User text from src/ui/TrayController.cpp."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.tray_controller.upload_didnt_start]
 text = "Upload didn't start"
-context = "User text from src/ui/TrayController.h."
+context = "Text shown to users in the tray menu and desktop notifications."
 
 # The tray icon's tooltip (src/ui/TrayController.cpp): its title, and one line per running operation.
 
