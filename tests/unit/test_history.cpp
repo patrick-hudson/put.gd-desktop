@@ -273,7 +273,7 @@ private slots:
   HistoryStore reopened(path);QVERIFY(!reopened.error());Error error;const auto recovered=reopened.recover(&error);
   QCOMPARE(error.code,QString("history_io"));QVERIFY(recovered.isEmpty());
  }
- // Read-then-write transactions (saveSharing, refreshLink, resolveErrors) must take BEGIN IMMEDIATE
+ // Read-then-write transactions must take BEGIN IMMEDIATE
  // so they wait on SQLite's busy timeout instead of failing immediately with SQLITE_BUSY when another
  // connection holds the write lock (#2368).
  void readThenWriteTransactionsWaitForConcurrentWriter() {
@@ -330,6 +330,11 @@ private slots:
   const Error resolveErr=runUnderWriteLock([&]{return store.resolveErrors("sub-lock","2026-12-07T01:00:00.000Z","fixed",&resolvedIds);});
   QVERIFY2(!resolveErr,qPrintable(resolveErr.code+": "+resolveErr.message));
   QCOMPARE(resolvedIds,QStringList{"err-lock"});
+
+  // Clear can overlap the final deletion journal write after the item outcome is visible (#839).
+  const Error clearErr=runUnderWriteLock([&]{return store.clear();});
+  QVERIFY2(!clearErr,qPrintable(clearErr.code+": "+clearErr.message));
+  QVERIFY(store.detail("item-lock").isEmpty());
  }
 };
 QTEST_GUILESS_MAIN(HistoryTest)

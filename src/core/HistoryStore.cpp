@@ -523,7 +523,8 @@ Error HistoryStore::expireBefore(const QString& timestamp) {
 
 Error HistoryStore::clear() {
  if(error_)return error_;
- if(!db_.transaction())return sqlError();
+ // Wait for a concurrent deletion journal write before reading which records to clear (#839).
+ if(!beginWrite())return sqlError();
  QSqlQuery q(db_);
  const auto retained=QStringLiteral(" WHERE id NOT IN (SELECT history_id FROM deletion_targets WHERE active=1) AND id NOT IN (SELECT id FROM item_state WHERE json_extract(data,'$.shareStatus') IN ('pending','unknown'))");
  QStringList removed;
