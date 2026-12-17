@@ -111,7 +111,7 @@ void testExcludedBarAndStickyHeader() {
 // A chat pane with short, aligned labels in its topic and input bars.
 // The first few rows of each wheel notch move slowly enough for the
 // edge of a bar to be seen repeatedly over the same part of the page.
-void testChatBars() {
+void testChatBars(int topicY, const std::vector<int>& steps) {
   constexpr int w = 640, h = 400, top = 44, bottom = 348, end = 800;
   constexpr int left = 96, right = w - 96;
   constexpr uint32_t paper = 0x1F2228, bar = 0x262A30;
@@ -128,20 +128,19 @@ void testChatBars() {
       std::memcpy(&page[y * w + left + 56], &texture.px[(y * w + left + 56) * 4], (right - left - 112) * 4);
   }
   std::fill_n(&frame[(top - 1) * w + left], right - left, 0x34383E);
-  for (int start : {24, bottom + 16})
+  for (int start : {topicY, bottom + 16})
     for (int y = start; y < start + 11; ++y)
       std::memcpy(&frame[y * w + left + 24], &texture.px[(y * w + left + 24) * 4], 72 * 4);
   MemoryCanvas canvas(w);
   ScrollTracker tracker(canvas);
   int pos = 0;
-  constexpr int steps[] = {2, 6, 12, 14, 16, 16, 14, 12, 6, 2};
   for (int i = 0;; ++i) {
     for (int y = top; y < bottom; ++y)
       std::copy_n(&page[(pos + y) * w + left], right - left, &frame[y * w + left]);
     const auto result = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
     check("chat frame placed at its scroll position", result.status == TrackStatus::Placed && result.position == pos);
     if (pos == end) break;
-    pos += pos >= end - 100 ? 2 : steps[i % 10];
+    pos += pos >= end - 100 ? 2 : steps[size_t(i) % steps.size()];
   }
   const auto totals = tracker.finish();
   check("chat image has the full height", totals.top == 0 && totals.bottom == end + h);
@@ -153,7 +152,7 @@ void testChatBars() {
         if (std::memcmp(&image[(y * w + x) * 4], &expected[(y - first) * w + x], 3)) return false;
     return true;
   };
-  check("topic edge leaves the first page rows clear", exact(top, top + 8, &page[top * w]));
+  check("topic edge leaves the first page rows clear", exact(top, top + 16, &page[top * w]));
   check("no input field over the first join", exact(bottom, h, &page[bottom * w]));
   check("flat squares intact after a crawl", exact(end + bottom - 100, end + bottom, &page[(end + bottom - 100) * w]));
   check("whole input field at the end", exact(end + bottom, end + h, &frame[bottom * w]));
@@ -579,7 +578,9 @@ int main() {
   }
   testForwardAndStaticAndScrollBack();
   testExcludedBarAndStickyHeader();
-  testChatBars();
+  testChatBars(24, {2, 6, 12, 14, 16, 16, 14, 12, 6, 2});
+  // A longer first step carries the topic edge into the next block.
+  testChatBars(12, {11, 3, 14, 16, 16, 14, 12, 8, 6});
   testInvalidInputsAndHeightCap();
   testHintedSnap();
   testClampedSnap();

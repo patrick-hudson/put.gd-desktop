@@ -6546,9 +6546,14 @@ TrackTotals ScrollTracker::finish() {
     for (size_t i = 0; i < parts.size(); ++i) {
       const Part& part = parts[i];
       // Allow one block for the widened mask above the shared edge.
-      if (part.r0 < pageRow1 - 1 || part.r1 <= pageRow1) continue;
+      if (part.r0 < pageRow1 - 1 || part.r1 < pageRow1) continue;
       for (int c = part.c0; c <= part.c1; ++c)
-        if (pageCol[size_t(c)]) footer[i] = 1;
+        // A change of width can split the field from its upper edge.
+        // Count that edge only where it touches the mask below the page.
+        if (pageCol[size_t(c)] && (part.r1 > pageRow1 || label[size_t(pageRow1 + 1) * C + c] >= 0)) {
+          footer[i] = 1;
+          break;
+        }
     }
   // Parts that share columns and are close one above the other are one
   // pinned thing (the items of a side bar's list, with flat rows between
@@ -6912,9 +6917,11 @@ TrackTotals ScrollTracker::finish() {
           const int level = store_->level(p, cc);
           if (level == 0) return true;
           // A slow step can leave a single sighting of a bar's edge over
-          // the page. In the shared block prefer the end frame to that
-          // unproved row, preserving pinned overlays and changing content.
-          if (level != 1 || !beyondRow || r != (topSide ? pageRow0 : pageRow1) ||
+          // the page. The first step can carry the header's edge into
+          // the next block before the page is seen there again.
+          const bool atEdge = topSide ? pageRow0 > 0 && pageRow0 <= pageRow1 && r >= pageRow0 && r <= pageRow0 + 1
+                                      : beyondRow && r == pageRow1;
+          if (level != 1 || !atEdge ||
               (topSide ? drawnTop : drawnBottom)[size_t(r) * C + cc] >= 0 ||
               (hasDyn_ && store_->isDyn(p, bandOfCell[size_t(cc)]))) return false;
           if (!topSide) return pageCol[size_t(cc)] != 0;
