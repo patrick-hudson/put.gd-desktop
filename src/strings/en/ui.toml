@@ -259,7 +259,7 @@ text = "Open Settings → Save & share to change the output"
 context = "Tooltip in the main window."
 
 [ui.main_window.put_images_into_one_album]
-text = "Create one link for an album. Add images from the menu or drop them here. Select Share to upload."
+text = "Create one link for an album. Add images from the menu or drop them here. Select Share album to upload."
 context = "Text shown to users in the main window."
 
 [ui.main_window.quit_put_gd]
@@ -724,7 +724,7 @@ context = "Text shown to users in the album window."
 
 [ui.page_composer.ui_page_takes_action_that]
 text = "ui.page takes action and that action's fields."
-context = "Text shown to users in the album window."
+context = "Agent validation error for the ui.page command. Keep ui.page and action as written."
 
 [ui.page_composer.unfinished_album_not_shared_yet]
 text = "Unfinished album · not shared yet"
@@ -1522,7 +1522,7 @@ one = "put.gd keeps uploaded files for 1 day unless Keep a local copy is on, and
 other = "put.gd keeps uploaded files for %{count} days unless Keep a local copy is on, and can't download them back."
 count = "count"
 params = {count = "int"}
-context = "Text shown to users in the album window. Why an album row has no copy; count is the retention setting in days. count is the number of items."
+context = "Retention period in an album row explaining why a local copy is missing. count is the number of days."
 
 [ui.page_composer.changed_then]
 text = "The album changed. %{then}"
@@ -1568,7 +1568,7 @@ context = "Text shown to users in the album window. The destination's test faile
 [ui.page_composer.check_failed_with]
 text = "%{destination} can't show an album. %{reason}"
 params = {destination = "string", reason = "string"}
-context = "Text shown to users in the album window. The destination's test failed; reason is its sentence. destination is the destination name. reason is the explanation of the failure."
+context = "Album destination check failure. destination is the destination name and reason is a complete sentence."
 
 [ui.page_composer.run_test]
 text = "Run Test upload and link for %{destination}. It must pass before you can share an album."
@@ -1588,7 +1588,7 @@ context = "Short label in the album window. A remove action that names what it r
 [ui.page_composer.over_limit]
 text = "This album holds %{total}. %{limit} Removing %{items} is enough."
 params = {total = "string", limit = "string", items = "string"}
-context = "Text shown to users in the album window. The album is over its limit; limit is a whole sentence (albums_hold_up_to_64)."
+context = "Album size warning. total is the current size, limit is a sentence giving the album or destination limit and items lists the files to remove."
 
 [ui.page_composer.over_limit_recordings]
 one = "This album holds %{total}. %{limit} Removing %{items} is enough. Or share the recording on its own."

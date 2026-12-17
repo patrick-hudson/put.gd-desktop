@@ -293,9 +293,9 @@ context = "Short label in Custom uploader in Destinations."
 text = "Response"
 context = "Short label in Custom uploader in Destinations."
 
-[settings.custom_uploader_panel.secret_column]
+[settings.custom_uploader_panel.secret_checkbox]
 text = "Secret"
-context = "Short label in Custom uploader in Destinations."
+context = "Secret checkbox label for a request field or Body text in the custom uploader. Also used in the accessible name."
 
 [settings.custom_uploader_panel.secret_value]
 text = "Secret value"
@@ -1648,11 +1648,11 @@ context = "Destination setup response in Settings and the corresponding command 
 
 [settings.destination.unknown_id]
 text = "No destination has this ID."
-context = "Destination setup response in Settings and the corresponding command reply for agents."
+context = "Command error returned to an agent configuring an upload destination."
 
 [settings.destination.open_first]
 text = "Open Destinations before driving it."
-context = "Destination setup response in Settings and the corresponding command reply for agents."
+context = "Command error returned to an agent configuring an upload destination."
 
 [settings.destination.signed_out]
 text = "Signed out."
@@ -1676,11 +1676,11 @@ context = "Command feedback for users and agents in WebDAV and Nextcloud in Dest
 
 [settings.destination.control_unavailable]
 text = "That control isn't shown or can't be used for this destination right now."
-context = "Destination setup response in Settings and the corresponding command reply for agents."
+context = "Command error returned to an agent configuring an upload destination."
 
 [settings.destination.add_failed]
 text = "Couldn't add the destination."
-context = "Destination setup response in Settings and the corresponding command reply for agents."
+context = "Command error returned to an agent configuring an upload destination."
 
 [settings.settings_dav.the_folder_already_exists]
 text = "The folder already exists."
@@ -1696,7 +1696,7 @@ context = "Destination setup response in Settings and the corresponding command 
 
 [settings.destination.folder_name_required]
 text = "Folder name is required."
-context = "Destination setup response in Settings and the corresponding command reply for agents."
+context = "Command error returned to an agent configuring an upload destination."
 
 [settings.settings_dropbox.out_dropbox_access_was_revoked]
 text = "Signed out. Dropbox access was revoked."
@@ -1716,7 +1716,7 @@ context = "Command feedback for users and agents in Dropbox in Destinations."
 
 [settings.destination.invalid_share_by_default]
 text = "shareByDefault must be true or false."
-context = "Destination setup response in Settings and the corresponding command reply for agents."
+context = "Command error returned to an agent configuring an upload destination."
 
 [settings.settings_dropbox.sign_in_cancelled]
 text = "Sign-in cancelled."
@@ -1733,7 +1733,7 @@ context = "Command feedback for users and agents in Dropbox in Destinations."
 [settings.destination.invalid_timeout]
 text = "Timeout must be an integer between 1000 and %{max_ms} milliseconds."
 params = {max_ms = "int"}
-context = "Destination setup response in Settings and the corresponding command reply for agents."
+context = "Agent validation error for a destination timeout. max_ms is the maximum allowed in milliseconds."
 
 [settings.settings_dropbox.unsupported_dropbox_field]
 text = "Unsupported Dropbox field."
@@ -1825,7 +1825,7 @@ context = "Command feedback for users and agents in Imgur in Destinations."
 
 [settings.destination.unknown_action]
 text = "Unknown action."
-context = "Destination setup response in Settings and the corresponding command reply for agents."
+context = "Command error returned to an agent configuring an upload destination."
 
 [settings.settings_window.a_redacted_zip_you_can]
 text = "A redacted .zip you can send to a maintainer."
@@ -4473,7 +4473,7 @@ context = "Text shown to users in Google Cloud Storage in Destinations."
 
 [settings.settings_window.sharing_choices]
 text = "Who can open files is public or presigned."
-context = "Text shown to users in Cloudflare R2 in Destinations."
+context = "Agent error for an invalid Who can open files choice in Destinations. Keep public and presigned as written."
 
 [settings.settings_window.who_scrolls]
 text = "Who scrolls"
@@ -4737,7 +4737,7 @@ context = "Command feedback for users and agents in Hotkeys in Settings."
 [settings.shortcut_editor.couldnt_draft_display_right_now]
 text = "Couldn't register %{draft_display} right now. Select Check again."
 params = {draft_display = "string"}
-context = "Status or error for users in Hotkeys in Settings. draft_display is the album name."
+context = "Hotkey feedback in Settings. draft_display is the formatted key combination being assigned."
 
 [settings.shortcut_editor.couldnt_start_recording_reopen_settings]
 text = "Couldn't start recording: Reopen Settings from the running app."
@@ -4754,7 +4754,7 @@ context = "Text shown to users in Hotkeys in Settings."
 [settings.shortcut_editor.draft_display_isnt_on_your]
 text = "%{draft_display} isn't on your keyboard layout. Choose another key."
 params = {draft_display = "string"}
-context = "Text shown to users in Hotkeys in Settings. draft_display is the album name."
+context = "Hotkey feedback in Settings. draft_display is the formatted key combination being assigned."
 
 [settings.shortcut_editor.dup_already_uses_canonical]
 text = "%{dup} already uses %{canonical}."
@@ -4841,7 +4841,7 @@ context = "Text shown to users in Hotkeys in Settings."
 [settings.shortcut_editor.own_conflict_action_already_uses]
 text = "%{own_conflict_action} already uses %{draft_display}. Choose another key."
 params = {own_conflict_action = "string", draft_display = "string"}
-context = "Text shown to users in Hotkeys in Settings. draft_display is the album name."
+context = "Hotkey feedback in Settings. draft_display is the formatted key combination being assigned. own_conflict_action names the action already using that combination."
 
 [settings.shortcut_editor.press_one_key_with_optional]
 text = "Press one key with optional modifiers."
@@ -4880,7 +4880,7 @@ context = "Text shown to users in Hotkeys in Settings."
 [settings.shortcut_editor.requested_draft_display]
 text = "Requested %{draft_display}."
 params = {draft_display = "string"}
-context = "Text shown to users in Hotkeys in Settings. draft_display is the album name."
+context = "Hotkey feedback in Settings. draft_display is the formatted key combination being assigned."
 
 [settings.shortcut_editor.restore_previous]
 text = "Restore %{previous}"
@@ -4948,12 +4948,12 @@ context = "Accessible name for a control in Hotkeys in Settings. label is the di
 [settings.shortcut_editor.your_desktop_cant_use_draft]
 text = "Your desktop can't use %{draft_display} as a hotkey. Choose another key."
 params = {draft_display = "string"}
-context = "Text shown to users in Hotkeys in Settings. draft_display is the album name."
+context = "Hotkey feedback in Settings. draft_display is the formatted key combination being assigned."
 
 [settings.shortcut_editor.your_desktop_didnt_accept_draft]
 text = "Your desktop didn't accept %{draft_display}. Choose another key."
 params = {draft_display = "string"}
-context = "Text shown to users in Hotkeys in Settings. draft_display is the album name."
+context = "Hotkey feedback in Settings. draft_display is the formatted key combination being assigned."
 
 [settings.shortcut_editor.your_desktop_manages_these_keys]
 text = "Your desktop manages these keys. Changing or clearing one may ask you to confirm the others again."
@@ -5216,7 +5216,7 @@ context = "Google Drive destination: account status. account is the Google accou
 [settings.destination.signed_in]
 text = "Signed in as %{account}."
 params = {account = "string"}
-context = "Destination setup response in Settings and the corresponding command reply for agents."
+context = "Sign-in confirmation in Destinations and the command reply. account is the account label. A warning may follow this sentence."
 
 [settings.settings_dav.signed_in_share_password]
 text = "Signed in as %{account}. This server requires a password on every public link, which put.gd doesn't set, so uploads there won't get a link."
@@ -5241,7 +5241,7 @@ context = "Dropbox sign-in result after switching accounts. account is the new a
 [settings.destination.folder_created]
 text = "Folder \"%{name}\" created and selected."
 params = {name = "string"}
-context = "Destination setup response in Settings and the corresponding command reply for agents."
+context = "Confirmation in Destinations and the command reply. name is the folder created and selected on the server."
 
 [settings.settings_dropbox.revoke_failed]
 text = "Signed out locally, but couldn't revoke access on Dropbox's servers (%{reason}). You can disconnect put.gd in Dropbox under Settings → Connected apps."

@@ -1565,11 +1565,11 @@ context = "Text shown to users in image editing and handoff to the clipboard or 
 
 [editor.image_editor.apply_needs_only_a_commands]
 text = "apply needs only a commands array"
-context = "Text shown to users in image editing and handoff to the clipboard or uploader."
+context = "Validation error returned to an agent for an invalid image editor command. Keep command and field names as written."
 
 [editor.image_editor.cancel_has_no_parameters]
 text = "cancel has no parameters"
-context = "Short label in image editing and handoff to the clipboard or uploader."
+context = "Validation error returned to an agent for an invalid image editor command. Keep command and field names as written."
 
 [editor.image_editor.check_free_disk_space_again]
 text = "Check free disk space and try again."
@@ -1585,7 +1585,7 @@ context = "Instructions in image editing and handoff to the clipboard or uploade
 
 [editor.image_editor.copy_has_no_parameters]
 text = "copy has no parameters"
-context = "Short label in image editing and handoff to the clipboard or uploader."
+context = "Validation error returned to an agent for an invalid image editor command. Keep command and field names as written."
 
 [editor.image_editor.couldnt_encode_the_edited_image]
 text = "Couldn't encode the edited image as PNG. The upload didn't start. Select Upload again, or select Save a copy… instead."
@@ -1597,11 +1597,11 @@ context = "Status or error for users in image editing and handoff to the clipboa
 
 [editor.image_editor.decide_needs_choice_redact_upload]
 text = "decide needs choice redact_upload, edit, upload or cancel"
-context = "Text shown to users in image editing and handoff to the clipboard or uploader."
+context = "Validation error returned to an agent for an invalid image editor command. Keep command and field names as written."
 
 [editor.image_editor.destination_takes_profileid_a_saved]
 text = "destination takes profileId: a saved destination's ID, or \"\" for the capture's own"
-context = "Text shown to users in image editing and handoff to the clipboard or uploader."
+context = "Validation error returned to an agent for an invalid image editor command. Keep command and field names as written."
 
 [editor.image_editor.discarding]
 text = "Discarding…"
@@ -1614,15 +1614,15 @@ context = "Text shown to users in image editing and handoff to the clipboard or 
 
 [editor.image_editor.encrypt_takes_on]
 text = "encrypt takes on: true or false"
-context = "Text shown to users in image editing and handoff to the clipboard or uploader."
+context = "Validation error returned to an agent for an invalid image editor command. Keep command and field names as written."
 
 [editor.image_editor.filedialog_needs_action_open_inspect]
 text = "fileDialog needs action open, inspect or cancel"
-context = "Input validation or command response in image editing and handoff to the clipboard or uploader."
+context = "Validation error returned to an agent for an invalid image editor command. Keep command and field names as written."
 
 [editor.image_editor.from_to_must_be_word]
 text = "from and to must be word indexes of this result"
-context = "Input validation or command response in image editing and handoff to the clipboard or uploader."
+context = "Validation error returned to an agent for an invalid image editor command. Keep command and field names as written."
 
 [editor.image_editor.handing_off_upload]
 text = "Handing off for upload…"
@@ -1630,7 +1630,7 @@ context = "Short label in image editing and handoff to the clipboard or uploader
 
 [editor.image_editor.inspect_has_no_parameters]
 text = "inspect has no parameters"
-context = "Input validation or command response in image editing and handoff to the clipboard or uploader."
+context = "Validation error returned to an agent for an invalid image editor command. Keep command and field names as written."
 
 [editor.image_editor.it_wasnt_saved_in_time]
 text = "It wasn't saved in time. Try again."
@@ -1638,7 +1638,7 @@ context = "Text shown to users in image editing and handoff to the clipboard or 
 
 [editor.image_editor.maxedge_must_be_an_integer]
 text = "maxEdge must be an integer from 64 to 1600"
-context = "Input validation or command response in image editing and handoff to the clipboard or uploader."
+context = "Validation error returned to an agent for an invalid image editor command. Keep command and field names as written."
 
 [editor.image_editor.open_in_editor_is_not]
 text = "Open in editor is not offered for this capture"
@@ -1650,7 +1650,7 @@ context = "Short label in image editing and handoff to the clipboard or uploader
 
 [editor.image_editor.preview_accepts_only_maxedge]
 text = "preview accepts only maxEdge"
-context = "Short label in image editing and handoff to the clipboard or uploader."
+context = "Validation error returned to an agent for an invalid image editor command. Keep command and field names as written."
 
 [editor.image_editor.put_gds_temporary_copy_of]
 text = "put.gd's temporary copy of the capture changed."
@@ -1658,11 +1658,11 @@ context = "Text shown to users in image editing and handoff to the clipboard or 
 
 [editor.image_editor.raise_takes_only_an_optional]
 text = "raise takes only an optional activationToken"
-context = "Text shown to users in image editing and handoff to the clipboard or uploader."
+context = "Validation error returned to an agent for an invalid image editor command. Keep command and field names as written."
 
 [editor.image_editor.recognize_has_no_parameters]
 text = "recognize has no parameters"
-context = "Short label in image editing and handoff to the clipboard or uploader."
+context = "Validation error returned to an agent for an invalid image editor command. Keep command and field names as written."
 
 [editor.image_editor.redact_upload_is_not_offered]
 text = "Redact and upload is not offered for this capture: nothing was found to cover"
@@ -1670,7 +1670,7 @@ context = "Text shown to users in image editing and handoff to the clipboard or 
 
 [editor.image_editor.redacttext_must_be_the_only]
 text = "redactText must be the only command in its batch"
-context = "Input validation or command response in image editing and handoff to the clipboard or uploader."
+context = "Validation error returned to an agent for an invalid image editor command. Keep command and field names as written."
 
 [editor.image_editor.report_saved_diagnostics]
 text = "Report saved for diagnostics."
@@ -1678,7 +1678,7 @@ context = "Text shown to users in image editing and handoff to the clipboard or 
 
 [editor.image_editor.reportfalsealarm_has_no_parameters]
 text = "reportFalseAlarm has no parameters"
-context = "Short label in image editing and handoff to the clipboard or uploader."
+context = "Validation error returned to an agent for an invalid image editor command. Keep command and field names as written."
 
 [editor.image_editor.request_a_smaller_maxedge]
 text = "Request a smaller maxEdge"
@@ -1690,7 +1690,7 @@ context = "Text shown to users in image editing and handoff to the clipboard or 
 
 [editor.image_editor.savecopy_needs_an_absolute_png]
 text = "saveCopy needs an absolute .png path and optional overwrite boolean"
-context = "Input validation or command response in image editing and handoff to the clipboard or uploader."
+context = "Validation error returned to an agent for an invalid image editor command. Keep command and field names as written."
 
 [editor.image_editor.saving_a_report_diagnostics]
 text = "Saving a report for diagnostics…"
@@ -1702,7 +1702,7 @@ context = "Text shown to users in image editing and handoff to the clipboard or 
 
 [editor.image_editor.submit_has_no_parameters]
 text = "submit has no parameters"
-context = "Short label in image editing and handoff to the clipboard or uploader."
+context = "Validation error returned to an agent for an invalid image editor command. Keep command and field names as written."
 
 [editor.image_editor.that_recognition_result_is_no]
 text = "That recognition result is no longer current. Inspect the editor again"
@@ -1799,7 +1799,7 @@ context = "Text shown to users in image editing and handoff to the clipboard or 
 
 [editor.image_editor.unknown_editor_command]
 text = "Unknown editor command"
-context = "Text shown to users in image editing and handoff to the clipboard or uploader."
+context = "Validation error returned to an agent for an invalid image editor command. Keep command and field names as written."
 
 [editor.quick_redact.aws_access_key_ids]
 text = "AWS access key IDs"
@@ -2149,7 +2149,7 @@ context = "Accessible name of a geometry field. name is the field, such as X pos
 [editor.failure.copy_failed]
 text = "Couldn't copy the image: %{reason}"
 params = {reason = "string"}
-context = "Image editing error shown in the editor or returned to an agent."
+context = "Image editor message when copying to the clipboard fails. reason is a lowercase clause."
 
 [editor.editor_window.saved_name]
 text = "Saved %{name}"

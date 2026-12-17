@@ -649,7 +649,7 @@ context = "Model download failure with no status or error text: file is the mode
 [cli.options.unknown_option]
 text = "Unknown option %{option}"
 params = {option = "code"}
-context = "Error shown by putgd-cli for invalid command options."
+context = "Error shown by putgd-cli. option is the unsupported option exactly as typed."
 
 [cli.main.page_usage]
 text = "Usage: putgd-cli page share ID[:CAPTION]... [--title T] [--profile ID] [--encrypt [--passphrase-file FILE]], or putgd-cli page inspect ID"

@@ -1161,7 +1161,7 @@ context = "User feedback and command results for copying and uploading files."
 
 [resident.operation_service.allow_s3_abortmultipartupload_put_gds]
 text = "Allow s3:AbortMultipartUpload for put.gd's access key, or add a lifecycle rule to the bucket that aborts incomplete multipart uploads after a few days."
-context = "User feedback and command results for copying results to the clipboard."
+context = "Recovery advice for users and agents when cancelling an upload leaves an unfinished transfer at the destination. Keep permission names intact."
 
 [resident.operation_service.already_sent_network_requests_cannot]
 text = "Requests already sent can't be undone"
@@ -1213,7 +1213,7 @@ context = "User feedback and command results for capture requests."
 
 [resident.operation_service.check_that_put_gds_account]
 text = "Check that put.gd's account may cancel uploads at the destination."
-context = "User feedback and command results for copying results to the clipboard."
+context = "Recovery advice for users and agents when cancelling an upload leaves an unfinished transfer at the destination. Keep permission names intact."
 
 [resident.operation_service.checking_the_local_file_took]
 text = "Checking the local file took too long."
@@ -1221,7 +1221,7 @@ context = "User feedback and command results for capture and upload requests."
 
 [resident.operation_service.choice_is_redact_upload_edit]
 text = "choice is redact_upload, edit, upload or cancel"
-context = "User feedback and command results for applying a capture style."
+context = "Agent error when answering a sensitive text warning during capture. Keep the choice codes intact."
 
 [resident.operation_service.copies_text]
 text = "Copies text"
@@ -1233,7 +1233,7 @@ context = "User feedback and command results for copying results to the clipboar
 
 [resident.operation_service.copy_image_operation_has_already]
 text = "This Copy image operation has already ended"
-context = "User feedback and command results for cancelling an upload."
+context = "Refusal when an agent tries to cancel a Copy image action that already ended."
 
 [resident.operation_service.copy_text_from_a_region]
 text = "Copy text from a region is not available on this desktop yet"
@@ -1326,15 +1326,15 @@ context = "User feedback and command results for checking files before upload."
 
 [resident.operation_service.couldnt_save_the_report_capture]
 text = "Couldn't save the report: this capture has no sensitive text warning open."
-context = "User feedback and command results for applying a capture style."
+context = "Failure reported to users or agents trying to save a false-alarm report for a sensitive text warning."
 
 [resident.operation_service.couldnt_save_the_report_reports]
 text = "Couldn't save the report: reports aren't available here."
-context = "User feedback and command results for applying a capture style."
+context = "Failure reported to users or agents trying to save a false-alarm report for a sensitive text warning."
 
 [resident.operation_service.couldnt_save_uploads_result_to]
 text = "Couldn't save this upload's result to History. Restart put.gd to finish saving it, then try again."
-context = "User feedback and command results for cancelling an upload."
+context = "History write error after an upload, with recovery steps for the user."
 
 [resident.operation_service.couldnt_verify_the_existing_file]
 text = "Couldn't verify the existing file before overwriting it, so the upload didn't start."
@@ -1399,11 +1399,11 @@ context = "User feedback and command results for capture and upload requests."
 
 [resident.operation_service.private_file_manager_upload]
 text = "Encrypted files open only from their link, and Sharing is set to Private upload. Change Sharing in Settings → Save & share, or select Upload with put.gd instead."
-context = "User feedback and command results for recording and review commands."
+context = "Encrypted upload refusal for a file manager action using a private destination."
 
 [resident.operation_service.private_encrypted_destination]
 text = "Encrypted files open only from their link, and Sharing is set to Private upload. Change Sharing in Settings → Save & share, or turn off Encrypted links for this destination."
-context = "User feedback and command results for recording and review commands."
+context = "Encrypted upload refusal when the destination cannot supply a share link in private mode."
 
 [resident.operation_service.encrypted_links_arent_available_upload]
 text = "Encrypted links aren't available for this upload."
@@ -1441,15 +1441,15 @@ context = "User feedback and command results for copying and uploading files."
 
 [resident.operation_service.give_put_gds_b2_application]
 text = "Give put.gd's B2 application key writeFiles, or cancel the unfinished large file in the Backblaze web console."
-context = "User feedback and command results for copying results to the clipboard."
+context = "Recovery advice for users and agents when cancelling an upload leaves an unfinished transfer at the destination. Keep permission names intact."
 
 [resident.operation_service.give_put_gds_google_cloud]
 text = "Give put.gd's Google Cloud Service Account storage.objects.delete on the bucket, or add a lifecycle rule to abort incomplete multipart uploads."
-context = "User feedback and command results for copying results to the clipboard."
+context = "Recovery advice for users and agents when cancelling an upload leaves an unfinished transfer at the destination. Keep permission names intact."
 
 [resident.operation_service.give_put_gds_r2_api]
 text = "Give put.gd's R2 API token Object Read & Write on the bucket, or add a lifecycle rule to the bucket that aborts incomplete multipart uploads after a few days."
-context = "User feedback and command results for copying results to the clipboard."
+context = "Recovery advice for users and agents when cancelling an upload leaves an unfinished transfer at the destination. Keep permission names intact."
 
 [resident.operation_service.history_is_changing_upload_again]
 text = "History is changing this upload. Try again in a moment."
@@ -1457,7 +1457,7 @@ context = "User feedback and command results for capture and upload requests."
 
 [resident.operation_service.history_record_not_found]
 text = "History record not found"
-context = "User feedback and command results for upload completion."
+context = "Preview availability or generation error for a selected item in History, also returned to agents."
 
 [resident.operation_service.image_file_is_too_large]
 text = "This image file is too large to edit"
@@ -1490,7 +1490,7 @@ context = "User feedback and command results for checking files before upload. c
 
 [resident.operation_service.memory_queued_images_is_full]
 text = "Memory for queued images is full. Wait for current images to finish, or raise Memory for queued images in Settings → Advanced → Resource limits."
-context = "User feedback and command results for applying a capture style."
+context = "Memory limit error when the running app has too many images waiting to be processed."
 
 [resident.operation_service.multiple_files_in_batch_map]
 text = "Multiple files in this batch map to the same name at the destination. Rename them and try again."
@@ -1522,7 +1522,7 @@ context = "User feedback and command results for capture and upload requests."
 
 [resident.operation_service.no_open_editor_has_operation]
 text = "No open editor has this operation ID"
-context = "User feedback and command results for recording and review commands."
+context = "Agent error when the requested capture has no open image editor."
 
 [resident.operation_service.no_output_enabled_save_a]
 text = "No output enabled · Save a copy is available"
@@ -1534,7 +1534,7 @@ context = "Shared response from the running app to users and agents during captu
 
 [resident.operation_service.nothing_is_copied_unless_the]
 text = "Nothing is copied unless the image already reached the clipboard"
-context = "User feedback and command results for cancelling an upload."
+context = "Reply to a cancellation request after Copy image has handed off the image to the clipboard."
 
 [resident.operation_service.only_an_active_operations_files]
 text = "Only an active operation's files can be cancelled one at a time"
@@ -1550,15 +1550,15 @@ context = "User feedback and command results for capture requests."
 
 [resident.operation_service.operation_has_no_sensitive_text]
 text = "This operation has no sensitive text warning waiting, and no editor that check opened"
-context = "User feedback and command results for applying a capture style."
+context = "Failure reported to users or agents trying to save a false-alarm report for a sensitive text warning."
 
 [resident.operation_service.operation_is_not_waiting_a]
 text = "This operation is not waiting for a sensitive text decision"
-context = "User feedback and command results for applying a capture style."
+context = "Agent error when answering a sensitive text warning during capture. Keep the choice codes intact."
 
 [resident.operation_service.other_previews_are_still_loading]
 text = "Other previews are still loading. Select the item again in a moment."
-context = "User feedback and command results for upload completion."
+context = "Preview availability or generation error for a selected item in History, also returned to agents."
 
 [resident.operation_service.own_doesnt_support_uploads]
 text = "%{own} doesn't support private uploads."
@@ -1576,7 +1576,7 @@ context = "User feedback and command results for capture and upload requests."
 
 [resident.operation_service.previews_are_made_images_videos]
 text = "Previews are made for images and videos only"
-context = "User feedback and command results for upload completion."
+context = "Preview availability or generation error for a selected item in History, also returned to agents."
 
 [resident.operation_service.previous_attempt_is_still_finishing]
 text = "Previous attempt is still finishing. Wait a moment and try again."
@@ -1592,7 +1592,7 @@ context = "User feedback and command results for copying results to the clipboar
 
 [resident.operation_service.reports_cant_be_saved_here]
 text = "Reports can't be saved here"
-context = "User feedback and command results for applying a capture style."
+context = "Failure reported to users or agents trying to save a false-alarm report for a sensitive text warning."
 
 [resident.operation_service.retry_didnt_start_left_message]
 text = "Retry didn't start. %{name}: %{message}"
@@ -1629,11 +1629,11 @@ context = "User feedback and command results for copying and uploading files."
 
 [resident.operation_service.sign_in_to_dropbox_again]
 text = "Sign in to Dropbox again if needed. Unfinished Dropbox upload sessions expire automatically after 48 hours."
-context = "User feedback and command results for copying results to the clipboard."
+context = "Recovery advice for users and agents when cancelling an upload leaves an unfinished transfer at the destination. Keep permission names intact."
 
 [resident.operation_service.sign_in_to_google_drive]
 text = "Sign in to Google Drive again if needed. Unfinished resumable upload sessions expire automatically after a week."
-context = "User feedback and command results for copying results to the clipboard."
+context = "Recovery advice for users and agents when cancelling an upload leaves an unfinished transfer at the destination. Keep permission names intact."
 
 [resident.operation_service.synthetic_failure_keeping_the_redacted]
 text = "Synthetic failure while keeping the redacted copy."
@@ -1661,7 +1661,7 @@ context = "User feedback and command results for recognizing and copying text."
 
 [resident.operation_service.text_recognition_stops_nothing_is]
 text = "Stops text recognition before copying"
-context = "User feedback and command results for cancelling an upload."
+context = "Effect of cancelling text recognition during Copy text."
 
 [resident.operation_service.that_operation_has_finished_there]
 text = "That operation has finished, or there is none with this ID."
@@ -1677,11 +1677,11 @@ context = "User feedback and command results for copying and uploading files."
 
 [resident.operation_service.the_cached_preview_is_invalid]
 text = "The cached preview is invalid and couldn't be safely removed"
-context = "User feedback and command results for upload completion."
+context = "Preview availability or generation error for a selected item in History, also returned to agents."
 
 [resident.operation_service.the_capture_is_still_being]
 text = "The capture is still being checked for sensitive text"
-context = "User feedback and command results for applying a capture style."
+context = "Returned to agents who answer a warning or report a false alarm before the sensitive text check finishes."
 
 [resident.operation_service.the_clipboard_changed_before_the]
 text = "The clipboard changed before the text was copied"
@@ -1721,7 +1721,7 @@ context = "User feedback and command results for copying and uploading files."
 
 [resident.operation_service.the_image_preview_could_not]
 text = "Couldn't create the image preview"
-context = "User feedback and command results for upload completion."
+context = "Preview availability or generation error for a selected item in History, also returned to agents."
 
 [resident.operation_service.the_local_copy_of_image]
 text = "The local copy of this image changed since it was saved."
@@ -1737,7 +1737,7 @@ context = "User feedback and command results for retrying an upload or local sav
 
 [resident.operation_service.the_preview_will_be_ready]
 text = "The preview will be ready once the upload finishes."
-context = "User feedback and command results for upload completion."
+context = "Preview availability or generation error for a selected item in History, also returned to agents."
 
 [resident.operation_service.the_record_action_takes_mode]
 text = "The record action takes mode open or toggle"
@@ -1745,7 +1745,7 @@ context = "User feedback and command results for capture and upload requests."
 
 [resident.operation_service.the_recording_its_working_clip]
 text = "The recording and its working clip are discarded"
-context = "User feedback and command results for cancelling an upload."
+context = "Effect of cancelling a recording before upload."
 
 [resident.operation_service.the_redacted_items_made_album]
 text = "The redacted items made this album %{content}, over the %{limit} limit, so nothing was shared."
@@ -1754,7 +1754,7 @@ context = "User feedback and command results for copying and uploading files."
 
 [resident.operation_service.the_report_is_still_being]
 text = "The report is still being saved."
-context = "User feedback and command results for applying a capture style."
+context = "Failure reported to users or agents trying to save a false-alarm report for a sensitive text warning."
 
 [resident.operation_service.the_saved_file_changed_before]
 text = "The saved file changed before it could be copied."
@@ -1762,15 +1762,15 @@ context = "User feedback and command results for copying results to the clipboar
 
 [resident.operation_service.the_scrolling_capture_couldnt_be]
 text = "The scrolling capture couldn't be read for upload. Try again."
-context = "User feedback and command results for image editing requests."
+context = "Read error when preparing a finished scrolling capture for upload."
 
 [resident.operation_service.the_selection_ends_nothing_is]
 text = "Ends selection without copying"
-context = "User feedback and command results for cancelling an upload."
+context = "Reply to a cancellation request before Copy image has delivered the image."
 
 [resident.operation_service.the_stored_file_is_no]
 text = "The stored file is no longer available"
-context = "User feedback and command results for upload completion."
+context = "Preview availability or generation error for a selected item in History, also returned to agents."
 
 [resident.operation_service.the_text_action_takes_delayseconds]
 text = "The text action takes delaySeconds 0, 3, 5 or 10"
@@ -1778,7 +1778,7 @@ context = "User feedback and command results for capture and upload requests."
 
 [resident.operation_service.thumbnails_are_turned_off_raise]
 text = "Preview storage is off. Raise the rolling cache limit in Settings → Advanced → History preview storage."
-context = "User feedback and command results for upload completion."
+context = "Preview availability or generation error for a selected item in History, also returned to agents."
 
 [resident.operation_service.unknown_sharing_action]
 text = "Unknown sharing action"
@@ -3008,7 +3008,7 @@ params = {name = "path"}
 context = "A file that changed after its sensitive text check: name is its file name."
 
 [resident.operation_service.insecure_encrypted_link]
-text = "Anyone on the network could replace the page over plain HTTP. put.gd withheld the link and forgot its key. Select Delete to remove the unreadable upload. Check the link address and select Test upload and link in %{page}."
+text = "The destination returned a plain HTTP link. Anyone on the network could replace the page. put.gd withheld the link and forgot its key. Select Delete from destination… in History. Check the address and select Test upload and link in %{page}."
 params = {page = "string"}
 context = "An encrypted link not given out: page is where the destination is (resident.operation_service.destinations_label)."
 

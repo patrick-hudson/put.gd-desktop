@@ -2615,7 +2615,7 @@ text = "the frame source gave no fresh frame after the last steps up, so the top
 context = "User feedback and command results for stitching a scrolling capture."
 
 [record.scroll_session.the_page_never_came_to]
-text = "the page kept moving. put.gd couldn't tell where it started"
+text = "the page kept moving, so put.gd couldn't confirm the top"
 context = "User feedback and command results for stitching a scrolling capture."
 
 [record.scroll_session.the_page_was_still_scrolling]
@@ -2641,11 +2641,11 @@ context = "User feedback and command results for Wayland display selection and c
 
 [record.failure.x_connection]
 text = "no X server connection"
-context = "Feedback for users and agents in recording, review and export."
+context = "Lowercase clause explaining why click highlights are unavailable without an X server connection."
 
 [record.failure.xinput_missing]
 text = "the X server has no XInput 2.1"
-context = "Feedback for users and agents in recording, review and export."
+context = "Lowercase clause explaining why click highlights require XInput 2.1."
 
 [record.x11_clicks.the_x_server_refused_raw]
 text = "the X server refused raw button events"
@@ -2967,7 +2967,7 @@ context = "Review panel heading when time is selected."
 
 [record.review.finish_cover]
 text = "Place or cancel the cover first"
-context = "Feedback for users and agents in recording, review and export."
+context = "Tooltip for the disabled Cut button while placing a cover in recording review. Also returned to an agent trying to change a cut edge."
 
 [record.review_panel.cut_selected_time_c]
 text = "Cut selected time (C)"

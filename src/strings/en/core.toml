@@ -766,7 +766,7 @@ text = "The destination answered with a plain http link, so put.gd kept the save
 context = "User feedback and command results for the History database."
 
 [core.history_store.the_destinations_saved_link_uses]
-text = "Anyone on the network could replace the page over HTTP. put.gd forgot the key for this insecure link. The upload can't be opened. Select Delete to remove it."
+text = "The saved link uses plain HTTP. Anyone on the network could replace the page. put.gd forgot the encryption key, so the upload can't be opened. Select Delete from destination… to remove it."
 context = "User feedback and command results for the History database."
 
 [core.history_store.the_refreshed_link_didnt_match]

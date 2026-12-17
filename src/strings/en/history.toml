@@ -553,43 +553,43 @@ context = "Status of a stored file whose remote or share state outranks its uplo
 
 [history.remote.deletion_failed]
 text = "Deletion failed"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination. Also a choice in the remote status filter."
 
 [history.remote.unknown]
 text = "Remote status unknown"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination."
 
 [history.remote.changed]
 text = "Remote file changed"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination. Also a choice in the remote status filter."
 
 [history.remote.deleting]
 text = "Deleting from destination"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination."
 
 [history.remote.pending]
 text = "Waiting for deletion"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination. Also a choice in the remote status filter."
 
 [history.remote.deleted]
 text = "Deleted from destination"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination."
 
 [history.remote.sharing_failed]
 text = "Sharing failed"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "Share link status on History rows and in the inspector."
 
 [history.remote.link_unfinished]
 text = "Share link not finished"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "Share link status on History rows and in the inspector."
 
 [history.remote.link_unknown]
 text = "Share link status unknown"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "Share link status on History rows and in the inspector."
 
 [history.remote.link_changed]
 text = "Share link changed"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "Share link status on History rows and in the inspector."
 
 [history.remote.link_pending]
 text = "Creating share link"
@@ -597,23 +597,23 @@ context = "Status of a stored file whose remote or share state outranks its uplo
 
 [history.remote.link_revoked]
 text = "Link revoked"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "Share link status on History rows and in the inspector."
 
 [history.remote.hidden_version]
 text = "Hidden (old version still stored)"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination."
 
 [history.remote.version_retained]
 text = "Old version still stored"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination."
 
 [history.remote.no_safe_delete]
 text = "Safe delete unavailable"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination. Also a choice in the remote status filter."
 
 [history.remote.superseded]
 text = "Replaced by newer upload"
-context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+context = "History row status and inspector value for a stored file at the destination. Also a choice in the remote status filter."
 
 [history.model.album_not_addable]
 text = "Albums can't go in an album."

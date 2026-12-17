@@ -117,7 +117,7 @@ void UploaderRows::addRow(const QString& name, const QString& value, bool secret
     row.value->setMaxLength(http::maximumValueChars);
     for (auto* field : {row.name, row.value}) field->setMinimumHeight(Ui::scaled(Ui::Metric::control));
     Ui::setMono(row.name);
-    row.secret = new QCheckBox(putgd::strings::settings::custom_uploader_panel::secret_column(), row.box);
+    row.secret = new QCheckBox(putgd::strings::settings::custom_uploader_panel::secret_checkbox(), row.box);
     row.secret->setChecked(secret || alwaysSecret_);
     row.secret->setVisible(!alwaysSecret_);
     row.secret->setToolTip(putgd::strings::settings::custom_uploader_panel::keep_value_in_the_credential());
@@ -182,7 +182,7 @@ void UploaderRows::renumber() {
         row.secret->setObjectName("uploader" + noun + "Secret" + index);
         row.name->setAccessibleName(rowText(list_, RowText::NameLabel));
         row.value->setAccessibleName(name.isEmpty() ? rowText(list_, RowText::ValueLabel) : rowText(list_, RowText::ValueOf, name));
-        row.secret->setAccessibleName(name.isEmpty() ? putgd::strings::settings::custom_uploader_panel::secret_column() : rowText(list_, RowText::KeepSecret, name));
+        row.secret->setAccessibleName(name.isEmpty() ? putgd::strings::settings::custom_uploader_panel::secret_checkbox() : rowText(list_, RowText::KeepSecret, name));
         if (auto* remove = row.box->findChild<QToolButton*>()) {
             remove->setObjectName("uploader" + noun + "Remove" + index);
             remove->setAccessibleName(name.isEmpty() ? rowText(list_, RowText::Remove) : rowText(list_, RowText::RemoveNamed, name));
@@ -324,7 +324,7 @@ void CustomUploaderPanel::build(const RowBuilder& row) {
     data_->setTabChangesFocus(true);
     data_->setFixedHeight(Ui::scaled(96));
     Ui::setMono(data_);
-    dataSecret_ = new QCheckBox(putgd::strings::settings::custom_uploader_panel::secret_column(), dataBox);
+    dataSecret_ = new QCheckBox(putgd::strings::settings::custom_uploader_panel::secret_checkbox(), dataBox);
     dataSecret_->setObjectName("uploaderDataSecret");
     dataSecret_->setAccessibleName(putgd::strings::settings::custom_uploader_panel::keep_the_body_text_secret());
     dataColumn->addWidget(data_);

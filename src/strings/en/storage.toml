@@ -188,7 +188,7 @@ context = "User feedback and command results for Backblaze B2 settings and reque
 [storage.brand.backblaze_b2]
 text = "Backblaze B2"
 translate = false
-context = "A storage service's name, inside messages about its helper. A brand, never translated."
+context = "Storage service name in transfer errors and helper messages. Keep the brand name intact."
 
 [storage.exchange.start_installation]
 text = "Couldn't start the %{helper} helper. Reinstall put.gd."
@@ -233,7 +233,7 @@ context = "Error.message when a storage helper did not start, answer or confirm 
 [storage.brand.dropbox]
 text = "Dropbox"
 translate = false
-context = "A storage service's name, inside messages about its helper. A brand, never translated."
+context = "Storage service name in transfer errors and helper messages. Keep the brand name intact."
 
 [storage.exchange.stalled_upload_in_service]
 text = "The %{service} helper stopped responding, so the file may already be in %{service}."
@@ -248,7 +248,7 @@ context = "Error.message when a storage helper did not start, answer or confirm 
 [storage.brand.google_drive]
 text = "Google Drive"
 translate = false
-context = "A storage service's name, inside messages about its helper. A brand, never translated."
+context = "Storage service name in transfer errors and helper messages. Keep the brand name intact."
 
 [storage.exchange.stalled_upload_image]
 text = "The %{service} helper stopped responding, so the image may already be on %{service}. Check your links, or select Retry upload (this may upload a second copy)."
@@ -1013,7 +1013,7 @@ context = "Deletion feedback for users and agents from Google Drive destination 
 
 [storage.gdrive_provider.previous_account_revoke_failed]
 text = "put.gd couldn't revoke the previous Google account's access. You can remove it in that Google Account under Security → Third-party apps & services."
-context = "Deletion feedback for users and agents from Google Drive destination actions."
+context = "Google Drive sign-in warning when access for the previous account could not be revoked."
 
 [storage.gdrive_provider.the_destination_changed_you_were]
 text = "The destination changed while you were signing in. Select Sign in with Google… to try again."
@@ -1336,9 +1336,9 @@ context = "Deletion feedback for users and agents from Uguu destination actions.
 text = "Uguu servers refuse .html files by default and can't replace or delete a file, so an encrypted page can't be published there."
 context = "Deletion feedback for users and agents from Uguu destination actions."
 
-[storage.uguu_provider.encrypted_page_unsupported]
+[storage.uguu_provider.albums_unsupported]
 text = "Uguu servers refuse .html files by default and can't replace or delete a file, so an album can't be published there."
-context = "Deletion feedback for users and agents from Uguu destination actions."
+context = "Reason a Uguu destination cannot publish an album. Uguu refuses HTML files."
 
 [storage.http_template.text_only]
 text = "This uploader sends text (%{token}), so it can't upload a non-text file."
@@ -2205,7 +2205,7 @@ context = "Upload feedback for users and agents from Uguu server replies and fil
 [storage.uguu_worker_main.upload_interrupted]
 text = "The connection ended before the upload finished sending (%{reason}), so nothing was stored."
 params = {reason = "string"}
-context = "Upload feedback for users and agents from Uguu server replies and file transfers. reason is the explanation of the failure. server is the server address."
+context = "Uguu upload failure. reason explains what interrupted the transfer."
 
 [storage.uguu_worker_main.upload_unreachable]
 text = "Couldn't reach your Uguu server at %{server} (%{reason}), so the upload didn't start. Check the server address and your network."
@@ -2376,7 +2376,7 @@ context = "Upload feedback for users and agents from Catbox and Litterbox server
 [storage.catbox_worker_main.upload_interrupted]
 text = "The connection ended before the upload finished sending (%{reason}), so nothing was stored."
 params = {reason = "string"}
-context = "Upload feedback for users and agents from Catbox and Litterbox server replies and file transfers. reason is the explanation of the failure. service is the service name."
+context = "Catbox or Litterbox upload failure. reason explains what interrupted the transfer."
 
 [storage.catbox_worker_main.upload_unreachable]
 text = "Couldn't reach %{service} (%{reason}), so the upload didn't start. Check your network."
@@ -2525,7 +2525,7 @@ context = "Deletion feedback for users and agents from Backblaze B2 server repli
 
 [storage.b2_worker_main.name_race]
 text = "Another file with this name appeared in Backblaze B2 during the upload. put.gd removed its copy and will try another name."
-context = "Deletion feedback for users and agents from Backblaze B2 server replies and file transfers."
+context = "Backblaze B2 name conflict during upload. A competing file appeared and put.gd will try another name."
 
 [storage.b2_worker_main.backblaze_b2_accepted_the_upload]
 text = "Backblaze B2 accepted the upload without returning a file ID, so the file may already be stored."
@@ -2972,11 +2972,11 @@ text = "Imgur's sign-in window closed before you signed in, so the image wasn't 
 context = "Authentication feedback for users and agents from Imgur server replies and file transfers."
 
 [storage.imgur_worker_main.imgurs_upload_page_didnt_offer]
-text = "Imgur's upload page didn't offer its file input. Imgur may have changed it. Put.gd needs an update before it can upload there."
+text = "Imgur's upload page didn't offer its file input. Imgur may have changed it. put.gd needs an update before it can upload there."
 context = "Upload feedback for users and agents from Imgur server replies and file transfers."
 
 [storage.imgur_worker_main.imgurs_upload_page_didnt_start]
-text = "Imgur's upload page didn't start the upload the way put.gd expects. Imgur may have changed it. Put.gd needs an update before it can upload there."
+text = "Imgur's upload page didn't start the upload the way put.gd expects. Imgur may have changed it. put.gd needs an update before it can upload there."
 context = "Upload feedback for users and agents from Imgur server replies and file transfers."
 
 [storage.imgur_worker_main.imgurs_upload_page_wasnt_where]
@@ -3202,17 +3202,17 @@ params = {status = "int", why = "string"}
 context = "Upload feedback for users and agents from Custom uploader server replies and file transfers. status is the HTTP status code. why is the reason for the refusal."
 
 [storage.http_worker_main.link_secret_row]
-text = "Upload accepted (HTTP %{status}). Link not saved or copied because it contains a secret (%{label}). Retry upload resends the file. Exclude credentials from links. For a public value, turn off Secret on its row and enter it again."
+text = "Upload accepted (HTTP %{status}). A secret (%{label}) blocked saving and copying the link. Retry upload resends the file. Have the server omit credentials from links. For a public value, turn off Secret on its row and re-enter it."
 params = {status = "int", label = "string"}
 context = "Custom uploader error in History after a successful HTTP response. status is the HTTP code. label names the protected row, never its contents."
 
 [storage.http_worker_main.link_secret_body]
-text = "Upload accepted (HTTP %{status}). Link not saved or copied because it contains a secret (%{label}). Retry upload resends the file. Exclude credentials from links. For a public value, omit it from Body text or turn off Secret for credential-free bodies."
+text = "Upload accepted (HTTP %{status}). A secret (%{label}) blocked saving and copying the link. Retry upload resends the file. Have the server omit credentials from links. Re-enter Body text without the public value. Select Save to keychain or Use for this session. If the body contains no credentials, turn off Secret and re-enter it."
 params = {status = "int", label = "string"}
 context = "Custom uploader error in History after a successful HTTP response. status is the HTTP code. label names the protected body field, never its contents."
 
 [storage.http_worker_main.link_secret_other]
-text = "Upload accepted (HTTP %{status}). Link not saved or copied because it contains a secret (%{label}). Retry upload resends the file. Exclude credentials from links. For a public value, move it from Other secret values into the address."
+text = "Upload accepted (HTTP %{status}). A secret (%{label}) blocked saving and copying the link. Retry upload resends the file. Have the server omit credentials from links. Move public values from Other secret values into the address."
 params = {status = "int", label = "string"}
 context = "Custom uploader error in History after a successful HTTP response. status is the HTTP code. label names the protected value under Other secret values, never its contents."
 
@@ -3884,7 +3884,7 @@ context = "Shared response to users and agents from destination setup and file t
 
 [storage.common.rate_limited]
 text = "Too many requests"
-context = "Shared response to users and agents from destination setup and file transfers."
+context = "Browser page heading after too many local sign-in callback requests."
 
 [storage.dropbox_worker_main.a_dropbox_link_already_exists]
 text = "A Dropbox link already exists for this file, but it isn't a public share link matching this upload. Inspect sharing in Dropbox."
@@ -5722,7 +5722,7 @@ context = "User feedback and command results for SFTP server replies and file tr
 
 [storage.sftp_worker_main.missing_upload_metadata]
 text = "The server didn't report the size, timestamp, and owner of the test file, which put.gd needs to verify uploads before deleting them."
-context = "Deletion feedback for users and agents from SFTP server replies and file transfers."
+context = "SFTP connection test error when checking metadata for the uploaded test file."
 
 [storage.sftp_worker_main.the_servers_login_folder_path]
 text = "The server's login folder path isn't valid UTF-8, so put.gd can't resolve a relative path. Enter a full path in Folder on server."
@@ -5777,7 +5777,7 @@ context = "Deletion feedback for users and agents from public link addresses."
 [storage.public_url.endpoint_path]
 text = "Endpoint takes only the service address. Remove \"%{typed}\" from the end of Endpoint, put the bucket name in Bucket, and put any subfolder in Folder in bucket."
 params = {typed = "string"}
-context = "Deletion feedback for users and agents from public link addresses."
+context = "Endpoint validation error in destination setup. typed is the unwanted path after the service address."
 
 [storage.public_url.enter_the_buckets_region_such]
 text = "Enter the bucket's region, such as us-east-1. For Cloudflare R2, enter auto."
@@ -6002,7 +6002,7 @@ context = "Upload feedback for users and agents from S3 file transfers."
 
 [storage.s3_driver.upload_unconfirmed]
 text = "S3 didn't confirm the upload, and an attempt that sent the whole file may still be stored. Nothing was at that key when put.gd checked."
-context = "Upload feedback for users and agents from S3 file transfers. reason is the explanation of the failure."
+context = "S3 upload status shown when the destination did not confirm storage."
 
 [storage.s3_driver.version_unchecked]
 text = "Couldn't check whether that version is still stored: %{reason}"

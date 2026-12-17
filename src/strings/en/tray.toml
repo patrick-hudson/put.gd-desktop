@@ -140,7 +140,7 @@ context = "The output submenu's title before the output summary is known."
 
 [tray.native_tray.invalid_request]
 text = "Invalid or unsupported tray request"
-context = "Text shown to users in the tray menu and desktop notifications."
+context = "D-Bus error reply to a client that sent an invalid tray request."
 
 [tray.native_tray.last_action_failed]
 text = "Last action failed"
@@ -156,59 +156,59 @@ context = "Text shown to users in the tray menu and desktop notifications."
 
 [tray.reason.access_denied]
 text = "access denied by the destination"
-context = "Text shown to users in the tray menu and desktop notifications."
+context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
 
 [tray.reason.acl_incompatible]
 text = "the bucket doesn't accept the destination's access setting"
-context = "Text shown to users in the tray menu and desktop notifications."
+context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
 
 [tray.reason.bucket_missing]
 text = "the bucket doesn't exist"
-context = "Text shown to users in the tray menu and desktop notifications."
+context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
 
 [tray.reason.connection_test_failed]
 text = "the destination's connection test failed"
-context = "Text shown to users in the tray menu and desktop notifications."
+context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
 
 [tray.reason.credentials_rejected]
 text = "the destination rejected the saved credentials"
-context = "Text shown to users in the tray menu and desktop notifications."
+context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
 
 [tray.reason.destination_failing]
 text = "the last upload to the destination failed with a credential or configuration error"
-context = "Text shown to users in the tray menu and desktop notifications."
+context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
 
 [tray.reason.folder_unavailable]
 text = "the destination folder isn't available"
-context = "Text shown to users in the tray menu and desktop notifications."
+context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
 
 [tray.reason.keyring_unreadable]
 text = "couldn't read the saved credentials from the keyring"
-context = "Text shown to users in the tray menu and desktop notifications."
+context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
 
 [tray.reason.mfa_required]
 text = "the destination requires multi-factor authentication"
-context = "Text shown to users in the tray menu and desktop notifications."
+context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
 
 [tray.reason.no_destination]
 text = "no upload destination is set up"
-context = "Text shown to users in the tray menu and desktop notifications."
+context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
 
 [tray.reason.region_mismatch]
 text = "the bucket is in a different region than configured"
-context = "Text shown to users in the tray menu and desktop notifications."
+context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
 
 [tray.reason.setup_again]
 text = "the destination needs to be set up again in Destinations"
-context = "Text shown to users in the tray menu and desktop notifications."
+context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
 
 [tray.reason.too_large]
 text = "the file is larger than the destination accepts"
-context = "Text shown to users in the tray menu and desktop notifications."
+context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
 
 [tray.reason.unreachable]
 text = "couldn't reach the destination"
-context = "Text shown to users in the tray menu and desktop notifications."
+context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
 
 [tray.tray_controller.action_failed]
 text = "Action failed"

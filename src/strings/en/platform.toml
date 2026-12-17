@@ -655,7 +655,7 @@ context = "User feedback and command results for installing and enabling the GNO
 
 [platform.failure.gsettings_missing]
 text = "gsettings is not installed"
-context = "Shared hotkey feedback for users and agents across supported desktops."
+context = "Lowercase clause in GNOME extension setup errors and Budgie hotkey checks. Keep the command name gsettings intact."
 
 [platform.gnome_extension_setup.gsettings_timed_out]
 text = "gsettings timed out"
