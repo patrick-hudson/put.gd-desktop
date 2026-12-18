@@ -4829,11 +4829,31 @@ void testRepeatPageAliases() {
     // The other way round: rows without numbers (all alike a period apart)
     // and a caret that blinks off as the page moves one notch. The true place
     // now disagrees in the caret's cell, and look-alikes whose overlap misses
-    // the caret agree in every cell. Placed on the hint or refused, never on a
-    // look-alike.
+    // the caret agree in every cell. Placed on the hint, not on a look-alike.
     const std::vector<RepeatStep> steps = {{1000, {}, 0}, {1132, {true, 132, 4}, 100}};
     const auto r = trackRepeat(steps, false, 1, 30);
-    check("repeat page: caret blink not placed on a look-alike", isAt(r[1], 132));
+    check("repeat page: caret blink not placed on a look-alike", r[1].status == TrackStatus::Placed && r[1].offset == 132);
+  }
+  {
+    // The page rests while a box in it (an inner scroll area over four rows
+    // of tiles, on whole bands) scrolls half a period. A move of 40 agrees in
+    // every cell and band the box changed; standing still agrees everywhere
+    // else. Still, not refused as a look-alike.
+    MemoryCanvas canvas(1880);
+    TrackerOptions options;
+    ScrollTracker tracker(canvas, options);
+    tracker.setExcluded(kRepeatBar);
+    Buf a = repeatFrame(1000, false);
+    paintRepeatBar(a, 0);
+    tracker.addFrame(a.view(), {}, 0);
+    Buf b = repeatFrame(1000, false);
+    const Buf moved = repeatFrame(1040, false);
+    for (int y = 300; y < 400; ++y)
+      std::memcpy(b.px.data() + (size_t(y) * size_t(b.w) + 80) * 4, moved.px.data() + (size_t(y) * size_t(b.w) + 80) * 4,
+                  320 * 4);
+    paintRepeatBar(b, 1);
+    const TrackResult r = tracker.addFrame(b.view(), {}, 100);
+    check("repeat page: an inner box scrolling leaves the page still", r.status == TrackStatus::NoMovement);
   }
   {
     // Three notches sent down, the hint at +357, and the page 336 pixels on.

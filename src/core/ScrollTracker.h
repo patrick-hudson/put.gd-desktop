@@ -446,7 +446,7 @@ class ScrollTracker {
              bool* byExpectation, SkipReason* why, int* unexplainedPick,
              bool rejectEdgePhantom) const;
   static std::vector<uint8_t> rowVerdicts(const Tally& cells);
-  static bool disagreesInMostRows(const std::vector<uint8_t>& rows, const std::vector<uint8_t>* within = nullptr);
+  static bool disagreesInMostRows(const std::vector<uint8_t>& rows);
   bool observeDynamic(const Signature& cur, const Signature& other, long long curPos, long long otherPos,
                       const std::vector<Candidate>* cands, int pick, bool verifyAgreement);
   void snapshotDynamic(const FrameView& frame, long long pos, const Signature& cur, const Signature& ref, int d);

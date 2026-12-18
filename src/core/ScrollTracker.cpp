@@ -1391,13 +1391,13 @@ std::vector<uint8_t> ScrollTracker::rowVerdicts(const Tally& cells) {
 }
 
 // Whether a verdict disagreed in most rows of tiles where it compared
-// something (within: only rows the other verdict compared too): another part
+// something: another part
 // of a page that repeats differs in every row's number, nearly everywhere,
 // while one place that changed (a caret, a spinner) is in a row or two.
-bool ScrollTracker::disagreesInMostRows(const std::vector<uint8_t>& rows, const std::vector<uint8_t>* within) {
+bool ScrollTracker::disagreesInMostRows(const std::vector<uint8_t>& rows) {
   int compared = 0, disagreed = 0;
   for (size_t tr = 0; tr < rows.size(); ++tr) {
-    if (!rows[tr] || (within && (tr >= within->size() || !(*within)[tr]))) continue;
+    if (!rows[tr]) continue;
     ++compared;
     disagreed += rows[tr] == 2;
   }
@@ -6152,9 +6152,14 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   const bool dropPhantom = share < opts_.stillFallback;
   int pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, &unexplainedPick, dropPhantom);
   // The pair refused a tie that holds a place agreeing in every cell: the
-  // place is known to the pair, beyond what the image holds yet.
-  const bool exactTieRefused = pick < 0 && why == SkipReason::Ambiguous &&
-                               std::any_of(cands.begin(), cands.end(), [](const Candidate& c) { return c.accepted && c.cells >= 1.0; });
+  // place is known to the pair, beyond what the image holds yet. Set again
+  // where the pair is decided again (after marking changing bands).
+  bool exactTieRefused = false;
+  const auto noteExactTie = [&] {
+    exactTieRefused = pick < 0 && why == SkipReason::Ambiguous &&
+                      std::any_of(cands.begin(), cands.end(), [](const Candidate& c) { return c.accepted && c.cells >= 1.0; });
+  };
+  noteExactTie();
   if (mark) {
     Tally bands, cells;
     bandTally(cur, ref, mark, bands);
@@ -6223,6 +6228,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       computeExcluded(cur, ref, lastPos_);
       cands = searchPair(cur, ref, expected);
       pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, nullptr, dropPhantom);
+      noteExactTie();
       if (pick < 0 && why == SkipReason::NoMatch) {
         refusedCandPos = upos;
         hasRefusedCand = true;
@@ -6261,6 +6267,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       if (state_ != TrackState::Lost && skipRun_ <= 1) dynWarmupRecovery = true;
       cands = searchPair(cur, ref, expected);
       pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, nullptr, dropPhantom);
+      noteExactTie();
       if (pick < 0 && why == SkipReason::NoMatch) {
         refusedCandPos = upos;
         hasRefusedCand = true;
@@ -6612,12 +6619,23 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     // frame is refused instead; the next is matched against the last proved
     // one. A still frame that disagrees in one place (a caret blinking off on
     // a page of identical lines) stays still.
-    if (share < 1.0) {
-      Tally t;
-      cellTally(cur, ref, 0, t);
-      const std::vector<uint8_t> still = rowVerdicts(t);
-      for (const Candidate& c : cands)
-        if (c.d != 0 && c.cells >= 1.0 && c.bands >= 1.0 && disagreesInMostRows(still, &c.rowVerdicts)) return skip(SkipReason::Ambiguous);
+    // Standing still is judged on every textured cell outside pinned blocks,
+    // row of tiles by row: the pair's own tally leaves out the cells that
+    // stayed where they were, so it would find every changed row disagreeing.
+    if (share < 1.0 && std::any_of(cands.begin(), cands.end(), [](const Candidate& c) {
+          return c.d != 0 && c.cells >= 1.0 && c.bands >= 1.0;
+        })) {
+      const int H = cur.h, C = cur.cells, lo = cellLo_, n = cellHi_ - cellLo_;
+      std::vector<uint8_t> still(size_t((H + kTileRows - 1) / kTileRows), 0);
+      for (int y = 0; y < H; ++y) {
+        const int brow = std::min(y / opts_.blockRows, blockRowCount_ - 1);
+        unsigned differ = 0, inf = 0, agree = 0;
+        stillCounts(cur.cellRow(y) + lo, ref.cellRow(y) + lo, cur.cellTexRow(y) + lo, ref.cellTexRow(y) + lo,
+                    &closed16_[size_t(brow) * C + lo], n, unsigned(opts_.cellTolerance), differ, inf, agree);
+        uint8_t& v = still[size_t(y / kTileRows)];
+        if (inf) v = std::max<uint8_t>(v, agree < inf ? 2 : 1);
+      }
+      if (disagreesInMostRows(still)) return skip(SkipReason::Ambiguous);
     }
     return noMovement(true);
   }
@@ -7135,6 +7153,18 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       storeUnexp = -1;
       fp = decide(found, expected, uncertainty, hinted, &fb, &fw, &storeUnexp, dropPhantom);
     }
+    // Nor a look-alike of it when the pair knew a place that agrees in every
+    // cell (#2708: the repeat page at 100%, the page 619 rows on past the
+    // image's end, tied with look-alikes 400 and 1,200 rows from it; the
+    // image held only the look-alikes, and one was placed at 0.998). Before
+    // anything is marked or refused from what the image found.
+    if (exactTieRefused) {
+      if (fp >= 0 && found[size_t(fp)].cells < 1.0) {
+        fp = -1;
+        fw = SkipReason::Ambiguous;
+      }
+      if (storeUnexp >= 0 && found[size_t(storeUnexp)].cells < 1.0) storeUnexp = -1;
+    }
     // Recovering onto a playing video (>50% of card changed since stored):
     // when the image lookup found a unique match that meets the strict
     // recovery identity bar (`recoverCells` on both cells and bands, >= 1/3
@@ -7230,14 +7260,6 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
     // A place found elsewhere in the image must be the only one there that fits.
     if (fp >= 0 && (elsewhere || skipRun_ > 0) && !hintSays(found[size_t(fp)].d) && lookAlike(cur, lastPos_ + found[size_t(fp)].d, {})) {
-      fp = -1;
-      fw = SkipReason::Ambiguous;
-    }
-    // Nor a look-alike of it when the pair knew a place that agrees in every
-    // cell (#2708: the repeat page at 100%, the page 619 rows on past the
-    // image's end, tied with look-alikes 400 and 1,200 rows from it; the
-    // image held only the look-alikes, and one was placed at 0.998).
-    if (fp >= 0 && exactTieRefused && found[size_t(fp)].cells < 1.0) {
       fp = -1;
       fw = SkipReason::Ambiguous;
     }
