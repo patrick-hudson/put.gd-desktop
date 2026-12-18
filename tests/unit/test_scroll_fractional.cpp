@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "core/ScrollSubpixel.h"
 #include "core/ScrollTracker.h"
 
 using namespace putgd::scroll;
@@ -487,13 +488,12 @@ Buf blendCrop(const Buf& page, double y0, int h) {
   return f;
 }
 
-// A known limit, recorded so that it cannot get worse unnoticed (sweep
-// config 616, late hints): at 150% a 600-row frame jumps 642.5 rows, beyond
-// any overlap with the last placed frame, while the hint, three frames late,
-// still says it did not move. The noise page looks nearly the same 432 rows
-// away, and nothing in the two frames tells that place from the true one.
-// The frame may be refused or placed on that near-repeat (467.5 for 899.5);
-// nowhere else. Told the jump, the tracker refuses it: no overlap can show it.
+// Sweep config 616, late hints: at 150% a 600-row frame jumps 642.5 rows,
+// beyond any overlap with the last placed frame, while the hint, three frames
+// late, still says it did not move. The noise page looks nearly the same 432
+// rows away (467.5 for 899.5), but the columns do not agree there: the frame
+// must be refused, or placed where it is; never on the near-repeat. Told the
+// jump, the tracker refuses it: no overlap can show it.
 void testBeyondOverlapNearRepeat() {
   const Buf page = noisePage(1200, 3000);
   for (int told : {0, 1}) {
@@ -512,8 +512,20 @@ void testBeyondOverlapNearRepeat() {
                 toString(r1.status), r1.position, toString(r.status), r.position);
     check("beyond overlap: first step placed", r1.status == TrackStatus::Placed && std::llabs(r1.position - 257) <= 1);
     if (told) check("beyond overlap, told: refused", !placed);
-    else check("beyond overlap, late hint: refused or on the 432-row near-repeat", !placed || std::llabs(r.position - 467) <= 1);
+    else check("beyond overlap, late hint: refused or placed true", !placed || std::llabs(r.position - 900) <= 1);
   }
+}
+
+// A page that has scrolled on the 125% lattice (whole notches) then stops
+// between two lattice rows (smooth scrolling): the fit's own estimate stands,
+// it is not pulled half a step to the nearest lattice row.
+void testOffLatticeKeepsEstimate() {
+  putgd::scroll::subpixel::Matcher m(1.25);
+  for (int i = 1; i <= 8; ++i) m.learn(1.25 * i);
+  check("lattice learned", m.model() == putgd::scroll::subpixel::Model::Lattice);
+  check("on the lattice: snapped", std::fabs(m.snap(11.3) - 11.25) < 1e-9);
+  check("off the lattice: kept", std::fabs(m.snap(11.75) - 11.75) < 1e-9);
+  check("off the lattice again: kept", std::fabs(m.snap(13.1) - 13.1) < 1e-9);
 }
 
 }  // namespace
@@ -531,6 +543,7 @@ int main() {
   testOffGridScrolling();
   testDriftRun();
   testBeyondOverlapNearRepeat();
+  testOffLatticeKeepsEstimate();
   if (g_fail) return 1;
   std::puts("PASS scroll_fractional_contract");
   return 0;

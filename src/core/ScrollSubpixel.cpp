@@ -531,15 +531,17 @@ bool Matcher::refine(const Features& A, const Features& B, const Mask& mask, dou
 double Matcher::snap(double position) {
   if (model_ != Model::Lattice) return position;
   const double snapped = std::round(position / scale_) * scale_;
+  // A fit off the lattice keeps its own estimate: snapping it could move a
+  // correct position by up to half a step. kOffLattice of them in a row end
+  // the lattice model.
   if (std::fabs(position - snapped) > kLatticeTolerance) {
     if (++offLattice_ >= kOffLattice) {
       model_ = Model::Continuous;
       offLattice_ = 0;
-      return position;
     }
-  } else {
-    offLattice_ = 0;
+    return position;
   }
+  offLattice_ = 0;
   return snapped;
 }
 
