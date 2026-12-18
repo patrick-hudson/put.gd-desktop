@@ -211,6 +211,17 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   scrolling text is redrawn strongly enough to fall below `acceptBands` while a strong
   phantom is also present, that frame is skipped rather than misplaced unless a later
   lookup finds a confirmed match.
+- With a driver hint, a step that leaves less than half a frame in common fails as explicit
+  `NoMatch` when no accepted candidate is near the hint, a near-hint candidate was refused
+  for too few rows, and no accepted candidate away from the hint is strongly confirmed
+  (`edgeKept` at least 0.75, `cellsKept` at least 0.95, four times `minEvidenceRows` and
+  `minRowCoverage`). Such an unproved frame does not become the previous-frame anchor.
+  Once the hint has moved more than half a frame, the final placement after the pair,
+  previous-frame, saved-image and recovery searches requires the same confirmation of any
+  pick away from the hint. Repeated sparse frames therefore cannot turn a weak stripe alias
+  into a later silent placement, while a confirmed step that ran ahead of the hint and the
+  last-lines page-end rule still place
+  ([#2708](https://github.com/patrick-hudson/put.gd-desktop/issues/2708)).
 - To choose the page's layer, the tracker first guards exact moving-layer matches: when a
   candidate moves at least half of the overlap's shown tiles (`area >= 0.50`) with little
   else moving (`other < secondLayer`, 0.20), at least 99% kept-band agreement
@@ -801,7 +812,8 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   overlaps what the image holds. A frame that stood still is never placed on the hint.
 - A frame needs 16 rows of evidence that agree. The page's last lines above a blank tail
   may have fewer: a match with at least half of them, agreeing in every lane, is taken
-  when it is the only one where auto-scroll's hint says the page is.
+  when it is the only one where auto-scroll's hint says the page is, including steps over
+  half a frame when there is no competing accepted far alias.
 - A place found again needs `recoverCells` (0.95) agreement from its layer's cells and `recoverKeepShare` (0.80) agreement over its candidate tile area, with `keepShare` as a floor. Another place fitting within `recoverTie` (0.05) makes it ambiguous.
 - Under auto-scroll's hint, a pair match outside the hint's tolerance that moved more than half the frame's height from the last placed frame also needs `recoverCells` from its layer's cells, as a place found again does. The other checks still apply on top, for example after skipped frames or where the image already holds every row of the frame. If such a pair match is refused, or a refused off-hint match of any size moves in the opposite direction to the hint, an image match at the same offset must pass the usual checks of a place found again ([#2734](https://github.com/patrick-hudson/put.gd-desktop/issues/2734)). On the X11 ruler page under a starved X server, a late frame of the first step was placed 452 rows up at 0.75 of its cells, against 1.00 where the page was, and the image kept 425 extra rows. The pair match itself gets no new requirement for moves of up to half a frame off the hint: under load the frames come late and the page is often some way past the hint, and a sticky header that appears while the page moves keeps a true move under `recoverCells` ([#1999](https://github.com/patrick-hudson/put.gd-desktop/issues/1999)).
 - On a table of 40 px rows, an 80 px jump can leave nearly every column looking
