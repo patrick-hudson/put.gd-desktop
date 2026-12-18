@@ -70,7 +70,7 @@ and `PKG` is the directory the package was unpacked into.
    corpus directory, so a copied corpus finds its own images; a corpus rendered before that records absolute
    paths, and `run` falls back to `SCENES/images/<name>` when the recorded path is gone.
 5. Run: `fuzz.py run --scenes scenes-S --out results-X --driver build/redact_fuzz_driver --helper PKG/usr/bin/putgd-ocr
-   --build-json PKG/usr/share/putgd/build-info.json --data TESSDATA --jobs 4 --session YOUR_SESSION`. On aurora, run
+   --build-json PKG/usr/share/putgd/build-info.json --data TESSDATA --jobs 4`. On aurora, run
    it inside the toolbox with `--data /usr/share/tesseract/tessdata`. On Debian and Ubuntu the data is in
    `/usr/share/tesseract-ocr/5/tessdata`. `--families a,b` runs only the scenes that hold those families, and
    `--oracle-only` matches the true words alone, with no recognition: a few seconds a thousand scenes, the quick

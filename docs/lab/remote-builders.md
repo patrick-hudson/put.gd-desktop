@@ -630,8 +630,9 @@ waiting for the lock, over a probe process left behind by a finished test.
   correctness and stress loops, fuzz and OCR batches, and lab rows never take it: a
   held lease stops every other session's build helpers on that host. They run under
   `nice -n 10`, with a bounded `-j`, at most 4 jobs per host. `guard` only checks the
-  moment it runs, and on 2026-11-22/23 three timing runs were spoiled by heavy jobs
-  that started under a clean `guard` or before the timing took its lease. Prefix a
+  moment it runs: it stops new heavy jobs while the lease is held, not one already
+  running, and on 2026-11-22/23 three timing runs were spoiled by heavy jobs that
+  started before the timing took its lease. Prefix a
   heavy command you start by hand with `desktop_lock.py guard HOST &&`. While another
   session holds the lease, start no new heavy job on that host; the guarded lab
   helpers refuse to. With several campaigns running, a session holds one quiet lease
@@ -937,15 +938,17 @@ not checked.
 ### Quiet leases for timing runs
 
 The `desktop` lock means "I'm driving this desktop session". The quiet lease
-(`--resource quiet`, `~/putgd-lab/locks/quiet.lock`) means "this session is loading
-this host's CPU, or needs it unloaded". Only a timing run takes it: a benchmark or
+(`--resource quiet`, `~/putgd-lab/locks/quiet.lock`) means "this session needs this
+host's CPU unloaded". Only a timing run takes it: a benchmark or
 a paired timing, where other load would spoil the numbers. Builds, `ctest`, contract
 groups, corpus and image replays, correctness and stress loops, and lab rows never
 take it, however long they run, because a held lease stops every other session's
 build helpers on that host. They run under `nice -n 10`, with at most 4 jobs per
-host. `guard` checks only the moment it runs, so it can't protect a timing run from
-a heavy job that starts later; that is why the timing run holds the lease for its
-whole run. On 2026-11-22/23 three timing runs were spoiled that way. The two locks
+host. While the timing run holds the lease, `guard` stops guarded heavy jobs that try
+to start. `guard` checks only the moment it runs, so a heavy job already running
+keeps running; check the load `acquire` records before you measure. On
+2026-11-22/23 three timing runs were spoiled by heavy jobs that started before the
+timing took its lease. The two locks
 are independent: a timing run on a desktop holds both, a desktop acceptance run
 usually holds only `desktop`, and a headless benchmark over SSH holds only `quiet`.
 With several campaigns running, a session holds one quiet lease at a time unless the
@@ -980,8 +983,10 @@ python3 tools/lab/desktop_lock.py guard aurora-amd [--session ID]
   `cmake` and `ctest`. A held, blocked or stale lease stops them, and so does an
   unreadable lease written in the last 15 minutes. A free or expired lease
   doesn't.
-- The one exception is the [weekly stress lane](#weekly-stress-lane-on-k72): its
-  script holds k72's lease itself for its whole run. When the host is idle, it acquires the lease
+- Two scheduled services take the lease in code, as exceptions to that rule: the
+  [weekly stress lane](#weekly-stress-lane-on-k72) on k72 and the nightly archive
+  service on d69 ([evidence retention](../testing/evidence-retention.md)). The lane's
+  script holds k72's lease for its whole run. When the host is idle, it acquires the lease
   (owner `putgd-stress-weekly`, session `putgd-stress-weekly-PID`) before it
   fetches. It renews the lease every 5 minutes and releases it when the run
   ends, also after a failed build or a stop. It logs each failed release try.
@@ -993,7 +998,8 @@ python3 tools/lab/desktop_lock.py guard aurora-amd [--session ID]
 - If a renewal finds that the lease is no longer the lane's, or fails with too
   little time left to retry, the lane stops its run, including the build or
   test process group that is running.
-- Nothing else checks the lease. This includes `stress_suite.py`, `ctest` or
+- Beyond those, `fuzz.py run`, `sweep.py run` and `replay`, and `nightly_media.py` run
+  `guard`, and nothing else checks the lease. This includes `stress_suite.py`, `ctest` or
   `cmake` run directly, and any other heavy command. Put `desktop_lock.py guard HOST && `
   in front of one you start by hand. Don't take the lease for it: a build, a full
   `ctest`, a stress suite, a corpus or fuzz batch runs under `nice -n 10`. A timing
