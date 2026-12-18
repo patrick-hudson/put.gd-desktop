@@ -1388,10 +1388,38 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
   *byExpectation = false;
   if (unexplainedPick) *unexplainedPick = -1;
   std::vector<int> ok;
+  constexpr double kEdgeConfirmed = 0.75;
   int maxInf = 0;
   for (size_t i = 0; i < cands.size(); ++i) {
     maxInf = std::max(maxInf, cands[i].informative);
     if (cands[i].accepted) ok.push_back(int(i));
+  }
+  // The last-lines fallback below is for a nearly full frame whose page
+  // content runs out, not for a wheel step that leaves less than half a frame
+  // in common. If the exact hinted sliver has too few informative rows, an
+  // accepted stripe alias farther from the hint must not turn that absence of
+  // evidence into a placement (#2708, consolidated #2720).
+  if (hinted) {
+    const auto nearHint = [&](const Candidate& c) { return std::abs(c.d - expected) <= uncertainty; };
+    const bool acceptedNear =
+        std::any_of(ok.begin(), ok.end(), [&](int i) { return nearHint(cands[size_t(i)]); });
+    const bool acceptedFar =
+        std::any_of(ok.begin(), ok.end(), [&](int i) { return !nearHint(cands[size_t(i)]); });
+    const bool confirmedFar = std::any_of(ok.begin(), ok.end(), [&](int i) {
+      const Candidate& c = cands[size_t(i)];
+      return !nearHint(c) && c.edgeKept >= kEdgeConfirmed && c.cellsKept >= opts_.recoverCells &&
+             c.coverage >= opts_.minRowCoverage;
+    });
+    const bool insufficientNear = std::any_of(cands.begin(), cands.end(), [&](const Candidate& c) {
+      return !c.accepted && c.fewRows && nearHint(c) && 2 * std::abs(c.d) > height_;
+    });
+    // The #2708/#2720 failure has a weak accepted stripe alias away from the
+    // hint. Do not suppress a lone final-lines match, or a separately confirmed
+    // full-frame match when the source ran ahead of an imprecise wheel hint.
+    if (!acceptedNear && acceptedFar && !confirmedFar && insufficientNear) {
+      *why = SkipReason::NoMatch;
+      return -1;
+    }
   }
   // The page's last lines above a blank tail: as the page scrolls on, fewer
   // rows of it are left to compare, and a match that agrees in every lane
@@ -1424,7 +1452,6 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
   // picks across all decide() callers and drop weak stripe-period aliases that
   // were accepted only through the acceptBandsWithCells fallback when a strong
   // phantom was present.
-  constexpr double kEdgeConfirmed = 0.75;
   constexpr double kEdgePhantom = 0.50;
   const bool hasEdgeConfirmed = std::any_of(ok.begin(), ok.end(), [&](int i) {
     return cands[size_t(i)].edgeKept >= kEdgeConfirmed;
@@ -6003,12 +6030,23 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       hintKnown_ = true;
       velocity_ = 0;
     } else {
-      std::swap(prev_, work_);
-      prevIsLast_ = false;
-      prevPos_ = lastPos_;
-      prevHasPos_ = true;
-      prevPlaceKnown_ = true;
-      prevViewMoved_ = false;
+      // A hinted jump that leaves less than half a frame in common has not
+      // proved where this frame is. Keeping it at lastPos_ as the previous
+      // anchor lets a later sparse stripe alias place against that invented
+      // position (#2708, consolidated #2720).
+      const bool insufficientHintOverlap = hinted && 2 * std::abs(expected) > height_;
+      if (insufficientHintOverlap) {
+        prevIsLast_ = false;
+        prevHasPos_ = false;
+        prevViewMoved_ = false;
+      } else {
+        std::swap(prev_, work_);
+        prevIsLast_ = false;
+        prevPos_ = lastPos_;
+        prevHasPos_ = true;
+        prevPlaceKnown_ = true;
+        prevViewMoved_ = false;
+      }
       r.hintsKept = true;
     }
     r.status = TrackStatus::NoMovement;
@@ -6078,6 +6116,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   long long refusedCandPos = 0;
   bool refusedKnown = false;  // refusedCandPos was found in the image (or derives from a place that was)
   bool hasRefusedCand = false;
+  bool refusedUnexplained = false;  // that place came from an unexplained probe, not the image check
   bool dynWarmupRecovery = false;  // observeDynamic just proved a live video after a single warmup skip (#2510)
   // A large playing video (>50% of shown tiles) can lower coarseShare below
   // coarseFloor (0.30) or make decide() reject a strong pair match as
@@ -6134,10 +6173,12 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       if (pick < 0 && why == SkipReason::NoMatch) {
         refusedCandPos = upos;
         hasRefusedCand = true;
+        refusedUnexplained = true;
       }
     } else {
       refusedCandPos = upos;
       hasRefusedCand = true;
+      refusedUnexplained = true;
     }
   } else if (pick < 0 && noMatch && unexplainedPick < 0 && !prevViewMoved_ && prevHasPos_ && !prevIsLast_ && prevSig()) {
     computeExcluded(cur, *prevSig(), prevPos_);
@@ -6170,10 +6211,12 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       if (pick < 0 && why == SkipReason::NoMatch) {
         refusedCandPos = upos;
         hasRefusedCand = true;
+        refusedUnexplained = true;
       }
     } else if (pIdx >= 0) {
       refusedCandPos = upos;
       hasRefusedCand = true;
+      refusedUnexplained = true;
     }
   }
   // Preserve original hinted narrow-overlap ordering ahead of wholeRescue (#2510).
@@ -6839,6 +6882,29 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       }
     }
   }
+  // When the hint has moved beyond half a frame, a weak off-hint stripe alias
+  // is not enough to place or re-anchor after skipped frames. It needs the
+  // edge and cell confirmation that permits a genuine source run-ahead; a
+  // near-hint final-lines placement and a whole-frame match are unaffected.
+  // Refused before the image check, it marks nothing dynamic, anchors
+  // nothing and leaves the saved-image search to its strict checks
+  // (#2708, consolidated #2720).
+  const bool insufficientHintOverlap = hinted && 2 * std::abs(expected) > height_;
+  const auto refuseWeakFarAlias = [&] {
+    if (pick < 0 || r.onHint || (wholeMove && !recovered) || !insufficientHintOverlap ||
+        hintSays(cands[size_t(pick)].d))
+      return;
+    const Candidate& candidate = cands[size_t(pick)];
+    if (candidate.edgeKept >= 0.75 && candidate.cellsKept >= opts_.recoverCells &&
+        candidate.coverage >= opts_.minRowCoverage)
+      return;
+    cands[size_t(pick)].accepted = false;
+    pick = -1;
+    pairD = INT_MIN;
+    if (refusedUnexplained) hasRefusedCand = false;  // nor an earlier unexplained candidate's place
+    why = SkipReason::NoMatch;
+  };
+  refuseWeakFarAlias();
   if (pick >= 0) {
     // A redraw does not have the normal pair agreement. If the image
     // refuses it, a lookup even at this same offset must pass the full
@@ -6877,6 +6943,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
           refusedCandPos = pos;
           hasRefusedCand = true;
           refusedKnown = false;
+          refusedUnexplained = false;
         }
         pick = -1;
         why = repeatVetoed ? SkipReason::Ambiguous : SkipReason::Contradicted;
@@ -6962,7 +7029,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       still = stillFrame(cur, ref, lastPos_, &share);
       if (still) return noMovement(true);
     }
-    if (!hasRefusedCand) {
+    if (!hasRefusedCand && !insufficientHintOverlap) {
       refusedCandPos = lastPos_;
       hasRefusedCand = true;
       refusedKnown = true;
@@ -7111,6 +7178,8 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     ++totals_.onHint;
     pick = 0;
   }
+  // A store pick gets the same check as a pair pick (#2708, consolidated #2720).
+  refuseWeakFarAlias();
   if (pick < 0) {
     if (hasRefusedCand) {
       std::swap(prev_, work_);
