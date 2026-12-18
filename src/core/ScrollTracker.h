@@ -391,6 +391,7 @@ class ScrollTracker {
     // agreeing strongly whatever its row coverage: the page's last lines
     // above a blank tail (see decide).
     bool fewRows = false;
+    int y0 = 0, y1 = 0;  // the frame rows compared
   };
   // Agreeing and informative lanes per tile (a voting band by kTileRows rows
   // of the incoming frame), for one candidate.
@@ -442,6 +443,7 @@ class ScrollTracker {
   int decide(std::vector<Candidate>& cands, int expected, int uncertainty, bool hinted,
              bool* byExpectation, SkipReason* why, int* unexplainedPick,
              bool rejectEdgePhantom) const;
+  static bool exactOver(const Candidate& exact, const std::vector<uint8_t>& missed);
   bool observeDynamic(const Signature& cur, const Signature& other, long long curPos, long long otherPos,
                       const std::vector<Candidate>* cands, int pick, bool verifyAgreement);
   void snapshotDynamic(const FrameView& frame, long long pos, const Signature& cur, const Signature& ref, int d);

@@ -1078,6 +1078,8 @@ void ScrollTracker::judge(Candidate& c, const Tally& bands, const Tally& cells, 
   if (movedRows + stillRows == 0 && (hasDyn_ || allowAllMovingCols)) countCoverage(true);
   c.bands = bands.share();
   c.cells = cells.share();
+  c.y0 = y0;
+  c.y1 = y1;
   c.area = shown ? double(moving) / shown : 0.0;
   c.other = shown ? double(other) / shown : 0.0;
   c.movingTiles = moving;
@@ -1379,6 +1381,15 @@ std::vector<int> ScrollTracker::pickPeaks(const std::vector<float>& coarse, doub
   return peaks;
 }
 
+// Whether a candidate that agreed in every cell it compared compared any of
+// the rows of tiles where another verdict disagreed (missed, per row of
+// tiles): there the exact one agrees where the other does not.
+bool ScrollTracker::exactOver(const Candidate& exact, const std::vector<uint8_t>& missed) {
+  for (size_t tr = 0; tr < missed.size(); ++tr)
+    if (missed[tr] && int(tr) * kTileRows >= exact.y0 && int(tr + 1) * kTileRows <= exact.y1) return true;
+  return false;
+}
+
 // The decision among the candidates: the best by cells; equal ones (content
 // that repeats) are decided by the expected offset only when it singles one
 // out, otherwise the frame is skipped. Returns the index, or -1.
@@ -1671,6 +1682,26 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
   // says something only about the very next frame.
   const bool expectation = hinted || framesSincePlaced_ == 1;
   if (expectation && first <= uncertainty && second > uncertainty && second > 2 * first) {
+    // The expected offset chooses among equals only. On a page that repeats
+    // (rows alike but for their numbers) a place a period away disagrees in
+    // just the few cells that tell the rows apart and ties with the page's
+    // place under tieCells, and a hint late by the browser's start, or ahead
+    // of it, lies nearer the look-alike: repeat.html in Firefox at 100% put
+    // a frame 400 rows off at 0.993 of its cells while the true place agreed
+    // in all (#2708). So the nearest is not taken when it disagrees in some
+    // cells and a tied place agrees in every one. Nor is the exact one taken
+    // instead: something drawn anew in the nearest's overlap (a caret that
+    // blinked off) can make the page's own place disagree where a look-alike
+    // agrees. The frame is refused. After skipped frames the page may have
+    // gone past what the image holds, where every place is a look-alike and
+    // none agrees in all (a frame 1,584 rows on was found again 1,200 rows
+    // short at 0.986): there too only a place that agrees in every cell is
+    // taken on the expected offset.
+    if (cands[size_t(tied[0])].cells < 1.0 &&
+        (skipRun_ > 0 || std::any_of(tied.begin(), tied.end(), [&](int i) { return cands[size_t(i)].cells >= 1.0; }))) {
+      *why = SkipReason::Ambiguous;
+      return -1;
+    }
     *byExpectation = true;
     return tied[0];
   }
@@ -6549,8 +6580,26 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
   }
   if (stillish && !wholeMove && (!repeatRejected || repeatFloor < share + kStillMargin) &&
-      (pick < 0 || cands[size_t(pick)].cells < share + kStillMargin))
+      (pick < 0 || cands[size_t(pick)].cells < share + kStillMargin)) {
+    // Not still where a move agrees in every cell and band and standing
+    // still disagrees in rows that move compared: a page of rows alike but
+    // for their numbers, moved by six of them while the hint said 0, stood
+    // still to 0.984 of its cells, and the move of 240 agreed in all but
+    // moved too few tiles to be accepted. Taken as still, the frame became
+    // the reference 240 rows from where it was placed (#2708). The frame is
+    // refused instead; the next is matched against the last proved one.
+    if (share < 1.0) {
+      Tally t;
+      cellTally(cur, ref, 0, t);
+      const size_t nb = size_t(std::max(1, cur.bands));
+      std::vector<uint8_t> stillMissed(t.inf.size() / nb, 0);
+      for (size_t i = 0; i < t.inf.size(); ++i)
+        if (t.agree[i] < t.inf[i]) stillMissed[i / nb] = 1;
+      for (const Candidate& c : cands)
+        if (c.d != 0 && c.cells >= 1.0 && c.bands >= 1.0 && exactOver(c, stillMissed)) return skip(SkipReason::Ambiguous);
+    }
     return noMovement(true);
+  }
   // High-confidence narrow-overlap fallback for unhinted fast single-frame snap
   // steps leaving [minOverlapRows, max(sliverRows, 128)] rows of overlap (#2510).
   // Runs after wholeRescue so a small repeating overlap cannot overwrite a

@@ -10,6 +10,7 @@
 #include "core/ScrollTracker.h"
 #include "record/ScrollSession.h"
 #include "record/ScrollPointerHistory.h"
+#include "../fixtures/RepeatPageRows.h"
 
 using namespace putgd::scroll;
 
@@ -4658,6 +4659,183 @@ void testWideStripedControls() {
   }
 }
 
+// repeat.html (#2708): 40-pixel rows "ROW nnnn" over alternating backgrounds
+// (a period of 80 pixels) with the same text after the number, as Firefox drew
+// them at 100%. Decoded from tests/fixtures/RepeatPageRows.h: per background,
+// the ink rows of every column of the row with its number blanked, then the
+// 12 columns of each digit.
+struct RepeatRows {
+  std::vector<uint8_t> ink[2];  // [column][ink row][BGR]
+};
+
+const RepeatRows& repeatRows() {
+  static const RepeatRows rows = [] {
+    using namespace repeat_page;
+    std::vector<uint8_t> blob;
+    uint32_t acc = 0;
+    int bits = 0;
+    for (const char* c = kModel; *c; ++c) {
+      const char* table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+      const char* at = std::strchr(table, *c);
+      if (*c == '=' || !at) continue;
+      acc = (acc << 6) | uint32_t(at - table);
+      bits += 6;
+      if (bits >= 8) {
+        bits -= 8;
+        blob.push_back(uint8_t(acc >> bits));
+      }
+    }
+    size_t at = 0;
+    const auto u16 = [&] {
+      const int v = blob[at] | (blob[at + 1] << 8);
+      at += 2;
+      return v;
+    };
+    RepeatRows r;
+    const int columns = kInkWidth + 10 * kDigitWidth;
+    for (int p = 0; p < 2; ++p) {
+      const int channels = p == 0 ? 3 : 1;  // the white rows are grey
+      const size_t columnBytes = size_t(kInkRows) * size_t(channels);
+      const size_t count = size_t(u16());
+      const size_t dictionary = at;
+      at += count * columnBytes;
+      r.ink[p].resize(size_t(columns) * kInkRows * 3);
+      for (int c = 0; c < columns; ++c) {
+        const size_t k = size_t(u16());
+        for (int y = 0; y < kInkRows; ++y)
+          for (int ch = 0; ch < 3; ++ch)
+            r.ink[p][(size_t(c) * kInkRows + size_t(y)) * 3 + size_t(ch)] =
+                blob[dictionary + k * columnBytes + size_t(y * channels + (channels == 3 ? ch : 0))];
+      }
+    }
+    return r;
+  }();
+  return rows;
+}
+
+// The 1880x1060 Firefox frame whose first row is page row pageY. Without
+// numbers every row of a background is the same (a period of 80 rows).
+// caretRow >= 0 draws a caret (a 2x20 bar) in that page row after its text.
+Buf repeatFrame(int pageY, bool numbers = true, int caretRow = -1) {
+  using namespace repeat_page;
+  constexpr int w = 1880, h = 1060;
+  const RepeatRows& rows = repeatRows();
+  Buf f{w, h, std::vector<uint8_t>(size_t(w) * h * 4, 255)};
+  for (int y = 0; y < h; ++y) {
+    const int py = pageY + y, n = py / kRowHeight, ry = py % kRowHeight, p = n % 2;
+    uint8_t* row = f.px.data() + size_t(y) * w * 4;
+    for (int x = 0; x < w; ++x) std::memcpy(row + x * 4, kBackground[p], 3);
+    if (ry < kInkTop || ry >= kInkTop + kInkRows) continue;
+    const auto put = [&](int x, int column) {
+      std::memcpy(row + x * 4, &rows.ink[p][(size_t(column) * kInkRows + size_t(ry - kInkTop)) * 3], 3);
+    };
+    for (int x = 0; x < kInkWidth; ++x) put(x, x);
+    if (numbers) {
+      int digits = n;
+      for (int i = kDigits - 1; i >= 0; --i, digits /= 10)
+        for (int x = 0; x < kDigitWidth; ++x) put(kDigitX + i * kDigitWidth + x, kInkWidth + (digits % 10) * kDigitWidth + x);
+    }
+    if (n == caretRow && ry >= 15 && ry < 35)
+      for (int x = 800; x < 802; ++x) std::memset(row + x * 4, 0, 3);
+  }
+  return f;
+}
+
+// put.gd's own bar over the frame, excluded from matching: its counter
+// changes every frame.
+constexpr TrackerRect kRepeatBar{1271, 992, 605, 64};
+void paintRepeatBar(Buf& f, int serial) {
+  for (int y = kRepeatBar.y; y < kRepeatBar.y + kRepeatBar.h; ++y)
+    for (int x = kRepeatBar.x; x < kRepeatBar.x + kRepeatBar.w; ++x)
+      std::memset(f.px.data() + (size_t(y) * size_t(f.w) + size_t(x)) * 4, (x * 7 + y * 13 + serial * 41) & 255, 3);
+}
+
+// One recorded step of a repeat.html capture: the frame's true page row and
+// the hint it came with; forget: the session dropped the hints it owed
+// before this frame (ScrollTracker::forgetHints).
+struct RepeatStep {
+  int pageY;
+  TrackerHint hint;
+  long long atMs;
+  bool forget = false;
+};
+
+std::vector<TrackResult> trackRepeat(const std::vector<RepeatStep>& steps, bool numbers = true, int caretFrom = -1, int caretRow = -1) {
+  MemoryCanvas canvas(1880);
+  TrackerOptions options;
+  options.maxOutputRows = 25000;
+  ScrollTracker tracker(canvas, options);
+  tracker.setExcluded(kRepeatBar);
+  std::vector<TrackResult> results;
+  for (size_t i = 0; i < steps.size(); ++i) {
+    if (steps[i].forget) tracker.forgetHints();
+    Buf f = repeatFrame(steps[i].pageY, numbers, caretFrom >= 0 && int(i) >= caretFrom ? -1 : caretRow);
+    paintRepeatBar(f, int(i));
+    results.push_back(tracker.addFrame(f.view(), steps[i].hint, steps[i].atMs));
+  }
+  return results;
+}
+
+// #2708: repeat.html in Firefox at 100% on Fedora 44 GNOME. Each case is a
+// recorded stretch of a live capture (true page rows, hints and times), its
+// frames composed from the recorded rows. Page rows 80 pixels apart differ
+// only in their numbers, most of which lie in the side margin.
+void testRepeatPageAliases() {
+  const auto isAt = [](const TrackResult& r, int offset) {
+    return r.status == TrackStatus::Skipped || (r.status == TrackStatus::Placed && r.offset == offset);
+  };
+  {
+    // The page moved 1 pixel while the hint summed three notches (Firefox had
+    // barely started): nightly placed the frame 401 pixels on at 0.993 of its
+    // cells by the hint, against the true place that agreed in every cell.
+    const std::vector<RepeatStep> steps = {
+        {934, {true, 117, 45, 132, 3}, 156586}, {934, {true, 0, 4}, 156702},
+        {934, {true, 71, 29}, 156862},          {934, {true, 136, 52, 132, 3}, 157057},
+        {934, {true, 74, 30, 132, 3}, 157163},  {935, {true, 46, 20, 132, 3}, 157228}};
+    const auto r = trackRepeat(steps);
+    check("repeat page: late start not placed on a look-alike", isAt(r.back(), 1));
+  }
+  {
+    // After two refused frames the page was 660 pixels on; nightly found it
+    // again in the image 260 on at 0.989, by the hint.
+    const std::vector<RepeatStep> steps = {
+        {142, {true, 6, 10}, 291354},
+        {142, {true, 59, 63}, 291743},
+        {142, {true, 0, 4}, 291799, true},
+        {142, {true, 10, 7}, 291857},
+        {142, {true, 9, 7, 132, 3}, 291890},
+        {142, {true, 23, 12, 132, 3}, 291974},
+        {142, {true, 9, 7, 132, 3}, 292006},
+        {142, {true, 18, 10, 132, 3}, 292071},
+        {782, {true, 66, 27, 132, 3}, 292308},
+        {802, {true, 16, 10, 132, 3}, 292365},
+        {802, {true, 23, 12, 132, 3}, 292450},
+        {802, {true, 16, 10, 132, 3}, 292507}};
+    const auto r = trackRepeat(steps);
+    bool aliased = false;
+    for (size_t i = 1; i < r.size(); ++i)
+      if (r[i].status == TrackStatus::Placed && r[i].position != steps[i].pageY - steps[0].pageY) aliased = true;
+    check("repeat page: not found again on a look-alike", !aliased);
+  }
+  {
+    // Moved 240 pixels (six page rows) while the hint said 0: standing still agreed in 0.984 of
+    // the cells, the move of 240 in all, on too few moving tiles to be
+    // accepted. Nightly took the frame as still and made it the reference.
+    const std::vector<RepeatStep> steps = {{10066, {}, 0}, {10306, {true, 0, 4}, 120}};
+    const auto r = trackRepeat(steps);
+    check("repeat page: a move not taken as standing still", isAt(r[1], 240) && r[1].status != TrackStatus::NoMovement);
+  }
+  {
+    // The other way round: rows without numbers (all alike a period apart)
+    // and a caret that blinks off as the page moves one notch. The true place
+    // now disagrees in the caret's cell, and look-alikes whose overlap misses
+    // the caret agree in every cell. Placed on the hint or refused, never on a
+    // look-alike.
+    const std::vector<RepeatStep> steps = {{1000, {}, 0}, {1132, {true, 132, 4}, 100}};
+    const auto r = trackRepeat(steps, false, 1, 30);
+    check("repeat page: caret blink not placed on a look-alike", isAt(r[1], 132));
+  }
+}
 }  // namespace
 
 int main() {
@@ -4762,6 +4940,7 @@ int main() {
   testInsufficientOverlapAndFractionalGuards();
   testWideStripedPages();
   testWideStripedControls();
+  testRepeatPageAliases();
   if (g_fail) return 1;
   std::puts("PASS scroll_tracker_contract (bounded memory-safety workload)");
   return 0;
