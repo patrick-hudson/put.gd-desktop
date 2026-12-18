@@ -272,7 +272,9 @@ The whole system is declared in `/etc/nixos`, a flake whose source is in
 Add tools there rather than with `nix profile`, so the host stays reproducible. Prebuilt
 binaries such as AppImages run through `nix-ld`. The install came from an unattended
 USB installer described in `tools/lab/nixos66/`; its SSH host key was generated before the
-install, so the pin was never trust-on-first-use.
+install, so the pin was never trust-on-first-use. The ISO carried that private key, so it
+was rotated over the pinned connection right after the install (2026-12-18); the stick's
+copy no longer matches the host.
 
 - **Desktop.** SDDM logs `patrick` in to Hyprland 0.57.2 with the Lua config
   (`tools/lab/nixos66/target/hyprland.lua`, installed as `/etc/lab/hyprland.lua`;
