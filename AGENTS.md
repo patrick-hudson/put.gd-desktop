@@ -31,7 +31,7 @@ one, take its lock with `python3 tools/lab/desktop_lock.py acquire`, heartbeat i
 and release it only after its cleanup check passes. Never wait for another
 session's reply while holding a lock: notify the affected session and coordinator
 of the exact PIDs, intended action and a deadline at least 10 minutes ahead;
-silence means go after that deadline. Nothing on these five machines is Patrick's:
+silence means go after that deadline. Nothing on these six machines is Patrick's:
 applications in a desktop session, pending system updates and package state there
 are lab state, and no logout, display-server restart, session switch or package
 change on a builder needs his approval. Before one, check that no other session
@@ -42,8 +42,8 @@ test. His workstation is the one machine that is his.
 SSH builds and VMs on the builders are shared; heavy work stays off the workstation.
 The full rules, including one coordinator per session family, are in
 `docs/lab/remote-builders.md` under "Sharing the lab between concurrent sessions".
-The automatic nightly desktop check runs from a d69 timer across all five
-builders and posts to pinned issue #1003. Release lab leases before 12:15 UTC
+The automatic nightly desktop check runs from a d69 timer across the five put.gd
+builders (not nixos66) and posts to pinned issue #1003. Release lab leases before 12:15 UTC
 for that check; see the same sharing rules.
 Linux goldens are not kept on the workstation. They live on the
 Fedora and Debian builders and in a private S3 bucket. Find, copy and restore
