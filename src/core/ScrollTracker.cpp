@@ -1078,8 +1078,7 @@ void ScrollTracker::judge(Candidate& c, const Tally& bands, const Tally& cells, 
   if (movedRows + stillRows == 0 && (hasDyn_ || allowAllMovingCols)) countCoverage(true);
   c.bands = bands.share();
   c.cells = cells.share();
-  c.y0 = y0;
-  c.y1 = y1;
+  c.rowVerdicts = rowVerdicts(cells);
   c.area = shown ? double(moving) / shown : 0.0;
   c.other = shown ? double(other) / shown : 0.0;
   c.movingTiles = moving;
@@ -1381,13 +1380,28 @@ std::vector<int> ScrollTracker::pickPeaks(const std::vector<float>& coarse, doub
   return peaks;
 }
 
-// Whether a candidate that agreed in every cell it compared compared any of
-// the rows of tiles where another verdict disagreed (missed, per row of
-// tiles): there the exact one agrees where the other does not.
-bool ScrollTracker::exactOver(const Candidate& exact, const std::vector<uint8_t>& missed) {
-  for (size_t tr = 0; tr < missed.size(); ++tr)
-    if (missed[tr] && int(tr) * kTileRows >= exact.y0 && int(tr + 1) * kTileRows <= exact.y1) return true;
-  return false;
+// Per row of tiles: 0 where no cell was compared, 1 where every compared cell
+// agreed, 2 where one disagreed.
+std::vector<uint8_t> ScrollTracker::rowVerdicts(const Tally& cells) {
+  const size_t B = size_t(std::max(1, cells.bands));
+  std::vector<uint8_t> rows(cells.inf.size() / B, 0);
+  for (size_t i = 0; i < cells.inf.size(); ++i)
+    if (cells.inf[i]) rows[i / B] = std::max<uint8_t>(rows[i / B], cells.agree[i] < cells.inf[i] ? 2 : 1);
+  return rows;
+}
+
+// Whether a verdict disagreed in most rows of tiles where it compared
+// something (within: only rows the other verdict compared too): another part
+// of a page that repeats differs in every row's number, nearly everywhere,
+// while one place that changed (a caret, a spinner) is in a row or two.
+bool ScrollTracker::disagreesInMostRows(const std::vector<uint8_t>& rows, const std::vector<uint8_t>* within) {
+  int compared = 0, disagreed = 0;
+  for (size_t tr = 0; tr < rows.size(); ++tr) {
+    if (!rows[tr] || (within && (tr >= within->size() || !(*within)[tr]))) continue;
+    ++compared;
+    disagreed += rows[tr] == 2;
+  }
+  return compared >= 2 && 2 * disagreed > compared;
 }
 
 // The decision among the candidates: the best by cells; equal ones (content
@@ -1688,17 +1702,21 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
     // place under tieCells, and a hint late by the browser's start, or ahead
     // of it, lies nearer the look-alike: repeat.html in Firefox at 100% put
     // a frame 400 rows off at 0.993 of its cells while the true place agreed
-    // in all (#2708). So the nearest is not taken when it disagrees in some
-    // cells and a tied place agrees in every one. Nor is the exact one taken
-    // instead: something drawn anew in the nearest's overlap (a caret that
-    // blinked off) can make the page's own place disagree where a look-alike
-    // agrees. The frame is refused. After skipped frames the page may have
-    // gone past what the image holds, where every place is a look-alike and
-    // none agrees in all (a frame 1,584 rows on was found again 1,200 rows
-    // short at 0.986): there too only a place that agrees in every cell is
-    // taken on the expected offset.
-    if (cands[size_t(tied[0])].cells < 1.0 &&
-        (skipRun_ > 0 || std::any_of(tied.begin(), tied.end(), [&](int i) { return cands[size_t(i)].cells >= 1.0; }))) {
+    // in all (#2708). Such a look-alike disagrees in most rows it compares
+    // (in each row's number); the page's own place under something that
+    // changes (a spinner, a caret) disagrees only there, and stays the
+    // nearest's to take. So the nearest is not taken when it disagrees in
+    // most rows and a tied place agrees in every cell. After skipped frames
+    // only a place that agrees in every cell is taken: the page may have gone
+    // past what the image holds, where every place is a look-alike and some
+    // differ in only a few rows (a frame 1,584 rows on was found again 1,200
+    // rows short at 0.986, another 2,400 short at 0.998). The frame is
+    // refused; the exact one is not taken instead either, as the hint did
+    // not choose it.
+    const Candidate& nearest = cands[size_t(tied[0])];
+    if (nearest.cells < 1.0 &&
+        (skipRun_ > 0 || (disagreesInMostRows(nearest.rowVerdicts) &&
+                          std::any_of(tied.begin(), tied.end(), [&](int i) { return cands[size_t(i)].cells >= 1.0; })))) {
       *why = SkipReason::Ambiguous;
       return -1;
     }
@@ -6582,21 +6600,20 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   if (stillish && !wholeMove && (!repeatRejected || repeatFloor < share + kStillMargin) &&
       (pick < 0 || cands[size_t(pick)].cells < share + kStillMargin)) {
     // Not still where a move agrees in every cell and band and standing
-    // still disagrees in rows that move compared: a page of rows alike but
-    // for their numbers, moved by six of them while the hint said 0, stood
-    // still to 0.984 of its cells, and the move of 240 agreed in all but
-    // moved too few tiles to be accepted. Taken as still, the frame became
-    // the reference 240 rows from where it was placed (#2708). The frame is
-    // refused instead; the next is matched against the last proved one.
+    // still disagrees in most rows that move compared: a page of rows alike
+    // but for their numbers, moved by six of them while the hint said 0,
+    // stood still to 0.984 of its cells, and the move of 240 agreed in all
+    // but moved too few tiles to be accepted. Taken as still, the frame
+    // became the reference 240 rows from where it was placed (#2708). The
+    // frame is refused instead; the next is matched against the last proved
+    // one. A still frame that disagrees in one place (a caret blinking off on
+    // a page of identical lines) stays still.
     if (share < 1.0) {
       Tally t;
       cellTally(cur, ref, 0, t);
-      const size_t nb = size_t(std::max(1, cur.bands));
-      std::vector<uint8_t> stillMissed(t.inf.size() / nb, 0);
-      for (size_t i = 0; i < t.inf.size(); ++i)
-        if (t.agree[i] < t.inf[i]) stillMissed[i / nb] = 1;
+      const std::vector<uint8_t> still = rowVerdicts(t);
       for (const Candidate& c : cands)
-        if (c.d != 0 && c.cells >= 1.0 && c.bands >= 1.0 && exactOver(c, stillMissed)) return skip(SkipReason::Ambiguous);
+        if (c.d != 0 && c.cells >= 1.0 && c.bands >= 1.0 && disagreesInMostRows(still, &c.rowVerdicts)) return skip(SkipReason::Ambiguous);
     }
     return noMovement(true);
   }
