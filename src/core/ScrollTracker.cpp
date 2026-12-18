@@ -6611,7 +6611,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   if (stillish && !wholeMove && (!repeatRejected || repeatFloor < share + kStillMargin) &&
       (pick < 0 || cands[size_t(pick)].cells < share + kStillMargin)) {
     // Not still where a move agrees in every cell and band and standing
-    // still disagrees in most rows that move compared: a page of rows alike
+    // still disagrees in most rows of tiles: a page of rows alike
     // but for their numbers, moved by six of them while the hint said 0,
     // stood still to 0.984 of its cells, and the move of 240 agreed in all
     // but moved too few tiles to be accepted. Taken as still, the frame
