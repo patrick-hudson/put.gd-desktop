@@ -4,6 +4,9 @@ Source of the NixOS 26.11 builder `nixos66` (`192.168.68.66`) and of the USB
 installer that set it up. Operating notes are in
 [remote builders](../../../docs/lab/remote-builders.md).
 
+put.gd does not support NixOS yet; support is tracked in #2746. Until it lands, this host
+and its NixOS guests are for builds and VMs only, never a put.gd test target.
+
 | Path | What it is |
 | --- | --- |
 | `target/` | The installed system. It is `/etc/nixos` on the host: `flake.nix`, `configuration.nix`, the builder public key. The installer adds `hardware-configuration.nix` and `boot.nix`. |
