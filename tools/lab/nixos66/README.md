@@ -18,6 +18,26 @@ Edit `target/` here, copy the changed files to `/etc/nixos`, and run
 `sudo nixos-rebuild switch --flake /etc/nixos` on the host. Keep both copies the
 same. The host's `hardware-configuration.nix` and `boot.nix` exist only there.
 
+## Desktops and the wall
+
+Hyprland is the autologin session; Plasma 6 is the second one in SDDM. The wall
+tile on port 5966 shows whichever runs: `wall-vnc.service` (wayvnc) serves
+Hyprland, `app-org.tigervnc.w0vncserver.service` serves Plasma. Each skips
+itself in the other session. The Plasma server is pre-authorised for KDE's
+RemoteDesktop portal, so no Allow dialog appears.
+
+Hyprland has no desktop icons. It shows a wallpaper and a Waybar panel with
+Apps (wofi), workspaces, the tray, the clock and a power menu. Super+R also
+opens wofi and Super+Q opens kitty.
+
+To log in again, run `sudo systemctl restart display-manager`. Stopping the
+display manager also stops the user's graphical session units and the portal.
+Plasma runs as systemd user units, and SSH logins keep the user manager alive,
+so a stale Plasma would otherwise survive into the next login. To try Plasma
+without changing the default, edit `defaultSession` in `/etc/nixos`, run
+`sudo nixos-rebuild test --flake /etc/nixos`, restore the file, and restart the
+display manager. `nixos-rebuild switch` or a reboot goes back to Hyprland.
+
 ## Lab guests
 
 The guests use the standard remote guest login (`lab` / `putgd-lab`) with

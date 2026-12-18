@@ -391,8 +391,10 @@ hl.config({
 })
 
 hl.on("hyprland.start", function ()
-    hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP XDG_SESSION_TYPE && systemctl --user restart wall-vnc.service")
-    hl.exec_cmd("systemctl --user start hyprpolkitagent.service")
+    -- One sequence: end leftover Plasma user units, hand this session's environment to systemd, restart the
+    -- portal frontend so it reads Hyprland's portal config, then start the wall VNC and the polkit agent.
+    hl.exec_cmd("systemctl --user stop graphical-session.target; systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP XDG_SESSION_TYPE; systemctl --user restart xdg-desktop-portal.service wall-vnc.service; systemctl --user start hyprpolkitagent.service")
+    hl.exec_cmd("swaybg -m fill -i /etc/lab/wallpaper.png")
     hl.exec_cmd("waybar")
     hl.exec_cmd("mako")
 end)
