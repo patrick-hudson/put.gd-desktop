@@ -6896,6 +6896,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     cands[size_t(pick)].accepted = false;
     pick = -1;
     pairD = INT_MIN;
+    hasRefusedCand = false;  // nor an earlier unexplained candidate's place
     why = SkipReason::NoMatch;
   };
   refuseWeakFarAlias();
