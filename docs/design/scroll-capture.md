@@ -213,14 +213,15 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   lookup finds a confirmed match.
 - With a driver hint, a step that leaves less than half a frame in common fails as explicit
   `NoMatch` when no accepted candidate is near the hint, a near-hint candidate was refused
-  for too few rows, and no accepted candidate away from the hint is strongly confirmed
-  (`edgeKept` at least 0.75, `cellsKept` at least 0.95, four times `minEvidenceRows` and
-  `minRowCoverage`). Such an unproved frame does not become the previous-frame anchor.
-  Once the hint has moved more than half a frame, the final placement after the pair,
-  previous-frame, saved-image and recovery searches requires the same confirmation of any
-  pick away from the hint. Repeated sparse frames therefore cannot turn a weak stripe alias
-  into a later silent placement, while a confirmed step that ran ahead of the hint and the
-  last-lines page-end rule still place
+  for too few rows, and no accepted candidate away from the hint is confirmed (`edgeKept`
+  at least 0.75, `cellsKept` at least `recoverCells` and `minRowCoverage`). Such an
+  unproved frame does not become the previous-frame anchor, not even at the last position
+  for a frame at rest. Once the hint has moved more than half a frame, a pick away from
+  the hint needs the same confirmation; a refused pair match still lets the saved-image
+  search run, and its pick is checked the same way. Repeated sparse frames therefore
+  cannot turn a weak stripe alias into a later silent placement, while a confirmed step
+  that ran ahead of the hint or lagged behind it (smooth scrolling shows part of a step
+  first) and the last-lines page-end rule still place
   ([#2708](https://github.com/patrick-hudson/put.gd-desktop/issues/2708)).
 - To choose the page's layer, the tracker first guards exact moving-layer matches: when a
   candidate moves at least half of the overlap's shown tiles (`area >= 0.50`) with little
