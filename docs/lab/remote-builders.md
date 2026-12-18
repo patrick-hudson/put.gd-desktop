@@ -173,11 +173,10 @@ Use the installed wrapper on Aurora:
 With no arguments, `putgd-build-env` opens a shell in that container. Before a
 `cmake` or `ctest` command it runs `desktop_lock.py guard` from
 `~/.local/libexec/putgd-builder/` and refuses while another session holds the
-host's [quiet lease](#quiet-leases-for-timing-runs). That check doesn't take the lease:
-a build or test run longer than about a minute holds the session's own quiet lease
-too, most simply through `desktop_lock.py run aurora-amd --resource quiet --minutes 10
---owner NAME --session ID --purpose TEXT --release -- …` from the workstation. The wrapper
-selects `/var/home/patrick/work/put.gd`, the canonical path to the prepared
+host's [quiet lease](#quiet-leases-for-timing-runs). The wrapper only checks: it never
+takes the lease and doesn't set `nice`. A build or test run takes no lease, because a
+held lease blocks every other session's build helpers on the host. Bound the job count
+with `-j` and keep to at most 4 jobs per host. The wrapper selects `/var/home/patrick/work/put.gd`, the canonical path to the prepared
 checkout, clears the live graphical session variables for CTest and checks the
 test socket paths under a new short private `TMPDIR`. For an isolated checkout,
 enter the same container and configure from that checkout's canonical path with
@@ -624,16 +623,19 @@ waiting for the lock, over a probe process left behind by a finished test.
 - **SSH builds, tests and VMs on the builders are shared.** Run builds with
   `nice -n 10` and a bounded `-j`. Check `uptime` before you start another heavy
   job on a host whose load is already above its core count; k72 and m74 have four cores.
-- **Long jobs hold the host's quiet lease.** Any builder job that runs longer than
-  about a minute (a build, a corpus, fuzz or OCR batch, a timing run) takes
-  `desktop_lock.py acquire HOST --resource quiet` when it is ready to start, holds it
-  for its whole run with a heartbeat every 3 to 4 minutes, and releases it when it
-  ends. `guard` only checks the moment it runs, and on 2026-11-22/23 three timing runs
-  were spoiled by heavy jobs that started under a clean `guard` or before the timing
-  took its lease. Prefix a short command with `desktop_lock.py guard HOST &&`. While
-  another session holds the lease, start no new heavy job on that host; the guarded
-  lab helpers refuse to. Run at most 4 jobs per host, and with several campaigns
-  running hold one quiet lease at a time unless the coordinator says otherwise. See
+- **Only a timing run holds the host's quiet lease.** A benchmark or a paired timing
+  takes `desktop_lock.py acquire HOST --resource quiet` when it is ready to start,
+  holds it for its whole run with a heartbeat every 3 to 4 minutes, and releases it
+  when it ends. Builds, `ctest`, contract groups, corpus and image replays,
+  correctness and stress loops, fuzz and OCR batches, and lab rows never take it: a
+  held lease stops every other session's build helpers on that host. They run under
+  `nice -n 10`, with a bounded `-j`, at most 4 jobs per host. `guard` only checks the
+  moment it runs, and on 2026-11-22/23 three timing runs were spoiled by heavy jobs
+  that started under a clean `guard` or before the timing took its lease. Prefix a
+  heavy command you start by hand with `desktop_lock.py guard HOST &&`. While another
+  session holds the lease, start no new heavy job on that host; the guarded lab
+  helpers refuse to. With several campaigns running, a session holds one quiet lease
+  at a time unless the coordinator says otherwise. See
   [Quiet leases](#quiet-leases-for-timing-runs).
 - **Keep scratch on disk, in `~/work/tmp`, not in `/tmp`.** `/tmp` on f44, d69, k72
   and aurora-amd is a tmpfs: what is left there stays in RAM until a reboot. On
@@ -873,10 +875,9 @@ python3 tools/lab/desktop_lock.py run f44 --owner NAME --session ID --purpose TE
 ```
 
 Use `run` for work that needs a lock: desktop work (the default `desktop` lock)
-and any job longer than about a minute, timing or not (`--resource quiet`). A shared
-SSH build, test or VM needs no desktop lock, but one that runs longer than about a
-minute holds the quiet lease. With `--minutes 10` or less, `run` renews the lease
-every third of it, inside the 3 to 4 minutes the rule asks. `run` is the safe form of "acquire, then work": it takes the lock, or
+and timing runs (`--resource quiet`). A shared SSH build, test or VM needs neither
+lock, and takes no quiet lease however long it runs. With `--minutes 10` or less, `run`
+renews the lease every third of it, inside the 3 to 4 minutes the rule asks. `run` is the safe form of "acquire, then work": it takes the lock, or
 confirms that your session already holds it, and only then runs CMD on the
 builder over the same pinned BatchMode SSH, with `PUTGD_LAB_SESSION` set to your
 session. CMD's words reach the builder as you gave them; put a shell expression
@@ -937,15 +938,18 @@ not checked.
 
 The `desktop` lock means "I'm driving this desktop session". The quiet lease
 (`--resource quiet`, `~/putgd-lab/locks/quiet.lock`) means "this session is loading
-this host's CPU, or needs it unloaded". Every builder job longer than about a
-minute holds it, timing or not: builds, corpus, fuzz and OCR batches, and timing
-runs. `guard` checks only the moment it runs, so a short command uses it and a long
-job takes the lease; on 2026-11-22/23 three timing runs were spoiled that way. The
-two locks are independent: a timing run on a desktop holds both, a desktop
-acceptance run usually holds only `desktop`, and a headless benchmark or fuzz run
-over SSH holds only `quiet`. At most 4 jobs per host, and with several campaigns
-running a session holds one quiet lease at a time unless the coordinator says
-otherwise.
+this host's CPU, or needs it unloaded". Only a timing run takes it: a benchmark or
+a paired timing, where other load would spoil the numbers. Builds, `ctest`, contract
+groups, corpus and image replays, correctness and stress loops, and lab rows never
+take it, however long they run, because a held lease stops every other session's
+build helpers on that host. They run under `nice -n 10`, with at most 4 jobs per
+host. `guard` checks only the moment it runs, so it can't protect a timing run from
+a heavy job that starts later; that is why the timing run holds the lease for its
+whole run. On 2026-11-22/23 three timing runs were spoiled that way. The two locks
+are independent: a timing run on a desktop holds both, a desktop acceptance run
+usually holds only `desktop`, and a headless benchmark over SSH holds only `quiet`.
+With several campaigns running, a session holds one quiet lease at a time unless the
+coordinator says otherwise.
 
 There are no clock windows and no private marker files. On 2026-11-22 a booked
 "aurora is quiet 02:30-02:50Z" window failed both ways: a build that didn't know
@@ -976,8 +980,8 @@ python3 tools/lab/desktop_lock.py guard aurora-amd [--session ID]
   `cmake` and `ctest`. A held, blocked or stale lease stops them, and so does an
   unreadable lease written in the last 15 minutes. A free or expired lease
   doesn't.
-- The [weekly stress lane](#weekly-stress-lane-on-k72) holds k72's lease
-  itself for its whole run. When the host is idle, it acquires the lease
+- The one exception is the [weekly stress lane](#weekly-stress-lane-on-k72): its
+  script holds k72's lease itself for its whole run. When the host is idle, it acquires the lease
   (owner `putgd-stress-weekly`, session `putgd-stress-weekly-PID`) before it
   fetches. It renews the lease every 5 minutes and releases it when the run
   ends, also after a failed build or a stop. It logs each failed release try.
@@ -991,8 +995,9 @@ python3 tools/lab/desktop_lock.py guard aurora-amd [--session ID]
   test process group that is running.
 - Nothing else checks the lease. This includes `stress_suite.py`, `ctest` or
   `cmake` run directly, and any other heavy command. Put `desktop_lock.py guard HOST && `
-  in front of a short one. A long one (a build, a full `ctest`, a stress suite, a
-  corpus or fuzz batch) takes the lease itself, most simply with
+  in front of one you start by hand. Don't take the lease for it: a build, a full
+  `ctest`, a stress suite, a corpus or fuzz batch runs under `nice -n 10`. A timing
+  run takes the lease, most simply with
   `desktop_lock.py run HOST --resource quiet --minutes 10 --owner NAME --session ID
   --purpose TEXT --release -- CMD`. `guard` exits 1
   while another session holds the lease. Run on a builder without `HOST`, it reads

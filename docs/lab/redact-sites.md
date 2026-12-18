@@ -15,7 +15,8 @@ tool, not acceptance evidence for any desktop.
 | `triage.tsv` | One rule per line: kind, a regular expression on the matched text (or `url=RX text=RX` for one site), verdict `true` or `false`, and the root-cause group. The first rule that matches decides; a match no rule decides counts as `untriaged`, which is false. Most false verdicts name the pages they were checked on, matched against the requested page's host and path (no query or fragment), so a real address or number on a new page shows up untriaged rather than called a misread; the loopback IP rule holds on every page. |
 
 The captures and results hold page text, so they stay out of git and off the workstation. Run on a
-builder, holding your own quiet lease (see [remote builders](remote-builders.md)).
+builder, under `nice -n 10`. It takes no quiet lease, but `sweep.py` waits while another session holds
+one ([remote builders](remote-builders.md#quiet-leases-for-timing-runs)).
 
 ## Steps
 

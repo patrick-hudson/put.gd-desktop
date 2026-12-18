@@ -43,18 +43,12 @@ no finding at all. Secrets partly hidden (past the edge, under a minimap or the 
 ## Running it
 
 Run it on a builder, never on the workstation, under the
-[sharing rules](remote-builders.md#sharing-the-lab-between-concurrent-sessions). Every stage expected to run
-longer than about a minute (rendering a few thousand scenes, a recognition run, scoring a large corpus) holds
-your own quiet lease on that host (`desktop_lock.py acquire HOST --resource quiet`), with a heartbeat every 3 to
-4 minutes, released when it ends. From the workstation that is
-`desktop_lock.py acquire HOST --resource quiet --owner NAME --session ID --purpose TEXT --minutes 30`, then
-`heartbeat HOST --resource quiet --session ID` and `release HOST --resource quiet --session ID`; or wrap one stage
-in `desktop_lock.py run HOST --resource quiet --minutes 10 --owner NAME --session ID --purpose TEXT --release -- CMD`,
-which renews it while CMD runs and releases it when CMD ends. A short command, such as the build, a probe or a small oracle run, starts with
+[sharing rules](remote-builders.md#sharing-the-lab-between-concurrent-sessions). Its stages (rendering a few
+thousand scenes, a recognition run, scoring a large corpus) are correctness work, not timing runs, so they
+take no quiet lease. Run them under `nice -n 10`, with at most 4 jobs per host. Start a stage with
 `python3 tools/lab/desktop_lock.py guard &&` when you type it on the builder (with no `HOST`: it reads that
-builder's own lock), or with `desktop_lock.py guard HOST &&` in front of the `ssh` on the workstation. Use at most
-4 jobs per host. `run` also checks `guard` before starting each driver and waits while another session holds the
-lease.
+builder's own lock), or with `desktop_lock.py guard HOST &&` in front of the `ssh` on the workstation. `run`
+also checks `guard` before starting each driver and waits while another session holds the lease.
 
 Below, `fuzz.py` means `python3 tools/lab/redact_fuzz/fuzz.py`, run from the directory you copied the tools into,
 and `PKG` is the directory the package was unpacked into.
