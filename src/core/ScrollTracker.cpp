@@ -6116,6 +6116,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   long long refusedCandPos = 0;
   bool refusedKnown = false;  // refusedCandPos was found in the image (or derives from a place that was)
   bool hasRefusedCand = false;
+  bool refusedUnexplained = false;  // that place came from an unexplained probe, not the image check
   bool dynWarmupRecovery = false;  // observeDynamic just proved a live video after a single warmup skip (#2510)
   // A large playing video (>50% of shown tiles) can lower coarseShare below
   // coarseFloor (0.30) or make decide() reject a strong pair match as
@@ -6172,10 +6173,12 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       if (pick < 0 && why == SkipReason::NoMatch) {
         refusedCandPos = upos;
         hasRefusedCand = true;
+        refusedUnexplained = true;
       }
     } else {
       refusedCandPos = upos;
       hasRefusedCand = true;
+      refusedUnexplained = true;
     }
   } else if (pick < 0 && noMatch && unexplainedPick < 0 && !prevViewMoved_ && prevHasPos_ && !prevIsLast_ && prevSig()) {
     computeExcluded(cur, *prevSig(), prevPos_);
@@ -6208,10 +6211,12 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       if (pick < 0 && why == SkipReason::NoMatch) {
         refusedCandPos = upos;
         hasRefusedCand = true;
+        refusedUnexplained = true;
       }
     } else if (pIdx >= 0) {
       refusedCandPos = upos;
       hasRefusedCand = true;
+      refusedUnexplained = true;
     }
   }
   // Preserve original hinted narrow-overlap ordering ahead of wholeRescue (#2510).
@@ -6896,7 +6901,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     cands[size_t(pick)].accepted = false;
     pick = -1;
     pairD = INT_MIN;
-    hasRefusedCand = false;  // nor an earlier unexplained candidate's place
+    if (refusedUnexplained) hasRefusedCand = false;  // nor an earlier unexplained candidate's place
     why = SkipReason::NoMatch;
   };
   refuseWeakFarAlias();
@@ -6938,6 +6943,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
           refusedCandPos = pos;
           hasRefusedCand = true;
           refusedKnown = false;
+          refusedUnexplained = false;
         }
         pick = -1;
         why = repeatVetoed ? SkipReason::Ambiguous : SkipReason::Contradicted;
