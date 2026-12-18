@@ -1,0 +1,54 @@
+# nixos66: NixOS builder configuration
+
+Source of the NixOS 26.11 builder `nixos66` (`192.168.68.66`) and of the USB
+installer that set it up. Operating notes are in
+[remote builders](../../../docs/lab/remote-builders.md).
+
+| Path | What it is |
+| --- | --- |
+| `target/` | The installed system. It is `/etc/nixos` on the host: `flake.nix`, `configuration.nix`, the builder public key. The installer adds `hardware-configuration.nix` and `boot.nix`. |
+| `target/vms/` | NixOS lab guests, one per desktop (`/etc/nixos/vms` on the host). |
+| `hyprland.lua` | `~/.config/hypr/hyprland.lua` for `patrick`: Hyprland's generated config plus the lab block at the end. |
+| `flake.nix`, `iso.nix` | The unattended installer ISO. |
+| `build.sh`, `image.sh` | Build scripts for a throwaway `docker.io/nixos/nix` podman container. |
+
+## Changing the host
+
+Edit `target/` here, copy the changed files to `/etc/nixos`, and run
+`sudo nixos-rebuild switch --flake /etc/nixos` on the host. Keep both copies the
+same. The host's `hardware-configuration.nix` and `boot.nix` exist only there.
+
+## Lab guests
+
+The guests use the standard remote guest login (`lab` / `putgd-lab`) with
+autologin, passwordless sudo and sshd. Desktops: gnome, plasma, hyprland,
+cinnamon, budgie, xfce.
+
+```sh
+nix build /etc/nixos/vms#vm-plasma -o ~/vms/plasma      # VM that shares the host's /nix/store
+QEMU_OPTS="-display none -vnc 127.0.0.1:47" ~/vms/plasma/bin/run-nixos-plasma-vm
+nix build /etc/nixos/vms#image-gnome -o ~/vms/gnome-img # standalone UEFI qcow2
+```
+
+Register a guest's display on the wall like any remote guest
+([remote VM displays](../../../docs/lab/remote-vm-displays.md)).
+
+## The installer
+
+The ISO starts sshd with a pinned host key and the builder key, then installs
+onto the machine's only internal disk of 60 GB or more. It waits 60 seconds
+first; `sudo systemctl stop putgd-autoinstall` on the console cancels. It
+installs nothing when it finds no such disk, finds more than one, or finds a
+disk labelled `PUTGD_ROOT` (a finished install). After the install it reboots.
+
+The host key is not in git. To rebuild the ISO for nixos66, put its key pair in
+`secrets/ssh_host_ed25519_key{,.pub}`, then run `build.sh` in the container
+from this directory:
+
+```sh
+podman run --rm -v $PWD:/src:Z -v $PWD/out:/out:Z -v $PWD/build.sh:/build.sh:Z \
+  docker.io/nixos/nix:latest sh /build.sh
+```
+
+For a new machine, generate a new key and pin it first. Run `image.sh <desktop>`
+the same way, with `--device /dev/kvm`, to build a guest image.
