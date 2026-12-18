@@ -73,5 +73,22 @@ podman run --rm -v $PWD:/src:Z -v $PWD/out:/out:Z -v $PWD/build.sh:/build.sh:Z \
   docker.io/nixos/nix:latest sh /build.sh
 ```
 
+The ISO carries that private key, so anyone holding the stick or the ISO file can
+impersonate the host until the key is retired. Treat both as secret, and rotate the key
+as soon as the install answers on the pinned key. Generate the new key on the host,
+read its public half over the pinned connection, and replace the pin:
+
+```sh
+P=work/remote-builders/nixos66   # the pin directory
+ssh <pinned> 'sudo ssh-keygen -q -t ed25519 -N "" -C root@nixos66 -f /etc/ssh/ssh_host_ed25519_key.next &&
+  sudo cat /etc/ssh/ssh_host_ed25519_key.next.pub'          # write it into $P/known_hosts.new
+ssh <pinned> 'cd /etc/ssh && sudo mv ssh_host_ed25519_key.next ssh_host_ed25519_key &&
+  sudo mv ssh_host_ed25519_key.next.pub ssh_host_ed25519_key.pub && sudo systemctl reload-or-restart sshd'
+```
+
+Check that the new pin connects and the old one is refused, then move `known_hosts.new` over
+`known_hosts` and delete the old private key from `secrets/`. nixos66's install key was retired
+this way on 2026-12-18, so the stick's copy no longer matches the host.
+
 For a new machine, generate a new key and pin it first. Run `image.sh <desktop>`
 the same way, with `--device /dev/kvm`, to build a guest image.
