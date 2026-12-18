@@ -81,7 +81,7 @@
   '';
 
   environment.systemPackages = with pkgs; [
-    git vim curl wget rsync jq file tmux htop python3 socat
+    git vim curl wget rsync jq file tmux htop btop fastfetch python3 socat
     pciutils usbutils lsof psmisc efibootmgr
     # Hyprland session basics; wayvnc serves the desktop to the wall.
     kitty wofi waybar mako swaybg pavucontrol grim slurp wl-clipboard wayvnc hyprpolkitagent
