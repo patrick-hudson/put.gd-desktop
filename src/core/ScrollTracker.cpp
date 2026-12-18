@@ -6126,6 +6126,52 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   int unexplainedPick = -1;
   const bool dropPhantom = share < opts_.stillFallback;
   int pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, &unexplainedPick, dropPhantom);
+  // Before the first auto-scroll notch has established pixels per notch, the
+  // session can say only which direction it injected. Fractional raster phase
+  // can hide the real full-page basin from the sparse coarse peaks (#2708).
+  // Scan that direction once, no farther than half a frame, and accept only a
+  // unique candidate with whole-frame agreement plus the same strong edge/cell
+  // proof used by the bounded expected-offset path. Stripe aliases, inner panes
+  // and video changes fail these gates; without the direction marker we do not
+  // guess.
+  const bool calibratingFirstStep =
+      !hinted && expected == 0 && framesSincePlaced_ == 1 && hint.sentNotches != 0;
+  const int calibrationDirection = hint.sentNotches > 0 ? 1 : -1;
+  if (calibratingFirstStep && pick >= 0 &&
+      (cands[size_t(pick)].d > 0 ? 1 : -1) != calibrationDirection) {
+    pick = -1;
+    byExp = false;
+    why = SkipReason::NoMatch;
+  }
+  if (pick < 0 && calibratingFirstStep) {
+    const int direction = calibrationDirection;
+    const int limit = std::min(height_ / 2, height_ - sliverRows(opts_, height_));
+    std::vector<Candidate> proved;
+    Tally calibrationBands, calibrationCells;
+    for (int magnitude = 1; magnitude <= limit; ++magnitude) {
+      const int d = direction * magnitude;
+      bandTally(cur, ref, d, calibrationBands);
+      const double bandShare = calibrationBands.share();
+      if (bandShare < std::max(opts_.coarseFloor, 0.50) || bandShare >= 0.95) continue;
+      cellTally(cur, ref, d, calibrationCells);
+      Candidate candidate;
+      candidate.d = d;
+      judge(candidate, calibrationBands, calibrationCells, std::max(0, -d),
+            std::min(height_, height_ - d));
+      if (candidate.accepted && candidate.cells >= 0.85 &&
+          candidate.edgeKept >= 0.75 && candidate.bandsKept < opts_.acceptBands &&
+          candidate.cellsKept >= 0.95 && candidate.area >= 0.40 &&
+          candidate.rows >= 4 * opts_.minEvidenceRows && candidate.coverage >= opts_.minRowCoverage)
+        proved.push_back(std::move(candidate));
+    }
+    if (proved.size() == 1) {
+      pick = int(cands.size());
+      cands.push_back(std::move(proved.front()));
+      byExp = true;
+      why = SkipReason::None;
+      unexplainedPick = -1;
+    }
+  }
   if (mark) {
     Tally bands, cells;
     bandTally(cur, ref, mark, bands);

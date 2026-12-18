@@ -487,7 +487,12 @@ TrackerHint ScrollSession::hintFor(int64_t t) {
         (height_ > 0 && stats_.pxPerNotch >= 0.70 * height_)) {
         chainHinted_ = false;
         lastHintAt_ = t;
-        return {};
+        TrackerHint directionOnly;
+        // The first measuring step has no pixel estimate yet, but its injected
+        // notch direction lets the tracker run the one-time calibration proof.
+        if (auto_ && phase_ == Phase::Settle && stats_.pxPerNotch <= 0 && stepSentAt_ >= 0)
+            directionOnly.sentNotches = stepNotches_;
+        return directionOnly;
     }
     double share = 0;
     if (pending_ != 0 && stepSentAt_ >= 0) {

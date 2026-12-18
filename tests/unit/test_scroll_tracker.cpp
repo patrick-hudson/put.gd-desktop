@@ -2889,9 +2889,12 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
   opts.autoScroll = true;
   opts.maxNotches = periodic || clamped || split != Split::None ? 4 : 1;
   opts.pointer = clamped;
-  bool early = false, remainder = false, cleared = false;
+  bool early = false, remainder = false, cleared = false, firstDirection = false;
   opts.paused = [&] { return split == Split::Takeover && page.part >= 1; };
   opts.onFrame = [&](const TrackResult& r, const TrackerHint& hint, int64_t) {
+    if (page.steps == 1 && r.status == TrackStatus::Placed && r.offset != 0) {
+      firstDirection = !hint.known && hint.notchPixels == 0 && hint.sentNotches == 1;
+    }
     if (page.part == 2) {
       const bool evidence = split == Split::Takeover ? !hint.known : hint.notchPixels == 80 && hint.sentNotches == 3;
       remainder = r.status == TrackStatus::Placed && r.position == page.offset && evidence;
@@ -2921,6 +2924,8 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
     check("pointer takeover stops auto-scroll", (session.stats().handBacks != 0) == (split == Split::Takeover));
     return;
   }
+  if (!uncertainEnd && !clamped && split == Split::None && !periodic)
+    check("first measuring step carries direction without a pixel hint", firstDirection);
   check("both snap steps placed", session.tracker().height() == page.page.h);
   if (clamped) check("frame in the step gap received the sent step", early);
   if (uncertainEnd) {
@@ -3486,6 +3491,25 @@ void testFractionalOverlap() {
                  fractional.position, fractional.confidence);
   check("#2708 125% fractional-step ruler keeps the first overlap",
         fractional.status == TrackStatus::Placed && std::abs(fractional.position - 107) <= 1);
+  MemoryCanvas noDirectionCanvas(ruler.w);
+  ScrollTracker noDirectionTracker(noDirectionCanvas);
+  noDirectionTracker.addFrame(cropFrameFractional(ruler, 0.0, 1010).view(), {}, 0);
+  const TrackResult noDirection =
+      noDirectionTracker.addFrame(cropFrameFractional(ruler, 107.0875, 1010).view(), {}, 40);
+  check("#2708 first fractional move is not guessed without injection direction",
+        noDirection.status == TrackStatus::Skipped);
+  MemoryCanvas calibrationCanvas(ruler.w);
+  ScrollTracker calibrationTracker(calibrationCanvas);
+  calibrationTracker.addFrame(cropFrameFractional(ruler, 0.0, 1010).view(), {}, 0);
+  const TrackResult calibration = calibrationTracker.addFrame(
+      cropFrameFractional(ruler, 107.0875, 1010).view(), {false, 0, 0, 0, 1}, 40);
+  if (calibration.status != TrackStatus::Placed || std::abs(calibration.position - 107) > 1)
+    std::fprintf(stderr,
+                 "#2708 first fractional calibration: status=%s reason=%s offset=%d position=%lld confidence=%.3f\n",
+                 toString(calibration.status), toString(calibration.reason), calibration.offset,
+                 calibration.position, calibration.confidence);
+  check("#2708 first fractional calibration step uses direction without a pixel hint",
+        calibration.status == TrackStatus::Placed && std::abs(calibration.position - 107) <= 1);
   MemoryCanvas manualCanvas(ruler.w);
   ScrollTracker manualTracker(manualCanvas);
   manualTracker.addFrame(cropFrameFractional(ruler, 0.0, 1010).view(), {}, 0);
@@ -3561,6 +3585,40 @@ void testFractionalOverlap() {
   check("#2708 stationary chrome frame does not invent motion",
         chromeStatic.status == TrackStatus::NoMovement && std::abs(chromeStatic.position - 107) <= 1);
 
+  // A direction marker is not a pixel estimate: a moving inner pane or a
+  // video-like repaint must not calibrate the whole page from one layer.
+  const Buf baseFrame = cropFrameFractional(ruler, 0.0, 1010);
+  const Buf movedFrame = cropFrameFractional(ruler, 107.0875, 1010);
+  Buf paneFrame = baseFrame;
+  for (int y = 0; y < paneFrame.h; ++y)
+    std::memcpy(paneFrame.px.data() + (size_t(y) * paneFrame.w + 360) * 4,
+                movedFrame.px.data() + (size_t(y) * movedFrame.w + 360) * 4,
+                size_t(720) * 4);
+  MemoryCanvas paneCanvas(ruler.w);
+  ScrollTracker paneTracker(paneCanvas);
+  paneTracker.addFrame(baseFrame.view(), {}, 0);
+  const TrackResult paneCalibration =
+      paneTracker.addFrame(paneFrame.view(), {false, 0, 0, 0, 1}, 40);
+  check("#2708 direction-only calibration refuses an inner scrolling pane",
+        paneCalibration.status != TrackStatus::Placed);
+  Buf videoFrame = baseFrame;
+  for (int y = 180; y < 820; ++y) {
+    uint8_t* row = videoFrame.px.data() + size_t(y) * videoFrame.w * 4;
+    for (int x = 420; x < 1450; ++x) {
+      const uint32_t v = uint32_t(x) * 2654435761u ^ uint32_t(y) * 2246822519u ^ 0x2708u;
+      row[4 * x + 0] = uint8_t(v);
+      row[4 * x + 1] = uint8_t(v >> 8);
+      row[4 * x + 2] = uint8_t(v >> 16);
+    }
+  }
+  MemoryCanvas videoCanvas(ruler.w);
+  ScrollTracker videoTracker(videoCanvas);
+  videoTracker.addFrame(baseFrame.view(), {}, 0);
+  const TrackResult videoCalibration =
+      videoTracker.addFrame(videoFrame.view(), {false, 0, 0, 0, 1}, 40);
+  check("#2708 direction-only calibration refuses a video-like repaint",
+        videoCalibration.status != TrackStatus::Placed);
+
   // The consolidated #2720 control is not permission to guess. A 498 px GTK
   // notch in a 668 px strict ROI leaves only three sparse ruler rows in common;
   // with fewer than 16 informative rows the safe result remains an explicit
@@ -3579,6 +3637,14 @@ void testFractionalOverlap() {
   check("#2708 498 px insufficient-overlap control skips explicitly without growing the image",
         insufficient.status == TrackStatus::Skipped && insufficient.reason == SkipReason::NoMatch &&
             sparseTracker.height() == 668);
+  MemoryCanvas sparseCalibrationCanvas(sparse.w);
+  ScrollTracker sparseCalibrationTracker(sparseCalibrationCanvas);
+  sparseCalibrationTracker.addFrame(cropFrame(sparse, 0, 668).view(), {}, 0);
+  const TrackResult calibrationInsufficient = sparseCalibrationTracker.addFrame(
+      cropFrame(sparse, 498, 668).view(), {false, 0, 0, 0, 1}, 40);
+  check("#2708 direction-only calibration preserves insufficient-overlap NoMatch",
+        calibrationInsufficient.status == TrackStatus::Skipped &&
+            sparseCalibrationTracker.height() == 668);
   const TrackResult stillInsufficient = sparseTracker.addFrame(cropFrame(sparse, 996, 668).view(),
                                                                {true, 498, 42, 498, 1}, 80);
   if (stillInsufficient.status == TrackStatus::Placed)
