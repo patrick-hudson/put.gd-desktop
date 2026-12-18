@@ -268,13 +268,28 @@ USB installer described in that folder; its SSH host key was generated before th
 install, so the pin was never trust-on-first-use.
 
 - **Desktop.** SDDM logs `patrick` in to Hyprland 0.57.2 with the Lua config
-  (`~/.config/hypr/hyprland.lua`, copy in `tools/lab/nixos66/hyprland.lua`). Waybar is
-  the tray host and mako the notification server. Plasma 6 is the second SDDM session.
+  (`~/.config/hypr/hyprland.lua`, copy in `tools/lab/nixos66/hyprland.lua`). Hyprland
+  has no desktop icons. It shows a wallpaper and a Waybar panel with Apps (wofi),
+  workspaces, the tray, the clock and a power menu. Waybar is the tray host and mako
+  the notification server. Plasma 6 is the second SDDM session, and its screen locker
+  and display power-off are switched off.
   The output is HDMI-A-2 at 1920x1080 and scale 1; Hyprland's `scale = "auto"` picked 2,
   so the config pins 1. Sleep targets are disabled and nothing idles or locks.
-- **Wall.** The Hyprland autostart starts the user unit `wall-vnc.service` (`wayvnc` on
-  `127.0.0.1:5900`), and the workstation's `putgd-nixos66-vnc.service` forwards it to
-  `5966`. wayvnc serves wlroots-style compositors only, so a Plasma session has no wall tile.
+- **Wall.** The workstation's `putgd-nixos66-vnc.service` forwards `127.0.0.1:5900` to
+  `5966`, and either session serves it. Under Hyprland, the autostart restarts the
+  user unit `wall-vnc.service` (`wayvnc`). Under Plasma,
+  `app-org.tigervnc.w0vncserver.service` starts with the session. It is pre-authorised
+  for KDE's RemoteDesktop portal, as on aurora-amd, and its hidden `.desktop` entry gives
+  the portal the app id. Each unit skips itself in the other session.
+- **Re-login.** Run `sudo systemctl restart display-manager`. Stopping the display
+  manager also stops the user's `graphical-session.target` units and
+  `xdg-desktop-portal.service`. Plasma 6 runs as systemd user units, and SSH logins keep
+  the user manager alive, so the old Plasma would otherwise survive into the next
+  login with no working desktop. Each session also restarts the portal frontend at
+  login, because a frontend started under the other session has no RemoteDesktop
+  portal. DrKonqi is masked: its crash launcher looped hundreds of times a minute on
+  such a stale session. To try Plasma, follow `tools/lab/nixos66/README.md`. It uses
+  `nixos-rebuild test`, so the default stays Hyprland.
 - **VMs.** QEMU 11 with KVM (nested on), libvirt with swtpm, virt-manager and podman.
   UEFI firmware is at `/etc/ovmf/OVMF_CODE.fd` and `OVMF_VARS.fd`; there is no
   `/usr/share`, so tools that look for distro firmware paths need these. `patrick` is
@@ -308,6 +323,8 @@ live on the hosts):
 | m74 Cinnamon X11 (added 2026-10-20) | `X0tigervnc` (Mint's `tigervnc-scraping-server`) on the physical `:0` display | user `putgd-native-vnc.service` | `127.0.0.1:5900` |
 | k72 Plasma Wayland (added 2026-10-20, #87; default session) | `/usr/local/bin/w0vncserver`, TigerVNC `v1.16.2` (`b555312d`) built in `~/work/bootstrap-w0vnc` like d69's | user `w0vncserver.service` (Wayland + KDE only, `WantedBy=plasma-workspace-wayland.target`), run under `systemd-inhibit --what=idle:sleep --mode=block` by the `10-inhibit-sleep.conf` drop-in; `wall-vnc-watchdog.service` restarts it when its stream stops | `127.0.0.1:5900` |
 | aurora-amd Plasma Wayland | `/usr/local/bin/w0vncserver`, from Fedora 45 TigerVNC 1.16.2 | user `app-org.tigervnc.w0vncserver.service` under an idle/sleep inhibitor; `aurora-wall-watchdog.service` restarts it if the stream stalls | `127.0.0.1:5900` |
+| nixos66 Hyprland (default session) | `wayvnc` from nixpkgs | user `wall-vnc.service`, restarted by the Hyprland autostart; skips itself outside Hyprland | `127.0.0.1:5900` |
+| nixos66 Plasma Wayland (second session, added 2026-12-18) | `w0vncserver` from nixpkgs TigerVNC 1.16.2 | user `app-org.tigervnc.w0vncserver.service` (`WantedBy=plasma-workspace-wayland.target`) under an idle/sleep inhibitor; no watchdog yet | `127.0.0.1:5900` |
 
 Every lab desktop must stay awake: the wall VNC unit (or a sibling) holds a
 `systemd-inhibit --what=idle:sleep --mode=block` inhibitor. On 2026-10-20 k72's new
