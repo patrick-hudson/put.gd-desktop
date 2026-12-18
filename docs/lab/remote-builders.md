@@ -1,7 +1,8 @@
 # Preferred build and graphical test servers
 
-Patrick's five physical Linux servers are the preferred project build, VM and
-acceptance hosts. Choose a host by required tools/profile and available
+Patrick's six physical Linux servers are the preferred project build and VM hosts.
+Five of them are also the put.gd acceptance hosts. The sixth, `nixos66`, is for builds
+and VMs only: it is not a put.gd target until put.gd supports NixOS ([#2746](https://github.com/patrick-hudson/put.gd-desktop/issues/2746)). Choose a host by required tools/profile and available
 capacity; use workstation-local VMs when the servers are unavailable or cannot
 run the required profile. Record the reason for each fallback. Work under
 `~/work/<project>` and preserve existing checkouts, builds, desktops and user work.
@@ -13,8 +14,9 @@ run the required profile. Record the reason for each fallback. Work under
 | Kubuntu 26.04.1 LTS | `patrick@192.168.68.72` | KDE Plasma 6.6.6 on Wayland (default since 2026-10-20; X11 session on request) | `127.0.0.1:5972` | `putgd-kubuntu-vnc.service` |
 | Linux Mint 22.3 | `patrick@192.168.68.74` | Cinnamon 6.6.4 on X11 | `127.0.0.1:5974` | `putgd-mint-vnc.service` |
 | Aurora Fedora 45 (`aurora-amd`) | `patrick@192.168.68.71` | Plasma 6.8.2 on Wayland (follows `aurora:testing`, so it moves) | `127.0.0.1:5976` | `putgd-aurora-vnc.service` |
+| NixOS 26.11 (`nixos66`) | `patrick@192.168.68.66` | Hyprland 0.57.2 on Wayland (Plasma 6 is a second session); builds and VMs only, not a put.gd target (#2746) | `127.0.0.1:5966` | `putgd-nixos66-vnc.service` |
 
-The user authorizes full root access on these five machines through passwordless
+The user authorizes full root access on these six machines through passwordless
 sudo: install normal distro dependencies, configure build tools, compile and run
 tests using `sudo -n COMMAND` (or `sudo -n -i`). `sudo -n id -u` must report `0`.
 Do not apply this remote authorization to the workstation or unrelated machines.
@@ -37,7 +39,8 @@ export. The physical desktop on f44 can run a different Fedora version.
 
 ## Graphical acceptance on the physical desktops
 
-The build servers themselves are authorized graphical acceptance targets. Build,
+The build servers themselves, except `nixos66` (no NixOS support yet, #2746), are
+authorized graphical acceptance targets. Build,
 install and run the candidate directly in Fedora's GNOME/Wayland session for matching host checks,
 Debian's or Aurora's Plasma/Wayland session, Kubuntu's selected Plasma session,
 or Mint's Cinnamon/X11 session. Use the
@@ -84,7 +87,7 @@ that ran without a tray says so in its record.
 
 ## Pinned SSH access
 
-Connect from the main workstation on the LAN. All five hosts accept
+Connect from the main workstation on the LAN. All six hosts accept
 `/home/patrick/.ssh/awskey_110724`. Keep that private key on the workstation:
 never copy it into a server, VM, source export, image or evidence packet. Use
 the existing host pins; do not replace them or disable host-key verification.
@@ -119,14 +122,20 @@ ssh -i /home/patrick/.ssh/awskey_110724 -o IdentitiesOnly=yes \
   -o StrictHostKeyChecking=yes \
   -o UserKnownHostsFile=/home/patrick/work/put.gd/work/remote-builders/aurora-amd/known_hosts \
   patrick@192.168.68.71
+
+# NixOS 26.11
+ssh -i /home/patrick/.ssh/awskey_110724 -o IdentitiesOnly=yes \
+  -o StrictHostKeyChecking=yes \
+  -o UserKnownHostsFile=/home/patrick/work/put.gd/work/remote-builders/nixos66/known_hosts \
+  patrick@192.168.68.66
 ```
 
 For unattended commands, also use `-o BatchMode=yes` and a bounded connection
 timeout. A missing pin or mismatch requires verified identity recovery, not
 trust-on-first-use. Local bootstrap notes and tunnel units live privately under
 `work/remote-builders/f44/`, `work/remote-builders/d69/`,
-`work/remote-builders/k72/`, `work/remote-builders/m74/` and
-`work/remote-builders/aurora-amd/`. The `.71`
+`work/remote-builders/k72/`, `work/remote-builders/m74/`,
+`work/remote-builders/aurora-amd/` and `work/remote-builders/nixos66/`. The `.71`
 address previously belonged to a Windows builder; use the Aurora pin directory
 for this host and preserve the historical Windows records.
 
@@ -245,9 +254,67 @@ prefix is recorded in the registry; use a matching current build for later
 acceptance. Display scaling is 100%, and sleep/suspend/hibernate targets remain
 masked. The wall and both stats dashboards already include this host.
 
+## NixOS nixos66 builder
+
+`nixos66` (`192.168.68.66`) joined the lab on 2026-12-18: an Intel Core i5-13500
+(20 threads), 32 GB RAM, a 512 GB Samsung NVMe, Intel UHD 770 graphics and UEFI.
+It runs NixOS 26.11 (nixpkgs `d33083e`). It is a build and VM host with a physical
+Hyprland desktop.
+
+**Not a put.gd target yet.** put.gd does not support NixOS. Support is coming and is tracked
+in [#2746](https://github.com/patrick-hudson/put.gd-desktop/issues/2746). Until that issue lands,
+don't install put.gd on nixos66 or its NixOS guests, and don't point tests, acceptance cells or
+nightly rows at them. Use the host for builds and VMs.
+
+The whole system is declared in `/etc/nixos`, a flake whose source is in
+`tools/lab/nixos66/target/`. Change the host by editing those files and running
+`sudo nixos-rebuild switch --flake /etc/nixos`; keep the repository copy the same.
+Add tools there rather than with `nix profile`, so the host stays reproducible. Prebuilt
+binaries such as AppImages run through `nix-ld`. The install came from an unattended
+USB installer described in `tools/lab/nixos66/`; its SSH host key was generated before the
+install, so the pin was never trust-on-first-use. The ISO carried that private key, so it
+was rotated over the pinned connection right after the install (2026-12-18); the stick's
+copy no longer matches the host.
+
+- **Desktop.** SDDM logs `patrick` in to Hyprland 0.57.2 with the Lua config
+  (`tools/lab/nixos66/target/hyprland.lua`, installed as `/etc/lab/hyprland.lua`;
+  `~/.config/hypr/hyprland.lua` links to it, so edit the repository copy and rebuild). Hyprland
+  has no desktop icons. It shows a wallpaper and a Waybar panel with Apps (wofi),
+  workspaces, the tray, the clock and a power menu. Waybar is the tray host and mako
+  the notification server. Plasma 6 is the second SDDM session, and its screen locker
+  and display power-off are switched off.
+  The output is HDMI-A-2 at 1920x1080 and scale 1; Hyprland's `scale = "auto"` picked 2,
+  so the config pins 1. Sleep targets are disabled and nothing idles or locks.
+- **Wall.** The workstation's `putgd-nixos66-vnc.service` forwards `127.0.0.1:5900` to
+  `5966`, and either session serves it. Under Hyprland, the autostart restarts the
+  user unit `wall-vnc.service` (`wayvnc`). Under Plasma,
+  `app-org.tigervnc.w0vncserver.service` starts with the session. It is pre-authorised
+  for KDE's RemoteDesktop portal, as on aurora-amd, and its hidden `.desktop` entry gives
+  the portal the app id. Each unit skips itself in the other session.
+- **Re-login.** Run `sudo systemctl restart display-manager`. Stopping the display
+  manager also stops the user's `graphical-session.target` units and
+  `xdg-desktop-portal.service`. Plasma 6 runs as systemd user units, and SSH logins keep
+  the user manager alive, so the old Plasma would otherwise survive into the next
+  login with no working desktop. Each session also restarts the portal frontend at
+  login, because a frontend started under the other session has no RemoteDesktop
+  portal. DrKonqi is masked: its crash launcher looped hundreds of times a minute on
+  such a stale session. To try Plasma, follow `tools/lab/nixos66/README.md`. It uses
+  `nixos-rebuild test`, so the default stays Hyprland.
+- **VMs.** QEMU 11 with KVM (nested on), libvirt with swtpm, virt-manager and podman.
+  UEFI firmware is at `/etc/ovmf/OVMF_CODE.fd` and `OVMF_VARS.fd`; there is no
+  `/usr/share`, so tools that look for distro firmware paths need these. `patrick` is
+  in `kvm` and `libvirtd`.
+- **NixOS lab guests.** `/etc/nixos/vms` builds a guest per desktop (gnome, plasma,
+  hyprland, cinnamon, budgie, xfce) with the
+  [standard guest login](remote-golden-images.md#standard-remote-guest-login):
+  `nix build /etc/nixos/vms#vm-<desktop>` for a VM that shares the host's store,
+  `#image-<desktop>` for a standalone UEFI qcow2. A GNOME image built this way booted
+  to an autologin desktop on the wall on 2026-12-18.
+- **Lock.** `desktop_lock.py` knows the host as `nixos66`.
+
 ## Visual results are required
 
-All five physical desktops appear at [the display wall](http://127.0.0.1:8765/).
+All six physical desktops appear at [the display wall](http://127.0.0.1:8765/).
 Tiles start view-only; select **Enable KB + Mouse** to interact, then return to
 view-only when finished. VNC has no password and must remain restricted to
 loopback, reached through authenticated SSH tunnels. Never expose it to the LAN.
@@ -266,6 +333,8 @@ live on the hosts):
 | m74 Cinnamon X11 (added 2026-10-20) | `X0tigervnc` (Mint's `tigervnc-scraping-server`) on the physical `:0` display | user `putgd-native-vnc.service` | `127.0.0.1:5900` |
 | k72 Plasma Wayland (added 2026-10-20, #87; default session) | `/usr/local/bin/w0vncserver`, TigerVNC `v1.16.2` (`b555312d`) built in `~/work/bootstrap-w0vnc` like d69's | user `w0vncserver.service` (Wayland + KDE only, `WantedBy=plasma-workspace-wayland.target`), run under `systemd-inhibit --what=idle:sleep --mode=block` by the `10-inhibit-sleep.conf` drop-in; `wall-vnc-watchdog.service` restarts it when its stream stops | `127.0.0.1:5900` |
 | aurora-amd Plasma Wayland | `/usr/local/bin/w0vncserver`, from Fedora 45 TigerVNC 1.16.2 | user `app-org.tigervnc.w0vncserver.service` under an idle/sleep inhibitor; `aurora-wall-watchdog.service` restarts it if the stream stalls | `127.0.0.1:5900` |
+| nixos66 Hyprland (default session) | `wayvnc` from nixpkgs | user `wall-vnc.service`, restarted by the Hyprland autostart; skips itself outside Hyprland | `127.0.0.1:5900` |
+| nixos66 Plasma Wayland (second session, added 2026-12-18) | `w0vncserver` from nixpkgs TigerVNC 1.16.2 | user `app-org.tigervnc.w0vncserver.service` (`WantedBy=plasma-workspace-wayland.target`) under an idle/sleep inhibitor; no watchdog yet | `127.0.0.1:5900` |
 
 Every lab desktop must stay awake: the wall VNC unit (or a sibling) holds a
 `systemd-inhibit --what=idle:sleep --mode=block` inhibitor. On 2026-10-20 k72's new
@@ -319,8 +388,9 @@ Checking the watchdog and the HDMI-A-2 mirror after a k72 re-login and a power
 cycle is still #164, pending Patrick's OK and k72's return from its hardware
 check.
 
-All use `-SecurityTypes=None`, so they must stay on loopback. The servers keep
-their portal restore token under `~/.local/state/tigervnc`
+All of them, nixos66's `wayvnc` included, accept unauthenticated connections
+(`-SecurityTypes=None` on the TigerVNC servers), so they must stay on loopback. The
+TigerVNC servers keep their portal restore token under `~/.local/state/tigervnc`
 (`-RememberDisplayChoice=Always`); the first start in a new session asks for the
 desktop's screen-sharing consent once. On k72 the two servers share port 5900,
 one per session type, so the wall tile works in either login. Since 2026-10-20
@@ -544,8 +614,9 @@ waiting for the lock, over a probe process left behind by a finished test.
 
 - **The physical desktops are exclusive.** f44 (Fedora GNOME Wayland, `.70`),
   d69 (Debian 13 Plasma Wayland, `.69`), k72 (Kubuntu 26.04 Plasma Wayland, `.72`),
-  m74 (Linux Mint 22.3 Cinnamon X11, `.74`) and aurora-amd (Aurora Fedora 45
-  Plasma Wayland, `.71`) each serve one session at a time, under a lock from
+  m74 (Linux Mint 22.3 Cinnamon X11, `.74`), aurora-amd (Aurora Fedora 45
+  Plasma Wayland, `.71`) and nixos66 (NixOS 26.11 Hyprland Wayland, `.66`) each serve
+  one session at a time, under a lock from
   `tools/lab/desktop_lock.py`.
   You need the lock for anything that runs in the desktop session, draws on it,
   sends it input, captures or records it, or logs it out. That includes installing
@@ -585,8 +656,8 @@ waiting for the lock, over a probe process left behind by a finished test.
   VMs or encoding runs there. Git, editing, reading and a single
   short test are fine.
 
-The automatic nightly desktop check runs from d69's timer at 12:30 UTC on all
-five builders, using the holder name `nightly-desktops`, and posts to pinned
+The automatic nightly desktop check runs from d69's timer at 12:30 UTC on the five
+put.gd builders (f44, d69, k72, m74 and aurora-amd; not nixos66), using the holder name `nightly-desktops`, and posts to pinned
 [issue #1003](https://github.com/patrick-hudson/put.gd-desktop/issues/1003).
 Release manual desktop leases by 12:15 UTC so the check can acquire them.
 
@@ -1400,7 +1471,7 @@ lab desktop needs the same treatment.
 
 ## Proton sessions on the builders
 
-Each builder holds one put.gd Proton Drive session for the test account
+Each of the five put.gd builders (not nixos66, which has no put.gd until #2746) holds one put.gd Proton Drive session for the test account
 phudson2@gmail.com, signed in once by Patrick: the original four on 2026-10-23
 and Aurora on 2026-10-29. Use it for live Proton
 tests on the builder or in its VMs. The tools, commands and recovery steps are in
