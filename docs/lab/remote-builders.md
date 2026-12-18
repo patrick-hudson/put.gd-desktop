@@ -257,7 +257,12 @@ masked. The wall and both stats dashboards already include this host.
 `nixos66` (`192.168.68.66`) joined the lab on 2026-12-18: an Intel Core i5-13500
 (20 threads), 32 GB RAM, a 512 GB Samsung NVMe, Intel UHD 770 graphics and UEFI.
 It runs NixOS 26.11 (nixpkgs `d33083e`). It is a build and VM host with a physical
-Hyprland desktop. It runs no nightly rows, and put.gd has not been accepted on it yet.
+Hyprland desktop.
+
+**Not a put.gd target yet.** put.gd does not support NixOS. Support is coming and is tracked
+in [#2746](https://github.com/patrick-hudson/put.gd-desktop/issues/2746). Until that issue lands,
+don't install put.gd on nixos66 or its NixOS guests, and don't point tests, acceptance cells or
+nightly rows at them. Use the host for builds and VMs.
 
 The whole system is declared in `/etc/nixos`, a flake whose source is in
 `tools/lab/nixos66/`. Change the host by editing those files and running

@@ -14,7 +14,9 @@ Prefer Patrick's Fedora builder (`192.168.68.70`, lock host `f44`), Debian 13
 Linux Mint 22.3 (`192.168.68.74`, `m74`),
 Aurora Fedora 45 (`192.168.68.71`, lock host `aurora-amd`) and
 NixOS 26.11 (`192.168.68.66`, `nixos66`) physical build/test
-servers for builds, VM hosting and graphical acceptance.
+servers for builds, VM hosting and graphical acceptance. put.gd does not support NixOS
+yet; support is tracked in #2746. Until it lands, use `nixos66` only for builds and VMs,
+never as a put.gd test, acceptance or nightly target.
 Connection pins, host selection, visual evidence and
 golden-image transfer rules are in `docs/lab/remote-builders.md`. On these six servers,
 the user authorizes dependency/tool setup and testing with passwordless
