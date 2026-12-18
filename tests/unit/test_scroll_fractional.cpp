@@ -512,7 +512,7 @@ void testBeyondOverlapNearRepeat() {
                 toString(r1.status), r1.position, toString(r.status), r.position);
     check("beyond overlap: first step placed", r1.status == TrackStatus::Placed && std::llabs(r1.position - 257) <= 1);
     if (told) check("beyond overlap, told: refused", !placed);
-    else check("beyond overlap, late hint: refused or placed true", !placed || std::llabs(r.position - 900) <= 1);
+    else check("beyond overlap, late hint: refused or placed true", !placed || r.position == 900);
   }
 }
 

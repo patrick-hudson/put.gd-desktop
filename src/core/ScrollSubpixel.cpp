@@ -132,9 +132,9 @@ void Matcher::prepare(Features& F, const uint16_t* cells, int h, int stride, int
   F.screen.resize(size_t(h) * S);
   for (int y = 0; y < h; ++y) {
     const uint16_t* in = cells + size_t(y) * stride + c0;
-    float* g = &F.fit[size_t(y) * C];
+    float* g = F.fit.data() + size_t(y) * C;  // data(): C or S may be 0
     for (int c = 0; c < C; ++c) g[c] = float(in[c]) / 16.0f;
-    float* s = &F.screen[size_t(y) * S];
+    float* s = F.screen.data() + size_t(y) * S;
     for (int c = 0; c < S; ++c) s[c] = 0.5f * (g[2 * c] + g[2 * c + 1]);
   }
   F.informative.assign(size_t(h) * C, 0);
