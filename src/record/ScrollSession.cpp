@@ -491,7 +491,7 @@ TrackerHint ScrollSession::hintFor(int64_t t) {
         // The first measuring step has no pixel estimate yet, but its injected
         // notch direction lets the tracker run the one-time calibration proof.
         if (auto_ && phase_ == Phase::Settle && stats_.pxPerNotch <= 0 && stepSentAt_ >= 0)
-            directionOnly.sentNotches = stepNotches_;
+            directionOnly.sentNotches = unplacedNotches_;
         return directionOnly;
     }
     double share = 0;
@@ -885,6 +885,9 @@ bool ScrollSession::visit(int notches) {
         if (!pointerStillHere(WheelStage::BeforeSend) || stopping()) return finishVisit(false);
     } else if (!auto_ || stopping()) { leave(); return finishVisit(false); }
     if (!injected(injector_.scroll(notches))) return finishVisit(false);
+    // Only frames after the wheel was successfully injected belong to this
+    // step. Pointer-approach frames must not receive its direction marker.
+    if (phase_ == Phase::Settle || phase_ == Phase::Recover) stepSentAt_ = clock_.nowMs();
     // A late frame can arrive during the next pointer approach, before
     // that visit sends anything. Remember only the last successful send,
     // at the distance measured then, less any notches already placed.
@@ -909,8 +912,8 @@ void ScrollSession::autoTick() {
     if (phase_ == Phase::Step) {
         if (now < nextStepAt_) return;
         const int notches = planNotches();
-        // Sent before the visit: the frames of the visit already belong to this step.
-        stepSentAt_ = now;
+        // Until visit() injects this wheel, late frames still belong to the
+        // last successful send and retain its unplaced direction marker.
         // Only a step that began with the page at rest measures the distance
         // per notch; the first one only from a rest a frame proved. After a
         // step that settled unmeasured, the page may still have been on its
@@ -1002,7 +1005,6 @@ void ScrollSession::startRecover() {
     ++stats_.stepsBack;
     const int notches = -backNotches_;
     framesSinceStep_ = 0;
-    stepSentAt_ = clock_.nowMs();
     stepNotches_ = notches;
     stepMoved_ = 0;
     lastStepMove_ = 0;

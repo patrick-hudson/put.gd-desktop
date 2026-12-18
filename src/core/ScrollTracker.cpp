@@ -6065,12 +6065,23 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       hintKnown_ = true;
       velocity_ = 0;
     } else {
-      std::swap(prev_, work_);
-      prevIsLast_ = false;
-      prevPos_ = lastPos_;
-      prevHasPos_ = true;
-      prevPlaceKnown_ = true;
-      prevViewMoved_ = false;
+      // A hinted jump that leaves less than half a frame in common has not
+      // proved where this frame is. Keeping it at lastPos_ as the previous
+      // anchor lets a later sparse stripe alias place against that invented
+      // position (#2708, consolidated #2720).
+      const bool insufficientHintOverlap = hinted && 2 * std::abs(expected) > height_;
+      if (insufficientHintOverlap) {
+        prevIsLast_ = false;
+        prevHasPos_ = false;
+        prevViewMoved_ = false;
+      } else {
+        std::swap(prev_, work_);
+        prevIsLast_ = false;
+        prevPos_ = lastPos_;
+        prevHasPos_ = true;
+        prevPlaceKnown_ = true;
+        prevViewMoved_ = false;
+      }
       r.hintsKept = true;
     }
     r.status = TrackStatus::NoMovement;
@@ -7237,6 +7248,23 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     r.onHint = true;
     ++totals_.onHint;
     pick = 0;
+  }
+  // When the accumulated hint has moved beyond half a frame, a weak
+  // off-hint stripe alias is not enough to re-anchor after skipped frames.
+  // Require the same full-height edge confirmation that permits a genuine
+  // source run-ahead; a near-hint final-lines placement remains unaffected
+  // (#2708, consolidated #2720).
+  if (pick >= 0 && !r.onHint && hinted && 2 * std::abs(expected) > height_ &&
+      !hintSays(cands[size_t(pick)].d)) {
+    const Candidate& candidate = cands[size_t(pick)];
+    const bool confirmedFar = candidate.edgeKept >= 0.75 && candidate.cellsKept >= 0.95 &&
+                              candidate.rows >= 4 * opts_.minEvidenceRows &&
+                              candidate.coverage >= opts_.minRowCoverage;
+    if (!confirmedFar) {
+      cands[size_t(pick)].accepted = false;
+      pick = -1;
+      why = SkipReason::NoMatch;
+    }
   }
   if (pick >= 0 && calibratingFirstStep &&
       (cands[size_t(pick)].d > 0 ? 1 : -1) != calibrationDirection) {

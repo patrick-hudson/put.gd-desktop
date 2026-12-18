@@ -2818,7 +2818,7 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
     MemoryCanvas canvas{page.w};
     int steps = 0, delivered = -1;
     int64_t time = 0, sentAt = 0;
-    bool delayed = false, approaching = false;
+    bool delayed = false, approaching = false, preSendFrame = false;
     bool uncertain = false;
     bool periodic = false;
     int second = 0;
@@ -2848,6 +2848,7 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
       // later, in the gap after 100 ms of quiet and before the next visit.
       if (delayed && steps == 1 && approaching) {
         approaching = false;
+        preSendFrame = true;
         offset += 80;
         return freshFrame(0);
       }
@@ -2908,9 +2909,13 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
   opts.autoScroll = true;
   opts.maxNotches = periodic || clamped || split != Split::None ? 4 : 1;
   opts.pointer = clamped;
-  bool early = false, remainder = false, cleared = false, firstDirection = false;
+  bool early = false, remainder = false, cleared = false, firstDirection = false, preSendDirectionCleared = false;
   opts.paused = [&] { return split == Split::Takeover && page.part >= 1; };
   opts.onFrame = [&](const TrackResult& r, const TrackerHint& hint, int64_t) {
+    if (page.preSendFrame) {
+      preSendDirectionCleared = hint.sentNotches == 0;
+      page.preSendFrame = false;
+    }
     if (page.steps == 1 && r.status == TrackStatus::Placed && r.offset != 0) {
       firstDirection = !hint.known && hint.notchPixels == 0 && hint.sentNotches == 1;
     }
@@ -2946,7 +2951,10 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
   if (!uncertainEnd && !clamped && split == Split::None && !periodic)
     check("first measuring step carries direction without a pixel hint", firstDirection);
   check("both snap steps placed", session.tracker().height() == page.page.h);
-  if (clamped) check("frame in the step gap received the sent step", early);
+  if (clamped) {
+    check("frame before wheel injection has no direction marker", preSendDirectionCleared);
+    check("frame in the step gap received the sent step", early);
+  }
   if (uncertainEnd) {
     check("unproved frame hands back the wheel", stop && end == SessionEnd::Finished && !session.stats().reachedEnd);
   } else {
@@ -3687,7 +3695,7 @@ void testFractionalOverlap() {
   // notch in a 668 px strict ROI leaves only three sparse ruler rows in common;
   // with fewer than 16 informative rows the safe result remains an explicit
   // skip/lost path, never a fabricated placement.
-  Buf sparse = makeStripedPage(908, 1800, 166, 255, 255, 255, 251, 243, 238,
+  Buf sparse = makeStripedPage(908, 4000, 166, 255, 255, 255, 251, 243, 238,
                               8, 8, 110, 230, false, false);
   MemoryCanvas sparseCanvas(sparse.w);
   ScrollTracker sparseTracker(sparseCanvas);
@@ -3708,7 +3716,7 @@ void testFractionalOverlap() {
       cropFrame(sparse, 498, 668).view(), {false, 0, 0, 0, 1}, 40);
   check("#2708 direction-only calibration preserves insufficient-overlap NoMatch",
         calibrationInsufficient.status == TrackStatus::Skipped &&
-            sparseCalibrationTracker.height() == 668);
+            calibrationInsufficient.reason == SkipReason::NoMatch && sparseCalibrationTracker.height() == 668);
   const TrackResult stillInsufficient = sparseTracker.addFrame(cropFrame(sparse, 996, 668).view(),
                                                                {true, 498, 42, 498, 1}, 80);
   if (stillInsufficient.status == TrackStatus::Placed)
@@ -3719,6 +3727,17 @@ void testFractionalOverlap() {
                  int(stillInsufficient.recovered));
   check("#2708 insufficient-overlap recovery cannot place a later stripe alias silently",
         stillInsufficient.status != TrackStatus::Placed && sparseTracker.height() == 668);
+  for (int step = 3; step <= 5; ++step) {
+    const TrackResult later = sparseTracker.addFrame(cropFrame(sparse, step * 498, 668).view(),
+                                                     {true, 498, 42, 498, 1}, step * 40);
+    if (later.status == TrackStatus::Placed)
+      std::fprintf(stderr,
+                   "#2708 insufficient step %d: reason=%s offset=%d position=%lld confidence=%.3f recovered=%d\n",
+                   step, toString(later.reason), later.offset, later.position, later.confidence,
+                   int(later.recovered));
+    check("#2708 repeated insufficient-overlap frames never anchor a stripe alias",
+          later.status != TrackStatus::Placed && sparseTracker.height() == 668);
+  }
 
   // A strong full-frame match can legitimately run ahead of an imprecise hint.
   // Add a separate 10-row near-hint look-alike so the #2720 refusal is present,
