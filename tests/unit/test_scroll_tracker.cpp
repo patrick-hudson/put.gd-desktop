@@ -80,6 +80,25 @@ Buf cropFrameFractional(const Buf& page, double y0, int h) {
   return f;
 }
 
+// A live GTK 4 fractional phase does not blur a previously rendered surface:
+// it rerasterizes glyph edges at the new logical origin. Band means therefore
+// move by more than their narrow tolerance while most 8 px cells remain within
+// the wider cell tolerance. Keep this deterministic approximation separate
+// from the interpolated-motion fixture above.
+Buf rerasterizeGtkFractional(Buf f) {
+  for (int y = 0; y < f.h; ++y) {
+    uint8_t* row = f.px.data() + size_t(y) * size_t(f.w) * 4;
+    for (int x = 0; x < f.w; ++x) {
+      const int cell = x / 8;
+      const int band = x * 32 / f.w;
+      const bool stablePhase = (band * 13) % 32 < 24;
+      const int delta = stablePhase ? 0 : (((cell + y / 32) & 1) ? 14 : 5);
+      for (int c = 0; c < 3; ++c) row[4 * x + c] = uint8_t(std::min(255, int(row[4 * x + c]) + delta));
+    }
+  }
+  return f;
+}
+
 // An unchanged diagram among text lines. Only the glyph edges acquire
 // coloured fringes, with opposite polarity on opposite sides of a stroke.
 void testMovingTextRedraw() {
@@ -3510,6 +3529,51 @@ void testFractionalOverlap() {
                  calibration.position, calibration.confidence);
   check("#2708 first fractional calibration step uses direction without a pixel hint",
         calibration.status == TrackStatus::Placed && std::abs(calibration.position - 107) <= 1);
+  MemoryCanvas wrongDirectionCanvas(ruler.w);
+  ScrollTracker wrongDirectionTracker(wrongDirectionCanvas);
+  wrongDirectionTracker.addFrame(cropFrameFractional(ruler, 0.0, 1010).view(), {}, 0);
+  const TrackResult wrongDirection = wrongDirectionTracker.addFrame(
+      cropFrameFractional(ruler, 107.0875, 1010).view(), {false, 0, 0, 0, -1}, 40);
+  check("#2708 direction-only calibration cannot place against the injected direction",
+        wrongDirection.status == TrackStatus::Skipped && wrongDirectionTracker.height() == 1010);
+
+  Buf repeating{640, 1200, std::vector<uint8_t>(size_t(640) * 1200 * 4)};
+  for (int y = 0; y < repeating.h; ++y) {
+    uint8_t* row = repeating.px.data() + size_t(y) * repeating.w * 4;
+    const int ry = y % 80;
+    for (int x = 0; x < repeating.w; ++x) {
+      const uint32_t v = uint32_t(ry) * 2654435761u ^ uint32_t(x / 4) * 2246822519u;
+      const bool ink = ry < 54 && ((v >> 17) & 3u) == 0;
+      row[4 * x + 0] = ink ? uint8_t(25 + (v & 63u)) : uint8_t(210 + (ry & 15));
+      row[4 * x + 1] = ink ? uint8_t(35 + ((v >> 8) & 63u)) : uint8_t(220 + (x & 7));
+      row[4 * x + 2] = ink ? uint8_t(45 + ((v >> 16) & 63u)) : uint8_t(230);
+      row[4 * x + 3] = 255;
+    }
+  }
+  MemoryCanvas ambiguousDirectionCanvas(repeating.w);
+  ScrollTracker ambiguousDirectionTracker(ambiguousDirectionCanvas);
+  ambiguousDirectionTracker.addFrame(cropFrame(repeating, 0, 510).view(), {}, 0);
+  const TrackResult ambiguousDirection = ambiguousDirectionTracker.addFrame(
+      cropFrame(repeating, 40, 510).view(), {false, 0, 0, 0, 1}, 40);
+  check("#2708 direction-only calibration cannot resolve a repeating ambiguous first frame",
+        ambiguousDirection.status == TrackStatus::Skipped && ambiguousDirection.reason == SkipReason::Ambiguous &&
+            ambiguousDirectionTracker.height() == 510);
+
+  const Buf liveLikePage = makeStripedPage(1875, 4000, 50, 48, 36, 33, 69, 51, 48,
+                                           10, 18, 337, 1000, false, false, true);
+  MemoryCanvas rerasterizedCanvas(liveLikePage.w);
+  ScrollTracker rerasterizedTracker(rerasterizedCanvas);
+  rerasterizedTracker.addFrame(cropFrameFractional(liveLikePage, 0.0, 1010).view(), {}, 0);
+  const TrackResult rerasterized = rerasterizedTracker.addFrame(
+      rerasterizeGtkFractional(cropFrameFractional(liveLikePage, 107.0875, 1010)).view(),
+      {false, 0, 0, 0, 1}, 40);
+  if (rerasterized.status != TrackStatus::Placed || std::abs(rerasterized.position - 107) > 1)
+    std::fprintf(stderr,
+                 "#2708 rerasterized calibration: status=%s reason=%s offset=%d position=%lld confidence=%.3f\n",
+                 toString(rerasterized.status), toString(rerasterized.reason), rerasterized.offset,
+                 rerasterized.position, rerasterized.confidence);
+  check("#2708 first live-like rerasterized fractional step calibrates uniquely",
+        rerasterized.status == TrackStatus::Placed && std::abs(rerasterized.position - 107) <= 1);
   MemoryCanvas manualCanvas(ruler.w);
   ScrollTracker manualTracker(manualCanvas);
   manualTracker.addFrame(cropFrameFractional(ruler, 0.0, 1010).view(), {}, 0);

@@ -6130,44 +6130,63 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // session can say only which direction it injected. Fractional raster phase
   // can hide the real full-page basin from the sparse coarse peaks (#2708).
   // Scan that direction once, no farther than half a frame, and accept only a
-  // unique candidate with whole-frame agreement plus the same strong edge/cell
-  // proof used by the bounded expected-offset path. Stripe aliases, inner panes
-  // and video changes fail these gates; without the direction marker we do not
-  // guess.
+  // unique full-height, edge-confirmed candidate: either the normal fractional
+  // proof or the narrower live-rerasterization proof below, with no clean rival.
+  // Stripe aliases, inner panes and video changes fail these gates; without the
+  // direction marker we do not guess.
   const bool calibratingFirstStep =
       !hinted && expected == 0 && framesSincePlaced_ == 1 && hint.sentNotches != 0;
   const int calibrationDirection = hint.sentNotches > 0 ? 1 : -1;
   if (calibratingFirstStep && pick >= 0 &&
       (cands[size_t(pick)].d > 0 ? 1 : -1) != calibrationDirection) {
+    cands[size_t(pick)].accepted = false;
     pick = -1;
     byExp = false;
     why = SkipReason::NoMatch;
   }
-  if (pick < 0 && calibratingFirstStep) {
+  if (pick < 0 && calibratingFirstStep && why != SkipReason::Ambiguous) {
     const int direction = calibrationDirection;
     const int limit = std::min(height_ / 2, height_ - sliverRows(opts_, height_));
     std::vector<Candidate> proved;
+    int cleanRivals = 0;
     Tally calibrationBands, calibrationCells;
     for (int magnitude = 1; magnitude <= limit; ++magnitude) {
       const int d = direction * magnitude;
       bandTally(cur, ref, d, calibrationBands);
       const double bandShare = calibrationBands.share();
-      if (bandShare < std::max(opts_.coarseFloor, 0.50) || bandShare >= 0.95) continue;
+      if (bandShare < opts_.coarseFloor) continue;
       cellTally(cur, ref, d, calibrationCells);
       Candidate candidate;
       candidate.d = d;
       judge(candidate, calibrationBands, calibrationCells, std::max(0, -d),
             std::min(height_, height_ - d));
-      if (candidate.accepted && candidate.cells >= 0.85 &&
-          candidate.edgeKept >= 0.75 && candidate.bandsKept < opts_.acceptBands &&
-          candidate.cellsKept >= 0.95 && candidate.area >= 0.40 &&
-          candidate.rows >= 4 * opts_.minEvidenceRows && candidate.coverage >= opts_.minRowCoverage)
-        proved.push_back(std::move(candidate));
+      const bool fullHeight = candidate.area >= 0.40 && candidate.rows >= 4 * opts_.minEvidenceRows &&
+                              candidate.coverage >= opts_.minRowCoverage;
+      const bool fractionalProof = bandShare >= std::max(opts_.coarseFloor, 0.50) && bandShare < 0.95 &&
+                                   candidate.accepted && candidate.cells >= 0.85 &&
+                                   candidate.edgeKept >= 0.75 && candidate.bandsKept < opts_.acceptBands &&
+                                   candidate.cellsKept >= 0.95 && fullHeight;
+      // Live GTK 4 at fractional scale rerasterizes glyph edges instead of
+      // translating already-rendered pixels. That can depress kept agreement
+      // below the general acceptance thresholds while leaving one dominant,
+      // edge-confirmed full-page basin (#2708). This path is deliberately
+      // narrower than normal acceptance and exists only for the first injected
+      // notch, before a pixel estimate is available.
+      const bool rerasterizedProof = bandShare < 0.50 && candidate.cells >= 0.70 &&
+                                     candidate.edgeKept >= 0.95 && candidate.bandsKept >= 0.60 &&
+                                     candidate.cellsKept >= 0.60 && candidate.area >= 0.40 &&
+                                     candidate.other <= 0.60 && candidate.rows >= 4 * opts_.minEvidenceRows &&
+                                     candidate.coverage >= 0.95;
+      const bool cleanRival = candidate.accepted && candidate.edgeKept >= 0.75 &&
+                              candidate.cells >= 0.85 && candidate.cellsKept >= 0.95 && fullHeight &&
+                              (candidate.bandsKept >= opts_.acceptBands || bandShare >= 0.95);
+      cleanRivals += cleanRival;
+      if (fractionalProof || rerasterizedProof) proved.push_back(std::move(candidate));
     }
-    if (proved.size() == 1) {
+    if (cleanRivals == 0 && proved.size() == 1) {
       pick = int(cands.size());
       cands.push_back(std::move(proved.front()));
-      byExp = true;
+      byExp = false;
       why = SkipReason::None;
       unexplainedPick = -1;
     }
@@ -7218,6 +7237,12 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     r.onHint = true;
     ++totals_.onHint;
     pick = 0;
+  }
+  if (pick >= 0 && calibratingFirstStep &&
+      (cands[size_t(pick)].d > 0 ? 1 : -1) != calibrationDirection) {
+    cands[size_t(pick)].accepted = false;
+    pick = -1;
+    why = SkipReason::NoMatch;
   }
   if (pick < 0) {
     if (hasRefusedCand) {
