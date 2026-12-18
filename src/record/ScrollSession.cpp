@@ -487,12 +487,7 @@ TrackerHint ScrollSession::hintFor(int64_t t) {
         (height_ > 0 && stats_.pxPerNotch >= 0.70 * height_)) {
         chainHinted_ = false;
         lastHintAt_ = t;
-        TrackerHint directionOnly;
-        // The first measuring step has no pixel estimate yet, but its injected
-        // notch direction lets the tracker run the one-time calibration proof.
-        if (auto_ && phase_ == Phase::Settle && stats_.pxPerNotch <= 0 && stepSentAt_ >= 0)
-            directionOnly.sentNotches = unplacedNotches_;
-        return directionOnly;
+        return {};
     }
     double share = 0;
     if (pending_ != 0 && stepSentAt_ >= 0) {
@@ -909,10 +904,7 @@ void ScrollSession::autoTick() {
     if (phase_ == Phase::Step) {
         if (now < nextStepAt_) return;
         const int notches = planNotches();
-        // Start the animation window before visit pumps approach frames. This
-        // keeps an old send timestamp from attributing the whole pending step
-        // before the wheel is injected; direction remains gated separately by
-        // unplacedNotches_, which changes only after a successful injection.
+        // Sent before the visit: the frames of the visit already belong to this step.
         stepSentAt_ = now;
         // Only a step that began with the page at rest measures the distance
         // per notch; the first one only from a rest a frame proved. After a

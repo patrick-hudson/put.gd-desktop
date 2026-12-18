@@ -1195,28 +1195,6 @@ void ScrollTracker::searchPass(const Signature& cur, const Signature& ref, int e
     }
     if (bestShare >= 0) fine.push_back(std::move(best));
   }
-  // Fractional compositor scaling can make the true motion basin score below
-  // several periodic look-alikes in the sparse coarse sample. Always spend a
-  // bounded three full-row tallies around a non-zero expected motion; decide()
-  // still requires the candidate to pass every normal evidence check (#2708).
-  if (expected != 0 && std::abs(expected) <= dmax) {
-    Fine expectedBest;
-    double bestShare = -1;
-    for (int d = std::max(-dmax, expected - 1); d <= std::min(dmax, expected + 1); ++d) {
-      if (d == 0) continue;
-      bandTally(cur, ref, d, t);
-      if (t.share() <= bestShare) continue;
-      bestShare = t.share();
-      expectedBest = Fine{d, t};
-    }
-    // A near-perfect expected match that was not already a coarse peak is a
-    // stationary-panel look-alike; a weak one is not evidence. The fractional
-    // phase case sits between those two controls.
-    const bool alreadyPresent = std::any_of(fine.begin(), fine.end(), [&](const Fine& f) {
-      return std::abs(f.d - expectedBest.d) <= 1;
-    });
-    if (!alreadyPresent && bestShare >= std::max(floor, 0.50) && bestShare < 0.95) fine.push_back(std::move(expectedBest));
-  }
   // Best by bands, in steps of 0.01 (a comparison within a tolerance would
   // not be a strict weak ordering); equal ones nearest the expected offset.
   const auto fineKey = [&](const Fine& f) {
@@ -1232,15 +1210,10 @@ void ScrollTracker::searchPass(const Signature& cur, const Signature& ref, int e
   // nearest the expected offset wins unopposed; #1515's acceptance lost four
   // rows of a pull request's test table so).
   if (fine.size() > 5) {
-    const Fine expectedFine = *std::min_element(fine.begin(), fine.end(), [&](const Fine& a, const Fine& b) {
-      return std::abs(a.d - expected) < std::abs(b.d - expected);
-    });
     const double top = fine[0].bands.share();
     size_t keep = 5;
     while (keep < fine.size() && keep < kSimilarMax && fine[keep].bands.share() >= top - kSimilarShare) ++keep;
     fine.resize(keep);
-    if (std::none_of(fine.begin(), fine.end(), [&](const Fine& f) { return f.d == expectedFine.d; }))
-      fine.push_back(expectedFine);
   }
   for (const Fine& f : fine) {
     cellTally(cur, ref, f.d, tc);
@@ -1490,9 +1463,8 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
   if (hasEdgeConfirmed || rejectEdgePhantom) {
     std::erase_if(ok, [&](int i) {
       Candidate& c = cands[size_t(i)];
-      const bool drop = c.edgeKept < kEdgePhantom ||
-                        (rejectEdgePhantom && hasStrongPhantom && c.edgeKept < kEdgeConfirmed &&
-                         c.bandsKept < opts_.acceptBands);
+      const bool drop =
+          c.edgeKept < kEdgePhantom || (rejectEdgePhantom && hasStrongPhantom && c.bandsKept < opts_.acceptBands);
       if (drop) c.accepted = false;
       return drop;
     });
@@ -1663,14 +1635,7 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
       for (int i : ok) explained |= t < cands[size_t(i)].moving.size() && cands[size_t(i)].moving[t] == 1;
       unexplained += !explained;
     }
-    const Candidate& pageCandidate = cands[size_t(best)];
-    const bool expectedEdgeMatch = (hinted || framesSincePlaced_ == 1) &&
-                                   std::abs(pageCandidate.d - expected) <= uncertainty &&
-                                   pageCandidate.edgeKept >= kEdgeConfirmed &&
-                                   pageCandidate.bandsKept < opts_.acceptBands && pageCandidate.cellsKept >= 0.95 &&
-                                   pageCandidate.rows >= 4 * opts_.minEvidenceRows &&
-                                   pageCandidate.coverage >= opts_.minRowCoverage;
-    if (!expectedEdgeMatch && unexplained > pageCandidate.movingTiles && 5 * unexplained >= 2 * shown) {
+    if (unexplained > cands[size_t(best)].movingTiles && 5 * unexplained >= 2 * shown) {
       // Boundary 32-row tiles containing both static text and a playing video
       // edge can lower cellsKept below recoverCells (0.95) even when every
       // static row matches exactly; 0.80 still rejects weak matches (#1537).
@@ -6137,71 +6102,6 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   int unexplainedPick = -1;
   const bool dropPhantom = share < opts_.stillFallback;
   int pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, &unexplainedPick, dropPhantom);
-  // Before the first auto-scroll notch has established pixels per notch, the
-  // session can say only which direction it injected. Fractional raster phase
-  // can hide the real full-page basin from the sparse coarse peaks (#2708).
-  // Scan that direction once, no farther than half a frame, and accept only a
-  // unique full-height, edge-confirmed candidate: either the normal fractional
-  // proof or the narrower live-rerasterization proof below, with no clean rival.
-  // Stripe aliases, inner panes and video changes fail these gates; without the
-  // direction marker we do not guess.
-  const bool calibratingFirstStep =
-      !hinted && expected == 0 && framesSincePlaced_ == 1 && hint.sentNotches != 0;
-  const int calibrationDirection = hint.sentNotches > 0 ? 1 : -1;
-  if (calibratingFirstStep && pick >= 0 &&
-      (cands[size_t(pick)].d > 0 ? 1 : -1) != calibrationDirection) {
-    cands[size_t(pick)].accepted = false;
-    pick = -1;
-    byExp = false;
-    why = SkipReason::NoMatch;
-  }
-  if (pick < 0 && calibratingFirstStep && why != SkipReason::Ambiguous) {
-    const int direction = calibrationDirection;
-    const int limit = std::min(height_ / 2, height_ - sliverRows(opts_, height_));
-    std::vector<Candidate> proved;
-    int cleanRivals = 0;
-    Tally calibrationBands, calibrationCells;
-    for (int magnitude = 1; magnitude <= limit; ++magnitude) {
-      const int d = direction * magnitude;
-      bandTally(cur, ref, d, calibrationBands);
-      const double bandShare = calibrationBands.share();
-      if (bandShare < opts_.coarseFloor) continue;
-      cellTally(cur, ref, d, calibrationCells);
-      Candidate candidate;
-      candidate.d = d;
-      judge(candidate, calibrationBands, calibrationCells, std::max(0, -d),
-            std::min(height_, height_ - d));
-      const bool fullHeight = candidate.area >= 0.40 && candidate.rows >= 4 * opts_.minEvidenceRows &&
-                              candidate.coverage >= opts_.minRowCoverage;
-      const bool fractionalProof = bandShare >= std::max(opts_.coarseFloor, 0.50) && bandShare < 0.95 &&
-                                   candidate.accepted && candidate.cells >= 0.85 &&
-                                   candidate.edgeKept >= 0.75 && candidate.bandsKept < opts_.acceptBands &&
-                                   candidate.cellsKept >= 0.95 && fullHeight;
-      // Live GTK 4 at fractional scale rerasterizes glyph edges instead of
-      // translating already-rendered pixels. That can depress kept agreement
-      // below the general acceptance thresholds while leaving one dominant,
-      // edge-confirmed full-page basin (#2708). This path is deliberately
-      // narrower than normal acceptance and exists only for the first injected
-      // notch, before a pixel estimate is available.
-      const bool rerasterizedProof = bandShare < 0.50 && candidate.cells >= 0.70 &&
-                                     candidate.edgeKept >= 0.95 && candidate.bandsKept >= 0.60 &&
-                                     candidate.cellsKept >= 0.60 && candidate.area >= 0.40 &&
-                                     candidate.other <= 0.60 && candidate.rows >= 4 * opts_.minEvidenceRows &&
-                                     candidate.coverage >= 0.95;
-      const bool cleanRival = candidate.accepted && candidate.edgeKept >= 0.75 &&
-                              candidate.cells >= 0.85 && candidate.cellsKept >= 0.95 && fullHeight &&
-                              (candidate.bandsKept >= opts_.acceptBands || bandShare >= 0.95);
-      cleanRivals += cleanRival;
-      if (fractionalProof || rerasterizedProof) proved.push_back(std::move(candidate));
-    }
-    if (cleanRivals == 0 && proved.size() == 1) {
-      pick = int(cands.size());
-      cands.push_back(std::move(proved.front()));
-      byExp = false;
-      why = SkipReason::None;
-      unexplainedPick = -1;
-    }
-  }
   if (mark) {
     Tally bands, cells;
     bandTally(cur, ref, mark, bands);
@@ -7265,12 +7165,6 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       pick = -1;
       why = SkipReason::NoMatch;
     }
-  }
-  if (pick >= 0 && calibratingFirstStep &&
-      (cands[size_t(pick)].d > 0 ? 1 : -1) != calibrationDirection) {
-    cands[size_t(pick)].accepted = false;
-    pick = -1;
-    why = SkipReason::NoMatch;
   }
   if (pick < 0) {
     if (hasRefusedCand) {
