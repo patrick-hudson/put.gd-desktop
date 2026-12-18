@@ -217,11 +217,12 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   at least 0.75, `cellsKept` at least `recoverCells` and `minRowCoverage`). Such an
   unproved frame does not become the previous-frame anchor, not even at the last position
   for a frame at rest. Once the hint has moved more than half a frame, a pick away from
-  the hint needs the same confirmation; a refused pair match still lets the saved-image
-  search run, and its pick is checked the same way. Repeated sparse frames therefore
-  cannot turn a weak stripe alias into a later silent placement, while a confirmed step
-  that ran ahead of the hint or lagged behind it (smooth scrolling shows part of a step
-  first) and the last-lines page-end rule still place
+  the hint needs the same confirmation. The pair match is refused before the image check,
+  so it marks nothing dynamic and anchors nothing; the saved-image search still runs, and
+  its pick is checked the same way. Repeated sparse frames therefore cannot turn a weak
+  stripe alias into a later silent placement, while a confirmed step that ran ahead of the
+  hint or lagged behind it (smooth scrolling shows part of a step first), a match the whole
+  frame agrees with and the last-lines page-end rule still place
   ([#2708](https://github.com/patrick-hudson/put.gd-desktop/issues/2708)).
 - To choose the page's layer, the tracker first guards exact moving-layer matches: when a
   candidate moves at least half of the overlap's shown tiles (`area >= 0.50`) with little
