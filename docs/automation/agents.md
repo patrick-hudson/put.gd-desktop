@@ -57,7 +57,7 @@ receipts. Archive/VM builds must carry the exact exported commit/tree/count as
 documented in docs/release/versioning.md; unknown provenance must remain labeled unknown.
 Provision the pinned official AWS SDK following build.md; preserve dynamic distro Qt
 linking and the Qt 6.4.2 API floor. Passwordless `sudo -n` setup is authorized
-on the five builders; ask the user when administrator authentication is required.
+on the six builders; ask the user when administrator authentication is required.
 Run the MCP contract suite separately as documented in mcp.md. Never interpret a fixture,
 offscreen Qt test, or successful capability query as proof of a real desktop workflow.
 
@@ -120,11 +120,12 @@ Fedora and Debian; Cinnamon, GNOME and KDE; native X11 and Wayland coverage.
 Choose physical hosts and VMs per gate, prefer builders, provision missing
 profiles, and keep physical-hardware release gates on physical machines.
 
-Prefer the [Fedora, Debian, Kubuntu, Mint and Aurora physical servers](../lab/remote-builders.md)
+Prefer the [Fedora, Debian, Kubuntu, Mint, Aurora and NixOS physical servers](../lab/remote-builders.md)
 for builds, VMs and native graphical acceptance on their GNOME/Plasma/Cinnamon
 desktops; use local VMs only when the required remote host/profile
 is unavailable or unsuitable, and record why. Passwordless `sudo -n` setup is
-authorized on all five servers. Preserve other sessions' projects and desktop work there;
+authorized on all six servers. The NixOS server, nixos66, is for builds and VMs only until
+put.gd supports NixOS (#2746). Preserve other sessions' projects and desktop work there;
 keep the workstation SSH key local. Check KVM, capacity and ports on the actual
 VM host before launch. A physical host's OS/desktop is not a substitute for a
 different version in the declared acceptance matrix. Take and heartbeat the desktop
@@ -137,8 +138,8 @@ restart, session switch or package change on a builder needs his approval. Befor
 one, check that no other session holds work on that host. The lab's package rules
 still apply: read every transaction first, and never change a compositor or desktop
 package.
-The automatic nightly desktop check runs from a d69 timer across the five builders
-and reports to pinned issue #1003; release lab leases before 12:15 UTC. See
+The automatic nightly desktop check runs from a d69 timer across the five put.gd builders
+(not nixos66) and reports to pinned issue #1003; release lab leases before 12:15 UTC. See
 [Sharing the lab between concurrent sessions](../lab/remote-builders.md#sharing-the-lab-between-concurrent-sessions).
 
 Every graphical run must stay visible at the workstation's display wall and

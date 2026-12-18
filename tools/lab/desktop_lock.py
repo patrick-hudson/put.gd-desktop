@@ -78,6 +78,7 @@ HOSTS = {
     'k72': ('192.168.68.72', 'Kubuntu 26.04 Plasma Wayland'),
     'm74': ('192.168.68.74', 'Linux Mint 22.3 Cinnamon X11'),
     'aurora-amd': ('192.168.68.71', 'Aurora Fedora 45 Plasma Wayland'),
+    'nixos66': ('192.168.68.66', 'NixOS 26.11 Hyprland Wayland'),
 }
 GNOME_HOSTS = frozenset(host for host, (_, desktop) in HOSTS.items() if 'GNOME' in desktop)
 USER = 'patrick'

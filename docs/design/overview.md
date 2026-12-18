@@ -195,9 +195,10 @@ verify, install and restart an update, with active work guarded. See [updates](u
 
 ## Lab and acceptance
 
-Five physical builders host builds and visible native sessions: f44 (Fedora
-GNOME), d69 (Debian 13 Plasma), k72 (Kubuntu 26.04 Plasma), m74 (Mint 22.3 Cinnamon)
-and aurora-amd (Aurora Fedora 45 Plasma). Use desktop locks with heartbeat and
+Six physical builders host builds and visible native sessions: f44 (Fedora
+GNOME), d69 (Debian 13 Plasma), k72 (Kubuntu 26.04 Plasma), m74 (Mint 22.3 Cinnamon),
+aurora-amd (Aurora Fedora 45 Plasma) and nixos66 (NixOS 26.11 Hyprland). nixos66 is for
+builds and VMs only until put.gd supports NixOS (#2746). Use desktop locks with heartbeat and
 verified cleanup before release; [remote builders](../lab/remote-builders.md) defines
 pins, capacity, session ownership and Aurora's Toolbx build environment.
 
