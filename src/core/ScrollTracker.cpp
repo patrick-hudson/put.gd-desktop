@@ -1078,6 +1078,7 @@ void ScrollTracker::judge(Candidate& c, const Tally& bands, const Tally& cells, 
   if (movedRows + stillRows == 0 && (hasDyn_ || allowAllMovingCols)) countCoverage(true);
   c.bands = bands.share();
   c.cells = cells.share();
+  c.rowVerdicts = rowVerdicts(cells);
   c.area = shown ? double(moving) / shown : 0.0;
   c.other = shown ? double(other) / shown : 0.0;
   c.movingTiles = moving;
@@ -1379,6 +1380,30 @@ std::vector<int> ScrollTracker::pickPeaks(const std::vector<float>& coarse, doub
   return peaks;
 }
 
+// Per row of tiles: 0 where no cell was compared, 1 where every compared cell
+// agreed, 2 where one disagreed.
+std::vector<uint8_t> ScrollTracker::rowVerdicts(const Tally& cells) {
+  const size_t B = size_t(std::max(1, cells.bands));
+  std::vector<uint8_t> rows(cells.inf.size() / B, 0);
+  for (size_t i = 0; i < cells.inf.size(); ++i)
+    if (cells.inf[i]) rows[i / B] = std::max<uint8_t>(rows[i / B], cells.agree[i] < cells.inf[i] ? 2 : 1);
+  return rows;
+}
+
+// Whether a verdict disagreed in most rows of tiles where it compared
+// something: another part
+// of a page that repeats differs in every row's number, nearly everywhere,
+// while one place that changed (a caret, a spinner) is in a row or two.
+bool ScrollTracker::disagreesInMostRows(const std::vector<uint8_t>& rows) {
+  int compared = 0, disagreed = 0;
+  for (size_t tr = 0; tr < rows.size(); ++tr) {
+    if (!rows[tr]) continue;
+    ++compared;
+    disagreed += rows[tr] == 2;
+  }
+  return compared >= 2 && 2 * disagreed > compared;
+}
+
 // The decision among the candidates: the best by cells; equal ones (content
 // that repeats) are decided by the expected offset only when it singles one
 // out, otherwise the frame is skipped. Returns the index, or -1.
@@ -1671,6 +1696,30 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
   // says something only about the very next frame.
   const bool expectation = hinted || framesSincePlaced_ == 1;
   if (expectation && first <= uncertainty && second > uncertainty && second > 2 * first) {
+    // The expected offset chooses among equals only. On a page that repeats
+    // (rows alike but for their numbers) a place a period away disagrees in
+    // just the few cells that tell the rows apart and ties with the page's
+    // place under tieCells, and a hint late by the browser's start, or ahead
+    // of it, lies nearer the look-alike: repeat.html in Firefox at 100% put
+    // a frame 400 rows off at 0.993 of its cells while the true place agreed
+    // in all (#2708). Such a look-alike disagrees in most rows it compares
+    // (in each row's number); the page's own place under something that
+    // changes (a spinner, a caret) disagrees only there, and stays the
+    // nearest's to take. So the nearest is not taken when it disagrees in
+    // most rows and a tied place agrees in every cell. After skipped frames
+    // only a place that agrees in every cell is taken: the page may have gone
+    // past what the image holds, where every place is a look-alike and some
+    // differ in only a few rows (a frame 1,584 rows on was found again 1,200
+    // rows short at 0.986, another 2,400 short at 0.998). The frame is
+    // refused; the exact one is not taken instead either, as the hint did
+    // not choose it.
+    const Candidate& nearest = cands[size_t(tied[0])];
+    if (nearest.cells < 1.0 &&
+        (skipRun_ > 0 || (disagreesInMostRows(nearest.rowVerdicts) &&
+                          std::any_of(tied.begin(), tied.end(), [&](int i) { return cands[size_t(i)].cells >= 1.0; })))) {
+      *why = SkipReason::Ambiguous;
+      return -1;
+    }
     *byExpectation = true;
     return tied[0];
   }
@@ -6102,6 +6151,15 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   int unexplainedPick = -1;
   const bool dropPhantom = share < opts_.stillFallback;
   int pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, &unexplainedPick, dropPhantom);
+  // The pair refused a tie that holds a place agreeing in every cell: the
+  // place is known to the pair, beyond what the image holds yet. Set again
+  // where the pair is decided again (after marking changing bands).
+  bool exactTieRefused = false;
+  const auto noteExactTie = [&] {
+    exactTieRefused = pick < 0 && why == SkipReason::Ambiguous &&
+                      std::any_of(cands.begin(), cands.end(), [](const Candidate& c) { return c.accepted && c.cells >= 1.0; });
+  };
+  noteExactTie();
   if (mark) {
     Tally bands, cells;
     bandTally(cur, ref, mark, bands);
@@ -6170,6 +6228,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       computeExcluded(cur, ref, lastPos_);
       cands = searchPair(cur, ref, expected);
       pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, nullptr, dropPhantom);
+      noteExactTie();
       if (pick < 0 && why == SkipReason::NoMatch) {
         refusedCandPos = upos;
         hasRefusedCand = true;
@@ -6208,6 +6267,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       if (state_ != TrackState::Lost && skipRun_ <= 1) dynWarmupRecovery = true;
       cands = searchPair(cur, ref, expected);
       pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, nullptr, dropPhantom);
+      noteExactTie();
       if (pick < 0 && why == SkipReason::NoMatch) {
         refusedCandPos = upos;
         hasRefusedCand = true;
@@ -6549,8 +6609,36 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
   }
   if (stillish && !wholeMove && (!repeatRejected || repeatFloor < share + kStillMargin) &&
-      (pick < 0 || cands[size_t(pick)].cells < share + kStillMargin))
+      (pick < 0 || cands[size_t(pick)].cells < share + kStillMargin)) {
+    // Not still where a move agrees in every cell and band and standing
+    // still disagrees in most rows of tiles: a page of rows alike
+    // but for their numbers, moved by six of them while the hint said 0,
+    // stood still to 0.984 of its cells, and the move of 240 agreed in all
+    // but moved too few tiles to be accepted. Taken as still, the frame
+    // became the reference 240 rows from where it was placed (#2708). The
+    // frame is refused instead; the next is matched against the last proved
+    // one. A still frame that disagrees in one place (a caret blinking off on
+    // a page of identical lines) stays still.
+    // Standing still is judged on every textured cell outside pinned blocks,
+    // row of tiles by row: the pair's own tally leaves out the cells that
+    // stayed where they were, so it would find every changed row disagreeing.
+    if (share < 1.0 && std::any_of(cands.begin(), cands.end(), [](const Candidate& c) {
+          return c.d != 0 && c.cells >= 1.0 && c.bands >= 1.0;
+        })) {
+      const int H = cur.h, C = cur.cells, lo = cellLo_, n = cellHi_ - cellLo_;
+      std::vector<uint8_t> still(size_t((H + kTileRows - 1) / kTileRows), 0);
+      for (int y = 0; y < H; ++y) {
+        const int brow = std::min(y / opts_.blockRows, blockRowCount_ - 1);
+        unsigned differ = 0, inf = 0, agree = 0;
+        stillCounts(cur.cellRow(y) + lo, ref.cellRow(y) + lo, cur.cellTexRow(y) + lo, ref.cellTexRow(y) + lo,
+                    &closed16_[size_t(brow) * C + lo], n, unsigned(opts_.cellTolerance), differ, inf, agree);
+        uint8_t& v = still[size_t(y / kTileRows)];
+        if (inf) v = std::max<uint8_t>(v, agree < inf ? 2 : 1);
+      }
+      if (disagreesInMostRows(still)) return skip(SkipReason::Ambiguous);
+    }
     return noMovement(true);
+  }
   // High-confidence narrow-overlap fallback for unhinted fast single-frame snap
   // steps leaving [minOverlapRows, max(sliverRows, 128)] rows of overlap (#2510).
   // Runs after wholeRescue so a small repeating overlap cannot overwrite a
@@ -6863,7 +6951,15 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   if (pick >= 0) {
     d = cands[size_t(pick)].d;
     pos = lastPos_ + d;
-    if (reverseJump(d)) {
+    // The same while put.gd's own wheel notches down are still to land: a
+    // pick back up, outside the hint, that jumps over half a screen or
+    // extends the image goes against what was sent (#2708: the repeat page at
+    // 100%, three notches sent, hint +357, placed 854 rows back at 0.99, a
+    // row number's tens digit apart). Not the timing hint's sign alone: an
+    // eased page runs ahead of it, so what is still owed can point back.
+    const bool againstNotches = hint.sentNotches > 0 && d < 0 && !hintSays(d) &&
+                                (2 * -d > height_ || lastPos_ + d < top_);
+    if (reverseJump(d) || againstNotches) {
       const Candidate& p = cands[size_t(pick)];
       bool rival = false;
       std::vector<long long> otherLayers;
@@ -7056,6 +7152,18 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       sweep_ += kSweepRows;
       storeUnexp = -1;
       fp = decide(found, expected, uncertainty, hinted, &fb, &fw, &storeUnexp, dropPhantom);
+    }
+    // Nor a look-alike of it when the pair knew a place that agrees in every
+    // cell (#2708: the repeat page at 100%, the page 619 rows on past the
+    // image's end, tied with look-alikes 400 and 1,200 rows from it; the
+    // image held only the look-alikes, and one was placed at 0.998). Before
+    // anything is marked or refused from what the image found.
+    if (exactTieRefused) {
+      if (fp >= 0 && found[size_t(fp)].cells < 1.0) {
+        fp = -1;
+        fw = SkipReason::Ambiguous;
+      }
+      if (storeUnexp >= 0 && found[size_t(storeUnexp)].cells < 1.0) storeUnexp = -1;
     }
     // Recovering onto a playing video (>50% of card changed since stored):
     // when the image lookup found a unique match that meets the strict
