@@ -271,7 +271,7 @@ The whole system is declared in `/etc/nixos`, a flake whose source is in
 `sudo nixos-rebuild switch --flake /etc/nixos`; keep the repository copy the same.
 Add tools there rather than with `nix profile`, so the host stays reproducible. Prebuilt
 binaries such as AppImages run through `nix-ld`. The install came from an unattended
-USB installer described in that folder; its SSH host key was generated before the
+USB installer described in `tools/lab/nixos66/`; its SSH host key was generated before the
 install, so the pin was never trust-on-first-use.
 
 - **Desktop.** SDDM logs `patrick` in to Hyprland 0.57.2 with the Lua config
