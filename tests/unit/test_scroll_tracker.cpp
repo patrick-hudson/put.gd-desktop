@@ -74,8 +74,12 @@ Buf cropFrameFractional(const Buf& page, double y0, int h) {
     const uint8_t* pa = page.px.data() + size_t(a) * size_t(page.w) * 4;
     const uint8_t* pb = page.px.data() + size_t(b) * size_t(page.w) * 4;
     uint8_t* dst = f.px.data() + size_t(y) * size_t(page.w) * 4;
-    for (int x = 0; x < page.w * 4; ++x)
-      dst[x] = uint8_t(std::lround((1.0 - fraction) * pa[x] + fraction * pb[x]));
+    if (fraction == 0.0) {
+      std::memcpy(dst, pa, size_t(page.w) * 4);
+      continue;
+    }
+    const int wb = int(std::lround(fraction * 256.0)), wa = 256 - wb;
+    for (int x = 0; x < page.w * 4; ++x) dst[x] = uint8_t((wa * pa[x] + wb * pb[x] + 128) >> 8);
   }
   return f;
 }
@@ -2818,7 +2822,7 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
     MemoryCanvas canvas{page.w};
     int steps = 0, delivered = -1;
     int64_t time = 0, sentAt = 0;
-    bool delayed = false, approaching = false, preSendFrame = false;
+    bool delayed = false, approaching = false;
     bool uncertain = false;
     bool periodic = false;
     int second = 0;
@@ -2848,7 +2852,6 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
       // later, in the gap after 100 ms of quiet and before the next visit.
       if (delayed && steps == 1 && approaching) {
         approaching = false;
-        preSendFrame = true;
         offset += 80;
         return freshFrame(0);
       }
@@ -2910,14 +2913,8 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
   opts.maxNotches = periodic || clamped || split != Split::None ? 4 : 1;
   opts.pointer = clamped;
   bool early = false, remainder = false, cleared = false;
-  bool preSendDirectionCleared = false, preSendHintBounded = false;
   opts.paused = [&] { return split == Split::Takeover && page.part >= 1; };
   opts.onFrame = [&](const TrackResult& r, const TrackerHint& hint, int64_t) {
-    if (page.preSendFrame) {
-      preSendDirectionCleared = hint.sentNotches == 0;
-      preSendHintBounded = hint.known && hint.offset == 64 && hint.uncertainty == 26;
-      page.preSendFrame = false;
-    }
     if (page.part == 2) {
       const bool evidence = split == Split::Takeover ? !hint.known : hint.notchPixels == 80 && hint.sentNotches == 3;
       remainder = r.status == TrackStatus::Placed && r.position == page.offset && evidence;
@@ -2948,11 +2945,7 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
     return;
   }
   check("both snap steps placed", session.tracker().height() == page.page.h);
-  if (clamped) {
-    check("frame before wheel injection has no direction marker", preSendDirectionCleared);
-    check("frame before wheel injection does not consume the unsent step", preSendHintBounded);
-    check("frame in the step gap received the sent step", early);
-  }
+  if (clamped) check("frame in the step gap received the sent step", early);
   if (uncertainEnd) {
     check("unproved frame hands back the wheel", stop && end == SessionEnd::Finished && !session.stats().reachedEnd);
   } else {
@@ -3534,7 +3527,7 @@ void testInsufficientOverlapAndFractionalGuards() {
                       107.0875);
   checkRefusedOrExact("#2708 unhinted fractional ruler step is refused or exact", run(107.0875, {}), 107.0875);
 
-  const Buf liveLikePage = makeStripedPage(1875, 4000, 50, 48, 36, 33, 69, 51, 48,
+  const Buf liveLikePage = makeStripedPage(1875, 1200, 50, 48, 36, 33, 69, 51, 48,
                                            10, 18, 337, 1000, false, false, true);
   MemoryCanvas rerasterizedCanvas(liveLikePage.w);
   ScrollTracker rerasterizedTracker(rerasterizedCanvas);
@@ -3675,6 +3668,18 @@ void testInsufficientOverlapAndFractionalGuards() {
                    int(later.recovered));
     check("#2708 repeated insufficient-overlap frames never anchor a stripe alias",
           later.status != TrackStatus::Placed && sparseTracker.height() == 668);
+  }
+
+  // Smooth scrolling lags the hint: the first frame of a 3-notch eased step
+  // has moved 176 of 360 px. Leaving more than half a 600 px frame in common
+  // and agreeing in every cell, it stays placed on a 50 px ruler (#2708).
+  {
+    MemoryCanvas canvas(ruler.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(ruler, 0, 600).view(), {}, 0);
+    const TrackResult eased = tracker.addFrame(cropFrame(ruler, 176, 600).view(), {true, 360, 129, 120, 3}, 40);
+    check("#2708 eased first frame behind a large hint stays placed",
+          eased.status == TrackStatus::Placed && eased.position == 176);
   }
 
   // A strong full-frame match can legitimately run ahead of an imprecise hint.

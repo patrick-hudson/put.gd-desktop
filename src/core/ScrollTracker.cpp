@@ -1407,8 +1407,8 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
         std::any_of(ok.begin(), ok.end(), [&](int i) { return !nearHint(cands[size_t(i)]); });
     const bool confirmedFar = std::any_of(ok.begin(), ok.end(), [&](int i) {
       const Candidate& c = cands[size_t(i)];
-      return !nearHint(c) && c.edgeKept >= kEdgeConfirmed && c.cellsKept >= 0.95 &&
-             c.rows >= 4 * opts_.minEvidenceRows && c.coverage >= opts_.minRowCoverage;
+      return !nearHint(c) && c.edgeKept >= kEdgeConfirmed && c.cellsKept >= opts_.recoverCells &&
+             c.coverage >= opts_.minRowCoverage;
     });
     const bool insufficientNear = std::any_of(cands.begin(), cands.end(), [&](const Candidate& c) {
       return !c.accepted && c.fewRows && nearHint(c) && 2 * std::abs(c.d) > height_;
@@ -6992,6 +6992,9 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // changing (#1537). Require share >= minArea against ref first so a foreign
   // page with a playing video never marks the real page's rows dynamic.
   const double restMinShare = frameSerial_ >= 2 ? std::min(opts_.minArea, 0.08) : opts_.minArea;
+  // A hinted jump that leaves less than half a frame in common has not proved
+  // the frame is still at lastPos_ (#2708, consolidated #2720).
+  const bool insufficientHintOverlap = hinted && 2 * std::abs(expected) > height_;
   if (pick < 0 && why != SkipReason::Ambiguous && !still && state_ != TrackState::Lost &&
       share < opts_.stillFallback && share >= restMinShare) {
     if (prevHasPos_ && prevPos_ == lastPos_ && prevSig() &&
@@ -7000,13 +7003,29 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       still = stillFrame(cur, ref, lastPos_, &share);
       if (still) return noMovement(true);
     }
-    if (!hasRefusedCand) {
+    if (!hasRefusedCand && !insufficientHintOverlap) {
       refusedCandPos = lastPos_;
       hasRefusedCand = true;
       refusedKnown = true;
     }
   }
   if (!lostManual && pick < 0 && why != SkipReason::Ambiguous && (share >= opts_.stillFallback || still)) return noMovement(false);
+  // When the hint has moved beyond half a frame, a weak off-hint stripe alias
+  // is not enough to place or re-anchor after skipped frames. It needs the
+  // edge and cell confirmation that permits a genuine source run-ahead; a
+  // near-hint final-lines placement is unaffected. Refusing it here still
+  // lets the saved image find the frame (#2708, consolidated #2720).
+  const auto refuseWeakFarAlias = [&] {
+    if (pick < 0 || r.onHint || !insufficientHintOverlap || hintSays(cands[size_t(pick)].d)) return;
+    const Candidate& candidate = cands[size_t(pick)];
+    if (candidate.edgeKept >= 0.75 && candidate.cellsKept >= opts_.recoverCells &&
+        candidate.coverage >= opts_.minRowCoverage)
+      return;
+    cands[size_t(pick)].accepted = false;
+    pick = -1;
+    why = SkipReason::NoMatch;
+  };
+  refuseWeakFarAlias();
   if (pick < 0 && why != SkipReason::NoEvidence) {
     // Not where the last frame says: look in the image (the user scrolled
     // back), within three screens of where it was expected; then, from the
@@ -7149,23 +7168,8 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     ++totals_.onHint;
     pick = 0;
   }
-  // When the accumulated hint has moved beyond half a frame, a weak
-  // off-hint stripe alias is not enough to re-anchor after skipped frames.
-  // Require the same full-height edge confirmation that permits a genuine
-  // source run-ahead; a near-hint final-lines placement remains unaffected
-  // (#2708, consolidated #2720).
-  if (pick >= 0 && !r.onHint && hinted && 2 * std::abs(expected) > height_ &&
-      !hintSays(cands[size_t(pick)].d)) {
-    const Candidate& candidate = cands[size_t(pick)];
-    const bool confirmedFar = candidate.edgeKept >= 0.75 && candidate.cellsKept >= 0.95 &&
-                              candidate.rows >= 4 * opts_.minEvidenceRows &&
-                              candidate.coverage >= opts_.minRowCoverage;
-    if (!confirmedFar) {
-      cands[size_t(pick)].accepted = false;
-      pick = -1;
-      why = SkipReason::NoMatch;
-    }
-  }
+  // A store pick gets the same check as a pair pick (#2708, consolidated #2720).
+  refuseWeakFarAlias();
   if (pick < 0) {
     if (hasRefusedCand) {
       std::swap(prev_, work_);
