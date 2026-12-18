@@ -3576,8 +3576,65 @@ void testFractionalOverlap() {
     std::fprintf(stderr, "#2708 insufficient: status=%s reason=%s offset=%d position=%lld confidence=%.3f\n",
                  toString(insufficient.status), toString(insufficient.reason), insufficient.offset,
                  insufficient.position, insufficient.confidence);
-  check("#2708 498 px insufficient-overlap control skips explicitly",
-        insufficient.status == TrackStatus::Skipped);
+  check("#2708 498 px insufficient-overlap control skips explicitly without growing the image",
+        insufficient.status == TrackStatus::Skipped && insufficient.reason == SkipReason::NoMatch &&
+            sparseTracker.height() == 668);
+  const TrackResult stillInsufficient = sparseTracker.addFrame(cropFrame(sparse, 996, 668).view(),
+                                                               {true, 498, 42, 498, 1}, 80);
+  if (stillInsufficient.status == TrackStatus::Placed)
+    std::fprintf(stderr,
+                 "#2708 insufficient recovery: status=%s reason=%s offset=%d position=%lld confidence=%.3f recovered=%d\n",
+                 toString(stillInsufficient.status), toString(stillInsufficient.reason),
+                 stillInsufficient.offset, stillInsufficient.position, stillInsufficient.confidence,
+                 int(stillInsufficient.recovered));
+  check("#2708 insufficient-overlap recovery cannot place a later stripe alias silently",
+        stillInsufficient.status != TrackStatus::Placed && sparseTracker.height() == 668);
+
+  // A strong full-frame match can legitimately run ahead of an imprecise hint.
+  // Add a separate 10-row near-hint look-alike so the #2720 refusal is present,
+  // then prove it cannot suppress the edge-confirmed real +400 match.
+  {
+    constexpr int w = 908, viewH = 590;
+    Buf ahead = makePage(w, 1500);
+    for (int y = 0; y < 10; ++y)
+      std::memcpy(ahead.px.data() + size_t(500 + y) * w * 4,
+                  ahead.px.data() + size_t(420 + y) * w * 4, size_t(w) * 4);
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(ahead, 0, viewH).view(), {}, 0);
+    const TrackResult result = tracker.addFrame(cropFrame(ahead, 400, viewH).view(),
+                                                {true, 320, 30, 320, 1}, 40);
+    check("#2708 confirmed large step ahead of a sparse near-hint match stays placed",
+          result.status == TrackStatus::Placed && result.position == 400);
+  }
+
+  // The last-lines fallback remains distinct from insufficient overlap: one
+  // confirmed 12-row strip above a blank tail has no accepted far alias, even
+  // when its hinted move exceeds half the frame height.
+  {
+    constexpr int w = 908, viewH = 590;
+    Buf tail{w, 1000, std::vector<uint8_t>(size_t(w) * 1000 * 4, 255)};
+    for (int dy = 0; dy < 12; ++dy) {
+      uint8_t* row = tail.px.data() + size_t(420 + dy) * w * 4;
+      for (int x = 40; x < w - 40; ++x) {
+        uint32_t h = uint32_t(x / 4) * 7919u + uint32_t(dy) * 104729u + 777u;
+        h ^= h >> 16;
+        h *= 2654435761u;
+        const uint8_t v = (dy & 1) ? uint8_t(40 + h % 70u) : uint8_t(170 + h % 60u);
+        row[4 * x + 0] = v;
+        row[4 * x + 1] = v;
+        row[4 * x + 2] = v;
+        row[4 * x + 3] = 255;
+      }
+    }
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(tail, 0, viewH).view(), {}, 0);
+    const TrackResult result = tracker.addFrame(cropFrame(tail, 320, viewH).view(),
+                                                {true, 320, 20, 320, 1}, 40);
+    check("#2708 large hinted last-lines strip remains a placed page end",
+          result.status == TrackStatus::Placed && result.position == 320 && result.byExpectation);
+  }
 }
 
 void testWideStripedPages() {

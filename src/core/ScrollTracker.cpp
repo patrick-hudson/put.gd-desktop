@@ -1212,7 +1212,10 @@ void ScrollTracker::searchPass(const Signature& cur, const Signature& ref, int e
     // A near-perfect expected match that was not already a coarse peak is a
     // stationary-panel look-alike; a weak one is not evidence. The fractional
     // phase case sits between those two controls.
-    if (bestShare >= std::max(floor, 0.50) && bestShare < 0.95) fine.push_back(std::move(expectedBest));
+    const bool alreadyPresent = std::any_of(fine.begin(), fine.end(), [&](const Fine& f) {
+      return std::abs(f.d - expectedBest.d) <= 1;
+    });
+    if (!alreadyPresent && bestShare >= std::max(floor, 0.50) && bestShare < 0.95) fine.push_back(std::move(expectedBest));
   }
   // Best by bands, in steps of 0.01 (a comparison within a tolerance would
   // not be a strict weak ordering); equal ones nearest the expected offset.
@@ -1412,6 +1415,7 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
   *byExpectation = false;
   if (unexplainedPick) *unexplainedPick = -1;
   std::vector<int> ok;
+  constexpr double kEdgeConfirmed = 0.75;
   int maxInf = 0;
   for (size_t i = 0; i < cands.size(); ++i) {
     maxInf = std::max(maxInf, cands[i].informative);
@@ -1426,10 +1430,20 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
     const auto nearHint = [&](const Candidate& c) { return std::abs(c.d - expected) <= uncertainty; };
     const bool acceptedNear =
         std::any_of(ok.begin(), ok.end(), [&](int i) { return nearHint(cands[size_t(i)]); });
+    const bool acceptedFar =
+        std::any_of(ok.begin(), ok.end(), [&](int i) { return !nearHint(cands[size_t(i)]); });
+    const bool confirmedFar = std::any_of(ok.begin(), ok.end(), [&](int i) {
+      const Candidate& c = cands[size_t(i)];
+      return !nearHint(c) && c.edgeKept >= kEdgeConfirmed && c.cellsKept >= 0.95 &&
+             c.rows >= 4 * opts_.minEvidenceRows && c.coverage >= opts_.minRowCoverage;
+    });
     const bool insufficientNear = std::any_of(cands.begin(), cands.end(), [&](const Candidate& c) {
       return !c.accepted && c.fewRows && nearHint(c) && 2 * std::abs(c.d) > height_;
     });
-    if (!acceptedNear && insufficientNear) {
+    // The #2708/#2720 failure has a weak accepted stripe alias away from the
+    // hint. Do not suppress a lone final-lines match, or a separately confirmed
+    // full-frame match when the source ran ahead of an imprecise wheel hint.
+    if (!acceptedNear && acceptedFar && !confirmedFar && insufficientNear) {
       *why = SkipReason::NoMatch;
       return -1;
     }
@@ -1465,7 +1479,6 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
   // picks across all decide() callers and drop weak stripe-period aliases that
   // were accepted only through the acceptBandsWithCells fallback when a strong
   // phantom was present.
-  constexpr double kEdgeConfirmed = 0.75;
   constexpr double kEdgePhantom = 0.50;
   const bool hasEdgeConfirmed = std::any_of(ok.begin(), ok.end(), [&](int i) {
     return cands[size_t(i)].edgeKept >= kEdgeConfirmed;
@@ -1653,7 +1666,8 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
     const Candidate& pageCandidate = cands[size_t(best)];
     const bool expectedEdgeMatch = (hinted || framesSincePlaced_ == 1) &&
                                    std::abs(pageCandidate.d - expected) <= uncertainty &&
-                                   pageCandidate.edgeKept >= kEdgeConfirmed && pageCandidate.cellsKept >= 0.95 &&
+                                   pageCandidate.edgeKept >= kEdgeConfirmed &&
+                                   pageCandidate.bandsKept < opts_.acceptBands && pageCandidate.cellsKept >= 0.95 &&
                                    pageCandidate.rows >= 4 * opts_.minEvidenceRows &&
                                    pageCandidate.coverage >= opts_.minRowCoverage;
     if (!expectedEdgeMatch && unexplained > pageCandidate.movingTiles && 5 * unexplained >= 2 * shown) {
