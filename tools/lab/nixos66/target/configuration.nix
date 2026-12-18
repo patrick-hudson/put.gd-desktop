@@ -108,7 +108,9 @@
   systemd.user.services.wall-vnc = {
     description = "wayvnc for the lab wall (Hyprland session)";
     serviceConfig = {
-      ExecCondition = "${pkgs.bash}/bin/sh -c 'test \"$$XDG_CURRENT_DESKTOP\" = Hyprland'";
+      # Also require the compositor's socket: XDG_CURRENT_DESKTOP stays Hyprland in the user manager
+      # after Hyprland exits, and wayvnc would fail and restart every few seconds at the greeter.
+      ExecCondition = "${pkgs.bash}/bin/sh -c 'test \"$$XDG_CURRENT_DESKTOP\" = Hyprland && test -S \"$$XDG_RUNTIME_DIR/$$WAYLAND_DISPLAY\"'";
       ExecStart = "${pkgs.wayvnc}/bin/wayvnc 127.0.0.1 5900";
       Restart = "always";
       RestartSec = 3;
@@ -140,7 +142,7 @@
   # Without this, restarting the display manager leaves the old session's units (and a portal that read the
   # old session's portal config) running under the next login, which then has no working desktop.
   systemd.services.display-manager.serviceConfig.ExecStopPost = [
-    "-${pkgs.systemd}/bin/systemctl --machine=patrick@.host --user stop graphical-session.target xdg-desktop-portal.service"
+    "-${pkgs.systemd}/bin/systemctl --machine=patrick@.host --user stop graphical-session.target xdg-desktop-portal.service wall-vnc.service"
   ];
   # A logout and login through the greeter does not stop the display manager, so each session also restarts
   # the portal frontend once its environment is in place (Hyprland does it from its autostart).

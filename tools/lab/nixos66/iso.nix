@@ -30,7 +30,11 @@ let
       bootsrc=$(findmnt -no SOURCE /iso 2>/dev/null || true)
       bootdisk=""
       if [ -n "$bootsrc" ]; then
-        bootdisk=$(lsblk -no PKNAME "$(realpath "$bootsrc")" 2>/dev/null | head -n1 || true)
+        # A partition reports its disk as PKNAME; a hybrid ISO mounted from the whole disk
+        # (/dev/sda) has no parent, so fall back to the device's own name.
+        bootdev=$(realpath "$bootsrc")
+        bootdisk=$(lsblk -dno PKNAME "$bootdev" 2>/dev/null || true)
+        [ -n "$bootdisk" ] || bootdisk=$(lsblk -dno NAME "$bootdev" 2>/dev/null || true)
       fi
       log "boot medium: ''${bootsrc:-unknown} (disk ''${bootdisk:-unknown})"
 
