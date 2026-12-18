@@ -92,7 +92,7 @@ let
 
       nixos-generate-config --root /mnt
       rm -f /mnt/etc/nixos/configuration.nix
-      install -m 0644 ${target}/flake.nix ${target}/configuration.nix ${target}/authorized_key.pub /mnt/etc/nixos/
+      install -m 0644 ${target}/flake.nix ${target}/configuration.nix ${target}/hyprland.lua ${target}/authorized_key.pub /mnt/etc/nixos/
       install -m 0644 ${lock} /mnt/etc/nixos/flake.lock
       cp -r --no-preserve=mode ${target}/vms /mnt/etc/nixos/vms
       install -m 0644 ${lock} /mnt/etc/nixos/vms/flake.lock

@@ -178,6 +178,13 @@
 
   # Hyprland has no desktop icons by design: a wallpaper, a Waybar panel with a launcher, workspaces and the
   # tray (put.gd needs a StatusNotifier host), and wofi on Super+R.
+  # The Hyprland config is part of the system: ~/.config/hypr/hyprland.lua links to /etc/lab/hyprland.lua.
+  environment.etc."lab/hyprland.lua".source = ./hyprland.lua;
+  systemd.tmpfiles.rules = [
+    "d /home/patrick/.config 0755 patrick users -"
+    "d /home/patrick/.config/hypr 0755 patrick users -"
+    "L+ /home/patrick/.config/hypr/hyprland.lua - - - - /etc/lab/hyprland.lua"
+  ];
   environment.etc."lab/wallpaper.png".source =
     "${pkgs.nixos-artwork.wallpapers.nineish-dark-gray}/share/backgrounds/nixos/nix-wallpaper-nineish-dark-gray.png";
   environment.etc."xdg/waybar/config.jsonc".text = builtins.toJSON {
@@ -201,7 +208,7 @@
     "custom/power" = {
       format = "";
       tooltip = false;
-      on-click = "printf 'Log out\\nReboot\\nPower off\\n' | wofi --dmenu --prompt power | { read -r c; case $c in 'Log out') hyprctl dispatch exit;; Reboot) systemctl reboot;; 'Power off') systemctl poweroff;; esac; }";
+      on-click = "printf 'Log out\\nReboot\\nPower off\\n' | wofi --dmenu --prompt power | { read -r c; case $c in 'Log out') hyprctl dispatch \"hl.dsp.exit()\";; Reboot) systemctl reboot;; 'Power off') systemctl poweroff;; esac; }";
     };
   };
   environment.etc."xdg/waybar/style.css".text = ''

@@ -9,9 +9,9 @@ and its NixOS guests are for builds and VMs only, never a put.gd test target.
 
 | Path | What it is |
 | --- | --- |
-| `target/` | The installed system. It is `/etc/nixos` on the host: `flake.nix`, `configuration.nix`, the builder public key. The installer adds `hardware-configuration.nix` and `boot.nix`. |
+| `target/` | The installed system. It is `/etc/nixos` on the host: `flake.nix`, `configuration.nix`, `hyprland.lua`, the builder public key. The installer adds `hardware-configuration.nix` and `boot.nix`. |
+| `target/hyprland.lua` | Hyprland's generated config plus the lab block at the end. The system installs it as `/etc/lab/hyprland.lua`, and `~/.config/hypr/hyprland.lua` links to it. |
 | `target/vms/` | NixOS lab guests, one per desktop (`/etc/nixos/vms` on the host). |
-| `hyprland.lua` | `~/.config/hypr/hyprland.lua` for `patrick`: Hyprland's generated config plus the lab block at the end. |
 | `flake.nix`, `iso.nix` | The unattended installer ISO. |
 | `build.sh`, `image.sh` | Build scripts for a throwaway `docker.io/nixos/nix` podman container. |
 
