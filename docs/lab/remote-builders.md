@@ -1,6 +1,6 @@
 # Preferred build and graphical test servers
 
-Patrick's five physical Linux servers are the preferred project build, VM and
+Patrick's six physical Linux servers are the preferred project build, VM and
 acceptance hosts. Choose a host by required tools/profile and available
 capacity; use workstation-local VMs when the servers are unavailable or cannot
 run the required profile. Record the reason for each fallback. Work under
@@ -13,8 +13,9 @@ run the required profile. Record the reason for each fallback. Work under
 | Kubuntu 26.04.1 LTS | `patrick@192.168.68.72` | KDE Plasma 6.6.6 on Wayland (default since 2026-10-20; X11 session on request) | `127.0.0.1:5972` | `putgd-kubuntu-vnc.service` |
 | Linux Mint 22.3 | `patrick@192.168.68.74` | Cinnamon 6.6.4 on X11 | `127.0.0.1:5974` | `putgd-mint-vnc.service` |
 | Aurora Fedora 45 (`aurora-amd`) | `patrick@192.168.68.71` | Plasma 6.8.2 on Wayland (follows `aurora:testing`, so it moves) | `127.0.0.1:5976` | `putgd-aurora-vnc.service` |
+| NixOS 26.11 (`nixos66`) | `patrick@192.168.68.66` | Hyprland 0.57.2 on Wayland (Plasma 6 is a second session) | `127.0.0.1:5966` | `putgd-nixos66-vnc.service` |
 
-The user authorizes full root access on these five machines through passwordless
+The user authorizes full root access on these six machines through passwordless
 sudo: install normal distro dependencies, configure build tools, compile and run
 tests using `sudo -n COMMAND` (or `sudo -n -i`). `sudo -n id -u` must report `0`.
 Do not apply this remote authorization to the workstation or unrelated machines.
@@ -84,7 +85,7 @@ that ran without a tray says so in its record.
 
 ## Pinned SSH access
 
-Connect from the main workstation on the LAN. All five hosts accept
+Connect from the main workstation on the LAN. All six hosts accept
 `/home/patrick/.ssh/awskey_110724`. Keep that private key on the workstation:
 never copy it into a server, VM, source export, image or evidence packet. Use
 the existing host pins; do not replace them or disable host-key verification.
@@ -119,14 +120,20 @@ ssh -i /home/patrick/.ssh/awskey_110724 -o IdentitiesOnly=yes \
   -o StrictHostKeyChecking=yes \
   -o UserKnownHostsFile=/home/patrick/work/put.gd/work/remote-builders/aurora-amd/known_hosts \
   patrick@192.168.68.71
+
+# NixOS 26.11
+ssh -i /home/patrick/.ssh/awskey_110724 -o IdentitiesOnly=yes \
+  -o StrictHostKeyChecking=yes \
+  -o UserKnownHostsFile=/home/patrick/work/put.gd/work/remote-builders/nixos66/known_hosts \
+  patrick@192.168.68.66
 ```
 
 For unattended commands, also use `-o BatchMode=yes` and a bounded connection
 timeout. A missing pin or mismatch requires verified identity recovery, not
 trust-on-first-use. Local bootstrap notes and tunnel units live privately under
 `work/remote-builders/f44/`, `work/remote-builders/d69/`,
-`work/remote-builders/k72/`, `work/remote-builders/m74/` and
-`work/remote-builders/aurora-amd/`. The `.71`
+`work/remote-builders/k72/`, `work/remote-builders/m74/`,
+`work/remote-builders/aurora-amd/` and `work/remote-builders/nixos66/`. The `.71`
 address previously belonged to a Windows builder; use the Aurora pin directory
 for this host and preserve the historical Windows records.
 
@@ -245,9 +252,44 @@ prefix is recorded in the registry; use a matching current build for later
 acceptance. Display scaling is 100%, and sleep/suspend/hibernate targets remain
 masked. The wall and both stats dashboards already include this host.
 
+## NixOS nixos66 builder
+
+`nixos66` (`192.168.68.66`) joined the lab on 2026-12-18: an Intel Core i5-13500
+(20 threads), 32 GB RAM, a 512 GB Samsung NVMe, Intel UHD 770 graphics and UEFI.
+It runs NixOS 26.11 (nixpkgs `d33083e`). It is a build and VM host with a physical
+Hyprland desktop. It runs no nightly rows, and put.gd has not been accepted on it yet.
+
+The whole system is declared in `/etc/nixos`, a flake whose source is in
+`tools/lab/nixos66/`. Change the host by editing those files and running
+`sudo nixos-rebuild switch --flake /etc/nixos`; keep the repository copy the same.
+Add tools there rather than with `nix profile`, so the host stays reproducible. Prebuilt
+binaries such as AppImages run through `nix-ld`. The install came from an unattended
+USB installer described in that folder; its SSH host key was generated before the
+install, so the pin was never trust-on-first-use.
+
+- **Desktop.** SDDM logs `patrick` in to Hyprland 0.57.2 with the Lua config
+  (`~/.config/hypr/hyprland.lua`, copy in `tools/lab/nixos66/hyprland.lua`). Waybar is
+  the tray host and mako the notification server. Plasma 6 is the second SDDM session.
+  The output is HDMI-A-2 at 1920x1080 and scale 1; Hyprland's `scale = "auto"` picked 2,
+  so the config pins 1. Sleep targets are disabled and nothing idles or locks.
+- **Wall.** The Hyprland autostart starts the user unit `wall-vnc.service` (`wayvnc` on
+  `127.0.0.1:5900`), and the workstation's `putgd-nixos66-vnc.service` forwards it to
+  `5966`. wayvnc serves wlroots-style compositors only, so a Plasma session has no wall tile.
+- **VMs.** QEMU 11 with KVM (nested on), libvirt with swtpm, virt-manager and podman.
+  UEFI firmware is at `/etc/ovmf/OVMF_CODE.fd` and `OVMF_VARS.fd`; there is no
+  `/usr/share`, so tools that look for distro firmware paths need these. `patrick` is
+  in `kvm` and `libvirtd`.
+- **NixOS lab guests.** `/etc/nixos/vms` builds a guest per desktop (gnome, plasma,
+  hyprland, cinnamon, budgie, xfce) with the
+  [standard guest login](remote-golden-images.md#standard-remote-guest-login):
+  `nix build /etc/nixos/vms#vm-<desktop>` for a VM that shares the host's store,
+  `#image-<desktop>` for a standalone UEFI qcow2. A GNOME image built this way booted
+  to an autologin desktop on the wall on 2026-12-18.
+- **Lock.** `desktop_lock.py` knows the host as `nixos66`.
+
 ## Visual results are required
 
-All five physical desktops appear at [the display wall](http://127.0.0.1:8765/).
+All six physical desktops appear at [the display wall](http://127.0.0.1:8765/).
 Tiles start view-only; select **Enable KB + Mouse** to interact, then return to
 view-only when finished. VNC has no password and must remain restricted to
 loopback, reached through authenticated SSH tunnels. Never expose it to the LAN.

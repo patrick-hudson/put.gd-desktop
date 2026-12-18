@@ -11,11 +11,12 @@ when administrator authentication is required. Do not assemble a substitute tool
 
 Prefer Patrick's Fedora builder (`192.168.68.70`, lock host `f44`), Debian 13
 (`192.168.68.69`, `d69`), Kubuntu 26.04 (`192.168.68.72`, `k72`),
-Linux Mint 22.3 (`192.168.68.74`, `m74`) and
-Aurora Fedora 45 (`192.168.68.71`, lock host `aurora-amd`) physical build/test
+Linux Mint 22.3 (`192.168.68.74`, `m74`),
+Aurora Fedora 45 (`192.168.68.71`, lock host `aurora-amd`) and
+NixOS 26.11 (`192.168.68.66`, `nixos66`) physical build/test
 servers for builds, VM hosting and graphical acceptance.
 Connection pins, host selection, visual evidence and
-golden-image transfer rules are in `docs/lab/remote-builders.md`. On these five servers,
+golden-image transfer rules are in `docs/lab/remote-builders.md`. On these six servers,
 the user authorizes dependency/tool setup and testing with passwordless
 `sudo -n`; preserve other sessions' projects and desktop work. Keep the SSH private key
 on the workstation.
@@ -23,7 +24,7 @@ on the workstation.
 Aurora's Toolbx build, native session, Proton lab session, Atomic home and KWallet
 details are in `docs/lab/remote-builders.md`.
 
-The five physical desktops serve one session at a time. Before any GUI work on
+The six physical desktops serve one session at a time. Before any GUI work on
 one, take its lock with `python3 tools/lab/desktop_lock.py acquire`, heartbeat it,
 and release it only after its cleanup check passes. Never wait for another
 session's reply while holding a lock: notify the affected session and coordinator
