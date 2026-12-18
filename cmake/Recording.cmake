@@ -36,7 +36,7 @@ if(PUTGD_RECORDING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Scroll capture (#1376), the helper's second session kind: the same sources
     # into a frame tap and a stitcher, and one injector per desktop (XTest, Mutter
     # RemoteDesktop, KWin fake input, a wlroots virtual pointer).
-    target_sources(putgd_record_session PRIVATE src/core/ScrollTracker.cpp src/record/ScrollSession.cpp src/record/ScrollSpool.cpp src/record/FrameTap.cpp
+    target_sources(putgd_record_session PRIVATE src/core/ScrollTracker.cpp src/core/ScrollSubpixel.cpp src/record/ScrollSession.cpp src/record/ScrollSpool.cpp src/record/FrameTap.cpp
       src/record/ScrollCapture.cpp src/record/ScrollInjectors.cpp src/record/X11ScrollInjector.cpp src/record/X11EscapeWatch.cpp src/platform/wayland/VirtualPointer.cpp
       src/platform/hyprland/HyprlandIpc.cpp)
     target_link_libraries(putgd_record_session PUBLIC PkgConfig::PUTGD_XCB_XTEST)

@@ -63,6 +63,11 @@
 
 namespace putgd::scroll {
 
+namespace subpixel {
+class Matcher;
+struct Features;
+}  // namespace subpixel
+
 // One frame of the captured region: BGRx rows, top to bottom.
 struct FrameView {
   const uint8_t* data = nullptr;
@@ -181,6 +186,12 @@ struct TrackerOptions {
   // (the replay tool, tests) count frames only.
   int lostAfterSkips = 2;
   int lostAfterMs = 60;
+  // The stream's pixels per logical pixel (the desktop scale). At a
+  // fractional scale (more than 0.01 from a whole number) an application
+  // scrolled by whole logical pixels moves the frame by fractions of a row,
+  // and no whole-row offset reproduces the frame before: frames are then
+  // matched to a fraction of a row (ScrollSubpixel.h, #2708).
+  double scale = 1.0;
 };
 
 // The image is written to a canvas the caller owns: page rows, 0 the first
@@ -764,6 +775,22 @@ class ScrollTracker {
   long long allowLo_ = 0, allowHi_ = 0;
   uint32_t frameSerial_ = 0;  // placed frames, counted from 1
   std::unique_ptr<Store> store_;
+
+  // At a fractional scale (#2708): the sub-row matcher, and the features of
+  // the reference frame (last_, at the unrounded page position subRefEst_;
+  // prepared again when last_ changes, lastGen_) and of the keyframe (the
+  // frame a chain of placements started from, refitted against while it
+  // still overlaps half the frame, so that the fits' noise does not add up).
+  enum class SubKind { Refused, Still, Moved };
+  SubKind matchFractional(const Signature& cur, bool hinted, double* est, double* residual);
+  void excludedMask(std::vector<uint8_t>& out) const;
+  void fractionalEdges(int* top, int* bottom) const;
+  void acceptFractional(double est);
+  std::unique_ptr<subpixel::Matcher> sub_;
+  std::shared_ptr<subpixel::Features> subRef_, subKey_, subCur_, subSpare_;
+  double subRefEst_ = 0, subKeyEst_ = 0;
+  uint64_t lastGen_ = 0, subRefGen_ = ~uint64_t(0);
+  std::vector<uint8_t> subMask_;
 };
 
 }  // namespace putgd::scroll

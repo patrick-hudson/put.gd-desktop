@@ -1,0 +1,537 @@
+// Scrolling capture at fractional desktop scale (#2708). A page drawn the way
+// GTK 4 draws at 125% or 150%: the content is laid out in whole logical
+// pixels, scrolled by whole logical pixels, and each physical row is the
+// area-weighted mean (a box filter) of the logical rows it covers. One wheel
+// notch moves 106.25 or 107.5 physical rows at 125%, so every edge lands on
+// a new quarter-pixel phase each step and no whole-pixel offset reproduces
+// the frame before. The tracker must place every move within half a row of
+// where it truly is, or refuse; never anywhere else.
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "core/ScrollTracker.h"
+
+using namespace putgd::scroll;
+
+namespace {
+
+int g_fail = 0;
+
+void check(const std::string& name, bool ok) {
+  if (!ok) {
+    ++g_fail;
+    std::fprintf(stderr, "FAIL: %s\n", name.c_str());
+  }
+}
+
+struct Buf {
+  int w = 0, h = 0;
+  std::vector<uint8_t> px;
+  FrameView view() const { return {px.data(), w, h, std::ptrdiff_t(w) * 4}; }
+};
+
+enum class Content {
+  GtkRuler,     // the #2708 GTK 4 ruler: barcode, six colour swatches and a label, unique per row
+  LabelsOnly,   // a ruler whose rows repeat but for a short number at the left
+  Identical,    // every row the same
+};
+
+// The page in logical rows, each already at the physical width (columns are
+// mapped from logical to physical by nearest; only rows are filtered).
+struct FracPage {
+  int w = 0;           // physical columns
+  int num = 5, den = 4;  // scale = num / den physical pixels per logical pixel
+  int logicalRows = 0;
+  std::vector<uint8_t> rows;  // logicalRows x w x 4
+
+  double scale() const { return double(num) / den; }
+  // What the capture tells the tracker: the stream's scale is not whole.
+  TrackerOptions options() const {
+    TrackerOptions o;
+    o.scale = double(num) / den;
+    return o;
+  }
+  // Physical rows from the page top for a scroll of s whole logical pixels.
+  double physical(int s) const { return s * scale(); }
+
+  // The frame GTK draws at scroll s (whole logical pixels), h physical rows.
+  // Physical row y covers units [num*s + den*y, num*s + den*y + den) where one
+  // unit is 1/num of a logical row and 1/den of a physical one; each unit
+  // lies inside one logical row, so the box filter is the mean over units.
+  // chromeRows: a header of that many physical rows that stays where it is
+  // (a window's title and tool bar over the scrolled area).
+  Buf frame(int s, int h, int chromeRows = 0) const { return frameAtUnits((long long)num * s, h, chromeRows); }
+  // The frame scrolled by u units (u / den physical rows): an application
+  // that does not move by whole logical pixels.
+  Buf frameAtUnits(long long u, int h, int chromeRows = 0) const {
+    Buf f{w, h, std::vector<uint8_t>(size_t(w) * size_t(h) * 4)};
+    std::vector<int> acc(size_t(w) * 3);
+    for (int y = 0; y < h; ++y) {
+      std::fill(acc.begin(), acc.end(), 0);
+      const long long u0 = u + (long long)den * y;
+      for (int k = 0; k < den; ++k) {
+        const long long lr = std::clamp<long long>((u0 + k) / num, 0, logicalRows - 1);
+        const uint8_t* src = rows.data() + size_t(lr) * size_t(w) * 4;
+        for (int x = 0; x < w; ++x)
+          for (int c = 0; c < 3; ++c) acc[size_t(x) * 3 + c] += src[x * 4 + c];
+      }
+      uint8_t* dst = f.px.data() + size_t(y) * size_t(w) * 4;
+      for (int x = 0; x < w; ++x) {
+        for (int c = 0; c < 3; ++c) dst[x * 4 + c] = uint8_t((acc[size_t(x) * 3 + c] + den / 2) / den);
+        dst[x * 4 + 3] = 255;
+      }
+      if (y < chromeRows)
+        for (int x = 0; x < w; ++x) {
+          // A plain bar with a title and a few buttons, drawn the same every frame.
+          const bool ink = (y > 20 && y < 44 && ((x / 6 + y / 4) % 5 == 0) && (x < 600 || (x > 1200 && x % 40 < 24))) || y == chromeRows - 1;
+          dst[x * 4] = dst[x * 4 + 1] = dst[x * 4 + 2] = ink ? 30 : 236;
+        }
+    }
+    return f;
+  }
+};
+
+uint32_t mix(uint32_t v) {
+  v ^= v >> 16; v *= 0x7feb352du; v ^= v >> 15; v *= 0x846ca68bu; v ^= v >> 16;
+  return v;
+}
+
+// Draws the page in logical pixels: rows of 40, every other one shaded, as
+// gtk4_ruler.py on the f44 lab guest draws it (#2708).
+// Page width in physical pixels: narrower than a real window to keep the test
+// quick in a Debug build; the matcher compares every column the same way.
+constexpr int kPageW = 800;
+
+FracPage makeFracPage(Content content, int physW, int pageRows, int num = 5, int den = 4) {
+  FracPage p;
+  p.w = physW; p.num = num; p.den = den;
+  p.logicalRows = pageRows * 40;
+  p.rows.assign(size_t(p.logicalRows) * size_t(physW) * 4, 0);
+  const int logicalW = physW * den / num;
+  std::vector<uint8_t> line(size_t(logicalW) * 3);
+  auto put = [&](int x0, int x1, uint8_t r, uint8_t g, uint8_t b) {
+    for (int x = std::max(0, x0); x < std::min(logicalW, x1); ++x) {
+      line[size_t(x) * 3] = b; line[size_t(x) * 3 + 1] = g; line[size_t(x) * 3 + 2] = r;
+    }
+  };
+  for (int ly = 0; ly < p.logicalRows; ++ly) {
+    const int row = ly / 40, yy = ly % 40;
+    if (row % 2) put(0, logicalW, 48, 51, 69);
+    else put(0, logicalW, 33, 36, 48);
+    if (content == Content::GtkRuler && yy >= 6 && yy < 34) {
+      // The bar code: "10", the row in 11 bits, "01", 8 logical pixels a cell.
+      for (int j = 0; j < 15; ++j) {
+        const int bit = j < 2 ? (j == 0) : j >= 13 ? (j == 14) : (row >> (12 - j)) & 1;
+        put(8 + j * 8, 16 + j * 8, bit ? 255 : 0, bit ? 255 : 0, bit ? 255 : 0);
+      }
+    }
+    if (content == Content::GtkRuler && yy >= 8 && yy < 32) {
+      const uint32_t k = uint32_t(row + 2698) * 2654435761u;
+      for (int t = 0; t < 6; ++t)
+        put(145 + t * 18, 157 + t * 18, uint8_t(k >> (t * 4)), uint8_t(k >> (t * 3 + 5)), uint8_t(row * 37 + t * 53));
+    }
+    if (content != Content::Identical && yy >= 13 && yy < 27) {
+      // A label: glyphs of 7 x 14 logical pixels in 1 px strokes, light on
+      // the shading. The GTK ruler's says "GTK4 ROW nnnn hash=..." (unique per
+      // row); the labels-only ruler's is a three digit number, the only thing
+      // that tells its rows apart.
+      const int glyphs = content == Content::GtkRuler ? 44 : 3;
+      for (int gch = 0; gch < glyphs; ++gch) {
+        const int digit = gch == 0 ? row / 100 % 10 : gch == 1 ? row / 10 % 10 : row % 10;
+        const uint32_t key = content == Content::GtkRuler ? mix(uint32_t(row) * 131u + uint32_t(gch)) : mix(uint32_t(digit) + 7u);
+        const int gx = 270 + gch * 9;
+        for (int cx = 0; cx < 7; ++cx) {
+          const uint32_t bits = mix(key + uint32_t(cx) * 977u);
+          if ((bits >> ((yy - 13) % 14)) & 1 && ((bits >> 20) & 3)) put(gx + cx, gx + cx + 1, 235, 240, 250);
+        }
+      }
+    }
+    if (content == Content::LabelsOnly && yy >= 6 && yy < 34) {
+      // Ruler ticks the same on every row.
+      for (int j = 0; j < 15; ++j) put(8 + j * 8, 10 + j * 8, 200, 200, 200);
+    }
+    uint8_t* dst = p.rows.data() + size_t(ly) * size_t(physW) * 4;
+    for (int x = 0; x < physW; ++x) {
+      const int lx = std::min(logicalW - 1, x * den / num);
+      dst[x * 4] = line[size_t(lx) * 3]; dst[x * 4 + 1] = line[size_t(lx) * 3 + 1]; dst[x * 4 + 2] = line[size_t(lx) * 3 + 2]; dst[x * 4 + 3] = 255;
+    }
+  }
+  return p;
+}
+
+// GTK 4 takes whole logical pixels of the adjustment: floor of 85.67 per notch
+// at 125% on the lab guest (its ruler log).
+int scrollAfter(int notches, double perNotch) { return int(std::floor(notches * perNotch + 1e-9)); }
+
+struct StepOutcome {
+  int placed = 0, refused = 0, wrong = 0;
+  std::string detail;
+};
+
+// Runs frames at the given cumulative notch counts. hints: the session's
+// per-step hint (notches x pxPerNotch), from notchPx; 0 leaves the steps
+// unhinted. claimed[i] are the notches the driver believes it sent for step
+// i (a burst the compositor delivered short differs from the true ones).
+StepOutcome runSteps(const FracPage& page, const std::vector<int>& at, const std::vector<int>& claimed, int notchPx, double perNotch, int frameH) {
+  MemoryCanvas canvas(page.w);
+  ScrollTracker tracker(canvas, page.options());
+  StepOutcome out;
+  const double base = page.physical(scrollAfter(at[0], perNotch));
+  long long t = 0;
+  for (size_t i = 0; i < at.size(); ++i) {
+    const int s = scrollAfter(at[i], perNotch);
+    TrackerHint hint;
+    if (i > 0 && notchPx > 0 && claimed[i] != 0) {
+      hint.known = true;
+      hint.offset = claimed[i] * notchPx;
+      hint.uncertainty = int(std::lround(0.35 * std::abs(hint.offset))) + 4;
+      hint.notchPixels = notchPx;
+      hint.sentNotches = claimed[i];
+    }
+    const TrackResult r = tracker.addFrame(page.frame(s, frameH).view(), hint, t += 700);
+    if (i == 0) continue;
+    const double truth = page.physical(s) - base;
+    char buf[200];
+    if (r.status == TrackStatus::Placed) {
+      ++out.placed;
+      const bool ok = std::fabs(double(r.position) - truth) <= 0.5;
+      if (!ok) ++out.wrong;
+      std::snprintf(buf, sizeof buf, " [%zu placed %lld true %.2f%s%s%s]", i, r.position, truth, r.recovered ? " recovered" : "",
+                    r.byExpectation ? " by-hint" : "", ok ? "" : " WRONG");
+    } else {
+      ++out.refused;
+      std::snprintf(buf, sizeof buf, " [%zu %s %s true %.2f]", i, toString(r.status), toString(r.reason), truth);
+    }
+    out.detail += buf;
+  }
+  return out;
+}
+
+void report(const std::string& name, const StepOutcome& o) {
+  std::printf("%-48s placed=%d refused=%d wrong=%d%s\n", name.c_str(), o.placed, o.refused, o.wrong, o.detail.c_str());
+}
+
+std::vector<int> cumulative(const std::vector<int>& steps) {
+  std::vector<int> at{0};
+  for (int n : steps) at.push_back(at.back() + n);
+  return at;
+}
+
+// The real lab sequence (#2708, frames125): +1 x6, +3 x4, +2 x2, -3, -1. At
+// 125% every move must be placed, within half a row.
+void testGtkRulerFollows(int num, int den, double perNotchLogical, const char* label) {
+  const FracPage page = makeFracPage(Content::GtkRuler, kPageW, 200, num, den);
+  const std::vector<int> steps{1, 1, 1, 1, 1, 1, 3, 3, 3, 3, 2, 2, -3, -1};
+  const std::vector<int> at = cumulative(steps);
+  std::vector<int> claimed{0};
+  claimed.insert(claimed.end(), steps.begin(), steps.end());
+  const int notchPx = int(std::lround(perNotchLogical * num / den));
+  for (int hinted : {1, 0}) {
+    const StepOutcome o = runSteps(page, at, claimed, hinted ? notchPx : 0, perNotchLogical, 800);
+    const std::string name = std::string(label) + (hinted ? " hinted" : " unhinted");
+    report(name, o);
+    check(name + ": no wrong placement", o.wrong == 0);
+    check(name + ": every move placed", o.refused == 0);
+  }
+}
+
+// Fresh pairs of the same page at every quarter-pixel phase: one step of 1
+// to 3 notches from four starting phases, unhinted.
+void testGtkRulerFreshPairs() {
+  const FracPage page = makeFracPage(Content::GtkRuler, kPageW, 200);
+  int wrong = 0, refused = 0, n = 0;
+  std::string detail;
+  for (int start = 0; start < 4; ++start)
+    for (int notches : {1, 3, -2}) {
+      const int s0 = 400 + start * 85;  // the four quarter-pixel phases of 1.25
+      const int s1 = s0 + (notches > 0 ? scrollAfter(notches, 85.67) : -scrollAfter(-notches, 85.67));
+      MemoryCanvas canvas(page.w);
+      ScrollTracker tracker(canvas, page.options());
+      tracker.addFrame(page.frame(s0, 800).view(), {}, 0);
+      const TrackResult r = tracker.addFrame(page.frame(s1, 800).view(), {}, 700);
+      const double truth = page.physical(s1) - page.physical(s0);
+      ++n;
+      if (r.status != TrackStatus::Placed) { ++refused; detail += " refused(" + std::to_string(truth) + ")"; }
+      else if (std::fabs(double(r.position) - truth) > 0.5) { ++wrong; detail += " WRONG(" + std::to_string(r.position) + " vs " + std::to_string(truth) + ")"; }
+    }
+  std::printf("%-48s pairs=%d refused=%d wrong=%d%s\n", "125% GTK ruler fresh pairs", n, refused, wrong, detail.c_str());
+  check("fresh pairs: no wrong placement", wrong == 0);
+  check("fresh pairs: every pair placed", refused == 0);
+}
+
+// The hint is one ruler period (50 physical rows, two at 100) off the truth,
+// both ways: what a skipped or doubled notch on a repeating page looks like.
+// Placed where it truly is, or refused; never on the hint's alias.
+void testBiasedHint() {
+  const FracPage page = makeFracPage(Content::GtkRuler, kPageW, 200);
+  int wrong = 0;
+  std::string detail;
+  for (int bias : {-100, -50, 50, 100}) {
+    const int s0 = 300, s1 = s0 + scrollAfter(2, 85.67);
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas, page.options());
+    tracker.addFrame(page.frame(s0, 800).view(), {}, 0);
+    const double truth = page.physical(s1) - page.physical(s0);
+    TrackerHint hint{true, int(std::lround(truth)) + bias, int(std::lround(0.35 * std::abs(truth + bias))) + 4, 107, 2};
+    const TrackResult r = tracker.addFrame(page.frame(s1, 800).view(), hint, 700);
+    if (r.status == TrackStatus::Placed && std::fabs(double(r.position) - truth) > 0.5) {
+      ++wrong;
+      detail += " bias " + std::to_string(bias) + " placed " + std::to_string(r.position) + " true " + std::to_string(truth);
+    }
+  }
+  std::printf("%-48s wrong=%d%s\n", "125% GTK ruler, hint one period off", wrong, detail.c_str());
+  check("biased hint: never on the alias", wrong == 0);
+}
+
+// A 3-notch burst that the compositor delivered as 2: the driver's hint says
+// three notches. Placed at the two it moved, or refused.
+void testShortBurst() {
+  const FracPage page = makeFracPage(Content::GtkRuler, kPageW, 200);
+  // Steps of one notch to learn the pace, then bursts claimed as 3 that
+  // moved 2, then a burst claimed 3 that moved 3.
+  const std::vector<int> steps{1, 1, 2, 2, 3};
+  const std::vector<int> at = cumulative(steps);
+  const std::vector<int> claimed{0, 1, 1, 3, 3, 3};
+  const StepOutcome o = runSteps(page, at, claimed, 107, 85.67, 800);
+  report("125% GTK ruler, 3-notch burst delivered 2", o);
+  check("short burst: never forced to the claimed notches", o.wrong == 0);
+}
+
+// The page under a header that stays put (64 rows of a window's bars): one
+// notch, the same frame again (the page came to rest), one more notch.
+// Nightly placed the last step of a linear-blend version of this at 57 for
+// a true 214 (#2708, the #2741 owner's replay). Placed exactly, or refused.
+void testUnderStillChrome() {
+  const FracPage page = makeFracPage(Content::GtkRuler, kPageW, 200);
+  for (int hinted : {1, 0}) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas, page.options());
+    const int at[] = {0, 1, 1, 2, 3};
+    int wrong = 0;
+    std::string detail;
+    long long t = 0;
+    for (int i = 0; i < 5; ++i) {
+      const int s = scrollAfter(at[i], 85.67);
+      TrackerHint hint;
+      const int notches = i ? at[i] - at[i - 1] : 0;
+      if (hinted && notches) hint = {true, notches * 107, int(std::lround(0.35 * notches * 107)) + 4, 107, notches};
+      const TrackResult r = tracker.addFrame(page.frame(s, 800, 64).view(), hint, t += 700);
+      const double truth = page.physical(s);
+      if (r.status == TrackStatus::Placed && std::fabs(double(r.position) - truth) > 0.5) {
+        ++wrong;
+        detail += " step " + std::to_string(i) + " placed " + std::to_string(r.position) + " true " + std::to_string(truth);
+      }
+    }
+    const std::string name = std::string("125% GTK ruler under still chrome") + (hinted ? " hinted" : " unhinted");
+    std::printf("%-48s wrong=%d%s\n", name.c_str(), wrong, detail.c_str());
+    check(name + ": no wrong placement", wrong == 0);
+  }
+}
+
+// Pages with nothing that tells one row from the next but a short number, or
+// with nothing at all: every step is refused (an honest stop), never placed
+// on a look-alike.
+void testRepeatingPagesRefuse() {
+  for (Content content : {Content::LabelsOnly, Content::Identical}) {
+    const FracPage page = makeFracPage(content, kPageW, 200);
+    const std::vector<int> steps{1, 1, 1, 3, 2};
+    const std::vector<int> at = cumulative(steps);
+    std::vector<int> claimed{0};
+    claimed.insert(claimed.end(), steps.begin(), steps.end());
+    for (int hinted : {1, 0}) {
+      const StepOutcome o = runSteps(page, at, claimed, hinted ? 107 : 0, 85.67, 800);
+      const std::string name = std::string(content == Content::LabelsOnly ? "125% labels-only ruler" : "125% identical rows") + (hinted ? " hinted" : " unhinted");
+      report(name, o);
+      check(name + ": no wrong placement", o.wrong == 0);
+    }
+  }
+}
+
+// The filter itself: at 125% a logical edge on a quarter-pixel phase gives a
+// physical row of mixed coverage, as Mutter's real frames show (#2708).
+void testBoxFilter() {
+  const FracPage page = makeFracPage(Content::Identical, 64, 4);
+  // Logical row 40 starts the shaded row: physical 50 exactly at s=0; at
+  // s=1 the edge is at 48.75, so physical row 48 is three quarters plain.
+  const Buf a = page.frame(0, 60), b = page.frame(1, 60);
+  const int plain = 36, shade = 51;  // green of the two shadings
+  check("box filter: edge on a whole pixel", a.px[size_t(49) * 64 * 4 + 1] == plain && a.px[size_t(50) * 64 * 4 + 1] == shade);
+  const int mixed = b.px[size_t(48) * 64 * 4 + 1];
+  check("box filter: quarter-pixel edge mixes", mixed > plain && mixed < shade && std::abs(mixed - (3 * plain + shade + 2) / 4) <= 1);
+}
+
+// Frames at the notch counts of the real subsequence 0,2,3,5,7,8,10,12,14
+// (gaps of 2, 1, 2, 4, 3, 6, 4 and -3 notches). A 6-notch gap leaves a
+// narrow overlap the scale's multiples cannot pin; nothing after it may be
+// placed off by a row on its word.
+void testGapSequence() {
+  const FracPage page = makeFracPage(Content::GtkRuler, kPageW, 200);
+  const std::vector<int> at{0, 2, 3, 5, 9, 12, 18, 22, 19};
+  std::vector<int> claimed{0};
+  for (size_t i = 1; i < at.size(); ++i) claimed.push_back(at[i] - at[i - 1]);
+  for (int hinted : {1, 0}) {
+    const StepOutcome o = runSteps(page, at, claimed, hinted ? 107 : 0, 85.67, 800);
+    const std::string name = std::string("125% GTK ruler, notch gaps") + (hinted ? " hinted" : " unhinted");
+    report(name, o);
+    check(name + ": no wrong placement", o.wrong == 0);
+  }
+}
+
+// At 125% an application that does not move by whole logical pixels: by
+// whole physical rows (as a browser may), or by any quarter row (a smooth
+// scroller). The scale's multiples must never pull these off the image's
+// snap.
+void testOffGridScrolling() {
+  const FracPage page = makeFracPage(Content::GtkRuler, kPageW, 200);
+  struct Run {
+    const char* name;
+    std::vector<long long> units;  // offsets in 1/4 physical rows
+  };
+  const std::vector<Run> runs{
+      {"125% whole-row scrolling", {0, 4 * 100, 4 * 213, 4 * 333, 4 * 440, 4 * 541, 4 * 667, 4 * 560, 4 * 459}},
+      {"125% quarter-row scrolling", {0, 402, 853, 1290, 1717, 2159, 2589, 3026, 2611, 2190}},
+  };
+  for (const Run& run : runs) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas, page.options());
+    int placed = 0, wrong = 0, refused = 0;
+    std::string detail;
+    long long t = 0;
+    for (size_t i = 0; i < run.units.size(); ++i) {
+      const TrackResult r = tracker.addFrame(page.frameAtUnits(run.units[i], 800).view(), {}, t += 700);
+      if (i == 0) continue;
+      const double truth = double(run.units[i] - run.units[0]) / page.den;
+      char buf[160];
+      if (r.status == TrackStatus::Placed) {
+        ++placed;
+        const bool ok = std::fabs(double(r.position) - truth) <= 0.5;
+        wrong += !ok;
+        std::snprintf(buf, sizeof buf, " [%zu placed %lld true %.2f%s]", i, r.position, truth, ok ? "" : " WRONG");
+      } else {
+        ++refused;
+        std::snprintf(buf, sizeof buf, " [%zu %s true %.2f]", i, toString(r.reason), truth);
+      }
+      detail += buf;
+    }
+    std::printf("%-48s placed=%d refused=%d wrong=%d%s\n", run.name, placed, refused, wrong, detail.c_str());
+    check(std::string(run.name) + ": no wrong placement", wrong == 0);
+    check(std::string(run.name) + ": every move placed", refused == 0);
+  }
+}
+
+// A long unhinted run forward and back by irregular bursts of 1 to 3 notches:
+// nothing may drift off the page by a row.
+void testDriftRun() {
+  const FracPage page = makeFracPage(Content::GtkRuler, kPageW, 400);
+  uint32_t r = 2708;
+  std::vector<int> at{0};
+  int dir = 1;
+  while (at.size() < 41) {
+    r = r * 1664525u + 1013904223u;
+    if ((r >> 28) == 0) dir = -dir;
+    const int n = dir * int(1 + (r >> 13) % 3);
+    const int next = at.back() + n;
+    if (next < 0 || next > 75) {
+      dir = -dir;
+      continue;
+    }
+    at.push_back(next);
+  }
+  std::vector<int> claimed{0};
+  for (size_t i = 1; i < at.size(); ++i) claimed.push_back(at[i] - at[i - 1]);
+  // Unhinted: nothing but the frames keeps the position.
+  const StepOutcome o = runSteps(page, at, claimed, 0, 85.67, 800);
+  const std::string name = "125% GTK ruler, 40-step drift run unhinted";
+  std::printf("%-48s placed=%d refused=%d wrong=%d\n", name.c_str(), o.placed, o.refused, o.wrong);
+  if (o.wrong || o.refused) std::printf("%s\n", o.detail.c_str());
+  check(name + ": no wrong placement", o.wrong == 0);
+  check(name + ": every move placed", o.refused == 0);
+}
+
+// The synthetic noise page of the #2708 sweep (dots of ink in 10 of every 18
+// rows, from a hash of the row, the column and the row's band of 6), moved by
+// fractions of a row: each row of the frame blends the two page rows it covers.
+Buf noisePage(int w, int h) {
+  Buf b{w, h, std::vector<uint8_t>(size_t(w) * size_t(h) * 4, 240)};
+  for (int y = 0; y < h; ++y) {
+    uint8_t* row = b.px.data() + size_t(y) * size_t(w) * 4;
+    const uint32_t rowHash = uint32_t(y / 6) * 2654435761u;
+    for (int x = 0; x < w; ++x) {
+      const uint32_t v = rowHash ^ (uint32_t(x / 4) * 2246822519u) ^ (uint32_t(y) * 3266489917u);
+      const bool ink = (y % 18) < 10 && ((v >> 17) & 3) == 0;
+      row[x * 4] = ink ? uint8_t(30 + (v & 63)) : uint8_t(230 + ((y + x) & 15));
+      row[x * 4 + 1] = ink ? uint8_t(20 + ((v >> 8) & 79)) : uint8_t(235);
+      row[x * 4 + 2] = ink ? uint8_t(40 + ((v >> 16) & 95)) : uint8_t(240);
+      row[x * 4 + 3] = 255;
+    }
+  }
+  return b;
+}
+
+Buf blendCrop(const Buf& page, double y0, int h) {
+  Buf f{page.w, h, std::vector<uint8_t>(size_t(page.w) * size_t(h) * 4)};
+  const int whole = int(std::floor(y0));
+  const double fr = y0 - whole;
+  for (int y = 0; y < h; ++y) {
+    const int a = std::clamp(whole + y, 0, page.h - 1), b = std::clamp(a + 1, 0, page.h - 1);
+    const uint8_t* pa = page.px.data() + size_t(a) * size_t(page.w) * 4;
+    const uint8_t* pb = page.px.data() + size_t(b) * size_t(page.w) * 4;
+    uint8_t* d = f.px.data() + size_t(y) * size_t(page.w) * 4;
+    for (int x = 0; x < page.w * 4; ++x) d[x] = uint8_t(std::lround((1.0 - fr) * pa[x] + fr * pb[x]));
+  }
+  return f;
+}
+
+// A known limit, recorded so that it cannot get worse unnoticed (sweep
+// config 616, late hints): at 150% a 600-row frame jumps 642.5 rows, beyond
+// any overlap with the last placed frame, while the hint, three frames late,
+// still says it did not move. The noise page looks nearly the same 432 rows
+// away, and nothing in the two frames tells that place from the true one.
+// The frame may be refused or placed on that near-repeat (467.5 for 899.5);
+// nowhere else. Told the jump, the tracker refuses it: no overlap can show it.
+void testBeyondOverlapNearRepeat() {
+  const Buf page = noisePage(1200, 3000);
+  for (int told : {0, 1}) {
+    MemoryCanvas canvas(page.w);
+    TrackerOptions o;
+    o.scale = 1.5;
+    ScrollTracker tracker(canvas, o);
+    tracker.addFrame(blendCrop(page, 0, 600).view(), {true, 0, 4, 0, 0}, 0);
+    const TrackResult r1 = tracker.addFrame(blendCrop(page, 257.01, 600).view(), {true, 0, 4, 0, 0}, 33);
+    // Late, the hints say -257 (a step back three frames ago) and 0; told,
+    // they say the steps the page took (+771, then -128.5).
+    tracker.addFrame(blendCrop(page, 1028.04, 600).view(), {true, told ? 771 : -257, told ? 274 : 94, 0, 0}, 66);
+    const TrackResult r = tracker.addFrame(blendCrop(page, 899.535, 600).view(), {true, told ? -129 : 0, told ? 49 : 4, 0, 0}, 99);
+    const bool placed = r.status == TrackStatus::Placed;
+    std::printf("%-48s first=%s %lld, jump %s %lld\n", told ? "150% noise, jump past the overlap, told" : "150% noise, jump past the overlap, late hint",
+                toString(r1.status), r1.position, toString(r.status), r.position);
+    check("beyond overlap: first step placed", r1.status == TrackStatus::Placed && std::llabs(r1.position - 257) <= 1);
+    if (told) check("beyond overlap, told: refused", !placed);
+    else check("beyond overlap, late hint: refused or on the 432-row near-repeat", !placed || std::llabs(r.position - 467) <= 1);
+  }
+}
+
+}  // namespace
+
+int main() {
+  testBoxFilter();
+  testGtkRulerFollows(5, 4, 85.67, "125% GTK ruler, lab sequence");
+  testGtkRulerFollows(3, 2, 72.33, "150% GTK ruler, lab sequence");
+  testGtkRulerFreshPairs();
+  testBiasedHint();
+  testShortBurst();
+  testRepeatingPagesRefuse();
+  testUnderStillChrome();
+  testGapSequence();
+  testOffGridScrolling();
+  testDriftRun();
+  testBeyondOverlapNearRepeat();
+  if (g_fail) return 1;
+  std::puts("PASS scroll_fractional_contract");
+  return 0;
+}

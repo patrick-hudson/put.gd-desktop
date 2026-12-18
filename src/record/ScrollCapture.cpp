@@ -1466,6 +1466,12 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
         if (spoolFd < 0 || !canvas.open(spoolFd, width, qint64(applied) + height, qint64(applied) + 2LL * height)) spoolFailed = true;
         SessionOptions options;
         options.tracker.maxOutputRows = applied;
+        // The desktop scale, from the stream's rows per logical row. A
+        // rectangle's size rounds to whole rows of the stream, so the scale
+        // is taken to the nearest 120th, as Wayland gives fractional scales
+        // (an offset of 20000 rows at 1.2497 instead of 1.25 would land
+        // 5 rows off the logical-pixel lattice).
+        options.tracker.scale = std::round(sy * 120.0) / 120.0;
         options.autoScroll = job->autoStart;
         options.fromTop = job->fromTop;
         options.excluded = excluded;
