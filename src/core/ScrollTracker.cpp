@@ -6877,6 +6877,28 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       }
     }
   }
+  // When the hint has moved beyond half a frame, a weak off-hint stripe alias
+  // is not enough to place or re-anchor after skipped frames. It needs the
+  // edge and cell confirmation that permits a genuine source run-ahead; a
+  // near-hint final-lines placement and a whole-frame match are unaffected.
+  // Refused before the image check, it marks nothing dynamic, anchors
+  // nothing and leaves the saved-image search to its strict checks
+  // (#2708, consolidated #2720).
+  const bool insufficientHintOverlap = hinted && 2 * std::abs(expected) > height_;
+  const auto refuseWeakFarAlias = [&] {
+    if (pick < 0 || r.onHint || (wholeMove && !recovered) || !insufficientHintOverlap ||
+        hintSays(cands[size_t(pick)].d))
+      return;
+    const Candidate& candidate = cands[size_t(pick)];
+    if (candidate.edgeKept >= 0.75 && candidate.cellsKept >= opts_.recoverCells &&
+        candidate.coverage >= opts_.minRowCoverage)
+      return;
+    cands[size_t(pick)].accepted = false;
+    pick = -1;
+    pairD = INT_MIN;
+    why = SkipReason::NoMatch;
+  };
+  refuseWeakFarAlias();
   if (pick >= 0) {
     // A redraw does not have the normal pair agreement. If the image
     // refuses it, a lookup even at this same offset must pass the full
@@ -6992,9 +7014,6 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // changing (#1537). Require share >= minArea against ref first so a foreign
   // page with a playing video never marks the real page's rows dynamic.
   const double restMinShare = frameSerial_ >= 2 ? std::min(opts_.minArea, 0.08) : opts_.minArea;
-  // A hinted jump that leaves less than half a frame in common has not proved
-  // the frame is still at lastPos_ (#2708, consolidated #2720).
-  const bool insufficientHintOverlap = hinted && 2 * std::abs(expected) > height_;
   if (pick < 0 && why != SkipReason::Ambiguous && !still && state_ != TrackState::Lost &&
       share < opts_.stillFallback && share >= restMinShare) {
     if (prevHasPos_ && prevPos_ == lastPos_ && prevSig() &&
@@ -7010,22 +7029,6 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
   }
   if (!lostManual && pick < 0 && why != SkipReason::Ambiguous && (share >= opts_.stillFallback || still)) return noMovement(false);
-  // When the hint has moved beyond half a frame, a weak off-hint stripe alias
-  // is not enough to place or re-anchor after skipped frames. It needs the
-  // edge and cell confirmation that permits a genuine source run-ahead; a
-  // near-hint final-lines placement is unaffected. Refusing it here still
-  // lets the saved image find the frame (#2708, consolidated #2720).
-  const auto refuseWeakFarAlias = [&] {
-    if (pick < 0 || r.onHint || !insufficientHintOverlap || hintSays(cands[size_t(pick)].d)) return;
-    const Candidate& candidate = cands[size_t(pick)];
-    if (candidate.edgeKept >= 0.75 && candidate.cellsKept >= opts_.recoverCells &&
-        candidate.coverage >= opts_.minRowCoverage)
-      return;
-    cands[size_t(pick)].accepted = false;
-    pick = -1;
-    why = SkipReason::NoMatch;
-  };
-  refuseWeakFarAlias();
   if (pick < 0 && why != SkipReason::NoEvidence) {
     // Not where the last frame says: look in the image (the user scrolled
     // back), within three screens of where it was expected; then, from the
