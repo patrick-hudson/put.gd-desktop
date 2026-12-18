@@ -4,7 +4,10 @@ if(BUILD_TESTING)
   target_include_directories(test_scroll_tracker PRIVATE src)
   target_link_libraries(test_scroll_tracker PRIVATE putgd_build_options putgd_strings)
   add_test(NAME scroll_tracker_contract COMMAND test_scroll_tracker)
-  set_tests_properties(scroll_tracker_contract PROPERTIES TIMEOUT 120)
+  # A hang guard, not a budget. Unscaled it ran 99.6-112 s alone and 103.8 s in a
+  # full -j4 dev CTest on d69 (2026-12-18), and timed out at 120 s once under load.
+  # CI scales it (x3 linux: up to 190 s; x5 ASan/UBSan: up to 334 s), well inside.
+  set_tests_properties(scroll_tracker_contract PROPERTIES TIMEOUT 240)
 endif()
 
 # The real helper session on a private Xvfb display against the fixture
