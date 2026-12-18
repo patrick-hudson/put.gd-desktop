@@ -273,7 +273,8 @@ USB installer described in that folder; its SSH host key was generated before th
 install, so the pin was never trust-on-first-use.
 
 - **Desktop.** SDDM logs `patrick` in to Hyprland 0.57.2 with the Lua config
-  (`~/.config/hypr/hyprland.lua`, copy in `tools/lab/nixos66/hyprland.lua`). Hyprland
+  (`tools/lab/nixos66/target/hyprland.lua`, installed as `/etc/lab/hyprland.lua`;
+  `~/.config/hypr/hyprland.lua` links to it, so edit the repository copy and rebuild). Hyprland
   has no desktop icons. It shows a wallpaper and a Waybar panel with Apps (wofi),
   workspaces, the tray, the clock and a power menu. Waybar is the tray host and mako
   the notification server. Plasma 6 is the second SDDM session, and its screen locker
