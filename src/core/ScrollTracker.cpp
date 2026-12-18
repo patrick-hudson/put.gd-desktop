@@ -1195,6 +1195,25 @@ void ScrollTracker::searchPass(const Signature& cur, const Signature& ref, int e
     }
     if (bestShare >= 0) fine.push_back(std::move(best));
   }
+  // Fractional compositor scaling can make the true motion basin score below
+  // several periodic look-alikes in the sparse coarse sample. Always spend a
+  // bounded three full-row tallies around a non-zero expected motion; decide()
+  // still requires the candidate to pass every normal evidence check (#2708).
+  if (expected != 0 && std::abs(expected) <= dmax) {
+    Fine expectedBest;
+    double bestShare = -1;
+    for (int d = std::max(-dmax, expected - 1); d <= std::min(dmax, expected + 1); ++d) {
+      if (d == 0) continue;
+      bandTally(cur, ref, d, t);
+      if (t.share() <= bestShare) continue;
+      bestShare = t.share();
+      expectedBest = Fine{d, t};
+    }
+    // A near-perfect expected match that was not already a coarse peak is a
+    // stationary-panel look-alike; a weak one is not evidence. The fractional
+    // phase case sits between those two controls.
+    if (bestShare >= std::max(floor, 0.50) && bestShare < 0.95) fine.push_back(std::move(expectedBest));
+  }
   // Best by bands, in steps of 0.01 (a comparison within a tolerance would
   // not be a strict weak ordering); equal ones nearest the expected offset.
   const auto fineKey = [&](const Fine& f) {
@@ -1210,10 +1229,15 @@ void ScrollTracker::searchPass(const Signature& cur, const Signature& ref, int e
   // nearest the expected offset wins unopposed; #1515's acceptance lost four
   // rows of a pull request's test table so).
   if (fine.size() > 5) {
+    const Fine expectedFine = *std::min_element(fine.begin(), fine.end(), [&](const Fine& a, const Fine& b) {
+      return std::abs(a.d - expected) < std::abs(b.d - expected);
+    });
     const double top = fine[0].bands.share();
     size_t keep = 5;
     while (keep < fine.size() && keep < kSimilarMax && fine[keep].bands.share() >= top - kSimilarShare) ++keep;
     fine.resize(keep);
+    if (std::none_of(fine.begin(), fine.end(), [&](const Fine& f) { return f.d == expectedFine.d; }))
+      fine.push_back(expectedFine);
   }
   for (const Fine& f : fine) {
     cellTally(cur, ref, f.d, tc);
@@ -1393,6 +1417,23 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
     maxInf = std::max(maxInf, cands[i].informative);
     if (cands[i].accepted) ok.push_back(int(i));
   }
+  // The last-lines fallback below is for a nearly full frame whose page
+  // content runs out, not for a wheel step that leaves less than half a frame
+  // in common. If the exact hinted sliver has too few informative rows, an
+  // accepted stripe alias farther from the hint must not turn that absence of
+  // evidence into a placement (#2708, consolidated #2720).
+  if (hinted) {
+    const auto nearHint = [&](const Candidate& c) { return std::abs(c.d - expected) <= uncertainty; };
+    const bool acceptedNear =
+        std::any_of(ok.begin(), ok.end(), [&](int i) { return nearHint(cands[size_t(i)]); });
+    const bool insufficientNear = std::any_of(cands.begin(), cands.end(), [&](const Candidate& c) {
+      return !c.accepted && c.fewRows && nearHint(c) && 2 * std::abs(c.d) > height_;
+    });
+    if (!acceptedNear && insufficientNear) {
+      *why = SkipReason::NoMatch;
+      return -1;
+    }
+  }
   // The page's last lines above a blank tail: as the page scrolls on, fewer
   // rows of it are left to compare, and a match that agrees in every lane
   // can fall short of minEvidenceRows only by its rows (13 of 16 at seed 51
@@ -1436,8 +1477,9 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
   if (hasEdgeConfirmed || rejectEdgePhantom) {
     std::erase_if(ok, [&](int i) {
       Candidate& c = cands[size_t(i)];
-      const bool drop =
-          c.edgeKept < kEdgePhantom || (rejectEdgePhantom && hasStrongPhantom && c.bandsKept < opts_.acceptBands);
+      const bool drop = c.edgeKept < kEdgePhantom ||
+                        (rejectEdgePhantom && hasStrongPhantom && c.edgeKept < kEdgeConfirmed &&
+                         c.bandsKept < opts_.acceptBands);
       if (drop) c.accepted = false;
       return drop;
     });
@@ -1608,7 +1650,13 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
       for (int i : ok) explained |= t < cands[size_t(i)].moving.size() && cands[size_t(i)].moving[t] == 1;
       unexplained += !explained;
     }
-    if (unexplained > cands[size_t(best)].movingTiles && 5 * unexplained >= 2 * shown) {
+    const Candidate& pageCandidate = cands[size_t(best)];
+    const bool expectedEdgeMatch = (hinted || framesSincePlaced_ == 1) &&
+                                   std::abs(pageCandidate.d - expected) <= uncertainty &&
+                                   pageCandidate.edgeKept >= kEdgeConfirmed && pageCandidate.cellsKept >= 0.95 &&
+                                   pageCandidate.rows >= 4 * opts_.minEvidenceRows &&
+                                   pageCandidate.coverage >= opts_.minRowCoverage;
+    if (!expectedEdgeMatch && unexplained > pageCandidate.movingTiles && 5 * unexplained >= 2 * shown) {
       // Boundary 32-row tiles containing both static text and a playing video
       // edge can lower cellsKept below recoverCells (0.95) even when every
       // static row matches exactly; 0.80 still rejects weak matches (#1537).

@@ -61,6 +61,25 @@ Buf cropFrame(const Buf& page, int y0, int h, int stickyH = 0) {
   return f;
 }
 
+// A compositor-scale frame whose source starts between physical rows. GTK 4
+// rerasterizes a fractional logical scroll at 125%, so the content moves by a
+// non-integer number of stream pixels and every horizontal edge changes phase.
+Buf cropFrameFractional(const Buf& page, double y0, int h) {
+  Buf f{page.w, h, std::vector<uint8_t>(size_t(page.w) * size_t(h) * 4)};
+  const int whole = int(std::floor(y0));
+  const double fraction = y0 - whole;
+  for (int y = 0; y < h; ++y) {
+    const int a = std::clamp(whole + y, 0, page.h - 1);
+    const int b = std::clamp(a + 1, 0, page.h - 1);
+    const uint8_t* pa = page.px.data() + size_t(a) * size_t(page.w) * 4;
+    const uint8_t* pb = page.px.data() + size_t(b) * size_t(page.w) * 4;
+    uint8_t* dst = f.px.data() + size_t(y) * size_t(page.w) * 4;
+    for (int x = 0; x < page.w * 4; ++x)
+      dst[x] = uint8_t(std::lround((1.0 - fraction) * pa[x] + fraction * pb[x]));
+  }
+  return f;
+}
+
 // An unchanged diagram among text lines. Only the glyph edges acquire
 // coloured fringes, with opposite polarity on opposite sides of a stroke.
 void testMovingTextRedraw() {
@@ -3444,6 +3463,123 @@ Buf makeStripedPage(int w, int pageH, int rowH, uint8_t b0, uint8_t g0, uint8_t 
   return page;
 }
 
+void testFractionalOverlap() {
+  // #2708: GTK 4 at 125% moves 85.67 logical px on its first wheel notch,
+  // which is 107.0875 physical stream pixels. The exact same ruler passes at
+  // 100%; the fractional phase must not turn the first real overlap into
+  // NoMatch or allow a different stripe period to be placed silently.
+  const Buf ruler = makeStripedPage(1875, 2600, 50, 255, 255, 255, 251, 243, 238,
+                                   10, 11, 138, 325, true, true);
+  const auto run = [&](double step, TrackerHint hint) {
+    MemoryCanvas canvas(ruler.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrameFractional(ruler, 0.0, 1010).view(), {}, 0);
+    return tracker.addFrame(cropFrameFractional(ruler, step, 1010).view(), hint, 40);
+  };
+  const TrackResult whole = run(86.0, {true, 86, 12, 86, 1});
+  check("#2708 100% integer-step ruler control stays placed",
+        whole.status == TrackStatus::Placed && whole.position == 86);
+  const TrackResult fractional = run(107.0875, {true, 107, 12, 107, 1});
+  if (fractional.status != TrackStatus::Placed || std::abs(fractional.position - 107) > 1)
+    std::fprintf(stderr, "#2708 fractional: status=%s reason=%s offset=%d position=%lld confidence=%.3f\n",
+                 toString(fractional.status), toString(fractional.reason), fractional.offset,
+                 fractional.position, fractional.confidence);
+  check("#2708 125% fractional-step ruler keeps the first overlap",
+        fractional.status == TrackStatus::Placed && std::abs(fractional.position - 107) <= 1);
+  MemoryCanvas manualCanvas(ruler.w);
+  ScrollTracker manualTracker(manualCanvas);
+  manualTracker.addFrame(cropFrameFractional(ruler, 0.0, 1010).view(), {}, 0);
+  const TrackResult establish = manualTracker.addFrame(cropFrameFractional(ruler, 107.0875, 1010).view(),
+                                                       {true, 107, 12, 107, 1}, 40);
+  const TrackResult manual = manualTracker.addFrame(cropFrameFractional(ruler, 214.175, 1010).view(), {}, 80);
+  check("#2708 fractional ruler establishes the unhinted control", establish.status == TrackStatus::Placed);
+  check("#2708 subsequent fractional step works without a wheel hint",
+        manual.status == TrackStatus::Placed && std::abs(manual.position - 214) <= 1);
+  const TrackResult stationary =
+      manualTracker.addFrame(cropFrameFractional(ruler, 214.175, 1010).view(), {}, 120);
+  check("#2708 stationary fractional frame stays in place",
+        stationary.status == TrackStatus::NoMovement && std::abs(stationary.position - 214) <= 1);
+  const TrackResult reverse = manualTracker.addFrame(cropFrameFractional(ruler, 107.0875, 1010).view(),
+                                                     {true, -107, 12, 107, 1}, 160);
+  check("#2708 fractional ruler reverses without a false placement",
+        reverse.status == TrackStatus::Placed && std::abs(reverse.position - 107) <= 1);
+  const TrackResult forwardAgain = manualTracker.addFrame(cropFrameFractional(ruler, 214.175, 1010).view(),
+                                                          {true, 107, 12, 107, 1}, 200);
+  check("#2708 fractional ruler resumes forward after reversal",
+        forwardAgain.status == TrackStatus::Placed && std::abs(forwardAgain.position - 214) <= 1);
+
+  Buf foreign{ruler.w, 1010, std::vector<uint8_t>(size_t(ruler.w) * 1010 * 4)};
+  for (int y = 0; y < foreign.h; ++y) {
+    uint8_t* row = foreign.px.data() + size_t(y) * size_t(foreign.w) * 4;
+    for (int x = 0; x < foreign.w; ++x) {
+      const uint32_t v = uint32_t(x) * 2654435761u ^ uint32_t(y) * 2246822519u;
+      row[4 * x + 0] = uint8_t(v);
+      row[4 * x + 1] = uint8_t(v >> 9);
+      row[4 * x + 2] = uint8_t(v >> 17);
+      row[4 * x + 3] = 255;
+    }
+  }
+  const TrackResult refused = manualTracker.addFrame(foreign.view(), {}, 240);
+  check("#2708 foreign frame is refused without silent placement", refused.status == TrackStatus::Skipped);
+  const TrackResult recovered = manualTracker.addFrame(cropFrameFractional(ruler, 107.0875, 1010).view(),
+                                                       {true, -107, 12, 107, 1}, 280);
+  if (recovered.status != TrackStatus::Placed || !recovered.recovered || std::abs(recovered.position - 107) > 1)
+    std::fprintf(stderr,
+                 "#2708 recovery: status=%s reason=%s position=%lld recovered=%d state=%d\n",
+                 toString(recovered.status), toString(recovered.reason), recovered.position,
+                 int(recovered.recovered), int(recovered.state));
+  check("#2708 fractional ruler recovers inside the saved image after a refused frame",
+        recovered.status == TrackStatus::Placed && recovered.recovered &&
+            std::abs(recovered.position - 107) <= 1);
+
+  const auto withChrome = [&](double y0) {
+    Buf frame = cropFrameFractional(ruler, y0, 1010);
+    for (int y = 0; y < frame.h; ++y) {
+      if (y >= 64 && y < frame.h - 64) continue;
+      uint8_t* row = frame.px.data() + size_t(y) * size_t(frame.w) * 4;
+      for (int x = 0; x < frame.w; ++x) {
+        const bool mark = (x / 19 + y / 7) % 5 == 0;
+        row[4 * x + 0] = mark ? 44 : 232;
+        row[4 * x + 1] = mark ? 58 : 236;
+        row[4 * x + 2] = mark ? 72 : 240;
+        row[4 * x + 3] = 255;
+      }
+    }
+    return frame;
+  };
+  MemoryCanvas chromeCanvas(ruler.w);
+  ScrollTracker chromeTracker(chromeCanvas);
+  chromeTracker.addFrame(withChrome(0.0).view(), {}, 0);
+  const TrackResult chromeFirst =
+      chromeTracker.addFrame(withChrome(107.0875).view(), {true, 107, 12, 107, 1}, 40);
+  const TrackResult chromeStatic = chromeTracker.addFrame(withChrome(107.0875).view(), {}, 80);
+  const TrackResult chromeNext =
+      chromeTracker.addFrame(withChrome(214.175).view(), {true, 107, 12, 107, 1}, 120);
+  check("#2708 fractional ruler moves under stationary chrome",
+        chromeFirst.status == TrackStatus::Placed && std::abs(chromeFirst.position - 107) <= 1 &&
+            chromeNext.status == TrackStatus::Placed && std::abs(chromeNext.position - 214) <= 1);
+  check("#2708 stationary chrome frame does not invent motion",
+        chromeStatic.status == TrackStatus::NoMovement && std::abs(chromeStatic.position - 107) <= 1);
+
+  // The consolidated #2720 control is not permission to guess. A 498 px GTK
+  // notch in a 668 px strict ROI leaves only three sparse ruler rows in common;
+  // with fewer than 16 informative rows the safe result remains an explicit
+  // skip/lost path, never a fabricated placement.
+  Buf sparse = makeStripedPage(908, 1800, 166, 255, 255, 255, 251, 243, 238,
+                              8, 8, 110, 230, false, false);
+  MemoryCanvas sparseCanvas(sparse.w);
+  ScrollTracker sparseTracker(sparseCanvas);
+  sparseTracker.addFrame(cropFrame(sparse, 0, 668).view(), {}, 0);
+  const TrackResult insufficient = sparseTracker.addFrame(cropFrame(sparse, 498, 668).view(),
+                                                          {true, 498, 42, 498, 1}, 40);
+  if (insufficient.status != TrackStatus::Skipped)
+    std::fprintf(stderr, "#2708 insufficient: status=%s reason=%s offset=%d position=%lld confidence=%.3f\n",
+                 toString(insufficient.status), toString(insufficient.reason), insufficient.offset,
+                 insufficient.position, insufficient.confidence);
+  check("#2708 498 px insufficient-overlap control skips explicitly",
+        insufficient.status == TrackStatus::Skipped);
+}
+
 void testWideStripedPages() {
   auto runSequence = [](const char* label, const Buf& page, int viewH, const std::vector<int>& positions,
                         bool hinted, int hintBias = 0, int notchPixels = 0, int sentNotches = 0) {
@@ -4474,6 +4610,7 @@ int main() {
   testSnapScroll(false);
   testSnapScroll(true);
   testSnapScroll(false, true);
+  testFractionalOverlap();
   testWideStripedPages();
   testWideStripedControls();
   if (g_fail) return 1;
