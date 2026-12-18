@@ -6151,6 +6151,10 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   int unexplainedPick = -1;
   const bool dropPhantom = share < opts_.stillFallback;
   int pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, &unexplainedPick, dropPhantom);
+  // The pair refused a tie that holds a place agreeing in every cell: the
+  // place is known to the pair, beyond what the image holds yet.
+  const bool exactTieRefused = pick < 0 && why == SkipReason::Ambiguous &&
+                               std::any_of(cands.begin(), cands.end(), [](const Candidate& c) { return c.accepted && c.cells >= 1.0; });
   if (mark) {
     Tally bands, cells;
     bandTally(cur, ref, mark, bands);
@@ -6929,7 +6933,15 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   if (pick >= 0) {
     d = cands[size_t(pick)].d;
     pos = lastPos_ + d;
-    if (reverseJump(d)) {
+    // The same while put.gd's own wheel notches down are still to land: a
+    // pick back up, outside the hint, that jumps over half a screen or
+    // extends the image goes against what was sent (#2708: the repeat page at
+    // 100%, three notches sent, hint +357, placed 854 rows back at 0.99, a
+    // row number's tens digit apart). Not the timing hint's sign alone: an
+    // eased page runs ahead of it, so what is still owed can point back.
+    const bool againstNotches = hint.sentNotches > 0 && d < 0 && !hintSays(d) &&
+                                (2 * -d > height_ || lastPos_ + d < top_);
+    if (reverseJump(d) || againstNotches) {
       const Candidate& p = cands[size_t(pick)];
       bool rival = false;
       std::vector<long long> otherLayers;
@@ -7218,6 +7230,14 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
     // A place found elsewhere in the image must be the only one there that fits.
     if (fp >= 0 && (elsewhere || skipRun_ > 0) && !hintSays(found[size_t(fp)].d) && lookAlike(cur, lastPos_ + found[size_t(fp)].d, {})) {
+      fp = -1;
+      fw = SkipReason::Ambiguous;
+    }
+    // Nor a look-alike of it when the pair knew a place that agrees in every
+    // cell (#2708: the repeat page at 100%, the page 619 rows on past the
+    // image's end, tied with look-alikes 400 and 1,200 rows from it; the
+    // image held only the look-alikes, and one was placed at 0.998).
+    if (fp >= 0 && exactTieRefused && found[size_t(fp)].cells < 1.0) {
       fp = -1;
       fw = SkipReason::Ambiguous;
     }

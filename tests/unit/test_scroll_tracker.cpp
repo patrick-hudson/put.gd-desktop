@@ -4835,6 +4835,41 @@ void testRepeatPageAliases() {
     const auto r = trackRepeat(steps, false, 1, 30);
     check("repeat page: caret blink not placed on a look-alike", isAt(r[1], 132));
   }
+  {
+    // Three notches sent down, the hint at +357, and the page 336 pixels on.
+    // A look-alike 864 pixels back, a row number's tens digit apart, made a
+    // layer of its own on its 196 rows of overlap and came first: nightly
+    // placed it at 0.990 and the image grew upward with wrong rows.
+    const std::vector<RepeatStep> steps = {
+        {0, {}, 0}, {132, {true, 132, 50}, 100}, {171, {true, 39, 18}, 200}, {507, {true, 357, 129, 132, 3}, 300}};
+    const auto r = trackRepeat(steps);
+    check("repeat page: not placed back against the notches sent", isAt(r.back(), 336));
+  }
+  {
+    // A live capture's first 38 frames. At the end the page is 619 pixels
+    // on, past the image's end: the pair agrees there in every cell, tied
+    // with look-alikes 400 pixels either side, and refuses. Nightly then
+    // found the look-alike 219 on in the image, which did not hold the true
+    // place, and placed it at 0.998.
+    const std::vector<RepeatStep> steps = {
+        {10, {}, 363976}, {10, {}, 364064}, {10, {}, 364157}, {10, {}, 364193}, {10, {}, 364233},
+        {10, {}, 364299}, {47, {}, 364434}, {142, {true, 18, 22}, 364831}, {142, {true, 47, 51}, 364926},
+        {142, {true, 0, 4}, 365029}, {142, {true, 6, 6}, 365077}, {142, {true, 14, 9}, 365102},
+        {142, {true, 52, 22, 132, 3}, 365198}, {538, {true, 203, 75, 132, 3}, 365568}, {538, {true, 0, 4}, 365624},
+        {538, {true, 0, 4}, 365758}, {538, {true, 0, 4}, 365800}, {538, {true, 23, 12}, 365833},
+        {538, {true, 39, 18, 132, 3}, 365883}, {538, {true, 74, 30, 132, 3}, 365979}, {863, {true, 88, 35, 132, 3}, 366093},
+        {934, {true, 0, 4}, 366209}, {934, {true, 0, 4}, 366310}, {934, {true, 75, 30, 0, 3}, 366424},
+        {934, {true, 105, 41}, 366538}, {1330, {true, 46, 20}, 366688}, {1330, {true, 0, 4, 0, 3}, 366779},
+        {1330, {true, 0, 4, 0, 3}, 366881}, {1333, {true, 63, 26, 0, 3}, 367055}, {1726, {true, 160, 60, 132, 3}, 367176},
+        {1767, {true, 173, 65, 132, 3}, 367459}, {2122, {true, 0, 4}, 367580}, {2122, {true, 19, 11}, 367672},
+        {2122, {true, 27, 13, 0, 2}, 367714}, {2122, {true, 69, 28, 0, 2}, 367820}, {2327, {true, 176, 66, 0, 2}, 368126},
+        {2386, {true, 0, 4, 0, 2}, 368260}, {2386, {true, 0, 4}, 368434}};
+    const auto r = trackRepeat(steps);
+    bool aliased = false;
+    for (size_t i = 1; i < r.size(); ++i)
+      if (r[i].status == TrackStatus::Placed && r[i].position != steps[i].pageY - steps[0].pageY) aliased = true;
+    check("repeat page: not found in the image on a look-alike of a place past its end", !aliased);
+  }
 }
 }  // namespace
 
