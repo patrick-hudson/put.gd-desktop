@@ -885,9 +885,6 @@ bool ScrollSession::visit(int notches) {
         if (!pointerStillHere(WheelStage::BeforeSend) || stopping()) return finishVisit(false);
     } else if (!auto_ || stopping()) { leave(); return finishVisit(false); }
     if (!injected(injector_.scroll(notches))) return finishVisit(false);
-    // Only frames after the wheel was successfully injected belong to this
-    // step. Pointer-approach frames must not receive its direction marker.
-    if (phase_ == Phase::Settle || phase_ == Phase::Recover) stepSentAt_ = clock_.nowMs();
     // A late frame can arrive during the next pointer approach, before
     // that visit sends anything. Remember only the last successful send,
     // at the distance measured then, less any notches already placed.
@@ -912,8 +909,11 @@ void ScrollSession::autoTick() {
     if (phase_ == Phase::Step) {
         if (now < nextStepAt_) return;
         const int notches = planNotches();
-        // Until visit() injects this wheel, late frames still belong to the
-        // last successful send and retain its unplaced direction marker.
+        // Start the animation window before visit pumps approach frames. This
+        // keeps an old send timestamp from attributing the whole pending step
+        // before the wheel is injected; direction remains gated separately by
+        // unplacedNotches_, which changes only after a successful injection.
+        stepSentAt_ = now;
         // Only a step that began with the page at rest measures the distance
         // per notch; the first one only from a rest a frame proved. After a
         // step that settled unmeasured, the page may still have been on its
@@ -1005,6 +1005,7 @@ void ScrollSession::startRecover() {
     ++stats_.stepsBack;
     const int notches = -backNotches_;
     framesSinceStep_ = 0;
+    stepSentAt_ = clock_.nowMs();
     stepNotches_ = notches;
     stepMoved_ = 0;
     lastStepMove_ = 0;

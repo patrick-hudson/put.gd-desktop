@@ -2909,11 +2909,13 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
   opts.autoScroll = true;
   opts.maxNotches = periodic || clamped || split != Split::None ? 4 : 1;
   opts.pointer = clamped;
-  bool early = false, remainder = false, cleared = false, firstDirection = false, preSendDirectionCleared = false;
+  bool early = false, remainder = false, cleared = false, firstDirection = false;
+  bool preSendDirectionCleared = false, preSendHintBounded = false;
   opts.paused = [&] { return split == Split::Takeover && page.part >= 1; };
   opts.onFrame = [&](const TrackResult& r, const TrackerHint& hint, int64_t) {
     if (page.preSendFrame) {
       preSendDirectionCleared = hint.sentNotches == 0;
+      preSendHintBounded = hint.known && hint.offset == 64 && hint.uncertainty == 26;
       page.preSendFrame = false;
     }
     if (page.steps == 1 && r.status == TrackStatus::Placed && r.offset != 0) {
@@ -2953,6 +2955,7 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
   check("both snap steps placed", session.tracker().height() == page.page.h);
   if (clamped) {
     check("frame before wheel injection has no direction marker", preSendDirectionCleared);
+    check("frame before wheel injection does not consume the unsent step", preSendHintBounded);
     check("frame in the step gap received the sent step", early);
   }
   if (uncertainEnd) {
