@@ -1,6 +1,6 @@
 # CI coverage and runtime
 
-Six workflows cover every event. Jobs that gate one another run in the same
+Seven workflows cover every event. Jobs that gate one another run in the same
 workflow run and are linked with `needs:`. Nightlies can reuse completed source
 checks, or the whole push-CI run with its packages, for their exact commit; an
 absent or failed lookup runs the tests again. The only wait on another workflow
@@ -13,15 +13,18 @@ dropped on 2026-10-31; CI no longer compiles or provisions Windows.
 | Workflow | Runs on | Does |
 | --- | --- | --- |
 | `ci.yml` | every pull request, pushes to `nightly`, manual runs; called by nightly and release | contracts, Linux tests, clang ASan/UBSan core tests, packages, the AppImage's pipewiresrc on PipeWire 1.6; on `nightly` pushes, cache pruning |
+| `nix.yml` | pushes to `nightly` | build the flake and check the installed package independently of CI and publication |
 | `ci-images.yml` | called first by `ci.yml`; 00:17 UTC daily and manual | check the prebuilt images the container jobs run in and build any whose inputs changed; daily, build the new week's images ([CI images](#ci-images)) |
 | `package.yml` | called by `ci.yml` | five native packages, AppImage, their SBOMs and vulnerability scan, and with a tag the collected `release-assets` |
 | `nightly.yml` | 10:23 UTC daily and manual | skip unchanged source, or tag the commit and publish the packages push CI built for it (testing and packaging here when it can't), then notify put.gd-site; run every test under clang ASan/UBSan; re-scan the latest stable release's SBOMs |
 | `release.yml` | pushes to `main` and manual | tag the stable merge commit, test, package and stage a draft |
 | `renovate.yml` | 04:17 UTC Mondays and manual; pull requests that change it | open dependency-update pull requests against `nightly`; on pull requests, a read-only lookup ([dependency updates](#dependency-updates)) |
 
-The single required status check is the `CI` job. It fails when any job the
-change selected did not succeed. A cancelled or failed job is never a pass; a
-job skipped because the change cannot affect it is.
+The single required status check is the `CI` job. It requires successful
+path selection, contracts, both selected Linux jobs, selected packages and
+the selected PipeWire check. It rejects an unexpected skip or cancellation.
+It waits for sanitizers to report cache problems but does not use their
+verdict. It does not wait for Nix. Check both results separately before merging.
 
 ## Job selection
 
@@ -89,8 +92,14 @@ rehearsal record.
 | Anything else, including `src/`, C++ tests, schemas and new directories | yes | yes | no |
 | `packaging/`, `tools/releases/`, `tools/proton/`, `tools/ci/`, `cmake/`, `integrations/`, `.github/workflows/`, root CMake files, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `.gitignore`, `docs/release/build.md`, `docs/user/proton-drive.md` | yes | yes | yes |
 
-Unknown paths select the build by default. The last row lists every input to the
-package builders and the curated source archive.
+Two path exceptions apply only to pull requests into `nightly`. The weekly stress
+driver (`tools/ci/stress_weekly.py`) needs contracts alone. The scroll test
+definitions (`cmake/TestsScroll.cmake`) select Linux and sanitizers. A recorder
+edit alongside them still selects PipeWire. Any other packaging input in the
+same change still selects packages.
+
+Unknown paths select the build by default. Changes to `.github/actions/`,
+`src/filemanager/` and `tools/verify_dependencies.py` also select packages.
 
 A pull request selects the union of its rows, so a documentation edit pushed to a
 code pull request re-runs that pull request's whole build. Keep documentation in
@@ -109,8 +118,8 @@ so a change to them doesn't select `linux`.
 
 ## Jobs
 
-**contracts** runs on a plain `ubuntu-24.04` runner in about a minute. It runs
-every hosted Python suite once through `tools/ci/contracts.py`:
+**contracts** uses `tools/ci/contracts.py` on a plain `ubuntu-24.04` runner
+for four groups:
 
 - `release`: `tests/ci`, `tests/releases` and the Python suites in `tests/unit`.
   `tests/ci/test_layers.py` fails on a cross-module include under `src/` that is
@@ -120,13 +129,16 @@ every hosted Python suite once through `tools/ci/contracts.py`:
   nor its topic's entry page links, or a file under `docs/evidence` outside the
   two kept directories (`tools/ci/check_docs.py`).
 - `proton`: the helper source and redistribution suites in `tools/proton`.
-- `lab`: every `tests/desktop/test_*.py`, `tests/maintenance` and the UI-process
-  benchmark contract. QEMU disk utilities are installed so overlay tests run.
-- `observer`: the cold-family observer suite inside an owned, 45-second subtree.
+- `lab`: the desktop and maintenance Python suites except the separate
+  pytest group below. QEMU disk utilities are installed so overlay tests run.
 - `evidence`: the saved historical live-S3 numeric replay, which is historical
   validation rather than a fresh cloud or desktop run.
 
-Each group writes a JSON report and log to the `contracts` artifact. A failing
+The lab group leaves surface tests and adversarial review to a separate
+pytest step. Another step checks the pinned encrypted-link viewer and runs
+its vectors in Firefox and Chromium.
+
+Each script group writes a JSON report and log to the `contracts` artifact. A failing
 suite's output, with its failing cases and tracebacks, is also printed in the
 job log. The job also runs `actionlint` 1.7.12, pinned by SHA-256, on every workflow.
 
@@ -139,22 +151,10 @@ and a failed integration test is retried once and reported (see
 offscreen contracts do not establish compositor support or physical memory
 acceptance. The Release-preset compile happens in the package builders, not here.
 
-On the 26.04 leg (`-DPUTGD_UI_CATALOG_RENDER=ON`), the suite includes
-the [UI catalog](../design/ui-catalog.md) render: five shard tests,
-`ui_catalog_render_1` to `_5`, that render parts of the catalog side by side,
-and `ui_catalog_render`, which merges them into one render (#2162). One
-unsharded render took the whole test step (221 to 234 s). With the shards the
-step took 116 s; the slowest shard took 82 s, under `gui_settings_destinations`
-(102 s). On a pull request they run only when a changed path can alter the
-catalog (the `catalog` output of `tools/ci/changes.py`). Every other run renders them. They render the complete dark catalog and reject renderer failures,
-incomplete or restricted manifests, source reads, missing images and skipped
-captures. It does not compare pixels or require reference-image updates.
-When the catalog was rendered, the surface map and secret-control gate then check
-`build/dev/ui-catalog/dark`, and CI uploads that directory, including `manifest.json`,
-as the `ui-catalog` artifact with `if-no-files-found: error`. Nightly publishing
-and desktop admission still consume that exact-build artifact. Review rendered
-UI changes by inspecting it; automatic detection of visual differences has
-been removed along with the light and 150% text catalog CTests.
+Pull requests and pushes to `nightly` skip [UI catalog](../design/ui-catalog.md) rendering. The nightly
+workflow renders its own dark catalog for desktop acceptance. Release CI
+renders it on Ubuntu 26.04 and checks the surface map and secret controls
+before uploading the `ui-catalog` artifact.
 
 **sanitizers** builds the `clang-asan` preset (the `asan` preset's
 `-fsanitize=address,undefined`, compiled with clang) in an Ubuntu 26.04 container and
@@ -163,9 +163,12 @@ settings, operations, history, storage locations, payload, archive, upload namin
 recording model, storage, config reload, local IPC and the small parser and
 platform-model tests. The test preset makes every UBSan report fatal; any ASan
 report already is. Waits and test timeouts scale by 5 there, and the same
-[retry policy](#flaky-tests) applies. The job is not in the required `CI` summary yet (issue
-[#90](https://github.com/patrick-hudson/put.gd-desktop/issues/90)); add it there once
-it has run green on `nightly` for a while. Its steps live in the composite action
+[retry policy](#flaky-tests) applies. The sanitizer result is advisory for the required summary
+([#90](https://github.com/patrick-hudson/put.gd-desktop/issues/90)).
+Both Linux jobs and the sanitizer preset run every `scroll_tracker_contract_`
+group as an independent unit test. CTest can run groups in parallel, and a
+failed group is never retried. Running `test_scroll_tracker` without a group
+runs all cases in one process. The sanitizer steps live in the composite action
 `.github/actions/sanitizers`, which the nightly run of every test shares.
 
 Distro Qt is not instrumented, so ASan can't check loads made inside it. The bug
@@ -186,13 +189,21 @@ instrumented QtCore is a CI-only test library: no package, AppImage or release b
 uses it, and release builds stay on distro Qt. `json_ref_lifetime_contract` still
 rejects the #76 pattern in source.
 
-**nix** runs on pull requests that select the Linux build, including edits
-to the modules under `tools/lab/nixos66/`. It checks options from all three
-modules and builds `checks.x86_64-linux.putgd` on Ubuntu
-24.04. The install check exercises the helpers, OCR models, Proton runtime
-hash and recording plugins. The required `CI` summary does not wait for this
-job. The [release cache jobs](release.md#nix-flake-and-cachix) build again
-at the published tag.
+**nix** runs on pull requests that select Linux. On ordinary source and
+test changes into `nightly`, it evaluates `checks.x86_64-linux.putgd.drvPath`.
+This forces the three NixOS module assertions and checks that Nix can produce
+the package derivation. The test-only exception includes `cmake/TestsScroll.cmake`
+because the flake turns off `BUILD_TESTING`. Packaging inputs, the flake, the modules under
+`tools/lab/nixos66/`, unknown inputs and builds targeting `main` keep the
+full build and install checks.
+
+Every push to `nightly` runs the full build independently in `nix.yml`. This
+can catch source-only compilation or installed-package failures after merge.
+The install check exercises the helpers, OCR models, Proton runtime hash and
+recording plugins. A failed build appears on the branch and leaves push CI
+reuse intact. Neither publication nor the nightly plan waits for it. Only
+the [release cache jobs](release.md#nix-flake-and-cachix) write to Cachix,
+after verifying the published tag.
 
 **packages** calls `package.yml`. It builds and audits the Ubuntu 24.04,
 Ubuntu 26.04 and Debian 13 DEBs, the Fedora 44 and 45 RPMs, Arch pacman package and the AppImage. Outside pull requests to `nightly`, it also compiles the curated source
@@ -280,8 +291,16 @@ so ccache cleaned up mid-build and rebuilt only 53-79% of native objects from
 cache. Arch's key names only the distro, so a restore can cross a dependency update; ccache's own hashing of the compiler and headers keeps stale objects from being reused. The
 source export compiled on Ubuntu 24.04 has its own compiler cache, saved even when a newer push cancels the compile. Only `nightly` pushes save them; other runs
 restore them. Superseded entries are pruned by the existing cache maintenance.
-No application build directory or version manifest is reused. AppImage's required
-`appimage-sources` job caches exact Ubuntu source downloads and revalidates their
+No application build directory or version manifest is reused.
+
+On pull requests into `nightly` that select packages only through known
+source changes such as `cmake/Recording.cmake` or file-manager C++ code,
+CI defers collecting the AppImage component sources to push CI. The package
+audits, SBOM and PipeWire checks still run. Packaging, release tooling,
+dependency locks, CI images, workflows and unknown inputs keep collection on
+the PR. Every publishable build requires the exact sources.
+
+The `appimage-sources` job caches exact Ubuntu source downloads and revalidates their
 source identity and checksums. Its key is the SHA-256 of the image's Ubuntu source
 packages and versions, read from the AppImage receipt, so editing a description or a
 pin that selects no Ubuntu source doesn't change it. With no entry for that key it
