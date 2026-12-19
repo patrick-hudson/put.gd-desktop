@@ -50,6 +50,8 @@ bool defaultKeychainLocked() {
  if(!bus.isConnected())return false;
  auto get=QDBusMessage::createMethodCall("org.freedesktop.secrets","/org/freedesktop/secrets/aliases/default","org.freedesktop.DBus.Properties","Get");
  get.setArguments({QStringLiteral("org.freedesktop.Secret.Collection"),QStringLiteral("Locked")});
+ // A read-only probe: never start a keyring daemon for it.
+ get.setAutoStartService(false);
  const auto reply=bus.call(get,QDBus::Block,2000);
  return reply.type()==QDBusMessage::ReplyMessage&&!reply.arguments().isEmpty()&&reply.arguments().first().value<QDBusVariant>().variant().toBool();
 }
@@ -510,8 +512,15 @@ QJsonObject ProtonProvider::call(const QString& method,const Destination& destin
   error={};params["sessionRetry"]=true;
   result=callOnce(method,destination,params,error,cancelled,event,outcomeUncertain,progress);
  }
- if(error.code=="authentication_required"&&defaultKeychainLocked())
-  error={"keychain_unavailable",putgd::strings::storage::proton_provider::keychain_locked(),{{"locked",true}}};
+ // checkName, stat, reconcile and share answer ok with the failure in result.error; the
+ // status they report stays as it is.
+ auto nested=result.value("error").toObject();
+ const bool nestedAuth=nested.value("code")=="authentication_required";
+ if((error.code=="authentication_required"||nestedAuth)&&defaultKeychainLocked()){
+  const Error locked{"keychain_unavailable",putgd::strings::storage::proton_provider::keychain_locked(),{{"locked",true}}};
+  if(error.code=="authentication_required")error=locked;
+  if(nestedAuth)result["error"]=locked.toJson();
+ }
  return result;
 }
 QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& destination,QJsonObject params,Error& error,std::shared_ptr<std::atomic_bool> cancelled,SetupEvent event,bool* outcomeUncertain,std::function<void(const UploadProgress&)> progress) {

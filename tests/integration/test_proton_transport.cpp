@@ -19,7 +19,8 @@ class LockedCollection:public QObject {
  Q_CLASSINFO("D-Bus Interface","org.freedesktop.Secret.Collection")
  Q_PROPERTY(bool Locked READ locked)
 public:
- bool locked()const{return true;}
+ bool isLocked=true;
+ bool locked()const{return isLocked;}
 };
 class ProtonTransportTest:public QObject {
  Q_OBJECT
@@ -55,6 +56,15 @@ private slots:
   ProtonProvider provider;
   auto r=upload(provider,destination("auth"));
   QCOMPARE(r.status,QString("failed"));QCOMPARE(r.error.code,QString("keychain_unavailable"));QVERIFY(r.error.details["locked"].toBool());
+  // The upload preflight's name check carries the failure inside an ok reply; its status stays.
+  NameCheck check;
+  provider.checkName(destination("nested-auth"),"name.png",[&](NameCheck value){check=value;});
+  QCOMPARE(check.status,QString("inconclusive"));QCOMPARE(check.error.code,QString("keychain_unavailable"));QVERIFY(check.error.details["locked"].toBool());
+  // An open keychain: the account really is signed out.
+  collection.isLocked=false;
+  QCOMPARE(upload(provider,destination("auth")).error.code,QString("authentication_required"));
+  provider.checkName(destination("nested-auth"),"name.png",[&](NameCheck value){check=value;});
+  QCOMPARE(check.error.code,QString("authentication_required"));
   QVERIFY(bus.unregisterService("org.freedesktop.secrets"));bus.unregisterObject("/org/freedesktop/secrets/aliases/default");
   r=upload(provider,destination("auth"));
   QCOMPARE(r.error.code,QString("authentication_required"));
