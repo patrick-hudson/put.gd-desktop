@@ -603,17 +603,25 @@ def verify_presigned(ctx, fixture, detail, data, *, host, refused=(403,)):
                'valid for at most the chosen day')
     ctx.expect(bool(receipt.get('linkExpiresAt') or detail.get('linkExpiresAt')), 'the receipt records when the link expires')
     digest = hashlib.sha256(data).hexdigest()
+    before = dt.datetime.now(dt.timezone.utc)
     signed = _public_get(receipt['directUrl'])
-    # What the signed GET saw, and how far the signing clock (the guest's) is from this builder's:
-    # a refused signature names its cause in the note instead of only the expectation (#1003).
+    # What the signed GET saw, and the link's X-Amz-Date (the guest's signing time) against this
+    # builder's clock just before the GET: clock skew plus the link's age, so a refused signature
+    # names its likely cause in the note, not only in the expectation (#1003). Comma-separated only:
+    # failed_recipe_note splits on ';'. The stamp's own value is never printed.
     seen = 'status='+str(signed['status'])+('' if signed['status'] != 200 else
                                              ', sha256 '+('matches' if signed.get('sha256') == digest else 'differs'))
     stamp = query.get('X-Amz-Date', [''])[0]
-    try:
-        signed_at = dt.datetime.strptime(stamp, '%Y%m%dT%H%M%SZ').replace(tzinfo=dt.timezone.utc)
-        seen += ', signing clock ahead of builder by %ds' % round((signed_at-dt.datetime.now(dt.timezone.utc)).total_seconds())
-    except ValueError:
+    if not stamp:
         seen += ', no X-Amz-Date'
+    else:
+        try:
+            signed_at = dt.datetime.strptime(stamp, '%Y%m%dT%H%M%SZ').replace(tzinfo=dt.timezone.utc)
+        except ValueError:
+            seen += ', malformed X-Amz-Date'
+        else:
+            seen += ', X-Amz-Date %+ds vs builder clock before GET (includes link age)' % round(
+                (signed_at-before).total_seconds())
     ctx.note('presigned_signed_get: '+seen)
     ctx.expect(signed['status'] == 200 and signed.get('sha256') == digest,
                'presigned GET 200 SHA-256 equals saved file (saw '+seen+')')
