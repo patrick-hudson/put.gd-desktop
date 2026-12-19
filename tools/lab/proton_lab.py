@@ -15,7 +15,7 @@ VM borrowing the session through `lend`. The rules are in docs/user/proton-drive
   proton_lab.py status
   proton_lab.py install-app APPIMAGE|DEB|RPM
   proton_lab.py seed HOST
-  proton_lab.py lab-keyring                 # gnome-keyring: blank 'putgd lab' keyring as the default
+  proton_lab.py lab-keyring                 # blank 'putgd lab' keyring as the default (oo7: 'putgdlab')
   proton_lab.py keychain                    # synthetic write/read/delete in the default keyring
   proton_lab.py open --session ID           # under the desktop lock: Settings for the sign-in
   proton_lab.py close --session ID
@@ -585,9 +585,25 @@ def setup_or_fail(resident, kind, params):
 
 
 class SessionFailure(LabFailure):
-    def __init__(self, code, step):
-        self.diagnosis = dict(diagnose(code), step=step)
-        super().__init__(f'{step} failed ({code}): {self.diagnosis["action"]}')
+    def __init__(self, code, step, reason=None):
+        self.diagnosis = dict(diagnose(code), step=step, **({'reason': reason} if reason else {}))
+        super().__init__(f'{step} failed ({code}): ' + (f'{reason}. ' if reason else '') + self.diagnosis['action'])
+
+
+def keyring_problem(service=None):
+    """Why the builder's default collection can't serve the session, or None. A locked default (oo7's
+    `login` after autologin, when putgd-lab-keyring.service didn't run) hides a saved session, so the
+    helper reports it signed out; that must not read as a lost session."""
+    try:
+        state = service() if service else keyrings.secret_service()
+    except Exception:  # busctl missing or the bus gone: the check's own error stands
+        return None
+    if state.get('provider') == 'oo7-daemon' and state.get('default') != keyrings.OO7_LAB_PATH:
+        return (f"oo7's default collection is {state.get('label') or state.get('default')}, not the lab collection: "
+                f'{keyrings.OO7_UNIT} did not run or failed (journalctl --user -u {keyrings.OO7_UNIT})')
+    if state.get('locked'):
+        return f"the default collection {state.get('label') or state.get('default')} is locked"
+    return None
 
 
 def check(layout, session, owner, new_folder=False, clock=desktop_lock.now_utc, purpose='proton_lab.py check',
@@ -634,8 +650,12 @@ def check(layout, session, owner, new_folder=False, clock=desktop_lock.now_utc, 
                     outcome['linkSweep'] = {'failed': str(failure)[:300]}
         outcome.update(passed=True, state='ok')
     except SessionFailure as failure:
+        reason = keyring_problem() if failure.diagnosis['error'] in (
+            'authentication_required', 'keychain_unavailable') else None
+        if reason:
+            failure = SessionFailure('keychain_unavailable', failure.diagnosis['step'], reason)
         outcome.update(failure.diagnosis, passed=False)
-        raise
+        raise failure
     finally:
         registry = require_registry(layout, signed_in=False)
         registry['lastCheck'] = outcome

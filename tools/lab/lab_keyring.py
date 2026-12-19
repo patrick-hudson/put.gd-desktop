@@ -9,13 +9,23 @@ hash. Either is stored unencrypted, so it is open after every boot and autologin
 with no prompt. Existing keyrings and wallets stay as they are; only the default
 alias moves. Patrick approved blank lab keyrings on the builders on 2026-10-23.
 
+oo7-daemon (Fedora 45's Secret Service) opens only its `login` keyring by itself
+and opens an empty-password collection only through a prompt, so its lab
+collection, `putgdlab`, has the fixed password OO7_LAB_PASSWORD. That password is
+not a secret: it is published here so this script can open the collection with no
+prompt. oo7 also forgets aliases when it restarts, so putgd-lab-keyring.service
+runs this script after every oo7 start (installed with --install-unit).
+Approved for f44 on 2026-12-19, in place of a blank keyring oo7 can't open.
+
   lab_keyring.py           # create if needed, set as default, print JSON
   lab_keyring.py --status  # the default collection's provider, label and lock state
   lab_keyring.py --unlock  # gnome-keyring: open the lab collection with its empty password
+  lab_keyring.py --install-unit  # oo7: run this script after every oo7-daemon start
 """
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import time
@@ -41,6 +51,15 @@ def secret_service(run=subprocess.run):
 
 
 LAB_KEYRING = 'putgd lab'
+OO7_LAB = 'putgdlab'
+OO7_LAB_PATH = '/org/freedesktop/secrets/collection/' + OO7_LAB
+# Not a secret (see the module docstring): anyone may read it, as anyone may open a blank keyring.
+OO7_LAB_PASSWORD = b'putgd-lab'
+OO7_UNIT = 'putgd-lab-keyring.service'
+
+
+class KeyringFailure(RuntimeError):
+    """The lab collection could not be made the open default; the message says which step."""
 
 
 def lab_keyring():
@@ -58,7 +77,10 @@ def lab_keyring():
 
     service = '/org/freedesktop/secrets'
     current = call(service, 'org.freedesktop.Secret.Service', 'ReadAlias', GLib.Variant('(s)', ('default',)), '(o)')[0]
-    if secret_service().get('provider') == 'ksecretd':
+    provider = secret_service().get('provider')
+    if provider == 'oo7-daemon':
+        return oo7_lab_collection(call, GLib, current)
+    if provider == 'ksecretd':
         path = kwallet_lab_wallet(call, GLib)
         call(service, 'org.freedesktop.Secret.Service', 'SetAlias', GLib.Variant('(so)', ('default', path)), '()')
         restarted = refresh_ksecretd_alias(bus, call, Gio, GLib)
@@ -79,6 +101,65 @@ def lab_keyring():
                                                      (session, b'', b'', 'text/plain'))), '(o)')[0]
     call(service, 'org.freedesktop.Secret.Service', 'SetAlias', GLib.Variant('(so)', ('default', path)), '()')
     return {'collection': path, 'previousDefault': None if current == '/' else current}
+
+
+def oo7_lab_collection(call, GLib, previous):
+    """oo7: create the `putgdlab` collection with OO7_LAB_PASSWORD if it is missing, open it with that
+    password through the internal interface oo7 shares with gnome-keyring, and make it the default.
+    `login` is never opened, changed or deleted; it only stops being the default. Each step is checked:
+    the internal interface is unsupported, and an oo7 update may change it."""
+    service = '/org/freedesktop/secrets'
+    internal = 'org.gnome.keyring.InternalUnsupportedGuiltRiddenInterface'
+
+    def master():
+        session = call(service, 'org.freedesktop.Secret.Service', 'OpenSession',
+                       GLib.Variant('(sv)', ('plain', GLib.Variant('s', ''))), '(vo)')[1]
+        return (session, b'', OO7_LAB_PASSWORD, 'text/plain')
+
+    def step(name, function):
+        try:
+            return function()
+        except Exception as error:  # GLib.Error carries oo7's own reason
+            raise KeyringFailure(f'oo7 {name} failed: {getattr(error, "message", error)}') from error
+
+    collections = step('Collections', lambda: call(service, 'org.freedesktop.DBus.Properties', 'Get', GLib.Variant(
+        '(ss)', ('org.freedesktop.Secret.Service', 'Collections')), '(v)')[0])
+    created = OO7_LAB_PATH not in collections
+    if created:
+        path = step('CreateWithMasterPassword', lambda: call(service, internal, 'CreateWithMasterPassword', GLib.Variant(
+            '(a{sv}(oayays))', ({'org.freedesktop.Secret.Collection.Label': GLib.Variant('s', OO7_LAB)}, master())),
+            '(o)')[0])
+        if path != OO7_LAB_PATH:
+            raise KeyringFailure(f'oo7 created {path}, not {OO7_LAB_PATH}; another collection may hold the name')
+    locked = lambda: call(OO7_LAB_PATH, 'org.freedesktop.DBus.Properties', 'Get', GLib.Variant(
+        '(ss)', ('org.freedesktop.Secret.Collection', 'Locked')), '(v)')[0]
+    if step('Locked', locked):
+        step('UnlockWithMasterPassword', lambda: call(service, internal, 'UnlockWithMasterPassword', GLib.Variant(
+            '(o(oayays))', (OO7_LAB_PATH, master())), '()'))
+    step('SetAlias', lambda: call(service, 'org.freedesktop.Secret.Service', 'SetAlias',
+                                  GLib.Variant('(so)', ('default', OO7_LAB_PATH)), '()'))
+    status = secret_service()
+    if status.get('default') != OO7_LAB_PATH or status.get('locked') is not False:
+        raise KeyringFailure(f'after SetAlias the default is {status.get("default")} (locked: {status.get("locked")}), '
+                             f'not the open {OO7_LAB_PATH}')
+    return {'collection': OO7_LAB_PATH, 'created': created,
+            'previousDefault': None if previous == '/' else previous, 'locked': False}
+
+
+def install_unit(here=Path(__file__).resolve().parent, libexec=Path.home() / '.local/libexec/putgd-lab',
+                 units=Path.home() / '.config/systemd/user', run=subprocess.run):
+    """oo7: copy this script to a stable path and enable the unit that runs it after every oo7 start."""
+    if secret_service(run).get('provider') != 'oo7-daemon':
+        raise KeyringFailure('the Secret Service is not oo7-daemon; the unit is for oo7 only')
+    libexec.mkdir(mode=0o700, parents=True, exist_ok=True)
+    shutil.copyfile(here / 'lab_keyring.py', libexec / 'lab_keyring.py')
+    units.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(here / OO7_UNIT, units / OO7_UNIT)
+    run(['systemctl', '--user', 'daemon-reload'], check=True)
+    run(['systemctl', '--user', 'enable', OO7_UNIT], check=True)
+    if run(['systemctl', '--user', 'restart', OO7_UNIT]).returncode != 0:
+        raise KeyringFailure(f'{OO7_UNIT} failed; its reason is in journalctl --user -u {OO7_UNIT}')
+    return dict(secret_service(run), unit=str(units / OO7_UNIT), script=str(libexec / 'lab_keyring.py'))
 
 
 def refresh_ksecretd_alias(bus, call, Gio, GLib):
@@ -124,6 +205,9 @@ def unlock_lab_keyring():
 
     service = '/org/freedesktop/secrets'
     status = secret_service()
+    if status.get('provider') == 'oo7-daemon':
+        lab_keyring()
+        return secret_service()
     if status.get('provider') == 'ksecretd' or status.get('label') != LAB_KEYRING:
         raise RuntimeError('the default collection is not the gnome-keyring lab keyring')
     if status.get('locked'):
@@ -161,5 +245,12 @@ def kwallet_lab_wallet(call, GLib):
 
 
 if __name__ == '__main__':
-    action = {'--status': secret_service, '--unlock': unlock_lab_keyring}.get(sys.argv[1] if sys.argv[1:] else None, lab_keyring)
-    print(json.dumps(action()))
+    action = {'--status': secret_service, '--unlock': unlock_lab_keyring,
+              '--install-unit': install_unit}.get(sys.argv[1] if sys.argv[1:] else None, lab_keyring)
+    try:
+        print(json.dumps(action()))
+    except KeyringFailure as failure:
+        # One line the journal shows as the unit's failure, and JSON for the lab tools.
+        print(f'lab_keyring: the lab keyring is not the open default: {failure}', file=sys.stderr)
+        print(json.dumps({'error': 'keychain_unavailable', 'reason': str(failure)}))
+        sys.exit(1)

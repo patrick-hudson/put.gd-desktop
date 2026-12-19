@@ -703,9 +703,13 @@ class Resident:
 
 
 class Checks(LendTest):
+    keyring = {'provider': 'gnome-keyring-d', 'default': '/org/freedesktop/secrets/collection/putgd_lab',
+               'label': 'putgd lab', 'locked': False}
+
     def check(self, outcomes, **options):
         resident = Resident(outcomes)
-        with mock.patch.object(proton, 'headless', lambda layout, registry, keychain: _context(resident)):
+        with mock.patch.object(proton, 'headless', lambda layout, registry, keychain: _context(resident)), \
+                mock.patch.object(proton.keyrings, 'secret_service', lambda: self.keyring):
             return proton.check(self.layout, 'local_checker', 'checker', clock=self.clock, heartbeat=False,
                                 **options), resident
 
@@ -747,6 +751,19 @@ class Checks(LendTest):
             self.check(failed)
         self.assertEqual(proton.read_registry(self.layout)['session'], 'keychain_unavailable')
         self.assertEqual(proton.diagnose('rate_limited')['state'], 'service_error')
+
+    def test_a_session_hidden_by_oo7s_locked_login_names_the_keyring_unit_not_a_sign_in(self):
+        # oo7 restarted (a gdm re-login) and putgd-lab-keyring.service didn't move the default back.
+        self.keyring = {'provider': 'oo7-daemon', 'default': '/org/freedesktop/secrets/collection/login',
+                        'label': 'Login', 'locked': True}
+        failed = {'inspectAccount': {'state': 'failed', 'error': {'code': 'authentication_required'}}}
+        with self.assertRaises(proton.SessionFailure) as raised:
+            self.check(failed)
+        self.assertIn('putgd-lab-keyring.service did not run', str(raised.exception))
+        self.assertNotIn('signs in again', str(raised.exception))
+        last = proton.read_registry(self.layout)['lastCheck']
+        self.assertEqual((last['state'], last['error']), ('keychain_unavailable', 'keychain_unavailable'))
+        self.assertIn('Login', last['reason'])
 
     def test_keepalive_skips_while_the_session_is_lent(self):
         self.lock().acquire('lender', 'local_lender', 'lend', 30)
