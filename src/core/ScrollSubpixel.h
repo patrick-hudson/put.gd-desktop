@@ -10,7 +10,8 @@
 // This matcher models a frame as the one before moved by s + f rows, f in
 // [0, 1): row y of the new frame is (1 - f) times row y + s of the old one
 // plus f times row y + s + 1. It screens every offset at once by FFT
-// cross-correlation of column means, fits f in closed form at the strongest
+// cross-correlation of column means (leaving out the cells under put.gd's
+// own bar, which stands still), fits f in closed form at the strongest
 // few offsets, and accepts the best fit only when its trimmed residual is
 // small in absolute terms and every rival offset more than a row and a half
 // away is beaten: by its residual, or by the samples on which the two
@@ -40,7 +41,21 @@ struct Features {
   std::vector<uint8_t> informative;  // h x cf: the cell differs from a neighbour
   std::vector<int> informativeRows;  // prefix count of rows with at least four informative cells
   std::vector<double> energy;        // prefix sum per row of the screen's squares
-  std::vector<std::complex<double>> spectra;  // (cs / 2) x n
+  mutable std::vector<std::complex<double>> spectra;  // (cs / 2) x n, built when match() first needs them
+  // The masked depth curve's inputs (#2708), built by match() for the mask it
+  // was given and kept while that mask stays the same: the frame moves on
+  // from incoming to reference with them.
+  struct Masked {
+    uint64_t key = 0;                 // the mask they were built for; 0: none built
+    std::vector<float> value;         // h x cs: the screen cell less mid-grey, 0 where left out
+    std::vector<uint8_t> kept;        // h x cs: 1 where the cell is compared
+    std::vector<int> pattern;         // per screen column, which kept column it has
+    std::vector<std::complex<double>> spectra;  // (cs / 2) x n, of value
+    std::vector<int> groups;          // the column grouping `sums` was built for
+    std::vector<std::complex<double>> sums;     // groups x n: per group, sum of value squared + i kept
+  };
+  mutable bool spectraReady = false;
+  mutable Masked masked;
 };
 
 // Which samples may be compared: per row and fitted cell, 1 where the cell
@@ -105,11 +120,21 @@ class Matcher {
     int s = 0;
     double f = 0, pos = 0, rms = 0;
     int rows = 0;
+    // Informative samples compared, and those the fit misses by more than
+    // half the vote's gap (before the trim).
+    int samples = 0, misses = 0;
   };
   Fit fit(const Features& a, const Features& b, const Mask& mask, int s, bool whole, bool smooth) const;
   void vote(const Features& a, const Features& b, const Mask& mask, const Fit& best, const Fit& rival, int* n,
             double* share) const;
-  void spectra(Features& f) const;
+  void spectra(const Features& f) const;
+  void columnSpectra(const std::vector<float>& columns, const Features& f, std::vector<std::complex<double>>& out) const;
+  // D(s), the mean squared difference of the screen cells at every offset,
+  // into msd_. Masked: only cells neither mask leaves out count.
+  void depth(const Features& a, const Features& b) const;
+  bool maskedDepth(const Features& a, const Features& b, const Mask& mask) const;
+  void buildMasked(const Features& f, const uint8_t* mask, uint64_t key) const;
+  void buildSums(const Features& f, const std::vector<int>& groups, int count) const;
   Fft& fftFor(int n) const;
 
   double scale_ = 1;

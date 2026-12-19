@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <numbers>
 
 namespace putgd::scroll::subpixel {
@@ -50,6 +51,32 @@ constexpr double kLatticeTolerance = 0.2, kWholeTolerance = 0.08;
 // The smoothed refinement replaces the fit only within this of it.
 constexpr double kRefineReach = 0.75;
 constexpr int kHistBins = 1100;
+// The masked depth curve measures cells from mid-grey (fit values run 0 to
+// 1020), so its sums of squares stay small; both frames use it, so every
+// difference is exact.
+constexpr float kMid = 512;
+// The key of a frame's masked inputs when its mask leaves nothing out (a
+// mask's own key is odd).
+constexpr uint64_t kNoMask = 2;
+
+// A key for a mask's content; 0 when it leaves nothing out.
+uint64_t maskKey(const uint8_t* m, size_t n) {
+  if (!m) return 0;
+  uint64_t h = 0x9e3779b97f4a7c15ull ^ n, any = 0;
+  const auto mix = [&](uint64_t w) {
+    any |= w;
+    h = (h ^ w) * 0x100000001b3ull;
+    h ^= h >> 29;
+  };
+  size_t i = 0;
+  for (; i + 8 <= n; i += 8) {
+    uint64_t w;
+    std::memcpy(&w, m + i, 8);
+    mix(w);
+  }
+  for (; i < n; ++i) mix(m[i]);
+  return any ? (h | 1) : 0;
+}
 
 }  // namespace
 
@@ -177,7 +204,13 @@ void Matcher::prepare(Features& F, const uint16_t* cells, int h, int stride, int
     }
     F.energy[size_t(y) + 1] = F.energy[size_t(y)] + e;
   }
-  spectra(F);
+  // The transforms wait for match(): which depth curve it takes depends on
+  // the mask it is given.
+  int n = 1;
+  while (n < 2 * F.h) n <<= 1;
+  F.n = n;
+  F.spectraReady = false;
+  F.masked.key = 0;
   F.smooth = F.fit;
   for (int y = 1; y + 1 < h; ++y)
     for (int c = 0; c < C; ++c)
@@ -185,22 +218,26 @@ void Matcher::prepare(Features& F, const uint16_t* cells, int h, int stride, int
           0.25f * (F.fit[size_t(y - 1) * C + c] + 2 * F.fit[size_t(y) * C + c] + F.fit[size_t(y + 1) * C + c]);
 }
 
-void Matcher::spectra(Features& F) const {
-  int n = 1;
-  while (n < 2 * F.h) n <<= 1;
-  F.n = n;
+void Matcher::spectra(const Features& F) const {
+  if (F.spectraReady) return;
+  F.spectraReady = true;
+  columnSpectra(F.screen, F, F.spectra);
+}
+
+void Matcher::columnSpectra(const std::vector<float>& columns, const Features& F, std::vector<cd>& out) const {
+  const int n = F.n;
   const Fft& fft = fftFor(n);
   // Two screen columns to one complex transform.
   // The transform's input is zero past row h (h <= n / 2), so in bit-reversed
   // order every odd slot is zero and the first stage only copies each even
   // slot into the odd one after it: that stage is written out here, with the
   // bit reversal, and the transform runs from its second stage.
-  F.spectra.resize(size_t(F.cs / 2) * n);
+  out.resize(size_t(F.cs / 2) * n);
   for (int p = 0; p < F.cs / 2; ++p) {
-    cd* z = &F.spectra[size_t(p) * n];
+    cd* z = &out[size_t(p) * n];
     for (int i = 0; i < n; i += 2) {
       const int y = fft.rev[size_t(i)];
-      const cd v = y < F.h ? cd(F.screen[size_t(y) * F.cs + 2 * p], F.screen[size_t(y) * F.cs + 2 * p + 1]) : cd(0, 0);
+      const cd v = y < F.h ? cd(columns[size_t(y) * F.cs + 2 * p], columns[size_t(y) * F.cs + 2 * p + 1]) : cd(0, 0);
       z[i] = v;
       z[i + 1] = v;
     }
@@ -294,6 +331,8 @@ Matcher::Fit Matcher::fit(const Features& A, const Features& B, const Mask& mask
   R.f = f;
   R.pos = s + f;
   R.rows = rows;
+  R.samples = n;
+  for (int k = int(kVoteGap / 2) + 1; k < kHistBins; ++k) R.misses += int(histCount_[size_t(k)]);
   R.rms = n ? std::sqrt(ss / n) / 4.0 : 0.0;
   return R;
 }
@@ -330,29 +369,12 @@ void Matcher::vote(const Features& A, const Features& B, const Mask& mask, const
   *shareOut = n ? double(won) / n : 0.0;
 }
 
-Match Matcher::match(const Features& A, const Features& B, const Mask& mask, bool hinted, long long hintSum) const {
-  Match M;
+// The mean squared difference of the screen columns at every offset, by one
+// inverse transform of the cross-power spectrum.
+void Matcher::depth(const Features& A, const Features& B) const {
   const int H = B.h;
-  if (A.h != H || A.cf != B.cf || A.n != B.n || B.cs < 2) {
-    M.reason = "size";
-    return M;
-  }
-  const int top = std::max(A.top, B.top), bottom = std::max(A.bottom, B.bottom);
-  const int minOverlap = std::max(48, int(std::ceil(0.08 * H)));
-  const int feasible = H - minOverlap - top - bottom;
-  if (feasible < 1) {
-    M.reason = "no overlap";
-    return M;
-  }
-  // The hint does not choose between candidates (it is often a whole burst
-  // early or late): it only refuses a frame that it says moved further than
-  // any overlap could show.
-  if (hinted && std::llabs(hintSum) > feasible) {
-    M.reason = "hint beyond overlap";
-    return M;
-  }
-  // Mean squared difference of the screen columns at every offset, by one
-  // inverse transform of the cross-power spectrum.
+  spectra(A);
+  spectra(B);
   const int N = A.n;
   product_.assign(size_t(N), cd(0, 0));
   for (int p = 0; p < A.cs / 2; ++p) {
@@ -378,6 +400,159 @@ Match Matcher::match(const Features& A, const Features& B, const Mask& mask, boo
                                 B.energy[size_t(r0)] - 2 * x) /
                                (double(r1 - r0) * A.cs);
   }
+}
+
+// Masked, D(s) is the mean of m_a m_b (b - a)^2 over the cells both masks
+// keep, m 1 for a kept cell. Expanded, its sum is three correlations,
+// (m_a a^2 with m_b) + (m_a with m_b b^2) - 2 (m_a a with m_b b), and its
+// count a fourth, m_a with m_b. Columns whose kept cells are the same in both
+// frames (all but the bar's, and those under it) share their first two terms
+// and the count: those take one transform per group of columns, the sum of
+// the squares and the kept cells packed into one. The last term is the
+// unmasked curve's own over cells left out as 0. Each frame's transforms are
+// built once, when it comes in, and serve again while it is the reference;
+// one inverse transform gives the sum (real part) and the count (imaginary).
+bool Matcher::maskedDepth(const Features& A, const Features& B, const Mask& mask) const {
+  const size_t cells = size_t(B.h) * size_t(B.cf);
+  const uint64_t ka = maskKey(mask.a, cells), kb = maskKey(mask.b, cells);
+  if (!ka && !kb) return false;
+  buildMasked(A, ka ? mask.a : nullptr, ka ? ka : kNoMask);
+  buildMasked(B, kb ? mask.b : nullptr, kb ? kb : kNoMask);
+  const int H = B.h, S = B.cs, N = A.n;
+  // Columns grouped by their kept cells in both frames.
+  std::vector<int> groups(static_cast<size_t>(S));
+  std::vector<std::pair<int, int>> keys;
+  std::vector<double> size;
+  for (int c = 0; c < S; ++c) {
+    const std::pair<int, int> k{A.masked.pattern[size_t(c)], B.masked.pattern[size_t(c)]};
+    const auto it = std::find(keys.begin(), keys.end(), k);
+    const int g = int(it - keys.begin());
+    if (it == keys.end()) {
+      keys.push_back(k);
+      size.push_back(0);
+    }
+    groups[size_t(c)] = g;
+    size[size_t(g)] += 1;
+  }
+  const int G = int(keys.size());
+  buildSums(A, groups, G);
+  buildSums(B, groups, G);
+  product_.assign(size_t(N), cd(0, 0));
+  for (int p = 0; p < S / 2; ++p) {
+    const double* x = reinterpret_cast<const double*>(&A.masked.spectra[size_t(p) * N]);
+    const double* y = reinterpret_cast<const double*>(&B.masked.spectra[size_t(p) * N]);
+    double* o = reinterpret_cast<double*>(product_.data());
+    for (int k = 0; k < N; ++k) {
+      o[2 * k] += x[2 * k] * y[2 * k] + x[2 * k + 1] * y[2 * k + 1];
+      o[2 * k + 1] += x[2 * k + 1] * y[2 * k] - x[2 * k] * y[2 * k + 1];
+    }
+  }
+  work_.resize(size_t(N));
+  // -2 times the cross term: the Hermitian part, as in depth().
+  for (int k = 0; k < N; ++k) work_[size_t(k)] = -(product_[size_t(k)] + std::conj(product_[size_t((N - k) % N)]));
+  for (int g = 0; g < G; ++g) {
+    const cd* za = &A.masked.sums[size_t(g) * N];
+    const cd* zb = &B.masked.sums[size_t(g) * N];
+    const cd count(0, size[size_t(g)]);
+    for (int k = 0; k < N; ++k) {
+      const int m = (N - k) % N;
+      // The two real signals packed in each transform, apart.
+      const cd sa = 0.5 * (za[k] + std::conj(za[m])), ma = cd(0, -0.5) * (za[k] - std::conj(za[m]));
+      const cd sb = 0.5 * (zb[k] + std::conj(zb[m])), mb = cd(0, -0.5) * (zb[k] - std::conj(zb[m]));
+      work_[size_t(k)] += sa * std::conj(mb) + ma * std::conj(sb) + count * ma * std::conj(mb);
+    }
+  }
+  fftFor(N).run(work_.data(), true);
+  msd_.assign(size_t(2 * H - 1), 1e30);
+  for (int s = -(H - 1); s <= H - 1; ++s) {
+    const cd v = work_[size_t(((s % N) + N) % N)];
+    const double n = std::round(v.imag());
+    if (n >= 1) msd_[size_t(s + H - 1)] = std::max(0.0, v.real()) / n;
+  }
+  return true;
+}
+
+void Matcher::buildMasked(const Features& F, const uint8_t* mask, uint64_t key) const {
+  Features::Masked& M = F.masked;
+  if (M.key == key) return;
+  M.key = key;
+  M.groups.clear();
+  const int H = F.h, C = F.cf, S = F.cs;
+  M.value.assign(size_t(H) * S, 0.0f);
+  M.kept.assign(size_t(H) * S, 0);
+  for (int y = F.top; y < H - F.bottom; ++y) {
+    const float* g = &F.fit[size_t(y) * C];
+    const uint8_t* m = mask ? mask + size_t(y) * C : nullptr;
+    for (int c = 0; c < S; ++c) {
+      if (m && (m[2 * c] || m[2 * c + 1])) continue;
+      M.kept[size_t(y) * S + c] = 1;
+      M.value[size_t(y) * S + c] = 0.5f * (g[2 * c] + g[2 * c + 1]) - kMid;
+    }
+  }
+  // Which columns keep the same cells: the bar's and the rest, mostly.
+  M.pattern.assign(size_t(S), -1);
+  std::vector<int> first;
+  for (int c = 0; c < S; ++c) {
+    for (size_t r = 0; r < first.size() && M.pattern[size_t(c)] < 0; ++r) {
+      const int o = first[r];
+      int y = 0;
+      while (y < H && M.kept[size_t(y) * S + c] == M.kept[size_t(y) * S + o]) ++y;
+      if (y == H) M.pattern[size_t(c)] = int(r);
+    }
+    if (M.pattern[size_t(c)] < 0) {
+      M.pattern[size_t(c)] = int(first.size());
+      first.push_back(c);
+    }
+  }
+  columnSpectra(M.value, F, M.spectra);
+}
+
+void Matcher::buildSums(const Features& F, const std::vector<int>& groups, int count) const {
+  Features::Masked& M = F.masked;
+  if (M.groups == groups) return;
+  M.groups = groups;
+  const int H = F.h, S = F.cs, n = F.n;
+  M.sums.assign(size_t(count) * n, cd(0, 0));
+  std::vector<int> rep(size_t(count), -1);
+  for (int c = 0; c < S; ++c)
+    if (rep[size_t(groups[size_t(c)])] < 0) rep[size_t(groups[size_t(c)])] = c;
+  for (int y = 0; y < H; ++y) {
+    const float* v = &M.value[size_t(y) * S];
+    for (int c = 0; c < S; ++c) M.sums[size_t(groups[size_t(c)]) * n + y] += double(v[c]) * v[c];
+    for (int g = 0; g < count; ++g)
+      M.sums[size_t(g) * n + y] += cd(0, M.kept[size_t(y) * S + rep[size_t(g)]]);
+  }
+  const Fft& fft = fftFor(n);
+  for (int g = 0; g < count; ++g) fft.run(&M.sums[size_t(g) * n], false);
+}
+
+Match Matcher::match(const Features& A, const Features& B, const Mask& mask, bool hinted, long long hintSum) const {
+  Match M;
+  const int H = B.h;
+  if (A.h != H || A.cf != B.cf || A.n != B.n || B.cs < 2) {
+    M.reason = "size";
+    return M;
+  }
+  const int top = std::max(A.top, B.top), bottom = std::max(A.bottom, B.bottom);
+  const int minOverlap = std::max(48, int(std::ceil(0.08 * H)));
+  const int feasible = H - minOverlap - top - bottom;
+  if (feasible < 1) {
+    M.reason = "no overlap";
+    return M;
+  }
+  // The hint does not choose between candidates (it is often a whole burst
+  // early or late): it only refuses a frame that it says moved further than
+  // any overlap could show.
+  if (hinted && std::llabs(hintSum) > feasible) {
+    M.reason = "hint beyond overlap";
+    return M;
+  }
+  // Mean squared difference of the screen columns at every offset. The cells
+  // under put.gd's bar are left out: the bar stands still while the page
+  // moves, and its mismatch, divided by the overlap, costs a long move the
+  // most. Left in, it ranked a pixel-exact far offset of a repeating page
+  // out of the candidates (#2708, frame 725 of run 6).
+  if (!maskedDepth(A, B, mask)) depth(A, B);
   const auto D = [&](int s) { return s >= -(H - 1) && s <= H - 1 ? msd_[size_t(s + H - 1)] : 1e30; };
   std::vector<int> minima;
   for (int s = -feasible; s <= feasible; ++s) {
@@ -524,6 +699,15 @@ Match Matcher::match(const Features& A, const Features& B, const Mask& mask, boo
     double share = 0;
     vote(A, B, mask, best, r, &n, &share);
     if (n >= kVoteSamples && share >= kVoteShare) continue;
+    // Too few samples to vote on: the two place the frame so far apart that
+    // they share few rows, as a far period of a repeating page does. Each
+    // fit's own misses decide then: the rival is beaten when it misses at
+    // least kVoteSamples samples of its own overlap, at a rate the best's
+    // stays under by the vote's share (the trimmed residual leaves out what
+    // tells a repeating page's periods apart, its row labels).
+    if (n < kVoteSamples && r.misses >= kVoteSamples &&
+        kVoteShare * double(best.misses) * r.samples <= (1 - kVoteShare) * double(r.misses) * best.samples)
+      continue;
     M.rival = r.rms;
     return refuse("rival offset");
   }

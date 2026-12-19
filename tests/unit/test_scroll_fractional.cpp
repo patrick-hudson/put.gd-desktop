@@ -711,6 +711,50 @@ void testStillPageBoxUnderHint() {
   }
 }
 
+// put.gd's own bar over the page (#2708, repeat.html at 125%, frame 725 of
+// run 6): the bar stands still while the page moves. Left in the depth curve
+// that ranks offsets, its mismatch, divided by the overlap, costs a long move
+// the most: there the true move ranked 13th, was never fitted, and the frame
+// was placed five periods short. Here a page whose shading repeats every two
+// rows moves 11 to 13 rows under the bar: the true move must be fitted and
+// placed where it is. A page that repeats but for a short number at the left
+// may still be refused (its periods fit as well), never placed anywhere else.
+void barOver(Buf& f, int x0, int y0, int w, int h) {
+  for (int y = y0; y < y0 + h; ++y)
+    for (int x = x0; x < x0 + w; ++x) {
+      // A dark bar with light buttons and labels, the same every frame.
+      const bool ink = (y > y0 + 12 && y < y0 + h - 12) && ((x - x0) % 120 < 96) && ((mix(uint32_t(x / 3) * 31u + uint32_t(y / 3)) & 3) != 0);
+      uint8_t* p = f.px.data() + (size_t(y) * size_t(f.w) + size_t(x)) * 4;
+      p[0] = p[1] = p[2] = ink ? 230 : 46;
+    }
+}
+
+void testFarMoveUnderBar() {
+  constexpr int H = 800, bx = 300, by = 700, bw = 480, bh = 80;
+  for (Content content : {Content::GtkRuler, Content::LabelsOnly}) {
+    const FracPage page = makeFracPage(content, kPageW, 200);
+    for (int k : {11, 12, 13}) {
+      MemoryCanvas canvas(page.w);
+      ScrollTracker tracker(canvas, page.options());
+      tracker.setExcluded({bx, by, bw, bh});
+      Buf a = page.frame(400, H);
+      barOver(a, bx, by, bw, bh);
+      tracker.addFrame(a.view(), {}, 0);
+      Buf b = page.frame(400 + 40 * k, H);
+      barOver(b, bx, by, bw, bh);
+      const int moved = int(std::lround(page.physical(40 * k)));
+      const TrackResult r = tracker.addFrame(b.view(), {true, moved, int(std::lround(0.35 * moved)) + 4, 0, 0}, 700);
+      const double truth = page.physical(40 * k);
+      const bool here = r.status == TrackStatus::Placed && std::fabs(double(r.position) - truth) <= 0.5;
+      const std::string name = std::string(content == Content::GtkRuler ? "125% GTK ruler" : "125% labels-only ruler") +
+                               " under a still bar, " + std::to_string(k) + " rows";
+      std::printf("%-48s %s %s %lld (true %.2f)\n", name.c_str(), toString(r.status), toString(r.reason), r.position, truth);
+      check(name + ": placed only where it is", here || r.status != TrackStatus::Placed);
+      if (content == Content::GtkRuler) check(name + ": placed", here);
+    }
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -732,6 +776,7 @@ int main() {
   testDriftRun();
   testBeyondOverlapNearRepeat();
   testOffLatticeKeepsEstimate();
+  testFarMoveUnderBar();
   if (g_fail) return 1;
   std::puts("PASS scroll_fractional_contract");
   return 0;
