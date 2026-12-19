@@ -212,7 +212,8 @@ class Workflows(unittest.TestCase):
 
     def test_scroll_tracker_groups_all_run_in_dev_and_sanitizer_ci(self):
         source = (ROOT / 'tests/unit/test_scroll_tracker.cpp').read_text()
-        groups = re.findall(r'\{"([a-z]+)", test\w+\}', source.split('constexpr Group groups[] = {')[1])
+        table = source.split('constexpr Group groups[] = {', 1)[1].split('};', 1)[0]
+        groups = re.findall(r'\{\s*"([^"]+)"', table)
         cmake = (ROOT / 'cmake/TestsScroll.cmake').read_text()
         registered = re.search(r'foreach\(group ([^)]+)\)', cmake)[1].split()
         self.assertTrue(groups)
