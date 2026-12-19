@@ -106,6 +106,7 @@ def row_cells(row, reason, host=None):
     # A row with "proton": false has not proven a Proton lend on its golden: its Live Proton cell is
     # left out (— in the table), so a failed lend can't leave an outstanding Proton copy there.
     live = [f for f in LIVE if (f != 'proton_region_upload' or row.get('proton', True))
+            and (not f.startswith('s3_') or row.get('s3', True))
             and (f != 'imgur_region_upload' or (host, row.get('desktop')) in IMGUR_ROWS)] if row.get('live') else []
     for flow in LOCAL + live:
         unsupported = UNSUPPORTED.get((row.get('desktop'), flow))
@@ -2284,10 +2285,11 @@ def controller(args, config, *, local_workers=None):
             configured.pop('nixos66', None)
         elif 'nixos66' in configured:
             rows = configured['nixos66']['rows']
-            if ({row['package'] for row in rows} != {'nix', 'appimage'}
+            if (len(rows) != 2 or {row['package'] for row in rows} != {'nix', 'appimage'}
                     or any(row['profile'] != 'nixos-hyprland' or row['desktop'] != 'nixos-hyprland-wayland'
+                           or not row.get('live') or not row.get('proton') or row.get('s3') is not False
                            for row in rows)):
-                raise RuntimeError('nixos66 requires a Hyprland guest for each of the flake and AppImage')
+                raise RuntimeError('nixos66 requires Hyprland guests for the flake and AppImage with Live Proton only')
         builders = selected_builders(configured, args.desktops)
         previous = None
         if args.desktops and not stable_draft:

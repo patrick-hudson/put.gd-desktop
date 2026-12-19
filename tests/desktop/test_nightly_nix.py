@@ -6,11 +6,14 @@ from pathlib import Path
 import subprocess
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-from tools.lab import lab, nightly_nix, overlay_cleanup
+from tools.lab import lab, nightly_desktops, nightly_nix, overlay_cleanup
+from tools.lab.surface_driver.api import RecipeBlocked
+from tools.lab.surface_driver.fixtures.live_outcomes import admit
 from tools.lab.surface_driver.profiles import load_profile
 
 TAG = 'v26.1218.8782-nightly'
@@ -83,6 +86,33 @@ class PublishedFlake(unittest.TestCase):
 
 
 class GuestImage(unittest.TestCase):
+    def test_live_proton_uses_only_the_current_store_disk_under_the_builder_lock(self):
+        row = dict(live=True, s3=False, proton=True, desktop='nixos-hyprland-wayland')
+        cells = nightly_desktops.row_cells(row, 'waiting', 'nixos66')
+        self.assertEqual(set(cells).intersection(nightly_desktops.LIVE), {'proton_region_upload'})
+        state = dict(profile='nixos-hyprland', golden='/synthetic/putgd-lab/nixos-hyprland-image/disk.qcow2')
+        ctx = SimpleNamespace(destination='proton', placement='guest', host='nixos66', desktop=row['desktop'],
+                              target=SimpleNamespace(physical=None, run=Path('/synthetic/run')),
+                              profile={'guest': state['profile']}, _live_admitted=True)
+        with patch.object(Path, 'home', return_value=Path('/synthetic')), \
+             patch.object(lab, 'state', return_value=state), \
+             patch.object(overlay_cleanup, 'nix_image', return_value=True) as immutable, \
+             patch.dict('os.environ', PUTGD_TIER1_SESSION='synthetic-session'), \
+             patch('tools.lab.desktop_lock.Desktop', side_effect=RecipeBlocked('lock denied')) as lock:
+            for ctx.package in ('appimage', 'nix'):
+                with self.assertRaisesRegex(RecipeBlocked, 'lock denied'):
+                    admit(ctx)
+            self.assertEqual(lock.call_count, 2)
+            lock.reset_mock()
+            for ctx.destination, immutable.return_value in [('s3', True), ('proton', False)]:
+                with self.assertRaisesRegex(RecipeBlocked, 'NixOS Live Proton'):
+                    admit(ctx)
+            immutable.return_value = True
+            state['golden'] = '/synthetic/other/disk.qcow2'
+            with self.assertRaisesRegex(RecipeBlocked, 'NixOS Live Proton'):
+                admit(ctx)
+            lock.assert_not_called()
+
     def test_pin_only_the_console_key(self):
         endpoint = '[127.0.0.1]:22446'
         with tempfile.TemporaryDirectory() as directory:

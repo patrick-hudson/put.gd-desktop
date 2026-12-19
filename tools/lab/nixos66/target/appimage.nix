@@ -12,6 +12,8 @@
       libdrm libgbm libva pipewire
       fontconfig freetype fribidi harfbuzz
       e2fsprogs gmp libgpg-error
+      # Bun loads both by name after the app restores the host environment.
+      glib libsecret
     ];
   };
 }

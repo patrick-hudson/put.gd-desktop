@@ -15,6 +15,9 @@ in {
     binfmt = true;
     package = pkgs.appimage-run.override {
       appimageTools = tools // { appimage-exec = quiet; };
+      # Keep Proton's Secret Service dependencies in the FHS environment
+      # even if the runner drops them from its default package set.
+      extraPkgs = p: [ p.glib p.libsecret ];
     };
   };
 }

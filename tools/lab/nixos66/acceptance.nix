@@ -6,6 +6,7 @@ assert builtins.elem route [ "flake" "nix-ld" "appimage-run" ];
 let
   machine = (builtins.getFlake "path:/etc/nixos").nixosConfigurations.nixos66;
   variant = machine.extendModules {
+    specialArgs.putgdAcceptance = true;
     modules = [
       ({ lib, ... }: {
         imports = lib.optional (route == "nix-ld") ./target/appimage.nix

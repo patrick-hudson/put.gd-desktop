@@ -51,7 +51,7 @@ let
           };
           environment.etc."putgd/version-count-off".text = "";
           programs.putgd.hyprlandAutostart.enable = true;
-          programs.nix-ld.libraries = with pkgs; [ glib libsecret kdePackages.qtkeychain qt6.qtbase ];
+          programs.nix-ld.libraries = with pkgs; [ kdePackages.qtkeychain qt6.qtbase ];
           services.gnome.gnome-keyring.enable = true;
           programs.dconf.enable = true;
           environment.systemPackages = with pkgs; [

@@ -1,8 +1,12 @@
 # put.gd NixOS builder: Hyprland (default) and Plasma 6 desktops, VM host. Hardware and boot loader come from
 # hardware-configuration.nix and boot.nix, written by the installer.
-{ pkgs, lib, ... }:
+{ pkgs, lib, specialArgs, ... }:
+let
+  # Test each user route without inheriting the builder's lab-only libraries.
+  labTools = !(specialArgs.putgdAcceptance or false);
+in
 {
-  imports = [ ./autostart.nix ./appimage.nix ];
+  imports = [ ./autostart.nix ] ++ lib.optional labTools ./appimage.nix;
   programs.putgd.hyprlandAutostart.enable = true;
   environment.etc."putgd/version-count-off".text = "";
   networking.hostName = "nixos66";
@@ -64,9 +68,8 @@
   };
   nix.gc = { automatic = true; dates = "weekly"; options = "--delete-older-than 14d"; };
 
-  # Run prebuilt binaries (AppImages, CI tools) that expect an FHS loader.
-  programs.nix-ld.enable = true;
-  programs.nix-ld.libraries = [ pkgs.glib pkgs.libsecret pkgs.kdePackages.qtkeychain pkgs.qt6.qtbase ];
+  # The Proton lab relay is a standalone Qt executable from the Debian builder.
+  programs.nix-ld.libraries = lib.optionals labTools [ pkgs.kdePackages.qtkeychain pkgs.qt6.qtbase ];
   services.gnome.gnome-keyring.enable = true;
   environment.variables.GI_TYPELIB_PATH = "${lib.getLib pkgs.glib}/lib/girepository-1.0";
 
