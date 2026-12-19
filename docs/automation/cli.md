@@ -464,8 +464,8 @@ A scrolling capture ([design](../design/scroll-capture.md)) is driven by eight s
 | `scroll.cancel` | `id` | Discards the capture: state `cancelled`, no history row, no staging files |
 | `scroll.inspect` | `id` | The session's view while it runs and after: the last 32 sessions stay inspectable |
 
-The view is `{id, operationId, state, rect?, driver, paused, pausedBy?, activity?, height, placed,
-skipped, steps, pixelsPerNotch}` while running, with `state` `preparing`, `selecting`, `ready`,
+The view is `{id, operationId, state, rect?, driver, paused, pausedBy?, activity?, autoScrollAvailable?,
+lostForGood?, height, placed, skipped, steps, pixelsPerNotch}` while running, with `state` `preparing`, `selecting`, `ready`,
 `capturing` or `finishing`. While capturing, `activity` is what the bar says: `waiting`,
 `following`, `lost`, `scrollingToTop`, `autoScrolling`, `paused` or `resuming`; `driver` is who
 turns the page now; `paused` is true when auto-scroll handed the wheel back by itself, and
@@ -481,7 +481,7 @@ with auto-scroll off (at any scale), and from `scroll.stop` on (`state: "finishi
 otherwise. `lostForGood` is true while `activity` is `lost`, auto-scroll is off and the capture
 runs at a fractional scale; the bar then says "Select Done to keep the image" instead of "Scroll
 back a little". A capture starts with `autoScrollAvailable: true` and `lostForGood: false`, and the
-finished view drops both. After the end the view also carries what the helper reported: `state: "done"`,
+view drops both once the capture ends (`done`, `cancelled` or `failed`). After the end the view also carries what the helper reported: `state: "done"`,
 `endReason`, `truncated`, `scrolledBy` (`user`, `putgd`, `both`, `none`), `framesPlaced`,
 `framesSkipped`, `endedLost`, `reachedEnd`, `foundAgain`, `height`, `bytes`, `stats {steps, pixelsPerNotch,
 lowConfidenceSteps, elapsedMs, frames, recovered, pinnedRegions, framesPerSecond, rowsAtDone}` (also flat;
