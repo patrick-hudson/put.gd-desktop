@@ -585,6 +585,7 @@ def verify_presigned(ctx, fixture, detail, data, *, host, refused=(403,)):
     The link must be on exactly HOST, the destination's S3 API endpoint, and name this run's bucket and
     key (path style, or the bucket as HOST's first label), before any request is sent.
     """
+    import datetime as dt
     import hashlib
     from urllib.parse import parse_qs, unquote, urlsplit, urlunsplit
     receipt = detail['receipt']
@@ -602,10 +603,30 @@ def verify_presigned(ctx, fixture, detail, data, *, host, refused=(403,)):
                'valid for at most the chosen day')
     ctx.expect(bool(receipt.get('linkExpiresAt') or detail.get('linkExpiresAt')), 'the receipt records when the link expires')
     digest = hashlib.sha256(data).hexdigest()
+    before = dt.datetime.now(dt.timezone.utc)
     signed = _public_get(receipt['directUrl'])
-    ctx.expect(signed['status'] == 200 and signed.get('sha256') == digest, 'presigned GET 200 SHA-256 equals saved file')
+    # What the signed GET saw, and the link's X-Amz-Date (the guest's signing time) against this
+    # builder's clock just before the GET: clock skew plus the link's age, so a refused signature
+    # names its likely cause in the note, not only in the expectation (#1003). Comma-separated only:
+    # failed_recipe_note splits on ';'. The stamp's own value is never printed.
+    seen = 'status='+str(signed['status'])+('' if signed['status'] != 200 else
+                                             ', sha256 '+('matches' if signed.get('sha256') == digest else 'differs'))
+    stamp = query.get('X-Amz-Date', [''])[0]
+    if not stamp:
+        seen += ', no X-Amz-Date'
+    else:
+        try:
+            signed_at = dt.datetime.strptime(stamp, '%Y%m%dT%H%M%SZ').replace(tzinfo=dt.timezone.utc)
+        except ValueError:
+            seen += ', malformed X-Amz-Date'
+        else:
+            seen += ', X-Amz-Date %+ds vs builder clock before GET (includes link age)' % round(
+                (signed_at-before).total_seconds())
+    ctx.note('presigned_signed_get: '+seen)
+    ctx.expect(signed['status'] == 200 and signed.get('sha256') == digest,
+               'presigned GET 200 SHA-256 equals saved file (saw '+seen+')')
     unsigned = _public_get(urlunsplit((link.scheme, link.netloc, link.path, '', '')))
-    ctx.note('presigned_status=200; unsigned_status='+str(unsigned['status']))
+    ctx.note('presigned_status='+str(signed['status'])+'; unsigned_status='+str(unsigned['status']))
     ctx.expect(unsigned['status'] in refused, 'the same object without the signature is refused ('
                + '/'.join(map(str, refused)) + ')')
 
