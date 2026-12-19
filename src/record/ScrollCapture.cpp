@@ -880,7 +880,11 @@ void ScrollCapture::pause(const QString& by) {
         if (wasResuming) {
             if (bar_) {
                 bar_->setAutoScroll(false);
-                if (!pausedBy_.isEmpty()) bar_->setPaused(pausedBy_);
+                // Lost stays lost on the bar, as in sessionProgress: shown
+                // paused, the bar would offer Auto-scroll, which the session
+                // refuses while the page is lost (#2708).
+                if (progressState_ == "lost") bar_->setState(QStringLiteral("lost"), pausedBy_ == "lost" ? pausedBy_ : QString());
+                else if (!pausedBy_.isEmpty()) bar_->setPaused(pausedBy_);
                 else bar_->setState(progressState_ == "paused" ? QStringLiteral("following") : progressState_);
             }
             dropAutoSurfaces();
@@ -895,7 +899,11 @@ void ScrollCapture::pause(const QString& by) {
     QPointer<ScrollCapture> guard(this);
     QTimer::singleShot(300, this, [guard] { if (guard && !guard->autoOn_ && !guard->resumePending_) guard->dropAutoSurfaces(); });
     debugLog(QStringLiteral("scroll: auto-scroll paused by %1 at t=%2").arg(by).arg(FrameTap::nowMs() % 1000000));
-    if (bar_) { bar_->setAutoScroll(false); bar_->setPaused(by); }
+    if (bar_) {
+        bar_->setAutoScroll(false);
+        if (progressState_ == "lost") bar_->setState(QStringLiteral("lost"));
+        else bar_->setPaused(by);
+    }
     emitProgress();
 }
 void ScrollCapture::setAutoScroll(bool on, bool quiet) {
@@ -1105,6 +1113,7 @@ void ScrollCapture::emitProgress() {
     const auto view = pauseView();
     progress.remove("pausedBy");
     for (auto i = view.begin(); i != view.end(); ++i) if (i.key() != "state") progress[i.key()] = i.value();
+    if (!progress.contains("lostForGood")) progress["lostForGood"] = false;
     if (!progress.contains("height")) { progress["height"] = 0; progress["placed"] = 0; progress["skipped"] = 0; progress["steps"] = 0; progress["pixelsPerNotch"] = 0; }
     emit event(progress);
 }
