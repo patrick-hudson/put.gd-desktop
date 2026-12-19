@@ -14,9 +14,12 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 import time
+import tomllib
 import uuid
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from ..api import RecipeBlocked, RecipeFailed, recipe
@@ -919,6 +922,8 @@ def file_manager_upload(ctx):
     manager = ctx.profile.get('file_manager')
     if not manager:
         ctx.blocked('this desktop declares no file manager')
+    # Read before any upload, so a build without its catalog in the checkout blocks with nothing to clean up.
+    body = file_manager_notice(ctx)
     with _lane(ctx) as (scope, service):
         _clipboard_reader(scope)
         if manager.get('show_banners'):
@@ -933,7 +938,7 @@ def file_manager_upload(ctx):
         _click_menu_entry(ctx, scope, role, manager, clicked)
         oid = history._new_operation(ctx, before, 'files')['id']
         # The lane copies each link as it finishes (#2289): the notice says so.
-        notice = tray._notice(ctx, 'Upload complete', FILE_MANAGER_NOTICE)
+        notice = tray._notice(ctx, 'Upload complete', body)
         tray._drawn_notice(ctx, notice)
         ctx.frame('upload-banner')
         details = _complete_files(scope, service, oid, digests)
@@ -947,10 +952,30 @@ def file_manager_upload(ctx):
 
 
 FILE_MANAGER_FILES = 3
-# The notice counts every link, then says the clipboard has the last one as its own sentence
-# (src/strings/en/tray.toml: tray.copy.links, then tray.copy.holds_last; the test holds them equal).
-FILE_MANAGER_NOTICE = (str(FILE_MANAGER_FILES) + ' links copied to clipboard. '
-                       'Each link was copied as it finished; the clipboard has the last one.')
+CHECKOUT = Path(__file__).resolve().parents[4]
+TRAY_CATALOG = 'src/strings/en/tray.toml'
+
+
+def file_manager_notice(ctx):
+    """The notice body the tested build says for the lane's links, from that build's English catalog.
+
+    TrayController joins whole catalog sentences with a space: tray.copy.links counts every
+    link, then tray.copy.holds_last says the clipboard has the last one. A copied literal went
+    stale when #2685 reworded holds_last, and every desktop's right-click cell timed out. The
+    driver checkout runs ahead of the published tag it tests, so the catalog is read at the
+    commit the resident reports (the worker has fetched it), never from the working tree.
+    """
+    build = ctx.call('ui.snapshot').get('build') or {}
+    commit = str(build.get('gitCommit') or build.get('commit') or '')
+    if not re.fullmatch('[0-9a-f]{40}', commit):
+        raise RecipeBlocked('the resident reports no exact commit to read its notice wording from')
+    try:
+        text = subprocess.run(['git', '-C', str(CHECKOUT), 'show', commit + ':' + TRAY_CATALOG],
+                              capture_output=True, text=True, check=True, timeout=120).stdout
+    except (OSError, subprocess.SubprocessError) as error:
+        raise RecipeBlocked('the tested build ' + commit[:12] + ' has no string catalog in the driver checkout') from error
+    copy = tomllib.loads(text)['tray']['copy']
+    return copy['links']['text'].replace('%{count}', str(FILE_MANAGER_FILES)) + ' ' + copy['holds_last']['text']
 
 
 def _complete_files(scope, service, oid, digests):
