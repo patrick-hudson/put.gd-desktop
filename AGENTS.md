@@ -15,8 +15,8 @@ Linux Mint 22.3 (`192.168.68.74`, `m74`),
 Aurora Fedora 45 (`192.168.68.71`, lock host `aurora-amd`) and
 NixOS 26.11 (`192.168.68.66`, `nixos66`) physical build/test
 servers for builds, VM hosting and graphical acceptance. Use nixos66 for
-NixOS acceptance on Hyprland and Plasma 6 Wayland. Its nightly flake and AppImage
-rows run in disposable Hyprland guests. Keep the host configuration in
+NixOS acceptance on Hyprland and Plasma 6 Wayland. When enabled, its nightly flake
+and AppImage rows run in disposable Hyprland guests. Keep the host configuration in
 `tools/lab/nixos66/target/` and preserve its own Proton lab session.
 Connection pins, host selection, visual evidence and
 golden-image transfer rules are in `docs/lab/remote-builders.md`. On these six servers,
@@ -43,9 +43,10 @@ test. His workstation is the one machine that is his.
 SSH builds and VMs on the builders are shared; heavy work stays off the workstation.
 The full rules, including one coordinator per session family, are in
 `docs/lab/remote-builders.md` under "Sharing the lab between concurrent sessions".
-The automatic nightly desktop check runs from a d69 timer across the six put.gd
-builders and posts to pinned issue #1003. Release lab leases before 12:15 UTC
-for that check; see the same sharing rules.
+The d69 timer runs the nightly desktop check on the configured builders and
+posts to pinned issue #1003. Include nixos66 only after a published nightly
+contains `flake.nix` and the controller operator enables both NixOS rows.
+Release lab leases before 12:15 UTC for that check.
 Keep Linux goldens off the workstation. Apart from the NixOS store image, they live on the
 Fedora and Debian builders and in a private S3 bucket. Find, copy and restore
 them using `docs/lab/remote-golden-images.md`, and expose

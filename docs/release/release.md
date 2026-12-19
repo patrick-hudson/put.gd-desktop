@@ -48,12 +48,15 @@ the GitHub release or to `SHA256SUMS`.
 
 | Channel | Flake reference | Update |
 | --- | --- | --- |
-| Stable | `github:patrick-hudson/put.gd-desktop/main#putgd` | Upgrade the profile entry or run `nix flake update putgd` and rebuild. To wait for publication during draft acceptance, pin the last published stable tag. |
-| Nightly | `github:patrick-hudson/put.gd-desktop/vYY.MDD.N-nightly#putgd` | Replace the tag with the next published tag, then reinstall the profile entry or update the lock and rebuild. |
+| Stable branch | `github:patrick-hudson/put.gd-desktop/main#putgd` | Upgrade the profile entry or run `nix flake update putgd` and rebuild. A promotion advances `main` before draft acceptance and publication. |
+| Published Stable | `github:patrick-hudson/put.gd-desktop/vYY.MDD.N#putgd` | Pin the latest published stable tag. Replace it after the next stable release. |
+| Nightly | `github:patrick-hudson/put.gd-desktop/vYY.MDD.N-nightly#putgd` | Pin the published nightly tag. The `nightly` branch includes unpublished changes. |
 
-Use the full tag from Releases. The `nightly` branch can move ahead of
-publication. A revision on `main` may still be in draft. Until a channel
-includes `flake.nix`, use a published tag that does or the AppImage.
+For either pinned channel, copy the new tag from Releases. In a profile,
+remove the old entry and add the new tagged reference. In a system flake,
+replace the tag in `inputs.putgd.url`, run `nix flake update putgd` and
+rebuild. Updating the lock alone keeps the old tag. Until a channel includes
+`flake.nix`, use a published tag that does or the AppImage.
 
 The Nix build records the Git revision. About shows **Nix build ·** and
 the short hash. The version string `0.0.0-dev+Nix.<short hash>` identifies

@@ -35,11 +35,16 @@ and rebuild with `sudo nixos-rebuild switch`.
 }
 ```
 
-For Stable, use `main` once the first stable release with the flake ships.
-For Nightly, copy the full tag ending in `-nightly` from the
-[published releases](https://github.com/patrick-hudson/put.gd-desktop/releases)
-and replace `main` with it. The `nightly` branch includes unpublished changes.
-Older releases without `flake.nix` cannot supply the package.
+Choose which revision to install. Use a revision that includes `flake.nix`.
+
+- **Stable branch.** The command below follows `main`. A promotion advances
+  `main` before we finish testing and publish the release. Installing or
+  upgrading during that window can give you an unpublished draft.
+- **Published Stable only.** Replace `main` with the full stable tag
+  (`vYY.MDD.N`) from [Releases](https://github.com/patrick-hudson/put.gd-desktop/releases).
+  Choose a release without the **Pre-release** label.
+- **Nightly.** Replace `main` with a published tag ending in `-nightly`.
+  The `nightly` branch includes unpublished changes.
 
 ```sh
 nix profile add github:patrick-hudson/put.gd-desktop/main#putgd
@@ -47,10 +52,11 @@ putgd
 ```
 
 To update, quit put.gd and run `nix profile list`. Use the name shown there
-in place of `NAME`. For Stable, run `nix profile upgrade NAME`. For a pinned
-nightly, run `nix profile remove NAME` and repeat the install command with the
-new published tag. Start put.gd again. **About put.gd** shows the source
-revision. Use `putgd --version-json` for the full commit.
+in place of `NAME`. If you follow `main`, run `nix profile upgrade NAME`.
+If you pinned a stable or nightly tag, choose the new published tag, run
+`nix profile remove NAME` and repeat the install command with that tag.
+Start put.gd again. **About put.gd** shows the source revision.
+Use `putgd --version-json` for the full commit.
 
 ### System flake
 
@@ -70,9 +76,11 @@ host's `modules` list inside `nixpkgs.lib.nixosSystem`. Keep your existing host 
 
 Run `sudo nixos-rebuild switch --flake .#HOST` in your configuration directory,
 replacing `HOST` with your host name. Open put.gd from the application menu or
-run `putgd`. For updates, change the tag first if you use Nightly, run
-`nix flake update putgd`, rebuild and restart put.gd. With either Nix install,
-put.gd leaves updates to Nix and never writes to the store.
+run `putgd`. To update a pinned stable or nightly release, first replace the
+tag in `inputs.putgd.url` with the new published tag. If you follow `main`,
+leave the URL unchanged. Run `nix flake update putgd`, rebuild and restart
+put.gd. With either install, Nix handles updates. put.gd never writes to
+the Nix store.
 
 ### AppImage on NixOS
 

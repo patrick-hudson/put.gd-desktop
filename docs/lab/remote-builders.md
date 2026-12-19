@@ -661,8 +661,10 @@ waiting for the lock, over a probe process left behind by a finished test.
   VMs or encoding runs there. Git, editing, reading and a single
   short test are fine.
 
-The automatic nightly desktop check runs from d69's timer at 12:30 UTC on the six
-put.gd builders (f44, d69, k72, m74, aurora-amd and nixos66), using the holder name `nightly-desktops`, and posts to pinned
+At 12:30 UTC, d69's timer runs the nightly desktop check on f44, d69, k72,
+m74 and aurora-amd. The operator adds nixos66 as the sixth builder only
+after a published nightly includes `flake.nix`. The controller takes locks as
+`nightly-desktops` and posts to pinned
 [issue #1003](https://github.com/patrick-hudson/put.gd-desktop/issues/1003).
 Release manual desktop leases by 12:15 UTC so the check can acquire them.
 
@@ -801,7 +803,8 @@ the cell right-clicks up to three times, each only while no popup shows.
 A builder runs one or two rows, one after the other, sharing its one guest slot and
 ports: m74 runs Mint Cinnamon (DEB) then Hyprland on Omarchy (AppImage); d69 runs
 Ubuntu GNOME (DEB) then Fedora 45 Budgie (RPM); k72 Kubuntu (DEB), aurora-amd Aurora
-(AppImage) and f44 Fedora GNOME (RPM) run one each. The two [NixOS rows](#nixos-nightly-rows) run on nixos66. The other seven rows run Live S3, Live R2 and
+(AppImage) and f44 Fedora GNOME (RPM) run one each. After activation, nixos66 runs the two
+[NixOS rows](#nixos-nightly-rows). The other seven rows run Live S3, Live R2 and
 Live Proton once d69's and m74's configs set `"live": true` and `"proton": true` for the Budgie
 and Hyprland rows.
 Live Imgur runs only on Mint (m74) and Kubuntu (k72) (`IMGUR_ROWS`): one distribution Firefox

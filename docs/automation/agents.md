@@ -138,8 +138,10 @@ restart, session switch or package change on a builder needs his approval. Befor
 one, check that no other session holds work on that host. The lab's package rules
 still apply: read every transaction first, and never change a compositor or desktop
 package.
-The automatic nightly desktop check runs from a d69 timer across the six put.gd builders
-and reports to pinned issue #1003; release lab leases before 12:15 UTC. See
+
+The d69 timer runs the nightly desktop check on the configured builders and
+reports to pinned issue #1003. The operator enables the [two nixos66 rows](../lab/remote-builders.md#nixos-nightly-rows)
+only after a published nightly includes `flake.nix`. Release lab leases before 12:15 UTC. See
 [Sharing the lab between concurrent sessions](../lab/remote-builders.md#sharing-the-lab-between-concurrent-sessions).
 
 Every graphical run must stay visible at the workstation's display wall and
