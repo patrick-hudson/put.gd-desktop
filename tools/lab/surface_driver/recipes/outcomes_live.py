@@ -16,6 +16,7 @@ from ..catalog import image_modules
 from ..fixtures.live_outcomes import (IMGUR_BROWSER, IMGUR_CHALLENGE, IMGUR_PAGE_CHANGED, R2_CUSTOM_DOMAIN,
                                      capture_name, imgur_check, imgur_failure, provider, verify_imgur,
                                      verify_presigned, verify_r2, verify_s3, reconcile_refused_s3)
+from ..probe import normalize_role
 from . import history, outcomes, selectors
 
 
@@ -162,7 +163,8 @@ def _reveal_history_action(ctx, button):
         if node.get('rect'):
             for ancestor in node.get('ancestors', ()):
                 bounds = ancestor.get('rect')
-                if ancestor.get('role') in ('application', 'desktop frame') or not bounds or min(bounds[2:]) <= 0:
+                role = normalize_role(ancestor.get('role', ''))
+                if role in ('application', 'desktop frame') or not bounds or min(bounds[2:]) <= 0:
                     continue
                 x, y, w, h = bounds
                 left, top = max(left, x), max(top, y)
@@ -178,6 +180,8 @@ def _reveal_history_action(ctx, button):
         # Wheel over the inspector, below the preview. Reread after each notch.
         ctx.scroll(round(box['x']+.9*box['width']), round(box['y']+.85*box['height']),
                    1 if y < top else -1, head=box.get('head', 0))
+    if ctx.destination != 'proton':
+        return False  # Delete can still use the exact row's menu.
     raise RecipeBlocked(f"{button['name']} still clipped: control={rect}, viewport={viewport}")
 
 

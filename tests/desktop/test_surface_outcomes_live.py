@@ -27,15 +27,17 @@ class LiveOutcomes(unittest.TestCase):
         button = {'name': outcomes_live.REVOKE_LINK, 'role': 'push button'}
         # The first scroll passes Revoke. Its top is now four pixels above
         # the layered pane and the whole button is above the split pane.
-        panes = [dict(role='layered pane', rect=[806, 582, 773, 297]),
+        panes = [dict(role='DESKTOP_FRAME', rect=[0, 0, 800, 600]),
+                 dict(role='layered pane', rect=[806, 582, 773, 297]),
                  dict(role='split pane', rect=[806, 634, 773, 245])]
         below = dict(rect=None, unclipped_rect=[830, 870, 113, 36])
         above = dict(rect=[830, 578, 113, 36], ancestors=panes)
+        straddling = dict(rect=[830, 620, 113, 36], ancestors=panes)
         inside = dict(rect=[830, 644, 113, 36], ancestors=panes)
         ctx = SimpleNamespace(destination='proton', geometry=Mock(return_value=box), scroll=Mock(),
-                              accessible=Mock(side_effect=[[below], [above], [inside]]))
+                              accessible=Mock(side_effect=[[below], [above], [straddling], [inside]]))
         self.assertTrue(outcomes_live._reveal_history_action(ctx, button))
-        self.assertEqual([call.args[2] for call in ctx.scroll.call_args_list], [-1, 1])
+        self.assertEqual([call.args[2] for call in ctx.scroll.call_args_list], [-1, 1, 1])
         ctx.accessible.assert_called_with(dict(button, pid=95397, owned=True, visible=True))
 
         ctx.scroll.reset_mock()
@@ -44,7 +46,22 @@ class LiveOutcomes(unittest.TestCase):
             outcomes_live._reveal_history_action(ctx, button)
         self.assertEqual(ctx.scroll.call_count, 16)
 
+        ctx.scroll.reset_mock()
+        ctx.accessible = Mock(side_effect=[[below], [above]] * 8 + [[below]])
+        with self.assertRaisesRegex(RecipeBlocked, r'control=\[830, 870, 113, 36\], viewport=\[806, 471, 773, 408\]'):
+            outcomes_live._reveal_history_action(ctx, button)
+        self.assertEqual([call.args[2] for call in ctx.scroll.call_args_list], [-1, 1] * 8)
 
+    def test_s3_delete_falls_back_to_row_menu_when_clipped_or_unplaced(self):
+        box = dict(x=806, y=471, width=773, height=408, pid=95397)
+        pane = dict(role='split pane', rect=[806, 634, 773, 245])
+        clipped = dict(rect=[830, 620, 113, 36], ancestors=[pane])
+        for node, steps in [(clipped, 16), (dict(rect=None), 0)]:
+            with self.subTest(node=node):
+                ctx = SimpleNamespace(destination='s3', geometry=Mock(return_value=box), scroll=Mock(),
+                                      accessible=Mock(return_value=[node]))
+                self.assertIs(outcomes_live._reveal_history_action(ctx, outcomes_live.history.DELETE_BUTTON), False)
+                self.assertEqual(ctx.scroll.call_count, steps)
 
     def test_scoped_missing_head_requires_404_and_rejects_root_prefix(self):
         class ServiceError(Exception):
