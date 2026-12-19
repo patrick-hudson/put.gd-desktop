@@ -53,6 +53,9 @@ let
           programs.putgd.hyprlandAutostart.enable = true;
           programs.nix-ld.libraries = with pkgs; [ kdePackages.qtkeychain qt6.qtbase ];
           services.gnome.gnome-keyring.enable = true;
+          # Only the lab surface driver needs org.a11y.Bus to locate windows and measure geometry.
+          # put.gd users on NixOS Hyprland can run without it.
+          services.gnome.at-spi2-core.enable = true;
           programs.dconf.enable = true;
           environment.systemPackages = with pkgs; [
             (lib.hiPrio probes) pulseaudio dbus
