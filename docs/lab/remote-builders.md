@@ -1,8 +1,7 @@
 # Preferred build and graphical test servers
 
 Patrick's six physical Linux servers are the preferred project build and VM hosts.
-Five of them are also the put.gd acceptance hosts. The sixth, `nixos66`, is for builds
-and VMs only: it is not a put.gd target until put.gd supports NixOS ([#2746](https://github.com/patrick-hudson/put.gd-desktop/issues/2746)). Choose a host by required tools/profile and available
+Use all six for graphical acceptance. Choose a host by desktop, tools and available
 capacity; use workstation-local VMs when the servers are unavailable or cannot
 run the required profile. Record the reason for each fallback. Work under
 `~/work/<project>` and preserve existing checkouts, builds, desktops and user work.
@@ -14,7 +13,7 @@ run the required profile. Record the reason for each fallback. Work under
 | Kubuntu 26.04.1 LTS | `patrick@192.168.68.72` | KDE Plasma 6.6.6 on Wayland (default since 2026-10-20; X11 session on request) | `127.0.0.1:5972` | `putgd-kubuntu-vnc.service` |
 | Linux Mint 22.3 | `patrick@192.168.68.74` | Cinnamon 6.6.4 on X11 | `127.0.0.1:5974` | `putgd-mint-vnc.service` |
 | Aurora Fedora 45 (`aurora-amd`) | `patrick@192.168.68.71` | Plasma 6.8.2 on Wayland (follows `aurora:testing`, so it moves) | `127.0.0.1:5976` | `putgd-aurora-vnc.service` |
-| NixOS 26.11 (`nixos66`) | `patrick@192.168.68.66` | Hyprland 0.57.2 on Wayland (Plasma 6 is a second session); builds and VMs only, not a put.gd target (#2746) | `127.0.0.1:5966` | `putgd-nixos66-vnc.service` |
+| NixOS 26.11 (`nixos66`) | `patrick@192.168.68.66` | Hyprland 0.57.2 with Waybar or Plasma 6 on Wayland | `127.0.0.1:5966` | `putgd-nixos66-vnc.service` |
 
 The user authorizes full root access on these six machines through passwordless
 sudo: install normal distro dependencies, configure build tools, compile and run
@@ -25,7 +24,7 @@ password. Keep distro Qt dynamically linked and use the project's pinned officia
 AWS SDK; see [build instructions](../release/build.md).
 
 The [Linux acceptance matrix](../testing/acceptance-matrix.md) covers Mint, Ubuntu, Kubuntu,
-Fedora and Debian, GNOME/KDE, and native X11/Wayland. Combine host desktops and
+Fedora, Debian and NixOS, GNOME/KDE/Hyprland, and native X11/Wayland. Combine host desktops and
 builder-hosted VMs as needed; physical-hardware release gates require the
 appropriate physical machine. Provision missing profiles and record local fallbacks.
 
@@ -39,11 +38,10 @@ export. The physical desktop on f44 can run a different Fedora version.
 
 ## Graphical acceptance on the physical desktops
 
-The build servers themselves, except `nixos66` (no NixOS support yet, #2746), are
-authorized graphical acceptance targets. Build,
+All six builders support graphical acceptance. Build,
 install and run the candidate directly in Fedora's GNOME/Wayland session for matching host checks,
 Debian's or Aurora's Plasma/Wayland session, Kubuntu's selected Plasma session,
-or Mint's Cinnamon/X11 session. Use the
+Mint's Cinnamon/X11 session or either Wayland session on nixos66. Use the
 corresponding physical-host tile on the workstation wall, preserve the user's
 other windows/projects, and save screenshots or recordings of the actual app
 behavior and failures.
@@ -258,20 +256,21 @@ masked. The wall and both stats dashboards already include this host.
 
 `nixos66` (`192.168.68.66`) joined the lab on 2026-12-18: an Intel Core i5-13500
 (20 threads), 32 GB RAM, a 512 GB Samsung NVMe, Intel UHD 770 graphics and UEFI.
-It runs NixOS 26.11 (nixpkgs `d33083e`). It is a build and VM host with a physical
-Hyprland desktop.
+Use both Wayland sessions on NixOS 26.11 for [physical acceptance](../testing/acceptance-matrix.md#nixos-on-wayland).
+Take the desktop lock for session changes, graphical tests and guest display work. The
+[automatic rows](#nixos-nightly-rows) use separate Hyprland guests.
 
-**Not a put.gd target yet.** put.gd does not support NixOS. Support is coming and is tracked
-in [#2746](https://github.com/patrick-hudson/put.gd-desktop/issues/2746). Until that issue lands,
-don't install put.gd on nixos66 or its NixOS guests, and don't point tests, acceptance cells or
-nightly rows at them. Use the host for builds and VMs.
+Edit the system flake in `tools/lab/nixos66/target/`, copy the changed files to
+`/etc/nixos` and run `sudo -n nixos-rebuild switch --flake /etc/nixos`.
+Preserve the machine's boot, hardware and public key files. The normal host uses
+the public nix-ld and Hyprland autostart modules plus Qt libraries for the lab
+relay. For clean acceptance set `specialArgs.putgdAcceptance = true;` in the
+test system definition to omit the builder's nix-ld setup, then import only
+the module under test. The flake package needs neither compatibility module.
+Restore the normal generation afterwards and check the
+[Proton timer](../user/proton-drive.md#lab-sessions-on-the-builders).
 
-The whole system is declared in `/etc/nixos`, a flake whose source is in
-`tools/lab/nixos66/target/`. Change the host by editing those files and running
-`sudo nixos-rebuild switch --flake /etc/nixos`; keep the repository copy the same.
-Add tools there rather than with `nix profile`, so the host stays reproducible. Prebuilt
-binaries such as AppImages run through `nix-ld`. The install came from an unattended
-USB installer described in `tools/lab/nixos66/`; its SSH host key was generated before the
+The unattended USB installer is in `tools/lab/nixos66/`; its SSH host key was generated before the
 install, so the pin was never trust-on-first-use. The ISO carried that private key, so it
 was rotated over the pinned connection right after the install (2026-12-18); the stick's
 copy no longer matches the host.
@@ -660,10 +659,44 @@ waiting for the lock, over a probe process left behind by a finished test.
   VMs or encoding runs there. Git, editing, reading and a single
   short test are fine.
 
-The automatic nightly desktop check runs from d69's timer at 12:30 UTC on the five
-put.gd builders (f44, d69, k72, m74 and aurora-amd; not nixos66), using the holder name `nightly-desktops`, and posts to pinned
+The automatic nightly desktop check runs from d69's timer at 12:30 UTC on the six
+put.gd builders (f44, d69, k72, m74, aurora-amd and nixos66), using the holder name `nightly-desktops`, and posts to pinned
 [issue #1003](https://github.com/patrick-hudson/put.gd-desktop/issues/1003).
 Release manual desktop leases by 12:15 UTC so the check can acquire them.
+
+#### NixOS nightly rows
+
+Keep the two rows in the private `builders.nixos66` entry on d69 and the
+matching worker configuration on nixos66. Enable them only once a published
+nightly contains `flake.nix`. Both use `nixos-hyprland` and the
+`nixos-hyprland-wayland` desktop profile. They run in order on one guest slot
+and report in the same #1003 table. Stable draft checks omit these rows
+because the cache job runs after publication.
+
+| Row | Install in a fresh overlay | Live destination |
+| --- | --- | --- |
+| Hyprland (NixOS flake) | `github:patrick-hudson/put.gd-desktop/<published-tag>#putgd`, from the signed Cachix cache | Proton on nixos66 |
+| Hyprland (NixOS AppImage) | The x86_64 AppImage from that release, checked against `SHA256SUMS`, with the public nix-ld module | Proton on nixos66 |
+
+The worker builds or reuses the disk from `tools/lab/nixos66/nightly-image.nix`
+on nixos66 with `nice -n 10`, `--max-jobs 1` and `--cores 4`. The
+`~/putgd-lab/nixos-hyprland-image` link keeps the current store output alive.
+Give the image the public half of the bootstrap key. The guest generates its
+own SSH host key on boot and the worker pins it from the private serial console.
+Keep the guest on the [wall](remote-vm-displays.md) under the desktop lock.
+After evidence export, guarded retirement verifies the backing chain and
+base digest and removes the overlay. Weekly Nix garbage collection can then
+reclaim unreferenced images.
+
+Before taking the desktop lock for the flake, the worker waits up to 30 minutes
+within its deadline for the exact output path on Cachix. The guest starts
+without put.gd and disables local and remote builds. Check `package.json` for
+the output path, matching NAR hash, cache signature and source commit. A
+missing cache entry stops the row with a reason. Do not compile a fallback.
+
+Both rows use the local Proton session under the [Proton lock](#proton-sessions-on-the-builders).
+They omit Live S3, R2 and Imgur. Check the first scheduled run's receipts
+before citing the rows as published-package evidence.
 
 #### What the nightly check runs
 
@@ -698,7 +731,7 @@ guest and sshd's restart cost the row its guest.
 | Survives exit | The auto-copied link is still on the clipboard after Quit and a restart |
 | Right-click upload | The file manager's upload entry uploads exactly the selected file |
 | Window recording | A recording of the moving pattern window, by its identity (`recording.windows`, or its X id on X11); the resident must freeze exactly that identity. The exported clip lasts 4 to 30 s, its frames differ and it is the window's size (one pixel less allowed for encoder alignment) |
-| Tray menu | A real right-click on put.gd's tray icon opens its menu; Capture region from it uploads at the dragged size and its link is auto-copied. Where the tray exports the icon to AT-SPI (GNOME with the AppIndicator extension, Plasma), the menu's named rows there must be the agreed rows (#1532) in order, with no other named row. Where it doesn't (Cinnamon, Budgie, Omarchy), the icon is found by its pixels (below). put.gd's own `diagnostics.trayMenu` must then show the host asking for the menu after the click and list exactly the agreed rows in order as the visible rows it serves (red otherwise); tesseract must read each agreed label in order in the popup that opened next to the icon, and no other text there (a shortcut on a line of its own, or a mark of fewer than three letters or digits, is not counted); the click lands on the drawn Capture region row and put.gd must record that row as the one the host reported clicked |
+| Tray menu | A real right-click on put.gd's tray icon opens its menu; Capture region from it uploads at the dragged size and its link is auto-copied. Where the tray exports the icon to AT-SPI (GNOME with the AppIndicator extension, Plasma), the menu's named rows there must be the agreed rows (#1532) in order, with no other named row. Where it doesn't (Cinnamon, Budgie, Omarchy and NixOS Waybar), the icon is found by its pixels (below). put.gd's own `diagnostics.trayMenu` must then show the host asking for the menu after the click and list exactly the agreed rows in order as the visible rows it serves (red otherwise); tesseract must read each agreed label in order in the popup that opened next to the icon, and no other text there (a shortcut on a line of its own, or a mark of fewer than three letters or digits, is not counted); the click lands on the drawn Capture region row and put.gd must record that row as the one the host reported clicked |
 | Copy text / redact | Copy text of a drawn two-line pattern puts those two lines on the clipboard (compared with whitespace collapsed and blank lines ignored); Quick redact (`name`, `list`) turns the login name and a listed word solid in the saved copy, and two decoy words stay unchanged |
 | Live S3 (live rows) | A public upload, its CloudFront link in Firefox and its deletion; then the destination switched to expiring links (#1366): the link is signed for at most a day and records its expiry, the signed GET returns the file, the same URL unsigned gets 403, and the deletion leaves the origin without the object |
 | Live R2 (live rows) | Three uploads to a Cloudflare R2 destination with the bucket-scoped key: public links on `https://cf.ul.gy` and on the bucket's r2.dev address, then a presigned link (signed for at most a day, refused unsigned). Each GET returns the file; each delete from History leaves the origin without the object. A public GET after a delete is recorded, not judged, as either host may serve a cached copy |
@@ -766,7 +799,7 @@ the cell right-clicks up to three times, each only while no popup shows.
 A builder runs one or two rows, one after the other, sharing its one guest slot and
 ports: m74 runs Mint Cinnamon (DEB) then Hyprland on Omarchy (AppImage); d69 runs
 Ubuntu GNOME (DEB) then Fedora 45 Budgie (RPM); k72 Kubuntu (DEB), aurora-amd Aurora
-(AppImage) and f44 Fedora GNOME (RPM) run one each. All seven rows run Live S3, Live R2 and
+(AppImage) and f44 Fedora GNOME (RPM) run one each. The two [NixOS rows](#nixos-nightly-rows) run on nixos66. The other seven rows run Live S3, Live R2 and
 Live Proton once d69's and m74's configs set `"live": true` and `"proton": true` for the Budgie
 and Hyprland rows.
 Live Imgur runs only on Mint (m74) and Kubuntu (k72) (`IMGUR_ROWS`): one distribution Firefox
@@ -1498,9 +1531,9 @@ lab desktop needs the same treatment.
 
 ## Proton sessions on the builders
 
-Each of the five put.gd builders (not nixos66, which has no put.gd until #2746) holds one put.gd Proton Drive session for the test account
-phudson2@gmail.com, signed in once by Patrick: the original four on 2026-10-23
-and Aurora on 2026-10-29. Use it for live Proton
+Each of the six builders holds its own put.gd Proton Drive session for the test account
+phudson2@gmail.com, signed in once by Patrick: the original four on 2026-10-23,
+Aurora on 2026-10-29 and nixos66 on 2026-12-18 (CST). Use it for live Proton
 tests on the builder or in its VMs. The tools, commands and recovery steps are in
 [Proton Drive: lab sessions](../user/proton-drive.md#lab-sessions-on-the-builders); the
 evidence is in [the 2026-10-23 lab sessions](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-23-proton-lab-sessions/README.md).
@@ -1512,10 +1545,17 @@ evidence is in [the 2026-10-23 lab sessions](https://github.com/patrick-hudson/p
 | k72 | `putgd/proton/lab-k72` | KWallet `putgdlab` | extracted ubuntu26.04 .deb (#518) | Cinnamon and GNOME goldens (VT-x enabled 2026-10-30, [#659](https://github.com/patrick-hudson/put.gd-desktop/issues/659)) |
 | m74 | `putgd/proton/lab-m74` | gnome-keyring `putgd lab` | extracted AppImage | Cinnamon and GNOME goldens |
 | aurora-amd | `putgd/proton/lab-aurora-amd` | KWallet `putgd lab` | extracted fedora45 .rpm; use `putgd-proton-lab` | Cinnamon and GNOME goldens |
+| nixos66 | `putgd/proton/lab-nixos66` | gnome-keyring `putgd lab` | extracted AppImage | Local `nixos-hyprland` guests for both nightly rows |
+
+On nixos66 keep the lab profile and keyring in the host home directory.
+Patrick signed in on this machine. No other builder supplies its session.
+The weekly `putgd-proton-keepalive.timer` runs as a user unit. After switching
+generations, check that it remains enabled and active. Run `proton_lab.py check`
+under the Proton lock to verify the session.
 
 The Proton session check runs this lab app, not the build under test; a lend only
 moves the session to a guest, which tests its own installed build. On
-2026-12-03 every builder's lab app moved to 26.1203.8061-nightly; the October builds
+2026-12-03 the original five builders' lab apps moved to 26.1203.8061-nightly; the October builds
 before it had no keychain retry and lost about one check in fifty to KDE's secret
 service ([#2313](https://github.com/patrick-hudson/put.gd-desktop/issues/2313)).
 `proton_lab.py` refuses a lab app older than 26.1113, the first nightly with that
@@ -1525,9 +1565,11 @@ days old. Refresh one with `install-app` under the builder's Proton lock, then r
 `~/.local/libexec/putgd-proton/`; run `install-keepalive` from a current checkout to
 refresh it (done on all five builders on 2026-12-03).
 
-Each builder's registry (`~/putgd-lab/locks/proton-registry.json`) lists the goldens it
-lends to under `guests`, with each one's path, SHA-256, bootstrap key and host-key
-pins, recorded by `proton_lab.py register-guests`. Every builder passed a
+For conventional goldens, the builder's registry
+(`~/putgd-lab/locks/proton-registry.json`) records the disk, checksum and
+pins under `guests` through `proton_lab.py register-guests`. On nixos66 the
+live check requires the current immutable store image and the guest's console
+pin. The original five builders passed a
 lend proof on 2026-10-29 and 2026-10-30 ([evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-29-proton-guest-bridge/README.md)).
 
 - **The Proton lock.** Take `desktop_lock.py acquire HOST --resource proton` before

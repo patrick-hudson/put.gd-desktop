@@ -52,6 +52,9 @@ C++20 was a choice I regret. I'd like to move to C++23 eventually.
 
 ## Install
 
+On **NixOS** (x86_64), [install the flake or set up the AppImage](docs/user/user-guide.md#install-on-nixos).
+Use the flake to update put.gd with your system or Nix profile.
+
 put.gd runs on x86_64 Linux. The installer picks the package for your distribution
 ([see where it runs](#where-it-runs)). A DEB or RPM is checked against the release
 checksums, then installed, and it adds the signed update repository. On Arch, pacman

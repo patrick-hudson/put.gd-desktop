@@ -8,6 +8,122 @@ The tray menu keeps 16 rows when idle in four groups, with depth-1 submenus for 
 
 Each command starts after finished settings edits are saved. Screen captures close this window to keep it out of the capture. Clipboard imports keep it open. A save failure keeps the window open; retry saving and start the action again. Store or clear unfinished credential entry before a screen capture. Region capture supports Escape to cancel. Window capture targets the focused external app where supported; monitor capture takes the one monitor the pointer is on, at its full size; desktop capture includes enabled monitors and panels. See [One monitor, a delay, or the same region again](#one-monitor-a-delay-or-the-same-region-again). Clipboard import prefers copied local files, then an image, then plain text. Text URLs are imported as text. **Capture region & edit** selects a region and opens a small editor first; see [Edit before uploading](#edit-before-uploading). Each button's tooltip names its hotkey (when one is assigned) and its output (**Copy text** has no output line, because nothing is saved or uploaded), and **How capture actions work** in the window's menu lists every action, and opening the output summary from the main capture arrow shows each action's output. Results and recovery actions appear in **History**. Capture is also available through hotkeys and the CLI.
 
+## Install on NixOS
+
+On x86_64 NixOS, use the flake for a Nix-managed install. Choose the
+[AppImage](#appimage-on-nixos) if you want to update from inside put.gd.
+We tested both on NixOS 26.11 with Hyprland and Plasma 6 on Wayland.
+
+### Nix profile
+
+Enable flakes in your NixOS configuration. To download signed builds from
+Cachix instead of compiling put.gd and the AWS SDK, include the two cache
+settings below. The flake suggests the same cache and key in `nixConfig`.
+On a multi-user system, set them in the system configuration so the Nix
+daemon trusts the cache. Merge these options into your existing module
+and rebuild with `sudo nixos-rebuild switch`.
+
+```nix
+{
+  nix.settings = {
+    experimental-features = [ "nix-command" "flakes" ];
+    extra-substituters = [ "https://patrick-hudson.cachix.org" ];
+    extra-trusted-public-keys = [
+      "patrick-hudson.cachix.org-1:sYwpWtPkGVY3vJcsb3dX4DceqZpOHaLHhATrfcZAASE="
+    ];
+  };
+}
+```
+
+For Stable, use `main` once the first stable release with the flake ships.
+For Nightly, copy the full tag ending in `-nightly` from the
+[published releases](https://github.com/patrick-hudson/put.gd-desktop/releases)
+and replace `main` with it. The `nightly` branch includes unpublished changes.
+Older releases without `flake.nix` cannot supply the package.
+
+```sh
+nix profile add github:patrick-hudson/put.gd-desktop/main#putgd
+putgd
+```
+
+To update, quit put.gd and run `nix profile list`. Use the name shown there
+in place of `NAME`. For Stable, run `nix profile upgrade NAME`. For a pinned
+nightly, run `nix profile remove NAME` and repeat the install command with the
+new published tag. Start put.gd again. **About put.gd** shows the source
+revision. Use `putgd --version-json` for the full commit.
+
+### System flake
+
+To install for everyone, add this input to your system flake. Use the same
+channel choice as above.
+
+```nix
+inputs.putgd.url = "github:patrick-hudson/put.gd-desktop/main";
+```
+
+Include `putgd` in the arguments to `outputs`, then add this module to your
+host's `modules` list inside `nixpkgs.lib.nixosSystem`. Keep your existing host modules.
+
+```nix
+{ environment.systemPackages = [ putgd.packages.x86_64-linux.putgd ]; }
+```
+
+Run `sudo nixos-rebuild switch --flake .#HOST` in your configuration directory,
+replacing `HOST` with your host name. Open put.gd from the application menu or
+run `putgd`. For updates, change the tag first if you use Nightly, run
+`nix flake update putgd`, rebuild and restart put.gd. With either Nix install,
+put.gd leaves updates to Nix and never writes to the store.
+
+### AppImage on NixOS
+
+Use the same `putgd` input in your system flake. In the host's `modules` list,
+choose **one** of these in place of the package module. For example, add
+`putgd.nixosModules.appimage` alongside `./configuration.nix`.
+
+| Module | Effect |
+| --- | --- |
+| `putgd.nixosModules.appimage` | Enable nix-ld with the libraries and keyboard data the AppImage needs. |
+| `putgd.nixosModules.appimage-run` | Enable appimage-run and register AppImages with binfmt so you can launch them by path, including at login. |
+
+Rebuild, then log out and back in. Install the AppImage for your user.
+
+```sh
+curl -fsSL https://app.put.gd/install | sh -s -- --appimage
+~/.local/bin/putgd.AppImage
+```
+
+For Nightly, append `--channel nightly` to the installer command. Keep the
+AppImage in your writable home directory. In **Settings → General → Updates**,
+choose **Download and install** to update it in place. put.gd uses zsync
+when available. To run the CLI without adding `~/.local/bin` to your path,
+use `~/.local/bin/putgd.AppImage --cli --version`.
+
+### Launch at login on Hyprland
+
+Choose **Settings → General → Launch at login**. Plasma and sessions that
+start XDG autostart entries need no extra step. For a plain Hyprland session with a Lua configuration,
+use the [system flake input](#system-flake) even if you installed put.gd
+in your profile. Add these entries to the host's module list. They let
+Hyprland start other XDG autostart applications too.
+
+```nix
+putgd.nixosModules.hyprland-autostart
+{ programs.putgd.hyprlandAutostart.enable = true; }
+```
+
+Add this to `~/.config/hypr/hyprland.lua`, rebuild and log in again.
+
+```lua
+hl.on("hyprland.start", function ()
+    hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP XDG_SESSION_TYPE && systemctl --user start hyprland-autostart.target")
+end)
+```
+
+Include `tray` in your Waybar configuration to see the put.gd icon.
+Hyprland hotkeys need the Lua configuration. For audio, enable PipeWire
+with PulseAudio compatibility. Unlock your desktop keyring before connecting
+a destination such as Proton Drive.
+
 ## GNOME 50: log out once
 
 On GNOME 50, put.gd's capture and hotkeys need a Shell extension that put.gd sets
@@ -615,7 +731,7 @@ General contains notifications, launch at login and Appearance (Match the deskto
 
 **Command line** (AppImage installs only), in **Settings → General → Command line**, manages `putgd` and `putgd-cli` shims in `~/.local/bin` pointing at your running AppImage so you can run put.gd and `putgd-cli` from a terminal or script (including MCP). It is on by default and refreshes automatically on startup and after in-app updates (including Gear Lever and `/home` ↔ `/var/home` on immutable/Atomic Fedora); if you move or rename the AppImage, quit put.gd and launch the moved or renamed AppImage once to refresh the commands automatically. It backs off automatically if a native system package (`/usr/bin/putgd` or `/usr/bin/putgd-cli`) is installed. put.gd never overwrites or removes files you created or edited in `~/.local/bin` (including symlinks), and it never edits your shell profile; if `~/.local/bin` is not in your `PATH`, Settings shows an inline note explaining how to add it. Turning **Add putgd and putgd-cli to ~/.local/bin** off removes only the untouched shims put.gd created. You can also invoke `putgd-cli` directly from any AppImage with `putgd.AppImage --cli ...` without desktop entry setup.
 
-**Updates**, in **Settings → General → Updates**, checks `app.put.gd` once a day. The request is the same from every computer and sends no version, account, locale or ID. The comparison happens on your computer, and put.gd never installs anything on its own. **Check now** works even with the daily check turned off. While you follow Stable, put.gd shows a notification once for each new release, when notifications are on. It shows none when your system's updater follows put.gd's repository, because that updater already tells you. While you follow Nightly, new versions show only in Settings. **Channel** starts as the channel of the running build. A nightly build follows Nightly, and a release or release candidate follows Stable. Choosing the other channel installs nothing. On an AppImage it offers to switch to that channel's newest release, and you start the switch yourself. A DEB or RPM that updates from put.gd's apt or dnf repository follows that repository's channel, which only you can change, in a terminal. The status line shows the result of the last check and when the next one runs. **Download** opens the new package in your browser. For a repository install, **Open software updates** opens your system's updater instead.
+On a [Nix install](#install-on-nixos), update through your profile or system configuration. On other installs, **Settings → General → Updates** checks `app.put.gd` once a day. The request is the same from every computer and sends no version, account, locale or ID. The comparison happens on your computer, and put.gd never installs anything on its own. **Check now** works even with the daily check turned off. While you follow Stable, put.gd shows a notification once for each new release, when notifications are on. It shows none when your system's updater follows put.gd's repository, because that updater already tells you. While you follow Nightly, new versions show only in Settings. **Channel** starts as the channel of the running build. A nightly build follows Nightly, and a release or release candidate follows Stable. Choosing the other channel installs nothing. On an AppImage it offers to switch to that channel's newest release, and you start the switch yourself. A DEB or RPM that updates from put.gd's apt or dnf repository follows that repository's channel, which only you can change, in a terminal. The status line shows the result of the last check and when the next one runs. **Download** opens the new package in your browser. For a repository install, **Open software updates** opens your system's updater instead.
 
 **Version count**, also in **Settings → General → Updates**, sends `app.put.gd` an anonymous count once a day for the public page [app.put.gd/versions](https://app.put.gd/versions). It holds this put.gd version and five yes-or-no answers: first count this week, first this month, first ever, updated since the last count, and counted last month. It sends no ID of any kind, no settings, and nothing about your system, desktop or language, and app.put.gd keeps no request and no IP address. **What the count sends** in Settings shows the same list. It is on by default; turn it off there, or start put.gd with `PUTGD_VERSION_COUNT=0` in its environment. An administrator can turn it off for every user of a computer by creating the empty file `/etc/putgd/version-count-off`. Turning it off can't remove earlier counts, because nothing in them leads back to you. Development and source builds never send it.
 
