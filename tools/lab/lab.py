@@ -920,8 +920,15 @@ def pin_serial_host_key(run, endpoint, deadline):
     public = run/'host-key.pub'
     while time.monotonic() < deadline:
         if public.exists():
-            line = public.read_bytes()[:1024]
-            if b'\n' in line:
+            # OVMF mirrors its boot menu to both UARTs, ending with an
+            # ANSI cursor move and no newline. Ignore it before the key.
+            with public.open('rb') as stream:
+                data = stream.read(65537)
+            if len(data) > 65536:
+                raise LabError('Excessive console host key output')
+            _, marker, rest = data.partition(b'ssh-ed25519 ')
+            if marker and b'\n' in rest:
+                line = marker + rest
                 match = re.fullmatch(rb'(ssh-ed25519 [A-Za-z0-9+/]{68})(?: [^\r\n]*)?\r?\n', line)
                 if not match:
                     raise LabError('Invalid console host key')

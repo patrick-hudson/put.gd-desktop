@@ -65,7 +65,7 @@ for pid in os.listdir('/proc'):
     if not pid.isdigit():
         continue
     try:
-        if not open('/proc/%s/comm' % pid).read().startswith('qemu-system'):
+        if not open('/proc/%s/comm' % pid).read().lstrip('.').startswith('qemu-system'):
             continue
         args = open('/proc/%s/cmdline' % pid, 'rb').read().decode('utf-8', 'replace').split('\0')
     except OSError:

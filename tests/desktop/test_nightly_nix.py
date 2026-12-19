@@ -93,7 +93,7 @@ class GuestImage(unittest.TestCase):
             with self.assertRaisesRegex(lab.LabError, 'Invalid console'):
                 lab.pin_serial_host_key(run, endpoint, time.monotonic() + 3)
             self.assertFalse((run/'known_hosts').exists())
-            public.write_text(key + ' guest\r\n')
+            public.write_text('OVMF\r\n\x1b[2J' + key + ' guest\r\n')
             with patch.object(lab, 'command') as validate:
                 lab.pin_serial_host_key(run, endpoint, time.monotonic() + 3)
                 validate.assert_called_once()
