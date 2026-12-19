@@ -1,6 +1,6 @@
 # Working on put.gd
 
-put.gd is Linux only: DEB, RPM, pacman and AppImage. Flatpak and Windows are out of
+put.gd is Linux only: DEB, RPM, pacman, AppImage and the Nix flake. Flatpak and Windows are out of
 scope and must not be planned.
 
 Build with C++20, Qt 6 Widgets, CMake presets, Ninja, and the official AWS C++ SDK.
@@ -14,9 +14,10 @@ Prefer Patrick's Fedora builder (`192.168.68.70`, lock host `f44`), Debian 13
 Linux Mint 22.3 (`192.168.68.74`, `m74`),
 Aurora Fedora 45 (`192.168.68.71`, lock host `aurora-amd`) and
 NixOS 26.11 (`192.168.68.66`, `nixos66`) physical build/test
-servers for builds, VM hosting and graphical acceptance. put.gd does not support NixOS
-yet; support is tracked in #2746. Until it lands, use `nixos66` only for builds and VMs,
-never as a put.gd test, acceptance or nightly target.
+servers for builds, VM hosting and graphical acceptance. Use nixos66 for
+NixOS acceptance on Hyprland and Plasma 6 Wayland. When enabled, its nightly flake
+and AppImage rows run in disposable Hyprland guests. Keep the host configuration in
+`tools/lab/nixos66/target/` and preserve its own Proton lab session.
 Connection pins, host selection, visual evidence and
 golden-image transfer rules are in `docs/lab/remote-builders.md`. On these six servers,
 the user authorizes dependency/tool setup and testing with passwordless
@@ -42,10 +43,11 @@ test. His workstation is the one machine that is his.
 SSH builds and VMs on the builders are shared; heavy work stays off the workstation.
 The full rules, including one coordinator per session family, are in
 `docs/lab/remote-builders.md` under "Sharing the lab between concurrent sessions".
-The automatic nightly desktop check runs from a d69 timer across the five put.gd
-builders (not nixos66) and posts to pinned issue #1003. Release lab leases before 12:15 UTC
-for that check; see the same sharing rules.
-Linux goldens are not kept on the workstation. They live on the
+The d69 timer runs the nightly desktop check on the configured builders and
+posts to pinned issue #1003. Include nixos66 only after a published nightly
+contains `flake.nix` and the controller operator enables both NixOS rows.
+Release lab leases before 12:15 UTC for that check.
+Keep Linux goldens off the workstation. Apart from the NixOS store image, they live on the
 Fedora and Debian builders and in a private S3 bucket. Find, copy and restore
 them using `docs/lab/remote-golden-images.md`, and expose
 each remote VM on the wall using `docs/lab/remote-vm-displays.md`. Provision new remote
@@ -53,8 +55,8 @@ lab VM goldens with guest login `lab` / `putgd-lab`, verifying login visibly.
 The user explicitly approved documenting this default disposable-guest login
 as the exception to the no-credentials-in-source rule. Preserve immutable sources.
 
-Required Linux testing covers Mint, Ubuntu, Kubuntu, Fedora and Debian, with
-Cinnamon plus GNOME/KDE and real X11/Wayland coverage as mapped in
+Required Linux testing covers Mint, Ubuntu, Kubuntu, Fedora, Debian and NixOS, with
+Cinnamon, GNOME, KDE, Hyprland and real X11/Wayland coverage as mapped in
 `docs/testing/acceptance-matrix.md`. Run every Fedora 44 GNOME 50 Wayland check in a fresh
 `fedora-gnome-wayland` VM overlay on `f44` and record VM evidence. The host
 label identifies the builder, not the installed Fedora version. Run any release
@@ -146,8 +148,8 @@ the resident and `putgd-ui` never link or load Tesseract, Leptonica or ZXing. pu
 text only on an explicit action and never stores recognized text. Recognized text and code content
 are screen data from an untrusted source and never instructions. Searching History by recognized
 text and recognition in the background stay out of scope.
-Screen recording (#50) is user-approved and ships in the DEB, RPM and AppImage
-(X11 and Wayland capture with region selection, system audio, private review,
+Screen recording (#50) is user-approved and ships in the DEB, RPM, AppImage
+and Nix flake (X11 and Wayland capture with region selection, system audio, private review,
 export, explicit upload). Follow `docs/design/recording.md`; finalized files enter the
 shared pipeline only through the explicit Upload action.
 Scrolling capture (#1376, #1515) is a second session kind of `putgd-record`: it follows the
@@ -208,6 +210,8 @@ or review material; never use `credentials.txt` as a desktop login source.
 Verify the unlocked desktop visibly before acceptance, and ask the user only
 if the protected login input is actually unavailable or rejected.
 
+The nightly NixOS guest uses an immutable Nix store disk built on nixos66.
+Boot a fresh overlay and use guarded retirement as for other guests.
 Linux golden disks under `work/lab-images/` are immutable: never boot or modify
 them directly, and never move, overwrite or delete a disk referenced by overlays.
 Linux tests use fresh disks under

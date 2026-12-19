@@ -10,7 +10,7 @@ Use the pinned hosts in [remote builders](remote-builders.md).
 
 `tools/lab/wall_registrar.py` runs on the workstation as the user service
 `putgd-wall-registrar.service`. Builders can't SSH to the workstation, so the registrar
-polls them. Every 30 seconds it makes one pinned BatchMode `ssh` to each of the five put.gd builders (not nixos66).
+polls them. Every 30 seconds it makes one pinned BatchMode `ssh` to each of the six put.gd builders, including nixos66.
 That ssh lists the running QEMU processes whose run directory is a Tier 1 controller run
 (`~/nd/work/lab-runs/n<8 hex>`), with each guest's profile and its `-vnc` ports. For each guest head the
 registrar keeps:

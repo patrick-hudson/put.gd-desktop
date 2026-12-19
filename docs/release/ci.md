@@ -7,7 +7,7 @@ absent or failed lookup runs the tests again. The only wait on another workflow
 is the nightly `plan` job's bounded wait for a push-CI run of its commit that is
 still in progress ([nightly package reuse](#nightly-package-reuse)).
 
-put.gd is Linux-only: DEB, RPM, pacman and AppImage. Native Windows support was
+put.gd is Linux-only: DEB, RPM, pacman, AppImage and the Nix flake. Native Windows support was
 dropped on 2026-10-31; CI no longer compiles or provisions Windows.
 
 | Workflow | Runs on | Does |
@@ -185,6 +185,14 @@ version and the recipe's hash, so any of them changing rebuilds QtCore. The
 instrumented QtCore is a CI-only test library: no package, AppImage or release build
 uses it, and release builds stay on distro Qt. `json_ref_lifetime_contract` still
 rejects the #76 pattern in source.
+
+**nix** runs on pull requests that select the Linux build, including edits
+to the modules under `tools/lab/nixos66/`. It checks options from all three
+modules and builds `checks.x86_64-linux.putgd` on Ubuntu
+24.04. The install check exercises the helpers, OCR models, Proton runtime
+hash and recording plugins. The required `CI` summary does not wait for this
+job. The [release cache jobs](release.md#nix-flake-and-cachix) build again
+at the published tag.
 
 **packages** calls `package.yml`. It builds and audits the Ubuntu 24.04,
 Ubuntu 26.04 and Debian 13 DEBs, the Fedora 44 and 45 RPMs, Arch pacman package and the AppImage. Outside pull requests to `nightly`, it also compiles the curated source

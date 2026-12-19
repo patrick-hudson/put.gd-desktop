@@ -1,4 +1,4 @@
-# Hyprland adapter (Omarchy)
+# Hyprland adapter (Omarchy and NixOS)
 
 The `hyprland-wayland` adapter runs put.gd's resident on Hyprland in the Core
 route: region, desktop and window capture, hotkeys, clipboard import
@@ -13,12 +13,14 @@ substitute tool. Tray, notifications, file dialogs and the Folio upload menu
 | --- | --- | --- |
 | Omarchy 4.5.0 (Hyprland 0.56.2, Lua config) | Wayland, SDDM autologin, uwsm | **Accepted** on the `omarchy-hyprland-20261108` VM golden, AppImage and the Arch package ([acceptance matrix](../testing/acceptance-matrix.md#hyprland-omarchy-vm-row)) |
 | Omarchy 4.6.0 (Hyprland 0.57.2, Lua config) | Wayland, greetd autologin, uwsm | Current nightly VM golden `omarchy-hyprland-20261206` (AppImage on `m74`, baked probe tools, OpenSSL `4.1.1-1`, Folio `0.8.4-1`); full matrix re-acceptance pending |
+| NixOS 26.11 (Hyprland 0.57.2, Lua config) | Wayland, SDDM autologin, Waybar and mako | [Physical acceptance on nixos66](../testing/acceptance-matrix.md#nixos-on-wayland) with the flake and both AppImage modules |
 | Other Hyprland 0.56+ sessions with a Lua config (plain Arch, other dotfiles) | Wayland | Same adapter by protocol; **not accepted** |
 | Hyprland on the legacy `hyprland.conf` parser | Wayland | Capture, clipboard and recording work; hotkeys report unavailable with that reason |
 
-Omarchy runs in VMs only in the lab (software rendering, `virtio-vga`); no
-physical Hyprland machine has been tested. Hyprland is an acceptance-matrix VM
-row and a nightly desktop check row (AppImage, on m74), not a release gate.
+Omarchy runs in VMs only in the lab (software rendering, `virtio-vga`). Its
+nightly AppImage row runs on m74. On nixos66 the [two nightly rows](../lab/remote-builders.md#nixos-nightly-rows)
+use disposable NixOS guests. For login startup outside a session manager, see
+[Hyprland autostart](../user/user-guide.md#launch-at-login-on-hyprland).
 
 Versions on the accepted 4.5.0 golden (`omarchy-hyprland-20261108`): Omarchy
 4.5.0-3, kernel 7.2.15-1-omarchy, Hyprland 0.56.2, quickshell (Omarchy's bar,
