@@ -7,9 +7,10 @@
 # "lab_keyring: ..." line in its journal.
 [Unit]
 Description=put.gd lab keyring as the open default (oo7)
-Wants=oo7-daemon.service
+# BindsTo, not PartOf: at a gdm re-login oo7 exits by itself when its bus goes away, and only
+# BindsTo stops this unit then, so the next oo7 start runs it again (WantedBy below).
+BindsTo=oo7-daemon.service
 After=oo7-daemon.service
-PartOf=oo7-daemon.service
 Before=graphical-session.target
 
 [Service]
