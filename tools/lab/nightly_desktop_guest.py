@@ -779,7 +779,9 @@ def prepare(run, row, out):
     guest = lab.state(run)['profile']
     package = 'pacman' if guest == 'omarchy-hyprland' else row.get('probePackageManager', row['package'])
     if guest == 'nixos-hyprland':
-        pass  # Probes are part of the declarative guest.
+        # The image includes the probes but no XDG user directory generator.
+        # RAM still requires an empty, non-symlink Downloads before moving it.
+        lab.ssh(run, 'mkdir -p -m 0700 "$HOME/Downloads"')
     elif package == 'pacman':
         prepare_pacman(run, out)
     elif package == 'deb':
