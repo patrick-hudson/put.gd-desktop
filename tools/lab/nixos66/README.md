@@ -9,7 +9,7 @@ The [nightly rows](../../../docs/lab/remote-builders.md#nixos-nightly-rows) each
 
 | Path | What it is |
 | --- | --- |
-| `target/` | The installed system. It is `/etc/nixos` on the host: `flake.nix`, `configuration.nix`, `hyprland.lua`, the builder public key. The installer adds `hardware-configuration.nix` and `boot.nix`. |
+| `target/` | The host’s `/etc/nixos` includes `flake.nix`, `configuration.nix`, `appimage.nix`, `autostart.nix`, `hyprland.lua` and the builder public key. The installer adds `hardware-configuration.nix` and `boot.nix`. |
 | `target/hyprland.lua` | Hyprland's generated config plus the lab block at the end. The system installs it as `/etc/lab/hyprland.lua`, and `~/.config/hypr/hyprland.lua` links to it. |
 | `nightly-image.nix` | Standalone Hyprland image for the controller. It uses the repository flake lock and the builder's public bootstrap key. |
 | `target/vms/` | NixOS lab guests, one per desktop (`/etc/nixos/vms` on the host). |

@@ -264,10 +264,12 @@ Edit the system flake in `tools/lab/nixos66/target/`, copy the changed files to
 `/etc/nixos` and run `sudo -n nixos-rebuild switch --flake /etc/nixos`.
 Preserve the machine's boot, hardware and public key files. The normal host uses
 the public nix-ld and Hyprland autostart modules plus Qt libraries for the lab
-relay. For clean acceptance set `specialArgs.putgdAcceptance = true;` in the
-test system definition to omit the builder's nix-ld setup, then import only
-the module under test. The flake package needs neither compatibility module.
-Restore the normal generation afterwards and check the
+relay.
+
+For a clean test, use `tools/lab/nixos66/acceptance.nix` to build a temporary
+boot generation without editing `/etc/nixos`. Choose `hyprland` or `plasma` for
+`desktop` and `flake`, `nix-ld` or `appimage-run` for `route`. The flake route
+omits both AppImage modules. Restore the normal generation and check the
 [Proton timer](../user/proton-drive.md#lab-sessions-on-the-builders).
 
 The unattended USB installer is in `tools/lab/nixos66/`; its SSH host key was generated before the
