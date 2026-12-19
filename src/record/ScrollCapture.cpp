@@ -1101,7 +1101,7 @@ void ScrollCapture::emitProgress() {
     if (!progress.contains("state")) progress["state"] = progressState_;
     if (resumePending_) progress["state"] = QStringLiteral("resuming");
     // What the bar's Auto-scroll button allows now: off while the page is lost.
-    progress["autoScrollAvailable"] = ScrollBar::autoScrollAvailable(progress["state"].toString(), autoOn_);
+    progress["autoScrollAvailable"] = ScrollBar::autoScrollAvailable(progress.value("state").toString(), autoOn_);
     const auto view = pauseView();
     progress.remove("pausedBy");
     for (auto i = view.begin(); i != view.end(); ++i) if (i.key() != "state") progress[i.key()] = i.value();

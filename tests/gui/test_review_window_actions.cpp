@@ -1291,7 +1291,7 @@ private slots:
         bar.setHeight(12340);
         bar.setPicture(true);
         bar.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&bar));
+        QVERIFY(putgd::test::waitForWindowExposed(&bar));
         const QSize size = bar.size();
         auto* state = bar.findChild<QLabel*>(QStringLiteral("state"));
         auto* hint = bar.findChild<QLabel*>(QStringLiteral("hint"));
