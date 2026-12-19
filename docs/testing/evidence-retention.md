@@ -236,9 +236,10 @@ For an original #2613 transfer, if a
 package is missing, run **restore** first. It verifies the pinned manifest
 and package bytes, fills missing package paths exclusively and verifies the
 original transfer digest where indexed. Then use the original recovery
-directory's `./restore check RUN` and `./restore restore RUN` under
-`nice -n 19 ionice -c 3`, without a quiet lease, for the original metadata as
-well as bytes. Alternatively **restore-transfer** hydrates the packages and writes the exact tar bytes
+directory's `./restore check RUN` and `./restore restore RUN` for the original
+metadata as well as bytes. Start each one behind
+`python3 tools/lab/desktop_lock.py guard &&` under `nice -n 19 ionice -c 3`, and
+take no quiet lease for it. Alternatively **restore-transfer** hydrates the packages and writes the exact tar bytes
 exclusively in one operation. Recovery stages a full package set before
 installing missing files. Allow space for that set, the missing files and,
 when requested, the tar itself. A plan marked `partial` needs a restore retry.
@@ -257,4 +258,6 @@ leave that lease behind. Current jobs never take or read it. If
 `python3 tools/lab/desktop_lock.py status d69 --resource quiet` still shows
 such a holder, check that no archive process is running on the controller,
 then clear it as in [Stale locks](../lab/remote-builders.md#stale-locks) with
-`--resource quiet`.
+`--resource quiet`. Read the status again immediately before `break` and break
+only while it still names the same `nightly-archive` owner and `archive-<hex>`
+session.
