@@ -460,7 +460,7 @@ SetupStatus runExtensionSetup(const SetupInputs& in){
  // on disk now lists this Shell (a package update that added this GNOME version), a new login
  // loads it; a copy that still doesn't is a failure a login won't fix.
  if(current==extensionOutOfDate&&declaresShell(systemCopy?systemDir:userDir,major))return loginRequired(details);
- if(current==extensionError)
+ if(current==extensionError||current==extensionOutOfDate)
   return status("extension_error","gnome_extension_error",
    error.isEmpty()?putgd::strings::platform::gnome_extension_setup::extension_failed():putgd::strings::platform::gnome_extension_setup::extension_failed_with(error),details);
  if(loginNeededForFiles)return loginRequired(details);
