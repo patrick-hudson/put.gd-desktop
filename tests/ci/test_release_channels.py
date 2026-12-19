@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import textwrap
 import unittest
 
@@ -48,6 +49,9 @@ class Workflows(unittest.TestCase):
                       job(workflow('ci.yml'), 'nix'))
 
     def test_nix_cache_writes_only_after_publication(self):
+        action = (ROOT / '.github/actions/nix-build/action.yml').read_text()
+        self.assertIn('--no-link --print-out-paths nixpkgs#cachix)', action)
+        self.assertIn('echo "CACHIX_BIN=$client/bin/cachix" >> "$GITHUB_ENV"', action)
         self.assertNotIn('CACHIX_AUTH_TOKEN', workflow('ci.yml'))
         self.assertNotIn('nix', job(workflow('ci.yml'), 'ci').split('steps:', 1)[0])
         for name in ('nightly.yml', 'release.yml'):
@@ -57,6 +61,7 @@ class Workflows(unittest.TestCase):
             self.assertIn('secrets.CACHIX_AUTH_TOKEN', cache)
             self.assertLess(cache.index('uses: ./.github/actions/nix-build'), cache.index('secrets.CACHIX_AUTH_TOKEN'))
             push = cache.split('- name: Cache the published ', 1)[1]
+            self.assertIn('run: bash .github/actions/nix-build/push.sh putgd', push)
             self.assertIn("github.repository == 'patrick-hudson/put.gd-desktop'", push)
             if name == 'nightly.yml':
                 self.assertIn("needs.publish.result == 'success'", cache)
@@ -68,6 +73,31 @@ class Workflows(unittest.TestCase):
                 self.assertIn('!github.event.release.prerelease', push)
                 self.assertIn("startsWith(github.ref, 'refs/tags/v')", push)
                 self.assertIn("github.event_name != 'release'", job(text, 'tag'))
+
+    def test_cachix_push_distinguishes_denied_writes_from_other_failures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            client = Path(tmp) / 'cachix'
+            (Path(tmp) / 'putgd-nix').mkdir()
+            client.write_text("""#!/bin/sh
+test "$1 $2 $3" = "push putgd $RUNNER_TEMP/putgd-nix" || exit 99
+echo "$MESSAGE" >&2
+exit "$STATUS"
+""")
+            client.chmod(0o700)
+            for message, status, denied in [
+                ('OK', 0, False), ('HTTP 401', 1, True), ('HTTP/2 403', 1, True),
+                ('statusCode = 403', 1, True), ('no permissions to push', 1, True),
+                ('network error', 2, False), ('/nix/store/pkg-1.401.0 403.2 KiB\nHTTP 503', 1, False),
+            ]:
+                with self.subTest(message=message):
+                    result = subprocess.run(
+                        ['bash', ROOT / '.github/actions/nix-build/push.sh', 'putgd'],
+                        env=dict(PATH=os.environ['PATH'], RUNNER_TEMP=tmp, CACHIX_BIN=str(client),
+                                 MESSAGE=message, STATUS=str(status)), text=True, capture_output=True)
+                    self.assertEqual(result.returncode, status)
+                    log = result.stdout + result.stderr
+                    self.assertEqual('CACHIX_AUTH_TOKEN can write to putgd' in log, denied)
+                    self.assertIn(message, result.stderr if status else result.stdout)
 
     def test_every_action_is_pinned_to_a_full_commit(self):
         for path in [*WORKFLOWS.glob('*.yml'), *(ROOT / '.github/actions').rglob('action.yml')]:

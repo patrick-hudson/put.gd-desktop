@@ -8,7 +8,7 @@ import time
 import urllib.error
 import urllib.request
 
-CACHE = 'https://patrick-hudson.cachix.org'
+CACHE = 'https://putgd.cachix.org'
 
 
 def published_path(tag, deadline):
@@ -23,11 +23,13 @@ def published_path(tag, deadline):
     match = re.fullmatch(r'/nix/store/([a-z0-9]{32})-putgd-[a-f0-9]+', path)
     if not match:
         raise RuntimeError('Unexpected put.gd output for the published flake')
-    url = CACHE+'/'+match[1]+'.narinfo'
+    # Cachix rejects urllib's default user agent before it looks up the path.
+    request = urllib.request.Request(CACHE+'/'+match[1]+'.narinfo',
+                                     headers={'User-Agent': 'putgd-nightly-desktops/1.0'})
     until = min(deadline, time.monotonic()+1800)
     while True:
         try:
-            with urllib.request.urlopen(url, timeout=30) as response:
+            with urllib.request.urlopen(request, timeout=30) as response:
                 if ('StorePath: '+path).encode() in response.read(65536).splitlines():
                     return ref, path
                 raise RuntimeError('Cachix reported a different store path for the nightly')
@@ -62,7 +64,7 @@ def guest_install(ref, path, commit, cache):
     remote = json.loads(nix('path-info', '--json', '--json-format', '1', '--store', cache, path))[path]
     signatures = set(info.get('signatures', [])) & set(remote.get('signatures', []))
     if (info.get('ultimate') or info['narHash'] != remote['narHash']
-            or not any(s.startswith('patrick-hudson.cachix.org-1:') for s in signatures)):
+            or not any(s.startswith('putgd.cachix.org-1:') for s in signatures)):
         raise RuntimeError('no signed Cachix substitution')
     nix('profile', 'add', *flags, path)
     binary = Path.home()/'.nix-profile/bin/putgd'
