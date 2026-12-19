@@ -1414,8 +1414,9 @@ then start again from step 1.
 ## Weekly stress lane on k72
 
 k72 runs the weekly builder stress lane (see [ci.md](../release/ci.md#weekly-run-on-k72)).
-It's headless and takes no desktop lock, but it holds k72's
-[quiet lease](#quiet-leases-for-timing-runs) while it runs. These are the user units for
+It's headless and takes neither the desktop lock nor k72's
+[quiet lease](#quiet-leases-for-timing-runs): it only reads them, and skips the week
+when either blocks it. These are the user units for
 `patrick`, with lingering enabled so they fire while nobody is logged in:
 
 | Unit | Does |

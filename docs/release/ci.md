@@ -857,7 +857,7 @@ up. Each run does this:
    build and test step runs under `nice -n 10 ionice -c 3`, with at most 4
    jobs. The busy loops run at nice 19 with idle I/O (`--hog-nice 19`), so
    another session's build on k72 wins the CPU over them. It checks the
-   desktop lock and the quiet lease again after the hour of waiting. After the
+   desktop lock and the quiet lease again after that wait. After the
    build, before the tests start, it checks the desktop lock, the quiet lease,
    the other suites and the load again, and the locks once more after that
    wait.
