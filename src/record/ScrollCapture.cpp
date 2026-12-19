@@ -821,6 +821,9 @@ void ScrollCapture::begin(const FrameTap::Source& source, Reply reply) {
     // Escape on X11 is Done: the image so far is kept.
     if (surfaceMode() == SurfaceMode::X11) escape_.start([this] { if (state_ == State::Capturing && !stopRequested_ && !cancelRequested_) stop([](Error, QJsonObject) {}); });
     reply({}, {{"state", "capturing"}, {"rect", rectJson(rect_)}});
+    // The view has lostForGood and autoScrollAvailable from the start, not
+    // only from the first frame's progress.
+    emitProgress();
 }
 
 void ScrollCapture::stop(Reply reply) {
@@ -919,6 +922,7 @@ void ScrollCapture::resume(bool quiet) {
     if (!quiet) { resumeNow(); return; }
     resumePending_ = true;
     if (bar_) bar_->setState(QStringLiteral("resuming"));
+    emitProgress();
     // The rest and the watch go up now: the watch sees whether the hand is
     // still moving over the page, with the gate still closed (pointerSeen
     // restarts the quiet period).

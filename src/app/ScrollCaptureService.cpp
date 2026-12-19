@@ -127,7 +127,7 @@ void ScrollCaptureService::command(const QString& cmd,const QJsonObject& p,JsonR
  if(((!pending_.isEmpty()||cancelling_)&&cmd!="cancel")||(cmd=="start"&&shellPlacing_)){reply({"scroll_busy",putgd::strings::resident::scroll_capture_service::a_scroll_command_is_pending(),{}},{});return;}
  const auto state=view_["state"].toString();if((cmd=="start"&&state!="ready")||(cmd=="select"&&state!="selecting")||((cmd=="stop"||cmd=="autoScroll"||cmd=="pause"||cmd=="resume")&&state!="capturing")){reply({"scroll_state",putgd::strings::resident::scroll_capture_service::command_is_unavailable_in_state(),{}},{});return;}
  if(cmd=="select"&&shellSelecting_){shellSelecting_=false;shell_->cancelSelection();}
- if(cmd!="cancel")pending_=cmd;else cancelling_=true;if(cmd=="stop")update("finishing");QPointer<ScrollCaptureService> g(this);
+ if(cmd!="cancel")pending_=cmd;else cancelling_=true;if(cmd=="stop"){view_["autoScrollAvailable"]=false;update("finishing");}QPointer<ScrollCaptureService> g(this);
  auto controlParams=p;controlParams.remove("id");
  backend_->control(id,cmd,controlParams,[g,id,cmd,p,reply](Error e,QJsonObject r){if(!g)return;QMetaObject::invokeMethod(g,[g,id,cmd,p,e,r,reply]{if(!g)return;if(g->id_!=id){if(g->results_.contains(id))reply({},g->results_[id]);else reply({"scroll_not_found",putgd::strings::resident::scroll_capture_service::session_ended(),{}},{});return;}
   // The Cancel that is on its way decides (see cancelling_), not this answer.
