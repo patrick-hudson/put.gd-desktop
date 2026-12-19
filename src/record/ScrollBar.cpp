@@ -84,6 +84,10 @@ ScrollBar::ScrollBar(QWidget* parent) : QWidget(parent, Qt::Tool | Qt::Frameless
     refresh();
 }
 QString ScrollBar::heightText(int rows) { return putgd::strings::record::scroll_bar::height_px(std::max(0, rows)); }
+bool ScrollBar::autoScrollAvailable(const QString& state, bool autoOn) {
+    if (state == "finishing" || state == "ready" || state == "resuming") return false;
+    return state != "lost" || autoOn;
+}
 QStringList ScrollBar::words(const QString& state, const QString& pausedBy, const QString& finishKey, bool lostForGood) {
     // finishKey: the keys that finish the capture, one per line (X11: Esc,
     // then the bound `scroll` hotkey where there is one).
@@ -187,8 +191,11 @@ void ScrollBar::refresh() {
     const bool on = auto_ || state_ == "resuming";
     autoScroll_->setChecked(on);
     autoScroll_->setIcon(Ui::icon(on ? "pause" : "scroll"));
-    autoScroll_->setToolTip(on ? putgd::strings::record::scroll_bar::pause_scroll() : putgd::strings::record::scroll_bar::scroll_automatically_move_the_mouse());
-    autoScroll_->setEnabled(!finishing && !ready && state_ != "resuming");
+    const bool available = autoScrollAvailable(state_, auto_);
+    autoScroll_->setToolTip(on                                ? putgd::strings::record::scroll_bar::pause_scroll()
+                            : state_ == "lost" && !available ? putgd::strings::record::scroll_bar::not_available_while_the_page_is_lost()
+                                                              : putgd::strings::record::scroll_bar::scroll_automatically_move_the_mouse());
+    autoScroll_->setEnabled(available);
     done_->setEnabled(picture_ && !finishing && !ready);
     cancel_->setEnabled(!finishing);
 }

@@ -48,6 +48,11 @@ public:
     // The height as the bar writes it: "12,340 px".
     static QString heightText(int rows);
     // The words the bar shows for a state: {label, hint}.
+    // Whether Auto-scroll can be turned on or off in this state. Lost with
+    // auto-scroll off, turning it on does nothing (the session refuses to
+    // scroll away from a page it lost), so the button is off until the page
+    // is found (#2708).
+    static bool autoScrollAvailable(const QString& state, bool autoOn);
     static QStringList words(const QString& state, const QString& pausedBy, const QString& finishKey, bool lostForGood = false);
 signals:
     void autoScrollRequested(bool on);

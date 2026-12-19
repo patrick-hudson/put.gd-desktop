@@ -2321,6 +2321,10 @@ context = "Short label in the scrolling capture toolbar."
 text = "Move the mouse to pause"
 context = "Text shown to users in the scrolling capture toolbar."
 
+[record.scroll_bar.not_available_while_the_page_is_lost]
+text = "Not available while the page is lost"
+context = "Tooltip on the scrolling capture toolbar's Auto-scroll button while it is turned off because put.gd lost track of the page."
+
 [record.scroll_bar.nothing_scrolled_here]
 text = "Nothing scrolled here"
 context = "Status or error for users in the scrolling capture toolbar."
