@@ -327,10 +327,11 @@ jobs:
         env:
           MAP_BUCKET: ${{ vars.MAP_BUCKET }}
           MAP_DISTRIBUTION_ID: ${{ vars.MAP_DISTRIBUTION_ID }}
-          # The CLI's legacy mode tries twice; CloudFront's ServiceUnavailable failed the
-          # 2026-12-18 nightly at that limit. Standard mode backs off on throttling and 5xx.
+          # CLI v2 already uses standard mode with 3 attempts ("reached max retries: 2");
+          # CloudFront's ServiceUnavailable failed the 2026-12-18 nightly at that limit.
+          # 12 attempts allow 11 retries; each 503 took ~3.5 s, so this rides out ~40 s.
           AWS_RETRY_MODE: standard
-          AWS_MAX_ATTEMPTS: '8'
+          AWS_MAX_ATTEMPTS: '12'
         run: |
           # Capture names carry a content hash, so they are immutable. Upload them before the
           # page that names them, and keep older ones (no --delete): a page still cached for
