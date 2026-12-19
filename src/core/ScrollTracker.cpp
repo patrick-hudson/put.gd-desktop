@@ -43,7 +43,7 @@
 //   last one is looked up in the image already built, which grows at both
 //   ends (searchStore, Store).
 #include "ScrollTracker.h"
-
+#include "ScrollSubpixel.h"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -668,6 +668,8 @@ ScrollTracker::ScrollTracker(TrackerCanvas& canvas, TrackerOptions options)
   opts_.cellPx = std::clamp(opts_.cellPx, 1, 64);
   opts_.blockRows = std::clamp(opts_.blockRows, 1, 64);
   opts_.bands = std::clamp(opts_.bands, 1, 64);
+  if (std::isfinite(opts_.scale) && opts_.scale > 0 && std::fabs(opts_.scale - std::round(opts_.scale)) > 0.01)
+    sub_ = std::make_unique<subpixel::Matcher>(opts_.scale);
 }
 
 const ScrollTracker::Signature* ScrollTracker::prevSig() const {
@@ -5829,6 +5831,7 @@ void ScrollTracker::placeFrame(const FrameView& f, Signature& cur, const Signatu
   if (!first && d != 0) lastMove_ = d;
   lastPos_ = pos;
   std::swap(last_, work_);
+  ++lastGen_;
   exclRef_ = excl_;
   framesSincePlaced_ = 0;
   skipsSincePlaced_ = 0;
@@ -5901,6 +5904,132 @@ int ScrollTracker::markShift(const Signature& cur, const Signature& ref) const {
 bool ScrollTracker::skipRunLost() const {
   if (skipRun_ < opts_.lostAfterSkips) return false;
   return frameAt_ < 0 || settledAt_ < 0 || frameAt_ - settledAt_ >= opts_.lostAfterMs;
+}
+
+// Rows pinned across every compared column at the frame's top and bottom
+// (a title and tool bar, a bar across the region): left out of the screen
+// and the fits altogether.
+void ScrollTracker::fractionalEdges(int* top, int* bottom) const {
+  const auto pinnedRow = [&](int br) {
+    for (int c = cellLo_; c < cellHi_; ++c) {
+      const size_t i = size_t(br) * cells_ + c;
+      if (!closed16_[i] && !excl_[i]) return false;
+    }
+    return true;
+  };
+  int t = 0, b = 0;
+  while (t < blockRowCount_ && pinnedRow(t)) ++t;
+  while (b < blockRowCount_ - t && pinnedRow(blockRowCount_ - 1 - b)) ++b;
+  *top = std::max(std::min(height_, t * opts_.blockRows), effTop_);
+  // The last block row may be partial.
+  *bottom = std::max(b ? height_ - (blockRowCount_ - b) * opts_.blockRows : 0, height_ - effBottom_);
+}
+
+// Per row and compared cell, 1 under the excluded rectangle (put.gd's own
+// bar inside the region): it stands still in both frames and is never the
+// page's. Nothing else is left out of the fits: leaving out the cells that
+// stood still, or a playing video's bands, placed more frames wrong in the
+// #2708 sweeps than it saved (the remaining, mostly flat, cells let a moving
+// layer or a repeating stripe decide).
+void ScrollTracker::excludedMask(std::vector<uint8_t>& out) const {
+  const int C = cellHi_ - cellLo_;
+  out.assign(size_t(height_) * C, 0);
+  for (int y = 0; y < height_; ++y) {
+    const size_t blk = size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * cells_;
+    for (int c = cellLo_; c < cellHi_; ++c) out[size_t(y) * C + (c - cellLo_)] = excl_[blk + c] != 0;
+  }
+}
+
+ScrollTracker::SubKind ScrollTracker::matchFractional(const Signature& cur, bool hinted, double* est, double* residual) {
+  int top = 0, bottom = 0;
+  fractionalEdges(&top, &bottom);
+  // Rows at either end that stood still since the reference, across the
+  // width: a title or tool bar that is not pinned yet (that takes moving
+  // steps). Left in, it matches only where it stands and hides the page's
+  // offset from the screen. Not where most of the frame stood still: that
+  // is a frame that did not move.
+  {
+    const int C = cellHi_ - cellLo_;
+    const auto stillRow = [&](int y) {
+      const uint16_t* in = &cellIncl_[size_t(y) * cells_];
+      int n = 0;
+      for (int c = cellLo_; c < cellHi_; ++c) n += in[c] != 0;
+      return 50 * n <= C;
+    };
+    int t = 0, b = 0;
+    while (t < height_ && stillRow(t)) ++t;
+    while (b < height_ - t && stillRow(height_ - 1 - b)) ++b;
+    if (2 * (t + b) <= height_) {
+      top = std::max(top, t);
+      bottom = std::max(bottom, b);
+    }
+  }
+  // Without a hint, a frame is matched only while the page is followed:
+  // after two frames in a row that could not be placed, the page may be
+  // anywhere, and a frame that matches the last placed one is as likely a
+  // look-alike as the page come back (in the #2708 sweeps one recovery in
+  // six landed on a look-alike: a ruler's stripes, a near-repeat of noise).
+  if (!hinted && skipRun_ >= 2) return SubKind::Refused;
+  const auto fresh = [&] {
+    if (subSpare_ && subSpare_.use_count() == 1) return std::exchange(subSpare_, nullptr);
+    return std::make_shared<subpixel::Features>();
+  };
+  // The reference is last_ at the unrounded position it was placed at; one
+  // placed or taken as still elsewhere is at its whole row. Its features
+  // leave out the same rows at the ends as the incoming frame's.
+  if (subRefGen_ != lastGen_ || !subRef_ || subRef_->top != top || subRef_->bottom != bottom) {
+    if (!subRef_ || subRef_ == subKey_) subRef_ = fresh();
+    sub_->prepare(*subRef_, last_->cell.data(), last_->h, last_->cells, cellLo_, cellHi_, top, bottom);
+    subRefGen_ = lastGen_;
+  }
+  if (std::llround(subRefEst_) != lastPos_) {
+    subRefEst_ = double(lastPos_);
+    subKey_.reset();
+  }
+  if (!subKey_) {
+    subKey_ = subRef_;
+    subKeyEst_ = subRefEst_;
+  }
+  if (!subCur_ || subCur_ == subRef_ || subCur_ == subKey_) subCur_ = fresh();
+  sub_->prepare(*subCur_, cur.cell.data(), cur.h, cur.cells, cellLo_, cellHi_, top, bottom);
+  subpixel::Mask mask;
+  if (!excludedRect_.empty()) {
+    excludedMask(subMask_);
+    mask = {subMask_.data(), subMask_.data()};
+  }
+  const subpixel::Match m = sub_->match(*subRef_, *subCur_, mask, hinted, hintKnown_ ? hintSum_ : 0);
+  *residual = m.residual;
+  if (m.kind != subpixel::Match::Kind::Moved) return m.movedUnproved ? SubKind::Unplaced : SubKind::Refused;
+  double at = subRefEst_ + m.offset;
+  // Against the keyframe while it overlaps half the frame. Not for a frame
+  // within half a row of the reference: it stands where the reference does,
+  // which was placed against the keyframe already, and a refit there can
+  // only move it off. A still header the two frames left out differently
+  // pulled such a refit by more than half a row (#2708).
+  if (subKey_ && subKey_ != subRef_ && sub_->model() != subpixel::Model::Whole && std::fabs(m.offset) >= 0.5) {
+    const double kd = at - subKeyEst_;
+    double kp = 0;
+    if (std::fabs(kd) <= 0.5 * height_ && sub_->refine(*subKey_, *subCur_, mask, kd, &kp)) at = subKeyEst_ + kp;
+  }
+  at = sub_->snap(at);
+  *est = at;
+  return std::fabs(at - subRefEst_) < 0.5 ? SubKind::Still : SubKind::Moved;
+}
+
+void ScrollTracker::acceptFractional(double est) {
+  // The incoming frame's features become the reference's (placeFrame made
+  // the frame last_); the old reference is kept as the spare unless it is
+  // the keyframe.
+  if (subRef_ && subRef_ != subKey_) subSpare_ = subRef_;
+  subRef_ = std::exchange(subCur_, nullptr);
+  subRefEst_ = est;
+  subRefGen_ = lastGen_;
+  if (!subKey_ || std::fabs(est - subKeyEst_) > 0.5 * height_ || sub_->model() == subpixel::Model::Whole) {
+    if (subKey_ && subKey_ != subRef_) subSpare_ = subKey_;
+    subKey_ = subRef_;
+    subKeyEst_ = est;
+  }
+  sub_->learn(est);
 }
 
 TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, long long atMs) {
@@ -6066,6 +6195,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       observeOnce(cur, *prevSig(), lastPos_, lastPos_, nullptr, -1, !still || redrawn);
     if (still) {
       std::swap(last_, work_);
+      ++lastGen_;
       exclRef_ = excl_;
       prevIsLast_ = true;
       prevPos_ = lastPos_;
@@ -6115,6 +6245,70 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // Its changes are no playing video: only a verified look may mark them.
   bool still = stillFrame(cur, ref, lastPos_, &share, &redrawn);
   still = still || redrawn;
+  // At a fractional scale the sub-row matcher alone decides (#2708): the
+  // whole-row search below would place a look-alike row of a repeating page,
+  // or nothing, where the page moved by a fraction of a row.
+  if (sub_) {
+    double est = 0, residual = 0;
+    const SubKind kind = matchFractional(cur, hinted, &est, &residual);
+    if (kind == SubKind::Still) {
+      // Exactly where it was: the frame is the page's latest picture. Off by
+      // a fraction of a row, the reference stays, so the fraction is kept.
+      if (still && std::fabs(est - subRefEst_) < 0.1) return noMovement(true);
+      prevHasPos_ = false;
+      prevViewMoved_ = false;
+      forgetHints();
+      r.status = TrackStatus::NoMovement;
+      r.position = lastPos_;
+      r.confidence = share;
+      ++totals_.noMovement;
+      skipRun_ = 0;
+      settledAt_ = frameAt_;
+      r.state = state_ = TrackState::Following;
+      return r;
+    }
+    if (kind == SubKind::Unplaced) {
+      // The frame moved, by an offset that fits almost exactly but is not
+      // proved (a repeating page fits a period away too). It is skipped, not
+      // taken as standing still, however still it looks: told the page did
+      // not move, the session drops the hints of the step that moved it, the
+      // next frame is matched a step short, and on a repeating page a period
+      // back fits there. The image lost the rows in between, with no seam
+      // (#2708: repeat.html at 125%, 10 rows twice in ten runs).
+      prevHasPos_ = false;
+      prevViewMoved_ = false;
+      return skip(SkipReason::NoMatch);
+    }
+    if (kind == SubKind::Refused) {
+      // Something changed in place where most of the frame stood still.
+      if (!lostManual && (still || share >= opts_.stillFallback)) return noMovement(false);
+      prevHasPos_ = false;
+      prevViewMoved_ = false;
+      return skip(SkipReason::NoMatch);
+    }
+    const long long pos = std::llround(est);
+    const int d = int(pos - lastPos_);
+    r.confidence = std::clamp(1.0 - residual / 30.0, 0.0, 1.0);
+    r.recovered = skipRun_ > 0;
+    totals_.recovered += r.recovered;
+    const long long prevLastPos = lastPos_;
+    followPinned(cur, ref, d);
+    learn(cur, ref, d);
+    noteStatic(frame, d);
+    placeFrame(frame, cur, &ref, d, pos, r);
+    acceptFractional(est);
+    if (d != 0 && !viewMoved_) observeOnce(*last_, *work_, pos, prevLastPos, nullptr, -1, false);
+    if (!viewMoved_ && hasDyn_) snapshotDynamic(frame, pos, *last_, *work_, d);
+    prevIsLast_ = true;
+    prevPos_ = pos;
+    prevHasPos_ = true;
+    prevPlaceKnown_ = true;
+    prevViewMoved_ = viewMoved_;
+    skipRun_ = 0;
+    settledAt_ = frameAt_;
+    r.state = state_ = capped_ ? TrackState::Capped : TrackState::Following;
+    return r;
+  }
   // Still, unless the frame was not quite the same picture and a movement
   // explains it better: content that nearly repeats at the step's distance
   // (a pull request's table of near-equal rows, moved by two of them, 68
