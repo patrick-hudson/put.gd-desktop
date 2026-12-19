@@ -5,7 +5,6 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QJsonDocument>
-#include <QSaveFile>
 #include <QSocketNotifier>
 #include <QTimer>
 #include <csignal>
@@ -69,12 +68,25 @@ int main(int argc, char** argv) {
     if (mode.isEmpty() || statePath.isEmpty()) return 2;
     QJsonObject state{{"pid", QString::number(QCoreApplication::applicationPid())},
                       {"activated", false}, {"resultAck", false}, {"shutdown", false}};
+    // The test process reads this record from the same host, so a write and an
+    // atomic rename are enough. No fsync: QSaveFile::commit() syncs to disk, and
+    // on a busy CI disk that sync outlasted the parent's SIGTERM-to-SIGKILL second,
+    // so a cancel the fixture had already received was never recorded (#2765).
+    const auto pendingPath = statePath + ".pending";
     auto saveState = [&] {
-        QSaveFile file(statePath);
-        file.setDirectWriteFallback(false);
-        if (!file.open(QIODevice::WriteOnly) || !file.setPermissions(QFile::ReadOwner | QFile::WriteOwner)) return false;
         const auto bytes = QJsonDocument(state).toJson(QJsonDocument::Compact);
-        return file.write(bytes) == bytes.size() && file.commit();
+        const auto path = QFile::encodeName(pendingPath);
+        const int fd = ::open(path.constData(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+        if (fd < 0) return false;
+        qsizetype written = 0;
+        while (written < bytes.size()) {
+            const auto result = ::write(fd, bytes.constData() + written, size_t(bytes.size() - written));
+            if (result < 0 && errno == EINTR) continue;
+            if (result <= 0) break;
+            written += result;
+        }
+        return ::close(fd) == 0 && written == bytes.size() &&
+               ::rename(path.constData(), QFile::encodeName(statePath).constData()) == 0;
     };
     if (!saveState()) return 2;
     QJsonObject identity;
