@@ -516,7 +516,9 @@ QJsonObject ProtonProvider::call(const QString& method,const Destination& destin
  // status they report stays as it is.
  auto nested=result.value("error").toObject();
  const bool nestedAuth=nested.value("code")=="authentication_required";
- if((error.code=="authentication_required"||nestedAuth)&&defaultKeychainLocked()){
+ // A cancelled request returns as it is, without waiting on the keychain.
+ const bool wasCancelled=cancelled&&cancelled->load();
+ if((error.code=="authentication_required"||nestedAuth)&&!wasCancelled&&defaultKeychainLocked()){
   const Error locked{"keychain_unavailable",putgd::strings::storage::proton_provider::keychain_locked(),{{"locked",true}}};
   if(error.code=="authentication_required")error=locked;
   if(nestedAuth)result["error"]=locked.toJson();
