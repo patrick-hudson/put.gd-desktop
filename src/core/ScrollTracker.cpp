@@ -6019,6 +6019,18 @@ ScrollTracker::SubKind ScrollTracker::matchFractional(const Signature& cur, bool
       any = true;
       for (int y = 0; y < height_; ++y) subColMask_[size_t(y) * C + (c - cellLo_)] = 1;
     }
+    // Only a part of the frame: where the still columns hold most of what
+    // the frame shows, the page itself stood still and what moved is a box
+    // over it (an animation), which must not move the page.
+    if (any) {
+      const std::vector<uint8_t>& inf = subCur_->informative;
+      size_t shown = 0, held = 0;
+      for (size_t i = 0; i < inf.size() && i < subColMask_.size(); ++i) {
+        shown += inf[i] != 0;
+        held += inf[i] != 0 && subColMask_[i] != 0;
+      }
+      any = 2 * held < shown;
+    }
     if (any) {
       const subpixel::Mask cols{subColMask_.data(), subColMask_.data()};
       const subpixel::Match again = sub_->match(*subRef_, *subCur_, cols, hinted, hintKnown_ ? hintSum_ : 0);
