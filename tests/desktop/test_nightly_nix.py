@@ -41,7 +41,9 @@ class PublishedFlake(unittest.TestCase):
                 nightly_nix.published_path(TAG, time.monotonic())
             self.assertEqual(nightly_nix.published_path(TAG, time.monotonic()), (REF, STORE))
             self.assertIn(REF + '.outPath', evaluate.call_args.args[0])
-            self.assertEqual(fetch.call_args.args[0], nightly_nix.CACHE + '/' + 'a' * 32 + '.narinfo')
+            request = fetch.call_args.args[0]
+            self.assertEqual(request.full_url, nightly_nix.CACHE + '/' + 'a' * 32 + '.narinfo')
+            self.assertEqual(request.get_header('User-agent'), 'putgd-nightly-desktops/1.0')
 
     def test_cold_signed_substitution_only(self):
         signed = dict(narHash='sha256-example', signatures=['patrick-hudson.cachix.org-1:example'])

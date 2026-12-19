@@ -516,4 +516,4 @@ jobs:
           github.ref == 'refs/heads/nightly' && endsWith(needs.plan.outputs.tag, '-nightly')
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
-        run: '"$RUNNER_TEMP/cachix/bin/cachix" push patrick-hudson "$(realpath "$RUNNER_TEMP/putgd-nix")"'
+        run: '"$CACHIX_BIN" push patrick-hudson "$(realpath "$RUNNER_TEMP/putgd-nix")"'

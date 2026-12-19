@@ -48,6 +48,9 @@ class Workflows(unittest.TestCase):
                       job(workflow('ci.yml'), 'nix'))
 
     def test_nix_cache_writes_only_after_publication(self):
+        action = (ROOT / '.github/actions/nix-build/action.yml').read_text()
+        self.assertIn("--no-link --print-out-paths 'nixpkgs#cachix^bin'", action)
+        self.assertIn('echo "CACHIX_BIN=$client/bin/cachix" >> "$GITHUB_ENV"', action)
         self.assertNotIn('CACHIX_AUTH_TOKEN', workflow('ci.yml'))
         self.assertNotIn('nix', job(workflow('ci.yml'), 'ci').split('steps:', 1)[0])
         for name in ('nightly.yml', 'release.yml'):
@@ -57,6 +60,7 @@ class Workflows(unittest.TestCase):
             self.assertIn('secrets.CACHIX_AUTH_TOKEN', cache)
             self.assertLess(cache.index('uses: ./.github/actions/nix-build'), cache.index('secrets.CACHIX_AUTH_TOKEN'))
             push = cache.split('- name: Cache the published ', 1)[1]
+            self.assertIn('"$CACHIX_BIN" push patrick-hudson', push)
             self.assertIn("github.repository == 'patrick-hudson/put.gd-desktop'", push)
             if name == 'nightly.yml':
                 self.assertIn("needs.publish.result == 'success'", cache)
