@@ -904,6 +904,33 @@ up or down, and composes the page into a canvas the helper owns. In brief:
 - After skipped frames, without a hint, a pair match is rejected if the frame or its reference repeats itself about as well as the pair matches (`selfRepeat`, within `kRepeatMargin` of 0.05). If the image lookup cannot find the place either, the frame is skipped, the tracker is lost under the rule above and the bar asks to scroll back; repeated rows alone do not prove the place (#1556).
 - With no hint, no skipped frames in a row and a placed move before it, a pair match that turns back against that move by more than half the frame's height loses to another accepted match that goes on the way the page went. The other match must reach `recoverCells`, score no more than `recoverTie` below the turn back, move at least as many tiles, and share at least half the moving columns of whichever match has fewer. A turn back that passes the whole-overlap check (`wholeAgrees`) stays where it is, subject to the direction-change ambiguity check above ([#2699](https://github.com/patrick-hudson/put.gd-desktop/issues/2699)). For example, a person flicking back hard after a pause on a unique page is placed where the page went. On GitHub's pull request page with frames dropped, the turn back was a look-alike one table away, and taking it left every later frame a table short ([#1797](https://github.com/patrick-hudson/put.gd-desktop/issues/1797)).
 - Frames narrower or lower than 16 px (two cells, two block rows) are refused.
+- At a fractional desktop scale (125%, 150%, 175%), a page that scrolls by whole logical
+  pixels moves by a fraction of a screen row, and the whole-row search above finds either
+  nothing or a look-alike row of a repeating page
+  ([#2708](https://github.com/patrick-hudson/put.gd-desktop/issues/2708)). At a scale that
+  is not a whole number a sub-row matcher (`src/core/ScrollSubpixel.cpp`) places each frame instead. It
+  models the frame as a blend of two neighbouring rows of the last placed frame, screens the
+  offsets with one cross-correlation and fits the six best. It refuses a frame when:
+  - the best fit's residual is too high, or it rests on fewer than 16 rows;
+  - the fit is not exact and covers less than 45% of the frame's informative rows;
+  - after the longest run of disagreeing columns (a video, a panel) is set aside, more than
+    8% of the informative columns still disagree;
+  - at least 16 rows fit another offset, more than a row and a half from the best one,
+    that the best fit misses (a page scrolling under a playing animation);
+  - a rival offset more than a row and a half away fits about as well, and a vote on the
+    cells where the two differ doesn't settle it;
+  - a hint puts the frame further than the smallest overlap the matcher accepts;
+  - there is no hint and the two frames before it could not be placed.
+
+  The tracker skips a refused frame like any other, so a run of them ends in **Lost the page**.
+  A refused frame with any near-exact moving fit is skipped, never taken as no
+  movement, unless no movement explains it as well: taken as still, the session would drop
+  that step's hints and the next frame would land a period short on a repeating page. On a
+  repeating page held still, a whole period fits as well as no movement, so stillness comes
+  from a vote between the two on the cells where they differ, not from the best offset.
+  The matcher learns whether a page moves in whole rows, on the scale's lattice or freely,
+  and snaps to the lattice only when a fit already lies within 0.2 rows of it. At a whole-number
+  scale (100%, 200%) none of this runs.
 
 ## Drivers
 
@@ -1311,6 +1338,11 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
 - [#1547](https://github.com/patrick-hudson/put.gd-desktop/issues/1547): if even a single wheel notch moves by an exact period and no intermediate frame arrives, the pictures cannot distinguish that movement from rest.
 - [#1554](https://github.com/patrick-hudson/put.gd-desktop/issues/1554): on Hyprland a short mouse movement entirely inside a wheel opening can go unseen. The page receives motion there. A nudge within the four-pixel tolerance or a move between a position sample and the next automatic action can go undetected. Delayed input can also leave the pointer away from the intended click target.
 - [#1537](https://github.com/patrick-hudson/put.gd-desktop/issues/1537): a playing video can hold a capture you scroll yourself for minutes.
+- [#2708](https://github.com/patrick-hudson/put.gd-desktop/issues/2708): at a fractional desktop scale the sub-row matcher refuses what it can't prove, and that costs placed frames. Measured at 125% on Fedora 44 GNOME against nightly 82e31cd3d:
+  - Papers with its thumbnail panel open stops at the first screenful; nightly captured the PDF correctly. The still panel and the moving page fit two offsets, so the matcher refuses the frames.
+  - On repeat.html, 3 of 10 captures still had 1 or 2 wrong rows by OCR (nightly 6 of 10), 4 of 10 lost track (nightly 1), and finished captures took 82 to 102 s against 26 to 52 s. The matcher ranks offsets over whole rows, put.gd's still bar included, so on a long move the true offset can fall out of the six it fits.
+  - Scrolling the GTK 4 ruler yourself stops after about 20 rows, as on nightly: without a hint the matcher refuses after two frames it could not place.
+  - Pages with moving content in view lose track sooner: in the offline adversarial sweep without hints (videos, bands, a spinner) 602 runs stopped against nightly's 467, with no wrong frame against nightly's 1,479.
 
 - **A cookie banner at the bottom under a sticky header** leaves the tracker a narrow band to
   compare. On a news article in Chrome (Plasma 6.8.2) it skipped most frames, and the banner's
