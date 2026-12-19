@@ -473,7 +473,15 @@ turns the page now; `paused` is true when auto-scroll handed the wheel back by i
 `pointer_unavailable` (the desktop could not confirm the pointer position),
 `scrolled` (the user scrolled during auto-scroll), `lost` (it lost the page and could not find it again), `no_movement` (nothing scrolled under
 its wheel). After `pausedBy: lost`, `activity` is `lost` until the user scrolls back to where
-the image finds the page, then `paused`; `scroll.autoScroll {on: true}` then carries on. After the end the view also carries what the helper reported: `state: "done"`,
+the image finds the page, then `paused`; `scroll.autoScroll {on: true}` then carries on. At a
+fractional scale scrolling back can't find the page, and `lostForGood` says so.
+While capturing the view also carries two booleans. `autoScrollAvailable` is whether the bar's
+**Auto-scroll** can be selected: it is false while `activity` is `resuming`, while it is `lost`
+with auto-scroll off (at any scale), and from `scroll.stop` on (`state: "finishing"`), and true
+otherwise. `lostForGood` is true while `activity` is `lost`, auto-scroll is off and the capture
+runs at a fractional scale; the bar then says "Select Done to keep the image" instead of "Scroll
+back a little". A capture starts with `autoScrollAvailable: true` and `lostForGood: false`, and the
+finished view drops both. After the end the view also carries what the helper reported: `state: "done"`,
 `endReason`, `truncated`, `scrolledBy` (`user`, `putgd`, `both`, `none`), `framesPlaced`,
 `framesSkipped`, `endedLost`, `reachedEnd`, `foundAgain`, `height`, `bytes`, `stats {steps, pixelsPerNotch,
 lowConfidenceSteps, elapsedMs, frames, recovered, pinnedRegions, framesPerSecond, rowsAtDone}` (also flat;

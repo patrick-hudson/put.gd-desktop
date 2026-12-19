@@ -1203,12 +1203,21 @@ region** (which is Done during a capture) are the controls.
 | --- | --- | --- |
 | `waiting` | Scroll the page | The finish hint (below) |
 | `following` | Following | The finish hint (below) |
-| `lost` | Lost the page (Auto-scroll lost the page, after it gave up) | Scroll back a little |
+| `lost` | Lost the page (Auto-scroll lost the page, after it gave up) | Scroll back a little; Select Done to keep the image when the tracker cannot recover by hand (below) |
 | `scrollingToTop` | Scrolling to the top… | Move the mouse to pause |
 | `autoScrolling` | Auto-scrolling | Move the mouse to pause |
 | `paused` | Paused (mouse moved) / Paused (scrolled) / Found the page again / Nothing scrolled here / Can’t check the pointer | Scroll, or select Auto-scroll / Scroll the page yourself |
 | `resuming` | Auto-scroll in a moment… | Let go of the mouse |
 | `finishing` | Saving… | |
+
+At a fractional scale the tracker refuses unhinted frames after a skip run, so a page lost
+while the user scrolls stays lost (`ScrollTracker::recoversByHand()` is false). The session
+reports `lostForGood` (lost, auto-scroll off, no recovery by hand) and the bar swaps "Scroll
+back a little" for "Select Done to keep the image". **Auto-scroll** is disabled in
+`resuming`, `finishing`, `ready` and in `lost` with auto-scroll off, at any scale, because the
+session does not start auto-scroll while lost; its tooltip then says "Not available while the
+page is lost". `ScrollBar::autoScrollAvailable` decides it for the bar and for the
+`autoScrollAvailable` field of `scroll.inspect`. The bar keeps one size across all of these.
 
 The finish hint names the keys the bar knows about (`finishKey`, one per line). With none it
 says "Select Done to finish", with one key "Select Done, or press %1", with two "Select Done,
