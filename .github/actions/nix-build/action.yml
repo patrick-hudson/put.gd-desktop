@@ -1,6 +1,10 @@
 name: Build put.gd with Nix
 description: Build the Linux flake and run its installed-package checks
 inputs:
+  eval_only:
+    description: Evaluate the module assertions and package derivation without building
+    default: 'false'
+    required: false
   tag:
     description: Verify a published tag before preparing a cache upload
     default: ''
@@ -28,7 +32,12 @@ runs:
           jq -e '.prerelease == true' "$RUNNER_TEMP/identity.json"
         fi
     - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+    - name: Evaluate the NixOS modules and package
+      if: inputs.eval_only == 'true' && inputs.tag == ''
+      shell: bash
+      run: nix eval --raw --no-write-lock-file --no-accept-flake-config .#checks.x86_64-linux.putgd.drvPath
     - name: Check the NixOS modules and smoke-test the installed package
+      if: inputs.eval_only != 'true' || inputs.tag != ''
       shell: bash
       run: nix build -L --accept-flake-config --out-link "$RUNNER_TEMP/putgd-nix" .#checks.x86_64-linux.putgd
     - name: Prepare the cache client
