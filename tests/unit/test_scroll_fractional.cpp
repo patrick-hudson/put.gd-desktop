@@ -816,6 +816,44 @@ void testTornSliverUnderBar() {
   }
 }
 
+// A still frame on a page that repeats every 400 rows, with a small box that
+// changed (a tooltip, a hover mark) 400 rows down the frame. The true offset,
+// 0, and the period behind it both cover the box and miss there; the period
+// ahead (+400) overlaps only the rows above the box and fits exactly. The
+// rivals' misses lie in rows the period ahead never compares, so they prove
+// nothing against them: the frame is still, or refused; never placed 400 rows
+// on (#2708 review).
+void testStillBoxOffWrongPeriod() {
+  constexpr int H = 800, P = 400;
+  const Buf tile = noisePage(kPageW, P);
+  Buf page{kPageW, 4000, std::vector<uint8_t>(size_t(kPageW) * 4000 * 4)};
+  for (int y = 0; y < page.h; ++y)
+    std::memcpy(page.px.data() + size_t(y) * page.w * 4, tile.px.data() + size_t(y % P) * tile.w * 4, size_t(page.w) * 4);
+  for (int withBar : {0, 1})
+    for (int hinted : {0, 1}) {
+      MemoryCanvas canvas(page.w);
+      TrackerOptions o;
+      o.scale = 1.25;
+      ScrollTracker tracker(canvas, o);
+      if (withBar) tracker.setExcluded({300, 700, 480, 80});
+      Buf a = blendCrop(page, 1000, H);
+      if (withBar) barOver(a, 300, 700, 480, 80);
+      tracker.addFrame(a.view(), {}, 0);
+      Buf b = a;
+      for (int y = 400; y < 440; ++y)
+        for (int x = 100; x < 180; ++x) {
+          uint8_t* q = b.px.data() + (size_t(y) * b.w + x) * 4;
+          q[0] = 20; q[1] = 30; q[2] = 200;
+        }
+      TrackerHint hint;
+      if (hinted) hint = {true, 0, 4, 0, 0};
+      const TrackResult r = tracker.addFrame(b.view(), hint, 700);
+      const std::string name = std::string("125% 400-row period, still, box changed") + (withBar ? ", bar" : "") + (hinted ? ", hint 0" : "");
+      std::printf("%-48s %s %s %lld\n", name.c_str(), toString(r.status), toString(r.reason), r.position);
+      check(name + ": not placed on a period", r.status != TrackStatus::Placed || r.position == 0);
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -840,6 +878,7 @@ int main() {
   testOffLatticeKeepsEstimate();
   testFarMoveUnderBar();
   testTornSliverUnderBar();
+  testStillBoxOffWrongPeriod();
   if (g_fail) return 1;
   std::puts("PASS scroll_fractional_contract");
   return 0;

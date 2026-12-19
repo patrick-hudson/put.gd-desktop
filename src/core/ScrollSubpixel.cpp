@@ -331,8 +331,6 @@ Matcher::Fit Matcher::fit(const Features& A, const Features& B, const Mask& mask
   R.f = f;
   R.pos = s + f;
   R.rows = rows;
-  R.samples = n;
-  for (int k = int(kVoteGap / 2) + 1; k < kHistBins; ++k) R.misses += int(histCount_[size_t(k)]);
   R.rms = n ? std::sqrt(ss / n) / 4.0 : 0.0;
   return R;
 }
@@ -720,15 +718,6 @@ Match Matcher::match(const Features& A, const Features& B, const Mask& mask, boo
     double share = 0;
     vote(A, B, mask, best, r, &n, &share);
     if (n >= kVoteSamples && share >= kVoteShare) continue;
-    // Too few samples to vote on: the two place the frame so far apart that
-    // they share few rows, as a far period of a repeating page does. Each
-    // fit's own misses decide then: the rival is beaten when it misses at
-    // least kVoteSamples samples of its own overlap, at a rate the best's
-    // stays under by the vote's share (the trimmed residual leaves out what
-    // tells a repeating page's periods apart, its row labels).
-    if (n < kVoteSamples && r.misses >= kVoteSamples &&
-        kVoteShare * double(best.misses) * r.samples <= (1 - kVoteShare) * double(r.misses) * best.samples)
-      continue;
     M.rival = r.rms;
     return refuse("rival offset");
   }

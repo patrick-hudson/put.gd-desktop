@@ -120,9 +120,6 @@ class Matcher {
     int s = 0;
     double f = 0, pos = 0, rms = 0;
     int rows = 0;
-    // Informative samples compared, and those the fit misses by more than
-    // half the vote's gap (before the trim).
-    int samples = 0, misses = 0;
   };
   Fit fit(const Features& a, const Features& b, const Mask& mask, int s, bool whole, bool smooth) const;
   void vote(const Features& a, const Features& b, const Mask& mask, const Fit& best, const Fit& rival, int* n,
