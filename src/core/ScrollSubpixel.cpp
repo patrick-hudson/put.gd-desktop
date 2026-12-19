@@ -405,23 +405,27 @@ Match Matcher::match(const Features& A, const Features& B, const Mask& mask, boo
   // A refused frame with a movement that fits almost exactly moved, unless
   // standing still explains it as well: on a repeating page held still a
   // period fits as exactly as no movement, and only the samples where the two
-  // differ (a row's number) tell them apart. The movement is the best fit, or
-  // when the best is no movement (a period ties with it), the best fit that
-  // moves.
+  // differ (a row's number) tell them apart. Every near-exact moving fit is
+  // tried: a wrong period can rank ahead of the true one, and neither it nor
+  // standing still explains the row numbers.
   const auto refuse = [&](const char* why) {
     M.reason = why;
-    const Fit* moved = nullptr;
-    for (const Fit& f : fits)
-      if (std::fabs(f.pos) >= 0.5) {
-        moved = &f;
-        break;
+    Fit still;
+    bool tried = false;
+    for (const Fit& f : fits) {
+      if (f.rms > kSliverExactRms) break;
+      if (std::fabs(f.pos) < 0.5) continue;
+      if (!tried) {
+        still = fit(A, B, mask, 0, true, false);
+        tried = true;
       }
-    if (moved && moved->rms <= kSliverExactRms && (moved == &best || std::fabs(best.pos) < 0.5)) {
-      const Fit still = fit(A, B, mask, 0, true, false);
       int n = 0;
       double share = 0;
-      if (still.ok) vote(A, B, mask, *moved, still, &n, &share);
-      M.movedUnproved = !still.ok || (n >= kVoteSamples && share >= kVoteShare);
+      if (still.ok) vote(A, B, mask, f, still, &n, &share);
+      if (!still.ok || (n >= kVoteSamples && share >= kVoteShare)) {
+        M.movedUnproved = true;
+        break;
+      }
     }
     return M;
   };
