@@ -986,8 +986,9 @@ python3 tools/lab/desktop_lock.py guard aurora-amd [--session ID]
   doesn't.
 - Today, two scheduled jobs hold a lease in code even though they aren't timing runs:
   the [weekly stress lane](#weekly-stress-lane-on-k72) on k72, and the nightly
-  archive's controller work on d69 (`nightly_raw.py`, every action including `plan`;
-  see [evidence retention](../testing/evidence-retention.md)). That is current
+  archive's controller work on d69 (`nightly_archive.py` for every action except
+  `plan`, and `nightly_raw.py` for every action including `plan`; see
+  [evidence retention](../testing/evidence-retention.md)). That is current
   behaviour, not a sanctioned use, and a code change is removing it. The d69
   controller holds d69's lease for the whole run and doesn't run `guard`. The lane's
   script holds k72's lease for its whole run. When the host is idle, it acquires the lease
@@ -1023,9 +1024,13 @@ python3 tools/lab/desktop_lock.py guard aurora-amd [--session ID]
      `ps -eo pid,ni,pcpu,etime,args --sort=-pcpu | head -15` for compilers, build
      tools, test runners and other put.gd processes. Keep the recorded load with your
      results.
-  3. While heavy work is running, heartbeat every 3 to 4 minutes and check again.
-     Start timing only once it has finished; if it belongs to another session, ask
-     them to stop it, and never kill it yourself.
+  3. If the heavy work is about to finish, wait briefly. Heartbeat every 3 to 4
+     minutes, `extend` before the lease's 30 minutes run out (a heartbeat doesn't move
+     the expiry), and check again before you start. If it will run long, or belongs
+     to another session, `release` the lease (`desktop_lock.py release HOST
+     --resource quiet --session ID`), tell that session, do other work and retry
+     later. Never wait on a peer while holding the lease, and never kill another
+     session's job.
   4. Run the timing with `desktop_lock.py run HOST --resource quiet --minutes 10
      --owner NAME --session ID --purpose TEXT --release -- CMD`. `run` confirms that
      your session already holds the lease, renews it while CMD runs and releases it
