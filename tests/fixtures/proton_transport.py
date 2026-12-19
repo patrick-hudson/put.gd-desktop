@@ -16,6 +16,11 @@ if case == 'timeout':
     time.sleep(3)
 elif case == 'malformed':
     print('malformed', flush=True)
+elif case == 'nested-auth':
+    # checkName, stat, reconcile and share report a failure inside an ok reply.
+    print(json.dumps({'ok': True, 'result': {'status': 'inconclusive', 'error': {
+        'code': 'authentication_required', 'message': 'Synthetic account is disconnected.', 'details': {}}}}),
+        flush=True)
 else:
     print(json.dumps({'ok': False, 'error': {'code': 'authentication_required',
         'message': 'Synthetic account is disconnected.', 'details': {}}}), flush=True)
