@@ -105,6 +105,7 @@ struct SessionProgress {
     int steps = 0;             // wheel steps auto-scroll sent
     double pixelsPerNotch = 0;
     bool picture = false;      // the image has a frame: Done keeps something
+    bool lostForGood = false;  // lost, and scrolling back by hand cannot find the page (fractional scale, #2708)
     unsigned serial = 0;       // the last auto-scroll request the session has acted on
 };
 

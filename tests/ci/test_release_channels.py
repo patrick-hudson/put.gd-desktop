@@ -25,9 +25,9 @@ def job(text, name):
 
 
 class Workflows(unittest.TestCase):
-    def test_exactly_six_workflows_and_no_tag_or_cross_workflow_triggers(self):
+    def test_exactly_seven_workflows_and_no_tag_or_cross_workflow_triggers(self):
         self.assertEqual(sorted(path.name for path in WORKFLOWS.glob('*.yml')),
-                         ['ci-images.yml', 'ci.yml', 'nightly.yml', 'package.yml', 'release.yml', 'renovate.yml'])
+                         ['ci-images.yml', 'ci.yml', 'nightly.yml', 'nix.yml', 'package.yml', 'release.yml', 'renovate.yml'])
         for path in WORKFLOWS.glob('*.yml'):
             text = path.read_text()
             with self.subTest(workflow=path.name):
@@ -35,6 +35,17 @@ class Workflows(unittest.TestCase):
                 # Workflows never start each other; the only dispatch goes to the site repository.
                 self.assertNotIn('/dispatches', text.replace('repos/patrick-hudson/put.gd-site/dispatches', ''))
                 self.assertNotIn('gh workflow run', text)
+
+    def test_push_nix_build_is_independent_of_nightly_reuse(self):
+        push = workflow('nix.yml')
+        self.assertIn('push:\n    branches: [nightly]', push)
+        self.assertIn('uses: ./.github/actions/nix-build', push)
+        self.assertNotIn('eval_only', push)
+        self.assertNotIn('secrets.', push)
+        for name in ('ci.yml', 'nightly.yml'):
+            self.assertNotIn('workflows/nix.yml', workflow(name))
+        self.assertIn("github.base_ref == 'nightly' && needs.changes.outputs.nix_eval_only == 'true'",
+                      job(workflow('ci.yml'), 'nix'))
 
     def test_nix_cache_writes_only_after_publication(self):
         self.assertNotIn('CACHIX_AUTH_TOKEN', workflow('ci.yml'))
@@ -159,6 +170,9 @@ class Workflows(unittest.TestCase):
         self.assertIn('needs: arch', install)
         self.assertIn('name: release-native-archlinux', install)
         self.assertIn('bash tools/releases/smoke-arch.sh', install)
+        sources = job(packages, 'appimage-sources').split('steps:', 1)[0]
+        self.assertIn("if: github.event_name != 'pull_request' || github.base_ref != 'nightly' || "
+                      "!inputs.defer_sources || inputs.release_tag != '' || inputs.planned_nightly\n", sources)
         collect = job(packages, 'collect')
         self.assertIn("if: inputs.release_tag != ''", collect)
         self.assertIn('needs: [native, arch, arch-install, appimage, appimage-sources, sbom]', collect)

@@ -50,9 +50,11 @@ jobs:
       actions: read
     outputs:
       build: ${{ steps.select.outputs.build }}
+      nix_eval_only: ${{ steps.select.outputs.nix_eval_only }}
       packages: ${{ steps.select.outputs.packages }}
       sanitizers: ${{ steps.select.outputs.sanitizers }}
       pipewire: ${{ steps.select.outputs.pipewire }}
+      defer_sources: ${{ steps.select.outputs.defer_sources }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -413,6 +415,7 @@ jobs:
     with:
       release_tag: ${{ inputs.release_tag || '' }}
       images: ${{ needs.images.outputs.images }}
+      defer_sources: ${{ needs.changes.outputs.defer_sources == 'true' }}
       # Nightly pushes build under the nightly name, so the nightly cut can publish
       # these packages instead of rebuilding the same commit (nightly.yml).
       planned_nightly: ${{ !inputs.release_tag && ((github.event_name == 'push' && github.ref == 'refs/heads/nightly') || (github.event_name == 'workflow_dispatch' && inputs.planned_nightly == true)) }}
@@ -520,3 +523,5 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/nix-build
+        with:
+          eval_only: ${{ github.base_ref == 'nightly' && needs.changes.outputs.nix_eval_only == 'true' }}

@@ -55,6 +55,17 @@ class Selection(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertSelects([path], True, True)
 
+    def test_only_ordinary_source_and_tests_can_defer_nix_build(self):
+        ordinary = ['src/core/Settings.cpp', 'src/ui/Ui.h', 'src/strings/en/app.toml',
+                    'tests/gui/test_history_view.cpp', 'cmake/TestsScroll.cmake', 'docs/release/ci.md']
+        self.assertTrue(changes.nix_eval_only(ordinary))
+        self.assertFalse(changes.nix_eval_only(None))
+        for path in ('flake.nix', 'flake.lock', 'packaging/nix/package.nix', 'tools/lab/nixos66/target/appimage.nix',
+                     'src/filemanager/plugin.cpp', 'cmake/Recording.cmake', 'tools/proton/runtime-lock.json',
+                     'tools/verify_dependencies.py', '.github/actions/nix-build/action.yml', 'unknown/input'):
+            with self.subTest(path=path):
+                self.assertFalse(changes.nix_eval_only(ordinary + [path]))
+
     def test_core_app_and_their_tests_select_the_sanitizer_job(self):
         for path in ('src/core/Settings.cpp', 'src/app/OperationService.cpp', 'src/ipc/UiControl.cpp', 'tests/unit/test_settings.cpp',
                      'tests/integration/test_storage_locations.cpp', 'tests/fixtures/U2Fixtures.h', 'tests/fuzz/corpus/s3wire/upload',
@@ -98,6 +109,30 @@ class Selection(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertFalse(changes.select([path])['pipewire'])
 
+    def test_nightly_pr_exempts_only_the_stress_driver_and_scroll_test_definition(self):
+        stress = 'tools/ci/stress_weekly.py'
+        scroll = 'cmake/TestsScroll.cmake'
+        jobs = ('build', 'packages', 'sanitizers', 'pipewire')
+        def selected(paths, nightly=True):
+            result = changes.select_pr(paths, 'nightly' if nightly else 'main')
+            return {job for job in jobs if result[job]}
+        self.assertEqual(selected([stress]), set())
+        self.assertEqual(selected([stress, scroll]), {'build', 'sanitizers'})
+        self.assertEqual(selected([scroll, 'src/record/ScrollCapture.cpp']), {'build', 'sanitizers', 'pipewire'})
+        for path in (stress, scroll):
+            self.assertEqual(selected([path], False), set(jobs))
+            self.assertEqual(selected([path, 'cmake/Recording.cmake']), set(jobs))
+
+    def test_defer_only_known_source_neutral_package_prs(self):
+        paths = ['cmake/Recording.cmake', 'src/record/ScrollCapture.cpp', 'tests/unit/test_scroll_tracker.cpp']
+        self.assertTrue(changes.select_pr(paths, 'nightly')['defer_sources'])
+        self.assertFalse(changes.select_pr(paths, 'main').get('defer_sources'))
+        for path in ('packaging/appimage/media.json', 'tools/releases/provision-ort.py', 'tools/ci/images/profiles.json',
+                     'cmake/dependency-lock.json', 'tools/proton/runtime-lock.json', '.github/workflows/package.yml',
+                     'docs/release/build.md', 'cmake/Unknown.cmake', 'new/path'):
+            with self.subTest(path=path):
+                self.assertFalse(changes.select_pr(paths + [path], 'nightly')['defer_sources'])
+
     def test_mixed_change_takes_the_union(self):
         self.assertSelects(['docs/ci.md', 'src/main.cpp'], True, False)
         self.assertSelects(['docs/ci.md', 'packaging/appimage/AppRun'], True, True)
@@ -107,6 +142,7 @@ class Selection(unittest.TestCase):
 class FullAndSanitizerSelection(unittest.TestCase):
     def test_unknown_base_keeps_full_selection(self):
         result = changes.select(None)
+        self.assertEqual(changes.select_pr(None, 'nightly'), result)
         self.assertIsNone(result['paths'])
         for group in ('build', 'packages', 'sanitizers', 'pipewire'):
             self.assertTrue(result[group], group)
