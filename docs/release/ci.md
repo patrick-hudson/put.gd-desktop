@@ -856,13 +856,15 @@ up. Each run does this:
    holding it would make other sessions' lab helpers on k72 refuse. Every
    build and test step runs under `nice -n 10 ionice -c 3`, with at most 4
    jobs. The busy loops run at nice 19 with idle I/O (`--hog-nice 19`), so
-   another session's build on k72 wins the CPU over them. After the
+   another session's build on k72 wins the CPU over them. It checks the
+   desktop lock and the quiet lease again after the hour of waiting. After the
    build, before the tests start, it checks the desktop lock, the quiet lease,
-   the other suites and the load again.
+   the other suites and the load again, and the locks once more after that
+   wait.
 2. **It fetches `origin/nightly`** into its own tree, `~/work/put.gd-stress`,
    with `build/sdk` and `build/dependencies` linked to `~/work/put.gd/build/`.
-   It configures with `-DPUTGD_TEST_TIMEOUT_SCALE=3` and builds with `-j3`. It removes the previous `build/dev` first only when the
-   disk lacks the reserve from [lab-storage.md](../lab/lab-storage.md): 10 GiB plus
+   It configures with `-DPUTGD_TEST_TIMEOUT_SCALE=3` and builds with `-j3`.
+   It removes the previous `build/dev` first only when the disk lacks the reserve from [lab-storage.md](../lab/lab-storage.md): 10 GiB plus
    the build.
 3. **It runs the tests:** `stress_suite.py --iterations 10 --hogs 4
    --hog-nice 19 --time-scale 3 -- --preset dev -L integration --parallel 4

@@ -1481,13 +1481,14 @@ lab desktop needs the same treatment.
   it. From 03:00 on Sundays it takes about 20 minutes after an incremental
   build, and more after a fresh clone (the first full build took 10 minutes).
   Don't start another full suite on k72 then.
-- The lane takes no quiet lease. It runs at `nice -n 10` with idle I/O, the build
-  at `-j3` and `ctest --parallel 4`, plus the stress suite's 4 busy loops at nice 19. Before you
-  time anything on k72 on a Sunday morning, check for it as above and pick another
-  host while it runs.
+- The lane takes no quiet lease. It runs at `nice -n 10` with idle I/O, the
+  build at `-j3` and `ctest --parallel 4`, plus the stress suite's 4 busy loops
+  at nice 19. Before you time anything on k72 on a Sunday morning, check for it
+  as above and pick another host while it runs.
 - To keep the run away from a timing run, hold the k72 quiet lease
   (`--resource quiet`) while the timing runs. A lane that finds it held, before
-  the build or before the stress suite, skips that week. A desktop lock whose
+  or after either of its waits for an idle host, skips that week. A timing run
+  that starts while the lane builds or tests runs beside it. A desktop lock whose
   purpose says quiet, A/V or performance work also makes it skip.
 - `stress_weekly.py --dry-run` runs the checks and prints the plan without
   fetching, building or writing anything.

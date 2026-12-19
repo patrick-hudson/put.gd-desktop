@@ -222,8 +222,8 @@ controller. Run `systemctl --user daemon-reload`, then
 Inspect `journalctl --user -u putgd-nightly-archive.service` for holds and
 failures. The service holds the controller's `controller.lock`, so it refuses
 concurrent controller work. It runs at `Nice=19` with idle I/O and takes no
-quiet lease, which is for timing runs only. A missed run waits for the next scheduled window. Disable the archive
-timer alone to pause future expiry.
+quiet lease, which is for timing runs only. A missed run waits for the next
+scheduled window. Disable the archive timer alone to pause future expiry.
 
 ### Recover an indexed transfer (#2613)
 
@@ -238,8 +238,7 @@ and package bytes, fills missing package paths exclusively and verifies the
 original transfer digest where indexed. Then use the original recovery
 directory's `./restore check RUN` and `./restore restore RUN` under
 `nice -n 19 ionice -c 3`, without a quiet lease, for the original metadata as
-well as bytes. Alternatively
-**restore-transfer** hydrates the packages and writes the exact tar bytes
+well as bytes. Alternatively **restore-transfer** hydrates the packages and writes the exact tar bytes
 exclusively in one operation. Recovery stages a full package set before
 installing missing files. Allow space for that set, the missing files and,
 when requested, the tar itself. A plan marked `partial` needs a restore retry.
