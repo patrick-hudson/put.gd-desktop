@@ -89,6 +89,24 @@ def _sanitized(path):
     return path.startswith(SANITIZER_PREFIXES) and not (path.startswith('tests/') and path.endswith('.py'))
 
 
+def nix_eval_only(paths):
+    """Only known ordinary source and test edits can defer compilation to push CI."""
+    if not paths:
+        return False
+    for path in paths:
+        # The flake sets BUILD_TESTING=OFF and only smoke-tests the installed package.
+        if path == 'cmake/TestsScroll.cmake':
+            continue
+        if _packaging(path):
+            return False
+        if _documentation(path) or _contract_only(path) or path.startswith('tests/'):
+            continue
+        if path.startswith('src/') and path.endswith(('.cpp', '.h', '.hpp', '.toml')):
+            continue
+        return False
+    return True
+
+
 def select(paths):
     # Full runs (or callers without a known diff base) retain complete coverage.
     if paths is None:
@@ -153,6 +171,8 @@ def main():
             stream.write(f"packages={str(result['packages']).lower()}\n")
             stream.write(f"sanitizers={str(result['sanitizers']).lower()}\n")
             stream.write(f"pipewire={str(result['pipewire']).lower()}\n")
+            if args.event == 'pull_request':
+                stream.write(f"nix_eval_only={str(nix_eval_only(result['paths'])).lower()}\n")
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as stream:
             stream.write('| Job group | Selected |\n| --- | --- |\n| contracts | yes |\n')

@@ -50,6 +50,7 @@ jobs:
       actions: read
     outputs:
       build: ${{ steps.select.outputs.build }}
+      nix_eval_only: ${{ steps.select.outputs.nix_eval_only }}
       packages: ${{ steps.select.outputs.packages }}
       sanitizers: ${{ steps.select.outputs.sanitizers }}
       pipewire: ${{ steps.select.outputs.pipewire }}
@@ -522,3 +523,5 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/nix-build
+        with:
+          eval_only: ${{ github.base_ref == 'nightly' && needs.changes.outputs.nix_eval_only == 'true' }}

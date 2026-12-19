@@ -55,6 +55,17 @@ class Selection(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertSelects([path], True, True)
 
+    def test_only_ordinary_source_and_tests_can_defer_nix_build(self):
+        ordinary = ['src/core/Settings.cpp', 'src/ui/Ui.h', 'src/strings/en/app.toml',
+                    'tests/gui/test_history_view.cpp', 'cmake/TestsScroll.cmake', 'docs/release/ci.md']
+        self.assertTrue(changes.nix_eval_only(ordinary))
+        self.assertFalse(changes.nix_eval_only(None))
+        for path in ('flake.nix', 'flake.lock', 'packaging/nix/package.nix', 'tools/lab/nixos66/target/appimage.nix',
+                     'src/filemanager/plugin.cpp', 'cmake/Recording.cmake', 'tools/proton/runtime-lock.json',
+                     'tools/verify_dependencies.py', '.github/actions/nix-build/action.yml', 'unknown/input'):
+            with self.subTest(path=path):
+                self.assertFalse(changes.nix_eval_only(ordinary + [path]))
+
     def test_core_app_and_their_tests_select_the_sanitizer_job(self):
         for path in ('src/core/Settings.cpp', 'src/app/OperationService.cpp', 'src/ipc/UiControl.cpp', 'tests/unit/test_settings.cpp',
                      'tests/integration/test_storage_locations.cpp', 'tests/fixtures/U2Fixtures.h', 'tests/fuzz/corpus/s3wire/upload',
