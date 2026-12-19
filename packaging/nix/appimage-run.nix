@@ -6,7 +6,7 @@ let
   quiet = pkgs.runCommand "putgd-appimage-exec" { } ''
     mkdir -p "$out/bin"
     substitute ${tools.appimage-exec}/bin/appimage-exec.sh "$out/bin/appimage-exec.sh" \
-      --replace-fail $'\n  apprun\n' $'\n  if [ "''${1-}" = --cli ]; then apprun >&2; else apprun; fi\n'
+      --replace-fail $'\n  apprun\n' $'\n  case "''${1-}" in --cli|--version|--version-json) apprun >&2 ;; *) apprun ;; esac\n'
     chmod +x "$out/bin/appimage-exec.sh"
   '';
 in {
