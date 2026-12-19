@@ -17,19 +17,18 @@ We tested both on NixOS 26.11 with Hyprland and Plasma 6 on Wayland.
 ### Nix profile
 
 Enable flakes in your NixOS configuration. To download signed builds from
-Cachix instead of compiling put.gd and the AWS SDK, include the two cache
-settings below. The flake suggests the same cache and key in `nixConfig`.
-On a multi-user system, set them in the system configuration so the Nix
-daemon trusts the cache. Merge these options into your existing module
-and rebuild with `sudo nixos-rebuild switch`.
+the public `putgd` cache on Cachix, add the URL and key below. On a
+multi-user system, set both in the system configuration so the Nix daemon
+trusts the cache. Merge these options into your existing module and rebuild
+with `sudo nixos-rebuild switch`.
 
 ```nix
 {
   nix.settings = {
     experimental-features = [ "nix-command" "flakes" ];
-    extra-substituters = [ "https://patrick-hudson.cachix.org" ];
+    extra-substituters = [ "https://putgd.cachix.org" ];
     extra-trusted-public-keys = [
-      "patrick-hudson.cachix.org-1:sYwpWtPkGVY3vJcsb3dX4DceqZpOHaLHhATrfcZAASE="
+      "putgd.cachix.org-1:+oejJEmBvrMmbYFKuDmumlKjeWm3P3+AWiiFTr7Y0oI="
     ];
   };
 }

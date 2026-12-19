@@ -693,10 +693,13 @@ base digest and removes the overlay. Weekly Nix garbage collection can then
 reclaim unreferenced images.
 
 Before taking the desktop lock for the flake, the worker waits up to 30 minutes
-within its deadline for the exact output path on Cachix. The guest starts
-without put.gd and disables local and remote builds. Check `package.json` for
-the output path, matching NAR hash, cache signature and source commit. A
-missing cache entry stops the row with a reason. Do not compile a fallback.
+within its deadline for the exact output path on `https://putgd.cachix.org`.
+The guest trusts the [public key](../user/user-guide.md#nix-profile) in
+the image configuration and ignores cache settings from the tested tag.
+It starts without put.gd and disables local and remote builds. Check
+`package.json` for the output path, matching NAR hash, a signature from
+`putgd.cachix.org-1` and the source commit.
+A missing cache entry stops the row with a reason. Do not compile a fallback.
 
 Both rows use the local Proton session under the [Proton lock](#proton-sessions-on-the-builders).
 They omit Live S3, R2 and Imgur. Check the first scheduled run's receipts
