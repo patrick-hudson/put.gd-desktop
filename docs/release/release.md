@@ -71,7 +71,7 @@ against `SOURCES.json`. See [the Nix derivations](../../packaging/nix/).
 After publication, the nightly and stable workflows check out the release
 tag and verify the release, channel and commit. They compare the local
 output path with the path Nix evaluates for the public tag before pushing
-to [Cachix](https://patrick-hudson.cachix.org). Only the publishing jobs
+to the public [putgd cache](https://putgd.cachix.org). Only the publishing jobs
 in this repository use the cache write token. Pull requests and forks
 cannot publish. A user can build from source on a cache miss. The
 [NixOS nightly check](../lab/remote-builders.md#nixos-nightly-rows)
