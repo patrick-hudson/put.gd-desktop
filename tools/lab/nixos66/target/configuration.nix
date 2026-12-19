@@ -2,7 +2,7 @@
 # hardware-configuration.nix and boot.nix, written by the installer.
 { pkgs, lib, ... }:
 {
-  imports = [ ./autostart.nix ];
+  imports = [ ./autostart.nix ./appimage.nix ];
   programs.putgd.hyprlandAutostart.enable = true;
   environment.etc."putgd/version-count-off".text = "";
   networking.hostName = "nixos66";
@@ -66,6 +66,9 @@
 
   # Run prebuilt binaries (AppImages, CI tools) that expect an FHS loader.
   programs.nix-ld.enable = true;
+  programs.nix-ld.libraries = [ pkgs.glib pkgs.libsecret pkgs.kdePackages.qtkeychain pkgs.qt6.qtbase ];
+  services.gnome.gnome-keyring.enable = true;
+  environment.variables.GI_TYPELIB_PATH = "${lib.getLib pkgs.glib}/lib/girepository-1.0";
 
   # Desktops: Hyprland is the default session, Plasma 6 is the second one.
   services.displayManager.sddm = { enable = true; wayland.enable = true; };
@@ -86,7 +89,7 @@
   '';
 
   environment.systemPackages = with pkgs; [
-    git vim curl wget rsync jq file tmux htop btop fastfetch (python3.withPackages (p: [ p.pillow ])) socat
+    git vim curl wget rsync jq file tmux htop btop fastfetch (python3.withPackages (p: [ p.pillow p.pygobject3 ])) socat
     pciutils usbutils lsof psmisc efibootmgr
     # Hyprland session basics; wayvnc serves the desktop to the wall.
     kitty wofi waybar mako swaybg pavucontrol grim slurp wl-clipboard wayvnc hyprpolkitagent

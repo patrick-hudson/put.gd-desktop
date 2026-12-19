@@ -1,6 +1,6 @@
-{ lib, stdenv, source, sdk, cmake, ninja, pkg-config, python3, wayland-scanner
+{ lib, stdenv, source, sdk, proton, cmake, ninja, pkg-config, python3, wayland-scanner
 , qt6, kdePackages, openssl, curl, zlib, libxcb, libxcursor, xcbutilkeysyms
-, wayland, wayland-protocols, libxkbcommon, glib, tesseract, zxing-cpp
+, wayland, wayland-protocols, libxkbcommon, glib, libsecret, tesseract, zxing-cpp
 , gst_all_1, pipewire, ffmpeg-full, onnxruntime, protobuf, abseil-cpp, symlinkJoin, systemd
 }:
 
@@ -39,6 +39,8 @@ stdenv.mkDerivation {
   configurePhase = ''
     runHook preConfigure
     python3 tools/verify_dependencies.py --vendored-only
+    mkdir -p build/dependencies
+    ln -s ${proton} build/dependencies/proton-runtime
     cmake --preset release -DBUILD_TESTING=OFF -DPUTGD_SPLIT_DEBUG=OFF \
       -DCMAKE_INSTALL_PREFIX="$out/libexec/putgd" -DCMAKE_INSTALL_LIBDIR=lib \
       -DPUTGD_PACKAGE_TARGET=nix -DPUTGD_UPDATE_CHECK=OFF \
@@ -46,6 +48,8 @@ stdenv.mkDerivation {
       -DAWSSDK_CORE_HEADER_FILE=${sdk}/include/aws/core/Aws.h -DAWSSDK_INSTALL_INCLUDEDIR=include \
       -DPUTGD_AWS_SOURCE_DIR=${sdk.src} -DPUTGD_AWS_RUNTIME_DIR=${sdk}/lib \
       -DPUTGD_OCR_RUNTIME_LIBDIRS=${lib.makeLibraryPath [ protobuf abseil-cpp ]} \
+      -DPUTGD_BUNDLE_PROTON=ON -DPUTGD_PROTON_LOADER=${stdenv.cc.bintools.dynamicLinker} \
+      -DPUTGD_PROTON_LIBRARY_PATH=${lib.makeLibraryPath [ glib libsecret ]} \
       -DPUTGD_OCR=ON -DPUTGD_RECORDING=ON \
       -DPUTGD_GSTREAMER_PLUGIN_PATH=${lib.makeSearchPath "lib/gstreamer-1.0" gstPlugins}
     runHook postConfigure
@@ -79,7 +83,7 @@ stdenv.mkDerivation {
   doInstallCheck = true;
   installCheckPhase = ''
     runHook preInstallCheck
-    python3 packaging/nix/smoke.py "$out"
+    python3 packaging/nix/smoke.py "$out" ${stdenv.cc.bintools.dynamicLinker}
     runHook postInstallCheck
   '';
 

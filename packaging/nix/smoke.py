@@ -1,4 +1,5 @@
 """Exercise the installed closure in the build sandbox, without a display."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -7,7 +8,7 @@ import sys
 import tempfile
 
 
-def smoke(out):
+def smoke(out, loader):
     prefix = out / "libexec/putgd"
     manifest = json.loads((out / "share/putgd/build-info.json").read_text())
     if manifest["gitCommit"]:
@@ -24,6 +25,15 @@ def smoke(out):
             assert f"Exec={program}" in entry.splitlines()
             with program.open("rb") as binary:
                 assert binary.read(4) == b"\x7fELF"
+    # Bun's executable includes the bundled program. Changing its interpreter
+    # would invalidate the source catalog and the resident's runtime check.
+    proton = prefix / "libexec/putgd/proton"
+    binary = proton / "putgd-proton-runtime"
+    catalog = json.loads((prefix / "share/doc/putgd/proton/SOURCES.json").read_text())
+    with binary.open("rb") as stream:
+        assert hashlib.file_digest(stream, "sha256").hexdigest() == catalog["helperSha256"]
+    runtime = json.loads(subprocess.check_output([loader, binary, "--version"]))
+    assert runtime["runtime"] == "putgd-proton-runtime"
     media = json.loads(subprocess.check_output([prefix / "bin/putgd-record", "--capabilities"]))
     for plugin in ("identity", "pipewiresrc", "pulsesrc", "appsrc", "videoconvert", "x264enc"):
         assert media["gstreamer"]["elements"].get(plugin), plugin
@@ -38,4 +48,4 @@ if __name__ == "__main__":
         socket = (Path(home) / "putgd/session.sock").resolve()
         if len(bytes(socket)) > 107:
             raise SystemExit(f"Socket path too long: {socket}")
-        smoke(Path(sys.argv[1]).resolve())
+        smoke(Path(sys.argv[1]).resolve(), sys.argv[2])

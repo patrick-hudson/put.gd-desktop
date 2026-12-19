@@ -11,7 +11,7 @@ let
       ./target/vms/desktops/hyprland.nix
       { networking.hostName = "nixos-hyprland"; }
       ./target/autostart.nix
-      ../../../packaging/nix/appimage.nix
+      ./target/appimage.nix
       ({ pkgs, lib, ... }:
         let
           # The moving recording fixture uses GTK's video sink and timeoverlay.
@@ -23,7 +23,7 @@ let
             (lib.getLib gstreamer) gst-plugins-base
             (gst-plugins-good.override { gtkSupport = true; })
           ];
-          typelibs = gst ++ (with pkgs; [
+          typelibs = gst ++ map lib.getLib (with pkgs; [
             gtk3 glib pango gdk-pixbuf harfbuzz at-spi2-core cairo gobject-introspection
           ]);
           probes = pkgs.runCommand "lab-python" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
@@ -51,6 +51,7 @@ let
           };
           environment.etc."putgd/version-count-off".text = "";
           programs.putgd.hyprlandAutostart.enable = true;
+          programs.nix-ld.libraries = with pkgs; [ glib libsecret kdePackages.qtkeychain qt6.qtbase ];
           services.gnome.gnome-keyring.enable = true;
           programs.dconf.enable = true;
           environment.systemPackages = with pkgs; [

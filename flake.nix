@@ -12,13 +12,14 @@
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
       sdk = pkgs.callPackage ./packaging/nix/sdk.nix { };
+      proton = pkgs.callPackage ./packaging/nix/proton.nix { };
       putgd = pkgs.callPackage ./packaging/nix/package.nix {
-        inherit sdk;
+        inherit sdk proton;
         source = self;
       };
     in {
       nixosModules = {
-        appimage = ./packaging/nix/appimage.nix;
+        appimage = ./tools/lab/nixos66/target/appimage.nix;
         appimage-run = ./packaging/nix/appimage-run.nix;
         hyprland-autostart = ./tools/lab/nixos66/target/autostart.nix;
       };
@@ -26,6 +27,7 @@
         inherit putgd;
         default = putgd;
         aws-sdk = sdk;
+        proton-runtime = proton;
       };
       checks.${system}.putgd = putgd;
     };

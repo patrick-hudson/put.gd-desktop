@@ -8,7 +8,7 @@ let
   variant = machine.extendModules {
     modules = [
       ({ lib, ... }: {
-        imports = lib.optional (route == "nix-ld") ../../../packaging/nix/appimage.nix
+        imports = lib.optional (route == "nix-ld") ./target/appimage.nix
           ++ lib.optional (route == "appimage-run") ../../../packaging/nix/appimage-run.nix;
         services.displayManager.defaultSession = lib.mkForce desktop;
       })
