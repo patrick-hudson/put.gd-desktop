@@ -77,6 +77,10 @@ build and its debug symbols' home, and the nightly run as the publisher; the
 publication receipt records both. The run's record is the nightly run's
 `source-ci-provenance` artifact, which `surface-map` also reads for the UI catalog.
 
+A green PR run that deferred `appimage-sources` cannot supply the job and
+artifact required by `--rehearse-run`. For a complete rehearsal, use a
+planned nightly build of the exact commit on a branch.
+
 `gh workflow run ci.yml --ref <branch> -f planned_nightly=true` builds stamped
 packages on any branch, as a test of this path. It pushes no tag and publishes no
 release: a tag it creates stays in that job's checkout (when the nightly tag
