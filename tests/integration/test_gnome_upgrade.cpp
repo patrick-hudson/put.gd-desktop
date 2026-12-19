@@ -1,5 +1,7 @@
 #include "platform/gnome/GnomeAdapter.h"
 #include "platform/gnome/GnomeProtocol.h"
+#include "platform/gnome/GnomeExtensionSetup.h"
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QSignalSpy>
 #include <QTest>
@@ -96,8 +98,8 @@ private slots:
         QTest::newRow("current") << gnome::extensionVersion << 2 << 1 << QString{};
         QTest::newRow("older selector") << 24 << 2 << 1 << QString("helper_outdated");
         QTest::newRow("no preview") << 25 << 2 << 0 << QString("helper_outdated");
-        QTest::newRow("unknown preview") << 28 << 2 << 2 << QString("helper_incompatible");
-        QTest::newRow("unknown capture") << 28 << 3 << 1 << QString("helper_incompatible");
+        QTest::newRow("unknown preview") << gnome::extensionVersion << 2 << 2 << QString("helper_incompatible");
+        QTest::newRow("unknown capture") << gnome::extensionVersion << 3 << 1 << QString("helper_incompatible");
         QTest::newRow("legacy capture") << 25 << 1 << 1 << QString("helper_outdated");
     }
     void capture() {
@@ -195,6 +197,56 @@ private slots:
             const gnome::SetupStatus status{state, state == "checking" ? QString{} : state, "setup guidance", {}};
             QCOMPARE(gnome::reportedSetup(status, true, 25, 28).toJson(), status.toJson());
         }
+    }
+    // Every Shell major metadata.json declares is set up; any other is refused. After an update
+    // that adds this GNOME, the Shell still holds the OUT_OF_DATE it decided at login: a copy on
+    // disk that lists this Shell needs a login, one that doesn't is a failure.
+    void setupShellVersions_data() {
+        QTest::addColumn<QString>("shell");
+        QTest::addColumn<int>("state");
+        QTest::addColumn<QJsonArray>("declared");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("50 active") << QString("50.6") << 1 << QJsonArray{"50", "51"} << QString("ready");
+        QTest::newRow("51 active") << QString("51.2") << 1 << QJsonArray{"50", "51"} << QString("ready");
+        QTest::newRow("51 after update") << QString("51.2") << 4 << QJsonArray{"50", "51"} << QString("login_required");
+        QTest::newRow("51 old copy") << QString("51.2") << 4 << QJsonArray{"50"} << QString("extension_error");
+        QTest::newRow("51 not loaded yet") << QString("51.2") << -1 << QJsonArray{"50", "51"} << QString("login_required");
+        QTest::newRow("51 not loaded, old copy") << QString("51.2") << -1 << QJsonArray{"50"} << QString("extension_error");
+        QTest::newRow("49") << QString("49.3") << 1 << QJsonArray{"49"} << QString("unsupported_shell");
+        QTest::newRow("unknown future") << QString("99.0") << 1 << QJsonArray{"99"} << QString("unsupported_shell");
+    }
+    void setupShellVersions() {
+        QFETCH(QString, shell);
+        QFETCH(int, state);
+        QFETCH(QJsonArray, declared);
+        QFETCH(QString, expected);
+        QTemporaryDir system;
+        QVERIFY(system.isValid());
+        const auto path = system.filePath("gnome-shell/extensions/putgd@put.gd");
+        QVERIFY(QDir().mkpath(path));
+        QFile metadata(path + "/metadata.json");
+        QVERIFY(metadata.open(QIODevice::WriteOnly));
+        metadata.write(Shell::json({{"version", gnome::extensionVersion}, {"shell-version", declared}}).toUtf8());
+        metadata.close();
+        gnome::SetupInputs in;
+        in.dataHome = system.filePath("user");
+        in.dataDirs = {system.path()};
+        in.packagedVersion = gnome::extensionVersion;
+        in.settingsConfirmed = true;
+        // state -1: the Shell doesn't know the extension yet (installed after this login).
+        in.shell = [&] {
+            return gnome::ShellFacts{shell, state < 0 ? QJsonObject{}
+                                                      : QJsonObject{{"version", gnome::extensionVersion}, {"state", state}}};
+        };
+        in.gsettings = [](const QProcessEnvironment&, const QStringList& args) {
+            const auto key = args.value(2);
+            const QString reply = key == "enabled-extensions" ? "['putgd@put.gd']"
+                                  : key == "disable-user-extensions" ? "false" : "@as []";
+            return gnome::ProcessResult{true, 0, reply + "\n", {}};
+        };
+        const auto result = gnome::runExtensionSetup(in);
+        QCOMPARE(result.state, expected);
+        QCOMPARE(gnome::supportedShellMajor(shell.split('.').first().toInt()), expected != "unsupported_shell");
     }
     void missing() {
         QVERIFY(QDBusConnection::sessionBus().unregisterService("org.gnome.Shell"));

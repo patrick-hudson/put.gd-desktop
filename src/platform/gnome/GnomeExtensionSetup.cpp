@@ -34,7 +34,7 @@ constexpr auto shellPath="/org/gnome/Shell";
 constexpr auto extensionsInterface="org.gnome.Shell.Extensions";
 constexpr auto propertiesInterface="org.freedesktop.DBus.Properties";
 constexpr char settingsSchema[]="org.gnome.shell";
-// Shell's ExtensionState values (js/misc/extensionUtils.js, GNOME 50).
+// Shell's ExtensionState values (js/misc/extensionUtils.js, unchanged from GNOME 50 to 51).
 constexpr int extensionActive=1,extensionError=3,extensionOutOfDate=4,extensionActivating=8;
 const QString loginMessage=putgd::strings::platform::gnome_extension_setup::log_out_back_in_once();
 
@@ -96,10 +96,16 @@ UserCopy inspectUserCopy(const QString& path){
  copy.version=document["extensionVersion"].toInt();
  return copy;
 }
-bool hasSystemCopy(const QStringList& dataDirs,int* version){
+// Whether a copy's metadata.json lists this Shell major in "shell-version", as Shell checks at login.
+bool declaresShell(const QString& directory,int major){
+ QFile file(QDir(directory).filePath("metadata.json"));if(!file.open(QIODevice::ReadOnly))return false;
+ const auto versions=QJsonDocument::fromJson(file.readAll()).object()["shell-version"].toArray();
+ return std::any_of(versions.begin(),versions.end(),[&](const QJsonValue& value){return value.toString().split('.').value(0).toInt()==major;});
+}
+bool hasSystemCopy(const QStringList& dataDirs,int* version,QString* where=nullptr){
  for(const auto& dir:dataDirs){
   const QString path=QDir(dir).filePath(QStringLiteral("gnome-shell/extensions/")+extensionUuid);
-  if(QFileInfo::exists(QDir(path).filePath("metadata.json"))){*version=metadataVersion(path);return true;}
+  if(QFileInfo::exists(QDir(path).filePath("metadata.json"))){*version=metadataVersion(path);if(where)*where=path;return true;}
  }
  return false;
 }
@@ -357,13 +363,14 @@ SetupStatus runExtensionSetup(const SetupInputs& in){
  if(shell.version.isEmpty())return status("checking",{},putgd::strings::platform::gnome_extension_setup::waiting_gnome_shell());
  const auto major=shellMajor(shell.version);
  QJsonObject details{{"shellVersion",shell.version}};
- if(major!=50)return status("unsupported_shell","gnome_shell_unsupported",
+ if(!supportedShellMajor(major))return status("unsupported_shell","gnome_shell_unsupported",
   putgd::strings::platform::gnome_extension_setup::put_gds_gnome_extension_gnome(shell.version),details);
 
  const auto userDir=QDir(in.dataHome).filePath(QStringLiteral("gnome-shell/extensions/")+extensionUuid);
  auto userCopy=inspectUserCopy(userDir);
  int systemVersion=0;
- const bool systemCopy=hasSystemCopy(in.dataDirs,&systemVersion);
+ QString systemDir;
+ const bool systemCopy=hasSystemCopy(in.dataDirs,&systemVersion,&systemDir);
  const auto loadedPath=shell.extension["path"].toString();
  bool loginNeededForFiles=false;
 
@@ -446,10 +453,15 @@ SetupStatus runExtensionSetup(const SetupInputs& in){
  const auto extension=shell.extension;
  details["loaded"]=extension["version"].toInt();
  details["installedVersion"]=systemCopy?systemVersion:details.value("installedVersion");
- if(extension.isEmpty())return loginRequired(details);
  const auto current=extension["state"].toInt();
  const auto error=extension["error"].toString();
- if(current==extensionError||current==extensionOutOfDate)
+ // Shell decides OUT_OF_DATE once, at login, from the metadata.json it read then. When the copy
+ // on disk now lists this Shell (a package update that added this GNOME version), a new login
+ // loads it; a copy that still doesn't is a failure a login won't fix, so neither an unloaded
+ // extension nor an OUT_OF_DATE one asks for a login then.
+ const bool declared=declaresShell(systemCopy?systemDir:userDir,major);
+ if((extension.isEmpty()||current==extensionOutOfDate)&&declared)return loginRequired(details);
+ if(extension.isEmpty()||current==extensionError||current==extensionOutOfDate)
   return status("extension_error","gnome_extension_error",
    error.isEmpty()?putgd::strings::platform::gnome_extension_setup::extension_failed():putgd::strings::platform::gnome_extension_setup::extension_failed_with(error),details);
  if(loginNeededForFiles)return loginRequired(details);

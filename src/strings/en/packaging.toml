@@ -323,9 +323,9 @@ used_by = ["shell"]
 context = "Installer progress line, after put.gd: on the terminal. The package is installed."
 
 [packaging.install.gnome_relogin]
-text = "GNOME 50: put.gd will ask you to log out and back in once to finish setting up."
+text = "GNOME: put.gd will ask you to log out and back in once to finish setting up."
 used_by = ["shell"]
-context = "Installer progress line, after put.gd: on the terminal. Last line on GNOME 50."
+context = "Installer progress line, after put.gd: on the terminal. Last line on a GNOME version the extension supports."
 
 [packaging.install.usage]
 text = "Install put.gd for x86_64 Linux (curl and sha256sum required).\nUsage: curl -fsSL https://app.put.gd/install | sh -s -- [OPTIONS]\n  --channel stable|nightly  Release channel (default: stable; nightly if none exists)\n  --appimage                Install ~/.local/bin/putgd.AppImage without sudo\n  --dry-run                 Show the plan; only checks channel availability online\n  --help                    Show this help\nNative packages use sudo only for apt/dnf/pacman install, with prompts on your terminal.\nOn an Arch-family system other than Arch Linux itself (Omarchy, Manjaro) whose OpenSSL is older than\nthe one the package was built against, or where the installed putgd-cli does not start, the AppImage is\ninstalled instead.\nAppImage requires glibc 2.39+ and a working AppImage/FUSE runtime."

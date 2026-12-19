@@ -133,7 +133,7 @@ void GnomeAdapter::discover(){
  const auto owner=bus_.interface()->serviceOwner(service);followOwner(owner.isValid()?owner.value():QString());
  if(owner_.isEmpty()){helperUnavailable({"helper_unavailable",putgd::strings::platform::gnome_adapter::gnome_shell_is_unavailable_on(),{}});return;}
  call("Hello",{},[this](Error error,QJsonObject hello){
-  if(!error&&(hello["version"].toInt()!=gnome::protocolVersion||hello["shellMajor"].toInt()!=50))error={"helper_incompatible",putgd::strings::platform::gnome_adapter::protocol_requirement(),{}};
+  if(!error&&(hello["version"].toInt()!=gnome::protocolVersion||!gnome::supportedShellMajor(hello["shellMajor"].toInt())))error={"helper_incompatible",putgd::strings::platform::gnome_adapter::protocol_requirement(),{}};
   if(error){helperUnavailable(error);evaluateSetup();return;}
   discoveryRetry_.stop();retryMs_=retryFirstMs_;
   // Setup may have run before Shell could answer. Recheck on recovery, even

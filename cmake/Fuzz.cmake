@@ -36,7 +36,7 @@ putgd_fuzz_target(s3wire LIBS putgd_s3_wire)
 putgd_fuzz_target(textjob LIBS putgd_text_protocol)
 putgd_fuzz_target(settings LIBS putgd_core)
 putgd_fuzz_target(journal LIBS putgd_core)
-putgd_fuzz_target(gnome LIBS putgd_core SOURCES src/platform/gnome/GnomeProtocol.cpp DEFINITIONS PUTGD_GNOME_EXTENSION_VERSION=1)
+putgd_fuzz_target(gnome LIBS putgd_core SOURCES src/platform/gnome/GnomeProtocol.cpp DEFINITIONS PUTGD_GNOME_EXTENSION_VERSION=1 PUTGD_GNOME_SHELL_MAJORS=50)
 # Compiled in directly: each needs only Qt Core, not the libraries around it.
 putgd_fuzz_target(localipc LIBS putgd_log SOURCES src/app/LocalIpc.cpp)
 putgd_fuzz_target(hyprland LIBS putgd_core SOURCES src/platform/hyprland/HyprlandIpc.cpp)
