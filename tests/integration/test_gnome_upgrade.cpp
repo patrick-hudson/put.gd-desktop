@@ -98,8 +98,8 @@ private slots:
         QTest::newRow("current") << gnome::extensionVersion << 2 << 1 << QString{};
         QTest::newRow("older selector") << 24 << 2 << 1 << QString("helper_outdated");
         QTest::newRow("no preview") << 25 << 2 << 0 << QString("helper_outdated");
-        QTest::newRow("unknown preview") << 28 << 2 << 2 << QString("helper_incompatible");
-        QTest::newRow("unknown capture") << 28 << 3 << 1 << QString("helper_incompatible");
+        QTest::newRow("unknown preview") << gnome::extensionVersion << 2 << 2 << QString("helper_incompatible");
+        QTest::newRow("unknown capture") << gnome::extensionVersion << 3 << 1 << QString("helper_incompatible");
         QTest::newRow("legacy capture") << 25 << 1 << 1 << QString("helper_outdated");
     }
     void capture() {
@@ -210,6 +210,8 @@ private slots:
         QTest::newRow("51 active") << QString("51.2") << 1 << QJsonArray{"50", "51"} << QString("ready");
         QTest::newRow("51 after update") << QString("51.2") << 4 << QJsonArray{"50", "51"} << QString("login_required");
         QTest::newRow("51 old copy") << QString("51.2") << 4 << QJsonArray{"50"} << QString("extension_error");
+        QTest::newRow("51 not loaded yet") << QString("51.2") << -1 << QJsonArray{"50", "51"} << QString("login_required");
+        QTest::newRow("51 not loaded, old copy") << QString("51.2") << -1 << QJsonArray{"50"} << QString("extension_error");
         QTest::newRow("49") << QString("49.3") << 1 << QJsonArray{"49"} << QString("unsupported_shell");
         QTest::newRow("unknown future") << QString("99.0") << 1 << QJsonArray{"99"} << QString("unsupported_shell");
     }
@@ -231,7 +233,11 @@ private slots:
         in.dataDirs = {system.path()};
         in.packagedVersion = gnome::extensionVersion;
         in.settingsConfirmed = true;
-        in.shell = [&] { return gnome::ShellFacts{shell, {{"version", gnome::extensionVersion}, {"state", state}}}; };
+        // state -1: the Shell doesn't know the extension yet (installed after this login).
+        in.shell = [&] {
+            return gnome::ShellFacts{shell, state < 0 ? QJsonObject{}
+                                                      : QJsonObject{{"version", gnome::extensionVersion}, {"state", state}}};
+        };
         in.gsettings = [](const QProcessEnvironment&, const QStringList& args) {
             const auto key = args.value(2);
             const QString reply = key == "enabled-extensions" ? "['putgd@put.gd']"

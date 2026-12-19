@@ -3,6 +3,6 @@
   "name": "put.gd native capture",
   "description": "Native GNOME capture, global actions and bounded background CLIPBOARD transfer for put.gd.",
   "shell-version": ["50", "51"],
-  "version": 28,
+  "version": 29,
   "url": "https://put.gd"
 }

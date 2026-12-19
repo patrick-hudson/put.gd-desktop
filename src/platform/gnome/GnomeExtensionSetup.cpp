@@ -453,14 +453,15 @@ SetupStatus runExtensionSetup(const SetupInputs& in){
  const auto extension=shell.extension;
  details["loaded"]=extension["version"].toInt();
  details["installedVersion"]=systemCopy?systemVersion:details.value("installedVersion");
- if(extension.isEmpty())return loginRequired(details);
  const auto current=extension["state"].toInt();
  const auto error=extension["error"].toString();
  // Shell decides OUT_OF_DATE once, at login, from the metadata.json it read then. When the copy
  // on disk now lists this Shell (a package update that added this GNOME version), a new login
- // loads it; a copy that still doesn't is a failure a login won't fix.
- if(current==extensionOutOfDate&&declaresShell(systemCopy?systemDir:userDir,major))return loginRequired(details);
- if(current==extensionError||current==extensionOutOfDate)
+ // loads it; a copy that still doesn't is a failure a login won't fix, so neither an unloaded
+ // extension nor an OUT_OF_DATE one asks for a login then.
+ const bool declared=declaresShell(systemCopy?systemDir:userDir,major);
+ if((extension.isEmpty()||current==extensionOutOfDate)&&declared)return loginRequired(details);
+ if(extension.isEmpty()||current==extensionError||current==extensionOutOfDate)
   return status("extension_error","gnome_extension_error",
    error.isEmpty()?putgd::strings::platform::gnome_extension_setup::extension_failed():putgd::strings::platform::gnome_extension_setup::extension_failed_with(error),details);
  if(loginNeededForFiles)return loginRequired(details);
