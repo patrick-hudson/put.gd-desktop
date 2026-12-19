@@ -42,7 +42,7 @@ set_source_files_properties(src/core/qrcodegen/qrcodegen.cpp PROPERTIES COMPILE_
 # newer version once a day (#293). The package jobs set the target; a build
 # without one (development, source archive) never checks. A distribution
 # packaging put.gd itself sets PUTGD_UPDATE_CHECK=OFF.
-set(putgd_package_targets ubuntu24.04 ubuntu26.04 debian13 fedora44 fedora45 archlinux appimage)
+set(putgd_package_targets ubuntu24.04 ubuntu26.04 debian13 fedora44 fedora45 archlinux appimage nix)
 set(PUTGD_PACKAGE_TARGET "" CACHE STRING "Published package this build is for: ${putgd_package_targets}, or empty")
 set_property(CACHE PUTGD_PACKAGE_TARGET PROPERTY STRINGS "" ${putgd_package_targets})
 option(PUTGD_UPDATE_CHECK "Let tagged package builds check app.put.gd once a day for a newer version" ON)
@@ -54,6 +54,9 @@ if(NOT PUTGD_PACKAGE_REPOSITORY_URL MATCHES "^https://[a-z0-9.-]+(/[a-z0-9._-]+)
 endif()
 if(NOT PUTGD_PACKAGE_TARGET STREQUAL "" AND NOT PUTGD_PACKAGE_TARGET IN_LIST putgd_package_targets)
   message(FATAL_ERROR "PUTGD_PACKAGE_TARGET must be one of ${putgd_package_targets}, or empty")
+endif()
+if(PUTGD_PACKAGE_TARGET STREQUAL "nix")
+  set(PUTGD_UPDATE_CHECK OFF)
 endif()
 if(PUTGD_UPDATE_CHECK)
   set(putgd_update_check_built 1)

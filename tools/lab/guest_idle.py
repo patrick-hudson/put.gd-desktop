@@ -58,7 +58,7 @@ def desktop_environment(process, user, proc=Path('/proc')):
     account = pwd.getpwnam(user)
     if os.getuid() != account.pw_uid or os.getuid() == 0:
         raise PolicyError('Run as the disposable guest user')
-    if process not in ('gnome-shell', 'cinnamon', 'plasmashell', 'budgie-panel', 'quickshell'):
+    if process not in ('gnome-shell', 'cinnamon', 'plasmashell', 'budgie-panel', 'quickshell', '.waybar-wrapped'):
         raise PolicyError('Unsupported desktop session process')
     matches = []
     for path in proc.iterdir():
@@ -125,6 +125,17 @@ def screensaver_inactive(desktop):
     path = '/' + service.replace('.', '/')
     if command('busctl', '--user', 'call', service, path, service, 'GetActive') != 'b false':
         raise PolicyError('Guest screensaver remains active; restore the visible console first')
+
+
+def nixos_idle_policy():
+    """The declarative Hyprland image has no idle daemon or screen locker."""
+    if not Path('/etc/NIXOS').is_file():
+        raise PolicyError('Expected the NixOS lab guest')
+    active = command('ps', '-u', str(os.getuid()), '-o', 'comm=').splitlines()
+    if any(name.strip().lstrip('.').startswith(('hypridle', 'hyprlock', 'swayidle', 'swaylock'))
+           for name in active):
+        raise PolicyError('Unexpected idle or lock process on NixOS')
+    return [{'desktop': 'Hyprland', 'idleDaemon': False}]
 
 
 def omarchy_policy(apply):
@@ -220,11 +231,12 @@ def inhibitor(apply):
     name = 'putgd-lab-visible.service'
     config = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config')))
     unit = config / 'systemd/user' / name
+    contents = UNIT.replace('/usr/bin/', '/run/current-system/sw/bin/') if Path('/etc/NIXOS').is_file() else UNIT
     if apply:
-        if unit.is_symlink() or (unit.exists() and unit.read_text() != UNIT):
+        if unit.is_symlink() or (unit.exists() and unit.read_text() != contents):
             raise PolicyError('Guest visibility unit ownership collision')
         unit.parent.mkdir(parents=True, exist_ok=True)
-        unit.write_text(UNIT)
+        unit.write_text(contents)
         command('systemctl', '--user', 'daemon-reload')
         command('systemctl', '--user', 'enable', '--now', name)
     if command('systemctl', '--user', 'is-active', name) != 'active':
@@ -264,7 +276,9 @@ def preflight(desktop, process, user, session_type, apply=False):
     os.environ.clear()
     os.environ.update(environment)
     desktop_services(desktop, apply)
-    policies = (kde_policy(apply) if desktop == 'KDE' else omarchy_policy(apply) if desktop == 'Hyprland'
+    policies = (kde_policy(apply) if desktop == 'KDE'
+                else nixos_idle_policy() if desktop == 'Hyprland' and process == '.waybar-wrapped'
+                else omarchy_policy(apply) if desktop == 'Hyprland'
                 else apply_gsettings(desktop, apply))
     power = inhibitor(apply)
     x11 = None
@@ -294,6 +308,8 @@ def install_autostart(user):
     target = home / '.local/lib/putgd-lab/guest_idle.py'
     entry = home / '.config/autostart/putgd-lab-visible.desktop'
     contents = '[Desktop Entry]\nType=Application\nName=Disposable lab visibility preflight\nExec=/usr/bin/python3 "' + str(target) + '" --user ' + user + ' --autodetect --apply\nNoDisplay=true\n'
+    if Path('/etc/NIXOS').is_file():
+        contents = contents.replace('Exec=/usr/bin/', 'Exec=/run/current-system/sw/bin/')
     if not re.fullmatch(r'[a-z_][a-z0-9_-]*', user) or '"' in str(home) or '\n' in str(home):
         raise PolicyError('Unsupported disposable account path')
     files = [(target, Path(__file__).read_bytes()), (entry, contents.encode())]
@@ -348,7 +364,8 @@ def main():
                 elif 'kde' in desktop:
                     args.desktop, args.process = 'KDE', 'plasmashell'
                 elif 'hyprland' in desktop:
-                    args.desktop, args.process = 'Hyprland', 'quickshell'
+                    args.desktop = 'Hyprland'
+                    args.process = '.waybar-wrapped' if Path('/etc/NIXOS').is_file() else 'quickshell'
                 else:
                     raise PolicyError('Unsupported startup desktop')
                 args.session_type = os.environ.get('XDG_SESSION_TYPE')

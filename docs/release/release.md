@@ -2,7 +2,7 @@
 
 Release builds use C++20, Qt 6, the pinned official AWS SDK, CMake presets, Ninja
 and native packaging tools. The application is MIT licensed. The first public
-track is a prerelease. Supported packages are DEB, RPM, pacman and AppImage.
+track is a prerelease. Supported packages are DEB, RPM, pacman, AppImage and the Nix flake.
 
 ## Branches and channels
 
@@ -39,6 +39,43 @@ Nightlies never replace GitHub's Latest stable release. New releases publish
 seven installers and twelve support files. Source downloads are linked
 separately; debug files stay in CI artifacts. Older releases retain their original
 asset layouts and remain verifiable.
+
+### Nix flake and Cachix
+
+The [NixOS install guide](../user/user-guide.md#install-on-nixos) covers
+`x86_64-linux`. The flake lives in the source tree. It adds no installer to
+the GitHub release or to `SHA256SUMS`.
+
+| Channel | Flake reference | Update |
+| --- | --- | --- |
+| Stable branch | `github:patrick-hudson/put.gd-desktop/main#putgd` | Upgrade the profile entry or run `nix flake update putgd` and rebuild. A promotion advances `main` before draft acceptance and publication. |
+| Published Stable | `github:patrick-hudson/put.gd-desktop/vYY.MDD.N#putgd` | Pin the latest published stable tag. Replace it after the next stable release. |
+| Nightly | `github:patrick-hudson/put.gd-desktop/vYY.MDD.N-nightly#putgd` | Pin the published nightly tag. The `nightly` branch includes unpublished changes. |
+
+For either pinned channel, copy the new tag from Releases. In a profile,
+remove the old entry and add the new tagged reference. In a system flake,
+replace the tag in `inputs.putgd.url`, run `nix flake update putgd` and
+rebuild. Updating the lock alone keeps the old tag. Until a channel includes
+`flake.nix`, use a published tag that does or the AppImage.
+
+The Nix build records the Git revision. About shows **Nix build ·** and
+the short hash. The version string `0.0.0-dev+Nix.<short hash>` identifies
+the source without claiming a release number. The app skips update checks.
+
+`flake.lock` pins nixpkgs for Qt 6, KDE libraries, PipeWire, GStreamer,
+FFmpeg, Tesseract, ZXing and ONNX Runtime. The AWS SDK and CRT use the
+revisions in `cmake/dependency-lock.json`. The Proton build uses
+`tools/proton/runtime-lock.json` for the SDK and Bun and checks the helper
+against `SOURCES.json`. See [the Nix derivations](../../packaging/nix/).
+
+After publication, the nightly and stable workflows check out the release
+tag and verify the release, channel and commit. They compare the local
+output path with the path Nix evaluates for the public tag before pushing
+to [Cachix](https://patrick-hudson.cachix.org). Only the publishing jobs
+in this repository use the cache write token. Pull requests and forks
+cannot publish. A user can build from source on a cache miss. The
+[NixOS nightly check](../lab/remote-builders.md#nixos-nightly-rows)
+requires a signed cache hit.
 
 ### Nightly
 

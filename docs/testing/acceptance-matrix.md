@@ -1,7 +1,7 @@
 # Linux acceptance coverage and execution placement
 
-The required Linux test distributions are **Linux Mint, Ubuntu, Kubuntu, Fedora
-and Debian**. Cover Cinnamon plus GNOME and KDE/Plasma, and real X11 and Wayland
+The required Linux test distributions are **Linux Mint, Ubuntu, Kubuntu, Fedora,
+Debian and NixOS**. Cover Cinnamon, GNOME, Hyprland and KDE/Plasma, and real X11 and Wayland
 sessions. Use a combination of the physical build servers and VMs that provides
 this coverage on the exact candidate being accepted. This document sets required
 coverage; it does not establish that any row has passed.
@@ -14,6 +14,7 @@ coverage; it does not establish that any row has passed.
 | Ubuntu | GNOME/Wayland, with GNOME/X11 coverage on a release that supplies it | Builder-hosted VM of the required Ubuntu version, or an appropriate physical Ubuntu machine |
 | Kubuntu | KDE/Plasma Wayland, with KDE/X11 coverage on a release that supplies it | Builder-hosted VM of the required Kubuntu version, or an appropriate physical Kubuntu machine |
 | Fedora | Fedora 44 GNOME 50/Wayland | Fresh `fedora-gnome-wayland` VM overlay on f44. Use the matching profile for each other declared variant |
+| NixOS 26.11 (x86_64) | Hyprland with Waybar and Plasma 6, both Wayland | [Physical nixos66 for both sessions](#nixos-on-wayland). The two nightly rows use Hyprland guests on the same builder. |
 | Debian | KDE/Plasma Wayland on the existing Debian 13 server; other declared variants need their matching session/profile | Direct Debian server desktop when its version matches the gate; VM for missing variants/versions |
 
 Across that distribution coverage, require GNOME/Wayland, GNOME/X11,
@@ -23,7 +24,7 @@ it does not assume that every distro version ships every desktop/session pair.
 Choose and record the exact distro release for each row before a campaign.
 
 The current checked-in VM profiles are `cinnamon-x11`, `gnome-wayland`,
-`kde-wayland` and `fedora-gnome-wayland` under `tools/lab/profiles/`. They do not
+`kde-wayland`, `nixos-hyprland` and `fedora-gnome-wayland` under `tools/lab/profiles/`. They do not
 provide GNOME/X11, KDE/X11 or a Debian-specific automated profile. Provision the
 missing VM/profile or use an appropriate native machine and retain manual
 acceptance evidence. Do not relabel an existing profile as another distro or
@@ -120,10 +121,38 @@ are unchanged: the [screen recording rows](#screen-recording-rows), the
 [native package full-acceptance profile](#native-package-full-acceptance-profile)
 still test each format, and the AppImage profile does not replace them.
 
+## NixOS on Wayland
+
+Run the following matrix on [nixos66](../lab/remote-builders.md#nixos-nixos66-builder).
+Start each install from the desktop or a terminal after a fresh login. Use the
+session's own environment, including the audio, display and library paths.
+
+| Install | Hyprland and Plasma 6 |
+| --- | --- |
+| Flake in a Nix profile, both AppImage modules off | Check the revision in About and the CLI, the Nix update message and login startup after reboot. |
+| AppImage with `nixosModules.appimage` | Check the installed file, CLI, login after reboot and in-place zsync update. |
+| AppImage with `nixosModules.appimage-run` | Repeat the AppImage checks by launching the file through binfmt. |
+
+On each combination, check the tray, three capture hotkeys, scrolling capture,
+editor and upload. Follow the link and verify the uploaded image in Firefox.
+Record motion with audio and check playback. On Plasma, check that KWin grants
+capture without a repeated prompt. On Hyprland use the
+[documented XDG startup setup](../user/user-guide.md#launch-at-login-on-hyprland).
+
+With a fresh reference, check that `inspectAccount` reports `authentication_required`.
+A keychain error fails this check. Use the [builder's Proton session](../user/proton-drive.md#lab-sessions-on-the-builders)
+under its Proton lock for a separate live upload. Keep the default builder
+generation and its keep-alive intact after the run.
+
+The [physical test record for #2746](https://github.com/patrick-hudson/put.gd-evidence/blob/04e557048d7a65012e3029898ab5ca6b693396b2/records/2026-12-19-nixos-2746/README.md)
+identifies the builds tested. The [nightly rows](../lab/remote-builders.md#nixos-nightly-rows)
+cover the published flake and nix-ld AppImage on Hyprland. Plasma and
+appimage-run still need the physical checks.
+
 ## Hyprland (Omarchy) VM row
 
-Hyprland was accepted on Omarchy 4.5 (`omarchy-hyprland-20261108`) in a VM only
-(no physical Hyprland machine); it is not a release gate. The nightly desktop
+Hyprland was accepted on Omarchy 4.5 (`omarchy-hyprland-20261108`) in a VM.
+Omarchy is not a release gate. The nightly desktop
 check runs it with the AppImage on fresh overlays of the current golden
 `omarchy-hyprland-20261206` (Omarchy `4.6.0-1`, Hyprland `0.57.2-12`, OpenSSL
 `4.1.1-1`, Folio `0.8.4-1`, baked probe tools), profile `omarchy-hyprland`, with

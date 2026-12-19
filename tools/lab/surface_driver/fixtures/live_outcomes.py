@@ -181,7 +181,7 @@ def admit(ctx):
     allowed = {'mint-cinnamon-x11': ('d69', 'f44', 'm74'), 'ubuntu-gnome-wayland': ('d69', 'f44'),
                'kubuntu-kde-wayland': ('f44', 'k72'), 'aurora-kde-wayland': ('f44', 'd69', 'aurora-amd'),
                'fedora-gnome-wayland': ('f44',), 'fedora-budgie-wayland': ('d69', 'f44'),
-               'omarchy-hyprland-wayland': ('m74',)}
+               'omarchy-hyprland-wayland': ('m74',), 'nixos-hyprland-wayland': ('nixos66',)}
     if ctx.host not in allowed.get(ctx.desktop, ()):
         raise RecipeBlocked('Tier 1 live desktop is not on an authorized builder')
     # Additional AppImage coverage is confined to the two declared builder guests.
@@ -194,7 +194,16 @@ def admit(ctx):
         appimage_guest = lab.state(ctx.target.run)['profile'] == appimage_profile
     expected = {'aurora-kde-wayland': 'appimage', 'fedora-gnome-wayland': 'rpm', 'fedora-budgie-wayland': 'rpm',
                 'omarchy-hyprland-wayland': 'appimage'}.get(ctx.desktop, 'deb')
-    if not appimage_guest and ctx.package != expected:
+    if ctx.desktop == 'nixos-hyprland-wayland':
+        from tools.lab import lab, overlay_cleanup
+        state = lab.state(ctx.target.run)
+        disk = Path(state['golden']).resolve()
+        image = (Path.home()/'putgd-lab/nixos-hyprland-image').resolve()
+        if (ctx.destination != 'proton' or ctx.package not in ('nix', 'appimage')
+                or ctx.profile.get('guest') != 'nixos-hyprland' or state['profile'] != 'nixos-hyprland'
+                or disk.parent != image or not overlay_cleanup.nix_image(disk)):
+            raise RecipeBlocked('NixOS Live Proton requires the current builder image and its own Hyprland guest')
+    elif not appimage_guest and ctx.package != expected:
         raise RecipeBlocked('Tier 1 live requires an approved guest package/profile combination')
     # The VM-only desktops are bound to their one lab golden: its profile and its exact image.
     golden = {'fedora-budgie-wayland': ('fedora45-budgie', 'work/put.gd/work/lab-images/fedora45-budgie/image.qcow2'),

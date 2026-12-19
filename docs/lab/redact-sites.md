@@ -15,7 +15,9 @@ tool, not acceptance evidence for any desktop.
 | `triage.tsv` | One rule per line: kind, a regular expression on the matched text (or `url=RX text=RX` for one site), verdict `true` or `false`, and the root-cause group. The first rule that matches decides; a match no rule decides counts as `untriaged`, which is false. Most false verdicts name the pages they were checked on, matched against the requested page's host and path (no query or fragment), so a real address or number on a new page shows up untriaged rather than called a misread; the loopback IP rule holds on every page. |
 
 The captures and results hold page text, so they stay out of git and off the workstation. Run on a
-builder, holding your own quiet lease (see [remote builders](remote-builders.md)).
+builder, under `nice -n 10`. It takes no quiet lease. `sweep.py run` and `replay` wait while another
+session holds one ([remote builders](remote-builders.md#quiet-leases-for-timing-runs)); start `capture` with
+`python3 tools/lab/desktop_lock.py guard &&` (with `guard HOST &&` from the workstation).
 
 ## Steps
 
@@ -24,7 +26,7 @@ builder, holding your own quiet lease (see [remote builders](remote-builders.md)
    with a venv in your own work folder.
 
    ```sh
-   venv/bin/python tools/lab/redact_sites/sweep.py capture --out cap --jobs 4 [--browsers chromium] [--part 0/2]
+   nice -n 10 venv/bin/python tools/lab/redact_sites/sweep.py capture --out cap --jobs 4 [--browsers chromium] [--part 0/2]
    ```
 
    Each page loads in a fresh 1440×900 context at each device scale (Chrome 100, 125 and 150 %,
@@ -38,8 +40,8 @@ builder, holding your own quiet lease (see [remote builders](remote-builders.md)
    every kind:
 
    ```sh
-   python3 tools/lab/redact_sites/sweep.py run --shots cap --driver DRIVER --helper .../putgd-ocr \
-     --build-json build-info.json --data .../tessdata --out res.jsonl --jobs 4 --session YOUR_LEASE
+   nice -n 10 python3 tools/lab/redact_sites/sweep.py run --shots cap --driver DRIVER --helper .../putgd-ocr \
+     --build-json build-info.json --data .../tessdata --out res.jsonl --jobs 4
    ```
 
    It stops launching work while `desktop_lock.py guard` refuses. On aurora, run it inside the toolbox.
@@ -47,7 +49,7 @@ builder, holding your own quiet lease (see [remote builders](remote-builders.md)
    your tree, with no recognition: a few seconds instead of minutes.
 
    ```sh
-   python3 tools/lab/redact_sites/sweep.py replay --shots cap --words res.jsonl --driver NEW_DRIVER \
+   nice -n 10 python3 tools/lab/redact_sites/sweep.py replay --shots cap --words res.jsonl --driver NEW_DRIVER \
      --build-json build-info.json --out rp-REVISION.jsonl
    ```
 

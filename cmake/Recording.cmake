@@ -21,6 +21,11 @@ if(PUTGD_RECORDING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
       src/record/Filmstrip.cpp src/record/BarPlacement.cpp src/record/ScrollBar.cpp)
     target_link_libraries(putgd_record_review PUBLIC putgd_record_export putgd_host_open putgd_fonts putgd_file_dialog)
 
+    set(PUTGD_GSTREAMER_PLUGIN_PATH "" CACHE STRING "GStreamer system plugin search path for the recording helper")
+    if(PUTGD_GSTREAMER_PLUGIN_PATH)
+      set_source_files_properties(src/record/BundledRuntime.cpp PROPERTIES COMPILE_DEFINITIONS
+        "PUTGD_GSTREAMER_PLUGIN_PATH=\"${PUTGD_GSTREAMER_PLUGIN_PATH}\"")
+    endif()
     add_library(putgd_record_session OBJECT
       src/record/ClickCheck.cpp src/record/MediaProbe.cpp src/record/EncoderCheck.cpp
       src/record/BundledRuntime.cpp src/record/PortalScreenCast.cpp src/record/MutterScreenCast.cpp

@@ -326,7 +326,7 @@ shipping integration.
 
 ## Lab sessions on the builders
 
-Each lab builder (f44, d69, k72, m74, aurora-amd) holds one put.gd Proton
+Each lab builder (f44, d69, k72, m74, aurora-amd, nixos66) holds one put.gd Proton
 session, signed in once by Patrick with the dedicated test account
 phudson2@gmail.com. Later sessions
 test against it without a new sign-in: on the builder itself, or in a VM on that
@@ -352,6 +352,15 @@ The [Aurora builder guide](../lab/remote-builders.md#aurora-amd-fedora-45-builde
 records the build, keyring and keep-alive setup. Its host has QEMU and `dpkg`
 for guests, so it lends its session to VMs like the other builders.
 
+On [nixos66](../lab/remote-builders.md#nixos-nixos66-builder), Patrick signed in
+once for `putgd/proton/lab-nixos66`. Use that builder's Proton lock. Keep the
+profile in `~/putgd-lab/proton/`, the gnome-keyring collection and the user
+timer in the home directory across rebuilds. Never copy a session between
+builders. Only `lend` may give a disposable local guest temporary use of it.
+Run `systemctl --user is-enabled putgd-proton-keepalive.timer` and
+`systemctl --user is-active putgd-proton-keepalive.timer` after a rebuild.
+Use `proton_lab.py install-keepalive` to refresh the weekly check.
+
 Every builder can lend its session to a VM it hosts. k72 joined on 2026-10-30,
 after VT-x was enabled in its firmware
 ([#659](https://github.com/patrick-hudson/put.gd-desktop/issues/659)). The goldens each builder lends to are in
@@ -364,12 +373,12 @@ after VT-x was enabled in its firmware
 | Lab profile | `~/putgd-lab/proton/` with its own `config/`, `data/` and `state/` (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`); destination `proton-lab` |
 | Keychain entry | service `ch.proton.drive/putgd`, name `putgd/proton/lab-<host>`, in the builder's default Secret Service collection |
 | Registry | `~/putgd-lab/locks/proton-registry.json`, next to the lock: host, reference, app, keyring, last check and its outcome, nothing secret |
-| App | nightly 26.1203.8061 (since 2026-12-03) extracted into `~/putgd-lab/proton/app/`: AppImage on f44/m74, debian13 or ubuntu26.04 .deb on d69/k72 (until [#518](https://github.com/patrick-hudson/put.gd-desktop/issues/518) is fixed), fedora45 .rpm on aurora-amd. `proton_lab.py` won't start one older than 26.1113 |
+| App | In `~/putgd-lab/proton/app/`, nixos66 started with the extracted 26.1218.8782-nightly AppImage. The other five builders used 26.1203.8061 on 2026-12-03, with AppImage on f44/m74, debian13 or ubuntu26.04 .deb on d69/k72 (until [#518](https://github.com/patrick-hudson/put.gd-desktop/issues/518) is fixed), fedora45 .rpm on aurora-amd. `proton_lab.py` won't start one older than 26.1113 |
 | Bridge | `~/putgd-lab/proton/bridge/` holds the host relay and Bun 1.4.2 broker. `guest-bridge/` holds the relay built against Qt 6.4.2 on m74, for guests, and the same broker: one build, byte-identical on every builder (relay `12b70c49…`, broker `31a76c8d…`). The registry's `guests` entry records both hashes. |
 | Keep-alive | `~/.config/systemd/user/putgd-proton-keepalive.{service,timer}`, running a copy of the lab tools in `~/.local/libexec/putgd-proton/` |
 
 The default collection is a **blank-password lab keyring**: gnome-keyring
-`putgd lab` on f44, d69 and m74, KWallet `putgdlab` on k72 and KWallet
+`putgd lab` on f44, d69, m74 and nixos66, KWallet `putgdlab` on k72 and KWallet
 `putgd lab` on aurora-amd.
 - **Why blank:** the builders log in automatically, and a password-protected
   keyring stays locked after every boot, so the session would fail with

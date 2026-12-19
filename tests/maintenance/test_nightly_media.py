@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import struct
 import sys
@@ -181,3 +182,28 @@ class Media(unittest.TestCase):
         raw.transfer(*args, restore=True)
         self.assertEqual(path.read_bytes(), data)
         self.assertEqual(json.loads((self.root/(key+'.json')).read_bytes())['item'], item)
+
+    def test_retention_runs_beside_a_timing_lease(self):
+        # Archive work never takes the quiet lease, so another session's timing run on d69 must not stop it,
+        # and it must leave that lease alone (#2748).
+        archive = raw.archive
+        self.addCleanup(signal.signal, signal.SIGTERM, signal.getsignal(signal.SIGTERM))  # main() installs its own
+        config, state = self.root/'config', self.root/'state'
+        (config/'archive').mkdir(mode=0o700, parents=True)
+        state.mkdir(mode=0o700)
+        (state/'controller.lock').touch(mode=0o600)
+        for path, value in ((config/'config.json', dict(state=str(state))),
+                            (config/'archive/policy.json', dict(recovery=str(self.root/'legacy'), holds=[], history={})),
+                            (config/'archive/references.json', {})):
+            path.write_bytes(archive.encode(value))
+            path.chmod(0o600)
+        locks = self.root/'putgd-lab/locks'
+        locks.mkdir(parents=True)
+        from tools.lab import desktop_lock
+        desktop_lock.Desktop(locks, 'd69', resource='quiet').acquire('timer', 'timing-1', 'paired timing', 30)
+        before = {path.name: path.read_bytes() for path in locks.iterdir()}
+        with patch.object(archive, 'CONFIG', config), patch.object(archive, 'Store', return_value=self.store):
+            for module, action in ((raw, 'plan'), (raw, 'archive'), (archive, 'expire')):
+                with patch.object(sys, 'argv', ['retention', action]), patch('sys.stdout', new_callable=io.StringIO):
+                    self.assertFalse(module.main())
+        self.assertEqual({path.name: path.read_bytes() for path in locks.iterdir()}, before)

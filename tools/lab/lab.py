@@ -199,6 +199,7 @@ class QMP:
 # Host OVMF locations, searched in order. Both pflash files of a pair must come
 # from the same package build, so a pair is accepted only when both exist.
 UEFI_FIRMWARE = (
+    {'code': '/etc/ovmf/OVMF_CODE.fd', 'vars': '/etc/ovmf/OVMF_VARS.fd', 'format': 'raw'},  # NixOS
     {'code': '/usr/share/edk2/ovmf/OVMF_CODE_4M.qcow2', 'vars': '/usr/share/edk2/ovmf/OVMF_VARS_4M.qcow2',
      'format': 'qcow2'},  # Fedora edk2-ovmf
     {'code': '/usr/share/OVMF/OVMF_CODE_4M.fd', 'vars': '/usr/share/OVMF/OVMF_VARS_4M.fd',
@@ -275,6 +276,10 @@ def qemu_command(profile, run, overlay, ssh_port, vnc_display, acceleration, fir
         # Read-only shared code image plus this run's private, writable NVRAM copy.
         args += ['-drive', f"if=pflash,format={firmware['format']},readonly=on,file={firmware['code']}",
                  '-drive', f"if=pflash,format={firmware['format']},file={firmware['vars']}"]
+    if profile.get('name') == 'nixos-hyprland':
+        # The immutable image contains no private host key. Only this
+        # QEMU instance can deliver its generated public key on ttyS1.
+        args += ['-serial', 'null', '-serial', 'file:'+str(run/'host-key.pub')]
     video = profile['video'] + ',id=video0' + (f',max_outputs={heads}' if heads > 1 else '')
     args += ['-smp', str(profile['cpus']), '-m', str(profile['memory_mib']),
             '-device', video, '-device', 'usb-ehci', '-device', 'usb-tablet']
@@ -635,11 +640,11 @@ def guest_session(run, body, timeout=60):
     user = info['guest_user']
     profile = load_profile(info['profile'])
     process = profile['session_process']
-    if process not in ('cinnamon', 'gnome-shell', 'plasmashell', 'budgie-panel', 'quickshell'):
+    if process not in ('cinnamon', 'gnome-shell', 'plasmashell', 'budgie-panel', 'quickshell', '.waybar-wrapped'):
         raise LabError('Unsupported native desktop session process')
     # Keep Budgie's display-manager toolkit choice, including wayland;xcb.
     # Replacing it would conceal the native-session routing contract under test.
-    qt_environment = ('' if profile.get('desktop') == 'Budgie' else
+    qt_environment = ('' if profile.get('desktop') == 'Budgie' or profile.get('name') == 'nixos-hyprland' else
                       'export QT_QPA_PLATFORM=' + shlex.quote(profile['qt_platform']))
     # PanelTone needs the session's XDG_CONFIG_DIRS and XDG_DATA_DIRS too
     # (docs/design/appearance.md): Plasma lists ~/.config/kdedefaults in the first and
@@ -804,7 +809,7 @@ def _launch_machine(args, profile, golden, run, golden_sha256, golden_identity, 
                     'vars_template_sha256': hash_file(firmware['vars_template'])}
     command(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', run / 'identity'])
     known_hosts = run / 'known_hosts'
-    known_hosts.write_bytes(Path(args.known_hosts).read_bytes())
+    known_hosts.write_bytes(Path(args.known_hosts).read_bytes() if args.known_hosts else b'')
     info = {'schemaVersion': 1, 'id': str(uuid.uuid4()), 'profile': args.profile,
             'guest_user': profile['guest_user'], 'ssh_port': args.ssh_port,
             'vnc_display': args.vnc_display, 'acceleration': args.acceleration,
@@ -854,9 +859,12 @@ def launch(args):
     # A provisioning key pinned to another forwarded port cannot authenticate
     # this endpoint. Reject it before allocating an overlay or booting a guest.
     endpoint = '127.0.0.1' if args.ssh_port == 22 else f'[127.0.0.1]:{args.ssh_port}'
-    pinned = command(['ssh-keygen', '-F', endpoint, '-f', args.known_hosts], check=False)
-    if pinned.returncode or not pinned.stdout.strip():
-        raise LabError(f'{endpoint} is missing from --known-hosts; see docs/lab/vm-lab.md for authenticated port remapping')
+    if args.known_hosts:
+        pinned = command(['ssh-keygen', '-F', endpoint, '-f', args.known_hosts], check=False)
+        if pinned.returncode or not pinned.stdout.strip():
+            raise LabError(f'{endpoint} is missing from --known-hosts; see docs/lab/vm-lab.md for authenticated port remapping')
+    elif args.profile != 'nixos-hyprland' or not overlay_cleanup.nix_image(golden):
+        raise LabError('A pinned --known-hosts file is required outside the NixOS store image')
     firmware = uefi_firmware(profile)
     heads, layout = head_plan(profile, getattr(args, 'heads', None), getattr(args, 'layout', None))
     before = golden.stat()
@@ -869,9 +877,10 @@ def launch(args):
             info['head_requests'] = enable_heads(args.vnc_display, heads, layout)
             write_json(run / 'state.json', info)
         deadline = time.monotonic() + args.timeout
+        if not args.known_hosts:
+            pin_serial_host_key(run, endpoint, deadline, info['pid'])
         while True:
-            if not Path(f"/proc/{info['pid']}").exists():
-                raise LabError('QEMU exited during boot; private qemu.log preserved')
+            require_booting_qemu(info['pid'])
             try:
                 ssh(run, 'true\n', bootstrap=True)
                 break
@@ -903,6 +912,37 @@ def launch(args):
     except BaseException:
         stop_failed_launch(run)
         raise
+
+
+def require_booting_qemu(pid):
+    if not Path(f'/proc/{pid}').exists():
+        raise LabError('QEMU exited during boot; private qemu.log preserved')
+
+
+def pin_serial_host_key(run, endpoint, deadline, pid):
+    """Pin the key emitted by this run's own console before opening SSH."""
+    public = run/'host-key.pub'
+    while time.monotonic() < deadline:
+        require_booting_qemu(pid)
+        if public.exists():
+            # OVMF mirrors its boot menu to both UARTs, ending with an
+            # ANSI cursor move and no newline. Ignore it before the key.
+            with public.open('rb') as stream:
+                data = stream.read(65537)
+            if len(data) > 65536:
+                raise LabError('Excessive console host key output')
+            _, marker, rest = data.partition(b'ssh-ed25519 ')
+            if marker and b'\n' in rest:
+                line = marker + rest
+                match = re.fullmatch(rb'(ssh-ed25519 [A-Za-z0-9+/]{68})(?: [^\r\n]*)?\r?\n', line)
+                if not match:
+                    raise LabError('Invalid console host key')
+                known = run/'known_hosts'
+                known.write_text(endpoint+' '+match[1].decode('ascii')+'\n')
+                command(['ssh-keygen', '-l', '-f', known])
+                return
+        time.sleep(1)
+    raise LabError('Guest did not supply its SSH host key on the private console')
 
 
 def stop_failed_launch(run):
@@ -2343,8 +2383,9 @@ def main():
     sub = parser.add_subparsers(dest='action', required=True)
     sub.add_parser('profiles')
     launch_parser = sub.add_parser('launch')
-    for name in ('profile', 'golden', 'run', 'bootstrap-key', 'known-hosts'):
+    for name in ('profile', 'golden', 'run', 'bootstrap-key'):
         launch_parser.add_argument('--' + name, required=True)
+    launch_parser.add_argument('--known-hosts', help='Pinned guest keys (NixOS store images use their private console)')
     launch_parser.add_argument('--ssh-port', type=int, default=22220)
     launch_parser.add_argument('--vnc-display', type=int, default=20)
     launch_parser.add_argument('--acceleration', choices=['kvm', 'tcg'], default='kvm')

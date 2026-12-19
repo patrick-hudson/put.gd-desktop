@@ -36,6 +36,28 @@ class Workflows(unittest.TestCase):
                 self.assertNotIn('/dispatches', text.replace('repos/patrick-hudson/put.gd-site/dispatches', ''))
                 self.assertNotIn('gh workflow run', text)
 
+    def test_nix_cache_writes_only_after_publication(self):
+        self.assertNotIn('CACHIX_AUTH_TOKEN', workflow('ci.yml'))
+        self.assertNotIn('nix', job(workflow('ci.yml'), 'ci').split('steps:', 1)[0])
+        for name in ('nightly.yml', 'release.yml'):
+            text = workflow(name)
+            cache = job(text, 'nix-cache')
+            self.assertEqual(text.count('secrets.CACHIX_AUTH_TOKEN'), 1)
+            self.assertIn('secrets.CACHIX_AUTH_TOKEN', cache)
+            self.assertLess(cache.index('uses: ./.github/actions/nix-build'), cache.index('secrets.CACHIX_AUTH_TOKEN'))
+            push = cache.split('- name: Cache the published ', 1)[1]
+            self.assertIn("github.repository == 'patrick-hudson/put.gd-desktop'", push)
+            if name == 'nightly.yml':
+                self.assertIn("needs.publish.result == 'success'", cache)
+                self.assertIn("github.ref == 'refs/heads/nightly'", push)
+                self.assertIn("endsWith(needs.plan.outputs.tag, '-nightly')", push)
+            else:
+                self.assertIn("github.event_name == 'release'", push)
+                self.assertIn("github.event.action == 'published'", push)
+                self.assertIn('!github.event.release.prerelease', push)
+                self.assertIn("startsWith(github.ref, 'refs/tags/v')", push)
+                self.assertIn("github.event_name != 'release'", job(text, 'tag'))
+
     def test_every_action_is_pinned_to_a_full_commit(self):
         for path in [*WORKFLOWS.glob('*.yml'), *(ROOT / '.github/actions').rglob('action.yml')]:
             for line in path.read_text().splitlines():
@@ -222,7 +244,8 @@ class Workflows(unittest.TestCase):
         release = workflow('release.yml')
         self.assertIn('  push:\n    branches: [main]\n  workflow_dispatch:\npermissions:', release)
         self.assertNotIn('candidate', release)
-        self.assertIn('group: release-main\n  cancel-in-progress: false', release)
+        self.assertIn("group: ${{ github.event_name == 'release' && format('nix-cache-{0}', github.ref_name) "
+                      "|| 'release-main' }}\n  cancel-in-progress: false", release)
         self.assertIn('python3 tools/releases/release_tag.py --output "$RUNNER_TEMP/release-tag.json"', job(release, 'tag'))
         self.assertIn('needs: [tag, ci]', job(release, 'draft'))
         self.assertIn('publish.py --tag "$TAG" --directory build/publish\n', job(release, 'draft'))

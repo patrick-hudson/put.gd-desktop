@@ -7,6 +7,15 @@ packages, and offers **Download and install** for an AppImage. See
 Each install format updates the way that format normally does. put.gd's part is a small,
 private check that tells you, and nothing is installed without you.
 
+## Nix-managed installs
+
+The flake sets `PUTGD_PACKAGE_TARGET=nix` and disables update checks. Settings
+reports `nix_managed` and points to the profile or NixOS configuration. The
+resident skips version comparisons and update notifications. For login startup
+it uses the profile launcher on PATH when that resolves to this build, so a
+profile upgrade can replace the store path. An AppImage in the user's home
+keeps its AppImage update policy on NixOS.
+
 ## The daily check
 
 Once a day the resident asks app.put.gd for the newest version on its channel:
@@ -35,6 +44,7 @@ Once a day the resident asks app.put.gd for the newest version on its channel:
 | DEB/RPM that updates from put.gd's repository | its repository's channel ([switching](../release/package-repositories.md#switching-channels)) | never: the system updater tells you | **Update: X.Y.Z** when the repository follows `stable` and has a newer version | yes, with **Open software updates** |
 | Nightly | nightly | never | no | yes |
 | Nightly AppImage watching Stable | stable | once per new stable version, so you hear about the first one; never for the first result after you change the channel | yes, while the stable version is newer | yes, with **Switch to stable X** ([switching](#switching-channels)) |
+| Nix flake | Nix profile or system input | no check | no | update through Nix |
 | Development or source build | none | no check | no | says why |
 
 A version you already saw after **Check now** isn't announced again. put.gd remembers this per

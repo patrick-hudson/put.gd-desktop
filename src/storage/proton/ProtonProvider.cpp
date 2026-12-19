@@ -242,7 +242,16 @@ std::unique_ptr<ProtonProvider::Helper> ProtonProvider::start(const QString& ref
  if(stopping_.load()||(cancelled&&cancelled->load())){error={"operation_cancelled",putgd::strings::storage::proton_provider::cancelled_before_the_request_was(),{}};return {};}
  if(!started->root.isValid()){error={"proton_private_storage",putgd::strings::storage::proton_provider::couldnt_create_a_temporary_folder(),{}};return {};}
  QFile::setPermissions(started->root.path(),QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
- if(!started->process.start(runtimePath(),{lines?"--session":"--stdio"},helperEnvironment(host::environment(),started->root.path()))){error={"proton_runtime_start",putgd::strings::storage::proton_provider::couldnt_start_the_bundled_proton(),{}};return {};}
+ QString program=runtimePath();
+ QStringList arguments{lines?"--session":"--stdio"};
+#ifdef PUTGD_PROTON_LOADER
+ // The bundled Bun executable must remain byte-identical to its source catalog.
+ arguments.prepend(program);
+ const auto libraries=QString::fromUtf8(PUTGD_PROTON_LIBRARY_PATH);
+ if(!libraries.isEmpty()){arguments.prepend(libraries);arguments.prepend("--library-path");}
+ program=QString::fromUtf8(PUTGD_PROTON_LOADER);
+#endif
+ if(!started->process.start(program,arguments,helperEnvironment(host::environment(),started->root.path()))){error={"proton_runtime_start",putgd::strings::storage::proton_provider::couldnt_start_the_bundled_proton(),{}};return {};}
  return started;
 }
 // Ends a helper nobody will ask again, without making the caller wait for it. Until it has gone it

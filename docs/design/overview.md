@@ -12,7 +12,7 @@ appear in searchable local history with the resulting link copied to the
 clipboard. Hotkeys and the tray keep these actions available while
 the main window is closed. See the [user guide](../user/user-guide.md) for everyday use.
 
-Windows and Flatpak are out of scope. Packages are DEB, RPM and AppImage. Retired experiments and implementation checkpoints live
+Windows and Flatpak are out of scope. Packages are DEB, RPM, pacman, AppImage and the [Nix flake](../release/release.md#nix-flake-and-cachix). Retired experiments and implementation checkpoints live
 in [history](../history/README.md).
 
 ## Processes and ownership
@@ -197,13 +197,14 @@ verify, install and restart an update, with active work guarded. See [updates](u
 
 Six physical builders host builds and visible native sessions: f44 (Fedora
 GNOME), d69 (Debian 13 Plasma), k72 (Kubuntu 26.04 Plasma), m74 (Mint 22.3 Cinnamon),
-aurora-amd (Aurora Fedora 45 Plasma) and nixos66 (NixOS 26.11 Hyprland). nixos66 is for
-builds and VMs only until put.gd supports NixOS (#2746). Use desktop locks with heartbeat and
+aurora-amd (Aurora Fedora 45 Plasma) and nixos66 (NixOS 26.11 Hyprland and Plasma 6).
+Use desktop locks with heartbeat and
 verified cleanup before release; [remote builders](../lab/remote-builders.md) defines
 pins, capacity, session ownership and Aurora's Toolbx build environment.
 
-QEMU runs use fresh disposable overlays of immutable goldens stored on builders
-and in private S3. VNC remains visible on the workstation wall, with saved visuals,
+QEMU runs use fresh disposable overlays of immutable goldens. Most live on builders
+and in private S3. For NixOS, nixos66 builds the guest disk in its local Nix store.
+VNC remains visible on the workstation wall, with saved visuals,
 exact source/build/session identities and independent functional artifacts.
 [Boat candidate builds](../lab/boat-candidates.md) and [snapshots](../lab/boat-snapshots.md) provide
 disposable cloud build/sandbox capacity. The [surface driver](../../tools/lab/surface_driver)

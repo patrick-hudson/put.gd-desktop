@@ -569,7 +569,8 @@ printf 'NIGHTLY_PACMAN_OK\n%s\n' "$plan"
 '''.replace('TOOLS', ' '.join(PACMAN_TOOLS))
 
 # Probe programs each desktop's cells use. X11 tools only where X11 runs the session.
-WAYLAND_TOOLS = {'fedora45-budgie': ('tesseract', 'wl-copy', 'wl-paste', 'grim', 'wlr-randr'),
+WAYLAND_TOOLS = {'nixos-hyprland': ('tesseract', 'wl-copy', 'wl-paste', 'grim', 'firefox', 'waybar'),
+                 'fedora45-budgie': ('tesseract', 'wl-copy', 'wl-paste', 'grim', 'wlr-randr'),
                  'omarchy-hyprland': ('tesseract', 'wl-copy', 'wl-paste', 'grim')}
 X11_TOOLS = ('tesseract', 'xdotool', 'xprop', 'xwininfo', 'xrandr', 'xclip', 'wl-copy', 'wl-paste')
 
@@ -777,7 +778,11 @@ def prepare(run, row, out):
     # still come from apt; selecting the probes never changes the app artifact.
     guest = lab.state(run)['profile']
     package = 'pacman' if guest == 'omarchy-hyprland' else row.get('probePackageManager', row['package'])
-    if package == 'pacman':
+    if guest == 'nixos-hyprland':
+        # The image includes the probes but no XDG user directory generator.
+        # RAM still requires an empty, non-symlink Downloads before moving it.
+        lab.ssh(run, 'mkdir -p -m 0700 "$HOME/Downloads"')
+    elif package == 'pacman':
         prepare_pacman(run, out)
     elif package == 'deb':
         plan = lab.ssh(run, 'sudo -n apt-get -s install --no-install-recommends '+DEB_TOOLS, timeout=120)
@@ -861,7 +866,12 @@ NIGHTLY_IMAGE_EXTENSION
         prepare_omarchy_clipboard(run, out)
     (out/'ram-placement.json').write_text(lab.guest_session(run, RAM))
     from tools.lab.stage_firefox import stage
-    browser = json.loads(stage(run))
+    if guest == 'nixos-hyprland':
+        # Use the distro Firefox. Mozilla's tarball would itself need FHS libraries.
+        browser = dict(command=['/run/current-system/sw/bin/firefox'],
+                       version=lab.ssh(run, 'firefox --version').strip())
+    else:
+        browser = json.loads(stage(run))
     (out/'firefox.json').write_text(json.dumps(browser, indent=2))
     profiles = out/'profiles'
     shutil.copytree(Path(__file__).parent/'surface_driver/profiles', profiles)

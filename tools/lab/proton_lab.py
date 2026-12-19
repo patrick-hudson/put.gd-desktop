@@ -70,11 +70,11 @@ ROOT = Path.home().resolve() / 'putgd-lab/proton'
 LOCKS = Path.home().resolve() / 'putgd-lab/locks'
 REGISTRY = 'proton-registry.json'
 PROFILE_ID = 'proton-lab'
-SESSION_PROCESSES = ('gnome-shell', 'plasmashell', 'cinnamon')
+SESSION_PROCESSES = ('gnome-shell', 'plasmashell', 'cinnamon', '.waybar-wrapped')
 SESSION_VARIABLES = ('DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS', 'XDG_SESSION_TYPE',
                      'XDG_CURRENT_DESKTOP', 'WAYLAND_DISPLAY', 'XDG_CONFIG_DIRS', 'XDG_DATA_DIRS',
                      'XDG_RUNTIME_DIR', 'XDG_SESSION_DESKTOP', 'DESKTOP_SESSION', 'KDE_SESSION_VERSION',
-                     'KDE_FULL_SESSION')
+                     'KDE_FULL_SESSION', 'HYPRLAND_INSTANCE_SIGNATURE')
 BROKERS = ('putgd-lab-secret-bridge', 'putgd-lab-proton-secrets')
 LOCK_MINUTES = 30
 HEARTBEAT_SECONDS = 300
@@ -232,7 +232,7 @@ OLDEST_APP = (26, 1113)
 STALE_APP_DAYS = 14
 REFRESH_APP = ('take the Proton lock (desktop_lock.py acquire HOST --resource proton), download the current '
                "nightly's package for this builder (ubuntu26.04 .deb on k72, debian13 .deb on d69, AppImage on "
-               'f44 and m74, fedora45 .rpm on aurora-amd), run proton_lab.py install-app FILE, then proton_lab.py check')
+               'f44, m74 and nixos66, fedora45 .rpm on aurora-amd), run proton_lab.py install-app FILE, then proton_lab.py check')
 
 
 def app_built(version):
@@ -400,7 +400,8 @@ class Resident:
 
 
 def minimal_environment():
-    keep = ('HOME', 'USER', 'LOGNAME', 'PATH', 'LANG', 'LC_ALL', 'SHELL', 'TZ')
+    keep = ('HOME', 'USER', 'LOGNAME', 'PATH', 'LANG', 'LC_ALL', 'SHELL', 'TZ',
+            'NIX_LD', 'NIX_LD_LIBRARY_PATH', 'XKB_CONFIG_ROOT', 'SSL_CERT_FILE')
     return {name: os.environ[name] for name in keep if name in os.environ}
 
 
@@ -410,6 +411,9 @@ def headless(layout, registry, keychain):
     socket). With `keychain` it joins the user's real session bus, where the secret service is."""
     # tmpfs-ok: holds only the resident's sockets; the short path keeps them under 107 bytes
     runtime = Path(tempfile.mkdtemp(prefix='pgp', dir='/tmp'))
+    if len(os.fsencode(runtime.resolve()/'putgd/session.sock')) > 107:
+        runtime.rmdir()
+        raise LabFailure('Lab session socket exceeds the Linux path limit')
     environment = dict(minimal_environment(), **layout.environment(), XDG_RUNTIME_DIR=str(runtime),
                        QT_QPA_PLATFORM='offscreen')
     if keychain:
@@ -436,7 +440,7 @@ def desktop_environment():
             raw = Path(f'/proc/{found.stdout.split()[0]}/environ').read_bytes()
             values = dict(entry.decode(errors='replace').partition('=')[::2] for entry in raw.split(b'\0') if entry)
             return {name: values[name] for name in SESSION_VARIABLES if values.get(name)}
-    raise LabFailure('No GNOME, Plasma or Cinnamon session is running on this builder')
+    raise LabFailure('No GNOME, Plasma, Cinnamon or Hyprland session is running on this builder')
 
 
 # Commands -----------------------------------------------------------------------------------
@@ -953,11 +957,10 @@ class Guest:
 
     def place_brokers(self, source):
         local = brokers(source)
-        home = lab.ssh(self.run, 'printf %s "$HOME"').strip()
-        if not home.startswith('/'):
-            raise LabFailure('The guest home is not absolute')
-        self.directory = home + '/putgd-lab-bridge'
-        lab.ssh(self.run, f'set -eu\nrm -rf -- {self.directory}\nmkdir -m 700 -- {self.directory}\n')
+        directory = lab.ssh(self.run, 'mktemp -d "$HOME/putgd-lab-bridge.XXXXXXXX"').strip()
+        if not re.fullmatch(r'/[A-Za-z0-9_/-]+/putgd-lab-bridge\.[A-Za-z0-9]{8}', directory):
+            raise LabFailure('Unexpected guest bridge directory')
+        self.directory = directory
         for path in local.values():
             lab.put(self.run, path, self.directory + '/' + Path(path).name)
         lab.ssh(self.run, f'set -eu\nchmod 700 -- {self.directory}/{BROKERS[0]} {self.directory}/{BROKERS[1]}\n')
@@ -1007,7 +1010,19 @@ done''').split()
 
     def remove_brokers(self):
         if self.directory:
-            lab.ssh(self.run, f'rm -rf -- {self.directory}\n')
+            if not re.fullmatch(r'/[A-Za-z0-9_/-]+/putgd-lab-bridge(?:\.[A-Za-z0-9]{8})?', self.directory):
+                raise LabFailure('Unexpected guest bridge directory')
+            members = ' '.join((*BROKERS, 'lab_keyring.py'))
+            lab.ssh(self.run, f'''set -eu
+test ! -L {self.directory}
+if test -d {self.directory}; then
+    (cd {self.directory}
+     for file in {members}; do
+         if test -f "$file"; then rm -- "$file"; fi
+     done)
+    rmdir -- {self.directory}
+fi
+''')
 
     def restart_keyring(self):
         """Start the guest's own live keyring daemon again if it died (nightly_desktop_guest); None
