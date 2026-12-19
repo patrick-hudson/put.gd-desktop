@@ -36,7 +36,17 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   # The packaged Shell extension's version: a lower loaded one needs a re-login (#131).
   file(READ "${CMAKE_CURRENT_SOURCE_DIR}/integrations/gnome/metadata.json" putgd_gnome_metadata)
   string(JSON putgd_gnome_extension_version GET "${putgd_gnome_metadata}" version)
-  target_compile_definitions(putgd_gnome PUBLIC PUTGD_GNOME_EXTENSION_VERSION=${putgd_gnome_extension_version})
+  # The Shell majors it declares ("shell-version"): the setup and the adapter accept only these.
+  string(JSON putgd_gnome_shell_count LENGTH "${putgd_gnome_metadata}" shell-version)
+  math(EXPR putgd_gnome_shell_last "${putgd_gnome_shell_count}-1")
+  set(putgd_gnome_shell_majors "")
+  foreach(putgd_gnome_shell_index RANGE ${putgd_gnome_shell_last})
+    string(JSON putgd_gnome_shell_major GET "${putgd_gnome_metadata}" shell-version ${putgd_gnome_shell_index})
+    list(APPEND putgd_gnome_shell_majors ${putgd_gnome_shell_major})
+  endforeach()
+  list(JOIN putgd_gnome_shell_majors "," putgd_gnome_shell_majors)
+  target_compile_definitions(putgd_gnome PUBLIC PUTGD_GNOME_EXTENSION_VERSION=${putgd_gnome_extension_version}
+    "PUTGD_GNOME_SHELL_MAJORS=${putgd_gnome_shell_majors}")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS integrations/gnome/metadata.json)
   pkg_check_modules(PUTGD_WAYLAND REQUIRED IMPORTED_TARGET wayland-client)
   pkg_check_modules(PUTGD_XKBCOMMON REQUIRED IMPORTED_TARGET xkbcommon>=1.0.0)

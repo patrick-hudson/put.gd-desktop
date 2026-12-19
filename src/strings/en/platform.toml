@@ -569,7 +569,7 @@ text = "The put.gd GNOME Shell extension isn't available."
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.protocol_requirement]
-text = "The put.gd GNOME Shell extension requires protocol 1 and GNOME Shell 50."
+text = "The put.gd GNOME Shell extension requires protocol 1 and a GNOME Shell version it supports."
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.extension_disconnected]
@@ -675,7 +675,7 @@ text = "put.gd didn't change GNOME's extension list because it couldn't check wh
 context = "User feedback and command results for installing and enabling the GNOME Shell extension."
 
 [platform.gnome_extension_setup.put_gds_gnome_extension_gnome]
-text = "put.gd's GNOME extension requires GNOME 50. This session runs GNOME %{version}."
+text = "put.gd's GNOME extension doesn't support GNOME %{version} yet. Check for a put.gd update."
 params = {version = "string"}
 context = "User feedback and command results for installing and enabling the GNOME Shell extension."
 
