@@ -234,6 +234,10 @@ jobs:
         run: python3 tools/proton/provision_runtime.py
       - name: Reproduce the exact compiled Proton helper
         run: python3 tools/proton/audit_redistribution.py --runtime build/dependencies/proton-runtime --output build/proton-rebuild-audit
+      - name: Check the Proton install rules
+        # Needs the provisioned runtime above; a few seconds, once per run.
+        if: matrix.distribution == '26.04'
+        run: python3 -m unittest tools/proton/test_install.py
       - name: Restore compiler cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
