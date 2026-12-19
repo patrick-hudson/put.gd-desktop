@@ -17,6 +17,7 @@
 #include "core/NotificationServer.h"
 #ifdef Q_OS_LINUX
 #include "NativeTray.h"
+#include "ScrollNotice.h"
 #include <QDBusConnection>
 #include <QDBusError>
 #include <QDBusMessage>
@@ -258,11 +259,7 @@ TrayController::TrayController(OperationService& operations,
  connect(&operations_,&OperationService::sensitivePromptShown,this,[this](const QString& id){announceSensitivePrompt(id);});
  connect(&operations_.scroll(),&ScrollCaptureService::warning,this,[this](const QString&,const QString& message,const QString& reason){
   logError("capture",{"scroll_"+reason,message,{{"reason",reason}}},"scroll:"+reason,"scroll");
-  if(reason=="top_not_reached")notifyMessage("scroll_top_not_reached",putgd::strings::tray::tray_controller::scrolling_capture_incomplete(),message,true);
-  else if(reason=="lost_track")notifyMessage("scroll_lost_track",putgd::strings::tray::tray_controller::scrolling_capture_incomplete(),message,true);
-  else if(reason=="done")notifyMessage("scroll_blank_stretch",putgd::strings::tray::tray_controller::scrolling_capture_stopped(),message,true);
-  else if(reason=="found_again")notifyMessage("scroll_found_again",putgd::strings::tray::tray_controller::scrolling_capture_may_have_gaps(),message,true);
-  else notifyMessage("scroll_height_cap",putgd::strings::tray::tray_controller::scrolling_capture_stopped(),message,true);});
+  if(const auto notice=scrollnotice::forWarning(reason,operations_.settingsSnapshot().notifications))notifyMessage(notice->code,notice->title,message,true);});
  // put.gd's own notices stay out of a scroll capture: those on screen are
  // closed, later ones wait for the capture's end. The capture starts
  // noticeGoneMs after the server has reported them closed (a popup fades
