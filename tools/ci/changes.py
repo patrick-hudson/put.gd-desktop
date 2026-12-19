@@ -68,6 +68,16 @@ def _contract_only(path):
     return path.endswith(CONTRACT_SUFFIXES.get(parent, ()))
 
 
+# Only these known build inputs can select packages without changing the
+# AppImage component recipes. Unclassified paths keep exact source collection.
+def _source_neutral(path):
+    if path in ('cmake/Recording.cmake', 'cmake/TestsScroll.cmake', 'tools/ci/stress_weekly.py'):
+        return True
+    if path.startswith(('src/', 'tests/')):
+        return path.endswith(('.cpp', '.h', '.hpp', '.toml', '.py'))
+    return not _packaging(path) and (_documentation(path) or _contract_only(path))
+
+
 def _packaging(path):
     return path in PACKAGING_FILES or path.startswith(PACKAGING_PREFIXES)
 
@@ -112,6 +122,20 @@ def select(paths):
             'paths': paths}
 
 
+def select_pr(paths, target):
+    if target != 'nightly' or paths is None:
+        return select(paths)
+    # Keep the full diff for reporting. The stress driver only needs contracts.
+    # TestsScroll is included by the root build, but defines only test targets.
+    paths = sorted(set(paths))
+    result = select([p for p in paths if p not in ('tools/ci/stress_weekly.py', 'cmake/TestsScroll.cmake')])
+    result['paths'] = paths
+    if 'cmake/TestsScroll.cmake' in paths:
+        result.update(build=True, sanitizers=True)
+    result['defer_sources'] = result['packages'] and all(_source_neutral(path) for path in paths)
+    return result
+
+
 def changed_paths(root, base, head):
     output = subprocess.check_output(['git', '-C', str(root), 'diff', '--name-only', '--no-renames',
                                       base, head], text=True)
@@ -129,7 +153,7 @@ def main():
                         help='a manual run of every test under ASan/UBSan: select nothing else')
     args = parser.parse_args()
     if args.event == 'pull_request':
-        result = select(changed_paths(args.root, args.base, args.head))
+        result = select_pr(changed_paths(args.root, args.base, args.head), os.environ.get('GITHUB_BASE_REF'))
     else:
         result = select(None)
     if args.reuse_source_ci and args.event != 'pull_request':
@@ -141,6 +165,8 @@ def main():
     result['event'] = args.event
     if os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'], 'a') as stream:
+            if result.get('defer_sources'):
+                stream.write('defer_sources=true\n')
             stream.write(f"build={str(result['build']).lower()}\n")
             stream.write(f"packages={str(result['packages']).lower()}\n")
             stream.write(f"sanitizers={str(result['sanitizers']).lower()}\n")

@@ -170,6 +170,9 @@ class Workflows(unittest.TestCase):
         self.assertIn('needs: arch', install)
         self.assertIn('name: release-native-archlinux', install)
         self.assertIn('bash tools/releases/smoke-arch.sh', install)
+        sources = job(packages, 'appimage-sources').split('steps:', 1)[0]
+        self.assertIn("if: github.event_name != 'pull_request' || github.base_ref != 'nightly' || "
+                      "!inputs.defer_sources || inputs.release_tag != '' || inputs.planned_nightly\n", sources)
         collect = job(packages, 'collect')
         self.assertIn("if: inputs.release_tag != ''", collect)
         self.assertIn('needs: [native, arch, arch-install, appimage, appimage-sources, sbom]', collect)
