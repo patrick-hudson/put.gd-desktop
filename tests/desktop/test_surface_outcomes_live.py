@@ -22,6 +22,28 @@ from tools.lab.surface_driver import browser
 
 
 class LiveOutcomes(unittest.TestCase):
+    def test_revoke_in_half_height_history_tile_stops_inside_inspector(self):
+        box = dict(x=806, y=471, width=773, height=408, pid=95397)
+        button = {'name': outcomes_live.REVOKE_LINK, 'role': 'push button'}
+        # The first scroll passes Revoke. Its top is now four pixels above
+        # the layered pane and the whole button is above the split pane.
+        panes = [dict(role='layered pane', rect=[806, 582, 773, 297]),
+                 dict(role='split pane', rect=[806, 634, 773, 245])]
+        below = dict(rect=None, unclipped_rect=[830, 870, 113, 36])
+        above = dict(rect=[830, 578, 113, 36], ancestors=panes)
+        inside = dict(rect=[830, 644, 113, 36], ancestors=panes)
+        ctx = SimpleNamespace(destination='proton', geometry=Mock(return_value=box), scroll=Mock(),
+                              accessible=Mock(side_effect=[[below], [above], [inside]]))
+        self.assertTrue(outcomes_live._reveal_history_action(ctx, button))
+        self.assertEqual([call.args[2] for call in ctx.scroll.call_args_list], [-1, 1])
+        ctx.accessible.assert_called_with(dict(button, pid=95397, owned=True, visible=True))
+
+        ctx.scroll.reset_mock()
+        ctx.accessible = Mock(return_value=[above])
+        with self.assertRaisesRegex(RecipeBlocked, r'control=\[830, 578, 113, 36\], viewport=\[806, 634, 773, 245\]'):
+            outcomes_live._reveal_history_action(ctx, button)
+        self.assertEqual(ctx.scroll.call_count, 16)
+
 
 
     def test_scoped_missing_head_requires_404_and_rejects_root_prefix(self):
