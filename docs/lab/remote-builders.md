@@ -165,16 +165,17 @@ Development packages live in the official Fedora 45 Toolbx `putgd-build`.
 Use the installed wrapper on Aurora:
 
 ```sh
-~/.local/bin/putgd-build-env cmake --preset dev
-~/.local/bin/putgd-build-env cmake --build --preset dev
-~/.local/bin/putgd-build-env ctest --preset dev
+nice -n 10 ~/.local/bin/putgd-build-env cmake --preset dev
+nice -n 10 ~/.local/bin/putgd-build-env cmake --build --preset dev
+nice -n 10 ~/.local/bin/putgd-build-env ctest --preset dev
 ```
 
 With no arguments, `putgd-build-env` opens a shell in that container. Before a
 `cmake` or `ctest` command it runs `desktop_lock.py guard` from
 `~/.local/libexec/putgd-builder/` and refuses while another session holds the
 host's [quiet lease](#quiet-leases-for-timing-runs). The wrapper only checks: it never
-takes the lease and doesn't set `nice`. A build or test run takes no lease, because a
+takes the lease and doesn't set `nice`, so start it under `nice -n 10` as above; the
+priority reaches the toolbox (`nice -n 10 putgd-build-env nice` prints 10). A build or test run takes no lease, because a
 held lease blocks every other session's build helpers on the host. Bound the job count
 with `-j` and keep to at most 4 jobs per host. The wrapper selects `/var/home/patrick/work/put.gd`, the canonical path to the prepared
 checkout, clears the live graphical session variables for CTest and checks the
@@ -983,9 +984,12 @@ python3 tools/lab/desktop_lock.py guard aurora-amd [--session ID]
   `cmake` and `ctest`. A held, blocked or stale lease stops them, and so does an
   unreadable lease written in the last 15 minutes. A free or expired lease
   doesn't.
-- Two scheduled services take the lease in code, as exceptions to that rule: the
-  [weekly stress lane](#weekly-stress-lane-on-k72) on k72 and the nightly archive
-  service on d69 ([evidence retention](../testing/evidence-retention.md)). The lane's
+- Today, two scheduled jobs hold a lease in code even though they aren't timing runs:
+  the [weekly stress lane](#weekly-stress-lane-on-k72) on k72, and the nightly
+  archive's controller work on d69 (`nightly_raw.py`, every action including `plan`;
+  see [evidence retention](../testing/evidence-retention.md)). That is current
+  behaviour, not a sanctioned use, and a code change is removing it. The d69
+  controller holds d69's lease for the whole run and doesn't run `guard`. The lane's
   script holds k72's lease for its whole run. When the host is idle, it acquires the lease
   (owner `putgd-stress-weekly`, session `putgd-stress-weekly-PID`) before it
   fetches. It renews the lease every 5 minutes and releases it when the run
@@ -998,19 +1002,34 @@ python3 tools/lab/desktop_lock.py guard aurora-amd [--session ID]
 - If a renewal finds that the lease is no longer the lane's, or fails with too
   little time left to retry, the lane stops its run, including the build or
   test process group that is running.
-- Beyond those, `fuzz.py run`, `sweep.py run` and `replay`, and `nightly_media.py` run
-  `guard`, and nothing else checks the lease. This includes `stress_suite.py`, `ctest` or
+- Beyond those, `fuzz.py run`, `sweep.py run` and `replay`, and `nightly_media.py`'s
+  remote workers (not its controller path, see above) run `guard`, and nothing else
+  checks the lease. This includes `stress_suite.py`, `ctest` or
   `cmake` run directly, and any other heavy command. Put `desktop_lock.py guard HOST && `
   in front of one you start by hand. Don't take the lease for it: a build, a full
   `ctest`, a stress suite, a corpus or fuzz batch runs under `nice -n 10`. A timing
-  run takes the lease, most simply with
-  `desktop_lock.py run HOST --resource quiet --minutes 10 --owner NAME --session ID
-  --purpose TEXT --release -- CMD`. `guard` exits 1
+  run takes the lease, as set out under "Before you time anything" below. `guard` exits 1
   while another session holds the lease. Run on a builder without `HOST`, it reads
   that builder's own lock directory; with `HOST` it reaches the host over the
   workstation's pinned SSH, so use that form only on the workstation.
 - Your own lease doesn't stop your own run in the guarded helpers: set
   `PUTGD_LAB_SESSION` to the lease's session (or pass `guard --session ID`).
+- **Before you time anything**, make sure no heavy job is still running: a job that
+  passed `guard` before your lease keeps running through it, and the load warning
+  fires only above the CPU count, so no warning doesn't mean an idle host.
+  1. `desktop_lock.py acquire HOST --resource quiet --owner NAME --session ID
+     --purpose TEXT --minutes 30`. New guarded jobs now refuse to start.
+  2. Check the host over SSH: `uptime`, and
+     `ps -eo pid,ni,pcpu,etime,args --sort=-pcpu | head -15` for compilers, build
+     tools, test runners and other put.gd processes. Keep the recorded load with your
+     results.
+  3. While heavy work is running, heartbeat every 3 to 4 minutes and check again.
+     Start timing only once it has finished; if it belongs to another session, ask
+     them to stop it, and never kill it yourself.
+  4. Run the timing with `desktop_lock.py run HOST --resource quiet --minutes 10
+     --owner NAME --session ID --purpose TEXT --release -- CMD`. `run` confirms that
+     your session already holds the lease, renews it while CMD runs and releases it
+     after.
 - An expired lease no longer stops heavy work, but its file stays until someone
   removes it, so no other timing run can acquire the lease. Clear it as in
   [Stale locks](#stale-locks), with `--resource quiet`: message the holder, then

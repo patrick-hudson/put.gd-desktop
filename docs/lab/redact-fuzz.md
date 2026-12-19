@@ -64,12 +64,12 @@ and `PKG` is the directory the package was unpacked into.
    builder.
    On aurora, run it inside the `putgd-build` toolbox. On Mint, Debian and Kubuntu, run it with the distribution's Qt
    development packages.
-4. Render: `fuzz.py render --seed S --count N --out scenes-S`. Pango, Cairo and PyGObject come from the host,
+4. Render: `nice -n 10 fuzz.py render --seed S --count N --out scenes-S`. Pango, Cairo and PyGObject come from the host,
    and Pillow is used for JPEG. The same seed, start and count on the same host, with the same fonts, give the
    same images. `fonts.json` lists the font families the host had. Labels record each image relative to the
    corpus directory, so a copied corpus finds its own images; a corpus rendered before that records absolute
    paths, and `run` falls back to `SCENES/images/<name>` when the recorded path is gone.
-5. Run: `fuzz.py run --scenes scenes-S --out results-X --driver build/redact_fuzz_driver --helper PKG/usr/bin/putgd-ocr
+5. Run: `nice -n 10 fuzz.py run --scenes scenes-S --out results-X --driver build/redact_fuzz_driver --helper PKG/usr/bin/putgd-ocr
    --build-json PKG/usr/share/putgd/build-info.json --data TESSDATA --jobs 4`. On aurora, run
    it inside the toolbox with `--data /usr/share/tesseract/tessdata`. On Debian and Ubuntu the data is in
    `/usr/share/tesseract-ocr/5/tessdata`. `--families a,b` runs only the scenes that hold those families, and
@@ -80,7 +80,7 @@ and `PKG` is the directory the package was unpacked into.
    (`--retries`, 1 by default). A failure written to the results counts against that budget across restarts; an
    attempt that left no row at all is tried again within the run and again after a restart. `run` prints `DONE` only when every scene has a result;
    otherwise it prints `INCOMPLETE` with the count and exits 1.
-6. Score: `fuzz.py score --scenes scenes-S --results results-X --out score-X` (add `--oracle` after an
+6. Score: `nice -n 10 fuzz.py score --scenes scenes-S --results results-X --out score-X` (add `--oracle` after an
    `--oracle-only` run). This writes `findings.jsonl` (one row per false negative, partial cover, false positive,
    over-cover and by-design cover) and `summary.json` (groups by profile, kind, decoy or tag, and cause, with
    examples). The first line it prints counts the scenes scored, and those with no result (`missing`) or without

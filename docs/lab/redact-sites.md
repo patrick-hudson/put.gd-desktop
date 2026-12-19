@@ -26,7 +26,7 @@ session holds one ([remote builders](remote-builders.md#quiet-leases-for-timing-
    with a venv in your own work folder.
 
    ```sh
-   venv/bin/python tools/lab/redact_sites/sweep.py capture --out cap --jobs 4 [--browsers chromium] [--part 0/2]
+   nice -n 10 venv/bin/python tools/lab/redact_sites/sweep.py capture --out cap --jobs 4 [--browsers chromium] [--part 0/2]
    ```
 
    Each page loads in a fresh 1440×900 context at each device scale (Chrome 100, 125 and 150 %,
@@ -40,7 +40,7 @@ session holds one ([remote builders](remote-builders.md#quiet-leases-for-timing-
    every kind:
 
    ```sh
-   python3 tools/lab/redact_sites/sweep.py run --shots cap --driver DRIVER --helper .../putgd-ocr \
+   nice -n 10 python3 tools/lab/redact_sites/sweep.py run --shots cap --driver DRIVER --helper .../putgd-ocr \
      --build-json build-info.json --data .../tessdata --out res.jsonl --jobs 4
    ```
 
@@ -49,7 +49,7 @@ session holds one ([remote builders](remote-builders.md#quiet-leases-for-timing-
    your tree, with no recognition: a few seconds instead of minutes.
 
    ```sh
-   python3 tools/lab/redact_sites/sweep.py replay --shots cap --words res.jsonl --driver NEW_DRIVER \
+   nice -n 10 python3 tools/lab/redact_sites/sweep.py replay --shots cap --words res.jsonl --driver NEW_DRIVER \
      --build-json build-info.json --out rp-REVISION.jsonl
    ```
 
