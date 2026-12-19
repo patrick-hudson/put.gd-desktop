@@ -809,9 +809,9 @@ failure counts:
 
 ```bash
 python3 tools/lab/desktop_lock.py guard && \
-    python3 tools/ci/stress_suite.py --source ~/work/put.gd-x --out ~/work/flake-stress/RUN \
+    nice -n 10 python3 tools/ci/stress_suite.py --source ~/work/put.gd-x --out ~/work/flake-stress/RUN \
     --iterations 20 --hogs 4 --hog-cpus 0-1 --test-cpus 0-1 --time-scale 3 \
-    -- --preset dev -L integration --parallel 12 \
+    -- --preset dev -L integration --parallel 4 \
     --resource-spec-file "$HOME/work/put.gd-x/tools/ci/ctest-resources.json"
 ```
 
@@ -822,7 +822,7 @@ processes it started, by PID, and removes only its own temporary directory.
 Run it on a builder, one suite per host at a time, behind
 `python3 tools/lab/desktop_lock.py guard &&` (run there, `guard` reads that
 builder's own locks). It refuses while another session holds the host's quiet
-lease; the weekly lane on k72 holds it while it runs.
+lease. Run it under `nice -n 10` and take no lease for it.
 
 Results, `tools/ci/stress_suite.py` on the builders, 2026-10-22. The known set
 is the twelve tests that flaked in CI. Pinning (`--test-cpus`, `--hog-cpus`)
@@ -851,20 +851,23 @@ up. Each run does this:
      name) is still running, or the load is still above the CPU count, after
      an hour of waiting. It never stops those processes.
 
-   Once the host is idle, it takes k72's quiet lease itself and holds it
-   until the run ends, renewing it every 5 minutes, so no timing run can
-   take the lease while the lane holds it
-   ([quiet leases](../lab/remote-builders.md#quiet-leases-for-timing-runs)).
-   After the build, before the tests start, it checks the desktop lock, the
-   quiet lease (its own lease passes), the other suites and the load again.
+   It never takes the quiet lease, which is for timing runs only
+   ([quiet leases](../lab/remote-builders.md#quiet-leases-for-timing-runs)):
+   holding it would make other sessions' lab helpers on k72 refuse. Every
+   build and test step runs under `nice -n 10 ionice -c 3`, with at most 4
+   jobs. The busy loops run at nice 19 with idle I/O (`--hog-nice 19`), so
+   another session's build on k72 wins the CPU over them. It checks the
+   desktop lock and the quiet lease again once the host is idle. After the
+   build, before the tests start, it checks the desktop lock, the quiet lease,
+   the other suites and the load again, and the locks once more after that
+   wait.
 2. **It fetches `origin/nightly`** into its own tree, `~/work/put.gd-stress`,
    with `build/sdk` and `build/dependencies` linked to `~/work/put.gd/build/`.
-   It configures with `-DPUTGD_TEST_TIMEOUT_SCALE=3` and builds at
-   `nice -n 10 -j3`. It removes the previous `build/dev` first only when the
-   disk lacks the reserve from [lab-storage.md](../lab/lab-storage.md): 10 GiB plus
+   It configures with `-DPUTGD_TEST_TIMEOUT_SCALE=3` and builds with `-j3`.
+   It removes the previous `build/dev` first only when the disk lacks the reserve from [lab-storage.md](../lab/lab-storage.md): 10 GiB plus
    the build.
 3. **It runs the tests:** `stress_suite.py --iterations 10 --hogs 4
-   --time-scale 3 -- --preset dev -L integration --parallel 12
+   --hog-nice 19 --time-scale 3 -- --preset dev -L integration --parallel 4
    --resource-spec-file tools/ci/ctest-resources.json`.
 4. **It writes the results** to `~/work/flake-stress/weekly-DATE/` on k72:
    `ledger.json`, `summary.md`, each iteration's JUnit and log, `build.log`,

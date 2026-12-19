@@ -984,27 +984,16 @@ python3 tools/lab/desktop_lock.py guard aurora-amd [--session ID]
   `cmake` and `ctest`. A held, blocked or stale lease stops them, and so does an
   unreadable lease written in the last 15 minutes. A free or expired lease
   doesn't.
-- Today, two scheduled jobs hold a lease in code even though they aren't timing runs:
-  the [weekly stress lane](#weekly-stress-lane-on-k72) on k72, and the nightly
-  archive's controller work on d69 (`nightly_archive.py` for every action except
-  `plan`, and `nightly_raw.py` for every action including `plan`; see
-  [evidence retention](../testing/evidence-retention.md)). That is current
-  behaviour, not a sanctioned use, and a code change is removing it. The d69
-  controller holds d69's lease for the whole run and doesn't run `guard`. The lane's
-  script holds k72's lease for its whole run. When the host is idle, it acquires the lease
-  (owner `putgd-stress-weekly`, session `putgd-stress-weekly-PID`) before it
-  fetches. It renews the lease every 5 minutes and releases it when the run
-  ends, also after a failed build or a stop. It logs each failed release try.
-  If three tries fail while the lease file still names the lane, or can't be
-  read, it records `leaseReleased: false` in `weekly.json`.
-- If another session holds the lease when the lane first checks, or when it
-  tries to acquire it, the lane skips the week and leaves that lease alone.
-  `PUTGD_LAB_SESSION` doesn't let it through.
-- If a renewal finds that the lease is no longer the lane's, or fails with too
-  little time left to retry, the lane stops its run, including the build or
-  test process group that is running.
+- No scheduled job takes the lease. The [weekly stress lane](#weekly-stress-lane-on-k72)
+  on k72 only reads it: it skips the week while another session holds it, checking
+  before and after each wait for an idle host, and `PUTGD_LAB_SESSION` doesn't let
+  it through. Its build and tests run under `nice -n 10 ionice -c 3` with at most
+  4 jobs, and its busy loops at nice 19. The nightly archive and raw backup on d69
+  (`nightly_archive.py`, `nightly_raw.py`; see
+  [evidence retention](../testing/evidence-retention.md)) run at `Nice=19` with
+  idle I/O and don't read the lease.
 - Beyond those, `fuzz.py run`, `sweep.py run` and `replay`, and `nightly_media.py`'s
-  remote workers (not its controller path, see above) run `guard`, and nothing else
+  remote workers run `guard`, and nothing else
   checks the lease. This includes `stress_suite.py`, `ctest` or
   `cmake` run directly, and any other heavy command. Put `desktop_lock.py guard HOST && `
   in front of one you start by hand. Don't take the lease for it: a build, a full
@@ -1425,8 +1414,9 @@ then start again from step 1.
 ## Weekly stress lane on k72
 
 k72 runs the weekly builder stress lane (see [ci.md](../release/ci.md#weekly-run-on-k72)).
-It's headless and takes no desktop lock, but it holds k72's
-[quiet lease](#quiet-leases-for-timing-runs) while it runs. These are the user units for
+It's headless and takes neither the desktop lock nor k72's
+[quiet lease](#quiet-leases-for-timing-runs): it only reads them, and skips the week
+when either blocks it. These are the user units for
 `patrick`, with lingering enabled so they fire while nobody is logged in:
 
 | Unit | Does |
@@ -1492,13 +1482,15 @@ lab desktop needs the same treatment.
   it. From 03:00 on Sundays it takes about 20 minutes after an incremental
   build, and more after a fresh clone (the first full build took 10 minutes).
   Don't start another full suite on k72 then.
-- While a run builds or tests, `desktop_lock.py status k72 --resource quiet`
-  shows the lane's lease. A timing run that finds it held does other work and
-  retries later.
+- The lane takes no quiet lease. It runs at `nice -n 10` with idle I/O, the
+  build at `-j3` and `ctest --parallel 4`, plus the stress suite's 4 busy loops
+  at nice 19. Before you time anything on k72 on a Sunday morning, check for it
+  as above and pick another host while it runs.
 - To keep the run away from a timing run, hold the k72 quiet lease
-  (`--resource quiet`) while the timing runs. A lane that finds it held, at its
-  first check or when it tries to acquire the lease, skips that week. A desktop
-  lock whose purpose says quiet, A/V or performance work also makes it skip.
+  (`--resource quiet`) while the timing runs. A lane that finds it held, before
+  or after either of its waits for an idle host, skips that week. A timing run
+  that starts while the lane builds or tests runs beside it. A desktop lock whose
+  purpose says quiet, A/V or performance work also makes it skip.
 - `stress_weekly.py --dry-run` runs the checks and prints the plan without
   fetching, building or writing anything.
 - To stop a run, use `systemctl --user stop putgd-stress-weekly.service`. It

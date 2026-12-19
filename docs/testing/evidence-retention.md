@@ -220,9 +220,10 @@ controller. Run `systemctl --user daemon-reload`, then
 `systemctl --user enable --now putgd-nightly-archive.timer`. Confirm the next
 05:00 UTC run with `systemctl --user list-timers putgd-nightly-archive.timer`.
 Inspect `journalctl --user -u putgd-nightly-archive.service` for holds and
-failures. The service takes a quiet lease and refuses concurrent controller
-work. A missed run waits for the next scheduled window. Disable the archive
-timer alone to pause future expiry.
+failures. The service holds the controller's `controller.lock`, so it refuses
+concurrent controller work. It runs at `Nice=19` with idle I/O and takes no
+quiet lease, which is for timing runs only. A missed run waits for the next
+scheduled window. Disable the archive timer alone to pause future expiry.
 
 ### Recover an indexed transfer (#2613)
 
@@ -235,9 +236,10 @@ For an original #2613 transfer, if a
 package is missing, run **restore** first. It verifies the pinned manifest
 and package bytes, fills missing package paths exclusively and verifies the
 original transfer digest where indexed. Then use the original recovery
-directory's `./restore check RUN` and `./restore restore RUN` under the lab
-quiet lease for the original metadata as well as bytes. Alternatively
-**restore-transfer** hydrates the packages and writes the exact tar bytes
+directory's `./restore check RUN` and `./restore restore RUN` for the original
+metadata as well as bytes. Start each one behind
+`python3 tools/lab/desktop_lock.py guard &&` under `nice -n 19 ionice -c 3`, and
+take no quiet lease for it. Alternatively **restore-transfer** hydrates the packages and writes the exact tar bytes
 exclusively in one operation. Recovery stages a full package set before
 installing missing files. Allow space for that set, the missing files and,
 when requested, the tar itself. A plan marked `partial` needs a restore retry.
@@ -248,19 +250,14 @@ and free space before retrying the same command. Never overwrite a conflict
 or remove a partial run by hand. A completed expiry leaves restored copies
 in place. A changed inode during pending expiry requires investigation.
 
-### A forced stop left a quiet lease
+### A quiet lease left by an older archive
 
-A normal service stop unwinds the lease. A force-kill or power loss can
-leave it behind. The job refuses to take over even an expired lease. Check
-the service status, journal and running archive processes on the controller.
-From the workstation inspect the holder with
-`python3 tools/lab/desktop_lock.py status HOST --resource quiet`.
-Follow [Stale locks](../lab/remote-builders.md#stale-locks). Notify the
-holder and coordinator and allow at least ten minutes for a reply. The
-coordinator must rule out a live job and confirm the same stale or expired
-`nightly-archive` holder and `archive-<hex>` session immediately before running
-`python3 tools/lab/desktop_lock.py break HOST --resource quiet --session YOUR_SESSION --reason TEXT`.
-Use the coordinator’s own session for `YOUR_SESSION`. The tool records it as
-`brokenBy`. The tool checks staleness or expiry without matching a holder ID.
-Leave live or ambiguous leases untouched. Preserve the break receipt,
-staging files and index, then run the plan again before retrying.
+Archive and raw backup jobs before #2749 held d69's quiet lease, owner
+`nightly-archive`, session `archive-<hex>`. A force-kill or power loss could
+leave that lease behind. Current jobs never take or read it. If
+`python3 tools/lab/desktop_lock.py status d69 --resource quiet` still shows
+such a holder, check that no archive process is running on the controller,
+then clear it as in [Stale locks](../lab/remote-builders.md#stale-locks) with
+`--resource quiet`. Read the status again immediately before `break` and break
+only while it still names the same `nightly-archive` owner and `archive-<hex>`
+session.
