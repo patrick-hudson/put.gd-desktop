@@ -37,6 +37,11 @@ context = "Short label in About put.gd."
 text = "Modified source tree"
 context = "Short label in About put.gd."
 
+[ui.about_window.nix_revision]
+text = "Nix build · %{revision}"
+params = {revision = "string"}
+context = "About put.gd shows the short source revision for builds installed with Nix."
+
 [ui.about_window.put_gd_website]
 text = "put.gd website"
 context = "Button label in About put.gd."

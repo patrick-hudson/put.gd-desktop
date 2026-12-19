@@ -10,6 +10,12 @@ import tempfile
 def smoke(out):
     prefix = out / "libexec/putgd"
     manifest = json.loads((out / "share/putgd/build-info.json").read_text())
+    if manifest["gitCommit"]:
+        assert manifest["sourceProvenance"] == "nix"
+        assert manifest["version"] == "0.0.0-dev+Nix." + manifest["gitCommit"][:12]
+        for name in ("putgd", "putgd-cli"):
+            version = subprocess.check_output([out / "bin" / name, "--version"], text=True)
+            assert manifest["version"] in version
     for name in ("putgd", "putgd-cli", "putgd-ui", "putgd-record", "putgd-region", "putgd-ocr"):
         program = prefix / "bin" / name
         assert json.loads(subprocess.check_output([program, "--version-json"])) == manifest

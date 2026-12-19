@@ -1190,7 +1190,8 @@ int main(int argc,char* argv[]) {
  const auto commandLineGeneration=std::make_shared<std::atomic_ullong>(0);
  const auto configureCommandLineTools=[&] {
   const auto installation=putgd::host::installationClass();
-  if(installation=="system"&&QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath()!=QStringLiteral("/usr/bin/putgd"))return;
+  if(installation=="system"&&putgd::update::packageTarget()!="nix"&&
+     QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath()!=QStringLiteral("/usr/bin/putgd"))return;
   const auto ticket=++*commandLineGeneration;
   putgd::CommandLineToolsContext context;
   context.home=QDir::homePath();

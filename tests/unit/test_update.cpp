@@ -82,6 +82,8 @@ private slots:
   QTest::newRow("numbered candidate")<<"26.1101.960-rc.1";
   QTest::newRow("numbered nightly")<<"26.1022.942-nightly.942";
   QTest::newRow("development")<<"26.1022.942-dev+g528fe444b0cb";
+  QTest::newRow("Nix development")<<"0.0.0-dev";
+  QTest::newRow("Nix revision")<<"0.0.0-dev+Nix.528fe444b0cb";
   QTest::newRow("tag prefix")<<"v26.1022.942";
   QTest::newRow("pre-#373 major other than 0")<<"1.10.0";
  }

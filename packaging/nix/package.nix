@@ -19,7 +19,7 @@ let
 in
 stdenv.mkDerivation {
   pname = "putgd";
-  version = source.shortRev or "local";
+  version = if source ? rev then builtins.substring 0 12 source.rev else "local";
   src = source;
 
   nativeBuildInputs = [ cmake ninja pkg-config python3 wayland-scanner ];
@@ -42,7 +42,7 @@ stdenv.mkDerivation {
     cmake --preset release -DBUILD_TESTING=OFF -DPUTGD_SPLIT_DEBUG=OFF \
       -DCMAKE_INSTALL_PREFIX="$out/libexec/putgd" -DCMAKE_INSTALL_LIBDIR=lib \
       -DPUTGD_PACKAGE_TARGET=nix -DPUTGD_UPDATE_CHECK=OFF \
-      -DPUTGD_ARCHIVE_REVISION=${source.rev or ""} \
+      -DPUTGD_NIX_REVISION=${source.rev or ""} \
       -DAWSSDK_CORE_HEADER_FILE=${sdk}/include/aws/core/Aws.h -DAWSSDK_INSTALL_INCLUDEDIR=include \
       -DPUTGD_AWS_SOURCE_DIR=${sdk.src} -DPUTGD_AWS_RUNTIME_DIR=${sdk}/lib \
       -DPUTGD_OCR_RUNTIME_LIBDIRS=${lib.makeLibraryPath [ protobuf abseil-cpp ]} \
