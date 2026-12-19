@@ -2321,6 +2321,10 @@ context = "Short label in the scrolling capture toolbar."
 text = "Move the mouse to pause"
 context = "Text shown to users in the scrolling capture toolbar."
 
+[record.scroll_bar.not_available_while_the_page_is_lost]
+text = "Not available while the page is lost"
+context = "Tooltip on the scrolling capture toolbar's Auto-scroll button while it is turned off because put.gd lost track of the page."
+
 [record.scroll_bar.nothing_scrolled_here]
 text = "Nothing scrolled here"
 context = "Status or error for users in the scrolling capture toolbar."
@@ -2392,6 +2396,10 @@ context = "Action or status in the scrolling capture toolbar."
 [record.scroll_bar.select_done_to_finish]
 text = "Select Done to finish"
 context = "Short label in the scrolling capture toolbar."
+
+[record.scroll_bar.select_done_to_keep_the_image]
+text = "Select Done to keep the image"
+context = "Short label in the scrolling capture toolbar, under Lost the page, when scrolling back cannot find the page again (a fractional display scale). Done keeps the image captured so far."
 
 [record.scroll_capture.a_modifier_key_stayed_held]
 text = "A modifier key stayed held down, so auto-scroll couldn't start. Release the keys and try again."

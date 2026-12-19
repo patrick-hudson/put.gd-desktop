@@ -814,7 +814,7 @@ void ScrollCapture::begin(const FrameTap::Source& source, Reply reply) {
         bounds_.showHeartbeat(screen_.topLeft());
         heartbeat_.start(heartbeatMs);
     }
-    if (bar_) { bar_->setState(progressState_); bar_->setAutoScroll(autoOn_); }
+    if (bar_) { bar_->setState(progressState_); bar_->setAutoScroll(autoOn_); bar_->setLostForGood(false); }
     showBar();
     debugLog(QStringLiteral("scroll: capturing %1,%2 %3x%4 with %5").arg(rect_.x()).arg(rect_.y()).arg(rect_.width()).arg(rect_.height()).arg(injector_->name()));
     worker_ = std::thread(&ScrollCapture::work, job_);
@@ -880,7 +880,11 @@ void ScrollCapture::pause(const QString& by) {
         if (wasResuming) {
             if (bar_) {
                 bar_->setAutoScroll(false);
-                if (!pausedBy_.isEmpty()) bar_->setPaused(pausedBy_);
+                // Lost stays lost on the bar, as in sessionProgress: shown
+                // paused, the bar would offer Auto-scroll, which the session
+                // refuses while the page is lost (#2708).
+                if (progressState_ == "lost") bar_->setState(QStringLiteral("lost"), pausedBy_ == "lost" ? pausedBy_ : QString());
+                else if (!pausedBy_.isEmpty()) bar_->setPaused(pausedBy_);
                 else bar_->setState(progressState_ == "paused" ? QStringLiteral("following") : progressState_);
             }
             dropAutoSurfaces();
@@ -895,7 +899,11 @@ void ScrollCapture::pause(const QString& by) {
     QPointer<ScrollCapture> guard(this);
     QTimer::singleShot(300, this, [guard] { if (guard && !guard->autoOn_ && !guard->resumePending_) guard->dropAutoSurfaces(); });
     debugLog(QStringLiteral("scroll: auto-scroll paused by %1 at t=%2").arg(by).arg(FrameTap::nowMs() % 1000000));
-    if (bar_) { bar_->setAutoScroll(false); bar_->setPaused(by); }
+    if (bar_) {
+        bar_->setAutoScroll(false);
+        if (progressState_ == "lost") bar_->setState(QStringLiteral("lost"));
+        else bar_->setPaused(by);
+    }
     emitProgress();
 }
 void ScrollCapture::setAutoScroll(bool on, bool quiet) {
@@ -911,6 +919,7 @@ void ScrollCapture::resume(bool quiet) {
     if (!quiet) { resumeNow(); return; }
     resumePending_ = true;
     if (bar_) bar_->setState(QStringLiteral("resuming"));
+    emitProgress();
     // The rest and the watch go up now: the watch sees whether the hand is
     // still moving over the page, with the gate still closed (pointerSeen
     // restarts the quiet period).
@@ -1063,7 +1072,7 @@ void ScrollCapture::dropAutoSurfaces() {
 // progress from before the latest auto-scroll request decides nothing.
 void ScrollCapture::sessionProgress(const QJsonObject& p) {
     if (!job_ || state_ != State::Capturing || stopRequested_ || cancelRequested_) return;
-    lastProgress_ = {{"state", p["state"]}, {"height", p["height"]}, {"placed", p["placed"]}, {"skipped", p["skipped"]}, {"steps", p["steps"]}, {"pixelsPerNotch", p["pixelsPerNotch"]}};
+    lastProgress_ = {{"state", p["state"]}, {"height", p["height"]}, {"placed", p["placed"]}, {"skipped", p["skipped"]}, {"steps", p["steps"]}, {"pixelsPerNotch", p["pixelsPerNotch"]}, {"lostForGood", p["lostForGood"]}};
     const QString driver = p["driver"].toString(), by = p["pausedBy"].toString();
     progressState_ = p["state"].toString();
     const bool current = unsigned(p["serial"].toDouble()) == job_->autoSerial.load();
@@ -1081,6 +1090,7 @@ void ScrollCapture::sessionProgress(const QJsonObject& p) {
     if (bar_) {
         bar_->setHeight(p["height"].toInt());
         bar_->setPicture(p["picture"].toBool());
+        bar_->setLostForGood(p["lostForGood"].toBool());
         if (!resumePending_) {
             bar_->setAutoScroll(autoOn_);
             if (progressState_ == "paused") bar_->setPaused(pausedBy_.isEmpty() ? by : pausedBy_);
@@ -1099,9 +1109,12 @@ void ScrollCapture::emitProgress() {
     progress["event"] = "progress";
     if (!progress.contains("state")) progress["state"] = progressState_;
     if (resumePending_) progress["state"] = QStringLiteral("resuming");
+    // What the bar's Auto-scroll button allows now: off while the page is lost.
+    progress["autoScrollAvailable"] = ScrollBar::autoScrollAvailable(progress.value("state").toString(), autoOn_);
     const auto view = pauseView();
     progress.remove("pausedBy");
     for (auto i = view.begin(); i != view.end(); ++i) if (i.key() != "state") progress[i.key()] = i.value();
+    if (!progress.contains("lostForGood")) progress["lostForGood"] = false;
     if (!progress.contains("height")) { progress["height"] = 0; progress["placed"] = 0; progress["skipped"] = 0; progress["steps"] = 0; progress["pixelsPerNotch"] = 0; }
     emit event(progress);
 }
@@ -1581,7 +1594,7 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
         options.onProgress = [owner, job](const SessionProgress& p) {
             QJsonObject o{{"state", QString::fromLatin1(toString(p.state))}, {"driver", QString::fromLatin1(toString(p.driver))}, {"pausedBy", QString::fromLatin1(toString(p.pausedBy))},
                           {"height", double(p.height)}, {"placed", p.placed}, {"skipped", p.skipped}, {"steps", p.steps}, {"pixelsPerNotch", std::round(p.pixelsPerNotch * 10) / 10},
-                          {"picture", p.picture}, {"serial", double(p.serial)}};
+                          {"picture", p.picture}, {"serial", double(p.serial)}, {"lostForGood", p.lostForGood}};
             QMetaObject::invokeMethod(owner, [owner, job, o] { if (owner->job_ == job) owner->sessionProgress(o); }, Qt::QueuedConnection);
         };
         // Geometry of every frame's result for the lab log; never pixels.
