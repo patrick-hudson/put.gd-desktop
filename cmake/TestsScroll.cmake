@@ -15,6 +15,11 @@ if(BUILD_TESTING)
   target_link_libraries(test_scroll_fractional PRIVATE putgd_build_options)
   add_test(NAME scroll_fractional_contract COMMAND test_scroll_fractional)
   set_tests_properties(scroll_fractional_contract PROPERTIES TIMEOUT 120)
+  # #2708: scroll.inspect's Auto-scroll state from start to Stop, against a fake backend.
+  add_executable(test_scroll_capture_service tests/integration/test_scroll_capture_service.cpp)
+  target_include_directories(test_scroll_capture_service PRIVATE src tests)
+  target_link_libraries(test_scroll_capture_service PRIVATE putgd_app Qt6::Test)
+  add_test(NAME scroll_capture_service_integration COMMAND test_scroll_capture_service)
 endif()
 
 # The real helper session on a private Xvfb display against the fixture
