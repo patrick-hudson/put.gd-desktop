@@ -495,6 +495,7 @@ def weekly_run(args, log):
     try:
         check_desktop_lock(args.tree, args.lock_dir, args.host, log)
         wait_until_idle(log, args.wait_minutes, False)
+        check_desktop_lock(args.tree, args.lock_dir, args.host, log)  # a timing run may have started while it waited
         status['commit'] = update_tree(args.tree, args.ref, args.sdk_from, log)
         ensure_disk(args.tree, args.state_dir, log, False)
         clock = time.monotonic()
@@ -515,6 +516,7 @@ def weekly_run(args, log):
         # A desktop lock for quiet work or a timing run's quiet lease may have started meanwhile.
         check_desktop_lock(args.tree, args.lock_dir, args.host, log)
         wait_until_idle(log, args.wait_minutes, False)
+        check_desktop_lock(args.tree, args.lock_dir, args.host, log)
         clock = time.monotonic()
         status['stressExit'] = run(suite_command(args, args.tree, out, out.name), log, cwd=args.tree)
         status['stressSeconds'] = round(time.monotonic() - clock)

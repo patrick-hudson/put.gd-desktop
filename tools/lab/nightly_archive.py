@@ -430,7 +430,6 @@ def expire(index, run, folder, files, store, legacy, guard):
         unused([path])
         require(fingerprint(path) == original[path.name], 'changed')
         saved += path.stat().st_blocks*512
-        require(fingerprint(path) == original[path.name], 'changed')
         path.unlink()
         sync(path.parent)
     commit(receipt, dict(files=files, completed=time.time()))

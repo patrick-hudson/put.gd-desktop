@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import struct
 import sys
@@ -186,6 +187,7 @@ class Media(unittest.TestCase):
         # Archive work never takes the quiet lease, so another session's timing run on d69 must not stop it,
         # and it must leave that lease alone (#2748).
         archive = raw.archive
+        self.addCleanup(signal.signal, signal.SIGTERM, signal.getsignal(signal.SIGTERM))  # main() installs its own
         config, state = self.root/'config', self.root/'state'
         (config/'archive').mkdir(mode=0o700, parents=True)
         state.mkdir(mode=0o700)
