@@ -6001,8 +6001,12 @@ ScrollTracker::SubKind ScrollTracker::matchFractional(const Signature& cur, bool
   *residual = m.residual;
   if (m.kind != subpixel::Match::Kind::Moved) return m.movedUnproved ? SubKind::Unplaced : SubKind::Refused;
   double at = subRefEst_ + m.offset;
-  // Against the keyframe while it overlaps half the frame.
-  if (subKey_ && subKey_ != subRef_ && sub_->model() != subpixel::Model::Whole) {
+  // Against the keyframe while it overlaps half the frame. Not for a frame
+  // within half a row of the reference: it stands where the reference does,
+  // which was placed against the keyframe already, and a refit there can
+  // only move it off. A still header the two frames left out differently
+  // pulled such a refit by more than half a row (#2708).
+  if (subKey_ && subKey_ != subRef_ && sub_->model() != subpixel::Model::Whole && std::fabs(m.offset) >= 0.5) {
     const double kd = at - subKeyEst_;
     double kp = 0;
     if (std::fabs(kd) <= 0.5 * height_ && sub_->refine(*subKey_, *subCur_, mask, kd, &kp)) at = subKeyEst_ + kp;

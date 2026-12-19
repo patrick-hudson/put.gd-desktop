@@ -394,24 +394,33 @@ Match Matcher::match(const Features& A, const Features& B, const Mask& mask, boo
     const Fit f = fit(A, B, mask, s0, whole, false);
     if (f.ok) fits.push_back(f);
   }
-  std::sort(fits.begin(), fits.end(), [](const Fit& a, const Fit& b) { return a.rms < b.rms; });
+  // Stable: fits that tie keep the depth order of their minima.
+  std::stable_sort(fits.begin(), fits.end(), [](const Fit& a, const Fit& b) { return a.rms < b.rms; });
   if (fits.empty()) {
     M.reason = "no candidate";
     return M;
   }
   const Fit& best = fits[0];
   M.residual = best.rms;
-  // A refused frame whose best fit is a movement that fits almost exactly
-  // moved, unless standing still explains it as well: on a repeating page
-  // held still a period fits as exactly as no movement, and only the samples
-  // where the two differ (a row's number) tell them apart.
+  // A refused frame with a movement that fits almost exactly moved, unless
+  // standing still explains it as well: on a repeating page held still a
+  // period fits as exactly as no movement, and only the samples where the two
+  // differ (a row's number) tell them apart. The movement is the best fit, or
+  // when the best is no movement (a period ties with it), the best fit that
+  // moves.
   const auto refuse = [&](const char* why) {
     M.reason = why;
-    if (std::fabs(best.pos) >= 0.5 && best.rms <= kSliverExactRms) {
+    const Fit* moved = nullptr;
+    for (const Fit& f : fits)
+      if (std::fabs(f.pos) >= 0.5) {
+        moved = &f;
+        break;
+      }
+    if (moved && moved->rms <= kSliverExactRms && (moved == &best || std::fabs(best.pos) < 0.5)) {
       const Fit still = fit(A, B, mask, 0, true, false);
       int n = 0;
       double share = 0;
-      if (still.ok) vote(A, B, mask, best, still, &n, &share);
+      if (still.ok) vote(A, B, mask, *moved, still, &n, &share);
       M.movedUnproved = !still.ok || (n >= kVoteSamples && share >= kVoteShare);
     }
     return M;

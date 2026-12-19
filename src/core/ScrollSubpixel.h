@@ -56,7 +56,7 @@ struct Mask {
 enum class Model { Unknown, Whole, Lattice, Continuous };
 
 struct Match {
-  enum class Kind { Moved, Still, Refused } kind = Kind::Refused;
+  enum class Kind { Moved, Refused } kind = Kind::Refused;
   double offset = 0;  // rows the incoming frame lies below the other one (Moved)
   double residual = 0, rival = 0;
   const char* reason = "";
