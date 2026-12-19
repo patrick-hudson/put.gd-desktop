@@ -1585,6 +1585,12 @@ blank-password collection only through a prompt, so f44 can't have a blank lab k
   - the unit is failed, and its journal has one `lab_keyring: ...` line naming the step;
   - `lab_keyring.py --status` shows a default other than `putgdlab`, or a locked one;
   - `proton_lab.py check` reports `keychain_unavailable` with the reason, not `signed_out`.
+- **Never unlock `putgdlab` with any other password**, not even to test a failure. While the
+  collection holds no items, oo7 accepts any password and keeps it as the key, so items saved
+  later are encrypted with it. The next oo7 start then fails with "Incorrect secret". This
+  happened on f44 on 2026-12-19. To repair it, call the internal interface's
+  `ChangeWithMasterPassword` on `putgdlab` with the wrong password as the original and
+  `OO7_LAB_PASSWORD` as the new one. The items are kept.
 - **Check it** with `lab_keyring.py --status`: the default should be
   `/org/freedesktop/secrets/collection/putgdlab` with `"locked": false`. Then run
   `proton_lab.py keychain`.
