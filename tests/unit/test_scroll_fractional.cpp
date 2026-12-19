@@ -578,6 +578,93 @@ void testOffLatticeKeepsEstimate() {
   check("off the lattice again: kept", std::fabs(m.snap(13.1) - 13.1) < 1e-9);
 }
 
+// Still panel widths in physical pixels either side of the retry's limit:
+// the panel's columns just under and just over half of what the frame shows
+// (measured: every step placed up to 330 px, none from 350).
+constexpr int kNarrowPanel = 320, kWidePanel = 360;
+
+// Paints the right w columns of a frame with a panel that never moves: a
+// grid of small dark marks on light grey, like a column of page thumbnails.
+void stillPanel(Buf& f, int w) {
+  for (int y = 0; y < f.h; ++y)
+    for (int x = f.w - w; x < f.w; ++x) {
+      const bool ink = (x % 23 < 15) && (y % 31 < 22) && ((mix(uint32_t(x / 3) * 7919u + uint32_t(y / 2) * 104729u) & 3) == 0);
+      uint8_t* p = f.px.data() + (size_t(y) * size_t(f.w) + size_t(x)) * 4;
+      p[0] = p[1] = p[2] = ink ? 40 : 222;
+    }
+}
+
+// A still panel beside the page the wheel moves (Papers' thumbnails, #2708):
+// refused as two motions with the panel in, the frame is placed once the
+// still columns are left out, while they hold less than half of what the
+// frame shows. Wider than that, the page may be what stood still: the frame
+// is not placed (where it moved is not proved).
+int panelStepsPlaced(int panelW, int* wrong) {
+  const FracPage page = makeFracPage(Content::GtkRuler, kPageW, 200);
+  MemoryCanvas canvas(page.w);
+  ScrollTracker tracker(canvas, page.options());
+  int placed = 0;
+  *wrong = 0;
+  const int base = 400;
+  for (int i = 0; i <= 5; ++i) {
+    const int s = base + scrollAfter(i, 85.67);
+    Buf f = page.frame(s, 800);
+    stillPanel(f, panelW);
+    TrackerHint hint;
+    if (i > 0) hint = {true, 107, 41, 107, 1};
+    const TrackResult r = tracker.addFrame(f.view(), hint, 700 * i);
+    if (i == 0 || r.status != TrackStatus::Placed) continue;
+    ++placed;
+    if (std::fabs(double(r.position) - (page.physical(s) - page.physical(base))) > 0.5) ++*wrong;
+  }
+  return placed;
+}
+
+void testStillPanel() {
+  for (int panelW : {kNarrowPanel, kWidePanel}) {
+    int wrong = 0;
+    const int placed = panelStepsPlaced(panelW, &wrong);
+    const std::string name = "125% GTK ruler beside a still panel " + std::to_string(panelW) + " px";
+    std::printf("%-48s placed=%d/5 wrong=%d\n", name.c_str(), placed, wrong);
+    check(name + ": no wrong placement", wrong == 0);
+    if (panelW == kNarrowPanel) check(name + ": every step placed", placed == 5);
+    else check(name + ": not placed", placed == 0);
+  }
+}
+
+// The other side (#2708 adversarial sweep, config 1159): a page held still
+// beside a box whose content runs on (a video over half the width). Its own
+// columns stand still; left out, only the box would be compared and the frame
+// placed at the box's movement. Without a hint that the page moved, or with
+// one that says it did not, the page stays where it is.
+void testStillPageMovingBox() {
+  const FracPage page = makeFracPage(Content::GtkRuler, kPageW, 200);
+  const Buf noise = noisePage(kPageW, 3000);
+  for (int hinted : {0, 1}) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas, page.options());
+    int still = 0, placed = 0;
+    for (int i = 0; i <= 6; ++i) {
+      Buf f = page.frame(400, 800);
+      // Columns 400 on, rows 100 to 550: the box, its content 96 rows on a frame.
+      const Buf box = blendCrop(noise, 96.0 * i, 450);
+      for (int y = 0; y < box.h; ++y)
+        std::memcpy(f.px.data() + (size_t(100 + y) * size_t(f.w) + 400) * 4, box.px.data() + (size_t(y) * size_t(box.w) + 400) * 4,
+                    size_t(f.w - 400) * 4);
+      TrackerHint hint;
+      if (hinted && i > 0) hint = {true, 0, 4, 0, 0};
+      const TrackResult r = tracker.addFrame(f.view(), hint, 700 * i);
+      if (i == 0) continue;
+      still += r.status == TrackStatus::NoMovement;
+      placed += r.status == TrackStatus::Placed;
+    }
+    const std::string name = std::string("125% still GTK ruler beside a moving box") + (hinted ? ", hint 0" : " unhinted");
+    std::printf("%-48s still=%d/6 placed=%d\n", name.c_str(), still, placed);
+    check(name + ": never placed", placed == 0);
+    check(name + ": still", still == 6);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -590,6 +677,8 @@ int main() {
   testRepeatingPagesRefuse();
   testRepeatingPeriodMoves();
   testRepeatingStill();
+  testStillPanel();
+  testStillPageMovingBox();
   testUnderStillChrome();
   testGapSequence();
   testOffGridScrolling();

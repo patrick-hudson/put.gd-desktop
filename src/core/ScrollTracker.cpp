@@ -5998,14 +5998,17 @@ ScrollTracker::SubKind ScrollTracker::matchFractional(const Signature& cur, bool
     mask = {subMask_.data(), subMask_.data()};
   }
   subpixel::Match m = sub_->match(*subRef_, *subCur_, mask, hinted, hintKnown_ ? hintSum_ : 0);
-  // Refused, the frame is tried again without the columns that stood still
-  // down it while the page moved: a side panel or a row of buttons inside the
-  // area (Papers' thumbnails), which fit no movement as well as the page fits
-  // its own and make the frame two motions. Only after a refusal: on a page
-  // that repeats, a move by its period leaves most columns looking still, and
+  // Refused, a frame the wheel moved is tried again without the columns that
+  // stood still down it: a side panel or a row of buttons inside the area
+  // (Papers' thumbnails), which fit no movement as well as the page fits its
+  // own and make the frame two motions. Only after a refusal: on a page that
+  // repeats, a move by its period leaves most columns looking still, and
   // without them its rows are too few to place (whole columns only, for the
-  // same reason: a still cell inside the page is blank paper).
-  if (m.kind != subpixel::Match::Kind::Moved) {
+  // same reason: a still cell inside the page is blank paper). Only where the
+  // hint says the page moved: without one, a page held still under a moving
+  // box (a video) is the same picture as a moving page beside a still panel.
+  const double hintReach = double(hintUnc_) + 0.08 * std::fabs(double(hintSum_)) + 2;
+  if (m.kind != subpixel::Match::Kind::Moved && hinted && std::fabs(double(hintSum_)) >= hintReach) {
     const int C = cellHi_ - cellLo_;
     bool any = false;
     for (int c = cellLo_; c < cellHi_; ++c) {
@@ -6034,10 +6037,9 @@ ScrollTracker::SubKind ScrollTracker::matchFractional(const Signature& cur, bool
     if (any) {
       const subpixel::Mask cols{subColMask_.data(), subColMask_.data()};
       const subpixel::Match again = sub_->match(*subRef_, *subCur_, cols, hinted, hintKnown_ ? hintSum_ : 0);
-      // Only the movement the whole frame's best fit found: a page held
-      // still under a moving box keeps its no movement.
+      // Only the movement the whole frame's best fit found, and the hint's.
       if (again.kind == subpixel::Match::Kind::Moved && std::fabs(m.offset) >= 0.5 &&
-          std::fabs(again.offset - m.offset) <= 1.5) {
+          std::fabs(again.offset - m.offset) <= 1.5 && std::fabs(again.offset - double(hintSum_)) <= hintReach) {
         m = again;
         mask = cols;
       }
