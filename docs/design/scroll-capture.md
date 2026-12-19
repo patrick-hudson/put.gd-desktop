@@ -1473,8 +1473,9 @@ A positive `foundAgain` adds a History note and, when there is no other warning 
   bar and the side margins, so a pinned header and footer do not count). Auto-scroll stops
   there: frames with nothing on them show no movement, so its steps look still, though the
   wheel may still be moving the page. It does not call that the end of the page: the capture
-  ends `done` with `reachedEnd: false`, and the resident shows the note "Auto-scroll stopped
-  where the page showed nothing" in a notice, in History and in the result. Your own
+  ends `done` with `reachedEnd: false`, and the resident puts the note "Auto-scroll stopped
+  where the page showed nothing" in History and in the result, and in a notice while
+  **Show desktop notifications** is on in Settings. Your own
   scrolling past it leaves the page where the tracker cannot place it (lost) until you
   scroll back. Including the scrollbar does not help: the tracker leaves the
   side margins out of its vote.
