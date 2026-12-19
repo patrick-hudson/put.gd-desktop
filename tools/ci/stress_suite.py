@@ -37,12 +37,14 @@ import flake_ledger  # noqa: E402
 HOG = 'import signal\nsignal.signal(signal.SIGTERM, signal.SIG_DFL)\nwhile True:\n    pass\n'
 
 
-def start_hogs(count, cpus):
+def start_hogs(count, cpus, nice=0):
     hogs = []
     for _ in range(count):
         command = [sys.executable, '-c', HOG]
         if cpus:
             command = ['taskset', '-c', cpus] + command
+        if nice:
+            command = ['nice', '-n', str(nice), 'ionice', '-c', '3'] + command
         hogs.append(subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL))
     return hogs
@@ -74,6 +76,8 @@ def main(argv=None):
     parser.add_argument('--iterations', type=int, default=10)
     parser.add_argument('--hogs', type=int, default=0, help='busy-loop processes for the whole run')
     parser.add_argument('--hog-cpus', default='', help='taskset CPU list for the busy loops')
+    parser.add_argument('--hog-nice', type=int, default=0,
+                        help='nice increment for the busy loops (the weekly lane uses 19, so any real job wins)')
     parser.add_argument('--test-cpus', default='', help='taskset CPU list for CTest and its tests')
     parser.add_argument('--time-scale', default='', help='PUTGD_TEST_TIME_SCALE for the tests (default: unset)')
     parser.add_argument('--commit', default='', help='source identity when the tree is not a git checkout')
@@ -107,7 +111,7 @@ def main(argv=None):
     tests, iterations = {}, []
     started = datetime.datetime.now(datetime.timezone.utc)
     try:
-        hogs = start_hogs(args.hogs, args.hog_cpus)
+        hogs = start_hogs(args.hogs, args.hog_cpus, args.hog_nice)
         (args.out / 'hog-pids.txt').write_text(''.join(f'{hog.pid}\n' for hog in hogs))
         for index in range(1, args.iterations + 1):
             junit = args.out / f'iteration-{index:03d}.xml'

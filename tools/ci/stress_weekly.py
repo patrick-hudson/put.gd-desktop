@@ -17,7 +17,8 @@ on Sundays at 03:00 local time. One run:
    timed measurements, and holding it would make every other session's lab
    helpers on the host refuse. The lane shares the host instead: every child
    runs at nice 10 and idle I/O priority, with at most 4 jobs (build -j3,
-   ctest --parallel 4).
+   ctest --parallel 4), and the stress suite's busy loops run at nice 19, so
+   another session's build on the host always wins the CPU over them.
 2. It fetches origin/REF (nightly) into its own tree, ~/work/put.gd-stress,
    with build/sdk and build/dependencies linked to ~/work/put.gd/build.
 3. When the disk lacks room (docs/lab/lab-storage.md: a 10 GiB reserve plus the
@@ -423,7 +424,8 @@ def prune(results, keep, log, current=None):
 
 def suite_command(args, tree, out, label):
     return [*NICE, sys.executable, '-I', str(tree / 'tools/ci/stress_suite.py'), '--source', str(tree), '--out', str(out),
-            '--iterations', str(args.iterations), '--hogs', str(args.hogs), '--time-scale', str(args.time_scale),
+            '--iterations', str(args.iterations), '--hogs', str(args.hogs), '--hog-nice', '19',
+            '--time-scale', str(args.time_scale),
             '--label', label, '--', '--preset', 'dev', '-L', 'integration', '--parallel', str(args.parallel),
             '--resource-spec-file', str(tree / 'tools/ci/ctest-resources.json')]
 
