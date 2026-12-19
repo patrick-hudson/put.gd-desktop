@@ -4891,10 +4891,8 @@ void testRepeatPageAliases() {
     check("repeat page: not found in the image on a look-alike of a place past its end", !aliased);
   }
 }
-}  // namespace
 
-int main() {
-  testKwinWatchRestAndFallbackVisits();
+void testPointerAndRedraw() {
   testWheelPointerCheck();
   {
     using putgd::record::PointerCorrection;
@@ -4955,6 +4953,9 @@ int main() {
   testImageOnlyRedraw();
   testForwardAndStaticAndScrollBack();
   testExcludedBarAndStickyHeader();
+}
+
+void testSidebars() {
   testChatHighlight(true);
   testChatHighlight(false);
   testSidebarMarkerAndBarcodeBoundary();
@@ -4965,6 +4966,9 @@ int main() {
   testChatBars(24, {2, 6, 12, 14, 16, 16, 14, 12, 6, 2});
   // A longer first step carries the topic edge into the next block.
   testChatBars(12, {11, 3, 14, 16, 16, 14, 12, 8, 6});
+}
+
+void testLoss() {
   testInvalidInputsAndHeightCap();
   testSmallMark();
   testRepeatWithChrome();
@@ -4978,7 +4982,9 @@ int main() {
   testLostRepeatedPicture(440);  // Entirely inside the saved image.
   testLostRepeatedPicture(780);  // A second moving frame would extend it.
   testFollowingRepeatedPictureReversal();
-  testFollowingRepeatingTable();
+}
+
+void testSnapping() {
   testHintedSnap();
   testClampedSnap();
   testSplitSnap();
@@ -4993,9 +4999,36 @@ int main() {
   testSnapScroll(true);
   testSnapScroll(false, true);
   testInsufficientOverlapAndFractionalGuards();
-  testWideStripedPages();
-  testWideStripedControls();
-  testRepeatPageAliases();
+}
+
+struct Group {
+  const char* name;
+  void (*run)();
+};
+
+constexpr Group groups[] = {
+    {"kwin", testKwinWatchRestAndFallbackVisits},
+    {"redraw", testPointerAndRedraw},
+    {"sidebars", testSidebars},
+    {"loss", testLoss},
+    {"tables", testFollowingRepeatingTable},
+    {"snapping", testSnapping},
+    {"stripes", testWideStripedPages},
+    {"controls", testWideStripedControls},
+    {"aliases", testRepeatPageAliases},
+};
+}  // namespace
+
+int main(int argc, char** argv) {
+  // Running the executable directly still exercises the complete workload.
+  bool ran = false;
+  for (const auto& group : groups) {
+    if (argc == 1 || (argc == 2 && std::strcmp(argv[1], group.name) == 0)) {
+      group.run();
+      ran = true;
+    }
+  }
+  if (!ran) return 2;
   if (g_fail) return 1;
   std::puts("PASS scroll_tracker_contract (bounded memory-safety workload)");
   return 0;

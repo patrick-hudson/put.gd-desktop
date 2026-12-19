@@ -224,6 +224,19 @@ class Workflows(unittest.TestCase):
         self.assertIn('contents: write', job(nightly, 'plan'))
         self.assertIn('contents: read', ci)
 
+    def test_scroll_tracker_groups_all_run_in_dev_and_sanitizer_ci(self):
+        source = (ROOT / 'tests/unit/test_scroll_tracker.cpp').read_text()
+        table = source.split('constexpr Group groups[] = {', 1)[1].split('};', 1)[0]
+        groups = re.findall(r'\{\s*"([^"]+)"', table)
+        cmake = (ROOT / 'cmake/TestsScroll.cmake').read_text()
+        registered = re.search(r'foreach\(group ([^)]+)\)', cmake)[1].split()
+        self.assertTrue(groups)
+        self.assertCountEqual(groups, registered)
+        presets = json.loads((ROOT / 'CMakePresets.json').read_text())['testPresets']
+        pattern = next(p for p in presets if p['name'] == 'clang-asan')['filter']['include']['name']
+        for group in groups:
+            self.assertRegex('scroll_tracker_contract_' + group, pattern)
+
     def test_nightly_runs_every_test_under_the_sanitizers_without_gating_publication(self):
         # #2065: once a day, the whole set under ASan/UBSan; the pull-request job keeps the core contracts.
         nightly = workflow('nightly.yml')

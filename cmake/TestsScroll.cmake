@@ -3,12 +3,13 @@ if(BUILD_TESTING)
   add_executable(test_scroll_tracker tests/unit/test_scroll_tracker.cpp src/core/ScrollTracker.cpp src/core/ScrollSubpixel.cpp src/record/ScrollSession.cpp)
   target_include_directories(test_scroll_tracker PRIVATE src)
   target_link_libraries(test_scroll_tracker PRIVATE putgd_build_options putgd_strings)
-  add_test(NAME scroll_tracker_contract COMMAND test_scroll_tracker)
-  # A hang guard, not a budget. Unscaled (Debug) it ran 99.6-112 s alone and
-  # 103.8-111.5 s in a full -j4 dev CTest on d69 (2026-12-18), but 221.8 s at load
-  # average 7-9, and once timed out at 120 s. CI scales it (x3 linux: up to 190 s;
-  # x5 ASan/UBSan: up to 334 s), well inside.
-  set_tests_properties(scroll_tracker_contract PROPERTIES TIMEOUT 360)
+  # Independent processes let CTest spread these CPU-bound cases across its workers.
+  foreach(group kwin redraw sidebars loss tables snapping stripes controls aliases)
+    set(tracker_test scroll_tracker_contract_${group})
+    add_test(NAME ${tracker_test} COMMAND test_scroll_tracker ${group})
+    set_tests_properties(${tracker_test} PROPERTIES TIMEOUT 360 RESOURCE_GROUPS "cpu:1")
+    list(APPEND PUTGD_SCROLL_TRACKER_TESTS ${tracker_test})
+  endforeach()
   # #2708: pages drawn at a fractional scale (a box filter over logical rows).
   add_executable(test_scroll_fractional tests/unit/test_scroll_fractional.cpp src/core/ScrollTracker.cpp src/core/ScrollSubpixel.cpp)
   target_include_directories(test_scroll_fractional PRIVATE src)
