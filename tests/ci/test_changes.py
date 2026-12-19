@@ -131,6 +131,7 @@ class Selection(unittest.TestCase):
 class FullAndSanitizerSelection(unittest.TestCase):
     def test_unknown_base_keeps_full_selection(self):
         result = changes.select(None)
+        self.assertEqual(changes.select_pr(None, 'nightly'), result)
         self.assertIsNone(result['paths'])
         for group in ('build', 'packages', 'sanitizers', 'pipewire'):
             self.assertTrue(result[group], group)

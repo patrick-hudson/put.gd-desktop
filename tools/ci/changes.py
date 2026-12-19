@@ -105,7 +105,7 @@ def select(paths):
 
 
 def select_pr(paths, target):
-    if target != 'nightly':
+    if target != 'nightly' or paths is None:
         return select(paths)
     # Keep the full diff for reporting. The stress driver only needs contracts.
     # TestsScroll is included by the root build, but defines only test targets.
