@@ -5,6 +5,7 @@
 #include <QTest>
 #include <QTemporaryDir>
 #include <QFile>
+#include "fixtures/Waits.h"
 
 using namespace putgd;
 
@@ -109,14 +110,14 @@ private slots:
         if (preview) shell.hello["previewVersion"] = preview;
         GnomeAdapter adapter;
         QSignalSpy notices(&adapter, &GnomeAdapter::setupNotice);
-        QTRY_VERIFY(adapter.capabilities()["helper"].toObject()["available"].toBool());
-        QTRY_COMPARE(adapter.desktopSetup()["state"].toString(),
+        PUTGD_TRY_VERIFY(adapter.capabilities()["helper"].toObject()["available"].toBool());
+        PUTGD_TRY_COMPARE(adapter.desktopSetup()["state"].toString(),
                      loaded < gnome::extensionVersion ? QString("login_required") : QString("ready"));
         if (loaded < gnome::extensionVersion)
             QCOMPARE(adapter.desktopSetup()["code"].toString(), QString("gnome_extension_updated"));
         adapter.bindShortcuts({{"region", "Ctrl+Shift+R"}, {"copyimage", "Ctrl+Shift+I"}});
         auto bindings = [&] { return adapter.capabilities()["shortcuts"].toObject()["bindings"].toObject(); };
-        QTRY_VERIFY(bindings()["region"].toObject()["bound"].toBool());
+        PUTGD_TRY_VERIFY(bindings()["region"].toObject()["bound"].toBool());
         QCOMPARE(bindings()["copyimage"].toObject()["bound"].toBool(), loaded >= 26);
         if (loaded < 26) {
             QCOMPARE(bindings()["copyimage"].toObject()["error"].toString(), QString("helper_outdated"));
@@ -140,7 +141,7 @@ private slots:
                 QCOMPARE(advertised["available"].toBool(), failure.isEmpty());
                 Error result;
                 adapter.acquire(action, {}, [&](PayloadResult value) { result = value.error; });
-                QTRY_VERIFY(!result.code.isEmpty());
+                PUTGD_TRY_VERIFY(!result.code.isEmpty());
                 if (!failure.isEmpty()) {
                     QCOMPARE(result.code, failure);
                     QCOMPARE(result.toJson(), advertised["error"].toObject());
@@ -165,9 +166,9 @@ private slots:
         shell.hello = {{"version", 1}, {"shellMajor", 50}, {"extensionVersion", 25},
                        {"captureVersion", 2}, {"previewVersion", 1}, {"recordingVersion", 4}};
         GnomeAdapter adapter;
-        QTRY_VERIFY(adapter.capabilities()["helper"].toObject()["available"].toBool());
+        PUTGD_TRY_VERIFY(adapter.capabilities()["helper"].toObject()["available"].toBool());
         QVERIFY(adapter.capabilities()["capture"].toObject()["region"].toObject()["available"].toBool());
-        QTRY_COMPARE(adapter.desktopSetup()["code"].toString(), QString("gnome_extension_updated"));
+        PUTGD_TRY_COMPARE(adapter.desktopSetup()["code"].toString(), QString("gnome_extension_updated"));
         adapter.setUiProcess(123);
         const auto window = adapter.capabilities()["capture"].toObject()["window"].toObject();
         QVERIFY(!window["available"].toBool());
