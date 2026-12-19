@@ -58,8 +58,8 @@ exact-build application acceptance. Never modify the golden for package updates.
 Live uploads use `tools/lab/provision_live_credentials.py` as on the other
 desktops; it accepts the `budgie-panel` session and keeps its Qt platform.
 Fedora 45 Budgie's Secret Service is `oo7-daemon`, whose `login` collection stays
-locked under autologin and ignores `SetAlias`, so `lab_keyring.py` can't make a
-lab default there. Instead, install `gnome-keyring` in the overlay and start a
+locked under autologin. The guest uses a private gnome-keyring, not the
+[oo7 builder recipe](remote-builders.md#oo7-builder-recipe). To set it up, install `gnome-keyring` in the overlay and start a
 private `gnome-keyring-daemon --components=secrets` on `/dev/shm`, as
 `nightly_desktop_guest.prepare_live_keyring` does for KWallet guests: find its
 unique bus name, then run `lab_keyring.py` with `SECRET_SERVICE_BUS_NAME` set to

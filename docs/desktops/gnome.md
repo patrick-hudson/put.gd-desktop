@@ -4,8 +4,8 @@ This profile uses the resident `QCoreApplication` process with a native session-
 
 ## Native API evidence
 
-GNOME 51: on 2026-12-19 extension 28, unchanged, loaded on GNOME Shell 51.2 (Fedora 45,
-Mutter 51.2, gjs 1.90.2) once its `metadata.json` listed 51. Every Shell JS module and GI
+GNOME 51: on 2026-12-19 extension 28's code, unchanged, loaded on GNOME Shell 51.2 (Fedora 45,
+Mutter 51.2, gjs 1.90.2) once its `metadata.json` listed 51, which made it extension 29. Every Shell JS module and GI
 symbol it uses is present there, and region, window and desktop capture, the hotkeys, the
 tray, clipboard transfer, recording and scrolling capture passed on the physical f44 desktop
 ([record](https://github.com/patrick-hudson/put.gd-evidence/tree/d658e7d50ed253f29567c631b79426c1583a5e33/records/2026-12-19-gnome-51-extension)).

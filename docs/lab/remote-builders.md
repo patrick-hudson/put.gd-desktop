@@ -1548,7 +1548,7 @@ evidence is in [the 2026-10-23 lab sessions](https://github.com/patrick-hudson/p
 
 | Builder | Keychain reference | Default keyring | Lab app in `~/putgd-lab/proton/` | VMs that can borrow it |
 | --- | --- | --- | --- | --- |
-| f44 | `putgd/proton/lab-f44` | oo7-daemon `login` since Fedora 45 (below) | extracted AppImage | Cinnamon, GNOME and KDE goldens |
+| f44 | `putgd/proton/lab-f44` | oo7-daemon `putgdlab` since Fedora 45 ([recipe](#oo7-builder-recipe)) | extracted AppImage | Cinnamon, GNOME and KDE goldens |
 | d69 | `putgd/proton/lab-d69` | gnome-keyring `putgd lab` | extracted debian13 .deb (#518) | Cinnamon, GNOME and KDE goldens |
 | k72 | `putgd/proton/lab-k72` | KWallet `putgdlab` | extracted ubuntu26.04 .deb (#518) | Cinnamon and GNOME goldens (VT-x enabled 2026-10-30, [#659](https://github.com/patrick-hudson/put.gd-desktop/issues/659)) |
 | m74 | `putgd/proton/lab-m74` | gnome-keyring `putgd lab` | extracted AppImage | Cinnamon and GNOME goldens |
@@ -1556,17 +1556,38 @@ evidence is in [the 2026-10-23 lab sessions](https://github.com/patrick-hudson/p
 | nixos66 | `putgd/proton/lab-nixos66` | gnome-keyring `putgd lab` | extracted AppImage | Local `nixos-hyprland` guests for both nightly rows |
 
 f44's physical desktop runs Fedora 45 with GNOME Shell 51.2 (seen 2026-12-19). Fedora 45's
-Secret Service is `oo7-daemon`, not gnome-keyring. It migrated the `putgd lab` keyring, but its
-default collection is `login`, and under GDM's automatic login (every `systemctl restart gdm`)
-`login` stays locked. `putgd_lab` stays locked as well until something unlocks it. A locked
-collection hides its items from a search, so `check` then reports `signed_out`
-(`authentication_required`) while `keychain` reports `keychain_unavailable`; the session is
-still there. A password login unlocks `login`. To keep it unlocked across automatic logins,
-oo7 reads the `oo7.keyring-encryption-password` systemd credential: Patrick runs
-`systemd-ask-password -n | systemd-creds encrypt --user --name=oo7.keyring-encryption-password - ~/.config/credstore.encrypted/oo7.keyring-encryption-password`
-once on f44 (after `mkdir -p ~/.config/credstore.encrypted`). An unlock request made from an
-SSH shell fails (`CLI prompter failed`); one made from a unit under the user manager
-(`systemd-run --user`) shows GNOME Shell's unlock dialog on the desktop.
+Secret Service is `oo7-daemon`, not gnome-keyring. Every time oo7 starts (each boot and each
+`systemctl restart gdm`), it locks every collection except `login` and resets the default alias
+to `login`. Under GDM's automatic login, `login` itself stays locked. oo7 opens a
+blank-password collection only through a prompt, so f44 can't have a blank lab keyring.
+
+<a id="oo7-builder-recipe"></a>**oo7 builder recipe.** f44 uses this recipe. Use it on any builder whose Secret Service is `oo7-daemon`.
+
+- **The lab collection** is `putgdlab`. Its password is the fixed string `OO7_LAB_PASSWORD`
+  in `tools/lab/lab_keyring.py`. **That password is not a secret.** It is published so lab
+  tools can open the collection with no prompt, which makes it work like a blank keyring.
+  It is not Patrick's login password, and no credential holds a password.
+- **Install** with `python3 tools/lab/lab_keyring.py --install-unit` from a checkout on the
+  builder, in its desktop session. This creates the collection if it is missing, opens it
+  through oo7's gnome-keyring-compatible internal interface, and makes it the default.
+  It also copies the script to `~/.local/libexec/putgd-lab/` and enables the user unit
+  `putgd-lab-keyring.service`.
+- **Every oo7 start** runs the unit again, because it is wanted by `oo7-daemon.service` and
+  `graphical-session-pre.target`. It opens `putgdlab` and moves the default alias back to it.
+- **`login` is left alone.** It stays locked and keeps its items, including anything saved
+  while it was the default. The collection that oo7 migrated from the old blank gnome-keyring
+  (`putgd_lab`) stays locked and unused.
+- **If the unit fails**, for example when an oo7 update changes the internal interface, the
+  failure shows in three places:
+  - the unit is failed, and its journal has one `lab_keyring: ...` line naming the step;
+  - `lab_keyring.py --status` shows a default other than `putgdlab`, or a locked one;
+  - `proton_lab.py check` reports `keychain_unavailable` with the reason, not `signed_out`.
+- **Check it** with `lab_keyring.py --status`: the default should be
+  `/org/freedesktop/secrets/collection/putgdlab` with `"locked": false`. Then run
+  `proton_lab.py keychain`.
+
+Unlock requests made from an SSH shell fail (`CLI prompter failed`). One made from a unit
+under the user manager (`systemd-run --user`) shows GNOME Shell's unlock dialog on the desktop.
 
 On nixos66 keep the lab profile and keyring in the host home directory.
 Patrick signed in on this machine. No other builder supplies its session.
@@ -1602,7 +1623,8 @@ lend proof on 2026-10-29 and 2026-10-30 ([evidence](https://github.com/patrick-h
   for example for a new sign-in) also needs the desktop lock. Restore the browser
   handler afterwards: d69 and k72 send https to the ChatGPT app, so sign-ins there
   need Firefox set temporarily, with `mimeapps.list` backed up and restored byte for byte.
-- **Keyrings.** The blank-password lab keyring is the default on every builder.
+- **Keyrings.** The blank-password lab keyring is the default on every builder except f44,
+  where oo7 needs the [oo7 builder recipe](#oo7-builder-recipe)'s non-secret fixed password.
   Reboot/re-login persistence under autologin was proven on the original four:
   a reboot on k72, display-manager re-logins elsewhere. Aurora's initial
   verification covers a new resident reading the persisted session; its setup
