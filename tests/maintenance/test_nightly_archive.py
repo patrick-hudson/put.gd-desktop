@@ -3,9 +3,7 @@ import gzip
 import io
 import os
 from pathlib import Path
-import signal
 import sys
-import threading
 import tarfile
 import tempfile
 import time
@@ -93,7 +91,7 @@ class Retention(unittest.TestCase):
 
     def act(self, action):
         return a.process(self.run, dict(builders={'d69': {}}), self.policy, self.index,
-                         self.store, action, self.legacy, lambda: None)
+                         self.store, action, self.legacy)
 
     def test_roundtrip_and_retry(self):
         self.assertEqual(self.act('plan')['bytes'], 7)
@@ -216,64 +214,6 @@ class Retention(unittest.TestCase):
         self.assertEqual(self.act('plan')['status'], 'partial')
         self.act('restore')
         self.assertEqual(self.act('plan')['status'], 'restored')
-
-    def test_lease_renewal_and_shutdown(self):
-        with patch.object(a.desktop_lock, 'Desktop') as factory:
-            lease = factory.return_value
-            lease.extend.return_value = {'wasExpired': False}
-            with self.assertRaises(SystemExit), a.quiet() as renew:
-                renew()
-                lease.extend.assert_called_once()
-                a.terminate()
-            lease.release.assert_called_once()
-            lease.extend.side_effect = RuntimeError
-            with self.assertRaises(SystemExit), a.quiet() as renew:
-                renew()
-            self.assertEqual(lease.release.call_count, 2)
-
-    def test_background_loss_prevents_install(self):
-        self.act('expire')
-        failed = threading.Event()
-        def extension(*args):
-            if threading.current_thread() is not threading.main_thread():
-                failed.set()
-                raise OSError
-            return {'wasExpired': False}
-        with patch.object(a.desktop_lock, 'Desktop') as factory:
-            lease = factory.return_value
-            lease.extend.side_effect = extension
-            with self.assertRaisesRegex(SystemExit, 'Quiet lease lost'), a.quiet(interval=0.01):
-                self.assertTrue(failed.wait(2))
-                self.act('restore')
-            lease.release.assert_called_once()
-        self.assertFalse(self.pkg.exists())
-
-    def test_termination_windows_and_refusal_to_take_over(self):
-        previous = signal.signal(signal.SIGTERM, a.terminate)
-        self.addCleanup(signal.signal, signal.SIGTERM, previous)
-        for phase in ('acquire', 'release'):
-            with patch.object(a.desktop_lock, 'Desktop') as factory:
-                lease = factory.return_value
-                lease.extend.return_value = {'wasExpired': False}
-                finished = []
-                def interrupt(*_):
-                    signal.raise_signal(signal.SIGTERM)
-                    finished.append(phase)
-                getattr(lease, phase).side_effect = interrupt
-                with self.assertRaises(SystemExit), a.quiet():
-                    pass
-                self.assertEqual(finished, [phase])
-                lease.release.assert_called_once()
-        with patch.object(a.desktop_lock, 'LOCK_DIR', str(self.root/'locks')):
-            other = a.desktop_lock.Desktop(self.root/'locks', 'd69', resource='quiet')
-            other.acquire('operator', 'other', 'unconfirmed exit', 1)
-            state = a.desktop_lock.parse_lock(other.lock.read_text())
-            state['expires'] = '2000-01-01T00:00:00Z'
-            other.lock.write_text(a.desktop_lock.render_lock(state))
-            before = other.lock.read_bytes()
-            with self.assertRaises(a.desktop_lock.LockError), a.quiet():
-                self.fail('took over an expired lease')
-            self.assertEqual(other.lock.read_bytes(), before)
 
     def test_conflicting_recovery(self):
         self.legacy_index(dict(sha256='a'*64))

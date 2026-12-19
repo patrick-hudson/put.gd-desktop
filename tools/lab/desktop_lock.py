@@ -20,9 +20,12 @@ purpose passes `--no-tray-host REASON`, which the lock's purpose records.
 
 `--resource quiet` is the builder's quiet lease: "don't load this host's CPU".
 A timing run takes it when it is ready to start, never booked ahead, heartbeats
-it and releases it the moment the timing ends. Acquire records the host's load.
-The lab's build, replay and benchmark helpers call refuse_while_quiet() and
-don't start while another session holds it (`guard` checks it from a shell).
+it and releases it the moment the timing ends. Builds, tests, stress loops and
+archive jobs never take it: they run under nice, at most 4 jobs per host.
+Acquire records the host's load. The lab's recording, replay, benchmark and
+race-loop helpers (record_run, fluidity_run, scroll_tracker_score, race_loop,
+rr_loop) call refuse_while_quiet() and don't start while another session holds
+it; anything else heavy checks it from a shell with `guard`.
 It is independent of the desktop lock: a timing run may need both.
 
   desktop_lock.py status [HOST ...] [--check] [--resource R]
@@ -823,7 +826,7 @@ def quiet_holder(directory=None, session=None, clock=None):
 
 
 def refuse_while_quiet(what, directory=None, session=None):
-    """The one check the lab's build, replay and benchmark helpers make before they start:
+    """The one check the lab's recording, replay, benchmark and race-loop helpers make before they start:
     exit with the reason while another session holds this host's quiet lease."""
     reason = quiet_holder(directory, session)
     if reason:

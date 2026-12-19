@@ -3,7 +3,6 @@
 import argparse
 import base64
 import contextlib
-import contextvars
 import fcntl
 import hashlib
 import io
@@ -18,12 +17,10 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import threading
 import time
-import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.lab import desktop_lock, nightly_desktops as nightly
+from tools.lab import nightly_desktops as nightly
 
 RUN = re.compile(r'(v[0-9]{2}\.[0-9]{3,4}\.[0-9]+-nightly)-[a-f0-9]{8}')
 PACKAGE = re.compile(r'(?:ubuntu[0-9]{2}\.[0-9]{2}-x86_64\.deb|fedora[0-9]{2}-x86_64\.rpm|x86_64\.AppImage)')
@@ -86,15 +83,6 @@ def sync(path):
         os.close(fd)
 
 
-# Only foreground mutations use this context. The renewal thread reports
-# failure through the lease's event, including during long network reads.
-lease_check = contextvars.ContextVar('lease_check', default=lambda: None)
-
-
-def check_lease():
-    lease_check.get()()
-
-
 def install(path, stream, checksum, mode=0o600, mtime=None):
     directory(path.parent)
     with tempfile.NamedTemporaryFile(dir=path.parent) as tmp:
@@ -106,7 +94,6 @@ def install(path, stream, checksum, mode=0o600, mtime=None):
         if mtime is not None:
             os.utime(tmp.fileno(), ns=(mtime, mtime))
         os.fsync(tmp.fileno())
-        check_lease()
         os.link(tmp.name, path)
     sync(path.parent)
 
@@ -143,7 +130,6 @@ class Store:
         from botocore.exceptions import ClientError
         version = None
         try:
-            check_lease()
             response = self.client.put_object(Bucket=self.bucket, Key=key, Body=source, IfNoneMatch='*',
                 ServerSideEncryption='AES256', ChecksumSHA256=base64.b64encode(bytes.fromhex(checksum)).decode())
             version = response['VersionId']
@@ -444,7 +430,6 @@ def expire(index, run, folder, files, store, legacy, guard):
         unused([path])
         require(fingerprint(path) == original[path.name], 'changed')
         saved += path.stat().st_blocks*512
-        check_lease()
         require(fingerprint(path) == original[path.name], 'changed')
         path.unlink()
         sync(path.parent)
@@ -457,7 +442,7 @@ def publication(run):
                 identitySha256=nightly.digest(run/'artifacts/identity.json'))
 
 
-def process(run, config, policy_path, index, store, action, legacy, heartbeat):
+def process(run, config, policy_path, index, store, action, legacy):
     require(RUN.fullmatch(run.name))
     tag = RUN.fullmatch(run.name)[1]
     directory(run)
@@ -494,15 +479,12 @@ def process(run, config, policy_path, index, store, action, legacy, heartbeat):
             for name, meta in files.items():
                 if not os.path.lexists(folder/name):
                     with (staged/name).open('rb') as stream:
-                        heartbeat()
                         install(folder/name, stream, meta['sha256'], meta['mode'], meta['mtime'])
             if tmp is not None:
                 tmp.flush()
                 os.fsync(tmp.fileno())
-                heartbeat()
                 os.link(tmp.name, target)
                 sync(run)
-        heartbeat()
         return dict(status='restored')
     seal = publication(run)
     historical = policy['history'].get(run.name)
@@ -511,7 +493,6 @@ def process(run, config, policy_path, index, store, action, legacy, heartbeat):
     require(all(row['host'] in nightly.HOSTS and row.get('release', tag) == tag and row['cells']
                 and row.get('build', result['build']) == result['build'] for row in rows))
     def guard():
-        heartbeat()
         require(read(policy_path) == policy and publication(run) == seal, 'changed')
         require(run.name not in policy['holds'] and tag not in policy['holds']
                 and not os.path.lexists(run/'retain'), 'held')
@@ -566,53 +547,6 @@ def process(run, config, policy_path, index, store, action, legacy, heartbeat):
     return dict(status='expired', freed=expire(index, run, folder, files, store, legacy, guard))
 
 
-@contextlib.contextmanager
-def quiet(interval=180):
-    lease = desktop_lock.Desktop(Path(desktop_lock.LOCK_DIR).expanduser(), 'd69', resource='quiet')
-    session = 'archive-'+uuid.uuid4().hex
-    stop = threading.Event()
-    lost = threading.Event()
-    renewing = threading.Lock()
-    def renew():
-        with renewing:
-            try:
-                require(not lost.is_set() and not lease.extend(session, 45)['wasExpired'])
-            except Exception:
-                lost.set()
-                raise SystemExit('Quiet lease lost') from None
-    def beat():
-        while not stop.wait(interval):
-            try:
-                renew()
-            except SystemExit:
-                return
-    thread = threading.Thread(target=beat, daemon=True)
-    # The renewal thread inherits the mask. Only the main thread runs
-    # shutdown handlers, after acquisition and before release.
-    mask = {signal.SIGTERM, signal.SIGINT}
-    previous = signal.pthread_sigmask(signal.SIG_BLOCK, mask)
-    acquired = False
-    token = lease_check.set(renew)
-    try:
-        lease.acquire('nightly-archive', session, 'verified nightly retention', 45)
-        acquired = True
-        thread.start()
-        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
-        yield renew
-        renew()
-    finally:
-        signal.pthread_sigmask(signal.SIG_BLOCK, mask)
-        try:
-            stop.set()
-            if thread.ident is not None:
-                thread.join()
-            if acquired:
-                lease.release(session)
-        finally:
-            lease_check.reset(token)
-            signal.pthread_sigmask(signal.SIG_SETMASK, previous)
-
-
 def terminate(*_):
     sys.exit(143)
 
@@ -634,13 +568,11 @@ def main():
     index = state/'archive-index'
     regular(state/'controller.lock')
     failed = False
-    with (state/'controller.lock').open('r') as lock, contextlib.ExitStack() as stack:
+    with (state/'controller.lock').open('r') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        store, heartbeat = None, lambda: None
+        store = None
         if args.action != 'plan':
-            heartbeat = stack.enter_context(quiet())
             store = Store(private)
-            heartbeat()
             index.mkdir(mode=0o700, exist_ok=True)
             sync(state)
         if os.path.lexists(index):
@@ -649,12 +581,11 @@ def main():
             if not RUN.fullmatch(run.name):
                 continue
             try:
-                report = process(run, config, policy, index, store, args.action, legacy, heartbeat)
+                report = process(run, config, policy, index, store, args.action, legacy)
             except Exception as error:
                 code = str(error) if isinstance(error, Retained) else type(error).__name__
                 report = dict(status='keep', reason=code)
                 failed |= args.action.startswith('restore') or code not in ('recent', 'held', 'cleanup', 'baseline', 'newer', 'transfer', 'incomplete', 'distribution')
-            heartbeat()
             print(json.dumps(dict(run=run.name, **report)), flush=True)
     return int(failed)
 
