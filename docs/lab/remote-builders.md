@@ -1566,7 +1566,7 @@ blank-password collection only through a prompt, so f44 can't have a blank lab k
 - **The lab collection** is `putgdlab`. Its password is the fixed string `OO7_LAB_PASSWORD`
   in `tools/lab/lab_keyring.py`. **That password is not a secret.** It is published so lab
   tools can open the collection with no prompt, which makes it work like a blank keyring.
-  It is not Patrick's login password, and no credential holds a password.
+  It is not Patrick's login password, and no secret file or systemd credential stores it.
 - **Install** with `python3 tools/lab/lab_keyring.py --install-unit` from a checkout on the
   builder, in its desktop session. This creates the collection if it is missing, opens it
   through oo7's gnome-keyring-compatible internal interface, and makes it the default.
@@ -1574,6 +1574,9 @@ blank-password collection only through a prompt, so f44 can't have a blank lab k
   `putgd-lab-keyring.service`.
 - **Every oo7 start** runs the unit again, because it is wanted by `oo7-daemon.service` and
   `graphical-session-pre.target`. It opens `putgdlab` and moves the default alias back to it.
+  The unit is a oneshot with `RemainAfterExit`, so it needs `BindsTo=oo7-daemon.service`: at a
+  gdm re-login oo7 exits by itself, and only BindsTo stops the unit then, so the next oo7
+  start runs it again. With `PartOf` it stayed active and didn't rerun.
 - **`login` is left alone.** It stays locked and keeps its items, including anything saved
   while it was the default. The collection that oo7 migrated from the old blank gnome-keyring
   (`putgd_lab`) stays locked and unused.

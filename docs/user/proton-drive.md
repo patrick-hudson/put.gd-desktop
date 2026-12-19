@@ -46,6 +46,13 @@ one. Connect then fails with "The private keychain is unavailable."
 unlock a default keyring, then connect again. KWallet and KeePassXC secret
 services were not tested; see [the round-11 evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-round11-proton/README.md).
 
+A locked default collection hides your saved session without removing it. Fedora 45's
+oo7-daemon leaves its `login` keyring locked after an automatic login, for example. Uploads,
+**Check account and folder** and account checks then fail with `keychain_unavailable` and
+`details.locked: true`, and say: "Your system keychain is locked, so put.gd can't read the saved Proton session. Unlock the keychain and try again. If Proton still asks you to sign in, reconnect the account." Unlock the keychain (a password login unlocks `login`),
+then select **Retry upload** in History or check again. Reconnect only if Proton still asks
+you to sign in ([evidence](https://github.com/patrick-hudson/put.gd-evidence/tree/6be0f3ec0d73fdb8381a48913fe2689e2981871f/records/2026-12-19-proton-locked-keychain)).
+
 Use **Check account and folder** to check that the saved account and selected upload
 folder are still accessible. A successful check shows **Account and folder checked**,
 and **Make default** then asks no confirmation. put.gd keeps that result across
@@ -378,8 +385,10 @@ after VT-x was enabled in its firmware
 | Keep-alive | `~/.config/systemd/user/putgd-proton-keepalive.{service,timer}`, running a copy of the lab tools in `~/.local/libexec/putgd-proton/` |
 
 The default collection is a **blank-password lab keyring**: gnome-keyring
-`putgd lab` on f44, d69, m74 and nixos66, KWallet `putgdlab` on k72 and KWallet
-`putgd lab` on aurora-amd.
+`putgd lab` on d69, m74 and nixos66, KWallet `putgdlab` on k72 and KWallet
+`putgd lab` on aurora-amd. f44 runs oo7-daemon, which can't open a blank collection without
+a prompt, so it uses the oo7 collection `putgdlab` with a published, non-secret password
+([oo7 builder recipe](../lab/remote-builders.md#oo7-builder-recipe)).
 - **Why blank:** the builders log in automatically, and a password-protected
   keyring stays locked after every boot, so the session would fail with
   `keychain_unavailable` until someone typed the password.

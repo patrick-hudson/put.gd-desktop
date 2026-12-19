@@ -10,8 +10,9 @@ extension 29. Shell 51 has every JS module and GI symbol the extension uses. On 
 f44 desktop, region, window and desktop capture, the hotkeys, the tray, clipboard transfer,
 recording and scrolling capture passed
 ([record](https://github.com/patrick-hudson/put.gd-evidence/tree/d658e7d50ed253f29567c631b79426c1583a5e33/records/2026-12-19-gnome-51-extension)).
-Both versions use the `ExtensionState` values below. The links that follow come from the
-GNOME 50 inspection.
+Both versions use the same `ExtensionState` values (ACTIVE 1, ERROR 3, OUT_OF_DATE 4,
+ACTIVATING 8; Shell's `misc/extensionUtils.js`), which `src/platform/gnome/GnomeExtensionSetup.cpp`
+reads. The links that follow come from the GNOME 50 inspection.
 
 API inspection on 2026-10-08 used the upstream `gnome-50` branches:
 
