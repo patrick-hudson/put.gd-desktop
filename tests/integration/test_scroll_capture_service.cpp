@@ -1,6 +1,8 @@
 // The resident's scroll.inspect view against a fake backend (#2708): what it
 // says about the bar's Auto-scroll from the start of a capture to its stop.
+// Also the notification a finished capture's warning becomes (ui/ScrollNotice.h).
 #include "app/ScrollCaptureService.h"
+#include "ui/ScrollNotice.h"
 #include "fixtures/Waits.h"
 #include <QJsonArray>
 #include <QTemporaryDir>
@@ -86,6 +88,18 @@ private slots:
         QCOMPARE(inspect["autoScrollAvailable"].toBool(true), false);
         QCOMPARE(inspect["height"].toInt(), 1200);
         fake->stopReply({}, {{"state", "cancelled"}});
+    }
+    // A capture's warning is a notification only while notifications are on in
+    // Settings (#2708): with them off it showed anyway, and on Plasma it stood
+    // still inside the next captures' region.
+    void warningsFollowTheNotificationsSetting() {
+        for (const auto* reason : {"height_cap", "top_not_reached", "lost_track", "done", "found_again"}) {
+            QVERIFY2(!scrollnotice::forWarning(QString::fromLatin1(reason), false), reason);
+            QVERIFY2(scrollnotice::forWarning(QString::fromLatin1(reason), true), reason);
+        }
+        QCOMPARE(scrollnotice::forWarning(QStringLiteral("lost_track"), true)->code, QStringLiteral("scroll_lost_track"));
+        QCOMPARE(scrollnotice::forWarning(QStringLiteral("lost_track"), true)->title, QStringLiteral("Scrolling capture incomplete"));
+        QCOMPARE(scrollnotice::forWarning(QStringLiteral("height_cap"), true)->code, QStringLiteral("scroll_height_cap"));
     }
 };
 
