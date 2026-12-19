@@ -1,8 +1,16 @@
-# GNOME 50 / native Wayland
+# GNOME 50 and 51 / native Wayland
 
 This profile uses the resident `QCoreApplication` process with a native session-bus bridge and the `putgd@put.gd` Shell extension. It never calls the restricted `org.gnome.Shell.Screenshot` service as a spoofed caller, enables unsafe mode, or substitutes a portal picker. The extension owns capture, Shell key bindings, and CLIPBOARD MIME transfer; storage, PNG decoding/composition, artifact files, secrets, and networking remain in the native shared pipeline.
 
 ## Native API evidence
+
+GNOME 51: on 2026-12-19 extension 28, unchanged, loaded on GNOME Shell 51.2 (Fedora 45,
+Mutter 51.2, gjs 1.90.2) once its `metadata.json` listed 51. Every Shell JS module and GI
+symbol it uses is present there, and region, window and desktop capture, the hotkeys, the
+tray, clipboard transfer, recording and scrolling capture passed on the physical f44 desktop
+([record](https://github.com/patrick-hudson/put.gd-evidence/tree/d658e7d50ed253f29567c631b79426c1583a5e33/records/2026-12-19-gnome-51-extension)).
+The `ExtensionState` values below are the same in both versions. The links that follow are the
+GNOME 50 inspection.
 
 API inspection on 2026-10-08 used the upstream `gnome-50` branches:
 
@@ -18,9 +26,9 @@ These sources establish API intent. They do not establish graphical acceptance.
 
 ## Setup
 
-Use normal distro packages: `gnome-shell` 50, its GJS/Mutter GI runtime, the `gnome-extensions` command supplied by Shell, and the standard GLib runtime. The extension preferences GUI is optional. The application additionally links the distro Qt DBus module (`qt6-base-dev`) and needs the distro Wayland platform plugin (`qt6-wayland`). Root packaging installs the extension files; do not install a substitute Shell/GJS runtime.
+Use normal distro packages: `gnome-shell` 50 or 51, its GJS/Mutter GI runtime, the `gnome-extensions` command supplied by Shell, and the standard GLib runtime. The extension preferences GUI is optional. The application additionally links the distro Qt DBus module (`qt6-base-dev`) and needs the distro Wayland platform plugin (`qt6-wayland`). Root packaging installs the extension files; do not install a substitute Shell/GJS runtime.
 
-A GNOME 50 user does one thing after installing put.gd by any route (one-line
+A GNOME user does one thing after installing put.gd by any route (one-line
 installer, DEB, RPM or an AppImage): start it, then **log out and back in once**
 when it asks (the state is `login_required`). It doesn't ask when the extension is
 already loaded and current, and another state says when a logout won't help. The
@@ -55,8 +63,8 @@ the `org.gnome.shell enabled-extensions` setting is read at the next Shell start
 adding the UUID first makes the extension activate at that login with no second step.
 The resident appends to that list through `gsettings` with the host environment
 (`host::environment()`), so an AppImage's libraries never reach it, and every
-existing entry keeps its exact text. Only GNOME 50 sessions run this; nothing changes
-on other desktops, other GNOME versions, or when the extension is already loaded and
+existing entry keeps its exact text. Only sessions on a GNOME version the extension's
+`metadata.json` lists (50 and 51) run this; nothing changes on other desktops, other GNOME versions, or when the extension is already loaded and
 current. If the Shell already knows the extension (a package installed before the
 last login), appending activates it immediately, with no logout.
 A deliberate off switch stays off: an entry in `disabled-extensions`
@@ -65,7 +73,7 @@ A deliberate off switch stays off: an entry in `disabled-extensions`
 **One state.** `capabilities.source.helper.setup`, the `desktop.setup` and
 `desktop.setup.recheck` session methods, `putgd-cli` and the MCP helper report the
 same value: `ready`, `login_required` ("Log out and back in once to finish setting up
-put.gd."), or one of the failures in [errors](../user/errors.md#gnome-50-setup-states).
+put.gd."), or one of the failures in [errors](../user/errors.md#gnome-setup-states).
 First-time setup and setup failures can trigger a notification. A staged update
 alone stays quiet. When the older extension is connected, `gnome_extension_updated`
 means a new login will load the staged version. A failed installation or a disabled

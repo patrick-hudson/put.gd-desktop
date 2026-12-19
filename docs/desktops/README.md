@@ -15,6 +15,6 @@ One page per native desktop integration.
 
 - [Budgie](budgie.md): Budgie 10.10 on labwc, the labwc hotkey bridge, window capture and the Budgie 11 status.
 - [Cinnamon / X11](cinnamon.md): the X11 adapter, window capture and clipboard behavior.
-- [GNOME 50 / native Wayland](gnome.md): the resident's session-bus bridge and the `putgd@put.gd` Shell extension.
+- [GNOME 50 and 51 / native Wayland](gnome.md): the resident's session-bus bridge and the `putgd@put.gd` Shell extension.
 - [Plasma Wayland](kde.md): KWin ScreenShot2, KGlobalAccel v2 and data-control.
 - [Hyprland (Omarchy)](hyprland.md): ext-image-copy-capture, Hyprland IPC and runtime Lua binds, capture permissions.

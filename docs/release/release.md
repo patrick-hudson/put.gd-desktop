@@ -698,7 +698,7 @@ posture if distribution becomes paid, bundled with hardware or services, or a
 specific applicable claim/licensing obligation is established. Source compliance
 and the existing security, exact-package and desktop release gates still apply.
 
-GNOME capture currently targets Shell 50 and requires the host extension.
+GNOME capture targets Shell 50 and 51 and requires the host extension.
 Release collection also emits the matching extension ZIP. Installing files inside
 an AppImage does not install a host extension. See [GNOME setup](../desktops/gnome.md).
 Minimum-Qt DEB compatibility compilation is separate from GNOME/KDE compositor

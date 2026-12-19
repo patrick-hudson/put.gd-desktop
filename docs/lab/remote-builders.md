@@ -1548,12 +1548,25 @@ evidence is in [the 2026-10-23 lab sessions](https://github.com/patrick-hudson/p
 
 | Builder | Keychain reference | Default keyring | Lab app in `~/putgd-lab/proton/` | VMs that can borrow it |
 | --- | --- | --- | --- | --- |
-| f44 | `putgd/proton/lab-f44` | gnome-keyring `putgd lab` | extracted AppImage | Cinnamon, GNOME and KDE goldens |
+| f44 | `putgd/proton/lab-f44` | oo7-daemon `login` since Fedora 45 (below) | extracted AppImage | Cinnamon, GNOME and KDE goldens |
 | d69 | `putgd/proton/lab-d69` | gnome-keyring `putgd lab` | extracted debian13 .deb (#518) | Cinnamon, GNOME and KDE goldens |
 | k72 | `putgd/proton/lab-k72` | KWallet `putgdlab` | extracted ubuntu26.04 .deb (#518) | Cinnamon and GNOME goldens (VT-x enabled 2026-10-30, [#659](https://github.com/patrick-hudson/put.gd-desktop/issues/659)) |
 | m74 | `putgd/proton/lab-m74` | gnome-keyring `putgd lab` | extracted AppImage | Cinnamon and GNOME goldens |
 | aurora-amd | `putgd/proton/lab-aurora-amd` | KWallet `putgd lab` | extracted fedora45 .rpm; use `putgd-proton-lab` | Cinnamon and GNOME goldens |
 | nixos66 | `putgd/proton/lab-nixos66` | gnome-keyring `putgd lab` | extracted AppImage | Local `nixos-hyprland` guests for both nightly rows |
+
+f44's physical desktop runs Fedora 45 with GNOME Shell 51.2 (seen 2026-12-19). Fedora 45's
+Secret Service is `oo7-daemon`, not gnome-keyring. It migrated the `putgd lab` keyring, but its
+default collection is `login`, and under GDM's automatic login (every `systemctl restart gdm`)
+`login` stays locked. `putgd_lab` stays locked as well until something unlocks it. A locked
+collection hides its items from a search, so `check` then reports `signed_out`
+(`authentication_required`) while `keychain` reports `keychain_unavailable`; the session is
+still there. A password login unlocks `login`. To keep it unlocked across automatic logins,
+oo7 reads the `oo7.keyring-encryption-password` systemd credential: Patrick runs
+`systemd-ask-password -n | systemd-creds encrypt --user --name=oo7.keyring-encryption-password - ~/.config/credstore.encrypted/oo7.keyring-encryption-password`
+once on f44 (after `mkdir -p ~/.config/credstore.encrypted`). An unlock request made from an
+SSH shell fails (`CLI prompter failed`); one made from a unit under the user manager
+(`systemd-run --user`) shows GNOME Shell's unlock dialog on the desktop.
 
 On nixos66 keep the lab profile and keyring in the host home directory.
 Patrick signed in on this machine. No other builder supplies its session.

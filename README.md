@@ -83,7 +83,7 @@ Direct downloads (DEB, RPM, pacman and AppImage) are also on [app.put.gd](https:
 The guide covers [updating and switching between stable and nightly](https://app.put.gd/userguide/updating.html#switch-between-nightly-and-stable).
 A few desktops need one more thing:
 
-- **GNOME 50:** log out and back in [once](https://app.put.gd/userguide/desktops.html#gnome) when put.gd asks.
+- **GNOME 50 and 51:** log out and back in [once](https://app.put.gd/userguide/desktops.html#gnome) when put.gd asks.
 - **KDE Plasma on Ubuntu 24.04 (Wayland):** use the AppImage. The package there has no
   region selector.
 - **Budgie:** window capture needs labwc 0.20 or newer. With an older labwc, capture a
@@ -197,7 +197,7 @@ gives AI agents the same controls.
 
 | | |
 | --- | --- |
-| **Desktops** | [Cinnamon](https://app.put.gd/userguide/desktops.html#cinnamon), [GNOME 50](https://app.put.gd/userguide/desktops.html#gnome), [KDE Plasma](https://app.put.gd/userguide/desktops.html#kde-plasma), [Budgie](https://app.put.gd/userguide/desktops.html#budgie), [Hyprland](https://app.put.gd/userguide/desktops.html#hyprland) (tested on Omarchy and NixOS) |
+| **Desktops** | [Cinnamon](https://app.put.gd/userguide/desktops.html#cinnamon), [GNOME 50 and 51](https://app.put.gd/userguide/desktops.html#gnome), [KDE Plasma](https://app.put.gd/userguide/desktops.html#kde-plasma), [Budgie](https://app.put.gd/userguide/desktops.html#budgie), [Hyprland](https://app.put.gd/userguide/desktops.html#hyprland) (tested on Omarchy and NixOS) |
 | **Packages** | Signed `apt` repos for Ubuntu 24.04 and 26.04, Linux Mint 22 and Debian 13 (DEB). Signed `dnf` repos for Fedora 44 and 45 (RPM). Signed `pacman` repo for Arch and Arch-based distributions. Nix flake for NixOS. Self-updating AppImage for distributions with glibc 2.39 or newer and FUSE. x86_64 only. |
 | **Storage** | [Amazon S3 and S3-compatible servers](https://app.put.gd/userguide/destinations-s3.html#s3-compatible-services) (such as Garage), [Backblaze B2](https://app.put.gd/userguide/destinations-b2.html), [Cloudflare R2](https://app.put.gd/userguide/destinations-r2.html), [Google Cloud Storage](docs/user/gcs.md), [Nextcloud](https://app.put.gd/userguide/destinations-nextcloud.html#nextcloud), [Proton Drive](https://app.put.gd/userguide/destinations-proton.html) (experimental, links open a share page), [SFTP](https://app.put.gd/userguide/destinations-sftp.html) (using your OpenSSH client), [WebDAV](https://app.put.gd/userguide/destinations-nextcloud.html#webdav), and [custom HTTP uploaders](https://app.put.gd/userguide/destinations-custom.html) (ShareX `.sxcu`, tested with Zipline, Chibisafe and XBackBone) |
 
