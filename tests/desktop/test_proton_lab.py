@@ -703,9 +703,13 @@ class Resident:
 
 
 class Checks(LendTest):
+    keyring = {'provider': 'gnome-keyring-d', 'default': '/org/freedesktop/secrets/collection/putgd_lab',
+               'label': 'putgd lab', 'locked': False}
+
     def check(self, outcomes, **options):
         resident = Resident(outcomes)
-        with mock.patch.object(proton, 'headless', lambda layout, registry, keychain: _context(resident)):
+        with mock.patch.object(proton, 'headless', lambda layout, registry, keychain: _context(resident)), \
+                mock.patch.object(proton.keyrings, 'secret_service', lambda: self.keyring):
             return proton.check(self.layout, 'local_checker', 'checker', clock=self.clock, heartbeat=False,
                                 **options), resident
 
@@ -747,6 +751,19 @@ class Checks(LendTest):
             self.check(failed)
         self.assertEqual(proton.read_registry(self.layout)['session'], 'keychain_unavailable')
         self.assertEqual(proton.diagnose('rate_limited')['state'], 'service_error')
+
+    def test_a_session_hidden_by_oo7s_locked_login_names_the_keyring_unit_not_a_sign_in(self):
+        # oo7 restarted (a gdm re-login) and putgd-lab-keyring.service didn't move the default back.
+        self.keyring = {'provider': 'oo7-daemon', 'default': '/org/freedesktop/secrets/collection/login',
+                        'label': 'Login', 'locked': True}
+        failed = {'inspectAccount': {'state': 'failed', 'error': {'code': 'authentication_required'}}}
+        with self.assertRaises(proton.SessionFailure) as raised:
+            self.check(failed)
+        self.assertIn('putgd-lab-keyring.service did not run', str(raised.exception))
+        self.assertNotIn('signs in again', str(raised.exception))
+        last = proton.read_registry(self.layout)['lastCheck']
+        self.assertEqual((last['state'], last['error']), ('keychain_unavailable', 'keychain_unavailable'))
+        self.assertIn('Login', last['reason'])
 
     def test_keepalive_skips_while_the_session_is_lent(self):
         self.lock().acquire('lender', 'local_lender', 'lend', 30)
@@ -1095,6 +1112,63 @@ class QuitResidents(unittest.TestCase):
             subprocess.run(['sh', '-c', proton.QUIT_RESIDENTS], check=True,
                            env=dict(os.environ, PATH=f"{root}:{os.environ['PATH']}", MARK=str(root/'mark')))
             self.assertEqual((root/'mark').read_text().strip(), f"{root/'private dir'} ui.quit")
+
+
+
+class Oo7LabKeyring(unittest.TestCase):
+    """oo7's lab collection: only `putgdlab` is touched, and an unknown daemon gets none of the calls."""
+    LOGIN = '/org/freedesktop/secrets/collection/login'
+
+    class GLib:
+        @staticmethod
+        def Variant(signature, value):
+            return (signature, value)
+
+    def daemon(self, refuse=None):
+        calls = []
+
+        def call(path, interface, method, parameters, reply):
+            calls.append(repr((path, method, parameters)))
+            if method == refuse:
+                raise RuntimeError('Incorrect secret')
+            if method == 'OpenSession':
+                return (('s', ''), '/org/freedesktop/secrets/session/s1')
+            if method == 'Get':
+                prop = parameters[1][1]
+                return ([proton.keyrings.OO7_LAB_PATH, self.LOGIN],) if prop == 'Collections' else (True,)
+            return ()
+        return calls, call
+
+    def test_only_the_lab_collection_is_opened_and_a_refused_step_is_named(self):
+        calls, call = self.daemon()
+        opened = lambda: {'default': proton.keyrings.OO7_LAB_PATH, 'locked': False}
+        reply = proton.keyrings.oo7_lab_collection(call, self.GLib, self.LOGIN, opened)
+        self.assertEqual((reply['collection'], reply['previousDefault']), (proton.keyrings.OO7_LAB_PATH, self.LOGIN))
+        self.assertTrue(any('UnlockWithMasterPassword' in c for c in calls))
+        self.assertFalse([c for c in calls if '/collection/login' in c])
+        _, refusing = self.daemon(refuse='UnlockWithMasterPassword')
+        with self.assertRaisesRegex(proton.keyrings.KeyringFailure, 'oo7 UnlockWithMasterPassword failed: Incorrect'):
+            proton.keyrings.oo7_lab_collection(refusing, self.GLib, self.LOGIN, opened)
+
+    def test_an_unknown_secret_service_stops_before_any_call(self):
+        # busctl status failed: provider unknown must never fall through to gnome-keyring's empty password.
+        with mock.patch.object(proton.keyrings, 'secret_service', lambda: {'provider': None}), \
+                mock.patch.dict(sys.modules, {'gi': None}):
+            with self.assertRaisesRegex(proton.keyrings.KeyringFailure, 'unknown'):
+                proton.keyrings.lab_keyring()
+
+    def test_read_alias_activates_the_daemon_before_the_owner_is_read(self):
+        # busctl status never activates a service; a daemon not yet running answers only after ReadAlias.
+        running = []
+
+        def run(command, **_):
+            if 'ReadAlias' in command:
+                running.append(True)
+                return subprocess.CompletedProcess(command, 0, 'o "/"\n', '')
+            if command[2] == 'status':
+                return subprocess.CompletedProcess(command, 0, 'Comm=oo7-daemon\n' if running else '', '')
+            return subprocess.CompletedProcess(command, 1, '', '')
+        self.assertEqual(proton.keyrings.secret_service(run)['provider'], 'oo7-daemon')
 
 
 if __name__ == '__main__':
