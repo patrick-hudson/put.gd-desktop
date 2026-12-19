@@ -598,11 +598,12 @@ def keyring_problem(service=None):
         state = service() if service else keyrings.secret_service()
     except Exception:  # busctl missing or the bus gone: the check's own error stands
         return None
+    name = state.get('label') or state.get('default') or 'unset'
     if state.get('provider') == 'oo7-daemon' and state.get('default') != keyrings.OO7_LAB_PATH:
-        return (f"oo7's default collection is {state.get('label') or state.get('default')}, not the lab collection: "
+        return (f"oo7's default collection is {name}, not the lab collection: "
                 f'{keyrings.OO7_UNIT} did not run or failed (journalctl --user -u {keyrings.OO7_UNIT})')
     if state.get('locked'):
-        return f"the default collection {state.get('label') or state.get('default')} is locked"
+        return f"the default collection {name} is locked"
     return None
 
 
@@ -1497,7 +1498,7 @@ def main(argv=None):
                          guest_reference=args.guest_reference)
         else:
             reply = recover(layout, args.receipts, args.session, args.owner)
-    except (LabFailure, desktop_lock.LockError, lab.LabError) as error:
+    except (LabFailure, desktop_lock.LockError, lab.LabError, keyrings.KeyringFailure) as error:
         print(json.dumps({'ok': False, 'action': args.action, 'message': str(error)}))
         return 1
     except bridge.ProvisionError:

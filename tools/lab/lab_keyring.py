@@ -34,7 +34,10 @@ import time
 def secret_service(run=subprocess.run):
     """The default Secret Service collection's label and lock state (D-Bus properties only)."""
     def call(*arguments):
-        result = run(['busctl', '--user', *arguments], capture_output=True, text=True, timeout=20)
+        try:
+            result = run(['busctl', '--user', *arguments], capture_output=True, text=True, timeout=20)
+        except (OSError, subprocess.TimeoutExpired):  # no busctl, or a bus that doesn't answer
+            return None
         return result.stdout.strip() if result.returncode == 0 else None
     destination = os.environ.get('SECRET_SERVICE_BUS_NAME', 'org.freedesktop.secrets')
     owner = call('status', destination)
@@ -58,26 +61,48 @@ OO7_LAB_PASSWORD = b'putgd-lab'
 OO7_UNIT = 'putgd-lab-keyring.service'
 
 
+# Secret Service owners lab_keyring() knows, by the process name busctl reports (the kernel keeps
+# 15 characters, so gnome-keyring-daemon is gnome-keyring-d).
+GNOME_KEYRING = 'gnome-keyring-d'
+KNOWN_PROVIDERS = (GNOME_KEYRING, 'ksecretd', 'oo7-daemon')
+
+
 class KeyringFailure(RuntimeError):
     """The lab collection could not be made the open default; the message says which step."""
+
+
+def step(name, function):
+    """Run one Secret Service step; any failure becomes a KeyringFailure that names it."""
+    try:
+        return function()
+    except KeyringFailure:
+        raise
+    except Exception as error:  # GLib.Error carries the daemon's own reason
+        raise KeyringFailure(f'{name} failed: {getattr(error, "message", error)}') from error
 
 
 def lab_keyring():
     """gnome-keyring only: create a collection with an empty master password (stored unencrypted, so it
     is open after every boot and autologin, with no prompt) and make it the default alias. Existing
     keyrings stay as they are. Patrick approved blank lab keyrings on 2026-10-23."""
+    # Which daemon this is decides every later step, so an unknown one stops here: oo7 given the
+    # gnome-keyring calls would get a collection with an empty password it can't open again.
+    provider = secret_service().get('provider')
+    if provider not in KNOWN_PROVIDERS:
+        raise KeyringFailure(f'the Secret Service owner is {provider or "unknown (busctl status failed)"}, '
+                             f'not one of {", ".join(KNOWN_PROVIDERS)}')
     import gi  # PyGObject, present with GNOME, Cinnamon and Plasma
     gi.require_version('Gio', '2.0')
     from gi.repository import Gio, GLib
-    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    bus = step('session bus', lambda: Gio.bus_get_sync(Gio.BusType.SESSION, None))
 
     def call(path, interface, method, parameters, reply):
         return bus.call_sync(os.environ.get('SECRET_SERVICE_BUS_NAME', 'org.freedesktop.secrets'), path, interface, method, parameters,
                              GLib.VariantType(reply), Gio.DBusCallFlags.NONE, 20000, None).unpack()
 
     service = '/org/freedesktop/secrets'
-    current = call(service, 'org.freedesktop.Secret.Service', 'ReadAlias', GLib.Variant('(s)', ('default',)), '(o)')[0]
-    provider = secret_service().get('provider')
+    current = step('ReadAlias', lambda: call(service, 'org.freedesktop.Secret.Service', 'ReadAlias',
+                                             GLib.Variant('(s)', ('default',)), '(o)')[0])
     if provider == 'oo7-daemon':
         return oo7_lab_collection(call, GLib, current)
     if provider == 'ksecretd':
@@ -103,7 +128,7 @@ def lab_keyring():
     return {'collection': path, 'previousDefault': None if current == '/' else current}
 
 
-def oo7_lab_collection(call, GLib, previous):
+def oo7_lab_collection(call, GLib, previous, status=None):
     """oo7: create the `putgdlab` collection with OO7_LAB_PASSWORD if it is missing, open it with that
     password through the internal interface oo7 shares with gnome-keyring, and make it the default.
     `login` is never opened, changed or deleted; it only stops being the default. Each step is checked:
@@ -116,29 +141,26 @@ def oo7_lab_collection(call, GLib, previous):
                        GLib.Variant('(sv)', ('plain', GLib.Variant('s', ''))), '(vo)')[1]
         return (session, b'', OO7_LAB_PASSWORD, 'text/plain')
 
-    def step(name, function):
-        try:
-            return function()
-        except Exception as error:  # GLib.Error carries oo7's own reason
-            raise KeyringFailure(f'oo7 {name} failed: {getattr(error, "message", error)}') from error
+    def check(name, function):
+        return step('oo7 ' + name, function)
 
-    collections = step('Collections', lambda: call(service, 'org.freedesktop.DBus.Properties', 'Get', GLib.Variant(
+    collections = check('Collections', lambda: call(service, 'org.freedesktop.DBus.Properties', 'Get', GLib.Variant(
         '(ss)', ('org.freedesktop.Secret.Service', 'Collections')), '(v)')[0])
     created = OO7_LAB_PATH not in collections
     if created:
-        path = step('CreateWithMasterPassword', lambda: call(service, internal, 'CreateWithMasterPassword', GLib.Variant(
+        path = check('CreateWithMasterPassword', lambda: call(service, internal, 'CreateWithMasterPassword', GLib.Variant(
             '(a{sv}(oayays))', ({'org.freedesktop.Secret.Collection.Label': GLib.Variant('s', OO7_LAB)}, master())),
             '(o)')[0])
         if path != OO7_LAB_PATH:
             raise KeyringFailure(f'oo7 created {path}, not {OO7_LAB_PATH}; another collection may hold the name')
     locked = lambda: call(OO7_LAB_PATH, 'org.freedesktop.DBus.Properties', 'Get', GLib.Variant(
         '(ss)', ('org.freedesktop.Secret.Collection', 'Locked')), '(v)')[0]
-    if step('Locked', locked):
-        step('UnlockWithMasterPassword', lambda: call(service, internal, 'UnlockWithMasterPassword', GLib.Variant(
+    if check('Locked', locked):
+        check('UnlockWithMasterPassword', lambda: call(service, internal, 'UnlockWithMasterPassword', GLib.Variant(
             '(o(oayays))', (OO7_LAB_PATH, master())), '()'))
-    step('SetAlias', lambda: call(service, 'org.freedesktop.Secret.Service', 'SetAlias',
+    check('SetAlias', lambda: call(service, 'org.freedesktop.Secret.Service', 'SetAlias',
                                   GLib.Variant('(so)', ('default', OO7_LAB_PATH)), '()'))
-    status = secret_service()
+    status = (status or secret_service)()
     if status.get('default') != OO7_LAB_PATH or status.get('locked') is not False:
         raise KeyringFailure(f'after SetAlias the default is {status.get("default")} (locked: {status.get("locked")}), '
                              f'not the open {OO7_LAB_PATH}')
@@ -155,8 +177,9 @@ def install_unit(here=Path(__file__).resolve().parent, libexec=Path.home() / '.l
     shutil.copyfile(here / 'lab_keyring.py', libexec / 'lab_keyring.py')
     units.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(here / OO7_UNIT, units / OO7_UNIT)
-    run(['systemctl', '--user', 'daemon-reload'], check=True)
-    run(['systemctl', '--user', 'enable', OO7_UNIT], check=True)
+    for command in (['daemon-reload'], ['enable', OO7_UNIT]):
+        if run(['systemctl', '--user', *command]).returncode != 0:
+            raise KeyringFailure(f'systemctl --user {" ".join(command)} failed')
     if run(['systemctl', '--user', 'restart', OO7_UNIT]).returncode != 0:
         raise KeyringFailure(f'{OO7_UNIT} failed; its reason is in journalctl --user -u {OO7_UNIT}')
     return dict(secret_service(run), unit=str(units / OO7_UNIT), script=str(libexec / 'lab_keyring.py'))

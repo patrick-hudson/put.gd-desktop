@@ -1114,5 +1114,49 @@ class QuitResidents(unittest.TestCase):
             self.assertEqual((root/'mark').read_text().strip(), f"{root/'private dir'} ui.quit")
 
 
+
+class Oo7LabKeyring(unittest.TestCase):
+    """oo7's lab collection: only `putgdlab` is touched, and an unknown daemon gets none of the calls."""
+    LOGIN = '/org/freedesktop/secrets/collection/login'
+
+    class GLib:
+        @staticmethod
+        def Variant(signature, value):
+            return (signature, value)
+
+    def daemon(self, refuse=None):
+        calls = []
+
+        def call(path, interface, method, parameters, reply):
+            calls.append(repr((path, method, parameters)))
+            if method == refuse:
+                raise RuntimeError('Incorrect secret')
+            if method == 'OpenSession':
+                return (('s', ''), '/org/freedesktop/secrets/session/s1')
+            if method == 'Get':
+                prop = parameters[1][1]
+                return ([proton.keyrings.OO7_LAB_PATH, self.LOGIN],) if prop == 'Collections' else (True,)
+            return ()
+        return calls, call
+
+    def test_only_the_lab_collection_is_opened_and_a_refused_step_is_named(self):
+        calls, call = self.daemon()
+        opened = lambda: {'default': proton.keyrings.OO7_LAB_PATH, 'locked': False}
+        reply = proton.keyrings.oo7_lab_collection(call, self.GLib, self.LOGIN, opened)
+        self.assertEqual((reply['collection'], reply['previousDefault']), (proton.keyrings.OO7_LAB_PATH, self.LOGIN))
+        self.assertTrue(any('UnlockWithMasterPassword' in c for c in calls))
+        self.assertFalse([c for c in calls if '/collection/login' in c])
+        _, refusing = self.daemon(refuse='UnlockWithMasterPassword')
+        with self.assertRaisesRegex(proton.keyrings.KeyringFailure, 'oo7 UnlockWithMasterPassword failed: Incorrect'):
+            proton.keyrings.oo7_lab_collection(refusing, self.GLib, self.LOGIN, opened)
+
+    def test_an_unknown_secret_service_stops_before_any_call(self):
+        # busctl status failed: provider unknown must never fall through to gnome-keyring's empty password.
+        with mock.patch.object(proton.keyrings, 'secret_service', lambda: {'provider': None}), \
+                mock.patch.dict(sys.modules, {'gi': None}):
+            with self.assertRaisesRegex(proton.keyrings.KeyringFailure, 'unknown'):
+                proton.keyrings.lab_keyring()
+
+
 if __name__ == '__main__':
     unittest.main()
