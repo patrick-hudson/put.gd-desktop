@@ -11,7 +11,7 @@ def smoke(out):
     prefix = out / "libexec/putgd"
     manifest = json.loads((out / "share/putgd/build-info.json").read_text())
     if manifest["gitCommit"]:
-        assert manifest["sourceProvenance"] == "nix"
+        assert manifest["sourceProvenance"] == "nix" and manifest["dirty"] is False
         assert manifest["version"] == "0.0.0-dev+Nix." + manifest["gitCommit"][:12]
         for name in ("putgd", "putgd-cli"):
             version = subprocess.check_output([out / "bin" / name, "--version"], text=True)

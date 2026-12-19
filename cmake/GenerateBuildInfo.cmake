@@ -123,6 +123,8 @@ if(DEFINED NIX_REVISION AND NOT NIX_REVISION STREQUAL "")
     message(FATAL_ERROR "Invalid or conflicting source snapshot revision")
   endif()
   set(commit "${NIX_REVISION}")
+  # A dirty flake has dirtyRev instead of rev. The derivation only passes rev.
+  set(dirty false)
   set(provenance nix)
   string(SUBSTRING "${commit}" 0 12 short_commit)
   set(version "0.0.0-dev+Nix.${short_commit}")
