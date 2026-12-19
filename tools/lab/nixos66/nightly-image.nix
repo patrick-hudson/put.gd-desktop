@@ -53,6 +53,7 @@ let
           programs.putgd.hyprlandAutostart.enable = true;
           programs.nix-ld.libraries = with pkgs; [ kdePackages.qtkeychain qt6.qtbase ];
           services.gnome.gnome-keyring.enable = true;
+          services.gnome.at-spi2-core.enable = true;
           programs.dconf.enable = true;
           environment.systemPackages = with pkgs; [
             (lib.hiPrio probes) pulseaudio dbus
