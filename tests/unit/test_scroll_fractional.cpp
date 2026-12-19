@@ -353,6 +353,56 @@ void testRepeatingPagesRefuse() {
   }
 }
 
+// A repeating page moved by whole periods (#2708, repeat.html at 125%): the
+// frame moved, so it is placed where it truly is or skipped; never taken as
+// standing still. Told it stood still, the session drops the hints of the step
+// that moved it (ScrollSession::dropOwed keeps them only after a skipped
+// frame), and the next frame lands a period short with no seam.
+void testRepeatingPeriodMoves() {
+  const FracPage page = makeFracPage(Content::LabelsOnly, kPageW, 200);
+  for (int hinted : {1, 0}) {
+    // Its rows alternate two shades: a period is two rows.
+    for (int k : {2, 4, 6, 8, 10}) {
+      MemoryCanvas canvas(page.w);
+      ScrollTracker tracker(canvas, page.options());
+      tracker.addFrame(page.frame(400, 800).view(), {}, 0);
+      TrackerHint hint;
+      if (hinted) hint = {true, int(std::lround(page.physical(40 * k))), 4, 0, 0};
+      const TrackResult r = tracker.addFrame(page.frame(400 + 40 * k, 800).view(), hint, 700);
+      const double truth = page.physical(40 * k);
+      const std::string name = "125% labels-only ruler, " + std::to_string(k) + " rows" + (hinted ? " hinted" : " unhinted");
+      std::printf("%-48s %s %s %lld (true %.2f)\n", name.c_str(), toString(r.status), toString(r.reason), r.position, truth);
+      check(name + ": not taken as still", r.status != TrackStatus::NoMovement);
+      check(name + ": placed only where it is", r.status != TrackStatus::Placed || std::fabs(double(r.position) - truth) <= 0.5);
+    }
+  }
+}
+
+// The other side: a repeating page held still is still, also while the hint
+// says the wheel moved it (a step the page did not take). Its periods fit as
+// well as no movement but for the labels; skipped instead, a pause would run
+// into lost track.
+void testRepeatingStill() {
+  const FracPage page = makeFracPage(Content::LabelsOnly, kPageW, 200);
+  for (int hinted : {1, 0}) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas, page.options());
+    tracker.addFrame(page.frame(400, 800).view(), {}, 0);
+    int still = 0, lost = 0;
+    for (int i = 1; i <= 8; ++i) {
+      TrackerHint hint;
+      if (hinted) hint = {true, 107, 41, 107, 1};
+      const TrackResult r = tracker.addFrame(page.frame(400, 800).view(), hint, 700 * i);
+      still += r.status == TrackStatus::NoMovement;
+      lost += r.state == TrackState::Lost;
+    }
+    const std::string name = std::string("125% labels-only ruler held still") + (hinted ? ", hint says moved" : " unhinted");
+    std::printf("%-48s still=%d/8 lost=%d\n", name.c_str(), still, lost);
+    check(name + ": every frame still", still == 8);
+    check(name + ": never lost", lost == 0);
+  }
+}
+
 // The filter itself: at 125% a logical edge on a quarter-pixel phase gives a
 // physical row of mixed coverage, as Mutter's real frames show (#2708).
 void testBoxFilter() {
@@ -538,6 +588,8 @@ int main() {
   testBiasedHint();
   testShortBurst();
   testRepeatingPagesRefuse();
+  testRepeatingPeriodMoves();
+  testRepeatingStill();
   testUnderStillChrome();
   testGapSequence();
   testOffGridScrolling();

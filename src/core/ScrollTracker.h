@@ -786,7 +786,8 @@ class ScrollTracker {
   // prepared again when last_ changes, lastGen_) and of the keyframe (the
   // frame a chain of placements started from, refitted against while it
   // still overlaps half the frame, so that the fits' noise does not add up).
-  enum class SubKind { Refused, Still, Moved };
+  // Unplaced: refused, but the frame moved (Match::movedUnproved).
+  enum class SubKind { Refused, Unplaced, Still, Moved };
   SubKind matchFractional(const Signature& cur, bool hinted, double* est, double* residual);
   void excludedMask(std::vector<uint8_t>& out) const;
   void fractionalEdges(int* top, int* bottom) const;
@@ -795,7 +796,7 @@ class ScrollTracker {
   std::shared_ptr<subpixel::Features> subRef_, subKey_, subCur_, subSpare_;
   double subRefEst_ = 0, subKeyEst_ = 0;
   uint64_t lastGen_ = 0, subRefGen_ = ~uint64_t(0);
-  std::vector<uint8_t> subMask_;
+  std::vector<uint8_t> subMask_, subColMask_;
 };
 
 }  // namespace putgd::scroll

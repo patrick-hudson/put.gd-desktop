@@ -400,19 +400,32 @@ Match Matcher::match(const Features& A, const Features& B, const Mask& mask, boo
     return M;
   }
   const Fit& best = fits[0];
+  M.offset = best.pos;
   M.residual = best.rms;
-  if (best.rows < kMinEvidenceRows) {
-    M.reason = "too little evidence";
+  // A refused frame whose best fit is a movement that fits almost exactly
+  // moved, unless standing still explains it as well: on a repeating page
+  // held still a period fits as exactly as no movement, and only the samples
+  // where the two differ (a row's number) tell them apart.
+  const auto refuse = [&](const char* why) {
+    M.reason = why;
+    if (std::fabs(best.pos) >= 0.5 && best.rms <= kSliverExactRms) {
+      const Fit still = fit(A, B, mask, 0, true, false);
+      int n = 0;
+      double share = 0;
+      if (still.ok) vote(A, B, mask, best, still, &n, &share);
+      M.movedUnproved = !still.ok || (n >= kVoteSamples && share >= kVoteShare);
+    }
     return M;
+  };
+  if (best.rows < kMinEvidenceRows) {
+    return refuse("too little evidence");
   }
   if (best.rms > (whole ? kWholeResidual : kResidual)) {
-    M.reason = "residual";
-    return M;
+    return refuse("residual");
   }
   const int infB = B.informativeRows[size_t(H)];
   if (best.rms > kSliverExactRms && best.rows < kMinCoverageShare * infB) {
-    M.reason = "low coverage";
-    return M;
+    return refuse("low coverage");
   }
   {
     const int C = B.cf, s0 = best.s;
@@ -448,8 +461,7 @@ Match Matcher::match(const Features& A, const Features& B, const Mask& mask, boo
       }
     }
     if (infCols > 0 && double(badCols - bestRun) > kMaxScatteredBadCol * infCols) {
-      M.reason = "column mismatch";
-      return M;
+      return refuse("column mismatch");
     }
   }
   // Two motions in one frame (#2708 council 5): informative cells the best
@@ -486,8 +498,7 @@ Match Matcher::match(const Features& A, const Features& B, const Mask& mask, boo
         rows += n >= 4;
       }
       if (rows >= needRows) {
-        M.reason = "two motions";
-        return M;
+        return refuse("two motions");
       }
     }
   }
@@ -501,9 +512,8 @@ Match Matcher::match(const Features& A, const Features& B, const Mask& mask, boo
     double share = 0;
     vote(A, B, mask, best, r, &n, &share);
     if (n >= kVoteSamples && share >= kVoteShare) continue;
-    M.reason = "rival offset";
     M.rival = r.rms;
-    return M;
+    return refuse("rival offset");
   }
   M.rival = rivalBest;
   double pos = best.pos;
