@@ -5997,54 +5997,7 @@ ScrollTracker::SubKind ScrollTracker::matchFractional(const Signature& cur, bool
     excludedMask(subMask_);
     mask = {subMask_.data(), subMask_.data()};
   }
-  subpixel::Match m = sub_->match(*subRef_, *subCur_, mask, hinted, hintKnown_ ? hintSum_ : 0);
-  // Refused, a frame the wheel moved is tried again without the columns that
-  // stood still down it: a side panel or a row of buttons inside the area
-  // (Papers' thumbnails), which fit no movement as well as the page fits its
-  // own and make the frame two motions. Only after a refusal: on a page that
-  // repeats, a move by its period leaves most columns looking still, and
-  // without them its rows are too few to place (whole columns only, for the
-  // same reason: a still cell inside the page is blank paper). Only where the
-  // hint says the page moved: without one, a page held still under a moving
-  // box (a video) is the same picture as a moving page beside a still panel.
-  const double hintReach = double(hintUnc_) + 0.08 * std::fabs(double(hintSum_)) + 2;
-  if (m.kind != subpixel::Match::Kind::Moved && hinted && std::fabs(double(hintSum_)) >= hintReach) {
-    const int C = cellHi_ - cellLo_;
-    bool any = false;
-    for (int c = cellLo_; c < cellHi_; ++c) {
-      int still = 0;
-      for (int y = 0; y < height_; ++y) still += cellIncl_[size_t(y) * cells_ + c] == 0;
-      if (10 * still < 9 * height_) continue;
-      if (!any) {
-        if (mask.b) subColMask_.assign(subMask_.begin(), subMask_.end());
-        else subColMask_.assign(size_t(height_) * C, 0);
-      }
-      any = true;
-      for (int y = 0; y < height_; ++y) subColMask_[size_t(y) * C + (c - cellLo_)] = 1;
-    }
-    // Only a part of the frame: where the still columns hold most of what
-    // the frame shows, the page itself stood still and what moved is a box
-    // over it (an animation), which must not move the page.
-    if (any) {
-      const std::vector<uint8_t>& inf = subCur_->informative;
-      size_t shown = 0, held = 0;
-      for (size_t i = 0; i < inf.size() && i < subColMask_.size(); ++i) {
-        shown += inf[i] != 0;
-        held += inf[i] != 0 && subColMask_[i] != 0;
-      }
-      any = 2 * held < shown;
-    }
-    if (any) {
-      const subpixel::Mask cols{subColMask_.data(), subColMask_.data()};
-      const subpixel::Match again = sub_->match(*subRef_, *subCur_, cols, hinted, hintKnown_ ? hintSum_ : 0);
-      // Only the movement the whole frame's best fit found, and the hint's.
-      if (again.kind == subpixel::Match::Kind::Moved && std::fabs(m.offset) >= 0.5 &&
-          std::fabs(again.offset - m.offset) <= 1.5 && std::fabs(again.offset - double(hintSum_)) <= hintReach) {
-        m = again;
-        mask = cols;
-      }
-    }
-  }
+  const subpixel::Match m = sub_->match(*subRef_, *subCur_, mask, hinted, hintKnown_ ? hintSum_ : 0);
   *residual = m.residual;
   if (m.kind != subpixel::Match::Kind::Moved) return m.movedUnproved ? SubKind::Unplaced : SubKind::Refused;
   double at = subRefEst_ + m.offset;

@@ -578,10 +578,11 @@ void testOffLatticeKeepsEstimate() {
   check("off the lattice again: kept", std::fabs(m.snap(13.1) - 13.1) < 1e-9);
 }
 
-// Still panel widths in physical pixels either side of the retry's limit:
-// the panel's columns just under and just over half of what the frame shows
-// (measured: every step placed up to 330 px, none from 350).
-constexpr int kNarrowPanel = 320, kWidePanel = 360;
+// Still panel widths in physical pixels, of the 800 the frame shows: every
+// step is placed up to 100 px, none from 180 (measured: 4, 2 and 1 of 5 at
+// 120, 140 and 160). Nightly 82e31cd3d put 2 of 5 steps in the wrong place
+// with a panel of 420 to 560 px.
+constexpr int kPlacedPanel = 100, kRefusedPanel = 180;
 
 // Paints the right w columns of a frame with a panel that never moves: a
 // grid of small dark marks on light grey, like a column of page thumbnails.
@@ -594,11 +595,6 @@ void stillPanel(Buf& f, int w) {
     }
 }
 
-// A still panel beside the page the wheel moves (Papers' thumbnails, #2708):
-// refused as two motions with the panel in, the frame is placed once the
-// still columns are left out, while they hold less than half of what the
-// frame shows. Wider than that, the page may be what stood still: the frame
-// is not placed (where it moved is not proved).
 int panelStepsPlaced(int panelW, int* wrong) {
   const FracPage page = makeFracPage(Content::GtkRuler, kPageW, 200);
   MemoryCanvas canvas(page.w);
@@ -620,23 +616,30 @@ int panelStepsPlaced(int panelW, int* wrong) {
   return placed;
 }
 
+// A still panel beside the page the wheel moves (Papers' thumbnails, #2708).
+// With the panel in, the frame shows two motions and the sub-row match
+// refuses it: past a narrow panel the capture stops early, a known limit.
+// Leaving the still columns out was tried and dropped, because it also
+// placed a still page at the movement of a box beside it
+// (testStillPageMovingBox, testStillPageBoxUnderHint). Whatever the width,
+// no step is placed anywhere but where it is.
 void testStillPanel() {
-  for (int panelW : {kNarrowPanel, kWidePanel}) {
+  for (int panelW : {kPlacedPanel, kRefusedPanel, 560}) {
     int wrong = 0;
     const int placed = panelStepsPlaced(panelW, &wrong);
     const std::string name = "125% GTK ruler beside a still panel " + std::to_string(panelW) + " px";
     std::printf("%-48s placed=%d/5 wrong=%d\n", name.c_str(), placed, wrong);
     check(name + ": no wrong placement", wrong == 0);
-    if (panelW == kNarrowPanel) check(name + ": every step placed", placed == 5);
-    else check(name + ": not placed", placed == 0);
+    if (panelW == kPlacedPanel) check(name + ": every step placed", placed == 5);
+    if (panelW >= kRefusedPanel) check(name + ": not placed", placed == 0);
   }
 }
 
 // The other side (#2708 adversarial sweep, config 1159): a page held still
 // beside a box whose content runs on (a video over half the width). Its own
-// columns stand still; left out, only the box would be compared and the frame
-// placed at the box's movement. Without a hint that the page moved, or with
-// one that says it did not, the page stays where it is.
+// columns stand still; were they left out, only the box would be compared and
+// the frame placed at the box's movement. Without a hint that the page moved,
+// or with one that says it did not, the page stays where it is.
 void testStillPageMovingBox() {
   const FracPage page = makeFracPage(Content::GtkRuler, kPageW, 200);
   const Buf noise = noisePage(kPageW, 3000);
@@ -665,6 +668,49 @@ void testStillPageMovingBox() {
   }
 }
 
+// A still page at its end beside a box whose content runs on, while the
+// wheel turns (hint: one notch down). The page did not move, so a placed
+// frame is a wrong one. With the box from column 400 on, no frame is placed.
+// From column 200 on (the box three quarters of the frame) some are: the
+// frame then looks like a page scrolling beside a 200 px still panel, a
+// known limit of #2708. The counts are pinned so that any rise fails;
+// nightly 82e31cd3d placed every frame in all of these cases.
+void testStillPageBoxUnderHint() {
+  const FracPage page = makeFracPage(Content::GtkRuler, kPageW, 200);
+  const Buf noise = noisePage(kPageW, 3000);
+  struct Case {
+    int x0, top, rows;
+    double speed;
+    int maxPlaced;
+  };
+  const Case cases[] = {
+      {400, 100, 600, 60, 0}, {400, 100, 600, 100, 0}, {400, 100, 600, 150, 0},
+      {400, 0, 800, 60, 0},   {400, 0, 800, 100, 0},   {400, 0, 800, 150, 0},
+      {200, 100, 600, 60, 1}, {200, 100, 600, 100, 5}, {200, 100, 600, 150, 5},
+      {200, 0, 800, 60, 2},   {200, 0, 800, 100, 3},   {200, 0, 800, 150, 5},
+  };
+  for (const Case& c : cases) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas, page.options());
+    int placed = 0;
+    for (int i = 0; i <= 10; ++i) {
+      Buf f = page.frame(400, 800);
+      const Buf box = blendCrop(noise, c.speed * i, c.rows);
+      for (int y = 0; y < box.h; ++y)
+        std::memcpy(f.px.data() + (size_t(c.top + y) * size_t(f.w) + size_t(c.x0)) * 4, box.px.data() + (size_t(y) * size_t(box.w) + size_t(c.x0)) * 4,
+                    size_t(f.w - c.x0) * 4);
+      TrackerHint hint;
+      if (i > 0) hint = {true, 107, 41, 107, 1};
+      const TrackResult r = tracker.addFrame(f.view(), hint, 700 * i);
+      if (i > 0) placed += r.status == TrackStatus::Placed;
+    }
+    char name[120];
+    std::snprintf(name, sizeof name, "125%% still page, box from x %d rows %d-%d, %.0f/frame", c.x0, c.top, c.top + c.rows, c.speed);
+    std::printf("%-48s placed=%d/10\n", name, placed);
+    check(std::string(name) + (c.maxPlaced ? ": no more placed than pinned" : ": never placed"), placed <= c.maxPlaced);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -679,6 +725,7 @@ int main() {
   testRepeatingStill();
   testStillPanel();
   testStillPageMovingBox();
+  testStillPageBoxUnderHint();
   testUnderStillChrome();
   testGapSequence();
   testOffGridScrolling();

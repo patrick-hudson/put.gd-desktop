@@ -57,9 +57,7 @@ enum class Model { Unknown, Whole, Lattice, Continuous };
 
 struct Match {
   enum class Kind { Moved, Still, Refused } kind = Kind::Refused;
-  // Rows the incoming frame lies below the other one (Moved); on a refusal,
-  // the best fit's, where one was found.
-  double offset = 0;
+  double offset = 0;  // rows the incoming frame lies below the other one (Moved)
   double residual = 0, rival = 0;
   const char* reason = "";
   // Refused, though the best fit is a movement that fits almost exactly: the

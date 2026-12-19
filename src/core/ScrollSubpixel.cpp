@@ -400,7 +400,6 @@ Match Matcher::match(const Features& A, const Features& B, const Mask& mask, boo
     return M;
   }
   const Fit& best = fits[0];
-  M.offset = best.pos;
   M.residual = best.rms;
   // A refused frame whose best fit is a movement that fits almost exactly
   // moved, unless standing still explains it as well: on a repeating page

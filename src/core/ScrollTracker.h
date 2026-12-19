@@ -796,7 +796,7 @@ class ScrollTracker {
   std::shared_ptr<subpixel::Features> subRef_, subKey_, subCur_, subSpare_;
   double subRefEst_ = 0, subKeyEst_ = 0;
   uint64_t lastGen_ = 0, subRefGen_ = ~uint64_t(0);
-  std::vector<uint8_t> subMask_, subColMask_;
+  std::vector<uint8_t> subMask_;
 };
 
 }  // namespace putgd::scroll
