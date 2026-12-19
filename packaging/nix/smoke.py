@@ -1,0 +1,35 @@
+"""Exercise the installed closure in the build sandbox, without a display."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+
+def smoke(out):
+    prefix = out / "libexec/putgd"
+    manifest = json.loads((out / "share/putgd/build-info.json").read_text())
+    for name in ("putgd", "putgd-cli", "putgd-ui", "putgd-record", "putgd-region", "putgd-ocr"):
+        program = prefix / "bin" / name
+        assert json.loads(subprocess.check_output([program, "--version-json"])) == manifest
+        if name in ("putgd", "putgd-record"):
+            entry = (out / f"share/applications/{name}.desktop").read_text()
+            assert f"Exec={program}" in entry.splitlines()
+            with program.open("rb") as binary:
+                assert binary.read(4) == b"\x7fELF"
+    media = json.loads(subprocess.check_output([prefix / "bin/putgd-record", "--capabilities"]))
+    for plugin in ("identity", "pipewiresrc", "pulsesrc", "appsrc", "videoconvert", "x264enc"):
+        assert media["gstreamer"]["elements"].get(plugin), plugin
+    assert "x264enc" not in media["gstreamer"].get("encoderFailures", {})
+    assert media["audio"]["microphone"] and media["audio"]["system"]
+    assert "mp4" in media["formats"], media["formats"]
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as home:
+        os.environ.update(HOME=home, XDG_RUNTIME_DIR=home, QT_QPA_PLATFORM="offscreen")
+        socket = (Path(home) / "putgd/session.sock").resolve()
+        if len(bytes(socket)) > 107:
+            raise SystemExit(f"Socket path too long: {socket}")
+        smoke(Path(sys.argv[1]).resolve())

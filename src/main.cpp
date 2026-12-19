@@ -5,6 +5,7 @@
 #include "core/HostEnvironment.h"
 #include "core/Log.h"
 #include "core/RunMarker.h"
+#include "core/Update.h"
 #include "storage/s3/S3Provider.h"
 #include "storage/s3/R2Provider.h"
 #include "storage/s3/R2Settings.h"
@@ -1126,7 +1127,13 @@ int main(int argc,char* argv[]) {
   const auto ticket=++*loginGeneration;
   const auto configRoot=QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
   const auto launcher=QFileInfo(QCoreApplication::applicationFilePath()).dir().filePath("putgd-launcher");
-  const auto executable=QFileInfo::exists(launcher)?launcher:QCoreApplication::applicationFilePath();
+  auto executable=QFileInfo::exists(launcher)?launcher:QCoreApplication::applicationFilePath();
+  // Follow the profile across upgrades. Only persist a PATH entry when it
+  // resolves to this build, never an unrelated launcher with the same name.
+  if(putgd::update::packageTarget()=="nix") {
+   const auto profile=QStandardPaths::findExecutable("putgd-launcher");
+   if(!profile.isEmpty()&&QFileInfo(profile).canonicalFilePath()==QFileInfo(launcher).canonicalFilePath())executable=profile;
+  }
   const auto enabled=settings.snapshot().launchAtLogin;
   operations.background([configRoot,dataRoot,executable,enabled,loginMutex,loginGeneration,ticket](putgd::Error& error){std::lock_guard lock(*loginMutex);if(ticket!=loginGeneration->load())return QJsonObject{};
    const auto stopped=putgd::LoginStartup::prepareMonitor(configRoot,dataRoot,executable,enabled);

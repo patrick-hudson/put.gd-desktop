@@ -3246,6 +3246,7 @@ void SettingsWindow::refreshUpdateStatus(){
   static const QHash<QString,QString> reasons{
    {"development_build",putgd::strings::settings::settings_window::update_checks_arent_available_development()},
    {"no_package",putgd::strings::settings::settings_window::build_wasnt_made_by_a()},
+   {"nix_managed",putgd::strings::settings::settings_window::nix_managed()},
    {"disabled_at_build",putgd::strings::settings::settings_window::checks_disabled_at_build()}};
   Ui::feedback(updateStatus_,reasons.value(update["reason"].toString(),putgd::strings::settings::settings_window::build_doesnt_check_updates()));return;
  }
