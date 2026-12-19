@@ -2,9 +2,14 @@
 # public key. The login key and SSH host private key never enter the Nix store.
 { bootstrapPublicKey }:
 let
-  guests = builtins.getFlake "path:/etc/nixos/vms";
-  system = guests.nixosConfigurations.hyprland.extendModules {
+  lock = builtins.fromJSON (builtins.readFile ../../../flake.lock);
+  packages = builtins.fetchTree lock.nodes.nixpkgs.locked;
+  system = (import (packages.outPath + "/nixos/lib/eval-config.nix")) {
+    system = "x86_64-linux";
     modules = [
+      ./target/vms/guest.nix
+      ./target/vms/desktops/hyprland.nix
+      { networking.hostName = "nixos-hyprland"; }
       ./target/autostart.nix
       ../../../packaging/nix/appimage.nix
       ({ pkgs, lib, ... }:
