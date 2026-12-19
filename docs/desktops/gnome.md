@@ -4,12 +4,13 @@ This profile uses the resident `QCoreApplication` process with a native session-
 
 ## Native API evidence
 
-GNOME 51: on 2026-12-19 extension 28's code, unchanged, loaded on GNOME Shell 51.2 (Fedora 45,
-Mutter 51.2, gjs 1.90.2) once its `metadata.json` listed 51, which made it extension 29. Every Shell JS module and GI
-symbol it uses is present there, and region, window and desktop capture, the hotkeys, the
-tray, clipboard transfer, recording and scrolling capture passed on the physical f44 desktop
+GNOME 51: on 2026-12-19, GNOME Shell 51.2 (Fedora 45, Mutter 51.2, gjs 1.90.2) loaded
+extension 28's code unchanged once its `metadata.json` listed 51. That metadata change is
+extension 29. Shell 51 has every JS module and GI symbol the extension uses. On the physical
+f44 desktop, region, window and desktop capture, the hotkeys, the tray, clipboard transfer,
+recording and scrolling capture passed
 ([record](https://github.com/patrick-hudson/put.gd-evidence/tree/d658e7d50ed253f29567c631b79426c1583a5e33/records/2026-12-19-gnome-51-extension)).
-The `ExtensionState` values below are the same in both versions. The links that follow are the
+Both versions use the `ExtensionState` values below. The links that follow come from the
 GNOME 50 inspection.
 
 API inspection on 2026-10-08 used the upstream `gnome-50` branches:
