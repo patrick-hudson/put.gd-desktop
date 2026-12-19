@@ -252,7 +252,7 @@ in place. A changed inode during pending expiry requires investigation.
 
 ### A quiet lease left by an older archive
 
-Archive and raw backup jobs before #PR held d69's quiet lease, owner
+Archive and raw backup jobs before #2749 held d69's quiet lease, owner
 `nightly-archive`, session `archive-<hex>`. A force-kill or power loss could
 leave that lease behind. Current jobs never take or read it. If
 `python3 tools/lab/desktop_lock.py status d69 --resource quiet` still shows
