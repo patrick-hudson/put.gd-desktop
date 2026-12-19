@@ -110,14 +110,15 @@ code pull request re-runs that pull request's whole build. Keep documentation in
 its own pull request (see `AGENTS.md`): a documentation-only pull request runs
 `contracts` alone, unless it touches `docs/release/build.md` or `docs/user/proton-drive.md`.
 
-The **sanitizers** job is selected separately: by `src/core/`, `src/app/`, `src/ipc/`, the C++
-sources under `tests/unit/`, `tests/integration/` and `tests/fixtures/`, and by
-`cmake/`, `tools/ci/`, `CMakeLists.txt`, `CMakePresets.json` and `ci.yml`. UI,
-platform, storage and packaging changes don't select it.
+The **sanitizers** job runs for changes to `src/core/`, `src/app/`, `src/ipc/`
+and non-Python files under `tests/unit/`, `tests/integration/`, `tests/fixtures/`,
+`tests/fuzz/` and `tests/sanitizer/`. It also runs for `cmake/`, `tools/ci/`
+(with the weekly stress exception above), `.github/actions/sanitizers/`,
+`CMakeLists.txt`, `CMakePresets.json` and `.github/workflows/ci.yml`.
 
-The **pipewire** job is selected by every packaging row above, by `src/record/` and
-by `tests/desktop/pipewire/`. That directory's scripts are read by this job alone,
-so a change to them doesn't select `linux`.
+The **pipewire** check runs whenever packages are selected or a change touches
+`src/record/` or `tests/desktop/pipewire/`. Only this check reads the PipeWire test
+scripts, so edits to those scripts alone skip `linux`.
 `tests/ci/test_changes.py` pins these rules.
 
 ## Jobs
@@ -162,17 +163,20 @@ before uploading the `ui-catalog` artifact.
 
 **sanitizers** builds the `clang-asan` preset (the `asan` preset's
 `-fsanitize=address,undefined`, compiled with clang) in an Ubuntu 26.04 container and
-runs the core contracts and short unit tests the `clang-asan` test preset selects:
-settings, operations, history, storage locations, payload, archive, upload naming,
-recording model, storage, config reload, local IPC and the small parser and
-platform-model tests. The test preset makes every UBSan report fatal; any ASan
-report already is. Waits and test timeouts scale by 5 there, and the same
+runs the tests selected by the `clang-asan` preset, including core contracts,
+storage and session integration tests, scroll tracking and fuzz tests.
+Both ASan and UBSan reports are fatal. Waits and test timeouts scale by 5,
+and the same
 [retry policy](#flaky-tests) applies. The sanitizer result is advisory for the required summary
 ([#90](https://github.com/patrick-hudson/put.gd-desktop/issues/90)).
 Both Linux jobs and the sanitizer preset run every `scroll_tracker_contract_`
 group as an independent unit test. CTest can run groups in parallel, and a
 failed group is never retried. Running `test_scroll_tracker` without a group
-runs all cases in one process. The sanitizer steps live in the composite action
+runs all cases in one process. The contract in `tests/ci/test_release_channels.py`
+compares every group name in the C++ table with the CTest registrations and
+checks that the sanitizer preset selects each one.
+
+The sanitizer steps live in the composite action
 `.github/actions/sanitizers`, which the nightly run of every test shares.
 
 Distro Qt is not instrumented, so ASan can't check loads made inside it. The bug
