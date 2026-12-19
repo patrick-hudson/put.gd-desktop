@@ -70,6 +70,16 @@ let
             modules-right = [ "tray" ];
             tray = { icon-size = 18; spacing = 8; };
           };
+          # Match nixos66 so the tray icons stay separate from Waybar's panel border.
+          environment.etc."xdg/waybar/style.css".text = ''
+            * { font-family: "Noto Sans", "Symbols Nerd Font", "Font Awesome 6 Free"; font-size: 13px; min-height: 0; }
+            window#waybar { background: rgba(24, 26, 33, 0.92); color: #d8dee9; border-bottom: 1px solid #3b4252; }
+            #workspaces button { padding: 0 8px; color: #8a93a6; border-radius: 0; }
+            #workspaces button.active { color: #ffffff; background: #3b4a6b; }
+            #workspaces button:hover { background: #2e3440; }
+            #clock { font-weight: bold; }
+            #tray { padding: 0 10px; }
+          '';
           environment.etc."lab/hyprland.lua".text = ''
             hl.monitor({ output = "", mode = "1600x900@60", position = "auto", scale = 1 })
             hl.config({ ecosystem = { no_update_news = true, no_donation_nag = true } })
