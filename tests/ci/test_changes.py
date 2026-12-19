@@ -57,7 +57,7 @@ class Selection(unittest.TestCase):
 
     def test_only_ordinary_source_and_tests_can_defer_nix_build(self):
         ordinary = ['src/core/Settings.cpp', 'src/ui/Ui.h', 'src/strings/en/app.toml',
-                    'tests/gui/test_history_view.cpp', 'docs/release/ci.md']
+                    'tests/gui/test_history_view.cpp', 'cmake/TestsScroll.cmake', 'docs/release/ci.md']
         self.assertTrue(changes.nix_eval_only(ordinary))
         self.assertFalse(changes.nix_eval_only(None))
         for path in ('flake.nix', 'flake.lock', 'packaging/nix/package.nix', 'tools/lab/nixos66/target/appimage.nix',

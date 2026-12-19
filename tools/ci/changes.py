@@ -84,6 +84,9 @@ def nix_eval_only(paths):
     if not paths:
         return False
     for path in paths:
+        # The flake sets BUILD_TESTING=OFF and only smoke-tests the installed package.
+        if path == 'cmake/TestsScroll.cmake':
+            continue
         if _packaging(path):
             return False
         if _documentation(path) or _contract_only(path) or path.startswith('tests/'):
