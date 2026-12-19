@@ -1,7 +1,9 @@
 """Controller contracts. No release, cache, build or desktop is contacted."""
 from contextlib import redirect_stdout
+import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -113,19 +115,50 @@ class GuestImage(unittest.TestCase):
                 admit(ctx)
             lock.assert_not_called()
 
+    def test_retire_store_disk_without_an_external_lab_images_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            run = root/'work/lab-runs/guest'
+            run.mkdir(parents=True)
+            base = root/'nix/store'/('a' * 32 + '-nixos-disk-image')/'disk.qcow2'
+            base.parent.mkdir(parents=True)
+            base.write_bytes(b'golden')
+            disk = run/'disk.qcow2'
+            info = dict(schemaVersion=1, id='guest', profile='nixos-hyprland', overlay=str(disk),
+                        golden=str(base), golden_sha256=hashlib.sha256(base.read_bytes()).hexdigest())
+            (run/'state.json').write_text(json.dumps(info))
+
+            def check(run, *, evidence_manifest, images_root):
+                self.assertIsNone(images_root)
+                self.assertEqual(overlay_cleanup._run_state(run, images_root), (run, disk, base, 'guest'))
+                overlay_cleanup._check_chains(disk, base, images_root)
+                return {'checked': True}
+
+            with patch.object(overlay_cleanup, 'ROOT', root), \
+                 patch.object(overlay_cleanup, 'nix_image', side_effect=lambda path: path == base), \
+                 patch.object(overlay_cleanup, '_chain', return_value=[disk, base]), \
+                 patch.object(lab, 'cleanup_overlay', side_effect=check) as cleanup:
+                nightly_desktops.finish_retirement(run, root)
+                cleanup.assert_called_once()
+                base.write_bytes(b'changed')
+                with self.assertRaisesRegex(overlay_cleanup.CleanupError, 'differs'):
+                    nightly_desktops.finish_retirement(run, root)
+
     def test_pin_only_the_console_key(self):
         endpoint = '[127.0.0.1]:22446'
         with tempfile.TemporaryDirectory() as directory:
             run = Path(directory)
+            with self.assertRaisesRegex(lab.LabError, 'QEMU exited during boot'):
+                lab.pin_serial_host_key(run, endpoint, time.monotonic() + 3, -1)
             public = run/'host-key.pub'
             key = 'ssh-ed25519 ' + 'A' * 68
             public.write_text(key + ' guest\n' + key + '\n')
             with self.assertRaisesRegex(lab.LabError, 'Invalid console'):
-                lab.pin_serial_host_key(run, endpoint, time.monotonic() + 3)
+                lab.pin_serial_host_key(run, endpoint, time.monotonic() + 3, os.getpid())
             self.assertFalse((run/'known_hosts').exists())
             public.write_text('OVMF\r\n\x1b[2J' + key + ' guest\r\n')
             with patch.object(lab, 'command') as validate:
-                lab.pin_serial_host_key(run, endpoint, time.monotonic() + 3)
+                lab.pin_serial_host_key(run, endpoint, time.monotonic() + 3, os.getpid())
                 validate.assert_called_once()
             self.assertEqual((run/'known_hosts').read_text(), endpoint + ' ' + key + '\n')
             self.assertFalse(overlay_cleanup.nix_image(run/'nixos-disk-image/image.qcow2'))

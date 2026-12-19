@@ -28,9 +28,9 @@ runs:
           jq -e '.prerelease == true' "$RUNNER_TEMP/identity.json"
         fi
     - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-    - name: Build the package and smoke-test its helpers
+    - name: Check the NixOS modules and smoke-test the installed package
       shell: bash
-      run: nix build -L --accept-flake-config --out-link "$RUNNER_TEMP/putgd-nix" .#putgd
+      run: nix build -L --accept-flake-config --out-link "$RUNNER_TEMP/putgd-nix" .#checks.x86_64-linux.putgd
     - name: Prepare the cache client
       if: inputs.tag != ''
       shell: bash

@@ -878,10 +878,9 @@ def launch(args):
             write_json(run / 'state.json', info)
         deadline = time.monotonic() + args.timeout
         if not args.known_hosts:
-            pin_serial_host_key(run, endpoint, deadline)
+            pin_serial_host_key(run, endpoint, deadline, info['pid'])
         while True:
-            if not Path(f"/proc/{info['pid']}").exists():
-                raise LabError('QEMU exited during boot; private qemu.log preserved')
+            require_booting_qemu(info['pid'])
             try:
                 ssh(run, 'true\n', bootstrap=True)
                 break
@@ -915,10 +914,16 @@ def launch(args):
         raise
 
 
-def pin_serial_host_key(run, endpoint, deadline):
+def require_booting_qemu(pid):
+    if not Path(f'/proc/{pid}').exists():
+        raise LabError('QEMU exited during boot; private qemu.log preserved')
+
+
+def pin_serial_host_key(run, endpoint, deadline, pid):
     """Pin the key emitted by this run's own console before opening SSH."""
     public = run/'host-key.pub'
     while time.monotonic() < deadline:
+        require_booting_qemu(pid)
         if public.exists():
             # OVMF mirrors its boot menu to both UARTs, ending with an
             # ANSI cursor move and no newline. Ignore it before the key.

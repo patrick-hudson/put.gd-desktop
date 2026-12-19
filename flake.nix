@@ -29,6 +29,19 @@
         aws-sdk = sdk;
         proton-runtime = proton;
       };
-      checks.${system}.putgd = putgd;
+      checks.${system}.putgd =
+        let
+          configFor = modules: (nixpkgs.lib.nixosSystem { inherit system modules; }).config;
+          nixLd = configFor [
+            self.nixosModules.appimage
+            self.nixosModules.hyprland-autostart
+            { programs.putgd.hyprlandAutostart.enable = true; }
+          ];
+          runner = configFor [ self.nixosModules.appimage-run ];
+        in
+        assert nixLd.programs.nix-ld.enable;
+        assert builtins.elem "xdg-desktop-autostart.target" nixLd.systemd.user.targets.hyprland-autostart.wants;
+        assert runner.programs.appimage.binfmt;
+        putgd;
     };
 }

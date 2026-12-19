@@ -1407,8 +1407,12 @@ def finish_retirement(run, out):
     """Guarded cleanup against the manifest an earlier retirement's receipt names."""
     from tools.lab import lab
     settle_earlier_manifest(run, out)
+    info = lab.state(run)
+    # Only conventional goldens have a work/lab-images root. Guarded cleanup
+    # validates the immutable store image and its recorded digest separately.
+    images_root = None if info.get('profile') == 'nixos-hyprland' else Path(info['golden']).parents[1]
     save(out/'retirement.json', lab.cleanup_overlay(run, evidence_manifest=out/'completion-manifest.json',
-         images_root=Path(lab.state(run)['golden']).parents[1]))
+         images_root=images_root))
 
 
 def archived_files(archive):

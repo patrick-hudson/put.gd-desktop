@@ -25,6 +25,14 @@ def smoke(out, loader):
             assert f"Exec={program}" in entry.splitlines()
             with program.open("rb") as binary:
                 assert binary.read(4) == b"\x7fELF"
+    ocr = prefix / "bin/putgd-ocr"
+    subprocess.run([ocr, "--verify-model"], check=True)
+    probe = subprocess.run([ocr, "--ort-probe"], capture_output=True)
+    result = json.loads(probe.stdout)
+    # Some build kernels lack Landlock. The desktop check requires it.
+    if result.get("error") != "helper_sandbox_unavailable":
+        probe.check_returncode()
+        assert result["available"] and result["bundled"], result
     # Bun's executable includes the bundled program. Changing its interpreter
     # would invalidate the source catalog and the resident's runtime check.
     proton = prefix / "libexec/putgd/proton"

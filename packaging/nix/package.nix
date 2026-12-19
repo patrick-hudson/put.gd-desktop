@@ -90,7 +90,7 @@ stdenv.mkDerivation {
   meta = {
     description = "Capture and share screenshots and recordings";
     homepage = "https://put.gd";
-    license = lib.licenses.mit;
+    license = with lib.licenses; [ mit asl20 gpl3Plus ];
     platforms = [ "x86_64-linux" ];
     mainProgram = "putgd";
   };

@@ -419,7 +419,7 @@ def _scan_processes(proc, run, device, inode, lock_pid):
             arguments = (directory / 'cmdline').read_bytes().split(b'\0')
             executable = Path(os.fsdecode(arguments[0])).name
             vm = executable.startswith('qemu-system') or executable == 'swtpm'
-            possible_vm = vm or comm.startswith('qemu') or comm == 'swtpm'
+            possible_vm = vm or comm.lstrip('.').startswith('qemu') or comm == 'swtpm'
             paths = (os.fsencode(run), os.fsencode(Path(run) / 'disk.qcow2'))
             if possible_vm and any(path in arg for path in paths for arg in arguments):
                 raise CleanupError('A QEMU/TPM process still owns the run')

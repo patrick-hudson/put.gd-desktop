@@ -34,6 +34,10 @@ class Selection(unittest.TestCase):
                             'tools/lab/surface_driver/gate.py', 'tools/lab/surface_driver/context.py'],
                            False, False)
 
+    def test_published_nixos_modules_select_the_flake_build(self):
+        for name in ('appimage.nix', 'autostart.nix'):
+            self.assertSelects(['tools/lab/nixos66/target/' + name], True, False)
+
     def test_compiled_or_ctest_inputs_build(self):
         for path in ('src/core/Settings.cpp', 'tests/unit/test_settings.cpp', 'tests/desktop/x11/test_x11.cpp',
                      'tests/desktop/test_gnome_ownership.mjs', 'tests/performance/bench_capture.cpp',
